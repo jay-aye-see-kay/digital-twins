@@ -88,7 +88,7 @@ func pullsAskingOwners(ctx context.Context, tx statedb.Tx, w write.Write) ([]int
 // does. requests is how many it has made: they are the write's children, in
 // order.
 type ownerAsker struct {
-	ctx      context.Context //nolint:containedctx // lives for one tick
+	ctx      context.Context //nolint:containedctx // lives for one write
 	tx       statedb.Tx
 	write    write.Write
 	requests int

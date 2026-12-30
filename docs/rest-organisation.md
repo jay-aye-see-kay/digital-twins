@@ -14,7 +14,7 @@ flowchart LR
   g -- no --> ni[501 not implemented]
   g -- yes --> op["ogen server:<br/>service method"]
   op --> rd["orgdb.Reader<br/>(viewer-aware reads)"]
-  rd --> p[(projection)]
+  rd --> p[(state)]
   op --> o["obj: the fields this viewer gets"]
   o --> d["decode into the generated type<br/>(the fit check)"]
   d --> enc[ogen encodes the body and Link]
@@ -93,7 +93,7 @@ GitHub's representations have many fields. The twin serves the core ones and say
 2. Every listed field is one of:
    - **modelled**: read from the state (a name, a timestamp, a visibility, the viewer's permission, a count);
    - **derived** from identity: the URLs, node IDs and avatar URLs are functions of a login, a full name and an ID. An account created before 2021 has a [legacy node ID](#legacy-node-ids);
-   - a **documented constant**: the true value for every account and repository the model can produce, set in one function in [`constants.go`](../internal/github/rest/constants.go). `TestConstantsNameTheirLimit` reads the [write type table](writes.md#adding-an-event-type), whose rows are the write types reviewed against the constants, and **fails on any write type without one**, so a new cause (commits pushed, a pull request opened, a comment posted, a review submitted) makes whoever adds it decide, and a constant that is no longer true must read the state (as for GraphQL's `isSiteAdmin`).
+   - a **documented constant**: the true value for every account and repository the model can produce, set in one function in [`constants.go`](../internal/github/rest/constants.go). `TestConstantsNameTheirLimit` reads the [write type table](writes.md#adding-a-write-type), whose rows are the write types reviewed against the constants, and **fails on any write type without one**, so a new cause (commits pushed, a pull request opened, a comment posted, a review submitted) makes whoever adds it decide, and a constant that is no longer true must read the state (as for GraphQL's `isSiteAdmin`).
 3. **A body is built as an ordered object and decoded into the generated type** (`rep.go`). The decode fails on a key the type doesn't have and on a required one missing, and encoding it back must give the same JSON, so what ogen sends is exactly what was built: a field dropped silently, a default filled in, or a URL re-escaped is a 500 naming the field, not a wrong body. "The same" is what `json.Unmarshal` reads; it is checked first by the two documents' canonical forms (RFC 8785), which answer only where they agree with it.
 4. **Presence depends on the viewer**, as on GitHub: a key is absent for one viewer and `null` for another (the org tiers below; `permissions` is absent for an anonymous caller), so the builder sets only what the viewer gets.
 

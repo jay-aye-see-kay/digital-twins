@@ -8,10 +8,10 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types for an App's webhook (docs/webhooks.md#configuration).
+// Write types for an App's webhook (docs/webhooks.md#configuration).
 const (
-	TypeAppWebhookConfigured write.Type = "app_webhook_configured" //nolint:gosec // G101: an event type, not a credential
-	TypeAppWebhookChanged    write.Type = "app_webhook_changed"    //nolint:gosec // G101: an event type, not a credential
+	TypeAppWebhookConfigured write.Type = "app_webhook_configured" //nolint:gosec // G101: a write type, not a credential
+	TypeAppWebhookChanged    write.Type = "app_webhook_changed"    //nolint:gosec // G101: a write type, not a credential
 )
 
 func appWebhookPayloads() []write.Payload {

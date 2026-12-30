@@ -65,7 +65,7 @@ func (c Cursor) Encode() string {
 	case c.Number:
 		n, err := strconv.ParseUint(c.Key, 10, 64)
 		if err != nil {
-			panic(fmt.Sprintf("projection: cursor count: %v", err)) // CountKeySQL writes digits
+			panic(fmt.Sprintf("cursor count: %v", err)) // CountKeySQL writes digits
 		}
 		buf = msgpack.AppendUint(append(buf, msgpack.Array2), n)
 	case c.HasKey2:
@@ -83,7 +83,7 @@ func appendKeys(buf []byte, keys ...string) []byte {
 		var err error
 		if buf, err = msgpack.AppendString(buf, k); err != nil {
 			// A key is a timestamp or a name of at most 100 characters.
-			panic(fmt.Sprintf("projection: cursor key: %v", err))
+			panic(fmt.Sprintf("cursor key: %v", err))
 		}
 	}
 	return buf

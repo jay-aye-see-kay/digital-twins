@@ -266,7 +266,7 @@ Every event has its actor: a user, a bot's user, or the harness. Slice by slice;
 
 ## What the twin does by itself
 
-As [follow-ups](writes.md#an-event-the-twin-makes) and [deadlines](writes.md#a-deadline), which need no change in the engine.
+As [follow-ups](writes.md#a-write-the-twin-makes) and [deadlines](writes.md#a-deadline), which need no change in the engine.
 
 **In the same tick**, derived and not recorded: a message's `ts`, a thread's counts, who is told of what.
 

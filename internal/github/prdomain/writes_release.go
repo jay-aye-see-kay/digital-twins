@@ -32,7 +32,7 @@ func releasePayloads() []write.Payload {
 	return []write.Payload{ReleaseCreated{}, ReleaseEdited{}, ReleasePublished{}, ReleaseDeleted{}}
 }
 
-// Release refusals, each wrapped beside the eventlog sentinel that classifies
+// Release refusals, each wrapped beside package write's sentinel that classifies
 // it, so an operation that words them apart can tell which.
 var (
 	// ErrReleaseTag is a tag_name that is empty or no name git takes.

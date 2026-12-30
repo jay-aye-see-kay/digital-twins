@@ -21,7 +21,7 @@ func revertPayloads() []write.Payload {
 	return []write.Payload{CommitReverted{}}
 }
 
-// Revert refusals, each wrapped beside the eventlog sentinel that
+// Revert refusals, each wrapped beside package write's sentinel that
 // classifies it.
 var (
 	// ErrRevertConflict is a revert whose three-way merge conflicts with

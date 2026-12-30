@@ -18,7 +18,7 @@ var ErrAppPermission = fmt.Errorf("%w: the App's installation doesn't grant this
 // here, once, so the two APIs can't read the same refusal differently.
 type Refusal int
 
-// The kinds of refusal, from the eventlog sentinels a domain's check wraps.
+// The kinds of refusal, from package write's sentinels a domain's check wraps.
 const (
 	// NotRefused is no refusal: nil, or a fault of the twin's, answered as one.
 	NotRefused Refusal = iota

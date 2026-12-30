@@ -45,7 +45,7 @@ type Contents struct {
 }
 
 // Read reads the manifest a write pushed and, for its labels, the config. The
-// write's blobs have to be there. The error is one of eventlog's.
+// write's blobs have to be there. The error is one of package write's.
 func Read(p ContainerManifestPushed, blobs blob.Source) (Contents, error) {
 	data, err := document(blobs, p.Manifest)
 	if err != nil {

@@ -1,10 +1,10 @@
-// Package writetypes is the one table of the twin's event types: a row per type, in a file per
-// domain. Whoever adds an event type adds its row, and with it makes the decisions that packages
+// Package writetypes is the one table of the twin's write types: a row per type, in a file per
+// domain. Whoever adds a write type adds its row, and with it makes the decisions that packages
 // far from the domain need of every type. The handlers stay where they are: the table only says
 // that each decision was made, and how.
 //
 // The webhook outbox (internal/webhook), REST's guard on its constants
-// (internal/github/rest) and some of the state's systems (prdb) read it. It depends only on eventlog, so that any
+// (internal/github/rest) and some of the state's systems (prdb) read it. It depends only on package write, so that any
 // package can.
 //
 // # Rows
@@ -220,7 +220,7 @@ func parseRow(line, file string, n int) (Row, error) {
 		return r, r.bad("a row is type | constants | gate | size | rules | webhook, with no cell empty")
 	}
 	if cols[1] != safe {
-		return r, r.bad("constants is %q, and can only be safe: a type that changes a constant makes it read the projection (rest/constants.go)", cols[1])
+		return r, r.bad("constants is %q, and can only be safe: a type that changes a constant makes it read the state (rest/constants.go)", cols[1])
 	}
 	for i, runs := range map[int]struct {
 		name string

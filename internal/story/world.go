@@ -101,7 +101,7 @@ func (w *World) staged(c creation, what string) bool {
 	return false
 }
 
-// emit appends one write at the cursor and moves the cursor on. It does
+// emit makes one write at the cursor and moves the cursor on. It does
 // nothing once the story has failed.
 func (w *World) emit(actor string, p write.Payload) {
 	w.does(actor, p)
@@ -113,7 +113,7 @@ func (w *World) does(actor string, p write.Payload) write.Write {
 	return w.line.Tell(actor, p)
 }
 
-// Do appends any write as actor, at the cursor, through the same validation
+// Do makes any write as actor, at the cursor, through the same validation
 // as every other step. It is for causes without a method of their own.
 func (w *World) Do(actor string, p write.Payload) *World {
 	w.settle()

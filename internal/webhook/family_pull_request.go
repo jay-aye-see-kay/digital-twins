@@ -148,7 +148,7 @@ func pullMilestoned(p prdomain.IssueMilestoned, was, now prdb.PullState) []Notic
 }
 
 // pullEdited announces what an edit changed: nothing, for one that restates
-// what was there, which no API makes an event of.
+// what was there, which no API writes.
 func pullEdited(_ prdomain.PREdited, was, now prdb.PullState) []Notice {
 	var c PullChanges
 	if was.Title != now.Title {

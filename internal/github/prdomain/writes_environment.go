@@ -60,7 +60,7 @@ const (
 	PolicyTag    PolicyTarget = "tag"
 )
 
-// Environment refusals, each beside the eventlog sentinel that classifies it.
+// Environment refusals, each beside package write's sentinel that classifies it.
 var (
 	// ErrEnvironmentPlan is a protection that the repository's plan doesn't
 	// have for a private repository.

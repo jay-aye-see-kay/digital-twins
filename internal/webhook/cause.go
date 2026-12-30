@@ -33,9 +33,9 @@ type Notice struct {
 	Action string
 	To     Audience
 	// About is what the family's renderer needs beyond the World, in a type of
-	// the family's: IDs of what to read, and values read before the event.
+	// the family's: IDs of what to read, and values read before the write.
 	About any
-	// Sender is who did it, where that isn't the event's actor.
+	// Sender is who did it, where that isn't the write's actor.
 	Sender string
 	// Withheld says why the twin can't make it, naming the open question if
 	// there is one. The deliveries are then listed and never sent.
@@ -126,7 +126,7 @@ type draft struct {
 }
 
 // Owe owes the notice to its audience as the world is now, rendering each
-// payload now: call it before the event is applied for what the event removes,
+// payload now: call it before the write is applied for what the event removes,
 // and after for everything else.
 func (c *Cause) Owe(ctx context.Context, n Notice) error {
 	if c.hear != nil && n.To.own != 0 {

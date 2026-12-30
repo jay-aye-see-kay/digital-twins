@@ -86,7 +86,7 @@ func (i *Issue) InMilestone(number int) *Issue {
 	return i
 }
 
-// By says who acts for the issue's events from now on. For one that is still
+// By says who acts for the issue's writes from now on. For one that is still
 // being described it sets who opens it; for one that exists it returns a
 // handle acting as someone else and leaves this one as it was.
 func (i *Issue) By(actor string) *Issue {

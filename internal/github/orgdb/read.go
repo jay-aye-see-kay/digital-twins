@@ -20,7 +20,7 @@ import (
 // members, collaborators, a user's organisations), in read.go, read_repos.go,
 // read_account.go, read_members.go and read_collab.go. Every one takes the
 // Viewer, so what a viewer may see is decided here, once. Reads go through
-// State.Read, which makes the state current first.
+// State.Read, which reads at the clock's now.
 
 // Sentinel errors.
 var (
@@ -275,12 +275,11 @@ const (
 )
 
 // Reader reads the organisation domain from a state. Every read goes
-// through State.Read, which first makes the state current with the
-// log, so a read can't see state that is behind the clock.
+// through State.Read, at the clock's now.
 type Reader struct{ p *statedb.State }
 
-// NewReader returns a reader of p, which must be bound to its log
-// (Projection.Bind) or every read fails with statedb.ErrUnbound.
+// NewReader returns a reader of p, which must be bound to a clock
+// (State.Bind) or every read fails with statedb.ErrUnbound.
 func NewReader(p *statedb.State) *Reader { return &Reader{p: p} }
 
 // repoFrom joins the viewer's permission row on a repository r, and

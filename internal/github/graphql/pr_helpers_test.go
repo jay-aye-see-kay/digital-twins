@@ -38,7 +38,7 @@ func (f *fixture) askVars(login, query string, vars map[string]any) reply {
 	return out
 }
 
-// payload is a pull request event type and the names of every field in it,
+// payload is a pull request write type and the names of every field in it,
 // nested ones included.
 type payload struct {
 	typ    string

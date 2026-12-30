@@ -1,4 +1,4 @@
-# Projection
+# State
 
 > How GitHub's twin takes a write: what checks it, what changes, what follows from it, and what a read then sees.
 
@@ -6,7 +6,7 @@ A twin's world is one SQLite database, and a write is one transaction on it ([on
 
 ```mermaid
 flowchart LR
-    ev[a write] --> check
+    w[a write] --> check
     subgraph tx [one transaction]
         check["Check, Objects: refuse, or not"] --> apply["Apply: change rows"] --> systems["Systems: derive rows"] --> follow{"FollowUps: what is called for now?"}
         follow -->|"a write by the twin itself"| check
@@ -19,14 +19,14 @@ flowchart LR
 
 | What | Where |
 | --- | --- |
-| **Content**: the payload's struct and its type | `prdomain/events_<thing>.go`, in `internal/write` |
+| **Content**: the payload's struct and its type | `prdomain/writes_<thing>.go` |
 | **Pure rules**: what can be said of values alone, given facts | Beside it, exported: `CommitsPushed.Lands`, `Merging.LayersRefuse`, `RunNow.Next` |
-| **The feature**: its tables, and for each type its check, its change and its `updatedAt` rule | `prdb/apply_<thing>.go`, in `internal/statedb`, with a line in `features()` |
+| **The feature**: its tables, and for each type its check, its change and its `updatedAt` rule | `prdb/apply_<thing>.go`, with a line in `features()` |
 | **Checks** | Beside the change if short. If long, or if several types ask it, in `check_<subject>.go` |
 | **What a write brings on** | A `followX` or `xDue` function beside its rule, with a line in `module.go` |
 | **Reads** for the APIs | `prdb/read_<thing>.go`, methods of `Reader` |
 
-The same holds for `orgdomain` with `orgdb` and `pkgdomain` with `pkgdb`.
+The packages are in `internal/github`, and `orgdomain` goes with `orgdb`, `pkgdomain` with `pkgdb` as `prdomain` does with `prdb`: **a `domain` is what can be said without the rows, and a `db` its rows.** A small domain, as each of Buildkite's and npm's, is one package of both.
 
 ## An example: cancelling a workflow run
 
@@ -41,8 +41,8 @@ Writes: map[write.Type]statedb.Change{
 **The check** asks who writes, then what there is, then the rule, in the order in which GitHub refuses ([`check_runs.go`](../internal/github/prdb/check_runs.go), shortened):
 
 ```go
-func checkWorkflowRunCancelRequested(db statedb.DB, ev write.Write, p prdomain.WorkflowRunCancelRequested) error {
-	run, _, err := writersRun(db, ev, p.Repo, p.Run) // who may, and the facts, from rows (runNow)
+func checkWorkflowRunCancelRequested(db statedb.DB, w write.Write, p prdomain.WorkflowRunCancelRequested) error {
+	run, _, err := writersRun(db, w, p.Repo, p.Run) // who may, and the facts, from rows (runNow)
 	if err == nil && run.Over() {                    // the rule, which is pure
 		err = fmt.Errorf("%w: %w: %d", write.ErrInvalid, prdomain.ErrWorkflowRunOver, p.Run)
 	}
@@ -56,7 +56,7 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 
 ## Writing a check
 
-- **Same refusals, same order, same words** as the old one's. Which error comes first is what a consumer sees.
+- **The service's order and words.** Which error comes first is what a consumer sees.
 - **Ask rows that are already derived** before you write a query: `repo_permissions` (through [`InRepo`](#who-may-do-what)), a branch's rules (`layersIn`), what reports say of a commit (`layerChecks`), `pulls.conflicting`. If a read answers the question, make it a function of a `statedb.Querier` that both call.
 - **`db.Get`, `db.Has` and `statedb.All`** have no error to look at: a query that fails is a mistake of ours, and the engine makes the panic a fault of that request. In a change, `tx.Exec` must change one row, and `tx.ExecAll` may change any number.
 - **Git** comes from `loadStore(ctx, db, repo)`, which gives a copy of the repository's store that is yours to change. It is cheap: commits and objects are kept between writes.
@@ -71,14 +71,14 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 
 | To ask | Write |
 | --- | --- |
-| Who, on which repository | `a, err := orgdb.InRepo(db, ev, p.Repo)`: `a.By`, `a.Role`, and the repository's facts (`a.ID`, `a.Archived`, `a.Settings`, …) |
+| Who, on which repository | `a, err := orgdb.InRepo(db, w, p.Repo)`: `a.By`, `a.Role`, and the repository's facts (`a.ID`, `a.Archived`, `a.Settings`, …) |
 | At least a role | `a.Require(orgdomain.Write)`. Who can't see the repository hears that there is none, and an archived one is refused |
 | At least a role, of a setting | `a.RequireAdmin()`, which lets an archived one be |
 | An App's own permission | `a.RequireGrant(db, "issues", "pull_requests")`, any of them at write. People pass. `a.Grant` is the level |
-| Who, in which organisation | `orgdb.InOrg(db, ev, p.Org)`, then `a.RequireOwner()` or `a.Grant` |
-| Only a person, whichever | `orgdb.UserOf(db, ev)` |
+| Who, in which organisation | `orgdb.InOrg(db, w, p.Org)`, then `a.RequireOwner()` or `a.Grant` |
+| Only a person, whichever | `orgdb.UserOf(db, w)` |
 
-`prdb` has the common pairs: `repoAccess(db, ev, repo, role)`, and `pushAccess` for what moves a branch. That the installation or the job may act at all is asked of every write, before its check (`CheckActing`).
+`prdb` has the common pairs: `repoAccess(db, w, repo, role)`, and `pushAccess` for what moves a branch. That the installation or the job may act at all is asked of every write, before its check (`CheckActing`).
 
 ## What a write brings on
 
@@ -100,7 +100,7 @@ After the change, every module's systems run in the order listed in `module.go`,
 
 One that a large repository made slow does less, in two ways:
 
-1. **`System.Runs`** lists every type with whether it runs after it. `statedb.New` refuses a type that isn't there. GitHub's come from the [write type table](writes.md#adding-an-event-type) (`gate`, `size`, `rules`).
+1. **`System.Runs`** lists every type with whether it runs after it. `statedb.New` refuses a type that isn't there. GitHub's come from the [write type table](writes.md#adding-a-write-type) (`gate`, `size`, `rules`).
 2. **[`scope.go`](../internal/github/prdb/scope.go)** says what it needn't look at. A write that it doesn't know has it look at everything. `merge_queue` goes by `prdomain.MovesQueues`, as the webhooks do.
 
 `TestNarrowSystemsMissNothing` runs a second twin that skips nothing beside the first, and compares. Tell a new type in `scope_stories_test.go`, and what a system newly reads or writes in `watch_test.go`.
@@ -113,7 +113,7 @@ Each type has a rule in its feature's `Bumps`: what it bumps, how sure we are, a
 
 ### Reads see only what is visible
 
-The database is reached only through `State.Read`, at the clock's now. A value that GitHub shows late ([consistency](consistency.md)) is written with the time from which it shows, and SQL compares it with `statedb.ReadNow`. Only reads use that. A check, a change and a system use the write's own time, `ev.At`.
+The database is reached only through `State.Read`, at the clock's now. A value that GitHub shows late ([consistency](consistency.md)) is written with the time from which it shows, and SQL compares it with `statedb.ReadNow`. Only reads use that. A check, a change and a system use the write's own time, `w.At`.
 
 - **Who reads** is a key bound in SQL (`orgdb.AccessKey`): a login, or a token's own. A repository is visible if it is public or the key has a `repo_permissions` row. Hidden and missing are the same `ErrNotFound`.
 - **Lists** go through one engine, `statedb.Paginate`: keyset cursors in GitHub's own format (`cursor:v2:` and a MessagePack `[key, id]`), and REST's `page` as an offset over the same order. Files, commits and labels page by position (`PaginatePositions`).
@@ -142,7 +142,7 @@ For [the agreement tests](api-agreement.md#read-traces), `State.Trace` records e
 
 ## Testing a write
 
-- **Tests ask the rows.** `domainstest.State` is a state with nobody asking it. `Replay` calls back after each write told, with all that it brought on, and `ReplayEach` after every single write. `Told` is one with a story's writes made, and `Refusal` says why a write isn't taken.
+- **Tests ask the rows.** `domainstest.State` is a state with nobody asking it. `Redo` calls back after each write told, with all that it brought on, and `RedoEach` after every single write. `Told` is one with a story's writes made, and `Refusal` says why a write isn't taken.
 - **Compare with main** what a change may alter without meaning to: send one random stream of writes to both binaries over HTTP, and compare the answers, `seq` in the status, and the reads. It finds what no test asks.
 
 ## The tests in shards

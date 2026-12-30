@@ -75,7 +75,7 @@ func checkFields(schema *ast.Schema, implemented map[string]bool) error {
 //
 // It also runs one field at a time. gqlgen resolves the fields of a selection
 // in goroutines, but the twin is single-threaded: a resolver reads the
-// state, and every read runs the log's release, which isn't safe to call
+// state, and every read runs the twin's release, which isn't safe to call
 // concurrently. The server holds the twin for the whole request (Twin.
 // Exclusive), so this is the only concurrency left, and the lock removes it.
 // A resolver must therefore never wait on another field's resolution (it

@@ -9,7 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// withheld is the rule of an event type GitHub sends, or may send, the
+// withheld is the rule of a write type GitHub sends, or may send, the
 // family's webhook event for and the twin can't make: every App that would get
 // it has it listed, with the reason. action is empty if the twin can't name it.
 // The payload type must be about a repository (repoOf).

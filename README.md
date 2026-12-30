@@ -226,7 +226,7 @@ Run `mise run fidelity` in the dev shell to replay real GitHub recordings offlin
 | `internal/engine/` | What any twin stands on: the one way in for writes, the clock, the one mutex, and the `/__control` every twin has |
 | `internal/twin/` | The GitHub twin on the engine: its domains, webhooks, events feed and budgets |
 | `internal/github/` | The generated GraphQL and REST APIs, git serving, and authentication |
-| `internal/write/`, `internal/statedb/` | What can be written, and the SQLite state that checks and changes, one package each per domain (organisations, pull requests, packages, webhooks) |
+| `internal/write/`, `internal/statedb/` | What a write is, and the SQLite state that takes it, for every twin. GitHub's domains (organisations, pull requests, packages) are in `internal/github`: `orgdomain` what is written and its rules, `orgdb` the tables, and so on |
 | `internal/gitmodel/` | The git the pull request domain needs: commits with real SHAs, merge bases, diffs, merges |
 | `internal/gitrepo/` | Writes a repository's commits and refs into a real bare repository for git to serve |
 | `internal/story/`, `internal/world/` | The story builder, and the base world it tells |

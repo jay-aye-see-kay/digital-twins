@@ -12,7 +12,7 @@ import (
 // the same check suite. The request is one write. The jobs it runs again are made as any
 // run's are, and those it doesn't are copied into it, each a write of the twin's.
 
-// Why a workflow run can't be run again, each wrapped with an eventlog kind.
+// Why a workflow run can't be run again, each wrapped with one of write's kinds.
 var (
 	// ErrWorkflowRunGoing means it isn't over.
 	ErrWorkflowRunGoing = errors.New("the workflow run hasn't completed")

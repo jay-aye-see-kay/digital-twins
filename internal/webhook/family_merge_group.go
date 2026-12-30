@@ -29,7 +29,7 @@ const (
 	groupInvalidated = "invalidated" // its pull request stays, and what it was built on has changed
 )
 
-// mergeGroup is the merge_group event: every group of a merge queue that an event has
+// mergeGroup is the merge_group event: every group of a merge queue that a write has
 // destroyed and then every one it has built, whatever the event, found in the queues
 // before it and after. A group that comes and goes within one event is in neither.
 // Its sender is the queue's bot (open question Q22).
@@ -55,7 +55,7 @@ func mergeGroup() Family {
 	return Family{Event: "merge_group", Causes: causes}
 }
 
-// groupMoves are the groups an event has destroyed and built in a repository, each in
+// groupMoves are the groups a write has destroyed and built in a repository, each in
 // its queue's order.
 type groupMoves struct {
 	repo            int64
@@ -188,7 +188,7 @@ func groupRefsMoved(owes groupRule) Rule {
 
 // groupPushes are the pushes of the branches of groups, by the queue's bot: those it
 // deletes and then those it makes, one after another, so that each is of what the
-// refs before it, the event's own included, didn't have.
+// refs before it, the write's own included, didn't have.
 func groupPushes(g groupMoves, was, now prdb.PushState) []Notice {
 	refs := maps.Clone(now.Refs)
 	for _, m := range g.made {

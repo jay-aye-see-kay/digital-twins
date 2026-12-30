@@ -151,9 +151,9 @@ const (
 	sqlBegin      = "BEGIN"
 	sqlCommit     = "COMMIT"
 	sqlRollback   = "ROLLBACK"
-	sqlSavepoint  = "SAVEPOINT tick"
-	sqlRelease    = "RELEASE tick"
-	sqlRollbackTo = "ROLLBACK TO tick"
+	sqlSavepoint  = "SAVEPOINT one_write"
+	sqlRelease    = "RELEASE one_write"
+	sqlRollbackTo = "ROLLBACK TO one_write"
 )
 
 // hold opens the outer transaction on a connection that stands at the image.

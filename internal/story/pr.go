@@ -477,7 +477,7 @@ func (p *PR) AsDraft() *PR {
 	return p
 }
 
-// By says who acts for the pull request's events from now on. For one that is
+// By says who acts for the pull request's writes from now on. For one that is
 // still being described it sets who opens it; for one that exists it returns
 // a handle acting as someone else and leaves this one as it was, so
 // pr.By("bob").Comment(...) doesn't change who a review handle taken earlier

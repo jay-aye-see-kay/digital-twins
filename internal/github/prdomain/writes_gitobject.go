@@ -31,7 +31,7 @@ func gitObjectPayloads() []write.Payload {
 	return []write.Payload{BlobCreated{}, TreeCreated{}, CommitCreated{}, TagCreated{}}
 }
 
-// Git object refusals, each beside the eventlog sentinel that classifies it.
+// Git object refusals, each beside package write's sentinel that classifies it.
 var (
 	// ErrTreeEntry is a tree entry GitHub refuses for its shape: no path, a
 	// path git can't store, a mode it doesn't know, a type its mode doesn't

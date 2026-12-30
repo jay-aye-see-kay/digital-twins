@@ -168,7 +168,7 @@ func issueOpened(ctx context.Context, c *Cause, p prdomain.IssueOpened) error {
 }
 
 // issueEdited announces what an edit changed: nothing, for one that restates
-// what was there, which no API makes an event of.
+// what was there, which no API writes.
 func issueEdited(_ prdomain.IssueEdited, was, now prdb.IssueState) []Notice {
 	about := AboutIssue{Issue: now.ID}
 	if was.Title != now.Title {

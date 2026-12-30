@@ -46,8 +46,8 @@ func actionsPayloads() []write.Payload {
 	return []write.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, WorkflowArtifactDeleted{}, JobTokenIssued{}, WorkflowDispatched{}, RepositoryDispatched{}, WorkflowScheduleDue{}, WorkflowSchedulesLeftOut{}, WorkflowRunsDue{}, WorkflowRunsDismissed{}}
 }
 
-// Why a workflow run or a workflow can't be changed so, each wrapped with an eventlog
-// kind.
+// Why a workflow run or a workflow can't be changed so, each wrapped with one of
+// write's kinds.
 var (
 	// ErrWorkflowRunOver means a run has completed, so it can't be cancelled.
 	ErrWorkflowRunOver = errors.New("the workflow run has completed")

@@ -32,7 +32,7 @@ const TypeWorkflowArtifactDeleted write.Type = "workflow_artifact_deleted"
 const MaxRetentionDays = orgdomain.DefaultRetentionDays
 
 // ErrArtifact means that what a report calls an artifact can't be one. It is wrapped with
-// an eventlog kind.
+// one of write's kinds.
 var ErrArtifact = errors.New("not an artifact")
 
 // JobArtifact is an artifact as its job uploads it: a name, and one archive of files. It has

@@ -352,7 +352,7 @@ Why each is believed (no capture has a review of a pull request while a team is 
 
 ### Review decision
 
-`reviewDecision` (GraphQL only; REST has no equivalent) is the PR's status "with respect to code review": `APPROVED`, `CHANGES_REQUESTED`, `REVIEW_REQUIRED` or null (the `reviews` system in [pull request events](pull-request-writes.md#projection)). The rules come from two sources: a bulk read of about 1,800 PRs on 2026-11-29, in repositories with rules and without, and **captures on the test org** the same day ([raw captures](raw-captures.md#what-the-captures-show): `review-decision` on `sandbox-b` under branch protection, `pr-bumps` and `bump-timing` on `sandbox-a` with none). Every reviewer in the captures has write.
+`reviewDecision` (GraphQL only; REST has no equivalent) is the PR's status "with respect to code review": `APPROVED`, `CHANGES_REQUESTED`, `REVIEW_REQUIRED` or null (the `reviews` system in [pull request events](pull-request-writes.md#tables-and-systems)). The rules come from two sources: a bulk read of about 1,800 PRs on 2026-11-29, in repositories with rules and without, and **captures on the test org** the same day ([raw captures](raw-captures.md#what-the-captures-show): `review-decision` on `sandbox-b` under branch protection, `pr-bumps` and `bump-timing` on `sandbox-a` with none). Every reviewer in the captures has write.
 
 1. **Only each reviewer's latest opinionated review counts.** `COMMENTED` never replaces a verdict, and a later `APPROVED` replaces an earlier `CHANGES_REQUESTED` and the reverse. **Captured** (admin's `CHANGES_REQUESTED` then `COMMENTED` stayed `CHANGES_REQUESTED`; bravo's `CHANGES_REQUESTED` then `APPROVED` gave `APPROVED`); also observed in the sample. A `PENDING` review has no vote (captured 2026-12-02, [below](#pending-reviews-file-level-comments-and-dismissals)).
 2. **A standing `CHANGES_REQUESTED` wins** over any number of approvals. **Captured**, with and without a rule. The sample's one exception (a merged `home-assistant/core` PR, `APPROVED` with both) is unexplained; a reviewer without write is the guess, and the captures can't test it.
@@ -599,7 +599,7 @@ Where the base has a merge queue, auto-merge [adds to the queue instead](merge-q
 
 The title and the message are null unless they were given [A10], and then the merge has those it would have had by hand at that moment.
 
-**The merge.** The twin writes it itself ([how, and why once](writes.md#an-event-the-twin-makes)), in the tick of the write that removed the last thing holding it: a review, a status or check run, a thread resolved, a push, a rule changed or deleted.
+**The merge.** The twin writes it itself ([how, and why once](writes.md#a-write-the-twin-makes)), in the tick of the write that removed the last thing holding it: a review, a status or check run, a thread resolved, a push, a rule changed or deleted.
 
 - It is by the enabler: `mergedBy`, the `MergedEvent`'s actor and the squash's author [A11]. Their rights are asked at that moment. If they have lost write it waits (inferred).
 - It waits for **every** requirement ("when all merge requirements are met" [A1]): an admin's or a bypasser's enabling skips nothing. Only the list of who may push is asked of the enabler.

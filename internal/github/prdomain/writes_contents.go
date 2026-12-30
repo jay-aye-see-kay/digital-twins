@@ -28,7 +28,7 @@ func contentsPayloads() []write.Payload {
 	return []write.Payload{FileCommitted{}, FileDeleted{}, BranchCommitted{}}
 }
 
-// Contents refusals, each wrapped beside the eventlog sentinel that
+// Contents refusals, each wrapped beside package write's sentinel that
 // classifies it.
 var (
 	// ErrBranchMissing is a write to a branch that isn't there (captured

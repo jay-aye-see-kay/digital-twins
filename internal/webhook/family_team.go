@@ -103,7 +103,7 @@ func teamChanged(ctx context.Context, c *Cause, p orgdomain.TeamChanged) (After,
 			case was.Default != now.Default:
 				reason = teamDefault
 			default:
-				return nil // the same again, which no API makes an event of
+				return nil // the same again, which no API writes
 			}
 		}
 		return c.Owe(ctx, Notice{Action: edited, To: Owner(p.Org), About: about, Withheld: reason})

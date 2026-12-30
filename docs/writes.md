@@ -1,12 +1,12 @@
 # Writes
 
-> What a write is, how to add a type of one, and how an API's handler makes one. The name of this file is from when writes were kept in a log.
+> What a write is, how to add a type of one, and how an API's handler makes one.
 
 How a write is checked, what it changes and what follows from it is in [state](state.md), and why in [one state](one-state.md).
 
 ## Shape
 
-- **Envelope** (`internal/write`): `Seq`, `At`, `Actor`, and a typed `Payload`. The payload has only the cause ("comment posted"). Derived fields never appear in it.
+- **A write** (`internal/write`): `Seq`, `At`, `Actor`, and a typed `Payload`. The payload has only the cause ("comment posted"). Derived fields never appear in it.
 - **One way in**: `engine.Held.Do` for a handler, and `engine.Shell.Do` for who doesn't hold the twin: `/__control`, a story, a test. So a story's write is held to what an API's is. A refused write leaves nothing, and uses no number.
 - **The number** starts at 1 and rises by one, for what the twin makes by itself too. [IDs](#identifiers) are made of it.
 - **Times** are whole seconds in UTC and never decrease as the number rises. Ties are allowed. A draft with a time of its own moves the clock there first, and one before the clock's now is refused (`ErrTimestamp`).
@@ -22,9 +22,9 @@ How a write is checked, what it changes and what follows from it is in [state](s
 - **Tokens are writes.** `token_issued` (holder: a user, or an App's bot) declares a bearer token ([server](server.md#tokens)). Users issue their own; the harness issues a bot's. It bumps nothing. A bot's token may name its installation, narrow it to repositories and permissions the installation holds, and expire (`expires_at`): `POST /app/installations/{id}/access_tokens` issues one as the App, an hour from the clock. `token_revoked` ends a token: the harness, or the bot revoking its own (`DELETE /installation/token`). `app_registered` carries the App's `client_id`, homepage `url`, `public_key` (PEM) and the `permissions` it asks for, so the twin can verify the App's JWT.
 - **A story is direct.** Invitations are accepted and collaborators granted in one write each. A repository invitation can also be told as GitHub has it: `collaborator_invited`, then `collaborator_invitation_accepted` or `collaborator_invitation_declined` by the invitee, or `collaborator_invitation_changed` or `collaborator_invitation_removed` by an admin; `collaborator_added` for a non-member stays as the shortcut.
 
-## An event the twin makes
+## A write the twin makes
 
-Some of GitHub's events have no caller: [auto-merge](domain-pull-requests.md#auto-merge) merges a pull request because an approval, a check or a changed rule removed the last thing holding it. The merge is a write like any other, so webhooks, git and the rest need to know nothing about it. [Workflow runs](actions.md#what-a-workflow-file-starts) are requested the same way, by whoever caused the push, and [their jobs](actions.md#derived-state) queued and skipped, by `github-actions[bot]`.
+Some of what GitHub does has no caller: [auto-merge](domain-pull-requests.md#auto-merge) merges a pull request because an approval, a check or a changed rule removed the last thing holding it. The merge is a write like any other, so webhooks, git and the rest need to know nothing about it. [Workflow runs](actions.md#what-a-workflow-file-starts) are requested the same way, by whoever caused the push, and [their jobs](actions.md#derived-state) queued and skipped, by `github-actions[bot]`.
 
 It is a [follow-up](state.md#what-a-write-brings-on): the state is asked after each write what it now calls for.
 
@@ -58,12 +58,12 @@ A payload that implements `write.Unstepped` (the fault rules, [faults](faults.md
 
 Neither is safe for concurrent use; the server serialises them with the state.
 
-## Adding an event type
+## Adding a write type
 
-1. In the domain's package, a struct with `json` tags in `snake_case` and an `WriteType()` method. Writes refer to repositories by `owner/name`, to what has a number by its number, and to what has neither by database ID.
+1. In the domain's package, a struct with `json` tags in `snake_case` and a `WriteType()` method. Writes refer to repositories by `owner/name`, to what has a number by its number, and to what has neither by database ID.
 2. List it in its file's payloads (`statusPayloads`, say), which the package's `Payloads` puts together.
 3. Its check, its change and its `updatedAt` rule, in its feature ([where things are](state.md#where-things-are)).
-4. Its row in the event type table, in its domain's file of [`internal/github/writetypes`](../internal/github/writetypes/writetypes.go): `type | constants | gate | size | rules | webhook`. Constants is `safe` once the type is known to change none of [REST's constants](rest-organisation.md#how-a-body-is-made); webhook is `family` with a rule in each family it causes, or `silent:` and the reason ([adding an event](webhooks.md#adding-an-event)). The table's own test names a type without a row, and the twin doesn't start with a type that is neither in a family nor silent. Gate, size and rules say whether [some of the systems](state.md#systems-that-look-narrowly) run after it: `gate` or `no gate`, and so on.
+4. Its row in the write type table, in its domain's file of [`internal/github/writetypes`](../internal/github/writetypes/writetypes.go): `type | constants | gate | size | rules | webhook`. Constants is `safe` once the type is known to change none of [REST's constants](rest-organisation.md#how-a-body-is-made); webhook is `family` with a rule in each family it causes, or `silent:` and the reason ([adding an event](webhooks.md#adding-an-event)). The table's own test names a type without a row, and the twin doesn't start with a type that is neither in a family nor silent. Gate, size and rules say whether [some of the systems](state.md#systems-that-look-narrowly) run after it: `gate` or `no gate`, and so on.
 
 ## Identifiers
 
@@ -71,11 +71,11 @@ Neither is safe for concurrent use; the server serialises them with the state.
 
 A bot and its App both take the sequence of the `app_registered` write: they are different types, so their node IDs differ.
 
-An event can create several things of one kind (a review and its comments). The event's own entity (the review) takes the sequence and its children (the comments) `ids.Child(seq, i)`, that is `seq * 1000 + i`, so IDs of a kind still rise with the sequence ([pull request events](pull-request-writes.md#identifiers)). The pull request domain's node IDs carry the repository's ID (`ids.NodeInRepo` and the shapes beside it).
+A write can create several things of one kind (a review and its comments). The write's own entity (the review) takes the sequence and its children (the comments) `ids.Child(seq, i)`, that is `seq * 1000 + i`, so IDs of a kind still rise with the sequence ([pull request writes](pull-request-writes.md#identifiers)). The pull request domain's node IDs carry the repository's ID (`ids.NodeInRepo` and the shapes beside it).
 
 ## Who a write is by, beside its actor
 
-A write by an App's bot with an installation token has `Installation`: the installation it acted through, its `app_installed`'s number. It bounds the bot's reach: a token acts for its own installation's organisation only, though its bot is one actor for every installation of its App (`orgdb.CheckActing`). The API's way in (`twin.Writer.Append`) takes the request's credential and fills it in, so no handler can leave it out; a story's bot's write without it may act through any installation of its App.
+A write by an App's bot with an installation token has `Installation`: the installation it acted through, its `app_installed`'s number. It bounds the bot's reach: a token acts for its own installation's organisation only, though its bot is one actor for every installation of its App (`orgdb.CheckActing`). The API's way in (`twin.Writer.Write`) takes the request's credential and fills it in, so no handler can leave it out; a story's bot's write without it may act through any installation of its App.
 
 A write that a GitHub Actions job made with [its token](actions.md#job-tokens) has `Job`, and no installation: the job's check run, filled in the same way. It is by `github-actions[bot]`, and is refused once the job is over. A runner's reports, and what the twin does of a run by itself, have none.
 
@@ -88,11 +88,11 @@ A write endpoint is a command handler ([decision](writes-now.md)). It runs insid
 1. **Authenticate and find the viewer**, as a read does. Credentials are checked before the route's rules, as on GitHub.
 2. **Check permission per viewer** against the state, with GitHub's answers: a repository the caller can't see is a 404, not a 403; one it sees but may not change is a 403 (or the operation's own 404 where GitHub gives one). A token's scopes and an App's permissions limit it too ([server](server.md#token-scopes)).
 3. **Validate** the body and state. A failure is a 422 in GitHub's shape (`message`, `errors` with `resource`, `field`, `code`, `documentation_url`), a malformed body a 400, a conflict (a name taken, a stale `sha`) the status GitHub gives. The rule itself is the write's check, so a story that does the same thing is refused the same way.
-4. **Make one write** through the one way in, with the caller as its actor (and an installation token's installation, from the credential) and the clock's now as its time. It records the cause ("comment posted"), never the effect; derived fields (`updated_at`, counts) come from the state. A write that changes several things is still one write; a handler never writes SQLite.
+4. **Make one write** through the one way in, with the caller as its actor (and an installation token's installation, from the credential) and the clock's now as its time. It records the cause ("comment posted"), never the effect; derived fields (`updated_at`, counts) come from the state. One that changes several things is still one; a handler never writes SQLite.
 5. **Answer from the state** after it, so the body is what a read would return a moment later. Status codes follow GitHub's (201 for a create with a `Location` header, 200, 204 for a delete, 202 where GitHub accepts and works later). A GraphQL mutation answers with its payload from the same state.
 6. **Secondary rate limits** are not simulated from load. A write counts against the primary budget like a read; a secondary limit comes only from a [scripted fault](faults.md), which fires before the handler and so writes nothing.
 
-A rejected write writes nothing and doesn't move the clock. A story's write and an API-made one are the same write, so a lab story act and a write endpoint are interchangeable.
+A refused write leaves nothing and doesn't move the clock. A story's write and an API-made one are the same write, so a lab story act and a write endpoint are interchangeable.
 
 ### The pieces every write uses
 
@@ -100,13 +100,13 @@ Card 072 (repository create and delete, `createRepository`) built them; later wr
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `twin.Writer` | `internal/twin/write.go` | The one way in as a handler reaches it: `Append(credential, payload)` is `engine.Held.Do` of a draft with no time, so it happens at the clock's now (a step clock then steps), and marks the request's read trace incomplete. Only inside `Exclusive`. `server.New` hands it to both APIs (`rest.Writer`, `graphql.Writer`) |
+| `twin.Writer` | `internal/twin/write.go` | The one way in as a handler reaches it: `Write(credential, payload)` is `engine.Held.Do` of a draft with no time, so it happens at the clock's now (a step clock then steps), and marks the request's read trace incomplete. Only inside `Exclusive`. `server.New` hands it to both APIs (`rest.Writer`, `graphql.Writer`) |
 | `orgdomain.RefusalOf` | `internal/github/orgdomain/refusal.go` | The one classification of a check's refusal (`ErrBlocked`, then `ErrNotAllowed`, `ErrExists`, `ErrInvalid`, `ErrReference`; anything else is a twin fault) that both APIs' `command` switch on, so they can't read a refusal differently |
 | `auth.MayWrite` | `internal/github/auth/write.go` | The one rule for whether a caller may write at all: a user may try any write; an App's JWT only its own operations; an installation token a write its operation lets Apps make (`auth.BotWrite`) with the permissions it needs (`auth.Permissions`). Each API calls it from its one write gate ([server: Apps](server.md#apps)) |
 | `s.writeGate` | `internal/github/rest/write.go` | Every REST write's first step: 401 anonymously, the integration 403 for a caller `auth.MayWrite` refuses. `command` refuses to write for an operation that skipped it (`errUngated`), and `TestEveryWritePassesTheWriteGate` sends every served write as the App's bot (refused, writing nothing), checks each row of the operations table says how it treats an App, and sends each again as an App with every permission |
 | `blocks.Refused` | `internal/github/blocks/blocks.go` | Whether a write to an issue or a pull request is by someone its repository's owner, or its author, has blocked ([the rule](domain.md#a-blocked-users-writes-to-issues-and-pull-requests)). Each API asks through its `notBlocked`, once the viewer is known to see the repository |
-| `service.command` and `refusals` | the same | Writes the operation's one write and maps the check's refusal (`orgdomain.RefusalOf`'s kinds; `blocked` falls back to `invalid`) to the operation's GitHub answer. A refusal the operation doesn't map is a 500, never a guess |
-| `service.commandAll` and `cause` | the same, and `twin.Writer.AppendAll` | One request GitHub makes as one change that the twin keeps as several writes (an issue PATCH that edits, labels and closes): each a `cause`, its payload and its refusals, done as one (all or nothing), all at the clock's now, the clock stepping once; a refusal is answered through the refused cause's refusals |
+| `service.command` and `refusals` | the same | Makes the operation's one write and maps the check's refusal (`orgdomain.RefusalOf`'s kinds; `blocked` falls back to `invalid`) to the operation's GitHub answer. A refusal the operation doesn't map is a 500, never a guess |
+| `service.commandAll` and `cause` | the same, and `twin.Writer.WriteAll` | One request GitHub makes as one change that the twin keeps as several writes (an issue PATCH that edits, labels and closes): each a `cause`, its payload and its refusals, done as one (all or nothing), all at the clock's now, the clock stepping once; a refusal is answered through the refused cause's refusals |
 | `x.validationFailed` and `fieldError` | the same | GitHub's 422: the operation's message ("Repository creation failed.") and `errors[]` entries in GitHub's key order (`resource`, `code`, `field`, `message`), with the operation's `documentation_url` |
 | `x.badBody` and `jsonBody` | the same | A body the generated decoder refuses: not JSON is 400 "Problems parsing JSON", a required field missing is 422 "Invalid request." naming it, anything else 501 (GitHub's wording not captured). The body is read as JSON whatever its `Content-Type`, as GitHub does |
 | `x.requireAccepted` | the same | A classic token's scope, with the operation's own answer, where the handler puts it among its checks: any one of the scopes the write's row in the operations table accepts (`X-Accepted-OAuth-Scopes`, never a 404's), implications included. The check of every write for which the header is the whole rule, so the two can't drift |
@@ -116,9 +116,9 @@ Card 072 (repository create and delete, `createRepository`) built them; later wr
 | Standing | `orgdb.Reader.Standing` | Where a user stands on a repository (a direct grant, a pending invitation, active membership of the owner): what a write that does different things by it reads first (add-collaborator) |
 | Deprecation headers | `internal/github/rest/version.go` (`deprecatedOps`) | `Deprecation`, `Sunset` and the versions `Link` on a superseded version's answer, for the operations GitHub sends them on (captured: `POST /orgs/{org}/repos` under 2022-11-28) |
 | `r.writeGate`, `Resolver.command` and `refusals` | `internal/github/graphql/mutation.go` | The same for a mutation: `writeGate` first (`integrationForbidden` for a caller `auth.MayWrite` refuses), then errors at the mutation's path beside a null payload, with GitHub's types (`unprocessable` is `UNPROCESSABLE`, `noPermission` and `integrationForbidden` are `FORBIDDEN`). A mutation's scopes go in `fieldScopes` (`scopes.go`), checked before the operation runs |
-| `twintest.WantAppended`, `WantNothingAppended` | `internal/twin/twintest` | "This write made exactly these writes, at the clock's now", and "this refused write written nothing and didn't move the clock" |
+| `twintest.WantWrites`, `WantNoWrite` | `internal/twin/twintest` | "This request made exactly these writes, at the clock's now", and "this one was refused, made none and didn't move the clock" |
 | `entityAgrees` and the writes tests | `internal/github/agreement/writes_<domain>_test.go` | A write made through the API, then the entities' own REST-against-GraphQL comparison of what it changed. Every write in the operations table must be sent by one (`everyWriteSent`), so a write needs no line in the coverage lists ([API agreement](api-agreement.md#writes)) |
-| The operations table | [`internal/github/optable/`](../internal/github/optable/optable.go) | One row per operation, in a file per domain; adding an operation adds its row. For REST: its `X-Accepted-OAuth-Scopes` and `X-Accepted-GitHub-Permissions` (the permission sets of which an installation token must hold one, checked before the operation runs: `installationGate`, [server: Apps](server.md#apps)). For a REST write also how it treats an App's installation token (`auth.BotWrite`; `TestEveryWritePassesTheWriteGate`; a test opens one early with `openToApps`, [App writers](app-writers.md#what-the-code-does-now)). For every write, mutations included, the write types it writes, so the replay sends the recorded write and the lab leaves out the act that told it ([fidelity](fidelity.md#writes)) |
+| The operations table | [`internal/github/optable/`](../internal/github/optable/optable.go) | One row per operation, in a file per domain; adding an operation adds its row. For REST: its `X-Accepted-OAuth-Scopes` and `X-Accepted-GitHub-Permissions` (the permission sets of which an installation token must hold one, checked before the operation runs: `installationGate`, [server: Apps](server.md#apps)). For a REST write also how it treats an App's installation token (`auth.BotWrite`; `TestEveryWritePassesTheWriteGate`; a test opens one early with `openToApps`, [App writers](app-writers.md#what-the-code-does-now)). For every write, mutations included, the types it writes, so the replay sends the recorded write and the lab leaves out the act that told it ([fidelity](fidelity.md#writes)) |
 | `mutationWrites` | `internal/github/graphql/mutation.go` | The same for each mutation, with the installation permissions it needs; `r.writeGate` reads it |
 | `fieldPermissions`, `typePermissions` | `internal/github/graphql/apps.go` | GraphQL's same gate, by field and by the type a field resolves to (so `node(id:)` can't get round it). A new field or type an App needs a permission for adds its case, as REST's row for the operation reading the same |
 | The `AccessKey` rule | every new SQL read | A read through `orgdb.ViewerJoin` binds `orgdb.AccessKey(ctx, v)`, never the login, so an installation token reads only what it reaches; a read that doesn't join is keyed only off an entity already read through such a read (`prdb`'s `issueFrom` and `requireIssue`). Nothing enforces it: review checks it |
@@ -126,11 +126,11 @@ Card 072 (repository create and delete, `createRepository`) built them; later wr
 A REST write operation, in order (`ReposDelete` in `service_repo_write.go` is the shortest whole example):
 
 1. `s.writeGate`: the caller (401 anonymously, 403 for an App's bot).
-2. Find what it names as the viewer sees it (`s.repo`, `s.org`): a 404 for what it can't see. Then what GitHub answers before the rule: a permission the state shows (`r.Permission`), the token's scope (`x.requireAccepted`), a body the twin doesn't model (`x.notImplemented`), a value GitHub would answer differently from the domain.
+2. Find what it names as the viewer sees it (`s.repo`, `s.org`): a 404 for what it can't see. Then what GitHub answers before the rule: a permission the state shows (`r.Permission`), the token's scope (`x.requireAccepted`), a body the twin doesn't model (`x.notImplemented`), a value GitHub would answer differently from the check.
 3. `s.command(x, v, payload, refusals{...})` (it returns the error to answer with, or nil). The rule itself (who may create in an organisation, a name taken, its settings) is the write's check, so it isn't written twice: the refusal comes back and `refusals` says what GitHub answers.
 4. Read the result back as a read would (`s.reader.Repo`, `s.fullRepoObj`) and answer: 201 with `Location`, 200, or 204.
 
-**A PATCH causes at most one event.** GitHub's one PATCH can change what the twin keeps as separate causes (`repos/update`: settings, visibility, archiving). The handler compares what was sent with the resource as it is and drops each field at its current value, so a client restating the whole resource still causes one event; nothing left writes nothing and answers the resource as it is; two causes at once are 501 (`repoUpdate.event` in `service_settings_write.go`).
+**A PATCH makes at most one write.** GitHub's one PATCH can change what the twin keeps as separate causes (`repos/update`: settings, visibility, archiving). The handler compares what was sent with the resource as it is and drops each field at its current value, so a client restating the whole resource still makes one write; nothing left writes nothing and answers the resource as it is; two causes at once are 501 (`repoUpdate.does` in `service_settings_write.go`).
 
 **Request bodies carry no defaults.** The REST generator strips `default` from every schema a request body reaches when it trims `openapi.json` ([REST codegen](rest-codegen.md#the-trimmed-description)), so a property the body didn't send is unset (`OptBool.Set` is false) and a PATCH changes only what it names: `repos/update`'s sixteen defaulted properties (`archived: false`, `has_issues: true`, `private: false`) would otherwise all be "sent". A create applies GitHub's default itself, by name: the write records what the body sent (`sentBool`; unset is the domain's default), and a flag the twin doesn't model is 501 only when sent as other than GitHub's default (`offDefault` with the `def…` constants in `service_repo_write.go`).
 
@@ -142,7 +142,7 @@ Messages and statuses GitHub gives for refusals are believed until a capture rec
 
 ### Commands
 
-Most writes need no more than the above: the rule is the write's check, so what REST's and GraphQL's handlers have in common is one write. Where a write decides more than that before it writes, the decision is a **command**, one function that every way of making the write calls:
+Most writes need no more than the above: the rule is the write's check, so what REST's and GraphQL's handlers have in common is one write. Where a request takes more deciding than that, the decision is a **command**, one function that every way of making the write calls:
 
 | Command | Called by |
 | --- | --- |
@@ -156,7 +156,7 @@ What goes where:
 | --- | --- |
 | What the write needs of the caller's role and the thing's state, and the order those are checked in | Who may write at all (`writeGate`, scopes, an App's permissions) and finding the thing as the viewer sees it, with that API's 404 or `NOT_FOUND` |
 | What an input left out means | Reading the input, and refusing input only that API takes (`authorEmail`, a merge queue) |
-| Which writes the write causes, written all or none | The write function it is handed (`s.appender`, `r.appender`), behind that API's gates |
+| Which writes are made, all or none | The write function it is handed (`s.writeAll`, `r.writeAll`), behind that API's gates |
 | Which refusal a domain error is, by payload | The status, error type and words of each refusal |
 |  | Reading the result back and answering |
 
@@ -166,7 +166,7 @@ An update's facets (labels, assignees, the milestone) stay each API's: they are 
 
 A new review's comments are read by each API, as only GraphQL has a thread without a path or a null comment. `Review` takes its refusal of one with the comment, and gives it when that comment's turn comes. A reply, and a review comment on its own, aren't this command: they publish a review of one comment, and which pending review a reply joins is GraphQL's alone.
 
-Write one when both APIs would otherwise make the same choice between causes, or the same checks in the same order. For a write of one write whose rules are all the domain's, it would only rename `command` and `refusals`. Updating a plain issue isn't one: REST and GraphQL make its writes in different orders, and refuse different things ([the differences](../tasks/backlog/update-issue-differences.md)). The [next candidate](../tasks/backlog/shared-write-commands-next.md) is in the backlog.
+Write one when both APIs would otherwise make the same choice between causes, or the same checks in the same order. For a single write whose rules are all its check's, it would only rename `command` and `refusals`. Updating a plain issue isn't one: REST and GraphQL make its writes in different orders, and refuse different things ([the differences](../tasks/backlog/update-issue-differences.md)). The [next candidate](../tasks/backlog/shared-write-commands-next.md) is in the backlog.
 
 ## Not yet written
 

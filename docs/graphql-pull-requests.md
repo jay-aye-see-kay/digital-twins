@@ -10,7 +10,7 @@ flowchart LR
   g -- no --> ni[NOT_IMPLEMENTED]
   g -- yes --> r[resolver_pr.go]
   r --> rd["prdb.Reader<br/>(visibility through orgdb)"]
-  rd --> p[(projection)]
+  rd --> p[(state)]
   r --> c[convert_pr.go]
 ```
 

@@ -16,7 +16,7 @@ import (
 // follows the event, as a push's does (prdb, run_starts.go). "workflow_dispatch and
 // repository_dispatch events always create workflow runs", so a job's own token starts them too.
 
-// Event types for dispatches.
+// Write types for dispatches.
 const (
 	// TypeWorkflowDispatched is somebody running a workflow by hand.
 	TypeWorkflowDispatched write.Type = "workflow_dispatched"
@@ -24,7 +24,7 @@ const (
 	TypeRepositoryDispatched write.Type = "repository_dispatched"
 )
 
-// Why a dispatch isn't taken, each wrapped with an eventlog kind.
+// Why a dispatch isn't taken, each wrapped with one of write's kinds.
 var (
 	// ErrDispatchRefused is GitHub's refusal of a dispatch. What follows its words is
 	// GitHub's message, remembered and not captured (A70; DispatchCase).
@@ -56,7 +56,7 @@ const (
 	maxEventType       = 100   // characters
 )
 
-// RefusedDispatch is a refusal of GitHub's, of an eventlog kind.
+// RefusedDispatch is a refusal of GitHub's, of one of write's kinds.
 func RefusedDispatch(kind error, format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", kind, ErrDispatchRefused, fmt.Sprintf(format, args...))
 }

@@ -19,7 +19,7 @@ import (
 // commit it was at and is at, empty for a ref made or deleted.
 type AboutPush struct {
 	Ref, Before, After string
-	// Was is the repository before the event: what had been pushed.
+	// Was is the repository before the write: what had been pushed.
 	Was prdb.PushState
 	// Several is that other refs were written together with this one.
 	Several bool
@@ -158,7 +158,7 @@ func refsMoved(owes refRule) Rule {
 	})
 }
 
-// pushes are what an event of the type owes for the refs it moved, by name.
+// pushes are what a write of the type owes for the refs it moved, by name.
 // together is the write of several refs it came in, nil if it came alone.
 func pushes(typ write.Type, together *prdomain.RefsTogether, was, now prdb.PushState) []Notice {
 	moved := slices.DeleteFunc(movedRefs(was, now), isGroupRef)

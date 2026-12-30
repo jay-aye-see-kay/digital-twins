@@ -58,7 +58,7 @@ func milestone() Family {
 // milestoneChanged announces what a change edited, and that it closed the
 // milestone or opened it again: two notices for one that does both (open
 // question W89), and none for one that restates what was there, which no API
-// makes an event of.
+// writes.
 func milestoneChanged(was, now prdb.Milestone) []Notice {
 	var out []Notice
 	about := AboutMilestone{ID: was.ID}

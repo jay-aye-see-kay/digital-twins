@@ -60,7 +60,7 @@ const (
 	DeploymentWaiting DeploymentStatusState = "waiting"
 )
 
-// Deployment refusals, each beside the eventlog sentinel that classifies it.
+// Deployment refusals, each beside package write's sentinel that classifies it.
 var (
 	// ErrDeploymentContexts is a deployment of a commit whose statuses and
 	// check runs aren't all successful, among those it requires (GitHub's

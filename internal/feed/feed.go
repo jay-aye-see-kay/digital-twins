@@ -38,7 +38,7 @@ const (
 // Entry is what an item is rendered from.
 type Entry struct {
 	webhook.Announced
-	// ID is the item's own, and Type its GitHub event type.
+	// ID is the item's own, and Type its GitHub write type.
 	ID   int64
 	Type string
 }

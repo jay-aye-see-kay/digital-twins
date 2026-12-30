@@ -39,7 +39,7 @@ const (
 
 // errDeploymentLost is a written deployment or status the state can't
 // read back.
-var errDeploymentLost = errors.New("the written deployment isn't in the projection")
+var errDeploymentLost = errors.New("the written deployment isn't in the state")
 
 // deploymentReadRepo is the repository of a deployment read as the viewer
 // sees it: a private one needs a classic token's repo or repo_deployment

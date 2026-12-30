@@ -47,7 +47,7 @@
 // Each handle acts as the right actor by default: a user as themselves, an
 // organisation as the owner who created it (change it with By), a bot's
 // token as the harness. By on a handle changes who acts for its later writes.
-// Do appends any write of any domain as any actor, which is how causes
+// Do makes any write of any domain as any actor, which is how causes
 // without a method here, and a later domain's, are written.
 //
 // # Pull requests

@@ -151,7 +151,7 @@ type ServiceCreated struct {
 	Options
 }
 
-// The event types of notification services.
+// The write types of notification services.
 const (
 	TypeServiceCreated  write.Type = "notification_service_created"
 	TypeServiceUpdated  write.Type = "notification_service_updated"

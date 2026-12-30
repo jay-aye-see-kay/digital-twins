@@ -46,7 +46,7 @@ func (w Writer) WriteAll(c orgdb.Credential, ps ...write.Payload) (writes []writ
 		drafts[i] = draft(c, p)
 	}
 	if writes, failed, err = w.t.held.Do(drafts...); err != nil {
-		return nil, failed, err //nolint:wrapcheck // it names the event
+		return nil, failed, err //nolint:wrapcheck // it names the write
 	}
 	for _, wr := range writes {
 		if _, ok := wr.Payload.(orgdomain.RepoCreated); ok {

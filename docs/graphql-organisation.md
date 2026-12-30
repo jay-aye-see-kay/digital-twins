@@ -11,7 +11,7 @@ flowchart LR
   g -- no --> ni[NOT_IMPLEMENTED]
   g -- yes --> r[resolver]
   r --> rd["orgdb.Reader<br/>(viewer-aware reads)"]
-  rd --> p[(projection)]
+  rd --> p[(state)]
   r --> m[models: only the fields in fields.txt]
 ```
 

@@ -165,7 +165,7 @@ func statusPayload(x *exchange, req *oas.ReposCreateCommitStatusReq, repo, sha s
 }
 
 // errStatusLost is a posted status the state can't read back.
-var errStatusLost = errors.New("the posted status isn't in the projection")
+var errStatusLost = errors.New("the posted status isn't in the state")
 
 // statusNeedsPush refuses a viewer who may see the repository but not post
 // on it: 404 on a private repository (believed, as GitHub hides what only

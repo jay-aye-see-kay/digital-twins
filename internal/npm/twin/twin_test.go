@@ -33,7 +33,7 @@ func known() []write.Type {
 	return slices.Sorted(maps.Keys(out))
 }
 
-// everyWrite is a story with an event of every type, and with every option given. Two of them are in one second.
+// everyWrite is a story with a write of every type, and with every option given. Two of them are in one second.
 func everyWrite(t *testing.T) *story.World {
 	t.Helper()
 	w := story.New(newYear()).Step(0).User("alice", "alice+<&>@acme.test").User("npm-cli_ops.2", "O'Åke@acme.test").Step(time.Second)

@@ -21,7 +21,7 @@ func pendingPayloads() []write.Payload {
 // PENDING review with an optional body and its inline comments, which only its
 // author can see until review_submitted names it (captured 2026-12-02,
 // review-extras: alpha got 404 for it and saw neither it nor its comment).
-// IDs are as for a submitted review: the review's is the event's sequence,
+// IDs are as for a submitted review: the review's is the write's number,
 // its comments' ids.Child of it.
 //
 // One pending review per reviewer per pull request (believed: GitHub's 422

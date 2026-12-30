@@ -60,7 +60,7 @@ type NPMContents struct {
 }
 
 // ReadNPM reads a version's manifest by itself, whose name and version have to be
-// those given. The error is one of eventlog's.
+// those given. The error is one of package write's.
 func ReadNPM(name, version string, manifest json.RawMessage) (NPMContents, error) {
 	if len(manifest) > MaxDocument {
 		return NPMContents{}, Declined("an npm manifest of %d bytes, over %d", len(manifest), MaxDocument)

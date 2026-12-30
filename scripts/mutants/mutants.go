@@ -66,7 +66,7 @@ const (
 const (
 	// Card 061 closed the others (declared differences conditioned on the
 	// viewer, maintain and triage personas, every Link rel compared).
-	gapSharedCode      = "projection code both APIs share: both are wrong the same way; killed outside agreement by orgdb's TestForksAreCountedAndKeepTheirSourcesVisibility (card 061)"
+	gapSharedCode      = "state code both APIs share: both are wrong the same way; killed outside agreement by orgdb's TestForksAreCountedAndKeepTheirSourcesVisibility (card 061)"
 	gapAgreeingRefusal = "REST's 403 agrees with GraphQL's FORBIDDEN, so only the observed 404 rule shows it; killed outside agreement by rest's TestCollaborators, TestGhCLI and fidelity's TestReplay (before card 061 agreement caught it only because restHidesBelowPush went stale; backlog: required-differences)"
 )
 

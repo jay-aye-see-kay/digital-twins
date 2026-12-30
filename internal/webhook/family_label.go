@@ -47,7 +47,7 @@ func label() Family {
 				}
 				about, withheld := labelEdit(was, now)
 				if about == (AboutLabel{ID: was.ID}) && withheld == "" {
-					return nil // what was there, restated, which no API makes an event of
+					return nil // what was there, restated, which no API writes
 				}
 				return c.oweIn(ctx, p.Repo, Notice{Action: edited, About: about, Withheld: withheld})
 			}, nil

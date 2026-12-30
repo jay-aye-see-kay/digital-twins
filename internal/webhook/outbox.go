@@ -40,7 +40,7 @@ var _ outbox.Rules = (*Outbox)(nil)
 
 // New is the outbox of a state, to be sent as cfg says, but for how
 // long a consumer has, which is GitHub's. It fails if the catalogue doesn't
-// cover the state's event types.
+// cover the state's write types.
 func New(state *statedb.State, world World, r Renderer, cfg outbox.Config) (*Outbox, error) {
 	c, err := catalogueOf(state.WriteTypes())
 	if err != nil {

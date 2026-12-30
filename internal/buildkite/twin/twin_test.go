@@ -25,7 +25,7 @@ import (
 
 func newYear() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
-// everyWrite is a story with an event of every type, of which the twin makes some itself, and
+// everyWrite is a story with a write of every type, of which the twin makes some itself, and
 // two of one type in one second.
 func everyWrite(t *testing.T) *story.World {
 	t.Helper()
@@ -175,7 +175,7 @@ func tellAgents(w *story.World, late *story.Organization) {
 	tellServices(w)
 }
 
-// tellServices has every event of notification services, with every option given.
+// tellServices has every write of notification services, with every option given.
 func tellServices(w *story.World) {
 	const alice = "alice@acme.test"
 	first := hookdomain.ServiceRef{Organization: "late", Service: 1}

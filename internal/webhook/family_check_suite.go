@@ -142,7 +142,7 @@ func suiteless[P write.Payload](of func(P) (repo, ref string)) Rule {
 }
 
 // oweNoSuites withholds requested from each App that a push to the branch would have
-// made a suite for. sender is who moved it, "" for the event's actor.
+// made a suite for. sender is who moved it, "" for the write's actor.
 func (c *Cause) oweNoSuites(ctx context.Context, repo int64, branch, sender string) error {
 	apps, err := c.Pulls.AppsWithoutSuite(ctx, repo, branch)
 	if err != nil {

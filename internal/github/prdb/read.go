@@ -40,21 +40,20 @@ var ErrHidden = errors.New("pending, and not the viewer's")
 // ErrInconsistent means the state holds something its own rules forbid
 // (a review comment on a line that is in no diff): a bug, never answered with
 // a default.
-var ErrInconsistent = errors.New("inconsistent projection")
+var ErrInconsistent = errors.New("inconsistent state")
 
 // Viewer is who is reading, as the organisation module defines it.
 type Viewer = orgdb.Viewer
 
 // Reader reads the pull request domain from a state. Every read goes
-// through State.Read, which first makes the state current with the
-// log. It reads repositories and accounts through the organisation reader.
+// through State.Read, at the clock's now. It reads repositories and accounts through the organisation reader.
 type Reader struct {
 	p   *statedb.State
 	org *orgdb.Reader
 }
 
-// NewReader returns a reader of p, which must be bound to its log
-// (Projection.Bind), and of org's repositories and accounts.
+// NewReader returns a reader of p, which must be bound to a clock
+// (State.Bind), and of org's repositories and accounts.
 func NewReader(p *statedb.State, org *orgdb.Reader) *Reader {
 	return &Reader{p: p, org: org}
 }

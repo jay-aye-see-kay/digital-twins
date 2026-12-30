@@ -26,7 +26,7 @@ func branchPayloads() []write.Payload {
 	return []write.Payload{BranchRenamed{}, BranchesMerged{}}
 }
 
-// Branch refusals, each wrapped beside the eventlog sentinel that classifies
+// Branch refusals, each wrapped beside package write's sentinel that classifies
 // it, so an operation that words them apart can tell which.
 var (
 	// ErrBaseMissing is a merge into a branch that isn't there.

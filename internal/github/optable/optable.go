@@ -5,7 +5,7 @@
 //
 // The REST generator (rest/gen), the REST handlers' headers and permission
 // checks, the App write gate, the fidelity replay and its lab, and the
-// agreement suite's coverage all read it. It depends only on eventlog, so
+// agreement suite's coverage all read it. It depends only on package write, so
 // that any of them can.
 //
 // # Rows

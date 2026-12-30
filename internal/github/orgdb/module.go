@@ -207,7 +207,7 @@ func queryErr(err error) error { return fmt.Errorf("%w: %w", statedb.ErrDatabase
 func queryAll[T any](ctx context.Context, q statedb.Querier, scan func(*sql.Rows) (T, error), query string, args ...any) ([]T, error) {
 	out, err := statedb.QueryAll(ctx, q, scan, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("org projection: %w", err)
+		return nil, fmt.Errorf("org state: %w", err)
 	}
 	return out, nil
 }

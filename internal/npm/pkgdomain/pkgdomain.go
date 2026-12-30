@@ -3,7 +3,7 @@
 // docs/npm.md, "Publishing", "Dist-tags", "Deprecating" and "Who may do what".
 //
 // It judges a change once, for a write of a story and for a request alike: a refusal
-// wraps one of the errors below beside eventlog's own, and the registry's API has npm's
+// wraps one of the errors below beside package write's own, and the registry's API has npm's
 // words for each.
 package pkgdomain
 

@@ -45,7 +45,7 @@ func submittedReview(c *Cause, p prdomain.ReviewSubmitted) int64 {
 }
 
 // verdictsLost withholds dismissed for every approval or request for changes
-// that stood before the event and doesn't after it: what a branch rule
+// that stood before the write and doesn't after it: what a branch rule
 // dismisses as the head moves.
 func verdictsLost() Rule {
 	return before(func(ctx context.Context, c *Cause, _ write.Payload) (After, error) {

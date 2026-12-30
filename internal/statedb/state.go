@@ -39,7 +39,7 @@ var (
 	// words alone, so that no handler takes it for a refusal.
 	ErrFault = errors.New("the twin is at fault")
 	// ErrUnbound means a read before Bind said what time it is.
-	ErrUnbound = errors.New("projection is not bound to a clock")
+	ErrUnbound = errors.New("the state is not bound to a clock")
 )
 
 // Module is one domain. Only Name is required.

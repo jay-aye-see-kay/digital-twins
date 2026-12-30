@@ -55,7 +55,7 @@ func member() Family {
 			}
 			was := grantOn(held, id)
 			if was == p.Permission {
-				return nil, nil // the same again, which no API makes an event of
+				return nil, nil // the same again, which no API writes
 			}
 			n := Notice{Action: edited, To: Repository(id), About: AboutMember{Login: p.User, Was: was, Now: p.Permission}}
 			if !plainPermission(was) || !plainPermission(p.Permission) {

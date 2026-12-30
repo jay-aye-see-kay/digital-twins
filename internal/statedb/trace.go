@@ -193,8 +193,7 @@ func (c *collector) AddRead(_ string, _ []any, rows []readtrace.Row, eof bool) {
 	c.rows, c.eof = rows, eof
 }
 
-// Rows makes the state current, as Read does, and returns the hash of
-// every row a statement returns: what a trace's read is verified against.
+// Rows is the hash of every row that a statement returns, at the clock's now: what a trace's read is verified against.
 // The statement runs as the read path runs it, so its values have the types
 // a request saw.
 func (p *State) Rows(ctx context.Context, query string, args []any) ([]readtrace.Row, error) {

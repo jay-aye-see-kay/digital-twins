@@ -29,7 +29,7 @@ Depends on: none.
 
 Done when: under each clock mode a deadline is made once, at its own second; one jump over several makes each in order, and those they bring on; a write before the deadline cancels or moves it; a saved log loads to the same bytes, and a seed without the deadline's write gets it; batches and rehearsals agree; `event-log.md` has the mechanism, moved from the design.
 
-Files: `eventlog`, its tests, `internal/server`'s status, `event-log.md`.
+Files: `internal/engine`, its tests, `internal/server`'s status, `writes.md`.
 
 ### 2. The rule, entries and groups
 

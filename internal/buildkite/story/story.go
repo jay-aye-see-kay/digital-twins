@@ -24,7 +24,7 @@
 // Time is a cursor: it begins at the time given to New and moves one second on
 // after each write. At and Wait move it, and Step changes the second.
 //
-// Each step is caused by who would cause it. Do appends any write as anybody, for
+// Each step is caused by who would cause it. Do makes any write as anybody, for
 // what has no method here.
 package story
 

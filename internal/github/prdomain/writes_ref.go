@@ -29,7 +29,7 @@ func refPayloads() []write.Payload {
 	return []write.Payload{RefCreated{}, RefUpdated{}, RefDeleted{}}
 }
 
-// Ref refusals, each beside the eventlog sentinel that classifies it, so an
+// Ref refusals, each beside package write's sentinel that classifies it, so an
 // operation that words them apart can tell which.
 var (
 	// ErrRefConflict is a ref beside one it can't sit beside (refs/heads/a

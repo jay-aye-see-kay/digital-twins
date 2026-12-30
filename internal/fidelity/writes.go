@@ -30,7 +30,7 @@ var RefusingWrites = map[string]string{ //nolint:gochecknoglobals // a constant 
 
 // ComputingWrites are implemented operations that aren't a GET and write
 // nothing because there is nothing to write: they compute an answer. Their
-// rows in the operations table say "none" for their events (optable.NoEvents),
+// rows in the operations table say "none" for their events (optable.NoWrites),
 // and the lab has no act of theirs to leave out. Each says why.
 var ComputingWrites = map[string]string{ //nolint:gochecknoglobals // a constant table
 	"repos/generate-release-notes": "the notes \"are not saved anywhere\" (docs/domain-releases.md#generated-notes)",

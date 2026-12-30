@@ -11,7 +11,7 @@ Neither design has a capture behind it. This page adds nothing to either model: 
 | Both have | Verdict | Why |
 | --- | --- | --- |
 | A run or a build made of jobs with dependencies | **Looks alike; separate** | Below |
-| Jobs queued, skipped, cancelled and timed out by the twin | **Shared already** | The engine's [follow-ups](writes.md#an-event-the-twin-makes) and [deadlines](writes.md#a-deadline). Neither twin needs a change to them |
+| Jobs queued, skipped, cancelled and timed out by the twin | **Shared already** | The engine's [follow-ups](writes.md#a-write-the-twin-makes) and [deadlines](writes.md#a-deadline). Neither twin needs a change to them |
 | Somebody outside reporting starts, steps and outcomes | **The events separate; the rule that plays a runner shared** | Seam 3 |
 | Logs and artifacts | **Shared already** | The [blob store](packages.md#the-blob-store), and the expiring links the [registries](packages.md#where-blobs-come-from) have: both services give a link good for a minute. Routes and words are each twin's |
 | A YAML file with conditions, matrices and concurrency | **Looks alike; separate** | Below |

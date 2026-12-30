@@ -30,6 +30,8 @@ A twin's world is **one SQLite database**, and it runs as a **deterministic simu
 - One way in (`engine.Held.Do`), for the example worlds, the `/__control` control endpoints, API writes, git pushes and what the twin does by itself. Nothing else writes to SQLite, but for what requests use up (`UseUp`).
 - A write is one transaction: check, change, systems, follow-ups. It is all done, or rolled back.
 - A check is Go over SQL. One function for each question, whoever asks. Rules of values alone are pure functions, given facts.
+- A domain's package (`prdomain`) is what can be said without the rows; its `db` (`prdb`) is the rows, with the checks and changes. A small domain is one package.
+- An **event** is the service's own (a webhook's, a timeline's, the feed's). What we make is a **write**.
 - SQLite is `modernc.org/sqlite` (pure Go, no cgo).
 - References are checked: a comment on a PR that doesn't exist fails loudly.
 - Every write has its actor.
@@ -114,7 +116,7 @@ Use deterministic simulation testing (DST) language; the reference points are Fo
 
 | Term | Meaning here |
 | --- | --- |
-| Deterministic simulation | Single writer, ticks, all nondeterminism injected |
+| Deterministic simulation | Single writer, all nondeterminism injected |
 | Simulated clock, time compression | Twin time is controlled by the harness, not the wall clock |
 | Seed | Any run reproduces exactly from its random seed and its script |
 | Fault injection (BUGGIFY-style) | Scripted faults via the control plane |
@@ -197,9 +199,9 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 **Engine**
 
 - [your-own-world](docs/your-own-world.md): how a script sets each twin's world up, for whoever uses one
-- [write-log](docs/writes.md): what a write is; add a write type or a write
+- [writes](docs/writes.md): what a write is; add a write type or a write
 - [state](docs/state.md): tables, systems, add a feature
-- [pull-request-events](docs/pull-request-writes.md): that domain's event types
+- [pull-request-writes](docs/pull-request-writes.md): that domain's write types
 - [server](docs/server.md): flags, tokens, Apps, the control plane, the engine under every twin
 - [webhooks](docs/webhooks.md): deliveries to an App
 - [events-feed](docs/events-feed.md): `activity/events`, for consumers that poll
@@ -225,7 +227,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 
 - [milestones-scope](docs/milestones-scope.md): what each milestone covers, and MET
 - [ci-plan](docs/ci-plan.md): a proposal: Actions and the Buildkite twin together, what they share, the decisions, an order
-- [one-state](docs/one-state.md): the decision to drop the write log: one copy of the state, snapshots, `/__control`, and how we get there
+- [one-state](docs/one-state.md): the decision to drop the event log: one copy of the state, snapshots, `/__control`, and how we get there
 - [writes-now](docs/writes-now.md), [organisation-domain-first](docs/organisation-domain-first.md): decisions
 - [tools-and-shipping](docs/tools-and-shipping.md), [releasing](docs/releasing.md)
 - [initial-brief](docs/initial-brief.md): the original intent, partly superseded (holdout scenarios, a one-pipeline v1): this file and later decisions win

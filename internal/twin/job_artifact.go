@@ -31,7 +31,7 @@ func (t *Twin) JobArtifact(ctx context.Context, job int64, a prdomain.JobArtifac
 		}
 		done, _, err := t.held.Do(write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: repo, Run: job, Artifacts: []prdomain.JobArtifact{a}}})
 		if err != nil {
-			return err //nolint:wrapcheck // it names the event
+			return err //nolint:wrapcheck // it names the write
 		}
 		if made, err = t.pulls.ArtifactFile(ctx, ids.Child(done[0].Seq, 1)); err != nil {
 			return fmt.Errorf("the artifact just made: %w", err)

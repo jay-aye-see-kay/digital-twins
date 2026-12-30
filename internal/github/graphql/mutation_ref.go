@@ -304,7 +304,7 @@ func (r *Resolver) commandAllWrites(ctx context.Context, field string, ps []writ
 	return nil, rfs[failed].refused(field, err)
 }
 
-// refused is the mutation field's answer to err, the check's refusal of an event of a
+// refused is the mutation field's answer to err, the check's refusal of a write of a
 // batch (commandAllEvents', or a shared command's).
 func (rf refusals) refused(field string, err error) error {
 	if answer := rf.answerTo(err, orgdomain.RefusalOf(err)); answer != nil {

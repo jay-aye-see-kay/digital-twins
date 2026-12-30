@@ -12,7 +12,7 @@ The 14 REST reads of followers, SSH and signing keys and social accounts are ser
 
 - Recorded in `org-users`, both versions, every persona: `users/list-followers-for-authenticated-user`, `list-followed-by-authenticated-user`, `check-person-is-followed-by-authenticated`, `list-followers-for-user`, `list-following-for-user`, `check-following-for-user`, `list-public-ssh-keys-for-authenticated-user`, `get-public-ssh-key-for-authenticated-user`, `list-public-keys-for-user`, `list-social-accounts-for-authenticated-user`, `list-social-accounts-for-user`, `list-ssh-signing-keys-for-authenticated-user`, `get-ssh-signing-key-for-authenticated-user`, `list-ssh-signing-keys-for-user`.
 - The lab's answers are empty lists, 404s for checks and for a key ID that doesn't exist (card 063 keeps `/user/keys/1` an ID). Shapes for non-empty answers come from the description and docs: believed.
-- No event exists for any of these yet ([event log](../../docs/writes.md#adding-an-event-type), [not yet in the log](../../docs/writes.md#not-yet-in-the-log)).
+- No event exists for any of these yet ([event log](../../docs/writes.md#adding-a-write-type), [not yet in the log](../../docs/writes.md#not-yet-in-the-log)).
 
 ## In scope
 

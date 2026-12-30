@@ -833,7 +833,7 @@ A finished build goes back to a state that isn't final when one of its jobs is r
 
 ## What the twin does by itself
 
-As [follow-ups](writes.md#an-event-the-twin-makes) and [deadlines](writes.md#a-deadline), which need no change in the engine.
+As [follow-ups](writes.md#a-write-the-twin-makes) and [deadlines](writes.md#a-deadline), which need no change in the engine.
 
 **In the same tick**, derived and not recorded: the jobs of new steps, their states, the build's state, which webhooks are owed.
 

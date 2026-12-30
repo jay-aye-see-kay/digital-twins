@@ -34,7 +34,7 @@ func (t *Twin) JobToken(ctx context.Context, job int64, token string) (g orgdb.G
 			}
 		}
 		if _, _, err := t.held.Do(write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.JobTokenIssued{Repo: repo, Job: job, Token: token}}); err != nil {
-			return err //nolint:wrapcheck // it names the event
+			return err //nolint:wrapcheck // it names the write
 		}
 		c, err := t.reader.CredentialForToken(ctx, token)
 		if err != nil {

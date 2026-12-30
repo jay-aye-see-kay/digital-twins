@@ -15,7 +15,7 @@ import (
 )
 
 // Why a merge is refused, beyond the kinds every write has. Each is wrapped
-// with eventlog's kind (ErrInvalid, ErrNotAllowed), so both errors.Is checks
+// with package write's kind (ErrInvalid, ErrNotAllowed), so both errors.Is checks
 // work. MergeRefusal maps them to GitHub's answer.
 var (
 	// ErrMergeConflicts means the pull request conflicts with its base.

@@ -38,7 +38,7 @@ The merge queue. Rulesets.
 
 **Built**
 
-- The engine's hook: `eventlog.Follower`, one method, asked by `Log.settle` after each event admitted for the first time ([the decision](../../docs/writes.md#an-event-the-twin-makes)). The merge is an ordinary `pr_merged` with `auto`, by the enabler, at its cause's time. Nothing else in the engine knows of it.
+- The engine's hook: `eventlog.Follower`, one method, asked by `Log.settle` after each event admitted for the first time ([the decision](../../docs/writes.md#a-write-the-twin-makes)). The merge is an ordinary `pr_merged` with `auto`, by the enabler, at its cause's time. Nothing else in the engine knows of it.
 - `auto_merge_enabled` and `auto_merge_disabled` ([`auto_merge.go`](../../internal/github/prdomain/auto_merge.go)); what ends it, derived in the domain and in the projection, which the oracle compares after every event.
 - `enablePullRequestAutoMerge` and `disablePullRequestAutoMerge` ([`pullwrite`](../../internal/github/pullwrite/auto_merge.go)), `autoMergeRequest`, the viewer's two fields, the four timeline events, REST's `auto_merge` and its timeline, and the two webhook actions.
 - A form in REST's `overlay.txt`, `nullable`: GitHub's description says `auto_merge`'s texts are never null, and an issue on it shows they are.

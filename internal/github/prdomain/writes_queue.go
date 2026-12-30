@@ -23,7 +23,7 @@ func queuePayloads() []write.Payload {
 }
 
 // Why a pull request can't be enqueued, or something done to one that is, each
-// wrapped with an eventlog kind. A conflict is ErrMergeConflicts, and what the
+// wrapped with one of write's kinds. A conflict is ErrMergeConflicts, and what the
 // branch's layers hold it for ErrBranchProtected (EnqueueRefusal).
 var (
 	// ErrAlreadyQueued means it is in the queue.

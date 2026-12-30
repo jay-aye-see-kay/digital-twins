@@ -247,7 +247,7 @@ A repository has its own webhooks, for a consumer that isn't an App (`orgdomain/
 - **`PATCH …/hooks/{id}`**: `events` replaces them all, `add_events` and `remove_events` change them. A `config` replaces the whole config: a secret not given again is removed (documented). Without a `config`, it stays ([W93](#open-questions)). **`PATCH …/hooks/{id}/config`** changes only the settings given.
 - **`last_response`** is left out ([W91](#open-questions)), though the schema requires it.
 - **`POST …/pings`** sends a `ping`, as creating does.
-- **`POST …/tests`** (204) sends this webhook alone "the latest push to the current repository" [S7]: the last `push` of any branch or tag, a deletion included, as that push said it and by whoever pushed it, in a delivery with its own ID and GUID ([W94](#open-questions)). The state keeps which push that was ([`latest_push`](pull-request-writes.md#projection)), so it may come from the example world. A webhook that isn't subscribed to `push` gets the same 204 and no delivery (documented). Where nothing says which push is the latest, the test is a 501 that records nothing ([W200 to W202](#open-questions)). The [events feed](events-feed.md) has no entry for a test.
+- **`POST …/tests`** (204) sends this webhook alone "the latest push to the current repository" [S7]: the last `push` of any branch or tag, a deletion included, as that push said it and by whoever pushed it, in a delivery with its own ID and GUID ([W94](#open-questions)). The state keeps which push that was ([`latest_push`](pull-request-writes.md#tables-and-systems)), so it may come from the example world. A webhook that isn't subscribed to `push` gets the same 204 and no delivery (documented). Where nothing says which push is the latest, the test is a 501 that records nothing ([W200 to W202](#open-questions)). The [events feed](events-feed.md) has no entry for a test.
 - **Its deliveries** are the [deliveries API](#the-deliveries-api) under `…/hooks/{id}/deliveries`.
 
 ### An organisation's own webhooks
@@ -460,7 +460,7 @@ An installation event goes to its App whatever that subscribed to.
 
 ### Adding an event
 
-An event type needs a row whether or not GitHub announces it. Its row in the [event type table](writes.md#adding-an-event-type) says which: `family` if it does, with the type in the family of each webhook event it can cause, with a rule; `silent:` and the reason if not. Without either `twin.New` fails, naming it.
+An event type needs a row whether or not GitHub announces it. Its row in the [event type table](writes.md#adding-a-write-type) says which: `family` if it does, with the type in the family of each webhook event it can cause, with a rule; `silent:` and the reason if not. Without either `twin.New` fails, naming it.
 
 To build a webhook event's payloads, a card touches only that event's own files and one line in each list:
 

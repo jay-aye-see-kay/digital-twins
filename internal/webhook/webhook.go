@@ -2,7 +2,7 @@
 // repository's or an organisation's own, is owed by a write (docs/webhooks.md).
 //
 // A delivery is an effect, so it isn't an event. The Outbox works each one out
-// in the transaction of the event that causes it, payload included, and has it as a row,
+// in the transaction of the write that causes it, payload included, and has it as a row,
 // frozen: a pure function of the writes and of the origin the payloads' URLs
 // have. What the consumer answered comes from outside, so
 // that is an event (internal/github/hooks).
@@ -12,9 +12,9 @@
 // owe which webhook events to whom, the request and its signatures, GitHub's words
 // for an outcome, and redelivery, which is all that a failure leads to.
 //
-// The catalogue says what each event type owes (catalogue.go): a family per
+// The catalogue says what each write type owes (catalogue.go): a family per
 // webhook event, in its own file, and the types no webhook announces, which the
-// event type table names with why (internal/github/writetypes). A type with
+// write type table names with why (internal/github/writetypes). A type with
 // neither fails twin.New, and a test.
 //
 // Rendering is internal/github/rest's, behind Renderer, so that a payload's
@@ -38,7 +38,7 @@ import (
 )
 
 var (
-	// ErrCatalogue means the catalogue doesn't cover the event types exactly
+	// ErrCatalogue means the catalogue doesn't cover the write types exactly
 	// once, or doesn't fit the table of webhook events. It is a mistake in the
 	// code, not in an event.
 	ErrCatalogue = errors.New("webhook catalogue")
@@ -89,10 +89,10 @@ type Recipient struct {
 type Payload struct {
 	// Event is the webhook event's name; Action is empty for one without.
 	Event, Action string
-	// Seq and At are the sequence and time of the event that caused it.
+	// Seq and At are the sequence and time of the write that caused it.
 	Seq int64
 	At  time.Time
-	// Sender is the login of who did it: the event's actor, or for what a merge
+	// Sender is the login of who did it: the write's actor, or for what a merge
 	// queue makes of the event, its bot.
 	Sender string
 	// To is the webhook it goes to, and Installation the installation it goes

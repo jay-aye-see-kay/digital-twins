@@ -35,7 +35,7 @@ const (
 	MaxReleaseAssetSize = 2 << 30
 )
 
-// Asset refusals, each wrapped beside the eventlog sentinel that classifies it.
+// Asset refusals, each wrapped beside package write's sentinel that classifies it.
 var (
 	// ErrReleaseAssetTaken is a name that another asset of the release has:
 	// "you'll receive an error and must delete the old file".

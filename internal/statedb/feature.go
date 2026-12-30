@@ -12,7 +12,7 @@ import (
 
 // ErrWiring means a module's features don't fit together: a mistake in the
 // module's code, not in a write.
-var ErrWiring = errors.New("projection features")
+var ErrWiring = errors.New("module features")
 
 // Change is what one type of write comes to: why the state doesn't take one, and what one
 // does. Checked makes it.

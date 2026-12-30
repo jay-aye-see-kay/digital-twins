@@ -25,7 +25,7 @@ import (
 // whether it changes a constant (then the field must read the state) and
 // adds its row, under a comment that says why it is safe.
 
-// accountSafe are the event types known not to change the account constants.
+// accountSafe are the write types known not to change the account constants.
 // A user's profile (company, blog, Twitter name, bio, hireable flag: card 067)
 // is read from the state, not a constant; nothing here sets a
 // notification email, makes a gist, verifies an organisation or makes a site
@@ -37,7 +37,7 @@ import (
 // resolver_account.go) hold too.
 func accountSafe() []string { return tableSafe() }
 
-// repoSafe are the event types known not to change the repository constants
+// repoSafe are the write types known not to change the repository constants
 // (language, pages, mirror, and GraphQL's in convert.go's repoConstants:
 // lock, mirror, social preview, sponsorships, issue creation policy and
 // issue fields, card 082): none of them publishes pages, locks or mirrors a

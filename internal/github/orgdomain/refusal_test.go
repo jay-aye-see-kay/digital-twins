@@ -9,7 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-var errOther = errors.New("the projection failed")
+var errOther = errors.New("the state failed")
 
 // TestRefusalOf: each sentinel a check wraps is its kind, a block before
 // the ErrInvalid it is wrapped beside, and anything else is no refusal.

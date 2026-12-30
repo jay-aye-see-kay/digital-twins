@@ -6,7 +6,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types for stars and watching (card 069). Each is a user acting on a
+// Write types for stars and watching (card 069). Each is a user acting on a
 // repository they can read; the counts (stargazers_count, subscribers_count)
 // and when a star was made are the state's, never the event's.
 const (

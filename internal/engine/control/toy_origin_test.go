@@ -25,7 +25,7 @@ import (
 )
 
 // The toy with an origin that streams (internal/engine/origin): a door films who rings,
-// and its film, which can be long, is a blob that the event names. Whoever may ask for a
+// and its film, which can be long, is a blob that the write names. Whoever may ask for a
 // film is sent on to a signed address (internal/engine/signed) that needs no credential.
 
 type bellFilmed struct {

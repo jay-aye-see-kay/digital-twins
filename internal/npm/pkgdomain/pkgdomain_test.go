@@ -49,7 +49,7 @@ func version(t *testing.T, name, number string, change ...func(*pkgdomain.Versio
 	return p
 }
 
-// TestRefusals: each reason beside eventlog's own error, which is all that the API goes by.
+// TestRefusals: each reason beside package write's own error, which is all that the API goes by.
 func TestRefusals(t *testing.T) {
 	t.Parallel()
 	d := world(

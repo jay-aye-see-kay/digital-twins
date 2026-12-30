@@ -11,26 +11,26 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Family is one webhook event: what each event type that can cause it owes.
+// Family is one webhook event: what each write type that can cause it owes.
 // It is declared in the event's own file (family_<event>.go) and listed once,
-// in families. An event type can be in several families.
+// in families. A write type can be in several families.
 type Family struct {
 	// Event is the webhook event's name, one of orgdomain.WebhookEvents.
 	Event string
-	// Causes are the event types that cause it, each with its rule.
+	// Causes are the write types that cause it, each with its rule.
 	Causes map[write.Type]Rule
 }
 
 // Rule says what one event owes of its family's webhook event. It runs before
-// the event is applied, so the World it reads is the old one: a rule that
+// the write is applied, so the World it reads is the old one: a rule that
 // announces what the event removes calls Cause.Owe there. It returns what to do
-// once the event is applied, nil for nothing, which can close over what the
+// once the write is applied, nil for nothing, which can close over what the
 // rule read before.
 //
 // Make one with before, after or withheld.
 type Rule func(ctx context.Context, c *Cause) (After, error)
 
-// After is the part of a rule that runs once the event is applied.
+// After is the part of a rule that runs once the write is applied.
 type After func(ctx context.Context) error
 
 // families are the webhook events, in the order one cause's deliveries come in
@@ -86,7 +86,7 @@ func families() []Family {
 }
 
 // before is a rule for one payload type that needs the old world: f runs before
-// the event is applied, and what it returns after.
+// the write is applied, and what it returns after.
 func before[P write.Payload](f func(ctx context.Context, c *Cause, p P) (After, error)) Rule {
 	return func(ctx context.Context, c *Cause) (After, error) {
 		p, ok := c.Write.Payload.(P)
@@ -98,14 +98,14 @@ func before[P write.Payload](f func(ctx context.Context, c *Cause, p P) (After, 
 }
 
 // after is a rule for one payload type that needs only the new world: f runs
-// once the event is applied.
+// once the write is applied.
 func after[P write.Payload](f func(ctx context.Context, c *Cause, p P) error) Rule {
 	return before(func(_ context.Context, c *Cause, p P) (After, error) {
 		return func(ctx context.Context) error { return f(ctx, c, p) }, nil
 	})
 }
 
-// also adds a rule for an event type to those a family has, to run after its own.
+// also adds a rule for a write type to those a family has, to run after its own.
 func also(causes map[write.Type]Rule, typ write.Type, next Rule) {
 	first, ok := causes[typ]
 	if !ok {
@@ -139,7 +139,7 @@ func both(first, next Rule) Rule {
 	}
 }
 
-// rule is a family's rule for one event type, with the family's place in the
+// rule is a family's rule for one write type, with the family's place in the
 // catalogue.
 type rule struct {
 	family int
@@ -147,7 +147,7 @@ type rule struct {
 	run    Rule
 }
 
-// catalogue is what every event type owes.
+// catalogue is what every write type owes.
 type catalogue struct {
 	rules map[write.Type][]rule
 }

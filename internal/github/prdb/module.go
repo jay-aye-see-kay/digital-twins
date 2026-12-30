@@ -165,7 +165,7 @@ func apply(w statedb.Wiring[rule], tx statedb.Tx, wr write.Write) error {
 	return mergeReached(ctx, tx, wr)
 }
 
-// systems are the module's. They run after the event is applied,
+// systems are the module's. They run after the write is applied,
 // in this order, each reading what the ones above it wrote:
 //
 //  1. forget_stores: the git stores kept in memory of deleted repositories
@@ -178,7 +178,7 @@ func apply(w statedb.Wiring[rule], tx statedb.Tx, wr write.Write) error {
 //     branch gets (apply_rule.go, card 166). branch_layers: what holds each
 //     branch, by where it comes from (apply_layers.go, card 225), which reviews
 //     and checks_gate read. repo_size and those two run after the types that the
-//     event type table says.
+//     write type table says.
 //     merge_queue: the entries, their groups and the groups' branches, whose
 //     layers it works out again (apply_queue.go, card 255).
 //  2. pull_git: for every open pull request, the commits it spans, its changed
@@ -335,7 +335,7 @@ func execOne(ctx context.Context, tx statedb.Tx, query string, args ...any) erro
 func queryAll[T any](ctx context.Context, q statedb.Querier, scan func(*sql.Rows) (T, error), query string, args ...any) ([]T, error) {
 	out, err := statedb.QueryAll(ctx, q, scan, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("pull request projection: %w", err)
+		return nil, fmt.Errorf("pull request state: %w", err)
 	}
 	return out, nil
 }
