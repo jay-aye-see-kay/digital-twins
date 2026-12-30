@@ -229,20 +229,7 @@ func tellActions(w *story.World) {
 	api := w.Repo(RepoAPI)
 	ci := api.Workflow(CIWorkflow, "CI").By(Alice).Plans("build", "lint")
 	head := api.RefSHA("rework-routes")
-	// The twin queues them by itself once a run is a follow-up again
-	// (tasks/ready/396-github-thin-path.md), and this goes.
-	queued := func(event string) *story.WorkflowRunRef {
-		w.Step(0)
-		run := ci.Run(head, event)
-		for i, name := range []string{"build", "lint"} {
-			if i == 1 {
-				w.Step(story.DefaultStep)
-			}
-			w.Do(orgdomain.ActionsBot, prdomain.CheckRunCreated{Repo: RepoAPI, HeadSHA: head, Name: name, Status: prdomain.CheckQueued, CheckSuite: run.SuiteID(), Job: i + 1})
-		}
-		return run
-	}
-	for _, run := range []*story.WorkflowRunRef{queued("push"), queued("pull_request")} {
+	for _, run := range []*story.WorkflowRunRef{ci.Run(head, "push"), ci.Run(head, "pull_request")} {
 		run.Job("build").Steps("Set up job", "Run actions/checkout@v4", "Run go test ./...", "Complete job").
 			Logs(setUpLog, checkoutLog, testLog, completeLog).
 			Artifacts(prdomain.JobArtifact{Name: TestReport, Files: map[string]string{"junit.xml": testReport}}).

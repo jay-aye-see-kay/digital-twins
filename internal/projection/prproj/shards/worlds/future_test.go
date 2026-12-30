@@ -54,6 +54,7 @@ func mayBeLater() map[string]string {
 		"repo_invitations_sent.ends_at":  anEnd,
 		"user_statuses.expires_at":       anEnd,
 		"workflow_artifacts.expires_at":  anEnd,
+		"running.due":                    anEnd,
 
 		"actors.created_at": realDate,
 		"actors.updated_at": realDate,

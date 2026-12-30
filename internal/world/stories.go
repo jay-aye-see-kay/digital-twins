@@ -396,7 +396,7 @@ func StoryFile(name string) ([]byte, error) {
 	if bytes.Equal(free, padded) {
 		return free, nil
 	}
-	bound, err := seedfile.Delta(BaseFile, bytes.Count(base, []byte("\n")), base, whole)
+	bound, err := seedfile.Delta(BaseFile, seedfile.Last(base), base, whole)
 	if err != nil {
 		return nil, fmt.Errorf("story %s: %w", name, err)
 	}

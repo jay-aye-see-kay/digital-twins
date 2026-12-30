@@ -384,9 +384,9 @@ func standsForMatrix(ctx context.Context, tx projection.Tx, suite int64, place i
 // last with another ID, made now (observed, docs/public-ci.md). One no runner took has no
 // start of its own: it starts, as any such job, as it is made, and keeps its end.
 func copyJob(ctx context.Context, tx projection.Tx, ev eventlog.Event, of int64) error {
-	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, copy_of, unexpanded, outputs, ended_seq, status, conclusion,
+	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, copy_of, unexpanded, outputs, no_outputs, ended_seq, status, conclusion,
 			started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, annotations_count, created_at, stale_at)
-		SELECT ?1, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.name, c.job, wr.run_attempt, c.id, c.unexpanded, c.outputs, c.ended_seq, c.status, c.conclusion,
+		SELECT ?1, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.name, c.job, wr.run_attempt, c.id, c.unexpanded, c.outputs, c.no_outputs, c.ended_seq, c.status, c.conclusion,
 			IIF(EXISTS (SELECT 1 FROM job_runners r WHERE r.run_id = c.id), c.started_at, ?2), c.completed_at,
 			c.details_url, c.external_id, c.output_title, c.output_summary, c.output_text, c.annotations_count, ?2, c.stale_at
 		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE c.id = ?3`, ev.Seq, ts(ev), of); err != nil {

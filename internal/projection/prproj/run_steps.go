@@ -81,7 +81,7 @@ func runNow(db projection.DB, suite int64) (r prdomain.RunNow, ok bool) {
 		j.Outputs = map[string]string{}
 		return j, unmarshalList(*outputs, &j.Outputs)
 	}, `SELECT c.job, c.id, c.attempt, c.status, COALESCE(c.conclusion, ''), c.copy_of IS NOT NULL, c.unexpanded, c.queued_at, c.began_at, c.told_at, c.evicted,
-			EXISTS (SELECT 1 FROM concurrency_members m WHERE m.run_id = c.id), c.outputs, COALESCE(c.ended_seq, 0)
+			EXISTS (SELECT 1 FROM concurrency_members m WHERE m.run_id = c.id), COALESCE(c.outputs, IIF(c.no_outputs, '{}', NULL)), COALESCE(c.ended_seq, 0)
 		FROM check_runs c WHERE c.suite_id = ? AND c.superseded = 0 AND c.job IS NOT NULL ORDER BY c.id`, suite) {
 		for name, value := range j.Outputs {
 			if value == "" { // "If an output evaluates to an empty string, the output is not set."
