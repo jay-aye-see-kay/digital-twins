@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -25,17 +26,18 @@ import (
 type mover struct {
 	*twin.Twin
 
-	move func(d time.Duration)
+	writes *controltest.Writes
+	move   func(d time.Duration)
 }
 
-// kept is all that the projection has of the builds, and the log.
-func (m mover) kept(t *testing.T) (log string, builds []buildproj.Build, of map[int64][]buildproj.Job) {
+// kept is all that the state has of the builds, and what was written.
+func (m mover) kept(t *testing.T) (writes []eventlog.Event, builds []buildproj.Build, of map[int64][]buildproj.Job) {
 	t.Helper()
-	var saved bytes.Buffer
-	if err := m.Save(&saved); err != nil {
+	s, err := m.Status()
+	if err != nil {
 		t.Fatal(err)
 	}
-	last := m.Status().Seq
+	last := s.Seq
 	if err := m.Exclusive(func() error {
 		var ids []int64
 		for id := int64(1); id <= last; id++ {
@@ -49,12 +51,12 @@ func (m mover) kept(t *testing.T) (log string, builds []buildproj.Build, of map[
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return saved.String(), builds, of
+	return m.writes.After(0), builds, of
 }
 
 // TestOneJumpAndSmallSteps: builds that random things happen to over weeks, half of them run
-// by random rules, are the same whether the clock jumps from one to the next, goes there in
-// small steps with reads between them, or the log is loaded again at the end.
+// by random rules, are the same whether the clock jumps from one to the next, or goes there in
+// small steps with reads between them.
 func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one story
 	t.Parallel()
 	kinds := map[eventlog.Type]int{}
@@ -75,24 +77,25 @@ func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one st
 			t.Fatal(err)
 		}
 		r, by := rng.New(uint64(run)), rng.New(uint64(run)+99)
-		make1 := func() *twin.Twin {
+		make1 := func() *mover {
 			clk, err := clock.NewManual(time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC))
 			if err != nil {
 				t.Fatal(err)
 			}
-			tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+			m := &mover{writes: &controltest.Writes{}}
+			m.Twin, err = twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Around: m.writes.Around})
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { _ = tw.Close() })
-			return tw
+			t.Cleanup(func() { _ = m.Close() })
+			return m
 		}
 		advance := func(tw *twin.Twin, d time.Duration) {
-			if _, _, err := tw.AdvanceClock(d); err != nil {
+			if _, err := tw.AdvanceClock(d); err != nil {
 				t.Fatal(err)
 			}
 		}
-		jumps, small := mover{Twin: make1()}, mover{Twin: make1()}
+		jumps, small := make1(), make1()
 		jumps.move = func(d time.Duration) { advance(jumps.Twin, d) }
 		small.move = func(d time.Duration) {
 			for d > 0 {
@@ -100,7 +103,9 @@ func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one st
 				advance(small.Twin, one)
 				d -= one
 				if by.IntN(3) == 0 {
-					small.Status()
+					if _, err := small.Status(); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 		}
@@ -115,7 +120,7 @@ func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one st
 				actor, p = ruling(r)
 			}
 			answers := [2]string{}
-			for i, m := range []mover{jumps, small} {
+			for i, m := range []*mover{jumps, small} {
 				m.move(d)
 				if err := m.Exclusive(func() error {
 					_, err := m.Writer().Append(actor, p)
@@ -133,22 +138,10 @@ func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one st
 		small.move(40 * 24 * time.Hour)
 		log, builds, of := jumps.kept(t)
 		log2, builds2, of2 := small.kept(t)
-		if log != log2 || !reflect.DeepEqual(builds, builds2) || !reflect.DeepEqual(of, of2) {
-			t.Fatalf("run %d: with a jump\n%s\nand with steps\n%s", run, log, log2)
+		if !reflect.DeepEqual(log, log2) || !reflect.DeepEqual(builds, builds2) || !reflect.DeepEqual(of, of2) {
+			t.Fatalf("run %d: with a jump\n%v\nand with steps\n%v", run, log, log2)
 		}
-		clk, err := clock.NewManual(jumps.ReadClock().Now)
-		if err != nil {
-			t.Fatal(err)
-		}
-		again, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader([]byte(log))})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer again.Close() //nolint:errcheck // a test's
-		if log3, builds3, of3 := (mover{Twin: again}).kept(t); log != log3 || !reflect.DeepEqual(builds, builds3) || !reflect.DeepEqual(of, of3) {
-			t.Fatalf("run %d: loaded again it differs", run)
-		}
-		for _, ev := range again.EventsAfter(0) {
+		for _, ev := range log {
 			kinds[ev.Type()]++
 		}
 	}

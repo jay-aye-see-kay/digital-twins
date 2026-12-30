@@ -108,7 +108,7 @@ func TestPartsOfASecond(t *testing.T) {
 func TestEventsThatNameTooLittle(t *testing.T) {
 	t.Parallel()
 	h := built(t, func(_ *story.World, acme *story.Organization) { acme.Build("ci", "main", "HEAD", "Try") })
-	before := h.twin.Status().Seq
+	before := h.seq()
 	for _, event := range []string{
 		`"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"ci","build":1}`,
 		`"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"ci","build":1,"job":null}`,
@@ -123,7 +123,7 @@ func TestEventsThatNameTooLittle(t *testing.T) {
 			t.Errorf("taken: %s", event)
 		}
 	}
-	if after := h.twin.Status().Seq; after != before {
+	if after := h.seq(); after != before {
 		t.Errorf("%d events", after-before)
 	}
 }

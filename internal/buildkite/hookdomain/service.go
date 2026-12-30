@@ -220,9 +220,9 @@ func (s Service) Rescoped(was Service) bool {
 	return s.Scope != was.Scope || !slices.Equal(s.Pipelines, was.Pipelines) || !slices.Equal(s.Clusters, was.Clusters)
 }
 
-// refusals is why a service can't be made so, or changed to be, if was isn't nil. What it was
-// about already is let be: the pipelines that a scope named may have been deleted since.
-func (s Service) refusals(was *Service) []refusal.Reason {
+// refusals is why there can't be such a service. scoped is that what it is about is new, and
+// is to be judged too.
+func (s Service) refusals(scoped bool) []refusal.Reason {
 	var all []refusal.Reason
 	at, err := url.Parse(s.URL)
 	switch {
@@ -246,7 +246,7 @@ func (s Service) refusals(was *Service) []refusal.Reason {
 			all = append(all, refuse("build_states."+state, "is unknown"))
 		}
 	}
-	if was == nil || s.Rescoped(*was) {
+	if scoped {
 		all = append(all, s.scopeRefusals()...)
 	}
 	switch {

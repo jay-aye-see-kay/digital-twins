@@ -1,8 +1,8 @@
 // Package webhook derives the webhooks that an organisation's notification services are
-// owed from the event log (docs/buildkite.md, "Webhooks").
+// owed for what is written (docs/buildkite.md, "Webhooks").
 //
-// A webhook is an effect, so it is no event: Owes works each one out in the tick of the
-// event that causes it, body included. How it is kept, sent, recorded and waited for is
+// A webhook is an effect, so it is no write: Owes works each one out in the transaction of the
+// write that causes it, body included. How it is kept, sent, recorded and waited for is
 // any twin's (internal/engine/outbox). What is here is what of it is Buildkite's: which
 // webhook events an event is told as (notices.go), to which services, the request and
 // its token or signature, and that a failure leads to nothing.
@@ -30,7 +30,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Timeout is how long whoever a webhook goes to has to answer, on a wall clock. No page
@@ -38,7 +37,7 @@ import (
 // (docs/buildkite.md, K7).
 const Timeout = 10 * time.Second
 
-// World is what the rules and a renderer read, as an event leaves it.
+// World is what the rules and a renderer read, as a write leaves it.
 type World struct {
 	Who       *orgproj.Reader
 	Pipelines *pipeproj.Reader
@@ -65,25 +64,21 @@ type Renderer interface {
 	Render(ctx context.Context, w World, about Subject, to hookproj.Service) (complete func() ([]byte, error), err error)
 }
 
-// Outbox is the twin's outbox with Buildkite's rules: every webhook that the log has
+// Outbox is the twin's outbox with Buildkite's rules: every webhook that the writes have
 // caused.
 type Outbox struct {
 	*outbox.Outbox
 
-	proj     *projection.Projection
 	world    World
 	renderer Renderer
-	// hooked is false until the log has a notification service: until then an event
-	// costs a type assertion.
-	hooked bool
 }
 
 var _ outbox.Rules = (*Outbox)(nil)
 
-// New is an empty outbox over the projection, to be sent as cfg says, but for how long
-// there is to answer. Every webhook is past until Loaded.
-func New(proj *projection.Projection, w World, r Renderer, cfg outbox.Config) (*Outbox, error) {
-	o := &Outbox{proj: proj, world: w, renderer: r}
+// New is an empty outbox, to be sent as cfg says, but for how long there is to answer.
+// Every webhook is past until Loaded.
+func New(w World, r Renderer, cfg outbox.Config) (*Outbox, error) {
+	o := &Outbox{world: w, renderer: r}
 	cfg.Timeout = Timeout
 	var err error
 	if o.Outbox, err = outbox.New(o, cfg); err != nil {
@@ -103,22 +98,19 @@ type About struct {
 
 // Owes implements outbox.Rules. An attempt owes nothing, whatever came of it: no page
 // says that Buildkite tries again (K7).
-func (o *Outbox) Owes(ev eventlog.Event) (owed []outbox.Call, err error) {
-	if !o.hooked {
-		if _, ok := ev.Payload.(hookdomain.ServiceCreated); !ok {
-			return nil, nil
+func (o *Outbox) Owes(ev eventlog.Event) (after func() ([]outbox.Call, error), err error) {
+	return func() ([]outbox.Call, error) {
+		ctx := context.Background()
+		hooked, err := o.world.Hooks.Any(ctx)
+		if err != nil || !hooked {
+			return nil, err //nolint:wrapcheck // it says what it is
 		}
-		o.hooked = true
-	}
-	// Reads here release nothing, as the log is in the middle of a tick.
-	err = o.proj.Pinned(ev.At, func() error {
-		owed, err = o.owed(context.Background(), ev)
-		return err
-	})
-	if err != nil {
-		return nil, fmt.Errorf("webhooks: %w", err)
-	}
-	return owed, nil
+		owed, err := o.owed(ctx, ev)
+		if err != nil {
+			return nil, fmt.Errorf("webhooks: %w", err)
+		}
+		return owed, nil
+	}, nil
 }
 
 func (o *Outbox) owed(ctx context.Context, ev eventlog.Event) ([]outbox.Call, error) {

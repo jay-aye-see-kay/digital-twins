@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
@@ -19,6 +20,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -220,10 +223,10 @@ func (b *told) happens(t *testing.T, ev eventlog.Event) { //nolint:funlen // eac
 		// Its rule is for 1 alone, once. So the next event is its retry.
 		j.report.Retrying = len(j.may.Command.Retry.Automatic) > 0 && *p.ExitStatus == 1 && !b.told.Canceled && !j.report.Canceled && !j.byRule()
 	case builddomain.JobRetried:
-		b.retried(job(p.JobRef), map[bool]string{true: buildproj.RetryAutomatic, false: buildproj.RetryManual}[p.Auto])
+		b.retried(job(p.JobRef), map[bool]string{true: builddomain.RetryAutomatic, false: builddomain.RetryManual}[p.Auto])
 	case builddomain.JobsRetried:
 		for _, number := range p.Jobs {
-			b.retried(b.all[number], buildproj.RetryManual)
+			b.retried(b.all[number], builddomain.RetryManual)
 		}
 	case builddomain.StepsUploaded:
 		j := job(p.JobRef)
@@ -260,7 +263,7 @@ func (b *told) retried(was *toldJob, how string) {
 // byRule is whether a rule has had the job's step retried before.
 func (j *toldJob) byRule() bool {
 	for ; j.source != nil; j = j.source {
-		if j.source.how == buildproj.RetryAutomatic {
+		if j.source.how == builddomain.RetryAutomatic {
 			return true
 		}
 	}
@@ -316,7 +319,7 @@ func about(p eventlog.Payload) builddomain.BuildRef {
 
 // TestKeptStatesAreTheFunctions: whatever happens to some builds at once, each row has
 // what jobs.Plan.Derive says of that build's own reports, after every event, and so
-// does the twin that its log makes again.
+// does a twin of its image.
 func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // one story
 	t.Parallel()
 	r := rng.New(1)
@@ -340,20 +343,21 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: r, Seed: bytes.NewReader(seed)})
+	var writes controltest.Writes
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: r, Seed: bytes.NewReader(seed), Around: writes.Around})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tw.Close() //nolint:errcheck // a test's
 	open, order := map[builddomain.BuildRef]*told{}, []*told{}
 	seen, kinds := map[jobs.BuildState]int{}, map[eventlog.Type]int{}
-	last := tw.Status().Seq
+	last := statusOf(t, tw).Seq
 	// follow gives each event since the last time to its build, and checks what is kept of
 	// those that had any.
 	follow := func() error {
 		changed := []*told{}
-		tw.Status() // which makes what the last event's step of the clock brought on
-		for _, ev := range tw.EventsAfter(last) {
+		statusOf(t, tw) // which makes what the last event's step of the clock brought on
+		for _, ev := range writes.After(last) {
 			last = ev.Seq
 			kinds[ev.Type()]++
 			if p, ok := ev.Payload.(builddomain.BuildCreated); ok {
@@ -391,7 +395,7 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 		case n < 2*len(configurations):
 			err = do(ann, builddomain.BuildCreated{Organization: "acme", Pipeline: fmt.Sprintf("p%d", n%len(configurations)), Commit: "HEAD", Branch: "main"})
 		case r.IntN(40) == 0:
-			if _, _, err = tw.AdvanceClock(time.Duration(1+r.IntN(100)) * time.Minute); err == nil {
+			if _, err = tw.AdvanceClock(time.Duration(1+r.IntN(100)) * time.Minute); err == nil {
 				err = follow()
 			}
 		default:
@@ -403,7 +407,7 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 			t.Fatal(err)
 		}
 	}
-	if _, _, err := tw.AdvanceClock(20 * 24 * time.Hour); err != nil {
+	if _, err := tw.AdvanceClock(20 * 24 * time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if err := follow(); err != nil {
@@ -425,15 +429,16 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 		}
 	}
 
-	var log bytes.Buffer
-	if err := tw.Save(&log); err != nil {
-		t.Fatal(err)
-	}
-	end, err := clock.NewManual(start().AddDate(0, 1, 0))
+	// And an image of it has them all as they are.
+	img, err := tw.Image()
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := twin.New(twin.Config{Clock: end, Rand: r, Seed: &log})
+	end, err := clock.NewManual(start())
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := twin.New(twin.Config{Clock: end, Rand: r, From: projection.ImageOf(img.Bytes())})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,16 +453,25 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 	}
 }
 
+func statusOf(t *testing.T, tw *twin.Twin) engine.Status {
+	t.Helper()
+	s, err := tw.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 // TestDeletingScansNothing: whatever goes with a row that can be deleted is found by an index
 // on the key that refers to it. A pipeline's builds took minutes without one.
 func TestDeletingScansNothing(t *testing.T) {
 	t.Parallel()
-	p, err := projection.New(twin.Modules()...)
+	p, err := projection.New(twin.Modules(blob.InlineOnly{})...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer p.Close() //nolint:errcheck // a test's
-	p.Bind(func() (time.Time, error) { return start(), nil })
+	p.Bind(start)
 	db, err := p.Read(t.Context())
 	if err != nil {
 		t.Fatal(err)

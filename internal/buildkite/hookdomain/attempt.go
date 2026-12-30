@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // TypeDeliveryAttempted is the event type of DeliveryAttempted.
@@ -65,16 +66,13 @@ func (DeliveryAttempted) EventType() eventlog.Type { return TypeDeliveryAttempte
 // Unstepped implements eventlog.Unstepped: an answer is nothing done on Buildkite.
 func (DeliveryAttempted) Unstepped() {}
 
-// Unscheduled implements eventlog.Unscheduled: nobody knows an answer before it.
-func (DeliveryAttempted) Unscheduled() {}
-
 // SelfRecorded implements eventlog.SelfRecorded.
 func (DeliveryAttempted) SelfRecorded() {}
 
 // AttemptOf implements outbox.Attempt.
 func (p DeliveryAttempted) AttemptOf() int64 { return p.Delivery }
 
-func (p DeliveryAttempted) check(d *Domain, ev eventlog.Event) error {
+func (p DeliveryAttempted) check(db projection.DB, ev eventlog.Event) error {
 	bad := func(class error, format string, args ...any) error {
 		return fmt.Errorf("%w: the attempt at webhook delivery %d: %s", class, p.Delivery, fmt.Sprintf(format, args...))
 	}
@@ -84,7 +82,7 @@ func (p DeliveryAttempted) check(d *Domain, ev eventlog.Event) error {
 		return bad(eventlog.ErrNotAllowed, "the harness records it, and not %q", ev.Actor)
 	case p.Delivery < 1:
 		return bad(eventlog.ErrReference, "there is no such delivery")
-	case d.attempted[p.Delivery]:
+	case db.Has(`SELECT 1 FROM webhook_attempts WHERE delivery = ?`, p.Delivery):
 		return bad(eventlog.ErrExists, "it has had its one attempt")
 	case !slices.Contains([]Ended{Answered, Refused, Unresolved, Untrusted, TimedOut, Broken}, p.Ended):
 		return bad(eventlog.ErrInvalid, "ended %q", p.Ended)
@@ -98,4 +96,6 @@ func (p DeliveryAttempted) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (p DeliveryAttempted) apply(d *Domain) { d.attempted[p.Delivery] = true }
+func (p DeliveryAttempted) apply(tx projection.Tx, _ eventlog.Event) {
+	tx.Exec(`INSERT INTO webhook_attempts VALUES (?)`, p.Delivery)
+}

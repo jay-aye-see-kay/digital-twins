@@ -197,11 +197,11 @@ func BenchmarkRuledBuilds(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				if _, _, err := tw.AdvanceClock(7 * 24 * time.Hour); err != nil {
+				if _, err := tw.AdvanceClock(7 * 24 * time.Hour); err != nil {
 					b.Fatal(err)
 				}
-				if last := tw.Status().Seq; last < 31000 {
-					b.Fatalf("%d events", last)
+				if s, err := tw.Status(); err != nil || s.Seq < 31000 {
+					b.Fatalf("%d events, %v", s.Seq, err)
 				}
 				_ = tw.Close()
 			}

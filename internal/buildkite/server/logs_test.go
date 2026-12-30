@@ -1,9 +1,7 @@
 package server_test
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,11 +14,7 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 const orgJobs = "/v2/organizations/acme/jobs/"
@@ -231,28 +225,6 @@ func TestLargeLogs(t *testing.T) { //nolint:funlen // one story
 	}
 	if tail := h.accepting("text/plain", orgJobs+id+"/log", "bytes=-5"); tail.raw != "log\r\n" {
 		t.Errorf("its end: %q", tail.raw)
-	}
-
-	// The world is its log and its blobs: without them a load says which, all of them.
-	var saved bytes.Buffer
-	if err := h.twin.Save(&saved); err != nil {
-		t.Fatal(err)
-	}
-	other := blob.Text(strings.Repeat("b", blob.InlineMax+1))
-	line := mustJSON(t, map[string]any{"at": "2026-01-01T02:00:00Z", "actor": "twin", "type": "job_log_written", "payload": map[string]any{
-		"organization": "acme", "pipeline": "ci", "build": 2, "job": 0, "log": map[string]any{"digest": other.Digest, "size": other.Size},
-	}})
-	_, err = twin.New(twin.Config{Clock: manual(t), Rand: rng.New(1), Seed: strings.NewReader(saved.String() + line + "\n"), Blobs: store(t)})
-	if !errors.Is(err, eventlog.ErrReference) || !strings.Contains(err.Error(), string(hash.Digest())) || !strings.Contains(err.Error(), string(other.Digest)) || !strings.Contains(err.Error(), "lacks 2") {
-		t.Errorf("without its blobs: %v", err)
-	}
-	blobs, err := h.twin.Blobs()
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := pipedFixture{fixture: loadWith(t, saved.Bytes(), manual(t), blobs)}
-	if was, is := h.accepting("text/plain", orgJobs+id+"/log", ""), again.accepting("text/plain", orgJobs+id+"/log", ""); is.status != http.StatusOK || is.raw != was.raw {
-		t.Errorf("loaded again: %d", is.status)
 	}
 }
 

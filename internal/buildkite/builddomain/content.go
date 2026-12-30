@@ -9,7 +9,7 @@ import (
 )
 
 // checkContent refuses a content whose bytes aren't there, naming them.
-func (d *Domain) checkContent(c blob.Content) error {
+func (d state) checkContent(c blob.Content) error {
 	switch err := d.blobs.Check(c.Ref); {
 	case err == nil:
 		return nil

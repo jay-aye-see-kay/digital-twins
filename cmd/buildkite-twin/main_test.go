@@ -8,12 +8,14 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 )
 
@@ -69,14 +71,11 @@ func TestRun(t *testing.T) {
 	if got := get("/_twin/status"); !strings.Contains(got, `"seq":3,"now":"2026-03-01T00:00:02Z"`) {
 		t.Error(got)
 	}
-	if got := get("/_twin/events"); got != seed {
-		t.Errorf("the seed is saved as\n%s", got)
-	}
 	stop()
 	if err := <-done; err != nil {
 		t.Error(err)
 	}
-	if !strings.Contains(log.String(), "listening on http://"+addr+" (clock step at 2026-03-01T00:00:02Z, 3 events, 0 scheduled)") {
+	if !strings.Contains(log.String(), "listening on http://"+addr+" (clock step at 2026-03-01T00:00:02Z, 3 events)") {
 		t.Error(log.String())
 	}
 }
@@ -155,24 +154,36 @@ func TestBlobDir(t *testing.T) {
 }
 
 // TestAWaitEndsAsTheTwinStops, and doesn't hold it for the five seconds that a request has.
-func TestAWaitEndsAsTheTwinStops(t *testing.T) {
+func TestAWaitEndsAsTheTwinStops(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	ready, done := make(chan string, 1), make(chan error, 1)
 	var log bytes.Buffer
 	go func() {
-		done <- run(ctx, []string{"-addr", "127.0.0.1:0"}, none, &log, func(addr string) { ready <- addr })
+		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-seed-file", exampleWorld}, none, &log, func(addr string) { ready <- addr })
 	}()
+	over := make(chan struct{})
+	bot := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-over })) // who never answers
+	defer bot.Close()
+	defer close(over)
 	answered := make(chan int, 1)
 	addr := <-ready
-	go func() {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr+"/_twin/webhooks/wait", strings.NewReader(`{"until":{"type":"user_created","after":0},"timeout":60}`))
+	post := func(path, body string) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr+path, strings.NewReader(body))
 		if err != nil {
-			t.Error(err)
-			return
+			return nil, err //nolint:wrapcheck // for the test to see
 		}
-		resp, err := http.DefaultClient.Do(req)
+		req.Header.Set("Authorization", "Bearer "+world.OwenToken)
+		return http.DefaultClient.Do(req)
+	}
+	resp, err := post("/v2/organizations/acme/services", `{"provider":"webhook","settings":{"url":"`+bot.URL+`","token":"t","events":["ping"]}}`)
+	if err != nil || resp.StatusCode != http.StatusCreated {
+		t.Fatal(resp, err)
+	}
+	_ = resp.Body.Close()
+	go func() {
+		resp, err := post("/_twin/webhooks/wait", `{"settled":true,"timeout":60}`)
 		if err != nil {
 			answered <- 0 // cut off before it waited
 			return

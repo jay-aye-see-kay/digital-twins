@@ -141,9 +141,9 @@ const shopSteps = `steps:
 // Base tells the example world, the same each time.
 //
 // It is a list of chapters. Add one at the end, on a day of its own: what is there
-// keeps its IDs, which are made from an event's place in the log and its time. Begin and
+// keeps its IDs, which are made from a write's number and its time. Begin and
 // end it before July: a build ends 30 days after it was made, and those of underWay are to
-// stay as they are. A twin begins where the chapters end, and ends is still to come.
+// stay as they are.
 func Base() *story.World {
 	w := story.New(at(time.April, 7, 9, 0))
 	for _, chapter := range []func(*story.World){
@@ -157,7 +157,6 @@ func Base() *story.World {
 	} {
 		chapter(w)
 	}
-	ends(w.Stand())
 	return w
 }
 
@@ -243,19 +242,6 @@ func underWay(w *story.World) {
 	alice.Build(API, mainBranch, "607f8e9dacbbcad9e8f70615233445566778899a", "Count the requests").Accept(0).Start(0)
 	w.At(at(time.June, 3, 9, 15))
 	bob.Build(API, "faster-tests", "718a9facbdccdbeaf908172634455667788990ab", "Run the tests in parallel")
-}
-
-// ends has what underWay left running cancelled, and the agents say that it stopped, on the day
-// before the first build is too old. On a step or a manual clock that is still to come. On the real time
-// it has happened: otherwise those builds, too old by then, would wait for ever for an agent to
-// say that it stopped.
-func ends(w *story.World) {
-	acme := w.TheOrganization(Org, Alice)
-	w.At(at(time.July, 1, 9, 0))
-	const terminated = 128 + 15 // by SIGTERM
-	acme.TheBuild(API, 4).Cancel().Finish(1, terminated)
-	acme.TheBuild(API, 5).Finish(0, terminated)
-	acme.TheBuild(API, 6).Cancel().Finish(0, terminated)
 }
 
 // again has what was tried more than once, all of web: a build whose tests failed and then

@@ -1,3 +1,6 @@
+// Package buildproj reads builds, their jobs, agents and artifacts, from the tables of
+// builddomain. A build's row and its jobs' hold what they are doing, so that a list of builds
+// works nothing out.
 package buildproj
 
 import (
@@ -58,7 +61,7 @@ type Origin struct {
 // Job is a job of a build.
 type Job struct {
 	ID, BuildID    int64
-	Number         int // what events name it by
+	Number         int // what a write names it by
 	UUID, StepUUID string
 	Kind           steps.Kind
 	// Key, Label, Command, ArtifactPaths and SkipReason are nil where the step has
@@ -100,7 +103,7 @@ type Job struct {
 
 // RetrySource is a job that was retried, and how, as the retry has it.
 type RetrySource struct {
-	UUID, Type string        // RetryManual or RetryAutomatic
+	UUID, Type string        // builddomain.RetryManual or RetryAutomatic
 	By         *orgproj.User // nil for one that nobody asked for
 }
 
@@ -196,7 +199,7 @@ func (r *Reader) Build(ctx context.Context, pipeline int64, number int) (Build, 
 	return only(r.builds(ctx, conditions{[]string{`b.pipeline_id = ?`, `b.number = ?`}, []any{pipeline, number}}, projection.PageArgs{Size: 1}))
 }
 
-// ByID is the build with an ID, which is its event's sequence number.
+// ByID is the build with an ID, which is the number of the write that made it.
 func (r *Reader) ByID(ctx context.Context, id int64) (Build, error) {
 	return only(r.builds(ctx, conditions{[]string{`b.id = ?`}, []any{id}}, projection.PageArgs{Size: 1}))
 }
@@ -361,7 +364,7 @@ func (r *Reader) JobByID(ctx context.Context, id int64) (Job, error) {
 	return only(list(ctx, r, projection.Spec[Job]{Select: jobColumns, From: fromJobs, Where: []string{`j.id = ?`}, Args: []any{id}, ID: jobKey, Page: projection.PageArgs{Size: 1}, Scan: scanJob}))
 }
 
-// LogPart is a piece of a job's log, as one event told it.
+// LogPart is a piece of a job's log, as one write told it.
 type LogPart struct {
 	Digest    digest.Digest
 	Size      int64

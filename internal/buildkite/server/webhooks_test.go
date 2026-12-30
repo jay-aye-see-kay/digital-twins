@@ -26,6 +26,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
@@ -322,7 +323,7 @@ func TestSignature(t *testing.T) {
 
 // TestFailures: one that is answered with a 500, one that nobody answers and one whose
 // target isn't allowed are recorded, each once, and never sent again. What came of them
-// is in the saved log, which sends nothing when it is loaded.
+// is kept.
 func TestFailures(t *testing.T) {
 	t.Parallel()
 	h, bot := hearing(t), receive(t)
@@ -343,26 +344,18 @@ func TestFailures(t *testing.T) {
 	if got := events(bot.heard()); got != "ping" {
 		t.Errorf("heard %s", got)
 	}
-	log := h.send(http.MethodGet, "/_twin/events", "", "").raw
+	log := mustJSON(t, h.writes.After(0))
 	for _, want := range []string{
 		`"ended":"answered","status":500,"headers":[{"name":"Content-Length","value":"13"},{"name":"Content-Type","value":"text/plain; charset=utf-8"},{"name":"X-Content-Type-Options","value":"nosniff"},{"name":"X-Why","value":"tired"}],"body":"out of order\n","duration":0}`,
 		`"ended":"refused","duration":0}`,
 	} {
 		if strings.Count(log, want) != 1 {
-			t.Errorf("the log lacks %s:\n%s", want, log)
+			t.Errorf("the writes lack %s:\n%s", want, log)
 		}
 	}
 	listed := h.send(http.MethodGet, "/_twin/webhooks", "", "").raw
 	if strings.Contains(listed, "xxx-yyy-zzz") || !strings.Contains(listed, `"X-Buildkite-Token":"********"`) || !strings.Contains(listed, `"response":{"headers":[`) {
 		t.Errorf("listed as %s", listed)
-	}
-	again := load(t, []byte(log), manualAt(t, h.twin.ReadClock().Now))
-	replayed := again.send(http.MethodGet, "/_twin/webhooks", "", "").raw
-	if origin := strings.NewReplacer(h.url, "bk", again.url, "bk"); origin.Replace(replayed) != origin.Replace(listed) {
-		t.Errorf("the saved log has\n%s\nwant\n%s", replayed, listed)
-	}
-	if again.deliver(); len(bot.heard()) > 0 {
-		t.Error("the load sent something")
 	}
 	// Only the twin records what came of one, and only of one there is.
 	if got := h.event("twin", "webhook_delivery_attempted", `{"delivery":1001,"ended":"timed_out","duration":0}`); got.status != http.StatusUnprocessableEntity {
@@ -399,7 +392,7 @@ func TestTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := loadConfig(t, twin.Config{Clock: clock.NewWall(), Rand: rng.New(1), Seed: bytes.NewReader(seed), Timers: func(d time.Duration, fire func()) (stop func()) {
+	f := loadConfig(t, twin.Config{Clock: clock.NewWall(), Seed: bytes.NewReader(seed), Timers: func(d time.Duration, fire func()) (stop func()) {
 		if d > time.Minute { // the test's own wait
 			return clock.RealTimers(d, fire)
 		}
@@ -425,8 +418,8 @@ func TestTimeout(t *testing.T) {
 	if got := f.send(http.MethodPost, "/_twin/webhooks/wait", "", `{"settled":true,"timeout":120}`); got.status != http.StatusOK {
 		t.Errorf("%d %s", got.status, got.raw)
 	}
-	if got := f.send(http.MethodGet, "/_twin/events", "", "").raw; strings.Count(got, `"type":"webhook_delivery_attempted"`) != 1 || !strings.Contains(got, `"ended":"timed_out"`) {
-		t.Errorf("the log has %s", got)
+	if got := mustJSON(t, f.writes.After(0)); strings.Count(got, `"type":"webhook_delivery_attempted"`) != 1 || !strings.Contains(got, `"ended":"timed_out"`) {
+		t.Errorf("it wrote %s", got)
 	}
 	if got := events(bot.heard()); got != "ping" {
 		t.Errorf("heard %s", got)
@@ -570,7 +563,7 @@ func TestNotificationServices(t *testing.T) { //nolint:funlen // one service's l
 		}
 	}
 	h.want(h.ask("notification-services/get-notification-service", at, all, http.StatusOK), made.raw)
-	before := h.twin.Status().Seq
+	before := h.seq()
 	send := func(fields ...string) string {
 		t.Helper()
 		body := map[string]any{}
@@ -585,7 +578,7 @@ func TestNotificationServices(t *testing.T) { //nolint:funlen // one service's l
 	}
 	// "a get-update round trip does not overwrite secrets", and here records nothing.
 	h.want(h.tell("notification-services/update-notification-service", at, all, send("description", "scope", "scope_uuids", "branch_configuration", "build_states", "settings"), http.StatusOK), made.raw)
-	if after := h.twin.Status().Seq; after != before {
+	if after := h.seq(); after != before {
 		t.Errorf("sent back, it made %d events", after-before)
 	}
 
@@ -629,7 +622,7 @@ func TestBadServices(t *testing.T) {
 	t.Parallel()
 	h := piped(t)
 	id := h.hook(`{"url":"http://127.0.0.1:1/","token":"t","events":["ping"]}`, "")
-	before := h.twin.Status().Seq
+	before := h.seq()
 	const whole = `"url":"http://x/","token":"t","events":["ping"]`
 	for _, c := range []struct{ body, want string }{
 		{`{"settings":{}}`, "Provider can't be blank"},
@@ -666,7 +659,7 @@ func TestBadServices(t *testing.T) {
 	}
 	h.want(h.tell("notification-services/update-notification-service", services+"/"+id, all, `{"settings":{"version":2}}`, http.StatusUnprocessableEntity), `{"message":"Validation failed: Settings version can't be downgraded"}`)
 	h.want(h.tell("notification-services/update-notification-service", services+"/"+id, all, `{"provider":"slack","settings":{"theme":"text"}}`, http.StatusUnprocessableEntity), `{"message":"Validation failed: Provider can't be changed"}`)
-	if after := h.twin.Status().Seq; after != before {
+	if after := h.seq(); after != before {
 		t.Errorf("refusals made %d events", after-before)
 	}
 	// An event is held to the same.
@@ -824,7 +817,7 @@ func TestScheduledOnce(t *testing.T) {
 	}
 }
 
-// TestBodiesMadeLater: the body of a webhook that is past as the log is loaded is made as it is
+// TestBodiesMadeLater: the body of a webhook that is past as a seed is loaded is made as it is
 // listed, and is what it is when the same event comes later and it is made at once.
 func TestBodiesMadeLater(t *testing.T) {
 	t.Parallel()
@@ -843,16 +836,17 @@ func TestBodiesMadeLater(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listed := func(from time.Time) []map[string]any {
+	listed := func(seed []byte, then ...eventlog.Event) []map[string]any {
 		t.Helper()
-		cfg := twin.Config{Clock: manualAt(t, from), Rand: rng.New(1), Seed: bytes.NewReader(seed), Webhooks: rest.NewWebhookBodies("http://bk.test")}
-		tw, err := twin.New(cfg)
+		tw, err := twin.New(twin.Config{Clock: manualAt(t, newYear()), Rand: rng.New(1), Seed: bytes.NewReader(seed), Webhooks: rest.NewWebhookBodies("http://bk.test")})
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer tw.Close() //nolint:errcheck // a test's
-		if _, dropped, err := tw.SetClock(newYear().Add(time.Hour)); err != nil || len(dropped) > 0 {
-			t.Fatal(dropped, err)
+		for _, ev := range then {
+			if _, _, err := tw.Do(eventlog.Draft{At: ev.At, Actor: ev.Actor, Payload: ev.Payload}); err != nil {
+				t.Fatal(err)
+			}
 		}
 		calls, err := tw.Outbox().Read()
 		if err != nil {
@@ -864,7 +858,7 @@ func TestBodiesMadeLater(t *testing.T) {
 		}
 		return out
 	}
-	later, atOnce := listed(newYear().Add(time.Hour)), listed(newYear())
+	later, atOnce := listed(seed), listed(nil, w.Events()...)
 	if len(later) < 15 || !reflect.DeepEqual(later, atOnce) {
 		t.Errorf("%d made later:\n%v\n%d made at once:\n%v", len(later), later, len(atOnce), atOnce)
 	}

@@ -6,11 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 const alice = "alice@acme.test"
@@ -27,7 +28,7 @@ func seed(t *testing.T, more func(w *story.World)) (string, error) {
 	return string(out), err
 }
 
-// TestAttempts: what a saved log can say came of a webhook.
+// TestAttempts: what can be said to have come of a webhook.
 func TestAttempts(t *testing.T) {
 	t.Parallel()
 	log, err := seed(t, nil)
@@ -54,8 +55,16 @@ func TestAttempts(t *testing.T) {
 		"two bodies":           {attempt("twin", `{"delivery":4001,"ended":"answered","status":200,"body":"x","body_base64":"/w==","duration":0}`), eventlog.ErrInvalid},
 		"back in time":         {attempt("twin", `{"delivery":4001,"ended":"refused","duration":-1}`), eventlog.ErrInvalid},
 	} {
-		if _, err := eventlog.Load(strings.NewReader(log+c.lines), nil, twin.Domains(blob.InlineOnly{})); !errors.Is(err, c.want) {
+		clk, err := clock.NewManual(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(log + c.lines)})
+		if !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+		if err == nil {
+			_ = tw.Close()
 		}
 	}
 }
