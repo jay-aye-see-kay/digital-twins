@@ -271,16 +271,16 @@ func followQueues(db projection.DB, offer func(eventlog.Draft) (goOn bool)) {
 }
 
 // landingsDue offers the ends of the queues' waits for their minimum.
-func landingsDue(db projection.DB, offer func(time.Time, eventlog.Draft) (goOn bool)) {
+func landingsDue(db projection.DB, _ time.Time, offer func(time.Time, func() eventlog.Draft) (goOn bool)) {
 	queuesDue(db, offer, queueNow.landing)
 }
 
 // groupsDue offers the ends of the time that the checks of groups have.
-func groupsDue(db projection.DB, offer func(time.Time, eventlog.Draft) (goOn bool)) {
+func groupsDue(db projection.DB, _ time.Time, offer func(time.Time, func() eventlog.Draft) (goOn bool)) {
 	queuesDue(db, offer, queueNow.timeout)
 }
 
-func queuesDue(db projection.DB, offer func(time.Time, eventlog.Draft) (goOn bool), of ownOfQueue) {
+func queuesDue(db projection.DB, offer func(time.Time, func() eventlog.Draft) (goOn bool), of ownOfQueue) {
 	type due struct {
 		at   time.Time
 		does eventlog.Payload
@@ -293,7 +293,7 @@ func queuesDue(db projection.DB, offer func(time.Time, eventlog.Draft) (goOn boo
 	}
 	slices.SortStableFunc(all, func(a, b due) int { return a.at.Compare(b.at) })
 	for _, d := range all {
-		if !offer(d.at, queueDraft(d.does)) {
+		if !offer(d.at, func() eventlog.Draft { return queueDraft(d.does) }) {
 			return
 		}
 	}
