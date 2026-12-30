@@ -45,10 +45,13 @@ func deploymentTables() []string {
 		-- latest_only says that only its latest status is shown: a job's, to an environment
 		-- that had no protection as the deployment was made
 		latest_only INTEGER NOT NULL CHECK (latest_only IN (0, 1)),
+		-- state is its latest status's, '' with none
+		state TEXT NOT NULL DEFAULT '',
 		-- inactive_by_id is who makes it inactive next, once a later one to its environment has
 		-- succeeded (followDeployments), NULL for nobody
 		inactive_by_id INTEGER REFERENCES actors (id) ON DELETE NO ACTION
 	) STRICT`,
+		`CREATE INDEX deployments_active ON deployments (repo_id, environment, id) WHERE state = 'success'`,
 		`CREATE INDEX deployments_inactive_next ON deployments (id) WHERE inactive_by_id IS NOT NULL`,
 		`CREATE INDEX deployments_by_job ON deployments (job_id) WHERE job_id IS NOT NULL`,
 		`CREATE INDEX deployments_by_repo ON deployments (repo_id, id)`,
@@ -131,15 +134,14 @@ func applyDeploymentStatusCreated(ctx context.Context, tx projection.Tx, ev even
 		ev.Seq, string(p.State), p.Description, p.EnvironmentURL, logURL, creator, ts(ev), p.Deployment); err != nil {
 		return err
 	}
-	tx.Exec(`UPDATE deployments SET updated_at = ?, inactive_by_id = NULL WHERE id = ?`, ts(ev), p.Deployment)
+	tx.Exec(`UPDATE deployments SET updated_at = ?, state = ?, inactive_by_id = NULL WHERE id = ?`, ts(ev), string(p.State), p.Deployment)
 	if p.AutoInactivates() {
 		// "All prior non-transient, non-production environment deployments in the same repository
 		// with the same environment name", and of those only the ones "that had a success state"
 		// (documented). A job's is made inactive by who made it, and not by who deployed after
 		// (observed: docs/domain-deployments.md#a-jobs-environment).
 		tx.ExecAll(`UPDATE deployments AS d SET inactive_by_id = IIF(d.job_id IS NULL, ?, d.creator_id) FROM deployments later
-			WHERE later.id = ? AND d.repo_id = later.repo_id AND d.id < later.id AND d.environment = later.environment AND NOT d.transient AND NOT d.production
-				AND (SELECT s.state FROM deployment_statuses s WHERE s.deployment_id = d.id ORDER BY s.id DESC LIMIT 1) = 'success'`, creator, p.Deployment)
+			WHERE later.id = ? AND d.repo_id = later.repo_id AND d.id < later.id AND d.environment = later.environment AND d.state = 'success' AND NOT d.transient AND NOT d.production`, creator, p.Deployment)
 	}
 	return nil
 }

@@ -144,6 +144,7 @@ A job of a workflow that names an `environment` deploys to it: the job has a dep
   | A later job's deployment to the environment succeeds | `inactive`, [as any](#inactive-deployments), by who made this deployment and with this job's page (O) |
 
 - **Only the latest status is shown** of a job's deployment to an environment that had no protection when it was made: what every such deployment seen had (O, eight of them: its end alone, or `inactive` alone). The log has every status as an event of its own, and the lists, `GET` by ID, GraphQL and `latestStatus` show the last. **The alternative not chosen**: that GitHub keeps one status row and rewrites it. A reader couldn't tell the two apart but by a status's ID and `created_at`, which here are each status's own. If a capture shows the history, the rule that hides it goes and no log changes; if it shows one row rewritten, the statuses' IDs change, and so the logs that name them.
+- **Once somebody deletes a job's deployment** nothing more is said of it, and the run goes on (twin).
 - **`deployment: false`** makes no deployment (P). A job that is skipped has none, nor one that a re-run copies; a job that is run again has a new one.
 - **Webhooks**: `deployment` and `deployment_status` as for any, with the run as `workflow_run`, its workflow as `workflow`, and for a status the job as `check_run`, each as its own event has it.
 - **Not served yet**: a check run's `deployment` over REST, `CheckRun.deployment`, and `performed_via_github_app`, which is GitHub Actions for these (O).

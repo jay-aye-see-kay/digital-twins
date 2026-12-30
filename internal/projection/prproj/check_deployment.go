@@ -119,7 +119,7 @@ func checkDeploymentDeleted(db projection.DB, ev eventlog.Event, p prdomain.Depl
 	}
 	var state prdomain.DeploymentStatusState
 	var only, onlyInEnvironment bool
-	if !db.Get(`SELECT COALESCE((SELECT s.state FROM deployment_statuses s WHERE s.deployment_id = d.id ORDER BY s.id DESC LIMIT 1), ''),
+	if !db.Get(`SELECT d.state,
 			NOT EXISTS (SELECT 1 FROM deployments o WHERE o.repo_id = d.repo_id AND o.id <> d.id),
 			NOT EXISTS (SELECT 1 FROM deployments o WHERE o.repo_id = d.repo_id AND o.id <> d.id AND o.environment = d.environment)
 		FROM deployments d WHERE d.id = ? AND d.repo_id = ?`, []any{p.Deployment, a.ID}, &state, &only, &onlyInEnvironment) {

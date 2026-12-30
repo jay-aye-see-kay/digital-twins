@@ -374,7 +374,7 @@ func (r *Reader) LatestCompletedDeployment(ctx context.Context, v Viewer, repoID
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (deploymentRow, error) { return scanDeploymentRow(rows.Scan) },
 		`SELECT `+deploymentColumns+` FROM deployments d WHERE d.repo_id = ? AND lower(d.environment) = lower(?)
-			AND (SELECT s.state FROM deployment_statuses s WHERE s.deployment_id = d.id ORDER BY s.id DESC LIMIT 1) IN ('success', 'failure', 'error')
+			AND d.state IN ('success', 'failure', 'error')
 			ORDER BY d.id DESC LIMIT 1`, repoID, environment)
 	if err != nil || len(rows) == 0 {
 		return Deployment{}, false, err
