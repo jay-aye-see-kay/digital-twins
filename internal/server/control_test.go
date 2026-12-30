@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 func newStep(t *testing.T) *fixture {
@@ -34,7 +36,7 @@ func TestStatus(t *testing.T) {
 	}
 
 	// Writes move the sequence and, on a step clock, the clock.
-	f.do(http.MethodPost, "/__control/events", "", `{"actor":"bob","type":"token_issued","payload":{"token":"b","login":"bob","scopes":["repo"]}}`)
+	f.tell(eventlog.By("bob", orgdomain.TokenIssued{Token: "b", Login: "bob", Scopes: []string{"repo"}}))
 	r = f.do(http.MethodGet, "/__control/status", "", "")
 	if !strings.HasPrefix(r.body, `{"version":"dev","seq":10,"clock":{"now":"2026-01-01T00:01:01Z"`) {
 		t.Errorf("status after a write: %s", r.body)
@@ -68,26 +70,26 @@ func TestAppendEvents(t *testing.T) {
 func TestAppendEventsFailures(t *testing.T) {
 	t.Parallel()
 
-	good := `{"actor":"bob","type":"token_issued","payload":{"token":"ok","login":"bob","scopes":["repo"]}}`
+	good := []eventlog.Draft{eventlog.By("bob", orgdomain.TokenIssued{Token: "ok", Login: "bob", Scopes: []string{"repo"}})}
 	tests := []struct {
 		name   string
-		body   string
+		body   []eventlog.Draft
 		status int
 		line   int
 		kept   int
 		in     string
 	}{
 		{"an unknown actor", good + "\n" + `{"actor":"nobody","type":"token_issued","payload":{"token":"x","login":"bob","scopes":["repo"]}}`, 422, 2, 0, "unknown reference"},
-		{"a rule broken", `{"actor":"bob","type":"token_issued","payload":{"token":"x","login":"alice","scopes":["repo"]}}`, 422, 1, 0, "not allowed"},
+		{"a rule broken", []eventlog.Draft{eventlog.By("bob", orgdomain.TokenIssued{Token: "x", Login: "alice", Scopes: []string{"repo"}})}, 422, 1, 0, "not allowed"},
 		{"an unknown type", `{"actor":"bob","type":"nope","payload":{}}`, 422, 1, 0, "unknown event type"},
 		{"not JSON", good + "\n" + `nope`, 400, 2, 0, "cannot decode event"},
 		{"a field the payload doesn't have", `{"actor":"bob","type":"token_issued","payload":{"tok":"x"}}`, 400, 1, 0, "cannot decode event"},
-		{"a sequence number", `{"seq":3,"actor":"bob","type":"token_issued","payload":{"token":"x","login":"bob","scopes":["repo"]}}`, 400, 1, 0, "the twin numbers its events"},
+		{"a sequence number", []eventlog.Draft{eventlog.By("bob", orgdomain.TokenIssued{Token: "x", Login: "bob", Scopes: []string{"repo"}})}, 400, 1, 0, "the twin numbers its events"},
 		{"a duplicate", good + "\n\n" + good, 422, 3, 0, "already exists"},
 	}
 	for _, tt := range tests {
 		f := newStep(t)
-		r := f.do(http.MethodPost, "/__control/events", "", tt.body)
+		r := f.tell(tt.body...)
 		var got struct {
 			Message  string            `json:"message"`
 			Line     int               `json:"line"`

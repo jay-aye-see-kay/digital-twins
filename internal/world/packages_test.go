@@ -74,10 +74,7 @@ func readers(ctx context.Context, tw *twintest.Twin, kind pkgdomain.Kind, name s
 // packagesTwin is a twin of the committed seed alone, with no blobs beside it.
 func packagesTwin(t *testing.T) *twintest.Twin {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Stories(t, world.StoryPackages)
 	clk, err := clock.NewStep(afterStories(), time.Second)
 	if err != nil {
 		t.Fatal(err)

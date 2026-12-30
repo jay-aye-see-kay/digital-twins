@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -40,11 +42,11 @@ func TestRepositoryMutationsFollowANarrowedToken(t *testing.T) {
 	f := newBase(t)
 	ops := lookup(f.ask(world.Owner, `{ repository(owner: "acme", name: "ops") { id } }`).Data, "repository", "id")
 	api := lookup(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { id } }`).Data, "repository", "id")
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"builder","name":"Builder","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"builder","org":"acme","repository_selection":"all","permissions":{"administration":"write","metadata":"read"}}}`)
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "builder", Name: "Builder", Owner: "acme"}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "builder", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}))
 	in := f.installationOn("builder")
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"to-api","login":"builder[bot]","installation":%d,"repositories":["api"]}}
-{"actor":"twin","type":"token_issued","payload":{"token":"to-ops","login":"builder[bot]","installation":%d,"repositories":["ops"]}}`, in, in))
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "to-api", Login: "builder[bot]", Installation: in, Repositories: []string{"api"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "to-ops", Login: "builder[bot]", Installation: in, Repositories: []string{"ops"}}))
 	update := func(id any) string {
 		return fmt.Sprintf(`mutation { updateRepository(input: {repositoryId: %q, description: "pwned"}) { clientMutationId } }`, id)
 	}
@@ -69,12 +71,12 @@ func TestRepositoryMutationsFollowANarrowedToken(t *testing.T) {
 func TestATokenReachesItsInstallationsAccountOnly(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"frank","type":"org_created","payload":{"login":"zeta","name":"Zeta"}}
-{"actor":"frank","type":"repo_created","payload":{"owner":"zeta","name":"secret","visibility":"private","auto_init":true}}
-{"actor":"owen","type":"app_registered","payload":{"slug":"roamer","name":"Roamer","owner":"acme","public":true}}
-{"actor":"owen","type":"app_installed","payload":{"app":"roamer","org":"acme","repository_selection":"all","permissions":{"contents":"read","metadata":"read"}}}
-{"actor":"frank","type":"app_installed","payload":{"app":"roamer","org":"zeta","repository_selection":"all","permissions":{"contents":"read","metadata":"read"}}}`)
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"acme-tok","login":"roamer[bot]","installation":%d}}`, f.installationOn("roamer")))
+	f.append(eventlog.By("frank", orgdomain.OrgCreated{Login: "zeta", Name: "Zeta"}),
+		eventlog.By("frank", orgdomain.RepoCreated{Owner: "zeta", Name: "secret", Visibility: orgdomain.Private, AutoInit: true}),
+		eventlog.By("owen", orgdomain.AppRegistered{Slug: "roamer", Name: "Roamer", Owner: "acme", Public: true}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "roamer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "metadata": "read"}}),
+		eventlog.By("frank", orgdomain.AppInstalled{App: "roamer", Org: "zeta", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "acme-tok", Login: "roamer[bot]", Installation: f.installationOn("roamer")}))
 	f.ask("token:acme-tok", `{ repository(owner: "zeta", name: "secret") { name } }`).
 		wantError(t, "NOT_FOUND", `["repository"]`, "Could not resolve to a Repository with the name 'zeta/secret'.")
 	f.ask("token:acme-tok", `{ repository(owner: "acme", name: "ops") { name } }`).want(t, `{"repository":{"name":"ops"}}`)
@@ -98,7 +100,7 @@ func TestPermissionsFollowTheObjectNotTheEntryField(t *testing.T) {
 	_, in := f.readerApp()
 	team := lookup(f.ask(world.Owner, `{ organization(login: "acme") { team(slug: "security") { id } } }`).Data, "organization", "team", "id")
 	pull := lookup(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 1) { id } } }`).Data, "repository", "pullRequest", "id")
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"contents","login":%q,"installation":%d,"permissions":{"metadata":"read","contents":"read"}}}`, world.AppBot, in.ID))
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "contents", Login: world.AppBot, Installation: in.ID, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
 	f.ask("token:contents", `{ organization(login: "acme") { teams(first: 5) { totalCount } } }`).
 		wantError(t, "FORBIDDEN", `["organization","teams"]`, "Resource not accessible by integration")
 	f.ask("token:contents", fmt.Sprintf(`{ node(id: %q) { ... on Team { slug members(first: 5) { nodes { login } } repositories(first: 5) { nodes { name } } } } }`, team)).

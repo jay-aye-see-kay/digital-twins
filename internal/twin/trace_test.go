@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 )
@@ -50,14 +52,14 @@ func TestTracedRecordsEveryInput(t *testing.T) {
 			return err
 		}, func(t *testing.T, tw *Twin) {
 			t.Helper()
-			appendLines(t, tw, `{"actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"web","visibility":"public"}}`+"\n")
+			appendLines(t, tw, []eventlog.Draft{eventlog.By("alice", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public})})
 		}, true, ""},
 		{"a repository, then it goes public", func(tw *Twin) error {
 			_, err := tw.Reader().Repo(ctx, "alice", "acme/api")
 			return err
 		}, func(t *testing.T, tw *Twin) {
 			t.Helper()
-			appendLines(t, tw, `{"actor":"alice","type":"repo_visibility_changed","payload":{"repo":"acme/api","visibility":"public"}}`+"\n")
+			appendLines(t, tw, []eventlog.Draft{eventlog.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Public})})
 		}, false, "the rows of"},
 		{"before a date, then a day on", func(tw *Twin) error {
 			tw.Clock().Before(release)
@@ -136,7 +138,7 @@ func TestTraceIncompleteInputs(t *testing.T) {
 		t.Run(x.name, func(t *testing.T) {
 			t.Parallel()
 			tw := newTwin(t)
-			appendLines(t, tw, `{"actor":"twin","type":"fault_scripted","payload":{"path":"/x","effect":"timeout"}}`+"\n")
+			appendLines(t, tw, []eventlog.Draft{eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Path: "/x", Effect: faultdomain.Timeout}})})
 			tr := tracedRequest(t, tw, func() error { return x.read(tw) })
 			if !strings.Contains(tr.Why(), x.why) {
 				t.Errorf("incomplete %q, want it to say %q", tr.Why(), x.why)

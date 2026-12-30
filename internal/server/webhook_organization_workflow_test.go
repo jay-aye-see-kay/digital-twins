@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -26,16 +28,16 @@ type peopleLife struct{ repoLife }
 func newPeopleLife(t *testing.T, hookURL string) peopleLife {
 	t.Helper()
 	h := peopleLife{repoLife{newPullHooks(t, hookURL)}}
-	tell(t, h.f, ownerEvent("app_permissions_changed", `{"app":"reviewer","permissions":`+peopleMay+`}`))
+	h.f.tell(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: map[string]string{"members": "read", "metadata": "read", "organization_administration": "read"}}))
 	h.installed(`"repository_selection":"all"`)
-	tell(t, h.f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":`+peopleEvents+`}`))
+	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"member", "membership", "organization", "team", "team_add", "org_block"}}))
 	h.token = issuerOn(t, h.f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	return h
 }
 
 func (h peopleLife) installed(on string) {
 	h.t.Helper()
-	tell(h.t, h.f, ownerEvent("app_installation_changed", `{"app":"reviewer","org":"acme",`+on+`,"permissions":`+peopleMay+`}`))
+	h.f.tell(ownerEvent("app_installation_changed", `{"app":"reviewer","org":"acme",`+on+`,"permissions":`+peopleMay+`}`))
 }
 
 // told is what a step owes of the six.
@@ -268,10 +270,10 @@ func TestOrganizationEventWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
 	register := func(slug, events, may string) string {
-		return ownerEvent("app_registered", fmt.Sprintf(`{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/%[1]s","permissions":%[2]s,"webhook":{"url":"http://127.0.0.1:9/%[1]s","content_type":"json"},"events":%[3]s}`, slug, may, events))
+		return eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: RAW(may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: RAW(events)})
 	}
 	hook := func(events string) string {
-		return ownerEvent("repository_webhook_created", `{"repo":"acme/ledger","webhook":{"url":"http://127.0.0.1:9/own","content_type":"json"},"events":`+events+`}`)
+		return eventlog.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/ledger", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:9/own", ContentType: orgdomain.HookJSON}, Events: RAW(events)})
 	}
 	refused := func(name, line string, words ...string) {
 		t.Helper()
@@ -286,10 +288,10 @@ func TestOrganizationEventWebhookAudience(t *testing.T) {
 		"team": {admin, "members: read"}, "team_add": {admin, "members: read"},
 		"org_block": {members, "organization_administration: read"},
 	} {
-		refused(event, register("unable", `["`+event+`"]`, tc.may), event, tc.needs)
+		refused(event, []eventlog.Draft{eventlog.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "unable", Owner: "acme", URL: "https://acme.test/unable", Permissions: RAW(tc.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/unable", ContentType: orgdomain.HookJSON}, Events: []string{event}})}, event, tc.needs)
 	}
 	for _, event := range []string{"membership", "organization", "team", "org_block"} {
-		refused("a repository's "+event, hook(`["`+event+`"]`), "a repository's webhook can't subscribe", event)
+		refused("a repository's "+event, []eventlog.Draft{eventlog.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/ledger", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:9/own", ContentType: orgdomain.HookJSON}, Events: []string{event}})}, "a repository's webhook can't subscribe", event)
 	}
 	for _, app := range []struct{ slug, events, granted, on string }{
 		{"everywhere", peopleEvents, peopleMay, `"repository_selection":"all"`},
@@ -297,26 +299,27 @@ func TestOrganizationEventWebhookAudience(t *testing.T) {
 		{"held-back", peopleEvents, `{"metadata":"read"}`, `"repository_selection":"all"`},
 		{"not-asking", `[]`, peopleMay, `"repository_selection":"all"`},
 	} {
-		tell(t, h.f, register(app.slug, app.events, peopleMay))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme",%s,"permissions":%s}`, app.slug, app.on, app.granted)))
+		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: map[string]string{"members": "read", "metadata": "read", "organization_administration": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: RAW(app.events)}))
+		h.f.tell(ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme",%s,"permissions":%s}`, app.slug, app.on, app.granted)))
 	}
-	tell(t, h.f, hook(`["*"]`))
+	h.f.tell(eventlog.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/ledger", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:9/own", ContentType: orgdomain.HookJSON}, Events: []string{"*"}}))
 	for _, step := range []struct {
-		name, line string
-		want       []string
+		name string
+		line []eventlog.Draft
+		want []string
 	}{
-		{"a team made", ownerEvent("team_created", `{"org":"acme","name":"Crew"}`), []string{
+		{"a team made", eventlog.By("owen", orgdomain.TeamCreated{Org: "acme", Name: "Crew"}), []string{
 			"elsewhere membership added withheld", "elsewhere team created owed", "everywhere membership added withheld", "everywhere team created owed",
 		}},
-		{"on a repository", ownerEvent("team_repo_added", `{"org":"acme","team":"crew","repo":"acme/ledger","permission":"read"}`), []string{
+		{"on a repository", eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "crew", Repo: "acme/ledger", Permission: orgdomain.Read}), []string{
 			"elsewhere team added_to_repository withheld", "everywhere team added_to_repository owed", "everywhere team_add owed", "team_add owed",
 		}},
-		{"a collaborator removed", ownerEvent("collaborator_removed", `{"repo":"acme/ledger","user":"bob"}`), []string{"everywhere member removed owed", "member removed owed"}},
-		{"a user blocked", ownerEvent("user_blocked", `{"blocker":"acme","user":"erin"}`), []string{"elsewhere org_block blocked owed", "everywhere org_block blocked owed"}},
-		{"a user's own block", `{"actor":"bob","type":"user_blocked","payload":{"blocker":"bob","user":"erin"}}`, []string{}},
+		{"a collaborator removed", eventlog.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/ledger", User: "bob"}), []string{"everywhere member removed owed", "member removed owed"}},
+		{"a user blocked", eventlog.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"}), []string{"elsewhere org_block blocked owed", "everywhere org_block blocked owed"}},
+		{"a user's own block", []eventlog.Draft{eventlog.By("bob", orgdomain.UserBlocked{Blocker: "bob", User: "erin"})}, []string{}},
 	} {
 		seq := h.f.twin.Status().Seq
-		tell(t, h.f, step.line)
+		h.f.tell(step.line...)
 		got := slices.DeleteFunc(names(ofEvents(owedAfter(t, h.f, seq), listedEvents(t, peopleEvents))), func(name string) bool { return strings.HasPrefix(name, "reviewer ") })
 		slices.Sort(got)
 		if !slices.Equal(got, step.want) {
@@ -333,7 +336,7 @@ func TestOrganizationEventWebhooksWithheld(t *testing.T) {
 	by := func(login, typ, payload string) func() {
 		return func() {
 			t.Helper()
-			tell(t, h.f, fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, login, typ, payload))
+			h.f.tell(fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, login, typ, payload))
 		}
 	}
 	event := func(typ, payload string) func() { return by(world.Owner, typ, payload) }

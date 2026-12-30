@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -242,7 +245,7 @@ func TestMentionedStaysAfterTheTextChanges(t *testing.T) {
 	if got := fmt.Sprint(where(t, f.get(world.Bob, "/issues?filter=mentioned&state=all"))); got != "[acme/api#14]" {
 		t.Errorf("the edit took the mention away, GitHub kept it: %s", got)
 	}
-	f.append(`{"actor":"alice","type":"issue_comment_posted","payload":{"repo":"acme/api","number":13,"body":"thanks @dana\nand @nobody-here"}}`)
+	f.append(eventlog.By("alice", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 13, Body: "thanks @dana\nand @nobody-here"}))
 	if got := fmt.Sprint(where(t, f.get(world.Dana, "/issues?filter=mentioned&state=all"))); got != "[acme/api#13]" {
 		t.Errorf("mentioned in a comment: %s", got)
 	}
@@ -275,7 +278,7 @@ func TestIssueListsExcludePullsSetting(t *testing.T) {
 			t.Errorf("%s lists no pull request by default", p)
 		}
 	}
-	f.append(`{"actor":"twin","type":"consistency_set","payload":{"issue_lists_exclude_pulls":true}}`)
+	f.append(eventlog.By("twin", consistdomain.ConsistencySet{IssueListsExcludePulls: new(true)}))
 	if got := pulls(); len(got) != 0 {
 		t.Errorf("pull requests still listed: %v", got)
 	}
@@ -285,7 +288,7 @@ func TestIssueListsExcludePullsSetting(t *testing.T) {
 	if r := f.get(world.Alice, "/repos/acme/api/issues/3").object(t); r["pull_request"] == nil {
 		t.Errorf("issues/get of a pull request's number is unaffected: %v", r)
 	}
-	f.append(`{"actor":"twin","type":"consistency_set","payload":{"issue_lists_exclude_pulls":false}}`)
+	f.append(eventlog.By("twin", consistdomain.ConsistencySet{IssueListsExcludePulls: new(false)}))
 	if got := pulls(); len(got) != len(paths) {
 		t.Errorf("turned off again: %v", got)
 	}

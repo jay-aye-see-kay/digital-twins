@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -145,7 +148,7 @@ func (h *commentHooks) dropped() {
 	if r := redeliver(h.f, h.jwt, two.ID); r.status != http.StatusNotFound {
 		h.t.Errorf("it can be redelivered: %d %s", r.status, r.body)
 	}
-	refusedLines(h.t, h.f, "to redeliver it", fmt.Sprintf(redeliveryLine, "reviewer[bot]", two.ID), "dropped it")
+	refusedLines(h.t, h.f, "to redeliver it", []eventlog.Draft{eventlog.By("reviewer[bot]", hookdomain.RedeliveryRequested{Delivery: two.ID})}, "dropped it")
 }
 
 // delayed: the second comment comes late, once the clock is there.
@@ -266,7 +269,7 @@ func TestDeliveryRulesOverlap(t *testing.T) {
 	}
 	want[3].Fired++
 	check("one sent again")
-	tell(t, h.f, `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","url":"`+h.app.srv.URL+`/b"}}`) // a ping withheld, W9
+	h.f.tell(eventlog.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", URL: new(h.app.srv.URL + "/b")})) // a ping withheld, W9
 	check("one that can't be made")
 
 	h.f.do(http.MethodDelete, "/__control/faults", "", "")

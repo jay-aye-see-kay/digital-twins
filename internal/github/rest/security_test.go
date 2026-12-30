@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -40,16 +42,16 @@ func (f *fixture) installationOn(slug, org string) int64 {
 // names zeta's installation.
 func TestATokenReachesItsInstallationsAccountOnly(t *testing.T) {
 	f := newBase(t)
-	admin := `{"administration":"write","contents":"read","metadata":"read"}`
-	f.append(`{"actor":"frank","type":"org_created","payload":{"login":"zeta","name":"Zeta"}}
-{"actor":"frank","type":"repo_created","payload":{"owner":"zeta","name":"secret","visibility":"private","auto_init":true}}
-{"actor":"frank","type":"repo_created","payload":{"owner":"zeta","name":"open","visibility":"public","auto_init":true}}
-{"actor":"owen","type":"app_registered","payload":{"slug":"roamer","name":"Roamer","owner":"acme","public":true}}
-{"actor":"owen","type":"app_installed","payload":{"app":"roamer","org":"acme","repository_selection":"all","permissions":` + admin + `}}
-{"actor":"frank","type":"app_installed","payload":{"app":"roamer","org":"zeta","repository_selection":"all","permissions":` + admin + `}}`)
+	admin := map[string]string{"administration": "write", "contents": "read", "metadata": "read"}
+	f.append(eventlog.By("frank", orgdomain.OrgCreated{Login: "zeta", Name: "Zeta"}),
+		eventlog.By("frank", orgdomain.RepoCreated{Owner: "zeta", Name: "secret", Visibility: orgdomain.Private, AutoInit: true}),
+		eventlog.By("frank", orgdomain.RepoCreated{Owner: "zeta", Name: "open", Visibility: orgdomain.Public, AutoInit: true}),
+		eventlog.By("owen", orgdomain.AppRegistered{Slug: "roamer", Name: "Roamer", Owner: "acme", Public: true}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "roamer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: admin}),
+		eventlog.By("frank", orgdomain.AppInstalled{App: "roamer", Org: "zeta", Selection: orgdomain.SelectionAll, Permissions: admin}))
 	acme, zeta := f.installationOn("roamer", "acme"), f.installationOn("roamer", "zeta")
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"acme-tok","login":"roamer[bot]","installation":%d}}
-{"actor":"twin","type":"token_issued","payload":{"token":"zeta-tok","login":"roamer[bot]","installation":%d}}`, acme, zeta))
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "acme-tok", Login: "roamer[bot]", Installation: acme}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "zeta-tok", Login: "roamer[bot]", Installation: zeta}))
 	tok := "token:acme-tok"
 
 	wantStatus(t, f.get(tok, "/repos/acme/ops"), http.StatusOK, "")
@@ -68,9 +70,9 @@ func TestATokenReachesItsInstallationsAccountOnly(t *testing.T) {
 	})
 	wantStatus(t, f.send(http.MethodPatch, tok, "/repos/acme/ops", `{"description":"by acme's token"}`), http.StatusOK, "")
 
-	seq := f.tw.EventsAfter(0)
+	seq := f.tw.Status().Seq
 	wantStatus(t, f.send(http.MethodPatch, "token:zeta-tok", "/repos/zeta/secret", `{"description":"by zeta's token"}`), http.StatusOK, "")
-	evs := f.tw.EventsAfter(int64(len(seq)))
+	evs := f.tw.EventsAfter(seq)
 	if len(evs) != 1 || evs[0].Actor != "roamer[bot]" || evs[0].Installation != zeta {
 		t.Errorf("zeta's token's write: %+v, want one event through installation %d", evs, zeta)
 	}
@@ -80,9 +82,8 @@ func TestATokenReachesItsInstallationsAccountOnly(t *testing.T) {
 // world's App is private, so frank can't install it on his organisation.
 func TestAPrivateAppInstallsOnItsOwnerOnly(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"frank","type":"org_created","payload":{"login":"zeta","name":"Zeta"}}`)
-	if _, _, err := f.tw.Append(strings.NewReader(`{"actor":"frank","type":"app_installed","payload":{"app":"` + world.App +
-		`","org":"zeta","repository_selection":"all","permissions":{"metadata":"read"}}}`)); err == nil {
+	f.append(eventlog.By("frank", orgdomain.OrgCreated{Login: "zeta", Name: "Zeta"}))
+	if _, _, err := f.tw.Do(eventlog.By("frank", orgdomain.AppInstalled{App: world.App, Org: "zeta", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}})); err == nil {
 		t.Error("a private App was installed on another organisation")
 	}
 }
@@ -114,6 +115,6 @@ func TestANarrowedTokenLosesWhatItsInstallationLoses(t *testing.T) {
 	wantStatus(t, r, http.StatusCreated, "")
 	narrow := "token:" + fmt.Sprint(r.object(t)["token"])
 	wantStatus(t, f.get(narrow, "/orgs/acme/members"), http.StatusOK, "")
-	f.append(`{"actor":"owen","type":"app_installation_changed","payload":{"app":"acme-reader","org":"acme","repository_selection":"all","permissions":{"metadata":"read","contents":"read"}}}`)
+	f.append(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "acme-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
 	wantStatus(t, f.get(narrow, "/orgs/acme/members"), http.StatusForbidden, "Resource not accessible by integration")
 }

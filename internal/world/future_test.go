@@ -58,10 +58,7 @@ func TestNoReadIsLater(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			lines, err := w.JSONL()
-			if err != nil {
-				t.Fatal(err)
-			}
+			lines := twintest.Of(t, w)
 			r := newLaterReads(t, events[0].At, c.token)
 			for i, line := range bytes.Split(bytes.TrimSpace(lines), []byte("\n")) {
 				until := events[i].At.Add(5 * time.Second)

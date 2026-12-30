@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -93,7 +96,7 @@ func TestConsumerAutoMerges(t *testing.T) { //nolint:funlen // one workflow, ste
 	}
 
 	forkedPullLosesAutoMerge(t, bob, dana, status)
-	if n := strings.Count(alice.written(), `"type":"pr_merged"`) - strings.Count(string(world.BaseJSONL()), `"type":"pr_merged"`); n != 1 {
+	if n := strings.Count(alice.written(), `"type":"pr_merged"`) - strings.Count(string(twintest.Base(t)), `"type":"pr_merged"`); n != 1 {
 		t.Errorf("%d merges, want 1", n)
 	}
 }
@@ -159,8 +162,8 @@ func (c lifecycleClient) autoMerge(mutation string) autoMergeView {
 func TestAutoMergeWebhooks(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	tell(t, h.f, ownerEvent("repo_settings_changed", `{"repo":"acme/ledger","allow_auto_merge":true}`)+"\n"+
-		ownerEvent("branch_protection_rule_created", `{"repo":"acme/ledger","pattern":"main","rule":{"checks":{"required":[{"context":"ci"}]}}}`))
+	h.f.tell(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/ledger", RepoSettingsChange: orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}}),
+		eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci"}}}}}))
 	id := fmt.Sprint(h.pull(world.RepoLedger, 1)["node_id"])
 	enable := func() {
 		h.mutate(`enablePullRequestAutoMerge(input: {pullRequestId: "` + id + `", mergeMethod: SQUASH})`)

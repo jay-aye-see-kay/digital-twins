@@ -10,7 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -81,8 +85,10 @@ func TestAnImageGoesOnAsALoadDoes(t *testing.T) {
 		}
 	}
 	for _, tw := range []*Twin{fresh, first} {
-		appendLines(t, tw, `{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/ledger","number":1,"body":"Edited after the copy"}}
-{"actor":"bob","type":"repo_starred","payload":{"repo":"acme/ledger"}}`)
+		appendLines(t, tw, []eventlog.Draft{
+			eventlog.By("alice", prdomain.PREdited{Repo: "acme/ledger", Number: 1, Body: new("Edited after the copy")}),
+			eventlog.By("bob", orgdomain.RepoStarred{Repo: "acme/ledger"}),
+		})
 	}
 	want := everythingOf(t, fresh)
 	if got := everythingOf(t, first); !reflect.DeepEqual(got, want) {
@@ -103,9 +109,12 @@ func TestABusyWorldGoesOn(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	renders := Config{Feed: rest.NewFeedItems(), Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))}
-	first := stepTwin(t, start(), Config{Seed: strings.NewReader(seed), Feed: renders.Feed, Webhooks: renders.Webhooks, RateLimits: []ratelimit.Override{{Kind: ratelimit.User, Resource: ratelimit.Core, Limit: 5}}})
-	appendLines(t, first, faultLine(`{"method":"GET","path":"/zen","after":1,"times":2,"effect":"bad_gateway"}`)+"\n"+faultLine(`{"webhook":{"event":"star"},"times":2,"effect":"reorder"}`)+"\n"+
-		`{"actor":"alice","type":"organization_webhook_created","payload":{"org":"acme","webhook":{"url":"http://127.0.0.1:1/","content_type":"json"},"events":["star","repository"]}}`)
+	first := stepTwin(t, start(), Config{Seed: strings.NewReader(seed()), Feed: renders.Feed, Webhooks: renders.Webhooks, RateLimits: []ratelimit.Override{{Kind: ratelimit.User, Resource: ratelimit.Core, Limit: 5}}})
+	appendLines(t, first, []eventlog.Draft{
+		eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Method: "GET", Path: "/zen", Window: rules.Window{After: 1, Times: new(2)}, Effect: faultdomain.BadGateway}}),
+		eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Webhook: &faultdomain.WebhookMatch{Event: "star"}, Window: rules.Window{Times: new(2)}, Effect: faultdomain.Reorder}}),
+		eventlog.By("alice", orgdomain.OrgWebhookCreated{Org: "acme", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}, Events: []string{"star", "repository"}}),
+	})
 	alice := ratelimit.Subject{Kind: ratelimit.User, Key: "alice"}
 	// ask is a request: what it was answered, or refused.
 	ask := func(tw *Twin) string {
@@ -125,8 +134,10 @@ func TestABusyWorldGoesOn(t *testing.T) {
 	}
 	write := func(tw *Twin, repo string) {
 		t.Helper()
-		appendLines(t, tw, `{"actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"`+repo+`","visibility":"public"}}
-{"actor":"bob","type":"repo_starred","payload":{"repo":"acme/`+repo+`"}}`)
+		appendLines(t, tw, []eventlog.Draft{
+			eventlog.By("alice", orgdomain.RepoCreated{Owner: "acme", Name: repo, Visibility: orgdomain.Public}),
+			eventlog.By("bob", orgdomain.RepoStarred{Repo: "acme/" + repo}),
+		})
 	}
 	ask(first)
 	ask(first)

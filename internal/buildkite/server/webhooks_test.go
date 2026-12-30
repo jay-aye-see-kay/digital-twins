@@ -208,7 +208,7 @@ func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
 // unblocks opens a block of a pipeline's first build.
 func (h pipedFixture) unblocks(pipeline string, job int) {
 	h.t.Helper()
-	if got := h.event(alice, "job_unblocked", fmt.Sprintf(`{"organization":"acme","pipeline":%q,"build":1,"job":%d}`, pipeline, job)); got.status != http.StatusOK {
+	if got := h.event(alice, builddomain.JobUnblocked{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: pipeline, Build: 1}, Job: new(job)}}); got.status != http.StatusOK {
 		h.t.Fatalf("opening job %d of %s: %d %s", job, pipeline, got.status, got.raw)
 	}
 }
@@ -358,7 +358,7 @@ func TestFailures(t *testing.T) {
 		t.Errorf("listed as %s", listed)
 	}
 	// Only the twin records what came of one, and only of one there is.
-	if got := h.event("twin", "webhook_delivery_attempted", `{"delivery":1001,"ended":"timed_out","duration":0}`); got.status != http.StatusUnprocessableEntity {
+	if got := h.event("twin", hookdomain.DeliveryAttempted{Delivery: 1001, Ended: hookdomain.TimedOut}); got.status != http.StatusUnprocessableEntity {
 		t.Errorf("told of an attempt: %d %s", got.status, got.raw)
 	}
 
@@ -409,7 +409,7 @@ func TestTimeout(t *testing.T) {
 	}})
 	ended := make(chan error, 1)
 	go func() { ended <- f.twin.Outbox().KeepDelivering(t.Context()) }()
-	f.event(alice, "notification_service_created", `{"organization":"acme","provider":"webhook","url":"`+bot.url+`","token":"t","events":["ping"]}`)
+	f.event(alice, hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", Options: hookdomain.Options{URL: new(bot.url), Token: new("t"), Events: []string{"ping"}}})
 	<-hung
 	if d := <-limits; d != 10*time.Second {
 		t.Errorf("there is %s to answer", d)
@@ -519,8 +519,8 @@ func TestWhoHears(t *testing.T) { //nolint:funlen // a table
 	for _, b := range [][2]string{{"first", "main"}, {"first", "dev"}, {"phone", "main"}} {
 		h.tell("builds/create-build", pipelines+"/"+b[0]+"/builds", all, `{"commit":"HEAD","branch":"`+b[1]+`"}`, http.StatusCreated)
 	}
-	h.event(alice, "agent_connected", `{"organization":"acme","name":"ci-1","cluster":"Linux"}`)
-	h.event(alice, "agent_connected", `{"organization":"acme","name":"mac-1","cluster":"Mac"}`)
+	h.event(alice, builddomain.AgentConnected{Organization: "acme", Name: "ci-1", Cluster: "Linux"})
+	h.event(alice, builddomain.AgentConnected{Organization: "acme", Name: "mac-1", Cluster: "Mac"})
 	done := h.deliver()
 	// A webhook of some pipelines may or may not hear of agents: no page says.
 	if withheld, _ := done["withheld"].([]any); len(withheld) != 2 || !strings.Contains(fmt.Sprint(withheld[0]), "K66") {
@@ -674,7 +674,7 @@ func TestBadServices(t *testing.T) {
 			t.Errorf("%s: %d %s", payload, got.status, got.raw)
 		}
 	}
-	if got := h.event("twin", "notification_service_created", `{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"]}`); got.status == http.StatusOK {
+	if got := h.event("twin", hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", Options: hookdomain.Options{URL: new("http://x/"), Token: new("t"), Events: []string{"ping"}}}); got.status == http.StatusOK {
 		t.Error("the harness made one, and a webhook always says who did")
 	}
 }

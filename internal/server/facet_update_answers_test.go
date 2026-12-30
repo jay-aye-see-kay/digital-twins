@@ -3,6 +3,8 @@ package server
 import (
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -37,8 +39,10 @@ var facetUpdates = []updateRung{ //nolint:gochecknoglobals // a constant table
 		{`removeAssigneesFromAssignable! assigneeIds: [<user bob>, <user bob>]`, `ok
 +0 issue_unassigned {"user":"bob"}`},
 	}},
-	{"several taken off", `{"actor":"bob","type":"issue_labeled","payload":{"repo":"acme/api","number":13,"label":"docs"}}
-{"actor":"bob","type":"issue_assigned","payload":{"repo":"acme/api","number":13,"user":"alice"}}`, world.Bob, 13, []updateAsk{
+	{"several taken off", []eventlog.Draft{
+		eventlog.By("bob", prdomain.IssueLabeled{Repo: "acme/api", Number: 13, Label: "docs"}),
+		eventlog.By("bob", prdomain.IssueAssigned{Repo: "acme/api", Number: 13, User: "alice"}),
+	}, world.Bob, 13, []updateAsk{
 		{`removeLabelsFromLabelable! labelIds: [<label docs>, <label bug>]`, `ok
 +0 issue_unlabeled {"label":"docs"}
 +0 issue_unlabeled {"label":"bug"}`},

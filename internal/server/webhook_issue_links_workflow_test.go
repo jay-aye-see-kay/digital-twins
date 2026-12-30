@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -21,7 +23,7 @@ func newLinkHooks(t *testing.T, hookURL, repos string) linkHooks {
 	t.Helper()
 	h := linkHooks{newPullHooks(t, hookURL)}
 	covers(t, h.f, repos)
-	tell(t, h.f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":`+linkEvents+`}`))
+	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"sub_issues", "issue_dependencies"}}))
 	return h
 }
 
@@ -173,10 +175,10 @@ func TestIssueLinkWebhookAudience(t *testing.T) {
 	h := linkHooks{newPullHooks(t, world.ReviewerHookURL)}
 	const triage, none = `{"metadata":"read","issues":"read"}`, `{"metadata":"read","pull_requests":"write"}`
 	register := func(slug, events, may string) string {
-		return ownerEvent("app_registered", fmt.Sprintf(`{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/%[1]s","permissions":%[2]s,"webhook":{"url":"http://127.0.0.1:9/%[1]s","content_type":"json"},"events":%[3]s}`, slug, may, events))
+		return eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: RAW(may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: RAW(events)})
 	}
 	for _, event := range []string{"sub_issues", "issue_dependencies"} {
-		r := h.f.do(http.MethodPost, "/__control/events", "", register("unable", `["`+event+`"]`, none))
+		r := h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "unable", Owner: "acme", URL: "https://acme.test/unable", Permissions: map[string]string{"metadata": "read", "pull_requests": "write"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/unable", ContentType: orgdomain.HookJSON}, Events: []string{event}}))
 		if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, event) || !strings.Contains(r.body, "issues: read") {
 			t.Errorf("%s without issues: %d %s", event, r.status, r.body)
 		}
@@ -184,8 +186,8 @@ func TestIssueLinkWebhookAudience(t *testing.T) {
 	for _, app := range []struct{ slug, granted, repo string }{
 		{"on-ledger", triage, "ledger"}, {"on-api", triage, "api"}, {"held-back", none, "ledger"},
 	} {
-		tell(t, h.f, register(app.slug, linkEvents, `{"metadata":"read","issues":"read","pull_requests":"write"}`))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":[%q],"permissions":%s}`, app.slug, app.repo, app.granted)))
+		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: map[string]string{"issues": "read", "metadata": "read", "pull_requests": "write"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: []string{"sub_issues", "issue_dependencies"}}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: RAW(app.granted)}))
 	}
 	private, public := h.issue(world.RepoLedger, "Private"), h.issue(world.RepoAPI, "Public")
 	for _, step := range []struct {
@@ -216,7 +218,7 @@ func TestIssueLinkWebhooksWithheld(t *testing.T) {
 	h.as(http.MethodPost, sub.path+"/sub_issues", `{"sub_issue_id":`+below.id+`}`)()
 	h.as(http.MethodPost, sub.path+"/dependencies/blocked_by", `{"issue_id":`+far.id+`}`)()
 	event := func(typ, payload string) func() {
-		return func() { h.t.Helper(); tell(t, h.f, ownerEvent(typ, payload)) }
+		return func() { h.t.Helper(); h.f.tell(ownerEvent(typ, payload)) }
 	}
 	for _, step := range []struct {
 		name string

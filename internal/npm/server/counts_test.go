@@ -193,7 +193,7 @@ func TestADayLandsLate(t *testing.T) {
 	f.counts("/downloads/point/last-day/web", http.StatusOK, point(16, "2026-12-24", "2026-12-24", "web"))
 	// As npm runs late, a harness may say so as it goes; and that it has caught up.
 	for delay, want := range map[int64]string{2 * 86400: point(4, "2026-12-22", "2026-12-22", "web"), 0: point(16, "2026-12-24", "2026-12-24", "web")} {
-		if got := f.send(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":"twin","type":"consistency_set","payload":{"downloads_delay":%d}}`, delay)); got.status != http.StatusOK {
+		if got := f.tell(eventlog.By("twin", countdomain.ConsistencySet{DownloadsDelay: new(delay)})); got.status != http.StatusOK {
 			t.Fatal(got)
 		}
 		f.counts("/downloads/point/last-day/web", http.StatusOK, want)

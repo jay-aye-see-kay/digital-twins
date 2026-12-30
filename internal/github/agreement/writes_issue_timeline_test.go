@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
 // TestIssueTimelineWritesReadBackAcrossAPIs (card 100): an issue that has
@@ -17,7 +20,7 @@ func TestIssueTimelineWritesReadBackAcrossAPIs(t *testing.T) {
 	en := newEnv(t)
 	who := []string{"owen", "alice", "erin", "dave", ""}
 	timeline := timelineEntities()[0]
-	en.appendEvents(`{"actor":"alice","type":"issue_opened","payload":{"repo":"acme/api","title":"Everything","body":"cc @bob","labels":["bug"],"assignees":["bob"],"milestone":1,"type":"Bug"}}`)
+	en.appendEvents(eventlog.By("alice", prdomain.IssueOpened{Repo: "acme/api", Title: "Everything", Body: "cc @bob", Labels: []string{"bug"}, Assignees: []string{"bob"}, Milestone: 1, Type: "Bug"}))
 	cast := readCast(en)
 	subject := cast.issues[len(cast.issues)-1]
 	_, number, _ := strings.Cut(subject, "#")

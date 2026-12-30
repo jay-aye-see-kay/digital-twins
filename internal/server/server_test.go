@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -26,16 +28,19 @@ func start() time.Time { return time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC) }
 
 // seed: alice owns acme, bob is a member, acme/api is private and acme/web
 // public. Alice and bob have tokens.
-const seed = `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}
-{"at":"2026-01-01T00:00:00Z","actor":"bob","type":"user_created","payload":{"login":"bob"}}
-{"at":"2026-01-01T00:00:01Z","actor":"alice","type":"org_created","payload":{"login":"acme"}}
-{"at":"2026-01-01T00:00:02Z","actor":"alice","type":"member_invited","payload":{"org":"acme","invitee":"bob","role":"member"}}
-{"at":"2026-01-01T00:00:03Z","actor":"bob","type":"invitation_accepted","payload":{"org":"acme","invitee":"bob"}}
-{"at":"2026-01-01T00:00:04Z","actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"api","visibility":"private"}}
-{"at":"2026-01-01T00:00:05Z","actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"web","visibility":"public"}}
-{"at":"2026-01-01T00:00:06Z","actor":"alice","type":"token_issued","payload":{"token":"alice-token","login":"alice","scopes":["repo"]}}
-{"at":"2026-01-01T00:00:06Z","actor":"bob","type":"token_issued","payload":{"token":"bob-token","login":"bob","scopes":["repo"]}}
-`
+func seed() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Login: "alice"}},
+		eventlog.Draft{Actor: "bob", At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Login: "bob"}},
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 1, 0, time.UTC), Payload: orgdomain.OrgCreated{Login: "acme"}},
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 2, 0, time.UTC), Payload: orgdomain.MemberInvited{Org: "acme", Invitee: "bob", Role: orgdomain.RoleMember}},
+		eventlog.Draft{Actor: "bob", At: time.Date(2026, 1, 1, 0, 0, 3, 0, time.UTC), Payload: orgdomain.InvitationAccepted{Org: "acme", Invitee: "bob"}},
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 4, 0, time.UTC), Payload: orgdomain.RepoCreated{Owner: "acme", Name: "api", Visibility: orgdomain.Private}},
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public}},
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 6, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
+		eventlog.Draft{Actor: "bob", At: time.Date(2026, 1, 1, 0, 0, 6, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}}},
+	}
+}
 
 // fixture is a twin served over real HTTP.
 type fixture struct {
@@ -46,7 +51,7 @@ type fixture struct {
 
 func newFixture(t *testing.T, clk *clock.Clock) *fixture {
 	t.Helper()
-	return newFixtureOf(t, clk, []byte(seed))
+	return newFixtureOf(t, clk, []byte(seed()))
 }
 
 func newFixtureOf(t *testing.T, clk *clock.Clock, seed []byte) *fixture {
@@ -196,10 +201,8 @@ func TestEndToEnd(t *testing.T) {
 	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusUnauthorized {
 		t.Errorf("carol before her time: %d %s, want 401", r.status, r.body)
 	}
-	if r := f.do(http.MethodPost, "/__control/events", "", `{"actor":"carol","type":"user_created","payload":{"login":"carol"}}
-{"actor":"carol","type":"token_issued","payload":{"token":"carol-token","login":"carol","scopes":["repo"]}}`); r.status != http.StatusOK {
-		t.Fatalf("make carol: %d %s", r.status, r.body)
-	}
+	f.tell(eventlog.By("carol", orgdomain.UserCreated{Login: "carol"}),
+		eventlog.By("carol", orgdomain.TokenIssued{Token: "carol-token", Login: "carol", Scopes: []string{"repo"}}))
 	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusNotImplemented || r.body != notImplementedREST {
 		t.Errorf("carol after her time: %d %s, want 501", r.status, r.body)
 	}
@@ -208,7 +211,7 @@ func TestEndToEnd(t *testing.T) {
 	}
 
 	// A token issued through the control plane works at once.
-	r := f.do(http.MethodPost, "/__control/events", "", `{"actor":"bob","type":"token_issued","payload":{"token":"bob-new","login":"bob","scopes":["repo"]}}`)
+	r := f.tell(eventlog.By("bob", orgdomain.TokenIssued{Token: "bob-new", Login: "bob", Scopes: []string{"repo"}}))
 	if r.status != http.StatusOK {
 		t.Fatalf("issue a token: %d %s", r.status, r.body)
 	}
@@ -292,8 +295,8 @@ func TestHandlerSeesViewerAndReader(t *testing.T) {
 			t.Errorf("%q reading %s: %d %q, want %d %q", tc.token, tc.repo, status, body, tc.status, tc.body)
 		}
 	}
-	tell(t, f, `{"actor":"carol","type":"user_created","payload":{"login":"carol"}}
-{"actor":"carol","type":"token_issued","payload":{"token":"carol-token","login":"carol","scopes":["repo"]}}`)
+	f.tell(eventlog.By("carol", orgdomain.UserCreated{Login: "carol"}),
+		eventlog.By("carol", orgdomain.TokenIssued{Token: "carol-token", Login: "carol", Scopes: []string{"repo"}}))
 	if status, _ := get("carol-token", "acme/api"); status != http.StatusNotFound {
 		t.Errorf("carol (not a member) reading the private repo: %d, want 404", status)
 	}
@@ -331,10 +334,8 @@ func TestConcurrentRequests(t *testing.T) {
 	for c := range clients {
 		wg.Go(func() {
 			for i := range rounds {
-				line := fmt.Sprintf(`{"actor":"bob","type":"token_issued","payload":{"token":"bob-%d-%d","login":"bob","scopes":["repo"]}}`, c, i)
-				if r := f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusOK {
-					t.Errorf("append: %d %s", r.status, r.body)
-				}
+				line := []eventlog.Draft{eventlog.By("bob", orgdomain.TokenIssued{Token: fmt.Sprintf("bob-%d-%d", c, i), Login: "bob", Scopes: []string{"repo"}})}
+				f.tell(line...)
 				if r := f.do(http.MethodGet, unbuiltPath, "alice-token", ""); r.status != http.StatusNotImplemented {
 					t.Errorf("REST: %d %s", r.status, r.body)
 				}

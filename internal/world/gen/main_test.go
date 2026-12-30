@@ -42,10 +42,7 @@ func TestRunWritesTheBaseWorldAndTheStories(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		whole, err := w.JSONL()
-		if err != nil {
-			t.Fatal(err)
-		}
+		whole := twintest.Of(t, w)
 		// The story's file is a delta, which is read as the whole story;
 		// -full writes the whole story itself.
 		path := filepath.Join(dir, "stories", s.Name+".jsonl")

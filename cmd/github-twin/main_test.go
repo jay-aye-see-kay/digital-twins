@@ -6,6 +6,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"io"
 	"net/http"
@@ -128,8 +130,10 @@ func TestRunServesTheSeedAndStopsCleanly(t *testing.T) {
 	t.Parallel()
 
 	seed := filepath.Join(t.TempDir(), "seed.jsonl")
-	lines := `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}` + "\n" +
-		`{"at":"2026-01-01T00:00:01Z","actor":"alice","type":"token_issued","payload":{"token":"alice-token","login":"alice","scopes":["repo"]}}` + "\n"
+	lines := []eventlog.Draft{
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Login: "alice"}},
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 1, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
+	}
 	if err := os.WriteFile(seed, []byte(lines), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +216,7 @@ func TestRunFailsLoudlyOnAStoryWithoutItsBase(t *testing.T) {
 	if err := start(); !errors.Is(err, seedfile.ErrBase) || !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), story) {
 		t.Errorf("with no base.jsonl: %v, want ErrBase naming the story's file", err)
 	}
-	base := world.BaseJSONL()
+	base := twintest.Base(t)
 	shorter := base[:bytes.LastIndexByte(base[:len(base)-1], '\n')+1]
 	if err := os.WriteFile(filepath.Join(dir, "base.jsonl"), shorter, 0o600); err != nil {
 		t.Fatal(err)
@@ -226,7 +230,7 @@ func TestRunFailsLoudlyOnABadSeed(t *testing.T) {
 	t.Parallel()
 
 	seed := filepath.Join(t.TempDir(), "seed.jsonl")
-	if err := os.WriteFile(seed, []byte(`{"at":"2026-01-01T00:00:00Z","actor":"ghost","type":"user_created","payload":{"login":"alice"}}`+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(seed, []byte([]eventlog.Draft{eventlog.Draft{Actor: "ghost", At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Login: "alice"}}}), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -285,10 +289,7 @@ func TestRunServesClones(t *testing.T) {
 // URLs are the address it listens on, or --api-url.
 func TestWebhookPayloadsNameTheTwin(t *testing.T) {
 	t.Parallel()
-	events, err := world.StoryJSONL(world.StoryAppReviewer)
-	if err != nil {
-		t.Fatal(err)
-	}
+	events := twintest.Stories(t, world.StoryAppReviewer)
 	seed := filepath.Join(t.TempDir(), "seed.jsonl")
 	if err := os.WriteFile(seed, events, 0o600); err != nil {
 		t.Fatal(err)

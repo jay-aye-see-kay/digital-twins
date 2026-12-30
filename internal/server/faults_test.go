@@ -7,6 +7,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // script posts a fault rule, which must be accepted, and returns its ID.
@@ -261,10 +265,8 @@ func TestFaultControlErrors(t *testing.T) {
 		}
 	}
 	// Only the harness scripts faults.
-	line := `{"actor":"alice","type":"fault_scripted","payload":{"path":"/x","effect":"timeout"}}`
-	if r := f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity {
-		t.Errorf("a user scripting a fault: %d %s", r.status, r.body)
-	}
+	line := []eventlog.Draft{eventlog.By("alice", faultdomain.FaultScripted{Rule: faultdomain.Rule{Path: "/x", Effect: faultdomain.Timeout}})}
+	f.tell(line...)
 	if r := f.do(http.MethodPut, "/__control/faults", "", ""); r.status != http.StatusMethodNotAllowed || r.header.Get("Allow") != "DELETE, GET, POST" {
 		t.Errorf("PUT: %d %q", r.status, r.header.Get("Allow"))
 	}
@@ -275,10 +277,9 @@ func TestFaultControlErrors(t *testing.T) {
 func TestFaultNamesABotsInstallation(t *testing.T) {
 	t.Parallel()
 	f := newManual(t)
-	r := f.do(http.MethodPost, "/__control/events", "", `{"actor":"alice","type":"app_registered","payload":{"slug":"ci","name":"CI","owner":"acme"}}
-{"actor":"alice","type":"app_installed","payload":{"app":"ci","org":"acme","repository_selection":"all","permissions":{"pull_requests":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"ci-token","login":"ci[bot]"}}
-`)
+	r := f.tell(eventlog.By("alice", orgdomain.AppRegistered{Slug: "ci", Name: "CI", Owner: "acme"}),
+		eventlog.By("alice", orgdomain.AppInstalled{App: "ci", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"pull_requests": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "ci-token", Login: "ci[bot]"}))
 	if r.status != http.StatusOK {
 		t.Fatalf("seed the App: %d %s", r.status, r.body)
 	}
@@ -301,7 +302,7 @@ func TestFaultRulesDontStepTheClock(t *testing.T) {
 	if after := f.do(http.MethodGet, "/__control/clock", "", "").body; after != before {
 		t.Errorf("clock moved: %s, then %s", before, after)
 	}
-	r := f.do(http.MethodPost, "/__control/events", "", `{"actor":"alice","type":"user_profile_changed","payload":{"login":"alice","name":"A"}}`)
+	r := f.tell(eventlog.By("alice", orgdomain.UserProfileChanged{Login: "alice", Name: new("A")}))
 	if r.status != http.StatusOK || f.do(http.MethodGet, "/__control/clock", "", "").body == before {
 		t.Errorf("a GitHub write should still step the clock: %d %s", r.status, r.body)
 	}

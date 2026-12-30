@@ -15,9 +15,12 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
-const user = `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}` + "\n"
+func user() []eventlog.Draft {
+	return []eventlog.Draft{eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Login: "alice"}}}
+}
 
 // tell has a twin with one user do the lines.
 func tell(t *testing.T, lines string) error {
@@ -49,31 +52,31 @@ func TestWhatAnAttemptMayBe(t *testing.T) {
 	t.Parallel()
 	const ok = `{"delivery":1001,"status":"OK","status_code":200,"duration":0,"response":{}}`
 	for name, tc := range map[string]struct {
-		lines string
+		lines []eventlog.Draft
 		class error
 		want  string
 	}{
-		"answered":   {lines: attempt("00:05", "twin", ok)},
-		"refused":    {lines: attempt("00:05", "twin", `{"delivery":1001,"status":"failed to connect to network","status_code":502,"duration":3}`)},
-		"a redirect": {lines: attempt("00:05", "twin", `{"delivery":1001,"status_code":302,"duration":0,"response":{}}`)},
-		"no answer":  {lines: attempt("00:05", "twin", `{"delivery":1001,"duration":0}`)},
-		"timed out":  {lines: attempt("00:15", "twin", `{"delivery":1001,"status":"timed out","duration":10}`)},
+		"answered":   {lines: []eventlog.Draft{eventlog.Draft{Actor: "twin", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.DeliveryAttempted{Delivery: 1001, Status: hookdomain.StatusOK, StatusCode: 200, Response: &hookdomain.Response{}}}}},
+		"refused":    {lines: []eventlog.Draft{eventlog.Draft{Actor: "twin", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.DeliveryAttempted{Delivery: 1001, Status: hookdomain.StatusRefused, StatusCode: 502, Duration: 3}}}},
+		"a redirect": {lines: []eventlog.Draft{eventlog.Draft{Actor: "twin", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.DeliveryAttempted{Delivery: 1001, StatusCode: 302, Response: &hookdomain.Response{}}}}},
+		"no answer":  {lines: []eventlog.Draft{eventlog.Draft{Actor: "twin", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.DeliveryAttempted{Delivery: 1001}}}},
+		"timed out":  {lines: []eventlog.Draft{eventlog.Draft{Actor: "twin", At: time.Date(2026, 1, 1, 0, 0, 15, 0, time.UTC), Payload: hookdomain.DeliveryAttempted{Delivery: 1001, Status: hookdomain.StatusTimedOut, Duration: 10}}}},
 		"timed out with a code": {
-			attempt("00:15", "twin", `{"delivery":1001,"status":"timed out","status_code":504,"duration":10}`), eventlog.ErrInvalid, "want none and 10",
+			[]eventlog.Draft{eventlog.Draft{Actor: "twin", At: time.Date(2026, 1, 1, 0, 0, 15, 0, time.UTC), Payload: hookdomain.DeliveryAttempted{Delivery: 1001, Status: hookdomain.StatusTimedOut, StatusCode: 504, Duration: 10}}}, eventlog.ErrInvalid, "want none and 10",
 		},
-		"timed out early": {attempt("00:15", "twin", `{"delivery":1001,"status":"timed out","duration":9}`), eventlog.ErrInvalid, "duration 9"},
-		"by a user":       {attempt("00:05", "alice", ok), eventlog.ErrNotAllowed, "only the harness"},
+		"timed out early": {[]eventlog.Draft{eventlog.Draft{Actor: "twin", At: time.Date(2026, 1, 1, 0, 0, 15, 0, time.UTC), Payload: hookdomain.DeliveryAttempted{Delivery: 1001, Status: hookdomain.StatusTimedOut, Duration: 9}}}, eventlog.ErrInvalid, "duration 9"},
+		"by a user":       {[]eventlog.Draft{eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.DeliveryAttempted{Delivery: 1001, Status: hookdomain.StatusOK, StatusCode: 200, Response: &hookdomain.Response{}}}}, eventlog.ErrNotAllowed, "only the harness"},
 		"of a later one":  {attempt("00:05", "twin", strings.Replace(ok, "1001", "2001", 1)), eventlog.ErrReference, "webhook delivery 2001"},
 		"a wrong status":  {attempt("00:05", "twin", strings.Replace(ok, "200", "500", 1)), eventlog.ErrInvalid, `want "invalid HTTP response"`},
 		"a redirect with a status": {
 			attempt("00:05", "twin", strings.Replace(ok, "200", "302", 1)), eventlog.ErrInvalid, `want ""`,
 		},
-		"success unanswered": {attempt("00:05", "twin", `{"delivery":1001,"status":"OK","status_code":200,"duration":0}`), eventlog.ErrInvalid, "needs a response"},
-		"an unknown status":  {attempt("00:05", "twin", `{"delivery":1001,"status":"lost","duration":0}`), eventlog.ErrInvalid, "isn't one GitHub documents"},
-		"a code alone":       {attempt("00:05", "twin", `{"delivery":1001,"status_code":502,"duration":0}`), eventlog.ErrInvalid, "neither"},
-		"back in time":       {attempt("00:05", "twin", `{"delivery":1001,"duration":-1}`), eventlog.ErrInvalid, "duration is -1"},
+		"success unanswered": {[]eventlog.Draft{eventlog.Draft{Actor: "twin", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.DeliveryAttempted{Delivery: 1001, Status: hookdomain.StatusOK, StatusCode: 200}}}, eventlog.ErrInvalid, "needs a response"},
+		"an unknown status":  {[]eventlog.Draft{eventlog.Draft{Actor: "twin", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.DeliveryAttempted{Delivery: 1001, Status: "lost"}}}, eventlog.ErrInvalid, "isn't one GitHub documents"},
+		"a code alone":       {[]eventlog.Draft{eventlog.Draft{Actor: "twin", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.DeliveryAttempted{Delivery: 1001, StatusCode: 502}}}, eventlog.ErrInvalid, "neither"},
+		"back in time":       {[]eventlog.Draft{eventlog.Draft{Actor: "twin", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.DeliveryAttempted{Delivery: 1001, Duration: -1}}}, eventlog.ErrInvalid, "duration is -1"},
 	} {
-		err := tell(t, tc.lines)
+		err := tell(t, tc.lines...)
 		if tc.class == nil {
 			if err != nil {
 				t.Errorf("%s: %v", name, err)
@@ -114,18 +117,18 @@ func TestWhoMayAskForARedelivery(t *testing.T) {
 		return fmt.Sprintf(`{"at":"2026-01-01T00:%sZ","actor":%q%s,"type":"webhook_redelivery_requested","payload":{"delivery":%d}}`+"\n", at, actor, more, delivery)
 	}
 	for name, tc := range map[string]struct {
-		line  string
+		line  []eventlog.Draft
 		class error
 		want  string
 	}{
-		"by a bot":                {line: ask("00:05", "bot[bot]", "", 1001)},
-		"by a user":               {ask("00:05", "alice", "", 1001), eventlog.ErrNotAllowed, `as its bot, not "alice"`},
-		"by the harness":          {ask("00:05", "twin", "", 1001), eventlog.ErrNotAllowed, `as its bot, not "twin"`},
-		"through an installation": {ask("00:05", "bot[bot]", `,"installation":1`, 1001), eventlog.ErrNotAllowed, "not through an installation"},
-		"of a later one":          {ask("00:05", "bot[bot]", "", 2001), eventlog.ErrReference, "webhook delivery 2001"},
-		"of nothing":              {ask("00:05", "bot[bot]", "", -1), eventlog.ErrReference, "webhook delivery -1"},
+		"by a bot":                {line: []eventlog.Draft{eventlog.Draft{Actor: "bot[bot]", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.RedeliveryRequested{Delivery: 1001}}}},
+		"by a user":               {[]eventlog.Draft{eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.RedeliveryRequested{Delivery: 1001}}}, eventlog.ErrNotAllowed, `as its bot, not "alice"`},
+		"by the harness":          {[]eventlog.Draft{eventlog.Draft{Actor: "twin", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.RedeliveryRequested{Delivery: 1001}}}, eventlog.ErrNotAllowed, `as its bot, not "twin"`},
+		"through an installation": {[]eventlog.Draft{eventlog.Draft{Actor: "bot[bot]", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Installation: 1, Payload: hookdomain.RedeliveryRequested{Delivery: 1001}}}, eventlog.ErrNotAllowed, "not through an installation"},
+		"of a later one":          {[]eventlog.Draft{eventlog.Draft{Actor: "bot[bot]", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.RedeliveryRequested{Delivery: 2001}}}, eventlog.ErrReference, "webhook delivery 2001"},
+		"of nothing":              {[]eventlog.Draft{eventlog.Draft{Actor: "bot[bot]", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: hookdomain.RedeliveryRequested{Delivery: -1}}}, eventlog.ErrReference, "webhook delivery -1"},
 	} {
-		if err := tell(t, tc.line); !errors.Is(err, tc.class) || err != nil && !strings.Contains(err.Error(), tc.want) {
+		if err := tell(t, tc.line...); !errors.Is(err, tc.class) || err != nil && !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want %q", name, err, tc.want)
 		}
 	}

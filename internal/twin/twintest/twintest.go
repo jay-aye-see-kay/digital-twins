@@ -41,6 +41,21 @@ func keeping(cfg twin.Config, before []eventlog.Event) (*Twin, error) {
 	return t, nil
 }
 
+// Tell does writes one after another, each now, as somebody who makes each in a request of its
+// own. A test that wants one refused asks Do.
+func (t *Twin) Tell(tb testing.TB, drafts ...eventlog.Draft) []eventlog.Event {
+	tb.Helper()
+	var all []eventlog.Event
+	for i, d := range drafts {
+		done, _, err := t.Do(d)
+		if err != nil {
+			tb.Fatalf("write %d (%s by %s): %v", i+1, d.Payload.EventType(), d.Actor, err)
+		}
+		all = append(all, done...)
+	}
+	return all
+}
+
 // EventsAfter are the writes with a number above seq.
 func (t *Twin) EventsAfter(seq int64) []eventlog.Event { return t.wrote.Between(seq, t.Status().Seq) }
 

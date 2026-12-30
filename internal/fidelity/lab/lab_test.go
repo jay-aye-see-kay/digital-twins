@@ -14,14 +14,8 @@ import (
 // The lab tells without error, and the same way twice.
 func TestTell(t *testing.T) {
 	t.Parallel()
-	a, err := lab.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := lab.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := twintest.Of(t, lab)
+	b := twintest.Of(t, lab)
 	if !bytes.Equal(a, b) {
 		t.Fatal("the lab story told differently twice")
 	}

@@ -1,41 +1,66 @@
 package twintest
 
 import (
+	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// World is the base world with the stories named, for twin.Config.From. It is told once in a test
-// binary. A twin that is closed leaves its database, put back as the image has it, for the next
-// (projection.Image.Reusing): a test must close its twin for that, and may not use it after.
-func World(stories ...string) (*twin.Image, error) {
-	worlds.mu.Lock()
-	defer worlds.mu.Unlock()
-	key := strings.Join(stories, " ")
-	if img := worlds.told[key]; img != nil {
-		return img, nil
-	}
-	w, err := world.Tell(stories...)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
-	}
-	img, err := w.Image()
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
-	}
-	worlds.told[key] = img.Reusing()
-	return worlds.told[key], nil
+// told is a world with its image, and what its story wrote.
+type told struct {
+	img   *twin.Image
+	wrote []eventlog.Event
 }
 
 var worlds = struct { //nolint:gochecknoglobals // images of immutable worlds, made once a test binary
 	mu   sync.Mutex
-	told map[string]*twin.Image
-}{told: map[string]*twin.Image{}}
+	told map[string]told
+}{told: map[string]told{}}
+
+func tellOnce(stories []string) (told, error) {
+	worlds.mu.Lock()
+	defer worlds.mu.Unlock()
+	key := strings.Join(stories, " ")
+	if is, ok := worlds.told[key]; ok {
+		return is, nil
+	}
+	w, err := world.Tell(stories...)
+	if err != nil {
+		return told{}, err //nolint:wrapcheck // it says what it is
+	}
+	img, err := w.Image()
+	if err != nil {
+		return told{}, err //nolint:wrapcheck // as above
+	}
+	is := told{img: img.Reusing()}
+	is.wrote, err = w.Events()
+	worlds.told[key] = is
+	return is, err //nolint:wrapcheck // as above
+}
+
+// World is the base world with the stories named, for twin.Config.From. It is told once in a test
+// binary. A twin that is closed leaves its database, put back as the image has it, for the next
+// (projection.Image.Reusing): a test must close its twin for that, and may not use it after.
+func World(stories ...string) (*twin.Image, error) {
+	is, err := tellOnce(stories)
+	return is.img, err
+}
+
+// Told is what the story of World wrote, but for what the twin made of it by itself.
+func Told(tb testing.TB, stories ...string) []eventlog.Event {
+	tb.Helper()
+	is, err := tellOnce(stories)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return is.wrote
+}
 
 // Base is World with no story.
 func Base(tb testing.TB) *twin.Image { tb.Helper(); return Stories(tb) }
@@ -58,4 +83,16 @@ func Of(tb testing.TB, w *story.World) *twin.Image {
 		tb.Fatal(err)
 	}
 	return img
+}
+
+// JSON is a value written as JSON, for one of a write's that is as a test's table or its
+// request has it.
+func JSON[T any](tb testing.TB, text string) (v T) {
+	tb.Helper()
+	dec := json.NewDecoder(strings.NewReader(text))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&v); err != nil {
+		tb.Fatalf("%s: %v", text, err)
+	}
+	return v
 }

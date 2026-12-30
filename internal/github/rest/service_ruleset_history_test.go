@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -103,8 +105,8 @@ func TestBranchRules(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	wantStatus(t, f.get(world.Owner, "/repos/acme/ops/rules/branches/main"), http.StatusForbidden, noRulesets)
-	f.append(onTeam)
-	f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"guarded","rule":{}}}`)
+	f.append(onTeam()...)
+	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "guarded"}))
 	for _, repo := range []string{"acme/api", "acme/ops"} {
 		f.madeRuleset(repo, trunk)
 		f.madeRuleset(repo, strings.NewReplacer(`"trunk"`, `"off"`, `"active"`, `"disabled"`).Replace(trunk))
@@ -162,7 +164,7 @@ func TestRulesetHistory(t *testing.T) { //nolint:funlen // one ruleset, step by 
 	wantStatus(t, f.send(http.MethodPut, world.Owner, one, `{"name":"line","enforcement":"disabled"}`), http.StatusOK, "")
 	wantStatus(t, f.send(http.MethodPut, world.Owner, one, `{}`), http.StatusOK, "") // changes nothing, so is no version
 	last := f.send(http.MethodPut, world.Owner, one, `{"bypass_actors":[]}`).object(t)
-	f.append(`{"actor":"owen","type":"team_deleted","payload":{"org":"acme","team":"engineering"}}`)
+	f.append(eventlog.By("owen", orgdomain.TeamDeleted{Org: "acme", Team: "engineering"}))
 
 	history := one + "/history"
 	list := f.get(world.Owner, history)
@@ -216,7 +218,7 @@ func TestRulesetHistory(t *testing.T) { //nolint:funlen // one ruleset, step by 
 func TestRulesetHistoryViewers(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(onTeam)
+	f.append(onTeam()...)
 	for _, repo := range []string{"acme/api", "acme/ops"} {
 		one := f.madeRuleset(repo, trunk)
 		_, id, _ := strings.Cut(one, "rulesets/")
@@ -236,9 +238,9 @@ func TestRulesetHistoryViewers(t *testing.T) {
 	}
 
 	for slug, grant := range map[string]string{"ruler": "write", "looker": "read"} {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme","permissions":{"administration":%[2]q,"metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"selected","repositories":["api"],"permissions":{"administration":%[2]q,"metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"%[1]s-token","login":"%[1]s[bot]"}}`, slug, grant))
+		f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", Permissions: map[string]string{"administration": grant, "metadata": "read"}}),
+			eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"api"}, Permissions: map[string]string{"administration": grant, "metadata": "read"}}),
+			eventlog.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}))
 	}
 	const ruler, looker = "token:ruler-token", "token:looker-token"
 	one := f.madeRuleset("acme/api", strings.Replace(trunk, "trunk", "shared", 1))

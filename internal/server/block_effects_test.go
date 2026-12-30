@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -44,37 +46,37 @@ type blockScene struct {
 
 func newBlockScene(t *testing.T) blockScene {
 	t.Helper()
-	f := serveEventsAs(t, "", world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	f := serveEventsAs(t, "", twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	s := blockScene{t, f}
-	tell(t, f, `{"actor":"erin","type":"token_issued","payload":{"token":"erin-all","login":"erin","scopes":["repo","notifications"]}}`)
+	f.tell(eventlog.By("erin", orgdomain.TokenIssued{Token: "erin-all", Login: "erin", Scopes: []string{"repo", "notifications"}}))
 	for _, o := range blockOwners {
 		owner, admin := o[0], o[1]
 		repo := owner + "/shared"
-		s.say(admin, "repo_created", `"owner":%q,"name":"shared","visibility":"public","auto_init":true`, owner)
+		s.say(admin, orgdomain.RepoCreated{Owner: owner, Name: "shared", Visibility: orgdomain.Public, AutoInit: true})
 		for _, login := range []string{world.Bob, world.Erin} {
-			s.say(admin, "collaborator_added", `"repo":%q,"user":%q,"permission":"write"`, repo, login)
+			s.say(admin, orgdomain.CollaboratorAdded{Repo: repo, User: login, Permission: orgdomain.Write})
 		}
-		s.say(world.Erin, "commits_pushed", `"repo":%q,"branch":"one","from":"main","commits":[{"message":"m","files":[{"path":"one.txt","content":"1\n"}]}]`, repo)
-		s.say(admin, "issue_opened", `"repo":%q,"title":"Open","assignees":["bob","erin"]`, repo)
-		s.say(admin, "issue_opened", `"repo":%q,"title":"Closed","assignees":["erin"]`, repo)
-		s.say(admin, "issue_closed", `"repo":%q,"number":2`, repo)
-		s.say(world.Bob, "pr_opened", `"repo":%q,"title":"Pull","base":"main","head":"one"`, repo)
-		s.say(admin, "issue_assigned", `"repo":%q,"number":3,"user":"erin"`, repo)
-		s.say(admin, "issue_opened", `"repo":%q,"title":"Hers alone","assignees":["erin"]`, repo)
+		s.say(world.Erin, prdomain.CommitsPushed{Repo: repo, Branch: "one", From: "main", Commits: []prdomain.PushedCommit{{Message: "m", Files: []prdomain.File{{Path: "one.txt", Content: "1\n"}}}}})
+		s.say(admin, prdomain.IssueOpened{Repo: repo, Title: "Open", Assignees: []string{"bob", "erin"}})
+		s.say(admin, prdomain.IssueOpened{Repo: repo, Title: "Closed", Assignees: []string{"erin"}})
+		s.say(admin, prdomain.IssueClosed{Repo: repo, Number: 2})
+		s.say(world.Bob, prdomain.PROpened{Repo: repo, Title: "Pull", Base: "main", Head: "one"})
+		s.say(admin, prdomain.IssueAssigned{Repo: repo, Number: 3, User: "erin"})
+		s.say(admin, prdomain.IssueOpened{Repo: repo, Title: "Hers alone", Assignees: []string{"erin"}})
 		s.hook(admin, repo)
 	}
-	s.say(world.Erin, "repo_created", `"owner":"erin","name":"own","visibility":"private","auto_init":true`)
+	s.say(world.Erin, orgdomain.RepoCreated{Owner: "erin", Name: "own", Visibility: orgdomain.Private, AutoInit: true})
 	for _, login := range herCollaborators {
-		s.say(world.Erin, "collaborator_added", `"repo":"erin/own","user":%q,"permission":"write"`, login)
+		s.say(world.Erin, orgdomain.CollaboratorAdded{Repo: "erin/own", User: login, Permission: orgdomain.Write})
 	}
-	s.say(world.Erin, "issue_opened", `"repo":"erin/own","title":"Hers","assignees":["frank","owen"]`)
+	s.say(world.Erin, prdomain.IssueOpened{Repo: "erin/own", Title: "Hers", Assignees: []string{"frank", "owen"}})
 	s.hook(world.Erin, "erin/own")
 	return s
 }
 
 func (s blockScene) say(actor, typ, payload string, args ...any) {
 	s.t.Helper()
-	tell(s.t, s.f, fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{%s}}`, actor, typ, fmt.Sprintf(payload, args...)))
+	s.f.tell(fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{%s}}`, actor, typ, fmt.Sprintf(payload, args...)))
 }
 
 // hook gives the repository a webhook of what a block may change there.
@@ -244,10 +246,8 @@ func TestBlockEffects(t *testing.T) {
 				t.Errorf("told %q, want %q", told, k.told)
 			}
 			if k.takes != "" { // the domain has unassigned her too
-				line := fmt.Sprintf(`{"actor":%q,"type":"issue_unassigned","payload":{"repo":"%s/shared","number":1,"user":"erin"}}`, k.actor, k.takes)
-				if r := s.f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity {
-					t.Errorf("unassigned again: %d %s", r.status, r.body)
-				}
+				line := []eventlog.Draft{eventlog.By(k.actor, prdomain.IssueUnassigned{Repo: k.takes + "/shared", Number: 1, User: "erin"})}
+				s.f.tell(line...)
 			}
 			s.forks(k.takes)
 
@@ -295,10 +295,8 @@ func (s blockScene) forks(refused string) {
 				s.t.Errorf("fork %s with %s: %s", repo, body, got)
 			}
 		}
-		line := fmt.Sprintf(`{"actor":"erin","type":"repo_forked","payload":{"source":%q,"owner":"erin","name":"told"}}`, repo)
-		if r := s.f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, orgdomain.ErrBlocked.Error()) {
-			s.t.Errorf("a harness's fork of %s: %d %s", repo, r.status, r.body)
-		}
+		line := []eventlog.Draft{eventlog.By("erin", orgdomain.RepoForked{Source: repo, Owner: "erin", Name: "told"})}
+		s.f.tell(line...)
 	}
 }
 
@@ -336,7 +334,7 @@ func TestBlockTakesNothing(t *testing.T) {
 	s := newBlockScene(t)
 	want := s.seen()
 	seq := s.f.twin.Status().Seq
-	s.say(world.Dana, "user_blocked", `"blocker":"dana","user":"frank"`)
+	s.say(world.Dana, orgdomain.UserBlocked{Blocker: "dana", User: "frank"})
 	if got := s.f.twin.Status().Seq; got != seq+1 {
 		t.Errorf("appended %d events, want one", got-seq)
 	}

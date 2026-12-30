@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -120,7 +122,7 @@ func TestNPMReleaseWithdrawn(t *testing.T) { //nolint:funlen // one story, each 
 	t.Parallel()
 	app := newHookApp(t)
 	h := newPackageHooks(t, app.srv.URL)
-	tell(t, h.f, `{"actor":"bob","type":"token_issued","payload":{"token":"installer","login":"bob","scopes":["read:packages"]}}`)
+	h.f.tell(eventlog.By("bob", orgdomain.TokenIssued{Token: "installer", Login: "bob", Scopes: []string{"read:packages"}}))
 	deliver(t, h.f, "") // the App's own events
 	app.received()
 	var published npmPublishes

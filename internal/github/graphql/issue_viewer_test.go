@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -61,7 +62,7 @@ func TestIssueViewerCan(t *testing.T) {
 		t.Errorf("an anonymous ask: %d %s", r.Status, r.Raw)
 	}
 	// A locked conversation takes reactions from nobody (documented, card 352).
-	f.append(`{"actor":"` + world.Owner + `","type":"issue_locked","payload":{"repo":"acme/api","number":14,"reason":"too heated"}}`)
+	f.append(eventlog.By(world.Owner, prdomain.IssueLocked{Repo: "acme/api", Number: 14, Reason: "too heated"}))
 	f.ask(world.Erin, `{ repository(owner: "acme", name: "api") { issue(number: 14) { viewerCanReact } } }`).
 		want(t, `{"repository":{"issue":{"viewerCanReact":false}}}`)
 	f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { issue(number: 14) { viewerCanReact } } }`).
@@ -183,7 +184,7 @@ func TestIssueImplicitSubscriptions(t *testing.T) {
 		return strings.TrimSpace(r.Raw)
 	}
 	// Alice, with write, closes dana's #14: subscribed, and a participant.
-	f.append(`{"actor":"` + world.Alice + `","type":"issue_closed","payload":{"repo":"acme/api","number":14}}`)
+	f.append(eventlog.By(world.Alice, prdomain.IssueClosed{Repo: "acme/api", Number: 14}))
 	if got := read(world.Alice, 14); !strings.Contains(got, `"SUBSCRIBED"`) {
 		t.Errorf("a user who closed it: %s", got)
 	}
@@ -191,7 +192,7 @@ func TestIssueImplicitSubscriptions(t *testing.T) {
 		want(t, `{"repository":{"issue":{"participants":{"totalCount":2,"nodes":[{"login":"dana"},{"login":"alice"}]}}}}`)
 	// A new issue's body names mia: subscribed, with a subscribed event, but
 	// not a participant; its assignee is both.
-	f.append(`{"actor":"` + world.Alice + `","type":"issue_opened","payload":{"repo":"acme/api","title":"Mentions","body":"Over to @` + world.Mia + `.","assignees":["` + world.Bob + `"]}}`)
+	f.append(eventlog.By(world.Alice, prdomain.IssueOpened{Repo: "acme/api", Title: "Mentions", Body: "Over to @" + world.Mia + ".", Assignees: []string{world.Bob}}))
 	if got := read(world.Mia, 15); !strings.Contains(got, `"SUBSCRIBED"`) {
 		t.Errorf("a mentioned user: %s", got)
 	}
@@ -201,12 +202,12 @@ func TestIssueImplicitSubscriptions(t *testing.T) {
 	f.ask(world.Bob, `{ repository(owner: "acme", name: "api") { issue(number: 15) { participants(first: 10) { nodes { login } } } } }`).
 		want(t, `{"repository":{"issue":{"participants":{"nodes":[{"login":"alice"},{"login":"bob"}]}}}}`)
 	// An ignore is kept through a comment, and removed by an unsubscribe.
-	f.append(`{"actor":"` + world.Erin + `","type":"issue_subscription_set","payload":{"repo":"acme/api","number":15,"state":"ignored"}}`)
-	f.append(`{"actor":"` + world.Erin + `","type":"issue_comment_posted","payload":{"repo":"acme/api","number":15,"body":"Noted."}}`)
+	f.append(eventlog.By(world.Erin, prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 15, State: orgdomain.Ignored}))
+	f.append(eventlog.By(world.Erin, prdomain.IssueCommentPosted{Repo: "acme/api", Number: 15, Body: "Noted."}))
 	if got := read(world.Erin, 15); !strings.Contains(got, `"IGNORED"`) {
 		t.Errorf("an ignore after a comment: %s", got)
 	}
-	f.append(`{"actor":"` + world.Erin + `","type":"issue_subscription_set","payload":{"repo":"acme/api","number":15,"state":"removed"}}`)
+	f.append(eventlog.By(world.Erin, prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 15, State: orgdomain.Unsubscribed}))
 	if got := read(world.Erin, 15); !strings.Contains(got, `"UNSUBSCRIBED"`) {
 		t.Errorf("after an unsubscribe: %s", got)
 	}

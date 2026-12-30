@@ -17,6 +17,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -107,7 +110,7 @@ func (l logReader) tellRun(jobs string) (run int64, ids map[string]int64) {
 	l.t.Helper()
 	var main struct{ Object struct{ SHA string } }
 	l.get("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	tell(l.t, l.f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":"main","title":"Nightly","jobs":[%s]}}`, main.Object.SHA, jobs))
+	l.f.tell(fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":"main","title":"Nightly","jobs":[%s]}}`, main.Object.SHA, jobs))
 	var runs struct {
 		Runs []struct{ ID int64 } `json:"workflow_runs"`
 	}
@@ -134,7 +137,7 @@ func (l logReader) jobs(run int64) map[string]int64 {
 
 func (l logReader) report(job int64, members string) {
 	l.t.Helper()
-	tell(l.t, l.f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,%s,%s}}`, job, jobRunner, members))
+	l.f.tell(fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,%s,%s}}`, job, jobRunner, members))
 }
 
 // TestConsumerReadsLogs is an analytics backend that reads the logs of a run that failed:
@@ -149,7 +152,7 @@ func (l logReader) report(job int64, members string) {
 func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
 	start := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
-	l := newLogTwin(t, world.BaseJSONL(), start)
+	l := newLogTwin(t, twintest.Base(t), start)
 	const own = "2026-11-29T00:00:01.7654321Z ##[group]Runner Image\n2026-11-29T00:00:01.7654399Z ##[endgroup]\n"
 	run, jobs := l.tellRun(job("build", "") + "," + job("lint", "") + "," + job("deploy", `,"needs":["build"]`))
 	l.report(jobs["build"], fmt.Sprintf(`"conclusion":"failure","steps":[`+
@@ -224,7 +227,7 @@ func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by
 // https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs#downloading-logs
 func TestLogsOfARerun(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
-	l := newLogTwin(t, world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	l := newLogTwin(t, twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	alice := func(method, path, body string, want int) {
 		t.Helper()
 		if r := l.f.do(method, path, world.Token(world.Alice), body); r.status != want {
@@ -321,7 +324,7 @@ func (l logReader) endsAfterAMinute(path string) {
 // TestLogFaults: a rule can fail the download that a link leads to, and the next is good.
 func TestLogFaults(t *testing.T) {
 	t.Parallel()
-	l := newLogTwin(t, world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	l := newLogTwin(t, twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	_, jobs := l.tellRun(job("build", ""))
 	l.report(jobs["build"], `"conclusion":"success","log":"done"`)
 	if r := l.f.do(http.MethodPost, "/__control/faults", "", `{"path":"/_logs/**","times":1,"effect":"service_unavailable"}`); r.status != http.StatusOK {
@@ -344,7 +347,7 @@ func TestLogFaults(t *testing.T) {
 func TestLogMemoryIsBounded(t *testing.T) { //nolint:paralleltest // it measures the process
 	size := blobtest.LargeSize(t)
 	const bound = 32 << 20
-	l := newLogTwin(t, world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	l := newLogTwin(t, twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	d := l.f.twin.Store(t, blobtest.NewPattern(size))
 	run, jobs := l.tellRun(job("build", ""))
 	l.report(jobs["build"], fmt.Sprintf(`"conclusion":"success","log":{"digest":%q,"size":%d}`, d, size))
@@ -435,14 +438,11 @@ func TestRunnerRunsARequiredCheck(t *testing.T) { //nolint:funlen // one story, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Of(t, w)
 	l := newLogTwin(t, seed, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 	f := l.f
 	covers(t, f, `"ledger"`, "actions")
-	tell(t, f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_job"]}`))
+	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job"}}))
 	runner := &aRunner{app: app, origin: f.srv.URL, token: issuerOn(t, f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token, labels: []string{"self-hosted", "arm64"}}
 	deliver(t, f, "")
 	app.on(runner.hears)
@@ -462,7 +462,7 @@ func TestRunnerRunsARequiredCheck(t *testing.T) { //nolint:funlen // one story, 
 	for _, branch := range []string{"release", "change"} {
 		alice(http.MethodPost, "/git/refs", fmt.Sprintf(`{"ref":"refs/heads/%s","sha":%q}`, branch, main.Object.SHA), http.StatusCreated, nil)
 	}
-	tell(t, f, ownerEvent("branch_protection_rule_created", `{"repo":"acme/ledger","pattern":"release","rule":{"checks":{"required":[{"context":"test"}]}}}`))
+	f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "release", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "test"}}}}}))
 	put := func(file string) (sha string) {
 		t.Helper()
 		var made struct{ Commit struct{ SHA string } }
@@ -474,8 +474,7 @@ func TestRunnerRunsARequiredCheck(t *testing.T) { //nolint:funlen // one story, 
 		planned := func(name, label, more string) string {
 			return fmt.Sprintf(`{"key":%[1]q,"name":%[1]q,"labels":["self-hosted",%[2]q]%[3]s}`, name, label, more)
 		}
-		tell(t, f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/ledger","path":".github/workflows/ci.yml","name":"CI","event":"pull_request","sha":%q,"branch":"change","title":"Change","jobs":[%s,%s,%s]}}`, sha,
-			planned("build", "arm64", ""), planned("test", "arm64", `,"needs":["build"]`), planned("bench", "gpu", "")))
+		f.tell(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/ledger", Path: ".github/workflows/ci.yml", Name: "CI", Event: "pull_request", SHA: sha, Branch: "change", Title: "Change", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"self-hosted", "arm64"}}, {Key: "test", Name: "test", Labels: []string{"self-hosted", "arm64"}, Needs: []string{"build"}}, {Key: "bench", Name: "bench", Labels: []string{"self-hosted", "gpu"}}}}))
 		deliver(t, f, "")
 	}
 	head := put("change.txt")

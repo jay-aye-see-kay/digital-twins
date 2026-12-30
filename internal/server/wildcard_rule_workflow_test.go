@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -23,8 +25,7 @@ func TestConsumerReadsAWildcardRule(t *testing.T) {
 	bob.token, owner.token = world.Token(world.Bob), world.Token(world.Owner)
 	// The owner moves main's rule, one approval, to release/*, which no branch
 	// matches yet, and then has two that start with it: * crosses no slash.
-	owner.object(owner.do(http.MethodPost, "/__control/events", fmt.Sprintf(
-		`{"actor":%q,"type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","new_pattern":"release/*","rule":{"reviews":{"approvals":1}}}}`, world.Owner)), http.StatusOK)
+	owner.object(owner.tell(eventlog.By(world.Owner, prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", NewPattern: "release/*", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}})), http.StatusOK)
 	owner.object(owner.do(http.MethodPost, "/repos/acme/api/branches/release/rename", `{"new_name":"release/1.0"}`), http.StatusCreated)
 	tip := asObject(alice.object(alice.do(http.MethodGet, "/repos/acme/api/git/ref/heads/main", ""), http.StatusOK)["object"])["sha"]
 	alice.object(alice.do(http.MethodPost, "/repos/acme/api/git/refs", fmt.Sprintf(`{"ref":"refs/heads/release/2.0/hotfix","sha":%q}`, tip)), http.StatusCreated)

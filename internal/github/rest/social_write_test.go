@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -119,8 +120,8 @@ func TestFollowWrites(t *testing.T) {
 // TestSocialWriteRefusals (card 079): every refusal appends nothing.
 func TestSocialWriteRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"erin","type":"token_issued","payload":{"token":"erin-gist","login":"erin","scopes":["gist"]}}
-{"actor":"frank","type":"user_blocked","payload":{"blocker":"frank","user":"erin"}}`)
+	f.append(eventlog.By("erin", orgdomain.TokenIssued{Token: "erin-gist", Login: "erin", Scopes: []string{"gist"}}),
+		eventlog.By("frank", orgdomain.UserBlocked{Blocker: "frank", User: "erin"}))
 	cases := []struct {
 		name, method, login, path, body string
 		status                          int

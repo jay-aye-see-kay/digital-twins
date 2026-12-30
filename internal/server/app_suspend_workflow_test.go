@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -201,7 +203,7 @@ func TestSuspendedInstallationIsRefusedByName(t *testing.T) {
 
 	wantUndocumented(t, f, "W161", call(http.MethodDelete, path+"/suspended", jwt, ""))
 	const parties = `{"app":"reviewer","org":"acme"}`
-	tell(t, f, ownerEvent("app_installation_suspended", parties))
+	f.tell(eventlog.By("owen", orgdomain.AppInstallationSuspended{App: "reviewer", Org: "acme"}))
 	if in := suspensionOf(t, f, jwt, token.Installation); in.SuspendedBy == nil || in.SuspendedBy.Login != world.Owner {
 		t.Errorf("suspended by its owner: %+v", in)
 	}
@@ -228,8 +230,8 @@ func TestSuspendedInstallationIsRefusedByName(t *testing.T) {
 
 	// What happens to the installation meanwhile is withheld from its App.
 	seq := f.twin.Status().Seq
-	tell(t, f, ownerEvent("app_installation_changed", installedOn(`"ledger","api"`)))
-	tell(t, f, ownerEvent("app_uninstalled", parties))
+	f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger", "api"}, Permissions: map[string]string{"metadata": "read"}}))
+	f.tell(eventlog.By("owen", orgdomain.AppUninstalled{App: "reviewer", Org: "acme"}))
 	got := ofEvents(owedAfter(t, f, seq), installationEvents())
 	if want := []string{"reviewer installation withheld", "reviewer installation_repositories added withheld", "reviewer installation deleted withheld"}; !slices.Equal(names(got), want) {
 		t.Fatalf("meanwhile: %q, want %q", names(got), want)

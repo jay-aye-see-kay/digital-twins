@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -177,7 +179,7 @@ func TestPollEvents(t *testing.T) {
 // newFeeds is the base world long after its last event, on a step clock.
 func newFeeds(t *testing.T) *fixture {
 	t.Helper()
-	return serveEventsAs(t, "", world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	return serveEventsAs(t, "", twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 }
 
 // star has the user star a repository afresh: one event of the feed, as taking
@@ -185,7 +187,7 @@ func newFeeds(t *testing.T) *fixture {
 func star(t *testing.T, f *fixture, user, repo string) {
 	t.Helper()
 	for _, typ := range []string{"repo_unstarred", "repo_starred"} {
-		tell(t, f, fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":%q}}`, user, typ, repo))
+		f.tell(fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":%q}}`, user, typ, repo))
 	}
 }
 
@@ -246,13 +248,13 @@ func TestEventsFeeds(t *testing.T) { //nolint:funlen // one world, step by step
 
 	// A feed follows access as it is now, and a user's own leaves out what they
 	// can no longer read.
-	tell(t, f, `{"actor":"frank","type":"repo_visibility_changed","payload":{"repo":"frank/dotfiles","visibility":"private"}}`)
+	f.tell(eventlog.By("frank", orgdomain.RepoVisibilityChanged{Repo: "frank/dotfiles", Visibility: orgdomain.Private}))
 	wantFeed(t, "everyone's, once frank/dotfiles is private", readFeed(t, f, "/events", ""), starred)
 	wantFeed(t, "everyone's, as frank reads it, who may still read his repository", readFeed(t, f, "/events", world.Token(world.Frank)), starred)
 	wantFeed(t, "alice's own then", readFeed(t, f, alice, world.Token(world.Alice)), issue, starred)
 	wantFeed(t, "frank's repository's", readFeed(t, f, "/repos/frank/dotfiles/events", world.Token(world.Frank)), starred)
 	// A repository made public: its feed goes back to when it was private.
-	tell(t, f, `{"actor":"owen","type":"repo_visibility_changed","payload":{"repo":"acme/ops","visibility":"public"}}`)
+	f.tell(eventlog.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/ops", Visibility: orgdomain.Public}))
 	ops := "/repos/" + world.RepoOps + "/events"
 	wantFeed(t, "the owner's", readFeed(t, f, ops, world.Token(world.Owner)), "PublicEvent", issue)
 	if r := f.do(http.MethodGet, ops, "", ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "E6") {
@@ -268,7 +270,7 @@ func TestEventsFeeds(t *testing.T) { //nolint:funlen // one world, step by step
 	wantFeed(t, "the owner's own", readFeed(t, f, "/users/owen/events", world.Token(world.Owner)), "IssuesEvent reopened", "IssuesEvent closed", "PublicEvent")
 
 	// A flagged account's events are nobody's.
-	tell(t, f, `{"actor":"twin","type":"user_flagged","payload":{"login":"alice"}}`)
+	f.tell(eventlog.By("twin", orgdomain.UserFlagged{Login: "alice"}))
 	wantFeed(t, "everyone's, without alice's", readFeed(t, f, "/events", ""), "IssuesEvent reopened", "IssuesEvent closed", "PublicEvent")
 	if r := f.do(http.MethodGet, alice, "", ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "E12") {
 		t.Errorf("a flagged user's: %d %s, want a 501 naming E12", r.status, r.body)
@@ -286,7 +288,7 @@ func TestEventsFeedLimits(t *testing.T) {
 			lines = append(lines, fmt.Sprintf(`{"actor":"erin","type":%q,"payload":{"repo":"frank/dotfiles"}}`, typ))
 		}
 	}
-	tell(t, f, strings.Join(lines, "\n"))
+	f.tell(strings.Join(lines, "\n"))
 	for path, want := range map[string]int{
 		"/events": 15, "/events?per_page=40": 40, "/events?per_page=abc": 15,
 		"/users/erin/events": 30, "/users/erin/events?per_page=500": 100, "/users/erin/events?per_page=40&page=8": 20, "/users/erin/events?page=10": 30,
@@ -392,7 +394,7 @@ func TestEventsFeedLeavesOut(t *testing.T) {
 	h.commit("alice@example.com", "later.txt")
 	h.git("push", "--quiet", "origin", "later")
 	h.rest(world.Alice, http.MethodPost, repo+"/pulls", `{"title":"Later","head":"later","base":"main"}`)
-	tell(t, h.f, `{"actor":"bob","type":"repo_starred","payload":{"repo":"acme/ledger"}}`)
+	h.f.tell(eventlog.By("bob", orgdomain.RepoStarred{Repo: "acme/ledger"}))
 	wantFeed(t, "a repository made", readFeed(t, h.f, "/repos/acme/fresh/events", world.Token(world.Owner)))
 
 	checkFeedSchemas(t, poller)

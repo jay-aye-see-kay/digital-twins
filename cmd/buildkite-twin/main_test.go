@@ -15,15 +15,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-const seed = `{"seq":1,"at":"2026-03-01T00:00:00Z","actor":"a@x","type":"user_created","payload":{"email":"a@x","name":"A"}}
-{"seq":2,"at":"2026-03-01T00:00:01Z","actor":"a@x","type":"organization_created","payload":{"slug":"x","name":"X"}}
-{"seq":3,"at":"2026-03-01T00:00:02Z","actor":"a@x","type":"api_token_issued","payload":{"token":"t","user":"a@x","organization":"x","description":"T","scopes":["read_organizations"]}}
-`
+func seed() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.Draft{Actor: "a@x", At: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Email: "a@x", Name: "A"}},
+		eventlog.Draft{Actor: "a@x", At: time.Date(2026, 3, 1, 0, 0, 1, 0, time.UTC), Payload: orgdomain.OrganizationCreated{Slug: "x", Name: "X"}},
+		eventlog.Draft{Actor: "a@x", At: time.Date(2026, 3, 1, 0, 0, 2, 0, time.UTC), Payload: orgdomain.APITokenIssued{Token: "t", User: "a@x", Organization: "x", Description: "T", Scopes: []string{"read_organizations"}}},
+	}
+}
 
 func none(string) string { return "" }
 
@@ -31,7 +36,7 @@ func none(string) string { return "" }
 func TestRun(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "seed.jsonl")
-	if err := os.WriteFile(file, []byte(seed), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(seed()), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	env := map[string]string{"BUILDKITE_TWIN_SEED_FILE": file, "BUILDKITE_TWIN_ADDR": "not an address"}

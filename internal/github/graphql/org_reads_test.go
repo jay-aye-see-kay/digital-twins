@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -29,9 +31,9 @@ func TestOrganizationProfileConstants(t *testing.T) {
 func TestOrganizationDescriptionHTML(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"twin","type":"org_created","payload":{"login":"plain"}}
-{"actor":"twin","type":"org_created","payload":{"login":"linked","description":"see https://example.com"}}
-{"actor":"twin","type":"org_created","payload":{"login":"tagged","description":"<b>bold</b> & co"}}`)
+	f.append(eventlog.By("twin", orgdomain.OrgCreated{Login: "plain"}),
+		eventlog.By("twin", orgdomain.OrgCreated{Login: "linked", Description: new("see https://example.com")}),
+		eventlog.By("twin", orgdomain.OrgCreated{Login: "tagged", Description: new("<b>bold</b> & co")}))
 	// No description is null.
 	f.ask("owen", `{ organization(login: "plain") { descriptionHTML } }`).want(t, `{"organization":{"descriptionHTML":null}}`)
 	// A link, or markup, isn't rendered: said so, not guessed.
@@ -55,11 +57,11 @@ func TestOrganizationViewerCanCreate(t *testing.T) {
 		f.ask(v, q).want(t, fmt.Sprintf(`{"organization":{"viewerCanCreateRepositories":%t,"viewerCanCreateTeams":%t}}`, want[0], want[1]))
 	}
 	// Members follow the setting.
-	f.append(`{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","members_can_create_repositories":true}}`)
+	f.append(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanCreateRepositories: new(true)}))
 	f.ask("alice", q).want(t, `{"organization":{"viewerCanCreateRepositories":true,"viewerCanCreateTeams":true}}`)
 	f.ask("erin", q).want(t, `{"organization":{"viewerCanCreateRepositories":false,"viewerCanCreateTeams":false}}`)
 	// And members_can_create_teams, which an owner ignores.
-	f.append(`{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","members_can_create_teams":false}}`)
+	f.append(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanCreateTeams: new(false)}))
 	f.ask("alice", q).want(t, `{"organization":{"viewerCanCreateRepositories":true,"viewerCanCreateTeams":false}}`)
 	f.ask("owen", q).want(t, `{"organization":{"viewerCanCreateRepositories":true,"viewerCanCreateTeams":true}}`)
 }
@@ -92,7 +94,7 @@ func TestOrganizationRepository(t *testing.T) {
 func TestMembersHaveTwoFactor(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"bob","type":"user_two_factor_set","payload":{"login":"bob","method":"off"}}`)
+	f.append(eventlog.By("bob", orgdomain.UserTwoFactorSet{Login: "bob", Method: orgdomain.TwoFactorOff}))
 	const q = `{ organization(login: "acme") { membersWithRole(first: 3) { edges { hasTwoFactorEnabled node { login } } } } }`
 	// The owner sees it (SMS counts as enabled); anyone else gets null.
 	f.ask("owen", q).want(t, `{"organization":{"membersWithRole":{"edges":[`+

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -257,15 +259,12 @@ func newIngestClient(t *testing.T, token string) ingestClient {
 
 func newIngestStoryClient(t *testing.T, token, story string) ingestClient {
 	t.Helper()
-	seed, err := world.StoryJSONL(story)
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Stories(t, story)
 	clk, err := clock.NewStep(start(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.SeededOn(twin.Config{Clock: clk, Rand: rng.New(1)}, world.BaseJSONL(), seed)
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: seed})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,10 +336,8 @@ func (c ingestClient) checkReviewRefresh(repoID string) {
 	// Review comment edits do not bump the PR (observed in
 	// docs/raw-captures.md). A checkpoint on PRs alone cannot detect
 	// them; refresh children independently.
-	editComment := `{"actor":"bob","type":"review_comment_edited","payload":{"repo":"acme/api","number":3,"comment":85001,"body":"Refreshed child"}}`
-	if r := f.do(http.MethodPost, "/__control/events", "", editComment); r.status != http.StatusOK {
-		t.Fatalf("edit comment: %d %s", r.status, r.body)
-	}
+	editComment := []eventlog.Draft{eventlog.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Refreshed child"})}
+	f.tell(editComment...)
 	if p := c.thirdPull(repoID); p.ID != api3.ID || p.UpdatedAt != api3.UpdatedAt {
 		t.Fatalf("review edit changed parent: %+v -> %+v", api3, p)
 	}
@@ -367,10 +364,8 @@ func (c ingestClient) checkIncremental(repoID, watermark string, cache map[int]i
 	}
 	appendEdit := func(number int, body string) {
 		t.Helper()
-		event := fmt.Sprintf(`{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/sync","number":%d,"body":%q}}`, number, body)
-		if r := f.do(http.MethodPost, "/__control/events", "", event); r.status != http.StatusOK {
-			t.Fatalf("append event: %d %s", r.status, r.body)
-		}
+		event := []eventlog.Draft{eventlog.By("alice", prdomain.PREdited{Repo: "acme/sync", Number: number, Body: new(body)})}
+		f.tell(event...)
 	}
 	// Moving an unread item ahead of a keyset cursor can hide it for
 	// this traversal. The next inclusive pass must recover it. The

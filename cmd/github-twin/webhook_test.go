@@ -31,10 +31,7 @@ func reviewerSeed(t *testing.T, hookURL string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	events, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	events := twintest.Of(t, w)
 	seed := filepath.Join(t.TempDir(), "seed.jsonl")
 	if err := os.WriteFile(seed, events, 0o600); err != nil {
 		t.Fatal(err)

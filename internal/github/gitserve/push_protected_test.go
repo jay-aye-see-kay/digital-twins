@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -143,9 +145,11 @@ func TestPushProtected(t *testing.T) {
 func tellPusher(g *gitTwin) {
 	g.t.Helper()
 	const grants = `"permissions":{"contents":"write","metadata":"read"}`
-	body := `{"actor":"owen","type":"app_registered","payload":{"slug":"pusher","name":"Pusher","owner":"acme","url":"https://acme.test/pusher",` + grants + `}}
-{"actor":"owen","type":"app_installed","payload":{"app":"pusher","org":"acme","repository_selection":"all",` + grants + `}}
-{"actor":"twin","type":"token_issued","payload":{"token":"pusher-token","login":"pusher[bot]"}}`
+	body := []eventlog.Draft{
+		eventlog.By("owen", orgdomain.AppRegistered{Slug: "pusher", Name: "Pusher", Owner: "acme", URL: "https://acme.test/pusher", Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "pusher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "pusher-token", Login: "pusher[bot]"}),
+	}
 	if status, v := g.do(http.MethodPost, "/__control/events", "", []byte(body)); status != http.StatusOK {
 		g.t.Fatalf("the App: %d %v", status, v)
 	}

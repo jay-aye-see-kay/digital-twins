@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -56,8 +59,8 @@ func TestAppCommentViewerCan(t *testing.T) {
 		ask               apptest.Ask
 		repo              string // acme/shop unless it says
 		number            int
-		then              string // told after the comment
-		update, remove    string // the start of the write's outcome
+		then              []eventlog.Draft // told after the comment
+		update, remove    string           // the start of the write's outcome
 	}{
 		{name: "its own", app: world.Gate, author: own, number: 1, update: "yes", remove: "yes"},
 		{name: "its own, narrowed", app: world.Gate, author: own, ask: apptest.Ask{Permissions: map[string]string{"pull_requests": "write"}}, number: 1, update: "yes", remove: "yes"},
@@ -67,24 +70,24 @@ func TestAppCommentViewerCan(t *testing.T) {
 		{name: "a reader", app: world.Watcher, author: own, number: 1, update: "no", remove: "no"},
 		{name: "public, narrowed away", app: world.Mender, author: "mender[bot]", ask: apptest.Ask{Repositories: []string{"shop"}}, repo: world.RepoAPI, number: 1, update: "no", remove: "no"},
 		{name: "its own on a plain issue", app: "filer", author: "filer[bot]", number: 2, update: "not implemented", remove: "not implemented"},
-		{name: "locked", app: world.Gate, author: own, number: 1, then: `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`, update: "not implemented", remove: "not implemented"},
-		{name: "archived", app: world.Gate, author: own, number: 1, then: `{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/shop"}}`, update: "no", remove: "no"},
+		{name: "locked", app: world.Gate, author: own, number: 1, then: []eventlog.Draft{eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}, update: "not implemented", remove: "not implemented"},
+		{name: "archived", app: world.Gate, author: own, number: 1, then: []eventlog.Draft{eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}, update: "no", remove: "no"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newAppWriters(t)
-			f.append(filer)
+			f.append(filer()...)
 			repo := cmp.Or(c.repo, world.RepoShop)
 			evs := twintest.Appended(t, f.tw, func() {
-				f.append(fmt.Sprintf(`{"actor":%q,"type":"issue_comment_posted","payload":{"repo":%q,"number":%d,"body":"x"}}`, c.author, repo, c.number))
+				f.append(eventlog.By(c.author, prdomain.IssueCommentPosted{Repo: repo, Number: c.number, Body: "x"}))
 			})
 			_, repoID, _, err := ids.ParseRepoNode(f.subjectID(world.Owner, repo, 1))
 			if err != nil {
 				t.Fatal(err)
 			}
 			id := ids.NodeInRepo(ids.IssueComment, repoID, evs[0].Seq)
-			if c.then != "" {
-				f.append(c.then)
+			if c.then != nil {
+				f.append(c.then...)
 			}
 			token := "token:filer-token"
 			if c.app != "filer" {
@@ -114,7 +117,7 @@ func TestAppCommentViewerCan(t *testing.T) {
 func TestAppCommentCannotUpdateReasons(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)
-	f.append(`{"actor":"gate[bot]","type":"issue_comment_posted","payload":{"repo":"acme/shop","number":1,"body":"x"}}`)
+	f.append(eventlog.By("gate[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "x"}))
 	const q = `{ repository(owner: "acme", name: "shop") { pullRequest(number: 1) { comments(last: 1) { nodes { %s } } } } }`
 	ask := func(slug, field string) reply {
 		return f.ask("token:"+apps.Token(slug, world.Org, apptest.Ask{}).Token, fmt.Sprintf(q, field))
@@ -139,13 +142,17 @@ func TestAppCommentCannotUpdateReasons(t *testing.T) {
 // it as impossible, and only its answer is unknown.
 func TestAppReviewViewerCan(t *testing.T) {
 	t.Parallel()
-	const submitted, started = `"review_submitted","payload":{"state":"commented",`, `"review_started","payload":{`
+	submitted := func(repo string) eventlog.Payload {
+		return prdomain.ReviewSubmitted{Repo: repo, Number: 1, State: prdomain.Commented, Body: "x"}
+	}
+	started := func(repo string) eventlog.Payload { return prdomain.ReviewStarted{Repo: repo, Number: 1, Body: "x"} }
 	readOnly := apptest.Ask{Permissions: map[string]string{"pull_requests": "read"}}
 	for _, c := range []struct {
-		name, app, author, typ string
+		name, app, author string
+		typ                    func(repo string) eventlog.Payload
 		ask                    apptest.Ask
 		repo                   string // acme/shop unless it says
-		then                   string
+		then                   []eventlog.Draft
 		update, remove         string // the start of what each field says
 		reasons                string // viewerCannotUpdateReasons, "" where it isn't implemented
 	}{
@@ -155,23 +162,23 @@ func TestAppReviewViewerCan(t *testing.T) {
 		{name: "a person's, by an App that can push", app: world.Mender, author: world.Dana, typ: submitted, update: "not implemented: Mutation.updatePullRequestReview", remove: "no"},
 		{name: "its own, narrowed to read", app: world.Gate, author: "gate[bot]", typ: started, ask: readOnly, update: "no", remove: "no", reasons: `["INSUFFICIENT_ACCESS"]`},
 		{name: "public, narrowed away", app: world.Mender, author: "mender[bot]", typ: started, ask: apptest.Ask{Repositories: []string{"shop"}}, repo: world.RepoAPI, update: "no", remove: "no", reasons: `["INSUFFICIENT_ACCESS"]`},
-		{name: "locked", app: world.Gate, author: "gate[bot]", typ: started, then: `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`, update: "not implemented", remove: "not implemented"},
-		{name: "archived", app: world.Gate, author: "gate[bot]", typ: started, then: `{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/shop"}}`, update: "no", remove: "no", reasons: `["ARCHIVED"]`},
+		{name: "locked", app: world.Gate, author: "gate[bot]", typ: started, then: []eventlog.Draft{eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}, update: "not implemented", remove: "not implemented"},
+		{name: "archived", app: world.Gate, author: "gate[bot]", typ: started, then: []eventlog.Draft{eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}, update: "no", remove: "no", reasons: `["ARCHIVED"]`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newAppWriters(t)
 			repo := cmp.Or(c.repo, world.RepoShop)
 			evs := twintest.Appended(t, f.tw, func() {
-				f.append(fmt.Sprintf(`{"actor":%q,"type":%s"repo":%q,"number":1,"body":"x"}}`, c.author, c.typ, repo))
+				f.append(eventlog.By(c.author, c.typ(repo)))
 			})
 			_, repoID, _, err := ids.ParseRepoNode(f.subjectID(world.Owner, repo, 1))
 			if err != nil {
 				t.Fatal(err)
 			}
 			id := ids.NodeInRepo(ids.PullRequestReview, repoID, evs[0].Seq)
-			if c.then != "" {
-				f.append(c.then)
+			if c.then != nil {
+				f.append(c.then...)
 			}
 			token := "token:" + apps.Token(c.app, world.Org, c.ask).Token
 			ask := func(field string) reply {
@@ -224,8 +231,8 @@ func TestAppFindsItsOwn(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)
 	for _, actor := range []string{"gate[bot]", "critic[bot]", world.Bob} {
-		f.append(fmt.Sprintf(`{"actor":%[1]q,"type":"issue_comment_posted","payload":{"repo":"acme/shop","number":1,"body":"by %[1]s"}}
-{"actor":%[1]q,"type":"review_submitted","payload":{"repo":"acme/shop","number":1,"state":"commented","body":"by %[1]s"}}`, actor))
+		f.append(eventlog.By(actor, prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "by " + actor}),
+			eventlog.By(actor, prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Body: "by " + actor}))
 	}
 	token := "token:" + apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	for list, first := range map[string]string{"comments": world.Dave, "reviews": world.Dana} {
@@ -261,9 +268,13 @@ func TestAppFindsItsOwn(t *testing.T) {
 }
 
 // reactor is an App with issues:write and pull_requests:write, on acme/shop.
-const reactor = `{"actor":"owen","type":"app_registered","payload":{"slug":"reactor","name":"Reactor","owner":"acme","url":"https://acme.test/reactor","permissions":{"issues":"write","pull_requests":"write","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"reactor","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","pull_requests":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"reactor-token","login":"reactor[bot]"}}`
+func reactor() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By("owen", orgdomain.AppRegistered{Slug: "reactor", Name: "Reactor", Owner: "acme", URL: "https://acme.test/reactor", Permissions: map[string]string{"issues": "write", "metadata": "read", "pull_requests": "write"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "reactor", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"issues": "write", "metadata": "read", "pull_requests": "write"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "reactor-token", Login: "reactor[bot]"}),
+	}
+}
 
 // TestAppReactions (card 353): viewerCanReact says to an App what
 // addReaction then does, on a pull request, a conversation comment, a review
@@ -281,24 +292,24 @@ func TestAppReactions(t *testing.T) {
 		subject{"reviewComment", "PullRequestReviewComment"}, subject{"issue", "Issue"}
 	for _, c := range []struct {
 		name, token string
-		then        string
+		then        []eventlog.Draft
 		want        map[subject]string
 	}{
-		{"issues and pull_requests", "reactor", "", map[subject]string{pull: "yes", comment: "yes", review: "yes", reviewComment: "yes", plain: "not implemented: Mutation.addReaction on a plain issue by an App's installation token"}},
-		{"issues alone", "filer", "", map[subject]string{pull: "yes", comment: "yes", review: "no", reviewComment: "no", plain: "not implemented: Mutation.addReaction on a plain issue by an App's installation token"}},
-		{"pull_requests alone", world.Gate, "", map[subject]string{pull: "no", comment: "no", review: "yes", reviewComment: "yes", plain: "no"}},
-		{"a reader", world.Watcher, "", map[subject]string{pull: "no", comment: "no", review: "no", reviewComment: "no", plain: "no"}},
-		{"locked", "reactor", `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`, map[subject]string{
+		{"issues and pull_requests", "reactor", nil, map[subject]string{pull: "yes", comment: "yes", review: "yes", reviewComment: "yes", plain: "not implemented: Mutation.addReaction on a plain issue by an App's installation token"}},
+		{"issues alone", "filer", nil, map[subject]string{pull: "yes", comment: "yes", review: "no", reviewComment: "no", plain: "not implemented: Mutation.addReaction on a plain issue by an App's installation token"}},
+		{"pull_requests alone", world.Gate, nil, map[subject]string{pull: "no", comment: "no", review: "yes", reviewComment: "yes", plain: "no"}},
+		{"a reader", world.Watcher, nil, map[subject]string{pull: "no", comment: "no", review: "no", reviewComment: "no", plain: "no"}},
+		{"locked", "reactor", []eventlog.Draft{eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}, map[subject]string{
 			pull: "not implemented: Mutation.addReaction with an App's installation token on a locked conversation", comment: "not implemented: Mutation.addReaction with an App's installation token on a locked conversation",
 			review: "not implemented: Mutation.addReaction with an App's installation token on a locked conversation", reviewComment: "not implemented: Mutation.addReaction with an App's installation token on a locked conversation",
 		}},
-		{"archived", "reactor", `{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/shop"}}`, map[subject]string{pull: "no", comment: "no", review: "no", reviewComment: "no"}},
+		{"archived", "reactor", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}, map[subject]string{pull: "no", comment: "no", review: "no", reviewComment: "no"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newAppWriters(t)
-			f.append(filer)
-			f.append(reactor)
+			f.append(filer()...)
+			f.append(reactor()...)
 			repo := obj(obj(f.ask(world.Owner, q).Data)["repository"])
 			pr := obj(repo["pullRequest"])
 			rv := obj(arr(obj(pr["reviews"])["nodes"])[0])
@@ -306,8 +317,8 @@ func TestAppReactions(t *testing.T) {
 				plain: str(obj(repo["issue"])["id"]), pull: str(pr["id"]), comment: str(obj(arr(obj(pr["comments"])["nodes"])[0])["id"]),
 				review: str(rv["id"]), reviewComment: str(obj(arr(obj(rv["comments"])["nodes"])[0])["id"]),
 			}
-			if c.then != "" {
-				f.append(c.then)
+			if c.then != nil {
+				f.append(c.then...)
 			}
 			token := "token:" + c.token + "-token"
 			if c.token == world.Gate || c.token == world.Watcher {

@@ -68,10 +68,7 @@ func timeWorld(t *testing.T, events, calls int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Of(t, w)
 	told := cpu(t) - before
 	clk, err := clock.NewStep(w.Now(), time.Second)
 	if err != nil {

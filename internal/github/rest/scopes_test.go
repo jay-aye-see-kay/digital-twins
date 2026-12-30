@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -14,7 +16,7 @@ import (
 func TestOAuthScopeHeaders(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-gh","login":"alice","scopes":["repo","read:org","gist"],"oauth_client_id":"178c6fc778ccc68e1d6a"}}`)
+	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-gh", Login: "alice", Scopes: []string{"repo", "read:org", "gist"}, OAuthClientID: "178c6fc778ccc68e1d6a"}))
 
 	type want struct {
 		status                   int

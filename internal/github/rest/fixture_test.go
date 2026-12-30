@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -49,14 +50,13 @@ func newMetered(t *testing.T) *fixture {
 // raise the budgets: they make more requests than an hour allows.
 func newFixture(t *testing.T, limits *ratelimit.Limiter) *fixture {
 	t.Helper()
-	return newSeeded(t, limits, world.BaseJSONL())
+	return newSeeded(t, limits, twintest.Base(t))
 }
 
-// newSeeded is newFixture with another world's seed, whose events must all
-// come before the clock's start.
-func newSeeded(t *testing.T, limits *ratelimit.Limiter, seed []byte) *fixture {
+// newSeeded is newFixture with another world, which must end before the clock's start.
+func newSeeded(t *testing.T, limits *ratelimit.Limiter, from *twin.Image) *fixture {
 	t.Helper()
-	tw, h, err := seeded(limits, seed)
+	tw, h, err := seeded(limits, from)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func newSeeded(t *testing.T, limits *ratelimit.Limiter, seed []byte) *fixture {
 }
 
 // seeded is the twin and handler of newSeeded.
-func seeded(limits *ratelimit.Limiter, seed []byte) (*twintest.Twin, *Handler, error) {
+func seeded(limits *ratelimit.Limiter, from *twin.Image) (*twintest.Twin, *Handler, error) {
 	// A step clock starting after the seed's last event (2025-04-15), so the
 	// whole base world is visible and events a test appends come later. It is
 	// the day the REST behaviour was observed, when both API versions exist.
@@ -77,7 +77,7 @@ func seeded(limits *ratelimit.Limiter, seed []byte) (*twintest.Twin, *Handler, e
 	if err != nil {
 		return nil, nil, fmt.Errorf("clock: %w", err)
 	}
-	tw, err := twintest.SeededOn(twin.Config{Clock: clk, Rand: rng.New(1)}, world.BaseJSONL(), seed)
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: from})
 	if err != nil {
 		return nil, nil, fmt.Errorf("twin: %w", err)
 	}
@@ -95,7 +95,11 @@ func seeded(limits *ratelimit.Limiter, seed []byte) (*twintest.Twin, *Handler, e
 // sharedBase is the base world of readBase: built by the first test to ask,
 // asked by every test that only reads, and never closed.
 var sharedBase = sync.OnceValues(func() (*fixture, error) { //nolint:gochecknoglobals // one immutable world a package, built once
-	tw, h, err := seeded(ratelimit.New(ratelimit.Raised(1<<30)...), world.BaseJSONL())
+	base, err := twintest.World()
+	if err != nil {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
+	tw, h, err := seeded(ratelimit.New(ratelimit.Raised(1<<30)...), base)
 	return &fixture{tw: tw, h: h}, err
 })
 
@@ -164,13 +168,10 @@ func (f *fixture) get(login, path string, headers ...string) reply {
 	return reply{Status: w.Code, Header: w.Header(), Raw: w.Body.String()}
 }
 
-// append adds events (JSONL, no "at": the clock stamps them), as the control
-// plane does.
-func (f *fixture) append(jsonl string) {
+// append does writes, each now and by itself.
+func (f *fixture) append(drafts ...eventlog.Draft) []eventlog.Event {
 	f.t.Helper()
-	if _, line, err := f.tw.Append(strings.NewReader(jsonl)); err != nil {
-		f.t.Fatalf("append (line %d): %v", line, err)
-	}
+	return f.tw.Tell(f.t, drafts...)
 }
 
 // json decodes the body into any.

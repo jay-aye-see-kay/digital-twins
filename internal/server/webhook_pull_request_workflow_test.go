@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -46,8 +48,8 @@ func covers(t *testing.T, f *fixture, repos string, reads ...string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tell(t, f, ownerEvent("app_permissions_changed", `{"app":"reviewer","permissions":`+string(permissions)+`}`))
-	tell(t, f, ownerEvent("app_installation_changed", `{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":[`+repos+`],"permissions":`+string(permissions)+`}`))
+	f.tell(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: RAW(string(permissions))}))
+	f.tell(ownerEvent("app_installation_changed", `{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":[`+repos+`],"permissions":`+string(permissions)+`}`))
 }
 
 // rest sends a request as a base world user and is its answer's object.
@@ -193,7 +195,7 @@ func TestPullRequestWebhooks(t *testing.T) { //nolint:funlen // one life, step b
 	app := newHookApp(t)
 	h := newPullHooks(t, app.srv.URL, WithGitDir(t.TempDir()))
 	const pull = ledgerAPI + "/pulls/2"
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	covers(t, h.f, `"ledger"`, "members") // or it sees no team
 
 	dir := t.TempDir()
@@ -526,8 +528,8 @@ func TestPullRequestWebhookForks(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
 	covers(t, h.f, `"api","ledger"`)
-	tell(t, h.f, ownerEvent("org_setting_changed", `{"org":"acme","members_can_fork_private_repositories":true}`))
-	tell(t, h.f, ownerEvent("repo_settings_changed", `{"repo":"acme/ledger","allow_forking":true}`))
+	h.f.tell(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanForkPrivateRepos: new(true)}))
+	h.f.tell(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/ledger", RepoSettingsChange: orgdomain.RepoSettingsChange{AllowForking: new(true)}}))
 	for _, name := range []string{"api", "ledger"} {
 		readable := name == "api"
 		repo, fork := world.Org+"/"+name, "bob/"+name
@@ -536,7 +538,7 @@ func TestPullRequestWebhookForks(t *testing.T) {
 			h.rest(world.Bob, http.MethodPut, "/repos/"+fork+"/contents/"+file, `{"message":"Add a file","content":"Zg==","branch":"main"}`)
 		}
 		if got := h.after(func() {
-			tell(t, h.f, fmt.Sprintf(`{"actor":"bob","type":"repo_forked","payload":{"source":%q,"owner":"bob","name":%q}}`, repo, name))
+			h.f.tell(eventlog.By("bob", orgdomain.RepoForked{Source: repo, Owner: "bob", Name: name}))
 			put("f.go")
 		}); len(got) != 0 {
 			t.Errorf("%s, a fork without a pull request: %q", repo, briefs(t, got))
@@ -574,8 +576,8 @@ func TestPullRequestWebhookAudience(t *testing.T) {
 	const reads = `{"metadata":"read","pull_requests":"read"}`
 	app := func(slug, events, repo, granted string) {
 		t.Helper()
-		tell(t, h.f, ownerEvent("app_registered", fmt.Sprintf(`{"slug":%q,"name":%q,"owner":"acme","url":"https://acme.test/%s","permissions":%s,"webhook":{"url":"http://127.0.0.1:9/%s","content_type":"json"},"events":%s}`, slug, slug, slug, reads, slug, events)))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":[%q],"permissions":%s}`, slug, repo, granted)))
+		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: map[string]string{"metadata": "read", "pull_requests": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: RAW(events)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{repo}, Permissions: RAW(granted)}))
 	}
 	app("told", `["pull_request"]`, "ledger", reads)
 	app("elsewhere", `["pull_request"]`, "api", reads)
@@ -594,13 +596,13 @@ func TestPullRequestWebhooksWithheld(t *testing.T) {
 	h := newPullHooks(t, world.ReviewerHookURL)
 	event := func(typ, payload string) func() {
 		return func() {
-			tell(t, h.f, fmt.Sprintf(`{"actor":"alice","type":%q,"payload":{"repo":"acme/ledger",%s}}`, typ, payload))
+			h.f.tell(fmt.Sprintf(`{"actor":"alice","type":%q,"payload":{"repo":"acme/ledger",%s}}`, typ, payload))
 		}
 	}
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/issues", `{"title":"An issue","labels":["bug"]}`) // 2
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/milestones", `{"title":"Close"}`)
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/milestones", `{"title":"Audit"}`)
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	for _, step := range []struct {
 		name string
 		do   func()
@@ -613,7 +615,9 @@ func TestPullRequestWebhooksWithheld(t *testing.T) {
 		{"an issue assigned", event("issue_assigned", `"number":2,"user":"bob"`), nil},
 		{"unassigned", event("issue_unassigned", `"number":1,"user":"bob"`), []string{"unassigned"}},
 		{"assigned again", event("issue_assigned", `"number":1,"user":"bob"`), []string{"assigned"}},
-		{"its assignee no longer a collaborator", func() { tell(t, h.f, ownerEvent("collaborator_removed", `{"repo":"acme/ledger","user":"bob"}`)) }, []string{"unassigned W205"}},
+		{"its assignee no longer a collaborator", func() {
+			h.f.tell(eventlog.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/ledger", User: "bob"}))
+		}, []string{"unassigned W205"}},
 		{"milestoned", event("issue_milestoned", `"number":1,"milestone":2`), []string{"milestoned"}},
 		{"another milestone", event("issue_milestoned", `"number":1,"milestone":1`), []string{"demilestoned W100", "milestoned"}},
 		{"an issue milestoned", event("issue_milestoned", `"number":2,"milestone":1`), nil},

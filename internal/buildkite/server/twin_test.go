@@ -21,8 +21,8 @@ import (
 func TestASlowBodyHoldsNothing(t *testing.T) {
 	t.Parallel()
 	f := at(t)
-	const event = `{"actor":"z@x","type":"user_created","payload":{"email":"z@x","name":"Z"}}`
-	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/__control/events", "", event); status != http.StatusOK || !strings.Contains(answer, `"email":"z@x"`) {
+	event := []eventlog.Draft{eventlog.By("z@x", orgdomain.UserCreated{Email: "z@x", Name: "Z"})}
+	if status, answer := controltest.tell(event...)Z"})); status != http.StatusOK || !strings.Contains(answer, `"email":"z@x"`) {
 		t.Errorf("%d %s", status, answer)
 	}
 	const queue = `{"key":"slow"}`

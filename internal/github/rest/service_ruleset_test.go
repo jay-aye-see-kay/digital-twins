@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -138,7 +140,7 @@ func TestRulesetLife(t *testing.T) { //nolint:funlen // one ruleset, step by ste
 func TestRulesetViewers(t *testing.T) { //nolint:tparallel // its subtests share a world, and each checks what was appended
 	t.Parallel()
 	f := newBase(t)
-	f.append(onTeam)
+	f.append(onTeam()...)
 	repos := []string{"acme/api", "acme/ops"}
 	active := map[string]string{}
 	for _, repo := range repos {
@@ -235,7 +237,7 @@ func (f *fixture) viewsRulesets(t *testing.T, v world.Viewer, repo, one, appLack
 func TestRulesetBypassOf(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(onTeam)
+	f.append(onTeam()...)
 	can := func(login, path string) string {
 		return str(t, f.get(login, path).object(t), "current_user_can_bypass")
 	}
@@ -279,9 +281,9 @@ func TestRulesetApps(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppWriters(t)
 	for slug, grant := range map[string]string{"ruler": "write", "looker": "read"} {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme","permissions":{"administration":%[2]q,"contents":"read","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"selected","repositories":["shop","api"],"permissions":{"administration":%[2]q,"contents":"read","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"%[1]s-token","login":"%[1]s[bot]"}}`, slug, grant))
+		f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", Permissions: map[string]string{"administration": grant, "contents": "read", "metadata": "read"}}),
+			eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop", "api"}, Permissions: map[string]string{"administration": grant, "contents": "read", "metadata": "read"}}),
+			eventlog.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}))
 	}
 	const ruler, looker = "token:ruler-token", "token:looker-token"
 	id, err := f.tw.Reader().AppBySlug(t.Context(), "ruler")
@@ -325,7 +327,7 @@ func TestRulesetApps(t *testing.T) {
 func TestRulesetScopes(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-gist","login":"owen","scopes":["gist"]}}`)
+	f.append(eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-gist", Login: "owen", Scopes: []string{"gist"}}))
 	one := f.madeRuleset("acme/api", trunkWith(`"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole"}]`))
 	r := f.get("token:owen-gist", one)
 	wantStatus(t, r, http.StatusOK, "")
@@ -356,7 +358,7 @@ func TestRulesetPlan(t *testing.T) {
 	wantStatus(t, r, http.StatusForbidden, noRulesets)
 	wantStatus(t, f.send(http.MethodPost, world.Bob, ops, trunk), http.StatusForbidden, needsAdmin)
 	f.wantNamed(f.get(world.Frank, "/repos/frank/notes/rulesets"), "whose plan the twin doesn't know")
-	f.append(onTeam)
+	f.append(onTeam()...)
 	f.madeRuleset("acme/ops", trunk)
 	// A merge queue there needs Enterprise Cloud.
 	twintest.WantNothingAppended(t, f.tw, func() {
@@ -365,7 +367,7 @@ func TestRulesetPlan(t *testing.T) {
 	if r.Status != http.StatusUnprocessableEntity || !strings.Contains(r.Raw, `"errors":["Invalid rule 'merge_queue': "]`) {
 		t.Errorf("a merge queue on Team: %d %s", r.Status, r.Raw)
 	}
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/ops"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/ops"}))
 	wantStatus(t, f.send(http.MethodPost, world.Owner, ops, trunk), http.StatusForbidden, msgArchived)
 }
 
@@ -404,7 +406,7 @@ func TestRulesetPages(t *testing.T) {
 func TestRulesetRefusals(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"frank","type":"app_registered","payload":{"slug":"stray","name":"Stray App","owner":"frank","permissions":{"metadata":"read"}}}`)
+	f.append(eventlog.By("frank", orgdomain.AppRegistered{Slug: "stray", Name: "Stray App", Owner: "frank", Permissions: map[string]string{"metadata": "read"}}))
 	stray, err := f.tw.Reader().AppBySlug(t.Context(), "stray")
 	if err != nil {
 		t.Fatal(err)
@@ -461,7 +463,7 @@ func TestRulesetRefusals(t *testing.T) { //nolint:funlen // a table
 	// A rule whose effect isn't built is the domain's refusal, whichever it is.
 	f.wantNamed(f.send(http.MethodPost, world.Owner, apiRulesets, rule(`{"type":"brand_new"}`)), "brand_new")
 	for i := range prdomain.MaxRulesets - 1 {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"n%d","enforcement":"active","include":["~ALL"]}}}`, i))
+		f.append(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: fmt.Sprintf("n%d", i), Enforcement: prdomain.EnforcementActive, Include: []string{"~ALL"}}}))
 	}
 	r := f.send(http.MethodPost, world.Owner, apiRulesets, other)
 	if r.Status != http.StatusUnprocessableEntity || !strings.Contains(r.Raw, rulewrite.MsgTooManyRulesets) {

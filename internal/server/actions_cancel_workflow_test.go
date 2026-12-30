@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -24,8 +26,8 @@ func newCancelHook(t *testing.T) *actionsHook {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tell(t, h.f, ownerEvent("app_permissions_changed", `{"app":"reviewer","permissions":`+string(permissions)+`}`))
-	tell(t, h.f, ownerEvent("app_installation_changed", `{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":`+string(permissions)+`}`))
+	h.f.tell(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: RAW(string(permissions))}))
+	h.f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: RAW(string(permissions))}))
 	h.token = issuerOn(t, h.f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	h.settle()
 	return h

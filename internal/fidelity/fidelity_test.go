@@ -286,10 +286,7 @@ func TestReplayScriptedFault(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays a recording three times")
 	}
-	seed, err := lab.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Of(t, lab)
 	f, err := os.Open(Scenario{Name: scReads}.RecordingPath(root))
 	if err != nil {
 		t.Fatal(err)

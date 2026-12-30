@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -79,8 +81,7 @@ func TestConsumerConfiguresActionsWithGh(t *testing.T) { //nolint:funlen // one 
 	}
 	push := func(path, text string) {
 		t.Helper()
-		alice.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"owen","type":"file_committed","payload":{"repo":%q,"branch":"main","path":%q,"message":"Add","content_base64":%q}}`,
-			world.RepoAPI, path, base64.StdEncoding.EncodeToString([]byte(text))))
+		alice.tell(eventlog.By("owen", prdomain.FileCommitted{Repo: world.RepoAPI, Branch: "main", Path: path, ContentBase64: base64.StdEncoding.EncodeToString([]byte(text)), Message: "Add"}))
 	}
 	push(".github/workflows/ship.yml", file)
 	equal(alice, "the jobs with DEPLOY false", conclusions(), "ship skipped, tell queued")

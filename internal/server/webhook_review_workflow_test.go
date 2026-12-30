@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -477,7 +480,7 @@ func TestLongThreadWebhook(t *testing.T) {
 	const replies = 101
 	for root, node := range h.threads(1) {
 		answers := strings.TrimSuffix(strings.Repeat(fmt.Sprintf(`{"reply_to":%d,"body":"Because."},`, root), replies), ",")
-		tell(t, h.f, `{"actor":"bob","type":"review_submitted","payload":{"repo":"acme/ledger","number":1,"state":"commented","comments":[`+answers+`]}}`)
+		h.f.tell(`{"actor":"bob","type":"review_submitted","payload":{"repo":"acme/ledger","number":1,"state":"commented","comments":[`+answers+`]}}`)
 		seq := h.f.twin.Status().Seq
 		h.mutate(fmt.Sprintf(`resolveReviewThread(input: {threadId: %q})`, node))
 		var p hookPayload
@@ -502,8 +505,7 @@ func TestConversationWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
 	register := func(slug, permission, events string) reply {
-		return h.f.do(http.MethodPost, "/__control/events", "", ownerEvent("app_registered", fmt.Sprintf(
-			`{"slug":%q,"name":%q,"owner":"acme","url":"https://acme.test/%s","permissions":{"metadata":"read",%q:"read"},"webhook":{"url":"http://127.0.0.1:9/%s","content_type":"json"},"events":%s}`, slug, slug, slug, permission, slug, events)))
+		return h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: map[string]string{"metadata": "read", permission: "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: RAW(events)}))
 	}
 	for event, permission := range map[string]string{
 		"issue_comment": "pull_requests", "pull_request_review": "issues", "pull_request_review_comment": "issues", "pull_request_review_thread": "issues",
@@ -520,7 +522,7 @@ func TestConversationWebhookAudience(t *testing.T) {
 		if r := register(slug, permission, events); r.status >= http.StatusBadRequest {
 			t.Fatalf("%s: %s", slug, r.body)
 		}
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":{"metadata":"read",%q:"read"}}`, slug, permission)))
+		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"metadata": "read", permission: "read"}}))
 	}
 	seq := h.f.twin.Status().Seq
 	h.rest(world.Bob, http.MethodPost, ledgerAPI+"/issues/1/comments", `{"body":"Heard?"}`)
@@ -548,8 +550,8 @@ func TestConversationWebhooksWithheld(t *testing.T) {
 			}
 		}
 	}
-	tell(t, h.f, `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}`)
-	tell(t, h.f, ownerEvent("branch_protection_rule_created", `{"repo":"acme/ledger","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true}}}`))
+	h.f.tell(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
+	h.f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}}))
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/issues", `{"title":"An issue"}`) // 2
 	for _, step := range []struct {
 		name string

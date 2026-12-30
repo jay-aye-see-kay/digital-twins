@@ -22,6 +22,9 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/examples/reviewer/app"
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testaddr"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -256,10 +259,7 @@ func newReviewerStory(t *testing.T, host *reviewerHost, broken string) *reviewer
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Of(t, w)
 	host.heard = nil
 	s := &reviewerStory{t: t, host: host, broken: broken, dir: t.TempDir()}
 	s.f = serveEvents(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), WithGitDir(t.TempDir()))
@@ -552,7 +552,7 @@ func (s *reviewerStory) runsAgain() {
 			s.does(world.Bob, http.MethodPost, fmt.Sprintf("%s/check-runs/%.0f/rerequest", ledgerAPI, asObject(latest())["id"]), "")
 		}},
 		{"check_run requested_action", func() {
-			tell(s.t, s.f, fmt.Sprintf(`{"actor":"bob","type":"check_run_action_requested","payload":{"repo":"acme/ledger","run":%.0f,"identifier":"again"}}`, asObject(latest())["id"]))
+			s.f.tell(eventlog.By("bob", prdomain.CheckRunActionRequested{Repo: "acme/ledger", Run: int64(asObject(latest())["id"]), Identifier: "again"}))
 		}},
 		{"check_suite rerequested", func() {
 			s.does(world.Bob, http.MethodPost, fmt.Sprintf("%s/check-suites/%.0f/rerequest", ledgerAPI, asObject(asObject(latest())["check_suite"])["id"]), "")
@@ -1083,7 +1083,7 @@ func TestReviewerLooksAgainAtANewBase(t *testing.T) {
 func TestReviewerPointsItsWebhook(t *testing.T) {
 	t.Parallel()
 	s := newReviewerStory(t, newReviewerHost(t), "")
-	tell(t, s.f, `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","url":"http://127.0.0.1:9/old"}}`)
+	s.f.tell(eventlog.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", URL: new("http://127.0.0.1:9/old")}))
 	s.number = world.LedgerPull
 	s.startApp()
 	s.says(world.Bob, "Hello")

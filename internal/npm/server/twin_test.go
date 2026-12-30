@@ -15,14 +15,16 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 )
 
 // TestASlowBodyHoldsNothing: a client that sends its body slowly holds nobody else up.
 func TestASlowBodyHoldsNothing(t *testing.T) {
 	t.Parallel()
 	f := at(t)
-	const event = `{"actor":"zoe","type":"user_created","payload":{"name":"zoe","email":"z@x.test"}}`
-	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/__control/events", "", event); status != http.StatusOK || !strings.Contains(answer, `"name":"zoe"`) {
+	event := []eventlog.Draft{eventlog.By("zoe", orgdomain.UserCreated{Name: "zoe", Email: "z@x.test"})}
+	if status, answer := controltest.tell(event...)z@x.test"})); status != http.StatusOK || !strings.Contains(answer, `"name":"zoe"`) {
 		t.Errorf("%d %s", status, answer)
 	}
 	if status, answer := controltest.SlowBody(t, f.url, http.MethodPut, "/web", "Bearer bob-gone", "nothing asks for this"); status != http.StatusNotFound || answer != `{"error":"Not found"}` {

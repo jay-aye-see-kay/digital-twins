@@ -12,10 +12,7 @@ import (
 // newPages is a twin of acme/pages, whose 101 pull requests are "Page edge 1" on.
 func newPages(t *testing.T) *fixture {
 	t.Helper()
-	seed, err := world.StoryJSONL("page-edge-pulls")
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Stories(t, "page-edge-pulls")
 	return serveEvents(t, seed, start())
 }
 

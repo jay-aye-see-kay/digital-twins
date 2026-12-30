@@ -15,13 +15,18 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
-const seed = `{"seq":1,"at":"2026-03-01T00:00:00Z","actor":"ann","type":"user_created","payload":{"name":"ann","email":"ann@acme.test"}}
-{"seq":2,"at":"2026-03-01T00:00:01Z","actor":"ann","type":"token_issued","payload":{"token":"t","user":"ann","kind":"session"}}
-`
+func seed() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.Draft{Actor: "ann", At: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Name: "ann", Email: "ann@acme.test"}},
+		eventlog.Draft{Actor: "ann", At: time.Date(2026, 3, 1, 0, 0, 1, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "t", User: "ann", Kind: orgdomain.Session}},
+	}
+}
 
 func none(string) string { return "" }
 
@@ -49,7 +54,7 @@ func get(t *testing.T, url string) (int, string) {
 func TestRun(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "seed.jsonl")
-	if err := os.WriteFile(file, []byte(seed), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(seed()), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	env := map[string]string{"NPM_TWIN_SEED_FILE": file, "NPM_TWIN_ADDR": "not an address", "NPM_TWIN_DOWNLOADS_ADDR": "127.0.0.1:0"}
@@ -185,7 +190,11 @@ func TestTheDesignsExample(t *testing.T) {
 func TestThePublicOriginAndALargeTarball(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "seed.jsonl")
-	if err := os.WriteFile(file, []byte(seed+`{"at":"2026-03-01T00:00:02Z","actor":"ann","type":"token_issued","payload":{"token":"ci","user":"ann","kind":"granular","name":"CI","packages":["*"],"packages_and_scopes_permission":"read-write","bypass_2fa":true}}`+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte([]eventlog.Draft{
+		eventlog.Draft{Actor: "ann", At: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Name: "ann", Email: "ann@acme.test"}},
+		eventlog.Draft{Actor: "ann", At: time.Date(2026, 3, 1, 0, 0, 1, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "t", User: "ann", Kind: orgdomain.Session}},
+		eventlog.Draft{Actor: "ann", At: time.Date(2026, 3, 1, 0, 0, 2, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "ci", User: "ann", Kind: orgdomain.Granular, Name: "CI", Packages: []string{"*"}, Access: orgdomain.ReadWrite, Bypass2FA: true}},
+	}), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())

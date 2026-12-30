@@ -11,6 +11,8 @@ import (
 	gqlgen "github.com/99designs/gqlgen/graphql"
 	"github.com/vektah/gqlparser/v2/ast"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
@@ -206,10 +208,10 @@ func TestRulesetPayloads(t *testing.T) {
 func TestRulesetMutationRefusals(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 	f := newRuleFixture(t)
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"stray","name":"Stray App","owner":"acme","permissions":{"metadata":"read"}}}
-{"actor":"frank","type":"app_registered","payload":{"slug":"frank-private","name":"Private App","owner":"frank"}}
-{"actor":"owen","type":"org_created","payload":{"login":"initech","name":"Initech"}}
-{"actor":"owen","type":"team_created","payload":{"org":"initech","name":"Movers","privacy":"closed"}}`)
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "stray", Name: "Stray App", Owner: "acme", Permissions: map[string]string{"metadata": "read"}}),
+		eventlog.By("frank", orgdomain.AppRegistered{Slug: "frank-private", Name: "Private App", Owner: "frank"}),
+		eventlog.By("owen", orgdomain.OrgCreated{Login: "initech", Name: "Initech"}),
+		eventlog.By("owen", orgdomain.TeamCreated{Org: "initech", Name: "Movers", Privacy: orgdomain.TeamClosed}))
 	read := obj(f.ask("owen", `{ acme: organization(login: "acme") { id team(slug: "security") { id } } initech: organization(login: "initech") { team(slug: "movers") { id } } }`).Data)
 	org, security, movers := str(lookup(read, "acme", "id")), str(lookup(read, "acme", "team", "id")), str(lookup(read, "initech", "team", "id"))
 	stray, hidden := ids.Node(ids.App, appDatabaseID(f.fixture, "stray")), ids.Node(ids.App, appDatabaseID(f.fixture, "frank-private"))
@@ -266,7 +268,7 @@ func TestRulesetMutationRefusals(t *testing.T) { //nolint:funlen // a table
 		}
 	}
 	for i := range prdomain.MaxRulesets - 1 {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"n%d","enforcement":"active","include":["~ALL"]}}}`, i))
+		f.append(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: fmt.Sprintf("n%d", i), Enforcement: prdomain.EnforcementActive, Include: []string{"~ALL"}}}))
 	}
 	wantRefused(t, f.fixture, "owen", createSet, fmt.Sprintf(`sourceId: %q, name: "new", enforcement: ACTIVE, %s`, f.repo, onMainQL), typeUnprocessable, rulewrite.MsgTooManyRulesets)
 }
@@ -288,8 +290,8 @@ func TestWhoWritesRulesets(t *testing.T) {
 		}
 	}
 	keeper, looker := f.ruleReader("keeper", `,"administration":"write"`), f.ruleReader("looker", `,"administration":"read"`)
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"elsewhere","login":"keeper[bot]","installation":%d,"repositories":["ops"]}}
-{"actor":"owen","type":"token_issued","payload":{"token":"owen-gist","login":"owen","scopes":["gist"]}}`, f.installationOn("keeper")))
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "elsewhere", Login: "keeper[bot]", Installation: f.installationOn("keeper"), Repositories: []string{"ops"}}),
+		eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-gist", Login: "owen", Scopes: []string{"gist"}}))
 	inOps := ids.NodeRuleset(repoDatabaseID(f.fixture, "ops"), 1)
 	for field, input := range all(f.repo, id) {
 		for _, viewer := range []string{"mia", "alice", "erin"} {
@@ -330,7 +332,7 @@ func TestWhoWritesRulesets(t *testing.T) {
 			t.Errorf("%s by %s", ev.Type(), ev.Actor)
 		}
 	}
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	for field, input := range all(f.repo, id) {
 		wantRefused(t, f.fixture, "owen", field, input, typeNotImplemented, "not implemented: Mutation."+field+" in an archived repository")
 	}
@@ -342,7 +344,7 @@ func TestWhoWritesRulesets(t *testing.T) {
 func TestRulesetNamesAHiddenTeam(t *testing.T) {
 	t.Parallel()
 	f := newRuleFixture(t)
-	f.append(`{"actor":"owen","type":"collaborator_added","payload":{"repo":"acme/api","user":"dave","permission":"admin"}}`)
+	f.append(eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dave", Permission: orgdomain.CreatorGrant}))
 	open := f.makeSet("open", fmt.Sprintf(`bypassActors: [{actorId: %q, bypassMode: ALWAYS}]`, f.platform))
 	hidden := f.makeSet("held", fmt.Sprintf(`rules: [{type: PULL_REQUEST, parameters: {pullRequest: {dismissStaleReviewsOnPush: false, requireCodeOwnerReview: false, requireLastPushApproval: false,
 		requiredApprovingReviewCount: 1, requiredReviewThreadResolution: false, dismissalRestriction: {enabled: true, allowedActors: [%q]}}}}]`, f.platform))

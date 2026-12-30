@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
@@ -49,7 +51,7 @@ type gitTwin struct {
 func newGitTwin(t *testing.T) *gitTwin {
 	t.Helper()
 	gittest.Require(t)
-	return serveSeed(t, world.BaseJSONL(), t.TempDir(), true)
+	return serveSeed(t, twintest.Base(t), t.TempDir(), true)
 }
 
 func serveSeed(t *testing.T, seed []byte, gitDir string, withGit bool) *gitTwin {
@@ -70,7 +72,7 @@ func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gi
 	}
 	// Most of these begin with the base world, whose image the binary keeps
 	// (twintest.SeededOn): the same twin, without the ticks of its events.
-	tw, err := twintest.SeededOn(cfg, world.BaseJSONL(), seed)
+	tw, err := twintest.SeededOn(cfg, twintest.Base(t), seed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,10 +301,7 @@ func cloneable() []cloneCase {
 func TestCloneAgreesWithAPIs(t *testing.T) {
 	t.Parallel()
 	g := newGitTwin(t)
-	story, err := world.StoryJSONL("old-commit-dates")
-	if err != nil {
-		t.Fatal(err)
-	}
+	story := twintest.Stories(t, "old-commit-dates")
 	h := serveSeed(t, story, t.TempDir(), true)
 	var checked, history atomic.Int64
 	// A test's cleanup runs once its parallel subtests have finished.
@@ -869,7 +868,7 @@ func TestSameSeedSameRepositories(t *testing.T) {
 	gittest.Require(t)
 	trees := make([]map[string][]byte, 0, 2)
 	for range 2 {
-		g := serveSeed(t, world.BaseJSONL(), t.TempDir(), true)
+		g := serveSeed(t, twintest.Base(t), t.TempDir(), true)
 		for _, c := range cloneable() {
 			mustGit(t, t.TempDir(), "ls-remote", g.remote(c.repo, world.Token(c.viewer)))
 		}
@@ -888,7 +887,7 @@ func TestSameSeedSameRepositories(t *testing.T) {
 // TestGitOff checks that a twin built without a git directory says so.
 func TestGitOff(t *testing.T) {
 	t.Parallel()
-	g := serveSeed(t, world.BaseJSONL(), "", false)
+	g := serveSeed(t, twintest.Base(t), "", false)
 	status, v := g.do(http.MethodGet, "/acme/api.git/info/refs?service=git-upload-pack", "", nil)
 	if status != http.StatusNotImplemented || !strings.HasPrefix(fmt.Sprint(v), "not implemented: git serving is off") {
 		t.Errorf("got %d %v", status, v)
@@ -940,7 +939,7 @@ func files(t *testing.T, dir string) map[string][]byte {
 // installation is the ID of an App's installation in the base world.
 func (g *gitTwin) installation(app string) int64 {
 	g.t.Helper()
-	for line := range strings.Lines(string(world.BaseJSONL())) {
+	for line := range strings.Lines(string(twintest.Base(t))) {
 		var ev struct {
 			Seq     int64  `json:"seq"`
 			Type    string `json:"type"`
@@ -967,9 +966,10 @@ func TestInstallationTokensClone(t *testing.T) {
 	t.Parallel()
 	g := newGitTwin(t)
 	inst := g.installation(world.App)
-	events := fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"narrow","login":%q,"installation":%d,"repositories":["api"]}}
-{"actor":"twin","type":"token_issued","payload":{"token":"no-contents","login":%q,"installation":%d,"permissions":{"metadata":"read"}}}`,
-		world.AppBot, inst, world.AppBot, inst)
+	events := []eventlog.Draft{
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "narrow", Login: world.AppBot, Installation: inst, Repositories: []string{"api"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "no-contents", Login: world.AppBot, Installation: inst, Permissions: map[string]string{"metadata": "read"}}),
+	}
 	if status, body := g.do(http.MethodPost, "/__control/events", "", []byte(events)); status != http.StatusOK {
 		t.Fatalf("append: %d %v", status, body)
 	}

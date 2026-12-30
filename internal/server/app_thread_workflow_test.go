@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -897,13 +899,15 @@ func TestAppThreadResolution(t *testing.T) {
 	b.wantReaders(menders)
 	checkReviewTokens(b.t, b.f, b.tokens)
 
-	tell(t, f, `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
+	f.tell(eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
 	mender = b.token(world.Mender)
 	wantRefusal(t, f, g, kindUnsupported, "locked conversation", func() answer { _, a := g.settle(t, f, mender, menders, false); return a })
 }
 
 // changeLine edits the line the App commented on.
-const changeLine = `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/shop","branch":"bulk-discount","commits":[{"message":"Discount a dozen","files":[{"path":"price.go","content":"package shop\n\n// Price is what a basket of n items costs, in cents.\nfunc Price(n, each int) int {\n\tif n >= 12 {\n\t\treturn n * each * 9 / 10\n\t}\n\treturn n * each\n}\n"}]}]}}`
+func changeLine() []eventlog.Draft {
+	return []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/shop", Branch: "bulk-discount", Commits: []prdomain.PushedCommit{{Message: "Discount a dozen", Files: []prdomain.File{{Path: "price.go", Content: "package shop\n\n// Price is what a basket of n items costs, in cents.\nfunc Price(n, each int) int {\n\tif n >= 12 {\n\t\treturn n * each * 9 / 10\n\t}\n\treturn n * each\n}\n"}}}}})}
+}
 
 // TestAppThreadOutdated: a push that changes the line leaves an App's thread
 // outdated where it was made, and it can still be answered, by the App and by
@@ -932,7 +936,7 @@ func TestAppThreadOutdated(t *testing.T) {
 			root, _ := b.wrote(world.Mender, func(token string) (commentID, answer) {
 				return api.alone(t, f, token, onShop(commentID{}), inlineAt{Line: 5})
 			})
-			tell(t, f, changeLine)
+			f.tell(changeLine()...)
 			outdated := func(resolved bool, bodies ...string) {
 				t.Helper()
 				threads, _ := readThreads(t, f, world.Token(world.Owner))
@@ -1017,11 +1021,11 @@ func TestAppThreadRefusals(t *testing.T) {
 		}
 		wantHiddenComment(t, f, api, mender, last)
 
-		tell(t, f, askTeam)
+		f.tell(askTeam()...)
 		// A member's reply, but not an App's (TestReviewsWhileATeamIsAsked).
 		bob := world.Token(world.Bob)
 		wantRefusal(t, f, api, kindUnsupported, "while a team is asked", func() answer { _, a := api.answerTo(t, f, bob, shop, "x"); return a })
-		tell(t, f, `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
+		f.tell(eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
 		wantRefusal(t, f, api, kindUnsupported, "locked conversation", func() answer { _, a := api.alone(t, f, mender, onShop(commentID{}), inlineAt{Line: 5}); return a })
 		wantRefusal(t, f, api, kindUnsupported, "locked conversation", func() answer { _, a := api.answerTo(t, f, mender, shop, "x"); return a })
 		refusedChanges(t, f, api, mender, shop, kindUnsupported, "locked conversation")
@@ -1037,7 +1041,7 @@ func TestDeleteUnderHiddenReply(t *testing.T) {
 	eachThreadAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api threadAPI) { //nolint:thelper // the test itself, run per API
 		danas := inlineTold(t, f, world.Dana, world.RepoShop, 1, `"path":"price.go","line":5`)
 		menders := inlineTold(t, f, "mender[bot]", world.RepoShop, 1, `"path":"price.go","line":8`)
-		tell(t, f, fmt.Sprintf(`{"actor":"bob","type":"review_started","payload":{"repo":"acme/shop","number":1,"comments":[{"reply_to":%d,"body":"Not sent"},{"reply_to":%d,"body":"Not sent"}]}}`, danas.id, menders.id))
+		f.tell(eventlog.By("bob", prdomain.ReviewStarted{Repo: "acme/shop", Number: 1, Comments: []prdomain.InlineComment{{Body: "Not sent", ReplyTo: danas.id}, {Body: "Not sent", ReplyTo: menders.id}}}))
 		deletions := []struct {
 			name, token string
 			on          inlineOn
@@ -1083,7 +1087,7 @@ func refusedChanges(t *testing.T, f *fixture, api threadAPI, token string, on in
 func inlineTold(t *testing.T, f *fixture, actor, repo string, number int, at string) inlineOn {
 	t.Helper()
 	evs := twintest.Appended(t, f.twin, func() {
-		tell(t, f, fmt.Sprintf(`{"actor":%q,"type":"review_submitted","payload":{"repo":%q,"number":%d,"state":"commented","comments":[{"body":"x",%s}]}}`, actor, repo, number, at))
+		f.tell(fmt.Sprintf(`{"actor":%q,"type":"review_submitted","payload":{"repo":%q,"number":%d,"state":"commented","comments":[{"body":"x",%s}]}}`, actor, repo, number, at))
 	})
 	_, repoID, _, err := ids.ParseRepoNode(issueNode(t, f, repo, number))
 	if err != nil {

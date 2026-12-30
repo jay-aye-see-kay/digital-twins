@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -34,9 +37,8 @@ const testRequired = `{"type":"required_status_checks","parameters":{"strict_req
 
 func (h *queueHooks) register(slug, may, events, url string) string {
 	h.t.Helper()
-	tell(h.t, h.f, ownerEvent("app_registered", fmt.Sprintf(`{"slug":%[1]q,"name":%[1]q,"owner":"acme","client_id":%[2]q,"public_key":%[3]q,"url":"https://acme.test/%[1]s","permissions":%[4]s,"webhook":{"url":%[5]q,"content_type":"json","secret":%[6]q},"events":%[7]s}`,
-		slug, world.WriterClientID(slug), appkey.PublicPEM(appkey.For(slug)), may, url, world.ReviewerHookSecret, events)))
-	tell(h.t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":["api"],"permissions":%s}`, slug, may)))
+	h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", ClientID: world.WriterClientID(slug), URL: "https://acme.test/" + slug, PublicKey: appkey.PublicPEM(appkey.For(slug)), Permissions: RAW(may), Webhook: &orgdomain.Webhook{URL: url, ContentType: orgdomain.HookJSON, Secret: world.ReviewerHookSecret}, Events: RAW(events)}))
+	h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"api"}, Permissions: RAW(may)}))
 	return issuerOn(h.t, h.f).Token(slug, world.Org, apptest.Ask{}).Token
 }
 
@@ -62,7 +64,7 @@ func (h *queueHooks) open(branch, file string) (number int, head string) {
 
 func (h *queueHooks) enqueue(login string, number int) {
 	h.t.Helper()
-	tell(h.t, h.f, fmt.Sprintf(`{"actor":%q,"type":"pr_enqueued","payload":{"repo":"acme/api","number":%d}}`, login, number))
+	h.f.tell(eventlog.By(login, prdomain.PREnqueued{Repo: "acme/api", Number: number}))
 }
 
 func (h *queueHooks) report(sha, state string) {
@@ -292,7 +294,7 @@ func TestMergeQueueWebhooks(t *testing.T) { //nolint:funlen // one queue, step b
 			return []string{d0, d1, d2, front1, push2, at("pull_request dequeued #%d CI_FAILURE", 0) + bot, g0, g1, g2, asked1, asked2, suite, suite, create, create, del, del, del}
 		}},
 		{"the front is dequeued", func() {
-			tell(t, h.f, fmt.Sprintf(`{"actor":"bob","type":"pr_dequeued","payload":{"repo":"acme/api","number":%d}}`, n[1]))
+			h.f.tell(eventlog.By("bob", prdomain.PRDequeued{Repo: "acme/api", Number: n[1]}))
 		}, func() []string {
 			d1, g1 := gone(1, "dequeued")
 			d2, g2 := gone(2, "invalidated")
@@ -357,13 +359,13 @@ func TestMergeQueueWebhookAudience(t *testing.T) {
 			t.Errorf("%s: %d %s", name, r.status, r.body)
 		}
 	}
-	refused("an App without the permission", ownerEvent("app_registered", `{"slug":"unable","name":"Unable","owner":"acme","permissions":{"checks":"write","metadata":"read"},"webhook":{"url":"http://127.0.0.1:9/a","content_type":"json"},"events":["merge_group"]}`), "merge_queues: read")
+	refused("an App without the permission", eventlog.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "Unable", Owner: "acme", Permissions: map[string]string{"checks": "write", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/a", ContentType: orgdomain.HookJSON}, Events: []string{"merge_group"}}), "merge_queues: read")
 	hook := func(events string) string {
 		return `{%s,"webhook":{"url":"http://127.0.0.1:9/own","content_type":"json"},"events":["` + events + `"]}`
 	}
 	for typ, whose := range map[string]string{"repository_webhook_created": `"repo":"acme/api"`, "organization_webhook_created": `"org":"acme"`} {
 		refused(typ, ownerEvent(typ, fmt.Sprintf(hook("merge_group"), whose)), "can't subscribe", "merge_group")
-		tell(t, h.f, ownerEvent(typ, fmt.Sprintf(hook("*"), whose)))
+		h.f.tell(ownerEvent(typ, fmt.Sprintf(hook("*"), whose)))
 	}
 	number, head := h.open("queued", "queued.txt")
 	h.report(head, "success")

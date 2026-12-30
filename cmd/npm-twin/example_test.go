@@ -18,6 +18,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/examples/npm/release"
 	"github.com/jay-aye-see-kay/digital-twins/examples/npm/stats"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 )
@@ -77,7 +79,7 @@ func TestConsumerReleasesFromCI(t *testing.T) {
 			_, _ = io.WriteString(w, `{"name":"@acme/web","dist-tags":{"latest":"2.2.0"},"versions":{"2.2.0":{"name":"@acme/web","version":"2.2.0"}},"time":{}}`)
 			return true
 		case r.Method == http.MethodPut && bytes.Contains(body, []byte(because)) && sent.Add(1) == 1:
-			s.harness(http.MethodPost, "events", `{"actor":"owen","type":"versions_deprecated","payload":{"package":"@acme/web","versions":{"2.2.0":"`+other+`"}}}`)
+			s.harness(http.MethodPost, "events", []eventlog.Draft{eventlog.By("owen", pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: map[string]string{"2.2.0": other}})})
 		}
 		return false
 	}, nil)

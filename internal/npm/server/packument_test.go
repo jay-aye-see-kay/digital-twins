@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
@@ -108,11 +109,11 @@ func TestWhatIsKeptIsWhatThereIs(t *testing.T) {
 	for i, change := range []func(){
 		func() { release("1.0.0", "public", map[string]string{"next": "1.0.0"}) },
 		func() { release("2.0.0-rc.1", nil, map[string]string{"next": "2.0.0-rc.1"}) },
-		func() { event(`{"actor":"alice","type":"org_member_removed","payload":{"org":"acme","user":"bob"}}`) },
+		func() { event(eventlog.By("alice", orgdomain.OrgMemberRemoved{Org: "acme", User: "bob"})) },
 		func() { release("0.9.0", nil, map[string]string{"latest": "0.9.0", "old": "0.9.0"}) },
-		func() { event(`{"actor":"zed","type":"user_created","payload":{"name":"zed","email":"z@acme.test"}}`) },
+		func() { event(eventlog.By("zed", orgdomain.UserCreated{Name: "zed", Email: "z@acme.test"})) },
 		func() {
-			event(`{"actor":"alice","type":"org_member_set","payload":{"org":"acme","user":"zed","role":"owner"}}`)
+			event(eventlog.By("alice", orgdomain.OrgMemberSet{Org: "acme", User: "zed", Role: orgdomain.Owner}))
 		},
 	} {
 		change()

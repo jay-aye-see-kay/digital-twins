@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -31,10 +33,7 @@ func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 // appWritersAt is newAppWriters with its clock at now.
 func appWritersAt(t *testing.T, now time.Time, opts ...Option) (*fixture, apptest.Issuer) {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryAppWriters)
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Stories(t, world.StoryAppWriters)
 	f := serveEvents(t, seed, now, opts...)
 	return f, issuerOn(t, f)
 }
@@ -76,7 +75,7 @@ func serveTwin(t *testing.T, origin string, events []byte, cfg twin.Config, opts
 	cfg.Rand, cfg.Webhooks = rng.New(1), webhooktest.Checked(t, rest.NewPayloads(origin), webhooktest.At(origin))
 	cfg.Feed = rest.NewFeedItems()
 	// Most stories begin with the base world, and are loaded from there.
-	tw, err := twintest.SeededOn(cfg, world.BaseJSONL(), events)
+	tw, err := twintest.SeededOn(cfg, twintest.Base(t), events)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +205,7 @@ func shopCheck(f *fixture, token, sha, name string) workflowCheckRun {
 func TestAppNarrowedToNothing(t *testing.T) {
 	t.Parallel()
 	f, apps := newMarkerWriters(t)
-	tell(t, f, `{"actor":"owen","type":"app_registered","payload":{"slug":"bare","name":"Bare","owner":"acme","url":"https://acme.test/bare","permissions":{}}}`)
+	f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: "bare", Name: "Bare", Owner: "acme", URL: "https://acme.test/bare", Permissions: map[string]string{}}))
 	asks := map[string]struct {
 		ask  apptest.Ask
 		kind string

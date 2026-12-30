@@ -17,7 +17,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
@@ -27,9 +29,12 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
-const seed = `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}
-{"at":"2026-01-01T00:00:01Z","actor":"alice","type":"token_issued","payload":{"token":"alice-token","login":"alice","scopes":["repo"]}}
-`
+func seed() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Login: "alice"}},
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 1, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
+	}
+}
 
 // fixture is a twin, its API's origin and a registry's, whose
 // handler is the test's.
@@ -46,7 +51,7 @@ func newFixture(t *testing.T, handler func(f *fixture) http.HandlerFunc) *fixtur
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(seed)})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(seed())})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +122,7 @@ func (f *fixture) apiAnswers(when string) {
 	if a := f.do(http.MethodGet, f.api.URL+"/users/alice", "alice-token", ""); a.status != http.StatusOK {
 		f.t.Errorf("%s: a read is %d %s", when, a.status, a.body)
 	}
-	event := `{"actor":"alice","type":"token_issued","payload":{"token":"` + strings.ReplaceAll(when, " ", "-") + `","login":"alice","scopes":[]}}`
+	event := []eventlog.Draft{eventlog.By("alice", orgdomain.TokenIssued{Token: strings.ReplaceAll(when, " ", "-"), Login: "alice", Scopes: []string{}})}
 	if a := f.do(http.MethodPost, f.api.URL+"/__control/events", "", event); a.status != http.StatusOK {
 		f.t.Errorf("%s: a write is %d %s", when, a.status, a.body)
 	}

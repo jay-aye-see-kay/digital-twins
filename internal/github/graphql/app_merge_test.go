@@ -10,6 +10,8 @@ import (
 	gqlgen "github.com/99designs/gqlgen/graphql"
 	"github.com/vektah/gqlparser/v2/ast"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -20,24 +22,38 @@ import (
 
 // installed tells an App on every repository of acme with the permissions
 // (JSON), and its token, "<slug>-token".
-func installed(slug, permissions string) string {
-	return fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/%[1]s","permissions":%[2]s}}
-{"actor":"owen","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"all","permissions":%[2]s}}
-{"actor":"twin","type":"token_issued","payload":{"token":"%[1]s-token","login":"%[1]s[bot]"}}`, slug, permissions)
+func installed(slug string, permissions map[string]string) []eventlog.Draft {
+	return installedBy(world.Owner, slug, permissions)
+}
+
+// installedBy is installed, by another owner of acme.
+func installedBy(owner, slug string, permissions map[string]string) []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By(owner, orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: permissions}),
+		eventlog.By(owner, orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: permissions}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}),
+	}
 }
 
 const (
-	// mainMoves gives acme/shop's main a commit that acme/shop#1's branch
-	// hasn't, so that there is something to update it with.
-	mainMoves = `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/shop","branch":"main","commits":[{"message":"Move on","files":[{"path":"NEWS.md","content":"news\n"}]}]}}`
-	// forkPull is a pull request to acme/api from dave's fork of it.
-	forkPull = `{"actor":"dave","type":"repo_forked","payload":{"source":"acme/api","owner":"dave","name":"api"}}
-{"actor":"dave","type":"commits_pushed","payload":{"repo":"dave/api","branch":"fix","from":"main","commits":[{"message":"Fix","files":[{"path":"fix.txt","content":"fix\n"}]}]}}
-{"actor":"dave","type":"pr_opened","payload":{"repo":"acme/api","title":"Fix","base":"main","head":"fix","head_repo":"dave/api"}}`
-
 	merges, updates = "mergePullRequest", "updatePullRequestBranch"
 	noGrantMessage  = "Resource not accessible by integration"
 )
+
+// mainMoves gives acme/shop's main a commit that acme/shop#1's branch
+// hasn't, so that there is something to update it with.
+func mainMoves() []eventlog.Draft {
+	return []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/shop", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Move on", Files: []prdomain.File{{Path: "NEWS.md", Content: "news\n"}}}}})}
+}
+
+// forkPull is a pull request to acme/api from dave's fork of it.
+func forkPull() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"}),
+		eventlog.By("dave", prdomain.CommitsPushed{Repo: "dave/api", Branch: "fix", From: "main", Commits: []prdomain.PushedCommit{{Message: "Fix", Files: []prdomain.File{{Path: "fix.txt", Content: "fix\n"}}}}}),
+		eventlog.By("dave", prdomain.PROpened{Repo: "acme/api", Title: "Fix", Base: "main", Head: "fix", HeadRepo: "dave/api"}),
+	}
+}
 
 // TestAppMergeAccessGraphQL is the REST package's TestAppMergeAccess over
 // mergePullRequest and updatePullRequestBranch (docs/app-writers.md#merges;
@@ -46,12 +62,11 @@ const (
 func TestAppMergeAccessGraphQL(t *testing.T) { //nolint:tparallel // its subtests share a world, and each checks what was appended
 	t.Parallel()
 	f, apps := newAppWriters(t)
-	f.append(strings.Join([]string{
-		mainMoves, forkPull,
-		installed("pusher", `{"contents":"write","metadata":"read"}`),
-		installed("keeper", `{"administration":"write","contents":"read","pull_requests":"write","metadata":"read"}`),
-		installed("roamer", `{"contents":"write","pull_requests":"write","metadata":"read"}`),
-	}, "\n"))
+	f.append(mainMoves()...)
+	f.append(forkPull()...)
+	f.append(installed("pusher", map[string]string{"contents": "write", "metadata": "read"})...)
+	f.append(installed("keeper", map[string]string{"administration": "write", "contents": "read", "metadata": "read", "pull_requests": "write"})...)
+	f.append(installed("roamer", map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"})...)
 	r := f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequests(last: 1) { nodes { id isCrossRepository } } } }`)
 	nodes, _ := obj(obj(obj(r.Data)["repository"])["pullRequests"])["nodes"].([]any)
 	if len(nodes) != 1 || obj(nodes[0])["isCrossRepository"] != true {
@@ -104,7 +119,7 @@ func TestAppMergeAccessGraphQL(t *testing.T) { //nolint:tparallel // its subtest
 // locked conversation: a lock is on comments, not on a merge.
 func wantAppMerges(t *testing.T, f *fixture, mender, pull string) {
 	t.Helper()
-	f.append(`{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
+	f.append(eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
 	twintest.WantAppended(t, f.tw, func() {
 		mutate(f, mender, updates, fmt.Sprintf(`pullRequestId: %q`, pull), `pullRequest { number }`)
 	}, twintest.Want{Actor: "mender[bot]", Payload: prdomain.BranchesMerged{
@@ -128,7 +143,7 @@ func wantAppMerges(t *testing.T, f *fixture, mender, pull string) {
 func TestAppMergeContentsAlone(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppWriters(t)
-	f.append(installed("pusher", `{"contents":"write","metadata":"read"}`))
+	f.append(installed("pusher", map[string]string{"contents": "write", "metadata": "read"})...)
 	pull := f.subjectID(world.Owner, world.RepoShop, 1)
 	var r reply
 	twintest.WantAppended(t, f.tw, func() {
@@ -174,28 +189,30 @@ type mergeAsk struct{ field, want string }
 // update is what each then does (believed).
 func TestAppMergeViewerCan(t *testing.T) {
 	t.Parallel()
-	const reviews = `{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/shop","pattern":"main","rule":{"reviews":{"approvals":1}%s}}}`
+	reviews := []eventlog.Draft{eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}})}
 	const asAdmin, update, headline, unmodelled = "viewerCanMergeAsAdmin", "viewerCanUpdateBranch", "viewerMergeHeadlineText(mergeType: MERGE)", "not implemented: PullRequest."
 	for _, c := range []struct {
-		name, permissions, then string
-		asks                    []mergeAsk
+		name, permissions string
+		then              []eventlog.Draft
+		asks              []mergeAsk
 	}{
-		{"both grants", `{"contents":"write","pull_requests":"write"}`, "", []mergeAsk{{asAdmin, "no"}, {update, "yes"}, {headline, "yes"}}},
-		{"both grants, under a rule", `{"contents":"write","pull_requests":"write"}`, fmt.Sprintf(reviews, ""), []mergeAsk{{asAdmin, "no"}, {update, "yes"}}},
-		{"contents read", `{"contents":"read","pull_requests":"write"}`, "", []mergeAsk{{asAdmin, "no"}, {update, "no"}, {headline, unmodelled}}},
-		{"pull_requests read", `{"contents":"write","pull_requests":"read"}`, "", []mergeAsk{{asAdmin, "no"}, {update, "no"}, {headline, "yes"}}},
-		{"administration, and contents read", `{"administration":"write","contents":"read","pull_requests":"write"}`, fmt.Sprintf(reviews, ""), []mergeAsk{{asAdmin, "no"}, {update, "no"}}},
-		{"administration", `{"administration":"write","contents":"write","pull_requests":"write"}`, fmt.Sprintf(reviews, ""), []mergeAsk{{asAdmin, unmodelled}, {update, "yes"}}},
-		{"administration, included", `{"administration":"write","contents":"write","pull_requests":"write"}`, fmt.Sprintf(reviews, `,"enforce_admins":true`), []mergeAsk{{asAdmin, "no"}, {update, "yes"}}},
-		{"locked", `{"contents":"write","pull_requests":"write"}`, `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`, []mergeAsk{{asAdmin, "no"}, {update, "yes"}}},
-		{"archived", `{"contents":"write","pull_requests":"write"}`, `{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/shop"}}`, []mergeAsk{{asAdmin, "no"}, {update, "no"}}},
+		{"both grants", `{"contents":"write","pull_requests":"write"}`, nil, []mergeAsk{{asAdmin, "no"}, {update, "yes"}, {headline, "yes"}}},
+		{"both grants, under a rule", `{"contents":"write","pull_requests":"write"}`, reviews, []mergeAsk{{asAdmin, "no"}, {update, "yes"}}},
+		{"contents read", `{"contents":"read","pull_requests":"write"}`, nil, []mergeAsk{{asAdmin, "no"}, {update, "no"}, {headline, unmodelled}}},
+		{"pull_requests read", `{"contents":"write","pull_requests":"read"}`, nil, []mergeAsk{{asAdmin, "no"}, {update, "no"}, {headline, "yes"}}},
+		{"administration, and contents read", `{"administration":"write","contents":"read","pull_requests":"write"}`, reviews, []mergeAsk{{asAdmin, "no"}, {update, "no"}}},
+		{"administration", `{"administration":"write","contents":"write","pull_requests":"write"}`, reviews, []mergeAsk{{asAdmin, unmodelled}, {update, "yes"}}},
+		{"administration, included", `{"administration":"write","contents":"write","pull_requests":"write"}`, []eventlog.Draft{eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, EnforceAdmins: true}})}, []mergeAsk{{asAdmin, "no"}, {update, "yes"}}},
+		{"locked", `{"contents":"write","pull_requests":"write"}`, []eventlog.Draft{eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}, []mergeAsk{{asAdmin, "no"}, {update, "yes"}}},
+		{"archived", `{"contents":"write","pull_requests":"write"}`, []eventlog.Draft{eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}, []mergeAsk{{asAdmin, "no"}, {update, "no"}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f, _ := newAppWriters(t)
-			f.append(mainMoves + "\n" + installed("asker", c.permissions))
-			if c.then != "" {
-				f.append(c.then)
+			f.append(mainMoves()...)
+			f.append(installed("asker", twintest.JSON[map[string]string](t, c.permissions))...)
+			if c.then != nil {
+				f.append(c.then...)
 			}
 			pull := f.subjectID(world.Owner, world.RepoShop, 1)
 			for _, a := range c.asks {

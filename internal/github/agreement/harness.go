@@ -87,7 +87,7 @@ func newEnvFor(t, owner *testing.T, changes ...func(*twin.Config)) *env {
 	for _, change := range changes {
 		change(&cfg)
 	}
-	base := world.BaseJSONL()
+	base := twintest.Base(t)
 	tw, err := twintest.SeededOn(cfg, base, base) // the same twin as from the seed, from an image
 	if err != nil {
 		t.Fatal(err)

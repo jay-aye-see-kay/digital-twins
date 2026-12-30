@@ -40,7 +40,7 @@ func TestBaseSeedIsCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the base world's story is invalid: %v", err)
 	}
-	if !bytes.Equal(world.BaseJSONL(), want) {
+	if !bytes.Equal(twintest.Base(t), want) {
 		t.Error("internal/world/base.jsonl is stale: run `mise run gen` (or `go generate ./internal/world`) and commit the result")
 	}
 }
@@ -48,7 +48,7 @@ func TestBaseSeedIsCurrent(t *testing.T) {
 func TestBaseSeedHasNoBlankLinesAndIsOrdered(t *testing.T) {
 	t.Parallel()
 
-	seed := string(world.BaseJSONL())
+	seed := string(twintest.Base(t))
 	if !strings.HasSuffix(seed, "\n") || strings.Contains(seed, "\n\n") {
 		t.Error("the seed must be one event per line with a final newline")
 	}
@@ -66,7 +66,7 @@ func newTwin(t *testing.T) *twintest.Twin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(world.BaseJSONL())})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(twintest.Base(t))})
 	if err != nil {
 		t.Fatalf("the base world doesn't load: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestBaseLoadsIntoTheTwin(t *testing.T) {
 
 	tw := newTwin(t)
 	s := tw.Status()
-	if want := int64(seedfile.Last(world.BaseJSONL())); s.Seq != want { // the twin's own among them
+	if want := int64(seedfile.Last(twintest.Base(t))); s.Seq != want { // the twin's own among them
 		t.Errorf("status = %+v, want %d events", s, want)
 	}
 }

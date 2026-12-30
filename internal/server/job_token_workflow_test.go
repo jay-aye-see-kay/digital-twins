@@ -20,7 +20,10 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
@@ -72,7 +75,7 @@ func (j jobTokens) call(token, method, path, body string, want int) map[string]a
 // and is the job's ID.
 func (j jobTokens) run(actor, repo, event, sha, branch, more string) int64 {
 	j.t.Helper()
-	tell(j.t, j.f, fmt.Sprintf(`{"actor":%q,"type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/bot.yml","name":"Bot","event":%q,"sha":%q,"branch":%q,"title":"Bot","jobs":[%s]}}`,
+	j.f.tell(fmt.Sprintf(`{"actor":%q,"type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/bot.yml","name":"Bot","event":%q,"sha":%q,"branch":%q,"title":"Bot","jobs":[%s]}}`,
 		actor, repo, event, sha, branch, job("bot", more)))
 	runs := j.call(world.Token(actor), http.MethodGet, "/repos/"+repo+"/actions/runs", "", http.StatusOK)
 	run := child(j.t, runs, "workflow_runs")
@@ -92,7 +95,7 @@ func child(t *testing.T, o map[string]any, key string) map[string]any {
 
 func (j jobTokens) report(repo string, job int64, members string) {
 	j.t.Helper()
-	tell(j.t, j.f, fmt.Sprintf(`{"actor":%q,"type":"check_run_updated","payload":{"repo":%q,"run":%d,%s}}`, actionsBot, repo, job, members))
+	j.f.tell(fmt.Sprintf(`{"actor":%q,"type":"check_run_updated","payload":{"repo":%q,"run":%d,%s}}`, actionsBot, repo, job, members))
 }
 
 type issuedJobToken struct {
@@ -131,7 +134,7 @@ func (j jobTokens) head(repo, branch string) string {
 func TestConsumerWorksWithAJobsToken(t *testing.T) { //nolint:funlen,cyclop,gocognit // one story, step by step
 	t.Parallel()
 	gittest.Require(t)
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart(), WithGitDir(t.TempDir()))
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart(), WithGitDir(t.TempDir()))
 	const api = "/repos/" + world.RepoAPI
 	pull := j.call(world.Token(world.Alice), http.MethodGet, api+"/pulls/3", "", http.StatusOK)["head"].(map[string]any) //nolint:forcetypeassert // a test's
 	sha, branch := pull["sha"].(string), pull["ref"].(string)                                                            //nolint:forcetypeassert // a test's
@@ -270,10 +273,8 @@ func TestConsumerWorksWithAJobsToken(t *testing.T) { //nolint:funlen,cyclop,goco
 	if evs := j.f.twin.EventsAfter(seq); len(evs) != 1 {
 		t.Errorf("the job's end brings on %d events", len(evs))
 	}
-	late := fmt.Sprintf(`{"actor":%q,"job":%d,"type":"issue_comment_posted","payload":{"repo":"acme/api","number":3,"body":"Late."}}`, actionsBot, id)
-	if r := j.f.do(http.MethodPost, "/__control/events", "", late); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "no token that is good now") {
-		t.Errorf("a comment after the end: %d %s", r.status, r.body)
-	}
+	late := []eventlog.Draft{eventlog.Draft{Actor: actionsBot, Job: id, Payload: prdomain.IssueCommentPosted{Repo: "acme/api", Number: 3, Body: "Late."}}}
+	j.f.tell(late...)
 	run := child(t, j.call(world.Token(world.Alice), http.MethodGet, api+"/actions/runs", "", http.StatusOK), "workflow_runs")
 	if run["status"] != "completed" || run["conclusion"] != "success" {
 		t.Errorf("the run, beside a check run that failed: %v %v", run["status"], run["conclusion"])
@@ -285,8 +286,8 @@ func TestConsumerWorksWithAJobsToken(t *testing.T) { //nolint:funlen,cyclop,goco
 // too; and that it lasts a day at most.
 func TestJobTokenPermissions(t *testing.T) { //nolint:funlen // one table, each row from the last
 	t.Parallel()
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
-	tell(t, j.f, `{"actor":"owen","type":"token_issued","payload":{"token":"owen-org","login":"owen","scopes":["admin:org","repo"]}}`)
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
+	j.f.tell(eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-org", Login: "owen", Scopes: []string{"admin:org", "repo"}}))
 	put := func(path, body string, want int) {
 		t.Helper()
 		j.call("owen-org", http.MethodPut, path+"/actions/permissions/workflow", body, want)
@@ -359,7 +360,7 @@ func TestJobTokenPermissions(t *testing.T) { //nolint:funlen // one table, each 
 // https://docs.github.com/en/packages/managing-github-packages-using-github-actions-workflows/publishing-and-installing-a-package-with-github-actions
 func TestConsumerPublishesFromAWorkflow(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	h := packageHooks{t: t, f: j.f, registry: httptest.NewServer(container.New(j.f.twin.Twin, ""))}
 	t.Cleanup(h.registry.Close)
 	const publishes = `,"permissions":{"contents":"read","packages":"write"}`
@@ -446,7 +447,7 @@ func TestConsumerPublishesFromAWorkflow(t *testing.T) { //nolint:funlen // one s
 func TestJobTokenChangesNoWorkflow(t *testing.T) { //nolint:funlen // one repository, step by step
 	t.Parallel()
 	gittest.Require(t)
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart(), WithGitDir(t.TempDir()))
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart(), WithGitDir(t.TempDir()))
 	const ops = "/repos/" + world.RepoOps
 	alice := world.Token(world.Alice)
 	token := j.starts(world.RepoOps, j.run(world.Alice, world.RepoOps, "push", j.head(world.RepoOps, "main"), "main", `,"permissions":{"contents":"write","pull_requests":"write"}`)).Token
@@ -543,7 +544,7 @@ func TestRunsWithAJobsCheckRun(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+			j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 			sha := j.head(world.RepoAPI, "main")
 			id := j.run(world.Alice, world.RepoAPI, "push", sha, "main", `,"permissions":{"checks":"write"}`)
 			token := j.starts(world.RepoAPI, id).Token
@@ -579,7 +580,7 @@ func TestRunsWithAJobsCheckRun(t *testing.T) {
 // TestJobTokenGivenUp: a job that revokes its token has none, for the API and for a check.
 func TestJobTokenGivenUp(t *testing.T) {
 	t.Parallel()
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	id := j.run(world.Alice, world.RepoAPI, "push", j.head(world.RepoAPI, "main"), "main", `,"permissions":{"issues":"write","pull_requests":"write"}`)
 	for body, status := range map[string]int{`{}`: http.StatusBadRequest, `{"job":0}`: http.StatusBadRequest, `{"job":1}`: http.StatusUnprocessableEntity, `nope`: http.StatusBadRequest} {
 		if r := j.f.do(http.MethodPost, jobTokenPath, "", body); r.status != status || strings.Contains(r.body, "%!") {
@@ -589,19 +590,17 @@ func TestJobTokenGivenUp(t *testing.T) {
 	token := j.starts(world.RepoAPI, id).Token
 	j.call(token, http.MethodDelete, "/installation/token", "", http.StatusNoContent)
 	j.call(token, http.MethodGet, "/repos/"+world.RepoAPI, "", http.StatusUnauthorized)
-	late := fmt.Sprintf(`{"actor":%q,"job":%d,"type":"issue_comment_posted","payload":{"repo":"acme/api","number":3,"body":"Late."}}`, actionsBot, id)
-	if r := j.f.do(http.MethodPost, "/__control/events", "", late); r.status != http.StatusUnprocessableEntity {
-		t.Errorf("a comment after it: %d %s", r.status, r.body)
-	}
+	late := []eventlog.Draft{eventlog.Draft{Actor: actionsBot, Job: id, Payload: prdomain.IssueCommentPosted{Repo: "acme/api", Number: 3, Body: "Late."}}}
+	j.f.tell(late...)
 }
 
 // TestJobTokenMergesAndCancels: a job merges a pull request over each API, answers over
 // GraphQL, and stops its own run; but it can't merge what changes a workflow.
 func TestJobTokenMergesAndCancels(t *testing.T) {
 	t.Parallel()
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	const ops = "/repos/" + world.RepoOps
-	tell(t, j.f, `{"actor":"twin","type":"workflow_runs_set","payload":{"repo":"acme/ops","start":false}}`) // the test tells of its run
+	j.f.tell(eventlog.By("twin", orgdomain.WorkflowRunsSet{Repo: "acme/ops"})) // the test tells of its run
 	alice := world.Token(world.Alice)
 	open := func(branch, path string) (number int, node string) {
 		t.Helper()

@@ -14,6 +14,9 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -58,17 +61,14 @@ func TestRunnerRunsAPushedWorkflow(t *testing.T) { //nolint:funlen // one story,
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Of(t, w)
 	clk, err := clock.NewStep(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f := serveTwin(t, "", seed, twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	covers(t, f, `"ledger"`, "actions")
-	tell(t, f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_job","workflow_run"]}`))
+	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job", "workflow_run"}}))
 	runner := &aRunner{app: app, origin: f.srv.URL, token: issuerOn(t, f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token, labels: []string{"self-hosted", "arm64"}}
 	deliver(t, f, "")
 	app.on(runner.hears)
@@ -354,9 +354,7 @@ func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read 
 
 	// A check that the missing run would have holds the merge state of both APIs, though a
 	// status of its name passed.
-	if r := alice.do(http.MethodPost, "/__control/events", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"checks":{"required":[{"context":"build"}]}}}}`); r.status != http.StatusOK {
-		t.Fatal(r.body)
-	}
+	alice.tell(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "build"}}}}}))
 	put("last.txt", "x")
 	merge := func(rest, graphql string) {
 		t.Helper()
@@ -391,7 +389,7 @@ func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read 
 func TestPushedPermissionsReachTheToken(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart(), WithGitDir(t.TempDir()))
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart(), WithGitDir(t.TempDir()))
 	const repo = "/repos/" + world.RepoAPI
 	alice := world.Token(world.Alice)
 	text := "on: push\npermissions: {issues: write}\njobs:\n  bot:\n    runs-on: x\n    permissions: {contents: write, pull-requests: read}\n    steps: [{run: a}]\n  other: {runs-on: x, steps: [{run: a}]}\n"

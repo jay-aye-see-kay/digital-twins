@@ -346,10 +346,7 @@ func TestSyntheticRecording(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text, err := made.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	text := twintest.Of(t, made)
 	if os.Getenv("SYNTHETIC") == "write" {
 		if err := os.WriteFile(syntheticPath, text, 0o600); err != nil {
 			t.Fatal(err)

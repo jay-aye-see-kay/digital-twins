@@ -399,7 +399,7 @@ func TestListBuilds(t *testing.T) { //nolint:funlen // a table
 			t.Errorf("deleting %s: %s", pipeline, got.raw)
 		}
 	}
-	if got := h.event(alice, "pipeline_deleted", `{"organization":"acme","pipeline":"first"}`); got.status != http.StatusOK {
+	if got := h.event(alice, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "first"}); got.status != http.StatusOK {
 		t.Fatalf("%d %s", got.status, got.raw)
 	}
 	h.tell("pipelines/update-pipeline", ci, all, `{"name":"Checks"}`, http.StatusOK)

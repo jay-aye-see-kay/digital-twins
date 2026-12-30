@@ -65,10 +65,7 @@ func start() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0, 0, tim
 
 func newRegistry(t *testing.T) *registryOf {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Stories(t, world.StoryPackages)
 	clk, err := clock.NewManual(start())
 	if err != nil {
 		t.Fatal(err)

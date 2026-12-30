@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -142,12 +143,12 @@ func TestMergeKeepsHeadBranch(t *testing.T) {
 		wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"delete_branch_on_merge":true}`), http.StatusOK, "")
 		head, _ := f.get(world.Owner, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
 		branch := str(t, head, "ref")
-		f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"` + branch + `","rule":{"reviews":{"approvals":0}}}}`)
+		f.append(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: branch, Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{}}}))
 		twintest.WantNothingAppended(t, f.tw, func() {
 			wantStatus(t, f.send(http.MethodPut, world.Owner, pull7Merge, `{}`), http.StatusNotImplemented, "")
 		})
 		wantStatus(t, f.get(world.Owner, "/repos/acme/api/branches/"+branch), http.StatusOK, "")
-		f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"` + branch + `","rule":{"reviews":{"approvals":0},"deletions":true}}}`)
+		f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: branch, Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{}, Deletions: true}}))
 		twintest.WantAppended(t, f.tw, func() {
 			wantStatus(t, f.send(http.MethodPut, world.Owner, pull7Merge, `{}`), http.StatusOK, "")
 		},

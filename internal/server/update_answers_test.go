@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -39,7 +40,7 @@ var notSent = updateAsk{} //nolint:gochecknoglobals // a constant
 // for each way, in order.
 type updateRung struct {
 	name   string
-	mend   string // events
+	mend   []eventlog.Draft // events
 	as     string
 	number int
 	asks   []updateAsk
@@ -49,10 +50,10 @@ type updateRung struct {
 // all that has been mended so far: so what one way appends is never what the next
 // starts from. One write is one request: whatever it appends, a step clock steps once,
 // and not at all for nothing.
-func climb(t *testing.T, seed string, ways []updateWay, rungs []updateRung) {
+func climb(t *testing.T, seed []eventlog.Draft, ways []updateWay, rungs []updateRung) {
 	t.Helper()
 	for _, r := range rungs {
-		if r.mend != "" {
+		if r.mend != nil {
 			seed += "\n" + r.mend
 		}
 		told := seed

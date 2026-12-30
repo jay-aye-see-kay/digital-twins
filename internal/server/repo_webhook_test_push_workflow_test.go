@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -136,7 +138,7 @@ func TestRepositoryWebhookTestPushRefused(t *testing.T) {
 	t.Parallel()
 	h := newRepoHooks(t, newHookApp(t), `"push"`)
 	made := func(repo, more string) {
-		tell(t, h.f, ownerEvent("repo_created", fmt.Sprintf(`{"owner":"acme","name":%q,"visibility":"private"%s}`, repo, more)))
+		h.f.tell(ownerEvent("repo_created", fmt.Sprintf(`{"owner":"acme","name":%q,"visibility":"private"%s}`, repo, more)))
 	}
 	hook := func(repo string) int64 {
 		var made struct{ ID int64 }
@@ -172,7 +174,7 @@ func TestRepositoryWebhookTestPushRefused(t *testing.T) {
 		if r.status != http.StatusNotImplemented || !strings.Contains(r.body, c.want) || h.f.twin.Status().Seq != seq {
 			t.Errorf("%s: %d %s, want a 501 with %q", c.name, r.status, r.body, c.want)
 		}
-		tell(t, h.f, ownerEvent("repository_webhook_tested", fmt.Sprintf(`{"repo":"acme/%s","id":%d}`, c.repo, id)))
+		h.f.tell(eventlog.By("owen", orgdomain.RepoWebhookTested{Repo: "acme/" + c.repo, ID: id}))
 		if got := owedAfter(t, h.f, seq); len(got) != 1 || got[0].State != "withheld" || got[0].Hook.ID != id || !strings.HasPrefix(got[0].Reason, c.want) {
 			t.Errorf("%s: the harness's owes %+v", c.name, got)
 		}
@@ -184,7 +186,7 @@ func TestRepositoryWebhookTestPushRefused(t *testing.T) {
 func TestRepositoryWebhookTestPushAfterAQueue(t *testing.T) {
 	t.Parallel()
 	h := newQueueHooks(t, world.ReviewerHookURL, `["push"]`)
-	tell(t, h.f, ownerEvent("repository_webhook_created", `{"repo":"acme/api","webhook":{"url":"http://127.0.0.1:1/","content_type":"json"},"events":["push"]}`))
+	h.f.tell(eventlog.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/api", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}, Events: []string{"push"}}))
 	id := owedAfter(t, h.f, h.f.twin.Status().Seq-1)[0].Hook.ID
 	number, head := h.open("queued", "queued.txt")
 	h.report(head, "success")

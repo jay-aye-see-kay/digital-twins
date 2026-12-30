@@ -16,14 +16,8 @@ func TestAppReviewerHookURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	seed, err := world.StoryJSONL(world.StoryAppReviewer)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := twintest.Of(t, w)
+	seed := twintest.Stories(t, world.StoryAppReviewer)
 	if n := bytes.Count(seed, []byte(world.ReviewerHookURL)); n != 1 {
 		t.Errorf("the committed seed has its webhook's URL %d times, want once", n)
 	}

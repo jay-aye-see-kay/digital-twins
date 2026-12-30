@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -59,7 +61,7 @@ func by(who, event string) step {
 
 // happens is events told to the twin.
 func happens(jsonl string) step {
-	return func(t *testing.T, w *verdictWorld) { t.Helper(); tell(t, w.f, jsonl) }
+	return func(t *testing.T, w *verdictWorld) { t.Helper(); w.f.tell(jsonl) }
 }
 
 // ruled has main's rule require so many approvals, whatever else it asks.
@@ -82,7 +84,7 @@ func (w *verdictWorld) protect(t *testing.T, change func(*prdomain.ProtectionRul
 	if err != nil {
 		t.Fatal(err)
 	}
-	tell(t, w.f, fmt.Sprintf(`{"actor":"owen","type":%q,"payload":{"repo":"acme/shop","pattern":"main","rule":%s}}`, typ, rule))
+	w.f.tell(fmt.Sprintf(`{"actor":"owen","type":%q,"payload":{"repo":"acme/shop","pattern":"main","rule":%s}}`, typ, rule))
 }
 
 // onto moves the pull request to another base branch.
@@ -103,13 +105,12 @@ func granted(app, org, contents, repo string) step {
 	if org == world.OtherOrg {
 		owner = world.Frank
 	}
-	return happens(fmt.Sprintf(`{"actor":"owen","type":"app_permissions_changed","payload":{"app":%q,"permissions":%s}}
-{"actor":%q,"type":"app_installation_changed","payload":{"app":%q,"org":%q,"repository_selection":"selected","repositories":[%q],"permissions":%s}}`,
-		app, perms, owner, app, org, repo, perms))
+	return happens(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: app, Permissions: RAW(perms)}),
+		eventlog.By(owner, orgdomain.AppInstallationChanged{App: app, Org: org, Selection: orgdomain.SelectionSelected, Repos: []string{repo}, Permissions: RAW(perms)}))
 }
 
 func uninstalled(app string) step {
-	return happens(fmt.Sprintf(`{"actor":"owen","type":"app_uninstalled","payload":{"app":%q,"org":"acme"}}`, app))
+	return happens(eventlog.By("owen", orgdomain.AppUninstalled{App: app, Org: "acme"}))
 }
 
 // dismissed is bob dismissing the last review.
@@ -335,8 +336,8 @@ func runVerdicts(t *testing.T, cases []verdictCase, how string) {
 // TestReviewDecisionUnderARule's and its neighbours'.
 func TestAppVerdictCounts(t *testing.T) {
 	t.Parallel()
-	stale := happens(reviewRule("main", 1, true))
-	push := happens(pushShop)
+	stale := happens(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}})...)
+	push := happens(pushShop()...)
 	menders, gates := []string{"mender APPROVED"}, []string{"gate APPROVED"}
 	objects := []string{"mender CHANGES_REQUESTED"}
 	shared := []verdictCase{
@@ -399,8 +400,8 @@ func TestAppVerdictLaterChanges(t *testing.T) {
 	split := []string{"mender CHANGES_REQUESTED", "owen APPROVED"}
 	owens := []string{"owen APPROVED"}
 	reduced, raised := granted(world.Mender, world.Org, "read", "shop"), granted(world.Mender, world.Org, "write", "shop")
-	releaseRule := happens(reviewRule("release", 1, false))
-	reinstalled := happens(`{"actor":"owen","type":"app_installed","payload":{"app":"mender","org":"acme","repository_selection":"all","permissions":{"metadata":"read","contents":"write","pull_requests":"write"}}}`)
+	releaseRule := happens(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "release", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}})...)
+	reinstalled := happens(eventlog.By("owen", orgdomain.AppInstalled{App: "mender", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}))
 	mixed := func(then ...step) []step {
 		return append([]step{ruled(1), by(world.Mender, requestChanges), by(world.Owner, approve)}, then...)
 	}
@@ -473,7 +474,7 @@ func TestAppVerdictUnclearMerge(t *testing.T) {
 func TestAppVerdictOneBot(t *testing.T) {
 	t.Parallel()
 	eachReviewAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api reviewAPI) { //nolint:thelper // the test itself, run per API
-		tell(t, f, reviewRule("main", 1, false))
+		f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}})...)
 		first := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 		narrow := apps.Token(world.Mender, world.Org, apptest.Ask{Repositories: []string{"shop"}}).Token
 		nodes := make([]string, 0, 2)

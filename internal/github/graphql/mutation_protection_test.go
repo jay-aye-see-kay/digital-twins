@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -259,11 +261,11 @@ func TestRuleRefusals(t *testing.T) { //nolint:funlen // one table
 	t.Parallel()
 	f := newRuleFixture(t)
 	// acme-ci posted a status and ran nothing, so who provides "posted" isn't known (B22).
-	f.append(fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"status_posted","payload":{"repo":"acme/api","sha":%q,"context":"posted","state":"success"}}
-{"actor":"frank","type":"app_registered","payload":{"slug":"frank-private","name":"Private App","owner":"frank","url":"https://example.test"}}
-{"actor":"owen","type":"app_registered","payload":{"slug":"blank","name":"Blank","owner":"acme"}}
-{"actor":"owen","type":"org_created","payload":{"login":"initech","name":"Initech"}}
-{"actor":"owen","type":"team_created","payload":{"org":"initech","name":"Movers","privacy":"closed"}}`, shaOf(f.fixture, "head")))
+	f.append(eventlog.By("acme-ci[bot]", prdomain.StatusPosted{Repo: "acme/api", SHA: shaOf(f.fixture, "head"), State: prdomain.StatusSuccess, Context: "posted"}),
+		eventlog.By("frank", orgdomain.AppRegistered{Slug: "frank-private", Name: "Private App", Owner: "frank", URL: "https://example.test"}),
+		eventlog.By("owen", orgdomain.AppRegistered{Slug: "blank", Name: "Blank", Owner: "acme"}),
+		eventlog.By("owen", orgdomain.OrgCreated{Login: "initech", Name: "Initech"}),
+		eventlog.By("owen", orgdomain.TeamCreated{Org: "initech", Name: "Movers", Privacy: orgdomain.TeamClosed}))
 	blank := ids.Node(ids.App, appDatabaseID(f.fixture, "blank"))
 	security := str(lookup(f.ask("owen", `{ organization(login: "acme") { team(slug: "security") { id } } }`).Data, "organization", "team", "id"))
 	movers := str(lookup(f.ask("owen", `{ organization(login: "initech") { team(slug: "movers") { id } } }`).Data, "organization", "team", "id"))
@@ -347,11 +349,11 @@ func TestWhoWritesRules(t *testing.T) {
 		}
 	}
 	const grant = `{"metadata":"read","administration":"write"}`
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"keeper","name":"Keeper","owner":"acme","url":"https://acme.test/keeper","permissions":` + grant + `}}
-{"actor":"owen","type":"app_installed","payload":{"app":"keeper","org":"acme","repository_selection":"all","permissions":` + grant + `}}`)
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"keeper","login":"keeper[bot]","installation":%d}}`, f.installationOn("keeper")))
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "keeper", Name: "Keeper", Owner: "acme", URL: "https://acme.test/keeper", Permissions: map[string]string{"administration": "write", "metadata": "read"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "keeper", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}))
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "keeper", Login: "keeper[bot]", Installation: f.installationOn("keeper")}))
 	const keeper = "token:keeper"
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"elsewhere","login":"keeper[bot]","installation":%d,"repositories":["ops"]}}`, f.installationOn("keeper")))
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "elsewhere", Login: "keeper[bot]", Installation: f.installationOn("keeper"), Repositories: []string{"ops"}}))
 	for field, input := range all(f.repo, id) {
 		wantRefused(t, f.fixture, "alice", field, input, typeForbidden, "alice does not have the correct permissions to execute `"+capitalise(field)+"`")
 		wantRefused(t, f.fixture, f.ruleReader("reads-"+strings.ToLower(field[:6]), `,"administration":"read"`), field, input, typeForbidden, integrationError)
@@ -359,7 +361,7 @@ func TestWhoWritesRules(t *testing.T) {
 	}
 	// An admin of the repository alone doesn't see acme's secret team, and so
 	// can't name it.
-	f.append(`{"actor":"owen","type":"collaborator_added","payload":{"repo":"acme/api","user":"dave","permission":"admin"}}`)
+	f.append(eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dave", Permission: orgdomain.CreatorGrant}))
 	security := str(lookup(f.ask("owen", `{ organization(login: "acme") { team(slug: "security") { id } } }`).Data, "organization", "team", "id"))
 	wantRefused(t, f.fixture, "dave", updateRule, fmt.Sprintf(`branchProtectionRuleId: %q, bypassForcePushActorIds: [%q]`, id, security), typeNotFound, "Could not resolve to a node with the global id of '"+security+"'")
 	// erin doesn't see acme/ops.
@@ -388,9 +390,9 @@ func TestWhoWritesRules(t *testing.T) {
 
 	// A private repository needs a plan (acme is on Free), and an archived one
 	// takes no writes.
-	f.append(`{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"free","space":976562499,"private_repos":10000,"seats":10}}`)
+	f.append(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "free", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
 	wantRefused(t, f.fixture, "owen", createRule, all(ops, id)[createRule], typeForbidden, msgProtectionPlan)
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	for field, input := range all(f.repo, id) {
 		wantRefused(t, f.fixture, "owen", field, input, typeNotImplemented, "not implemented: Mutation."+field+" in an archived repository")
 	}

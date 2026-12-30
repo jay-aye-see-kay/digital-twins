@@ -52,10 +52,7 @@ func gateWorld(t *testing.T) *fixture {
 	api.Status(heads[5], "build").By("bob").Success()
 	api.Status(heads[6], "build").By("bob").Success()
 	api.Branch("release").By("alice").Push(story.Commit("Release moves").File("release.txt", "r2\n"))
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Of(t, w)
 	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
 }
 

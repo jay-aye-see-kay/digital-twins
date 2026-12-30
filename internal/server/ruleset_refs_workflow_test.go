@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -25,8 +28,7 @@ const (
 // harness does.
 func ruleset(t *testing.T, tw *twintest.Twin, repo, name, include, rules string) {
 	t.Helper()
-	if _, line, err := tw.Append(strings.NewReader(ownerEvent("repository_ruleset_created", fmt.Sprintf(
-		`{"repo":%q,"ruleset":{"name":%q,"enforcement":"active","include":[%q],"rules":%s}}`, repo, name, include, rules)))); err != nil {
+	if _, line, err := tw.Append(strings.NewReader(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: repo, Ruleset: prdomain.Ruleset{Name: name, Enforcement: prdomain.EnforcementActive, Include: []string{include}, Rules: RAW(rules)}}))); err != nil {
 		t.Fatalf("the ruleset %s (line %d): %v", name, line, err)
 	}
 }
@@ -297,7 +299,7 @@ func TestFirstFileUnderARuleset(t *testing.T) {
 		"bare": {refRules, cannotCreate}, "checked": {`{"checks":{"required":[{"context":"build"}]}}`, `Required status check \"build\" is expected.`},
 		"signed": {`{"signatures":true}`, notSigned},
 	} {
-		if _, _, err := tw.Append(strings.NewReader(ownerEvent("repo_created", fmt.Sprintf(`{"owner":"acme","name":%q,"visibility":"public"}`, name)))); err != nil {
+		if _, _, err := tw.Append(strings.NewReader(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: name, Visibility: orgdomain.Public}))); err != nil {
 			t.Fatal(err)
 		}
 		ruleset(t, tw, "acme/"+name, "keep", "~DEFAULT_BRANCH", held.rules)

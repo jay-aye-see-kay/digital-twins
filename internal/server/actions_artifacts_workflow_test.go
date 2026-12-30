@@ -17,6 +17,8 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -134,7 +136,7 @@ func zipOf(t *testing.T, name, text string) string {
 func TestConsumerReadsTestReports(t *testing.T) { //nolint:funlen // one story, step by step
 	t.Parallel()
 	start := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
-	l := newLogTwin(t, world.BaseJSONL(), start)
+	l := newLogTwin(t, twintest.Base(t), start)
 	run, jobs := l.tellRun(job("unit", "") + "," + job("e2e", "") + "," + job("lint", ""))
 	const failing = `<testcase name="TestLogin"><failure message="no"/></testcase>`
 
@@ -154,7 +156,7 @@ func TestConsumerReadsTestReports(t *testing.T) { //nolint:funlen // one story, 
 	if made.Repository != world.RepoAPI || made.ExpiresAt.Sub(l.f.twin.ReadClock().Now).Round(time.Hour) != 30*24*time.Hour {
 		t.Errorf("the artifact made is %+v", made)
 	}
-	tell(t, l.f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,"conclusion":"failure"}}`, jobs["e2e"]))
+	l.f.tell(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: jobs["e2e"], Conclusion: prdomain.ConclusionFailure}))
 	// In the report itself, of any size.
 	noise := make([]string, 6000)
 	for i := range noise {
@@ -249,7 +251,7 @@ func (l logReader) linkEnds(path string) {
 // stored, and that a large zip is stored.
 func TestArtifactControl(t *testing.T) {
 	t.Parallel()
-	l := newLogTwin(t, world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	l := newLogTwin(t, twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	_, jobs := l.tellRun(job("build", "") + "," + job("lint", ""))
 	l.report(jobs["build"], `"status":"in_progress"`)
 	before, stored := l.f.twin.Status().Seq, l.f.twin.Stored(t)
@@ -303,7 +305,7 @@ func TestArtifactControl(t *testing.T) {
 // nowhere. A rule can fail a download, and the next is good.
 func TestArtifactIsSentWithoutTheTwin(t *testing.T) {
 	t.Parallel()
-	l := newLogTwin(t, world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	l := newLogTwin(t, twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	_, jobs := l.tellRun(job("build", ""))
 	var out bytes.Buffer
 	z := zip.NewWriter(&out)
@@ -357,7 +359,7 @@ func TestArtifactIsSentWithoutTheTwin(t *testing.T) {
 // https://docs.github.com/en/actions/tutorials/store-and-share-data#passing-data-between-jobs-in-a-workflow
 func TestJobReadsAnArtifact(t *testing.T) {
 	t.Parallel()
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	sha := j.head(world.RepoAPI, "main")
 	first := j.run(world.Alice, world.RepoAPI, "push", sha, "main", "")
 	j.report(world.RepoAPI, first, `"conclusion":"success",`+jobRunner+`,"artifacts":[{"name":"dist","files":{"app.js":"1"}}]`)

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -136,8 +137,7 @@ func (g *gitTwin) jobToken(repo, name, permissions string) string {
 			t.Fatalf("append: %d %v", status, body)
 		}
 	}
-	tell(world.Bob, "workflow_run_requested", fmt.Sprintf(`"path":".github/workflows/%[1]s.yml","name":%[1]q,"event":"push","sha":%[2]q,"branch":"side","title":%[1]q,"jobs":[{"key":%[1]q,"name":%[1]q,"labels":["self-hosted"],"permissions":%[3]s}]`,
-		name, str(g.rest("/repos/"+repo+"/branches/side", bob), "commit", "sha"), permissions))
+	tell(world.Bob, prdomain.WorkflowRunRequested{Path: ".github/workflows/" + name + ".yml", Name: name, Event: "push", SHA: str(g.rest("/repos/"+repo+"/branches/side", bob), "commit", "sha"), Branch: "side", Title: name, Jobs: prdomain.Plan{{Key: name, Name: name, Labels: []string{"self-hosted"}, Permissions: RAW(permissions)}}})
 	runs := list(g.rest("/repos/"+repo+"/actions/runs", bob), "workflow_runs")
 	run, _ := obj(runs[0], "id").(float64)
 	jobs := list(g.rest(fmt.Sprintf("/repos/%s/actions/runs/%.0f/jobs", repo, run), bob), "jobs")
@@ -145,7 +145,7 @@ func (g *gitTwin) jobToken(repo, name, permissions string) string {
 		t.Fatal("the run has no jobs")
 	}
 	job, _ := obj(jobs[0], "id").(float64)
-	tell("github-actions[bot]", "check_run_updated", fmt.Sprintf(`"run":%.0f,"status":"in_progress","runner":{"id":4,"name":"arm-4","group_id":1,"group_name":"Default"}`, job))
+	tell("github-actions[bot]", prdomain.CheckRunUpdated{Run: int64(job), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}})
 	status, v := g.do(http.MethodPost, "/__control/actions/token", "", fmt.Appendf(nil, `{"job":%.0f}`, job))
 	if status != http.StatusCreated {
 		t.Fatalf("the job's token: %d %v", status, v)

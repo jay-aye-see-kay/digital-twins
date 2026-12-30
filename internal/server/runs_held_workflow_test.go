@@ -24,7 +24,7 @@ func TestConsumerWaitsForChecksToAppear(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk})
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk})
 	j := jobTokens{t, f}
 	alice := world.Token(world.Alice)
 	const api = "/repos/" + world.RepoOps

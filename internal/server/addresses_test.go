@@ -18,10 +18,7 @@ func TestAddressesStayOnTheTwin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Of(t, w)
 	j := newJobTokens(t, seed, jobTokensStart())
 	alice, owner := world.Token(world.Alice), world.Token(world.Owner)
 	for _, repo := range []string{world.RepoLedger, world.RepoAPI} {

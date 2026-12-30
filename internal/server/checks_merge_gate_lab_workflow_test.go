@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -38,8 +40,8 @@ func TestConsumerGatesMergeOnChecksLab(t *testing.T) {
 
 	// The same head would be mergeable without the local checks rule.
 	assertLabGatePoll(alpha, pr, "before rule", "CLEAN", "")
-	rule := fmt.Sprintf(`{"actor":%q,"type":"branch_protection_rule_created","payload":{"repo":%q,"pattern":"main","rule":{"checks":{"required":[{"context":%q}]}}}}`, lab.Admin, lab.SandboxA, labGateContext)
-	alpha.object(alpha.do(http.MethodPost, "/__control/events", rule), http.StatusOK)
+	rule := []eventlog.Draft{eventlog.By(lab.Admin, prdomain.BranchProtectionRuleCreated{Repo: lab.SandboxA, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: labGateContext}}}}})}
+	alpha.object(alpha.tell(rule...), http.StatusOK)
 
 	for _, phase := range []struct{ status, refusal string }{
 		{"", "is expected"}, {"pending", "is in progress"}, {"failure", "has failed"}, {"success", ""},
@@ -66,10 +68,7 @@ func TestConsumerGatesMergeOnChecksLab(t *testing.T) {
 
 func newLabGateClient(t *testing.T) lifecycleClient {
 	t.Helper()
-	seed, err := lab.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Of(t, lab)
 	// Like the twin CLI, start at the seed's end. Keep the lab's consistency
 	// settings; the step lets push and mergeability delays elapse after writes.
 	lines := bytes.TrimSpace(seed)

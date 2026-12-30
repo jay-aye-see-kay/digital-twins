@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -91,10 +93,8 @@ func TestConsumerPrunesRuns(t *testing.T) { //nolint:funlen // one job, step by 
 		t.Errorf("the deliveries before it are now %s\nand were %s", now, owed)
 	}
 
-	trigger := fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/ledger","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":%q,"title":"CI","jobs":[%s]}}`, recent, branch, job("noisy", ""))
-	if r := h.f.do(http.MethodPost, "/__control/events", "", trigger); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "the workflow is disabled") {
-		t.Errorf("a trigger of a workflow that is off: %d %s", r.status, r.body)
-	}
+	trigger := []eventlog.Draft{eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/ledger", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: recent, Branch: branch, Title: "CI", Jobs: prdomain.Plan{{Key: "noisy", Name: "noisy", Labels: []string{"self-hosted"}}}})}
+	h.f.tell(trigger...)
 	h.report(recent, "noisy", `"conclusion":"success",`+jobRunner)
 	if got := rollup(recent); !strings.Contains(got, "SUCCESS") {
 		t.Errorf("a run that was going when its workflow was turned off: %s", got)

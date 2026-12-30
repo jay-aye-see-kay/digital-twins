@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -78,9 +79,9 @@ func TestRepoUpdate(t *testing.T) {
 // TestRepoUpdateRefusals: each refusal appends nothing.
 func TestRepoUpdateRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-gist","login":"owen","scopes":["gist"]}}
-{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","members_can_change_repo_visibility":false}}
-{"actor":"owen","type":"collaborator_added","payload":{"repo":"acme/billing","user":"mia","permission":"admin"}}`)
+	f.append(eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-gist", Login: "owen", Scopes: []string{"gist"}}),
+		eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanChangeRepoVisibility: new(false)}),
+		eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/billing", User: "mia", Permission: orgdomain.CreatorGrant}))
 	cases := []struct {
 		name, login, path, body string
 		status                  int

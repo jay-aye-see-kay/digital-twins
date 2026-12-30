@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/msgpack"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -225,7 +227,7 @@ func TestUserIssues(t *testing.T) {
 func TestLabelMilestoneAndTypeIssues(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"alice","type":"issue_type_changed","payload":{"repo":"acme/api","number":14,"type":"Bug"}}`)
+	f.append(eventlog.By("alice", prdomain.IssueTypeChanged{Repo: "acme/api", Number: 14, Type: "Bug"}))
 	// Repository.label isn't implemented: reach the label through the list.
 	for states, want := range map[string]string{"[OPEN, CLOSED]": "[13]", "[OPEN]": "[]"} {
 		r := f.ask(world.Alice, fmt.Sprintf(`{ repository(owner: "acme", name: "api") { labels(first: 30) { nodes { name issues(first: 5, states: %s) { nodes { number } } } } } }`, states))
@@ -263,9 +265,9 @@ func TestMentionedFilter(t *testing.T) {
 	if got := q("bob"); got != "[]" {
 		t.Fatalf("nobody mentions bob: %s", got)
 	}
-	f.append(`{"actor":"dana","type":"issue_edited","payload":{"repo":"acme/api","number":14,"body":"ping @bob please"}}
-{"actor":"dana","type":"issue_edited","payload":{"repo":"acme/api","number":14,"body":"nothing to see"}}
-{"actor":"alice","type":"issue_comment_posted","payload":{"repo":"acme/api","number":13,"body":"thanks @DANA"}}`)
+	f.append(eventlog.By("dana", prdomain.IssueEdited{Repo: "acme/api", Number: 14, Body: new("ping @bob please")}),
+		eventlog.By("dana", prdomain.IssueEdited{Repo: "acme/api", Number: 14, Body: new("nothing to see")}),
+		eventlog.By("alice", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 13, Body: "thanks @DANA"}))
 	if got := q("bob"); got != "[14]" {
 		t.Errorf("bob mentioned in an edited-away body: %s", got)
 	}

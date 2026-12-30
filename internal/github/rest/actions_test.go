@@ -9,11 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -105,10 +107,7 @@ func newActionsWorld(t *testing.T) actionsWorld { //nolint:funlen // one story
 	vault := w.Repo("acme/vault").By("alice")
 	ran("vault", vault.Workflow(".github/workflows/ci.yml", "CI").Plans("build").Run(vault.RefSHA("main"), "push"), "build")
 
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Of(t, w)
 	out.fixture = newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
 	return out
 }
@@ -249,8 +248,8 @@ func TestActionsRun(t *testing.T) { //nolint:funlen // a table of every kind of 
 		t.Errorf("the run's times %v %v %v, its last job's end %v", passed["created_at"], passed["run_started_at"], passed["updated_at"], build["completed_at"])
 	}
 	// #1 closed, the run has none; the fork gone, its run can't say where it is from.
-	f.append(`{"actor":"alice","type":"pr_closed","payload":{"repo":"acme/api","number":1}}
-{"actor":"dave","type":"repo_deleted","payload":{"repo":"dave/api"}}`)
+	f.append(eventlog.By("alice", prdomain.PRClosed{Repo: "acme/api", Number: 1}),
+		eventlog.By("dave", orgdomain.RepoDeleted{Repo: "dave/api"}))
 	if prs := subs(t, f.read(t, f.runPath("passed")), "pull_requests"); len(prs) != 0 {
 		t.Errorf("a closed pull request is listed: %v", prs)
 	}
@@ -410,17 +409,16 @@ func TestActionsWorkflow(t *testing.T) {
 func TestActionsViewers(t *testing.T) {
 	t.Parallel()
 	f := newActionsWorld(t)
-	const app = `{"actor":"alice","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/","permissions":%[2]s}}
-{"actor":"alice","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"selected","repositories":[%[3]q],"permissions":%[2]s}}
-{"actor":"twin","type":"token_issued","payload":{"token":"%[1]s-token","login":"%[1]s[bot]"}}`
 	for _, a := range [][3]string{
 		{"reader", `{"actions":"read","metadata":"read"}`, "vault"},
 		{"elsewhere", `{"actions":"read","metadata":"read"}`, "api"},
 		{"checker", `{"checks":"write","metadata":"read"}`, "vault"},
 	} {
-		f.append(fmt.Sprintf(app, a[0], a[1], a[2]))
+		f.append(eventlog.By("alice", orgdomain.AppRegistered{Slug: a[0], Name: a[0], Owner: "acme", URL: "https://acme.test/", Permissions: twintest.JSON[map[string]string](t, a[1])}),
+			eventlog.By("alice", orgdomain.AppInstalled{App: a[0], Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{a[2]}, Permissions: twintest.JSON[map[string]string](t, a[1])}),
+			eventlog.By("twin", orgdomain.TokenIssued{Token: a[0] + "-token", Login: a[0] + "[bot]"}))
 	}
-	f.append(`{"actor":"twin","type":"token_issued","payload":{"token":"rita-public","login":"rita","scopes":["public_repo"]}}`)
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "rita-public", Login: "rita", Scopes: []string{"public_repo"}}))
 	const noGrant = "Resource not accessible by integration"
 	for _, id := range []string{
 		fmt.Sprintf("actions/runs/%d", f.run["vault"]), fmt.Sprintf("actions/jobs/%d", f.job["vault/build"]), "actions/workflows/ci.yml",

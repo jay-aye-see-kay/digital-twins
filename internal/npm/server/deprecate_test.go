@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
@@ -136,8 +139,8 @@ func TestAReleaseWhileDeprecating(t *testing.T) {
 	if got := f.send(http.MethodPut, tagsOf("@acme/web")+"/lts", "Bearer bob-ci", `"1.1.0"`); got.raw != tagged {
 		t.Fatal(got)
 	}
-	if got := f.send(http.MethodPost, "/__control/events", "", `{"actor":"zed","type":"user_created","payload":{"name":"zed","email":"z@acme.test"}}`+"\n"+
-		`{"actor":"alice","type":"org_member_set","payload":{"org":"acme","user":"zed","role":"developer"}}`); got.status != 200 {
+	if got := f.tell(eventlog.By("zed", orgdomain.UserCreated{Name: "zed", Email: "z@acme.test"}),
+		eventlog.By("alice", orgdomain.OrgMemberSet{Org: "acme", User: "zed", Role: orgdomain.Developer})); got.status != 200 {
 		t.Fatal(got)
 	}
 	before := f.read("bob-ci", "@acme/web")
@@ -360,9 +363,7 @@ func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
 			what, want = "told", 200
 			now, days := f.twin.ReadClock().Now, []int64{int64(r.IntN(50)), int64(r.IntN(50))}
 			got = f.untouched(what, func() answer {
-				return f.send(http.MethodPost, "/__control/events", "", fmt.Sprintf(
-					`{"actor":"twin","type":"downloads_counted","payload":{"package":"@acme/web","from":"%s","days":[%d,%d],"versions":"%s"}}`,
-					now.Format(time.DateOnly), days[0], days[1], tags["latest"]))
+				return f.tell(eventlog.By("twin", countdomain.DownloadsCounted{Package: "@acme/web", From: now.Format(time.DateOnly), Days: []int64{days[0], days[1]}, Versions: countdomain.Shares{tags["latest"]: 1}}))
 			})
 			counts.add(tags["latest"], now, days[0])
 			counts.add(tags["latest"], now.AddDate(0, 0, 1), days[1])

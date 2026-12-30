@@ -28,6 +28,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command/commandtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -61,7 +63,7 @@ func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
 		upload, pusher string // the image's, and who pushes it
 		installation   int64
 	)
-	control := func(c *commandtest.Consumer, path, body string) {
+	control := func(c *commandtest.Consumer, path string, body []eventlog.Draft) {
 		c.Must(api, http.MethodPost, "/__control/"+path, "", body)
 	}
 	read := func(c *commandtest.Consumer, path string, into any) {
@@ -121,7 +123,7 @@ func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
 				t.Fatal(err)
 			}
 			installation = installed.ID
-			control(c, "events", `{"actor":"alice","type":"token_issued","payload":{"token":"packager","login":"alice","scopes":["repo","write:packages"]}}`)
+			control(c, "events", []eventlog.Draft{eventlog.By("alice", orgdomain.TokenIssued{Token: "packager", Login: "alice", Scopes: []string{"repo", "write:packages"}})})
 			var signedIn struct {
 				Token string `json:"token"`
 			}
@@ -278,9 +280,10 @@ func TestABlobLargerThanMemory(t *testing.T) {
 	}
 	const limit, size = 480 << 10, 640 << 20 // in KiB, and in bytes
 	seed := filepath.Join(t.TempDir(), "seed.jsonl")
-	if err := os.WriteFile(seed, []byte(`{"seq":1,"at":"2026-12-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}
-{"seq":2,"at":"2026-12-01T00:00:00Z","actor":"alice","type":"token_issued","payload":{"token":"packager","login":"alice","scopes":["write:packages"]}}
-`), 0o600); err != nil {
+	if err := os.WriteFile(seed, []byte([]eventlog.Draft{
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Login: "alice"}},
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "packager", Login: "alice", Scopes: []string{"write:packages"}}},
+	}), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, images := process(t, limit, "--seed-file", seed, "--db-in-memory=false", "--db-dir", t.TempDir())

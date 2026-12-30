@@ -189,8 +189,8 @@ func TestConsumerFollowsADynamicPipeline(t *testing.T) { //nolint:funlen // one 
 		}
 	}
 	is("scheduled up=scheduled last=scheduled")
-	tell(0, "job_accepted", "")
-	tell(0, "job_started", "")
+	tell(0, builddomain.JobAccepted{})
+	tell(0, builddomain.JobStarted{})
 	tell(0, "steps_uploaded", `,"definition":"{\"steps\":[{\"command\":\"test\",\"key\":\"test\"},{\"wait\":null},{\"command\":\"deploy\"}]}"`)
 	is("running up=running test=waiting <nil>=waiting deploy=waiting last=waiting") // the wait comes before last
 	// Of two uploads by one step "the later uploads are inserted earlier".
@@ -209,8 +209,8 @@ func TestConsumerFollowsADynamicPipeline(t *testing.T) { //nolint:funlen // one 
 	tell(0, "job_finished", `,"exit_status":0,"log":"--- :pipeline: Uploaded\n"`)
 	is("running up=passed new=scheduled lint=scheduled test=scheduled <nil>=waiting deploy=waiting last=waiting")
 	for i, job := range []int{6, 5, 2, 4, 1} { // the numbers are in the order that the jobs were made in
-		tell(job, "job_accepted", "")
-		tell(job, "job_started", "")
+		tell(job, builddomain.JobAccepted{})
+		tell(job, builddomain.JobStarted{})
 		tell(job, "job_finished", fmt.Sprintf(`,"exit_status":0,"log":"job %d"`, job))
 		if i == 0 {
 			is("running up=passed new=passed lint=scheduled test=scheduled <nil>=waiting deploy=waiting last=waiting")
@@ -342,12 +342,12 @@ func (h pipedFixture) tellUploads(started any) {
 		}
 	}
 	is("at first", map[string]string{"up": "build build", "taken": "build build", "own": "step build"})
-	tell(0, "job_accepted", "")
-	tell(0, "job_started", "")
-	tell(1, "job_accepted", "")
+	tell(0, builddomain.JobAccepted{})
+	tell(0, builddomain.JobStarted{})
+	tell(1, builddomain.JobAccepted{})
 	tell(0, "steps_uploaded", `,"definition":"{env: {X: one}, steps: [{command: first}]}"`)
 	is("after an upload", map[string]string{"up": "build build", "taken": "one build", "own": "step build", "first": "one build"})
-	tell(1, "job_started", "")
+	tell(1, builddomain.JobStarted{})
 	tell(0, "steps_uploaded", `,"definition":"{env: {X: two, Y: two}, steps: [{command: second, env: {Y: step}}]}"`)
 	is("after another", map[string]string{"up": "build build", "taken": "one build", "own": "step two", "first": "two two", "second": "two step"})
 	tell(0, "steps_uploaded", `,"definition":"[{command: third}]"`)

@@ -12,6 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // flakeTool finds one of the flake's tools, or skips (fails under TWIN_GH_REQUIRED).
@@ -65,9 +68,10 @@ func ghcrOverTLS(t *testing.T) (root string, trusting curlAt) {
 		t.Fatalf("openssl: %v\n%s", err, out)
 	}
 	seed := filepath.Join(dir, "seed.jsonl")
-	if err := os.WriteFile(seed, []byte(`{"seq":1,"at":"2026-12-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}
-{"seq":2,"at":"2026-12-01T00:00:00Z","actor":"alice","type":"token_issued","payload":{"token":"packager","login":"alice","scopes":["write:packages"]}}
-`), 0o600); err != nil {
+	if err := os.WriteFile(seed, []byte([]eventlog.Draft{
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Login: "alice"}},
+		eventlog.Draft{Actor: "alice", At: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "packager", Login: "alice", Scopes: []string{"write:packages"}}},
+	}), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	at, _, stop := runOrigins(t, "--seed-file", seed, "--container-addr", "127.0.0.1:0", "--registry-tls-cert", cert, "--registry-tls-key", key)

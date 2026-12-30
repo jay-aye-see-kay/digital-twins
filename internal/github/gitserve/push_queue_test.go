@@ -8,6 +8,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -17,7 +18,7 @@ import (
 func TestQueueInAClone(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
-	g := serveConfig(t, twin.Config{Seed: bytes.NewReader(world.BaseJSONL())}, t.TempDir(), true)
+	g := serveConfig(t, twin.Config{Seed: bytes.NewReader(twintest.Base(t))}, t.TempDir(), true)
 	g.ruleset("queue", "~DEFAULT_BRANCH", `{"checks":{"required":[{"context":"ci"}]},"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":5,"max_merge":5,"check_timeout":60}}`)
 	alice := world.Token(world.Alice)
 	p := g.pusher()

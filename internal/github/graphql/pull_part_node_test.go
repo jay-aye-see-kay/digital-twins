@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -102,7 +104,7 @@ func TestPartNodesFollowTheTokensPermissions(t *testing.T) {
 	reaction := str(lookup(r.Data, "addReaction", "reaction", "id"))
 	listed := f.id(`{ repository(owner: "acme", name: "api") { pullRequest(number: 1) { commits(first: 1) { nodes { id } } } } }`, "repository", "pullRequest", "commits", "nodes", 0, "id")
 	commit := f.id(`{ repository(owner: "acme", name: "api") { object(expression: "main") { id } } }`, "repository", "object", "id")
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"contents","login":%q,"installation":%d,"permissions":{"metadata":"read","contents":"read"}}}`, world.AppBot, in.ID))
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "contents", Login: world.AppBot, Installation: in.ID, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
 	for _, id := range []string{reaction, listed} {
 		f.ask("token:contents", fmt.Sprintf(`{ node(id: %q) { id } }`, id)).wantError(t, "FORBIDDEN", `["node"]`, "Resource not accessible by integration")
 		f.ask(world.AppBot, fmt.Sprintf(`{ node(id: %q) { id } }`, id)).want(t, fmt.Sprintf(`{"node":{"id":%q}}`, id))

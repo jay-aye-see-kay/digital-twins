@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -15,8 +16,8 @@ import (
 // FORBIDDEN.
 func TestRemoveOutsideCollaborator(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-write-org","login":"alice","scopes":["repo","write:org"]}}`)
-	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-admin-org","login":"alice","scopes":["admin:org","repo"]}}`)
+	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-write-org", Login: "alice", Scopes: []string{"repo", "write:org"}}))
+	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-admin-org", Login: "alice", Scopes: []string{"admin:org", "repo"}}))
 	acme := str(obj(obj(f.ask(world.Owner, `{ organization(login: "acme") { id } }`).Data)["organization"])["id"])
 	dave := str(obj(obj(f.ask(world.Owner, `{ user(login: "dave") { id } }`).Data)["user"])["id"])
 	alice := str(obj(obj(f.ask(world.Owner, `{ user(login: "alice") { id } }`).Data)["user"])["id"])

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -20,7 +22,7 @@ type ruleHooks struct{ *pullHooks }
 func newLedgerRules(t *testing.T, hookURL string) ruleHooks {
 	t.Helper()
 	h := ruleHooks{newPullHooks(t, hookURL)}
-	tell(t, h.f, `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}`)
+	h.f.tell(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
 	return h
 }
 
@@ -30,7 +32,7 @@ func newRuleHooks(t *testing.T, hookURL string) ruleHooks {
 	t.Helper()
 	h := newLedgerRules(t, hookURL)
 	covers(t, h.f, `"ledger"`, "administration")
-	tell(t, h.f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["branch_protection_rule"]}`))
+	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"branch_protection_rule"}}))
 	return h
 }
 
@@ -50,7 +52,7 @@ func (h ruleHooks) owner(method, path, body string) func() {
 func (h ruleHooks) admin(action, payload string) func() {
 	return func() {
 		h.t.Helper()
-		tell(h.t, h.f, ownerEvent("branch_protection_rule_"+action, `{"repo":"acme/ledger",`+payload+`}`))
+		h.f.tell(ownerEvent("branch_protection_rule_"+action, `{"repo":"acme/ledger",`+payload+`}`))
 	}
 }
 
@@ -288,7 +290,7 @@ func TestProtectionRuleWebhookAudience(t *testing.T) {
 	h := newLedgerRules(t, world.ReviewerHookURL)
 	const none, read, write = `{"metadata":"read"}`, `{"metadata":"read","administration":"read"}`, `{"metadata":"read","administration":"write"}`
 	registered := func(slug, events, may string) string {
-		return ownerEvent("app_registered", fmt.Sprintf(`{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/%[1]s","permissions":%[2]s,"webhook":{"url":"http://127.0.0.1:9/%[1]s","content_type":"json"},"events":%[3]s}`, slug, may, events))
+		return eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: RAW(may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: RAW(events)})
 	}
 	for _, app := range []struct{ slug, events, repo, may, granted string }{
 		{"guard", `["branch_protection_rule"]`, "ledger", read, read},
@@ -297,10 +299,10 @@ func TestProtectionRuleWebhookAudience(t *testing.T) {
 		{"unable", `["branch_protection_rule"]`, "ledger", read, none},
 		{"keeper", `["branch_protection_rule"]`, "ledger", write, write},
 	} {
-		tell(t, h.f, registered(app.slug, app.events, app.may))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":[%q],"permissions":%s}`, app.slug, app.repo, app.granted)))
+		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: RAW(app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: RAW(app.events)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: RAW(app.granted)}))
 	}
-	tell(t, h.f, `{"actor":"twin","type":"token_issued","payload":{"token":"keeper-token","login":"keeper[bot]"}}`)
+	h.f.tell(eventlog.By("twin", orgdomain.TokenIssued{Token: "keeper-token", Login: "keeper[bot]"}))
 	got := h.told(func() {
 		const rule = `{"required_status_checks":null,"enforce_admins":true,"required_pull_request_reviews":null,"restrictions":null}`
 		if r := h.f.do(http.MethodPut, mainProtection, "keeper-token", rule); r.status != http.StatusOK {
@@ -316,9 +318,9 @@ func TestProtectionRuleWebhookAudience(t *testing.T) {
 
 	seq := h.f.twin.Status().Seq
 	for name, line := range map[string]string{
-		"a new App":     registered("hopeful", `["branch_protection_rule"]`, none),
-		"the reviewer":  ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["branch_protection_rule"]}`),
-		"write to code": registered("coder", `["branch_protection_rule"]`, `{"metadata":"read","contents":"write"}`),
+		"a new App":     []eventlog.Draft{eventlog.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"branch_protection_rule"}})},
+		"the reviewer":  eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"branch_protection_rule"}}),
+		"write to code": []eventlog.Draft{eventlog.By("owen", orgdomain.AppRegistered{Slug: "coder", Name: "coder", Owner: "acme", URL: "https://acme.test/coder", Permissions: map[string]string{"contents": "write", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/coder", ContentType: orgdomain.HookJSON}, Events: []string{"branch_protection_rule"}})},
 	} {
 		if r := h.f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "branch_protection_rule") {
 			t.Errorf("%s subscribes without Administration: %d %s", name, r.status, r.body)
@@ -336,7 +338,7 @@ func TestProtectionRuleWebhooksWithheld(t *testing.T) {
 	h := newRuleHooks(t, world.ReviewerHookURL)
 	h.branch("side", "main")
 	h.branch("plain", "main")
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	rename := func(from, to string) func() {
 		return h.owner(http.MethodPost, ledgerAPI+"/branches/"+from+"/rename", fmt.Sprintf(`{"new_name":%q}`, to))
 	}

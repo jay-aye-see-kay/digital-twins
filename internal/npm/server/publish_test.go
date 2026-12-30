@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
@@ -450,7 +451,7 @@ func TestAPublishIsJudgedAtItsEnd(t *testing.T) {
 	done := make(chan answer)
 	go func() { done <- f.do(req) }()
 	<-slow.at
-	if got := f.send(http.MethodPost, "/__control/events", "", `{"actor":"bob","type":"token_revoked","payload":{"token":"bob-ci"}}`); got.status != http.StatusOK {
+	if got := f.tell(eventlog.By("bob", orgdomain.TokenRevoked{Token: "bob-ci"})); got.status != http.StatusOK {
 		t.Fatal(got)
 	}
 	close(slow.rested)

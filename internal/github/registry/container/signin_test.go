@@ -59,10 +59,7 @@ type registryOf struct {
 
 func newRegistry(t *testing.T) *registryOf {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Stories(t, world.StoryPackages)
 	clk, err := clock.NewManual(start())
 	if err != nil {
 		t.Fatal(err)

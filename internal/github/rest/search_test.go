@@ -8,6 +8,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // searchNames is a search's item names: full_name for repositories, login
@@ -325,7 +329,7 @@ func TestSearchFlagged(t *testing.T) {
 	if got := searchUsers(t, f, alice, "alice"); !slices.Equal(got, []string{"alice"}) {
 		t.Fatalf("before the flag: %v", got)
 	}
-	f.append(`{"actor":"twin","type":"user_flagged","payload":{"login":"alice"}}`)
+	f.append(eventlog.By("twin", orgdomain.UserFlagged{Login: "alice"}))
 	for _, v := range []string{alice, erin, anon} {
 		if got := searchUsers(t, f, v, "alice"); len(got) != 0 {
 			t.Errorf("%s finds flagged alice: %v", v, got)
@@ -375,7 +379,7 @@ func TestSearchStarsDelay(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	f.append(`{"actor":"twin","type":"consistency_set","payload":{"search_delay":30}}`)
+	f.append(eventlog.By("twin", consistdomain.ConsistencySet{SearchDelay: new(30)}))
 	wantStatus(t, f.send(http.MethodPut, "bob", "/user/starred/acme/ops", ""), http.StatusNoContent, "")
 	if got := find(); len(got) != 0 {
 		t.Fatalf("the star is indexed at once: %v", got)

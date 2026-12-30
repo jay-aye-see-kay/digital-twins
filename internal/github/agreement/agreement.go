@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -46,7 +47,7 @@ func BaseWorldAgrees(t *testing.T) {
 // for nothing more than agreement).
 type step struct {
 	name   string
-	events string
+	events []eventlog.Draft
 	// late makes more events once events are appended, for those that name
 	// what the first made by its ID (nil for none).
 	late    func(en *env) string
@@ -56,8 +57,8 @@ type step struct {
 
 // make makes the step on a twin.
 func (s step) make(en *env) {
-	if s.events != "" {
-		en.appendEvents(s.events)
+	if s.events != nil {
+		en.appendEvents(s.events...)
 	}
 	if s.late != nil {
 		en.appendEvents(s.late(en))

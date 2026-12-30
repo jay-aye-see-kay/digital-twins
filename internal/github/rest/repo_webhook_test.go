@@ -133,9 +133,9 @@ func repoWebhookLife(t *testing.T, version string) { //nolint:funlen // one life
 // docs/webhooks.md W97).
 func TestRepoWebhookAccess(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"token_issued","payload":{"token":"reads","login":"owen","scopes":["read:repo_hook"]}}
-{"actor":"owen","type":"token_issued","payload":{"token":"writes","login":"owen","scopes":["write:repo_hook"]}}
-{"actor":"owen","type":"token_issued","payload":{"token":"neither","login":"owen","scopes":["read:org"]}}`)
+	f.append(eventlog.By("owen", orgdomain.TokenIssued{Token: "reads", Login: "owen", Scopes: []string{"read:repo_hook"}}),
+		eventlog.By("owen", orgdomain.TokenIssued{Token: "writes", Login: "owen", Scopes: []string{"write:repo_hook"}}),
+		eventlog.By("owen", orgdomain.TokenIssued{Token: "neither", Login: "owen", Scopes: []string{"read:org"}}))
 	for _, app := range []string{"reader", "writer", "none"} {
 		permissions := `{"metadata":"read"}`
 		switch app {
@@ -144,9 +144,9 @@ func TestRepoWebhookAccess(t *testing.T) {
 		case "writer":
 			permissions = `{"metadata":"read","repository_hooks":"write"}`
 		}
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":"hooks-%[1]s","name":"Hooks %[1]s","owner":"acme","permissions":%[2]s}}
-{"actor":"owen","type":"app_installed","payload":{"app":"hooks-%[1]s","org":"acme","repository_selection":"all","permissions":%[2]s}}
-{"actor":"twin","type":"token_issued","payload":{"token":"app-%[1]s","login":"hooks-%[1]s[bot]"}}`, app, permissions))
+		f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "hooks-" + app, Name: "Hooks " + app, Owner: "acme", Permissions: twintest.JSON[map[string]string](t, permissions)}),
+			eventlog.By("owen", orgdomain.AppInstalled{App: "hooks-" + app, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: twintest.JSON[map[string]string](t, permissions)}),
+			eventlog.By("twin", orgdomain.TokenIssued{Token: "app-" + app, Login: "hooks-" + app + "[bot]"}))
 	}
 	one := fmt.Sprintf("%s/%.0f/tests", repoHooksPath, f.send(http.MethodPost, world.Owner, repoHooksPath, minimalHook).object(t)["id"])
 	for i, c := range []struct {
@@ -214,11 +214,11 @@ func TestRepoWebhookRefusedByName(t *testing.T) {
 			t.Errorf("%s: %d %s, want a 501 with %q", c.name, r.Status, r.Raw, c.says)
 		}
 	}
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"` + world.RepoAPI + `"}}`)
-	f.append(`{"actor":"owen","type":"repo_unarchived","payload":{"repo":"` + world.RepoAPI + `"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: world.RepoAPI}))
+	f.append(eventlog.By("owen", orgdomain.RepoUnarchived{Repo: world.RepoAPI}))
 	r = f.send(http.MethodPatch, world.Owner, one, `{"active":true}`)
 	wantStatus(t, r, http.StatusOK, "")
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"` + world.RepoAPI + `"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: world.RepoAPI}))
 	if r := f.send(http.MethodPost, world.Owner, one+"/tests", ""); r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "W96") {
 		t.Errorf("tested in an archived repository: %d %s", r.Status, r.Raw)
 	}

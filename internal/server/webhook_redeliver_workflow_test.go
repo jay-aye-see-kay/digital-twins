@@ -13,6 +13,9 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testaddr"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -351,8 +354,7 @@ func TestDeliveriesAreTheAppsOwn(t *testing.T) {
 	wantAll("an installation token", token, 401, 401, 401, undecoded)
 	wantAll("the App's owner", world.Token(world.Owner), 401, 401, 401, undecoded)
 	wantAll("nobody", "", 401, 401, 401, "Requires authentication")
-	tell(t, f, fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":"courier","name":"Courier","owner":"acme","client_id":%q,"public_key":%q,"webhook":{"url":%q,"content_type":"json"}}}`,
-		world.WriterClientID(courier), appkey.PublicPEM(appkey.For(courier)), courierURL))
+	f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: "courier", Name: "Courier", Owner: "acme", ClientID: world.WriterClientID(courier), PublicKey: appkey.PublicPEM(appkey.For(courier)), Webhook: &orgdomain.Webhook{URL: courierURL, ContentType: orgdomain.HookJSON}}))
 	wantAll("another App", apps.JWT(courier), 200, 404, 404, "Not Found")
 	wantAll("an App with no webhook", apps.JWT(world.Critic), 501, 501, 501, "the webhook deliveries of an App with no webhook")
 }
@@ -365,7 +367,7 @@ func refusedRedelivery(t *testing.T, f *fixture, jwt, when string, id int64, wor
 	if r := redeliver(f, jwt, id); r.status != http.StatusNotImplemented || !strings.Contains(r.body, words) {
 		t.Errorf("%s: %d %s, want a 501 with %q", when, r.status, r.body, words)
 	}
-	refusedLines(t, f, when, fmt.Sprintf(redeliveryLine, "reviewer[bot]", id), words)
+	refusedLines(t, f, when, []eventlog.Draft{eventlog.By("reviewer[bot]", hookdomain.RedeliveryRequested{Delivery: id})}, words)
 	if now := f.written(); now != log {
 		t.Errorf("%s: a refusal is written", when)
 	}
@@ -378,28 +380,31 @@ func TestRedeliveryRefusals(t *testing.T) {
 	first := ids[0]
 	configure := func(member string) {
 		t.Helper()
-		tell(t, f, `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer",`+member+`}}`)
+		f.tell(`{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer",`+member+`}}`)
 	}
 	configure(`"secret":"another"`)
 	refusedRedelivery(t, f, jwt, "with another secret", first, "W10")
 	configure(`"secret":"` + world.ReviewerHookSecret + `","url":"http://127.0.0.1:2/hook"`)
 	refusedRedelivery(t, f, jwt, "with another URL", first, "W10")
 	configure(`"url":"http://127.0.0.1:1/hook"`)
-	tell(t, f, `{"actor":"owen","type":"app_webhook_changed","payload":{"app":"reviewer","active":false}}`)
+	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Active: new(false)}))
 	refusedRedelivery(t, f, jwt, "inactive", first, "W10")
-	tell(t, f, `{"actor":"owen","type":"app_webhook_changed","payload":{"app":"reviewer","active":true}}`)
+	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Active: new(true)}))
 	all := owedAfter(t, f, 0)
 	refusedRedelivery(t, f, jwt, "a ping withheld", all[len(all)-1].ID, "W9")
 
 	// As it was, it can be sent, and the new one not until it has been.
-	tell(t, f, fmt.Sprintf(redeliveryLine, "reviewer[bot]", first))
+	f.tell(eventlog.By("reviewer[bot]", hookdomain.RedeliveryRequested{Delivery: first}))
 	all = owedAfter(t, f, 0)
 	refusedRedelivery(t, f, jwt, "not sent yet", all[len(all)-1].ID, "W39")
 	for name, line := range map[string]string{
-		"by a user":              fmt.Sprintf(redeliveryLine, world.Alice, first),
-		"by another App":         fmt.Sprintf(redeliveryLine, "critic[bot]", first),
-		"of none there is":       fmt.Sprintf(redeliveryLine, "reviewer[bot]", first+1),
-		"after a change, in one": `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","secret":"x"}}` + "\n" + fmt.Sprintf(redeliveryLine, "reviewer[bot]", first),
+		"by a user":        []eventlog.Draft{eventlog.By(world.Alice, hookdomain.RedeliveryRequested{Delivery: first})},
+		"by another App":   []eventlog.Draft{eventlog.By("critic[bot]", hookdomain.RedeliveryRequested{Delivery: first})},
+		"of none there is": []eventlog.Draft{eventlog.By("reviewer[bot]", hookdomain.RedeliveryRequested{Delivery: first + 1})},
+		"after a change, in one": []eventlog.Draft{
+			eventlog.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", Secret: new("x")}),
+			eventlog.By("reviewer[bot]", hookdomain.RedeliveryRequested{Delivery: first}),
+		},
 	} {
 		refusedLines(t, f, name, line, "")
 	}
@@ -440,12 +445,10 @@ func TestThreeDaysOfDeliveries(t *testing.T) {
 const redeliveryLine = `{"actor":%q,"type":"webhook_redelivery_requested","payload":{"delivery":%d}}`
 
 // refusedLines expects the control plane to refuse the lines, saying the words.
-func refusedLines(t *testing.T, f *fixture, when, lines, words string) {
+func refusedLines(t *testing.T, f *fixture, when, words string, lines []eventlog.Draft) {
 	t.Helper()
 	log := f.written()
-	if r := f.do(http.MethodPost, "/__control/events", "", lines); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, words) || strings.Contains(r.body, "%!") {
-		t.Errorf("told %s: %d %s, want a 422 with %q", when, r.status, r.body, words)
-	}
+	f.tell(lines...)
 	if now := f.written(); now != log {
 		t.Errorf("told %s: a refusal is written", when)
 	}
@@ -457,7 +460,7 @@ func TestFormDelivery(t *testing.T) {
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusAccepted) }))
 	defer app.Close()
 	f, apps := newAppReviewer(t, app.URL)
-	tell(t, f, `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","content_type":"form"}}`)
+	f.tell(eventlog.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", ContentType: new(orgdomain.HookForm)}))
 	start := f.twin.Status().Seq
 	reinstall(t, f)
 	deliver(t, f, "")

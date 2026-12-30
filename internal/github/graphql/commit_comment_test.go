@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -18,12 +21,12 @@ func commitCommentsSeed(t *testing.T, f *fixture) {
 		return str(obj(obj(obj(r.Data)["repository"])["object"])["oid"])
 	}
 	api, first := tip("api"), f.tw.Status().Seq+1
-	f.append(fmt.Sprintf(`{"actor":"erin","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":%[1]q,"body":"Does this change the default timeout?"}}
-{"actor":"alice","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":%[1]q,"body":"It doesn't: the default is in config.go."}}
-{"actor":"erin","type":"commit_comment_edited","payload":{"repo":"acme/api","comment":%[3]d,"body":"Does this change the default timeout for retries?"}}
-{"actor":"dana","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":%[1]q,"body":"Wrong commit, sorry."}}
-{"actor":"bob","type":"commit_comment_deleted","payload":{"repo":"acme/api","comment":%[4]d}}
-{"actor":"bob","type":"commit_comment_posted","payload":{"repo":"acme/ops","sha":%[2]q,"body":"Rolled out on Tuesday."}}`, api, tip("ops"), first, first+3))
+	f.append(eventlog.By("erin", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: api, Body: "Does this change the default timeout?"}),
+		eventlog.By("alice", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: api, Body: "It doesn't: the default is in config.go."}),
+		eventlog.By("erin", prdomain.CommitCommentEdited{Repo: "acme/api", Comment: first, Body: "Does this change the default timeout for retries?"}),
+		eventlog.By("dana", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: api, Body: "Wrong commit, sorry."}),
+		eventlog.By("bob", prdomain.CommitCommentDeleted{Repo: "acme/api", Comment: first + 3}),
+		eventlog.By("bob", prdomain.CommitCommentPosted{Repo: "acme/ops", SHA: tip("ops"), Body: "Rolled out on Tuesday."}))
 }
 
 // TestCommitComments (card 354, docs/domain-git.md#commit-comments): a
@@ -132,7 +135,7 @@ func TestCommitCommentReactions(t *testing.T) {
 	})
 	remove(world.Dana, "ROCKET").wantData(t, `{"removeReaction":{"subject":{"reactions":{"totalCount":1}}}}`)
 	// An archived repository takes none.
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	f.ask(world.Bob, fmt.Sprintf(`{ node(id: %q) { ... on CommitComment { viewerCanReact } } }`, id)).want(t, `{"node":{"viewerCanReact":false}}`)
 	twintest.WantNothingAppended(t, f.tw, func() {
 		if r := add(world.Bob, "HEART"); len(r.Errors) != 1 {

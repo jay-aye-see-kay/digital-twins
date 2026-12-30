@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
 // Card 176's reads: every setting of a rule, who its lists name, the rules it
@@ -29,7 +30,7 @@ const (
 // place of the one it has.
 func (f *fixture) protect(rule string) {
 	f.t.Helper()
-	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":` + rule + `}}`)
+	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: twintest.JSON[prdomain.ProtectionRule](f.t, rule)}))
 }
 
 // on are the switches of an object that are true, sorted.
@@ -78,8 +79,8 @@ func TestBranchProtectionRuleSettings(t *testing.T) {
 		}
 	}
 	// The rest of refUpdateRule, and who made the rule, whoever edits it.
-	f.append(`{"actor":"owen","type":"collaborator_permission_changed","payload":{"repo":"acme/api","user":"alice","permission":"admin"}}
-{"actor":"alice","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":0},"checks":{"required":[{"context":"b"},{"context":"a"}]}}}}`)
+	f.append(eventlog.By("owen", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "alice", Permission: orgdomain.CreatorGrant}),
+		eventlog.By("alice", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "b"}, {Context: "a"}}}}}))
 	const rest = `refUpdateRule { pattern requiredApprovingReviewCount requiredStatusCheckContexts } `
 	f.ask("dana", `{ `+mainRef+rest+`branchProtectionRule { creator { __typename login } } } } }`).want(t, `{"repository":{"ref":{
 		"refUpdateRule":{"pattern":"main","requiredApprovingReviewCount":0,"requiredStatusCheckContexts":["b","a"]},
@@ -151,7 +152,7 @@ func TestRuleAllowances(t *testing.T) {
 	}
 	gone(team)
 	gone(force)
-	f.append(`{"actor":"owen","type":"branch_protection_rule_deleted","payload":{"repo":"acme/api","pattern":"main"}}`)
+	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleDeleted{Repo: "acme/api", Pattern: "main"}))
 	gone(alice)
 	// The right IDs under another list's prefix name nobody.
 	gone("PA" + strings.TrimPrefix(alice, "BPRA"))
@@ -224,7 +225,7 @@ func TestBranchProtectionRuleConflicts(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	for _, pattern := range []string{"*n", "re*", "*-*", "nowhere/*"} {
-		f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"` + pattern + `","rule":{}}}`)
+		f.append(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: pattern}))
 	}
 	want := map[string]string{
 		"main":      "main with *n",
@@ -259,9 +260,9 @@ func TestBranchProtectionRuleConflicts(t *testing.T) {
 // issues it a token, which it returns as ask's viewer.
 func (f *fixture) ruleReader(slug, grants string) string {
 	f.t.Helper()
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"all","permissions":{"metadata":"read"%[2]s}}}`, slug, grants))
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":%[1]q,"login":"%[1]s[bot]","installation":%[2]d}}`, slug, f.installationOn(slug)))
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme"}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: twintest.JSON[map[string]string](f.t, `{"metadata":"read"`+grants+`}`)}))
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: slug, Login: slug + "[bot]", Installation: f.installationOn(slug)}))
 	return "token:" + slug
 }
 
@@ -355,7 +356,7 @@ func TestRefUpdateRuleViewer(t *testing.T) {
 	}
 
 	// Nobody writes an archived repository.
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	for _, viewer := range []string{"owen", writer} {
 		f.ask(viewer, `{ `+mainRef+`refUpdateRule { viewerCanPush viewerAllowedToDismissReviews } } } }`).
 			want(t, `{"repository":{"ref":{"refUpdateRule":{"viewerCanPush":false,"viewerAllowedToDismissReviews":false}}}}`)

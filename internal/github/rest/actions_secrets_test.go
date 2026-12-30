@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/sealedbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -45,7 +46,7 @@ func TestRepoSecrets(t *testing.T) { //nolint:gocognit,funlen // one repository'
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(variablesApps)
+			f.append(variablesApps()...)
 			send := func(method, viewer, path, body string, status int, message string) reply {
 				t.Helper()
 				r := f.send(method, viewer, path, body, "X-GitHub-Api-Version", version)
@@ -140,7 +141,7 @@ func TestOrgSecrets(t *testing.T) { //nolint:funlen,gocognit // one organisation
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(variablesApps)
+			f.append(variablesApps()...)
 			send := func(method, viewer, path, body string, status int, message string) reply {
 				t.Helper()
 				r := f.send(method, viewer, path, body, "X-GitHub-Api-Version", version)
@@ -214,7 +215,7 @@ func TestOrgSecrets(t *testing.T) { //nolint:funlen,gocognit // one organisation
 			if public, private := shared("api"), shared("vault"); public != "CHOSEN EVERYWHERE" || private != "CHOSEN EVERYWHERE INSIDE" {
 				t.Errorf("shared with the public repository %q, with the private one %q", public, private)
 			}
-			f.append(`{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"free","space":1,"private_repos":1,"seats":5}}`)
+			f.append(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "free", Space: 1, PrivateRepos: 1, Seats: 5}))
 			if public, private := shared("api"), shared("vault"); public != "CHOSEN EVERYWHERE" || private != "" {
 				t.Errorf("on the Free plan: shared with the public repository %q, with the private one %q", public, private)
 			}

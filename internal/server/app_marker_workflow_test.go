@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -503,14 +505,18 @@ func tell(t *testing.T, f *fixture, jsonl string) {
 }
 
 // filerApp is an App that comments with issues:write alone, on acme/shop.
-const filerApp = `{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme","url":"https://acme.test/filer","permissions":{"issues":"write","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"filer","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`
+func filerApp() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By("owen", orgdomain.AppRegistered{Slug: "filer", Name: "Filer", Owner: "acme", URL: "https://acme.test/filer", Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "filer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "filer-token", Login: "filer[bot]"}),
+	}
+}
 
 // posted tells a comment by the actor, and is its ID.
 func posted(t *testing.T, f *fixture, actor, repo string, number int, body string) commentID {
 	t.Helper()
-	tell(t, f, fmt.Sprintf(`{"actor":%q,"type":"issue_comment_posted","payload":{"repo":%q,"number":%d,"body":%q}}`, actor, repo, number, body))
+	f.tell(eventlog.By(actor, prdomain.IssueCommentPosted{Repo: repo, Number: number, Body: body}))
 	return commentsOf(t, f, repo, number)[body]
 }
 
@@ -536,7 +542,7 @@ func TestAppMarkerOwnership(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newMarkerWriters(t)
-			tell(t, f, filerApp)
+			f.tell(filerApp()...)
 			narrow := apptest.Ask{Repositories: []string{"shop"}, Permissions: map[string]string{"pull_requests": "write"}}
 			for _, c := range []struct{ name, app, token string }{
 				{"a fresh token", world.Gate, apps.Token(world.Gate, world.Org, apptest.Ask{}).Token},
@@ -597,7 +603,7 @@ func TestAppMarkerRefusals(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newMarkerWriters(t)
-			tell(t, f, filerApp)
+			f.tell(filerApp()...)
 			ask := func(slug string, ask apptest.Ask) string { return apps.Token(slug, world.Org, ask).Token }
 			gate := ask(world.Gate, apptest.Ask{})
 			shop := posted(t, f, "gate[bot]", world.RepoShop, 1, "on shop")
@@ -631,7 +637,7 @@ func TestAppMarkerRefusals(t *testing.T) {
 				refusedEdits(t, f, api, gate, world.RepoShop, gone, kindHidden, "")
 			})
 			t.Run("locked", func(t *testing.T) {
-				tell(t, f, `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
+				f.tell(eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
 				wantRefusal(t, f, api, kindUnsupported, "locked conversation", func() answer { _, a := api.create(t, f, gate, world.RepoShop, 1, "x"); return a })
 				refusedEdits(t, f, api, gate, world.RepoShop, shop, kindUnsupported, "locked conversation")
 			})
@@ -699,7 +705,7 @@ func TestAppMarkerModeration(t *testing.T) {
 func TestAppMarkerSubject(t *testing.T) {
 	t.Parallel()
 	f, apps := newMarkerWriters(t)
-	tell(t, f, filerApp)
+	f.tell(filerApp()...)
 	query := fmt.Sprintf(`mutation { addComment(input: {subjectId: %q, body: "x"}) { commentEdge { node { body } } subject { ... on PullRequest { number comments { totalCount } } } } }`,
 		issueNode(t, f, world.RepoShop, 1))
 	for _, c := range []struct{ token, subject, errors string }{

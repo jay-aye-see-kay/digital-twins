@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -64,53 +67,61 @@ func wantForkPull(en *env) {
 func underChangeSteps() []step {
 	changes := []struct {
 		name   string
-		events string
+		events []eventlog.Draft
 		then   func(en *env)
 	}{
-		{"a repository is created", `{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"web","visibility":"public","auto_init":true,"description":"The website"}}`,
+		{"a repository is created", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public, AutoInit: true, Description: "The website"})},
 			func(en *env) {
 				wantSeen(en.t, en, "erin", "acme/web", true)
 				wantSeen(en.t, en, "", "acme/web", true)
 			}},
 		// Its protection rule needs a paid plan to come along.
-		{"a public repository becomes private", `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}
-{"actor":"owen","type":"repo_visibility_changed","payload":{"repo":"acme/api","visibility":"private"}}`,
+		{"a public repository becomes private", []eventlog.Draft{
+			eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}),
+			eventlog.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Private}),
+		},
 			func(en *env) {
 				wantSeen(en.t, en, "erin", "acme/api", false)
 				wantSeen(en.t, en, "", "acme/api", false)
 				wantSeen(en.t, en, "dana", "acme/api", true)
 			}},
-		{"a non-member is granted access", `{"actor":"owen","type":"collaborator_added","payload":{"repo":"acme/ops","user":"frank","permission":"write"}}`,
+		{"a non-member is granted access", []eventlog.Draft{eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/ops", User: "frank", Permission: orgdomain.Write})},
 			func(en *env) {
 				wantSeen(en.t, en, "frank", "acme/ops", true)
 				wantSeen(en.t, en, "erin", "acme/ops", false)
 			}},
-		{"a member leaves a repository's collaborators", `{"actor":"owen","type":"collaborator_removed","payload":{"repo":"acme/ops","user":"bob"}}`, nil},
-		{"the base permission drops to none", `{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","default_repository_permission":"none"}}`,
+		{"a member leaves a repository's collaborators", []eventlog.Draft{eventlog.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/ops", User: "bob"})}, nil},
+		{"the base permission drops to none", []eventlog.Draft{eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.None)})},
 			func(en *env) {
 				wantSeen(en.t, en, "dana", "acme/ops", false) // dana had only base read
 				wantSeen(en.t, en, "alice", "acme/ops", true) // alice has a direct grant
 			}},
-		{"someone joins", `{"actor":"zed","type":"user_created","payload":{"login":"zed","name":"Zed"}}
-{"actor":"owen","type":"member_invited","payload":{"org":"acme","invitee":"zed","role":"admin"}}
-{"actor":"zed","type":"invitation_accepted","payload":{"org":"acme","invitee":"zed"}}
-{"actor":"zed","type":"membership_publicised","payload":{"org":"acme","member":"zed"}}`, nil},
-		{"the organisation's profile changes", `{"actor":"owen","type":"org_profile_changed","payload":{"org":"acme","name":"Acme Inc","description":"Renamed","location":"Hobart"}}`, nil},
-		{"a repository is forked", `{"actor":"alice","type":"repo_forked","payload":{"source":"acme/api","owner":"alice","name":"api"}}`,
+		{"someone joins", []eventlog.Draft{
+			eventlog.By("zed", orgdomain.UserCreated{Login: "zed", Name: "Zed"}),
+			eventlog.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "zed", Role: orgdomain.RoleAdmin}),
+			eventlog.By("zed", orgdomain.InvitationAccepted{Org: "acme", Invitee: "zed"}),
+			eventlog.By("zed", orgdomain.MembershipPublicised{Org: "acme", Member: "zed"}),
+		}, nil},
+		{"the organisation's profile changes", []eventlog.Draft{eventlog.By("owen", orgdomain.OrgProfileChanged{Org: "acme", Name: new("Acme Inc"), Description: new("Renamed"), Location: new("Hobart")})}, nil},
+		{"a repository is forked", []eventlog.Draft{eventlog.By("alice", orgdomain.RepoForked{Source: "acme/api", Owner: "alice", Name: "api"})},
 			func(en *env) {
 				wantSeen(en.t, en, "alice", "alice/api", true)
 				wantSeen(en.t, en, "erin", "alice/api", false)
 			}},
-		{"a pull request is opened from the fork", `{"actor":"alice","type":"commits_pushed","payload":{"repo":"alice/api","branch":"from-fork","from":"main","commits":[{"message":"From the fork","files":[{"path":"fork.txt","content":"fork\n"}]}]}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"From the fork","base":"main","head":"from-fork","head_repo":"alice/api","maintainer_can_modify":true}}`,
+		{"a pull request is opened from the fork", []eventlog.Draft{
+			eventlog.By("alice", prdomain.CommitsPushed{Repo: "alice/api", Branch: "from-fork", From: "main", Commits: []prdomain.PushedCommit{{Message: "From the fork", Files: []prdomain.File{{Path: "fork.txt", Content: "fork\n"}}}}}),
+			eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "From the fork", Base: "main", Head: "from-fork", HeadRepo: "alice/api", MaintainerCanModify: true}),
+		},
 			wantForkPull},
-		{"a repository is archived", `{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/billing"}}`, nil},
-		{"follows, keys and social accounts change", `{"actor":"erin","type":"user_unfollowed","payload":{"login":"erin","target":"alice"}}
-{"actor":"zed","type":"user_followed","payload":{"login":"zed","target":"alice"}}
-{"actor":"alice","type":"user_followed","payload":{"login":"alice","target":"zed"}}
-{"actor":"zed","type":"ssh_key_added","payload":{"login":"zed","use":"authentication","title":"Zed's","key":"` + zedKey + `"}}
-{"actor":"frank","type":"social_account_removed","payload":{"login":"frank","urls":["https://bsky.app/profile/frank.bsky.social"]}}
-{"actor":"zed","type":"social_account_added","payload":{"login":"zed","urls":["https://www.youtube.com/@zed"]}}`, nil},
+		{"a repository is archived", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/billing"})}, nil},
+		{"follows, keys and social accounts change", []eventlog.Draft{
+			eventlog.By("erin", orgdomain.UserUnfollowed{Login: "erin", Target: "alice"}),
+			eventlog.By("zed", orgdomain.UserFollowed{Login: "zed", Target: "alice"}),
+			eventlog.By("alice", orgdomain.UserFollowed{Login: "alice", Target: "zed"}),
+			eventlog.By("zed", orgdomain.SSHKeyAdded{Login: "zed", Use: orgdomain.SSHAuthentication, Title: "Zed's", Key: zedKey}),
+			eventlog.By("frank", orgdomain.SocialAccountRemoved{Login: "frank", URLs: []string{"https://bsky.app/profile/frank.bsky.social"}}),
+			eventlog.By("zed", orgdomain.SocialAccountAdded{Login: "zed", URLs: []string{"https://www.youtube.com/@zed"}}),
+		}, nil},
 	}
 	steps := make([]step, 0, len(changes)+1)
 	for _, c := range changes {
@@ -125,19 +136,21 @@ func underChangeSteps() []step {
 func commitCommentStep() step {
 	return step{
 		name: "commits are commented on", advance: time.Hour,
-		events: `{"actor":"owen","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":"` + apiMainSHA + `","body":"Does this change the default timeout?"}}
-{"actor":"alice","type":"commit_comment_posted","payload":{"repo":"acme/api","sha":"` + apiMainSHA + `","body":"It doesn't."}}
-{"actor":"alice","type":"commit_comment_posted","payload":{"repo":"acme/ops","sha":"` + opsMainSHA + `","body":"Rolled out on Tuesday."}}`,
+		events: []eventlog.Draft{
+			eventlog.By("owen", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiMainSHA, Body: "Does this change the default timeout?"}),
+			eventlog.By("alice", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiMainSHA, Body: "It doesn't."}),
+			eventlog.By("alice", prdomain.CommitCommentPosted{Repo: "acme/ops", SHA: opsMainSHA, Body: "Rolled out on Tuesday."}),
+		},
 		// Card 355: and reacted to. The comments' IDs are their events' sequences, which a
 		// step's text can't know, so these events are made once those are read.
 		late: func(en *env) string {
 			var out []string
 			for i, c := range list(en.client(en.t, "", 100).get(viewerNamed("alice"), "/repos/acme/api/comments").body) {
 				id := num(obj(c)["id"])
-				out = append(out, fmt.Sprintf(`{"actor":"alice","type":"commit_comment_reaction_added","payload":{"repo":"acme/api","comment":%.0f,"content":"eyes"}}`, id))
+				out = append(out, eventlog.By("alice", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: int64(id), Content: prdomain.Eyes}))
 				if i == 0 {
-					out = append(out, fmt.Sprintf(`{"actor":"owen","type":"commit_comment_reaction_added","payload":{"repo":"acme/api","comment":%.0f,"content":"+1"}}`, id),
-						fmt.Sprintf(`{"actor":"owen","type":"commit_comment_reaction_added","payload":{"repo":"acme/api","comment":%.0f,"content":"eyes"}}`, id))
+					out = append(out, eventlog.By("owen", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: int64(id), Content: prdomain.ThumbsUp}),
+						eventlog.By("owen", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: int64(id), Content: prdomain.Eyes}))
 				}
 			}
 			return strings.Join(out, "\n")

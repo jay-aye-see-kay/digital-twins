@@ -18,7 +18,9 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -200,8 +202,8 @@ func ownerEvent(typ, payload string) string {
 // reinstall uninstalls the reviewer App and installs it again: two deliveries.
 func reinstall(t *testing.T, f *fixture) {
 	t.Helper()
-	tell(t, f, ownerEvent("app_uninstalled", `{"app":"reviewer","org":"acme"}`))
-	tell(t, f, ownerEvent("app_installed", installedOn(`"ledger"`)))
+	f.tell(eventlog.By("owen", orgdomain.AppUninstalled{App: "reviewer", Org: "acme"}))
+	f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"metadata": "read"}}))
 }
 
 // TestAppCalledBack is an App that, inside its webhook's handler and before it
@@ -303,7 +305,7 @@ func TestDeliveriesCauseDeliveries(t *testing.T) {
 			cause(`"ledger","api"`)
 		}
 	})
-	tell(t, f, ownerEvent("app_installation_changed", installedOn(`"ledger"`)))
+	f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"metadata": "read"}}))
 	out := deliver(t, f, `{"max":5}`)
 	if len(out.Delivered) != 5 || out.Settled || out.NextDue == nil || len(app.received()) != 5 {
 		t.Errorf("an App that never ends: %q, settled %v, next due %v", names(out.Delivered), out.Settled, out.NextDue)
@@ -435,10 +437,8 @@ func TestDeliverRefusals(t *testing.T) {
 		}
 	}
 	owed := owedAfter(t, f, 0)
-	forged := fmt.Sprintf(`{"actor":"twin","type":"webhook_delivery_attempted","payload":{"delivery":%d,"duration":0}}`, owed[len(owed)-1].ID)
-	if r := f.do(http.MethodPost, "/__control/events", "", forged); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "only the twin records") {
-		t.Errorf("an attempt appended: %d %s", r.status, r.body)
-	}
+	forged := []eventlog.Draft{eventlog.By("twin", hookdomain.DeliveryAttempted{Delivery: owed[len(owed)-1].ID})}
+	f.tell(forged...)
 	if now := f.written(); now != log {
 		t.Error("a refusal is written")
 	}

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
@@ -21,9 +23,11 @@ func (f renderFunc) Render(_ context.Context, _ webhook.World, p webhook.Payload
 
 var errRender = errors.New("no such field")
 
-const hookedApp = `{"actor":"alice","type":"app_registered","payload":{"slug":"bot","name":"Bot","owner":"acme","webhook":{"url":"http://127.0.0.1:1/","content_type":"json"}}}`
+func hookedApp() []eventlog.Draft {
+	return []eventlog.Draft{eventlog.By("alice", orgdomain.AppRegistered{Slug: "bot", Name: "Bot", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}})}
+}
 
-func newHooked(t *testing.T, seed string, r webhook.Renderer) (*Twin, error) {
+func newHooked(t *testing.T, seed []eventlog.Draft, r webhook.Renderer) (*Twin, error) {
 	t.Helper()
 	clk, err := clock.NewStep(start(), 0)
 	if err != nil {
@@ -46,23 +50,23 @@ func TestAPayloadThatFailsIsAFault(t *testing.T) {
 	t.Parallel()
 	why := errRender
 	fails := renderFunc(func(webhook.Payload) (json.RawMessage, string, error) { return json.RawMessage(`{}`), "", why })
-	tw, err := newHooked(t, seed, fails)
+	tw, err := newHooked(t, seed(), fails)
 	if err != nil {
 		t.Fatal(err)
 	}
 	before := statusOf(t, tw)
-	if _, _, err := tw.Append(strings.NewReader(hookedApp)); !errors.Is(err, projection.ErrFault) || !strings.Contains(err.Error(), errRender.Error()) {
+	if _, _, err := tw.Append(strings.NewReader(hookedApp())); !errors.Is(err, projection.ErrFault) || !strings.Contains(err.Error(), errRender.Error()) {
 		t.Errorf("append: %v, want a fault and why", err)
 	}
 	if got, err := tw.Webhooks(); err != nil || len(got) != 0 || statusOf(t, tw) != before {
 		t.Errorf("the write that failed left %+v, %v", got, err)
 	}
-	loaded := strings.Replace(hookedApp, "{", `{"at":"2026-01-01T00:00:05Z",`, 1)
+	loaded := strings.Replace(hookedApp(), "{", `{"at":"2026-01-01T00:00:05Z",`, 1)
 	if _, err := newHooked(t, seed+loaded, fails); !errors.Is(err, projection.ErrFault) {
 		t.Errorf("load: %v, want a fault", err)
 	}
 	why = nil
-	appendLines(t, tw, hookedApp)
+	appendLines(t, tw, hookedApp())
 	if got, err := tw.Webhooks(); err != nil || len(got) != 1 || got[0].State != webhook.Owed {
 		t.Errorf("the same write again: %+v, %v", got, err)
 	}
@@ -73,15 +77,15 @@ func TestAPayloadThatFailsIsAFault(t *testing.T) {
 func TestAPayloadOverTheCapIsWithheld(t *testing.T) {
 	t.Parallel()
 	size := 25_000_000
-	tw, err := newHooked(t, seed, renderFunc(func(webhook.Payload) (json.RawMessage, string, error) {
+	tw, err := newHooked(t, seed(), renderFunc(func(webhook.Payload) (json.RawMessage, string, error) {
 		return json.RawMessage(`"` + strings.Repeat("x", size-2) + `"`), "", nil
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	appendLines(t, tw, hookedApp)
+	appendLines(t, tw, hookedApp())
 	size++
-	appendLines(t, tw, strings.ReplaceAll(hookedApp, `"bot"`, `"bot2"`))
+	appendLines(t, tw, strings.ReplaceAll(hookedApp(), `"bot"`, `"bot2"`))
 	got, err := tw.Webhooks()
 	if err != nil || len(got) != 2 {
 		t.Fatalf("%d deliveries, %v; want 2", len(got), err)

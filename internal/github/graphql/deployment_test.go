@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
@@ -157,7 +159,7 @@ func TestDeployments(t *testing.T) { //nolint:funlen // one world of deployments
 		t.Errorf("half an hour on: %s %s", d.state(left), d.state(third))
 	}
 	// An inactive deployment to a transient environment is destroyed (made over REST's event: the mutation has no transient).
-	d.f.append(fmt.Sprintf(`{"actor":"alice","type":"deployment_created","payload":{"repo":"acme/api","ref":"main","sha":%q,"task":"deploy","environment":"review","transient_environment":true,"required_contexts":[]}}`, str(dep["commitOid"])))
+	d.f.append(eventlog.By("alice", prdomain.DeploymentCreated{Repo: "acme/api", Ref: "main", SHA: str(dep["commitOid"]), Task: "deploy", Environment: "review", TransientEnvironment: true, RequiredContexts: []string{}}))
 	all := arr(obj(obj(obj(d.f.ask("dana", `{ repository(owner: "acme", name: "api") { deployments(last: 1) { nodes { id ref { name } } } } }`).Data)["repository"])["deployments"])["nodes"])
 	review := str(obj(all[0])["id"])
 	if got := d.status("bob", review, `state: INACTIVE`); got != "DESTROYED" {

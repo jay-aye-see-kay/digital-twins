@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -65,21 +67,25 @@ func teamsAsked(t *testing.T, f *fixture, repo string, number int, users, teams 
 func TestReviewsWhileATeamIsAsked(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		team, tell string
-		child      string // the team under it, whose members aren't its own
+		team  string
+		tell  []eventlog.Draft
+		child string // the team under it, whose members aren't its own
 	}{
-		{"engineering", askTeam, "platform"},
+		{"engineering", askTeam(), "platform"},
 		// A parent's member isn't the child's.
-		{"platform", askTeam + `
-{"actor":"alice","type":"pr_review_request_removed","payload":{"repo":"acme/shop","number":1,"team":"engineering"}}
-{"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/shop","number":1,"team":"platform"}}`, ""},
+		{"platform", []eventlog.Draft{
+			eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/shop", Permission: orgdomain.Read}),
+			eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "engineering"}),
+			eventlog.By("alice", prdomain.PRReviewRequestRemoved{Repo: "acme/shop", Number: 1, Team: "engineering"}),
+			eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "platform"}),
+		}, ""},
 	} {
 		t.Run(c.team, func(t *testing.T) {
 			t.Parallel()
 			eachThreadAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api threadAPI) { //nolint:thelper // the test itself, run per API
 				w := teamAsked{t: t, f: f, api: api, team: c.team, users: []string{world.Bob}}
 				w.thread = inlineTold(t, f, world.Dana, world.RepoShop, 1, `"path":"price.go","line":5`)
-				tell(t, f, c.tell)
+				f.tell(c.tell...)
 				w.stillAsked()
 				for _, who := range []struct {
 					name, actor, token string
@@ -157,7 +163,7 @@ func (w *teamAsked) serves(actor, token string) {
 func (w *teamAsked) ends(actor, token string) {
 	w.t.Helper()
 	w.refusesReply(token)
-	again := fmt.Sprintf(`{"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/shop","number":1,"team":%q}}`, w.team)
+	again := []eventlog.Draft{eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: w.team})}
 	ended := func(write namedWrite) {
 		w.stillAsked()
 		w.recorded(actor, write)
@@ -171,12 +177,12 @@ func (w *teamAsked) ends(actor, token string) {
 	}
 	for _, write := range w.writes(token) {
 		ended(write)
-		tell(w.t, w.f, again)
+		w.f.tell(again...)
 	}
 	ended(w.submission(token))
 	// Nobody's team is asked now.
 	w.recorded(actor, w.reply(token))
-	tell(w.t, w.f, again)
+	w.f.tell(again...)
 }
 
 const (
@@ -258,7 +264,7 @@ func (w *teamAsked) submission(token string) namedWrite {
 func TestReviewerAppReviewsATeamsFiles(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/CODEOWNERS", fmt.Sprintf(`{"message":"Owners","content":%q,"branch":"main"}`,
 		base64.StdEncoding.EncodeToString([]byte("*.go @acme/engineering\n"))))
 	h.branch("fees", "main")
@@ -320,8 +326,8 @@ func TestTeamOwnsTheCode(t *testing.T) {
 	f, _ := newMarkerWriters(t)
 	s := &strictShop{t: t, f: f}
 	alice, owen := world.Token(world.Alice), world.Token(world.Owner)
-	tell(t, f, `{"actor":"owen","type":"team_repo_added","payload":{"org":"acme","team":"engineering","repo":"acme/shop","permission":"write"}}
-{"actor":"owen","type":"team_member_added","payload":{"org":"acme","team":"engineering","member":"dana","role":"member"}}`)
+	f.tell(eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/shop", Permission: orgdomain.Write}),
+		eventlog.By("owen", orgdomain.TeamMemberAdded{Org: "acme", Team: "engineering", Member: "dana", Role: orgdomain.TeamMember}))
 	s.put(world.Owner, "main", "CODEOWNERS", "*.go @acme/engineering\n")
 	s.do(owen, http.MethodPut, shopProtection, `{"required_status_checks":null,"enforce_admins":true,"restrictions":null,
 		"required_pull_request_reviews":{"required_approving_review_count":1,"require_code_owner_reviews":true}}`, http.StatusOK)
@@ -370,17 +376,17 @@ func TestTeamReviewsNotKnown(t *testing.T) {
 		}
 		author := fmt.Sprint(asObject(lifecycleClient{t: t, srv: f.srv, token: world.Token(world.Owner)}.object(
 			f.do(http.MethodGet, "/repos/acme/shop/pulls/1", world.Token(world.Owner), ""), http.StatusOK)["user"])["login"])
-		tell(t, f, askTeam)
+		f.tell(askTeam()...)
 		if author != world.Alice {
 			t.Fatalf("%s wrote it, who isn't in the team", author)
 		}
 		wantRefusal(t, f, api, kindUnsupported, "by the pull request's author, a member of the team", comments(author))
 
-		tell(t, f, `{"actor":"owen","type":"team_created","payload":{"org":"acme","name":"Pricing","privacy":"closed","repos":["acme/shop"]}}
-{"actor":"owen","type":"team_member_added","payload":{"org":"acme","team":"pricing","member":"bob","role":"member"}}
-{"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/shop","number":1,"team":"pricing"}}`)
+		f.tell(eventlog.By("owen", orgdomain.TeamCreated{Org: "acme", Name: "Pricing", Privacy: orgdomain.TeamClosed, Repos: []string{"acme/shop"}}),
+			eventlog.By("owen", orgdomain.TeamMemberAdded{Org: "acme", Team: "pricing", Member: "bob", Role: orgdomain.TeamMember}),
+			eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "pricing"}))
 		teamsAsked(t, f, world.RepoShop, 1, []string{world.Bob}, []string{"engineering", "pricing"})
-		tell(t, f, assignsReviews)
+		f.tell(assignsReviews()...)
 		if a := comments(world.Bob)(); a.refused != "" {
 			t.Errorf("in both: %+v", a)
 		}
@@ -389,7 +395,9 @@ func TestTeamReviewsNotKnown(t *testing.T) {
 }
 
 // assignsReviews turns the engineering team's review assignment on.
-const assignsReviews = `{"actor":"owen","type":"team_review_assignment_changed","payload":{"org":"acme","team":"engineering","enabled":true}}`
+func assignsReviews() []eventlog.Draft {
+	return []eventlog.Draft{eventlog.By("owen", orgdomain.TeamReviewAssignmentChanged{Org: "acme", Team: "engineering", Enabled: true})}
+}
 
 // TestAskATeamThatAssigns: asking a team with review assignment on to review is
 // refused by name over both APIs, the first time and again, as GitHub asks some
@@ -399,7 +407,7 @@ func TestAskATeamThatAssigns(t *testing.T) {
 	t.Parallel()
 	f, _ := newMarkerWriters(t)
 	token := world.Token(world.Alice)
-	tell(t, f, askTeam)
+	f.tell(askTeam()...)
 	c := lifecycleClient{t: t, srv: f.srv, token: token}
 	var data struct {
 		Organization struct{ Team struct{ ID string } }
@@ -411,7 +419,7 @@ func TestAskATeamThatAssigns(t *testing.T) {
 	bob := c
 	bob.token = world.Token(world.Bob)
 	bob.object(bob.do(http.MethodPost, "/repos/acme/shop/pulls/1/reviews", `{"event":"COMMENT","body":"Hm."}`), http.StatusOK)
-	tell(t, f, assignsReviews)
+	f.tell(assignsReviews()...)
 	seq := f.twin.Status().Seq
 	for name, r := range map[string]reply{
 		"REST":             c.do(http.MethodPost, asked, `{"team_reviewers":["engineering"]}`),

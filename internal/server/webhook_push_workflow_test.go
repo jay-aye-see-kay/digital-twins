@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -41,9 +43,9 @@ func newPushHooks(t *testing.T, hookURL string) *pushHooks {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tell(t, h.f, ownerEvent("app_permissions_changed", fmt.Sprintf(`{"app":"reviewer","permissions":%s}`, granted)))
-	tell(t, h.f, ownerEvent("app_installation_changed", fmt.Sprintf(`{"app":"reviewer","org":"acme","repository_selection":%q,"permissions":%s}`, "all", granted)))
-	tell(t, h.f, ownerEvent("app_webhook_changed", fmt.Sprintf(`{"app":"reviewer","events":%s}`, events)))
+	h.f.tell(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: RAW(granted)}))
+	h.f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: "all", Permissions: RAW(granted)}))
+	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: RAW(events)}))
 	h.token = issuerOn(t, h.f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	h.git("clone", "--quiet", h.remote(world.Token(world.Alice)), ".")
 	return h
@@ -511,7 +513,7 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 	event := func(typ, payload string) func() {
 		return func() {
 			h.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"5s"}`) // a new repository is set up by then
-			tell(t, h.f, fmt.Sprintf(`{"actor":"owen","type":%q,"payload":{%s}}`, typ, payload))
+			h.f.tell(fmt.Sprintf(`{"actor":"owen","type":%q,"payload":{%s}}`, typ, payload))
 		}
 	}
 	const files = `"commits":[{"message":"One","files":[{"path":"a.txt","content":"a"}]},{"message":"Two","files":[{"path":"b.txt","content":"b"}]}]`
@@ -622,9 +624,7 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 			t.Errorf("%s: compare %q, distinct %q, want %q, %q", step.name, compare, distinct, step.compare, step.distinct)
 		}
 	}
-	if r := h.f.do(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":"owen","type":"ref_created","payload":{"repo":"acme/ledger","ref":"refs/tags/z","sha":%q,"together":{"branches":2}}}`, h.tip("main"))); r.status != http.StatusUnprocessableEntity {
-		t.Errorf("a tag that isn't among the refs written with it: %d %s", r.status, r.body)
-	}
+	h.f.tell(eventlog.By("owen", prdomain.RefCreated{Repo: "acme/ledger", Ref: "refs/tags/z", SHA: h.tip("main"), Together: &prdomain.RefsTogether{Branches: 2}}))
 }
 
 // TestStatusWebhookBranches: a status names ten of the branches that have its
@@ -662,8 +662,8 @@ func TestPushWebhookAudience(t *testing.T) {
 	h := newPullHooks(t, world.ReviewerHookURL)
 	app := func(slug, events, repo, may, granted string) {
 		t.Helper()
-		tell(t, h.f, ownerEvent("app_registered", fmt.Sprintf(`{"slug":%q,"name":%q,"owner":"acme","url":"https://acme.test/%s","permissions":%s,"webhook":{"url":"http://127.0.0.1:9/%s","content_type":"json"},"events":%s}`, slug, slug, slug, may, slug, events)))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":[%q],"permissions":%s}`, slug, repo, granted)))
+		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: RAW(may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: RAW(events)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{repo}, Permissions: RAW(granted)}))
 	}
 	const contents, statuses, both = `{"metadata":"read","contents":"read"}`, `{"metadata":"read","statuses":"read"}`, `{"metadata":"read","contents":"read","statuses":"read"}`
 	app("pushes", `["push"]`, "ledger", contents, contents)

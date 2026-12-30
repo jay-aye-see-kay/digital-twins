@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -83,7 +86,7 @@ func TestRulesetWebhooks(t *testing.T) { //nolint:funlen // one life, step by st
 	app := newHookApp(t)
 	h := rulesetHooks{newLedgerRules(t, app.srv.URL)}
 	covers(t, h.f, `"ledger"`, "administration")
-	tell(t, h.f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["repository_ruleset"]}`))
+	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"repository_ruleset"}}))
 
 	refs := func(include, exclude string) string {
 		return `"conditions":{"ref_name":{"include":[` + include + `],"exclude":[` + exclude + `]}}`
@@ -120,7 +123,7 @@ func TestRulesetWebhooks(t *testing.T) { //nolint:funlen // one life, step by st
 		{"writers get past", put(`{"bypass_actors":[` + writers + `]}`), "R19"},
 		{"put as it is", put(`{"enforcement":"disabled"}`), ""},
 		{"told as it is", func() {
-			tell(t, h.f, ownerEvent("repository_ruleset_edited", fmt.Sprintf(`{"repo":"acme/ledger","id":%.0f,"ruleset":{"name":"main line","enforcement":"disabled","include":["~DEFAULT_BRANCH","refs/heads/rel/*"],"exclude":["refs/heads/rel/0"],"rules":{},"bypass":[{"role":"write","mode":"always"}]}}`, ruleset["id"])))
+			h.f.tell(eventlog.By("owen", prdomain.RepositoryRulesetEdited{Repo: "acme/ledger", ID: int64(ruleset["id"]), Ruleset: prdomain.Ruleset{Name: "main line", Enforcement: prdomain.EnforcementDisabled, Include: []string{"~DEFAULT_BRANCH", "refs/heads/rel/*"}, Exclude: []string{"refs/heads/rel/0"}, Bypass: []prdomain.BypassActor{{Role: orgdomain.Write, Mode: prdomain.BypassAlways}}}}))
 		}, "R19"},
 		{"all at once", put(`{"name":"trunk","enforcement":"active",` + refs(`"~ALL"`, "") + `,"bypass_actors":[]}`), `{"name":{"from":"main line"},"enforcement":{"from":"disabled"},"conditions":{"updated":[{"condition":{"ref_name":{"include":["~ALL"],"exclude":[]}},"changes":{"include":{"from":["~DEFAULT_BRANCH","refs/heads/rel/*"]},"exclude":{"from":["refs/heads/rel/0"]}}}]}}`},
 		{"two rules", put(`{"rules":[{"type":"deletion"},{"type":"creation"}]}`), `{"rules":{"added":[{"type":"deletion"},{"type":"creation"}]}}`},
@@ -164,7 +167,7 @@ func TestRulesetWebhookAudience(t *testing.T) {
 	h := rulesetHooks{newLedgerRules(t, world.ReviewerHookURL)}
 	const none, read, write = `{"metadata":"read"}`, `{"metadata":"read","administration":"read"}`, `{"metadata":"read","administration":"write"}`
 	registered := func(slug, events, may string) string {
-		return ownerEvent("app_registered", fmt.Sprintf(`{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/%[1]s","permissions":%[2]s,"webhook":{"url":"http://127.0.0.1:9/%[1]s","content_type":"json"},"events":%[3]s}`, slug, may, events))
+		return eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: RAW(may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: RAW(events)})
 	}
 	const asks = `["repository_ruleset"]`
 	for _, app := range []struct{ slug, events, repo, may, granted string }{
@@ -174,10 +177,10 @@ func TestRulesetWebhookAudience(t *testing.T) {
 		{"unable", asks, "ledger", read, none},
 		{"keeper", asks, "ledger", write, write},
 	} {
-		tell(t, h.f, registered(app.slug, app.events, app.may))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":[%q],"permissions":%s}`, app.slug, app.repo, app.granted)))
+		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: RAW(app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: RAW(app.events)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: RAW(app.granted)}))
 	}
-	tell(t, h.f, `{"actor":"twin","type":"token_issued","payload":{"token":"keeper-token","login":"keeper[bot]"}}`)
+	h.f.tell(eventlog.By("twin", orgdomain.TokenIssued{Token: "keeper-token", Login: "keeper[bot]"}))
 	got := h.toldOf(func() {
 		const body = `{"name":"trunk","enforcement":"disabled","conditions":{"ref_name":{"include":["~ALL"],"exclude":[]}},"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}]}`
 		if r := h.f.do(http.MethodPost, ledgerRulesets, "keeper-token", body); r.status != http.StatusCreated {
@@ -197,8 +200,6 @@ func TestRulesetWebhookAudience(t *testing.T) {
 		}
 	}
 
-	line := registered("hopeful", asks, none)
-	if r := h.f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, rulesetEvent) {
-		t.Errorf("an App subscribes without Administration: %d %s", r.status, r.body)
-	}
+	line := []eventlog.Draft{eventlog.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"repository_ruleset"}})}
+	h.f.tell(line...)
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -138,9 +139,9 @@ func TestIssueTypeRefusalsREST(t *testing.T) {
 func TestIssueTypesToAnAppREST(t *testing.T) {
 	f := newBase(t)
 	wantStatus(t, f.get(world.AppBot, "/orgs/acme/issue-types"), http.StatusForbidden, "Resource not accessible by integration")
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"typer","name":"Typer","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"typer","org":"acme","repository_selection":"all","permissions":{"issue_types":"read","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"typer-token","login":"typer[bot]"}}`)
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "typer", Name: "Typer", Owner: "acme"}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "typer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"issue_types": "read", "metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "typer-token", Login: "typer[bot]"}))
 	r := f.get("token:typer-token", "/orgs/acme/issue-types")
 	if r.Status != http.StatusNotImplemented {
 		t.Errorf("an App with issue_types:read: %d %s, want 501", r.Status, r.Raw)

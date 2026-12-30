@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -83,8 +85,7 @@ func TestConsumerRunsGhPrChecks(t *testing.T) {
 	// Replace main's rule with an App-bound required check for #11. Both
 	// workflow events have a build job, and of the two runs of the workflow only the newest
 	// counts; its lint job isn't required.
-	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(
-		`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"build","app_id":%d}]}}}}`, orgdomain.ActionsAppID))
+	g.tell(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "build", AppID: new(orgdomain.ActionsAppID)}}}}}))
 	ghCase{args: append(actionsCheckArgs(), "--required"), check: func(g *ghViewer, out string) {
 		wantActionsChecks(g, out, []string{"pull_request"}, "build")
 	}}.verify(g)
@@ -157,7 +158,7 @@ func wantGhOutput(g *ghViewer, out string, snippets ...string) {
 
 func (g *ghViewer) reportCheckRun(sha, conclusion string) {
 	g.t.Helper()
-	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_created","payload":{"repo":"acme/api","head_sha":%q,"name":"tests","status":"completed","conclusion":%q}}`, sha, conclusion))
+	g.tell(eventlog.By("acme-ci[bot]", prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: sha, Name: "tests", Status: prdomain.CheckCompleted, Conclusion: prdomain.CheckConclusion(conclusion)}))
 }
 
 func (g *ghViewer) postFixture(path string, status int, body string) {

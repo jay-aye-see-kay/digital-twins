@@ -15,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -34,16 +35,13 @@ func TestStorySeedsAreCurrent(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", s.Name, err)
 		}
-		want, err := w.JSONL()
-		if err != nil {
-			t.Fatal(err)
-		}
+		want := twintest.Of(t, w)
 		got, err := world.StoryJSONL(s.Name)
 		if err != nil || !bytes.Equal(got, want) {
 			t.Errorf("internal/world/stories/%s.jsonl is stale (%v): run `mise run gen` and commit the result", s.Name, err)
 		}
 		// Layered on the base world: it starts with the base seed.
-		if !bytes.HasPrefix(got, world.BaseJSONL()) {
+		if !bytes.HasPrefix(got, twintest.Base(t)) {
 			t.Errorf("%s doesn't start with the base world", s.Name)
 		}
 		// The file itself is the story's own events, as the generator writes
@@ -75,11 +73,8 @@ func TestAStoryFileFollowsTheBaseWorldOrSaysItCant(t *testing.T) {
 
 	grown := world.Base()
 	grown.Do(world.Owner, orgdomain.TokenIssued{Token: "fake-token-one-more", Login: world.Owner, Scopes: []string{}})
-	base, err := grown.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	baseEvents := bytes.Count(world.BaseJSONL(), []byte("\n"))
+	base := twintest.Of(t, grown)
+	baseEvents := bytes.Count(twintest.Base(t), []byte("\n"))
 	bound := map[string]bool{"page-edge-nested": true}
 	for _, s := range world.Stories() {
 		file := filepath.Join("stories", s.Name+".jsonl")
@@ -93,7 +88,7 @@ func TestAStoryFileFollowsTheBaseWorldOrSaysItCant(t *testing.T) {
 		}
 		seed, err := seedfile.Join(file, committed, func(string) ([]byte, error) { return base, nil })
 		if bound[s.Name] {
-			if want := seedfile.Last(world.BaseJSONL()); h.After != want { // the twin's own among them
+			if want := seedfile.Last(twintest.Base(t)); h.After != want { // the twin's own among them
 				t.Errorf("%s: after %d, want the base world's %d events", file, h.After, want)
 			}
 			if !errors.Is(err, seedfile.ErrStale) || !strings.Contains(err.Error(), file) {
@@ -123,7 +118,7 @@ func TestAStoryFileOnABaseWithoutWhatItNamesIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, _, _ := bytes.Cut(world.BaseJSONL(), []byte("\n"))
+	first, _, _ := bytes.Cut(twintest.Base(t), []byte("\n"))
 	seed, err := seedfile.Join("backfill.jsonl", committed, func(string) ([]byte, error) { return append(first, '\n'), nil })
 	if err != nil {
 		t.Fatal(err)
@@ -565,14 +560,14 @@ const churnQuery = `query($after: String) { repository(owner: "acme", name: "chu
 // never sees #3 in this pass. A consumer has to cope with both.
 func TestPaginationUnderChangePullRequests(t *testing.T) {
 	t.Parallel()
-	comment := `{"actor": "bob", "type": "issue_comment_posted", "payload": {"repo": "acme/churn", "number": 1, "body": "Moved."}}`
+	comment := []eventlog.Draft{eventlog.By("bob", prdomain.IssueCommentPosted{Repo: "acme/churn", Number: 1, Body: "Moved."})}
 
 	t.Run("GraphQL", func(t *testing.T) {
 		t.Parallel()
 		s := newStoryTwin(t, "pagination-under-change")
 		first := connAt(t, s.gql(churnQuery, map[string]any{"after": nil}), "repository", "pullRequests")
 		wantList(t, "first page", numbersOf(first.nodes), []string{"1", "2"})
-		s.appendEvents(comment)
+		s.appendEvents(comment...)
 		var seen []string
 		after := first.endCursor
 		for {
@@ -591,7 +586,7 @@ func TestPaginationUnderChangePullRequests(t *testing.T) {
 		s := newStoryTwin(t, "pagination-under-change")
 		first := s.list("/repos/" + world.RepoChurn + "/pulls?state=all&sort=updated&direction=asc&per_page=2")
 		wantList(t, "first page", numbersOf(first.items), []string{"1", "2"})
-		s.appendEvents(comment)
+		s.appendEvents(comment...)
 		var seen []string
 		for p, ok := s.next(first); ok; p, ok = s.next(p) {
 			seen = append(seen, numbersOf(p.items)...)
@@ -608,8 +603,8 @@ func TestPaginationUnderChangeComments(t *testing.T) {
 	t.Parallel()
 	q := `query($after: String) { repository(owner: "acme", name: "churn") { pullRequest(number: 6) {
 		comments(first: 2, after: $after) { pageInfo { hasNextPage endCursor } nodes { body databaseId } } } } }`
-	deleted := func(id string) string {
-		return `{"actor": "bob", "type": "issue_comment_deleted", "payload": {"repo": "acme/churn", "number": 6, "comment": ` + id + `}}`
+	deleted := func(id string) []eventlog.Draft {
+		return []eventlog.Draft{eventlog.By("bob", prdomain.IssueCommentDeleted{Repo: "acme/churn", Number: 6, Comment: RAW(id)})}
 	}
 
 	t.Run("GraphQL", func(t *testing.T) {
@@ -617,7 +612,7 @@ func TestPaginationUnderChangeComments(t *testing.T) {
 		s := newStoryTwin(t, "pagination-under-change")
 		first := connAt(t, s.gql(q, map[string]any{"after": nil}), "repository", "pullRequest", "comments")
 		wantList(t, "first page", field(first.nodes, "body"), []string{"Comment 1.", "Comment 2."})
-		s.appendEvents(deleted(scalar(first.nodes[0]["databaseId"])))
+		s.appendEvents(eventlog.By("bob", prdomain.IssueCommentDeleted{Repo: "acme/churn", Number: 6, Comment: RAW(scalar(first.nodes[0]["databaseId"]))})...)
 		var seen []string
 		after := first.endCursor
 		for {
@@ -636,7 +631,7 @@ func TestPaginationUnderChangeComments(t *testing.T) {
 		s := newStoryTwin(t, "pagination-under-change")
 		first := s.list("/repos/" + world.RepoChurn + "/issues/6/comments?per_page=2")
 		wantList(t, "first page", field(first.items, "body"), []string{"Comment 1.", "Comment 2."})
-		s.appendEvents(deleted(scalar(first.items[0]["id"])))
+		s.appendEvents(eventlog.By("bob", prdomain.IssueCommentDeleted{Repo: "acme/churn", Number: 6, Comment: RAW(scalar(first.items[0]["id"]))})...)
 		var seen []string
 		for p, ok := s.next(first); ok; p, ok = s.next(p) {
 			seen = append(seen, field(p.items, "body")...)
@@ -652,7 +647,7 @@ func TestPaginationUnderChangeComments(t *testing.T) {
 // nothing.
 func TestPaginationUnderChangeFiles(t *testing.T) {
 	t.Parallel()
-	push := `{"actor": "alice", "type": "commits_pushed", "payload": {"repo": "acme/churn", "branch": "five-files", "commits": [{"message": "One more", "files": [{"path": "a.txt", "content": "a\n"}]}]}}`
+	push := []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/churn", Branch: "five-files", Commits: []prdomain.PushedCommit{{Message: "One more", Files: []prdomain.File{{Path: "a.txt", Content: "a\n"}}}}})}
 	want := []string{"c.txt", "d.txt", "e.txt", "f.txt"}
 	q := `query($after: String) { repository(owner: "acme", name: "churn") { pullRequest(number: 6) {
 		files(first: 2, after: $after) { pageInfo { hasNextPage endCursor } nodes { path } } } } }`
@@ -662,7 +657,7 @@ func TestPaginationUnderChangeFiles(t *testing.T) {
 		s := newStoryTwin(t, "pagination-under-change")
 		first := connAt(t, s.gql(q, map[string]any{"after": nil}), "repository", "pullRequest", "files")
 		wantList(t, "first page", field(first.nodes, "path"), world.ChurnFiles()[:2])
-		s.appendEvents(push)
+		s.appendEvents(push...)
 		var seen []string
 		after := first.endCursor
 		for {
@@ -681,7 +676,7 @@ func TestPaginationUnderChangeFiles(t *testing.T) {
 		s := newStoryTwin(t, "pagination-under-change")
 		first := s.list("/repos/" + world.RepoChurn + "/pulls/6/files?per_page=2")
 		wantList(t, "first page", field(first.items, "filename"), world.ChurnFiles()[:2])
-		s.appendEvents(push)
+		s.appendEvents(push...)
 		var seen []string
 		for p, ok := s.next(first); ok; p, ok = s.next(p) {
 			seen = append(seen, field(p.items, "filename")...)

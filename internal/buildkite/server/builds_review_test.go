@@ -6,8 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // TestABuildKeepsItsCluster: a job is given out by the queue that it was made with,
@@ -21,8 +23,8 @@ func TestABuildKeepsItsCluster(t *testing.T) {
 			Do(alice, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Linux", Queue: "small"}).
 			Do(alice, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Mac", Queue: "big"})
 	})
-	const accept = `{"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"ci","build":1,"job":0}}`
-	if got := h.send(http.MethodPost, "/__control/events", "", accept); got.status == http.StatusOK || !strings.Contains(got.raw, "paused") {
+	accept := []eventlog.Draft{eventlog.By("twin", builddomain.JobAccepted{JobRef: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "ci", Build: 1}, Job: new(0)}})}
+	if got := h.tell(accept...)f: builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: "acme", Pipeline: "ci", Build: 1}, Job: new(0)}})); got.status == http.StatusOK || !strings.Contains(got.raw, "paused") {
 		t.Errorf("a job of the paused queue: %d %s", got.status, got.raw)
 	}
 	h.report(1, 1, "accepted") // of Linux's big, though Mac's is paused

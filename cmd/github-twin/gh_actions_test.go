@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -108,8 +110,7 @@ func rerunsWithGh(g *ghViewer, id string, in func(...string) []string, latest fu
 	}
 	ends := func(name, conclusion string) {
 		g.t.Helper()
-		g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%s,"conclusion":%q,"runner":{"id":1,"name":"GitHub Actions 1","group_id":0,"group_name":"GitHub Actions"}}}`,
-			world.RepoAPI, job(name), conclusion))
+		g.tell(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: RAW(job(name)), Conclusion: prdomain.CheckConclusion(conclusion), Runner: &prdomain.JobRunner{ID: 1, Name: "GitHub Actions 1", GroupName: "GitHub Actions"}}))
 	}
 	attempt := func(want int, args ...string) {
 		g.t.Helper()
@@ -166,12 +167,11 @@ on:
 jobs: {greet: {runs-on: ubuntu-latest, steps: [{run: make}]}}
 `
 	for path, text := range map[string]string{"greet.yml": file, "push.yml": "name: Push\non: push\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"} {
-		g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"owen","type":"file_committed","payload":{"repo":%q,"branch":"main","path":%q,"message":"Add","content_base64":%q}}`,
-			world.RepoAPI, ".github/workflows/"+path, base64.StdEncoding.EncodeToString([]byte(text))))
+		g.tell(eventlog.By("owen", prdomain.FileCommitted{Repo: world.RepoAPI, Branch: "main", Path: ".github/workflows/" + path, ContentBase64: base64.StdEncoding.EncodeToString([]byte(text)), Message: "Add"}))
 	}
 	var main struct{ Object struct{ SHA string } }
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"ref_created","payload":{"repo":%q,"ref":"refs/heads/greetings","sha":%q}}`, world.RepoAPI, main.Object.SHA))
+	g.tell(eventlog.By("alice", prdomain.RefCreated{Repo: world.RepoAPI, Ref: "refs/heads/greetings", SHA: main.Object.SHA}))
 	var workflow struct{ ID int64 }
 	g.restJSON("/repos/"+world.RepoAPI+"/actions/workflows/greet.yml", &workflow)
 	g.stdin = `{"name":"json","greeting":"bye","loud":"true"}` // for --json, which reads it
@@ -231,9 +231,7 @@ func TestConsumerWatchesARunWithGh(t *testing.T) {
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
 	g.postFixture("/__control/runners", http.StatusOK, `{"name":"ship","run_for":1,"outcome":{"conclusion":"failure","steps":[{"name":"Set up job","log":"ready\n"},{"name":"Run make ship","conclusion":"failure","log":"##[error]no space left\n"}]}}`)
 	g.postFixture("/__control/runners", http.StatusOK, `{"start_after":1,"run_for":1,"outcome":{"conclusion":"success","steps":[{"name":"Set up job","log":""}]}}`)
-	g.postFixture("/__control/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Ship",`+
-		`"jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]},{"key":"ship","name":"ship","labels":["ubuntu-latest"],"needs":["build"]}]}}`,
-		world.RepoAPI, world.CIWorkflow, main.Object.SHA))
+	g.tell(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "push", SHA: main.Object.SHA, Branch: "main", Title: "Ship", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"ubuntu-latest"}}, {Key: "ship", Name: "ship", Labels: []string{"ubuntu-latest"}, Needs: []string{"build"}}}}))
 	var runs struct {
 		WorkflowRuns []struct{ ID int64 } `json:"workflow_runs"`
 	}

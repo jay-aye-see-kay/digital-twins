@@ -7,6 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -22,28 +26,32 @@ import (
 // with main, and main wants two approvals and a check. acme/api deletes head
 // branches on merge and allows no rebase; #16 shares #15's head, and #17 is
 // based on it and can't move onto main, where #18 already joins its head.
-const laddered = `{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add words","files":[{"path":"words.txt","content":"one\ntwo\nthree\n"}]}]}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"elsewhere","from":"main","commits":[{"message":"Elsewhere","files":[{"path":"e.txt","content":"e\n"}]}]}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"ladder","from":"main","commits":[{"message":"Shout two","files":[{"path":"words.txt","content":"one\nTWO\nthree\n"},{"path":"l.txt","content":"l\n"}]}]}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"stacked","from":"ladder","commits":[{"message":"On top","files":[{"path":"s.txt","content":"s\n"}]}]}}
-{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Number two","files":[{"path":"words.txt","content":"one\n2\nthree\n"}]}]}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Ladder","base":"main","head":"ladder"}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Sibling","base":"elsewhere","head":"ladder"}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Stacked","base":"ladder","head":"stacked"}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Stacked on main","base":"main","head":"stacked"}}
-{"actor":"alice","type":"pr_converted_to_draft","payload":{"repo":"acme/api","number":15}}
-{"actor":"alice","type":"pr_closed","payload":{"repo":"acme/api","number":15}}
-{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","allow_rebase_merge":false,"delete_branch_on_merge":true}}
-{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":2}}}}
-{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":2},"checks":{"strict":true,"required":[{"context":"ci/build"}]}}}}
-{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`
+func laddered() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Add words", Files: []prdomain.File{{Path: "words.txt", Content: "one\ntwo\nthree\n"}}}}}),
+		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "elsewhere", From: "main", Commits: []prdomain.PushedCommit{{Message: "Elsewhere", Files: []prdomain.File{{Path: "e.txt", Content: "e\n"}}}}}),
+		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "ladder", From: "main", Commits: []prdomain.PushedCommit{{Message: "Shout two", Files: []prdomain.File{{Path: "words.txt", Content: "one\nTWO\nthree\n"}, {Path: "l.txt", Content: "l\n"}}}}}),
+		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "stacked", From: "ladder", Commits: []prdomain.PushedCommit{{Message: "On top", Files: []prdomain.File{{Path: "s.txt", Content: "s\n"}}}}}),
+		eventlog.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Number two", Files: []prdomain.File{{Path: "words.txt", Content: "one\n2\nthree\n"}}}}}),
+		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Ladder", Base: "main", Head: "ladder"}),
+		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Sibling", Base: "elsewhere", Head: "ladder"}),
+		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Stacked", Base: "ladder", Head: "stacked"}),
+		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Stacked on main", Base: "main", Head: "stacked"}),
+		eventlog.By("alice", prdomain.PRConvertedToDraft{Repo: "acme/api", Number: 15}),
+		eventlog.By("alice", prdomain.PRClosed{Repo: "acme/api", Number: 15}),
+		eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", RepoSettingsChange: orgdomain.RepoSettingsChange{DeleteBranchOnMerge: new(true), AllowRebaseMerge: new(false)}}),
+		eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 2}}}),
+		eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 2}, Checks: &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/build"}}}}}),
+		eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}),
+	}
+}
 
 // mergeAnswers are one rung: what is mended first, and what each way then
 // answers. The merge asked for is a rebase at a head that is wrong, until
 // told otherwise.
 type mergeAnswers struct {
 	name  string
-	mend  string // events
+	mend  []eventlog.Draft // events
 	as    string
 	ask   mergeAsk
 	rest  string
@@ -78,7 +86,7 @@ var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
 		`403 Repository was archived so is read-only.`,
 		`NOT_IMPLEMENTED not implemented: Mutation.mergePullRequest in an archived repository`,
 		`403 Repository was archived so is read-only.`},
-	{"without write", `{"actor":"owen","type":"repo_unarchived","payload":{"repo":"acme/api"}}`, world.Dana, mergeAsk{method: "rebase"},
+	{"without write", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"})}, world.Dana, mergeAsk{method: "rebase"},
 		unrecorded + `merging without write`,
 		graphUnrecorded + `merging without write`,
 		unrecorded + `an asynchronous merge without write`},
@@ -86,19 +94,19 @@ var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
 		unrecorded + `merging a closed pull request`,
 		graphUnrecorded + `merging a closed pull request`,
 		`400 {"status":"failed","details":{"message":"Pull request is closed."}}`},
-	{"a draft", `{"actor":"alice","type":"pr_reopened","payload":{"repo":"acme/api","number":15}}`, world.Alice, mergeAsk{method: "rebase"},
+	{"a draft", []eventlog.Draft{eventlog.By("alice", prdomain.PRReopened{Repo: "acme/api", Number: 15})}, world.Alice, mergeAsk{method: "rebase"},
 		unrecorded + `merging a draft`,
 		graphUnrecorded + `merging a draft`,
 		unrecorded + `an asynchronous merge of a draft`},
-	{"a shared head", `{"actor":"alice","type":"pr_ready_for_review","payload":{"repo":"acme/api","number":15}}`, world.Alice, mergeAsk{method: "rebase"},
+	{"a shared head", []eventlog.Draft{eventlog.By("alice", prdomain.PRReadyForReview{Repo: "acme/api", Number: 15})}, world.Alice, mergeAsk{method: "rebase"},
 		unrecorded + sharedHead,
 		graphUnrecorded + sharedHead,
 		unrecorded + sharedHead},
-	{"a method turned off", `{"actor":"alice","type":"pr_closed","payload":{"repo":"acme/api","number":16}}`, world.Alice, mergeAsk{method: "rebase"},
+	{"a method turned off", []eventlog.Draft{eventlog.By("alice", prdomain.PRClosed{Repo: "acme/api", Number: 16})}, world.Alice, mergeAsk{method: "rebase"},
 		`405 Rebase merges are not allowed on this repository.`,
 		`UNPROCESSABLE Rebase merges are not allowed on this repository.`,
 		unrecorded + `an asynchronous merge by a method the repository doesn't allow`},
-	{"another head", `{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","allow_rebase_merge":true}}`, world.Alice, mergeAsk{method: "rebase"},
+	{"another head", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", RepoSettingsChange: orgdomain.RepoSettingsChange{AllowRebaseMerge: new(true)}})}, world.Alice, mergeAsk{method: "rebase"},
 		`409 Head branch was modified. Review and try the merge again.`,
 		`UNPROCESSABLE Head branch was modified. Review and try the merge again.`,
 		wouldFail},
@@ -106,7 +114,7 @@ var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
 		`405 Pull Request has merge conflicts`,
 		`UNPROCESSABLE Pull Request is not mergeable`,
 		wouldFail},
-	{"a rebase that conflicts", `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"ladder","commits":[{"message":"Settle two","files":[{"path":"words.txt","content":"one\n2\nthree\n"}]}]}}`, world.Alice, mergeAsk{method: "rebase", atHead: true},
+	{"a rebase that conflicts", []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "ladder", Commits: []prdomain.PushedCommit{{Message: "Settle two", Files: []prdomain.File{{Path: "words.txt", Content: "one\n2\nthree\n"}}}}})}, world.Alice, mergeAsk{method: "rebase", atHead: true},
 		`405 This branch can't be rebased`,
 		`UNPROCESSABLE This branch can't be rebased`,
 		wouldFail},
@@ -118,29 +126,33 @@ var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
 		`405 At least 2 approving reviews are required by reviewers with write access.` + aboutProtected,
 		`UNPROCESSABLE At least 2 approving reviews are required by reviewers with write access.`,
 		wouldFail},
-	{"a check missing", `{"actor":"bob","type":"review_submitted","payload":{"repo":"acme/api","number":15,"state":"approved"}}
-{"actor":"owen","type":"review_submitted","payload":{"repo":"acme/api","number":15,"state":"approved"}}`, world.Alice, mergeAsk{method: "merge", atHead: true},
+	{"a check missing", []eventlog.Draft{
+		eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 15, State: prdomain.Approved}),
+		eventlog.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 15, State: prdomain.Approved}),
+	}, world.Alice, mergeAsk{method: "merge", atHead: true},
 		`405 Required status check "ci/build" is expected.` + aboutProtected,
 		`UNPROCESSABLE Required status check "ci/build" is expected.`,
 		wouldFail},
-	{"behind", `{"actor":"alice","type":"status_posted","payload":{"repo":"acme/api","sha":"HEAD","context":"ci/build","state":"success"}}`, world.Alice, mergeAsk{method: "merge", atHead: true},
+	{"behind", []eventlog.Draft{eventlog.By("alice", prdomain.StatusPosted{Repo: "acme/api", SHA: "HEAD", State: prdomain.StatusSuccess, Context: "ci/build"})}, world.Alice, mergeAsk{method: "merge", atHead: true},
 		`405 Head branch is not up to date with the base branch` + aboutProtected,
 		`UNPROCESSABLE Head branch is not up to date with the base branch`,
 		wouldFail},
-	{"a stacked pull request that can't move", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":2},"checks":{"required":[{"context":"ci/build"}]}}}}`, world.Alice, mergeAsk{method: "merge", atHead: true},
+	{"a stacked pull request that can't move", []eventlog.Draft{eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 2}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/build"}}}}})}, world.Alice, mergeAsk{method: "merge", atHead: true},
 		"501 not implemented: " + stackedStays,
 		"NOT_IMPLEMENTED not implemented: Mutation.mergePullRequest with " + stackedStays,
 		"501 not implemented: " + stackedStays},
-	{"an admin past the check", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":2},"checks":{"required":[{"context":"ci/other"}]}}}}`, world.Owner, mergeAsk{method: "merge", atHead: true},
+	{"an admin past the check", []eventlog.Draft{eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 2}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/other"}}}}})}, world.Owner, mergeAsk{method: "merge", atHead: true},
 		notAsked,
 		notAsked,
 		unrecorded + `an admin's asynchronous merge past an unmet checks rule without bypass_rules`},
-	{"an admin past the reviews", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":3},"checks":{"required":[{"context":"ci/other"}]}}}}`, world.Owner, mergeAsk{method: "merge", atHead: true},
+	{"an admin past the reviews", []eventlog.Draft{eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 3}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci/other"}}}}})}, world.Owner, mergeAsk{method: "merge", atHead: true},
 		notAsked,
 		notAsked,
 		unrecorded + `an admin's asynchronous merge past an unmet review rule without bypass_rules`},
-	{"merged already", `{"actor":"alice","type":"pr_closed","payload":{"repo":"acme/api","number":18}}
-{"actor":"owen","type":"pr_merged","payload":{"repo":"acme/api","number":15,"method":"merge"}}`, world.Alice, mergeAsk{},
+	{"merged already", []eventlog.Draft{
+		eventlog.By("alice", prdomain.PRClosed{Repo: "acme/api", Number: 18}),
+		eventlog.By("owen", prdomain.PRMerged{Repo: "acme/api", Number: 15, Method: gitmodel.MergeCommit}),
+	}, world.Alice, mergeAsk{},
 		`200 {"sha":"MERGED","merged":true,"message":"Pull Request successfully merged"}`,
 		graphUnrecorded + `merging a merged pull request`,
 		`200 {"status":"merged","details":{"message":"Pull request is already merged.","sha":"MERGED"}}`},
@@ -158,7 +170,7 @@ var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
 func TestMergeAnswers(t *testing.T) {
 	t.Parallel()
 	c, tw := newLifecycleTwin(t)
-	appendTo(t, tw, laddered)
+	appendTo(t, tw, laddered())
 	for _, r := range mergeLadder {
 		sha := func() string {
 			pull := c.object(c.do(http.MethodGet, "/repos/acme/api/pulls/15", ""), http.StatusOK)
@@ -171,7 +183,7 @@ func TestMergeAnswers(t *testing.T) {
 			}
 			return "not merged"
 		}
-		if r.mend != "" {
+		if r.mend != nil {
 			appendTo(t, tw, strings.ReplaceAll(r.mend, `"HEAD"`, `"`+sha()+`"`))
 		}
 		as := c
@@ -200,7 +212,7 @@ func TestMergeAnswers(t *testing.T) {
 	}
 }
 
-func appendTo(t *testing.T, tw *twintest.Twin, jsonl string) {
+func appendTo(t *testing.T, tw *twintest.Twin, jsonl []eventlog.Draft) {
 	t.Helper()
 	if _, line, err := tw.Append(strings.NewReader(jsonl)); err != nil {
 		t.Fatalf("append (line %d): %v", line, err)

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
@@ -12,7 +14,7 @@ import (
 func TestRepositoryLabels(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"fresh","visibility":"public"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "fresh", Visibility: orgdomain.Public}))
 	f.ask("owen", `{ repository(owner: "acme", name: "fresh") { labels(first: 3) { totalCount nodes { name color isDefault } } } }`).
 		want(t, `{"repository":{"labels":{"totalCount":10,"nodes":[
 			{"name":"accessibility","color":"f143ab","isDefault":true},

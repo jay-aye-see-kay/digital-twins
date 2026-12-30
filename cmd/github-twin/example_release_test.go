@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -87,9 +89,9 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	// The App may read Actions, and listens for what a release by a tag sends.
 	permissions := `{"actions":"read","checks":"write","contents":"write","issues":"read","metadata":"read","pull_requests":"write"}`
 	request(t, http.MethodPost, api+"/__control/events", "", strings.Join([]string{
-		`{"actor":"owen","type":"app_permissions_changed","payload":{"app":"reviewer","permissions":` + permissions + `}}`,
-		`{"actor":"owen","type":"app_installation_changed","payload":{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":` + permissions + `}}`,
-		`{"actor":"owen","type":"app_webhook_changed","payload":{"app":"reviewer","events":["create","push","release","workflow_job","workflow_run"]}}`,
+		[]eventlog.Draft{eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: RAW(permissions)})},
+		[]eventlog.Draft{eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: RAW(permissions)})},
+		[]eventlog.Draft{eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"create", "push", "release", "workflow_job", "workflow_run"}})},
 	}, "\n"), http.StatusOK, nil)
 	stopRunner := startRunner(t, api)
 

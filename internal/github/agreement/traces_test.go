@@ -2,12 +2,14 @@ package agreement
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -139,7 +141,7 @@ func TestTraceRecordsTheCommentMemo(t *testing.T) {
 	if why := verify(); why != "" {
 		t.Fatalf("the trace doesn't hold where it was made: %s", why)
 	}
-	en.appendEvents(fmt.Sprintf(`{"actor":%q,"type":"review_comment_edited","payload":{"repo":"acme/api","number":%s,"comment":%d,"body":"edited"}}`+"\n", author, number, id))
+	en.appendEvents(eventlog.By(author, prdomain.ReviewCommentEdited{Repo: "acme/api", Number: RAW(number), Comment: id, Body: "edited"}))
 	if why := verify(); !strings.Contains(why, "the rows of") {
 		t.Errorf("after the comment is edited: %q", why)
 	}
@@ -172,7 +174,7 @@ func TestACellBeyondVerifyComesOutAsItDid(t *testing.T) {
 		t.Errorf("after it failed: %+v", x)
 	}
 	en.memo, en.states = nil, nil
-	en.appendEvents(`{"actor":"alice","type":"user_profile_changed","payload":{"login":"alice","bio":"New"}}`)
+	en.appendEvents(eventlog.By("alice", orgdomain.UserProfileChanged{Login: "alice", Bio: new("New")}))
 	x := look()
 	if x.same {
 		t.Error("what it read changed, and it would come out as it did")

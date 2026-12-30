@@ -6,6 +6,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
 // TestSubmittedReviewProjectionAcrossAPIs is a projection baseline, not a
@@ -17,8 +20,8 @@ func TestSubmittedReviewProjectionAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	c := newLifecycleClient(t)
 	const pull = "/repos/acme/api/pulls/7"
-	const event = `{"actor":"bob","type":"review_submitted","payload":{"repo":"acme/api","number":7,"state":"commented","body":"Review body","comments":[{"path":"middleware.go","line":14,"body":"Inline body"}]}}`
-	c.object(c.do(http.MethodPost, "/__control/events", event), http.StatusOK)
+	event := []eventlog.Draft{eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 7, State: prdomain.Commented, Body: "Review body", Comments: []prdomain.InlineComment{{Path: "middleware.go", Line: 14, Body: "Inline body"}}})}
+	c.object(c.tell(event...)d{Repo: "acme/api", Number: 7, State: prdomain.Commented, Body: "Review body", Comments: []prdomain.InlineComment{{Path: "middleware.go", Line: 14, Body: "Inline body"}}})), http.StatusOK)
 
 	var review map[string]any
 	for _, r := range c.list(c.do(http.MethodGet, pull+"/reviews", "")) {

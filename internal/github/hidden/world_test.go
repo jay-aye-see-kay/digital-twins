@@ -11,8 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
@@ -122,7 +127,7 @@ func (l *lab) send(method, path, token, body string) answer {
 }
 
 // tell appends events.
-func (l *lab) tell(actor, kind, payload string) {
+func (l *lab) kind.tell(payload string) {
 	l.t.Helper()
 	line := fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload)
 	if r := l.send(http.MethodPost, "/__control/events", "", line); r.status != http.StatusOK {
@@ -228,21 +233,21 @@ func newLab(t *testing.T) *lab {
 
 func (l *lab) people() {
 	for _, login := range []string{"owen", "bob"} {
-		l.tell(login, "user_created", fmt.Sprintf(`{"login":%q}`, login))
-		l.tell(login, "token_issued", fmt.Sprintf(`{"token":"%s-token","login":%[1]q,"scopes":["repo","read:org","admin:org","read:packages","read:user"]}`, login))
+		l.tell(login, orgdomain.UserCreated{Login: login})
+		l.tell(login, orgdomain.TokenIssued{Token: login + "-token", Login: login, Scopes: []string{"repo", "read:org", "admin:org", "read:packages", "read:user"}})
 	}
 	for _, org := range []string{"acme", "globex"} {
-		l.tell("owen", "org_created", fmt.Sprintf(`{"login":%q}`, org))
-		l.tell("twin", "org_plan_set", fmt.Sprintf(`{"org":%q,"name":"enterprise","space":976562499,"private_repos":999999,"seats":10}`, org))
-		l.tell("owen", "org_setting_changed", fmt.Sprintf(`{"org":%q,"members_can_fork_private_repositories":true}`, org))
+		l.tell("owen", orgdomain.OrgCreated{Login: org})
+		l.tell("twin", orgdomain.OrgPlanSet{Org: org, Name: "enterprise", Space: 976562499, PrivateRepos: 999999, Seats: 10})
+		l.tell("owen", orgdomain.OrgSettingChanged{Org: org, MembersCanForkPrivateRepos: new(true)})
 	}
-	l.tell("owen", "member_invited", `{"org":"acme","invitee":"bob","role":"member"}`)
-	l.tell("bob", "invitation_accepted", `{"org":"acme","invitee":"bob"}`)
+	l.tell("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "bob", Role: orgdomain.RoleMember})
+	l.tell("bob", orgdomain.InvitationAccepted{Org: "acme", Invitee: "bob"})
 	for _, g := range grants() {
 		l.app(g)
 	}
-	l.tell("owen", "team_created", `{"org":"acme","name":"crew","privacy":"closed"}`)
-	l.tell("owen", "team_member_added", `{"org":"acme","team":"crew","member":"bob","role":"member"}`)
+	l.tell("owen", orgdomain.TeamCreated{Org: "acme", Name: "crew", Privacy: orgdomain.TeamClosed})
+	l.tell("owen", orgdomain.TeamMemberAdded{Org: "acme", Team: "crew", Member: "bob", Role: orgdomain.TeamMember})
 	l.value("team_slug", "crew")
 	// Of what no App here may read, one is enough.
 	for _, name := range []string{"role_id", "hook_id", "delivery_id", "invitation_id", "uuid", "version_id", "key_id", "ssh_signing_key_id", "secret_name"} {
@@ -250,8 +255,8 @@ func (l *lab) people() {
 	}
 	// The one that tells of checks.
 	const writes = `"permissions":{"checks":"write","metadata":"read"}`
-	l.tell("owen", "app_registered", `{"slug":"ci","name":"ci","owner":"acme","url":"https://acme.test",`+writes+`}`)
-	l.tell("owen", "app_installed", `{"app":"ci","org":"acme","repository_selection":"all",`+writes+`}`)
+	l.tell("owen", orgdomain.AppRegistered{Slug: "ci", Name: "ci", Owner: "acme", URL: "https://acme.test", Permissions: map[string]string{"checks": "write", "metadata": "read"}})
+	l.tell("owen", orgdomain.AppInstalled{App: "ci", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": "write", "metadata": "read"}})
 	l.value("org", "acme", "globex")
 	l.value("username", "owen", "bob", "acme")
 	l.value("assignee", "owen")
@@ -291,7 +296,7 @@ func (l *lab) install(slug, selection string, permissions map[string]string, eve
 	if err != nil {
 		l.t.Fatal(err)
 	}
-	l.tell("owen", "app_registered", fmt.Sprintf(`{"slug":%q,"name":%[1]q,"owner":"acme","url":"https://acme.test","client_id":"client-%[1]s","permissions":%s,"webhook":{"url":"http://127.0.0.1:1/","content_type":"json"},"events":%s}`, slug, p, e))
+	l.tell("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", ClientID: "client-" + slug, URL: "https://acme.test", Permissions: RAW(p), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}, Events: RAW(e)})
 	l.tell("owen", "app_installed", fmt.Sprintf(`{"app":%q,"org":"acme",%s,"permissions":%s}`, slug, selection, p))
 }
 
@@ -343,8 +348,8 @@ func (l *lab) repositories() {
 		[]string{"issues", "sub_issues", "issue_dependencies", "issue_comment", "pull_request", "push", "check_run", "status", "label", "milestone"})
 	repo("vault", "private")
 	repo("annex", "private")
-	l.tell("owen", "repo_settings_changed", `{"repo":"acme/vault","allow_forking":true,"is_template":true}`)
-	l.tell("owen", "repo_generated", `{"template":"acme/vault","owner":"acme","name":"made","visibility":"public"}`)
+	l.tell("owen", orgdomain.RepoSettingsChanged{Repo: "acme/vault", IsTemplate: new(true), RepoSettingsChange: orgdomain.RepoSettingsChange{AllowForking: new(true)}})
+	l.tell("owen", orgdomain.RepoGenerated{Template: "acme/vault", Owner: "acme", Name: "made", Visibility: orgdomain.Public})
 	for _, r := range []string{front, vault, annex} {
 		w := word(r)
 		l.act(http.MethodPost, "/repos/"+r+"/labels", fmt.Sprintf(`{"name":%q,"description":%[1]q,"color":"ff0000"}`, w("label")))
@@ -398,15 +403,14 @@ func (l *lab) issues() {
 		l.act(http.MethodPatch, "/repos/"+r+"/issues/2", fmt.Sprintf(`{"title":"%s again"}`, w("issuetitle")))
 		l.act(http.MethodPatch, "/repos/"+r+"/issues/3", `{"state":"closed"}`)
 		l.act(http.MethodPut, "/repos/"+r+"/issues/4/lock", `{}`)
-		l.tell("owen", "issue_pinned", fmt.Sprintf(`{"repo":%q,"number":1}`, r))
+		l.tell("owen", prdomain.IssuePinned{Repo: r, Number: 1})
 	}
-	l.tell("owen", "issue_type_changed", `{"repo":"acme/vault","number":8,"type":"Bug"}`)
+	l.tell("owen", prdomain.IssueTypeChanged{Repo: "acme/vault", Number: 8, Type: "Bug"})
 }
 
 func (l *lab) commit(repo, branch, path, text, message string) {
 	l.t.Helper()
-	l.tell("owen", "commits_pushed", fmt.Sprintf(`{"repo":%q,"branch":%q,"from":"main","commits":[{"message":%q,"files":[{"path":%q,"content":%q}]}]}`,
-		repo, branch, message, path, text))
+	l.tell("owen", prdomain.CommitsPushed{Repo: repo, Branch: branch, From: "main", Commits: []prdomain.PushedCommit{{Message: message, Files: []prdomain.File{{Path: path, Content: text}}}}})
 	l.value("sha", at(l.act(http.MethodGet, "/repos/"+repo+"/branches/"+branch, ""), "commit", "sha"))
 }
 
@@ -445,22 +449,21 @@ func (l *lab) pulls() {
 		// (tasks/backlog/milestoned-label-schema.md).
 		l.act(http.MethodPatch, "/repos/"+r+"/issues/"+n, `{"milestone":1}`)
 		l.act(http.MethodPost, "/repos/"+r+"/issues/"+n+"/labels", fmt.Sprintf(`{"labels":[%q]}`, w("label")))
-		l.tell("ci[bot]", "check_run_created", fmt.Sprintf(`{"repo":%q,"head_sha":%q,"name":%q,"conclusion":"failure","output":{"title":%q,"summary":%[4]q,"text":%[4]q,"annotations":[{"path":"a.txt","start_line":1,"end_line":1,"annotation_level":"notice","message":%[4]q}]}}`,
-			r, sha, w("check"), w("output")))
+		l.tell("ci[bot]", prdomain.CheckRunCreated{Repo: r, HeadSHA: sha, Name: w("check"), Conclusion: prdomain.ConclusionFailure, Output: &prdomain.CheckOutput{Title: new(w("output")), Summary: new(w("output")), Text: new(w("output")), Annotations: []prdomain.CheckAnnotation{{Path: "a.txt", StartLine: 1, EndLine: 1, Level: prdomain.AnnotationNotice, Message: w("output")}}}})
 		// One that is merged.
 		m := l.pull(r, "main", "merged", "")
 		l.act(http.MethodPut, "/repos/"+r+"/pulls/"+m+"/merge", fmt.Sprintf(`{"commit_title":%q,"commit_message":""}`, w("commit")))
-		l.tell("owen", "team_repo_added", fmt.Sprintf(`{"org":"acme","team":"crew","repo":%q,"permission":"write"}`, r))
+		l.tell("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "crew", Repo: r, Permission: orgdomain.Write})
 		tag := l.act(http.MethodPost, "/repos/"+r+"/git/tags", fmt.Sprintf(`{"tag":"v1","message":%q,"object":%q,"type":"commit"}`, w("commit"), sha))
 		l.act(http.MethodPost, "/repos/"+r+"/git/refs", fmt.Sprintf(`{"ref":"refs/tags/v1","sha":%q}`, at(tag, "sha")))
 		l.value("sha", at(tag, "sha"))
 		l.act(http.MethodPost, "/repos/"+r+"/rulesets", fmt.Sprintf(`{"name":%q,"enforcement":"active","conditions":{"ref_name":{"include":["refs/heads/kept"],"exclude":[]}},"rules":[{"type":"deletion"}]}`, w("rule")))
-		l.tell("owen", "branch_protection_rule_created", fmt.Sprintf(`{"repo":%q,"pattern":"%s*","rule":{"linear_history":true}}`, r, w("pattern")))
+		l.tell("owen", prdomain.BranchProtectionRuleCreated{Repo: r, Pattern: w("pattern") + "*", Rule: prdomain.ProtectionRule{LinearHistory: true}})
 	}
 	for _, r := range []string{front, vault} {
 		l.queue(r)
 	}
-	l.tell("owen", "repo_forked", `{"source":"acme/vault","owner":"globex","name":"attic"}`)
+	l.tell("owen", orgdomain.RepoForked{Source: "acme/vault", Owner: "globex", Name: "attic"})
 	l.commit(attic, "from-fork", "zqfile-fork.txt", "zqtext\n", "zqcommit")
 	l.pull(vault, "main", "globex:from-fork", `,"maintainer_can_modify":false`)
 	l.same()
@@ -470,8 +473,8 @@ func (l *lab) pulls() {
 func (l *lab) queue(repo string) {
 	branch := word(repo)("queue")
 	l.commit(repo, branch, "queue.txt", "q\n", "Start a queue")
-	l.tell("owen", "branch_protection_rule_created", fmt.Sprintf(`{"repo":%q,"pattern":%q,"rule":{"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":5,"min_merge_wait":300,"max_merge":5,"check_timeout":60}}}`, repo, branch))
-	l.tell("owen", "pr_enqueued", fmt.Sprintf(`{"repo":%q,"number":%s}`, repo, l.pull(repo, branch, "waits", "")))
+	l.tell("owen", prdomain.BranchProtectionRuleCreated{Repo: repo, Pattern: branch, Rule: prdomain.ProtectionRule{MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 5, MinMergeWait: 300, MaxMerge: 5, CheckTimeout: 60}}})
+	l.tell("owen", prdomain.PREnqueued{Repo: repo, Number: RAW(l.pull(repo, branch, "waits", ""))})
 }
 
 // same is one commit in a public and in a private repository, where a pull request, a
@@ -491,7 +494,7 @@ func (l *lab) same() {
 		l.value("sha", sha, tree, blob)
 	}
 	l.act(http.MethodPost, "/repos/"+vault+"/statuses/"+sha, `{"state":"success","context":"zqstatus"}`)
-	l.tell("ci[bot]", "check_run_created", fmt.Sprintf(`{"repo":%q,"head_sha":%q,"name":"zqcheck"}`, vault, sha))
+	l.tell("ci[bot]", prdomain.CheckRunCreated{Repo: vault, HeadSHA: sha, Name: "zqcheck"})
 	l.act(http.MethodPost, "/repos/"+vault+"/git/refs", fmt.Sprintf(`{"ref":"refs/heads/base-same","sha":%q}`, sha))
 	l.commit(vault, "on-same", "zqfile-x.txt", "zqtext", "zqcommit")
 }
@@ -516,8 +519,7 @@ func (l *lab) releases() {
 		draft := l.act(http.MethodPost, "/repos/"+r+"/releases", fmt.Sprintf(`{"tag_name":"v2","name":%q,"draft":true}`, "zqrelease"))
 		// Each has an asset: "a", by a name that says whose it is.
 		for _, a := range [][2]string{{at(made, "id"), w("asset")}, {at(draft, "id"), "zqasset-draft"}} {
-			l.tell("owen", "release_asset_uploaded", fmt.Sprintf(`{"repo":%q,"release":%s,"name":%q,"label":%[3]q,"content_type":"text/plain","file":{"digest":"sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb","size":1,"data":"YQ=="}}`,
-				r, a[0], a[1]))
+			l.tell("owen", prdomain.ReleaseAssetUploaded{Repo: r, Release: RAW(a[0]), Name: a[1], Label: new(a[1]), ContentType: "text/plain", File: blob.NewRef([]byte("a"))})
 		}
 	}
 	l.value("tag", "v1", "v2")
@@ -570,8 +572,8 @@ func (l *lab) links() {
 
 	// The original of a duplicate, and an issue of its own, move into the private one; and
 	// a private one that was linked to another comes out.
-	l.tell("owen", "issue_closed", `{"repo":"acme/front","number":9,"reason":"duplicate","duplicate_of":10}`)
-	l.tell("owen", "issue_transferred", `{"repo":"acme/front","number":10,"to":"acme/annex"}`)
+	l.tell("owen", prdomain.IssueClosed{Repo: "acme/front", Number: 9, Reason: prdomain.Duplicate, DuplicateOf: 10})
+	l.tell("owen", prdomain.IssueTransferred{Repo: "acme/front", Number: 10, To: "acme/annex"})
 	l.act(http.MethodPatch, "/repos/"+annex+"/issues/11", `{"title":"zqissuetitle moved","body":"zqissuebody"}`)
 }
 

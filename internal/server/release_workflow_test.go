@@ -25,7 +25,7 @@ import (
 func TestConsumerReleasesByAJobsToken(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart(), WithGitDir(t.TempDir()))
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart(), WithGitDir(t.TempDir()))
 	const api = "/repos/" + world.RepoAPI
 	main := j.head(world.RepoAPI, "main")
 

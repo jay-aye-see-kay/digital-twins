@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -33,11 +36,11 @@ func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one w
 	event := func(actor, typ, payload string) string {
 		return fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/api",%s}}`, actor, typ, payload)
 	}
-	events := append(make([]string, 0, 5), event("owen", "repo_settings_changed", `"allow_auto_merge":true`))
+	events := append(make([]string, 0, 5), event("owen", orgdomain.RepoSettingsChanged{RepoSettingsChange: orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}}))
 	for _, branch := range []string{"ready", "waits"} {
 		events = append(events,
-			event("alice", "commits_pushed", `"branch":"`+branch+`","from":"main","commits":[{"message":"Add `+branch+`","files":[{"path":"`+branch+`.txt","content":"x\n"}]}]`),
-			event("alice", "pr_opened", `"title":"Add `+branch+`","base":"main","head":"`+branch+`"`))
+			event("alice", prdomain.CommitsPushed{Branch: branch, From: "main", Commits: []prdomain.PushedCommit{{Message: "Add " + branch, Files: []prdomain.File{{Path: branch + ".txt", Content: "x\n"}}}}}),
+			event("alice", prdomain.PROpened{Title: "Add " + branch, Base: "main", Head: branch}))
 	}
 	g.postFixture("/__control/events", http.StatusOK, strings.Join(events, "\n"))
 	type pull struct {
@@ -56,10 +59,10 @@ func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one w
 	}
 	ready, waits := made["ready"], made["waits"]
 	passed := func(p pull) string {
-		return event("bob", "status_posted", `"sha":"`+p.Head.SHA+`","state":"success","context":"ci/build"`)
+		return event("bob", prdomain.StatusPosted{SHA: p.Head.SHA, State: prdomain.StatusSuccess, Context: "ci/build"})
 	}
 	approved := func(p pull) string {
-		return event("bob", "review_submitted", fmt.Sprintf(`"number":%d,"state":"approved"`, p.Number))
+		return event("bob", prdomain.ReviewSubmitted{Number: p.Number, State: prdomain.Approved})
 	}
 	g.postFixture("/__control/events", http.StatusOK, strings.Join([]string{
 		approved(ready), approved(waits), passed(ready),
@@ -92,6 +95,6 @@ func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one w
 	if now.AutoMerge == nil || now.AutoMerge.EnabledBy.Login != world.Alice {
 		t.Errorf("auto-merge of one that waits: %+v", now)
 	}
-	g.postFixture("/__control/events", http.StatusOK, passed(waits))
+	g.tell(eventlog.By("bob", prdomain.StatusPosted{Repo: "acme/api", SHA: p.Head.SHA, State: prdomain.StatusSuccess, Context: "ci/build"}))
 	queued(waits, true)
 }

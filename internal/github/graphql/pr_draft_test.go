@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -80,7 +82,7 @@ func draftRefusals(t *testing.T, f *fixture, pr3 string) {
 	r.wantError(t, typeNotFound, `["convertPullRequestToDraft"]`, "Could not resolve to a node with the global id of 'nope'")
 
 	// A scope-less token cannot toggle either way, even as the author.
-	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-gist-draft","login":"alice","scopes":["gist"]}}`)
+	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-gist-draft", Login: "alice", Scopes: []string{"gist"}}))
 	for _, query := range []string{fmt.Sprintf(toDraft, pr3), fmt.Sprintf(toReady, ops)} {
 		twintest.WantNothingAppended(t, f.tw, func() { r = f.ask("token:alice-gist-draft", query) })
 		if len(r.Errors) != 1 || r.Errors[0]["type"] != "INSUFFICIENT_SCOPES" {
@@ -90,7 +92,7 @@ func draftRefusals(t *testing.T, f *fixture, pr3 string) {
 
 	// A blocked viewer can still see the public PR, but the unobserved write
 	// is refused without appending, rather than guessed.
-	f.append(`{"actor":"owen","type":"user_blocked","payload":{"blocker":"acme","user":"erin"}}`)
+	f.append(eventlog.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"}))
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Erin, fmt.Sprintf(toDraft, pr3)) })
 	if len(r.Errors) != 1 || r.Errors[0]["type"] != typeNotImplemented {
 		t.Errorf("blocked viewer: %s", r.Raw)
@@ -103,6 +105,6 @@ func draftRefusals(t *testing.T, f *fixture, pr3 string) {
 	notImpl(fmt.Sprintf(toDraft, pullNodeID(t, f, "api", 1)), "convertPullRequestToDraft")
 	notImpl(fmt.Sprintf(toDraft, pullNodeID(t, f, "api", 5)), "convertPullRequestToDraft")
 	notImpl(fmt.Sprintf(toDraft, issueID(t, f, "api", 14)), "convertPullRequestToDraft")
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/ops"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/ops"}))
 	notImpl(fmt.Sprintf(toReady, ops), "markPullRequestReadyForReview")
 }

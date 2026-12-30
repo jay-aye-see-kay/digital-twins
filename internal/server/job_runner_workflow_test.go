@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/jobrunner"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -114,7 +116,7 @@ func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run,
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	const ops = "/repos/" + world.RepoOps
 	alice := world.Token(world.Alice)
 	dir := t.TempDir()
@@ -131,9 +133,9 @@ func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run,
 	git("add", "--all")
 	git("-c", "user.name=Alice", "-c", "user.email=alice@example.com", "commit", "--quiet", "--message", "Build by tag")
 	// A variable and two secrets of the repository, one of them that nobody can read.
-	tell(t, f, `{"actor":"alice","type":"actions_variable_created","payload":{"repo":"acme/ops","name":"REGION","value":"eu-west"}}
-{"actor":"alice","type":"actions_secret_set","payload":{"repo":"acme/ops","name":"DEPLOY_KEY","value":"open-sesame"}}
-{"actor":"alice","type":"actions_secret_set","payload":{"repo":"acme/ops","name":"SEALED","sealed":true}}`)
+	f.tell(eventlog.By("alice", orgdomain.ActionsVariableCreated{Repo: "acme/ops", Name: "REGION", Value: "eu-west"}),
+		eventlog.By("alice", orgdomain.ActionsSecretSet{Repo: "acme/ops", Name: "DEPLOY_KEY", Value: "open-sesame"}),
+		eventlog.By("alice", orgdomain.ActionsSecretSet{Repo: "acme/ops", Name: "SEALED", Sealed: true}))
 	git("tag", "v1.0.0")
 	git("push", "--quiet", "origin", "main", "v1.0.0")
 

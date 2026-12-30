@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -203,8 +205,8 @@ func TestPendingWebhooks(t *testing.T) {
 	first := h.tip(branch)
 	run := func(sha string) {
 		h.t.Helper()
-		tellAll := fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/ledger","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":%q,"title":"CI","concurrency":{"group":"ci","cancel_in_progress":true},"jobs":[%s]}}`, sha, branch, job("build", ""))
-		tell(t, h.f, tellAll)
+		tellAll := []eventlog.Draft{eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/ledger", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: sha, Branch: branch, Title: "CI", Concurrency: &prdomain.Concurrency{Group: "ci", CancelInProgress: true}, Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"self-hosted"}}}})}
+		h.f.tell(tellAll...)
 	}
 	run(first)
 	h.report(first, "build", `"status":"in_progress",`+jobRunner)

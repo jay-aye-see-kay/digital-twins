@@ -37,16 +37,13 @@ func afterStories() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0,
 
 func newStoryTwin(t *testing.T, name string) *storyTwin {
 	t.Helper()
-	seed, err := world.StoryJSONL(name)
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Stories(t, name)
 	clk, err := clock.NewStep(afterStories(), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A story begins with the base world, whose image the binary keeps.
-	tw, err := twintest.SeededOn(twin.Config{Clock: clk, Rand: rng.New(1)}, world.BaseJSONL(), seed)
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: seed})
 	if err != nil {
 		t.Fatalf("story %s doesn't load: %v", name, err)
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -87,7 +88,7 @@ func TestFollowMutations(t *testing.T) {
 // TestSocialMutationRefusals (card 079): each refusal appends nothing.
 func TestSocialMutationRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"frank","type":"user_blocked","payload":{"blocker":"frank","user":"erin"}}`)
+	f.append(eventlog.By("frank", orgdomain.UserBlocked{Blocker: "frank", User: "erin"}))
 	id := func(q, root string) string { return str(obj(obj(f.ask(world.Owner, q).Data)[root])["id"]) }
 	billing := id(`{ repository(owner: "acme", name: "billing") { id } }`, "repository")
 	dotfiles := id(`{ repository(owner: "frank", name: "dotfiles") { id } }`, "repository")

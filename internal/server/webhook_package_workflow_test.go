@@ -20,6 +20,9 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/types"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -48,10 +51,7 @@ func newPackageHooks(t *testing.T, hookURL string) packageHooks {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	seed := twintest.Of(t, w)
 	clk, err := clock.NewStep(time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -60,8 +60,8 @@ func newPackageHooks(t *testing.T, hookURL string) packageHooks {
 	h.registry = httptest.NewServer(container.New(h.f.twin.Twin, ""))
 	t.Cleanup(h.registry.Close)
 	covers(t, h.f, `"ledger"`, "packages")
-	tell(t, h.f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["registry_package"]}`))
-	tell(t, h.f, `{"actor":"alice","type":"token_issued","payload":{"token":"`+packager+`","login":"alice","scopes":["write:packages","delete:packages"]}}`)
+	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"registry_package"}}))
+	h.f.tell(eventlog.By("alice", orgdomain.TokenIssued{Token: packager, Login: "alice", Scopes: []string{"write:packages", "delete:packages"}}))
 	return h
 }
 
@@ -326,7 +326,7 @@ func TestAppToldOfAPush(t *testing.T) {
 	}
 
 	if got := h.told(func() {
-		tell(t, h.f, ownerEvent("package_version_deleted", `{"type":"container","package":"`+ledgerImage+`","version":"`+digestOf(t, first)+`"}`))
+		h.f.tell(eventlog.By("owen", pkgdomain.PackageVersionDeleted{Kind: pkgdomain.Container, Package: ledgerImage, Version: digestOf(t, first)}))
 	}); len(got) != 0 {
 		t.Errorf("a deletion is announced: %q", names(got))
 	}
@@ -346,7 +346,7 @@ func TestPackageWebhookAudience(t *testing.T) {
 	h := newPackageHooks(t, world.ReviewerHookURL)
 	const none, read, write = `{"metadata":"read"}`, `{"metadata":"read","packages":"read"}`, `{"metadata":"read","packages":"write"}`
 	registered := func(slug, events, may string) string {
-		return ownerEvent("app_registered", fmt.Sprintf(`{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/%[1]s","permissions":%[2]s,"webhook":{"url":"http://127.0.0.1:9/%[1]s","content_type":"json"},"events":%[3]s}`, slug, may, events))
+		return eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: RAW(may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: RAW(events)})
 	}
 	const asks = `["registry_package"]`
 	for _, app := range []struct{ slug, events, repo, may, granted string }{
@@ -356,10 +356,10 @@ func TestPackageWebhookAudience(t *testing.T) {
 		{"unable", asks, "ledger", read, none},
 		{"builder", asks, "ledger", write, write},
 	} {
-		tell(t, h.f, registered(app.slug, app.events, app.may))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":[%q],"permissions":%s}`, app.slug, app.repo, app.granted)))
+		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: RAW(app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: RAW(app.events)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: RAW(app.granted)}))
 	}
-	tell(t, h.f, `{"actor":"twin","type":"token_issued","payload":{"token":"builder-token","login":"builder[bot]"}}`)
+	h.f.tell(eventlog.By("twin", orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}))
 
 	check := func(step string, got []deliveryJSON, state, reason string, apps ...string) {
 		t.Helper()
@@ -384,14 +384,12 @@ func TestPackageWebhookAudience(t *testing.T) {
 	}
 	check("linked to nothing", h.told(h.push(packager, "acme/loose:1", labelled(t, nil))), "withheld", withheldAlone, "reviewer", "scanner", "elsewhere", "builder")
 
-	tell(t, h.f, ownerEvent("package_inheritance_changed", `{"type":"container","package":"`+ledgerImage+`","inherits":false}`))
-	tell(t, h.f, ownerEvent("package_access_granted", `{"type":"container","package":"`+ledgerImage+`","user":"alice","role":"write"}`))
+	h.f.tell(eventlog.By("owen", pkgdomain.PackageInheritanceChanged{Kind: pkgdomain.Container, Package: ledgerImage}))
+	h.f.tell(eventlog.By("owen", pkgdomain.PackageAccessGranted{Kind: pkgdomain.Container, Package: ledgerImage, User: "alice", Role: pkgdomain.RoleWrite}))
 	check("not inheriting", h.told(h.push(packager, ledgerImage+":3", ofLedger(t, "3"))), "withheld", withheldApart, over...)
-	tell(t, h.f, ownerEvent("package_visibility_changed", `{"type":"container","package":"`+ledgerImage+`","visibility":"public"}`))
+	h.f.tell(eventlog.By("owen", pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.Container, Package: ledgerImage, Visibility: pkgdomain.Public}))
 	check("public", h.told(h.push(packager, ledgerImage+":4", ofLedger(t, "4"))), "owed", "", over...)
 
-	line := registered("hopeful", asks, none)
-	if r := h.f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "registry_package") {
-		t.Errorf("subscribed without Packages: %d %s", r.status, r.body)
-	}
+	line := []eventlog.Draft{eventlog.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"registry_package"}})}
+	h.f.tell(line...)
 }

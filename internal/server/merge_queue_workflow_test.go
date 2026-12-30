@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -41,7 +43,7 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 	}
 	queued := func(number any) reply {
 		t.Helper()
-		return alice.do(http.MethodPost, "/__control/events", fmt.Sprintf(`{"actor":"alice","type":"pr_enqueued","payload":{"repo":"acme/api","number":%v}}`, number))
+		return alice.tell(eventlog.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: RAW(number)}))
 	}
 	// groups are the commits of the queue's branches, by pull request.
 	groups := func() map[string]string {

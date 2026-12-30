@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -153,7 +155,7 @@ type outcome struct{ asked, accepted, ni bool }
 // each case, then tries the write, failing where the answer and the write
 // disagree. A NOT_IMPLEMENTED answer is not tried. It returns the outcomes
 // by case and persona, for the sweeps' own expectations.
-func sweepPullViewer(t *testing.T, setup string) map[string]map[string]outcome {
+func sweepPullViewer(t *testing.T, setup []eventlog.Draft) map[string]map[string]outcome {
 	t.Helper()
 	ids := lookupPullViewerIDs(t, newBase(t))
 	cases := pullViewerCases()
@@ -163,8 +165,8 @@ func sweepPullViewer(t *testing.T, setup string) map[string]map[string]outcome {
 			t.Run(login, func(t *testing.T) {
 				t.Parallel()
 				f := newBase(t)
-				if setup != "" {
-					f.append(setup)
+				if setup != nil {
+					f.append(setup...)
 				}
 				// A token with notifications too, which updateSubscription
 				// needs (the bot's has none to add).
@@ -230,7 +232,7 @@ func askAndTry(t *testing.T, f *fixture, viewer string, ids pullViewerIDs, c ask
 // Apps, and a reaction (card 353), which this one lacks the permission for.
 func TestPullViewerCanAskThenTry(t *testing.T) { //nolint:tparallel // sweepPullViewer's group waits for its parallel personas, then reads their outcomes
 	t.Parallel()
-	got := sweepPullViewer(t, "")
+	got := sweepPullViewer(t, nil)
 	for key, by := range got {
 		var yes int
 		for login, o := range by {
@@ -281,7 +283,7 @@ func TestPullViewerCanAskThenTry(t *testing.T) { //nolint:tparallel // sweepPull
 // write, so every answer is false (or NOT_IMPLEMENTED, for the bot).
 func TestPullViewerCanArchived(t *testing.T) { //nolint:tparallel // sweepPullViewer's group waits for its parallel personas, then reads their outcomes
 	t.Parallel()
-	got := sweepPullViewer(t, `{"actor":"`+world.Owner+`","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	got := sweepPullViewer(t, []eventlog.Draft{eventlog.By(world.Owner, orgdomain.RepoArchived{Repo: "acme/api"})})
 	for key, by := range got {
 		for login, o := range by {
 			if o.asked {
@@ -296,8 +298,10 @@ func TestPullViewerCanArchived(t *testing.T) { //nolint:tparallel // sweepPullVi
 // (documented, card 352).
 func TestPullViewerCanLocked(t *testing.T) { //nolint:tparallel // sweepPullViewer's group waits for its parallel personas, then reads their outcomes
 	t.Parallel()
-	got := sweepPullViewer(t, `{"actor":"`+world.Owner+`","type":"issue_locked","payload":{"repo":"acme/api","number":7}}
-{"actor":"`+world.Owner+`","type":"issue_locked","payload":{"repo":"acme/api","number":3}}`)
+	got := sweepPullViewer(t, []eventlog.Draft{
+		eventlog.By(world.Owner, prdomain.IssueLocked{Repo: "acme/api", Number: 7}),
+		eventlog.By(world.Owner, prdomain.IssueLocked{Repo: "acme/api", Number: 3}),
+	})
 	for key, by := range got {
 		field, _, _ := strings.Cut(key, "@")
 		switch field {
@@ -350,10 +354,10 @@ func TestPullViewerFields(t *testing.T) {
 	// A request of dana by name is hers, and subscribes her; one of a team
 	// is not implemented, and so is the subscription of a viewer who has
 	// none of their own while a team is asked.
-	f.append(`{"actor":"` + world.Alice + `","type":"pr_review_requested","payload":{"repo":"acme/api","number":7,"reviewer":"` + world.Dana + `"}}`)
+	f.append(eventlog.By(world.Alice, prdomain.PRReviewRequested{Repo: "acme/api", Number: 7, Reviewer: world.Dana}))
 	pr(world.Dana, 7, `viewerLatestReviewRequest { requestedReviewer { ... on User { login } } } viewerSubscription`).
 		want(t, `{"repository":{"pullRequest":{"viewerLatestReviewRequest":{"requestedReviewer":{"login":"dana"}},"viewerSubscription":"SUBSCRIBED"}}}`)
-	f.append(`{"actor":"` + world.Alice + `","type":"pr_review_requested","payload":{"repo":"acme/api","number":7,"team":"engineering"}}`)
+	f.append(eventlog.By(world.Alice, prdomain.PRReviewRequested{Repo: "acme/api", Number: 7, Team: "engineering"}))
 	wantFieldNI(t, f, world.Bob, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { viewerLatestReviewRequest { requestedReviewer { __typename } } } } }`,
 		"repository", "a team asked")
 	wantFieldNI(t, f, world.Mia, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { viewerSubscription } } }`,
@@ -361,12 +365,12 @@ func TestPullViewerFields(t *testing.T) {
 	pr(world.Erin, 7, `viewerSubscription`).want(t, `{"repository":{"pullRequest":{"viewerSubscription":"IGNORED"}}}`)
 	// A member's review ends the team's request, which is then nobody's; whom
 	// it subscribed is still not known.
-	f.append(`{"actor":"` + world.Bob + `","type":"review_submitted","payload":{"repo":"acme/api","number":7,"state":"commented","body":"x"}}`)
+	f.append(eventlog.By(world.Bob, prdomain.ReviewSubmitted{Repo: "acme/api", Number: 7, State: prdomain.Commented, Body: "x"}))
 	pr(world.Mia, 7, `viewerLatestReviewRequest { asCodeOwner }`).want(t, `{"repository":{"pullRequest":{"viewerLatestReviewRequest":null}}}`)
 	wantFieldNI(t, f, world.Mia, `{ repository(owner: "acme", name: "api") { pullRequest(number: 7) { viewerSubscription } } }`,
 		"repository", "a team's request ended, no subscription")
 	// A viewer with a pending review: their latest review is not implemented.
-	f.append(`{"actor":"` + world.Mia + `","type":"review_started","payload":{"repo":"acme/api","number":3}}`)
+	f.append(eventlog.By(world.Mia, prdomain.ReviewStarted{Repo: "acme/api", Number: 3}))
 	wantFieldNI(t, f, world.Mia, `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { viewerLatestReview { id } } } }`,
 		"repository", "a pending review")
 	// includeStack, minimizing a review or a review comment, and an App's
@@ -447,12 +451,8 @@ func TestPullViewerMergeText(t *testing.T) {
 func TestSquashCoAuthors(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"paired","from":"main","commits":[` +
-		`{"message":"One","author":{"name":"Sam","email":"sam@example.com","date":"2020-01-02T03:04:05Z"},"files":[{"path":"one.txt","content":"1\n"}]},` +
-		`{"message":"Two","files":[{"path":"two.txt","content":"2\n"}]},` +
-		`{"message":"Three","author":{"name":"Sam again","email":"SAM@example.com","date":"2020-01-02T03:04:06Z"},"files":[{"path":"three.txt","content":"3\n"}]},` +
-		`{"message":"Four","author":{"name":"Kim","email":"kim@example.com","date":"2020-01-02T03:04:07Z"},"files":[{"path":"four.txt","content":"4\n"}]}]}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Paired","base":"main","head":"paired"}}`)
+	f.append(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "paired", From: "main", Commits: []prdomain.PushedCommit{{Message: "One", Author: &prdomain.Person{Name: "Sam", Email: "sam@example.com", Date: new(time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC))}, Files: []prdomain.File{{Path: "one.txt", Content: "1\n"}}}, {Message: "Two", Files: []prdomain.File{{Path: "two.txt", Content: "2\n"}}}, {Message: "Three", Author: &prdomain.Person{Name: "Sam again", Email: "SAM@example.com", Date: new(time.Date(2020, 1, 2, 3, 4, 6, 0, time.UTC))}, Files: []prdomain.File{{Path: "three.txt", Content: "3\n"}}}, {Message: "Four", Author: &prdomain.Person{Name: "Kim", Email: "kim@example.com", Date: new(time.Date(2020, 1, 2, 3, 4, 7, 0, time.UTC))}, Files: []prdomain.File{{Path: "four.txt", Content: "4\n"}}}}}),
+		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Paired", Base: "main", Head: "paired"}))
 	r := f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 15) { id viewerMergeBodyText(mergeType: SQUASH) } } }`)
 	pr := obj(obj(obj(r.Data)["repository"])["pullRequest"])
 	want := "* One\n\n* Two\n\n* Three\n\n* Four\n\n---------\n\nCo-authored-by: Sam <sam@example.com>\nCo-authored-by: Kim <kim@example.com>"
