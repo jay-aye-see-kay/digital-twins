@@ -190,7 +190,7 @@ func (ir issueResolver) ViewerCannotUpdateReasons(ctx context.Context, obj *mode
 
 // ViewerCanClose is whether the viewer may close the issue while it is open;
 // ViewerCanReopen whether they may reopen it while it is closed: its author,
-// or triage, as the domain's authorOrTriage.
+// or triage, as the check does (changedIssueIn).
 func (ir issueResolver) ViewerCanClose(ctx context.Context, obj *model.Issue) (bool, error) {
 	s, is, err := ir.standingOf(ctx, obj)
 	if err != nil {

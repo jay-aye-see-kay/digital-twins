@@ -115,7 +115,7 @@ func issueIDOf(ctx context.Context, tx projection.Tx, repo string, number int) (
 }
 
 // nextNumber is the number a repository's next issue or pull request takes:
-// one counter for both, as the domain's (believed to be GitHub's: numbers
+// one counter for both (believed to be GitHub's: numbers
 // are never reused, so a deleted or transferred issue's number, in
 // gone_issues, stays used; card 092).
 func nextNumber(ctx context.Context, tx projection.Tx, repoID int64) (int, error) {

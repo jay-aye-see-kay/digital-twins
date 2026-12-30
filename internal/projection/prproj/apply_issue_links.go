@@ -312,8 +312,8 @@ func issueLinkFeature() feature {
 }
 
 // unlinkIssue takes an issue out of every link and pin it has, which a
-// transfer does (a delete cascades through the foreign keys), as the
-// domain's unlink does.
+// transfer does (a delete cascades through the foreign keys; believed for a
+// transfer, as GitHub's docs don't say the links go with it).
 func unlinkIssue(ctx context.Context, tx projection.Tx, id int64) error {
 	for _, q := range []string{
 		`DELETE FROM sub_issues WHERE issue_id = ?1 OR parent_id = ?1`,

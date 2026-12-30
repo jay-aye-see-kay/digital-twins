@@ -22,12 +22,9 @@ func issueSubscriptionPayloads() []eventlog.Payload {
 //
 // The subscriptions the causes make (the author of an issue, a commenter,
 // an assignee and a user a body mentions are subscribed, believed from
-// GitHub's docs on notifications) aren't events, and the domain keeps no
-// subscription state: who is subscribed is the projection's, which alone
-// reads the mentions that subscribe a user. So the domain can't tell a set
-// that changes nothing from one that does, and a handler that wants to
-// append nothing for one asks the projection first (as updateSubscription
-// does). Applied twice, an event leaves the same subscription.
+// GitHub's docs on notifications) aren't events. A set that changes nothing
+// isn't refused: a handler that wants to write nothing for one asks first (as
+// updateSubscription does).
 type IssueSubscriptionSet struct {
 	Repo   string                 `json:"repo"`
 	Number int                    `json:"number"`
