@@ -31,12 +31,12 @@ The suites are the proof; this is the random look at what they miss.
 
 ## Done when
 
-- [ ] No unexplained difference.
-- [ ] `mise run verify` and `mise run fidelity` pass.
+- [x] No unexplained difference.
+- [ ] By the main session: `mise run verify` and `mise run fidelity` pass.
 
 ## Outcome of the first half: the comparison and the attack
 
-**The three twins answer as main's do.** Every difference found is below. Sizes, times, the release note and stale cards are still to do.
+**The three twins answer as main's do.** Every difference found is below.
 
 ### Compared by the services' own APIs
 
@@ -81,3 +81,47 @@ Most were before [413](../done/413-no-more-events.md) came in; 14,000 of GitHub'
 
 - **The scripts are in `/tmp/414`**, not here: `ghrun.py <first seed> <last> <steps> <port> <seconds>`, with `NOW=<suffix of the binary>`, and `EX=1 STEP=5` for a build since 413. `bkrun.py` and `npmrun.py` still tell this side by writes.
 - **`TestALargePublishIsStreamed` and `TestLogMemoryIsBounded`** measure the heap, and can fail on a machine with a load of 30. Alone they pass.
+
+## Outcome of the second half: docs, the note, sizes, cards
+
+**One home for each question.** How a twin takes a write, for all three, is [`docs/state.md`](../../docs/state.md): the transaction, follow-ups, deadlines, a refused one, the clock. [`writes.md`](../../docs/writes.md) is only how to add a type or an endpoint, [`server.md`](../../docs/server.md) the lock, the engine's packages and `/__control`, and [`one-state.md`](../../docs/one-state.md) the record of the decision. `pull-request-writes.md` is gone: its table of writes said again what the domains' docs say, and how a merge or a first commit is made is in [the git domain](../../docs/domain-git.md#commits-the-twin-makes). Package comments link there and don't tell it again.
+
+| Words                            | main    | before this | now     |
+| -------------------------------- | ------- | ----------- | ------- |
+| `docs/*.md` and `AGENTS.md`      | 399,850 | 377,689     | 370,314 |
+| Those of a write (six, now five) |         | 24,958      | 17,353  |
+
+**What was untrue, found by reading the code beside it**
+
+- A harness can't tell a workflow run any more, nor the run that couldn't be started. Three docs said that it could. A story can.
+- `prdb` writes the default branch in `repos` too, as it is renamed.
+- Old names: `Twin.Writer().Append`, `command.Seeded`, `eventlog`'s errors, `s.append`, and `events_….go` for what is `writes_….go` since 417.
+
+**The note** is [`v0.0.11.md`](../../docs/releases/v0.0.11.md). Its commands, flags, variables and paths were tried on built binaries, v0.0.10's beside this one's. Not tried: `--tmpfs` in Docker, and a 500 over GraphQL, which [418](../done/418-a-fault-leaves-nothing.md)'s tests have. What a consumer will miss without it: **an old variable, such as `GITHUB_TWIN_SEED_FILE`, stops nothing**, and the twin starts empty.
+
+**Cards**: six of the backlog and five reviews of 2026-12-27 deleted, as they were done or about code that is gone; the lists for Actions, Buildkite, the merge queue and npm cut to what is left, as two of them said that none was done; [249](../done/249-design-buildkite-twin.md) moved to `done/`. The milestones and their order are as they are after the merge.
+
+**Go changed in comments alone**: every token of the files is the same.
+
+### Sizes
+
+Lines of Go without generated ones, at `b19d6a12`, before [420](420-one-way-to-say-a-write.md):
+
+| Area | main | now | tests, main | tests, now |
+| --- | --- | --- | --- | --- |
+| GitHub's APIs, git and registries | 95,720 | 96,532 | 111,578 | 109,773 |
+| GitHub's domains and their rows | 77,675 | 71,683 | 37,935 | 35,882 |
+| Fidelity, agreement, contracts | 23,145 | 22,980 | 12,736 | 12,687 |
+| Buildkite's twin | 18,151 | 16,940 | 14,329 | 14,635 |
+| The engine: state, writes, clock, blobs, `/__control` | 10,893 | 9,334 | 10,084 | 7,880 |
+| GitHub's workflows and runner | 8,055 | 8,134 | 2,526 | 2,563 |
+| npm's twin | 8,311 | 8,117 | 10,189 | 10,289 |
+| The rest | 7,711 | 6,878 | 8,846 | 8,582 |
+| Stories and the example world | 6,548 | 6,403 | 3,538 | 3,171 |
+| All | 256,209 | 247,001 | 211,761 | 205,462 |
+
+### For later cards
+
+- **420** changes the write type table: step 4 of ["Adding a write type"](../../docs/writes.md#adding-a-write-type) is then its version, and `state.md`'s two excerpts of code may need its style.
+- **422**, if Jack says yes, takes `state.md`'s "Read traces" with it.
+- `docs/actions.md` has 29,000 words and `buildkite.md` 25,000. Nobody has asked whether they could be half.
