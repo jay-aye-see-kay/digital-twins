@@ -49,8 +49,7 @@ func newWallTwin(t *testing.T, hookURL string) *wallTwin {
 	return newWallTwinFrom(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 }
 
-// newWallTwinFrom is newWallTwin with a log of its own, at a moment that stands
-// still.
+// newWallTwinFrom is newWallTwin with a seed of its own, at a moment that stands still.
 func newWallTwinFrom(t *testing.T, seed []byte, now time.Time) *wallTwin {
 	t.Helper()
 	timers := make(chan timer, 1000) // more than any test asks for
@@ -82,8 +81,7 @@ const (
 
 // TestWebhookTimesOut is an App that never answers one delivery, on a wall
 // clock: GitHub's 10 seconds pass, the twin hangs up and records a timeout, and
-// sends the next. The saved log shows the same and calls nobody. Offline and
-// believed, not a recording:
+// sends the next. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks#respond-within-10-seconds
 func TestWebhookTimesOut(t *testing.T) {
 	t.Parallel()
@@ -171,8 +169,7 @@ func TestFaultsOnAWallClock(t *testing.T) {
 }
 
 // TestStoppedInFlight stops the sending while the App has a delivery: it is hung
-// up on, nothing is recorded, and what is owed stays owed. A twin made from the
-// saved log owes nothing until it is asked, and then sends just those.
+// up on, nothing is recorded, and what is owed stays owed.
 func TestStoppedInFlight(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
@@ -192,8 +189,6 @@ func TestStoppedInFlight(t *testing.T) {
 	if got, want := names(ofEvents(owedAfter(t, f.fixture, start), installationEvents())), []string{"reviewer installation deleted owed", "reviewer installation created owed"}; !slices.Equal(got, want) || f.twin.Status().Seq != seq {
 		t.Errorf("left %q, want %q; the last event is %d, was %d", got, want, f.twin.Status().Seq, seq)
 	}
-	app.on(nil)
-	app.received()
 }
 
 // TestConcurrentDeliveries has people comment at once while the twin calls an

@@ -31,7 +31,7 @@ func issued(token string) orgdomain.APITokenIssued {
 	return orgdomain.APITokenIssued{Token: token, User: alice, Organization: acme, Description: "d", Scopes: []string{}}
 }
 
-// refusal is an event of an actor's that the log refuses, by the class of the reason.
+// refusal is a write of an actor's that is refused, by the class of the reason.
 type refusal struct {
 	name, actor string
 	p           eventlog.Payload

@@ -47,7 +47,7 @@ func applyUserUnfollowed(ctx context.Context, tx projection.Tx, _ eventlog.Event
 func applySSHKeyAdded(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.SSHKeyAdded) error {
 	k, err := orgdomain.ParseSSHKey(p.Key)
 	if err != nil {
-		return fmt.Errorf("ssh key: %w", err) // checked when the log took it
+		return fmt.Errorf("ssh key: %w", err) // which the check read
 	}
 	return execOne(ctx, tx, `INSERT INTO ssh_keys (id, user_id, use, title, key, read_only, created_at)
 		VALUES (?, `+userByLogin+`, ?, ?, ?, ?, ?)`,
@@ -60,7 +60,7 @@ func applySSHKeyRemoved(ctx context.Context, tx projection.Tx, _ eventlog.Event,
 	}
 	k, err := orgdomain.ParseSSHKey(p.Key)
 	if err != nil {
-		return fmt.Errorf("ssh key: %w", err) // checked when the log took it
+		return fmt.Errorf("ssh key: %w", err) // which the check read
 	}
 	return execOne(ctx, tx, `DELETE FROM ssh_keys WHERE use = ? AND key = ? AND user_id = `+userByLogin,
 		string(p.Use), string(k), key(p.Login))

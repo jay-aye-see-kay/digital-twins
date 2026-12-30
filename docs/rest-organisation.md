@@ -192,7 +192,7 @@ GitHub ignores malformed values (observed), and so does the twin, except where i
 
 ## Writes
 
-The organisation domain's first writes, in [`service_repo_write.go`](../internal/github/rest/service_repo_write.go). Each is a command handler in the shape every later write copies ([`write.go`](../internal/github/rest/write.go), [event log: writes](event-log.md#writes)): who the viewer is, its permission against the projection, the body checked against the projection, one event through `Twin.Writer()` with the domain's refusals mapped to GitHub's answers (`service.command`), and the answer read back from the projection. A refusal appends nothing and leaves the clock where it was (`twintest.WantNothingAppended`).
+The organisation domain's first writes, in [`service_repo_write.go`](../internal/github/rest/service_repo_write.go). Each is a command handler in the shape every later write copies ([`write.go`](../internal/github/rest/write.go), [writes](event-log.md#writes)): who the viewer is, its permission against the projection, the body checked against the projection, one event through `Twin.Writer()` with the domain's refusals mapped to GitHub's answers (`service.command`), and the answer read back from the projection. A refusal appends nothing and leaves the clock where it was (`twintest.WantNothingAppended`).
 
 | Operation | Event | Answers |
 | --- | --- | --- |

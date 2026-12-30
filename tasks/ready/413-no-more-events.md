@@ -19,9 +19,9 @@ About 110 of our test files post events over HTTP.
 - `--example-world` starts a twin with its example world, which is built in Go and no longer a file.
 - Buildkite's example world tells again how its builds 4 to 6 end (cancelled, 1 July) if its clock starts after that. 397 dropped those lines, as nothing is dated ahead, which left `TestBaseHasNoBuildForEver` red.
 - An example a consumer can copy: a small review bot's tests, in TypeScript, with no git and no dependency beyond the runtime: set up by script, dump, three scenarios. And the same set-up in the README.
-- The docs: `AGENTS.md`'s architecture, `your-own-world.md`, `event-log.md` and `projection.md` become what is true now, shorter. Only `/__control` gets a full reference.
+- The docs: `AGENTS.md`'s seeding, `your-own-world.md` and `event-log.md`, which 408 left right but for the seeds. Only `/__control` gets a full reference.
 
-- `scripts/capture/dry-run.sh` asks for `GET events`, gone since 394. `server.md` still describes a saved log and a twin that is broken, and `faults.md` fault rules as events of a log.
+- From [408](408-delete-the-log.md#outcome), what only a line of a seed needs: `eventlog.SelfRecorded`; the checks of `DeliveryAttempted` in both `hookdomain`s; the outbox's `past` calls, `begun` and `oweFrom`; `Payload`s that `omitempty` alone (`TestPayloadsKeepEmptyValues`). `attemptedLog`, in `internal/server`, tells five attempts by a seed, and needs a receiver that answers so.
 - `seq`, `from_sequence` and past deliveries go with seeds, if nothing else needs them. `github-runner`'s own protocol (`actions/job`, `token`, `artifacts`) isn't a promise: say so, or give it a path of its own if that is simpler.
 
 - `--example-world` belongs in each command's `seed` function ([410](../done/410-snapshots.md)). "A saved log" and "A twin that is broken" in `server.md` go.

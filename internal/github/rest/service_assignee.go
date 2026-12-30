@@ -20,12 +20,10 @@ import (
 // command handlers (write.go). Captured in issues-rest (both versions: 168 to
 // 183 and 508 to 524) and, on pull requests, in pr-bumps (85 and 93).
 //
-// The rule for who can be assigned is orgdomain.CanBeAssigned, one for the
-// lists, the checks and the writes. The list and the repository check read
-// it through orgproj.Reader.RepoUsers, which narrows it to the users the
-// viewer may see (GraphQL's assignableUsers does too); the writes read it
-// whole (prproj.Reader.Unassignable), as the 422s of an issue's create and
-// update do.
+// The rule for who can be assigned is prproj's assignable, one for the lists, the checks and the
+// writes. The list and the repository check read it through orgproj.Reader.RepoUsers, which narrows
+// it to the users the viewer may see (GraphQL's assignableUsers does too); the writes read it whole
+// (prproj.Reader.Unassignable), as the 422s of an issue's create and update do.
 
 const (
 	// maxAssignees is how many assignees one add names (GitHub's docs: "up

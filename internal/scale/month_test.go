@@ -72,7 +72,7 @@ func month(t *testing.T, pushes int, rules bool) (seed []byte, end time.Time) {
 	return seed, w.Now().Add(time.Hour)
 }
 
-// timed is the log of a twin, and says what making it cost.
+// timed is all that a twin wrote, and says what making it cost.
 func timed(t *testing.T, what string, do func() *twintest.Twin) string {
 	t.Helper()
 	before := cpu(t)

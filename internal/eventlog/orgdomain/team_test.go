@@ -24,7 +24,7 @@ func TestTeamSlug(t *testing.T) {
 	}
 }
 
-// TestTeamRules: what the log refuses about teams.
+// TestTeamRules: what is refused about teams.
 func TestTeamRules(t *testing.T) {
 	t.Parallel()
 

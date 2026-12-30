@@ -138,7 +138,7 @@ func TestRepositoryWebhook(t *testing.T) { //nolint:funlen // one life, step by 
 	h.owner(http.MethodDelete, h.path(""), "", http.StatusNoContent, nil)
 	h.owner(http.MethodGet, h.path("/deliveries"), "", http.StatusNotFound, nil)
 	if got := h.ci.received(); len(got) != 0 {
-		t.Errorf("the replay called the receiver: %q", got)
+		t.Errorf("deleted, the receiver got %q", got)
 	}
 }
 

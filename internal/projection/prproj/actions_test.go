@@ -19,9 +19,8 @@ import (
 
 // TestWorkflowRunStates walks a run of build, ship (which needs it) and docs, on
 // the head of a pull request whose base requires ship, event by event: its suite,
-// the rollup and the merge gate tell one story, and the domain has the same
-// state. In particular the run isn't over between two jobs, when none is queued or
-// running.
+// the rollup and the merge gate tell one story. In particular the run isn't over between two jobs,
+// when none is queued or running.
 func TestWorkflowRunStates(t *testing.T) {
 	t.Parallel()
 	w := gateStory()
@@ -294,7 +293,7 @@ func TestWorkflowRunHeadRepository(t *testing.T) {
 	own := ci.RunTitled(shared, "pull_request", "x")
 
 	tw := newTwin(t)
-	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
+	tw.replay(mustEvents(t, w), nil)
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
 	id := repoID(t, tw, "acme/api")
 	for _, c := range []struct {
@@ -320,8 +319,7 @@ func TestWorkflowRunHeadRepository(t *testing.T) {
 }
 
 // TestDeletedRunUnreports: a run deleted is as one that never was for the rollup, the
-// merge gate and the numbers of the runs that follow; the projection and the domain
-// read the same after each step.
+// merge gate and the numbers of the runs that follow.
 func TestDeletedRunUnreports(t *testing.T) {
 	t.Parallel()
 	w := gateStory()
@@ -340,7 +338,7 @@ func TestDeletedRunUnreports(t *testing.T) {
 	})
 	third := run()
 	tw := newTwin(t)
-	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
+	tw.replay(mustEvents(t, w), nil)
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
 	id := repoID(t, tw, "acme/api")
 	if n := mustSuite(t, r, "bob", id, third.SuiteID()).WorkflowRun.RunNumber; n != 3 {
@@ -358,7 +356,7 @@ func TestDeletedRunUnreports(t *testing.T) {
 }
 
 // TestQueueLosesADeletedRun: a merge queue's group whose check a workflow run passed
-// waits for it again once that run is deleted, in the domain and the projection.
+// waits for it again once that run is deleted.
 func TestQueueLosesADeletedRun(t *testing.T) {
 	t.Parallel()
 	w, r := queueWorld()
@@ -392,7 +390,7 @@ func TestQueueLosesADeletedRun(t *testing.T) {
 func queueOf(t *testing.T, w *story.World) []prproj.QueueEntry {
 	t.Helper()
 	tw := newTwin(t)
-	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
+	tw.replay(mustEvents(t, w), nil)
 	queue, err := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj)).MergeQueue(t.Context(), "alice", repoID(t, tw, queueRepo), "main")
 	if err != nil {
 		t.Fatal(err)
@@ -419,7 +417,7 @@ func TestWorkflowFilesAreMany(t *testing.T) {
 
 	tw := newTwin(t)
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
-	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
+	tw.replay(mustEvents(t, w), nil)
 	list, err := r.Workflows(t.Context(), prproj.Viewer("bob"), repoID(t, tw, "acme/api"))
 	if err != nil {
 		t.Fatal(err)

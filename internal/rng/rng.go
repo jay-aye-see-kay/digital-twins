@@ -1,7 +1,7 @@
 // Package rng is the twin's seeded random source, the only package allowed to
 // use a random number generator (the lint rules ban math/rand and crypto/rand
 // elsewhere). Anything that needs randomness takes a *Source as a parameter,
-// so a run replays exactly from its seed.
+// so the same script and seed give the same run.
 //
 // The generator is PCG, whose output Go promises not to change. A Source is
 // not safe for concurrent use.

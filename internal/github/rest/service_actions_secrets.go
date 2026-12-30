@@ -35,8 +35,8 @@ const (
 
 // secretsKey is the key that the secrets of a repository or of an organisation are sealed
 // for: a Curve25519 key of the twin's seed and of whose it is, so the same for as long as
-// the twin has its seed, and another under another seed. It is no event: what the log
-// keeps of a secret is its value, which doesn't hang on the key.
+// the twin has its seed, and another under another seed. It is no write: what a write has of a
+// secret is its value, which doesn't hang on the key.
 func (s *service) secretsKey(whose string, id int64) (sealedbox.Key, error) {
 	key, err := sealedbox.FromSeed(s.random.Seed("actions secrets key of " + whose + " " + strconv.FormatInt(id, 10)))
 	if err != nil {

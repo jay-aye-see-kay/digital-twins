@@ -61,10 +61,6 @@ type (
 	Status = engine.Status
 )
 
-// ErrNotYet means a part of the twin waits for a card of the rewrite, which the error names
-// (docs/one-state.md).
-var ErrNotYet = errors.New("not implemented until a later card")
-
 // ErrNoWebhooks means the twin was made without a payload renderer
 // (Config.Webhooks), so it derives no deliveries.
 var ErrNoWebhooks = errors.New("webhooks are off: the twin was made without a payload renderer")

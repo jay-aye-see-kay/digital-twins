@@ -82,7 +82,7 @@ Dates are fixed, all in 2025 and in the order things happen: `frank` joins in Ja
 
 ## The story builder
 
-[`internal/story`](../internal/story/doc.go) is the fluent builder. It has no rules of its own: every step appends an event to a real `eventlog.Log` with the organisation domain's validation, the same as the seed loader and the control plane, so a story GitHub would refuse fails, wrapping the log's own sentinel (`errors.Is(err, eventlog.ErrReference)`). The examples in its tests are the documentation:
+[`internal/story`](../internal/story/doc.go) is the fluent builder. It has no rules of its own: every step appends an event to a real `eventlog.Log` with the organisation domain's validation, the same as the seed loader and the control plane, so a story GitHub would refuse fails, wrapping the check's own sentinel (`errors.Is(err, eventlog.ErrReference)`). The examples in its tests are the documentation:
 
 ```go
 w := story.New(t0)
@@ -95,7 +95,7 @@ seed, err := w.JSONL()
 
 - **The first failure is kept** and every later step does nothing, so one mistake isn't buried under the errors it causes. `Err`, `Events`, `Log`, `Save` and `JSONL` report it; `Check(t)` fails a test at once.
 - **A creation waits for its modifiers.** `User`, `Org`, `Repo` and `App` return handles that hold their event back, so `Repo("api").Private().AutoInit()` creates one private repository, not a public one that is then changed. The event is emitted at the next step or when the story is read out, so events stay in the order the code is written. A creation modifier after that fails the story.
-- **Time is a cursor.** It starts at the time given to `New`, advances one second per event (`Step(0)` for same-second ties), and `At` and `Wait` move it. The log refuses a backwards move. There is no clock, so a story dated in the future is recorded: scheduling happens when a seed is loaded under a clock.
+- **Time is a cursor.** It starts at the time given to `New`, advances one second per event (`Step(0)` for same-second ties), and `At` and `Wait` move it. A backwards move is refused.
 - **Actors default to the right person**: a user as themselves, an organisation's steps as its owner (`By` changes it), an App's token as the harness. `Do(actor, payload)` appends any event as any actor, which is how causes without a method of their own are written.
 
 The pull request domain adds handles the same way, told with `w.Repo("acme/api")` (see [pull requests](#pull-requests)): `OpenPR` and `PR(n)`, and for issues `OpenIssue(author, title)` (staged like a creation: `Body`, `WithLabels`, `WithAssignees`, `InMilestone`) and `Issue(n).By(actor)`, whose facet methods (`Label`, `Milestone`, `Assign`, `Lock`, `Comment`, `React` and their opposites) work on a plain issue or a pull request alike, with `Edit`, `Close(reason)`, `CloseAsDuplicate` and `Reopen` for a plain issue ([issues](domain-issues.md)), and its domain is in `domains.All` (`internal/domains`), the one list the twin and the builder both use.
@@ -156,7 +156,7 @@ A story's file holds only the story's own events, under a header that names the 
     {"extends":"../base.jsonl"}
     {"at":"2025-09-01T07:00:00Z","actor":"owen","type":"repo_created","payload":{...}}
 
-Every reader joins the two into the one seed the story tells ([`internal/seedfile`](../internal/seedfile/seedfile.go)): the base's lines, then the story's, each numbered (`seq`) as the line it now is. That is byte for byte what `world.Tell(name)` saves, so the log, its sequence numbers, IDs and times are the same whichever way it is read (`TestStorySeedsAreCurrent`, `TestStoryFilesLoadToTheLogTheWholeSeedGave`).
+Every reader joins the two into the one seed the story tells ([`internal/seedfile`](../internal/seedfile/seedfile.go)): the base's lines, then the story's, each numbered (`seq`) on from the base's last. That is byte for byte what `world.Tell(name)` writes, so the sequence numbers, IDs and times are the same whichever way it is read (`TestStorySeedsAreCurrent`).
 
 - **The binary** reads the file named by `extends`, relative to the story's own file, so `--seed-file` takes a story's path as it takes any seed's. A line number in a load error counts from the base's first line.
 - **Go code** calls `world.StoryJSONL(name)`, which joins the embedded story to the embedded base world and returns the whole seed.
@@ -166,7 +166,7 @@ What the header guards, and what it leaves alone:
 
 - **The base's file, by name.** With no `base.jsonl` where the header says, the story doesn't load (`seedfile.ErrBase`). A base must be a flat seed: one level.
 - **The base's length, only for a story that needs it.** IDs are made from sequence numbers, so a story whose events name something by ID is right only after exactly as many events as it was told after. Such a file's header has `"after"`, the number of the base's events, and on a base of another length it is refused by name (`seedfile.ErrStale`); loaded anyway it would be a valid log with, say, replies in the wrong threads. `page-edge-nested` is the only one: its replies carry `reply_to`. Its file is rewritten when the base world gains or loses an event, and no other story's is. The generator finds such a story by telling it a second time, one event later, and seeing whether what it tells changed (`world.StoryFile`).
-- **Not the base's content.** No hash, on purpose: it would rewrite every story with every change to the base world. A story names what it needs of the base world (a login, a repository), and the log refuses an event whose reference is gone, or that is dated before the base's last, on its line, as for any seed.
+- **Not the base's content.** No hash, on purpose: it would rewrite every story with every change to the base world. A story names what it needs of the base world (a login, a repository), and the twin refuses an event whose reference is gone, or that is dated before the base's last, on its line, as for any seed.
 
 | Story | Repository | What it sets up |
 | --- | --- | --- |
@@ -295,7 +295,7 @@ No token here has a packages scope, so to pull what isn't public, or to read any
 
 ## Decisions
 
-- **The builder validates through the log, not a copy of its rules**, and builds with no clock, so it needs no schedule or release step.
+- **The builder has a twin check each step, not a copy of its rules**.
 - **Three repositories, five with frank's.** The test org's four repositories become `api`, `ops` and `billing` (public, private, and private with an outside collaborator); a second public repository can be added when a card needs it.
 - **A maintainer and a triager** (`mia` and `tom`), so the levels between write and admin and between read and write have a viewer: without them no comparison sees a `maintain` or `triage` flag, and a bug there goes unseen. Maintain is on the public repository and triage on a private one, so one is above push where everyone can read and the other below push where few can. Their rules are believed (GitHub's docs on repository roles): no persona in the test org has either level yet, and card 046's new ones don't either.
 - **The pull requests come after everything else**, so the organisation domain's world is unchanged and its tests' dates still hold; one effect is that repositories' `pushed_at` now moves (a push or a merge), which the pushed-sort tests follow.

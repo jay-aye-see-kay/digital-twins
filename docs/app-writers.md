@@ -31,7 +31,7 @@ To start an App of your own, copy [`examples/reviewer`](webhooks.md#a-worked-exa
 | 7 | Check the new head; start a thread. Approved and with the check green, that thread alone holds the merge. Then fail the check too; bob dismisses the approval | `gate`, and `mender` for the thread and the approval |
 | 8 | Alice changes the base to `release` and back. The head, its checks and the threads stay; the diff changes | — |
 | 9 | Alice answers; `mender` approves and resolves its thread; `gate` passes the check. Each is needed. `gate` may not merge; `mender` does | `mender`: `contents:write` |
-| 10 | Everything reads the same over both REST versions and GraphQL, to each App and a member, and after a replay. An outsider finds nothing | — |
+| 10 | Everything reads the same over both REST versions and GraphQL, to each App and a member. An outsider finds nothing | — |
 
 - **Two Apps**, because one grant decides so much. `gate` can report but not decide: without `contents:write` its approval never counts, its request for changes is refused, and it can neither resolve a thread, dismiss a review nor merge. A real App with `contents:write` can play both.
 - **GitHub's rule decides what blocks**, not the consumer: one approval that a push dismisses, the check `gate` from that App alone (pinned by `app_id`), and [conversations resolved](domain-branch-protection.md#what-a-rule-does-to-a-merge). The consumer decides only what to say, and when its own thread is settled. The rule doesn't include admins, so owen [could get past it](domain-branch-protection.md#who-gets-past).
@@ -126,9 +126,9 @@ A write by an App passes three checks. Keep them apart: a role invented to satis
 | `pullwrite.AppPushesHead` ([pullwrite.go](../internal/github/pullwrite/pullwrite.go)), from both APIs before a branch is updated | Does the token hold `contents:write`, and cover the head's repository? If not, no-grant | The token, as narrowed |
 | `RequireGrant` ([may.go](../internal/projection/orgproj/may.go)), which a write's check asks (`pushAccess`, `reviewAccess`, …) | Does the **event's** installation grant the write on this repository (`Grant`)? If not, `ErrAppPermission`, which both APIs answer as no-grant | The installation, at the event |
 | `orgproj.CheckActing` ([may.go](../internal/projection/orgproj/may.go)) | Does the event's installation exist, is it the actor's App's, and is it not [suspended](server.md#apps)? | The event |
-| `PermissionOf` and `BotLevel` | The bot's role: admin with `administration:write`, write with `contents:write`, else read. Still asked, besides the grant: a dismissal needs write, which for a bot means `contents:write` | The installation |
+| `orgproj.InRepo` (`a.Role`), by `BotLevel` | The bot's role: admin with `administration:write`, write with `contents:write`, else read. Still asked, besides the grant: a dismissal needs write, which for a bot means `contents:write` | The installation |
 
-An event keeps its installation, not its token or the token's narrowing (`Writer.Append`, [write.go](../internal/twin/write.go)). So the API checks the token, the domain checks the installation, and replay needs no live token. Don't put a token in an event, and don't raise `BotLevel` for `pull_requests:write`: that would also let the bot push.
+An event keeps its installation, not its token or the token's narrowing (`Writer.Append`, [write.go](../internal/twin/write.go)). So the API checks the token, and the check asks the installation. Don't put a token in an event, and don't raise `BotLevel` for `pull_requests:write`: that would also let the bot push.
 
 > **Warning: the domain can't see a token's narrowing.** It judges a bot by its installation. A token narrowed to `contents:read` still has its installation's `contents:write` in every domain check, and one narrowed to some repositories still has them all. So a rule that depends on contents (or administration), or on reach, must be checked against the token by the API, before it appends. `Repository.Permission`, as the API reads it, is the token's own.
 
@@ -200,7 +200,7 @@ What `reviewwrite` already refuses for people (a pending review's body edit, a r
 
 ## Operations
 
-Both REST versions have every REST operation here, with the same grants. "Success" is I for an App in every row but the controls, whatever its grant's label. "Reads back" means through **both** APIs, with a fresh token, and after replay.
+Both REST versions have every REST operation here, with the same grants. "Success" is I for an App in every row but the controls, whatever its grant's label. "Reads back" means through **both** APIs, with a fresh token.
 
 ### Marker comments
 
@@ -211,7 +211,7 @@ Both REST versions have every REST operation here, with the same grants. "Succes
 | `issues/delete-comment` | `deleteIssueComment` | 204; the payload, for the bot's own | another actor's; gone already 404 | Absent from both lists; a human's comment still there |
 | `issues/list-comments`, `issues/get-comment` | `PullRequest.comments`, `node(id:)` | The marker is found by author and body | needs `issues:read` or `pull_requests:read` (D) | — |
 
-`TestAppMarkerLifecycle` and its neighbours ([app_marker_workflow_test.go](../internal/server/app_marker_workflow_test.go)) run it over the public server, and replay the log with every writing token revoked. To know:
+`TestAppMarkerLifecycle` and its neighbours ([app_marker_workflow_test.go](../internal/server/app_marker_workflow_test.go)) run it over the public server. To know:
 
 - A person moderates the bot's comment by the rules for anyone's: an admin edits it, write deletes it. It stays the bot's.
 - With `issues:write` alone an App may post, but not read the pull request. `addComment` then makes the comment and answers `subject` as `FORBIDDEN` beside it, by the twin's rule for reading a pull request (I).
@@ -230,7 +230,7 @@ GitHub has no "upsert": finding the marker and choosing create or update is the 
 - **An App reacts to anybody's comment**, unlike editing one: nothing of the comment changes.
 - **Reacting to a pull request takes `issues:write`**, though it is a pull request, and reacting to a line's comment `pull_requests:write`: an App that reviews and acknowledges commands with 👀 needs both. With `issues:write` alone it reacts to a pull request that it can't read, as it [comments on one](#marker-comments).
 - **A plain issue's reaction is unsupported**, with `issues:write` too, as every write there by an App. **A locked conversation's** is unsupported in an App's words; [a person's is too](domain-issues.md#assignees-and-reactions).
-- **The domain doesn't ask the installation's grant** for a reaction, as it does for a comment: worlds saved before this, the base world among them, tell of a bot that reacted with `pull_requests:write` alone, and must still load. Each API checks the token, and a seed may tell of any bot's reaction.
+- **The check doesn't ask the installation's grant** for a reaction, as it does for a comment: the base world tells of a bot that reacted with `pull_requests:write` alone. Each API checks the token.
 
 ### Reviews
 
@@ -244,7 +244,7 @@ GitHub has no "upsert": finding the marker and choosing create or update is the 
 | `pulls/update-review` | `updatePullRequestReview` | 200, own submitted review | another actor's; pending; blank | New body, same state |
 | `pulls/dismiss-review` | `dismissPullRequestReview` | 200, `DISMISSED` | see below; no message; a comment-only review | State on both; a `review_dismissed` event with the bot as actor; `reviewDecision` |
 
-`TestAppReviewSubmission` and its neighbours ([app_review_workflow_test.go](../internal/server/app_review_workflow_test.go)) run it over the public server and replay the log with the writing tokens revoked. To know:
+`TestAppReviewSubmission` and its neighbours ([app_review_workflow_test.go](../internal/server/app_review_workflow_test.go)) run it over the public server. To know:
 
 - **Inline comments** (REST's `comments`, GraphQL's `threads` and deprecated `comments`) go with it, and change nothing about its verdict: `AppVerdict` is asked of a review with threads, sent at once or submitted from a draft, as of one without.
 - Pending reviews are keyed by the bot's login, so any token of the App owns one. A push after it started leaves it on the old commit, when it can be discarded but not submitted, as a person's.
@@ -314,7 +314,7 @@ GitHub Actions' bot is unknown throughout, whether a seed tells of its review or
 
 **`resolvedBy` is a `User` in the schema, and a bot can be one.** GitHub shows a `User` with the bot's `BOT_` ID, its `[bot]` login, and a URL under `github.com/slug%5Bbot%5D` (O), and so does the twin (`resolverModel`, [convert_pr.go](../internal/github/graphql/convert_pr.go)), to every viewer. The other fields a `Bot` has too (`databaseId`, `avatarUrl`, the times) read as the bot's (I). The rest of `User`'s (`name`, `email`, `followers`, `viewerCanFollow` and so on) are `NOT_IMPLEMENTED` for a bot (`botAsUser`, [gate.go](../internal/github/graphql/gate.go)): what GitHub says there is U. A nullable one is null beside its error; a non-null one nulls `resolvedBy`, and never the thread. A bot among a pull request's `participants` is a `User` too, and answers those fields as a person with an empty profile would, which is [doubtful](../tasks/backlog/bot-participants.md).
 
-`TestAppThreadLifecycle` and its neighbours ([app_thread_workflow_test.go](../internal/server/app_thread_workflow_test.go)) run it over the public server, compare what both REST versions and GraphQL read, and replay the log with the writing tokens revoked. To know:
+`TestAppThreadLifecycle` and its neighbours ([app_thread_workflow_test.go](../internal/server/app_thread_workflow_test.go)) run it over the public server, and compare what both REST versions and GraphQL read. To know:
 
 - **Everything but resolving takes `pull_requests:write` alone**, on a token narrowed to just that too.
 - **`addPullRequestReviewComment`**, deprecated, isn't in the table, and is open for what the twin does for people: a reply (`inReplyTo`), and a new comment by `position` in the App's own pending review. A new one without a pending review is refused, as a person's is: whether GitHub starts one or publishes the comment isn't known.
@@ -331,7 +331,7 @@ GitHub Actions' bot is unknown throughout, whether a seed tells of its review or
 | `checks/create`, `checks/update` | `createCheckRun`, `updateCheckRun` | `checks:write` | 201, 200; another App's run is not found; a user is refused. The [review gate](#a-review-gate) uses both over REST |
 | `checks/create-suite`, `checks/rerequest-suite`, `checks/rerequest-run` | `createCheckSuite`, `rerequestCheckSuite`; none for a run | `checks:write` | As any App's |
 | `checks/set-suites-preferences` | `updateCheckSuitePreferences` | `administration:write` | As any App's |
-| `repos/create-commit-status` | none | `statuses:write` | By `statusAccess`: the resource's own grant, not `BotLevel` |
+| `repos/create-commit-status` | none | `statuses:write` | By `grantAccess`: the resource's own grant, not `BotLevel` |
 
 [Checks](checks.md) describes them. They are tested offline and not recorded.
 

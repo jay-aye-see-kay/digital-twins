@@ -203,7 +203,7 @@
 6 in    branches/branch-protection
 6 in    op:repos/codeowners-errors
 6 in    repos/rules
-6 later repos/rule-suites               | rule suites: a refused push or merge is no event, so the log can't give them (docs/rulesets.md#rule-suites)
+6 later repos/rule-suites               | rule suites: a refused push or merge is no write, so nothing has them (docs/rulesets.md#rule-suites)
 6 later orgs/rules                      | organisation rulesets need a paid plan, which the test org hasn't (docs/rulesets.md#organisation-rulesets)
 6 later orgs/rule-suites                | organisation rulesets, then rule suites (docs/rulesets.md#rule-suites)
 

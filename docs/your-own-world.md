@@ -1,15 +1,12 @@
 # A world of your own
 
-> How to give a twin the people, repositories, pipelines or packages that your test needs: make them over the API and save the result, or write a file of events by hand. A small world to copy for each twin, how time goes, and what a mistake looks like.
+> How to give a twin the people, repositories, pipelines or packages that your test needs: write a file of events by hand, or make them over the API. A small world to copy for each twin, how time goes, and what a mistake looks like.
 
-**Being replaced** ([one state](one-state.md)): a twin on the new engine, `github-twin` and `npm-twin` so far, gives no events back, so saving what you did waits for [snapshots](one-state.md#snapshots), and a line can't be ahead of the clock: it moves it.
+**Being replaced** ([one state](one-state.md#setting-a-world-up)): seeds go, for scripts over the API and `/__control`, and [snapshots](one-state.md#snapshots) of what they made.
 
-A twin's world is a list of events, each something that somebody did. A file of them, one JSON object a line, is a **seed**: `--seed-file` loads it, and `GET /__control/events` gives the whole world back as one. So there are two ways, and they mix.
+A twin's world is a list of events, each something that somebody did. A file of them, one JSON object a line, is a **seed**, which `--seed-file` loads. It says who did what, and when. The rest, such as a package's tarball, is easier done over the API once the twin runs, as your consumer would.
 
-- **Do it, and save it.** Start with a small seed or an example world, use the API as your consumer would, and save. Nothing to look up, and the easiest for what is awkward to write, such as a package's tarball.
-- **Write it.** Better for a world that a test's reader should understand, as the file says who did what, and when.
-
-Each twin has a catalogue of its events, with what each may have and an example of many: [`github-twin`'s](events-github.md), [`buildkite-twin`'s](events-buildkite.md) and [`npm-twin`'s](events-npm.md). To see how the twin would write something, do it over the API and look at the end of `GET /__control/events`.
+Each twin has a catalogue of its events, with what each may have and an example of many: [`github-twin`'s](events-github.md), [`buildkite-twin`'s](events-buildkite.md) and [`npm-twin`'s](events-npm.md).
 
 The commands below run from the root of this repository, as written. With a [released binary](https://github.com/jay-aye-see-kay/digital-twins/releases), say `github-twin` for `go run ./cmd/github-twin`. In a container, [mount the file](../README.md#running-the-github-twin).
 
@@ -27,7 +24,7 @@ The commands below run from the root of this repository, as written. With a [rel
 - **`at`**: whole seconds, in UTC, and never before the line above. Several may share a second.
 - **`actor`**: who did it. On GitHub and npm it is a login, on Buildkite an email address. `twin` is you, the harness, for what nobody there does: the rules of runners, a plan, a limit.
 - **`type`** and **`payload`**: from the catalogue. What an event needs has to be there by then: the user before their organisation, the repository before its push.
-- **`seq`**, the line's number, is in a file that the twin saved. Leave it out of one that you write. IDs are made from it, so a line put in the middle changes the IDs of what comes after.
+- **`seq`**, the line's number, is in the example worlds' files. Leave it out of one that you write. IDs are made from it, so a line put in the middle changes the IDs of what comes after.
 
 A token is an event too, and any word will do: `ada-token`. Use nothing real.
 
@@ -57,7 +54,7 @@ A repository's first push comes a few seconds after it was made, as GitHub sets 
     curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1/reviews -d '{"event":"APPROVE"}'
     curl -s -X PUT -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1/merge -d '{}'
 
-The pull request is merged, by the same IDs and at the same time. The twin's clock [goes on from where it was](server.md#a-saved-log), as the last line says:
+The pull request is merged:
 
     curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1
 
@@ -115,7 +112,7 @@ A granular token ends, as npm's do: with no `expires_at`, 7 days after it was ma
 
 ## Time
 
-- **`github-twin` and `npm-twin` start at the seed's last event**, or where [a saved log](server.md#a-saved-log) says its clock was, and each write moves the clock by a second. A read moves nothing. What takes time (a job, a day's downloads, a merge queue's wait) comes when you move the clock: `POST /__control/clock` with `{"advance":"2m"}` or `{"set":"2026-02-01T00:00:00Z"}`. The same seed and requests give the same answers and IDs.
+- **`github-twin` and `npm-twin` start at the seed's last event**, and each write moves the clock by a second. A read moves nothing. What takes time (a job, a day's downloads, a merge queue's wait) comes when you move the clock: `POST /__control/clock` with `{"advance":"2m"}` or `{"set":"2026-02-01T00:00:00Z"}`. The same seed and requests give the same answers and IDs.
 - **`buildkite-twin`'s clock runs**, at the machine's time, as its rate limits are of a minute. `--clock-run=false` makes it as the others.
 - **Any of them can be let run**: `--clock-run` does so from the start, at the machine's time unless `--clock-start` says another, and `{"run":true}` to `/__control/clock` later, from wherever a history left it ([the clock](server.md#the-clock)).
 - **Nothing is dated ahead**: to have something happen later, move the clock and then do it. A line with a later `at` sent to `/__control/events` moves the clock there first.

@@ -7,9 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
 // script posts a fault rule, which must be accepted, and returns its ID.
@@ -270,66 +267,6 @@ func TestFaultControlErrors(t *testing.T) {
 	}
 	if r := f.do(http.MethodPut, "/__control/faults", "", ""); r.status != http.StatusMethodNotAllowed || r.header.Get("Allow") != "DELETE, GET, POST" {
 		t.Errorf("PUT: %d %q", r.status, r.header.Get("Allow"))
-	}
-}
-
-// TestSeedCarryingFaultsReplays runs one script of requests against a twin
-// whose faults were scripted live, then against a twin built from its saved
-// events, and against a second twin from the same seed: every answer, in
-// order, is the same, because the rules are in the log and the calls are
-// counted in the order the twin serialises them.
-func TestSeedCarryingFaultsReplays(t *testing.T) {
-	t.Parallel()
-	script := func(f *fixture) []string {
-		out := make([]string, 0, 12)
-		for i := range 4 {
-			for _, r := range []reply{
-				f.do(http.MethodGet, "/repos/acme/web/pulls", "alice-token", ""),
-				f.query("bob-token", repoQuery),
-				f.do(http.MethodGet, "/repos/acme/api/pulls", "", ""),
-			} {
-				out = append(out, fmt.Sprintf("%d %d %s %s", i, r.status, r.header.Get("Retry-After"), r.body))
-			}
-		}
-		return out
-	}
-
-	live := newManual(t)
-	for _, rule := range []string{
-		`{"path":"/repos/{owner}/{repo}/pulls","after":1,"times":2,"effect":"secondary_rate_limit"}`,
-		`{"operation":"Repo","after":2,"effect":"primary_rate_limit"}`,
-		`{"method":"GET","path":"/repos/**","times":1,"effect":"service_unavailable"}`,
-		`{"operation":"Repo","after":1,"times":1,"effect":"graphql_error","error":{"path":"repository.name"}}`,
-		`{"operation":"Repo","effect":"query_timeout","over_nodes":0}`,
-	} {
-		live.script(rule)
-	}
-	saved := live.written()
-	if strings.Count(saved, `"type":"fault_scripted"`) != 5 {
-		t.Fatalf("saved events don't carry the rules:\n%s", saved)
-	}
-	want := script(live)
-	faulted := 0
-	for _, w := range want {
-		if !strings.Contains(w, " 200 ") {
-			faulted++
-		}
-	}
-	if faulted < 4 {
-		t.Fatalf("the script met too few faults to mean anything: %q", want)
-	}
-
-	for run := range 2 {
-		clk, err := clock.NewManual(start())
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := script(serveTwin(t, "", []byte(saved), twin.Config{Clock: clk}))
-		for i := range want {
-			if got[i] != want[i] {
-				t.Errorf("run %d, answer %d:\n got %s\nwant %s", run, i, got[i], want[i])
-			}
-		}
 	}
 }
 

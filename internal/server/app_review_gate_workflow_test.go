@@ -295,8 +295,7 @@ func (g *reviewGate) resolvesAndApproves() {
 }
 
 // 10. It all reads back the same over both REST versions and GraphQL, to a
-// fresh token of each App and to a member, and after a replay. An outsider
-// finds nothing.
+// fresh token of each App and to a member. An outsider finds nothing.
 func (g *reviewGate) readsTheSame() {
 	type everything struct {
 		Pull         pullView

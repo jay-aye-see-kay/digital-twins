@@ -127,7 +127,7 @@ The schema's three directives (`@docsCategory`, `@preview`, `@possibleTypes`) ar
 
 ## Running one field at a time
 
-gqlgen resolves the fields of a selection in goroutines. The twin is single-threaded: every read releases due events from the log, which isn't safe to call concurrently, and the server's lock covers the request, not the fields inside it. The gate holds a mutex around each field it lets through, so resolvers run one at a time, and `writeResponse` sorts the errors into document order (by the location of the field, then the list index) so a response doesn't depend on which goroutine finished first. A test with two failing root fields fails without it.
+gqlgen resolves the fields of a selection in goroutines. The twin is single-threaded: its state isn't safe to use concurrently, and the server's lock covers the request, not the fields inside it. The gate holds a mutex around each field it lets through, so resolvers run one at a time, and `writeResponse` sorts the errors into document order (by the location of the field, then the list index) so a response doesn't depend on which goroutine finished first. A test with two failing root fields fails without it.
 
 ## Implementing a field
 

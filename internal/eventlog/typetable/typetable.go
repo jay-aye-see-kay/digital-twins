@@ -1,8 +1,7 @@
-// Package typetable is the one table of the event types the twin's log has: a
-// row per type, in a file per domain. Whoever adds an event type adds its row,
-// and with it makes the decisions that packages far from the domain need of
-// every type. The handlers stay where they are: the table only says that each
-// decision was made, and how.
+// Package typetable is the one table of the twin's event types: a row per type, in a file per
+// domain. Whoever adds an event type adds its row, and with it makes the decisions that packages
+// far from the domain need of every type. The handlers stay where they are: the table only says
+// that each decision was made, and how.
 //
 // The webhook outbox (internal/webhook), REST's guard on its constants
 // (internal/github/rest) and some of the projection's systems (prproj) read it. It depends only on eventlog, so that any
@@ -68,8 +67,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// ErrTable means the table is malformed, or doesn't have exactly the log's
-// event types. Every error names the row.
+// ErrTable means the table is malformed, or doesn't have exactly the twin's event types. Every
+// error names the row.
 var ErrTable = errors.New("bad event type table (internal/eventlog/typetable)")
 
 // Row is one event type.

@@ -180,8 +180,8 @@ func TestTheDesignsExample(t *testing.T) {
 	}
 }
 
-// TestThePublicOriginAndTheBlobs: a tarball too large for an event is kept where the command
-// is told, and is at the origin that it is told.
+// TestThePublicOriginAndALargeTarball: a tarball too large for a line of a seed is at the origin
+// that the command is told.
 func TestThePublicOriginAndALargeTarball(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "seed.jsonl")

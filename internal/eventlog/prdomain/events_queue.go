@@ -77,7 +77,7 @@ type PREnqueued struct {
 	Async *AsyncMerge `json:"async,omitempty"`
 	// Auto says auto-merge added it, where it would have merged it on a branch
 	// without a queue: the actor is who enabled it, and it is enabled no more. The
-	// log appends it itself; a seed may have it too, as any saved log does.
+	// twin makes it itself; a seed may have it too.
 	Auto bool `json:"auto,omitempty"`
 }
 

@@ -54,7 +54,7 @@ func TestIssueLifecycleRules(t *testing.T) {
 		{"a pull request's type", nil, "alice", prdomain.IssueTypeChanged{Repo: "acme/api", Number: 1, Type: "Bug"}, eventlog.ErrInvalid},
 		{"a member is assignable", nil, "alice", prdomain.IssueAssigned{Repo: "acme/api", Number: 2, User: "carol"}, nil},
 		{"a stranger isn't", nil, "alice", prdomain.IssueAssigned{Repo: "acme/api", Number: 2, User: "dave"}, eventlog.ErrNotAllowed},
-		// One rule (card 096, orgdomain.CanBeAssigned): write, or a member.
+		// One rule (card 096): write, or a member.
 		{"a collaborator with triage isn't", func(w *story.World) {
 			w.Do("alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dave", Permission: orgdomain.Triage})
 		}, "alice", prdomain.IssueAssigned{Repo: "acme/api", Number: 2, User: "dave"}, eventlog.ErrNotAllowed},

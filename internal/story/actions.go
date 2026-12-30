@@ -99,7 +99,7 @@ type WorkflowRunRef struct {
 }
 
 // Run has the workflow run on a commit for an event, with the title GitHub would
-// show without a run-name (prdomain.DefaultDisplayTitle).
+// show without a run-name (displayTitle).
 func (wf *WorkflowRef) Run(sha, event string) *WorkflowRunRef {
 	title, ok := wf.repo.w.displayTitle(wf.repo.name, sha, event)
 	if !ok {

@@ -259,16 +259,23 @@ func (t postTransport) Do(w http.ResponseWriter, r *http.Request, ex gqlgen.Grap
 	}
 	warned := &legacyWarnings{}
 	responses, ctx := ex.DispatchOperation(withLegacyWarnings(withSpent(ctx, spent{cost: c, budget: b}), warned), oc)
-	resp := responses(ctx)
-	if c.dryRun {
+	ran(ctx, w, responses(ctx), oc, c.dryRun, warned)
+}
+
+// ran writes what a query that ran came to. There is none if whoever asked has gone: gqlgen then
+// runs nothing.
+func ran(ctx context.Context, w http.ResponseWriter, resp *gqlgen.Response, oc *gqlgen.OperationContext, dryRun bool, warned *legacyWarnings) {
+	switch {
+	case resp == nil:
+		return
+	case dryRun:
 		resp = rateLimitOnly(resp, oc)
-	} else {
+	default:
 		sayMissing(ctx, warned.addTo(resp), oc)
 	}
-	if timedOut(ctx, w, resp, oc) {
-		return
+	if !timedOut(ctx, w, resp, oc) {
+		writeResponse(w, oc.RawQuery, resp)
 	}
-	writeResponse(w, params.Query, resp)
 }
 
 // payer spends a query's cost from the viewer's budget and reports it in the

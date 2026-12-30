@@ -33,7 +33,7 @@ func teamFeature() feature {
 // teamID is a team's ID by its organisation's login and its slug.
 const teamID = `(SELECT t.id FROM teams t WHERE t.org_id = ` + orgID + ` AND t.slug_key = ?)`
 
-// findTeam is a team's ID, which the log's validation guarantees exists.
+// findTeam is a team's ID, which the check found.
 func findTeam(ctx context.Context, tx projection.Tx, org, slug string) (int64, error) {
 	var id int64
 	if err := tx.QueryRowContext(ctx, `SELECT `+teamID, key(org), key(slug)).Scan(&id); err != nil {

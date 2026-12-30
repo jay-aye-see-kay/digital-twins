@@ -8,10 +8,10 @@ import (
 )
 
 // What time does to a workflow run nobody reports on (card 308,
-// docs/actions.md#what-the-clock-does): each limit is a deadline of the log's
-// (docs/event-log.md#a-deadline), so what it brings on is an event, at its own second
-// however far the clock was moved. The limits are GitHub's, read from "Actions limits",
-// "Workflow syntax" and "Workflow cancellation" on 2026-12-27.
+// docs/actions.md#what-the-clock-does): each limit is a deadline
+// (docs/projection.md#what-a-write-brings-on), so what it brings on is a write, at its own second
+// however far the clock was moved. The limits are GitHub's, read from "Actions limits", "Workflow
+// syntax" and "Workflow cancellation" on 2026-12-27.
 const (
 	// CancelTimeout is how long a runner has to end a job it was told to stop: "After
 	// the 5 minute cancellation timeout period, the server will forcibly terminate".

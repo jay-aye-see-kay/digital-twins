@@ -20,8 +20,7 @@ import (
 )
 
 // The oracles recompute derived state with code other than the systems', and
-// compare after every event, so that "incremental equals rebuilt" can't hide
-// two copies of the same mistake.
+// compare after every event.
 
 // TestStaleApprovals checks the two ways an approval goes stale under a rule
 // that dismisses them: a push to the pull request's
@@ -56,7 +55,7 @@ func TestStaleApprovals(t *testing.T) {
 	}
 
 	tw := newTwin(t)
-	tw.replay(events, func(int, eventlog.Event) {})
+	tw.replay(events, nil)
 	const where = ` FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = 'acme/api' AND p.number = 1`
 	if got := tw.strings(`SELECT COALESCE(p.review_decision, '')` + where); got[0] != prproj.DecisionReviewRequired {
 		t.Errorf("#1's reviewDecision = %q, want %s", got[0], prproj.DecisionReviewRequired)
@@ -125,7 +124,7 @@ func TestCountsAreWhatTheRowsSay(t *testing.T) {
 func checkCounts(t *testing.T, events []eventlog.Event) {
 	t.Helper()
 	w := newTwin(t)
-	w.replay(events, func(i int, ev eventlog.Event) {
+	w.ReplayEach(events, func(ev eventlog.Event) {
 		pulls := w.strings(`SELECT p.id || '|' || i.comment_count || '|' || p.review_comment_count || '|' || p.review_count || '|' ||
 			p.commit_count || '|' || p.changed_files || '|' || p.additions || '|' || p.deletions FROM pulls p JOIN issues i ON i.pull_id = p.id ORDER BY p.id`)
 		for _, row := range pulls {
@@ -143,22 +142,21 @@ func checkCounts(t *testing.T, events []eventlog.Event) {
 				count(`SELECT COALESCE(sum(deletions), 0) FROM pull_files WHERE pull_id = ?`),
 			}
 			if got := strings.Join(want, "|"); got != row {
-				t.Fatalf("event %d (%s): pull %s counts %s, recomputed %s", i+1, ev.Type(), f[0], row, got)
+				t.Fatalf("event %d (%s): pull %s counts %s, recomputed %s", ev.Seq, ev.Type(), f[0], row, got)
 			}
 		}
 		// open_issues, the repository column the counts system writes, is the
 		// number of open issues, plain issues and pull requests together.
 		bad := w.strings(`SELECT r.full_name_key FROM repos r WHERE r.open_issues != (SELECT count(*) FROM issues i WHERE i.repo_id = r.id AND i.state = 'open')`)
 		if len(bad) != 0 {
-			t.Fatalf("event %d (%s): open_issues is wrong for %v", i+1, ev.Type(), bad)
+			t.Fatalf("event %d (%s): open_issues is wrong for %v", ev.Seq, ev.Type(), bad)
 		}
 	})
 }
 
-// TestUpdatedAtFollowsTheDoc replays the log with a second implementation of
-// the bump table, written from docs/domain-pull-requests.md "updatedAt" and
-// not from bump.go, and compares every pull request's updated_at after every
-// event, with the clock still (ties) and stepping.
+// TestUpdatedAtFollowsTheDoc tells stories to a second implementation of the bump table, written
+// from docs/domain-pull-requests.md "updatedAt" and not from bump.go, and compares every pull
+// request's updated_at after every event, with the clock still (ties) and stepping.
 func TestUpdatedAtFollowsTheDoc(t *testing.T) {
 	t.Parallel()
 
@@ -175,7 +173,7 @@ func checkUpdatedAt(t *testing.T, events []eventlog.Event) {
 	t.Helper()
 	o := &bumpOracle{updated: map[string]string{}, opened: map[string]int{}, head: map[string]string{}, fork: map[string]string{}, base: map[string]string{}, open: map[string]bool{}, merged: map[string]bool{}, labels: map[string]map[string]bool{}, milestone: map[string]int{}, assignees: map[string]int{}}
 	w := newTwin(t)
-	w.replay(events, func(i int, ev eventlog.Event) {
+	w.ReplayEach(events, func(ev eventlog.Event) {
 		o.apply(ev)
 		got := w.strings(`SELECT r.full_name_key || '#' || i.number || '=' || i.updated_at FROM issues i JOIN repos r ON r.id = i.repo_id ORDER BY 1`)
 		want := make([]string, 0, len(o.updated))
@@ -184,7 +182,7 @@ func checkUpdatedAt(t *testing.T, events []eventlog.Event) {
 		}
 		slices.Sort(want)
 		if !slices.Equal(got, want) {
-			t.Fatalf("event %d (%s): updated_at\n got %v\nwant %v", i+1, ev.Type(), got, want)
+			t.Fatalf("event %d (%s): updated_at\n got %v\nwant %v", ev.Seq, ev.Type(), got, want)
 		}
 	})
 }
@@ -472,7 +470,7 @@ func TestChildUpdatedAtFollowsTheDoc(t *testing.T) {
 		}
 		o := &childOracle{updated: map[string]string{}, repo: map[string]string{}, labels: map[string]int64{}, milestones: map[string]int64{}, opened: map[string]int{}, emptiable: map[int64]int{}, pending: map[int64][]int64{}, numbered: map[string]int{}, inMilestone: map[string]string{}}
 		w := newTwin(t)
-		w.replay(events, func(i int, ev eventlog.Event) {
+		w.ReplayEach(events, func(ev eventlog.Event) {
 			o.apply(ev)
 			got := w.strings(`SELECT 'label ' || id || '=' || updated_at FROM labels
 				UNION ALL SELECT 'milestone ' || id || '=' || updated_at FROM milestones
@@ -485,7 +483,7 @@ func TestChildUpdatedAtFollowsTheDoc(t *testing.T) {
 			}
 			slices.Sort(want)
 			if !slices.Equal(got, want) {
-				t.Fatalf("step %v, event %d (%s): children's updated_at\n got %v\nwant %v", step, i+1, ev.Type(), got, want)
+				t.Fatalf("step %v, event %d (%s): children's updated_at\n got %v\nwant %v", step, ev.Seq, ev.Type(), got, want)
 			}
 		})
 	}

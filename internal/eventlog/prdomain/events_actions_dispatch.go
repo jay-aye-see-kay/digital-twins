@@ -13,8 +13,8 @@ import (
 
 // Runs that somebody asks for (card 338, docs/actions.md#dispatches): a workflow by its file
 // on a branch or a tag, and whatever workflows are for an event of the caller's own. The run
-// follows the event, as a push's does (startRuns). "workflow_dispatch and repository_dispatch
-// events always create workflow runs", so a job's own token starts them too.
+// follows the event, as a push's does (prproj, run_starts.go). "workflow_dispatch and
+// repository_dispatch events always create workflow runs", so a job's own token starts them too.
 
 // Event types for dispatches.
 const (

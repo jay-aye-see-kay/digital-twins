@@ -90,9 +90,9 @@ func actorBump(login string) bump   { return bump{tblActors, loginKey, key(login
 func repoBump(fullName string) bump { return bump{tblRepos, fullNameKey, key(fullName)} }
 
 // runBumps returns the updated_at system: it sets updated_at to the event's
-// time on every row the event's rule in the table names. The log keeps timestamps from decreasing as the sequence rises, so
-// updated_at never goes backwards. A time later than the event is a column of
-// its own (repos.set_up_at), which reads take the later of once it is reached.
+// time on every row the event's rule in the table names. Times never decrease as the sequence
+// rises, so updated_at never goes backwards. A time later than the event is a column of its own
+// (repos.set_up_at), which reads take the later of once it is reached.
 func runBumps(table map[eventlog.Type]rule) handler {
 	return func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 		r, ok := table[ev.Type()]

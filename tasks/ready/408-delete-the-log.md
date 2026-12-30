@@ -29,4 +29,51 @@ Until here red was allowed. This card ends that.
 
 ## Done when
 
-- [ ] `mise run verify` passes, and `mise run fidelity` has no divergence that main didn't.
+- [ ] `mise run verify` passes: all but `TestBaseHasNoBuildForEver`, which is [413](413-no-more-events.md)'s.
+- [x] `mise run fidelity` has no divergence that main didn't.
+- [ ] `mise run mutants`, by the main session.
+
+## Outcome
+
+Nothing of the log is left but what a seed's lines need, and one test is red. No expected answer changed. The fidelity report is main's, byte for byte (96.3%).
+
+**What went**
+
+- `Unscheduled`, `ErrNotYet`, `ExecOne`, and the branch of both APIs for a batch that is half taken, which can't be any more.
+- **`no_workflow_runs`** of `repo_created` and `repo_generated`, which was there to repair a log of v0.0.8. A seed says `workflow_runs_set` instead.
+- Tests of saved logs, with the log of v0.0.8 that one read; `TestStoryCoversEveryEventType`, as `TestNarrowSystemsMissNothing` asks more; and in `TestBotVerdicts` the writes after which nobody compared any more.
+- In the docs, the schedule, dry runs, a saved log, a broken twin. `event-log.md` is now what a write is and how to add one, in 4,700 words for 8,100. `AGENTS.md` has the rules of the one state.
+
+**What was mended**
+
+- **GraphQL's nil response**: gqlgen runs nothing, and gives none, for a request whose client has gone by then. That was a panic. Now nothing is answered (`TestAskedAndGone`).
+- **`scripts/capture/dry-run.sh`**, broken since 394, counts invitations by what the scripts asked. Tried with `restore-org.sh` and `org-writes.sh`.
+- The oracles of `updatedAt`, counts and pushes look after every single write, the twin's own too, and still hold. `prtest.Story` is the one story, `WholeStory`'s.
+
+**Not done: `ReactionAdded`'s check doesn't ask an App's grant.** The example world itself has a bot that reacts with `pull_requests` alone. With the check, and those two reactions a person's, `TestReactionsAndBots` and `TestPullRequestConnections` expect another answer. The APIs have to check a token anyway, as it can be narrower than its installation.
+
+**The gate is ready to be run.** Each mutant's text is there once, and each builds. None was gone.
+
+### Proposal: names at the end
+
+Do it in one commit once nobody works beside it (415), by a script: import paths and the word before the dot. The compiler finds what is wrong.
+
+| Now | Then | Files | Uses |
+| --- | --- | --- | --- |
+| `eventlog`, `Event`, `ErrInvalid` | `write`: `write.Write`, `write.Draft`, `write.ErrInvalid` | 605 | 6,152 |
+| `projection`, `Projection` | `state`: `state.Module`, `state.DB`, `state.State` | 432 | 4,197 |
+| `eventlog/orgdomain`, `prdomain`, `pkgdomain` | `github/org`, `pr`, `pkg` | 526, 467, 56 | 5,572, 8,623, 745 |
+| `projection/orgproj`, `prproj`, `pkgproj` | `github/orgstate`, `prstate`, `pkgstate` | 319, 215, 25 | 2,225, 2,123, 174 |
+| `faultdomain` with `faultproj`, and so `consist` and `hook` | One package each: `github/faultrules`, `consistency`, `hooks` | 68 | 508 |
+| `domains`, `eventlog/typetable` | `github/modules`, `github/writetypes` | 20 | 30 |
+
+- **Keep two packages for the three large ones.** What a write says, with the pure rules, is what stories, webhooks and handlers use, and has no SQL. In one, `pr` would be 48,000 lines, with some 30 names that clash.
+- **Buildkite's and npm's `domain` is another thing**: contents, checks and changes, where `proj` only reads. Make each pair one package (`npm/org`): the largest is 4,000 lines without tests.
+- **`Apply`, `Check`, systems, follow-ups and deadlines** are right as they are. 'Projection' in the docs (`projection.md`) becomes 'state', and `event-log.md` `writes.md`; some 360 paths in docs, cards and settings follow.
+- **Not by script**: comments that say "the domain" for a check (150 or more), 'appended' for written, and `typetable`, which finds a type's file by its package's name.
+- What it costs besides: every branch that is open then.
+
+### For later cards
+
+- **413**: what goes with seeds is in [its list](413-no-more-events.md#in-scope).
+- **415**: dead on main too, and left: `prproj.Reader`'s `ReleaseAnywhere` and `EnvironmentReviewerAccount`, `prproj.ListState`, `scope.InScopeFields`, and the columns `reviews.dismissed_by_id` and `gone_issues.to_repo_id`, which nothing reads. `execOne`, `exec` and `one` of `prproj` and `orgproj` are `Tx.Exec`, `ExecAll` and `Get` with an error that nobody can answer: 433 calls.

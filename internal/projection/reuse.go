@@ -114,7 +114,6 @@ func (p *Projection) reused(ctx context.Context, img *Image) (*sql.DB, error) {
 			}
 			return nil, err
 		}
-		p.again = true
 		return db, nil
 	}
 	db, err := p.restore(ctx, img)
@@ -126,10 +125,6 @@ func (p *Projection) reused(ctx context.Context, img *Image) (*sql.DB, error) {
 	}
 	return db, nil
 }
-
-// Reused is whether the projection was made on a database an earlier one of its
-// image left (Image.Reusing). Nothing it answers depends on it.
-func (p *Projection) Reused() bool { return p.again }
 
 // idleConnector gives a database the one connection it is made for.
 type idleConnector struct {

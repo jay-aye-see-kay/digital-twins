@@ -242,8 +242,7 @@ func (names testMergeNames) check(t *testing.T, why string, p prproj.Pull, want 
 }
 
 // A delay is fixed in the tick of the event it delays: turning the setting
-// off later doesn't make a pending bump readable early, and a rebuild from
-// the log is the same projection.
+// off later doesn't make a pending bump readable early.
 func TestDelaysAreFixedWhenTheEventHappens(t *testing.T) {
 	t.Parallel()
 

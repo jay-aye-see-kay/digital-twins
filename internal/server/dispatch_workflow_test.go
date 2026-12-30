@@ -41,8 +41,7 @@ jobs: {ship: {runs-on: x, steps: [{run: make ship}]}}
 // is told of the dispatch, then of the run and of each job, by the run's ID, and reads how it
 // ended, while a runner that is a program of its own runs the jobs. A job then starts a
 // deployment with its own token, by either dispatch. The
-// repository's own webhook hears of the runs, and not of the dispatches. The log saved loads
-// as the same world.
+// repository's own webhook hears of the runs, and not of the dispatches.
 //
 // Documented: what the two operations answer, whose file and which commit a run has, that a
 // job's token starts runs by these alone, and who can subscribe to the webhooks. Believed:

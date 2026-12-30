@@ -20,8 +20,7 @@ type Refusal int
 
 // The kinds of refusal, from the eventlog sentinels a domain's check wraps.
 const (
-	// NotRefused is no refusal: nil, or a failure of the log or the
-	// projection (a twin fault, answered as one).
+	// NotRefused is no refusal: nil, or a fault of the twin's, answered as one.
 	NotRefused Refusal = iota
 	// RefusedBlocked is ErrBlocked: refused because of a block (card 078).
 	// It is wrapped beside eventlog.ErrInvalid, so an API that doesn't

@@ -90,8 +90,8 @@ func applyUserTwoFactorSet(ctx context.Context, tx projection.Tx, _ eventlog.Eve
 }
 
 // applyUserFlagged records the flag for search, which hides a flagged
-// account and refuses its repository searches; the domain refuses its
-// acceptance of an invitation (orgdomain.UserFlagged).
+// account and refuses its repository searches; it can't accept an invitation
+// (orgdomain.UserFlagged).
 func applyUserFlagged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.UserFlagged) error {
 	if p.Lifted {
 		return exec(ctx, tx, `DELETE FROM flagged WHERE user_id = (SELECT id FROM actors WHERE login_key = ?)`, key(p.Login))
