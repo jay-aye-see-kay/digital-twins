@@ -61,7 +61,7 @@ func jobsOf(db projection.DB, build int64) []jobRow {
 		if err == nil {
 			j.rule, err = readRule(db, rule)
 		}
-		return j, err //nolint:wrapcheck // All says what it is of
+		return j, err
 	}, `SELECT id, number, place, rule, accepted_at IS NOT NULL, started_at, exit_status, late,
 			unblocked_at IS NOT NULL, canceled, timed_out_at, expired, retrying IS NOT NULL, state, soft_failed, unblockable, turn, runnable_at, finished_at, timeout, expiry, created_at
 		FROM jobs WHERE build_id = ? AND NOT replaced ORDER BY place, number`, build)
@@ -88,7 +88,7 @@ func readRule(db projection.DB, text string) (rule jobs.Step, err error) {
 		if rule, ok = (*read)[text]; ok {
 			return nil
 		}
-		if err := json.Unmarshal([]byte(text), &rule); err != nil {
+		if err := json.Unmarshal([]byte(text), &rule); err != nil { //nolint:musttag // the twin's own, read back as it was written
 			return fmt.Errorf("%w: a step's rule: %w", projection.ErrDatabase, err)
 		}
 		if len(*read) >= maxRulesRead {

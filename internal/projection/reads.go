@@ -58,8 +58,8 @@ func (r *reads) QueryRowContext(ctx context.Context, query string, args ...any) 
 
 // setReadClock writes the moment that reads are made at, which is the one write that a
 // traced request may make.
-func (r *reads) setReadClock(at string) error {
-	ctx := context.WithValue(context.Background(), untracedKey{}, true)
+func (r *reads) setReadClock(ctx context.Context, at string) error {
+	ctx = context.WithValue(context.WithoutCancel(ctx), untracedKey{}, true)
 	if _, err := r.on().ExecContext(ctx, `UPDATE temp.read_clock SET now = ?`, at); err != nil {
 		return fmt.Errorf("%w: set the read clock: %w", ErrDatabase, err)
 	}

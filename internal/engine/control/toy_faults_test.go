@@ -35,9 +35,9 @@ func fallReading(tx projection.Tx, door string) error {
 	if door != trapdoor {
 		return nil
 	}
-	_, err := projection.QueryAll(tx.Context(), tx, func(*sql.Rows) (any, error) {
+	_, err := projection.QueryAll(tx.Context(), tx, func(*sql.Rows) (int, error) {
 		fallAt(door, trapdoor)
-		return nil, nil
+		return 0, nil
 	}, `SELECT name FROM doors`)
 	return err //nolint:wrapcheck // for the test to see
 }

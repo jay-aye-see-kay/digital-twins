@@ -266,7 +266,7 @@ func (p *Projection) Read(ctx context.Context) (ReadDB, error) {
 	// Only Read writes the read clock, so it is only written when it moves:
 	// a request reads many times at one moment (card 062).
 	if at := FormatTime(now); at != p.readClock {
-		if err := p.reads.setReadClock(at); err != nil {
+		if err := p.reads.setReadClock(ctx, at); err != nil {
 			return nil, err
 		}
 		p.readClock = at

@@ -116,8 +116,8 @@ func InRepo(db projection.DB, ev eventlog.Event, fullName string) (RepoAccess, e
 	if by.job != 0 {
 		db.Get(`SELECT -id FROM installation_tokens WHERE job_id = ?`, []any{by.job}, &holder)
 	}
-	a := RepoAccess{By: by, named: fullName}
-	if !a.find(db, `r.full_name_key = ?3`, holder, by.installation, key(fullName)) {
+	a, ok := repoWhere(db, `r.full_name_key = ?3`, holder, by.installation, key(fullName))
+	if a.By, a.named = by, fullName; !ok {
 		return a, fmt.Errorf("%w: repository %q", eventlog.ErrReference, fullName)
 	}
 	return a, nil
@@ -125,12 +125,12 @@ func InRepo(db projection.DB, ev eventlog.Event, fullName string) (RepoAccess, e
 
 // RepoAt is a repository by its ID, to nobody in particular. ok is false for one that is gone.
 func RepoAt(db projection.DB, id int64) (a RepoAccess, ok bool) {
-	ok = a.find(db, `r.id = ?3`, 0, 0, id)
+	a, ok = repoWhere(db, `r.id = ?3`, 0, 0, id)
 	a.named = a.FullName
 	return a, ok
 }
 
-func (a *RepoAccess) find(db projection.DB, where string, holder, installation int64, is any) (ok bool) {
+func repoWhere(db projection.DB, where string, holder, installation int64, is any) (a RepoAccess, ok bool) {
 	var name string
 	// A bot has a row for every organisation that its App is in, and through an installation
 	// it reaches that one's alone. Not a LEFT JOIN, which SQLite plans again for every
@@ -142,7 +142,7 @@ func (a *RepoAccess) find(db projection.DB, where string, holder, installation i
 		WHERE `+where, []any{holder, installation, is},
 		&a.ID, &a.Owner, &name, &a.OwnerID, &a.OwnerIsOrg, &a.Private, &a.Plan, &a.Fork, &a.DefaultBranch, &a.Archived, projection.ScanTime(&a.SetUpAt), projection.ScanJSON(&a.Settings), &a.Role)
 	a.FullName = a.Owner + "/" + name
-	return ok
+	return a, ok
 }
 
 // Require refuses an actor who has less than a role there, and anybody where the repository is

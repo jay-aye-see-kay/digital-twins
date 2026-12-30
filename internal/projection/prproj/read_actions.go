@@ -183,7 +183,7 @@ func workflowPlan(ctx context.Context, q projection.Querier, suite int64) (plan 
 		}
 		return err
 	})
-	return plan, err
+	return plan, err //nolint:wrapcheck // workflowPlans says what it is
 }
 
 // keptPlans are plans by their suites. Each step of a run asks for its plan, which nobody changes
