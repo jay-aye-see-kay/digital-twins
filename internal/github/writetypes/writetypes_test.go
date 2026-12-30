@@ -40,7 +40,7 @@ func TestRows(t *testing.T) {
 	if s := got.ConstantsSafe(); len(s) != 2 || s[0] != "thing_hidden" || s[1] != "thing_made" {
 		t.Errorf("ConstantsSafe = %v", s)
 	}
-	if err := got.Check([]write.Payload{made{}}); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "writetypes.txt:4: thing_hidden: no domain has the event type") {
+	if err := got.Check([]write.Payload{made{}}); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "writetypes.txt:4: thing_hidden: no domain has the write type") {
 		t.Errorf("a row for no type: %v", err)
 	}
 	delete(got, "thing_hidden")
@@ -73,7 +73,7 @@ func TestBadRows(t *testing.T) {
 
 func TestCheckNamesWhatIsMissing(t *testing.T) {
 	t.Parallel()
-	if err := (Table{}).Check([]write.Payload{made{}}); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "event type thing_made has no row: add one to writetypes.txt") {
+	if err := (Table{}).Check([]write.Payload{made{}}); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "write type thing_made has no row: add one to writetypes.txt") {
 		t.Errorf("a type without a row: %v", err)
 	}
 	elsewhere, err := table(t, map[string]string{"org.txt": "thing_made | safe | gate | no size | rules | family\n"})

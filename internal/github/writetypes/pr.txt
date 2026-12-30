@@ -1,5 +1,5 @@
-# The pull request domain's event types (internal/github/prdomain).
-# One row per event type; writetypes.go says what each column means.
+# The pull request domain's write types (internal/github/prdomain).
+# One row per write type; writetypes.go says what each column means.
 #   type | constants | gate | size | rules | webhook
 
 # The pull request domain's write types, reviewed for both groups of constants

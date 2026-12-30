@@ -46,7 +46,7 @@ type Place struct {
 // (docs/server.md#snapshots). A request is seen through by the world that it came to, which
 // is closed once it has no more of them.
 type Worlds struct {
-	flags  *Seeded
+	flags  *From
 	make   func(at Place) (World, error)
 	dir    string
 	failed chan error     // the first failure of who sends webhooks
@@ -69,7 +69,7 @@ var errReplaced = errors.New("a snapshot has taken the place of the twin's world
 
 // Begin makes the first world of the command called name, with a function that makes each
 // later one too. Close them once nothing serves them.
-func Begin(name string, flags *Seeded, build func(at Place) (World, error)) (*Worlds, error) {
+func Begin(name string, flags *From, build func(at Place) (World, error)) (*Worlds, error) {
 	var from *statedb.Image
 	if flags.FromSnapshot != "" {
 		if _, err := os.Stat(flags.FromSnapshot); err != nil { // SQLite wouldn't say what is wrong

@@ -68,7 +68,7 @@ func TestClock(t *testing.T) {
 	}
 }
 
-func parsed(run bool, args, variable string) (s command.Seeded, out string, err error) {
+func parsed(run bool, args, variable string) (s command.From, out string, err error) {
 	var says strings.Builder
 	flags := flag.NewFlagSet("a-twin", flag.ContinueOnError)
 	flags.SetOutput(&says)
@@ -79,7 +79,7 @@ func parsed(run bool, args, variable string) (s command.Seeded, out string, err 
 		}
 		return ""
 	}}
-	s = command.Seeded{ClockRun: run}
+	s = command.From{ClockRun: run}
 	err = s.Parse(flags, strings.Fields(args), env)
 	return s, says.String(), err
 }

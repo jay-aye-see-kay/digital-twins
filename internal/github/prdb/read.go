@@ -285,9 +285,6 @@ func (p Pull) layersState() string {
 	return MergeStateClean
 }
 
-// ListState is a pull request state to filter a listing by.
-type ListState = prdomain.State
-
 // PullSort is how pull requests are ordered.
 type PullSort string
 

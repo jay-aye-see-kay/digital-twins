@@ -1,5 +1,5 @@
-# The package domain's event types (internal/github/pkgdomain).
-# One row per event type; writetypes.go says what each column means.
+# The package domain's write types (internal/github/pkgdomain).
+# One row per write type; writetypes.go says what each column means.
 #   type | constants | gate | size | rules | webhook
 
 # The package domain's writes (cards 201, 208 and 212), reviewed for both

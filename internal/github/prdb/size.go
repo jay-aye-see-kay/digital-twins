@@ -60,7 +60,7 @@ func runRepoSize(ctx context.Context, tx statedb.Tx, w write.Write) error {
 	case prdomain.PROpened, prdomain.PRReopened, prdomain.PRMerged, prdomain.MergeGroupMerged:
 		repo, _ = repoOf(w)
 	default:
-		return fmt.Errorf("%w: the event type table has the size worked out after %s, and runRepoSize doesn't say of which repository", ErrPayload, w.Type())
+		return fmt.Errorf("%w: the write type table has the size worked out after %s, and runRepoSize doesn't say of which repository", ErrPayload, w.Type())
 	}
 	return exec(ctx, tx, size+`SELECT bytes FROM repo_blobs WHERE repo_id = repos.id))
 		WHERE network_id = (SELECT network_id FROM repos WHERE full_name_key = ?)`, key(repo))

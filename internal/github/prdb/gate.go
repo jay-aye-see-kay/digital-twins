@@ -147,7 +147,7 @@ func gateIn(ctx context.Context, tx statedb.Tx, w write.Write) (in gatePulls, ok
 	}
 	repo, ok := gateScope(w)
 	if repo == "" {
-		return in, false, fmt.Errorf("%w: the event type table has the gate run after %s, and gateScope doesn't say in which repository", ErrPayload, w.Type())
+		return in, false, fmt.Errorf("%w: the write type table has the gate run after %s, and gateScope doesn't say in which repository", ErrPayload, w.Type())
 	}
 	if !ok {
 		return in, false, nil

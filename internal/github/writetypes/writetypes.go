@@ -11,7 +11,7 @@
 //
 //	type | constants | gate | size | rules | webhook
 //
-// The type is the event's, as its payload's EventType has it, and the file is
+// The type is the event's, as its payload's WriteType has it, and the file is
 // its domain's: orgdomain's are in org.txt. No cell is ever empty.
 //
 // Constants is safe: the type was reviewed and changes none of the documented
@@ -69,7 +69,7 @@ import (
 
 // ErrTable means the table is malformed, or doesn't have exactly the twin's write types. Every
 // error names the row.
-var ErrTable = errors.New("bad event type table (internal/github/writetypes)")
+var ErrTable = errors.New("bad write type table (internal/github/writetypes)")
 
 // Row is one write type.
 type Row struct {
@@ -143,14 +143,14 @@ func (t Table) Check(payloads []write.Payload) error {
 		want := fileOf(p)
 		switch r, ok := t[typ]; {
 		case !ok:
-			errs = append(errs, fmt.Errorf("%w: event type %s has no row: add one to %s", ErrTable, typ, want))
+			errs = append(errs, fmt.Errorf("%w: write type %s has no row: add one to %s", ErrTable, typ, want))
 		case r.file != want:
 			errs = append(errs, r.bad("its domain's file is %s", want))
 		}
 	}
 	for _, typ := range slices.Sorted(maps.Keys(t)) {
 		if !known[typ] {
-			errs = append(errs, t[typ].bad("no domain has the event type"))
+			errs = append(errs, t[typ].bad("no domain has the write type"))
 		}
 	}
 	return errors.Join(errs...)

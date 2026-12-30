@@ -115,6 +115,6 @@ func ExampleWorld_Err() {
 	fmt.Println(err)
 	fmt.Println(errors.Is(err, story.ErrStory), errors.Is(err, write.ErrReference))
 	// Output:
-	// invalid story: member_invited by "alice" at 2026-01-05T09:00:02Z: write 3 (member_invited): unknown reference: user "bob"
+	// invalid story: member_invited by "alice" at 2026-01-05T09:00:02Z: event 3 (member_invited): unknown reference: user "bob"
 	// true true
 }

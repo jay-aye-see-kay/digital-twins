@@ -30,7 +30,7 @@ func TestBecause(t *testing.T) {
 		if err == nil || err.Error() != c.words {
 			t.Errorf("%s: %v, want %q", c.name, err, c.words)
 		}
-		wrapped := fmt.Errorf("write 7: %w", err)
+		wrapped := fmt.Errorf("event 7: %w", err)
 		for _, is := range c.is {
 			if !errors.Is(wrapped, is) {
 				t.Errorf("%s: is not %v", c.name, is)

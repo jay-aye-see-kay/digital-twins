@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -393,23 +392,6 @@ func (r *Reader) seesDrafts(ctx context.Context, v Viewer, repoID int64) bool {
 // repository with none.
 func (r *Reader) LatestRelease(ctx context.Context, v Viewer, repoID int64) (Release, error) {
 	return r.releaseWhere(ctx, v, repoID, `r.is_latest`)
-}
-
-// ReleaseAnywhere is the release with the ID, whichever repository's, as the
-// viewer sees it: a node's lookup.
-func (r *Reader) ReleaseAnywhere(ctx context.Context, v Viewer, id int64) (Release, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Release{}, fmt.Errorf("read releases: %w", err)
-	}
-	var repoID int64
-	if err := db.QueryRowContext(ctx, `SELECT repo_id FROM releases WHERE id = ?`, id).Scan(&repoID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return Release{}, fmt.Errorf("%w: release %d", ErrNotFound, id)
-		}
-		return Release{}, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
-	return r.Release(ctx, v, repoID, id)
 }
 
 // ReleaseState is the release with the ID as it is, draft or not, whoever

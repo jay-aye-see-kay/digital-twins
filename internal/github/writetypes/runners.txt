@@ -1,5 +1,5 @@
-# The runner rules' event types (internal/engine/runners).
-# One row per event type; writetypes.go says what each column means.
+# The runner rules' write types (internal/engine/runners).
+# One row per write type; writetypes.go says what each column means.
 #   type | constants | gate | size | rules | webhook
 
 # The harness's rules for who runs GitHub Actions' jobs (card 343) change nothing GitHub

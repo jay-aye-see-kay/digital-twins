@@ -341,7 +341,7 @@ func TestHandlerSeesViewerAndReader(t *testing.T) {
 type failing struct{}
 
 func (failing) Traced(*readtrace.Trace, func() error) error {
-	return fmt.Errorf("%w: write 9 (token_issued): observer failed: boom", statedb.ErrFault)
+	return fmt.Errorf("%w: event 9 (token_issued): observer failed: boom", statedb.ErrFault)
 }
 
 func TestBrokenTwinAnswersEveryAPIRequestWithAClearError(t *testing.T) {

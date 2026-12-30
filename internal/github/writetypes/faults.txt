@@ -1,5 +1,5 @@
-# The fault domain's event types (internal/github/faults).
-# One row per event type; writetypes.go says what each column means.
+# The faults' write types (internal/github/faults).
+# One row per write type; writetypes.go says what each column means.
 #   type | constants | gate | size | rules | webhook
 
 # The harness's scripted faults (card 021) change how the twin answers, and

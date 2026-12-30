@@ -51,7 +51,7 @@ In a third, alice gives her repository the workflow and pushes a tag. Nothing el
     ended() { curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/repos/acme/ops/actions/runs | jq -e '.workflow_runs[0].conclusion'; }
     for _ in $(seq 60); do ended && break; sleep 1; done
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/repos/acme/ops/releases/tags/v1.2.0 | jq '{tag_name, author: .author.login, assets: [.assets[].name], body}'
-    curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/repos/acme/ops/actions/runs | jq -c '.workflow_runs[] | {name, write, head_branch, conclusion}'
+    curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8080/repos/acme/ops/actions/runs | jq -c '.workflow_runs[] | {name, event, head_branch, conclusion}'
 
 The release is `github-actions[bot]`'s, with the two files of the build and [the notes GitHub would write](docs/domain-releases.md#generated-notes), which name the pull request that `acme/ops` has merged, and the run has succeeded. [What the runner runs, and what it refuses by name](docs/actions-runner.md), is short of GitHub's own: actions are run from the twin's repositories, and `actions/checkout` and the two for artifacts have stand-ins.
 

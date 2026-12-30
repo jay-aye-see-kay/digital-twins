@@ -1,5 +1,5 @@
-# The hook domain's event types (internal/github/hooks).
-# One row per event type; writetypes.go says what each column means.
+# The hooks' write types (internal/github/hooks).
+# One row per write type; writetypes.go says what each column means.
 #   type | constants | gate | size | rules | webhook
 
 # An App's answer to a webhook delivery (card 183) and its asking for one again

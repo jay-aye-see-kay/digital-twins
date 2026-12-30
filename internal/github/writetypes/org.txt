@@ -1,5 +1,5 @@
-# The organisation domain's event types (internal/github/orgdomain).
-# One row per event type; writetypes.go says what each column means.
+# The organisation domain's write types (internal/github/orgdomain).
+# One row per write type; writetypes.go says what each column means.
 #   type | constants | gate | size | rules | webhook
 
 # The team writes (cards 070 and 077), reviewed for both groups of constants: a team

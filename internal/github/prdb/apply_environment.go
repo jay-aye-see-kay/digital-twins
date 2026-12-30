@@ -403,15 +403,6 @@ func (r *Reader) NamePatterns(ctx context.Context, v Viewer, repoID int64, envir
 	}, `SELECT id, name, target FROM environment_patterns WHERE environment_id = ? ORDER BY id`, env.ID)
 }
 
-// EnvironmentReviewerAccount is a reviewer who is a user.
-func (r *Reader) EnvironmentReviewerAccount(ctx context.Context, v Viewer, id int64) (orgdb.Account, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return orgdb.Account{}, err
-	}
-	return e.account(ctx, id)
-}
-
 // PendingDeployment is an environment that jobs of a workflow run wait for.
 type PendingDeployment struct {
 	Environment Environment

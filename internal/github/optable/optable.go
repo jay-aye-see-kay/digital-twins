@@ -222,7 +222,7 @@ func (t Table) CheckWrites(payloads []write.Payload) error {
 	for _, id := range slices.Sorted(maps.Keys(t)) {
 		for _, typ := range t[id].Writes {
 			if !known[typ] {
-				errs = append(errs, t[id].bad("no domain has the event type %q", typ))
+				errs = append(errs, t[id].bad("no domain has the write type %q", typ))
 			}
 		}
 	}
@@ -367,7 +367,7 @@ func setWrites(r *Row, cell string) error {
 	for typ := range strings.SplitSeq(cell, ",") {
 		t := write.Type(strings.TrimSpace(typ))
 		if t == "" || slices.Contains(r.Writes, t) {
-			return r.bad("an empty or repeated event type in %q", cell)
+			return r.bad("an empty or repeated write type in %q", cell)
 		}
 		r.Writes = append(r.Writes, t)
 	}
