@@ -236,7 +236,7 @@ func sameJSON(t *testing.T, a json.RawMessage, b string) bool {
 	return reflect.DeepEqual(x, y)
 }
 
-// attemptedLog is a log of five deliveries, each attempted with another outcome,
+// attemptedLog is a twin whose seed has five deliveries, each attempted with another outcome,
 // and one that wasn't.
 func attemptedLog(t *testing.T) (f *fixture, jwt string, ids []int64) {
 	t.Helper()

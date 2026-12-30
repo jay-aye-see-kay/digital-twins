@@ -207,12 +207,18 @@ func (o *Outbox) Around(tx projection.Tx, ev eventlog.Event) (after func() error
 	if owes == nil && !ended {
 		return nil, nil //nolint:nilnil // most writes owe nobody anything
 	}
+	learn := tx.OnCommit
+	if o.loading {
+		// A seed is one transaction, whose attempts are at calls of its own, and there is no twin
+		// if it fails.
+		learn = func(fn func()) { fn() }
+	}
 	return func() error {
 		if ended {
 			if err := o.attemptable(ev, attempt.AttemptOf()); err != nil {
 				return err
 			}
-			tx.OnCommit(func() { o.attempted(ev, attempt.AttemptOf()) })
+			learn(func() { o.attempted(ev, attempt.AttemptOf()) })
 		}
 		if owes == nil {
 			return nil
@@ -225,7 +231,7 @@ func (o *Outbox) Around(tx projection.Tx, ev eventlog.Event) (after func() error
 		if err != nil {
 			return err
 		}
-		tx.OnCommit(func() { o.calls = append(o.calls, made...) })
+		learn(func() { o.calls = append(o.calls, made...) })
 		return nil
 	}, nil
 }

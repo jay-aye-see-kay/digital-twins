@@ -54,8 +54,9 @@ func (b *Branch) fileSHA(path string) (sha string, there bool) {
 	b.repo.w.git(b.repo.name, func(store *gitmodel.Store) error {
 		if tip, ok := store.Tip(b.name); ok {
 			var content string
-			content, there = tip.Files[path]
-			sha = gitmodel.BlobSHA(content)
+			if content, there = tip.Files[path]; there {
+				sha = gitmodel.BlobSHA(content)
+			}
 		}
 		return nil
 	})
