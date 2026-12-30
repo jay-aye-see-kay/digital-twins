@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
 // The lab tells without error, and the same way twice.

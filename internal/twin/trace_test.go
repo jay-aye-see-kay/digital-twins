@@ -52,14 +52,14 @@ func TestTracedRecordsEveryInput(t *testing.T) {
 			return err
 		}, func(t *testing.T, tw *Twin) {
 			t.Helper()
-			appendLines(t, tw, []eventlog.Draft{eventlog.By("alice", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public})})
+			tell(t, tw, eventlog.By("alice", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public}))
 		}, true, ""},
 		{"a repository, then it goes public", func(tw *Twin) error {
 			_, err := tw.Reader().Repo(ctx, "alice", "acme/api")
 			return err
 		}, func(t *testing.T, tw *Twin) {
 			t.Helper()
-			appendLines(t, tw, []eventlog.Draft{eventlog.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Public})})
+			tell(t, tw, eventlog.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Public}))
 		}, false, "the rows of"},
 		{"before a date, then a day on", func(tw *Twin) error {
 			tw.Clock().Before(release)
@@ -138,7 +138,7 @@ func TestTraceIncompleteInputs(t *testing.T) {
 		t.Run(x.name, func(t *testing.T) {
 			t.Parallel()
 			tw := newTwin(t)
-			appendLines(t, tw, []eventlog.Draft{eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Path: "/x", Effect: faultdomain.Timeout}})})
+			tell(t, tw, eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Path: "/x", Effect: faultdomain.Timeout}}))
 			tr := tracedRequest(t, tw, func() error { return x.read(tw) })
 			if !strings.Contains(tr.Why(), x.why) {
 				t.Errorf("incomplete %q, want it to say %q", tr.Why(), x.why)

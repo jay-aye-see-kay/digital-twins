@@ -1,7 +1,6 @@
 package world_test
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -71,7 +70,7 @@ func readers(ctx context.Context, tw *twintest.Twin, kind pkgdomain.Kind, name s
 	return strings.Join(out, " "), nil
 }
 
-// packagesTwin is a twin of the committed seed alone, with no blobs beside it.
+// packagesTwin is a twin of the story.
 func packagesTwin(t *testing.T) *twintest.Twin {
 	t.Helper()
 	seed := twintest.Stories(t, world.StoryPackages)
@@ -79,7 +78,7 @@ func packagesTwin(t *testing.T) *twintest.Twin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: seed})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +91,7 @@ func packagesTwin(t *testing.T) *twintest.Twin {
 }
 
 // TestPackagesStory is what the packages story holds, as each package's owner
-// reads it, and who else can, from the committed seed alone: every blob is in it.
+// reads it, and who else can, from the story alone: every blob is in it.
 func TestPackagesStory(t *testing.T) {
 	t.Parallel()
 	tw := packagesTwin(t)

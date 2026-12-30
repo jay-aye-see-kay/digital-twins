@@ -86,7 +86,7 @@ func (s *soup) step() {
 	for range 1000 {
 		s.at = s.at.Add(time.Duration(s.r.IntN(2)) * time.Second)
 		actor, p := s.draft()
-		ev, err := s.s.at.tell(p)
+		ev, err := s.tell(actor, s.at, p)
 		if errors.Is(err, projection.ErrFault) { // a check should have refused it
 			s.t.Fatalf("%s %+v: %v", p.EventType(), p, err)
 		}

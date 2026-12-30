@@ -16,9 +16,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
-func faultLine(rule string) string {
-	return `{"actor":"twin","type":"fault_scripted","payload":` + rule + `}`
-}
 
 // TestDelayedOnAWallClock: a delivery the settings delay is sent as its time
 // comes, and settles then. Its connection is scripted to fail, so that nothing
@@ -29,11 +26,9 @@ func TestDelayedOnAWallClock(t *testing.T) {
 		tw := onWall(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		kept := keeping(ctx, tw)
-		appendLines(t, tw, []eventlog.Draft{
-			eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Webhook: &faultdomain.WebhookMatch{Event: "ping"}, Effect: faultdomain.ConnectionFailed}}),
+		tell(t, tw, eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Webhook: &faultdomain.WebhookMatch{Event: "ping"}, Effect: faultdomain.ConnectionFailed}}),
 			eventlog.By("twin", consistdomain.ConsistencySet{WebhookDelay: new(30)}),
-			eventlog.By("alice", orgdomain.AppRegistered{Slug: "bot", Name: "Bot", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}}),
-		})
+			eventlog.By("alice", orgdomain.AppRegistered{Slug: "bot", Name: "Bot", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}}))
 		if o := <-waiting(ctx, tw, time.Hour); o.err != nil || !o.Settled || o.after != 30*time.Second {
 			t.Errorf("%+v", o)
 		}
@@ -56,12 +51,10 @@ func TestReorderedOnAWallClock(t *testing.T) {
 		tw := onWall(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		kept := keeping(ctx, tw)
-		appendLines(t, tw, []eventlog.Draft{
-			eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Webhook: &faultdomain.WebhookMatch{}, Window: rules.Window{Times: new(1)}, Effect: faultdomain.Reorder}}),
+		tell(t, tw, eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Webhook: &faultdomain.WebhookMatch{}, Window: rules.Window{Times: new(1)}, Effect: faultdomain.Reorder}}),
 			eventlog.By("twin", faultdomain.FaultScripted{Rule: faultdomain.Rule{Webhook: &faultdomain.WebhookMatch{Event: "installation"}, Effect: faultdomain.Delay, Seconds: 60}}),
 			eventlog.By("alice", orgdomain.AppRegistered{Slug: "far", Name: "Far", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://203.0.113.1/", ContentType: orgdomain.HookJSON}}),
-			eventlog.By("alice", orgdomain.AppInstalled{App: "far", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}}),
-		})
+			eventlog.By("alice", orgdomain.AppInstalled{App: "far", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}}))
 		if o := <-waiting(ctx, tw, time.Hour); !errors.Is(o.err, ErrNeverSettles) || o.after != time.Minute {
 			t.Errorf("%+v", o)
 		}

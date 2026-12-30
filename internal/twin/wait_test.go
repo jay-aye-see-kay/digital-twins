@@ -21,14 +21,12 @@ import (
 // over a network, which a bubble can't see: a target that isn't allowed is as far
 // as a delivery gets here. internal/server's tests have an App.
 
-const ()
-
-func farApp() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("alice", orgdomain.AppRegistered{Slug: "far", Name: "Far", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://203.0.113.1/", ContentType: orgdomain.HookJSON}})}
+func farApp() eventlog.Draft {
+	return eventlog.By("alice", orgdomain.AppRegistered{Slug: "far", Name: "Far", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://203.0.113.1/", ContentType: orgdomain.HookJSON}})
 }
 
-func erin() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("erin", orgdomain.UserCreated{Login: "erin"})}
+func erin() eventlog.Draft {
+	return eventlog.By("erin", orgdomain.UserCreated{Login: "erin"})
 }
 
 // onWall is a twin on a wall clock that begins at start, in a bubble.
@@ -36,7 +34,7 @@ func onWall(t *testing.T) *Twin {
 	t.Helper()
 	began := time.Now()                                                                              //nolint:forbidigo // the bubble's
 	clk := clock.NewWallFrom(func() time.Time { return start().Add(time.Hour + time.Since(began)) }) //nolint:forbidigo // the bubble's
-	tw, err := New(Config{Clock: clk, Rand: rng.New(7), Seed: strings.NewReader(seed()),
+	tw, err := New(Config{Clock: clk, Rand: rng.New(7), From: people,
 		Webhooks: renderFunc(func(webhook.Payload) (json.RawMessage, string, error) { return json.RawMessage(`{}`), "", nil })})
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +78,7 @@ func TestWait(t *testing.T) {
 		if o := <-waiting(t.Context(), tw, time.Minute); o.err != nil || o.after != 0 || !o.Settled || o.Seq != 5 {
 			t.Errorf("nothing is owed: %+v", o)
 		}
-		appendLines(t, tw, hookedApp()) // owed, and nobody sends it
+		tell(t, tw, hookedApp("bot")) // owed, and nobody sends it
 		if o := <-waiting(t.Context(), tw, time.Minute); !errors.Is(o.err, ErrWaitTimeout) || o.after != time.Minute || o.Settled || o.NextDue == nil {
 			t.Errorf("never settled: %+v", o)
 		}
@@ -99,7 +97,7 @@ func TestABlockedDeliveryNeverSettles(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		tw := onWall(t)
-		appendLines(t, tw, farApp())
+		tell(t, tw, farApp())
 		got := waiting(t.Context(), tw, time.Minute)
 		ctx, cancel := context.WithCancel(t.Context())
 		kept := keeping(ctx, tw)

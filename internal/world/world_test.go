@@ -1,7 +1,6 @@
 package world_test
 
 import (
-	"bytes"
 	"errors"
 	"maps"
 	"net/http"
@@ -14,7 +13,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -33,29 +31,7 @@ func baseEvents(t *testing.T) int {
 	return len(events)
 }
 
-func TestBaseSeedIsCurrent(t *testing.T) {
-	t.Parallel()
-
-	want, err := world.Base().JSONL()
-	if err != nil {
-		t.Fatalf("the base world's story is invalid: %v", err)
-	}
-	if !bytes.Equal(twintest.Base(t), want) {
-		t.Error("internal/world/base.jsonl is stale: run `mise run gen` (or `go generate ./internal/world`) and commit the result")
-	}
-}
-
-func TestBaseSeedHasNoBlankLinesAndIsOrdered(t *testing.T) {
-	t.Parallel()
-
-	seed := string(twintest.Base(t))
-	if !strings.HasSuffix(seed, "\n") || strings.Contains(seed, "\n\n") {
-		t.Error("the seed must be one event per line with a final newline")
-	}
-}
-
-// newTwin loads the committed seed into a twin whose clock starts at the
-// seed's last event, as the binary does by default.
+// newTwin is the base world, with its clock at its last write, as the binary has it by default.
 func newTwin(t *testing.T) *twintest.Twin {
 	t.Helper()
 	events, err := world.Base().Events()
@@ -66,7 +42,7 @@ func newTwin(t *testing.T) *twintest.Twin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(twintest.Base(t))})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: twintest.Base(t)})
 	if err != nil {
 		t.Fatalf("the base world doesn't load: %v", err)
 	}
@@ -76,16 +52,6 @@ func newTwin(t *testing.T) *twintest.Twin {
 		}
 	})
 	return tw
-}
-
-func TestBaseLoadsIntoTheTwin(t *testing.T) {
-	t.Parallel()
-
-	tw := newTwin(t)
-	s := tw.Status()
-	if want := int64(seedfile.Last(twintest.Base(t))); s.Seq != want { // the twin's own among them
-		t.Errorf("status = %+v, want %d events", s, want)
-	}
 }
 
 // What each kind of viewer can see of each repository: the effective

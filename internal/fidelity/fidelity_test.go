@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
 const root = "../.."

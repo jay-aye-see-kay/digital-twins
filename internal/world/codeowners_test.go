@@ -203,7 +203,7 @@ func TestTeamReviewedThenItsFilesChange(t *testing.T) {
 	s.want("made ready", n, want)
 
 	push("split", "split.go") // engineering's
-	s.appendEvents(eventlog.By("bob", prdomain.ReviewSubmitted{Repo: world.RepoCheckout, Number: world.CheckoutDraft, State: prdomain.Commented, Body: "Early days."}))
+	s.tell(eventlog.By("bob", prdomain.ReviewSubmitted{Repo: world.RepoCheckout, Number: world.CheckoutDraft, State: prdomain.Commented, Body: "Early days."}))
 	turn("markPullRequestReadyForReview", world.CheckoutDraft)
 	both := []string{"dana", "engineering"}
 	s.want("reviewed before the team was asked, and made ready", world.CheckoutDraft, ownedPull{

@@ -3,7 +3,6 @@
 package scale_test
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -39,9 +38,9 @@ func TestMonth(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	load := func(what string, seed []byte, at time.Time) string {
+	load := func(what string, from *twin.Image, at time.Time) string {
 		t.Helper()
-		return timed(t, what, func() *twintest.Twin { return monthTwin(t, seed, at) })
+		return timed(t, what, func() *twintest.Twin { return monthTwin(t, from, at) })
 	}
 	seed, end := month(t, pushes, true)
 	log := load("a seed with rules", seed, end)
@@ -59,17 +58,14 @@ func TestMonth(t *testing.T) {
 	}
 }
 
-// month is a seed of so many pushes, and when it is over.
-func month(t *testing.T, pushes int, rules bool) (seed []byte, end time.Time) {
+// month is a world of so many pushes, and when it is over.
+func month(t *testing.T, pushes int, rules bool) (from *twin.Image, end time.Time) {
 	t.Helper()
 	w, err := scale.Month(pushes, rules)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seed, err = w.JSONL(); err != nil {
-		t.Fatal(err)
-	}
-	return seed, w.Now().Add(time.Hour)
+	return twintest.Of(t, w), w.Now().Add(time.Hour)
 }
 
 // timed is all that a twin wrote, and says what making it cost.
@@ -83,14 +79,14 @@ func timed(t *testing.T, what string, do func() *twintest.Twin) string {
 	return tw.Written()
 }
 
-func monthTwin(t *testing.T, seed []byte, at time.Time) *twintest.Twin {
+func monthTwin(t *testing.T, from *twin.Image, at time.Time) *twintest.Twin {
 	t.Helper()
 	clk, err := clock.NewManual(at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tw, err := twintest.New(twin.Config{
-		Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), RateLimits: ratelimit.Raised(1 << 30),
+		Clock: clk, Rand: rng.New(1), From: from, RateLimits: ratelimit.Raised(1 << 30),
 		Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test")), Feed: rest.NewFeedItems(),
 	})
 	if err != nil {
@@ -101,9 +97,9 @@ func monthTwin(t *testing.T, seed []byte, at time.Time) *twintest.Twin {
 }
 
 // pushedOverHTTP is a twin of the seed that is given the rules, and then a file at a time.
-func pushedOverHTTP(t *testing.T, seed []byte, at time.Time, pushes int) *twintest.Twin {
+func pushedOverHTTP(t *testing.T, from *twin.Image, at time.Time, pushes int) *twintest.Twin {
 	t.Helper()
-	tw := monthTwin(t, seed, at)
+	tw := monthTwin(t, from, at)
 	h, err := server.New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)

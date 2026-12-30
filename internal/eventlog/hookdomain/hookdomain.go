@@ -155,63 +155,14 @@ func (RedeliveryRequested) EventType() eventlog.Type { return TypeRedeliveryRequ
 
 // Check is why a write of this package's isn't taken, by what it says itself.
 func Check(ev eventlog.Event) error {
-	switch p := ev.Payload.(type) {
-	case DeliveryAttempted:
-		if ev.Actor != eventlog.HarnessActor {
-			return fmt.Errorf("%w: only the harness (%q) records a webhook delivery's attempt, not %q", eventlog.ErrNotAllowed, eventlog.HarnessActor, ev.Actor)
-		}
-		if err := orgdomain.CausedBefore(p.Delivery, ev); err != nil {
-			return err
-		}
-		return p.validate()
-	case RedeliveryRequested:
-		if !strings.HasSuffix(ev.Actor, orgdomain.BotSuffix) {
-			return fmt.Errorf("%w: an App asks for its webhook deliveries again, as its bot, not %q", eventlog.ErrNotAllowed, ev.Actor)
-		}
-		if ev.Installation != 0 {
-			return fmt.Errorf("%w: an App asks for a webhook delivery again as itself, not through an installation", eventlog.ErrNotAllowed)
-		}
-		return orgdomain.CausedBefore(p.Delivery, ev)
-	}
-	return nil
-}
-
-// validate checks that the status, the code and the response agree.
-func (p DeliveryAttempted) validate() error {
-	bad := func(format string, args ...any) error {
-		return fmt.Errorf("%w: attempt at webhook delivery %d: %s", eventlog.ErrInvalid, p.Delivery, fmt.Sprintf(format, args...))
-	}
-	if p.Duration < 0 {
-		return bad("its duration is %d", p.Duration)
-	}
-	if r := p.Response; r != nil {
-		switch {
-		case p.StatusCode < 100 || p.StatusCode > 999:
-			return bad("status_code %d with a response", p.StatusCode)
-		case p.Status != Answered(p.StatusCode):
-			return bad("status %q for a response with status_code %d, want %q", p.Status, p.StatusCode, Answered(p.StatusCode))
-		case r.Body != "" && r.BodyBase64 != nil:
-			return bad("give one of body and body_base64")
-		}
+	p, ok := ev.Payload.(RedeliveryRequested)
+	switch {
+	case !ok:
 		return nil
+	case !strings.HasSuffix(ev.Actor, orgdomain.BotSuffix):
+		return fmt.Errorf("%w: an App asks for its webhook deliveries again, as its bot, not %q", eventlog.ErrNotAllowed, ev.Actor)
+	case ev.Installation != 0:
+		return fmt.Errorf("%w: an App asks for a webhook delivery again as itself, not through an installation", eventlog.ErrNotAllowed)
 	}
-	switch p.Status {
-	case StatusRefused, StatusUnresolved, StatusCertificate:
-		if p.StatusCode != CodeNoConnection {
-			return bad("status_code %d for %q, want %d", p.StatusCode, p.Status, CodeNoConnection)
-		}
-	case StatusTimedOut:
-		if p.StatusCode != 0 || p.Duration != TimeoutSeconds {
-			return bad("status_code %d and duration %d for %q, want none and %d", p.StatusCode, p.Duration, p.Status, TimeoutSeconds)
-		}
-	case "":
-		if p.StatusCode != 0 {
-			return bad("status_code %d with neither a status nor a response", p.StatusCode)
-		}
-	case StatusOK, StatusInvalid:
-		return bad("status %q needs a response", p.Status)
-	default:
-		return bad("status %q isn't one GitHub documents", p.Status)
-	}
-	return nil
+	return orgdomain.CausedBefore(p.Delivery, ev)
 }

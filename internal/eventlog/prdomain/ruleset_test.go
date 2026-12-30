@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
 const rulesetRepo = "acme/api"
@@ -69,25 +70,20 @@ func TestRulesetMatches(t *testing.T) {
 	}
 }
 
-// seeded loads the world's log with one more line, by alice, and returns what
-// that line is refused with.
-func seeded(t *testing.T, w *story.World, typ, payload string) error {
+// partly is why a ruleset is refused that has no rules, and what part, as JSON, says of it.
+func partly(t *testing.T, w *story.World, enforcement, part string) error {
 	t.Helper()
-	line := fmt.Sprintf(`{"at":%q,"actor":"alice","type":%q,"payload":%s}`, w.Now().Format("2006-01-02T15:04:05Z"), typ, payload)
-	_, _, err := replayed(t, w).Append(strings.NewReader(line))
-	return err //nolint:wrapcheck // a test
+	// A key given twice takes the later value.
+	text := fmt.Sprintf(`{"name":"r","enforcement":%q,"include":["~ALL"],%s}`, enforcement, part)
+	return refusedIn(t, w, "alice", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: twintest.JSON[prdomain.Ruleset](t, text)})
 }
 
-// Everything the twin refuses of a ruleset is refused by name from a seed, in a
-// disabled one too.
-func TestRulesetRefusedByNameFromASeed(t *testing.T) {
+// Everything the twin refuses of a ruleset is refused by name, in a disabled one too.
+func TestRulesetRefusedByName(t *testing.T) {
 	t.Parallel()
 	w := base()
 	w.Do("alice", orgdomain.TeamCreated{Org: "acme", Name: "Hidden", Privacy: orgdomain.TeamSecret})
 	type refusal struct{ part, want string } // part is JSON merged into a ruleset without rules
-	rule := func(typ, params string) refusal {
-		return refusal{fmt.Sprintf(`"rules":{%q:%s}`, typ, params), typ}
-	}
 	condition := func(pattern string) refusal {
 		return refusal{fmt.Sprintf(`"include":[%q]`, pattern), "R"}
 	}
@@ -100,7 +96,6 @@ func TestRulesetRefusedByNameFromASeed(t *testing.T) {
 		{`"target":"tag","rules":{"pull_request":{"reviews":{}}}`, "R151"},
 		{`"target":"tag","rules":{"checks":{"required":[{"context":"ci"}]}}`, "R151"},
 		{`"target":"tag","rules":{"linear_history":true}`, "R151"},
-		{`"target":"tag","rules":{"tag_name_pattern":{}}`, "the rule tag_name_pattern"},
 		{`"target":"tag","bypass":[{"role":"admin","mode":"pull_request"}]`, "R152"},
 		{`"target":"push"`, "the target push"},
 		{`"target":"repository"`, "the target repository"},
@@ -117,23 +112,15 @@ func TestRulesetRefusedByNameFromASeed(t *testing.T) {
 		condition("main"), condition("refs/tags/v1"), condition("refs/*/main"), condition("~MAIN"),
 		condition(`refs/heads/a\*`), condition("refs/heads/[^a]"), condition("refs/heads/a b"), condition("refs/heads/"),
 	}
-	cases = slices.Grow(cases, len(prdomain.UnmodelledRuleTypes()))
-	for _, typ := range prdomain.UnmodelledRuleTypes() {
-		cases = append(cases, rule(typ, `{"operator":"starts_with"}`))
-	}
 	for _, enforcement := range []string{"active", "disabled"} {
 		for _, c := range cases {
-			// A key given twice takes the later value.
-			payload := fmt.Sprintf(`{"repo":"acme/api","ruleset":{"name":"r","enforcement":%q,"include":["~ALL"],%s}}`, enforcement, c.part)
-			err := seeded(t, w, "repository_ruleset_created", payload)
+			err := partly(t, w, enforcement, c.part)
 			if !errors.Is(err, prdomain.ErrRulesetUnmodelled) || !errors.Is(err, eventlog.ErrInvalid) || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("%s, %s:\n got %v\nwant ErrRulesetUnmodelled, naming %q", enforcement, c.part, err, c.want)
 			}
 		}
 	}
-	if err := seeded(t, w, "repository_ruleset_created", `{"repo":"acme/api","ruleset":{"name":"r","enforcement":"active","include":[],"rules":{"deletions":true}}}`); err == nil || errors.Is(err, prdomain.ErrRulesetUnmodelled) || !strings.Contains(err.Error(), "deletions") {
-		t.Errorf("a rule's name misspelt: %v, want an unknown field", err)
-	}
+
 }
 
 // Who may make, edit and delete a ruleset, on what, and what a ruleset may be.
