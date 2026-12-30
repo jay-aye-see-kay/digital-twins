@@ -2,7 +2,7 @@
 
 > What is red in GitHub's packages, by the card that makes each green, and what each is waiting for. Made by card 395, and made again after 396. It goes with 408.
 
-`go test` of every package but Buildkite's, npm's and `cmd/catalogue`: 3,200 tests, 244 red, once 396, 400, 401, 405, 406 and the first part of 399 were in. Card 395 left 749. How each was attributed:
+`go test` of every package but Buildkite's, npm's and `cmd/catalogue`: 3,200 tests, 168 red, once 396, 400, 401, 403, 405, 406 and the first part of 399 were in. Card 395 left 749. How each was attributed:
 
 - **What it waits for.** What every twin and story of a red test wrote was told to main's log, and the line has the first thing that main did otherwise: **refuses** an event that was taken here, or **makes** one that nobody made here. There may be more behind the first. No divergence is unexplained.
 - **After 396.** The first section was 396's and 406's. What was left of it is sorted by what stops each test now, seen in its failure: under 406 by the kind of write, and in the other sections as "since 396".
@@ -11,13 +11,13 @@
 
 | Card                             | Red | Without a + |
 | -------------------------------- | --- | ----------- |
-| 399: repositories, Apps, tokens  | 43  | 31          |
-| 400: issues and comments         | 7   | 7           |
-| 401: git and releases            | 4   | 4           |
+| 399: repositories, Apps, tokens  | 42  | 31          |
+| 400: issues and comments         | 1   | 1           |
+| 401: git and releases            | 3   | 3           |
 | 402: checks and deployments      | 32  | 20          |
-| 403: pull requests and reviews   | 65  | 64          |
+| 403: pull requests and reviews   | 0   | 0           |
 | 404: packages and the harness    | 32  | 29          |
-| 405: rules, merges and the queue | 13  | 9           |
+| 405: rules, merges and the queue | 9   | 7           |
 | Every area                       | 1   | 1           |
 
 ## 399: repositories, Apps, tokens
@@ -33,8 +33,6 @@
 - `domain_test.go`: TestArchivedRepositoriesAreReadOnly (refuses `repo_settings_changed`); TestCollaboratorRules (refuses `collaborator_added`); TestCreatorAdministersTheirRepository (refuses `collaborator_added`); TestMemberGrantsStartAtTheBase (refuses `collaborator_permission_changed`); TestOrgSettingsForRepositories (refuses `repo_created`); TestOrgSettingsGateWhatMembersMayDo (refuses `repo_created`); TestRepoDeleted (refuses `repo_deleted`)
 - `security_test.go`: TestAnInstallationTokensWriteReachesItsInstallationOnly (refuses `app_installed`)
 - `team_test.go`: TestTeamAdminFollowsOrgSettings (refuses `repo_deleted`, `team_repo_added`)
-
-`internal/eventlog/prdomain`
 
 `internal/github/graphql`
 
@@ -63,7 +61,6 @@
 
 `internal/server`
 
-- `actions_dismiss_workflow_test.go`: TestStandingDismissal **+** (refuses `workflow_runs_dismissed`)
 - `block_effects_test.go`: TestBlockEffects (refuses `repo_forked`, `issue_unassigned`)
 - `job_token_workflow_test.go`: TestJobTokenPermissions **+** (since 396: Actions' settings)
 
@@ -83,26 +80,15 @@
 
 The card is done. What is left waits for other cards' checks:
 
-`internal/eventlog/prdomain`
-
-- `app_access_test.go`: TestAppGrants (403: `review_submitted`)
-- `domain_test.go`: TestRejections (403: refuses `pr_opened`, `pr_edited`, `pr_closed`, `pr_reopened`, reviews, review requests, drafts, `pr_file_viewed`)
-
 `internal/server`
 
 - `actions_workflow_test.go`: TestHarnessCantActOnGitHub (399: `repo_starred`, `repo_forked`)
-- `blocked_writes_test.go`: TestBlockedViewerFields (403: refuses `pr_closed`); TestBlockedWrites (403: refuses `pr_edited`); TestBlockedWritesArchived (403)
-
-`internal/story`
-
-- `pr_test.go`: TestPullRequestStepsAreValidatedByTheLog (403: refuses `review_submitted`)
 
 ## 401: git and releases
 
 `internal/eventlog/prdomain`
 
-- `fork_test.go`: TestPullRequestFromAFork (403: `pr_reopened`)
-- `queue_test.go`: TestWhileQueued (403: `pr_closed`)
+- `queue_test.go`: TestWhileQueued (399: refuses `repo_settings_changed`)
 
 `internal/github/rest`
 
@@ -110,7 +96,7 @@ The card is done. What is left waits for other cards' checks:
 
 `internal/projection/prproj`
 
-- `random_world_test.go`: TestKeptStoresAreAsLoaded (405: `pr_enqueued`)
+- `random_world_test.go`: TestKeptStoresAreAsLoaded (399: refuses `repo_deleted` of a repository with a fork)
 
 ## 402: checks and deployments
 
@@ -149,66 +135,7 @@ The card is done. What is left waits for other cards' checks:
 
 ## 403: pull requests and reviews
 
-`internal/eventlog/prdomain`
-
-- `codeowners_test.go`: TestAskAnAssigningTeam (refuses `pr_review_requested`); TestOwnersPlan (refuses `pr_opened`); TestOwnersUnmodelled (refuses `pr_opened`, `pr_ready_for_review`, `commits_pushed`)
-- `domain_test.go`: TestDismissAndDeleteTwice (refuses `review_dismissed`, `review_comment_deleted`); TestOwnershipRules (refuses `review_thread_resolved`, `review_thread_unresolved`, `review_dismissed`, `issue_comment_edited`, `issue_comment_deleted`, `review_comment_edited`, `review_comment_deleted`)
-- `fork_test.go`: TestForkRejections (refuses `pr_opened`, `head_ref_deleted`, `commits_pushed`)
-- `other_commit_test.go`: TestReviewOnAnEarlierCommit (refuses `review_submitted`)
-- `pending_test.go`: TestPendingReviewRejections (refuses `review_started`, `review_deleted`, `review_dismissed`, `review_edited`, `review_submitted`, `review_comment_deleted`, `review_thread_resolved`, `reaction_added`, `review_comment_drafted`)
-- `strict_test.go`: TestDismissalRestriction (refuses `review_dismissed`)
-- `team_review_test.go`: TestTeamReviewRequests (refuses `pr_review_requested`, `pr_review_request_removed`)
-
-`internal/fidelity`
-
-- `review_comment_ownership_test.go`: TestReviewEditOwnershipReplay (refuses `review_submitted`); TestReviewReplyOwnershipReplay (refuses `review_submitted`)
-- `review_ownership_test.go`: TestReviewSourceOwnershipReplay (refuses `review_submitted`)
-- `review_write_ownership_test.go`: TestReviewDismissOwnershipReplay (refuses `review_submitted`)
-- `writes_test.go`: TestWriteMovesToReplay (refuses `review_submitted`)
-
-`internal/github/graphql`
-
-- `pr_draft_test.go`: TestDraftMutationsGraphQL (refuses `pr_converted_to_draft`)
-- `pr_lifecycle_test.go`: TestCloseReopenPullRequestGraphQL (refuses `pr_closed`); TestCreatePullRequestGraphQL (refuses `pr_opened`); TestRequestReviewsGraphQL (refuses `pr_review_requested`); TestUpdatePullRequestBaseGraphQL (refuses `pr_edited`); TestUpdatePullRequestGraphQL (refuses `pr_edited`)
-- `pr_review_mutation_test.go`: TestReviewMutationsGraphQL (refuses `review_submitted`)
-- `pr_review_position_test.go`: TestReviewThreadAcrossSidesGraphQL (refuses `review_submitted`)
-- `pr_thread_mutation_test.go`: TestReviewCommentMutationsGraphQL (refuses `review_comment_edited`); TestThreadMutationsGraphQL (refuses `review_thread_resolved`)
-- `pr_viewer_test.go`: TestPullViewerCanAskThenTry (refuses `pr_edited`, `review_comment_edited`, `pr_merged`); TestPullViewerCanLocked (refuses `pr_edited`, `review_comment_edited`, `pr_merged`)
-
-`internal/github/rest`
-
-- `pr_base_change_test.go`: TestPullBaseChangeRefusals (refuses `pr_edited`)
-- `pr_create_test.go`: TestPullCreateFromFork (refuses `pr_opened`); TestPullCreateRefusals (refuses `pr_opened`)
-- `pr_review_comment_create_test.go`: TestPullRequestCreateReviewCommentRefusals (refuses `review_submitted`)
-- `pr_review_comment_write_test.go`: TestPullRequestDeleteReviewCommentRefusals (refuses `review_comment_deleted`); TestPullRequestUpdateReviewCommentRefusals (refuses `review_comment_edited`)
-- `pr_review_create_test.go`: TestPullRequestCreatePendingReview (refuses `review_submitted`); TestPullRequestCreateReviewOwnApproval (refuses `review_submitted`); TestPullRequestCreateReviewRefusals (refuses `review_submitted`)
-- `pr_review_other_commit_test.go`: TestPullRequestReviewCommentOnOtherCommitRefused (refuses `review_submitted`)
-- `pr_review_position_test.go`: TestPullRequestReviewCommentAcrossSides (refuses `review_submitted`)
-- `pr_review_reply_test.go`: TestPullRequestCreateReplyForReviewCommentRefusals (refuses `review_submitted`)
-- `pr_review_submit_test.go`: TestPullRequestSubmitReviewUnmodelled (refuses `review_submitted`)
-- `pr_reviewers_test.go`: TestPullRequestReviewers (refuses `pr_review_requested`); TestPullRequestReviewersRefusals (refuses `pr_review_requested`)
-- `pr_write_test.go`: TestPullUpdateRefusals (refuses `pr_edited`)
-
-`internal/projection/prproj`
-
-- `decision_test.go`: TestStaleApprovalCanNotBeDismissedAgain (refuses `review_dismissed`)
-- `oracle_test.go`: TestForkHeadDeletedInTheFork (refuses `pr_reopened`)
-- `retarget_test.go`: TestMergedHeadDeletedRetargets (refuses `pr_reopened`)
-
-`internal/server`
-
-- `app_review_gate_workflow_test.go`: TestAppReviewGateRefusals (refuses `pr_edited`)
-- `app_review_workflow_test.go`: TestAppPendingReview (refuses `review_started`); TestAppReviewRefusals (refuses `review_submitted`); TestAppVerdictRefusals (refuses `review_dismissed`)
-- `app_thread_workflow_test.go`: TestAppThreadModeration (refuses `review_comment_edited`); TestAppThreadOutdated (refuses `review_submitted`); TestAppThreadRefusals (refuses `review_submitted`); TestAppThreadResolution (refuses `review_thread_unresolved`); TestDeleteUnderHiddenReply (refuses `review_comment_deleted`)
-- `merged_another_way_workflow_test.go`: TestConsumerSeesAPullMergedAnotherWay **+** (since 406: refuses `pr_reopened`)
-- `pr_open_workflow_test.go`: TestConsumerOpensPullRequest (refuses `pr_opened`)
-- `pr_review_answers_test.go`: TestReviewCreateAnswers (refuses `review_submitted`, `review_started`); TestReviewSubmitAnswers (refuses `review_submitted`)
-- `pr_review_comment_workflow_test.go`: TestConsumerPostsReviewComment (refuses `review_submitted`)
-- `pr_review_comment_write_workflow_test.go`: TestConsumerEditsAndDeletesReviewComments (refuses `review_comment_edited`)
-- `pr_review_create_workflow_test.go`: TestConsumerCreatesReview (refuses `review_submitted`)
-- `pr_update_answers_test.go`: TestPullUpdateAnswers (refuses `pr_closed`, `pr_reopened`, `pr_edited`, `issue_labeled`, `issue_assigned`)
-- `reopen_reached_workflow_test.go`: TestReopenOfWhatItsBaseHas (since 396: `pr_reopened`)
-- `team_asked_workflow_test.go`: TestAskATeamThatAssigns (refuses `pr_review_requested`)
+None.
 
 ## 404: packages and the harness
 
@@ -264,28 +191,22 @@ The card is done. What is left waits for other cards' checks:
 
 `internal/eventlog/prdomain`
 
-- `actions_starts_test.go`: TestNothingMergesPastAMissingRun **+** (406: pull requests' runs, `workflow_runs_dismissed`)
 - `auto_merge_test.go`: TestAutoMergeRefusals (399: refuses `repo_settings_changed`)
 - `queue_protection_test.go`: TestProtectionQueueBesideOthers (401: refuses `branch_renamed`; 399: `repo_settings_changed`); TestProtectionQueueChecked (399: refuses `repo_visibility_changed`; 398: `org_plan_set`)
-- `queue_test.go`: TestAutoMergeBesideAQueueRefused (403: refuses `pr_edited`); TestQueueNeedsItsPlan (399: refuses `repo_visibility_changed`; 398: `org_plan_set`)
+- `queue_test.go`: TestQueueNeedsItsPlan (399: refuses `repo_visibility_changed`; 398: `org_plan_set`)
 - `rule_test.go`: TestProtectionPlan (399: refuses `repo_visibility_changed`; 398: `org_plan_set`)
 - `ruleset_test.go`: TestRepositoryRulesetEvents (398: refuses `org_plan_set`)
 - `signatures_test.go`: TestLinearHistoryNeedsAMethod (399: refuses `repo_settings_changed`)
 
 `internal/projection/prproj`
 
-- `prproj_test.go`: TestStoryCoversEveryEventType **+** (406: dispatches)
-- `scope_test.go`: TestNarrowSystemsMissNothing **+** (406: dispatches; 403: refuses `review_submitted`)
-
-`internal/server`
-
-- `actions_starts_workflow_test.go`: TestMissingRunsAreSaid **+** (406: pull requests' runs)
-- `strict_reviews_workflow_test.go`: TestConsumerNeedsAnOwner (403: refuses `review_dismissed`)
+- `prproj_test.go`: TestStoryCoversEveryEventType **+** (nobody yet: it wants the types of the twin's own writes, a merge group's and three of runs, in what a story tells)
+- `scope_test.go`: TestNarrowSystemsMissNothing **+** (399: refuses `repo_deleted` of a repository with a fork)
 
 ## 406: Actions' runs
 
-None. What was left of it waits for 402 and 403, and is listed there (since 406).
+None. What was left of it waits for 402, and is listed there (since 406).
 
 ## Every area
 
-`internal/fidelity`: `TestReplay` has a scenario's divergences in its report. Unexplained now: `org-writes…` (398, 399). `pr-bumps` stops part way (403: an author's approval of its own pull request). The other 27 are as on main.
+`internal/fidelity`: `TestReplay` has a scenario's divergences in its report. Unexplained now: `org-writes…` (398, 399). The other 28 are as on main.

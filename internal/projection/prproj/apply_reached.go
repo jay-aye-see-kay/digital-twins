@@ -13,7 +13,7 @@ import (
 
 // Pull requests merged another way (card 346,
 // docs/domain-pull-requests.md#merged-another-way): those whose head an event that moved
-// their base brought into it. The domain works out the same (prdomain's reached.go). They
+// their base brought into it. They
 // have no merge_method, as nobody chose one.
 
 // reachedWhere are the pull requests (as pulls.id) that the event with the sequence in its

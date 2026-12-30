@@ -252,7 +252,7 @@ func TestWhatABypassLeaves(t *testing.T) { //nolint:funlen // one world, case by
 	sets(countRules(3), prdomain.RulesetRules{Deletion: true})
 	want("a merge past it all", "bob", merge, "")
 	w.Do("bob", prdomain.AutoMergeEnabled{Repo: bypassRepo, Number: 1, Method: gitmodel.MergeCommit})
-	if p, ok := replayed(t, w).PR.Pull(bypassRepo, 1); !ok || p.State != prdomain.Open {
+	if p, ok := rowsOf(t, w).Pull(bypassRepo, 1); !ok || p.State != prdomain.Open {
 		t.Errorf("auto-merge by a bypass actor: %+v, want one that waits", p)
 	}
 	w.Check(t)

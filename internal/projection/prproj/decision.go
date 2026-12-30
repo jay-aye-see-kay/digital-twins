@@ -62,8 +62,7 @@ func runReviews(ctx context.Context, tx projection.Tx, ev eventlog.Event) error 
 // the mergeable system makes the test merge again for it (mergeMoves); a merge
 // isn't lagged (pushLag is 0 for it). believed: a push to the base branch
 // dismisses nothing, nor does a push to the head of a closed pull request.
-// prdomain marks the same reviews dismissed in the validation index
-// (Domain.moveHead), so a later review_dismissed of one is refused.
+// A later review_dismissed of one is refused.
 func dismissStale(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo, branch string) error {
 	lag, err := pushLag(ctx, tx, ev)
 	if err != nil {
