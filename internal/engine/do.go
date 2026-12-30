@@ -289,14 +289,11 @@ func keyOf(d eventlog.Draft) string {
 	return string(raw)
 }
 
-// nextDue is when time alone brings on something next.
+// nextDue is when time alone brings on something next, before a moment, or the zero time for
+// ever.
 //
 //nolint:contextcheck,nolintlint // contextcheck reads it here: it is the question of no request
-func (s *Shell) nextDue() (at time.Time, ok bool, err error) {
-	return s.dueBefore(time.Time{})
-}
-
-func (s *Shell) dueBefore(before time.Time) (at time.Time, ok bool, err error) {
+func (s *Shell) nextDue(before time.Time) (at time.Time, ok bool, err error) {
 	if len(s.deadlines) == 0 {
 		return at, false, nil
 	}
@@ -311,7 +308,7 @@ func (s *Shell) dueBefore(before time.Time) (at time.Time, ok bool, err error) {
 // step clock after the write that moves it.
 func (s *Shell) catchUp() error {
 	before := secondAfter(s.clock.Now())
-	if _, ok, err := s.dueBefore(before); err != nil || !ok {
+	if _, ok, err := s.nextDue(before); err != nil || !ok {
 		return err
 	}
 	if err := s.whole(func(tx projection.Tx) error { return s.reach(tx, before) }); err != nil {
