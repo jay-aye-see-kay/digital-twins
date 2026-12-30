@@ -376,15 +376,6 @@ func (d *Domain) freeze(rs *repoState, pr *pull) {
 	}
 }
 
-// Git returns a repository's commits and branches as the index has them. The
-// store must not be changed.
-func (d *Domain) Git(repo string) *gitmodel.Store {
-	if _, ok := d.org.Repo(repo); !ok {
-		return gitmodel.NewStore()
-	}
-	return d.git(d.state(repo))
-}
-
 // requireWholeSecond checks a time given in an event.
 func requireWholeSecond(t *time.Time, what string) error {
 	if t == nil {
