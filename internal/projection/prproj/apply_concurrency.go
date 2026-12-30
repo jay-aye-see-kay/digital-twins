@@ -41,7 +41,7 @@ func concurrencyColumn(c *prdomain.Concurrency) (*string, error) {
 	}
 	data, err := json.Marshal(c)
 	if err != nil {
-		return nil, fmt.Errorf("%w: the concurrency group %q: %w", projection.ErrApply, c.Group, err)
+		return nil, fmt.Errorf("%w: the concurrency group %q: %w", projection.ErrFault, c.Group, err)
 	}
 	return new(string(data)), nil
 }
@@ -55,7 +55,7 @@ func scanConcurrency(column sql.NullString) (*prdomain.Concurrency, error) {
 }
 
 // comeInto has a workflow run, or a job of it if that isn't 0, come into a group.
-func comeInto(ctx context.Context, tx *sql.Tx, ev eventlog.Event, m prdomain.GroupMember, how prdomain.Concurrency) error {
+func comeInto(ctx context.Context, tx projection.Tx, ev eventlog.Event, m prdomain.GroupMember, how prdomain.Concurrency) error {
 	repo, err := one[int64](ctx, tx, `SELECT repo_id FROM check_suites WHERE id = ?`, m.Suite)
 	if err != nil {
 		return err
@@ -95,7 +95,7 @@ func comeInto(ctx context.Context, tx *sql.Tx, ev eventlog.Event, m prdomain.Gro
 
 // jobInGroup has a job come into its group, if the event of it names one, and it and its run
 // leave theirs, if they are over with it.
-func jobInGroup(ctx context.Context, tx *sql.Tx, ev eventlog.Event, suite, job int64, group string) error {
+func jobInGroup(ctx context.Context, tx projection.Tx, ev eventlog.Event, suite, job int64, group string) error {
 	if group != "" {
 		column, err := one[sql.NullString](ctx, tx, `SELECT p.concurrency FROM check_runs c JOIN workflow_plan_jobs p ON p.suite_id = c.suite_id AND p.pos = c.job WHERE c.id = ?`, job)
 		if err != nil {
@@ -114,7 +114,7 @@ func jobInGroup(ctx context.Context, tx *sql.Tx, ev eventlog.Event, suite, job i
 
 // leaveGroups has the workflow run a suite is, and the job of it that an event was of, 0 for
 // none, leave their groups if they are over.
-func leaveGroups(ctx context.Context, tx *sql.Tx, ev eventlog.Event, suite, job int64) error {
+func leaveGroups(ctx context.Context, tx projection.Tx, ev eventlog.Event, suite, job int64) error {
 	in, err := queryAll(ctx, tx, func(rows *sql.Rows) (sql.NullInt64, error) {
 		var run sql.NullInt64
 		return run, scanErr(rows.Scan(&run))
@@ -142,7 +142,7 @@ func leaveGroups(ctx context.Context, tx *sql.Tx, ev eventlog.Event, suite, job 
 }
 
 // takeTurns gives each group of a repository that nothing holds to the first that waits.
-func takeTurns(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo int64) error {
+func takeTurns(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo int64) error {
 	turns, err := queryAll(ctx, tx, func(rows *sql.Rows) (prdomain.GroupMember, error) {
 		var m prdomain.GroupMember
 		return m, scanErr(rows.Scan(&m.Suite, &m.Job))

@@ -37,7 +37,7 @@ func actionsSettingsFeature() feature {
 	}
 }
 
-func applyActionsSettingsChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.ActionsSettingsChanged) error {
+func applyActionsSettingsChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsSettingsChanged) error {
 	_, days := opt(p.RetentionDays)
 	_, approval := opt(p.ForkApproval)
 	if p.Org != "" {

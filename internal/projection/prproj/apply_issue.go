@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -78,7 +77,7 @@ func assignment(added bool) rule {
 	return rule{
 		Bumps: "the issue, when it has one assignee after an add or none after a removal", Status: projection.Believed,
 		Source: "domain-issues.md updatedAt: issue_assigned and issue_unassigned (issues-rest 176 to 183, 516 to 523; pr-bumps 85, 93)",
-		rows: func(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error) {
+		rows: func(ctx context.Context, tx projection.Tx, p eventlog.Payload) ([]bump, error) {
 			pe, ok := p.(prdomain.IssueEvent)
 			if !ok {
 				return nil, fmt.Errorf("%w: %T is not on an issue", ErrPayload, p)
@@ -111,7 +110,7 @@ const pullIsOpen = `EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = pulls.id 
 
 // issueIDOf finds an issue (a plain issue or a pull request's) by repository
 // and number.
-func issueIDOf(ctx context.Context, tx *sql.Tx, repo string, number int) (int64, error) {
+func issueIDOf(ctx context.Context, tx projection.Tx, repo string, number int) (int64, error) {
 	return one[int64](ctx, tx, `SELECT i.id FROM issues i JOIN repos r ON r.id = i.repo_id WHERE r.full_name_key = ? AND i.number = ?`, key(repo), number)
 }
 
@@ -119,7 +118,7 @@ func issueIDOf(ctx context.Context, tx *sql.Tx, repo string, number int) (int64,
 // one counter for both, as the domain's (believed to be GitHub's: numbers
 // are never reused, so a deleted or transferred issue's number, in
 // gone_issues, stays used; card 092).
-func nextNumber(ctx context.Context, tx *sql.Tx, repoID int64) (int, error) {
+func nextNumber(ctx context.Context, tx projection.Tx, repoID int64) (int, error) {
 	return one[int](ctx, tx, `SELECT COALESCE(MAX(number), 0) + 1 FROM (SELECT number FROM issues WHERE repo_id = ?1
 		UNION ALL SELECT number FROM gone_issues WHERE repo_id = ?1)`, repoID)
 }
@@ -127,7 +126,7 @@ func nextNumber(ctx context.Context, tx *sql.Tx, repoID int64) (int, error) {
 // insertIssue makes the issues row of a new number, opened by event ev: its
 // ID is ids.Child of the event's sequence, for a plain issue as for a pull
 // request's facet (pull is the pull's ID, or 0).
-func insertIssue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repoID int64, number int, pull, author int64, title, body string) error {
+func insertIssue(ctx context.Context, tx projection.Tx, ev eventlog.Event, repoID int64, number int, pull, author int64, title, body string) error {
 	var pullID any
 	if pull != 0 {
 		pullID = pull
@@ -145,13 +144,13 @@ func insertIssue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repoID int6
 // editIssue changes an issue's title and body (setBody says the body is
 // changed, to body, nil for none); a body edit sets last_edited_at. where is
 // a condition on issues with one argument, arg.
-func editIssue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, where string, arg, title any, setBody bool, body any) error {
+func editIssue(ctx context.Context, tx projection.Tx, ev eventlog.Event, where string, arg, title any, setBody bool, body any) error {
 	return execOne(ctx, tx, `UPDATE issues SET title = COALESCE(?, title),
 			body = CASE WHEN ? THEN ? ELSE body END, last_edited_at = CASE WHEN ? THEN ? ELSE last_edited_at END WHERE `+where,
 		title, setBody, body, setBody, ts(ev), arg)
 }
 
-func applyIssueOpened(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueOpened) error {
+func applyIssueOpened(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueOpened) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -207,11 +206,11 @@ func applyIssueOpened(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdo
 // the issue's author on an open, a commenter, an assignee or a user a body
 // mentions (believed, from GitHub's docs; the mentioned user's subscribed
 // event is captured, issues-rest 211). None of them overrides an ignore.
-func subscribeCause(ctx context.Context, tx *sql.Tx, ev eventlog.Event, issueID, user int64) error {
+func subscribeCause(ctx context.Context, tx projection.Tx, ev eventlog.Event, issueID, user int64) error {
 	return subscribeIssue(ctx, tx, issueID, user, ev)
 }
 
-func applyIssueEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueEdited) error {
+func applyIssueEdited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueEdited) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -241,7 +240,7 @@ func applyIssueEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdo
 	return recordEdit(ctx, tx, ev, id, nil)
 }
 
-func applyIssueClosed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueClosed) error {
+func applyIssueClosed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueClosed) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -260,7 +259,7 @@ func applyIssueClosed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdo
 
 // applyIssueReopened opens the issue again: state_reason reopened, and no
 // closer or close time (captured 2026-12-03, issues-rest 065).
-func applyIssueReopened(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.IssueReopened) error {
+func applyIssueReopened(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.IssueReopened) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -269,7 +268,7 @@ func applyIssueReopened(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prd
 		string(prdomain.Reopened), id)
 }
 
-func applyIssueLabeled(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueLabeled) error {
+func applyIssueLabeled(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueLabeled) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -281,7 +280,7 @@ func applyIssueLabeled(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prd
 	return execOne(ctx, tx, `INSERT INTO issue_labels (issue_id, label_id, seq) VALUES (?, ?, ?)`, id, label, ev.Seq)
 }
 
-func applyIssueUnlabeled(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.IssueUnlabeled) error {
+func applyIssueUnlabeled(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.IssueUnlabeled) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -300,7 +299,7 @@ func applyIssueUnlabeled(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pr
 // that second, and milestone 1 a second later; 044 took it out of 2, which
 // took that second; pr-bumps 069). It is here, not in the updated_at system,
 // because by then the milestone it left is forgotten.
-func setMilestone(ctx context.Context, tx *sql.Tx, ev eventlog.Event, id int64, number int) error {
+func setMilestone(ctx context.Context, tx projection.Tx, ev eventlog.Event, id int64, number int) error {
 	if err := exec(ctx, tx, `UPDATE milestones SET updated_at = ? WHERE id = (SELECT milestone_id FROM issues WHERE id = ?)`, ts(ev), id); err != nil {
 		return err
 	}
@@ -310,7 +309,7 @@ func setMilestone(ctx context.Context, tx *sql.Tx, ev eventlog.Event, id int64, 
 	return exec(ctx, tx, `UPDATE milestones SET updated_at = ? WHERE id = (SELECT milestone_id FROM issues WHERE id = ?)`, ts(ev), id)
 }
 
-func applyIssueMilestoned(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueMilestoned) error {
+func applyIssueMilestoned(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueMilestoned) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -318,7 +317,7 @@ func applyIssueMilestoned(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	return setMilestone(ctx, tx, ev, id, p.Milestone)
 }
 
-func applyIssueDemilestoned(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueDemilestoned) error {
+func applyIssueDemilestoned(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueDemilestoned) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -329,7 +328,7 @@ func applyIssueDemilestoned(ctx context.Context, tx *sql.Tx, ev eventlog.Event, 
 	return execOne(ctx, tx, `UPDATE issues SET milestone_id = NULL WHERE id = ?`, id)
 }
 
-func applyIssueAssigned(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueAssigned) error {
+func applyIssueAssigned(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueAssigned) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -344,7 +343,7 @@ func applyIssueAssigned(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 	return subscribeCause(ctx, tx, ev, id, user)
 }
 
-func applyIssueUnassigned(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.IssueUnassigned) error {
+func applyIssueUnassigned(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.IssueUnassigned) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -356,7 +355,7 @@ func applyIssueUnassigned(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p p
 	return execOne(ctx, tx, `DELETE FROM issue_assignees WHERE issue_id = ? AND user_id = ?`, id, user)
 }
 
-func applyIssueLocked(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.IssueLocked) error {
+func applyIssueLocked(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.IssueLocked) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -364,7 +363,7 @@ func applyIssueLocked(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdom
 	return execOne(ctx, tx, `UPDATE issues SET locked = 1, lock_reason = ? WHERE id = ?`, null(string(p.Reason)), id)
 }
 
-func applyIssueUnlocked(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.IssueUnlocked) error {
+func applyIssueUnlocked(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.IssueUnlocked) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err

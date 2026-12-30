@@ -125,14 +125,14 @@ func rulesetFeature() feature {
 	}
 }
 
-func applyRulesetCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.RepositoryRulesetCreated) error {
+func applyRulesetCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.RepositoryRulesetCreated) error {
 	if err := writeRuleset(ctx, tx, ev.Seq, p.Repo, ts(ev), ts(ev), p.Ruleset); err != nil {
 		return err
 	}
 	return writeRulesetVersion(ctx, tx, ev, ev.Seq, p.Repo, p.Ruleset)
 }
 
-func applyRulesetEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.RepositoryRulesetEdited) error {
+func applyRulesetEdited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.RepositoryRulesetEdited) error {
 	created, err := one[string](ctx, tx, `SELECT created_at FROM rulesets WHERE id = ?`, p.ID)
 	if err != nil {
 		return err
@@ -148,7 +148,7 @@ func applyRulesetEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 	return writeRulesetVersion(ctx, tx, ev, p.ID, p.Repo, p.Ruleset)
 }
 
-func applyRulesetDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.RepositoryRulesetDeleted) error {
+func applyRulesetDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.RepositoryRulesetDeleted) error {
 	if err := execOne(ctx, tx, `DELETE FROM rulesets WHERE id = ?`, p.ID); err != nil {
 		return err
 	}
@@ -156,14 +156,14 @@ func applyRulesetDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pr
 }
 
 // writeRuleset writes a ruleset, what it lists and who it names.
-func writeRuleset(ctx context.Context, tx *sql.Tx, id int64, repo, created, updated string, r prdomain.Ruleset) error {
+func writeRuleset(ctx context.Context, tx projection.Tx, id int64, repo, created, updated string, r prdomain.Ruleset) error {
 	repoID, err := repoIDOf(ctx, tx, repo)
 	if err != nil {
 		return err
 	}
 	owner, _, err := orgdomain.SplitRepo(repo)
 	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	r = r.Kept()
 	pull, checks, update, queue := orZero(r.Rules.PullRequest), orZero(r.Rules.Checks), orZero(r.Rules.Update), orZero(r.Rules.MergeQueue)
@@ -215,7 +215,7 @@ func orZero[T any](p *T) T {
 
 // writeRulesetDismissers writes who may dismiss a review: users, then Apps,
 // then teams.
-func writeRulesetDismissers(ctx context.Context, tx *sql.Tx, id int64, owner string, who *prdomain.ActorList) error {
+func writeRulesetDismissers(ctx context.Context, tx projection.Tx, id int64, owner string, who *prdomain.ActorList) error {
 	if who == nil {
 		return nil
 	}
@@ -246,7 +246,7 @@ func listedActors(who prdomain.ActorList) []prdomain.BypassActor {
 	return out
 }
 
-func writeRulesetBypass(ctx context.Context, tx *sql.Tx, id int64, owner string, actors []prdomain.BypassActor) error {
+func writeRulesetBypass(ctx context.Context, tx projection.Tx, id int64, owner string, actors []prdomain.BypassActor) error {
 	for i, b := range actors {
 		actor, team, err := namedIDs(ctx, tx, owner, b)
 		if err != nil {
@@ -262,7 +262,7 @@ func writeRulesetBypass(ctx context.Context, tx *sql.Tx, id int64, owner string,
 
 // namedIDs are the IDs of the actor (a user, or an App's bot) and of the team
 // that b names, each invalid for not.
-func namedIDs(ctx context.Context, tx *sql.Tx, owner string, b prdomain.BypassActor) (actor, team sql.NullInt64, err error) {
+func namedIDs(ctx context.Context, tx projection.Tx, owner string, b prdomain.BypassActor) (actor, team sql.NullInt64, err error) {
 	switch {
 	case b.Team != "":
 		team.Valid = true

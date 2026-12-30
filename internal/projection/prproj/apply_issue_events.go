@@ -111,7 +111,7 @@ type issueEventRow struct {
 // eventWriter writes the events of one cause.
 type eventWriter struct {
 	ctx context.Context //nolint:containedctx // a writer lives for one apply
-	tx  *sql.Tx
+	tx  projection.Tx
 	ev  eventlog.Event
 	n   int
 	// actor is the cause's actor, looked up when the first event needs it.
@@ -146,7 +146,7 @@ func nullID(id int64) any {
 
 // preIssueEvents reads what the cause is about to change that its events
 // name. A cause that makes an issue has none.
-func preIssueEvents(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (eventPre, error) {
+func preIssueEvents(ctx context.Context, tx projection.Tx, ev eventlog.Event) (eventPre, error) {
 	var pre eventPre
 	if repo, branch, ok := prdomain.MovedBranchOf(ev.Payload); ok {
 		var err error
@@ -192,7 +192,7 @@ func preIssueEvents(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (eventPr
 }
 
 // recordIssueEvents writes the events the cause made, after it is applied.
-func recordIssueEvents(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pre eventPre) error {
+func recordIssueEvents(ctx context.Context, tx projection.Tx, ev eventlog.Event, pre eventPre) error {
 	r := &eventRecorder{eventWriter: &eventWriter{ctx: ctx, tx: tx, ev: ev}, pre: pre}
 	if err := r.stateChanger(); err != nil {
 		return err
@@ -306,7 +306,7 @@ func (r *eventRecorder) createdLabels(repo string, names []string) ([]string, er
 		var l label
 		if err := r.tx.QueryRowContext(r.ctx, `SELECT l.id, l.name FROM labels l JOIN repos r ON r.id = l.repo_id WHERE r.full_name_key = ? AND l.name_key = ?`, key(repo), key(n)).
 			Scan(&l.id, &l.name); err != nil {
-			return nil, fmt.Errorf("%w: find the label: %w", projection.ErrApply, err)
+			return nil, fmt.Errorf("%w: find the label: %w", projection.ErrFault, err)
 		}
 		all = append(all, l)
 	}
@@ -328,9 +328,9 @@ func (r *eventRecorder) labelEvent(issueID int64, kind, repo, label string) erro
 	return r.add(issueEventRow{issueID: issueID, kind: kind, name: name, color: color, ref: id})
 }
 
-func labelOf(ctx context.Context, tx *sql.Tx, cond string, args ...any) (id int64, name, color string, err error) {
+func labelOf(ctx context.Context, tx projection.Tx, cond string, args ...any) (id int64, name, color string, err error) {
 	if err := tx.QueryRowContext(ctx, `SELECT l.id, l.name, l.color FROM labels l JOIN repos r ON r.id = l.repo_id WHERE `+cond, args...).Scan(&id, &name, &color); err != nil {
-		return 0, "", "", fmt.Errorf("%w: find the label: %w", projection.ErrApply, err)
+		return 0, "", "", fmt.Errorf("%w: find the label: %w", projection.ErrFault, err)
 	}
 	return id, name, color, nil
 }
@@ -341,7 +341,7 @@ func labelOf(ctx context.Context, tx *sql.Tx, cond string, args ...any) (id int6
 func (r *eventRecorder) typeEvent(issueID, was int64) error {
 	var now sql.NullInt64
 	if err := r.tx.QueryRowContext(r.ctx, `SELECT type_id FROM issues WHERE id = ?`, issueID).Scan(&now); err != nil {
-		return fmt.Errorf("%w: find the issue's type: %w", projection.ErrApply, err)
+		return fmt.Errorf("%w: find the issue's type: %w", projection.ErrFault, err)
 	}
 	row := issueEventRow{issueID: issueID, typeID: now.Int64}
 	switch {
@@ -371,7 +371,7 @@ func (r *eventRecorder) typeEvent(issueID, was int64) error {
 // typeOf is an issue type's name and colour.
 func (r *eventRecorder) typeOf(id int64) (name, color string, err error) {
 	if err := r.tx.QueryRowContext(r.ctx, `SELECT name, color FROM issue_types WHERE id = ?`, id).Scan(&name, &color); err != nil {
-		return "", "", fmt.Errorf("%w: find the issue type: %w", projection.ErrApply, err)
+		return "", "", fmt.Errorf("%w: find the issue type: %w", projection.ErrFault, err)
 	}
 	return name, color, nil
 }
@@ -390,11 +390,11 @@ func (r *eventRecorder) mentions(issueID, author int64, text string) error {
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("%w: find the mentioned user: %w", projection.ErrApply, err)
+			return fmt.Errorf("%w: find the mentioned user: %w", projection.ErrFault, err)
 		}
 		var seen int
 		if err := r.tx.QueryRowContext(r.ctx, `SELECT COUNT(*) FROM issue_mentions WHERE issue_id = ? AND user_id = ?`, issueID, user).Scan(&seen); err != nil {
-			return fmt.Errorf("%w: find the mentions: %w", projection.ErrApply, err)
+			return fmt.Errorf("%w: find the mentions: %w", projection.ErrFault, err)
 		}
 		if seen > 0 {
 			continue

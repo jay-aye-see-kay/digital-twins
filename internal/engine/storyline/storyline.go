@@ -5,6 +5,7 @@ package storyline
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +34,7 @@ const DefaultStep = time.Second
 // isn't safe for concurrent use.
 type Line struct {
 	twin   *engine.Shell
+	state  *projection.Projection
 	events []eventlog.Event
 	cursor time.Time
 	step   time.Duration
@@ -58,11 +60,10 @@ func (l *Line) open(modules []projection.Module) error {
 	if err != nil {
 		return err //nolint:wrapcheck // New says whose it is
 	}
-	state, err := projection.New(modules...)
-	if err != nil {
+	if l.state, err = projection.New(modules...); err != nil {
 		return err //nolint:wrapcheck // as above
 	}
-	if l.twin, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(0), State: state}); err != nil {
+	if l.twin, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(0), State: l.state}); err != nil {
 		return err //nolint:wrapcheck // as above
 	}
 	// Whoever tells a story closes nothing, and SQLite's memory isn't Go's.
@@ -142,6 +143,15 @@ func (l *Line) Step(d time.Duration) {
 // Events are those told so far, in a story that has failed too, without what the twin made
 // of them by itself.
 func (l *Line) Events() []eventlog.Event { return slices.Clone(l.events) }
+
+// Ask has fn ask the state that the story has come to, for a step that needs an ID of what
+// was made (projection.Projection.Ask).
+func (l *Line) Ask(fn func(db projection.DB) error) error {
+	if l.err != nil {
+		return l.err
+	}
+	return l.state.Ask(context.Background(), fn) //nolint:wrapcheck // fn's own, or it says what it is
+}
 
 // Image is the world that the story has built, for a twin to go on from.
 func (l *Line) Image() (*projection.Image, error) {

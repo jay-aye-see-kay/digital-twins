@@ -36,7 +36,7 @@ func tokenBumpRules() map[eventlog.Type]rule {
 
 // applyTokenIssued records the token against its holder, a user or an App's
 // bot. It bumps nothing: a token isn't part of anything an API serves.
-func applyTokenIssued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.TokenIssued) error {
+func applyTokenIssued(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.TokenIssued) error {
 	var scopes *string
 	if p.Scopes != nil {
 		sorted := slices.Sorted(slices.Values(p.Scopes))
@@ -56,7 +56,7 @@ func applyTokenIssued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 
 // applyInstallationToken records a bot's token's grant: its installation
 // (the bot's first if none was named), expiry and narrowing.
-func applyInstallationToken(ctx context.Context, tx *sql.Tx, seq int64, p orgdomain.TokenIssued) error {
+func applyInstallationToken(ctx context.Context, tx projection.Tx, seq int64, p orgdomain.TokenIssued) error {
 	var inst any = p.Installation
 	if p.Installation == 0 {
 		var first sql.NullInt64
@@ -92,6 +92,6 @@ func applyInstallationToken(ctx context.Context, tx *sql.Tx, seq int64, p orgdom
 }
 
 // applyTokenRevoked marks the token revoked; it bumps nothing.
-func applyTokenRevoked(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.TokenRevoked) error {
+func applyTokenRevoked(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.TokenRevoked) error {
 	return execOne(ctx, tx, `INSERT INTO revoked_tokens (token, revoked_at) VALUES (?, ?)`, p.Token, ts(ev))
 }

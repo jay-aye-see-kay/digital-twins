@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // DeploymentRef is a deployment being told (card 370):
@@ -93,14 +94,13 @@ func (d *DeploymentRef) Create() *DeploymentRef {
 		return d
 	}
 	p := d.created
-	pd, ok := d.repo.w.domain("find " + p.Ref + " of " + d.repo.name + " in")
-	if !ok {
-		return d
-	}
 	p.SHA = p.Ref // a SHA, or a ref that the domain will refuse
-	if sha, found := pd.RefSHA(d.repo.name, p.Ref); found {
-		p.SHA = sha
-	}
+	d.repo.w.ask(func(db projection.DB) error {
+		if sha, found := refSHA(db, d.repo.name, p.Ref); found {
+			p.SHA = sha
+		}
+		return nil
+	})
 	d.id = d.repo.w.emitEvent(d.actor, p).Seq
 	return d
 }

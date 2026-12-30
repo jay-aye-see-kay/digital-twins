@@ -57,7 +57,7 @@ const (
 // read can be.
 //
 // movedAt is the one place a move's time is taken.
-func runMergeability(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runMergeability(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	moved, err := mergeMoves(ctx, tx, ev)
 	if err != nil || len(moved) == 0 {
 		return err
@@ -102,7 +102,7 @@ type movedPull struct {
 
 // mergeMoves are the open pull requests whose test merge the event changes,
 // and why.
-func mergeMoves(ctx context.Context, tx *sql.Tx, ev eventlog.Event) ([]movedPull, error) {
+func mergeMoves(ctx context.Context, tx projection.Tx, ev eventlog.Event) ([]movedPull, error) {
 	var (
 		repo, branch string
 		number       int
@@ -151,7 +151,7 @@ func mergeMoves(ctx context.Context, tx *sql.Tx, ev eventlog.Event) ([]movedPull
 	return append(heads, bases...), nil
 }
 
-func pullsWhere(ctx context.Context, tx *sql.Tx, move mergeMove, where string, args ...any) ([]movedPull, error) {
+func pullsWhere(ctx context.Context, tx projection.Tx, move mergeMove, where string, args ...any) ([]movedPull, error) {
 	return queryAll(ctx, tx, func(r *sql.Rows) (movedPull, error) {
 		x := movedPull{move: move}
 		return x, scanErr(r.Scan(&x.id, &x.repoID))
@@ -160,7 +160,7 @@ func pullsWhere(ctx context.Context, tx *sql.Tx, move mergeMove, where string, a
 
 // testMerge makes one pull request's test merge again at the time the event's
 // move reaches it.
-func testMerge(ctx context.Context, tx *sql.Tx, store *gitmodel.Store, m movedPull, ev eventlog.Event, lag, delay time.Duration) error {
+func testMerge(ctx context.Context, tx projection.Tx, store *gitmodel.Store, m movedPull, ev eventlog.Event, lag, delay time.Duration) error {
 	at := movedAt(ev, lag)
 	var (
 		base, head, login        string
@@ -181,11 +181,11 @@ func testMerge(ctx context.Context, tx *sql.Tx, store *gitmodel.Store, m movedPu
 	tip, ok := store.Tip(base)
 	headSHA, _, okHead := store.PullRange(base, head, frozenHead, frozenMB.String)
 	if !ok || !okHead {
-		return fmt.Errorf("%w: pull request %d has no head or base commit", projection.ErrSystem, m.id)
+		return fmt.Errorf("%w: pull request %d has no head or base commit", projection.ErrFault, m.id)
 	}
 	c, conflicts, err := store.TestMergeCommit(tip.SHA, headSHA, prdomain.ActorIdentity(login, authorID), prdomain.GitHubIdentity(), at)
 	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrSystem, err)
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	now := projection.FormatTime(at)
 	visible := !hiddenTo.Valid || hiddenTo.String <= now
@@ -235,13 +235,13 @@ func testMerge(ctx context.Context, tx *sql.Tx, store *gitmodel.Store, m movedPu
 // false beside mergeable true after a push to the base that touched another
 // file; why isn't known), the new value read before the push reaches the
 // pull request, as the new test merge is.
-func testRebase(ctx context.Context, tx *sql.Tx, store *gitmodel.Store, m movedPull, ev eventlog.Event, base, head string) (bool, error) {
+func testRebase(ctx context.Context, tx projection.Tx, store *gitmodel.Store, m movedPull, ev eventlog.Event, base, head string) (bool, error) {
 	if m.move == moveBase {
 		return false, exec(ctx, tx, `UPDATE pulls SET before_rebaseable = 0 WHERE id = ? AND before_visible_at > ? AND before_rebaseable IS NOT NULL`, m.id, ts(ev))
 	}
 	ok, err := store.TestRebase(base, head)
 	if err != nil {
-		return false, fmt.Errorf("%w: %w", projection.ErrSystem, err)
+		return false, fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	return ok, nil
 }

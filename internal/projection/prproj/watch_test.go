@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"maps"
 	"slices"
 	"strings"
@@ -210,7 +209,7 @@ func (m seeing) Systems() []projection.System {
 		if column == "" {
 			continue
 		}
-		systems[i].Run = func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+		systems[i].Run = func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 			m.seen.Met[ev.Type()] = true
 			if err := m.touched(ctx, tx, ev, column, readsOf(column), m.seen.Moved); err != nil {
 				return err
@@ -224,13 +223,13 @@ func (m seeing) Systems() []projection.System {
 			return m.touched(ctx, tx, ev, column, writesOf(column), m.seen.Changed)
 		}
 	}
-	return append(systems, projection.System{Name: "seen", Run: func(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
+	return append(systems, projection.System{Name: "seen", Run: func(ctx context.Context, tx projection.Tx, _ eventlog.Event) error {
 		return exec(ctx, tx, `DELETE FROM seen_touched`)
 	}})
 }
 
 // touched notes the first event after which something was, by its tables.
-func (m seeing) touched(ctx context.Context, tx *sql.Tx, ev eventlog.Event, column, what string, in map[Cell]Sight) error {
+func (m seeing) touched(ctx context.Context, tx projection.Tx, ev eventlog.Event, column, what string, in map[Cell]Sight) error {
 	cell := Cell{ev.Type(), column}
 	if _, seen := in[cell]; seen {
 		return nil

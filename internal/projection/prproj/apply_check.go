@@ -125,7 +125,7 @@ func checkAnnotationTables() []string {
 
 // applyCheckRunCreated records a run, in its App's suite for the commit,
 // making the suite if it is the first.
-func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckRunCreated) error {
+func applyCheckRunCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CheckRunCreated) error {
 	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -188,7 +188,7 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 // suiteOfNew is the suite a new run is in: the one that a GitHub Actions job names, its
 // workflow run's; the job's, of a run that a job makes with its token; or its App's for the
 // commit.
-func suiteOfNew(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, app int64, p prdomain.CheckRunCreated) (suite int64, err error) {
+func suiteOfNew(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo, app int64, p prdomain.CheckRunCreated) (suite int64, err error) {
 	switch suite = p.CheckSuite; {
 	case ev.Job != 0:
 		if suite, err = one[int64](ctx, tx, `SELECT suite_id FROM check_runs WHERE id = ?`, ev.Job); err != nil {
@@ -202,7 +202,7 @@ func suiteOfNew(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, app in
 
 // suiteFor is the App's suite for the commit, made now, with the event's
 // child ID, if there is none (believed: one per App per head SHA).
-func suiteFor(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, app int64, sha string) (int64, error) {
+func suiteFor(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo, app int64, sha string) (int64, error) {
 	var id int64
 	err := tx.QueryRowContext(ctx, `SELECT id FROM check_suites WHERE repo_id = ? AND head_sha = ? AND app_id = ? ORDER BY id DESC LIMIT 1`,
 		repo, sha, app).Scan(&id)
@@ -219,7 +219,7 @@ func suiteFor(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, app int6
 // annotate appends an output's annotations to a run's. The ID of each is a child of the
 // event, or the next one free after a job copied with more than an event has children for
 // (copyJob): so IDs always rise.
-func annotate(ctx context.Context, tx *sql.Tx, seq, run int64, out *prdomain.CheckOutput) error {
+func annotate(ctx context.Context, tx projection.Tx, seq, run int64, out *prdomain.CheckOutput) error {
 	if out == nil || len(out.Annotations) == 0 {
 		return nil
 	}
@@ -250,11 +250,11 @@ func waitingSince(set map[string]any, was string, p prdomain.CheckRunUpdated, ev
 // applyCheckRunUpdated changes the fields an update gives. A conclusion
 // completes the run; completed_at, when not given, is the time it completed
 // (believed), kept if it had already.
-func applyCheckRunUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
+func applyCheckRunUpdated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
 	var suite int64
 	var status string
 	if err := tx.QueryRowContext(ctx, `SELECT suite_id, status FROM check_runs WHERE id = ?`, p.Run).Scan(&suite, &status); err != nil {
-		return fmt.Errorf("%w: check run %d: %w", projection.ErrApply, p.Run, err)
+		return fmt.Errorf("%w: check run %d: %w", projection.ErrFault, p.Run, err)
 	}
 	set := map[string]any{}
 	if p.Name != nil {
@@ -315,7 +315,7 @@ func applyCheckRunUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 
 // applyCheckRunActionRequested changes nothing: a button pressed is told to the
 // run's App, by its webhook, and to nobody else.
-func applyCheckRunActionRequested(context.Context, *sql.Tx, eventlog.Event, prdomain.CheckRunActionRequested) error {
+func applyCheckRunActionRequested(context.Context, projection.Tx, eventlog.Event, prdomain.CheckRunActionRequested) error {
 	return nil
 }
 

@@ -64,7 +64,7 @@ func layerFeature() feature {
 // written anew (applyRuleEdited, applyRulesetEdited), which takes its rows with
 // it, so a row that is there is right. It runs for the organisation domain's
 // events too: a new default branch is one a ruleset may match.
-func runBranchLayers(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
+func runBranchLayers(ctx context.Context, tx projection.Tx, _ eventlog.Event) error {
 	if err := exec(ctx, tx, `DELETE FROM branch_layers WHERE rule_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM effective_rules e
 		WHERE e.repo_id = branch_layers.repo_id AND e.branch = branch_layers.branch AND e.rule_id = branch_layers.rule_id)`); err != nil {
 		return err
@@ -88,7 +88,7 @@ type layerRuleset struct {
 // writeRulesetLayers writes the rows of the rulesets with rules that have begun
 // to match a branch, and takes away those that match no more. Which they match
 // is prdomain.Ruleset.AppliesTo's to say, as for the domain's layers.
-func writeRulesetLayers(ctx context.Context, tx *sql.Tx) error {
+func writeRulesetLayers(ctx context.Context, tx projection.Tx) error {
 	rulesets, err := queryAll(ctx, tx, func(r *sql.Rows) (layerRuleset, error) {
 		var x layerRuleset
 		return x, scanErr(r.Scan(&x.id, &x.repo, &x.defaultBranch, &x.says.Target, &x.says.Enforcement))
@@ -113,7 +113,7 @@ func writeRulesetLayers(ctx context.Context, tx *sql.Tx) error {
 }
 
 // write is writeRulesetLayers for one.
-func (x layerRuleset) write(ctx context.Context, tx *sql.Tx) error {
+func (x layerRuleset) write(ctx context.Context, tx projection.Tx) error {
 	type branch struct {
 		name string
 		had  bool

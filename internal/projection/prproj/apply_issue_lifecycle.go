@@ -2,11 +2,11 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Card 091's causes: a closed issue's reason changed, and an issue's type.
@@ -34,7 +34,7 @@ func issueLifecycleBumpRules() map[eventlog.Type]rule {
 // applyIssueReasonChanged changes a closed issue's state_reason (and
 // duplicate_of), leaving closed_at and the closer (captured 2026-12-03,
 // issues-rest 063).
-func applyIssueReasonChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.IssueReasonChanged) error {
+func applyIssueReasonChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.IssueReasonChanged) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -46,7 +46,7 @@ func applyIssueReasonChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, 
 	return execOne(ctx, tx, `UPDATE issues SET state_reason = ?, duplicate_of = ? WHERE id = ?`, string(p.Reason), dup, id)
 }
 
-func applyIssueTypeChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.IssueTypeChanged) error {
+func applyIssueTypeChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.IssueTypeChanged) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -59,7 +59,7 @@ func applyIssueTypeChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p 
 
 // setIssueType gives the issue its repository owner's type of that name, in
 // any case: orgproj's issue_types row (the domain checked it is there).
-func setIssueType(ctx context.Context, tx *sql.Tx, id int64, name string) error {
+func setIssueType(ctx context.Context, tx projection.Tx, id int64, name string) error {
 	return execOne(ctx, tx, `UPDATE issues SET type_id = (SELECT t.id FROM issue_types t JOIN repos r ON r.owner_id = t.org_id
 		WHERE r.id = issues.repo_id AND t.name_key = ?) WHERE id = ?`, key(name), id)
 }
@@ -71,7 +71,7 @@ func setIssueType(ctx context.Context, tx *sql.Tx, id int64, name string) error 
 // removes it from its issues). It doesn't bump them (believed: no capture
 // reads an issue after its type is deleted). The event names the type by its
 // database ID, since orgproj has already deleted the row when systems run.
-func runIssueTypesCleared(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runIssueTypesCleared(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	p, ok := ev.Payload.(orgdomain.IssueTypeDeleted)
 	if !ok {
 		return nil
@@ -85,7 +85,7 @@ func runIssueTypesCleared(ctx context.Context, tx *sql.Tx, ev eventlog.Event) er
 // off those of the blocker's repositories (orgdomain.UserBlocked). Whether that moves
 // updated_at or shows in a timeline isn't said, so it does neither (open:
 // docs/domain-issues.md#assignees-and-reactions).
-func runCollaboratorUnassigned(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runCollaboratorUnassigned(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	const unassign = `DELETE FROM issue_assignees WHERE user_id = (SELECT id FROM actors WHERE login_key = ?)
 		AND issue_id IN (SELECT i.id FROM issues i JOIN repos r ON r.id = i.repo_id WHERE `
 	switch p := ev.Payload.(type) {

@@ -2,10 +2,10 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // A system may work everything out again after every event, and most do. Those that a
@@ -18,12 +18,12 @@ import (
 
 type everywhereKey struct{}
 
-// everywhere is whether the systems are to skip nothing (Module.everywhere).
+// everywhere is whether the systems are to skip nothing (systems).
 func everywhere(ctx context.Context) bool { return ctx.Value(everywhereKey{}) != nil }
 
 // reportedOn is the commit whose checks an event changes, and false for an event that
 // reports on none, or on one that isn't known any more.
-func reportedOn(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (sha string, ok bool, err error) {
+func reportedOn(ctx context.Context, tx projection.Tx, ev eventlog.Event) (sha string, ok bool, err error) {
 	switch p := ev.Payload.(type) {
 	case prdomain.StatusPosted:
 		return p.SHA, true, nil
@@ -51,7 +51,7 @@ type gatePulls struct {
 
 // gatePullsOf says which they are. For those into a branch that moved, it writes the one
 // verdict that the move can have changed.
-func gatePullsOf(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo int64) (gatePulls, error) {
+func gatePullsOf(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo int64) (gatePulls, error) {
 	all := gatePulls{where: `(repo_id = ?2 OR head_repo_id = ?2)`, args: []any{repo}}
 	if sha, ok, err := reportedOn(ctx, tx, ev); err != nil || ok {
 		return gatePulls{where: `id IN (SELECT id FROM pulls WHERE repo_id = ?2 AND head_sha = ?3
@@ -83,7 +83,7 @@ func gatePullsOf(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo int64)
 }
 
 // landedOn is the branch that a push, or what lands as one, moved.
-func landedOn(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo int64) (branch string, ok bool, err error) {
+func landedOn(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo int64) (branch string, ok bool, err error) {
 	switch p := ev.Payload.(type) {
 	case prdomain.BranchMove:
 		_, branch, ok = prdomain.MovedBranchOf(p)

@@ -2,7 +2,6 @@ package prproj_test
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"reflect"
 	"slices"
@@ -36,7 +35,7 @@ type twoLayers struct{ *prproj.Module }
 func (m twoLayers) Systems() []projection.System {
 	systems := m.Module.Systems()
 	i := slices.IndexFunc(systems, func(s projection.System) bool { return s.Name == "branch_layers" })
-	return slices.Insert(systems, i+1, projection.System{Name: "second layer", Run: func(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
+	return slices.Insert(systems, i+1, projection.System{Name: "second layer", Run: func(ctx context.Context, tx projection.Tx, _ eventlog.Event) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO branch_layers (repo_id, branch, rule_id, approvals, dismiss_stale, code_owners, last_push, checks, strict, conversations, signatures, lock)
 			SELECT l.repo_id, l.branch, r.id, r.approvals, r.dismiss_stale, r.code_owners, r.last_push, r.checks, r.strict, r.conversations, r.signatures, r.lock
 			FROM branch_layers l JOIN branch_rules r ON r.repo_id = l.repo_id AND r.pattern = ?1 WHERE l.branch = 'main'

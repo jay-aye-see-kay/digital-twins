@@ -12,9 +12,11 @@ import (
 )
 
 // Everywhere is New with systems that skip nothing (scope.go).
-func Everywhere() *Module {
-	m := New()
-	m.everywhere = true
+func Everywhere() projection.Module {
+	m := module(true)
+	for i := range m.Systems {
+		m.Systems[i].Runs = nil
+	}
 	return m
 }
 
@@ -63,7 +65,7 @@ func CheckStores(ctx context.Context, p *projection.Projection, lastSeq int64) e
 func noneKept(ctx context.Context, db projection.Querier, id int64) error {
 	made := false
 	fresh := func() *keptStore { made = true; return newKeptStore() }
-	err := projection.KeptBy(ctx, db, storeKey(id), fresh, func(*keptStore) error { return errStores }) // which keeps none
+	err := projection.KeptBy(db, storeKey(id), fresh, func(*keptStore) error { return errStores }) // which keeps none
 	if !made {
 		return fmt.Errorf("%w: repository %d is gone, and its store is kept", errStores, id)
 	}

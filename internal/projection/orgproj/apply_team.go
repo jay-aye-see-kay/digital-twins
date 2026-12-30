@@ -2,7 +2,6 @@ package orgproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -35,7 +34,7 @@ func teamFeature() feature {
 const teamID = `(SELECT t.id FROM teams t WHERE t.org_id = ` + orgID + ` AND t.slug_key = ?)`
 
 // findTeam is a team's ID, which the log's validation guarantees exists.
-func findTeam(ctx context.Context, tx *sql.Tx, org, slug string) (int64, error) {
+func findTeam(ctx context.Context, tx projection.Tx, org, slug string) (int64, error) {
 	var id int64
 	if err := tx.QueryRowContext(ctx, `SELECT `+teamID, key(org), key(slug)).Scan(&id); err != nil {
 		return 0, notFoundErr(err)
@@ -43,7 +42,7 @@ func findTeam(ctx context.Context, tx *sql.Tx, org, slug string) (int64, error) 
 	return id, nil
 }
 
-func applyTeamCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.TeamCreated) error {
+func applyTeamCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.TeamCreated) error {
 	p = p.Defaults()
 	slug := orgdomain.TeamSlug(p.Name)
 	var parent any
@@ -79,7 +78,7 @@ func applyTeamCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 	return nil
 }
 
-func applyTeamChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.TeamChanged) error {
+func applyTeamChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.TeamChanged) error {
 	id, err := findTeam(ctx, tx, p.Org, p.Team)
 	if err != nil {
 		return err
@@ -128,35 +127,35 @@ func applyTeamChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdo
 
 // Deleting the row deletes its child teams, and every team's members and
 // repositories (the references cascade).
-func applyTeamDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.TeamDeleted) error {
+func applyTeamDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.TeamDeleted) error {
 	return execOne(ctx, tx, `DELETE FROM teams WHERE id = `+teamID, key(p.Org), key(p.Team))
 }
 
-func applyTeamMemberAdded(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.TeamMemberAdded) error {
+func applyTeamMemberAdded(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.TeamMemberAdded) error {
 	return execOne(ctx, tx, `INSERT INTO team_members (team_id, org_id, user_id, role)
 		VALUES (`+teamID+`, `+orgID+`, `+userID+`, ?)
 		ON CONFLICT (team_id, user_id) DO UPDATE SET role = excluded.role`,
 		key(p.Org), key(p.Team), key(p.Org), key(p.Member), string(p.Role))
 }
 
-func applyTeamMemberRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.TeamMemberRemoved) error {
+func applyTeamMemberRemoved(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.TeamMemberRemoved) error {
 	return execOne(ctx, tx, `DELETE FROM team_members WHERE team_id = `+teamID+` AND user_id = `+userID,
 		key(p.Org), key(p.Team), key(p.Member))
 }
 
-func applyTeamRepoAdded(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.TeamRepoAdded) error {
+func applyTeamRepoAdded(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.TeamRepoAdded) error {
 	return execOne(ctx, tx, `INSERT INTO team_repos (team_id, repo_id, permission)
 		VALUES (`+teamID+`, (SELECT id FROM repos WHERE full_name_key = ?), ?)
 		ON CONFLICT (team_id, repo_id) DO UPDATE SET permission = excluded.permission`,
 		key(p.Org), key(p.Team), key(p.Repo), string(p.Permission))
 }
 
-func applyTeamRepoRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.TeamRepoRemoved) error {
+func applyTeamRepoRemoved(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.TeamRepoRemoved) error {
 	return execOne(ctx, tx, `DELETE FROM team_repos WHERE team_id = `+teamID+` AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`,
 		key(p.Org), key(p.Team), key(p.Repo))
 }
 
-func applyTeamReviewAssignmentChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.TeamReviewAssignmentChanged) error {
+func applyTeamReviewAssignmentChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.TeamReviewAssignmentChanged) error {
 	id, err := findTeam(ctx, tx, p.Org, p.Team)
 	if err != nil {
 		return err
@@ -179,7 +178,7 @@ func applyTeamReviewAssignmentChanged(ctx context.Context, tx *sql.Tx, _ eventlo
 	return nil
 }
 
-func applyTeamsRepoGranted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.TeamsRepoGranted) error {
+func applyTeamsRepoGranted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.TeamsRepoGranted) error {
 	for _, slug := range p.Teams {
 		if err := applyTeamRepoAdded(ctx, tx, ev, orgdomain.TeamRepoAdded{Org: p.Org, Team: slug, Repo: p.Repo, Permission: p.Permission}); err != nil {
 			return err

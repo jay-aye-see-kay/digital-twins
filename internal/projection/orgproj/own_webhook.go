@@ -22,24 +22,24 @@ func ownWebhookFeature() feature {
 		Name:   "own webhooks",
 		Tables: ownWebhookTables(),
 		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeRepoWebhookCreated: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoWebhookCreated) error {
+			orgdomain.TypeRepoWebhookCreated: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoWebhookCreated) error {
 				return insertOwnWebhook(ctx, tx, ev, orgdomain.RepoWebhookID(ev.Seq), p.Webhook, p.Events,
 					`id, NULL FROM repos WHERE full_name_key = ?`, p.Repo)
 			}),
-			orgdomain.TypeRepoWebhookEdited: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.RepoWebhookEdited) error {
+			orgdomain.TypeRepoWebhookEdited: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoWebhookEdited) error {
 				return updateOwnWebhook(ctx, tx, p.ID, p.Webhook, p.Events)
 			}),
-			orgdomain.TypeRepoWebhookDeleted: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.RepoWebhookDeleted) error {
+			orgdomain.TypeRepoWebhookDeleted: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoWebhookDeleted) error {
 				return deleteOwnWebhook(ctx, tx, p.ID)
 			}),
-			orgdomain.TypeOrgWebhookCreated: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.OrgWebhookCreated) error {
+			orgdomain.TypeOrgWebhookCreated: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.OrgWebhookCreated) error {
 				return insertOwnWebhook(ctx, tx, ev, orgdomain.OrgWebhookID(ev.Seq), p.Webhook, p.Events,
 					`NULL, id FROM actors WHERE login_key = ?`, p.Org)
 			}),
-			orgdomain.TypeOrgWebhookEdited: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.OrgWebhookEdited) error {
+			orgdomain.TypeOrgWebhookEdited: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgWebhookEdited) error {
 				return updateOwnWebhook(ctx, tx, p.ID, p.Webhook, p.Events)
 			}),
-			orgdomain.TypeOrgWebhookDeleted: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.OrgWebhookDeleted) error {
+			orgdomain.TypeOrgWebhookDeleted: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgWebhookDeleted) error {
 				return deleteOwnWebhook(ctx, tx, p.ID)
 			}),
 			// The deliveries these cause are the webhook outbox's.
@@ -69,7 +69,7 @@ func ownWebhookFeature() feature {
 	}
 }
 
-func changesNothing[P eventlog.Payload](context.Context, *sql.Tx, eventlog.Event, P) error {
+func changesNothing[P eventlog.Payload](context.Context, projection.Tx, eventlog.Event, P) error {
 	return nil
 }
 
@@ -103,7 +103,7 @@ func ownWebhookTables() []string {
 
 // insertOwnWebhook writes a new webhook: owner is the end of a SELECT of its
 // repo_id and org_id, by the owner's key.
-func insertOwnWebhook(ctx context.Context, tx *sql.Tx, ev eventlog.Event, id int64, h orgdomain.Webhook, events []string, owner, name string) error {
+func insertOwnWebhook(ctx context.Context, tx projection.Tx, ev eventlog.Event, id int64, h orgdomain.Webhook, events []string, owner, name string) error {
 	if err := execOne(ctx, tx, `INSERT INTO own_webhooks (id, url, content_type, secret, insecure_ssl, active, created_at, updated_at, repo_id, org_id)
 		SELECT ?, ?, ?, ?, ?, ?, ?, ?, `+owner,
 		id, h.URL, string(h.ContentType), null(h.Secret), b2i(h.InsecureSSL), b2i(h.IsActive()), ts(ev), ts(ev), key(name)); err != nil {
@@ -112,7 +112,7 @@ func insertOwnWebhook(ctx context.Context, tx *sql.Tx, ev eventlog.Event, id int
 	return subscribeOwnWebhook(ctx, tx, id, events)
 }
 
-func updateOwnWebhook(ctx context.Context, tx *sql.Tx, id int64, h orgdomain.Webhook, events []string) error {
+func updateOwnWebhook(ctx context.Context, tx projection.Tx, id int64, h orgdomain.Webhook, events []string) error {
 	if err := execOne(ctx, tx, `UPDATE own_webhooks SET url = ?, content_type = ?, secret = ?, insecure_ssl = ?, active = ? WHERE id = ?`,
 		h.URL, string(h.ContentType), null(h.Secret), b2i(h.InsecureSSL), b2i(h.IsActive()), id); err != nil {
 		return err
@@ -123,11 +123,11 @@ func updateOwnWebhook(ctx context.Context, tx *sql.Tx, id int64, h orgdomain.Web
 	return subscribeOwnWebhook(ctx, tx, id, events)
 }
 
-func deleteOwnWebhook(ctx context.Context, tx *sql.Tx, id int64) error {
+func deleteOwnWebhook(ctx context.Context, tx projection.Tx, id int64) error {
 	return execOne(ctx, tx, `DELETE FROM own_webhooks WHERE id = ?`, id)
 }
 
-func subscribeOwnWebhook(ctx context.Context, tx *sql.Tx, id int64, events []string) error {
+func subscribeOwnWebhook(ctx context.Context, tx projection.Tx, id int64, events []string) error {
 	for place, name := range events {
 		if err := exec(ctx, tx, `INSERT INTO own_webhook_events (webhook_id, place, name) VALUES (?, ?, ?)`, id, place, name); err != nil {
 			return err

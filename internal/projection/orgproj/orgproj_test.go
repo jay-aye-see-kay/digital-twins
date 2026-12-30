@@ -983,7 +983,7 @@ func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 			t.Errorf("%T on an empty projection was applied", p)
 		case !strings.Contains(err.Error(), "changed 0 rows") && !strings.Contains(err.Error(), "lookup found no row"):
 			t.Errorf("%T: %v, want a failure for hitting no row", p, err)
-		case !errors.Is(err, projection.ErrApply):
+		case !errors.Is(err, projection.ErrFault):
 			t.Errorf("%T: %v, want ErrApply", p, err)
 		}
 	}

@@ -2,7 +2,6 @@ package orgproj
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -41,7 +40,7 @@ func repoInvitationBumpRules() map[eventlog.Type]rule {
 	}
 }
 
-func applyCollaboratorInvited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.CollaboratorInvited) error {
+func applyCollaboratorInvited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.CollaboratorInvited) error {
 	if err := execOne(ctx, tx, `INSERT INTO repo_invitations (id, repo_id, invitee_id, inviter_id, permission, created_at)
 		VALUES (?, `+repoID+`, `+userID+`, (SELECT id FROM actors WHERE login_key = ?), ?, ?)`,
 		ids.Database(ev.Seq), key(p.Repo), key(p.User), key(ev.Actor), string(p.Permission), ts(ev)); err != nil {
@@ -51,7 +50,7 @@ func applyCollaboratorInvited(ctx context.Context, tx *sql.Tx, ev eventlog.Event
 		ev.Seq, key(p.Repo), projection.FormatTime(ev.At.Add(invitationWindow)))
 }
 
-func applyCollaboratorInvitationAccepted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.CollaboratorInvitationAccepted) error {
+func applyCollaboratorInvitationAccepted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.CollaboratorInvitationAccepted) error {
 	if err := execOne(ctx, tx, `INSERT INTO collaborations (repo_id, user_id, permission)
 		SELECT repo_id, invitee_id, permission FROM repo_invitations
 		WHERE repo_id = `+repoID+` AND invitee_id = `+userID,
@@ -61,20 +60,20 @@ func applyCollaboratorInvitationAccepted(ctx context.Context, tx *sql.Tx, _ even
 	return deleteInvitation(ctx, tx, p.Repo, p.User)
 }
 
-func applyCollaboratorInvitationRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.CollaboratorInvitationRemoved) error {
+func applyCollaboratorInvitationRemoved(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.CollaboratorInvitationRemoved) error {
 	return deleteInvitation(ctx, tx, p.Repo, p.User)
 }
 
-func applyCollaboratorInvitationDeclined(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.CollaboratorInvitationDeclined) error {
+func applyCollaboratorInvitationDeclined(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.CollaboratorInvitationDeclined) error {
 	return deleteInvitation(ctx, tx, p.Repo, p.User)
 }
 
-func applyCollaboratorInvitationChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.CollaboratorInvitationChanged) error {
+func applyCollaboratorInvitationChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.CollaboratorInvitationChanged) error {
 	return execOne(ctx, tx, `UPDATE repo_invitations SET permission = ? WHERE repo_id = `+repoID+` AND invitee_id = `+userID,
 		string(p.Permission), key(p.Repo), key(p.User))
 }
 
-func deleteInvitation(ctx context.Context, tx *sql.Tx, repo, user string) error {
+func deleteInvitation(ctx context.Context, tx projection.Tx, repo, user string) error {
 	return execOne(ctx, tx, `DELETE FROM repo_invitations WHERE repo_id = `+repoID+` AND invitee_id = `+userID,
 		key(repo), key(user))
 }

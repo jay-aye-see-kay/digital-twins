@@ -16,7 +16,7 @@ import (
 
 // applySubIssueAdded makes the sub-issue a child of the parent, last in its
 // order, taking it out of any parent it has.
-func applySubIssueAdded(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.SubIssueAdded) error {
+func applySubIssueAdded(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.SubIssueAdded) error {
 	parent, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -32,7 +32,7 @@ func applySubIssueAdded(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 		VALUES (?1, ?2, (SELECT COALESCE(MAX(rank), 0) + 1 FROM sub_issues WHERE parent_id = ?2), ?3)`, sub, parent, ev.Seq)
 }
 
-func applySubIssueRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.SubIssueRemoved) error {
+func applySubIssueRemoved(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.SubIssueRemoved) error {
 	sub, err := issueIDOf(ctx, tx, p.SubRepo, p.SubNumber)
 	if err != nil {
 		return err
@@ -42,7 +42,7 @@ func applySubIssueRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p p
 
 // applySubIssueReprioritized puts the sub-issue before or after another and
 // numbers the parent's sub-issues again from 1.
-func applySubIssueReprioritized(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.SubIssueReprioritized) error {
+func applySubIssueReprioritized(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.SubIssueReprioritized) error {
 	parent, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -77,7 +77,7 @@ func applySubIssueReprioritized(ctx context.Context, tx *sql.Tx, _ eventlog.Even
 	return nil
 }
 
-func applyBlockedByAdded(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.BlockedByAdded) error {
+func applyBlockedByAdded(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.BlockedByAdded) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -89,7 +89,7 @@ func applyBlockedByAdded(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	return execOne(ctx, tx, `INSERT INTO issue_blocks (issue_id, blocking_id, seq) VALUES (?, ?, ?)`, id, blocker, ev.Seq)
 }
 
-func applyBlockedByRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.BlockedByRemoved) error {
+func applyBlockedByRemoved(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.BlockedByRemoved) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -101,7 +101,7 @@ func applyBlockedByRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p 
 	return execOne(ctx, tx, `DELETE FROM issue_blocks WHERE issue_id = ? AND blocking_id = ?`, id, blocker)
 }
 
-func applyIssuePinned(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssuePinned) error {
+func applyIssuePinned(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssuePinned) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -113,7 +113,7 @@ func applyIssuePinned(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdo
 	return execOne(ctx, tx, `INSERT INTO pinned_issues (id, issue_id, pinned_by, pinned_at) VALUES (?, ?, ?, ?)`, ev.Seq, id, by, ts(ev))
 }
 
-func applyIssueUnpinned(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.IssueUnpinned) error {
+func applyIssueUnpinned(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.IssueUnpinned) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -142,7 +142,7 @@ func issueLinkFeature() feature {
 // unlinkIssue takes an issue out of every link and pin it has, which a
 // transfer does (a delete cascades through the foreign keys), as the
 // domain's unlink does.
-func unlinkIssue(ctx context.Context, tx *sql.Tx, id int64) error {
+func unlinkIssue(ctx context.Context, tx projection.Tx, id int64) error {
 	for _, q := range []string{
 		`DELETE FROM sub_issues WHERE issue_id = ?1 OR parent_id = ?1`,
 		`DELETE FROM issue_blocks WHERE issue_id = ?1 OR blocking_id = ?1`,

@@ -2,10 +2,10 @@ package orgproj
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // blockFeature is card 078's: accounts blocked by an organisation or a user.
@@ -36,7 +36,7 @@ func blockBumpRules() map[eventlog.Type]rule {
 // invitations on the blocker's own repositories, and the blocker's grants on
 // and invitations to the blocked user's. The permissions system then recomputes
 // what each can see, and prproj's unassigns the user.
-func applyUserBlocked(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.UserBlocked) error {
+func applyUserBlocked(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.UserBlocked) error {
 	const blocker = `(SELECT id FROM actors WHERE login_key = ?)`
 	if err := execOne(ctx, tx, `INSERT INTO blocks (blocker_id, user_id, seq, created_at)
 		VALUES (`+blocker+`, `+userID+`, ?, ?)`, key(p.Blocker), key(p.User), ev.Seq, ts(ev)); err != nil {
@@ -75,7 +75,7 @@ func applyUserBlocked(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 	return nil
 }
 
-func applyUserUnblocked(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.UserUnblocked) error {
+func applyUserUnblocked(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.UserUnblocked) error {
 	return execOne(ctx, tx, `DELETE FROM blocks WHERE blocker_id = (SELECT id FROM actors WHERE login_key = ?)
 		AND user_id = `+userID, key(p.Blocker), key(p.User))
 }

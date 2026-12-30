@@ -40,6 +40,15 @@ type Wiring[R any] struct {
 	Bumps    map[eventlog.Type]R
 }
 
+// Apply is Module.Apply: the event's feature's.
+func (w Wiring[R]) Apply(tx Tx, ev eventlog.Event) error {
+	h := w.Handlers[ev.Type()]
+	if h == nil {
+		return fmt.Errorf("%w: no feature handles %s", ErrFault, ev.Type())
+	}
+	return h(tx.Context(), tx, ev)
+}
+
 // Wire puts a module's features together, their tables in the order the
 // features are listed. It refuses, naming each: a feature listed twice, an
 // event type two features handle, one handled without a bump rule, and a bump

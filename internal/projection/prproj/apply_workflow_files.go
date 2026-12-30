@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // The workflow files of a repository's default branch (card 310,
@@ -47,7 +48,7 @@ var workflowPath = regexp.MustCompile(`^\.github/workflows/[^/]+\.ya?ml$`)
 // runWorkflowFiles is the workflow_files system. It runs after every system that moves a
 // ref, and looks at the repositories whose default branch isn't where it was: what the
 // event did to it doesn't matter.
-func runWorkflowFiles(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runWorkflowFiles(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	if _, settings := ev.Payload.(orgdomain.RepoSettingsChanged); !settings && !prdomain.MovesRefs(ev.Payload) {
 		return nil
 	}
@@ -76,7 +77,7 @@ func runWorkflowFiles(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error 
 }
 
 // noteWorkflowFiles makes a repository's workflow_files what a commit has, "" for none.
-func noteWorkflowFiles(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo int64, tip string) error {
+func noteWorkflowFiles(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo int64, tip string) error {
 	type file struct{ path, blob string }
 	files, err := queryAll(ctx, tx, func(r *sql.Rows) (file, error) {
 		var f file
@@ -129,7 +130,7 @@ func noteWorkflowFiles(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo 
 // addWorkflow adds a workflow to a repository, if it hasn't the path yet. Its ID is the
 // one asked for, or, where an event has added more than it has children for
 // (ids.ChildrenPerSequence), the next one free: so IDs always rise.
-func addWorkflow(ctx context.Context, tx *sql.Tx, repo int64, path, name string, id int64, at string) error {
+func addWorkflow(ctx context.Context, tx projection.Tx, repo int64, path, name string, id int64, at string) error {
 	if err := exec(ctx, tx, `INSERT INTO workflows (id, repo_id, path, name, created_at)
 		SELECT max(?, (SELECT COALESCE(max(id), 0) + 1 FROM workflows)), ?, ?, ?, ?
 		WHERE NOT EXISTS (SELECT 1 FROM workflows WHERE repo_id = ? AND path = ?)`, id, repo, path, name, at, repo, path); err != nil {

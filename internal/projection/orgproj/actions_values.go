@@ -62,28 +62,28 @@ func actionsValuesFeature() feature {
 
 func actionsValueHandlers() map[eventlog.Type]handler {
 	return map[eventlog.Type]handler{
-		orgdomain.TypeActionsVariableCreated: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsVariableCreated) error {
+		orgdomain.TypeActionsVariableCreated: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableCreated) error {
 			return insertActionsValue(ctx, tx, ev, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name, p.Value, false, p.Visibility, p.SelectedRepositories)
 		}),
 		orgdomain.TypeActionsVariableUpdated: handle(applyActionsVariableUpdated),
-		orgdomain.TypeActionsVariableDeleted: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.ActionsVariableDeleted) error {
+		orgdomain.TypeActionsVariableDeleted: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsVariableDeleted) error {
 			return deleteActionsValue(ctx, tx, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name)
 		}),
-		orgdomain.TypeActionsVariableRepositoryAdded: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryAdded) error {
+		orgdomain.TypeActionsVariableRepositoryAdded: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryAdded) error {
 			return selectForActionsValue(ctx, tx, ev, ActionsVariables, p.Org, p.Name, p.Repo, true)
 		}),
-		orgdomain.TypeActionsVariableRepositoryRemoved: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryRemoved) error {
+		orgdomain.TypeActionsVariableRepositoryRemoved: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryRemoved) error {
 			return selectForActionsValue(ctx, tx, ev, ActionsVariables, p.Org, p.Name, p.Repo, false)
 		}),
 		orgdomain.TypeActionsSecretSet: handle(applyActionsSecretSet),
-		orgdomain.TypeActionsSecretDeleted: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.ActionsSecretDeleted) error {
+		orgdomain.TypeActionsSecretDeleted: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsSecretDeleted) error {
 			return deleteActionsValue(ctx, tx, ActionsSecrets, actionsOf{p.Repo, p.Org}, p.Name)
 		}),
 		orgdomain.TypeActionsSecretRepositoriesSet: handle(applyActionsSecretRepositoriesSet),
-		orgdomain.TypeActionsSecretRepositoryAdded: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryAdded) error {
+		orgdomain.TypeActionsSecretRepositoryAdded: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryAdded) error {
 			return selectForActionsValue(ctx, tx, ev, ActionsSecrets, p.Org, p.Name, p.Repo, true)
 		}),
-		orgdomain.TypeActionsSecretRepositoryRemoved: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryRemoved) error {
+		orgdomain.TypeActionsSecretRepositoryRemoved: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryRemoved) error {
 			return selectForActionsValue(ctx, tx, ev, ActionsSecrets, p.Org, p.Name, p.Repo, false)
 		}),
 	}
@@ -117,7 +117,7 @@ func (of actionsOf) where(kind ActionsKind, name string) (string, []any) {
 	return `kind = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?) AND name = ?`, []any{string(kind), key(of.repo), orgdomain.ActionsName(name)}
 }
 
-func insertActionsValue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, kind ActionsKind, of actionsOf, name, value string, sealed bool, visibility string, selected []string) error {
+func insertActionsValue(ctx context.Context, tx projection.Tx, ev eventlog.Event, kind ActionsKind, of actionsOf, name, value string, sealed bool, visibility string, selected []string) error {
 	if err := exec(ctx, tx, `INSERT INTO actions_values (id, kind, repo_id, org_id, name, value, sealed, visibility, created_at, updated_at)
 		VALUES (?1, ?2, (SELECT id FROM repos WHERE full_name_key = ?3 AND ?3 <> ''), (SELECT id FROM actors WHERE login_key = ?4 AND kind = 'Organization' AND ?4 <> ''), ?5, ?6, ?7, ?8, ?9, ?9)`,
 		ev.Seq, string(kind), key(of.repo), key(of.org), orgdomain.ActionsName(name), value, b2i(sealed), null(visibility), ts(ev)); err != nil {
@@ -128,7 +128,7 @@ func insertActionsValue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, kind
 
 // selectActionsRepos has the repositories named be those selected for a variable or a
 // secret.
-func selectActionsRepos(ctx context.Context, tx *sql.Tx, id int64, selected []string) error {
+func selectActionsRepos(ctx context.Context, tx projection.Tx, id int64, selected []string) error {
 	if err := exec(ctx, tx, `DELETE FROM actions_value_repos WHERE value_id = ?`, id); err != nil {
 		return err
 	}
@@ -140,7 +140,7 @@ func selectActionsRepos(ctx context.Context, tx *sql.Tx, id int64, selected []st
 	return nil
 }
 
-func actionsValueID(ctx context.Context, tx *sql.Tx, kind ActionsKind, of actionsOf, name string) (int64, string, error) {
+func actionsValueID(ctx context.Context, tx projection.Tx, kind ActionsKind, of actionsOf, name string) (int64, string, error) {
 	cond, args := of.where(kind, name)
 	var id int64
 	var visibility sql.NullString
@@ -150,7 +150,7 @@ func actionsValueID(ctx context.Context, tx *sql.Tx, kind ActionsKind, of action
 	return id, visibility.String, nil
 }
 
-func applyActionsVariableUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsVariableUpdated) error {
+func applyActionsVariableUpdated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableUpdated) error {
 	of := actionsOf{p.Repo, p.Org}
 	id, was, err := actionsValueID(ctx, tx, ActionsVariables, of, p.Name)
 	if err != nil {
@@ -174,7 +174,7 @@ func applyActionsVariableUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Ev
 
 // applyActionsSecretSet makes a secret, or gives one that is there its new value and
 // visibility: created_at stays, and updated_at moves.
-func applyActionsSecretSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsSecretSet) error {
+func applyActionsSecretSet(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsSecretSet) error {
 	of := actionsOf{p.Repo, p.Org}
 	cond, args := of.where(ActionsSecrets, p.Name)
 	var id int64
@@ -192,7 +192,7 @@ func applyActionsSecretSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p
 	return reselectActionsRepos(ctx, tx, id, was.String, &p.Visibility, p.SelectedRepositories)
 }
 
-func applyActionsSecretRepositoriesSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoriesSet) error {
+func applyActionsSecretRepositoriesSet(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoriesSet) error {
 	id, _, err := actionsValueID(ctx, tx, ActionsSecrets, actionsOf{org: p.Org}, p.Name)
 	if err != nil {
 		return err
@@ -205,21 +205,21 @@ func applyActionsSecretRepositoriesSet(ctx context.Context, tx *sql.Tx, ev event
 
 // reselectActionsRepos is what a change does to the selected repositories: those it
 // names, or none if it changes the visibility without naming any.
-func reselectActionsRepos(ctx context.Context, tx *sql.Tx, id int64, was string, visibility *string, selected []string) error {
+func reselectActionsRepos(ctx context.Context, tx projection.Tx, id int64, was string, visibility *string, selected []string) error {
 	if selected == nil && (visibility == nil || *visibility == was) {
 		return nil
 	}
 	return selectActionsRepos(ctx, tx, id, selected)
 }
 
-func deleteActionsValue(ctx context.Context, tx *sql.Tx, kind ActionsKind, of actionsOf, name string) error {
+func deleteActionsValue(ctx context.Context, tx projection.Tx, kind ActionsKind, of actionsOf, name string) error {
 	cond, args := of.where(kind, name)
 	return execOne(ctx, tx, `DELETE FROM actions_values WHERE `+cond, args...)
 }
 
 // selectForActionsValue selects one repository more, or one fewer. It moves updated_at
 // (believed: V3).
-func selectForActionsValue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, kind ActionsKind, org, name, repo string, add bool) error {
+func selectForActionsValue(ctx context.Context, tx projection.Tx, ev eventlog.Event, kind ActionsKind, org, name, repo string, add bool) error {
 	id, _, err := actionsValueID(ctx, tx, kind, actionsOf{org: org}, name)
 	if err != nil {
 		return err

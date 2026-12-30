@@ -58,7 +58,7 @@ func (r retarget) kind() string {
 
 // retargetsOf reads the pull requests the cause is about to retarget, before
 // it is applied: none for a cause that retargets nothing.
-func retargetsOf(ctx context.Context, tx *sql.Tx, ev eventlog.Event) ([]retarget, error) {
+func retargetsOf(ctx context.Context, tx projection.Tx, ev eventlog.Event) ([]retarget, error) {
 	if r, ok := ev.Payload.(prdomain.BranchRenamed); ok {
 		repoID, err := repoIDOf(ctx, tx, r.Repo)
 		if err != nil {
@@ -92,7 +92,7 @@ func retargetsOf(ctx context.Context, tx *sql.Tx, ev eventlog.Event) ([]retarget
 
 // openPullsBasedOn are the open pull requests of the repository based on
 // from, as retargets onto to, in the order of their numbers.
-func openPullsBasedOn(ctx context.Context, tx *sql.Tx, repoID int64, from, to string) ([]retarget, error) {
+func openPullsBasedOn(ctx context.Context, tx projection.Tx, repoID int64, from, to string) ([]retarget, error) {
 	return queryAll(ctx, tx, func(rows *sql.Rows) (retarget, error) {
 		r := retarget{from: from, to: to}
 		return r, scanErr(rows.Scan(&r.pullID, &r.issueID))
@@ -102,7 +102,7 @@ func openPullsBasedOn(ctx context.Context, tx *sql.Tx, repoID int64, from, to st
 
 // applyRetargets moves each pull request to its new base, which pull_git
 // takes the tip of; a rename's keeps its base_sha, the new name's tip.
-func applyRetargets(ctx context.Context, tx *sql.Tx, rs []retarget) error {
+func applyRetargets(ctx context.Context, tx projection.Tx, rs []retarget) error {
 	for _, r := range rs {
 		if err := execOne(ctx, tx, `UPDATE pulls SET base_branch = ?, base_sha = CASE WHEN ? THEN base_sha END WHERE id = ?`, r.to, b2i(r.renamed), r.pullID); err != nil {
 			return err

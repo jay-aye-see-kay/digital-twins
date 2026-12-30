@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // RepoRef is an existing repository, for the pull request work in it: pushing
@@ -189,19 +190,27 @@ func (r *RepoRef) setRule(pattern string, there bool, rule prdomain.ProtectionRu
 	r.w.emit(r.actor, prdomain.BranchProtectionRuleCreated{Repo: r.name, Pattern: pattern, Rule: rule})
 }
 
-// rule is the rule for a pattern after every event so far, and whether there
-// is one; ok is false once the story has failed.
+// rule is the rule for a pattern as the story last told it, and whether there is one; ok is
+// false once the story has failed.
 func (r *RepoRef) rule(pattern string) (rule prdomain.ProtectionRule, there, ok bool) {
-	pd, ok := r.w.domain("find the rules of " + r.name + " in")
-	if !ok {
-		return prdomain.ProtectionRule{}, false, false
-	}
-	for _, i := range pd.Rules(r.name) {
-		if i.Pattern == pattern {
-			return i.Rule, true, true
+	r.w.settle()
+	for _, ev := range r.w.line.Events() {
+		switch p := ev.Payload.(type) {
+		case prdomain.BranchProtectionRuleCreated:
+			if sameRepo(p.Repo, r.name) && p.Pattern == pattern {
+				rule, there = p.Rule, true
+			}
+		case prdomain.BranchProtectionRuleEdited:
+			if sameRepo(p.Repo, r.name) && p.Pattern == pattern {
+				rule = p.Rule
+			}
+		case prdomain.BranchProtectionRuleDeleted:
+			if sameRepo(p.Repo, r.name) && p.Pattern == pattern {
+				rule, there = prdomain.ProtectionRule{}, false
+			}
 		}
 	}
-	return prdomain.ProtectionRule{}, false, true
+	return rule, there, r.w.ok()
 }
 
 func sameRepo(a, b string) bool { return orgdomain.Fold(a) == orgdomain.Fold(b) }
@@ -391,21 +400,13 @@ func (p *PR) create() {
 
 // nextNumber is the number the repository's next issue or pull request
 // takes: they share one counter.
-func (w *World) nextNumber(repo string) int {
-	if log, err := w.line.Log(); err == nil { // the events since it was last asked
-		for _, ev := range log.After(w.counted) {
-			w.counted = ev.Seq
-			switch o := ev.Payload.(type) {
-			case prdomain.PROpened:
-				w.numbered[orgdomain.Fold(o.Repo)]++
-			case prdomain.IssueOpened:
-				w.numbered[orgdomain.Fold(o.Repo)]++
-			case prdomain.IssueTransferred: // card 092: it takes the target's next
-				w.numbered[orgdomain.Fold(o.To)]++
-			}
-		}
-	}
-	return w.numbered[orgdomain.Fold(repo)] + 1
+func (w *World) nextNumber(repo string) (n int) {
+	w.ask(func(db projection.DB) error {
+		db.Get(`SELECT coalesce(max(number), 0) + 1 FROM (SELECT number FROM issues WHERE repo_id = (SELECT id FROM repos WHERE full_name_key = ?1)
+			UNION ALL SELECT number FROM gone_issues WHERE repo_id = (SELECT id FROM repos WHERE full_name_key = ?1))`, []any{orgdomain.Fold(repo)}, &n)
+		return nil
+	})
+	return n
 }
 
 // Number is the pull request's number in its repository. For one just opened

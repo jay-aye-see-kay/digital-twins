@@ -64,7 +64,7 @@ func appWebhookTables() []string {
 const appIDOf = `(SELECT id FROM apps WHERE slug_key = ?)`
 
 // insertAppWebhook writes the webhook an App is registered with, if any.
-func insertAppWebhook(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.AppRegistered) error {
+func insertAppWebhook(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.AppRegistered) error {
 	h := p.Webhook
 	if h == nil {
 		return nil
@@ -76,7 +76,7 @@ func insertAppWebhook(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 	return subscribe(ctx, tx, p.Slug, p.Events)
 }
 
-func subscribe(ctx context.Context, tx *sql.Tx, app string, events []string) error {
+func subscribe(ctx context.Context, tx projection.Tx, app string, events []string) error {
 	for _, name := range events {
 		if err := exec(ctx, tx, `INSERT INTO app_webhook_events (app_id, name) VALUES (`+appIDOf+`, ?)`, key(app), name); err != nil {
 			return err
@@ -87,7 +87,7 @@ func subscribe(ctx context.Context, tx *sql.Tx, app string, events []string) err
 
 // dropSubscriptions removes the subscriptions an App's new permissions no
 // longer allow (orgdomain.KeptSubscriptions).
-func dropSubscriptions(ctx context.Context, tx *sql.Tx, p orgdomain.AppPermissionsChanged) error {
+func dropSubscriptions(ctx context.Context, tx projection.Tx, p orgdomain.AppPermissionsChanged) error {
 	subscribed, err := queryAll(ctx, tx, func(rows *sql.Rows) (string, error) {
 		var name string
 		err := rows.Scan(&name)
@@ -108,7 +108,7 @@ func dropSubscriptions(ctx context.Context, tx *sql.Tx, p orgdomain.AppPermissio
 	return nil
 }
 
-func applyAppWebhookConfigured(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.AppWebhookConfigured) error {
+func applyAppWebhookConfigured(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.AppWebhookConfigured) error {
 	setURL, url := opt(p.URL)
 	setType, contentType := false, ""
 	if p.ContentType != nil {
@@ -125,7 +125,7 @@ func applyAppWebhookConfigured(ctx context.Context, tx *sql.Tx, _ eventlog.Event
 		setURL, url, setType, contentType, setSecret, secret, setSSL, insecure, key(p.App))
 }
 
-func applyAppWebhookChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.AppWebhookChanged) error {
+func applyAppWebhookChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.AppWebhookChanged) error {
 	if p.Active != nil {
 		if err := execOne(ctx, tx, `UPDATE app_webhooks SET active = ? WHERE app_id = `+appIDOf, b2i(*p.Active), key(p.App)); err != nil {
 			return err

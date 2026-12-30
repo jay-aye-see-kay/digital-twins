@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"regexp"
 	"strconv"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Closing references (card 130b): the issues a pull request's body says it
@@ -93,7 +93,7 @@ func closingRefs(body string) []closingRef {
 
 // closingBody is the body an event sets on a pull request, and the pull
 // request; ok is false for an event that sets none.
-func closingBody(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (pull int64, body string, ok bool, err error) {
+func closingBody(ctx context.Context, tx projection.Tx, ev eventlog.Event) (pull int64, body string, ok bool, err error) {
 	switch p := ev.Payload.(type) {
 	case prdomain.PROpened:
 		return ev.Seq, p.Body, true, nil
@@ -110,7 +110,7 @@ func closingBody(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (pull int64
 // runClosingRefs is the closing references system: it rewrites a pull
 // request's references from the body an event set. A reference to no issue,
 // or to a pull request, links nothing.
-func runClosingRefs(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runClosingRefs(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	pull, body, ok, err := closingBody(ctx, tx, ev)
 	if err != nil || !ok {
 		return err

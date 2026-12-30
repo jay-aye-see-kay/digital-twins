@@ -26,7 +26,7 @@ import (
 // the caller to change if it likes.
 func loadStore(ctx context.Context, q projection.Querier, repoID int64) (*gitmodel.Store, error) {
 	var store *gitmodel.Store
-	err := projection.KeptBy(ctx, q, storeKey(repoID), newKeptStore, func(k *keptStore) error {
+	err := projection.KeptBy(q, storeKey(repoID), newKeptStore, func(k *keptStore) error {
 		if err := k.catchUp(ctx, q, repoID); err != nil {
 			return err
 		}
@@ -49,6 +49,11 @@ func loadStore(ctx context.Context, q projection.Querier, repoID int64) (*gitmod
 	return store, nil
 }
 
+// Store is loadStore for a rule, and for a story's step.
+func Store(db projection.DB, repoID int64) (*gitmodel.Store, error) {
+	return loadStore(db.Context(), db, repoID)
+}
+
 // storeKey is what a repository's store is kept under: its ID, which no other gets.
 type storeKey int64
 
@@ -67,12 +72,12 @@ func newKeptStore() *keptStore {
 }
 
 // runForgetStores drops the stores of repositories that are no more.
-func runForgetStores(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runForgetStores(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	if _, ok := ev.Payload.(orgdomain.RepoDeleted); !ok {
 		return nil
 	}
 	repos, err := queryAll(ctx, tx, scanOne[int64], `SELECT id FROM repos ORDER BY id`)
-	projection.Forget(ctx, tx, func(k storeKey) bool { return !slices.Contains(repos, int64(k)) })
+	projection.Forget(tx, func(k storeKey) bool { return !slices.Contains(repos, int64(k)) })
 	return err
 }
 

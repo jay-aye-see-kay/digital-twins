@@ -2,7 +2,6 @@ package orgproj
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -19,10 +18,10 @@ func repoFeature() feature {
 		Name:   "repositories",
 		Tables: repoTables(),
 		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeWorkflowRunsDismissed: handle(func(context.Context, *sql.Tx, eventlog.Event, orgdomain.WorkflowRunsDismissed) error {
+			orgdomain.TypeWorkflowRunsDismissed: handle(func(context.Context, projection.Tx, eventlog.Event, orgdomain.WorkflowRunsDismissed) error {
 				return nil // as the next
 			}),
-			orgdomain.TypeWorkflowRunsSet: handle(func(context.Context, *sql.Tx, eventlog.Event, orgdomain.WorkflowRunsSet) error {
+			orgdomain.TypeWorkflowRunsSet: handle(func(context.Context, projection.Tx, eventlog.Event, orgdomain.WorkflowRunsSet) error {
 				return nil // the domain's alone: no table holds it
 			}),
 			orgdomain.TypeRepoCreated:                   handle(applyRepoCreated),
@@ -82,7 +81,7 @@ const (
 //
 // The features start as asked, GitHub's defaults where nothing was, except
 // that a repository that can't have a wiki (noWiki) starts without one.
-func applyRepoCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoCreated) error {
+func applyRepoCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoCreated) error {
 	delays, err := consistproj.Load(ctx, tx)
 	if err != nil {
 		return fmt.Errorf("repository set-up: %w", err)
@@ -117,7 +116,7 @@ func applyRepoCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 // grantCreator is orgdomain's rule for who created a repository: a member
 // of the owning organisation who isn't an owner gets orgdomain.CreatorGrant
 // directly. In a user's account, or for an owner, it inserts nothing.
-func grantCreator(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoCreated) error {
+func grantCreator(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoCreated) error {
 	return exec(ctx, tx, `INSERT INTO collaborations (repo_id, user_id, permission)
 		SELECT ?, u.id, ? FROM actors u JOIN orgs o ON o.actor_id = `+ownerID+`
 		WHERE u.login_key = ? AND u.kind = 'User' AND NOT EXISTS (SELECT 1 FROM memberships m
@@ -142,7 +141,7 @@ func settingsJSON(settings any) (string, error) {
 	return string(b), nil
 }
 
-func applyRepoSettingsChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.RepoSettingsChanged) error {
+func applyRepoSettingsChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoSettingsChanged) error {
 	setDesc, desc := optStr(p.Description)
 	// A homepage sent as "" is kept as "", not cleared to null (captured:
 	// org-writes repo-2 098, cap-writes' PATCH answered "").
@@ -172,7 +171,7 @@ func applyRepoSettingsChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event,
 	return changeJSON(ctx, tx, `repos`, `full_name_key = ?`, key(p.Repo), p.Change)
 }
 
-func applyRepoVisibilityChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.RepoVisibilityChanged) error {
+func applyRepoVisibilityChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoVisibilityChanged) error {
 	if p.Visibility == orgdomain.Private {
 		if err := eraseStars(ctx, tx, p.Repo); err != nil {
 			return err
@@ -184,12 +183,12 @@ func applyRepoVisibilityChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Even
 // applyRepoArchived records when, GraphQL's archivedAt (believed: the time
 // of the archiving, and null again once unarchived, from the field's
 // description; not recorded).
-func applyRepoArchived(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoArchived) error {
+func applyRepoArchived(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoArchived) error {
 	return execOne(ctx, tx, `UPDATE repos SET archived = 1, archived_at = ? WHERE full_name_key = ?`,
 		projection.FormatTime(ev.At), key(p.Repo))
 }
 
-func applyRepoUnarchived(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.RepoUnarchived) error {
+func applyRepoUnarchived(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoUnarchived) error {
 	return execOne(ctx, tx, `UPDATE repos SET archived = 0, archived_at = NULL WHERE full_name_key = ?`, key(p.Repo))
 }
 
@@ -203,7 +202,7 @@ func applyRepoUnarchived(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p or
 // A fork joins its source's fork network, and starts with
 // orgdomain.DefaultRepoSettings, as the domain's index does (believed: no
 // lab fork changed a setting of its source first).
-func applyRepoForked(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoForked) error {
+func applyRepoForked(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoForked) error {
 	settings, err := settingsJSON(orgdomain.DefaultRepoSettings())
 	if err != nil {
 		return err
@@ -221,7 +220,7 @@ func applyRepoForked(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdo
 // default settings and features, the template's default branch, and
 // content if the template has any, pushed when it was made. It isn't a
 // template itself (believed: GitHub's docs).
-func applyRepoGenerated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoGenerated) error {
+func applyRepoGenerated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoGenerated) error {
 	settings, err := settingsJSON(orgdomain.DefaultRepoSettings())
 	if err != nil {
 		return err
@@ -248,16 +247,16 @@ func applyRepoGenerated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p or
 // it, in this module and the others (collaborations, permissions, pull
 // requests, labels, commits), references it ON DELETE CASCADE, so it goes too:
 // a table that references repos must say so, or the delete fails the tick.
-func applyRepoDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.RepoDeleted) error {
+func applyRepoDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoDeleted) error {
 	return execOne(ctx, tx, `DELETE FROM repos WHERE full_name_key = ?`, key(p.Repo))
 }
 
-func applyCollaboratorAdded(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.CollaboratorAdded) error {
+func applyCollaboratorAdded(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.CollaboratorAdded) error {
 	return execOne(ctx, tx, `INSERT INTO collaborations (repo_id, user_id, permission) VALUES (`+repoID+`, `+userID+`, ?)`,
 		key(p.Repo), key(p.User), string(p.Permission))
 }
 
-func applyCollaboratorPermissionChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.CollaboratorPermissionChanged) error {
+func applyCollaboratorPermissionChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.CollaboratorPermissionChanged) error {
 	return execOne(ctx, tx, `UPDATE collaborations SET permission = ? WHERE repo_id = `+repoID+` AND user_id = `+userID,
 		string(p.Permission), key(p.Repo), key(p.User))
 }
@@ -265,7 +264,7 @@ func applyCollaboratorPermissionChanged(ctx context.Context, tx *sql.Tx, _ event
 // applyCollaboratorRemoved removes the grant, cancels the invitations to the
 // repository the collaborator sent and takes back their star on it
 // (orgdomain.CollaboratorRemoved).
-func applyCollaboratorRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.CollaboratorRemoved) error {
+func applyCollaboratorRemoved(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.CollaboratorRemoved) error {
 	if err := execOne(ctx, tx, `DELETE FROM collaborations WHERE repo_id = `+repoID+` AND user_id = `+userID,
 		key(p.Repo), key(p.User)); err != nil {
 		return err
@@ -287,7 +286,7 @@ func applyCollaboratorRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event,
 // the rule stays beside the schema (docs/projection.md "Who owns
 // repos.pushed_at and is_empty"). Whether a push also bumps updated_at is open
 // (question 4 in docs/domain.md) and would be a bump rule.
-func RecordPush(ctx context.Context, tx *sql.Tx, repoID int64, at time.Time) error {
+func RecordPush(ctx context.Context, tx projection.Tx, repoID int64, at time.Time) error {
 	return execOne(ctx, tx, `UPDATE repos SET is_empty = 0, pushed_at = ? WHERE id = ?`, projection.FormatTime(at), repoID)
 }
 
@@ -295,6 +294,6 @@ func RecordPush(ctx context.Context, tx *sql.Tx, repoID int64, at time.Time) err
 // row: GitHub's pushed_at moves to it, as for a push (captured 2026-12-02:
 // branches deleted through the git refs API, read by pr-orders). The pull
 // request module calls it from the apply of head_ref_deleted.
-func RecordBranchDeleted(ctx context.Context, tx *sql.Tx, repoID int64, at time.Time) error {
+func RecordBranchDeleted(ctx context.Context, tx projection.Tx, repoID int64, at time.Time) error {
 	return execOne(ctx, tx, `UPDATE repos SET pushed_at = ? WHERE id = ?`, projection.FormatTime(at), repoID)
 }

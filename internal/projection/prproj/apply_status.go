@@ -38,7 +38,7 @@ func statusTables() []string {
 
 // applyStatusPosted records a status (prdomain.StatusPosted); the domain
 // checked the commit is the repository's.
-func applyStatusPosted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.StatusPosted) error {
+func applyStatusPosted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.StatusPosted) error {
 	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err

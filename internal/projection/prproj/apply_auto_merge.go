@@ -49,7 +49,7 @@ func autoMergeFeature() feature {
 		},
 		Handlers: map[eventlog.Type]handler{
 			prdomain.TypeAutoMergeEnabled: handle(applyAutoMergeEnabled),
-			prdomain.TypeAutoMergeDisabled: handle(func(context.Context, *sql.Tx, eventlog.Event, prdomain.AutoMergeDisabled) error {
+			prdomain.TypeAutoMergeDisabled: handle(func(context.Context, projection.Tx, eventlog.Event, prdomain.AutoMergeDisabled) error {
 				return nil // runAutoMerge
 			}),
 		},
@@ -60,7 +60,7 @@ func autoMergeFeature() feature {
 	}
 }
 
-func applyAutoMergeEnabled(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.AutoMergeEnabled) error {
+func applyAutoMergeEnabled(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.AutoMergeEnabled) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -90,7 +90,7 @@ func autoMergeEnabledKind(m gitmodel.MergeMethod) string {
 // head it pushed, by someone who can't write to the base repository. It follows
 // pull_git, whose moves say who pushed. Each has a timeline event, whose actor is
 // who enabled it unless someone disabled it themselves.
-func runAutoMerge(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runAutoMerge(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	end, named := prdomain.AutoMergeEnds(ev.Payload)
 	if !named {
 		end = prdomain.AutoMergePushed()
@@ -127,7 +127,7 @@ type endedAutoMerge struct{ pull, issue, enabler int64 }
 
 // endedAutoMerges are the ones the event ended: the pull request it names, or
 // those whose head it pushed without write.
-func endedAutoMerges(ctx context.Context, tx *sql.Tx, ev eventlog.Event, named bool) ([]endedAutoMerge, error) {
+func endedAutoMerges(ctx context.Context, tx projection.Tx, ev eventlog.Event, named bool) ([]endedAutoMerge, error) {
 	ends := func(cond string, args ...any) ([]endedAutoMerge, error) {
 		return queryAll(ctx, tx, func(r *sql.Rows) (endedAutoMerge, error) {
 			var x endedAutoMerge
@@ -166,7 +166,7 @@ func endedAutoMerges(ctx context.Context, tx *sql.Tx, ev eventlog.Event, named b
 
 // writesToBase says whether the actor may push to the pull request's base
 // repository, as prdomain's voter.
-func writesToBase(ctx context.Context, tx *sql.Tx, actor string, pull int64) (bool, error) {
+func writesToBase(ctx context.Context, tx projection.Tx, actor string, pull int64) (bool, error) {
 	var (
 		bot            bool
 		role, contents string

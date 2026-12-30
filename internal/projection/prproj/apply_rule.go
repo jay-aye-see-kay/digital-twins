@@ -126,7 +126,7 @@ func ruleBumpRules() map[eventlog.Type]rule {
 	}
 }
 
-func applyRuleCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.BranchProtectionRuleCreated) error {
+func applyRuleCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.BranchProtectionRuleCreated) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -139,7 +139,7 @@ func applyRuleCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdo
 	return writeRule(ctx, tx, ruleRow{id: ev.Seq, repo: repoID, creator: creator, pattern: p.Pattern, created: at, updated: at}, p.Repo, p.Rule)
 }
 
-func applyRuleEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.BranchProtectionRuleEdited) error {
+func applyRuleEdited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.BranchProtectionRuleEdited) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -168,7 +168,7 @@ func applyRuleEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdom
 	return writeRule(ctx, tx, ruleRow{id: id, repo: repoID, creator: creator, pattern: pattern, created: created, updated: projection.FormatTime(ev.At)}, p.Repo, p.Rule)
 }
 
-func applyRuleDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.BranchProtectionRuleDeleted) error {
+func applyRuleDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.BranchProtectionRuleDeleted) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -183,7 +183,7 @@ type ruleRow struct {
 }
 
 // writeRule writes a rule, as GitHub keeps it, and what it lists.
-func writeRule(ctx context.Context, tx *sql.Tx, row ruleRow, repo string, r prdomain.ProtectionRule) error {
+func writeRule(ctx context.Context, tx projection.Tx, row ruleRow, repo string, r prdomain.ProtectionRule) error {
 	r = r.Kept()
 	var rv prdomain.ReviewRule
 	if r.Reviews != nil {
@@ -214,7 +214,7 @@ func writeRule(ctx context.Context, tx *sql.Tx, row ruleRow, repo string, r prdo
 	}
 	owner, _, err := orgdomain.SplitRepo(repo)
 	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	for _, l := range r.ActorLists() {
 		if l.Who == nil {
@@ -228,7 +228,7 @@ func writeRule(ctx context.Context, tx *sql.Tx, row ruleRow, repo string, r prdo
 }
 
 // writeRuleActors writes who one list names: users, then Apps, then teams.
-func writeRuleActors(ctx context.Context, tx *sql.Tx, ruleID int64, owner string, l prdomain.NamedList) error {
+func writeRuleActors(ctx context.Context, tx projection.Tx, ruleID int64, owner string, l prdomain.NamedList) error {
 	position := 0
 	add := func(column string, id int64) error {
 		position++
@@ -261,7 +261,7 @@ func writeRuleActors(ctx context.Context, tx *sql.Tx, ruleID int64, owner string
 
 // renameRules moves a branch's exact-name rule to its new name
 // (applyBranchRenamed). A wildcard stays: no branch is called one.
-func renameRules(ctx context.Context, tx *sql.Tx, at time.Time, repoID int64, from, to string) error {
+func renameRules(ctx context.Context, tx projection.Tx, at time.Time, repoID int64, from, to string) error {
 	return exec(ctx, tx, `UPDATE branch_rules SET pattern = ?, updated_at = ? WHERE repo_id = ? AND pattern = ?`, to, projection.FormatTime(at), repoID, from)
 }
 
@@ -278,7 +278,7 @@ type ruled struct {
 // base, there or not. A rule, a branch or a base can come, go or change its
 // name by many events, so it is worked out again after each (brute force: the
 // twin runs at test scale, and a repository without rules costs nothing).
-func runEffectiveRules(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
+func runEffectiveRules(ctx context.Context, tx projection.Tx, _ eventlog.Event) error {
 	rules, err := queryAll(ctx, tx, func(r *sql.Rows) (ruled, error) {
 		var x ruled
 		return x, scanErr(r.Scan(&x.repo, &x.id, &x.pattern))
@@ -308,7 +308,7 @@ const ruledBranches = `SELECT name AS branch FROM git_branches WHERE repo_id = ?
 
 // writeEffectiveRules writes the rows of a repository's branches that
 // changed. rules are all the repository has, in the order they were made.
-func writeEffectiveRules(ctx context.Context, tx *sql.Tx, repo int64, rules []ruled) error {
+func writeEffectiveRules(ctx context.Context, tx projection.Tx, repo int64, rules []ruled) error {
 	patterns := make([]string, len(rules))
 	for i, r := range rules {
 		patterns[i] = r.pattern

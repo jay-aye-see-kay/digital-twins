@@ -2,10 +2,10 @@ package orgproj
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // userFeature is card 067's: a user's profile beyond their account, which
@@ -29,7 +29,7 @@ func userBumpRules() map[eventlog.Type]rule {
 
 // applyProfile records the profile fields of a user_profile_changed that
 // live in profiles (card 067), creating the user's row the first time.
-func applyProfile(ctx context.Context, tx *sql.Tx, p orgdomain.UserProfileChanged) error {
+func applyProfile(ctx context.Context, tx projection.Tx, p orgdomain.UserProfileChanged) error {
 	if p.Company == nil && p.Blog == nil && p.TwitterUsername == nil && p.Hireable == nil && p.Pronouns == nil {
 		return nil
 	}
@@ -59,7 +59,7 @@ func applyProfile(ctx context.Context, tx *sql.Tx, p orgdomain.UserProfileChange
 // applyUserEmailSet records an address, replacing the one with the same
 // address (keeping its place); a new primary demotes the old one, which
 // loses its visibility.
-func applyUserEmailSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.UserEmailSet) error {
+func applyUserEmailSet(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.UserEmailSet) error {
 	const user = `(SELECT id FROM actors WHERE login_key = ? AND kind = 'User')`
 	if p.Primary {
 		if err := exec(ctx, tx, `UPDATE emails SET is_primary = 0, visibility = NULL WHERE user_id = `+user, key(p.Login)); err != nil {

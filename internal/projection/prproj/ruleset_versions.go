@@ -39,14 +39,14 @@ const rulesetVersionTable = `CREATE TABLE ruleset_versions (
 	) STRICT`
 
 // writeRulesetVersion keeps a ruleset as an event leaves it.
-func writeRulesetVersion(ctx context.Context, tx *sql.Tx, ev eventlog.Event, rulesetID int64, repo string, r prdomain.Ruleset) error {
+func writeRulesetVersion(ctx context.Context, tx projection.Tx, ev eventlog.Event, rulesetID int64, repo string, r prdomain.Ruleset) error {
 	repoID, err := repoIDOf(ctx, tx, repo)
 	if err != nil {
 		return err
 	}
 	owner, _, err := orgdomain.SplitRepo(repo)
 	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	by, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
@@ -68,7 +68,7 @@ func writeRulesetVersion(ctx context.Context, tx *sql.Tx, ev eventlog.Event, rul
 	for _, v := range []any{r.Kept(), bypass, dismissers} {
 		raw, err := json.Marshal(v)
 		if err != nil {
-			return fmt.Errorf("%w: encode ruleset: %w", projection.ErrApply, err)
+			return fmt.Errorf("%w: encode ruleset: %w", projection.ErrFault, err)
 		}
 		args = append(args, string(raw))
 	}
@@ -77,7 +77,7 @@ func writeRulesetVersion(ctx context.Context, tx *sql.Tx, ev eventlog.Event, rul
 
 // idsNamed are the database IDs of whoever is named, 0 for a role or the
 // organisation's owners, as Ruleset.BypassIDs has them.
-func idsNamed(ctx context.Context, tx *sql.Tx, owner string, named []prdomain.BypassActor) ([]int64, error) {
+func idsNamed(ctx context.Context, tx projection.Tx, owner string, named []prdomain.BypassActor) ([]int64, error) {
 	out := make([]int64, len(named))
 	for i, b := range named {
 		actor, team, err := namedIDs(ctx, tx, owner, b)

@@ -50,7 +50,7 @@ func actionsArtifactsFeature() feature {
 }
 
 // reportArtifacts records the artifacts in a report on a job.
-func reportArtifacts(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
+func reportArtifacts(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
 	if len(p.Artifacts) == 0 {
 		return nil
 	}
@@ -75,7 +75,7 @@ func reportArtifacts(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdom
 	return nil
 }
 
-func applyWorkflowArtifactDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.WorkflowArtifactDeleted) error {
+func applyWorkflowArtifactDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.WorkflowArtifactDeleted) error {
 	return execOne(ctx, tx, `DELETE FROM workflow_artifacts WHERE id = ?`, p.Artifact)
 }
 

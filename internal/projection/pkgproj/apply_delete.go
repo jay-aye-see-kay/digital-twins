@@ -2,7 +2,6 @@ package pkgproj
 
 import (
 	"context"
-	"database/sql"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -16,13 +15,13 @@ func deleteFeature() projection.Feature[rule] {
 	f := projection.Feature[rule]{
 		Name: "deletes",
 		Handlers: map[eventlog.Type]projection.Handler{
-			pkgdomain.TypePackageDeleted: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdomain.PackageDeleted) error {
+			pkgdomain.TypePackageDeleted: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.PackageDeleted) error {
 				return updatePackage(ctx, tx, p.Kind, p.Package, `deleted_at = ?, restorable_until = ?`, ts(ev), until(ev))
 			}),
 			pkgdomain.TypePackageRestored:        handle(applyRestored),
 			pkgdomain.TypePackageVersionDeleted:  handle(applyVersionDeleted),
 			pkgdomain.TypePackageVersionRestored: handle(applyVersionRestored),
-			pkgdomain.TypePackageDownloadsRecorded: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pkgdomain.PackageDownloadsRecorded) error {
+			pkgdomain.TypePackageDownloadsRecorded: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageDownloadsRecorded) error {
 				return updateVersion(ctx, tx, p.Kind, p.Package, p.Version, `downloads = ?`, p.Downloads)
 			}),
 		},
@@ -41,7 +40,7 @@ func until(ev eventlog.Event) string {
 
 // applyRestored brings back the one package of the name that can still be: the
 // domain has refused two.
-func applyRestored(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdomain.PackageRestored) error {
+func applyRestored(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.PackageRestored) error {
 	n, err := parseName(p.Kind, p.Package)
 	if err != nil {
 		return err
@@ -52,7 +51,7 @@ func applyRestored(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdoma
 }
 
 // updateVersion sets columns of the version an event names, which isn't deleted.
-func updateVersion(ctx context.Context, tx *sql.Tx, kind pkgdomain.Kind, name, version, set string, args ...any) error {
+func updateVersion(ctx context.Context, tx projection.Tx, kind pkgdomain.Kind, name, version, set string, args ...any) error {
 	n, err := parseName(kind, name)
 	if err != nil {
 		return err
@@ -61,7 +60,7 @@ func updateVersion(ctx context.Context, tx *sql.Tx, kind pkgdomain.Kind, name, v
 		slices.Concat(args, packageArgs(n), []any{version})...)
 }
 
-func applyVersionDeleted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdomain.PackageVersionDeleted) error {
+func applyVersionDeleted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.PackageVersionDeleted) error {
 	n, err := parseName(p.Kind, p.Package)
 	if err != nil {
 		return err
@@ -78,7 +77,7 @@ func applyVersionDeleted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 	return updateVersion(ctx, tx, p.Kind, p.Package, p.Version, `deleted_at = ?, restorable_until = ?`, ts(ev), until(ev))
 }
 
-func applyVersionRestored(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pkgdomain.PackageVersionRestored) error {
+func applyVersionRestored(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageVersionRestored) error {
 	n, err := parseName(p.Kind, p.Package)
 	if err != nil {
 		return err

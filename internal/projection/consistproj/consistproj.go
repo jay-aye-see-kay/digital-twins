@@ -21,25 +21,14 @@ import (
 // type, which the log prevents.
 var ErrPayload = errors.New("unexpected payload type")
 
-// Module is the consistency settings' projection module.
-type Module struct{}
-
-var _ projection.Module = Module{}
-
-// New returns the module.
-func New() Module { return Module{} }
-
-// Name implements projection.Module.
-func (Module) Name() string { return "consistency" }
-
-// Types implements projection.Module.
-func (Module) Types() []eventlog.Type {
-	return []eventlog.Type{consistdomain.TypeConsistencySet}
+// New returns the consistency settings' module, which takes every write: its checks come back
+// in tasks/ready/404-packages-and-harness.md.
+func New() projection.Module {
+	return projection.Module{Name: "consistency", Payloads: []eventlog.Payload{consistdomain.ConsistencySet{}}, Schema: schema(), Apply: apply}
 }
 
-// Schema implements projection.Module: one row, consistdomain.Default until
-// set.
-func (Module) Schema() []string {
+// schema is one row, consistdomain.Default until set.
+func schema() []string {
 	def := consistdomain.Default()
 	return []string{
 		`CREATE TABLE consistency (
@@ -67,8 +56,8 @@ func (Module) Schema() []string {
 	}
 }
 
-// Apply implements projection.Module.
-func (Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func apply(tx projection.Tx, ev eventlog.Event) error {
+	ctx := tx.Context()
 	p, ok := ev.Payload.(consistdomain.ConsistencySet)
 	if !ok {
 		return fmt.Errorf("%w: %T for %s", ErrPayload, ev.Payload, ev.Type())
@@ -84,9 +73,6 @@ func (Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	}
 	return nil
 }
-
-// Systems implements projection.Module: none.
-func (Module) Systems() []projection.System { return nil }
 
 // rowQuerier is a transaction or a read.
 type rowQuerier interface {

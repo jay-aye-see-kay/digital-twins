@@ -29,7 +29,7 @@ func releaseReactionFeature() feature {
 		UNIQUE (release_id, user_id, content)
 	) STRICT`},
 		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeReleaseReactionAdded: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReleaseReactionAdded) error {
+			prdomain.TypeReleaseReactionAdded: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReleaseReactionAdded) error {
 				user, err := actorIDOf(ctx, tx, ev.Actor)
 				if err != nil {
 					return err
@@ -37,7 +37,7 @@ func releaseReactionFeature() feature {
 				return execOne(ctx, tx, `INSERT INTO release_reactions (id, release_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)`,
 					ev.Seq, p.Release, user, string(p.Content), ts(ev))
 			}),
-			prdomain.TypeReleaseReactionRemoved: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReleaseReactionRemoved) error {
+			prdomain.TypeReleaseReactionRemoved: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReleaseReactionRemoved) error {
 				user, err := actorIDOf(ctx, tx, ev.Actor)
 				if err != nil {
 					return err

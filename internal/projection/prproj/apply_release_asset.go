@@ -56,7 +56,7 @@ func releaseAssetFeature() feature {
 	}
 }
 
-func applyReleaseAssetUploaded(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReleaseAssetUploaded) error {
+func applyReleaseAssetUploaded(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReleaseAssetUploaded) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -70,16 +70,16 @@ func applyReleaseAssetUploaded(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 		ev.Seq, repoID, p.Release, p.Name, p.Label, p.ContentType, p.File.Digest.String(), p.File.Size, uploader, ts(ev))
 }
 
-func applyReleaseAssetEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.ReleaseAssetEdited) error {
+func applyReleaseAssetEdited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ReleaseAssetEdited) error {
 	return execOne(ctx, tx, `UPDATE release_assets SET name = coalesce(?1, name),
 		label = CASE WHEN ?2 IS NULL THEN label ELSE nullif(?2, '') END, updated_at = ?3 WHERE id = ?4`, p.Name, p.Label, ts(ev), p.Asset)
 }
 
-func applyReleaseAssetDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.ReleaseAssetDeleted) error {
+func applyReleaseAssetDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.ReleaseAssetDeleted) error {
 	return execOne(ctx, tx, `DELETE FROM release_assets WHERE id = ?`, p.Asset)
 }
 
-func applyReleaseAssetDownloaded(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.ReleaseAssetDownloaded) error {
+func applyReleaseAssetDownloaded(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.ReleaseAssetDownloaded) error {
 	return execOne(ctx, tx, `UPDATE release_assets SET download_count = download_count + 1 WHERE id = ?`, p.Asset)
 }
 

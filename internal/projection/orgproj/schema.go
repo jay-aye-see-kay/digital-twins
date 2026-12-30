@@ -1,6 +1,6 @@
 package orgproj
 
-// Schema implements projection.Module: the organisation domain's tables, from
+// The organisation domain's tables, from
 // docs/domain.md, each in its feature (features). Both APIs read these rows:
 // REST's snake_case and GraphQL's camelCase fields come from the same columns.
 //
@@ -24,4 +24,3 @@ package orgproj
 //     (actors, or a row whose apply deletes what references it first), so
 //     such a delete fails the tick. prproj's schema_test.go checks this over
 //     every module's tables.
-func (m *Module) Schema() []string { return m.wiring.Tables }

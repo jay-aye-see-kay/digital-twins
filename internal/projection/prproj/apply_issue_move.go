@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -13,14 +12,14 @@ import (
 // Card 092's issue rows: a plain issue's deletion and its transfer.
 
 // leaveNumber records that the issue left its number.
-func leaveNumber(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repoID int64, number int, kind string, issueID int64, to any) error {
+func leaveNumber(ctx context.Context, tx projection.Tx, ev eventlog.Event, repoID int64, number int, kind string, issueID int64, to any) error {
 	return execOne(ctx, tx, `INSERT INTO gone_issues (repo_id, number, kind, issue_id, to_repo_id, at) VALUES (?, ?, ?, ?, ?, ?)`,
 		repoID, number, kind, issueID, to, ts(ev))
 }
 
 // applyIssueDeleted deletes the issue's row, and with it its labels,
 // assignees, comments and reactions (the foreign keys cascade).
-func applyIssueDeleted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueDeleted) error {
+func applyIssueDeleted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueDeleted) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -39,7 +38,7 @@ func applyIssueDeleted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prd
 // number, as the domain does: the labels the target has by name are its
 // labels there, the milestone the target's first of the same title, and
 // the rest are dropped.
-func applyIssueTransferred(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.IssueTransferred) error {
+func applyIssueTransferred(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.IssueTransferred) error {
 	id, err := issueIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -96,7 +95,7 @@ func issueMoveBumpRules() map[eventlog.Type]rule {
 		prdomain.TypeIssueTransferred: {
 			Bumps: "the issue, where it went", Status: projection.Believed,
 			Source: "domain-issues.md updatedAt: issue_transferred",
-			rows: func(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error) {
+			rows: func(ctx context.Context, tx projection.Tx, p eventlog.Payload) ([]bump, error) {
 				t, ok := p.(prdomain.IssueTransferred)
 				if !ok {
 					return nil, fmt.Errorf("%w: %T", ErrPayload, p)

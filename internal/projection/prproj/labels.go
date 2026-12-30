@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -28,7 +27,7 @@ const (
 
 // setupDelay is how long after its creation GitHub finishes creating a
 // repository made in this tick (repo_setup_delay).
-func setupDelay(ctx context.Context, tx *sql.Tx) (time.Duration, error) {
+func setupDelay(ctx context.Context, tx projection.Tx) (time.Duration, error) {
 	s, err := consistproj.Load(ctx, tx)
 	if err != nil {
 		return 0, fmt.Errorf("repository set-up: %w", err)
@@ -41,7 +40,7 @@ func setupDelay(ctx context.Context, tx *sql.Tx) (time.Duration, error) {
 // a template too, which has no set-up delay (believed: GitHub's docs say a
 // template's issues aren't copied, and say nothing of its labels). Their IDs
 // are children of the repository's creation, in the order GitHub makes them.
-func runDefaultLabels(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runDefaultLabels(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	var (
 		repo  string
 		setUp time.Duration
@@ -82,7 +81,7 @@ func runDefaultLabels(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error 
 
 // runDeletedLabels removes the labels label_deleted marked, and by cascade
 // takes them off the pull requests that carried them.
-func runDeletedLabels(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runDeletedLabels(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	if _, ok := ev.Payload.(prdomain.LabelDeleted); !ok {
 		return nil
 	}
@@ -91,7 +90,7 @@ func runDeletedLabels(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error 
 
 // runDeletedMilestones removes the milestones milestone_deleted marked; the
 // issues and pull requests in them lose it by the column's ON DELETE SET NULL.
-func runDeletedMilestones(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runDeletedMilestones(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	if _, ok := ev.Payload.(prdomain.MilestoneDeleted); !ok {
 		return nil
 	}

@@ -20,7 +20,7 @@ import (
 // opens it again (card 194).
 
 // runCodeOwners is the code_owners system.
-func runCodeOwners(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runCodeOwners(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	pulls, err := pullsAskingOwners(ctx, tx, ev)
 	if err != nil {
 		return err
@@ -37,7 +37,7 @@ func runCodeOwners(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 // pullsAskingOwners are the pull requests, by their numbers, whose owners the
 // event may ask: open ones that aren't drafts, opened, marked ready, given a new
 // base, opened again, or whose head the event moved.
-func pullsAskingOwners(ctx context.Context, tx *sql.Tx, ev eventlog.Event) ([]int64, error) {
+func pullsAskingOwners(ctx context.Context, tx projection.Tx, ev eventlog.Event) ([]int64, error) {
 	const open = `SELECT id FROM pulls WHERE NOT is_draft AND ` + pullIsOpen + ` AND `
 	named := func(repo string, number int) ([]int64, error) {
 		id := ev.Seq // a new pull request's
@@ -88,7 +88,7 @@ func pullsAskingOwners(ctx context.Context, tx *sql.Tx, ev eventlog.Event) ([]in
 // order.
 type ownerAsker struct {
 	ctx      context.Context //nolint:containedctx // lives for one tick
-	tx       *sql.Tx
+	tx       projection.Tx
 	ev       eventlog.Event
 	requests int
 	w        *eventWriter
@@ -136,14 +136,14 @@ func (a *ownerAsker) ask(pull int64) error {
 // were as owners and haven't reviewed it, by the file at its base branch's tip,
 // and the pull request's issue. The domain has refused whatever of this isn't known
 // (prdomain's broughtOwners).
-func ownersToAsk(ctx context.Context, tx *sql.Tx, pull int64) (ask []prdomain.CodeOwner, issue int64, err error) {
+func ownersToAsk(ctx context.Context, tx projection.Tx, pull int64) (ask []prdomain.CodeOwner, issue int64, err error) {
 	var (
 		repo, author int64
 		base         string
 	)
 	if err := tx.QueryRowContext(ctx, `SELECT p.repo_id, p.base_branch, i.author_id, i.id FROM pulls p JOIN issues i ON i.pull_id = p.id WHERE p.id = ?`, pull).
 		Scan(&repo, &base, &author, &issue); err != nil {
-		return nil, 0, fmt.Errorf("%w: code owners: %w", projection.ErrSystem, err)
+		return nil, 0, fmt.Errorf("%w: code owners: %w", projection.ErrFault, err)
 	}
 	owners, err := codeOwnersOf(ctx, tx, repo, base)
 	if err != nil || owners == nil {
@@ -173,7 +173,7 @@ func ownersToAsk(ctx context.Context, tx *sql.Tx, pull int64) (ask []prdomain.Co
 	}
 	ask, err = owners.ToAsk(paths, author, func(o prdomain.CodeOwner) bool { return already[asked{o.ID, o.Team}] })
 	if err != nil {
-		return nil, 0, fmt.Errorf("%w: %w", projection.ErrSystem, err)
+		return nil, 0, fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	return ask, issue, nil
 }
@@ -216,7 +216,7 @@ func codeOwnersOf(ctx context.Context, q projection.Querier, repo int64, branch 
 	}
 	owners, err := prdomain.LoadCodeOwners(info, tip, ownerDirectory{ctx, q, repo})
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", projection.ErrSystem, err)
+		return nil, fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	return owners, nil
 }

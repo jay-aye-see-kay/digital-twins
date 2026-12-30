@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -42,7 +41,7 @@ func fileBlobSHA(head, mergeBase string) string {
 // applyFileViewed records the actor's mark on the file, at what the file is
 // at the pull request's head now (prdomain.PRFileViewed). The domain checked
 // the path is a changed file; marking again moves the mark to now's blob.
-func applyFileViewed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PRFileViewed) error {
+func applyFileViewed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.PRFileViewed) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
@@ -59,7 +58,7 @@ func applyFileViewed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdom
 
 // applyFileUnviewed takes the actor's mark on the file away
 // (prdomain.PRFileUnviewed); there may be none (the domain keeps no marks).
-func applyFileUnviewed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PRFileUnviewed) error {
+func applyFileUnviewed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.PRFileUnviewed) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err

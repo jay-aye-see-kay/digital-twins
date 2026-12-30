@@ -2,7 +2,6 @@ package orgproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -99,17 +98,17 @@ const (
 	userIDOf = `(SELECT id FROM actors WHERE login_key = ? AND kind = 'User')`
 )
 
-func applyRepoStarred(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoStarred) error {
+func applyRepoStarred(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoStarred) error {
 	return execOne(ctx, tx, `INSERT INTO stars (id, repo_id, user_id, starred_at)
 		VALUES (?, `+repoIDOf+`, `+userIDOf+`, ?)`, ev.Seq, key(p.Repo), key(ev.Actor), ts(ev))
 }
 
-func applyRepoUnstarred(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoUnstarred) error {
+func applyRepoUnstarred(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoUnstarred) error {
 	return execOne(ctx, tx, `DELETE FROM stars WHERE repo_id = `+repoIDOf+` AND user_id = `+userIDOf,
 		key(p.Repo), key(ev.Actor))
 }
 
-func applyRepoSubscriptionSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoSubscriptionSet) error {
+func applyRepoSubscriptionSet(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoSubscriptionSet) error {
 	if p.State == orgdomain.Unsubscribed {
 		return execOne(ctx, tx, `DELETE FROM subscriptions WHERE repo_id = `+repoIDOf+` AND user_id = `+userIDOf,
 			key(p.Repo), key(ev.Actor))
@@ -122,7 +121,7 @@ func applyRepoSubscriptionSet(ctx context.Context, tx *sql.Tx, ev eventlog.Event
 
 // eraseStars takes a repository's stars and watchers as it goes private, as
 // the domain does; its ignored subscriptions stay.
-func eraseStars(ctx context.Context, tx *sql.Tx, repo string) error {
+func eraseStars(ctx context.Context, tx projection.Tx, repo string) error {
 	if err := exec(ctx, tx, `DELETE FROM stars WHERE repo_id = `+repoIDOf, key(repo)); err != nil {
 		return err
 	}
@@ -137,7 +136,7 @@ func eraseStars(ctx context.Context, tx *sql.Tx, repo string) error {
 // stargazers_count already 0, and one 31 s later didn't). Brute force over
 // every repository, so a star that goes any way (an unstar, a block, lost
 // access, a deleted repository) reaches the index the same way.
-func runStarIndex(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runStarIndex(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	settings, err := consistproj.Load(ctx, tx)
 	if err != nil {
 		return fmt.Errorf("star index: %w", err)

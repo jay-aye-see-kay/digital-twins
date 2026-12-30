@@ -289,7 +289,7 @@ func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 		if cerr := proj.Close(); cerr != nil {
 			t.Error(cerr)
 		}
-		if !errors.Is(err, projection.ErrApply) {
+		if !errors.Is(err, projection.ErrFault) {
 			t.Errorf("%T on an empty projection: %v, want ErrApply", p, err)
 		}
 	}

@@ -2,11 +2,11 @@ package orgproj
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // topicFeature is card 074's: repositories' topics.
@@ -38,7 +38,7 @@ func topicBumpRules() map[eventlog.Type]rule {
 // repository still has keeps its RepositoryTopic row and ID, moved to its new
 // position (believed); one it gains gets a row whose ID is the event's
 // child; one it loses is deleted.
-func applyRepoTopicsReplaced(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoTopicsReplaced) error {
+func applyRepoTopicsReplaced(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoTopicsReplaced) error {
 	names, err := settingsJSON(p.Names)
 	if err != nil {
 		return err

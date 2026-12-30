@@ -18,17 +18,17 @@ import (
 // part of the commit's hash) and whole seconds.
 const gitTime = time.RFC3339
 
-func repoIDOf(ctx context.Context, tx *sql.Tx, fullName string) (int64, error) {
+func repoIDOf(ctx context.Context, tx projection.Tx, fullName string) (int64, error) {
 	return one[int64](ctx, tx, `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
 }
 
-func actorIDOf(ctx context.Context, tx *sql.Tx, login string) (int64, error) {
+func actorIDOf(ctx context.Context, tx projection.Tx, login string) (int64, error) {
 	return one[int64](ctx, tx, `SELECT id FROM actors WHERE login_key = ?`, key(login))
 }
 
 // insertCommit records a commit and its tree. A commit already there (the same
 // SHA is the same commit) is left alone.
-func insertCommit(ctx context.Context, tx *sql.Tx, repoID int64, c *gitmodel.Commit) error {
+func insertCommit(ctx context.Context, tx projection.Tx, repoID int64, c *gitmodel.Commit) error {
 	if body, objs := c.Raw(); body != nil {
 		// Its bytes, and its tree's, so loadStore makes the same commit
 		// here and in a fork.
@@ -72,7 +72,7 @@ func insertCommit(ctx context.Context, tx *sql.Tx, repoID int64, c *gitmodel.Com
 	return nil
 }
 
-func setBranch(ctx context.Context, tx *sql.Tx, repoID int64, name, sha string) error {
+func setBranch(ctx context.Context, tx projection.Tx, repoID int64, name, sha string) error {
 	return exec(ctx, tx, `INSERT INTO git_branches (repo_id, name, tip_sha) VALUES (?, ?, ?)
 		ON CONFLICT (repo_id, name) DO UPDATE SET tip_sha = excluded.tip_sha`, repoID, name, sha)
 }
@@ -82,7 +82,7 @@ func setBranch(ctx context.Context, tx *sql.Tx, repoID int64, name, sha string) 
 // and a fork its source's branches. The initial commit is built with the same
 // function and identity as the domain's index (gitmodel.RootCommit,
 // prdomain.ActorIdentity), so both report one SHA.
-func runInitialCommits(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runInitialCommits(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	switch p := ev.Payload.(type) {
 	case orgdomain.RepoCreated:
 		if !p.AutoInit {
@@ -105,7 +105,7 @@ func runInitialCommits(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 
 // generatedHistory gives a repository made from a template its new history,
 // built as the domain's index builds it (prdomain.GeneratedHistory).
-func generatedHistory(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoGenerated) error {
+func generatedHistory(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoGenerated) error {
 	template, err := repoIDOf(ctx, tx, p.Template)
 	if err != nil {
 		return err
@@ -139,7 +139,7 @@ func generatedHistory(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 	return nil
 }
 
-func initialCommit(ctx context.Context, tx *sql.Tx, ev eventlog.Event, fullName, name, description, branch string) error {
+func initialCommit(ctx context.Context, tx projection.Tx, ev eventlog.Event, fullName, name, description, branch string) error {
 	repoID, err := repoIDOf(ctx, tx, fullName)
 	if err != nil {
 		return err
@@ -167,7 +167,7 @@ func initialCommit(ctx context.Context, tx *sql.Tx, ev eventlog.Event, fullName,
 // default branch alone, with their commits (as the domain's index does,
 // prdomain's forked): GitHub's fork is a copy of the source at that moment
 // (captured 2026-12-02, forks: its main was the source's tip).
-func forkHistory(ctx context.Context, tx *sql.Tx, p orgdomain.RepoForked) error {
+func forkHistory(ctx context.Context, tx projection.Tx, p orgdomain.RepoForked) error {
 	source, err := repoIDOf(ctx, tx, p.Source)
 	if err != nil {
 		return err
@@ -207,14 +207,14 @@ func forkHistory(ctx context.Context, tx *sql.Tx, p orgdomain.RepoForked) error 
 // fetches a fork head into refs/pull/N/head (the domain's fetchHead), so the
 // base's store can diff, list and test-merge them, and a clone of the base
 // has them.
-func fetchHead(ctx context.Context, tx *sql.Tx, baseID, headRepoID int64, branch string) error {
+func fetchHead(ctx context.Context, tx projection.Tx, baseID, headRepoID int64, branch string) error {
 	src, err := loadStore(ctx, tx, headRepoID)
 	if err != nil {
 		return err
 	}
 	tip, ok := src.Tip(branch)
 	if !ok {
-		return fmt.Errorf("%w: head branch %q of repository %d has no tip", projection.ErrApply, branch, headRepoID)
+		return fmt.Errorf("%w: head branch %q of repository %d has no tip", projection.ErrFault, branch, headRepoID)
 	}
 	dst, err := loadStore(ctx, tx, baseID)
 	if err != nil {
@@ -233,7 +233,7 @@ func fetchHead(ctx context.Context, tx *sql.Tx, baseID, headRepoID int64, branch
 // which fetchHead brought into the base, or once the fork is deleted the
 // head it last had. It is the frozen head itself for a frozen pull request,
 // and "" for one from its own repository, whose head the base's branch gives.
-func crossHead(ctx context.Context, tx *sql.Tx, id int64) (string, error) {
+func crossHead(ctx context.Context, tx projection.Tx, id int64) (string, error) {
 	var (
 		cross            int
 		headRepo         sql.NullInt64
@@ -255,7 +255,7 @@ func crossHead(ctx context.Context, tx *sql.Tx, id int64) (string, error) {
 	return one[string](ctx, tx, `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, headRepo.Int64, branch)
 }
 
-func applyCommitsPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CommitsPushed) error {
+func applyCommitsPushed(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitsPushed) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
@@ -276,7 +276,7 @@ func applyCommitsPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 	} else {
 		commits, err := store.PlanPush(p.Branch, p.From, p.Force, p.Specs(prdomain.ActorIdentity(ev.Actor, actor), ev.At))
 		if err != nil {
-			return fmt.Errorf("%w: %w", projection.ErrApply, err)
+			return fmt.Errorf("%w: %w", projection.ErrFault, err)
 		}
 		for _, c := range commits {
 			if err := insertCommit(ctx, tx, repoID, c); err != nil {
@@ -297,13 +297,13 @@ func applyCommitsPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 // insertPushed records the objects a git push brought (prdomain's verbatim
 // push, card 114): each blob, tree and tag as it is, then the commits,
 // parents first, as store makes them.
-func insertPushed(ctx context.Context, tx *sql.Tx, repoID int64, store *gitmodel.Store, pushed []prdomain.PushedObject) error {
+func insertPushed(ctx context.Context, tx projection.Tx, repoID int64, store *gitmodel.Store, pushed []prdomain.PushedObject) error {
 	if len(pushed) == 0 {
 		return nil
 	}
 	objs, err := prdomain.PushedObjects(pushed)
 	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	for _, o := range objs {
 		if o.Kind == gitmodel.KindCommit {
@@ -315,7 +315,7 @@ func insertPushed(ctx context.Context, tx *sql.Tx, repoID int64, store *gitmodel
 	}
 	commits, err := store.PutObjects(objs)
 	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	for _, c := range commits {
 		if err := insertCommit(ctx, tx, repoID, c); err != nil {
@@ -333,7 +333,7 @@ type fileWrite interface {
 }
 
 // applyFileWrite applies a contents write as the push it is.
-func applyFileWrite[P fileWrite](ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error {
+func applyFileWrite[P fileWrite](ctx context.Context, tx projection.Tx, ev eventlog.Event, p P) error {
 	actor, err := actorIDOf(ctx, tx, ev.Actor)
 	if err != nil {
 		return err
@@ -343,7 +343,7 @@ func applyFileWrite[P fileWrite](ctx context.Context, tx *sql.Tx, ev eventlog.Ev
 
 // fetchForkHeads has the base repositories of the open pull requests from a
 // fork's branch fetch it, after the branch moved (a push, or a merge into it).
-func fetchForkHeads(ctx context.Context, tx *sql.Tx, repoID int64, branch string) error {
+func fetchForkHeads(ctx context.Context, tx projection.Tx, repoID int64, branch string) error {
 	bases, err := queryAll(ctx, tx, func(r *sql.Rows) (int64, error) {
 		var id int64
 		return id, scanErr(r.Scan(&id))
@@ -361,7 +361,7 @@ func fetchForkHeads(ctx context.Context, tx *sql.Tx, repoID int64, branch string
 }
 
 // recordPush marks the repository as pushed to at the event's time.
-func recordPush(ctx context.Context, tx *sql.Tx, repoID int64, ev eventlog.Event) error {
+func recordPush(ctx context.Context, tx projection.Tx, repoID int64, ev eventlog.Event) error {
 	if err := orgproj.RecordPush(ctx, tx, repoID, ev.At); err != nil {
 		return fmt.Errorf("record the push: %w", err)
 	}
@@ -369,14 +369,14 @@ func recordPush(ctx context.Context, tx *sql.Tx, repoID int64, ev eventlog.Event
 }
 
 // insertObject keeps an object's bytes; one already there is left alone.
-func insertObject(ctx context.Context, tx *sql.Tx, repoID int64, o gitmodel.Object) error {
+func insertObject(ctx context.Context, tx projection.Tx, repoID int64, o gitmodel.Object) error {
 	return exec(ctx, tx, `INSERT OR IGNORE INTO git_objects (repo_id, sha, kind, body) VALUES (?, ?, ?, ?)`, repoID, o.SHA, o.Kind, o.Body)
 }
 
 // applyGitObject makes an object event's objects, built from the
 // repository's store by the domain's own Build, and records the one it
 // answers with. A commit joins the repository's commits.
-func applyGitObject[P prdomain.GitObjectEvent](ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error {
+func applyGitObject[P prdomain.GitObjectEvent](ctx context.Context, tx projection.Tx, ev eventlog.Event, p P) error {
 	repoID, err := repoIDOf(ctx, tx, p.GitRepo())
 	if err != nil {
 		return err
@@ -387,7 +387,7 @@ func applyGitObject[P prdomain.GitObjectEvent](ctx context.Context, tx *sql.Tx, 
 	}
 	objs, err := p.Build(store)
 	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrApply, err)
+		return fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	for _, o := range objs {
 		if o.Kind != gitmodel.KindCommit {
@@ -398,7 +398,7 @@ func applyGitObject[P prdomain.GitObjectEvent](ctx context.Context, tx *sql.Tx, 
 		}
 		c, err := store.CommitFromObject(o.Body)
 		if err != nil {
-			return fmt.Errorf("%w: %w", projection.ErrApply, err)
+			return fmt.Errorf("%w: %w", projection.ErrFault, err)
 		}
 		if err := insertCommit(ctx, tx, repoID, c); err != nil {
 			return err

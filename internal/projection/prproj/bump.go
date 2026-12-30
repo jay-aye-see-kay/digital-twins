@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -96,7 +95,7 @@ func pushedPullsBump(repo, branch string) bump {
 // state (a renamed label by its new name).
 type rule struct {
 	projection.BumpRule
-	rows func(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error)
+	rows func(ctx context.Context, tx projection.Tx, p eventlog.Payload) ([]bump, error)
 }
 
 // none is a rule that bumps nothing.
@@ -117,7 +116,7 @@ func pull(delayed bool, row string) rule {
 func issue(source string) rule {
 	return rule{
 		Bumps: "the issue", Status: projection.Captured, Source: source,
-		rows: func(_ context.Context, _ *sql.Tx, p eventlog.Payload) ([]bump, error) {
+		rows: func(_ context.Context, _ projection.Tx, p eventlog.Payload) ([]bump, error) {
 			pe, ok := p.(prdomain.IssueEvent)
 			if !ok {
 				return nil, fmt.Errorf("%w: %T is not on an issue", ErrPayload, p)
@@ -129,8 +128,8 @@ func issue(source string) rule {
 }
 
 // rowsOf adapts a typed function that needs only the payload.
-func rowsOf[P eventlog.Payload](f func(P) []bump) func(context.Context, *sql.Tx, eventlog.Payload) ([]bump, error) {
-	return func(_ context.Context, _ *sql.Tx, p eventlog.Payload) ([]bump, error) {
+func rowsOf[P eventlog.Payload](f func(P) []bump) func(context.Context, projection.Tx, eventlog.Payload) ([]bump, error) {
+	return func(_ context.Context, _ projection.Tx, p eventlog.Payload) ([]bump, error) {
 		typed, ok := p.(P)
 		if !ok {
 			return nil, fmt.Errorf("%w: %T", ErrPayload, p)
@@ -160,7 +159,7 @@ func rowsOf[P eventlog.Payload](f func(P) []bump) func(context.Context, *sql.Tx,
 // Each feature declares its own event types' rules, beside their applies; this
 // is all of them, for the tests that observe each rule through the APIs.
 func BumpRules() map[eventlog.Type]projection.BumpRule {
-	rules := New().wiring.Bumps
+	rules := wiring().Bumps
 	out := make(map[eventlog.Type]projection.BumpRule, len(rules))
 	for t, r := range rules {
 		out[t] = r.BumpRule
@@ -170,8 +169,8 @@ func BumpRules() map[eventlog.Type]projection.BumpRule {
 
 // runBumps returns the updated_at system: it sets updated_at to the event's
 // time on every row the event's rule in the table names.
-func runBumps(table map[eventlog.Type]rule) func(context.Context, *sql.Tx, eventlog.Event) error {
-	return func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func runBumps(table map[eventlog.Type]rule) handler {
+	return func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 		r, ok := table[ev.Type()]
 		if !ok || r.rows == nil {
 			return nil // another module's event, or one that bumps nothing
@@ -204,7 +203,7 @@ func runBumps(table map[eventlog.Type]rule) func(context.Context, *sql.Tx, event
 
 // applyBumps runs the bumps a rule named, delaying the pull requests' by
 // delay if it isn't 0, and sending a push's with it by lag if that isn't 0.
-func applyBumps(ctx context.Context, tx *sql.Tx, ev eventlog.Event, rows []bump, delay, lag time.Duration) error {
+func applyBumps(ctx context.Context, tx projection.Tx, ev eventlog.Event, rows []bump, delay, lag time.Duration) error {
 	if err := exec(ctx, tx, settlePending, ts(ev)); err != nil {
 		return err
 	}

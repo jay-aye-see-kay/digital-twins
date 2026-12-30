@@ -62,7 +62,7 @@ const invitationWindow = 24 * time.Hour
 // applyMemberInvited records the invitation, replacing a failed one to the
 // same invitee (orgdomain.MemberInvited), with its teams; a user's is also
 // their pending membership. It counts against the rate limit.
-func applyMemberInvited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.MemberInvited) error {
+func applyMemberInvited(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.MemberInvited) error {
 	id := ids.Database(ev.Seq)
 	invite := insertUserInvitation
 	if p.Email != "" {
@@ -82,7 +82,7 @@ func applyMemberInvited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p or
 
 // insertEmailInvitation records an invitation to an email address,
 // replacing a failed one to it.
-func insertEmailInvitation(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.MemberInvited, id int64) error {
+func insertEmailInvitation(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.MemberInvited, id int64) error {
 	if err := exec(ctx, tx, `DELETE FROM org_invitations WHERE org_id = `+orgID+` AND email_key = ?`, key(p.Org), key(p.Email)); err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func insertEmailInvitation(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p
 
 // insertUserInvitation records an invitation to a user, replacing a failed
 // one to them, and their pending membership.
-func insertUserInvitation(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.MemberInvited, id int64) error {
+func insertUserInvitation(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.MemberInvited, id int64) error {
 	if err := exec(ctx, tx, `DELETE FROM org_invitations WHERE org_id = `+orgID+` AND invitee_id = `+userID, key(p.Org), key(p.Invitee)); err != nil {
 		return err
 	}
@@ -111,14 +111,14 @@ func insertUserInvitation(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 
 // countInvitationChange records an invitation-type change for the rate
 // limit.
-func countInvitationChange(ctx context.Context, tx *sql.Tx, ev eventlog.Event, org string) error {
+func countInvitationChange(ctx context.Context, tx projection.Tx, ev eventlog.Event, org string) error {
 	return execOne(ctx, tx, `INSERT INTO invitation_changes (seq, org_id, ends_at) VALUES (?, `+orgID+`, ?)`,
 		ev.Seq, key(org), projection.FormatTime(ev.At.Add(invitationWindow)))
 }
 
 // applyInvitationAccepted makes the membership active and adds the invitee
 // to the invitation's teams as a member (orgdomain.InvitationAccepted).
-func applyInvitationAccepted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.InvitationAccepted) error {
+func applyInvitationAccepted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.InvitationAccepted) error {
 	if err := execOne(ctx, tx, `UPDATE memberships SET state = 'active' WHERE org_id = `+orgID+` AND user_id = `+userID,
 		key(p.Org), key(p.Invitee)); err != nil {
 		return err
@@ -135,7 +135,7 @@ func applyInvitationAccepted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, 
 
 // dropInvitation deletes a user's invitation to the organisation, if any,
 // remembering its ID as cancelled when it was.
-func dropInvitation(ctx context.Context, tx *sql.Tx, org, user string, cancelled bool) error {
+func dropInvitation(ctx context.Context, tx projection.Tx, org, user string, cancelled bool) error {
 	if cancelled {
 		if err := exec(ctx, tx, `INSERT INTO cancelled_org_invitations (id, org_id)
 			SELECT id, org_id FROM org_invitations WHERE org_id = `+orgID+` AND invitee_id = `+userID,
@@ -146,7 +146,7 @@ func dropInvitation(ctx context.Context, tx *sql.Tx, org, user string, cancelled
 	return exec(ctx, tx, `DELETE FROM org_invitations WHERE org_id = `+orgID+` AND invitee_id = `+userID, key(org), key(user))
 }
 
-func applyMemberRoleChanged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.MemberRoleChanged) error {
+func applyMemberRoleChanged(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.MemberRoleChanged) error {
 	if err := execOne(ctx, tx, `UPDATE memberships SET role = ? WHERE org_id = `+orgID+` AND user_id = `+userID,
 		string(p.Role), key(p.Org), key(p.Member)); err != nil {
 		return err
@@ -154,15 +154,15 @@ func applyMemberRoleChanged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, 
 	return countInvitationChange(ctx, tx, ev, p.Org)
 }
 
-func applyMembershipPublicised(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.MembershipPublicised) error {
+func applyMembershipPublicised(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.MembershipPublicised) error {
 	return setPublic(ctx, tx, p.Org, p.Member, 1)
 }
 
-func applyMembershipConcealed(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.MembershipConcealed) error {
+func applyMembershipConcealed(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.MembershipConcealed) error {
 	return setPublic(ctx, tx, p.Org, p.Member, 0)
 }
 
-func setPublic(ctx context.Context, tx *sql.Tx, org, member string, public int) error {
+func setPublic(ctx context.Context, tx projection.Tx, org, member string, public int) error {
 	return execOne(ctx, tx, `UPDATE memberships SET public = ? WHERE org_id = `+orgID+` AND user_id = `+userID,
 		public, key(org), key(member))
 }
@@ -171,7 +171,7 @@ func setPublic(ctx context.Context, tx *sql.Tx, org, member string, public int) 
 // the membership row goes (with their team memberships, by the foreign key);
 // the permissions system drops their base access. A pending member's
 // invitation is cancelled.
-func applyMemberRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.MemberRemoved) error {
+func applyMemberRemoved(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.MemberRemoved) error {
 	if err := dropInvitation(ctx, tx, p.Org, p.Member, true); err != nil {
 		return err
 	}
@@ -181,7 +181,7 @@ func applyMemberRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p org
 
 // applyOrgInvitationCancelled deletes the invitation, and a user's pending
 // membership, remembering its ID (orgdomain.OrgInvitationCancelled).
-func applyOrgInvitationCancelled(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.OrgInvitationCancelled) error {
+func applyOrgInvitationCancelled(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgInvitationCancelled) error {
 	if p.Email != "" {
 		if err := execOne(ctx, tx, `INSERT INTO cancelled_org_invitations (id, org_id)
 			SELECT id, org_id FROM org_invitations WHERE org_id = `+orgID+` AND email_key = ?`, key(p.Org), key(p.Email)); err != nil {
@@ -203,7 +203,7 @@ const orgRepoIDs = `SELECT id FROM repos WHERE owner_id = ` + orgID
 // at their best team grant on each of the organisation's repositories, kept
 // where their direct grant is higher, then removes the membership and with
 // it their team memberships (orgdomain.MemberConvertedToOutsideCollaborator).
-func applyMemberConvertedToOutsideCollaborator(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.MemberConvertedToOutsideCollaborator) error {
+func applyMemberConvertedToOutsideCollaborator(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.MemberConvertedToOutsideCollaborator) error {
 	type grant struct {
 		repo int64
 		perm orgdomain.Permission
@@ -250,7 +250,7 @@ func permRank(col string) string {
 // does on each of the organisation's repositories they had a grant on (the
 // grant, the invitations they sent, their star), and cancels their own
 // pending repository invitations there (orgdomain.OutsideCollaboratorRemoved).
-func applyOutsideCollaboratorRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.OutsideCollaboratorRemoved) error {
+func applyOutsideCollaboratorRemoved(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OutsideCollaboratorRemoved) error {
 	granted := `SELECT repo_id FROM collaborations WHERE user_id = ` + userID + ` AND repo_id IN (` + orgRepoIDs + `)`
 	for _, s := range []struct {
 		query string
@@ -270,7 +270,7 @@ func applyOutsideCollaboratorRemoved(ctx context.Context, tx *sql.Tx, _ eventlog
 
 // applyInvitationLimitsSet records the harness's invitation limits, keeping
 // a value it leaves out.
-func applyInvitationLimitsSet(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.InvitationLimitsSet) error {
+func applyInvitationLimitsSet(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.InvitationLimitsSet) error {
 	return execOne(ctx, tx, `INSERT INTO invitation_settings (only, rate_limit, lifetime) VALUES (1, ?, ?)
 		ON CONFLICT (only) DO UPDATE SET rate_limit = COALESCE(excluded.rate_limit, rate_limit),
 		lifetime = COALESCE(excluded.lifetime, lifetime)`, p.RateLimit, p.Lifetime)

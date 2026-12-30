@@ -2,7 +2,6 @@ package prproj
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"slices"
 	"strings"
@@ -57,14 +56,14 @@ func refBumpRules() map[eventlog.Type]rule {
 // pushedHeadBumps is what a push to a branch bumps.
 const pushedHeadBumps = "the open pull requests whose head is the branch, as commits_pushed"
 
-func applyRefCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.RefCreated) error {
+func applyRefCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.RefCreated) error {
 	if err := refObjects(ctx, tx, p.Repo, p.Objects); err != nil {
 		return err
 	}
 	return setRef(ctx, tx, ev, p.Repo, p.Ref, p.SHA)
 }
 
-func applyRefUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.RefUpdated) error {
+func applyRefUpdated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.RefUpdated) error {
 	if err := refObjects(ctx, tx, p.Repo, p.Objects); err != nil {
 		return err
 	}
@@ -72,7 +71,7 @@ func applyRefUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdom
 }
 
 // refObjects records the objects a git push brought with a ref (card 114).
-func refObjects(ctx context.Context, tx *sql.Tx, repo string, pushed []prdomain.PushedObject) error {
+func refObjects(ctx context.Context, tx projection.Tx, repo string, pushed []prdomain.PushedObject) error {
 	if len(pushed) == 0 {
 		return nil
 	}
@@ -87,7 +86,7 @@ func refObjects(ctx context.Context, tx *sql.Tx, repo string, pushed []prdomain.
 	return insertPushed(ctx, tx, repoID, store, pushed)
 }
 
-func setRef(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, ref, sha string) error {
+func setRef(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo, ref, sha string) error {
 	repoID, err := repoIDOf(ctx, tx, repo)
 	if err != nil {
 		return err
@@ -114,7 +113,7 @@ func setRef(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, ref, sha s
 
 // objectKind is the type of an object a ref may point at: a commit of the
 // repository or a tag object made directly (card 108).
-func objectKind(ctx context.Context, tx *sql.Tx, repoID int64, sha string) (string, error) {
+func objectKind(ctx context.Context, tx projection.Tx, repoID int64, sha string) (string, error) {
 	var n int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM git_commits WHERE repo_id = ? AND sha = ?`, repoID, sha).Scan(&n); err != nil {
 		return "", fmt.Errorf("%w: %w", projection.ErrDatabase, err)
@@ -126,12 +125,12 @@ func objectKind(ctx context.Context, tx *sql.Tx, repoID int64, sha string) (stri
 		return "", fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
 	if n == 0 {
-		return "", fmt.Errorf("%w: ref target %s isn't a commit or tag of repository %d", projection.ErrApply, sha, repoID)
+		return "", fmt.Errorf("%w: ref target %s isn't a commit or tag of repository %d", projection.ErrFault, sha, repoID)
 	}
 	return gitmodel.KindTag, nil
 }
 
-func applyRefDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.RefDeleted) error {
+func applyRefDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p prdomain.RefDeleted) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err

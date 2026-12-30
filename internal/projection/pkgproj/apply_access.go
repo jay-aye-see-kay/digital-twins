@@ -20,7 +20,7 @@ func accessFeature() projection.Feature[rule] {
 		Name:   "access",
 		Tables: accessTables(),
 		Handlers: map[eventlog.Type]projection.Handler{
-			pkgdomain.TypePackageVisibilityChanged: handle(func(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pkgdomain.PackageVisibilityChanged) error {
+			pkgdomain.TypePackageVisibilityChanged: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageVisibilityChanged) error {
 				return updatePackage(ctx, tx, p.Kind, p.Package, `visibility = ?`, string(p.Visibility))
 			}),
 			pkgdomain.TypePackageInheritanceChanged: handle(applyInheritance),
@@ -43,7 +43,7 @@ func bumpsNothing() rule {
 }
 
 // updatePackage sets columns of the package an event names.
-func updatePackage(ctx context.Context, tx *sql.Tx, kind pkgdomain.Kind, name, set string, args ...any) error {
+func updatePackage(ctx context.Context, tx projection.Tx, kind pkgdomain.Kind, name, set string, args ...any) error {
 	n, err := parseName(kind, name)
 	if err != nil {
 		return err
@@ -52,18 +52,18 @@ func updatePackage(ctx context.Context, tx *sql.Tx, kind pkgdomain.Kind, name, s
 }
 
 // changeOne runs a statement that has to change one row of the package's.
-func changeOne(ctx context.Context, tx *sql.Tx, n pkgdomain.Name, query string, args ...any) error {
+func changeOne(ctx context.Context, tx projection.Tx, n pkgdomain.Name, query string, args ...any) error {
 	changed, err := exec(ctx, tx, query, args...)
 	if err != nil {
 		return err
 	}
 	if changed != 1 {
-		return fmt.Errorf("%w: package %s: changed %d rows, not 1", projection.ErrApply, n, changed)
+		return fmt.Errorf("%w: package %s: changed %d rows, not 1", projection.ErrFault, n, changed)
 	}
 	return nil
 }
 
-func applyInheritance(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pkgdomain.PackageInheritanceChanged) error {
+func applyInheritance(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageInheritanceChanged) error {
 	n, err := parseName(p.Kind, p.Package)
 	if err != nil {
 		return err
@@ -87,7 +87,7 @@ func grantee(n pkgdomain.Name, user, team string) (table, column, id string, arg
 		[]any{orgdomain.Fold(n.Owner), orgdomain.Fold(team)}
 }
 
-func applyGranted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pkgdomain.PackageAccessGranted) error {
+func applyGranted(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageAccessGranted) error {
 	n, err := parseName(p.Kind, p.Package)
 	if err != nil {
 		return err
@@ -98,7 +98,7 @@ func applyGranted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pkgdomain
 		slices.Concat(packageArgs(n), args, []any{string(p.Role)})...)
 }
 
-func applyRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pkgdomain.PackageAccessRemoved) error {
+func applyRemoved(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageAccessRemoved) error {
 	n, err := parseName(p.Kind, p.Package)
 	if err != nil {
 		return err
@@ -108,7 +108,7 @@ func applyRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pkgdomain
 		slices.Concat(packageArgs(n), args)...)
 }
 
-func applyOrgSettings(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p pkgdomain.OrgPackageSettingsChanged) error {
+func applyOrgSettings(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.OrgPackageSettingsChanged) error {
 	s, err := orgSettings(ctx, tx, p.Org)
 	if err != nil {
 		return err
@@ -153,7 +153,7 @@ const rolesQuery = `WITH RECURSIVE ` + orgproj.TeamAncestry + `
 
 // runRoles recomputes every user's role on every package, by pkgdomain's rule.
 // Brute force, as orgproj's permissions are, which it reads.
-func runRoles(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
+func runRoles(ctx context.Context, tx projection.Tx, _ eventlog.Event) error {
 	if _, err := exec(ctx, tx, `DELETE FROM package_roles`); err != nil {
 		return err
 	}

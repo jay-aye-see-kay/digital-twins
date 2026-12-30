@@ -51,7 +51,7 @@ func appBumpRules() map[eventlog.Type]rule {
 		// changed (org-apps 002), after its created_at.
 		orgdomain.TypeAppPermissionsChanged: {
 			Bumps: "the App", Status: projection.Captured, Source: "org-apps",
-			rows: func(_ context.Context, _ *sql.Tx, p eventlog.Payload) ([]bump, error) {
+			rows: func(_ context.Context, _ projection.Tx, p eventlog.Payload) ([]bump, error) {
 				c, ok := p.(orgdomain.AppPermissionsChanged)
 				if !ok {
 					return nil, fmt.Errorf("%w: %T", ErrPayload, p)
@@ -63,7 +63,7 @@ func appBumpRules() map[eventlog.Type]rule {
 }
 
 // installationBump is the row of an event that changes an installation: its own.
-func installationBump(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error) {
+func installationBump(ctx context.Context, tx projection.Tx, p eventlog.Payload) ([]bump, error) {
 	var app, org string
 	switch p := p.(type) {
 	case orgdomain.AppInstallationChanged:
@@ -85,7 +85,7 @@ func installationBump(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bu
 // applyAppRegistered creates the App and its bot, which share the event's ID
 // and are different kinds, so their node IDs differ. The bot's login is
 // "<slug>[bot]".
-func applyAppRegistered(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.AppRegistered) error {
+func applyAppRegistered(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.AppRegistered) error {
 	login := p.Slug + orgdomain.BotSuffix
 	if err := exec(ctx, tx, insertActor, ev.Seq, "Bot", login, key(login), nil, nil, nil, nil, ts(ev), ts(ev)); err != nil {
 		return err
@@ -114,7 +114,7 @@ func applyAppRegistered(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p or
 // applyAppPermissionsChanged replaces what the App asks for, and drops the
 // webhook subscriptions that needed what it no longer does; its
 // updated_at is its bump rule's.
-func applyAppPermissionsChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.AppPermissionsChanged) error {
+func applyAppPermissionsChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.AppPermissionsChanged) error {
 	const app = `(SELECT id FROM apps WHERE slug_key = ?)`
 	if err := exec(ctx, tx, `DELETE FROM app_permissions WHERE app_id = `+app, key(p.App)); err != nil {
 		return err
@@ -133,7 +133,7 @@ func applyAppPermissionsChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Even
 const installationID = `(SELECT id FROM installations
 	WHERE app_id = (SELECT id FROM apps WHERE slug_key = ?) AND org_id = ` + orgID + `)`
 
-func applyAppInstalled(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.AppInstalled) error {
+func applyAppInstalled(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.AppInstalled) error {
 	if err := exec(ctx, tx, `INSERT INTO installations (id, app_id, org_id, selection, created_at, updated_at)
 		VALUES (?, (SELECT id FROM apps WHERE slug_key = ?), `+orgID+`, ?, ?, ?)`,
 		ev.Seq, key(p.App), key(p.Org), string(p.Selection), ts(ev), ts(ev)); err != nil {
@@ -144,7 +144,7 @@ func applyAppInstalled(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p org
 
 // findInstallation returns the installation's ID, which the log's validation
 // guarantees exists.
-func findInstallation(ctx context.Context, tx *sql.Tx, app, org string) (int64, error) {
+func findInstallation(ctx context.Context, tx projection.Tx, app, org string) (int64, error) {
 	var id sql.NullInt64
 	if err := tx.QueryRowContext(ctx, `SELECT `+installationID, key(app), key(org)).Scan(&id); err != nil {
 		return 0, notFoundErr(err)
@@ -157,7 +157,7 @@ func findInstallation(ctx context.Context, tx *sql.Tx, app, org string) (int64, 
 
 // applyAppInstallationChanged records the new selection and permissions; the
 // installation's updated_at is its bump rule's.
-func applyAppInstallationChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.AppInstallationChanged) error {
+func applyAppInstallationChanged(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.AppInstallationChanged) error {
 	id, err := findInstallation(ctx, tx, p.App, p.Org)
 	if err != nil {
 		return err
@@ -174,7 +174,7 @@ func applyAppInstallationChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Eve
 	return setInstallationDetails(ctx, tx, id, p.Org, p.Repos, p.Permissions)
 }
 
-func applyAppInstallationSuspended(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.AppInstallationSuspended) error {
+func applyAppInstallationSuspended(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.AppInstallationSuspended) error {
 	id, err := findInstallation(ctx, tx, p.App, p.Org)
 	if err != nil {
 		return err
@@ -183,7 +183,7 @@ func applyAppInstallationSuspended(ctx context.Context, tx *sql.Tx, ev eventlog.
 		ts(ev), key(ev.Actor), id)
 }
 
-func applyAppInstallationUnsuspended(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.AppInstallationUnsuspended) error {
+func applyAppInstallationUnsuspended(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.AppInstallationUnsuspended) error {
 	id, err := findInstallation(ctx, tx, p.App, p.Org)
 	if err != nil {
 		return err
@@ -191,7 +191,7 @@ func applyAppInstallationUnsuspended(ctx context.Context, tx *sql.Tx, _ eventlog
 	return execOne(ctx, tx, `UPDATE installations SET suspended_at = NULL, suspended_by = NULL WHERE id = ?`, id)
 }
 
-func applyAppUninstalled(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.AppUninstalled) error {
+func applyAppUninstalled(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.AppUninstalled) error {
 	id, err := findInstallation(ctx, tx, p.App, p.Org)
 	if err != nil {
 		return err
@@ -211,7 +211,7 @@ func applyAppUninstalled(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p or
 
 // setInstallationDetails writes an installation's repositories and
 // permissions, in sorted order so the writes don't depend on map order.
-func setInstallationDetails(ctx context.Context, tx *sql.Tx, id int64, org string, repos []string, perms map[string]string) error {
+func setInstallationDetails(ctx context.Context, tx projection.Tx, id int64, org string, repos []string, perms map[string]string) error {
 	for _, name := range repos {
 		if err := exec(ctx, tx, `INSERT INTO installation_repos (installation_id, repo_id) VALUES (?, `+repoID+`)`,
 			id, key(org+"/"+name)); err != nil {

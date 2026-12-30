@@ -6,6 +6,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // runOrgCounts recomputes every organisation's repository counts, by
@@ -22,7 +23,7 @@ import (
 // an invitation to private-collab; believed: GitHub's description calls it
 // the collaborators on private repositories, and a pending invitation doesn't
 // count, as no read fell between the invitation and its acceptance).
-func runOrgCounts(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
+func runOrgCounts(ctx context.Context, tx projection.Tx, _ eventlog.Event) error {
 	return exec(ctx, tx, `UPDATE orgs SET
 		public_repos = (SELECT COUNT(*) FROM repos WHERE owner_id = orgs.actor_id AND visibility = 'public'),
 		private_repos = (SELECT COUNT(*) FROM repos WHERE owner_id = orgs.actor_id AND visibility = 'private'),
@@ -79,7 +80,7 @@ type (
 // force: it computes every row from the tables each tick, which is fine at
 // test scale and means no event type can forget to update it. It writes only
 // the ones that changed.
-func runPermissions(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
+func runPermissions(ctx context.Context, tx projection.Tx, _ eventlog.Event) error {
 	repos, err := queryAll(ctx, tx, func(r *sql.Rows) (repoRow, error) {
 		var x repoRow
 		var kind, vis string
@@ -139,7 +140,7 @@ func (g *grants) permissions(repos []repoRow, acting []actingRow) []permissionRo
 // writing only the ones that differ: few events change any. The table has no
 // rowid, so its rows lie in the order of their key however they came there. A
 // row wanted twice fails on the key.
-func storePermissions(ctx context.Context, tx *sql.Tx, want []permissionRow) error {
+func storePermissions(ctx context.Context, tx projection.Tx, want []permissionRow) error {
 	have, err := queryAll(ctx, tx, func(r *sql.Rows) (permissionRow, error) {
 		var x permissionRow
 		return x, scanErr(r.Scan(&x.actor, &x.repo, &x.permission, &x.rank, &x.granted))
@@ -199,7 +200,7 @@ func (g *grants) access(r repoRow, a actingRow) orgdomain.Access {
 }
 
 // loadGrants reads the tables the permission rule depends on.
-func loadGrants(ctx context.Context, tx *sql.Tx) (*grants, error) {
+func loadGrants(ctx context.Context, tx projection.Tx) (*grants, error) {
 	g := &grants{
 		base: map[int64]orgdomain.Permission{}, member: map[pair]bool{}, owner: map[pair]bool{},
 		direct: map[pair]orgdomain.Permission{}, installed: map[pair]*install{}, byID: map[int64]*install{},
@@ -254,7 +255,7 @@ func loadGrants(ctx context.Context, tx *sql.Tx) (*grants, error) {
 	return g, loadInstallations(ctx, tx, g)
 }
 
-func loadInstallations(ctx context.Context, tx *sql.Tx, g *grants) error {
+func loadInstallations(ctx context.Context, tx projection.Tx, g *grants) error {
 	type instRow struct {
 		id, app, org int64
 		selection    string
@@ -308,7 +309,7 @@ func loadInstallations(ctx context.Context, tx *sql.Tx, g *grants) error {
 
 // loadTokenGrants reads every live installation token's narrowing: not
 // revoked, and of an installation still there.
-func loadTokenGrants(ctx context.Context, tx *sql.Tx, g *grants) error {
+func loadTokenGrants(ctx context.Context, tx projection.Tx, g *grants) error {
 	type tokRow struct {
 		id                   int64
 		inst                 sql.NullInt64

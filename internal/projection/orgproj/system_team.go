@@ -30,7 +30,7 @@ const teamGrants = `WITH RECURSIVE ` + TeamAncestry + `
 	JOIN team_repos tr ON tr.team_id = a.ancestor_id`
 
 // loadTeamGrants reads the best team grant of every (repository, user).
-func loadTeamGrants(ctx context.Context, tx *sql.Tx, g *grants) error {
+func loadTeamGrants(ctx context.Context, tx projection.Tx, g *grants) error {
 	type row struct {
 		repo, user int64
 		perm       string
