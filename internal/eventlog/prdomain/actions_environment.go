@@ -55,7 +55,7 @@ func (p Plan) CheckEnvironments(event string, policy func(name string) (string, 
 			continue
 		}
 		if name, policy := policy(j.Environment.Name); policy != BranchPolicyAll {
-			return unmodelledEnvironment("job %q of a run for %s deploys to %q, which has a policy of refs: whether a pull request's merge ref may deploy isn't built", j.Name, event, name)
+			return UnmodelledEnvironment("job %q of a run for %s deploys to %q, which has a policy of refs: whether a pull request's merge ref may deploy isn't built", j.Name, event, name)
 		}
 	}
 	return nil
@@ -104,6 +104,8 @@ type JobDeployment struct {
 	// it was made.
 	Deployment int64
 	Protected  bool
+	// Deleted is that somebody deleted it: nothing more is said of it (twin).
+	Deleted bool
 	// Deployed is the state of the last status that the twin gave it, "" for none.
 	Deployed DeploymentStatusState
 	// EnvironmentURL is what the job's runner made of the file's expression, "" for nothing.
@@ -183,7 +185,7 @@ func (r RunNow) deploying() eventlog.Payload {
 	for i, planned := range r.Plan {
 		j, there := r.Jobs[i+1]
 		env := planned.Environment
-		if env == nil || env.NoDeployment || !there || j.Copied || j.Attempt < r.Attempt {
+		if env == nil || env.NoDeployment || !there || j.Copied || j.Attempt < r.Attempt || j.Deleted {
 			continue
 		}
 		if j.Deployment == 0 {

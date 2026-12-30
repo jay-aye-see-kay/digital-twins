@@ -51,6 +51,11 @@ type Module struct {
 	// its number: an error that wraps eventlog.ErrInvalid, ErrReference, ErrExists or
 	// ErrNotAllowed. It only asks. Nil takes them all.
 	Check func(db DB, ev eventlog.Event) error
+	// Objects is why the state doesn't take a write of another module's, whose Check took it,
+	// for what this one's rows have against it: a repository's rules, against settings that they
+	// can't live under. It is for a module that the other's can't ask, as it comes after it. Nil
+	// has nothing against any.
+	Objects func(db DB, ev eventlog.Event) error
 	// Apply changes the rows for a write that Check took, so an error is a fault. Nil
 	// changes none.
 	Apply func(tx Tx, ev eventlog.Event) error

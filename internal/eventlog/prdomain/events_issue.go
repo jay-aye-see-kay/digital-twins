@@ -76,8 +76,6 @@ type IssueOpened struct {
 // EventType implements eventlog.Payload.
 func (IssueOpened) EventType() eventlog.Type { return TypeIssueOpened }
 
-func (p IssueOpened) apply(d *Domain, _ eventlog.Event) { d.state(p.Repo).nextNumber++ }
-
 // IssueEdited is the author, or someone with write, changing a plain issue's
 // title or body (captured 2026-12-03, issues-rest: charlie retitled its own
 // issue and was refused another's; write's is believed, as a pull

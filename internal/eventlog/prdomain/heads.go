@@ -3,25 +3,12 @@ package prdomain
 import (
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
 // Who pushed last (card 179, docs/domain-branch-protection.md, "Last push"):
 // who last moved each branch, however it moved, and the commits each open pull
-// request has spanned. The projection keeps the same from its tables
-// (prproj's head_moves.go), by NextMoves and SameDiff.
-
-// mover is the event that last moved or made a branch and its actor, zero for
-// one that came with its repository.
-type mover struct {
-	seq int64
-	by  string
-}
-
-func (rs *repoState) movedBy(ev eventlog.Event, branch string) {
-	rs.movers[branch] = mover{ev.Seq, fold(ev.Actor)}
-}
+// request has spanned. prproj's head_moves.go keeps them.
 
 // HeadMove is a change of the commits an open pull request spans: its opening,
 // a move of its head, or a move of its merge base alone.
@@ -95,49 +82,4 @@ func changedLines(f gitmodel.FileDiff) []string {
 		}
 	}
 	return out
-}
-
-// trackHeads adds to each open pull request's moves what an event did to the
-// commits it spans.
-func (d *Domain) trackHeads(ev eventlog.Event) {
-	var reopened *pull
-	switch p := ev.Payload.(type) {
-	case PROpened, PREdited:
-	case PRReopened:
-		reopened = d.state(p.Repo).prs[p.Number]
-	case eventlog.Payload:
-		if !MovesRefs(p) {
-			return
-		}
-	}
-	for _, rs := range d.repos {
-		if d.current(rs.fullName) != rs {
-			continue // a deleted repository's entry
-		}
-		for _, pr := range rs.prs {
-			if pr.state == Open {
-				d.trackHead(ev, rs, pr, pr == reopened)
-			}
-		}
-	}
-}
-
-func (d *Domain) trackHead(ev eventlog.Event, rs *repoState, pr *pull, reopened bool) {
-	head, mergeBase, ok := d.span(rs, pr)
-	if !ok {
-		return
-	}
-	var last HeadMove
-	if n := len(pr.moves); n > 0 {
-		last = pr.moves[n-1]
-	}
-	from := rs
-	if pr.cross() {
-		from, _ = d.headState(pr)
-	}
-	var m mover
-	if from != nil {
-		m = from.movers[pr.head]
-	}
-	pr.moves = append(pr.moves, NextMoves(last, head, mergeBase, HeadMove{Seq: m.seq, By: m.by}, ev.Seq, reopened)...)
 }

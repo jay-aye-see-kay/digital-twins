@@ -118,7 +118,7 @@ func movedRefs(was, now prproj.PushState) []string {
 // the refs before it and after, and what groups says of a merge queue's own.
 func refCauses(owes refRule, groups groupRule) map[eventlog.Type]Rule {
 	causes := map[eventlog.Type]Rule{}
-	for _, p := range append(new(prdomain.Domain).Payloads(), orgdomain.RepoCreated{}, orgdomain.RepoForked{}, orgdomain.RepoGenerated{}) {
+	for _, p := range append(prdomain.Payloads(), orgdomain.RepoCreated{}, orgdomain.RepoForked{}, orgdomain.RepoGenerated{}) {
 		if prdomain.MovesRefs(p) {
 			causes[p.EventType()] = refsMoved(owes)
 		}

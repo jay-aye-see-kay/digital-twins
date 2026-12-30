@@ -125,22 +125,6 @@ func EnqueueRefusal(err error) (message string, ok bool) {
 	return "", false
 }
 
-func (p PREnqueued) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	pr := rs.prs[p.Number]
-	pr.queued = &queued{by: ev.Actor}
-	pr.queued.QueueEntry = QueueEntry{Seq: ev.Seq, Jumped: p.Jump, Number: p.Number, At: ev.At}
-	pr.auto = nil                   // autoMergeEnded, in this tick, stops waiting for it
-	rs.queue = append(rs.queue, pr) // runQueues, in this tick, gives it a group
-}
-
-func (p PRDequeued) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	pr := rs.prs[p.Number]
-	pr.queued.deleteBranch(d.git(rs), pr.base)
-	rs.leaveQueue(pr)
-}
-
 // QueueBranchRefused refuses by name a client's use of a name that is the queue's:
 // GitHub lets any writer make such a branch, and what the queue does then isn't
 // known.

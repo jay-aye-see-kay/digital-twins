@@ -165,7 +165,7 @@ func endedAutoMerges(ctx context.Context, tx projection.Tx, ev eventlog.Event, n
 }
 
 // writesToBase says whether the actor may push to the pull request's base
-// repository, as prdomain's voter.
+// repository.
 func writesToBase(ctx context.Context, tx projection.Tx, actor string, pull int64) (bool, error) {
 	var (
 		bot            bool

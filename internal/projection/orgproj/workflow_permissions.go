@@ -29,11 +29,30 @@ func workflowPermissionsFeature() feature {
 			approves INTEGER NOT NULL CHECK (approves IN (0, 1))
 		) STRICT`,
 		},
-		Writes: map[eventlog.Type]projection.Write{orgdomain.TypeWorkflowPermissionsSet: projection.Unchecked(applyWorkflowPermissionsSet)},
+		Writes: map[eventlog.Type]projection.Write{orgdomain.TypeWorkflowPermissionsSet: projection.Checked(checkWorkflowPermissionsSet, applyWorkflowPermissionsSet)},
 		Bumps: map[eventlog.Type]rule{
 			orgdomain.TypeWorkflowPermissionsSet: none("a setting of Actions', which no read of the repository or the organisation shows (believed)"),
 		},
 	}
+}
+
+func checkWorkflowPermissionsSet(db projection.DB, ev eventlog.Event, p orgdomain.WorkflowPermissionsSet) error {
+	if err := p.Valid(); err != nil {
+		return err
+	}
+	if p.Org != "" {
+		_, err := ownedOrg(db, ev, p.Org)
+		return err
+	}
+	a, err := adminOf(db, ev, p.Repo)
+	if err != nil || !a.OwnerIsOrg {
+		return err
+	}
+	_, held, err := orgWorkflowPermissions(db.Context(), db, `o.id = ?`, a.OwnerID)
+	if want := p.Change(orgdomain.WorkflowPermissions{}); err == nil && (want.Write && !held.Write || want.Approve && !held.Approve) {
+		err = fmt.Errorf("%w: %w: %s", eventlog.ErrNotAllowed, orgdomain.ErrWorkflowPermissionsHeld, a.Owner)
+	}
+	return err
 }
 
 func applyWorkflowPermissionsSet(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.WorkflowPermissionsSet) error {

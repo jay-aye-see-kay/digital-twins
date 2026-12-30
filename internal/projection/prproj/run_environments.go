@@ -122,17 +122,6 @@ func madeForJob(db projection.DB, ev eventlog.Event, job int64) bool {
 	return ok && key(next.Actor) == key(ev.Actor) && reflect.DeepEqual(next.Payload, ev.Payload)
 }
 
-// checkJobsDeployment: a job's deployment is the twin's to make, whatever who asked for the run may do
-// themselves.
-//
-// 402: every other deployment.
-func checkJobsDeployment(db projection.DB, ev eventlog.Event, p prdomain.DeploymentCreated) error {
-	if p.Job != 0 && !madeForJob(db, ev, p.Job) {
-		return fmt.Errorf("%w: the deployment of job %d is GitHub Actions' to make, as the job is queued", eventlog.ErrInvalid, p.Job)
-	}
-	return nil
-}
-
 // jobOfDeployment is the job whose deployment one is, 0 for none.
 func jobOfDeployment(db projection.DB, deployment int64) (job int64) {
 	db.Get(`SELECT COALESCE(job_id, 0) FROM deployments WHERE id = ?`, []any{deployment}, &job)

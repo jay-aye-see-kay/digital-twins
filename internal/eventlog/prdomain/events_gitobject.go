@@ -318,17 +318,3 @@ func PutGitObjects(store *gitmodel.Store, objs []gitmodel.Object) error {
 	}
 	return nil
 }
-
-func applyGitObject(d *Domain, p GitObjectEvent) {
-	store := d.git(d.state(p.GitRepo()))
-	objs, err := p.Build(store)
-	if err != nil {
-		return // Check passed, so this does not happen
-	}
-	_ = PutGitObjects(store, objs) // Build made them from this store, so they fit
-}
-
-func (p BlobCreated) apply(d *Domain, _ eventlog.Event)   { applyGitObject(d, p) }
-func (p TreeCreated) apply(d *Domain, _ eventlog.Event)   { applyGitObject(d, p) }
-func (p CommitCreated) apply(d *Domain, _ eventlog.Event) { applyGitObject(d, p) }
-func (p TagCreated) apply(d *Domain, _ eventlog.Event)    { applyGitObject(d, p) }

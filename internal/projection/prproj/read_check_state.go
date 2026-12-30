@@ -93,6 +93,10 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 	if err != nil {
 		return nil, err
 	}
+	now, err := one[string](ctx, db, `SELECT `+projection.ReadNow)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]CheckSuiteState, 0, len(rows))
 	for _, x := range rows {
 		plan, err := workflowPlan(ctx, db, x.ID)
@@ -106,16 +110,9 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 			out = append(out, x.CheckSuiteState)
 			continue
 		}
-		latest, err := queryAll(ctx, db, func(rows *sql.Rows) (prdomain.SuiteRun, error) {
-			var run prdomain.SuiteRun
-			return run, scanErr(rows.Scan(&run.Status))
-		}, `SELECT CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END FROM check_runs c
-			WHERE c.suite_id = ? AND NOT EXISTS (SELECT 1 FROM check_runs l WHERE l.suite_id = c.suite_id AND l.name = c.name AND l.id > c.id)
-			ORDER BY c.id`, x.ID)
-		if err != nil {
+		if x.Status, err = suiteStatus(ctx, db, x.ID, x.rerequested, now); err != nil {
 			return nil, err
 		}
-		x.Status, _ = prdomain.SuiteState(latest, x.rerequested)
 		out = append(out, x.CheckSuiteState)
 	}
 	return out, nil

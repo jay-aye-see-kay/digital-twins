@@ -239,7 +239,7 @@ func TestMatrixWithoutItsName(t *testing.T) {
 		log := replayed(t, x.w)
 		before := log.Events()
 		report := func(c prdomain.CheckConclusion) error {
-			_, err := log.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, At: x.w.Now(), Payload: prdomain.CheckRunUpdated{
+			_, err := log.Tell(eventlog.Draft{Actor: orgdomain.ActionsBot, At: x.w.Now(), Payload: prdomain.CheckRunUpdated{
 				Repo: "acme/api", Run: before[len(before)-1].Seq, Conclusion: c, Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"},
 			}})
 			return err //nolint:wrapcheck // the error is what is tested

@@ -130,13 +130,6 @@ func (RepoWebhookRedeliveryRequested) Unscheduled() {}
 // The webhooks are in the rows, and so is what a ping or a redelivery is of: none of these
 // tells the domain anything.
 
-func (RepoWebhookCreated) apply(*Domain, eventlog.Event)             {}
-func (RepoWebhookEdited) apply(*Domain, eventlog.Event)              {}
-func (RepoWebhookDeleted) apply(*Domain, eventlog.Event)             {}
-func (RepoWebhookPinged) apply(*Domain, eventlog.Event)              {}
-func (RepoWebhookTested) apply(*Domain, eventlog.Event)              {}
-func (RepoWebhookRedeliveryRequested) apply(*Domain, eventlog.Event) {}
-
 // CausedBefore refuses a webhook delivery that no event before ev can have
 // caused.
 func CausedBefore(delivery int64, ev eventlog.Event) error {

@@ -35,11 +35,15 @@ func actionsPermissionsFeature() feature {
 		) STRICT, WITHOUT ROWID`,
 		},
 		Writes: map[eventlog.Type]projection.Write{
-			orgdomain.TypeActionsPermissionsSet: projection.Unchecked(applyActionsPermissionsSet),
-			orgdomain.TypeActionsRepositoryEnabled: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsRepositoryEnabled) error {
+			orgdomain.TypeActionsPermissionsSet: projection.Checked(checkActionsPermissionsSet, applyActionsPermissionsSet),
+			orgdomain.TypeActionsRepositoryEnabled: projection.Checked(func(db projection.DB, ev eventlog.Event, p orgdomain.ActionsRepositoryEnabled) error {
+				return checkActionsRepo(db, ev, p.Org, p.Repo, true)
+			}, func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsRepositoryEnabled) error {
 				return execOne(ctx, tx, `INSERT INTO org_actions_repos (org_id, repo_id) SELECT `+orgIDOf+`, id FROM repos WHERE full_name_key = ?`, key(p.Org), key(p.Repo))
 			}),
-			orgdomain.TypeActionsRepositoryDisabled: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsRepositoryDisabled) error {
+			orgdomain.TypeActionsRepositoryDisabled: projection.Checked(func(db projection.DB, ev eventlog.Event, p orgdomain.ActionsRepositoryDisabled) error {
+				return checkActionsRepo(db, ev, p.Org, p.Repo, false)
+			}, func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsRepositoryDisabled) error {
 				return execOne(ctx, tx, `DELETE FROM org_actions_repos WHERE org_id = `+orgIDOf+` AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, key(p.Org), key(p.Repo))
 			}),
 		},
@@ -49,6 +53,65 @@ func actionsPermissionsFeature() feature {
 			orgdomain.TypeActionsRepositoryDisabled: none(noBump),
 		},
 	}
+}
+
+func checkActionsPermissionsSet(db projection.DB, ev eventlog.Event, p orgdomain.ActionsPermissionsSet) error {
+	switch {
+	case (p.Repo == "") == (p.Org == ""):
+		return fmt.Errorf("%w: Actions' permissions are a repository's or an organisation's, not both or neither", eventlog.ErrInvalid)
+	case p.Org != "":
+		o, err := orgSetting(db, ev, p.Org, orgAdministration)
+		if err != nil {
+			return err
+		}
+		policy, err := policyOf(db.Context(), db, o.ID)
+		if err != nil {
+			return err
+		}
+		if err := p.CheckOfOrg(o.Login, policy); err != nil {
+			return err
+		}
+		_, err = orgRepos(db, o, p.SelectedRepositories)
+		return err
+	case p.Enabled == nil || p.EnabledRepositories != "" || p.SelectedRepositories != nil:
+		return fmt.Errorf("%w: a repository's Actions is enabled, or not", eventlog.ErrInvalid)
+	}
+	a, err := adminOf(db, ev, p.Repo)
+	if err != nil || !*p.Enabled {
+		return err
+	}
+	now, err := actionsPermissionsOf(db.Context(), db, a.ID)
+	if err == nil && now.Held {
+		err = fmt.Errorf("%w: %w: %s", eventlog.ErrNotAllowed, orgdomain.ErrActionsHeld, a.FullName)
+	}
+	return err
+}
+
+// checkActionsRepo refuses to select one more repository, or one fewer, for an organisation's
+// policy.
+func checkActionsRepo(db projection.DB, ev eventlog.Event, org, repo string, add bool) error {
+	o, err := orgSetting(db, ev, org, orgAdministration)
+	if err != nil {
+		return err
+	}
+	policy, err := policyOf(db.Context(), db, o.ID)
+	if err != nil {
+		return err
+	}
+	if policy != orgdomain.ActionsReposSelected {
+		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, orgdomain.ErrActionsReposNotSelected, o.Login)
+	}
+	named, err := orgRepos(db, o, []string{repo})
+	if err != nil {
+		return err
+	}
+	switch selected := db.Has(`SELECT 1 FROM org_actions_repos WHERE org_id = ? AND repo_id = ?`, o.ID, named[0].id); {
+	case add && selected:
+		return fmt.Errorf("%w: Actions is enabled for %s", eventlog.ErrExists, repo)
+	case !add && !selected:
+		return fmt.Errorf("%w: Actions is not enabled for %s", eventlog.ErrReference, repo)
+	}
+	return nil
 }
 
 func applyActionsPermissionsSet(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsPermissionsSet) error {
@@ -72,7 +135,7 @@ func applyActionsPermissionsSet(ctx context.Context, tx projection.Tx, _ eventlo
 		return err
 	}
 	for _, name := range p.SelectedRepositories {
-		if err := execOne(ctx, tx, `INSERT INTO org_actions_repos (org_id, repo_id) SELECT `+orgIDOf+`, id FROM repos WHERE full_name_key = ?`, key(p.Org), key(name)); err != nil {
+		if err := exec(ctx, tx, `INSERT INTO org_actions_repos (org_id, repo_id) SELECT `+orgIDOf+`, id FROM repos WHERE full_name_key = ? ON CONFLICT DO NOTHING`, key(p.Org), key(name)); err != nil {
 			return err
 		}
 	}
@@ -113,6 +176,10 @@ func (r *Reader) OrgActionsPolicy(ctx context.Context, org int64) (string, error
 	if err != nil {
 		return "", fmt.Errorf("read actions policy: %w", err)
 	}
+	return policyOf(ctx, db, org)
+}
+
+func policyOf(ctx context.Context, db projection.ReadDB, org int64) (string, error) {
 	policy := orgdomain.ActionsReposAll
 	switch err := db.QueryRowContext(ctx, `SELECT enabled_repositories FROM org_actions_policy WHERE org_id = ?`, org).Scan(&policy); {
 	case err == nil, errors.Is(err, sql.ErrNoRows):

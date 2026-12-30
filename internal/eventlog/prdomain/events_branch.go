@@ -79,31 +79,6 @@ func (BranchesMerged) EventType() eventlog.Type { return TypeBranchesMerged }
 // MovedBranch implements BranchMove: the base, at the merge commit.
 func (p BranchesMerged) MovedBranch() (repo, branch string) { return p.Repo, p.Base }
 
-// apply moves the branch and what names it. The commit stays, so a pull
-// request retargeted spans what it did and needs no base change's check
-// (checkRetarget): only its base's name changes.
-func (p BranchRenamed) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	g := d.git(rs)
-	tip, _ := g.Tip(p.Branch)
-	g.DeleteBranch(p.Branch)
-	g.SetBranch(p.NewName, tip.SHA)
-	rs.movers[p.NewName] = rs.movers[p.Branch]
-	delete(rs.movers, p.Branch)
-	d.org.BranchRenamed(p.Repo, p.Branch, p.NewName)
-	if rule := rs.ruleFor(p.Branch); rule != nil {
-		rule.pattern = p.NewName // the one that names it: no branch is called a wildcard
-	}
-	rs.retarget(p.Branch, p.NewName)
-	var heads []*pull
-	for _, pr := range d.headPulls(p.Repo, p.Branch) {
-		heads = append(heads, pr)
-	}
-	for _, pr := range heads {
-		pr.head = p.NewName
-	}
-}
-
 // Fits refuses to rename a branch that isn't there, or to a name that is none, or that another has.
 // tip is where the branch is.
 func (p BranchRenamed) Fits(store *gitmodel.Store) (tip string, err error) {
@@ -146,33 +121,11 @@ func (p BranchRenamed) UnruledFor(by RuleActor, name string, layers []Layer) err
 	return nil
 }
 
-func (p BranchesMerged) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	c, err := d.planBranchMerge(rs, p, ev)
-	if err != nil {
-		return // Check passed, so this does not happen
-	}
-	g := d.git(rs)
-	g.Add(c)
-	g.SetBranch(p.Base, c.SHA)
-	d.moveHead(ev, p.Repo, p.Base)
-}
-
-// planBranchMerge is the merge commit a merge makes, for check and apply.
-func (d *Domain) planBranchMerge(rs *repoState, p BranchesMerged, ev eventlog.Event) (*gitmodel.Commit, error) {
-	merger, ok := d.org.AccountID(ev.Actor)
-	if !ok {
-		return nil, fmt.Errorf("%w: %q has no account to merge as", eventlog.ErrNotAllowed, ev.Actor)
-	}
-	return PlanBranchMerge(d.git(rs), p, ActorIdentity(ev.Actor, merger), ev)
-}
-
 // PlanBranchMerge is the merge commit merging p.Head into p.Base makes, or
 // the refusal: a base or head that isn't there (ErrReference), a head
 // already in the base (ErrNothingToMerge) or a conflict
-// (ErrBranchConflict). The domain and the projection both call it, so the
-// merge makes the same commit in each. believed: the base is checked before
-// the head.
+// (ErrBranchConflict). The check and the change both call it.
+// believed: the base is checked before the head.
 func PlanBranchMerge(g *gitmodel.Store, p BranchesMerged, merger gitmodel.Identity, ev eventlog.Event) (*gitmodel.Commit, error) {
 	base, ok := g.Tip(p.Base)
 	if !ok {

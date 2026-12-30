@@ -120,7 +120,7 @@ func TestChangesUnderSignedRulesets(t *testing.T) { //nolint:funlen // a table
 		}
 		for _, x := range []struct {
 			under, actor string
-			d            *domainstest.Old
+			d            *domainstest.State
 			want         string
 		}{
 			{"the ruleset", "bob", alone, c.ruleset}, {"the ruleset", "alice", alone, c.ruleset},
@@ -173,7 +173,7 @@ func TestBranchesMadeTogether(t *testing.T) {
 		for i, ps := range c.writes {
 			prdomain.WriteTogether(ps, false)
 			for _, p := range ps {
-				if _, err = l.Append(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: p}); err != nil {
+				if _, err = l.Tell(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: p}); err != nil {
 					break
 				}
 			}

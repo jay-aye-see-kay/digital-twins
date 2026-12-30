@@ -200,7 +200,7 @@ func TestFieldsOutsideTheDomainAreNotImplemented(t *testing.T) {
 // convert.go must start reading the projection instead.
 func TestNoSiteAdminOrArchiveCause(t *testing.T) {
 	t.Parallel()
-	for _, p := range orgdomain.New().Payloads() {
+	for _, p := range orgdomain.Payloads() {
 		typ := string(p.EventType())
 		if strings.Contains(typ, "site_admin") || strings.Contains(typ, "org_archived") || strings.Contains(typ, "org_unarchived") {
 			t.Errorf("event %q can change isSiteAdmin or archivedAt: make them read the projection (convert.go)", typ)

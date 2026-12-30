@@ -25,7 +25,8 @@ func socialTables() []string {
 		title TEXT NOT NULL,
 		key TEXT NOT NULL,
 		read_only INTEGER NOT NULL,
-		created_at TEXT NOT NULL
+		created_at TEXT NOT NULL,
+		UNIQUE (key, use)
 	) STRICT`,
 
 		// A user's social accounts, in the order they were added: seq is

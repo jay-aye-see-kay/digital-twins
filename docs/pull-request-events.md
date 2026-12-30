@@ -19,9 +19,9 @@ flowchart LR
     end
 ```
 
-- **`internal/eventlog/prdomain`** is the domain: 36 event types, each with `check` and `apply` like the organisation domain's. It takes the `*orgdomain.Domain` (so `domains.All` builds both from one instance) and asks it who exists, what an actor may do on a repository, whether it is archived and how its initial commit was made. It keeps an index of pull requests, labels, milestones and review rules, and a `gitmodel.Store` per repository.
+- **`internal/eventlog/prdomain`** is what the domain's writes say, and its pure rules.
 - **`internal/gitmodel`** is the git the domain needs, pure and unaware of GitHub (below).
-- **`internal/projection/prproj`** is the module: tables, one apply function per event type (a test fails if one is missing), and systems.
+- **`internal/projection/prproj`** is the module: tables, a check and a change for each type of write (a test fails if one is missing), and systems.
 - **`internal/story`** has the builder: `w.Repo("acme/api").PR(42).By("alice").Review(...)`.
 
 ## Event types
@@ -116,5 +116,5 @@ The tests: incremental equals rebuilt after every event (clock still and steppin
 - **No default actor for a story's repository or existing pull request handles.** `RepoRef` and `PR(n)` must be told `By`, because who may push, label or merge is the point of the rules.
 - **Bots may comment, review and react at read** (the coarse bot permission), and can't open a pull request, which needs write.
 - **A merge under `delete_branch_on_merge` is two causes**, `pr_merged` then `head_ref_deleted`, both by the merger, appended as one batch by the merge command (`pullwrite.Merge`), not a deletion the projection derives from the merge and the setting. GitHub shows the deletion as its own timeline event with an actor, the same as the "Delete branch" button's; whether it happens depends on more than the setting (a fork's head and the default branch are kept, believed; [a rule](domain-branch-protection.md#what-a-rule-does-to-a-merge) may keep others); and `head_ref_deleted` already models what a deletion does. A seed tells such a merge as the two events; a lone `pr_merged` there leaves the branch, as a failed deletion would.
-- **A retarget is derived, not a cause**. Deleting a merged pull request's head branch moves the open pull requests based on it onto its base, with an `automatic_base_change_succeeded` on each: GitHub's rule, applied by the deletion, so the domain and the projection each derive it from `head_ref_deleted` (`prdomain/retarget.go`, `prproj/apply_retarget.go`) rather than the log recording it. A seed author would otherwise be modelling GitHub's rule, and could tell a deletion without its retargets. A retarget that would fail refuses the deletion, as not modelled ([retargets](domain-pull-requests.md#retargets)).
+- **A retarget is derived, not a cause**. Deleting a merged pull request's head branch moves the open pull requests based on it onto its base, with an `automatic_base_change_succeeded` on each: GitHub's rule, applied by the deletion, so it is derived from `head_ref_deleted` (`prproj/apply_retarget.go`) rather than recorded. A seed author would otherwise be modelling GitHub's rule, and could tell a deletion without its retargets. A retarget that would fail refuses the deletion, as not modelled ([retargets](domain-pull-requests.md#retargets)).
 - **Deferred**, with their reasons in the card's outcome: rename detection, conflict detection, `diffHunk`, `position` and the other read-side derivations.

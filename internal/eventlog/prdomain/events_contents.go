@@ -150,10 +150,6 @@ func (p FileDeleted) Fits(store *gitmodel.Store, repo orgdomain.RepoInfo, at tim
 	return p.write().fits(store, repo, at)
 }
 
-func (p FileCommitted) apply(d *Domain, ev eventlog.Event) { d.applyFileWrite(ev, p.write()) }
-
-func (p FileDeleted) apply(d *Domain, ev eventlog.Event) { d.applyFileWrite(ev, p.write()) }
-
 // fits asks in GitHub's order as far as the captures show it: after the caller's
 // access, the message, the branch, and the SHA against the file. The branch's rule
 // is last, which GitHub asks when it moves the branch to the commit (believed:
@@ -224,11 +220,6 @@ func hasDir(c *gitmodel.Commit, path string) bool {
 		}
 	}
 	return false
-}
-
-func (d *Domain) applyFileWrite(ev eventlog.Event, w fileWrite) {
-	id, _ := d.org.AccountID(ev.Actor)
-	w.push(ActorIdentity(ev.Actor, id)).apply(d, ev)
 }
 
 // TypeBranchCommitted is GraphQL's createCommitOnBranch.
@@ -333,9 +324,4 @@ func checkChangedPath(tip *gitmodel.Commit, path string, deleting bool, seen map
 	}
 	seen[path] = true
 	return nil
-}
-
-func (p BranchCommitted) apply(d *Domain, ev eventlog.Event) {
-	id, _ := d.org.AccountID(ev.Actor)
-	p.Push(ActorIdentity(ev.Actor, id)).apply(d, ev)
 }

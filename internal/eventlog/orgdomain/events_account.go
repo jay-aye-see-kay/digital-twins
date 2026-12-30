@@ -49,8 +49,9 @@ type UserCreated struct {
 // EventType implements eventlog.Payload.
 func (UserCreated) EventType() eventlog.Type { return TypeUserCreated }
 
-func (p UserCreated) check(d *Domain, ev eventlog.Event) error {
-	if err := validLogin(p.Login); err != nil {
+// Valid refuses a login that no account can have, and a time zone that isn't one.
+func (p UserCreated) Valid() error {
+	if err := ValidLogin(p.Login); err != nil {
 		return err
 	}
 	if p.TimeZone != "" {
@@ -58,17 +59,7 @@ func (p UserCreated) check(d *Domain, ev eventlog.Event) error {
 			return fmt.Errorf("%w: time zone %q", eventlog.ErrInvalid, p.TimeZone)
 		}
 	}
-	if ev.Actor != p.Login {
-		return fmt.Errorf("%w: a user is created by themselves, not %q", eventlog.ErrNotAllowed, ev.Actor)
-	}
-	if d.accountTaken(p.Login) {
-		return fmt.Errorf("%w: login %q", eventlog.ErrExists, p.Login)
-	}
 	return nil
-}
-
-func (p UserCreated) apply(d *Domain, ev eventlog.Event) {
-	d.users[fold(p.Login)] = &user{login: p.Login, id: ev.Seq}
 }
 
 // UserProfileChanged is a user editing their own profile. Only the fields
@@ -90,29 +81,8 @@ type UserProfileChanged struct {
 	Pronouns        *string `json:"pronouns,omitempty"`
 }
 
-// changesNothing says whether the event sets no field.
-func (p UserProfileChanged) changesNothing() bool {
-	return p.Name == nil && p.Email == nil && p.Bio == nil && p.Company == nil && p.Location == nil &&
-		p.Blog == nil && p.TwitterUsername == nil && p.Hireable == nil && p.Pronouns == nil
-}
-
 // EventType implements eventlog.Payload.
 func (UserProfileChanged) EventType() eventlog.Type { return TypeUserProfileChanged }
-
-func (p UserProfileChanged) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.user(p.Login); err != nil {
-		return err
-	}
-	if fold(ev.Actor) != fold(p.Login) {
-		return fmt.Errorf("%w: only %q can edit their profile, not %q", eventlog.ErrNotAllowed, p.Login, ev.Actor)
-	}
-	if p.changesNothing() {
-		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
-	}
-	return nil
-}
-
-func (UserProfileChanged) apply(*Domain, eventlog.Event) {}
 
 // TwoFactor is how a user signs in with a second factor, as far as GitHub's
 // member filters tell them apart: not at all, by SMS (which GitHub calls
@@ -126,6 +96,15 @@ const (
 	TwoFactorSMS    TwoFactor = "sms"
 	TwoFactorSecure TwoFactor = "secure"
 )
+
+// Valid refuses any other.
+func (m TwoFactor) Valid() error {
+	switch m {
+	case TwoFactorOff, TwoFactorSMS, TwoFactorSecure:
+		return nil
+	}
+	return fmt.Errorf("%w: two-factor method %q", eventlog.ErrInvalid, m)
+}
 
 // UserTwoFactorSet is a user turning two-factor authentication on or off, or
 // changing its method.
@@ -141,23 +120,6 @@ type UserTwoFactorSet struct {
 
 // EventType implements eventlog.Payload.
 func (UserTwoFactorSet) EventType() eventlog.Type { return TypeUserTwoFactorSet }
-
-func (p UserTwoFactorSet) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.user(p.Login); err != nil {
-		return err
-	}
-	if fold(ev.Actor) != fold(p.Login) {
-		return fmt.Errorf("%w: only %q can set their two-factor authentication, not %q", eventlog.ErrNotAllowed, p.Login, ev.Actor)
-	}
-	switch p.Method {
-	case TwoFactorOff, TwoFactorSMS, TwoFactorSecure:
-		return nil
-	default:
-		return fmt.Errorf("%w: two-factor method %q", eventlog.ErrInvalid, p.Method)
-	}
-}
-
-func (UserTwoFactorSet) apply(*Domain, eventlog.Event) {}
 
 // ErrFlagged is a refusal because the acting account is flagged
 // (UserFlagged). It is wrapped beside eventlog.ErrNotAllowed, so an
@@ -183,16 +145,6 @@ type UserFlagged struct {
 // EventType implements eventlog.Payload.
 func (UserFlagged) EventType() eventlog.Type { return TypeUserFlagged }
 
-func (p UserFlagged) check(d *Domain, ev eventlog.Event) error {
-	if ev.Actor != HarnessActor {
-		return fmt.Errorf("%w: only the harness (%q) flags an account, not %q", eventlog.ErrNotAllowed, HarnessActor, ev.Actor)
-	}
-	_, err := d.user(p.Login)
-	return err
-}
-
-func (p UserFlagged) apply(d *Domain, _ eventlog.Event) { d.users[fold(p.Login)].flagged = true }
-
 // OrgCreated is a user creating an organisation, and becoming its first
 // owner. A new organisation has DefaultSettings.
 //
@@ -214,35 +166,6 @@ type OrgCreated struct {
 // EventType implements eventlog.Payload.
 func (OrgCreated) EventType() eventlog.Type { return TypeOrgCreated }
 
-func (p OrgCreated) check(d *Domain, ev eventlog.Event) error {
-	if err := validLogin(p.Login); err != nil {
-		return err
-	}
-	if ev.Actor != HarnessActor {
-		if err := d.requireUserActor(ev); err != nil {
-			return err
-		}
-	}
-	if d.accountTaken(p.Login) {
-		return fmt.Errorf("%w: login %q", eventlog.ErrExists, p.Login)
-	}
-	return nil
-}
-
-func (p OrgCreated) apply(d *Domain, ev eventlog.Event) {
-	members := map[string]*member{}
-	if ev.Actor != HarnessActor {
-		members[fold(ev.Actor)] = &member{role: RoleAdmin}
-	}
-	d.orgs[fold(p.Login)] = &org{
-		login:    p.Login,
-		id:       ev.Seq,
-		members:  members,
-		Settings: DefaultSettings(),
-	}
-	d.addDefaultIssueTypes(p.Login, ev.Seq) // card 090
-}
-
 // OrgProfileChanged is an owner editing the profile. Only set fields change.
 type OrgProfileChanged struct {
 	Org         string  `json:"org"`
@@ -254,18 +177,6 @@ type OrgProfileChanged struct {
 
 // EventType implements eventlog.Payload.
 func (OrgProfileChanged) EventType() eventlog.Type { return TypeOrgProfileChanged }
-
-func (p OrgProfileChanged) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.requireOwner(p.Org, ev); err != nil {
-		return err
-	}
-	if p.Name == nil && p.Description == nil && p.Email == nil && p.Location == nil {
-		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
-	}
-	return nil
-}
-
-func (OrgProfileChanged) apply(*Domain, eventlog.Event) {}
 
 // OrgSettingChanged is an owner changing the organisation's settings. Only
 // set fields change. members_can_create_repositories sets the public,
@@ -311,10 +222,8 @@ type OrgSettingChanged struct {
 // EventType implements eventlog.Payload.
 func (OrgSettingChanged) EventType() eventlog.Type { return TypeOrgSettingChanged }
 
-func (p OrgSettingChanged) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.requireOwner(p.Org, ev); err != nil {
-		return err
-	}
+// Valid refuses a change of nothing, and what a setting can't be.
+func (p OrgSettingChanged) Valid() error {
 	if !anySet(p) {
 		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
 	}
@@ -327,12 +236,7 @@ func (p OrgSettingChanged) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (p OrgSettingChanged) apply(d *Domain, _ eventlog.Event) {
-	p.Change(&d.orgs[fold(p.Org)].Settings)
-}
-
-// Change applies the event to settings: the domain's index and the
-// projection both apply it through here.
+// Change applies the event to settings.
 func (p OrgSettingChanged) Change(s *Settings) {
 	if p.DefaultRepositoryPermission != nil {
 		s.BasePermission = *p.DefaultRepositoryPermission
@@ -412,17 +316,10 @@ type OrgPlanSet struct {
 // EventType implements eventlog.Payload.
 func (OrgPlanSet) EventType() eventlog.Type { return TypeOrgPlanSet }
 
-func (p OrgPlanSet) check(d *Domain, ev eventlog.Event) error {
-	if ev.Actor != HarnessActor {
-		return fmt.Errorf("%w: only the harness sets a plan, not %q", eventlog.ErrNotAllowed, ev.Actor)
-	}
-	if _, err := d.org(p.Org); err != nil {
-		return err
-	}
+// Valid refuses a plan with no name, or with less than nothing of something.
+func (p OrgPlanSet) Valid() error {
 	if p.Name == "" || p.Space < 0 || p.PrivateRepos < 0 || p.Seats < 0 {
 		return fmt.Errorf("%w: plan needs a name and non-negative numbers", eventlog.ErrInvalid)
 	}
-	return d.checkPlanKeepsRules(p)
+	return nil
 }
-
-func (p OrgPlanSet) apply(d *Domain, _ eventlog.Event) { d.orgs[fold(p.Org)].plan = p.Name }

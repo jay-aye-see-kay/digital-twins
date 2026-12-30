@@ -115,7 +115,7 @@ func pullRequest() Family {
 		prdomain.TypeBranchRenamed:        pullsMoved(),
 	}
 	// Whatever moves a branch may move a head, a type added later included.
-	for _, p := range new(prdomain.Domain).Payloads() {
+	for _, p := range prdomain.Payloads() {
 		if _, moves := p.(prdomain.BranchMove); moves {
 			causes[p.EventType()] = pullsMoved()
 		}

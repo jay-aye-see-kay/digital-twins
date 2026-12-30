@@ -43,17 +43,9 @@ var ErrWorkflowFiles = errors.New("a job's token can't change workflow files")
 // not a job with its token.
 func ByActions(ev eventlog.Event) bool { return orgdomain.IsActions(ev.Actor) && ev.Job == 0 }
 
-func (p JobTokenIssued) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	run := rs.checks().runs[p.Job]
-	s := rs.check.suite[run.suite]
-	d.org.IssueJobToken(p.Token, p.Job, p.Repo,
-		JobTokenPermissions(s.plan[run.job-1], d.org.WorkflowPermissions(p.Repo), false), ev.At)
-}
-
 // JobTokenPermissions are what a job's token may do (orgdomain.JobPermissions): what its
 // plan says, in a repository with the settings, and whether its run is of a fork's pull
-// request. The domain and the projection both ask it.
+// request.
 func JobTokenPermissions(j PlannedJob, w orgdomain.WorkflowPermissions, fork bool) map[string]string {
 	return orgdomain.JobPermissions(j.Permissions, w.Write, fork)
 }
@@ -62,16 +54,6 @@ func JobTokenPermissions(j PlannedJob, w orgdomain.WorkflowPermissions, fork boo
 // from a fork: "a pull request event other than pull_request_target".
 func ForkReadOnly(event string) bool {
 	return strings.HasPrefix(event, "pull_request") && event != "pull_request_target"
-}
-
-// suiteOfJob is the suite a check run that a job makes with its token goes in: its own
-// run's, if it is on that commit (believed, A53).
-func (cs *checkState) suiteOfJob(job int64, sha string) (int64, bool) {
-	run := cs.runs[job]
-	if run == nil || cs.suite[run.suite].sha != sha {
-		return 0, false
-	}
-	return run.suite, true
 }
 
 // CheckJobRef is that for a job, 0 for none. The refs in store are where they are before it.

@@ -366,28 +366,36 @@ func gateReports(ctx context.Context, q projection.Querier, repoID int64, sha, n
 	return prdomain.WithMissing(append(reports, runs...), missing), err
 }
 
-// gateStatuses are each context's latest status on a commit, for the gate.
-func gateStatuses(ctx context.Context, q projection.Querier, repoID int64, sha string) ([]prdomain.GateReport, error) {
-	type status struct {
-		context, state, kind, login string
-	}
-	statuses, err := queryAll(ctx, q, func(rows *sql.Rows) (status, error) {
-		var x status
+// latestStatus is the latest status of a context on a commit, and who posted it.
+type latestStatus struct {
+	context, kind, login string
+	state                prdomain.StatusState
+}
+
+// latestStatuses are those of each context on a commit, the newest first.
+func latestStatuses(ctx context.Context, q projection.Querier, repoID int64, sha string) ([]latestStatus, error) {
+	all, err := queryAll(ctx, q, func(rows *sql.Rows) (x latestStatus, err error) {
 		return x, scanErr(rows.Scan(&x.context, &x.state, &x.kind, &x.login))
 	}, `SELECT s.context, s.state, a.kind, a.login FROM commit_statuses s JOIN actors a ON a.id = s.creator_id
 		WHERE s.repo_id = ? AND s.sha = ? ORDER BY s.id DESC`, repoID, sha)
+	seen := map[string]bool{}
+	return slices.DeleteFunc(all, func(s latestStatus) bool {
+		k := key(s.context)
+		was := seen[k]
+		seen[k] = true
+		return was
+	}), err
+}
+
+// gateStatuses are each context's latest status on a commit, for the gate.
+func gateStatuses(ctx context.Context, q projection.Querier, repoID int64, sha string) ([]prdomain.GateReport, error) {
+	statuses, err := latestStatuses(ctx, q, repoID, sha)
 	if err != nil {
 		return nil, err
 	}
 	var reports []prdomain.GateReport
-	seen := map[string]bool{}
 	for _, s := range statuses {
-		k := strings.ToLower(s.context)
-		if seen[k] {
-			continue
-		}
-		seen[k] = true
-		r := prdomain.GateReport{Context: s.context, State: prdomain.StatusGateState(prdomain.StatusState(s.state))}
+		r := prdomain.GateReport{Context: s.context, State: prdomain.StatusGateState(s.state)}
 		if s.kind == "Bot" {
 			r.App = strings.ToLower(strings.TrimSuffix(s.login, orgdomain.BotSuffix))
 		}

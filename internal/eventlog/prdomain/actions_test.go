@@ -298,7 +298,7 @@ func TestActionsBuilder(t *testing.T) {
 	push := ci.Run(head, "push")
 	pr := ci.Run(head, "pull_request")
 	x.w.Check(t)
-	d := domainOf(t, x.w)
+	d := rowsOf(t, x.w)
 	suites := d.CheckSuites("acme/api")
 	for _, id := range []int64{push.SuiteID(), pr.SuiteID()} {
 		if s, ok := suites[id]; !ok || s.App != orgdomain.ActionsApp || s.Workflow != ciPath || s.HeadSHA != head || s.TriggerActor != "alice" || len(s.Runs) != 1 {
@@ -322,8 +322,8 @@ func TestActionsBuilder(t *testing.T) {
 // only the harness tells.
 func TestHarnessIsNoActor(t *testing.T) {
 	t.Parallel()
-	d := domainstest.NewOld(t, nil)
-	for _, p := range d.PR.Payloads() {
+	d := domainstest.Told(t, nil)
+	for _, p := range prdomain.Payloads() {
 		if _, download := p.(prdomain.ReleaseAssetDownloaded); download {
 			if err := d.Refusal(eventlog.Event{Seq: 1, At: t0(), Actor: "alice", Payload: p}); !errors.Is(err, eventlog.ErrNotAllowed) {
 				t.Errorf("%s by somebody: %v", p.EventType(), err)

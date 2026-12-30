@@ -75,7 +75,8 @@ func (p WorkflowPermissionsSet) Change(w WorkflowPermissions) WorkflowPermission
 	return w
 }
 
-func (p WorkflowPermissionsSet) check(d *Domain, ev eventlog.Event) error {
+// Valid refuses what nobody can choose.
+func (p WorkflowPermissionsSet) Valid() error {
 	switch {
 	case (p.Repo == "") == (p.Org == ""):
 		return fmt.Errorf("%w: workflow permissions are a repository's or an organisation's, not both or neither", eventlog.ErrInvalid)
@@ -83,46 +84,6 @@ func (p WorkflowPermissionsSet) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
 	case p.Default != nil && *p.Default != levelRead && *p.Default != levelWrite:
 		return fmt.Errorf("%w: default workflow permissions %q (want read or write)", eventlog.ErrInvalid, *p.Default)
-	case p.Org != "":
-		_, err := d.requireOwner(p.Org, ev)
-		return err
-	}
-	r, err := d.requireRepoAdmin(p.Repo, ev)
-	if err != nil {
-		return err
-	}
-	if o := d.orgs[fold(r.owner)]; r.ownerIsOrg && (p.Default != nil && *p.Default == levelWrite && !o.workflows.Write || p.Approve != nil && *p.Approve && !o.workflows.Approve) {
-		return fmt.Errorf("%w: %w: %s", eventlog.ErrNotAllowed, ErrWorkflowPermissionsHeld, r.owner)
 	}
 	return nil
-}
-
-func (p WorkflowPermissionsSet) apply(d *Domain, _ eventlog.Event) {
-	if p.Org != "" {
-		o := d.orgs[fold(p.Org)]
-		o.workflows = p.Change(o.workflows)
-		return
-	}
-	r := d.repos[fold(p.Repo)]
-	now := p.Change(d.workflowPermissions(r))
-	r.workflows = &now
-}
-
-func (d *Domain) workflowPermissions(r *repo) WorkflowPermissions {
-	if !r.ownerIsOrg {
-		if r.workflows == nil {
-			return WorkflowPermissions{}
-		}
-		return *r.workflows
-	}
-	return d.orgs[fold(r.owner)].workflows.Of(r.workflows)
-}
-
-// WorkflowPermissions are those a repository has now, from its own settings and its
-// organisation's.
-func (d *Domain) WorkflowPermissions(fullName string) WorkflowPermissions {
-	if r := d.repos[fold(fullName)]; r != nil {
-		return d.workflowPermissions(r)
-	}
-	return WorkflowPermissions{}
 }

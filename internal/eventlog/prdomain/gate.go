@@ -7,7 +7,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowfile"
@@ -17,10 +16,9 @@ import (
 // The checks merge gate (card 145, docs/domain-checks.md "Derived state"):
 // what a branch's rule (events_rule.go) asks of the checks on a pull
 // request's head before it merges, and what a failing report the rule
-// doesn't ask for does to mergeStateStatus. One rule, Gate, which the
-// domain's merge check (PRMerged) and the projection's gate system both
-// call, as Decide is for reviewDecision; a test checks the two agree after
-// every event. Every rule here is believed (C7): the captures hold only
+// doesn't ask for does to mergeStateStatus. One rule, Gate, which a
+// merge's check and the gate system both call, as Decide is for reviewDecision.
+// Every rule here is believed (C7): the captures hold only
 // the review rule's BLOCKED.
 
 // Why a merge is refused by the checks rule. Each is wrapped with
@@ -336,106 +334,7 @@ type requiredCheckError struct{ message string }
 func (r *requiredCheckError) Error() string { return r.message }
 func (*requiredCheckError) Unwrap() error   { return ErrChecksRequired }
 
-// statusReport is the latest status of a commit's context, for the gate.
-type statusReport struct {
-	context string // as its latest status names it
-	app     string // the App whose bot posted it, folded; "" for a user
-	state   StatusState
-}
-
-// noteStatus keeps a status as its context's latest on its commit.
-func (rs *repoState) noteStatus(p StatusPosted, app string) {
-	if rs.latestStatus == nil {
-		rs.latestStatus = map[string]map[string]statusReport{}
-	}
-	byContext := rs.latestStatus[p.SHA]
-	if byContext == nil {
-		byContext = map[string]statusReport{}
-		rs.latestStatus[p.SHA] = byContext
-	}
-	byContext[fold(p.Context)] = statusReport{context: p.Context, app: app, state: p.State}
-}
-
-// gateReports are a commit's latest reports as read at at: each context's
-// latest status, and each suite's latest run of each name, of a workflow run's latest
-// attempt alone (a run made CheckRunStaleAfter before at and still incomplete reads stale,
-// but for an Actions job).
-func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
-	return rs.reported(sha, at)
-}
-
-func (rs *repoState) reported(sha string, at time.Time) []GateReport {
-	var out []GateReport
-	for _, s := range rs.latestStatus[sha] {
-		out = append(out, GateReport{Context: s.context, App: s.app, State: StatusGateState(s.state)})
-	}
-	if rs.check == nil {
-		return out
-	}
-	cs := rs.check
-	// By workflow, the suite of its newest run on the commit. IDs rise as runs are requested,
-	// and running one again leaves it where it was (believed).
-	newest := map[string]int64{}
-	for id, s := range cs.suite {
-		if s.sha == sha && s.isActions() && countsForChecks(s.event) {
-			newest[s.workflow] = max(newest[s.workflow], id)
-		}
-	}
-	report := func(suite, id int64) {
-		run := cs.runs[id]
-		status, conclusion := run.status, run.conclusion
-		workflow := cs.suite[suite].workflow
-		older := workflow != "" && (newest[workflow] != suite || run.replaced)
-		if status != CheckCompleted && run.staleAt(at) {
-			status, conclusion = CheckCompleted, ConclusionStale
-		}
-		out = append(out, GateReport{Context: run.name, Run: true, App: run.app, State: RunGateState(status, conclusion), Older: older, Workflow: workflow, Suite: suite, ID: id})
-	}
-	for suite, s := range cs.suite {
-		if s.sha != sha {
-			continue
-		}
-		// A job and a check run that a job made can share a name, and both are read.
-		type key struct {
-			name string
-			job  bool
-		}
-		seen := map[key]bool{}
-		for _, id := range slices.Backward(s.runs) {
-			run := cs.runs[id]
-			k := key{run.name, run.job != 0}
-			if seen[k] || k.job && s.jobs[run.job] != id { // of an attempt before
-				continue
-			}
-			seen[k] = true
-			report(suite, id)
-		}
-	}
-	return out
-}
-
-// gateRequirements are every context the layers require, in their order and
-// each rule's.
-func (d *Domain) gateRequirements(layers []Layer) []GateRequirement {
-	var out []GateRequirement
-	for _, l := range layers {
-		if l.Rule.Checks == nil {
-			continue
-		}
-		for _, c := range l.Rule.Checks.Required {
-			q := GateRequirement{Context: c.Context}
-			if c.AppID != nil {
-				slug, _ := d.org.AppSlug(*c.AppID)
-				q.App = fold(slug)
-			}
-			out = append(out, q)
-		}
-	}
-	return RequiredOnce(out)
-}
-
-// GateKind is the checks gate as the projection stores it, for the test
-// that compares the two: "blocked", "unstable" or "" (neither).
+// GateKind is the checks gate as a pull request's row has it: "blocked", "unstable" or "" (neither).
 func (g ChecksGate) GateKind() string {
 	switch {
 	case g.Blocked():

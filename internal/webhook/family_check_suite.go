@@ -52,7 +52,7 @@ func checkSuite() Family {
 		prdomain.TypeCommitReverted: suiteless(func(p prdomain.CommitReverted) (string, string) { return p.Repo, gitmodel.HeadsPrefix + p.Branch }),
 	}
 	// Whatever is a push to the checks API, a type added later included.
-	for _, p := range new(prdomain.Domain).Payloads() {
+	for _, p := range prdomain.Payloads() {
 		if _, _, _, pushes := prdomain.PushOf(p); pushes {
 			causes[p.EventType()] = after(func(ctx context.Context, t *Tick, _ eventlog.Payload) error {
 				return t.oweSuitesMade(ctx, "")

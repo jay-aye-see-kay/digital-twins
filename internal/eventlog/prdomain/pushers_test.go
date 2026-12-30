@@ -202,7 +202,7 @@ func TestBranchesMadeAskTheRule(t *testing.T) {
 	} {
 		for branch, stops := range map[string]bool{"release/1": true, "open/1": false, "release/1/fix": false} {
 			for actor, listed := range map[string]bool{"bob": false, "carol": true, "alice": true} {
-				_, err := replayed(t, w).Append(eventlog.Draft{Actor: actor, At: w.Now(), Payload: c.p(branch)})
+				_, err := replayed(t, w).Tell(eventlog.Draft{Actor: actor, At: w.Now(), Payload: c.p(branch)})
 				switch {
 				case !stops || listed:
 					if err != nil {
@@ -215,7 +215,7 @@ func TestBranchesMadeAskTheRule(t *testing.T) {
 		}
 	}
 	move := prdomain.RefUpdated{Repo: shipRepo, Ref: gitmodel.HeadsPrefix + "release/0", SHA: merge}
-	_, err := replayed(t, w).Append(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: move})
+	_, err := replayed(t, w).Tell(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: move})
 	if !errors.Is(err, prdomain.ErrBranchProtected) || prdomain.CreationRefused(err) {
 		t.Errorf("a move: %v", err)
 	}
@@ -289,7 +289,7 @@ func TestAPusherWhoLostWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	commit := prdomain.CommitsPushed{Repo: shipRepo, Branch: "main", Commits: []prdomain.PushedCommit{story.Commit("Add z").File("z.txt", "z\n").Pushed()}}
-	if _, err := replayed(t, w).Append(eventlog.Draft{Actor: "carol", At: w.Now(), Payload: commit}); !errors.Is(err, eventlog.ErrNotAllowed) || errors.Is(err, prdomain.ErrBranchProtected) {
+	if _, err := replayed(t, w).Tell(eventlog.Draft{Actor: "carol", At: w.Now(), Payload: commit}); !errors.Is(err, eventlog.ErrNotAllowed) || errors.Is(err, prdomain.ErrBranchProtected) {
 		t.Errorf("carol pushes: %v", err)
 	}
 	// Taken off and put back, she is somebody new.

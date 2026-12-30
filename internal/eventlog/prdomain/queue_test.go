@@ -36,7 +36,7 @@ func queues() *story.World {
 func refusedIn(t *testing.T, w *story.World, actor string, p eventlog.Payload) error {
 	t.Helper()
 	l := replayed(t, w)
-	_, err := l.Append(eventlog.Draft{Actor: actor, At: w.Now(), Payload: p})
+	_, err := l.Tell(eventlog.Draft{Actor: actor, At: w.Now(), Payload: p})
 	if err == nil {
 		t.Fatalf("%s by %s is taken: %+v", p.EventType(), actor, p)
 	}

@@ -102,10 +102,6 @@ func (p AppRegistered) CheckSettings(clientIDTaken bool) error {
 	return p.checkWebhook()
 }
 
-func (p AppRegistered) apply(d *Domain, ev eventlog.Event) {
-	d.apps[fold(p.Slug)] = &app{p.Slug, ev.Seq}
-}
-
 // AppPermissionsChanged is the App's owner replacing the permissions it
 // asks for, from its settings, and losing the webhook events that need one
 // it no longer asks for (KeptSubscriptions). Its installations keep what they hold until an
@@ -119,9 +115,6 @@ type AppPermissionsChanged struct {
 
 // EventType implements eventlog.Payload.
 func (AppPermissionsChanged) EventType() eventlog.Type { return TypeAppPermissionsChanged }
-
-// apply records nothing: what an App asks for is in the rows.
-func (AppPermissionsChanged) apply(*Domain, eventlog.Event) {}
 
 // AppInstalled is an organisation owner installing an App on the
 // organisation, on all repositories or a chosen few, with the permissions the
@@ -137,12 +130,6 @@ type AppInstalled struct {
 // EventType implements eventlog.Payload.
 func (AppInstalled) EventType() eventlog.Type { return TypeAppInstalled }
 
-func (p AppInstalled) apply(d *Domain, ev eventlog.Event) {
-	in := d.newInstallation(p.Org, p.Selection, p.Repos, p.Permissions)
-	in.id, in.org, in.app = ev.Seq, p.Org, p.App
-	d.installations[installKey(p.Org, p.App)] = in
-}
-
 // AppInstallationChanged is an owner replacing an installation's repository
 // selection and permissions with new ones.
 type AppInstallationChanged struct {
@@ -156,13 +143,6 @@ type AppInstallationChanged struct {
 // EventType implements eventlog.Payload.
 func (AppInstallationChanged) EventType() eventlog.Type { return TypeAppInstallationChanged }
 
-func (p AppInstallationChanged) apply(d *Domain, _ eventlog.Event) {
-	old := d.installations[installKey(p.Org, p.App)]
-	in := d.newInstallation(p.Org, p.Selection, p.Repos, p.Permissions)
-	in.id, in.org, in.app, in.suspended = old.id, old.org, old.app, old.suspended
-	d.installations[installKey(p.Org, p.App)] = in
-}
-
 // AppUninstalled is an owner removing an installation.
 type AppUninstalled struct {
 	App string `json:"app"`
@@ -171,10 +151,6 @@ type AppUninstalled struct {
 
 // EventType implements eventlog.Payload.
 func (AppUninstalled) EventType() eventlog.Type { return TypeAppUninstalled }
-
-func (p AppUninstalled) apply(d *Domain, _ eventlog.Event) {
-	delete(d.installations, installKey(p.Org, p.App))
-}
 
 // CheckSelection refuses an installation's repositories, as told, with its selection.
 func CheckSelection(sel Selection, repos []string) error {
@@ -243,16 +219,4 @@ func Capped(token, installation map[string]string) map[string]string {
 		out[name] = level
 	}
 	return out
-}
-
-// newInstallation is an installation as told: its selected repositories
-// kept by ID (the projection's installation_repos does too, so a repository
-// deleted and made again under the same name is covered by neither).
-func (d *Domain) newInstallation(orgLogin string, sel Selection, repos []string, perms map[string]string) *installation {
-	in := &installation{selection: sel, repos: map[int64]bool{}, permissions: map[string]string{}}
-	for _, name := range repos {
-		in.repos[d.repos[fold(orgLogin+"/"+name)].id] = true
-	}
-	maps.Copy(in.permissions, perms)
-	return in
 }

@@ -1,8 +1,6 @@
 package orgdomain
 
 import (
-	"fmt"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -21,7 +19,7 @@ import (
 // new repository starts with "the same directory structure, branches, and
 // files" and "an entirely new commit history"; the message and the
 // identities are believed from what GitHub's web commits do, as
-// RootCommit's). The pull request domain makes them (OnGenerated).
+// RootCommit's).
 //
 // It is made at once, with no SetupTime: the create is answered with the
 // repository, not polled (believed; not recorded).
@@ -38,48 +36,3 @@ type RepoGenerated struct {
 
 // EventType implements eventlog.Payload.
 func (RepoGenerated) EventType() eventlog.Type { return TypeRepoGenerated }
-
-func (p RepoGenerated) check(d *Domain, ev eventlog.Event) error {
-	if err := validRepoName(p.Name); err != nil {
-		return err
-	}
-	if !p.Visibility.valid() {
-		return fmt.Errorf("%w: visibility %q (want public or private)", eventlog.ErrInvalid, p.Visibility)
-	}
-	if err := d.requireUserActor(ev); err != nil {
-		return err
-	}
-	t, err := d.repo(p.Template)
-	if err != nil {
-		return err
-	}
-	if !d.CanReadOf(ev, p.Template) {
-		// Indistinguishable from a repository that doesn't exist.
-		return fmt.Errorf("%w: repository %q", eventlog.ErrReference, p.Template)
-	}
-	if !t.isTemplate {
-		return fmt.Errorf("%w: %s is not a template repository", eventlog.ErrInvalid, t.fullName())
-	}
-	return d.checkCanCreateIn(p.Owner, p.Name, p.Visibility, ev)
-}
-
-func (p RepoGenerated) apply(d *Domain, ev eventlog.Event) {
-	t := d.repos[fold(p.Template)]
-	r := d.addRepo(p.Owner, p.Name, p.Visibility, ev.Seq)
-	r.defaultBranch = t.defaultBranch
-	r.runsUnless(p.NoWorkflowRuns)
-	if r.ownerIsOrg && !d.orgs[fold(p.Owner)].isOwner(ev.Actor) {
-		r.collaborators[fold(ev.Actor)] = CreatorGrant
-	}
-	for _, f := range d.generated {
-		f(p, ev)
-	}
-}
-
-// OnGenerated registers f to run when a repository made from a template is
-// applied, after it exists: how the pull request domain makes its history
-// from the template's branches at that moment. It is for domains built on
-// this one (prdomain.New), not for observers of the log.
-func (d *Domain) OnGenerated(f func(RepoGenerated, eventlog.Event)) {
-	d.generated = append(d.generated, f)
-}

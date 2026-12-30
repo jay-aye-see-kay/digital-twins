@@ -371,7 +371,7 @@ func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
 	} {
 		put := func(p eventlog.Payload) eventlog.Event {
 			t.Helper()
-			ev, err := d.Append(eventlog.Draft{Actor: "alice", Payload: p})
+			ev, err := d.Tell(eventlog.Draft{Actor: "alice", Payload: p})
 			if err != nil {
 				t.Fatalf("%s: %v", c.name, err)
 			}
@@ -404,7 +404,7 @@ func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
 		if want == prdomain.MsgRestricted {
 			want = ""
 		}
-		_, err := d.Append(eventlog.Draft{Actor: "alice", Payload: prdomain.AutoMergeEnabled{Repo: ship, Number: 1, Method: merge.Method}})
+		_, err := d.Tell(eventlog.Draft{Actor: "alice", Payload: prdomain.AutoMergeEnabled{Repo: ship, Number: 1, Method: merge.Method}})
 		switch {
 		case errors.Is(err, prdomain.ErrAutoMergeReady):
 			if want != "" {

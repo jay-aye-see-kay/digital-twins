@@ -34,13 +34,6 @@ type WorkflowRunLogsDeleted struct {
 // EventType implements eventlog.Payload.
 func (WorkflowRunLogsDeleted) EventType() eventlog.Type { return TypeWorkflowRunLogsDeleted }
 
-// WithBlobs has the domain ask a state, and not only the events themselves, for the logs
-// and artifacts they name. It is for a new one.
-func (d *Domain) WithBlobs(blobs blob.Source) *Domain {
-	d.blobs = blobs
-	return d
-}
-
 // Blobs implements blob.Namer: the job's log, or its steps', and its artifacts.
 func (p CheckRunUpdated) Blobs() []blob.Ref {
 	out := p.logBlobs()

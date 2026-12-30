@@ -248,7 +248,7 @@ func TestViewerRepositoryDefaults(t *testing.T) {
 // read the projection.
 func TestNoRepositoryFieldCause(t *testing.T) {
 	t.Parallel()
-	for _, p := range orgdomain.New().Payloads() {
+	for _, p := range orgdomain.Payloads() {
 		typ := string(p.EventType())
 		for _, word := range []string{"repo_lock", "mirror", "social_preview", "open_graph", "sponsor", "issue_creation", "issue_field"} {
 			if strings.Contains(typ, word) {

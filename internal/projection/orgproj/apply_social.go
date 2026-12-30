@@ -18,12 +18,12 @@ func socialFeature() feature {
 		Name:   "social",
 		Tables: socialTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			orgdomain.TypeUserFollowed:         projection.Unchecked(applyUserFollowed),
-			orgdomain.TypeUserUnfollowed:       projection.Unchecked(applyUserUnfollowed),
-			orgdomain.TypeSSHKeyAdded:          projection.Unchecked(applySSHKeyAdded),
-			orgdomain.TypeSSHKeyRemoved:        projection.Unchecked(applySSHKeyRemoved),
-			orgdomain.TypeSocialAccountAdded:   projection.Unchecked(applySocialAccountAdded),
-			orgdomain.TypeSocialAccountRemoved: projection.Unchecked(applySocialAccountRemoved),
+			orgdomain.TypeUserFollowed:         projection.Checked(checkUserFollowed, applyUserFollowed),
+			orgdomain.TypeUserUnfollowed:       projection.Checked(checkUserUnfollowed, applyUserUnfollowed),
+			orgdomain.TypeSSHKeyAdded:          projection.Checked(checkSSHKeyAdded, applySSHKeyAdded),
+			orgdomain.TypeSSHKeyRemoved:        projection.Checked(checkSSHKeyRemoved, applySSHKeyRemoved),
+			orgdomain.TypeSocialAccountAdded:   projection.Checked(checkSocialAccountAdded, applySocialAccountAdded),
+			orgdomain.TypeSocialAccountRemoved: projection.Checked(checkSocialAccountRemoved, applySocialAccountRemoved),
 		},
 		Bumps: socialBumpRules(),
 	}

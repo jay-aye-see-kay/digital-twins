@@ -21,7 +21,7 @@ import (
 // scheduled is acme/api's log on a clock that a test moves.
 type scheduled struct {
 	t   *testing.T
-	log *domainstest.Old
+	log *domainstest.State
 }
 
 func startSchedules(t *testing.T, files ...string) *scheduled {
@@ -66,7 +66,7 @@ func (s *scheduled) since(from int) []string {
 
 func (s *scheduled) append(actor string, p eventlog.Payload) {
 	s.t.Helper()
-	if _, err := s.log.Append(eventlog.Draft{Actor: actor, Payload: p}); err != nil {
+	if _, err := s.log.Tell(eventlog.Draft{Actor: actor, Payload: p}); err != nil {
 		s.t.Fatal(err)
 	}
 }
@@ -112,7 +112,7 @@ func TestSchedulesStartRuns(t *testing.T) {
 // missing are the runs that weren't started, each as `file why`.
 func (s *scheduled) missing() []string {
 	s.t.Helper()
-	all := notStarted(s.t, s.log.State)
+	all := notStarted(s.t, s.log)
 	out := make([]string, 0, len(all))
 	for _, n := range all {
 		out = append(out, strings.TrimPrefix(n.Path, ".github/workflows/")+" "+strings.Join(n.Why, "; "))
@@ -156,7 +156,7 @@ func TestSchedulesRefused(t *testing.T) {
 		{"left out by a person", "alice", prdomain.WorkflowSchedulesLeftOut{}, eventlog.ErrNotAllowed},
 		{"nothing left out", orgdomain.ActionsBot, prdomain.WorkflowSchedulesLeftOut{}, eventlog.ErrInvalid},
 	} {
-		if _, err := s.log.Append(eventlog.Draft{Actor: c.actor, Payload: c.p}); !errors.Is(err, c.err) {
+		if _, err := s.log.Tell(eventlog.Draft{Actor: c.actor, Payload: c.p}); !errors.Is(err, c.err) {
 			t.Errorf("%s: %v, want %v", c.name, err, c.err)
 		}
 	}

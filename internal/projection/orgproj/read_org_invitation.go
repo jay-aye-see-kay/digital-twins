@@ -353,9 +353,13 @@ func (r *Reader) HasForkOfPrivate(ctx context.Context, repoID, userID int64) (bo
 	return n[0] != 0, nil
 }
 
+// onOrgRepos has a row if an organisation's repository has the user as a collaborator, or invited.
+const onOrgRepos = `SELECT 1 FROM collaborations c JOIN repos r ON r.id = c.repo_id WHERE r.owner_id = ?1 AND c.user_id = ?2
+	UNION ALL SELECT 1 FROM repo_invitations i JOIN repos r ON r.id = i.repo_id WHERE r.owner_id = ?1 AND i.invitee_id = ?2`
+
 // HasOrgRepoAccess reports whether the user has a direct grant, or a pending
 // invitation, on a repository of the organisation: what removing an outside
-// collaborator removes (orgdomain.IsOutsideCollaborator).
+// collaborator removes.
 func (r *Reader) HasOrgRepoAccess(ctx context.Context, orgID, userID int64) (bool, error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
@@ -364,9 +368,7 @@ func (r *Reader) HasOrgRepoAccess(ctx context.Context, orgID, userID int64) (boo
 	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
 		var n int
 		return n, scanErr(rows.Scan(&n))
-	}, `SELECT EXISTS (SELECT 1 FROM collaborations c JOIN repos r ON r.id = c.repo_id WHERE r.owner_id = ? AND c.user_id = ?)
-		OR EXISTS (SELECT 1 FROM repo_invitations i JOIN repos r ON r.id = i.repo_id WHERE r.owner_id = ? AND i.invitee_id = ?)`,
-		orgID, userID, orgID, userID)
+	}, `SELECT EXISTS (`+onOrgRepos+`)`, orgID, userID)
 	if err != nil {
 		return false, err
 	}

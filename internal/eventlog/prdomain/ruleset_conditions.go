@@ -17,8 +17,7 @@ const (
 
 // RulesetMatches says whether a ruleset's condition matches a ref, named in full,
 // existing or not: one include must, and no exclude may. defaultBranch is what the
-// repository's is now. It is the one rule, which the domain and the projection
-// share.
+// repository's is now.
 func RulesetMatches(include, exclude []string, defaultBranch, ref string) bool {
 	matches := func(p string) bool {
 		switch p {

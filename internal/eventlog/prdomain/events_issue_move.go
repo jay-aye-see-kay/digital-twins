@@ -40,7 +40,7 @@ func (p IssueDeleted) Issue() (string, int) { return p.Repo, p.Number }
 // label is kept where the target has one of the same name, and the
 // milestone where it has one of the same title; the rest are dropped. A
 // private repository's issue can't go to a public one (a handler refuses
-// it: the domain doesn't know visibility). Its database ID stays, so its
+// it). Its database ID stays, so its
 // node ID, which holds the repository's, changes (believed).
 type IssueTransferred struct {
 	Repo   string `json:"repo"`
@@ -50,8 +50,6 @@ type IssueTransferred struct {
 
 // EventType implements eventlog.Payload.
 func (IssueTransferred) EventType() eventlog.Type { return TypeIssueTransferred }
-
-func (p IssueTransferred) apply(d *Domain, _ eventlog.Event) { d.state(p.To).nextNumber++ }
 
 // Issue implements IssueEvent: the issue where it was.
 func (p IssueTransferred) Issue() (string, int) { return p.Repo, p.Number }

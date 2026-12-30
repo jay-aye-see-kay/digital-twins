@@ -32,23 +32,13 @@ type UserEmailVisibilitySet struct {
 // EventType implements eventlog.Payload.
 func (UserEmailVisibilitySet) EventType() eventlog.Type { return TypeUserEmailVisibilitySet }
 
-func (p UserEmailVisibilitySet) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.user(p.Login); err != nil {
-		return err
-	}
-	if fold(ev.Actor) != fold(p.Login) {
-		return fmt.Errorf("%w: only %q can set their email visibility, not %q", eventlog.ErrNotAllowed, p.Login, ev.Actor)
-	}
-	if p.Visibility != EmailPublic && p.Visibility != EmailPrivate {
+// Valid refuses what isn't a visibility.
+func (p UserEmailVisibilitySet) Valid() error {
+	if !p.Visibility.valid() {
 		return fmt.Errorf("%w: an address is public or private, not %q", eventlog.ErrInvalid, p.Visibility)
-	}
-	if d.primaries[fold(p.Login)] == "" {
-		return fmt.Errorf("%w: %q has no primary email address", eventlog.ErrReference, p.Login)
 	}
 	return nil
 }
-
-func (UserEmailVisibilitySet) apply(*Domain, eventlog.Event) {}
 
 // UserStatusChanged is a user setting their status (GraphQL's
 // changeUserStatus): an emoji, a message, whether they are of limited
@@ -75,32 +65,12 @@ func (p UserStatusChanged) Clears() bool {
 // EventType implements eventlog.Payload.
 func (UserStatusChanged) EventType() eventlog.Type { return TypeUserStatusChanged }
 
-func (p UserStatusChanged) check(d *Domain, ev eventlog.Event) error {
-	if _, err := d.user(p.Login); err != nil {
-		return err
-	}
-	if fold(ev.Actor) != fold(p.Login) {
-		return fmt.Errorf("%w: only %q can set their status, not %q", eventlog.ErrNotAllowed, p.Login, ev.Actor)
-	}
-	// No length limit on the message: GitHub took one of 81 characters,
-	// past its status form's 80 (org-writes-graphql 040); where it stops
-	// isn't known.
+// Valid refuses a cleared status that says more. There is no length limit on the message: GitHub
+// took one of 81 characters, past its status form's 80 (org-writes-graphql 040); where it stops
+// isn't known.
+func (p UserStatusChanged) Valid() error {
 	if p.Clears() && (p.ExpiresAt != nil || p.Org != "") {
 		return fmt.Errorf("%w: a cleared status has no expiry or organisation", eventlog.ErrInvalid)
 	}
-	if p.Org == "" {
-		return nil
-	}
-	o, err := d.org(p.Org)
-	if err != nil {
-		return err
-	}
-	// Believed: GitHub offers only the user's own organisations to limit a
-	// status to.
-	if m := o.members[fold(p.Login)]; m == nil || m.pending {
-		return fmt.Errorf("%w: %q isn't a member of %q", eventlog.ErrInvalid, p.Login, p.Org)
-	}
 	return nil
 }
-
-func (UserStatusChanged) apply(*Domain, eventlog.Event) {}

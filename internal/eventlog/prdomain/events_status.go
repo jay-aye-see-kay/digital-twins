@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // TypeStatusPosted is a commit status posted on a commit of a repository
@@ -61,26 +60,8 @@ type StatusPosted struct {
 // EventType implements eventlog.Payload.
 func (StatusPosted) EventType() eventlog.Type { return TypeStatusPosted }
 
-// statusAccess is who may post a commit status, the rule the domain checks
-// (believed from GitHub's docs: "Users with push access in a repository can
-// create commit statuses", and an App needs the statuses permission at
-// write; read-only otherwise). A bot's coarse role (orgdomain.BotLevel)
-// doesn't count: only its statuses permission does.
-func (d *Domain) statusAccess(ev eventlog.Event, repo string) (access, error) {
-	if !d.org.IsBot(ev.Actor) {
-		return d.repoAccess(ev, repo, orgdomain.Write)
-	}
-	a, err := d.repoAccess(ev, repo, orgdomain.Read)
-	if err != nil {
-		return access{}, err
-	}
-	if orgdomain.LevelRank(d.org.BotGrant(ev, repo, "statuses")) < orgdomain.LevelRank("write") {
-		return access{}, fmt.Errorf("%w: %q has no statuses write permission on %s", eventlog.ErrNotAllowed, ev.Actor, repo)
-	}
-	return a, nil
-}
-
-func (p StatusPosted) check(d *Domain, ev eventlog.Event) error {
+// Valid is what is wrong with the status itself.
+func (p StatusPosted) Valid() error {
 	switch p.State {
 	case StatusError, StatusFailure, StatusPending, StatusSuccess:
 	default:
@@ -89,31 +70,5 @@ func (p StatusPosted) check(d *Domain, ev eventlog.Event) error {
 	if p.Context == "" {
 		return fmt.Errorf("%w: a status needs a context", eventlog.ErrInvalid)
 	}
-	a, err := d.statusAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	if _, ok := d.git(a.rs).Commit(p.SHA); !ok {
-		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.SHA, p.Repo)
-	}
-	if a.rs.statuses[statusKey(p.SHA, p.Context)] >= MaxStatusesPerContext {
-		return fmt.Errorf("%w: %s on %s", ErrStatusLimit, p.Context, p.SHA)
-	}
 	return nil
 }
-
-func (p StatusPosted) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	if rs.statuses == nil {
-		rs.statuses = map[string]int{}
-	}
-	rs.statuses[statusKey(p.SHA, p.Context)]++
-	app := ""
-	if d.org.IsBot(ev.Actor) {
-		app = appSlug(ev.Actor)
-	}
-	rs.noteStatus(p, app)
-}
-
-// statusKey is a commit's context, case-folded, as the limit counts it.
-func statusKey(sha, context string) string { return sha + "\x00" + fold(context) }
