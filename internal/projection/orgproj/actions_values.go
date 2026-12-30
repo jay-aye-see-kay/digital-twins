@@ -565,8 +565,10 @@ func (r *Reader) ActionsSelectedRepos(ctx context.Context, valueID int64) ([]int
 }
 
 // OrgActionsValuesFor are an organisation's that a repository of its may read, by name:
-// by their visibility, and none for a private repository of an organisation on the Free
-// plan (orgdomain's actionsFor has the rule and its sources). A person's repository has
+// by their visibility (documented: all, "private" for "only private repositories", or the
+// selected ones), and none for a private repository of an organisation on the Free plan
+// (documented: "Organization-level secrets and variables are not accessible by private
+// repositories for GitHub Free"). A person's repository has
 // none.
 func (r *Reader) OrgActionsValuesFor(ctx context.Context, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
 	return r.actionsEntries(ctx, heldActionsValues, string(kind), repoID, orgdomain.PlanFree)
@@ -580,7 +582,8 @@ const heldActionsValues = `SELECT ` + actionsColumns + ` FROM repos r JOIN orgs 
 		ORDER BY av.name`
 
 // ActionsFor is what a repository's workflows have: its organisation's that it may read,
-// under its own, by name. For ActionsVariables it is the `vars` context, and for
+// under its own (documented: "the variable at the lowest level takes precedence", and the same
+// of secrets), by name. For ActionsVariables it is the `vars` context, and for
 // ActionsSecrets `secrets`, without GITHUB_TOKEN.
 func (r *Reader) ActionsFor(ctx context.Context, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
 	db, err := r.p.Read(ctx)

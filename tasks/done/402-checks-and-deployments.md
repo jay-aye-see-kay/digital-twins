@@ -10,13 +10,13 @@ Commit statuses, check runs and suites, deployments and environments are checked
 
 ## Context
 
-The pattern is [396](../done/396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `prdomain`: `events_status`, `_check`, `_check_suite`, `_deployment`, `_environment`.
+The pattern is [396](396-github-thin-path.md)'s, and [395's list](395-red-tests.md) has the area's red tests. `prdomain`: `events_status`, `_check`, `_check_suite`, `_deployment`, `_environment`.
 
 ## In scope
 
 - Every check, follow-up and deadline of the area over SQL, with the same refusals in the same order, folded with its change.
-- Apps' check runs are checked since [396](../done/396-github-thin-path.md#for-the-later-cards).
-- From [406](../done/406-actions-runs.md#for-the-later-cards): a new deployment turns the earlier ones `inactive`, as writes of the twin's own; check suites and their re-requests; `status_posted` with a job's token. The checks of a job's own deployment and environments' reviews are done. What `events_actions.go` still applies to the old check suites goes with yours.
+- Apps' check runs are checked since [396](396-github-thin-path.md#for-the-later-cards).
+- From [406](406-actions-runs.md#for-the-later-cards): a new deployment turns the earlier ones `inactive`, as writes of the twin's own; check suites and their re-requests; `status_posted` with a job's token. The checks of a job's own deployment and environments' reviews are done. What `events_actions.go` still applies to the old check suites goes with yours.
 - What it kept in the Go maps, deleted, with the callbacks between domains (`On…`, `Know…`) that it no longer needs.
 - A handler that works out again what the check decides may ask the check's own function instead, where that is less code.
 
@@ -50,7 +50,7 @@ The old checks; `prdomain.Domain` and `orgdomain.Domain` with every `apply`, the
 
 One random stream of writes sent to main's binary and to this one, compared by answer, number, clock and reads, with deployments, their statuses and environments over REST too: 270 runs of 150 writes or fewer, 10,028 taken and 20,787 refused, 61 of the runs with the last build. It found one difference, [mended](#behaves-otherwise-than-main); since then the script deletes no job's deployment, as main goes wrong there. Hardly reached: name patterns changed and deleted (23 taken) and reviews (3), which the tests have.
 
-In ms, main and then now, on a machine with a load of 14: a status 0.4 and 0.6; a deployment, its success and the earlier one made inactive, all three, 0.8 to 1.0 and 1.5; an environment 0.3 and 0.5. A deployment of a commit with 300 statuses and 100 check runs is slower, 0.3 to 0.4 and 1.2: on [408's list](408-delete-the-log.md#slow-for-now).
+In ms, main and then now, on a machine with a load of 14: a status 0.4 and 0.6; a deployment, its success and the earlier one made inactive, all three, 0.8 to 1.0 and 1.5; an environment 0.3 and 0.5. A deployment of a commit with 300 statuses and 100 check runs is slower, 0.3 to 0.4 and 1.2: on [416's list](../ready/416-speed.md#slow-for-now).
 
 ### Behaves otherwise than main
 
