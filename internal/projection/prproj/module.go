@@ -271,7 +271,7 @@ func systems(w projection.Wiring[rule], everywhere bool) []projection.System {
 		{Name: "repo_size", Runs: types.Runs(func(r typetable.Row) bool { return r.Size }), Run: all(runRepoSize)},
 		{Name: "effective_rules", Runs: rules, Run: own(runEffectiveRules)},
 		{Name: "branch_layers", Runs: rules, Run: all(runBranchLayers)},
-		{Name: "merge_queue", Run: own(runMergeQueues)},
+		{Name: "merge_queue", Run: own(runMergeQueue)},
 		{Name: "pull_git", Run: own(runPullGit)},
 		{Name: "code_owners", Run: own(runCodeOwners)},
 		{Name: "auto_merge", Run: own(runAutoMerge)},

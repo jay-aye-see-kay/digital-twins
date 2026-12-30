@@ -270,10 +270,18 @@ func (x queuedPull) deleteBranch(ctx context.Context, tx projection.Tx) error {
 	return execOne(ctx, tx, `DELETE FROM git_branches WHERE repo_id = ? AND name = ?`, x.repo, prdomain.QueueBranch(x.base, x.Number, x.Group.Parent))
 }
 
-// runMergeQueues is the merge_queue system: every queue brought to where the event
+// runMergeQueue is the merge_queue system: planQueues after what can move a queue.
+func runMergeQueue(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
+	if !prdomain.MovesQueues(ev.Payload) && !everywhere(ctx) {
+		return nil
+	}
+	return planQueues(ctx, tx, ev)
+}
+
+// planQueues brings every queue to where the event
 // leaves it. A group's branch is one like any other, so its layers are worked out
 // again.
-func runMergeQueues(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
+func planQueues(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	entries, err := queuedPulls(ctx, tx, `TRUE`)
 	if err != nil {
 		return err
@@ -287,7 +295,7 @@ func runMergeQueues(ctx context.Context, tx projection.Tx, ev eventlog.Event) er
 		for n < len(entries) && entries[n].repo == entries[0].repo && entries[n].base == entries[0].base {
 			n++
 		}
-		if err := runMergeQueue(ctx, tx, ev, entries[:n]); err != nil {
+		if err := planQueue(ctx, tx, ev, entries[:n]); err != nil {
 			return err
 		}
 		entries = entries[n:]
@@ -298,8 +306,8 @@ func runMergeQueues(ctx context.Context, tx projection.Tx, ev eventlog.Event) er
 	return runBranchLayers(ctx, tx, ev)
 }
 
-// runMergeQueue is runMergeQueues for one queue with these entries.
-func runMergeQueue(ctx context.Context, tx projection.Tx, ev eventlog.Event, entries []queuedPull) error {
+// planQueue is planQueues for one queue with these entries.
+func planQueue(ctx context.Context, tx projection.Tx, ev eventlog.Event, entries []queuedPull) error {
 	repo, base := entries[0].repo, entries[0].base
 	rule, err := queueRule(ctx, tx, repo, base)
 	if err != nil {
@@ -331,7 +339,16 @@ func runMergeQueue(ctx context.Context, tx projection.Tx, ev eventlog.Event, ent
 	if err != nil {
 		return fmt.Errorf("%w: the merge queue of %q: %w", projection.ErrFault, base, err)
 	}
+	stay := map[string]bool{}
+	for _, e := range plan.Entries {
+		if e.Group != nil {
+			stay[prdomain.QueueBranch(base, e.Number, e.Group.Parent)] = true
+		}
+	}
 	for _, e := range entries {
+		if e.Group != nil && stay[prdomain.QueueBranch(base, e.Number, e.Group.Parent)] {
+			continue
+		}
 		if err := e.deleteBranch(ctx, tx); err != nil {
 			return err
 		}
