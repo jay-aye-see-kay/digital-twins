@@ -128,9 +128,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	defer ln.Close() //nolint:errcheck // for a return before serve, which closes it itself
-	worlds, err := command.Begin("buildkite-twin", &o.Seeded, func(at command.Place) (command.World, error) {
-		t, err := o.newTwin(stderr, ln.Addr(), at) //nolint:contextcheck // twin.New takes no context: a write is nobody's to cancel
+	defer ln.Close()                                                                                          //nolint:errcheck // for a return before serve, which closes it itself
+	worlds, err := command.Begin("buildkite-twin", &o.Seeded, func(at command.Place) (command.World, error) { //nolint:contextcheck // a world is nobody's request
+		t, err := o.newTwin(stderr, ln.Addr(), at)
 		if err != nil {
 			return command.World{}, err
 		}

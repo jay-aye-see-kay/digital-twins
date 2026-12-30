@@ -153,7 +153,7 @@ func (w *Worlds) Failed() <-chan error { return w.failed }
 func (w *Worlds) Status() (engine.Status, error) {
 	now := w.enter()
 	defer now.users.Done()
-	return now.Shell.Status() //nolint:wrapcheck // it says what it is
+	return now.Status() //nolint:wrapcheck // it says what it is
 }
 
 // enter is the world there is, which stays open until its users.Done.
@@ -168,7 +168,7 @@ func (w *Worlds) enter() *world {
 func (w *Worlds) ReadClock() engine.ClockState {
 	now := w.enter()
 	defer now.users.Done()
-	return now.Shell.ReadClock()
+	return now.ReadClock()
 }
 
 // snapshotPath is on the first origin.
@@ -183,7 +183,7 @@ func (w *Worlds) Origin(n int) http.Handler {
 			// Who sends these or waits for them mustn't go on once their world is over.
 			ctx, cancel := context.WithCancelCause(r.Context())
 			defer cancel(nil)
-			defer context.AfterFunc(now.over, func() { cancel(context.Cause(now.over)) })()
+			defer context.AfterFunc(now.over, func() { cancel(context.Cause(now.over)) })() //nolint:contextcheck // it is the end of the world, beside the request's
 			r = r.WithContext(ctx)
 		}
 		now.Origins[n].ServeHTTP(rw, r)

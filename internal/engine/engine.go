@@ -297,7 +297,7 @@ func (s *Shell) Image() (img *projection.Image, err error) {
 // Save is Image to a file, for the build given alone (projection.Saved).
 func (s *Shell) Save(file, build string) error {
 	return s.asItIs(func() error {
-		return s.state.Save(context.Background(), file, build) //nolint:wrapcheck // it says what it is
+		return s.state.Save(context.Background(), file, build)
 	})
 }
 

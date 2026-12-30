@@ -27,10 +27,10 @@ func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
 		commit = `{"commit":"HEAD","branch":"main","message":"More"}`
 	)
 	type build struct {
-		Number int
+		Number int `json:"number"`
 		Jobs   []struct {
 			LogURL string `json:"raw_log_url"`
-		}
+		} `json:"jobs"`
 	}
 	create := func(c *commandtest.Consumer) (b build) {
 		if err := json.Unmarshal([]byte(c.Must(0, http.MethodPost, builds, owen, commit).Body), &b); err != nil {

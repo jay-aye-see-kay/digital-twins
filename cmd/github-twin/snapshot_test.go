@@ -2,13 +2,16 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -110,13 +114,17 @@ func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
 			c.Fails = false
 			control(c, "clock", `{"advance":"20s"}`)
 
-			var installed struct{ ID int64 }
+			var installed struct {
+				ID int64 `json:"id"`
+			}
 			if err := json.Unmarshal([]byte(c.Must(api, http.MethodGet, ledger+"/installation", jwt(c), "").Body), &installed); err != nil {
 				t.Fatal(err)
 			}
 			installation = installed.ID
 			control(c, "events", `{"actor":"alice","type":"token_issued","payload":{"token":"packager","login":"alice","scopes":["repo","write:packages"]}}`)
-			var signedIn struct{ Token string }
+			var signedIn struct {
+				Token string `json:"token"`
+			}
 			if err := json.Unmarshal([]byte(c.Must(images, http.MethodGet, "/token?service=ghcr.io&scope=repository:alice/web:pull,push", basic, "").Body), &signedIn); err != nil {
 				t.Fatal(err)
 			}
@@ -276,7 +284,7 @@ func TestABlobLargerThanMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, images := process(t, limit, "--seed-file", seed, "--db-in-memory=false", "--db-dir", t.TempDir())
-	send := func(method, url, auth string, body io.Reader) *http.Response {
+	send := func(method, url, auth string, body io.Reader, into io.Writer) http.Header {
 		t.Helper()
 		req, err := http.NewRequestWithContext(t.Context(), method, url, body)
 		if err != nil {
@@ -287,23 +295,69 @@ func TestABlobLargerThanMemory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = res.Body.Close() })
-		if res.StatusCode >= http.StatusBadRequest {
-			t.Fatalf("%s %s: %s", method, url, res.Status)
+		defer res.Body.Close() //nolint:errcheck // it is read whole
+		if _, err := io.Copy(into, res.Body); err != nil || res.StatusCode >= http.StatusBadRequest {
+			t.Fatalf("%s %s: %s, %v", method, url, res.Status, err)
 		}
-		return res
+		return res.Header
 	}
-	var signedIn struct{ Token string }
+	var signedIn struct {
+		Token string `json:"token"`
+	}
+	var answer bytes.Buffer
 	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte("alice:packager"))
-	if err := json.NewDecoder(send(http.MethodGet, images+"/token?service=ghcr.io&scope=repository:alice/web:pull,push", basic, nil).Body).Decode(&signedIn); err != nil {
+	send(http.MethodGet, images+"/token?service=ghcr.io&scope=repository:alice/web:pull,push", basic, nil, &answer)
+	if err := json.Unmarshal(answer.Bytes(), &signedIn); err != nil {
 		t.Fatal(err)
 	}
 	bearer, blobs := "Bearer "+signedIn.Token, images+"/v2/alice/web/blobs/"
 	digest := blobtest.PatternDigest(t, size).String()
-	upload := send(http.MethodPost, blobs+"uploads/", bearer, nil).Header.Get("Location")
-	send(http.MethodPut, upload+"?digest="+digest, bearer, blobtest.NewPattern(size))
+	upload := send(http.MethodPost, blobs+"uploads/", bearer, nil, io.Discard).Get("Location")
+	send(http.MethodPut, upload+"?digest="+digest, bearer, blobtest.NewPattern(size), io.Discard)
 	want := blobtest.NewPattern(size)
-	if n, err := io.Copy(want, send(http.MethodGet, blobs+digest, bearer, nil).Body); n != size || err != nil {
-		t.Errorf("%d bytes came out, %v", n, err)
+	send(http.MethodGet, blobs+digest, bearer, nil, want) // which takes no others
+	if n, err := want.Read(make([]byte, 1)); n != 0 || !errors.Is(err, io.EOF) {
+		t.Errorf("less than all of it came out: %d, %v", n, err)
+	}
+}
+
+// TestADeliveryOnItsWay: a twin whose clock runs is put back while the App still thinks about a
+// webhook. The App is hung up on, and the new world, whose clock runs too, sends it that one
+// again and has the one attempt at it.
+func TestADeliveryOnItsWay(t *testing.T) {
+	t.Parallel()
+	guids, hungUp := make(chan string, 10), make(chan struct{})
+	var heard atomic.Int32
+	app := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body) // or net/http doesn't see the twin go
+		guids <- r.Header.Get("X-Github-Delivery")
+		if heard.Add(1) == 1 {
+			<-r.Context().Done()
+			close(hungUp)
+		}
+	}))
+	defer app.Close()
+	addr, _, stop := runInBackground(t, "--seed-file", reviewerSeed(t, app.URL), "--clock-run")
+	api := "http://" + addr
+	request(t, http.MethodPost, api+"/repos/"+world.RepoLedger+"/issues/1/comments", world.Token(world.Alice), `{"body":"Ready?"}`, http.StatusCreated, nil)
+	first := <-guids
+	_, base := get(t, api+commandtest.SnapshotPath)
+	request(t, http.MethodPut, api+commandtest.SnapshotPath, "", base, http.StatusOK, nil)
+	<-hungUp
+	if again := <-guids; again != first {
+		t.Errorf("it was sent %s, and then %s", first, again)
+	}
+	request(t, http.MethodPost, api+"/__control/webhooks/wait", "", "", http.StatusOK, nil)
+	var all struct {
+		Deliveries []struct {
+			State string `json:"state"`
+		} `json:"deliveries"`
+	}
+	request(t, http.MethodGet, api+"/__control/webhooks?state=attempted", "", "", http.StatusOK, &all)
+	if len(all.Deliveries) != 1 || heard.Load() != 2 {
+		t.Errorf("%d attempts, and the App heard %d times", len(all.Deliveries), heard.Load())
+	}
+	if err := stop(); err != nil {
+		t.Error(err)
 	}
 }
