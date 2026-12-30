@@ -111,9 +111,6 @@ func InRepo(db projection.DB, ev eventlog.Event, fullName string) (RepoAccess, e
 	if err != nil {
 		return RepoAccess{}, err
 	}
-	if _, _, err := orgdomain.SplitRepo(fullName); err != nil {
-		return RepoAccess{}, fmt.Errorf("repository: %w", err)
-	}
 	// Whose rows of repo_permissions theirs are.
 	holder := by.ID
 	if by.job != 0 {
