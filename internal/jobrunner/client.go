@@ -9,6 +9,9 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 )
 
 // The twin's own ways for a runner (docs/actions-runner.md#what-it-asks-of-the-twin): the
@@ -178,23 +181,25 @@ func logOf(text string) string {
 	return fmt.Sprintf("##[warning]The log was cut to its last %d MiB.\n", longest>>20) + text[len(text)-longest:] //nolint:mnd // bytes in a MiB
 }
 
-// until waits for an event of one of the types after a sequence number, for some seconds at
-// most, and says whether one came.
-func (t twin) until(ctx context.Context, after int64, seconds int, types ...string) bool {
-	ctx, stop := context.WithCancel(ctx)
+// look is how often until does.
+const look = 200 * time.Millisecond
+
+// errLook only ends a pause.
+var errLook = errors.New("look again")
+
+// until waits for the twin to write something after a sequence number, for some time at most, and
+// says whether it did.
+func (t twin) until(ctx context.Context, after int64, patience time.Duration) bool {
+	timers := clock.Timers(clock.RealTimers)
+	ctx, stop := timers.Limit(ctx, patience, errLook)
 	defer stop()
-	came := make(chan bool, len(types))
-	for _, typ := range types {
-		go func() {
-			body := fmt.Appendf(nil, `{"until":{"type":%q,"after":%d},"timeout":%d}`, typ, after, seconds)
-			status, _, err := t.ask(ctx, http.MethodPost, "/_twin/webhooks/wait", body, nil)
-			came <- err == nil && status == http.StatusOK
-		}()
-	}
-	for range types {
-		if <-came {
+	for ctx.Err() == nil {
+		if now, err := t.seq(ctx); err == nil && now > after {
 			return true
 		}
+		pause, over := timers.Limit(ctx, look, errLook)
+		<-pause.Done()
+		over()
 	}
 	return false
 }

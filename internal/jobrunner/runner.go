@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Runner runs jobs of the twin at an address.
@@ -109,7 +110,7 @@ func (r *Runner) Run(ctx context.Context, ready func()) error {
 	if err := r.check(); err != nil {
 		return err
 	}
-	const patience = 30 // seconds, after which it looks again whatever came
+	const patience = 30 * time.Second // after which it looks again whatever came
 	for first := true; ctx.Err() == nil; first = false {
 		ran := 0
 		after, err := r.twin().seq(ctx)
@@ -125,7 +126,7 @@ func (r *Runner) Run(ctx context.Context, ready func()) error {
 			ready()
 		}
 		if ran == 0 { // else what it reported came after the number it took
-			r.twin().until(ctx, after, patience, "check_run_created", "check_run_updated")
+			r.twin().until(ctx, after, patience)
 		}
 	}
 	return nil
