@@ -70,8 +70,6 @@ type repoState struct {
 	// pins are the pinned issues, in the order they were pinned (card 097).
 	pins  []*issue
 	store *gitmodel.Store // built on first use
-	// commitComments are the repository's commit comments, by ID (card 354).
-	commitComments map[int64]*commitComment
 	// statuses counts the commit statuses of each commit and case-folded
 	// context (statusKey), for the limit (card 139).
 	statuses map[string]int
@@ -80,9 +78,6 @@ type repoState struct {
 	latestStatus map[string]map[string]statusReport
 	// movers are who last moved each branch (heads.go).
 	movers map[string]mover
-	// writing is the write of several refs whose events are being applied, nil
-	// for none (writing.go).
-	writing *refsWrite
 	// queue are the pull requests in its merge queues, of every branch, in the
 	// order they were added (queue.go).
 	queue []*pull
@@ -101,9 +96,6 @@ type repoState struct {
 	environments []*environment
 	// releases are its releases (events_release.go), nil until the first.
 	releases *releaseState
-	// releaseReactions are who reacted to each release with what, by the
-	// release's ID (card 356, events_release_reaction.go).
-	releaseReactions map[int64]map[commitReaction]bool
 }
 
 type label struct{ name string }
@@ -387,7 +379,7 @@ type payload interface {
 }
 
 // applies is a payload that the index is told of. One without a check here has it on the one
-// state (internal/projection/prproj).
+// state (internal/projection/prproj), and one that isn't told of is there alone.
 type applies interface {
 	eventlog.Payload
 	apply(d *Domain, ev eventlog.Event)
@@ -434,13 +426,8 @@ func (*Domain) Payloads() []eventlog.Payload {
 // Check implements eventlog.Domain.
 func (d *Domain) Check(ev eventlog.Event) error {
 	p, ok := ev.Payload.(payload)
-	if _, applies := ev.Payload.(applies); !ok && applies {
+	if !ok {
 		return nil // whose check is prproj's
-	} else if !ok {
-		return fmt.Errorf("%w: %T is not a pull request event", eventlog.ErrInvalid, ev.Payload)
-	}
-	if dl, ok := p.(ReleaseAssetDownloaded); ok {
-		return dl.check(d, ev) // the one event that nobody is known to have caused
 	}
 	if ev.Actor == orgdomain.HarnessActor {
 		// Every event here is something an account does, GitHub's own included
@@ -460,7 +447,6 @@ func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(applies); ok {
 		d.last = ev.At
 		was := d.beforeRuns(ev)
-		d.trackWrite(ev)
 		p.apply(d, ev)
 		d.mergeReached(ev)
 		d.trackHeads(ev)

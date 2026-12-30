@@ -324,7 +324,32 @@ func insertPushed(ctx context.Context, tx projection.Tx, repoID int64, store *gi
 // push of its one commit.
 type fileWrite interface {
 	eventlog.Payload
+	prdomain.BranchMove
+	Fits(store *gitmodel.Store, repo orgdomain.RepoInfo, at time.Time) error
 	Push(caller gitmodel.Identity) prdomain.CommitsPushed
+}
+
+// checkFileWrite: the writer has write, GitHub takes the write as it is (Fits), and the push that
+// it is can be made.
+func checkFileWrite[P fileWrite](db projection.DB, ev eventlog.Event, p P) error {
+	repo, branch := p.MovedBranch()
+	a, err := repoAccess(db, ev, repo, orgdomain.Write)
+	if err != nil {
+		return err
+	}
+	store, err := loadStore(db.Context(), db, a.ID)
+	if err != nil {
+		return err
+	}
+	if err := p.Fits(store, a.RepoInfo, ev.At); err != nil {
+		return err //nolint:wrapcheck // the domain's refusal
+	}
+	by := prdomain.ActorIdentity(ev.Actor, a.By.ID)
+	tip, made, err := p.Push(by).Lands(store, by, ev.At)
+	if err != nil {
+		return err
+	}
+	return checkMove(db, ev, a, store, branch, tip, made...)
 }
 
 // applyFileWrite applies a contents write as the push it is.
@@ -366,6 +391,22 @@ func recordPush(ctx context.Context, tx projection.Tx, repoID int64, ev eventlog
 // insertObject keeps an object's bytes; one already there is left alone.
 func insertObject(ctx context.Context, tx projection.Tx, repoID int64, o gitmodel.Object) error {
 	return exec(ctx, tx, `INSERT OR IGNORE INTO git_objects (repo_id, sha, kind, body) VALUES (?, ?, ?, ?)`, repoID, o.SHA, o.Kind, o.Body)
+}
+
+// checkGitObject: the writer has write, and the repository has what the object is made of.
+func checkGitObject[P prdomain.GitObjectEvent](db projection.DB, ev eventlog.Event, p P) error {
+	a, err := repoAccess(db, ev, p.GitRepo(), orgdomain.Write)
+	if err != nil {
+		return err
+	}
+	store, err := loadStore(db.Context(), db, a.ID)
+	if err != nil {
+		return err
+	}
+	if _, err := p.Build(store); err != nil {
+		return fmt.Errorf("%s: %w", p.EventType(), err)
+	}
+	return nil
 }
 
 // applyGitObject makes an object event's objects, built from the
@@ -410,10 +451,10 @@ func gitFeature() feature {
 		Tables: gitTables(),
 		Writes: map[eventlog.Type]projection.Write{
 			prdomain.TypeCommitsPushed: projection.Checked(checkCommitsPushed, applyCommitsPushed),
-			prdomain.TypeBlobCreated:   projection.Unchecked(applyGitObject[prdomain.BlobCreated]),
-			prdomain.TypeTreeCreated:   projection.Unchecked(applyGitObject[prdomain.TreeCreated]),
-			prdomain.TypeCommitCreated: projection.Unchecked(applyGitObject[prdomain.CommitCreated]),
-			prdomain.TypeTagCreated:    projection.Unchecked(applyGitObject[prdomain.TagCreated]),
+			prdomain.TypeBlobCreated:   projection.Checked(checkGitObject[prdomain.BlobCreated], applyGitObject[prdomain.BlobCreated]),
+			prdomain.TypeTreeCreated:   projection.Checked(checkGitObject[prdomain.TreeCreated], applyGitObject[prdomain.TreeCreated]),
+			prdomain.TypeCommitCreated: projection.Checked(checkGitObject[prdomain.CommitCreated], applyGitObject[prdomain.CommitCreated]),
+			prdomain.TypeTagCreated:    projection.Checked(checkGitObject[prdomain.TagCreated], applyGitObject[prdomain.TagCreated]),
 		},
 		Bumps: gitBumpRules(),
 	}

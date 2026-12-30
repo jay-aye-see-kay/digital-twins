@@ -165,24 +165,29 @@ func (d *Domain) checkRuleQueue(rs *repoState, pattern string, now, was *MergeQu
 	return d.checkQueue(rs, pattern, now, was, func(s RuleSource) bool { return s.Kind == SourceProtection })
 }
 
-// checkQueue refuses by name to give a branch a second queue, or one to a branch that
-// auto-merge waits to merge into, or to change the parameters of one with entries. now
-// is the queue a rule is to ask for there and was the one it did, nil for none; mine
-// says which of the branch's layers is that rule's.
+// checkQueue is QueueFits of the branch as it is.
 func (d *Domain) checkQueue(rs *repoState, branch string, now, was *MergeQueueRule, mine func(RuleSource) bool) error {
+	entries := slices.ContainsFunc(rs.queue, func(pr *pull) bool { return pr.base == branch })
+	return QueueFits(branch, d.layers(rs, branch), now, was, mine, d.awaitsAutoMerge(rs, branch), entries)
+}
+
+// QueueFits refuses by name to give a branch, whose layers these are, a second queue, or one to
+// a branch that auto-merge waits to merge into (awaited), or to change the parameters of one
+// with entries. now is the queue a rule is to ask for there and was the one it did, nil for
+// none; mine says which of the layers is that rule's.
+func QueueFits(branch string, layers []Layer, now, was *MergeQueueRule, mine func(RuleSource) bool, awaited, entries bool) error {
 	if now == nil {
 		return nil
 	}
-	layers := d.layers(rs, branch)
 	for _, l := range layers {
 		if q := l.Rule.MergeQueue; !mine(l.Source) && q != nil && *q != *now {
 			return unmodelledRule("the rule merge_queue on %q, which the %s %q gives a queue with other parameters (Q3)", branch, l.Source.Kind, l.Source.Name)
 		}
 	}
-	if had, _ := QueueOf(layers); had == nil && d.awaitsAutoMerge(rs, branch) {
+	if had, _ := QueueOf(layers); had == nil && awaited {
 		return unmodelledRule("the rule merge_queue on %q while a pull request into it has auto-merge enabled (Q52)", branch)
 	}
-	if was != nil && *was != *now && slices.ContainsFunc(rs.queue, func(pr *pull) bool { return pr.base == branch }) {
+	if was != nil && *was != *now && entries {
 		return unmodelledRule("other parameters for the merge queue of %q while pull requests are in it (Q13)", branch)
 	}
 	return nil

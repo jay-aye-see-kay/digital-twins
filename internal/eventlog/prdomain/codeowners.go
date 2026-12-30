@@ -398,17 +398,6 @@ func (d *Domain) checkReopenOwners(rs *repoState, pr *pull, head string) error {
 	return err
 }
 
-// checkMove is checkJobRef and checkUpdate, and then checkHeadOwners.
-func (d *Domain) checkMove(ev eventlog.Event, a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
-	if err := d.checkJobRef(ev, a, store, gitmodel.HeadsPrefix+branch, tip, planned...); err != nil {
-		return err
-	}
-	if err := d.checkUpdate(ev, a, store, branch, tip, planned...); err != nil {
-		return err
-	}
-	return d.checkHeadOwners(a, store, branch, tip, planned...)
-}
-
 // checkHeadOwners refuses a move of a branch that is the head of a pull request
 // where whom it asks isn't known (broughtOwners).
 func (d *Domain) checkHeadOwners(a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {

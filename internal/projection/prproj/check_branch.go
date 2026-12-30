@@ -100,9 +100,6 @@ type pulledHead struct {
 
 // checkCreation refuses the making of a branch at a commit that a layer of its name keeps the
 // writer from making, by whatever write makes it. A commit the write itself makes has no reports.
-//
-// 401: of a write of several refs (prdomain.RefsTogether) the other branches' tips are those
-// before all of it, which only a rule that asks for signatures minds.
 func checkCreation(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, store *gitmodel.Store, branch, tip string, made ...*gitmodel.Commit) error {
 	if err := prdomain.QueueBranchRefused(branch); err != nil {
 		return err
@@ -120,12 +117,21 @@ func checkCreation(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, st
 		return err
 	}
 	if prdomain.AsksOf(layers).Signatures {
-		c = c.Starts(prdomain.WithPlanned(store, made), tip, tipsOf(store))
+		c = c.Starts(prdomain.WithPlanned(store, made), tip, tipsAsked(db, ev, a.ID, store))
 	}
 	return prdomain.RefuseChange(by, layers, c, branch, a.FullName)
 }
 
-func tipsOf(store *gitmodel.Store) []string {
+// tipsAsked are the tips of the repository's branches, whose store this is, before the write
+// that the event is of. A write of several refs (prdomain.RefsTogether) is an event for each, one
+// after another, but one write to GitHub, which looks at the repository as it was before it
+// (inferred, R130): a new branch's or tag's commits are new in whatever order the client named the
+// refs.
+func tipsAsked(db projection.DB, ev eventlog.Event, repo int64, store *gitmodel.Store) []string {
+	var first int64
+	if write, _, ok := refsWrite(ev); ok && db.Get(`SELECT first_seq FROM refs_writes WHERE repo_id = ? AND write = ? AND to_come > 0`, []any{repo, write}, &first) {
+		return projection.All(db, scanOne[string], `SELECT IIF(seq >= ?2, was_sha, sha) AS tip FROM ref_moves WHERE repo_id = ?1 AND name GLOB 'refs/heads/*' AND tip IS NOT NULL`, repo, first)
+	}
 	branches := store.Branches()
 	out := make([]string, 0, len(branches))
 	for _, b := range branches {
@@ -183,6 +189,34 @@ func checkDeletion(db projection.DB, a orgproj.RepoAccess, branch string) error 
 		return err
 	}
 	return prdomain.RefuseChange(by, layers, prdomain.BranchChange{Kind: prdomain.BranchDeletion}, branch, a.FullName)
+}
+
+// checkRuleQueue is prdomain.QueueFits for the merge queue that a protection rule gives the branch
+// it names, nil for none. was is the one the rule gave that branch until now.
+func checkRuleQueue(db projection.DB, a orgproj.RepoAccess, branch string, now, was *prdomain.MergeQueueRule) error {
+	layers, err := layersIn(db, a, branch)
+	if err != nil {
+		return err
+	}
+	entries := db.Has(`SELECT 1 FROM merge_queue_entries q JOIN pulls p ON p.id = q.pull_id WHERE p.repo_id = ? AND p.base_branch = ?`, a.ID, branch)
+	return prdomain.QueueFits(branch, layers, now, was, isProtection, awaitsAutoMerge(db, a, branch), entries)
+}
+
+func isProtection(s prdomain.RuleSource) bool { return s.Kind == prdomain.SourceProtection }
+
+// awaitsAutoMerge says that a pull request into the branch has auto-merge enabled.
+func awaitsAutoMerge(db projection.DB, a orgproj.RepoAccess, branch string) bool {
+	return db.Has(`SELECT 1 FROM pulls JOIN auto_merges am ON am.pull_id = pulls.id WHERE repo_id = ? AND base_branch = ? AND `+pullIsOpen, a.ID, branch)
+}
+
+// noQueueForAutoMerge refuses by name to bring a pull request that has auto-merge enabled to a
+// branch with these layers if one has a merge queue. One enabled there is added to the queue;
+// whether one enabled before is too isn't known.
+func noQueueForAutoMerge(layers []prdomain.Layer) error {
+	if q, err := prdomain.QueueOf(layers); err != nil || q != nil {
+		return prdomain.UnmodelledAutoMerge("moving a pull request that has it enabled onto a branch with a merge queue (Q52)")
+	}
+	return nil
 }
 
 // checkHeadOwners refuses a move of a branch that is the head of a pull request where whom it
@@ -278,7 +312,7 @@ func checkRefCreated(db projection.DB, ev eventlog.Event, p prdomain.RefCreated)
 	}
 	branch, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix)
 	if !ok {
-		return checkTag(db, a, store, p.Ref, "", p.SHA)
+		return checkTag(db, ev, a, store, p.Ref, "", p.SHA)
 	}
 	if err := checkCreation(db, ev, a, store, branch, p.SHA); err != nil {
 		return err
@@ -318,7 +352,7 @@ func checkRefUpdated(db projection.DB, ev eventlog.Event, p prdomain.RefUpdated)
 	if err := prdomain.CheckJobRef(ev.Job, store, p.Ref, p.SHA); err != nil {
 		return err
 	}
-	return checkTag(db, a, store, p.Ref, old, p.SHA)
+	return checkTag(db, ev, a, store, p.Ref, old, p.SHA)
 }
 
 func checkRefDeleted(db projection.DB, ev eventlog.Event, p prdomain.RefDeleted) error {
@@ -340,7 +374,7 @@ func checkRefDeleted(db projection.DB, ev eventlog.Event, p prdomain.RefDeleted)
 			// What GitHub makes of the release then no page says.
 			return fmt.Errorf("%w: %w: deleting the tag %q, which a published release is of", eventlog.ErrInvalid, prdomain.ErrReleaseUnmodelled, tag)
 		}
-		return checkTag(db, a, store, p.Ref, old, "")
+		return checkTag(db, ev, a, store, p.Ref, old, "")
 	}
 	if branch == a.DefaultBranch {
 		return fmt.Errorf("%w: %w: deleting the default branch %q", eventlog.ErrInvalid, prdomain.ErrRefUnmodelled, branch)
@@ -356,7 +390,7 @@ func checkRefDeleted(db projection.DB, ev eventlog.Event, p prdomain.RefDeleted)
 // checkTag refuses the making, the move or the deletion of a tag that a ruleset keeps the writer
 // from. from and to are prdomain.TagChange's, and store has the objects that the write brings. Any
 // other ref is nobody's to hold.
-func checkTag(db projection.DB, a orgproj.RepoAccess, store *gitmodel.Store, ref, from, to string) error {
+func checkTag(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, store *gitmodel.Store, ref, from, to string) error {
 	if !strings.HasPrefix(ref, gitmodel.TagsPrefix) {
 		return nil
 	}
@@ -368,5 +402,5 @@ func checkTag(db projection.DB, a orgproj.RepoAccess, store *gitmodel.Store, ref
 	if err != nil {
 		return err
 	}
-	return prdomain.RefuseChange(by, layers, prdomain.TagChange(store, from, to, tipsOf(store)), ref, a.FullName)
+	return prdomain.RefuseChange(by, layers, prdomain.TagChange(store, from, to, tipsAsked(db, ev, a.ID, store)), ref, a.FullName)
 }

@@ -137,8 +137,6 @@ type release struct {
 type releaseState struct {
 	all    map[int64]*release
 	latest int64
-	// assets are every release's, by ID (events_release_asset.go).
-	assets map[int64]*releaseAsset
 }
 
 func (rs *repoState) rel() *releaseState {
@@ -242,98 +240,106 @@ func ReleaseCommit(store *gitmodel.Store, defaultBranch, tag, target string) (c 
 	return nil, false, fmt.Errorf("%w: %w: %q", eventlog.ErrInvalid, ErrReleaseTarget, target)
 }
 
-// releaseWrite is a release as a write would leave it, to be checked.
-type releaseWrite struct {
-	self       *release // nil for a new one
-	tag        string
-	target     string
-	draft      bool
-	prerelease bool
-	latest     ReleaseLatest
+// ReleaseWrite is a release as a write would leave it, to be checked.
+type ReleaseWrite struct {
+	Self       int64 // its ID, 0 for a new one
+	Tag        string
+	Target     string // as given: "" for the default branch
+	Draft      bool
+	Prerelease bool
+	Latest     ReleaseLatest
 }
 
-// checkRelease is the rules a release must keep after any write, in the order
-// GitHub is believed to ask them.
-func (d *Domain) checkRelease(ev eventlog.Event, a access, w releaseWrite) error {
-	if w.tag == "" || gitmodel.CheckRefName(gitmodel.TagsPrefix+w.tag) != nil {
-		return fmt.Errorf("%w: %w: %q", eventlog.ErrInvalid, ErrReleaseTag, w.tag)
-	}
-	s := a.rs.rel()
-	for _, id := range slices.Sorted(maps.Keys(s.all)) {
-		other := s.all[id]
-		if other == w.self || other.tag != w.tag {
-			continue
-		}
-		if !other.draft && !w.draft {
-			return fmt.Errorf("%w: %w: %q in %s", eventlog.ErrExists, ErrReleaseTagTaken, w.tag, a.rs.fullName)
-		}
-		// Whether a draft may share its tag_name with another release, and
-		// what publishing one of two then does, no page says.
-		return fmt.Errorf("%w: %w: two releases of the tag %q, one of them a draft", eventlog.ErrInvalid, ErrReleaseUnmodelled, w.tag)
-	}
-	store := d.git(a.rs)
-	c, tagged, err := ReleaseCommit(store, a.info.DefaultBranch, w.tag, w.target)
-	if err != nil {
-		return err
-	}
-	if !w.draft && !tagged {
-		// Publishing makes the tag, as whoever publishes would by a push (401: prproj's
-		// checkRefCreated, whole).
-		tag := RefCreated{Repo: a.rs.fullName, Ref: gitmodel.TagsPrefix + w.tag, SHA: c.SHA}
-		if store, err = tag.Lands(store); err != nil {
-			return err
-		}
-		if err := d.checkTag(ev, a, store, tag.Ref, "", tag.SHA); err != nil {
-			return err
-		}
-	}
-	return checkLatest(s, w)
+// Written is the release it makes.
+func (p ReleaseCreated) Written() ReleaseWrite {
+	return ReleaseWrite{Tag: p.TagName, Target: p.TargetCommitish, Draft: p.Draft, Prerelease: p.Prerelease, Latest: p.MakeLatest}
 }
 
-// checkLatest is what make_latest may ask of a release.
-func checkLatest(s *releaseState, w releaseWrite) error {
-	switch w.latest {
+// Written is what it makes of a release that is there.
+func (p ReleaseEdited) Written(was ReleaseWrite) (ReleaseWrite, error) {
+	if p.TagName == nil && p.TargetCommitish == nil && p.Name == nil && p.Body == nil && p.Prerelease == nil && p.MakeLatest == LatestUnset {
+		return was, fmt.Errorf("%w: an edit of release %d that changes nothing", eventlog.ErrInvalid, p.Release)
+	}
+	w := was
+	w.Latest = p.MakeLatest
+	if p.TagName != nil && *p.TagName != was.Tag {
+		if !was.Draft {
+			// Whether the old tag stays, and whether a new one is made.
+			return was, fmt.Errorf("%w: %w: another tag_name for a published release", eventlog.ErrInvalid, ErrReleaseUnmodelled)
+		}
+		w.Tag = *p.TagName
+	}
+	if p.TargetCommitish != nil {
+		w.Target = *p.TargetCommitish
+	}
+	if p.Prerelease != nil {
+		w.Prerelease = *p.Prerelease
+	}
+	return w, nil
+}
+
+// Written is ReleaseEdited's.
+func (p ReleasePublished) Written(was ReleaseWrite) (ReleaseWrite, error) {
+	if !was.Draft {
+		return was, fmt.Errorf("%w: %w: release %d", eventlog.ErrInvalid, ErrReleasePublished, p.Release)
+	}
+	was.Draft, was.Latest = false, p.MakeLatest
+	return was, nil
+}
+
+// TagFits refuses a tag that no release can have.
+func (w ReleaseWrite) TagFits() error {
+	if w.Tag == "" || gitmodel.CheckRefName(gitmodel.TagsPrefix+w.Tag) != nil {
+		return fmt.Errorf("%w: %w: %q", eventlog.ErrInvalid, ErrReleaseTag, w.Tag)
+	}
+	return nil
+}
+
+// Beside refuses it beside another release of the repository that has its tag.
+func (w ReleaseWrite) Beside(repo string, draft bool) error {
+	if !draft && !w.Draft {
+		return fmt.Errorf("%w: %w: %q in %s", eventlog.ErrExists, ErrReleaseTagTaken, w.Tag, repo)
+	}
+	// Whether a draft may share its tag_name with another release, and
+	// what publishing one of two then does, no page says.
+	return fmt.Errorf("%w: %w: two releases of the tag %q, one of them a draft", eventlog.ErrInvalid, ErrReleaseUnmodelled, w.Tag)
+}
+
+// LatestFits is what make_latest may ask of a release, where the repository's latest is
+// that with the ID, 0 for none.
+func (w ReleaseWrite) LatestFits(latest int64) error {
+	switch w.Latest {
 	case LatestUnset:
 		return nil
 	case LatestLegacy:
 		return fmt.Errorf("%w: %w: make_latest \"legacy\", which is decided by \"the release creation date and higher semantic version\"", eventlog.ErrInvalid, ErrReleaseUnmodelled)
 	case LatestTrue, LatestFalse:
 	default:
-		return fmt.Errorf("%w: make_latest %q (want true, false or legacy)", eventlog.ErrInvalid, w.latest)
+		return fmt.Errorf("%w: make_latest %q (want true, false or legacy)", eventlog.ErrInvalid, w.Latest)
 	}
-	if w.draft {
+	if w.Draft {
 		// A draft takes either, and is no latest release (gh sends it with a
 		// draft it is about to publish).
 		return nil
 	}
-	if w.latest == LatestTrue {
-		if w.prerelease {
+	if w.Latest == LatestTrue {
+		if w.Prerelease {
 			return fmt.Errorf("%w: %w", eventlog.ErrInvalid, ErrReleaseLatest)
 		}
 		return nil
 	}
-	if w.prerelease {
+	if w.Prerelease {
 		return nil
 	}
 	// "false" for a release that is the latest, or would be for want of
 	// another: which release GitHub then calls the latest no page says.
-	if w.self != nil && s.latest == w.self.id {
+	if w.Self != 0 && latest == w.Self {
 		return fmt.Errorf("%w: %w: make_latest \"false\" for the latest release", eventlog.ErrInvalid, ErrReleaseUnmodelled)
 	}
-	if s.latest == 0 {
+	if latest == 0 {
 		return fmt.Errorf("%w: %w: make_latest \"false\" for a release where the repository has no latest one", eventlog.ErrInvalid, ErrReleaseUnmodelled)
 	}
 	return nil
-}
-
-func (p ReleaseCreated) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.pushAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	return d.checkRelease(ev, a, releaseWrite{
-		tag: p.TagName, target: p.TargetCommitish, draft: p.Draft, prerelease: p.Prerelease, latest: p.MakeLatest,
-	})
 }
 
 func (p ReleaseCreated) apply(d *Domain, ev eventlog.Event) {
@@ -372,44 +378,6 @@ func explicitLatest(r *release, asked ReleaseLatest, publishes bool) int64 {
 	return 0
 }
 
-// releaseAccess is pushAccess for an event on a release that is there.
-func (d *Domain) releaseAccess(ev eventlog.Event, repo string, id int64) (access, *release, error) {
-	a, err := d.pushAccess(ev, repo)
-	if err != nil {
-		return access{}, nil, err
-	}
-	r := a.rs.rel().all[id]
-	if r == nil {
-		return access{}, nil, fmt.Errorf("%w: release %d in %s", eventlog.ErrReference, id, repo)
-	}
-	return a, r, nil
-}
-
-func (p ReleaseEdited) check(d *Domain, ev eventlog.Event) error {
-	a, r, err := d.releaseAccess(ev, p.Repo, p.Release)
-	if err != nil {
-		return err
-	}
-	if p.TagName == nil && p.TargetCommitish == nil && p.Name == nil && p.Body == nil && p.Prerelease == nil && p.MakeLatest == LatestUnset {
-		return fmt.Errorf("%w: an edit of release %d that changes nothing", eventlog.ErrInvalid, p.Release)
-	}
-	w := releaseWrite{self: r, tag: r.tag, target: r.target, draft: r.draft, prerelease: r.prerelease, latest: p.MakeLatest}
-	if p.TagName != nil && *p.TagName != r.tag {
-		if !r.draft {
-			// Whether the old tag stays, and whether a new one is made.
-			return fmt.Errorf("%w: %w: another tag_name for a published release", eventlog.ErrInvalid, ErrReleaseUnmodelled)
-		}
-		w.tag = *p.TagName
-	}
-	if p.TargetCommitish != nil {
-		w.target = *p.TargetCommitish
-	}
-	if p.Prerelease != nil {
-		w.prerelease = *p.Prerelease
-	}
-	return d.checkRelease(ev, a, w)
-}
-
 func (p ReleaseEdited) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
 	r := rs.rel().all[p.Release]
@@ -428,19 +396,6 @@ func (p ReleaseEdited) apply(d *Domain, _ eventlog.Event) {
 	rs.rel().settle(explicitLatest(r, p.MakeLatest, false))
 }
 
-func (p ReleasePublished) check(d *Domain, ev eventlog.Event) error {
-	a, r, err := d.releaseAccess(ev, p.Repo, p.Release)
-	if err != nil {
-		return err
-	}
-	if !r.draft {
-		return fmt.Errorf("%w: %w: release %d", eventlog.ErrInvalid, ErrReleasePublished, p.Release)
-	}
-	return d.checkRelease(ev, a, releaseWrite{
-		self: r, tag: r.tag, target: r.target, prerelease: r.prerelease, latest: p.MakeLatest,
-	})
-}
-
 func (p ReleasePublished) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
 	r := rs.rel().all[p.Release]
@@ -449,19 +404,9 @@ func (p ReleasePublished) apply(d *Domain, _ eventlog.Event) {
 	rs.rel().settle(explicitLatest(r, p.MakeLatest, true))
 }
 
-func (p ReleaseDeleted) check(d *Domain, ev eventlog.Event) error {
-	_, _, err := d.releaseAccess(ev, p.Repo, p.Release)
-	return err
-}
-
 func (p ReleaseDeleted) apply(d *Domain, _ eventlog.Event) {
 	s := d.state(p.Repo).rel()
 	delete(s.all, p.Release)
-	for id, a := range s.assets {
-		if a.release == p.Release {
-			delete(s.assets, id)
-		}
-	}
 	s.settle(0)
 }
 

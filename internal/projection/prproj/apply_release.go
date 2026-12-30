@@ -21,7 +21,7 @@ import (
 
 // Card 357: releases (docs/domain-releases.md). A row is one release; which
 // commit it is of, its created_at (that commit's date) and which release is
-// the repository's latest are worked out as its events are applied, by the
+// the repository's latest are worked out as its writes are applied, by the
 // domain's own rules (prdomain.ReleaseCommit, prdomain.LatestRelease).
 
 func releaseTables() []string {
@@ -58,10 +58,10 @@ func releaseFeature() feature {
 		Name:   "releases",
 		Tables: releaseTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeReleaseCreated:   projection.Unchecked(applyReleaseCreated),
-			prdomain.TypeReleaseEdited:    projection.Unchecked(applyReleaseEdited),
-			prdomain.TypeReleasePublished: projection.Unchecked(applyReleasePublished),
-			prdomain.TypeReleaseDeleted:   projection.Unchecked(applyReleaseDeleted),
+			prdomain.TypeReleaseCreated:   projection.Checked(checkReleaseCreated, applyReleaseCreated),
+			prdomain.TypeReleaseEdited:    projection.Checked(checkReleaseEdited, applyReleaseEdited),
+			prdomain.TypeReleasePublished: projection.Checked(checkReleasePublished, applyReleasePublished),
+			prdomain.TypeReleaseDeleted:   projection.Checked(checkReleaseDeleted, applyReleaseDeleted),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeReleaseCreated:   none(projection.Believed, releaseBumps),
@@ -140,8 +140,7 @@ func applyReleaseDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event
 }
 
 // settleRelease puts a written release on its commit, makes its tag if it is
-// published and has none, and works out the repository's latest release, as
-// the domain did (prdomain.ReleaseCreated's apply and the others').
+// published and has none, and works out the repository's latest release.
 func settleRelease(ctx context.Context, tx projection.Tx, ev eventlog.Event, repo string, repoID, id int64, asked prdomain.ReleaseLatest, publishes bool) error {
 	var tag, target, branch string
 	var given, draft, prerelease bool

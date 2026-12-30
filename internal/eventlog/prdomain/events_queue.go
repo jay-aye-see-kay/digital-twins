@@ -349,18 +349,6 @@ func (d *Domain) queuedHead(repo, branch string) (rs *repoState, pr *pull) {
 	return rs, pr
 }
 
-// queueHolds refuses an update of a branch that is a merge queue's own, or the head
-// of a queued pull request.
-func (d *Domain) queueHolds(a access, branch string) error {
-	if err := QueueBranchRefused(branch); err != nil {
-		return err
-	}
-	if rs, pr := d.queuedHead(a.rs.fullName, branch); pr != nil {
-		return HeadQueued(pr.number, rs != a.rs)
-	}
-	return nil
-}
-
 // HeadQueued refuses an update of a branch that is the head of a pull request in a merge queue,
 // of another repository if it is a fork's.
 func HeadQueued(number int, fork bool) error {
@@ -374,21 +362,4 @@ func HeadQueued(number int, fork bool) error {
 // source says the effect of.
 func WhileQueued(what string, number int) error {
 	return unmodelledQueue("%s while it is in a merge queue: #%d (Q13)", what, number)
-}
-
-// queueHoldsDeletion is queueHolds for a branch deleted or renamed, which no source
-// has GitHub's answer to.
-func (d *Domain) queueHoldsDeletion(a access, branch, what string) error {
-	if err := QueueBranchRefused(branch); err != nil {
-		return err
-	}
-	if _, pr := d.queuedHead(a.rs.fullName, branch); pr != nil {
-		return pr.whileQueued(what + " its head")
-	}
-	for _, pr := range a.rs.queue {
-		if pr.base == branch {
-			return pr.whileQueued(what + " its base")
-		}
-	}
-	return nil
 }

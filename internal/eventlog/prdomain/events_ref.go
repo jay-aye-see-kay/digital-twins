@@ -194,6 +194,25 @@ func WrittenTogether(p eventlog.Payload) *RefsTogether {
 	return nil
 }
 
+// WrittenRef is the repository and the ref of an event that a write of several refs may hold, ""
+// for one that is neither a branch nor a tag, which such a write doesn't count.
+func WrittenRef(p eventlog.Payload) (repo, ref string) {
+	switch p := p.(type) {
+	case CommitsPushed:
+		return p.Repo, gitmodel.HeadsPrefix + p.Branch
+	case RefCreated:
+		repo, ref = p.Repo, p.Ref
+	case RefUpdated:
+		repo, ref = p.Repo, p.Ref
+	case RefDeleted:
+		repo, ref = p.Repo, p.Ref
+	}
+	if !strings.HasPrefix(ref, gitmodel.HeadsPrefix) && !strings.HasPrefix(ref, gitmodel.TagsPrefix) {
+		return repo, ""
+	}
+	return repo, ref
+}
+
 func (t *RefsTogether) check(ref string) error {
 	if t == nil {
 		return nil
@@ -326,35 +345,4 @@ func (p RefDeleted) apply(d *Domain, _ eventlog.Event) {
 	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
 		delete(rs.movers, b)
 	}
-}
-
-// unmodelledBranch refuses a branch made or deleted directly that a pull
-// request names, as its head or its base: what GitHub does to the pull
-// request then (closing it, a head_ref_restored event) isn't modelled.
-func (d *Domain) unmodelledBranch(a access, branch string) error {
-	for range d.branchPulls(a.rs.fullName, branch) {
-		return fmt.Errorf("%w: %w: branch %q heads a pull request", eventlog.ErrInvalid, ErrRefUnmodelled, branch)
-	}
-	for _, pr := range a.rs.prs {
-		if pr.base == branch {
-			return fmt.Errorf("%w: %w: branch %q is #%d's base", eventlog.ErrInvalid, ErrRefUnmodelled, branch, pr.number)
-		}
-	}
-	return nil
-}
-
-// RefSHA is what a ref of a repository points at now, for a story that names
-// a ref by where another points (story.RepoRef.CreateRef): a branch by its
-// short name, or any ref in full. A repository no event of this domain has
-// touched yet still has its auto_init commit (state makes its entry, which
-// changes nothing the rules see).
-func (d *Domain) RefSHA(repo, ref string) (string, bool) {
-	if _, ok := d.org.Repo(repo); !ok {
-		return "", false
-	}
-	rs := d.state(repo)
-	if !strings.HasPrefix(ref, "refs/") {
-		ref = gitmodel.HeadsPrefix + ref
-	}
-	return d.git(rs).Ref(ref)
 }

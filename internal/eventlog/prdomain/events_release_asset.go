@@ -7,7 +7,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // A release's assets (card 358, docs/domain-releases.md#assets): files that
@@ -108,56 +107,31 @@ func (ReleaseAssetDownloaded) Unstepped() {}
 // Blobs implements blob.Namer: the file.
 func (p ReleaseAssetUploaded) Blobs() []blob.Ref { return []blob.Ref{p.File} }
 
-// releaseAsset is what the domain knows of one asset.
-type releaseAsset struct {
-	release int64
-	name    string
-}
-
-// checkAssetName is the rule for an asset's name in its release: one GitHub
-// keeps as it is, that no other asset of the release has.
-func (s *releaseState) checkAssetName(release, self int64, name string) error {
+// AssetNameFits refuses a name that GitHub isn't known to keep as it is.
+func AssetNameFits(name string) error {
 	if name == "" {
 		return fmt.Errorf("%w: %w: no name", eventlog.ErrInvalid, ErrReleaseAsset)
 	}
 	if !plainAssetName.MatchString(name) {
 		return fmt.Errorf("%w: %w: an asset called %q, which GitHub renames", eventlog.ErrInvalid, ErrReleaseUnmodelled, name)
 	}
-	for id, a := range s.assets {
-		if id != self && a.release == release && a.name == name {
-			return fmt.Errorf("%w: %w: %q", eventlog.ErrExists, ErrReleaseAssetTaken, name)
-		}
-	}
 	return nil
 }
 
-func (p ReleaseAssetUploaded) check(d *Domain, ev eventlog.Event) error {
-	a, _, err := d.releaseAccess(ev, p.Repo, p.Release)
-	if err != nil {
-		return err
-	}
-	s := a.rs.rel()
-	if err := s.checkAssetName(p.Release, 0, p.Name); err != nil {
-		return err
-	}
-	if p.ContentType == "" {
-		return fmt.Errorf("%w: %w: no content type", eventlog.ErrInvalid, ErrReleaseAsset)
-	}
-	n := 0
-	for _, other := range s.assets {
-		if other.release == p.Release {
-			n++
-		}
-	}
+// Fits refuses an upload to a release that has so many assets, whose name is free, for its content
+// type, its size or its bytes.
+func (p ReleaseAssetUploaded) Fits(blobs blob.Source, assets int) error {
 	switch {
-	case n >= MaxReleaseAssets:
-		return fmt.Errorf("%w: %w: asset %d of a release, which can have %d", eventlog.ErrInvalid, ErrReleaseUnmodelled, n+1, MaxReleaseAssets)
+	case p.ContentType == "":
+		return fmt.Errorf("%w: %w: no content type", eventlog.ErrInvalid, ErrReleaseAsset)
+	case assets >= MaxReleaseAssets:
+		return fmt.Errorf("%w: %w: asset %d of a release, which can have %d", eventlog.ErrInvalid, ErrReleaseUnmodelled, assets+1, MaxReleaseAssets)
 	case p.File.Size >= MaxReleaseAssetSize:
 		return fmt.Errorf("%w: %w: an asset of %d bytes, which must be under 2 GiB", eventlog.ErrInvalid, ErrReleaseUnmodelled, p.File.Size)
 	case p.File.Size == 0:
 		return fmt.Errorf("%w: %w: an asset of no bytes", eventlog.ErrInvalid, ErrReleaseUnmodelled)
 	}
-	switch err := d.blobs.Check(p.File); {
+	switch err := blobs.Check(p.File); {
 	case errors.Is(err, blob.ErrMissing):
 		return fmt.Errorf("%w: the asset %q: %w", eventlog.ErrReference, p.Name, err)
 	case err != nil:
@@ -165,68 +139,3 @@ func (p ReleaseAssetUploaded) check(d *Domain, ev eventlog.Event) error {
 	}
 	return nil
 }
-
-func (p ReleaseAssetUploaded) apply(d *Domain, ev eventlog.Event) {
-	s := d.state(p.Repo).rel()
-	if s.assets == nil {
-		s.assets = map[int64]*releaseAsset{}
-	}
-	s.assets[ev.Seq] = &releaseAsset{release: p.Release, name: p.Name}
-}
-
-// assetAccess is pushAccess for an event on an asset that is there.
-func (d *Domain) assetAccess(ev eventlog.Event, repo string, id int64) (access, *releaseAsset, error) {
-	a, err := d.pushAccess(ev, repo)
-	if err != nil {
-		return access{}, nil, err
-	}
-	asset := a.rs.rel().assets[id]
-	if asset == nil {
-		return access{}, nil, fmt.Errorf("%w: release asset %d in %s", eventlog.ErrReference, id, repo)
-	}
-	return a, asset, nil
-}
-
-func (p ReleaseAssetEdited) check(d *Domain, ev eventlog.Event) error {
-	a, asset, err := d.assetAccess(ev, p.Repo, p.Asset)
-	if err != nil {
-		return err
-	}
-	if p.Name == nil && p.Label == nil {
-		return fmt.Errorf("%w: an edit of asset %d that changes nothing", eventlog.ErrInvalid, p.Asset)
-	}
-	if p.Name == nil {
-		return nil
-	}
-	return a.rs.rel().checkAssetName(asset.release, p.Asset, *p.Name)
-}
-
-func (p ReleaseAssetEdited) apply(d *Domain, _ eventlog.Event) {
-	if p.Name != nil {
-		d.state(p.Repo).rel().assets[p.Asset].name = *p.Name
-	}
-}
-
-func (p ReleaseAssetDeleted) check(d *Domain, ev eventlog.Event) error {
-	_, _, err := d.assetAccess(ev, p.Repo, p.Asset)
-	return err
-}
-
-func (p ReleaseAssetDeleted) apply(d *Domain, _ eventlog.Event) {
-	delete(d.state(p.Repo).rel().assets, p.Asset)
-}
-
-// check takes a download from the harness alone, of an asset that is there:
-// whether its release may be read was asked as the link was made.
-func (p ReleaseAssetDownloaded) check(d *Domain, ev eventlog.Event) error {
-	if ev.Actor != orgdomain.HarnessActor {
-		return fmt.Errorf("%w: a download is counted by the twin, not told by %q", eventlog.ErrNotAllowed, ev.Actor)
-	}
-	rs := d.current(p.Repo)
-	if rs == nil || rs.releases == nil || rs.releases.assets[p.Asset] == nil {
-		return fmt.Errorf("%w: release asset %d in %s", eventlog.ErrReference, p.Asset, p.Repo)
-	}
-	return nil
-}
-
-func (ReleaseAssetDownloaded) apply(*Domain, eventlog.Event) {}

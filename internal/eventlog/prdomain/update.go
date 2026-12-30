@@ -414,51 +414,6 @@ func RefuseChange(by RuleActor, layers []Layer, c BranchChange, ref, repo string
 	return fmt.Errorf("%w: %s of %q in %s: %w", eventlog.ErrNotAllowed, c.Kind, ref, repo, &protectedError{kind: c.Kind, violations: vs})
 }
 
-// checkUpdate refuses a move of a branch to a commit its layers don't let the
-// event's actor make. store has the commit, or planned does: those the event
-// would make. A branch that isn't there yet is created.
-func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
-	if err := d.queueHolds(a, branch); err != nil {
-		return err
-	}
-	layers := SyncedLayers(ev.Payload, d.layers(a.rs, branch))
-	if len(layers) == 0 {
-		return nil
-	}
-	old, ok := store.Tip(branch)
-	if !ok {
-		return d.checkCreation(ev, a, store, branch, tip, planned...)
-	}
-	store = WithPlanned(store, planned)
-	c := BranchChange{
-		Kind: BranchUpdate, Checks: d.layerChecks(layers, a.rs.gateReports(tip, ev.At)), Pulls: map[string]int{},
-	}.Brings(store, old.SHA, tip)
-	for n, pr := range a.rs.prs {
-		if head, _, ok := d.span(a.rs, pr); ok && pr.state == Open && pr.base == branch {
-			if other, taken := c.Pulls[head]; !taken || n < other {
-				c.Pulls[head] = n
-			}
-		}
-	}
-	return d.refuseChange(ev, a, branch, layers, c)
-}
-
-// checkCreation refuses the making of a branch at a commit that a layer of its
-// name keeps the event's actor from making, by whatever event makes it: a push, a
-// ref, a revert's branch or a branch renamed to it. store and planned are
-// checkUpdate's. A commit the event itself makes has no reports.
-func (d *Domain) checkCreation(ev eventlog.Event, a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
-	if err := QueueBranchRefused(branch); err != nil {
-		return err
-	}
-	layers := d.layers(a.rs, branch)
-	c := BranchChange{Kind: BranchCreation, Checks: d.layerChecks(layers, a.rs.gateReports(tip, ev.At))}
-	if AsksOf(layers).Signatures {
-		c = c.Starts(WithPlanned(store, planned), tip, a.rs.tipsBefore(ev, store))
-	}
-	return d.refuseChange(ev, a, branch, layers, c)
-}
-
 // WithPlanned is the store, or a clone of it with the commits an event would make.
 func WithPlanned(store *gitmodel.Store, planned []*gitmodel.Commit) *gitmodel.Store {
 	if len(planned) == 0 {

@@ -3,13 +3,89 @@ package prproj
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Branches renamed and merged (card 110).
+
+// checkBranchRenamed: the writer has write, and admin for the default branch or a protected one; the
+// name is free; and what names the branch can go along.
+func checkBranchRenamed(db projection.DB, ev eventlog.Event, p prdomain.BranchRenamed) error {
+	a, err := repoAccess(db, ev, p.Repo, orgdomain.Write)
+	if err != nil {
+		return err
+	}
+	store, err := loadStore(db.Context(), db, a.ID)
+	if err != nil {
+		return err
+	}
+	tip, err := p.Fits(store)
+	if err != nil {
+		return err
+	}
+	admin := a.Role.AtLeast(orgdomain.Admin)
+	if p.Branch == a.DefaultBranch && !admin {
+		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, prdomain.ErrDefaultBranchNeedsAdmin, ev.Actor, a.Role, p.Repo)
+	}
+	if err := queueHoldsDeletion(db, a, p.Branch, "renaming"); err != nil {
+		return err
+	}
+	from, err := layersIn(db, a, p.Branch)
+	if err != nil {
+		return err
+	}
+	to, err := layersIn(db, a, p.NewName)
+	if err != nil {
+		return err
+	}
+	if awaitsAutoMerge(db, a, p.Branch) {
+		if err := noQueueForAutoMerge(to); err != nil {
+			return err
+		}
+	}
+	if !admin && slices.ContainsFunc(from, func(l prdomain.Layer) bool { return isProtection(l.Source) }) {
+		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, prdomain.ErrProtectedBranchNeedsAdmin, ev.Actor, a.Role, p.Repo)
+	}
+	by, err := ruleActorIn(db, a)
+	if err != nil {
+		return err
+	}
+	if err := p.UnlockedFor(by, from); err != nil {
+		return err
+	}
+	if other, ok := store.RefConflict(gitmodel.HeadsPrefix + p.NewName); ok && other != gitmodel.HeadsPrefix+p.Branch {
+		return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, prdomain.ErrRefConflict, p.NewName, other)
+	}
+	// A rule can be for a branch that isn't there. Renaming onto a name with
+	// its own would inherit or replace it, which the twin doesn't model. A
+	// wildcard that matches the new name just applies to it.
+	if db.Has(`SELECT 1 FROM branch_rules WHERE repo_id = ? AND pattern = ?`, a.ID, p.NewName) {
+		return fmt.Errorf("%w: %w: renaming onto branch name %q with an existing protection rule", eventlog.ErrInvalid, prdomain.ErrRefUnmodelled, p.NewName)
+	}
+	for _, l := range from {
+		if isProtection(l.Source) && l.Source.Name == p.Branch { // the rule that names it, whose queue goes along
+			if err := checkRuleQueue(db, a, p.NewName, l.Rule.MergeQueue, nil); err != nil {
+				return err
+			}
+		}
+	}
+	// Someone who isn't an admin renames only a branch without a rule, so none
+	// moves with it: the new name's is a wildcard.
+	if err := p.UnruledFor(by, p.Branch, from); err != nil {
+		return err
+	}
+	if err := p.UnruledFor(by, p.NewName, to); err != nil {
+		return err
+	}
+	return checkCreation(db, ev, a, store, p.NewName, tip)
+}
 
 // applyBranchRenamed moves the branch to its new name and leaves the old
 // name redirecting to it (captured git-rest 657: a 301 to the new name). A
@@ -65,8 +141,23 @@ func applyBranchRenamed(ctx context.Context, tx projection.Tx, ev eventlog.Event
 	return recordPush(ctx, tx, repoID, ev)
 }
 
-// applyBranchesMerged makes the merge commit and moves the base to it, as
-// the domain's apply does with the same PlanBranchMerge.
+func checkBranchesMerged(db projection.DB, ev eventlog.Event, p prdomain.BranchesMerged) error {
+	a, err := pushAccess(db, ev, p.Repo)
+	if err != nil {
+		return err
+	}
+	store, err := loadStore(db.Context(), db, a.ID)
+	if err != nil {
+		return err
+	}
+	c, err := prdomain.PlanBranchMerge(store, p, prdomain.ActorIdentity(ev.Actor, a.By.ID), ev)
+	if err != nil {
+		return err
+	}
+	return checkMove(db, ev, a, store, p.Base, c.SHA, c)
+}
+
+// applyBranchesMerged makes the merge commit and moves the base to it.
 func applyBranchesMerged(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.BranchesMerged) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
@@ -96,8 +187,40 @@ func applyBranchesMerged(ctx context.Context, tx projection.Tx, ev eventlog.Even
 	return recordPush(ctx, tx, repoID, ev)
 }
 
+// checkForkSynced: the writer has write and sees the upstream, whose branch is ahead of theirs.
+func checkForkSynced(db projection.DB, ev eventlog.Event, p prdomain.ForkSynced) error {
+	a, err := pushAccess(db, ev, p.Repo)
+	if err != nil {
+		return err
+	}
+	var parent string
+	if !db.Get(`SELECT up.full_name_key FROM repos r JOIN repos up ON up.id = r.parent_id WHERE r.id = ?`, []any{a.ID}, &parent) {
+		return fmt.Errorf("%w: %w: %s is no fork", eventlog.ErrInvalid, prdomain.ErrNoUpstream, p.Repo)
+	}
+	up, err := orgproj.InRepo(db, ev, parent)
+	if err != nil {
+		return err
+	}
+	if !up.Role.AtLeast(orgdomain.Read) {
+		return fmt.Errorf("%w: %w: %q can't read its upstream", eventlog.ErrInvalid, prdomain.ErrSyncUnmodelled, ev.Actor)
+	}
+	store, err := loadStore(db.Context(), db, a.ID)
+	if err != nil {
+		return err
+	}
+	upstream, err := loadStore(db.Context(), db, up.ID)
+	if err != nil {
+		return err
+	}
+	tip, err := prdomain.PlanSync(store, upstream, p.Branch)
+	if err != nil {
+		return err
+	}
+	return checkMove(db, ev, a, store, p.Branch, tip)
+}
+
 // applyForkSynced fetches the upstream's branch into the fork and moves the
-// fork's to it, which the domain's check found to be a fast-forward (PlanSync).
+// fork's to it, which the check found to be a fast-forward (PlanSync).
 func applyForkSynced(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.ForkSynced) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
@@ -127,9 +250,33 @@ func applyForkSynced(ctx context.Context, tx projection.Tx, ev eventlog.Event, p
 	return recordPush(ctx, tx, repoID, ev)
 }
 
-// applyCommitReverted makes the revert commit and puts the new branch at it,
-// as the domain's apply does with the same PlanRevert (card 124). The
-// branch is new, so no pull request's head or base moves.
+func checkCommitReverted(db projection.DB, ev eventlog.Event, p prdomain.CommitReverted) error {
+	a, err := repoAccess(db, ev, p.Repo, orgdomain.Write)
+	if err != nil {
+		return err
+	}
+	store, err := loadStore(db.Context(), db, a.ID)
+	if err != nil {
+		return err
+	}
+	if err := p.Fits(store); err != nil {
+		return err
+	}
+	if err := checkNoPullOf(db, a, p.Branch); err != nil {
+		return err
+	}
+	c, err := prdomain.PlanRevert(store, p, prdomain.ActorIdentity(ev.Actor, a.By.ID), ev)
+	if err != nil {
+		return err
+	}
+	if err := prdomain.CheckJobRef(ev.Job, store, gitmodel.HeadsPrefix+p.Branch, c.SHA, c); err != nil {
+		return err
+	}
+	return checkCreation(db, ev, a, store, p.Branch, c.SHA, c)
+}
+
+// applyCommitReverted makes the revert commit and puts the new branch at it
+// (card 124). The branch is new, so no pull request's head or base moves.
 func applyCommitReverted(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitReverted) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
@@ -163,13 +310,13 @@ func branchFeature() feature {
 	return feature{
 		Name: "branches",
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeBranchRenamed:   projection.Unchecked(applyBranchRenamed),
-			prdomain.TypeCommitReverted:  projection.Unchecked(applyCommitReverted),
-			prdomain.TypeBranchesMerged:  projection.Unchecked(applyBranchesMerged),
-			prdomain.TypeForkSynced:      projection.Unchecked(applyForkSynced),
-			prdomain.TypeFileCommitted:   projection.Unchecked(applyFileWrite[prdomain.FileCommitted]),
-			prdomain.TypeFileDeleted:     projection.Unchecked(applyFileWrite[prdomain.FileDeleted]),
-			prdomain.TypeBranchCommitted: projection.Unchecked(applyFileWrite[prdomain.BranchCommitted]),
+			prdomain.TypeBranchRenamed:   projection.Checked(checkBranchRenamed, applyBranchRenamed),
+			prdomain.TypeCommitReverted:  projection.Checked(checkCommitReverted, applyCommitReverted),
+			prdomain.TypeBranchesMerged:  projection.Checked(checkBranchesMerged, applyBranchesMerged),
+			prdomain.TypeForkSynced:      projection.Checked(checkForkSynced, applyForkSynced),
+			prdomain.TypeFileCommitted:   projection.Checked(checkFileWrite[prdomain.FileCommitted], applyFileWrite[prdomain.FileCommitted]),
+			prdomain.TypeFileDeleted:     projection.Checked(checkFileWrite[prdomain.FileDeleted], applyFileWrite[prdomain.FileDeleted]),
+			prdomain.TypeBranchCommitted: projection.Checked(checkFileWrite[prdomain.BranchCommitted], applyFileWrite[prdomain.BranchCommitted]),
 		},
 		Bumps: branchBumpRules(),
 	}
