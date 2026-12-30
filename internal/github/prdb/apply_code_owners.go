@@ -25,7 +25,7 @@ func runCodeOwners(tx statedb.Tx, w write.Write) {
 	pulls := pullsAskingOwners(tx, w)
 	asker := ownerAsker{tx: tx, write: w}
 	for _, pull := range pulls {
-		asker.ask(pull) //nolint:contextcheck,nolintlint // contextcheck reads it here: the DB has the context
+		asker.ask(pull)
 	}
 }
 

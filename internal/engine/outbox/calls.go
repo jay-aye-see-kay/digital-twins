@@ -42,7 +42,7 @@ func (o *Outbox) settled() (settled bool, due *time.Time, err error) {
 		}
 		return nil
 	})
-	return settled, due, err //nolint:wrapcheck // it says what it is
+	return settled, due, err
 }
 
 // take is the oldest call that is owed and due, which is then in flight: by

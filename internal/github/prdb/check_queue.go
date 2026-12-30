@@ -158,8 +158,6 @@ type queueNow struct {
 
 // queuesNow are those that meet a condition on a repository, r, and a pull request of its, p: the
 // oldest repository's first, and in one the queue whose first entry is oldest.
-//
-//nolint:contextcheck,nolintlint // contextcheck reads it here: the DB has the context
 func queuesNow(db statedb.DB, where string, args ...any) []queueNow {
 	type at struct {
 		repo       int64

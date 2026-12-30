@@ -345,9 +345,9 @@ func (o *Outbox) readWith(body, where string, args ...any) ([]Call, error) {
 	ctx := context.Background()
 	db, err := o.state.Read(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
-	return statedb.QueryAll(ctx, db, o.scan, `SELECT id, seq, url, insecure_ssl, headers, `+body+`, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where, //nolint:wrapcheck // as above
+	return statedb.QueryAll(ctx, db, o.scan, `SELECT id, seq, url, insecure_ssl, headers, `+body+`, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where,
 		append([]any{o.inFlight}, args...)...)
 }
 
@@ -444,7 +444,7 @@ func (o *Outbox) Waiting() (n int, err error) {
 		}
 		return nil
 	})
-	return n, err //nolint:wrapcheck // it says what it is
+	return n, err
 }
 
 // Find is the call with the ID.

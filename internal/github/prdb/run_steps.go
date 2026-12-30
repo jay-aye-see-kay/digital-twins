@@ -57,8 +57,6 @@ func waitersChange(name, what, row string) string {
 
 // runNow is a workflow run as it is at a moment, by its check suite; ok is false for one that is
 // gone.
-//
-//nolint:contextcheck,nolintlint // contextcheck reads it here: the DB has the context
 func runNow(db statedb.DB, suite int64, at time.Time) (r prdomain.RunNow, ok bool) {
 	r = prdomain.RunNow{At: at, Suite: suite, Jobs: map[int]prdomain.JobNow{}, Holds: map[string]prdomain.GroupMember{}}
 	var repo int64
@@ -79,12 +77,12 @@ func runNow(db statedb.DB, suite int64, at time.Time) (r prdomain.RunNow, ok boo
 	for _, j := range statedb.All(db, func(row *sql.Rows) (j placed, err error) {
 		var queued, began, told, since, outputs *string
 		if err := row.Scan(&j.place, &j.ID, &j.Attempt, &j.Status, &j.Conclusion, &j.Copied, &j.Unexpanded, &queued, &began, &told, &j.Evicted, &j.Entered, &outputs, &j.Ended, &since, &j.Reviewed, &j.Deployment, &j.Deleted, &j.Protected, &j.Deployed, &j.EnvironmentURL); err != nil {
-			return j, err //nolint:wrapcheck // All says what it is of
+			return j, err
 		}
 		for text, into := range map[*string]*time.Time{queued: &j.Queued, began: &j.Began, told: &j.Told, since: &j.Since} {
 			if text != nil {
 				if *into, err = statedb.ParseTime(*text); err != nil {
-					return j, err //nolint:wrapcheck // as above
+					return j, err
 				}
 			}
 		}
