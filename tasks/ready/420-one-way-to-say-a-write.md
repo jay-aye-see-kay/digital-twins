@@ -20,6 +20,8 @@ From the look for opportunities of 415, whose numbers these are. Names are those
 - **(7)** The type table's `constants` column says `safe` in all 258 rows: it goes, with what reads it.
 - **(5) Lint**: `wrapcheck` passes over the module's own packages (373 directives go), and `funlen` and `gosec` in tests, `nilnil` in GraphQL's resolvers, if a run agrees.
 
+- **What a refusal says to us alone** (the number and type of a write that never was, the class that a status says) is cut out of its text by a pattern in `control.FailWith` ([419](../done/419-control-shapes.md)). Have the write's error carry them, for the log, so that the text needs no cutting: but some 501s of the services' APIs quote the text, and stay as they are.
+
 ## Out of scope
 
 - What a write does, and any answer but the words of a 500.

@@ -25,7 +25,7 @@ From the review of 415. Its numbers are kept here.
 
 ## Out of scope
 
-- The shapes of `/__control` ([419](../ready/419-control-shapes.md)).
+- The shapes of `/__control` ([419](419-control-shapes.md)).
 
 ## Done when
 
