@@ -30,20 +30,29 @@ type State struct {
 // New is an empty one on a clock, which it takes over.
 func New(tb testing.TB, clk *clock.Clock, modules ...projection.Module) *State {
 	tb.Helper()
-	p, err := engine.NewState(nil, modules...)
+	return on(tb, nil, engine.Config{Clock: clk, Rand: rng.New(1)}, modules)
+}
+
+func on(tb testing.TB, img *projection.Image, cfg engine.Config, modules []projection.Module) *State {
+	tb.Helper()
+	p, err := engine.NewState(img, modules...)
 	if err != nil {
 		tb.Fatal(err)
 	}
 	s := &State{Proj: p, tb: tb, wrote: &controltest.Writes{}}
-	if s.Shell, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(1), State: p, Around: []projection.Around{s.around}}); err != nil {
+	cfg.State, cfg.Around = p, []projection.Around{s.around}
+	if s.Shell, _, err = engine.New(cfg); err != nil {
 		tb.Fatal(err)
 	}
-	tb.Cleanup(func() {
-		if err := s.Close(); err != nil {
-			tb.Error(err)
-		}
-	})
+	tb.Cleanup(s.Done)
 	return s
+}
+
+// Done lets go of it before the test ends, for a test that has hundreds.
+func (s *State) Done() {
+	if err := s.Close(); err != nil {
+		s.tb.Error(err)
+	}
 }
 
 func (s *State) around(tx projection.Tx, ev eventlog.Event) (func() error, error) {
@@ -56,7 +65,7 @@ func (s *State) around(tx projection.Tx, ev eventlog.Event) (func() error, error
 	}, err //nolint:wrapcheck // a test
 }
 
-// Events are all that was written.
+// Events are all that was written, but for what was before it (From).
 func (s *State) Events() []eventlog.Event { return s.wrote.Between(0, s.Proj.Applied()) }
 
 // Len is how many there were.

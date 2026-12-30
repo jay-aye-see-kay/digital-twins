@@ -64,7 +64,7 @@ func TestAutoMergeByTheExempt(t *testing.T) {
 	}
 	unknown := func(actor string) bool {
 		t.Helper()
-		err := replayed(t, w).Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: actor, Payload: enable})
+		err := copied(t, w).Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: actor, Payload: enable})
 		if err != nil && !errors.Is(err, prdomain.ErrAutoMergeUnmodelled) {
 			t.Errorf("auto-merge by %s: %v", actor, err)
 		}

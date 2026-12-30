@@ -310,7 +310,7 @@ func TestRulesetIdentity(t *testing.T) {
 	none := prdomain.RulesetRules{}
 	api.Ruleset("a", ruling("", none)).Ruleset("b", ruling("", none))
 	names := func() (out []string, first int64) {
-		for _, r := range readsOf(t, replayed(t, w)).rulesets() {
+		for _, r := range readsOf(t, copied(t, w)).rulesets() {
 			out = append(out, r.Says.Name+" "+string(r.Says.Enforcement))
 			if first == 0 {
 				first = r.ID
@@ -330,7 +330,7 @@ func TestRulesetIdentity(t *testing.T) {
 	if got, again := names(); again == id || !slices.Equal(got, []string{"b active", "c active"}) {
 		t.Errorf("made again: %v", got)
 	}
-	w.Do("alice", prdomain.RepositoryRulesetEdited{Repo: rulesetRepo, ID: readsOf(t, replayed(t, w)).rulesets()[0].ID, Ruleset: ruling("c", none)})
+	w.Do("alice", prdomain.RepositoryRulesetEdited{Repo: rulesetRepo, ID: readsOf(t, copied(t, w)).rulesets()[0].ID, Ruleset: ruling("c", none)})
 	if err := w.Err(); !errors.Is(err, eventlog.ErrExists) {
 		t.Errorf("edited onto another's name: %v, want %v", err, eventlog.ErrExists)
 	}
@@ -350,7 +350,7 @@ func TestMatchingRulesets(t *testing.T) {
 		Ruleset("off", on(prdomain.EnforcementDisabled, "~ALL"))
 	want := func(branch string, want ...string) {
 		t.Helper()
-		if got := readsOf(t, replayed(t, w)).matching(gitmodel.HeadsPrefix + branch); !slices.Equal(got, want) {
+		if got := readsOf(t, copied(t, w)).matching(gitmodel.HeadsPrefix + branch); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", branch, got, want)
 		}
 	}
@@ -382,7 +382,7 @@ func TestRulesetActorsAreKept(t *testing.T) {
 	w.Do("alice", orgdomain.AppUninstalled{Org: "acme", App: "builder"})
 	want := []prdomain.BypassActor{always(prdomain.BypassActor{Team: "night-crew"}), always(prdomain.BypassActor{App: "builder"}), r.Bypass[3]}
 	for _, step := range []string{"renamed and deleted", "written again"} {
-		got := readsOf(t, replayed(t, w)).rulesets()[0].Says
+		got := readsOf(t, copied(t, w)).rulesets()[0].Says
 		if !reflect.DeepEqual(got.Bypass, want) {
 			t.Errorf("%s: %+v\nwant %+v", step, got.Bypass, want)
 		}
@@ -399,7 +399,7 @@ func TestRulesetModel(t *testing.T) {
 	w.Do("alice", orgdomain.RepoCreated{Owner: "alice", Name: "own", Visibility: orgdomain.Public})
 	no := false
 	w.Do("alice", orgdomain.RepoSettingsChanged{Repo: "acme/merges", AllowSquashMerge: &no, AllowRebaseMerge: &no})
-	d := replayed(t, w)
+	d := copied(t, w)
 	pull := func(p prdomain.PullRequestRule) prdomain.RulesetRules { return prdomain.RulesetRules{PullRequest: &p} }
 	asking := func(n int) prdomain.RulesetRules {
 		return pull(prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Approvals: n}})

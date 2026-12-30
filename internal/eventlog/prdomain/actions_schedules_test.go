@@ -27,7 +27,7 @@ type scheduled struct {
 func startSchedules(t *testing.T, files ...string) *scheduled {
 	t.Helper()
 	s := startWorld(t, files...)
-	log := replayed(t, s.World)
+	log := copied(t, s.World)
 	if _, err := log.SetClock(s.Now()); err != nil {
 		t.Fatal(err)
 	}

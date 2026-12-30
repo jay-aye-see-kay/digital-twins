@@ -140,7 +140,7 @@ func TestBranchEventsAskTheRule(t *testing.T) {
 	aside, old, tip := r.RefSHA("aside"), r.RefSHA("old"), r.RefSHA("main")
 	listed := &prdomain.ActorList{Users: []string{"carol"}}
 	w.Do("alice", protect(ship, "*", prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Bypassers: listed}}))
-	l := replayed(t, w)
+	l := copied(t, w)
 	commits := []prdomain.PushedCommit{{Message: "Push", Files: []prdomain.File{{Path: "p.txt", ContentBase64: "aGkK"}}}}
 	notes := func(path string) prdomain.FileCommitted {
 		return prdomain.FileCommitted{Repo: ship, Branch: "main", Path: path, ContentBase64: "aGkK", Message: "Write"}
@@ -173,7 +173,7 @@ func TestBranchEventsAskTheRule(t *testing.T) {
 				if actor == "carol" && c.words == "" {
 					continue // bob made it
 				}
-				try = replayed(t, w)
+				try = copied(t, w)
 			}
 			_, err := try.Tell(eventlog.Draft{Actor: actor, At: w.Now(), Payload: c.p})
 			switch {
@@ -199,7 +199,7 @@ func TestCheckedCommitGoesToTheBranch(t *testing.T) {
 	move := prdomain.RefUpdated{Repo: ship, Ref: gitmodel.HeadsPrefix + "main", SHA: aside}
 	try := func(want string) {
 		t.Helper()
-		l := replayed(t, w)
+		l := copied(t, w)
 		_, err := l.Tell(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: move})
 		if want == "" && err != nil || want != "" && (!errors.Is(err, prdomain.ErrBranchProtected) || prdomain.ProtectionWords(err) != want) {
 			t.Fatalf("%v, want %q", err, want)
@@ -224,7 +224,7 @@ func TestPushingAPullRequestToItsBase(t *testing.T) {
 	w := passing(t)
 	w.Do("alice", protect(ship, "main", reviewing(1)))
 	head := w.Repo(ship).RefSHA("feature")
-	l := replayed(t, w)
+	l := copied(t, w)
 	for _, p := range []eventlog.Payload{
 		prdomain.RefUpdated{Repo: ship, Ref: gitmodel.HeadsPrefix + "main", SHA: head},
 		prdomain.CommitsPushed{Repo: ship, Branch: "main", SHA: head},

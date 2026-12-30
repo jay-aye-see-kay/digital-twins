@@ -258,7 +258,7 @@ func TestMergeChecks(t *testing.T) {
 		if err := w.Err(); err != nil {
 			t.Fatalf("%s: setup: %v", c.name, err)
 		}
-		if gate := replayed(t, w).Strings(`SELECT COALESCE(checks_gate, '') FROM pulls WHERE number = 1`)[0]; gate != c.gate {
+		if gate := copied(t, w).Strings(`SELECT COALESCE(checks_gate, '') FROM pulls WHERE number = 1`)[0]; gate != c.gate {
 			t.Errorf("%s: gate %q, want %q", c.name, gate, c.gate)
 		}
 		w.Do(c.actor, prdomain.PRMerged{Repo: "acme/api", Number: 1, Method: gitmodel.MergeCommit})

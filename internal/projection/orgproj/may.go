@@ -116,20 +116,33 @@ func InRepo(db projection.DB, ev eventlog.Event, fullName string) (RepoAccess, e
 	if by.job != 0 {
 		db.Get(`SELECT -id FROM installation_tokens WHERE job_id = ?`, []any{by.job}, &holder)
 	}
-	a := RepoAccess{By: by, named: fullName}
-	var name string
-	// A bot has a row for every organisation that its App is in, and through an installation
-	// it reaches that one's alone.
-	if !db.Get(`SELECT r.id, o.login, r.name, r.owner_id, o.kind = 'Organization', r.visibility = 'private', COALESCE(g.plan_name, ''), r.fork, r.default_branch, r.archived, COALESCE(r.set_up_at, r.created_at), r.settings,
-			COALESCE(p.permission, IIF(r.visibility = 'public', 'read', 'none'))
-		FROM repos r JOIN actors o ON o.id = r.owner_id LEFT JOIN orgs g ON g.actor_id = r.owner_id
-			LEFT JOIN repo_permissions p ON p.repo_id = r.id AND p.actor_id = ?2 AND (?3 = 0 OR r.owner_id = (SELECT org_id FROM installations WHERE id = ?3))
-		WHERE r.full_name_key = ?1`, []any{key(fullName), holder, by.installation},
-		&a.ID, &a.Owner, &name, &a.OwnerID, &a.OwnerIsOrg, &a.Private, &a.Plan, &a.Fork, &a.DefaultBranch, &a.Archived, projection.ScanTime(&a.SetUpAt), projection.ScanJSON(&a.Settings), &a.Role) {
+	a, ok := repoWhere(db, `r.full_name_key = ?3`, holder, by.installation, key(fullName))
+	if a.By, a.named = by, fullName; !ok {
 		return a, fmt.Errorf("%w: repository %q", eventlog.ErrReference, fullName)
 	}
-	a.FullName = a.Owner + "/" + name
 	return a, nil
+}
+
+// RepoAt is a repository by its ID, to nobody in particular. ok is false for one that is gone.
+func RepoAt(db projection.DB, id int64) (a RepoAccess, ok bool) {
+	a, ok = repoWhere(db, `r.id = ?3`, 0, 0, id)
+	a.named = a.FullName
+	return a, ok
+}
+
+func repoWhere(db projection.DB, where string, holder, installation int64, is any) (a RepoAccess, ok bool) {
+	var name string
+	// A bot has a row for every organisation that its App is in, and through an installation
+	// it reaches that one's alone. Not a LEFT JOIN, which SQLite plans again for every
+	// other actor.
+	ok = db.Get(`SELECT r.id, o.login, r.name, r.owner_id, o.kind = 'Organization', r.visibility = 'private', COALESCE(g.plan_name, ''), r.fork, r.default_branch, r.archived, COALESCE(r.set_up_at, r.created_at), r.settings,
+			COALESCE((SELECT p.permission FROM repo_permissions p WHERE p.repo_id = r.id AND p.actor_id = ?1 AND (?2 = 0 OR r.owner_id = (SELECT org_id FROM installations WHERE id = ?2))),
+				IIF(r.visibility = 'public', 'read', 'none'))
+		FROM repos r JOIN actors o ON o.id = r.owner_id LEFT JOIN orgs g ON g.actor_id = r.owner_id
+		WHERE `+where, []any{holder, installation, is},
+		&a.ID, &a.Owner, &name, &a.OwnerID, &a.OwnerIsOrg, &a.Private, &a.Plan, &a.Fork, &a.DefaultBranch, &a.Archived, projection.ScanTime(&a.SetUpAt), projection.ScanJSON(&a.Settings), &a.Role)
+	a.FullName = a.Owner + "/" + name
+	return a, ok
 }
 
 // Require refuses an actor who has less than a role there, and anybody where the repository is

@@ -93,7 +93,7 @@ func TestAutoMergeWaits(t *testing.T) {
 // autoMerges are who has auto-merge enabled on a pull request, in the story's world.
 func autoMerges(t *testing.T, w *story.World) []string {
 	t.Helper()
-	return replayed(t, w).Strings(`SELECT a.login FROM auto_merges am JOIN actors a ON a.id = am.enabler_id ORDER BY am.enabled_seq`)
+	return copied(t, w).Strings(`SELECT a.login FROM auto_merges am JOIN actors a ON a.id = am.enabler_id ORDER BY am.enabled_seq`)
 }
 
 // TestAutoMergeEnds: what disables it, and what doesn't.

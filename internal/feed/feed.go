@@ -67,7 +67,7 @@ type Renderer interface {
 }
 
 // Item is one event of the feed, frozen when it was caused. One that was read has no Bodies
-// (Feed.Body).
+// (Feed.Bodies).
 type Item struct {
 	Rendered
 	ID   int64
@@ -92,13 +92,20 @@ func Module() projection.Module {
 			org INTEGER NOT NULL,
 			actor TEXT NOT NULL,
 			actor_id INTEGER NOT NULL,
-			public INTEGER NOT NULL,
-			bodies TEXT NOT NULL -- JSON, by the API's version
+			public INTEGER NOT NULL
 		) STRICT`,
+		// An item's JSON in each version of the REST API.
+		`CREATE TABLE feed_bodies (
+			item INTEGER NOT NULL REFERENCES feed_items (id) ON DELETE CASCADE,
+			version TEXT NOT NULL,
+			body TEXT NOT NULL,
+			PRIMARY KEY (item, version)
+		) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX feed_items_at ON feed_items (at)`,
 		`CREATE INDEX feed_items_repo ON feed_items (repo, id)`,
 		`CREATE INDEX feed_items_org ON feed_items (org, id)`,
 		`CREATE INDEX feed_items_actor ON feed_items (actor_id, id)`,
+		`CREATE INDEX feed_items_alike ON feed_items (repo, org, actor_id, actor, public, id, visible)`,
 	}}
 }
 
@@ -168,16 +175,20 @@ func (f *Feed) item(ctx context.Context, a webhook.Announced, n int) (i Item, ok
 }
 
 // add has the state have the items that were just caused, and no more those that no feed can
-// show, as the clock only moves forward.
+// show, as the clock only moves forward: those from before the window, and those with Limit newer
+// ones to be seen of the same repository, actor and visibility, which are in the same feeds for the
+// same viewers, whatever becomes of either.
 func add(tx projection.Tx, made []Item) error {
 	for _, i := range made {
-		bodies, err := json.Marshal(i.Bodies)
-		if err != nil {
-			return fmt.Errorf("events feed: %w", err)
+		tx.Exec(`INSERT INTO feed_items (id, type, at, visible, repo, org, actor, actor_id, public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			i.ID, i.Type, projection.FormatTime(i.At), projection.FormatTime(i.Visible), i.Repo, i.Org, i.Actor, i.ActorID, i.Public)
+		for version, body := range i.Bodies { // whose rows have no order
+			tx.Exec(`INSERT INTO feed_bodies (item, version, body) VALUES (?, ?, ?)`, i.ID, version, string(body))
 		}
-		tx.Exec(`INSERT INTO feed_items (id, type, at, visible, repo, org, actor, actor_id, public, bodies) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			i.ID, i.Type, projection.FormatTime(i.At), projection.FormatTime(i.Visible), i.Repo, i.Org, i.Actor, i.ActorID, i.Public, string(bodies))
 		tx.ExecAll(`DELETE FROM feed_items WHERE at < ?`, projection.FormatTime(i.At.Add(-Window)))
+		const alike = `repo = ?1 AND org = ?2 AND actor_id = ?3 AND actor = ?4 AND public = ?5 AND visible <= ?6`
+		tx.ExecAll(`DELETE FROM feed_items WHERE `+alike+` AND id <= (SELECT id FROM feed_items WHERE `+alike+` ORDER BY id DESC LIMIT 1 OFFSET ?7)`,
+			i.Repo, i.Org, i.ActorID, i.Actor, i.Public, projection.FormatTime(i.At), Limit)
 	}
 	return nil
 }
@@ -217,15 +228,25 @@ func (f *Feed) Seen(ctx context.Context, of Of, before int64) ([]Item, error) {
 	return items, nil
 }
 
-// Body is an item in one version of the REST API.
-func (f *Feed) Body(ctx context.Context, id int64, version string) (json.RawMessage, error) {
+// Bodies are items in one version of the REST API, in their order.
+func (f *Feed) Bodies(ctx context.Context, items []Item, version string) ([]json.RawMessage, error) {
+	list := make([]int64, len(items))
+	for n, i := range items {
+		list[n] = i.ID
+	}
+	ids, err := json.Marshal(list)
+	if err != nil {
+		return nil, fmt.Errorf("events feed: %w", err)
+	}
 	db, err := f.state.Read(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("events feed: %w", err)
 	}
-	var bodies map[string]json.RawMessage
-	if err := db.QueryRowContext(ctx, `SELECT bodies FROM feed_items WHERE id = ?`, id).Scan(projection.ScanJSON(&bodies)); err != nil {
-		return nil, fmt.Errorf("events feed: item %d: %w", id, err)
+	bodies, err := projection.QueryAll(ctx, db, func(r *sql.Rows) (body json.RawMessage, err error) {
+		return body, r.Scan((*[]byte)(&body))
+	}, `SELECT b.body FROM json_each(?) j CROSS JOIN feed_bodies b ON b.item = j.value AND b.version = ? ORDER BY j.key`, string(ids), version)
+	if err != nil {
+		return nil, fmt.Errorf("events feed: %w", err)
 	}
-	return bodies[version], nil
+	return bodies, nil
 }

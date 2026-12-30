@@ -169,10 +169,28 @@ func (e *env) workflowRuns(ctx context.Context, suites []int64, attempt int) (ma
 
 // workflowPlan is the plan of the workflow run a suite is, nil for a suite not
 // GitHub Actions'.
-func workflowPlan(ctx context.Context, q projection.Querier, suite int64) (prdomain.Plan, error) {
-	plans, err := workflowPlans(ctx, q, []int64{suite})
-	return plans[suite], err
+func workflowPlan(ctx context.Context, q projection.Querier, suite int64) (plan prdomain.Plan, err error) {
+	err = projection.KeptBy(q, "workflow plans", func() *keptPlans { return &keptPlans{} }, func(kept *keptPlans) error {
+		if plan = (*kept)[suite]; plan != nil {
+			return nil
+		}
+		plans, err := workflowPlans(ctx, q, []int64{suite})
+		if plan = plans[suite]; plan != nil {
+			if len(*kept) >= maxPlansKept {
+				clear(*kept)
+			}
+			(*kept)[suite] = plan
+		}
+		return err
+	})
+	return plan, err //nolint:wrapcheck // workflowPlans says what it is
 }
+
+// keptPlans are plans by their suites. Each step of a run asks for its plan, which nobody changes
+// once the run is there.
+type keptPlans map[int64]prdomain.Plan
+
+const maxPlansKept = 1000
 
 // workflowPlans are the plans of the workflow runs that suites are, by suite.
 func workflowPlans(ctx context.Context, q projection.Querier, suites []int64) (map[int64]prdomain.Plan, error) {

@@ -166,7 +166,6 @@ func Module() projection.Module {
 			url TEXT NOT NULL,
 			insecure_ssl INTEGER NOT NULL,
 			headers TEXT NOT NULL, -- JSON
-			body BLOB, -- null for one that can't be made
 			due TEXT NOT NULL,
 			state TEXT NOT NULL, -- never in_flight, which is owed here
 			reason TEXT NOT NULL,
@@ -176,7 +175,8 @@ func Module() projection.Module {
 			swapped INTEGER,
 			attempt TEXT, -- Recorded, as JSON
 			goes_to INTEGER NOT NULL,
-			about TEXT NOT NULL -- JSON
+			about TEXT NOT NULL, -- JSON
+			body BLOB -- null for one that can't be made; last, as SQLite reads past it for what comes after
 		) STRICT`,
 		// None is of every state: SQLite would take it for all that names one.
 		`CREATE INDEX calls_stuck ON calls (state, id) WHERE state = 'withheld' OR state = 'blocked'`,
@@ -334,12 +334,19 @@ const stateNow = `CASE WHEN state = 'owed' AND id = ? THEN 'in_flight' ELSE stat
 //
 //nolint:contextcheck,nolintlint // contextcheck reads it here: it is the question of no request
 func (o *Outbox) read(where string, args ...any) ([]Call, error) {
+	return o.readWith(`body`, where, args...)
+}
+
+// readWith is read with an expression for the body.
+//
+//nolint:contextcheck,nolintlint // as above
+func (o *Outbox) readWith(body, where string, args ...any) ([]Call, error) {
 	ctx := context.Background()
 	db, err := o.state.Read(ctx)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
-	return projection.QueryAll(ctx, db, o.scan, `SELECT id, seq, url, insecure_ssl, headers, body, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where, //nolint:wrapcheck // as above
+	return projection.QueryAll(ctx, db, o.scan, `SELECT id, seq, url, insecure_ssl, headers, `+body+`, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where, //nolint:wrapcheck // as above
 		append([]any{o.inFlight}, args...)...)
 }
 
@@ -377,6 +384,8 @@ type Query struct {
 	Limit int
 	// States are those to give, nil for any.
 	States []State
+	// Bodiless has the calls without their bodies, which are most of what there is to read.
+	Bodiless bool
 }
 
 // Page is what a Query finds, oldest first.
@@ -409,7 +418,11 @@ func (o *Outbox) List(q Query) (out Page, err error) {
 	if where += ` ORDER BY id`; q.Limit > 0 {
 		where, args = where+` LIMIT ?`, append(args, q.Limit+1)
 	}
-	if out.Calls, err = o.read(where, args...); err != nil {
+	body := `body`
+	if q.Bodiless {
+		body = `NULL`
+	}
+	if out.Calls, err = o.readWith(body, where, args...); err != nil {
 		return Page{}, err
 	}
 	if q.Limit > 0 && len(out.Calls) > q.Limit {

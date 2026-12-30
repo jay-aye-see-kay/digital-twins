@@ -54,7 +54,7 @@ Names are lowercase ([oci]'s grammar, [npm]) and an owner is matched ignoring ca
 | `container_manifests` | A version's media type and size, and an image's config, layers and labels. Its bytes are in the blob store, by its name |
 | `package_user_grants`, `package_team_grants` | The role a person or a team was given |
 | `org_package_settings` | An organisation's settings, once it changed one |
-| `package_roles` | Each user's role on each package they have one on. Derived in every tick that could change one |
+| `package_roles` | Each user's role on each package they have one on. Worked out as the package's access changes, and for all packages after a write of the organisation module's |
 | `container_names` | What a manifest names, each once, in its order: an image's config and layers, or an index's manifests |
 | `npm_versions` | A version's manifest, as published, and its tarball: digest, size, `shasum` and `integrity` |
 

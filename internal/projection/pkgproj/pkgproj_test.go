@@ -73,6 +73,14 @@ func (w *fixture) as(actor string, p eventlog.Payload) eventlog.Event {
 	if err != nil {
 		w.t.Fatalf("%s %T: %v", actor, p, err)
 	}
+	if err := w.proj.Ask(w.t.Context(), func(db projection.DB) error {
+		if pkgproj.UnsettledRoles(db) {
+			w.t.Fatalf("%s %T left roles as they were", actor, p)
+		}
+		return nil
+	}); err != nil {
+		w.t.Fatal(err)
+	}
 	return ev
 }
 

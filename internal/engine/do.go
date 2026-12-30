@@ -248,6 +248,16 @@ func (s *Shell) reach(tx projection.Tx, before time.Time) error {
 
 // due is what time alone brings on next before a moment, the zero time for ever, and when.
 func (s *Shell) due(db projection.DB, before time.Time) (at time.Time, next func() eventlog.Draft, ok bool) {
+	if states, _ := s.state.ReadState(); !before.IsZero() {
+		if s.quiet.states == states && !before.After(s.quiet.before) {
+			return at, nil, false
+		}
+		defer func() {
+			if !ok {
+				s.quiet.states, s.quiet.before = states, before
+			}
+		}()
+	}
 	for _, asks := range s.deadlines {
 		asks(db, before, func(when time.Time, draft func() eventlog.Draft) (goOn bool) {
 			switch {

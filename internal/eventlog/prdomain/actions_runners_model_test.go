@@ -417,6 +417,8 @@ func TestRulesBesideAHand(t *testing.T) { //nolint:gocognit,funlen // one schedu
 				}
 			}
 		}
+		ruled.Done()
+		byHand.Done()
 	}
 	t.Logf("%d jobs ended by a rule, %d of them stopped", reports, stopped)
 	if reports < 500 || stopped < 50 {

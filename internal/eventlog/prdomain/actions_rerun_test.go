@@ -30,7 +30,7 @@ func (a *actionsLog) latest() string {
 	s := a.domain.CheckSuites("acme/api")[a.suite]
 	status, conclusion := s.Plan.State(s.Jobs, s.Stop, s.Waits)
 	out := []string{strings.TrimSpace(fmt.Sprintf("%d %s %s", s.Attempt, status, conclusion)) + ":"}
-	for _, ev := range a.Events()[a.from:] {
+	for _, ev := range a.Events() {
 		p, ok := ev.Payload.(prdomain.CheckRunCreated)
 		if !ok || a.jobAt(p.Job) != ev.Seq {
 			continue
@@ -173,7 +173,7 @@ func TestRerunLimits(t *testing.T) {
 
 	a = playRun(t, plan("a"))
 	a.runs("a", "failure")
-	a.wait(30*day - a.ReadClock().Now.Sub(a.Events()[a.from].At))
+	a.wait(30*day - a.ReadClock().Now.Sub(a.Events()[0].At))
 	if err := a.rerun(prdomain.WorkflowRunRerequested{}); err != nil {
 		t.Errorf("30 days after its request: %v", err)
 	}

@@ -36,7 +36,7 @@ func tokenWorld(t *testing.T, perms map[string]string) (w *story.World, job *sto
 // refusedJob is why a job may not do what it does with its token.
 func refusedJob(t *testing.T, w *story.World, d eventlog.Draft) error {
 	t.Helper()
-	l := replayed(t, w)
+	l := copied(t, w)
 	if d.At.IsZero() {
 		d.At = w.Now()
 	}
@@ -199,7 +199,7 @@ func TestJobTokenOfAForksBranch(t *testing.T) {
 			continue
 		}
 		w.Check(t)
-		if got := replayed(t, w).Strings(`SELECT p.level FROM installation_tokens t JOIN installation_token_permissions p ON p.token = t.token WHERE t.job_id = ? AND NOT t.ended AND p.name = 'contents'`, job.ID()); !slices.Equal(got, []string{c.level}) {
+		if got := copied(t, w).Strings(`SELECT p.level FROM installation_tokens t JOIN installation_token_permissions p ON p.token = t.token WHERE t.job_id = ? AND NOT t.ended AND p.name = 'contents'`, job.ID()); !slices.Equal(got, []string{c.level}) {
 			t.Errorf("%s: contents at %q, want %s", name, got, c.level)
 		}
 	}

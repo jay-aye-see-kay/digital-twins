@@ -3,7 +3,10 @@ package prproj
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -57,14 +60,37 @@ func insertCommit(ctx context.Context, tx projection.Tx, repoID int64, c *gitmod
 			return err
 		}
 	}
+	return insertFiles(ctx, tx, repoID, c)
+}
+
+// insertFiles records a commit's whole tree, and the contents that the repository doesn't have
+// yet, which of a large tree are few.
+func insertFiles(ctx context.Context, tx projection.Tx, repoID int64, c *gitmodel.Commit) error {
+	if len(c.Files) == 0 {
+		return nil
+	}
+	blobs, contents := make(map[string]string, len(c.Files)), make(map[string]string, len(c.Files))
 	for path, content := range c.Files {
-		blob := gitmodel.BlobSHA(content)
-		if err := exec(ctx, tx, `INSERT OR IGNORE INTO git_blobs (sha, content) VALUES (?, ?)`, blob, content); err != nil {
+		blobs[path] = gitmodel.BlobSHA(content)
+		contents[blobs[path]] = content
+	}
+	list, err := json.Marshal(slices.Sorted(maps.Keys(contents)))
+	if err != nil {
+		return fmt.Errorf("%w: a commit's blobs: %w", projection.ErrFault, err)
+	}
+	lacks, err := queryAll(ctx, tx, scanOne[string], `SELECT value FROM json_each(?2) WHERE NOT EXISTS (SELECT 1 FROM repo_blobs WHERE repo_id = ?1 AND sha = value)`, repoID, string(list))
+	if err != nil {
+		return err
+	}
+	for _, blob := range lacks {
+		if err := exec(ctx, tx, `INSERT OR IGNORE INTO git_blobs (sha, content) VALUES (?, ?)`, blob, contents[blob]); err != nil {
 			return err
 		}
-		if err := exec(ctx, tx, `INSERT OR IGNORE INTO repo_blobs (repo_id, sha, bytes) VALUES (?, ?, ?)`, repoID, blob, len(content)); err != nil {
+		if err := exec(ctx, tx, `INSERT INTO repo_blobs (repo_id, sha, bytes) VALUES (?, ?, ?)`, repoID, blob, len(contents[blob])); err != nil {
 			return err
 		}
+	}
+	for path, blob := range blobs {
 		if err := exec(ctx, tx, `INSERT INTO git_files (repo_id, sha, path, blob_sha, mode) VALUES (?, ?, ?, ?, ?)`, repoID, c.SHA, path, blob, string(c.ModeOf(path))); err != nil {
 			return err
 		}
@@ -74,7 +100,7 @@ func insertCommit(ctx context.Context, tx projection.Tx, repoID int64, c *gitmod
 
 func setBranch(ctx context.Context, tx projection.Tx, repoID int64, name, sha string) error {
 	return exec(ctx, tx, `INSERT INTO git_branches (repo_id, name, tip_sha) VALUES (?, ?, ?)
-		ON CONFLICT (repo_id, name) DO UPDATE SET tip_sha = excluded.tip_sha`, repoID, name, sha)
+		ON CONFLICT (repo_id, name) DO UPDATE SET tip_sha = excluded.tip_sha WHERE tip_sha <> excluded.tip_sha`, repoID, name, sha)
 }
 
 // runInitialCommits gives a repository that starts with content its history:

@@ -73,7 +73,7 @@ func (l *runsLog) step(line string) {
 	case "request":
 		p := actionsRun(l.sha, 0)
 		p.Title, p.Concurrency, p.Jobs = name, l.plans[name].group, l.plans[name].jobs
-		seq := int64(len(l.Events()) + 1)
+		seq := l.Proj.Applied() + 1
 		l.do("alice", p)
 		l.suits[name] = ids.Child(seq, 1)
 	case "start":

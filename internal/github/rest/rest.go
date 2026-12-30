@@ -91,7 +91,7 @@ type Deliveries interface {
 // Feed is the twin's events feed (feed.Feed).
 type Feed interface {
 	Seen(ctx context.Context, of feed.Of, before int64) ([]feed.Item, error)
-	Body(ctx context.Context, id int64, version string) (json.RawMessage, error)
+	Bodies(ctx context.Context, items []feed.Item, version string) ([]json.RawMessage, error)
 }
 
 // Option is what a handler may be given besides what every one needs.

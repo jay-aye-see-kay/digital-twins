@@ -109,7 +109,7 @@ func TestProtectionQueueBesideOthers(t *testing.T) { //nolint:funlen // the ways
 	refused("renamed onto a ruleset's", w, prdomain.BranchRenamed{Repo: "acme/api", Branch: "main", NewName: "trunk"}, prdomain.ErrProtectionUnmodelled, "(Q3)")
 	refused("moved onto a ruleset's", w, prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", NewPattern: "trunk", Rule: protecting(queueRule())}, prdomain.ErrProtectionUnmodelled, "(Q3)")
 	w.Do("alice", prdomain.BranchRenamed{Repo: "acme/api", Branch: "main", NewName: "stem"})
-	if q, err := prdomain.QueueOf(readsOf(t, replayed(t, w)).layers("stem")); err != nil || q == nil || *q != queueRule() {
+	if q, err := prdomain.QueueOf(readsOf(t, copied(t, w)).layers("stem")); err != nil || q == nil || *q != queueRule() {
 		t.Errorf("the renamed branch's queue: %+v, %v", q, err)
 	}
 

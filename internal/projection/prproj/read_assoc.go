@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Association is how an author relates to the repository a pull request, a
@@ -181,23 +182,39 @@ func (e *env) idSet(ctx context.Context, query string, args ...any) (map[int64]b
 }
 
 // committerEmails are the author emails of every commit reachable from the
-// repository's default branch, lower case.
-func (e *env) committerEmails(ctx context.Context, repoID int64) (map[string]bool, error) {
-	emails, err := queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
-		var s string
-		return s, scanErr(rows.Scan(&s))
-	}, `WITH RECURSIVE reach(sha) AS (
-			SELECT b.tip_sha FROM git_branches b JOIN repos r ON r.id = b.repo_id AND b.name = r.default_branch WHERE b.repo_id = ?
-			UNION
-			SELECT p.parent_sha FROM git_parents p JOIN reach ON p.sha = reach.sha WHERE p.repo_id = ?
-		)
-		SELECT DISTINCT lower(c.author_email) FROM git_commits c JOIN reach ON reach.sha = c.sha WHERE c.repo_id = ?`, repoID, repoID, repoID)
-	if err != nil {
-		return nil, err
+// repository's default branch, lower case. They are kept for the branch's last
+// commit, whose history never changes.
+func (e *env) committerEmails(ctx context.Context, repoID int64) (emails map[string]bool, err error) {
+	tips, err := queryAll(ctx, e.db, scanOne[string], `SELECT b.tip_sha FROM git_branches b JOIN repos r ON r.id = b.repo_id AND b.name = r.default_branch WHERE b.repo_id = ?`, repoID)
+	if err != nil || len(tips) == 0 {
+		return map[string]bool{}, err
 	}
-	set := make(map[string]bool, len(emails))
-	for _, s := range emails {
-		set[s] = true
-	}
-	return set, nil
+	err = projection.KeptBy(e.db, committersKey(repoID), func() *committers { return &committers{} }, func(k *committers) error {
+		if k.tip != tips[0] {
+			all, err := queryAll(ctx, e.db, scanOne[string], `WITH RECURSIVE reach(sha) AS (
+					SELECT ?1
+					UNION
+					SELECT p.parent_sha FROM git_parents p JOIN reach ON p.sha = reach.sha WHERE p.repo_id = ?2
+				)
+				SELECT DISTINCT lower(c.author_email) FROM git_commits c JOIN reach ON reach.sha = c.sha WHERE c.repo_id = ?2`, tips[0], repoID)
+			if err != nil {
+				return err
+			}
+			*k = committers{tip: tips[0], emails: make(map[string]bool, len(all))}
+			for _, s := range all {
+				k.emails[s] = true
+			}
+		}
+		emails = k.emails
+		return nil
+	})
+	return emails, err //nolint:wrapcheck // queryAll's
 }
+
+// committers are who has a commit in a branch's history, by the branch's last commit.
+type committers struct {
+	tip    string
+	emails map[string]bool
+}
+
+type committersKey int64

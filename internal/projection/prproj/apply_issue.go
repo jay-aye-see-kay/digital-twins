@@ -119,8 +119,8 @@ func issueIDOf(ctx context.Context, tx projection.Tx, repo string, number int) (
 // are never reused, so a deleted or transferred issue's number, in
 // gone_issues, stays used; card 092).
 func nextNumber(ctx context.Context, tx projection.Tx, repoID int64) (int, error) {
-	return one[int](ctx, tx, `SELECT COALESCE(MAX(number), 0) + 1 FROM (SELECT number FROM issues WHERE repo_id = ?1
-		UNION ALL SELECT number FROM gone_issues WHERE repo_id = ?1)`, repoID)
+	return one[int](ctx, tx, `SELECT max(COALESCE((SELECT max(number) FROM issues WHERE repo_id = ?1), 0),
+		COALESCE((SELECT max(number) FROM gone_issues WHERE repo_id = ?1), 0)) + 1`, repoID)
 }
 
 // insertIssue makes the issues row of a new number, opened by event ev: its

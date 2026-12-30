@@ -146,7 +146,7 @@ func (c *idleConnector) Connect(context.Context) (driver.Conn, error) {
 
 func (c *idleConnector) Driver() driver.Driver { return c.driver }
 
-// The statements a held connection runs of its own.
+// The statements a connection runs of its own, the last three if it is held.
 const (
 	sqlBegin      = "BEGIN"
 	sqlCommit     = "COMMIT"
@@ -251,67 +251,4 @@ func (c *stmtConn) reset(ctx context.Context) error {
 		return fmt.Errorf("%w: its bytes are others", errNotReset)
 	}
 	return c.run(ctx, sqlBegin)
-}
-
-// tick is a transaction inside a held connection's.
-type tick struct{ c *stmtConn }
-
-func (c *stmtConn) beginTick(ctx context.Context) (driver.Tx, error) {
-	if err := c.run(ctx, sqlSavepoint); err != nil {
-		return nil, err
-	}
-	return tick{c}, nil
-}
-
-func (t tick) Commit() error { return t.end(sqlRelease) }
-
-// Rollback undoes the tick, then ends it: a savepoint outlives its rollback.
-func (t tick) Rollback() error { return t.end(sqlRollbackTo, sqlRelease) }
-
-func (t tick) end(queries ...string) error {
-	for _, q := range queries {
-		if err := t.c.run(context.Background(), q); err != nil {
-			t.c.spoiled = true
-			return err
-		}
-	}
-	return nil
-}
-
-// keptStmt is a statement prepared on a held connection by its caller (the
-// reads' cache): closing it leaves it to the connection, so the next projection
-// has it prepared.
-type keptStmt struct {
-	innerStmt
-
-	conn   *stmtConn
-	query  string
-	failed bool
-	once   sync.Once
-}
-
-func (s *keptStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
-	r, err := s.innerStmt.QueryContext(ctx, args)
-	s.failed = s.failed || err != nil
-	return r, err //nolint:wrapcheck // the driver's own answer
-}
-
-// ExecContext isn't cut short by its caller's context: SQLite rolls back the
-// whole transaction of a write it interrupts, and here that is the test's world.
-func (s *keptStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
-	r, err := s.innerStmt.ExecContext(context.WithoutCancel(ctx), args)
-	s.failed = s.failed || err != nil
-	return r, err //nolint:wrapcheck // the driver's own answer
-}
-
-func (s *keptStmt) Close() error {
-	var err error
-	s.once.Do(func() {
-		if s.failed {
-			err = s.conn.drop(s.innerStmt)
-			return
-		}
-		err = s.conn.give(s.query, s.innerStmt)
-	})
-	return err
 }

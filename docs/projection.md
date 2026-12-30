@@ -71,6 +71,7 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 - **Git** comes from `loadStore(ctx, db, repo)`, which gives a copy of the repository's store that is yours to change. It is cheap: commits and objects are kept between writes.
 - **A rule about a later module's rows** is that module's, in its `Module.Objects`, which is asked once the write's own check took it. `prproj` so refuses settings, a visibility or a plan that a repository's rules can't live under ([`check_repo.go`](../internal/projection/prproj/check_repo.go)).
 - **No query that reads everything.** A check runs on every write of its type, and a follow-up on every write there is.
+- **No `LEFT JOIN` on a parameter** where it is asked often (`LEFT JOIN p ON p.actor_id = ?`): SQLite plans such a statement again for each other value, which takes four times as long as running it. A subselect says the same.
 - **The change trusts the check.** It refuses nothing. If it finds the world otherwise, that is a fault (`projection.ErrFault`).
 
 ## Who may do what
@@ -109,7 +110,7 @@ After the change, every module's systems run in the order listed in `module.go`,
 One that a large repository made slow does less, in two ways:
 
 1. **`System.Runs`** lists every type with whether it runs after it. `projection.New` refuses a type that isn't there. GitHub's come from the [event type table](event-log.md#adding-an-event-type) (`gate`, `size`, `rules`).
-2. **[`scope.go`](../internal/projection/prproj/scope.go)** says what it needn't look at. A write that it doesn't know has it look at everything.
+2. **[`scope.go`](../internal/projection/prproj/scope.go)** says what it needn't look at. A write that it doesn't know has it look at everything. `merge_queue` goes by `prdomain.MovesQueues`, as the webhooks do.
 
 `TestNarrowSystemsMissNothing` runs a second twin that skips nothing beside the first, and compares. Tell a new type in `scope_stories_test.go`, and what a system newly reads or writes in `watch_test.go`.
 
@@ -136,7 +137,7 @@ There is no index. A search reads every row that the viewer can see, and `intern
 
 ### What is kept in memory
 
-`projection.KeptBy` keeps a value for one database, dropped if a write rolls back. Keep only what no later write changes: a repository's commits and objects (`store.go`), and workflow files by their text. `TestKeptStoresAreAsLoaded` checks the first.
+`projection.KeptBy` keeps a value for one database, dropped if a write rolls back. Keep only what no later write changes: a repository's commits and objects (`store.go`), workflow files by their text, a workflow run's plan, and who has a commit in the history of a commit (`read_assoc.go`). `TestKeptStoresAreAsLoaded` checks the first.
 
 ### Read traces
 

@@ -87,6 +87,7 @@ func insertVersion(tx projection.Tx, ev eventlog.Event, kind pkgdomain.Kind, in,
 		n, _ := pkgdomain.ParseName(kind, in)
 		tx.Exec(`INSERT INTO packages (id, owner_id, type, name, publisher_id, visibility, created_at, updated_at) VALUES (?, (SELECT id FROM actors WHERE login_key = ?), ?, ?, ?, ?, ?, ?)`,
 			append(append([]any{pkg}, packageArgs(n)...), publisher, string(pkgdomain.NewVisibility(repo != "", public)), ts(ev), ts(ev))...)
+		settleRoles(tx, pkg)
 	}
 	return pkg, tx.ExecAll(`INSERT INTO package_versions (id, package_id, name, description, license, publisher_id, created_at, updated_at) VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?)
 		ON CONFLICT (package_id, name) WHERE deleted_at IS NULL DO NOTHING`, ev.Seq, pkg, name, description, license, publisher, ts(ev), ts(ev)) == 1
@@ -111,10 +112,12 @@ func linkPublished(tx projection.Tx, ev eventlog.Event, pkg int64, source string
 		return
 	}
 	// The check has refused another owner's.
-	tx.ExecAll(`UPDATE packages SET linked = 1, repo_id = ?1, inherits = ?2
+	if tx.ExecAll(`UPDATE packages SET linked = 1, repo_id = ?1, inherits = ?2
 			AND NOT EXISTS (SELECT 1 FROM package_user_grants g WHERE g.package_id = ?3)
 			AND NOT EXISTS (SELECT 1 FROM package_team_grants g WHERE g.package_id = ?3)
-		WHERE id = ?3 AND linked = 0`, repo, orgSettings(tx.DB, owner).InheritAccess, pkg)
+		WHERE id = ?3 AND linked = 0`, repo, orgSettings(tx.DB, owner).InheritAccess, pkg) == 1 {
+		settleRoles(tx, pkg)
+	}
 }
 
 func insertManifest(tx projection.Tx, version int64, p pkgdomain.ContainerManifestPushed, contents pkgdomain.Contents) error {
