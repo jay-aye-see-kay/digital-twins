@@ -61,15 +61,15 @@ Branch: `one-state`. [How to work on it](../../docs/one-state.md#working-on-a-ca
 
 **Speed**, main and here, on a machine that others used too:
 
-|  | main | here |
-| --- | --- | --- |
-| The example world, to its first answer | 0.07 s | 0.10 s |
-| 1,000 builds of 10 jobs, 31,000 writes | 3.4 s | 5.0 to 6.0 s |
-| The same with a webhook for all of it | 7.8 s | 9.0 to 10.2 s |
-| The same run by a rule | 3.8 s | 11.6 to 13.1 s |
-| The same for 100 named agents | 7.2 s | 21 to 27 s |
-| One build of 4,000 jobs, 300 writes | 4.0 s | 5.0 s |
-| Its 3,900 jobs expiring one by one | 52 s | 64 s |
+|                                        | main   | here           |
+| -------------------------------------- | ------ | -------------- |
+| The example world, to its first answer | 0.07 s | 0.10 s         |
+| 1,000 builds of 10 jobs, 31,000 writes | 3.4 s  | 5.0 to 6.0 s   |
+| The same with a webhook for all of it  | 7.8 s  | 9.0 to 10.2 s  |
+| The same run by a rule                 | 3.8 s  | 11.6 to 13.1 s |
+| The same for 100 named agents          | 7.2 s  | 21 to 27 s     |
+| One build of 4,000 jobs, 300 writes    | 4.0 s  | 5.0 s          |
+| Its 3,900 jobs expiring one by one     | 52 s   | 64 s           |
 
 - **Runner rules are three times slower.** A third of that is the deadlines, asked two or three times a write, each with a few queries of 10 to 20 µs. What I would do is above: a deadline that is told until when.
 - **A write** is mostly `derive`, which reads all of the build's jobs, and finding the build and the job twice.
