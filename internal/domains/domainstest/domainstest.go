@@ -76,7 +76,7 @@ func (s *State) Tell(d eventlog.Draft) (eventlog.Event, error) {
 func (s *State) Replay(events []eventlog.Event, after func(i int, ev eventlog.Event)) {
 	s.tb.Helper()
 	for i, ev := range events {
-		got, err := s.Tell(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload})
+		got, err := s.Tell(ev.Draft())
 		if err != nil {
 			s.tb.Fatalf("event %d (%s by %s): %v", ev.Seq, ev.Type(), ev.Actor, err)
 		}

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
@@ -45,17 +46,21 @@ type taker struct {
 	last    *httptest.ResponseRecorder
 }
 
-func newTaker(t *testing.T, seed []byte) *taker {
+func newTaker(t *testing.T, writes []eventlog.Draft) *taker {
 	t.Helper()
-	clk, err := clock.NewManual(time.Date(2026, time.December, 25, 0, 0, 0, 0, time.UTC))
+	clk, err := clock.NewManual(writes[0].At)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(2), Seed: bytes.NewReader(seed)})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(2)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tw.Close() })
+	tw.Tell(t, writes...)
+	if _, err := tw.SetClock(time.Date(2026, time.December, 25, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
 	api, err := server.New(tw.Twin, server.WithAPIURL(githubAPI))
 	if err != nil {
 		t.Fatal(err)
@@ -309,13 +314,13 @@ func takeNPM(k *taker) {
 	alpha(http.MethodGet, web, nil)
 }
 
-func packagesSeed(t *testing.T) []byte {
+func packagesLab(t *testing.T) []eventlog.Draft {
 	t.Helper()
 	plan, err := lab.NewPackagesPlan()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return plan.Seed()
+	return plan.Writes()
 }
 
 func readSynthetic(t *testing.T) *Recording {
@@ -337,7 +342,7 @@ func readSynthetic(t *testing.T) *Recording {
 // TestSyntheticRecording makes a recording of the twin's registries, by way of a
 // capture, and checks that the one kept is it.
 func TestSyntheticRecording(t *testing.T) {
-	k := newTaker(t, packagesSeed(t))
+	k := newTaker(t, packagesLab(t))
 	alpha, layer := takePull(k)
 	takePush(k, alpha, layer)
 	takeAPI(k)
@@ -346,7 +351,10 @@ func TestSyntheticRecording(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := twintest.Of(t, made)
+	text, err := made.JSONL()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if os.Getenv("SYNTHETIC") == "write" {
 		if err := os.WriteFile(syntheticPath, text, 0o600); err != nil {
 			t.Fatal(err)
@@ -360,11 +368,11 @@ func TestSyntheticRecording(t *testing.T) {
 // replaySynthetic replays the synthetic recording, with a change to its steps,
 // against a twin whose tokens, tickets and upload sessions aren't those of the one
 // it was made from. It gives the divergences by step.
-func replaySynthetic(t *testing.T, seed []byte, change func([]Step)) map[int][]Divergence {
+func replaySynthetic(t *testing.T, writes []eventlog.Draft, change func([]Step)) map[int][]Divergence {
 	t.Helper()
 	rec := readSynthetic(t)
 	change(rec.Steps)
-	results, err := Replay(t.Context(), rec, World{Seed: seed, Tokens: lab.PackagesPersonas(), JWTs: lab.JWTs()}, Area)
+	results, err := Replay(t.Context(), rec, World{Writes: writes, Tokens: lab.PackagesPersonas(), JWTs: lab.JWTs()}, Area)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +388,7 @@ func replaySynthetic(t *testing.T, seed []byte, change func([]Step)) map[int][]D
 // TestReplayRegistries shows that a registry's recording replays, and that the
 // replay sees what is wrong in one. It shows nothing of GitHub.
 func TestReplayRegistries(t *testing.T) {
-	seed, rec := packagesSeed(t), readSynthetic(t)
+	seed, rec := packagesLab(t), readSynthetic(t)
 	step := func(method, path string) int {
 		t.Helper()
 		i := slices.IndexFunc(rec.Steps, func(s Step) bool {

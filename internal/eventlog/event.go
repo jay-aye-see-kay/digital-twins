@@ -82,6 +82,11 @@ type Event struct {
 // Type is the payload's.
 func (e Event) Type() Type { return e.Payload.EventType() }
 
+// Draft is the write as it was given, with its time, to be done again elsewhere.
+func (e Event) Draft() Draft {
+	return Draft{Actor: e.Actor, Installation: e.Installation, Job: e.Job, At: e.At, Payload: e.Payload}
+}
+
 // Valid is why no state would take the write, for what of that needs none.
 func (e Event) Valid() error {
 	switch {

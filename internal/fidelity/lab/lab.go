@@ -20,8 +20,6 @@
 package lab
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -208,18 +206,17 @@ func sorted() []tagged {
 	return acts
 }
 
-// A Plan is the whole lab told once: its seed, and which of the seed's events
-// each act caused, so the seed can be had without some acts.
+// A Plan is the whole lab told once: its writes, and which of them are each act's, so they
+// can be had without some acts.
 type Plan struct {
-	seed  []byte
-	lines [][]byte // the seed's events, one per line
-	acts  []planAct
+	writes []eventlog.Draft
+	acts   []planAct
 }
 
 type planAct struct {
 	chapter string
 	source  string // recorded operation, for types requiring source-aware ownership
-	first   int    // index of the act's first event in lines
+	first   int    // index of the act's first write in writes
 	types   []eventlog.Type
 }
 
@@ -227,23 +224,25 @@ type planAct struct {
 func NewPlan() (*Plan, error) { return plan(sorted()) }
 
 func plan(all []tagged) (*Plan, error) {
-	p := &Plan{}
 	w, acts, err := tell(all)
 	if err != nil {
 		return nil, err
 	}
-	p.acts = acts
-	if p.seed, err = w.JSONL(); err != nil {
+	told, err := w.Events()
+	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrTell, err)
 	}
-	p.lines = bytes.Split(bytes.TrimSuffix(p.seed, []byte("\n")), []byte("\n"))
+	p := &Plan{acts: acts}
+	for _, ev := range told {
+		p.writes = append(p.writes, ev.Draft())
+	}
 	return p, nil
 }
 
-// Seed is the lab's seed.
-func (p *Plan) Seed() []byte { return p.seed }
+// Writes are the lab's, in order.
+func (p *Plan) Writes() []eventlog.Draft { return p.writes }
 
-// Without is the seed for replaying one capture's writes: without each act of
+// Without is the writes for replaying one capture's writes: without each act of
 // the chapter whose events are all claimed for their source, because the twin
 // makes those itself when the replay sends the recorded write. An act that
 // tells even one unclaimed event stays whole, so a write that causes several
@@ -253,16 +252,14 @@ func (p *Plan) Seed() []byte { return p.seed }
 // The events left keep the IDs they refer to: events refer to what they create
 // by sequence number (a comment's database ID), and the twin gives a live
 // write the number the full telling gave its act, provided the replay appends
-// it in the same place in the order (internal/fidelity feeds the lines and the
-// writes as one stream in time order). A write that lands elsewhere, or
+// it in the same place in the order (internal/fidelity feeds these and the
+// capture's as one stream in time order). A write that lands elsewhere, or
 // isn't made, shifts the numbers of what follows, and the events that refer
 // to them are refused when the replay feeds them. That is loud, and the fix
-// is the act's time, which should be the step's (the response's Date). The
-// lines have no "seq", as a seed may not. changed says whether anything was
-// left out; if not, the seed is the whole lab's.
-func (p *Plan) Without(chapter string, claimed Claimed) (seed []byte, changed bool) {
-	drop := make([]bool, len(p.lines))
-	dropped := false
+// is the act's time, which should be the step's (the response's Date). changed
+// says whether anything was left out.
+func (p *Plan) Without(chapter string, claimed Claimed) (left []eventlog.Draft, changed bool) {
+	drop := make([]bool, len(p.writes))
 	for _, a := range p.acts {
 		if a.chapter != chapter || claimed == nil || len(a.types) == 0 {
 			continue
@@ -277,35 +274,14 @@ func (p *Plan) Without(chapter string, claimed Claimed) (seed []byte, changed bo
 		for i := range a.types {
 			drop[a.first+i] = true
 		}
-		dropped = true
+		changed = true
 	}
-	if !dropped {
-		return p.seed, false
-	}
-	var out bytes.Buffer
-	for i, line := range p.lines {
-		if drop[i] {
-			continue
+	for i, d := range p.writes {
+		if !drop[i] {
+			left = append(left, d)
 		}
-		out.Write(withoutSeq(line))
-		out.WriteByte('\n')
 	}
-	return out.Bytes(), true
-}
-
-// withoutSeq is a seed line without its "seq" (the line is the story's own
-// output, so it parses).
-func withoutSeq(line []byte) []byte {
-	var m map[string]json.RawMessage
-	if json.Unmarshal(line, &m) != nil {
-		return line
-	}
-	delete(m, "seq")
-	kept, err := json.Marshal(m)
-	if err != nil {
-		return line
-	}
-	return kept
+	return left, changed
 }
 
 // tell tells the acts in order, and returns for each what it caused (the held
@@ -349,15 +325,6 @@ func tell(acts []tagged) (*story.World, []planAct, error) {
 		return nil, nil, fmt.Errorf("%w: %w", ErrTell, err)
 	}
 	return w, out, nil
-}
-
-// JSONL is the lab's seed.
-func JSONL() ([]byte, error) {
-	p, err := NewPlan()
-	if err != nil {
-		return nil, err
-	}
-	return p.Seed(), nil
 }
 
 // The profile text GitHub shows (the scopes capture).

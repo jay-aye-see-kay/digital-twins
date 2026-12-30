@@ -120,7 +120,7 @@ func newLaterReads(t *testing.T, start time.Time, token func(string) string) *la
 func (r *laterReads) tell(ev eventlog.Event, until time.Time) {
 	r.t.Helper()
 	r.moveTo(ev.At)
-	r.tw.Tell(r.t, eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload})
+	r.tw.Tell(r.t, ev.Draft())
 	r.look(ev)
 	if !finishedLate(ev.Payload) {
 		return

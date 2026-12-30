@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
 const root = "../.."
@@ -287,7 +286,10 @@ func TestReplayScriptedFault(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays a recording three times")
 	}
-	seed := twintest.Of(t, lab)
+	plan, err := lab.NewPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
 	f, err := os.Open(Scenario{Name: scReads}.RecordingPath(root))
 	if err != nil {
 		t.Fatal(err)
@@ -299,7 +301,7 @@ func TestReplayScriptedFault(t *testing.T) {
 	}
 	replay := func(faults ...string) map[int]string {
 		t.Helper()
-		results, err := Replay(t.Context(), rec, World{Seed: seed, Tokens: personas(rec), JWTs: lab.JWTs(), Minted: lab.Minted(), Faults: faults}, Area)
+		results, err := Replay(t.Context(), rec, World{Writes: plan.Writes(), Tokens: personas(rec), JWTs: lab.JWTs(), Minted: lab.Minted(), Faults: faults}, Area)
 		if err != nil {
 			t.Fatal(err)
 		}
