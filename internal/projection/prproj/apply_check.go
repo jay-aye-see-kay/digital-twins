@@ -191,22 +191,31 @@ func applyCheckRunCreated(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 			}
 		}
 	}
-	actions, err := json.Marshal(slices.Concat([]prdomain.CheckAction{}, p.Actions))
-	if err != nil {
-		return fmt.Errorf("%w: the actions of a check run: %w", projection.ErrFault, err)
-	}
 	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, unexpanded, status, conclusion,
-		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at, maker, waiting_since, queued_at, no_outputs, ended_seq, actions)
+		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at, maker, waiting_since, queued_at, no_outputs, ended_seq)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3 AND ?7 IS NOT NULL), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, (SELECT job FROM check_runs WHERE id = ?20),
-			CASE WHEN ?9 = 'waiting' THEN ?18 END, ?21, ?22 IS NOT NULL, ?22, ?23)`,
+			CASE WHEN ?9 = 'waiting' THEN ?18 END, ?21, ?22 IS NOT NULL, ?22)`,
 		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, job, b2i(unexpanded), string(status), null(string(conclusion)),
-		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale, ev.Job, queued, ended, string(actions)); err != nil {
+		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale, ev.Job, queued, ended); err != nil {
 		return err
 	}
-	if err := annotate(ctx, tx, ev.Seq, ev.Seq, p.Output); err != nil || p.Job == 0 {
+	if err := errors.Join(annotate(ctx, tx, ev.Seq, ev.Seq, p.Output), setActions(tx, ev.Seq, p.Actions)); err != nil || p.Job == 0 {
 		return err
 	}
 	return jobInGroup(ctx, tx, ev, suite, ev.Seq, p.Concurrency)
+}
+
+// setActions gives a check run its buttons, in place of any that it had, if a write has some.
+func setActions(tx projection.Tx, run int64, actions []prdomain.CheckAction) error {
+	if len(actions) == 0 {
+		return nil
+	}
+	text, err := json.Marshal(actions)
+	if err != nil {
+		return fmt.Errorf("%w: the actions of check run %d: %w", projection.ErrFault, run, err)
+	}
+	tx.Exec(`UPDATE check_runs SET actions = ? WHERE id = ?`, string(text), run)
+	return nil
 }
 
 // suiteOfNew is the suite a new run is in: the one that a GitHub Actions job names, its
@@ -347,13 +356,6 @@ func applyCheckRunUpdated(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 	if p.ExternalID != nil {
 		set["external_id"] = *p.ExternalID
 	}
-	if len(p.Actions) > 0 {
-		actions, err := json.Marshal(p.Actions)
-		if err != nil {
-			return fmt.Errorf("%w: check run %d's actions: %w", projection.ErrFault, p.Run, err)
-		}
-		set["actions"] = string(actions)
-	}
 	setOutput(set, p.Output)
 	if len(set) > 0 {
 		cols := slices.Sorted(maps.Keys(set))
@@ -371,6 +373,7 @@ func applyCheckRunUpdated(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 		return err
 	}
 	return errors.Join(
+		setActions(tx, p.Run, p.Actions),
 		reportJob(ctx, tx, ev, p),
 		execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), suite),
 		jobInGroup(ctx, tx, ev, suite, p.Run, p.Concurrency),

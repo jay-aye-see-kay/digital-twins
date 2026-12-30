@@ -153,15 +153,22 @@ func followDeployments(db projection.DB, offer func(eventlog.Draft) (goOn bool))
 	}
 }
 
-// environmentIn is an environment of the repository, for who may configure them: an administrator, and
-// an App with administration at write, which is its role (documented: "Administration" repository
-// permissions (write)). Its name is as it was made.
-func environmentIn(db projection.DB, ev eventlog.Event, repo, named string) (id int64, name string, policy prdomain.BranchPolicy, err error) {
+// environmentIn is an environment that is there.
+type environmentIn struct {
+	id     int64
+	name   string // as it was made
+	policy prdomain.BranchPolicy
+}
+
+// environmentAccess is an environment of the repository, for who may configure them: an administrator,
+// and an App with administration at write, which is its role (documented: "Administration" repository
+// permissions (write)).
+func environmentAccess(db projection.DB, ev eventlog.Event, repo, name string) (env environmentIn, err error) {
 	a, err := repoAccess(db, ev, repo, orgdomain.Admin)
-	if err == nil && !db.Get(`SELECT id, name, policy FROM environments WHERE repo_id = ? AND name_key = ?`, []any{a.ID, key(named)}, &id, &name, &policy) {
-		err = fmt.Errorf("%w: environment %q in %s", eventlog.ErrReference, named, repo)
+	if err == nil && !db.Get(`SELECT id, name, policy FROM environments WHERE repo_id = ? AND name_key = ?`, []any{a.ID, key(name)}, &env.id, &env.name, &env.policy) {
+		err = fmt.Errorf("%w: environment %q in %s", eventlog.ErrReference, name, repo)
 	}
-	return id, name, policy, err
+	return env, err
 }
 
 func checkEnvironmentConfigured(db projection.DB, ev eventlog.Event, p prdomain.EnvironmentConfigured) error {
@@ -205,18 +212,18 @@ func checkEnvironmentConfigured(db projection.DB, ev eventlog.Event, p prdomain.
 }
 
 func checkEnvironmentDeleted(db projection.DB, ev eventlog.Event, p prdomain.EnvironmentDeleted) error {
-	_, _, _, err := environmentIn(db, ev, p.Repo, p.Name)
+	_, err := environmentAccess(db, ev, p.Repo, p.Name)
 	return err
 }
 
-// checkNamePattern checks a name pattern an environment is to have: one that File.fnmatch can match a
+// checkPattern checks a name pattern the environment is to have: one that File.fnmatch can match a
 // ref's name with, which it hasn't got for that target (GitHub's 303 for one it has).
-func checkNamePattern(db projection.DB, environment int64, called, name string, target prdomain.PolicyTarget, but int64) error {
+func (e environmentIn) checkPattern(db projection.DB, name string, target prdomain.PolicyTarget, but int64) error {
 	if err := prdomain.ValidPattern(name); err != nil {
 		return err
 	}
-	if db.Has(`SELECT 1 FROM environment_patterns WHERE environment_id = ? AND name = ? AND target = ? AND id <> ?`, environment, name, string(target), but) {
-		return fmt.Errorf("%w: the name pattern %q of environment %s", eventlog.ErrExists, name, called)
+	if db.Has(`SELECT 1 FROM environment_patterns WHERE environment_id = ? AND name = ? AND target = ? AND id <> ?`, e.id, name, string(target), but) {
+		return fmt.Errorf("%w: the name pattern %q of environment %s", eventlog.ErrExists, name, e.name)
 	}
 	return nil
 }
@@ -225,34 +232,34 @@ func checkBranchPolicyCreated(db projection.DB, ev eventlog.Event, p prdomain.De
 	if p.Target != prdomain.PolicyBranch && p.Target != prdomain.PolicyTag {
 		return fmt.Errorf("%w: a name pattern is of a branch or a tag, not %q", eventlog.ErrInvalid, p.Target)
 	}
-	id, name, policy, err := environmentIn(db, ev, p.Repo, p.Environment)
+	env, err := environmentAccess(db, ev, p.Repo, p.Environment)
 	if err != nil {
 		return err
 	}
-	if policy != prdomain.BranchPolicyCustom {
-		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, prdomain.ErrNoCustomPolicies, name)
+	if env.policy != prdomain.BranchPolicyCustom {
+		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, prdomain.ErrNoCustomPolicies, env.name)
 	}
-	return checkNamePattern(db, id, name, p.Name, p.Target, 0)
+	return env.checkPattern(db, p.Name, p.Target, 0)
 }
 
-// patternOf is environmentIn, and the target of one of its name patterns.
-func patternOf(db projection.DB, ev eventlog.Event, repo, named string, pattern int64) (id int64, name string, target prdomain.PolicyTarget, err error) {
-	id, name, _, err = environmentIn(db, ev, repo, named)
-	if err == nil && !db.Get(`SELECT target FROM environment_patterns WHERE id = ? AND environment_id = ?`, []any{pattern, id}, &target) {
-		err = fmt.Errorf("%w: name pattern %d of environment %s", eventlog.ErrReference, pattern, name)
+// patternAccess is environmentAccess, and the target of one of its name patterns.
+func patternAccess(db projection.DB, ev eventlog.Event, repo, name string, pattern int64) (env environmentIn, target prdomain.PolicyTarget, err error) {
+	env, err = environmentAccess(db, ev, repo, name)
+	if err == nil && !db.Get(`SELECT target FROM environment_patterns WHERE id = ? AND environment_id = ?`, []any{pattern, env.id}, &target) {
+		err = fmt.Errorf("%w: name pattern %d of environment %s", eventlog.ErrReference, pattern, env.name)
 	}
-	return id, name, target, err
+	return env, target, err
 }
 
 func checkBranchPolicyUpdated(db projection.DB, ev eventlog.Event, p prdomain.DeploymentBranchPolicyUpdated) error {
-	id, name, target, err := patternOf(db, ev, p.Repo, p.Environment, p.Policy)
+	env, target, err := patternAccess(db, ev, p.Repo, p.Environment, p.Policy)
 	if err != nil {
 		return err
 	}
-	return checkNamePattern(db, id, name, p.Name, target, p.Policy)
+	return env.checkPattern(db, p.Name, target, p.Policy)
 }
 
 func checkBranchPolicyDeleted(db projection.DB, ev eventlog.Event, p prdomain.DeploymentBranchPolicyDeleted) error {
-	_, _, _, err := patternOf(db, ev, p.Repo, p.Environment, p.Policy)
+	_, _, err := patternAccess(db, ev, p.Repo, p.Environment, p.Policy)
 	return err
 }
