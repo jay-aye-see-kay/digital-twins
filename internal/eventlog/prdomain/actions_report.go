@@ -116,12 +116,12 @@ func (p CheckRunUpdated) checkReported(run ReportedRun) error {
 	return Unmodelled("a job's conclusion %q", p.Conclusion)
 }
 
-// Follows refuses what doesn't follow from the run's status, whose it is: stale is that it is
-// incomplete CheckRunStaleAfter it was made.
-func (p CheckRunUpdated) Follows(was CheckStatus, stale bool) error {
+// Follows refuses what doesn't follow from the run's status: stale is when it goes stale if it
+// isn't completed, zero for a GitHub Actions job, which never does.
+func (p CheckRunUpdated) Follows(was CheckStatus, stale, at time.Time) error {
 	switch completed := was == CheckCompleted; {
-	case !completed && stale:
-		return Unmodelled("run %d went stale, %d days after it was made", p.Run, CheckRunStaleAfter/(24*time.Hour))
+	case !completed && !stale.IsZero() && !at.Before(stale):
+		return Unmodelled("run %d went stale at %s", p.Run, stale.Format(time.RFC3339))
 	case completed && (p.Status == CheckQueued || p.Status == CheckInProgress) && p.Conclusion == "":
 		return Unmodelled("reopening completed run %d", p.Run)
 	case !completed && (p.Status == CheckCompleted || p.CompletedAt != nil) && p.Conclusion == "":

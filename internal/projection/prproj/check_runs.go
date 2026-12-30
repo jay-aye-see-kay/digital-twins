@@ -3,6 +3,7 @@ package prproj
 import (
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -78,10 +79,10 @@ func checkCheckRunUpdated(blobs blob.Source) func(projection.DB, eventlog.Event,
 			return err
 		}
 		var app, suite int64
-		var stale bool
+		var stale time.Time // when it goes stale, as an App's run does that isn't completed
 		was := prdomain.ReportedRun{LoggedSteps: map[int]bool{}}
-		if !db.Get(`SELECT app_id, suite_id, name, status, COALESCE(job, 0), COALESCE(attempt, 0), COALESCE(stale_at <= ?, 0) FROM check_runs WHERE id = ? AND repo_id = ?`, []any{ts(ev), p.Run, a.ID},
-			&app, &suite, &was.Name, &was.Status, &was.Job, &was.Attempt, &stale) {
+		if !db.Get(`SELECT app_id, suite_id, name, status, COALESCE(job, 0), COALESCE(attempt, 0), COALESCE(stale_at, '0001-01-01T00:00:00Z') FROM check_runs WHERE id = ? AND repo_id = ?`, []any{p.Run, a.ID},
+			&app, &suite, &was.Name, &was.Status, &was.Job, &was.Attempt, projection.ScanTime(&stale)) {
 			return fmt.Errorf("%w: check run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
 		}
 		if app != a.By.ID {
@@ -108,7 +109,7 @@ func checkCheckRunUpdated(blobs blob.Source) func(projection.DB, eventlog.Event,
 		if err := p.Leaves(blobs, ev.Actor, was); err != nil {
 			return err //nolint:wrapcheck // the refusal
 		}
-		if err := p.Follows(was.Status, stale); err != nil || p.Name == nil || *p.Name == was.Name {
+		if err := p.Follows(was.Status, stale, ev.At); err != nil || p.Name == nil || *p.Name == was.Name {
 			return err //nolint:wrapcheck // as above
 		}
 		return checkRunsNamed(db, suite, *p.Name)

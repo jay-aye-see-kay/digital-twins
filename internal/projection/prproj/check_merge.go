@@ -84,6 +84,9 @@ func checkMergeNow(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, pr
 	if err := p.MethodRefused(a.Settings, by, layers); err != nil {
 		return err //nolint:wrapcheck // the refusal
 	}
+	if pr.state == prdomain.Merged {
+		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, prdomain.ErrAlreadyMerged, pr.number)
+	}
 	if err := pr.ready(); err != nil {
 		return err
 	}
@@ -114,9 +117,14 @@ func checkMergeNow(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, pr
 	}
 	in := pr.input(p, prdomain.ActorIdentity(a.By.Login, a.By.ID), ev)
 	in.Base = base.SHA
+	return checkMerged(db, ev, a, store, pr, in)
+}
+
+// checkMerged refuses a merge for the commits that it would make on the base.
+func checkMerged(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, store *gitmodel.Store, pr mergingPull, in prdomain.MergeInput) error {
 	commits, err := prdomain.PlanMerge(store, in)
 	if err != nil {
-		return err //nolint:wrapcheck // as above
+		return err //nolint:wrapcheck // the refusal
 	}
 	tip := commits[len(commits)-1].SHA
 	if err := prdomain.CheckJobRef(ev.Job, store, gitmodel.HeadsPrefix+pr.base, tip, commits...); err != nil {
@@ -127,12 +135,10 @@ func checkMergeNow(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, pr
 
 // ready refuses a pull request that isn't open, or is a draft.
 func (pr mergingPull) ready() error {
-	switch {
-	case pr.state == prdomain.Merged:
-		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, prdomain.ErrAlreadyMerged, pr.number)
-	case pr.state != prdomain.Open:
+	if pr.state != prdomain.Open {
 		return fmt.Errorf("%w: #%d is %s, not open", eventlog.ErrNotAllowed, pr.number, pr.state)
-	case pr.draft:
+	}
+	if pr.draft {
 		return fmt.Errorf("%w: #%d is a draft", eventlog.ErrNotAllowed, pr.number)
 	}
 	return nil

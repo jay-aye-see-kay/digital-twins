@@ -76,6 +76,9 @@ type trigger struct {
 
 // runRunStarts is the run_starts system. It runs once all that the write did is in the rows.
 func runRunStarts(tx projection.Tx, ev eventlog.Event) error {
+	if p, ok := ev.Payload.(orgdomain.WorkflowRunsSet); ok && !p.Start {
+		return forgetNotStarted(tx, ev)
+	}
 	if !prdomain.MovesRefs(ev.Payload) || orgdomain.IsActions(ev.Actor) {
 		// "Events triggered by the GITHUB_TOKEN will not create a new workflow run."
 		return nil
@@ -107,6 +110,21 @@ func runRunStarts(tx projection.Tx, ev eventlog.Event) error {
 	return gateAgain(tx.Context(), tx, ev, gatePulls{
 		where: `id IN (SELECT p.id FROM runs_not_started n JOIN pulls p ON p.repo_id = n.repo_id AND p.head_sha = n.sha WHERE n.seq = ?2)`, args: []any{ev.Seq},
 	})
+}
+
+// forgetNotStarted forgets the runs that couldn't be started where the harness has turned that
+// off: nothing says any more that they are missing, and no merge waits for them.
+func forgetNotStarted(tx projection.Tx, ev eventlog.Event) error {
+	for _, repo := range projection.All(tx.DB, scanOne[int64], `SELECT DISTINCT repo_id FROM runs_not_started ORDER BY repo_id`) {
+		if orgproj.StartsRuns(tx.DB, repo) {
+			continue
+		}
+		tx.ExecAll(`DELETE FROM runs_not_started WHERE repo_id = ?`, repo)
+		if err := gateAgain(tx.Context(), tx, ev, gatePulls{where: `repo_id = ?2`, args: []any{repo}}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // starting is the runs that one write starts, and whether it noted one that it can't.

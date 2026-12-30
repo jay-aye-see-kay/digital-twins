@@ -470,4 +470,3 @@ func WithPlanned(store *gitmodel.Store, planned []*gitmodel.Commit) *gitmodel.St
 	}
 	return store
 }
-
