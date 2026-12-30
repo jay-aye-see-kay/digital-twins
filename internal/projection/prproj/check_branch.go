@@ -2,6 +2,8 @@ package prproj
 
 import (
 	"database/sql"
+	"fmt"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/codeowners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -255,4 +257,116 @@ func checkCommitsPushed(db projection.DB, ev eventlog.Event, p prdomain.CommitsP
 		return err
 	}
 	return prdomain.CheckPushTime(a.RepoInfo, p.Repo, p.Branch, ev.At, empty) //nolint:wrapcheck // as above
+}
+
+// checkRefCreated, checkRefUpdated and checkRefDeleted are what git's own push is held to, and a
+// ref written over the API.
+func checkRefCreated(db projection.DB, ev eventlog.Event, p prdomain.RefCreated) error {
+	a, err := repoAccess(db, ev, p.Repo, orgdomain.Write)
+	if err != nil {
+		return err
+	}
+	store, err := loadStore(db.Context(), db, a.ID)
+	if err != nil {
+		return err
+	}
+	if store, err = p.Lands(store); err != nil {
+		return err //nolint:wrapcheck // the refusal
+	}
+	if err := prdomain.CheckJobRef(ev.Job, store, p.Ref, p.SHA); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	branch, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix)
+	if !ok {
+		return checkTag(db, a, store, p.Ref, "", p.SHA)
+	}
+	if err := checkCreation(db, ev, a, store, branch, p.SHA); err != nil {
+		return err
+	}
+	return checkNoPullOf(db, a, branch)
+}
+
+// checkNoPullOf refuses a branch made or deleted directly that a pull request names: what GitHub
+// does to that then (a head_ref_restored event, closing it) isn't modelled.
+func checkNoPullOf(db projection.DB, a orgproj.RepoAccess, branch string) error {
+	if db.Has(`SELECT 1 FROM pulls WHERE head_repo_id = ? AND head_branch = ?`, a.ID, branch) {
+		return fmt.Errorf("%w: %w: branch %q heads a pull request", eventlog.ErrInvalid, prdomain.ErrRefUnmodelled, branch)
+	}
+	var number int
+	if db.Get(`SELECT number FROM pulls WHERE repo_id = ? AND base_branch = ? ORDER BY number LIMIT 1`, []any{a.ID, branch}, &number) {
+		return fmt.Errorf("%w: %w: branch %q is #%d's base", eventlog.ErrInvalid, prdomain.ErrRefUnmodelled, branch, number)
+	}
+	return nil
+}
+
+func checkRefUpdated(db projection.DB, ev eventlog.Event, p prdomain.RefUpdated) error {
+	a, err := repoAccess(db, ev, p.Repo, orgdomain.Write)
+	if err != nil {
+		return err
+	}
+	store, err := loadStore(db.Context(), db, a.ID)
+	if err != nil {
+		return err
+	}
+	store, old, err := p.Lands(store)
+	if err != nil {
+		return err //nolint:wrapcheck // the refusal
+	}
+	if branch, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
+		return checkMove(db, ev, a, store, branch, p.SHA)
+	}
+	if err := prdomain.CheckJobRef(ev.Job, store, p.Ref, p.SHA); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	return checkTag(db, a, store, p.Ref, old, p.SHA)
+}
+
+func checkRefDeleted(db projection.DB, ev eventlog.Event, p prdomain.RefDeleted) error {
+	a, err := repoAccess(db, ev, p.Repo, orgdomain.Write)
+	if err != nil {
+		return err
+	}
+	store, err := loadStore(db.Context(), db, a.ID)
+	if err != nil {
+		return err
+	}
+	old, err := p.Goes(store)
+	if err != nil {
+		return err //nolint:wrapcheck // the refusal
+	}
+	branch, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix)
+	if !ok {
+		if tag := strings.TrimPrefix(p.Ref, gitmodel.TagsPrefix); db.Has(`SELECT 1 FROM releases WHERE repo_id = ? AND tag_name = ? AND NOT draft`, a.ID, tag) && tag != p.Ref {
+			// What GitHub makes of the release then no page says.
+			return fmt.Errorf("%w: %w: deleting the tag %q, which a published release is of", eventlog.ErrInvalid, prdomain.ErrReleaseUnmodelled, tag)
+		}
+		return checkTag(db, a, store, p.Ref, old, "")
+	}
+	if branch == a.DefaultBranch {
+		return fmt.Errorf("%w: %w: deleting the default branch %q", eventlog.ErrInvalid, prdomain.ErrRefUnmodelled, branch)
+	}
+	// Before what a deletion would do to a pull request: a branch that can't be deleted does
+	// nothing to one.
+	if err := checkDeletion(db, a, branch); err != nil {
+		return err
+	}
+	return checkNoPullOf(db, a, branch)
+}
+
+// checkTag refuses the making, the move or the deletion of a tag that a ruleset keeps the writer
+// from. from and to are prdomain.TagChange's, and store has the objects that the write brings. Any
+// other ref is nobody's to hold.
+func checkTag(db projection.DB, a orgproj.RepoAccess, store *gitmodel.Store, ref, from, to string) error {
+	if !strings.HasPrefix(ref, gitmodel.TagsPrefix) {
+		return nil
+	}
+	layers, err := rulesetLayers(db.Context(), db, a.ID, a.DefaultBranch, ref)
+	if err != nil || len(layers) == 0 {
+		return err
+	}
+	by, err := ruleActorIn(db, a)
+	if err != nil {
+		return err
+	}
+	return prdomain.RefuseChange(by, layers, prdomain.TagChange(store, from, to, tipsOf(store)), ref, a.FullName) //nolint:wrapcheck // the refusal
 }

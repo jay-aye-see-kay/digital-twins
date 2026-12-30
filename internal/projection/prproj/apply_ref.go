@@ -26,9 +26,9 @@ func refFeature() feature {
 		Name:   "refs",
 		Tables: slices.Concat(gitRefTables(), refTables()),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeRefCreated: projection.Unchecked(applyRefCreated),
-			prdomain.TypeRefUpdated: projection.Unchecked(applyRefUpdated),
-			prdomain.TypeRefDeleted: projection.Unchecked(applyRefDeleted),
+			prdomain.TypeRefCreated: projection.Checked(checkRefCreated, applyRefCreated),
+			prdomain.TypeRefUpdated: projection.Checked(checkRefUpdated, applyRefUpdated),
+			prdomain.TypeRefDeleted: projection.Checked(checkRefDeleted, applyRefDeleted),
 		},
 		Bumps: refBumpRules(),
 	}

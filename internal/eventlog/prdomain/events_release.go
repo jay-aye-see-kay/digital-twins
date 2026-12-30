@@ -277,8 +277,13 @@ func (d *Domain) checkRelease(ev eventlog.Event, a access, w releaseWrite) error
 		return err
 	}
 	if !w.draft && !tagged {
-		// Publishing makes the tag, as whoever publishes would by a push.
-		if err := (RefCreated{Repo: a.rs.fullName, Ref: gitmodel.TagsPrefix + w.tag, SHA: c.SHA}).check(d, ev); err != nil {
+		// Publishing makes the tag, as whoever publishes would by a push (401: prproj's
+		// checkRefCreated, whole).
+		tag := RefCreated{Repo: a.rs.fullName, Ref: gitmodel.TagsPrefix + w.tag, SHA: c.SHA}
+		if store, err = tag.Lands(store); err != nil {
+			return err
+		}
+		if err := d.checkTag(ev, a, store, tag.Ref, "", tag.SHA); err != nil {
 			return err
 		}
 	}
@@ -458,20 +463,6 @@ func (p ReleaseDeleted) apply(d *Domain, _ eventlog.Event) {
 		}
 	}
 	s.settle(0)
-}
-
-// releasedTag refuses the deletion of a tag that a published release is of:
-// what GitHub makes of the release then no page says.
-func (rs *repoState) releasedTag(ref string) error {
-	if rs.releases == nil {
-		return nil
-	}
-	for _, r := range rs.releases.all {
-		if !r.draft && gitmodel.TagsPrefix+r.tag == ref {
-			return fmt.Errorf("%w: %w: deleting the tag %q, which a published release is of", eventlog.ErrInvalid, ErrReleaseUnmodelled, r.tag)
-		}
-	}
-	return nil
 }
 
 // ReleaseCase is what an ErrReleaseUnmodelled is about, in the words of

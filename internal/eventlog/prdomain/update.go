@@ -471,10 +471,3 @@ func WithPlanned(store *gitmodel.Store, planned []*gitmodel.Commit) *gitmodel.St
 	return store
 }
 
-// checkDeletion refuses the deletion of a branch whose layers don't allow it.
-func (d *Domain) checkDeletion(ev eventlog.Event, a access, branch string) error {
-	if err := d.queueHoldsDeletion(a, branch, "deleting"); err != nil {
-		return err
-	}
-	return d.refuseChange(ev, a, branch, d.layers(a.rs, branch), BranchChange{Kind: BranchDeletion})
-}
