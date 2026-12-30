@@ -507,8 +507,8 @@ func TestWhoHears(t *testing.T) { //nolint:funlen // a table
 	for _, b := range [][2]string{{"first", "main"}, {"first", "dev"}, {"phone", "main"}} {
 		h.tell("builds/create-build", pipelines+"/"+b[0]+"/builds", all, `{"commit":"HEAD","branch":"`+b[1]+`"}`, http.StatusCreated)
 	}
-	for name, cluster := range map[string]string{"ci-1": "Linux", "mac-1": "Mac"} {
-		if err := h.event(alice, builddomain.AgentConnected{Organization: "acme", Name: name, Cluster: cluster}); err != nil {
+	for _, a := range [][2]string{{"ci-1", "Linux"}, {"mac-1", "Mac"}} {
+		if err := h.event(alice, builddomain.AgentConnected{Organization: "acme", Name: a[0], Cluster: a[1]}); err != nil {
 			t.Fatal(err)
 		}
 	}

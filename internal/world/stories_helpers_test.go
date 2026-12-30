@@ -44,7 +44,7 @@ func newStoryTwin(t *testing.T, name string) *storyTwin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: seed})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img})
 	if err != nil {
 		t.Fatalf("story %s doesn't load: %v", name, err)
 	}

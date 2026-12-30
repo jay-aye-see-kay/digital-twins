@@ -60,7 +60,7 @@ func TestConsumerPullRequestSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: seed})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img})
 	if err != nil {
 		t.Fatal(err)
 	}

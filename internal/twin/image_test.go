@@ -69,7 +69,18 @@ func TestAStoryAndItsImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := everythingOf(t, stepTwin(t, now, Config{From: img})), everythingOf(t, told); !reflect.DeepEqual(got, want) {
+	rows := func(tw *Twin) string {
+		t.Helper()
+		if err := tw.Exclusive(func() error { return nil }); err != nil { // the clock's row is written by who asks
+			t.Fatal(err)
+		}
+		all, err := tw.state.Dump(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all
+	}
+	if got, want := rows(stepTwin(t, now, Config{From: img})), rows(told); got != want {
 		t.Error("a twin of the image isn't the one that the story was told to")
 	}
 	with := func() *Twin {
