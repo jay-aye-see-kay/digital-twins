@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Ruleset is a repository's ruleset with all that its events gave it, who it
@@ -72,7 +73,7 @@ func (r *Reader) RulesetState(ctx context.Context, repo string, id int64) (Rules
 	if err != nil {
 		return Ruleset{}, false, err
 	}
-	out, err := e.rulesets(ctx, `repo_id = (SELECT id FROM repos WHERE full_name_key = ?) AND id = ?`, key(repo), id)
+	out, err := rulesetsOf(ctx, e.db, `repo_id = (SELECT id FROM repos WHERE full_name_key = ?) AND id = ?`, key(repo), id)
 	if err != nil || len(out) == 0 {
 		return Ruleset{}, false, err
 	}
@@ -87,12 +88,12 @@ func (r *Reader) rulesets(ctx context.Context, v Viewer, repoID int64, where str
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return nil, err
 	}
-	return e.rulesets(ctx, `repo_id = ?`+where, append([]any{repoID}, args...)...)
+	return rulesetsOf(ctx, e.db, `repo_id = ?`+where, append([]any{repoID}, args...)...)
 }
 
-// rulesets are the rulesets that meet a condition on the table, by ID.
-func (e *env) rulesets(ctx context.Context, where string, args ...any) ([]Ruleset, error) {
-	out, err := queryAll(ctx, e.db, scanRuleset, `SELECT id, repo_id, name, target, enforcement, created_at, updated_at,
+// rulesetsOf are the rulesets that meet a condition on the table, by ID.
+func rulesetsOf(ctx context.Context, q projection.Querier, where string, args ...any) ([]Ruleset, error) {
+	out, err := queryAll(ctx, q, scanRuleset, `SELECT id, repo_id, name, target, enforcement, created_at, updated_at,
 			pull_request, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, conversations, methods, extra_approval,
 			checks, strict, not_on_create, deletion, non_fast_forward, linear_history, signatures, creation, updates, fetch_and_merge,
 			queue_method, queue_grouping, queue_max_build, queue_min_merge, queue_min_merge_wait, queue_max_merge, queue_check_timeout
@@ -101,7 +102,7 @@ func (e *env) rulesets(ctx context.Context, where string, args ...any) ([]Rulese
 		return nil, err
 	}
 	for i := range out {
-		if err := e.rulesetLists(ctx, &out[i]); err != nil {
+		if err := rulesetLists(ctx, q, &out[i]); err != nil {
 			return nil, err
 		}
 	}
@@ -159,20 +160,20 @@ func scanRuleset(rows *sql.Rows) (Ruleset, error) {
 }
 
 // rulesetLists reads what a ruleset's row doesn't hold.
-func (e *env) rulesetLists(ctx context.Context, x *Ruleset) error {
+func rulesetLists(ctx context.Context, q projection.Querier, x *Ruleset) error {
 	s := &x.Says
 	var err error
-	if s.Include, err = conditionsOf(ctx, e.db, x.ID, false); err != nil {
+	if s.Include, err = conditionsOf(ctx, q, x.ID, false); err != nil {
 		return err
 	}
 	if s.Include == nil {
 		s.Include = []string{} // empty, not absent, which is refused (R1)
 	}
-	if s.Exclude, err = conditionsOf(ctx, e.db, x.ID, true); err != nil {
+	if s.Exclude, err = conditionsOf(ctx, q, x.ID, true); err != nil {
 		return err
 	}
 	if c := s.Rules.Checks; c != nil {
-		c.Required, err = queryAll(ctx, e.db, func(rows *sql.Rows) (prdomain.RequiredCheck, error) {
+		c.Required, err = queryAll(ctx, q, func(rows *sql.Rows) (prdomain.RequiredCheck, error) {
 			var c prdomain.RequiredCheck
 			return c, scanErr(rows.Scan(&c.Context, &c.AppID))
 		}, `SELECT context, app_id FROM ruleset_checks WHERE ruleset_id = ? ORDER BY position`, x.ID)
@@ -181,7 +182,7 @@ func (e *env) rulesetLists(ctx context.Context, x *Ruleset) error {
 		}
 	}
 	if p := s.Rules.PullRequest; p != nil && p.Reviews.Dismissers != nil {
-		listed, err := e.rulesetActors(ctx, `SELECT NULL, a.login, t.slug, COALESCE(l.actor_id, l.team_id), '' FROM ruleset_dismissers l`, x.ID)
+		listed, err := rulesetActors(ctx, q, `SELECT NULL, a.login, t.slug, COALESCE(l.actor_id, l.team_id), '' FROM ruleset_dismissers l`, x.ID)
 		if err != nil {
 			return err
 		}
@@ -197,7 +198,7 @@ func (e *env) rulesetLists(ctx context.Context, x *Ruleset) error {
 			}
 		}
 	}
-	listed, err := e.rulesetActors(ctx, `SELECT l.role, a.login, t.slug, COALESCE(l.actor_id, l.team_id, 0), l.mode FROM ruleset_bypass l`, x.ID)
+	listed, err := rulesetActors(ctx, q, `SELECT l.role, a.login, t.slug, COALESCE(l.actor_id, l.team_id, 0), l.mode FROM ruleset_bypass l`, x.ID)
 	for _, l := range listed {
 		s.Bypass, x.BypassIDs = append(s.Bypass, l.BypassActor), append(x.BypassIDs, l.id)
 	}
@@ -212,8 +213,8 @@ type rulesetActor struct {
 }
 
 // rulesetActors are who one of a ruleset's lists, l in the query, names.
-func (e *env) rulesetActors(ctx context.Context, query string, id int64) ([]rulesetActor, error) {
-	out, err := queryAll(ctx, e.db, func(rows *sql.Rows) (rulesetActor, error) {
+func rulesetActors(ctx context.Context, q projection.Querier, query string, id int64) ([]rulesetActor, error) {
+	out, err := queryAll(ctx, q, func(rows *sql.Rows) (rulesetActor, error) {
 		var (
 			x                 rulesetActor
 			role, login, team sql.NullString

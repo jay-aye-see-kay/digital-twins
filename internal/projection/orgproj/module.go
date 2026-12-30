@@ -24,16 +24,21 @@ import (
 // type, which the log prevents; it guards the handler table.
 var ErrPayload = errors.New("unexpected payload type")
 
-// New returns the organisation domain's module, which takes every write: its checks come
-// back area by area (tasks/ready/398-people-and-organisations.md on).
+// New returns the organisation domain's module.
 func New() projection.Module {
 	w := wiring()
 	return projection.Module{
 		Name:     "org",
 		Payloads: new(orgdomain.Domain).Payloads(),
 		Schema:   w.Tables,
-		Apply:    w.Apply,
-		Systems:  systems(w),
+		Check: func(db projection.DB, ev eventlog.Event) error {
+			if err := CheckActing(db, ev); err != nil {
+				return err
+			}
+			return w.Check(db, ev) //nolint:wrapcheck // the feature's refusal
+		},
+		Apply:   w.Apply,
+		Systems: systems(w),
 	}
 }
 
@@ -57,6 +62,7 @@ func features() []feature {
 		socialFeature(),
 		profileFeature(),
 		repoFeature(),
+		runSwitchFeature(),
 		repoInvitationFeature(),
 		topicFeature(),
 		appFeature(),
@@ -90,7 +96,7 @@ func features() []feature {
 func systems(w projection.Wiring[rule]) []projection.System {
 	own := func(run handler) func(projection.Tx, eventlog.Event) error { // for this module's writes alone
 		return func(tx projection.Tx, ev eventlog.Event) error {
-			if w.Handlers[ev.Type()] == nil {
+			if w.Writes[ev.Type()].Apply == nil {
 				return nil
 			}
 			return run(tx.Context(), tx, ev)
@@ -108,19 +114,8 @@ func systems(w projection.Wiring[rule]) []projection.System {
 // and its tables.
 type feature = projection.Feature[rule]
 
-// handler applies one event type.
-type handler = projection.Handler
-
-// handle adapts a typed apply function to a handler.
-func handle[P eventlog.Payload](f func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p P) error) handler {
-	return func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
-		p, ok := ev.Payload.(P)
-		if !ok {
-			return fmt.Errorf("%w: %T for %s", ErrPayload, ev.Payload, ev.Type())
-		}
-		return f(ctx, tx, ev, p)
-	}
-}
+// handler is what a system runs, with the context of its Tx.
+type handler = func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error
 
 // exec runs a statement that must succeed.
 func exec(ctx context.Context, tx projection.Tx, query string, args ...any) error {

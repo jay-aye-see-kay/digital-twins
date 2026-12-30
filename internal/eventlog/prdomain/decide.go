@@ -324,7 +324,7 @@ func (d *Domain) reviewAsks(rs *repoState, pr *pull, layers []Layer) ReviewAsks 
 	if rule.CodeOwners {
 		c, err := d.codeOwners(rs, d.git(rs), pr.base)
 		// The index gives no other error than ErrOwnersUnmodelled.
-		asks.Owned, _ = OwnedFiles(c, err, filePaths(d.diff(rs, pr)))
+		asks.Owned, _ = OwnedFiles(c, err, ChangedPaths(d.diff(rs, pr)))
 	}
 	if rule.LastPush {
 		asks.Pushes = LastPushes(pr.moves, func(was, now HeadMove) bool { return SameDiff(d.git(rs), was, now) })

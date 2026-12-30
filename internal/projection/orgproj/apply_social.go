@@ -17,13 +17,13 @@ func socialFeature() feature {
 	return feature{
 		Name:   "social",
 		Tables: socialTables(),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeUserFollowed:         handle(applyUserFollowed),
-			orgdomain.TypeUserUnfollowed:       handle(applyUserUnfollowed),
-			orgdomain.TypeSSHKeyAdded:          handle(applySSHKeyAdded),
-			orgdomain.TypeSSHKeyRemoved:        handle(applySSHKeyRemoved),
-			orgdomain.TypeSocialAccountAdded:   handle(applySocialAccountAdded),
-			orgdomain.TypeSocialAccountRemoved: handle(applySocialAccountRemoved),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeUserFollowed:         projection.Unchecked(applyUserFollowed),
+			orgdomain.TypeUserUnfollowed:       projection.Unchecked(applyUserUnfollowed),
+			orgdomain.TypeSSHKeyAdded:          projection.Unchecked(applySSHKeyAdded),
+			orgdomain.TypeSSHKeyRemoved:        projection.Unchecked(applySSHKeyRemoved),
+			orgdomain.TypeSocialAccountAdded:   projection.Unchecked(applySocialAccountAdded),
+			orgdomain.TypeSocialAccountRemoved: projection.Unchecked(applySocialAccountRemoved),
 		},
 		Bumps: socialBumpRules(),
 	}

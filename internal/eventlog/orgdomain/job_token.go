@@ -115,10 +115,18 @@ func JobPermissions(asked map[string]string, write, fromFork bool) map[string]st
 	return out
 }
 
-// CheckTokenFree checks a token's string: one word that no token has or had.
-func (d *Domain) CheckTokenFree(token string) error {
+// ValidToken checks a token's string.
+func ValidToken(token string) error {
 	if !tokenPattern.MatchString(token) {
 		return fmt.Errorf("%w: a token is 1 to 255 letters, digits, '_', '.' or '-'", eventlog.ErrInvalid)
+	}
+	return nil
+}
+
+// CheckTokenFree checks a token's string: one word that no token has or had.
+func (d *Domain) CheckTokenFree(token string) error {
+	if err := ValidToken(token); err != nil {
+		return err
 	}
 	if _, taken := d.tokens[token]; taken {
 		return fmt.Errorf("%w: token %q", eventlog.ErrExists, token)

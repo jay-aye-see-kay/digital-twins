@@ -47,9 +47,9 @@ func autoMergeFeature() feature {
 		message TEXT
 	) STRICT`,
 		},
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeAutoMergeEnabled: handle(applyAutoMergeEnabled),
-			prdomain.TypeAutoMergeDisabled: handle(func(context.Context, projection.Tx, eventlog.Event, prdomain.AutoMergeDisabled) error {
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeAutoMergeEnabled: projection.Unchecked(applyAutoMergeEnabled),
+			prdomain.TypeAutoMergeDisabled: projection.Unchecked(func(context.Context, projection.Tx, eventlog.Event, prdomain.AutoMergeDisabled) error {
 				return nil // runAutoMerge
 			}),
 		},

@@ -17,6 +17,17 @@ import (
 // job's repository and to its permissions. The pull request module, which has the jobs,
 // adds and ends them.
 
+// CheckTokenFree refuses a token's string that isn't one, or that a token has or had.
+func CheckTokenFree(db projection.DB, token string) error {
+	if err := orgdomain.ValidToken(token); err != nil {
+		return err //nolint:wrapcheck // the refusal
+	}
+	if db.Has(`SELECT 1 FROM tokens WHERE token = ?`, token) {
+		return fmt.Errorf("%w: token %q", eventlog.ErrExists, token)
+	}
+	return nil
+}
+
 // AddJobToken adds the token of a job of a repository, with its permissions, made by the
 // event, and what it reaches.
 func AddJobToken(ctx context.Context, tx projection.Tx, ev eventlog.Event, token string, job, repo int64, permissions map[string]string) error {

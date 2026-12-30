@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -205,7 +206,7 @@ func everyCellIsSeen(t *testing.T, seen *prproj.Seen) {
 	t.Helper()
 	table, reasons := typetable.Must(), quiet()
 	here := map[eventlog.Type]bool{} // the types whose events reach the tables that the systems read
-	for _, m := range []projection.Module{orgproj.New(), consistproj.New(), prproj.New(), faultproj.New()} {
+	for _, m := range []projection.Module{orgproj.New(), consistproj.New(), prproj.New(blob.InlineOnly{}), faultproj.New()} {
 		for _, p := range m.Payloads {
 			typ := p.EventType()
 			here[typ] = true
@@ -254,7 +255,7 @@ func turnedCellsAreFound(t *testing.T, seen *prproj.Seen, told map[string][]even
 	}
 	turned := 0
 	for name, events := range told {
-		plain := modules(prproj.New())
+		plain := modules(prproj.New(blob.InlineOnly{}))
 		for i, ev := range events {
 			plain.Replay(events[i:i+1], nil)
 			for _, cell := range at[prproj.Sight{World: name, Seq: ev.Seq}] {

@@ -51,12 +51,12 @@ func mergeQueueFeature() feature {
 		CHECK ((group_sha IS NULL) = (parent_sha IS NULL) AND (group_sha IS NULL) = (built_at IS NULL))
 	) STRICT`,
 		},
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypePREnqueued:         handle(applyPREnqueued),
-			prdomain.TypePRDequeued:         handle(applyPRDequeued),
-			prdomain.TypeMergeGroupMerged:   handle(applyMergeGroupMerged),
-			prdomain.TypeMergeGroupRefused:  handle(applyMergeGroupRefused),
-			prdomain.TypeMergeGroupTimedOut: handle(applyMergeGroupTimedOut),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypePREnqueued:         projection.Unchecked(applyPREnqueued),
+			prdomain.TypePRDequeued:         projection.Unchecked(applyPRDequeued),
+			prdomain.TypeMergeGroupMerged:   projection.Unchecked(applyMergeGroupMerged),
+			prdomain.TypeMergeGroupRefused:  projection.Unchecked(applyMergeGroupRefused),
+			prdomain.TypeMergeGroupTimedOut: projection.Unchecked(applyMergeGroupTimedOut),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypePREnqueued:         none(projection.Believed, source),

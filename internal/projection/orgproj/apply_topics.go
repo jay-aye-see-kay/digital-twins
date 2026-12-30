@@ -14,8 +14,8 @@ func topicFeature() feature {
 	return feature{
 		Name:   "topics",
 		Tables: topicTables(),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeRepoTopicsReplaced: handle(applyRepoTopicsReplaced),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeRepoTopicsReplaced: projection.Unchecked(applyRepoTopicsReplaced),
 		},
 		Bumps: topicBumpRules(),
 	}

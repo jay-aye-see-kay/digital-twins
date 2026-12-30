@@ -26,6 +26,13 @@ type DB struct {
 // Context is for a function that takes one beside the DB, as the readers' do.
 func (db DB) Context() context.Context { return db.ctx }
 
+// LastWrite is the number and the time of the last write that is done, which is what a
+// follow-up and a deadline go by: a check has its own write's.
+func (db DB) LastWrite() (seq int64, at time.Time) {
+	db.Get(`SELECT applied_seq, last_at FROM meta`, nil, &seq, ScanTime(&at))
+	return seq, at
+}
+
 // QueryContext implements Querier.
 func (db DB) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
 	return db.c.QueryContext(ctx, query, args...)
@@ -50,6 +57,14 @@ func (db DB) Get(query string, args []any, into ...any) bool {
 func (db DB) Has(query string, args ...any) (has bool) {
 	db.Get(`SELECT EXISTS (`+query+`)`, args, &has)
 	return has
+}
+
+// All are the rows of a query, each as scan has it: QueryAll as a rule asks it, with no error
+// to look at.
+func All[T any](db DB, scan func(row *sql.Rows) (T, error), query string, args ...any) []T {
+	all, err := QueryAll(db.ctx, db.c, scan, query, args...)
+	must(query, err)
+	return all
 }
 
 func must(query string, err error) {

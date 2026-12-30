@@ -52,7 +52,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &fixture{State: domainstest.New(t, clk, orgproj.New(), consistproj.New(), prproj.New(), pkgproj.New(store)), t: t, store: store, now: start(), owner: "alice"}
+	w := &fixture{State: domainstest.New(t, clk, orgproj.New(), consistproj.New(), prproj.New(store), pkgproj.New(store)), t: t, store: store, now: start(), owner: "alice"}
 	w.proj, w.reader = w.Proj, pkgproj.NewReader(w.Proj)
 	w.proj.Bind(func() time.Time { return w.now })
 	return w

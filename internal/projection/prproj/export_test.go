@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -14,7 +15,7 @@ import (
 
 // Everywhere is New with systems that skip nothing (scope.go).
 func Everywhere() projection.Module {
-	m := module(true)
+	m := module(blob.InlineOnly{}, true)
 	for i := range m.Systems {
 		m.Systems[i].Runs = nil
 	}
@@ -24,7 +25,7 @@ func Everywhere() projection.Module {
 // HandledTypes are those with a feature's handler.
 func HandledTypes() map[eventlog.Type]bool {
 	out := map[eventlog.Type]bool{}
-	for typ := range wiring().Handlers {
+	for typ := range wiring(blob.InlineOnly{}).Writes {
 		out[typ] = true
 	}
 	return out

@@ -74,8 +74,8 @@ func subscriptionFeature() feature {
 	return feature{
 		Name:   "thread subscriptions",
 		Tables: subscriptionTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeIssueSubscriptionSet: handle(applyIssueSubscriptionSet),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeIssueSubscriptionSet: projection.Unchecked(applyIssueSubscriptionSet),
 		},
 		Bumps: subscriptionBumpRules(),
 	}

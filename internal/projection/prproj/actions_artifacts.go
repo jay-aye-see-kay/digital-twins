@@ -31,6 +31,7 @@ func actionsArtifactsFeature() feature {
 		id INTEGER PRIMARY KEY,
 		suite_id INTEGER NOT NULL REFERENCES check_suites (id) ON DELETE CASCADE,
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		attempt INTEGER NOT NULL, -- the run's, of the job that left it
 		name TEXT NOT NULL,
 		digest TEXT NOT NULL,
 		size INTEGER NOT NULL,
@@ -40,8 +41,8 @@ func actionsArtifactsFeature() feature {
 			`CREATE INDEX workflow_artifacts_by_suite ON workflow_artifacts (suite_id, id)`,
 			`CREATE INDEX workflow_artifacts_by_repo ON workflow_artifacts (repo_id, id)`,
 		},
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeWorkflowArtifactDeleted: handle(applyWorkflowArtifactDeleted),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeWorkflowArtifactDeleted: projection.Unchecked(applyWorkflowArtifactDeleted),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeWorkflowArtifactDeleted: none(projection.Believed, "an artifact is no part of the run, its suite or a pull request"),
@@ -66,8 +67,8 @@ func reportArtifacts(ctx context.Context, tx projection.Tx, ev eventlog.Event, p
 	}
 	for i, a := range p.Artifacts {
 		ref := a.Ref()
-		if err := execOne(ctx, tx, `INSERT INTO workflow_artifacts (id, suite_id, repo_id, name, digest, size, created_at, expires_at)
-			SELECT ?, s.id, s.repo_id, ?, ?, ?, ?, ? FROM check_runs c JOIN check_suites s ON s.id = c.suite_id WHERE c.id = ?`,
+		if err := execOne(ctx, tx, `INSERT INTO workflow_artifacts (id, suite_id, repo_id, attempt, name, digest, size, created_at, expires_at)
+			SELECT ?, s.id, s.repo_id, c.attempt, ?, ?, ?, ?, ? FROM check_runs c JOIN check_suites s ON s.id = c.suite_id WHERE c.id = ?`,
 			ids.Child(ev.Seq, i+1), a.Name, ref.Digest.String(), ref.Size, ts(ev), projection.FormatTime(ev.At.Add(a.Kept(settings.RetentionDays))), p.Run); err != nil {
 			return err
 		}

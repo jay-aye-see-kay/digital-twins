@@ -155,12 +155,22 @@ func (e *env) queueEntry(ctx context.Context, x QueueEntry) (_ QueueEntry, err e
 		e.r.NoteMissing(ctx, e.repos[x.RepoID], x.Group.Commit)
 	}
 	if x.State == prdomain.QueueMergeable && x.Group != nil {
-		g, missing, err := e.missingGate(ctx, x.RepoID, x.Branch, x.Group.Commit)
+		missing, err := runsNotStarted(ctx, e.db, x.RepoID, x.Group.Commit)
 		if err != nil {
 			return x, err
 		}
-		if missing && prdomain.QueueVerdict(g) == prdomain.GatePending {
-			x.State = prdomain.QueueAwaiting
+		if len(missing) > 0 {
+			now, err := one[string](ctx, e.db, `SELECT `+projection.ReadNow)
+			if err != nil {
+				return x, err
+			}
+			g, err := gateOf(ctx, e.db, x.RepoID, x.Branch, x.Group.Commit, now)
+			if err != nil {
+				return x, err
+			}
+			if prdomain.QueueVerdict(g) == prdomain.GatePending {
+				x.State = prdomain.QueueAwaiting
+			}
 		}
 	}
 	x.Enqueuer, err = e.account(ctx, x.EnqueuerID)

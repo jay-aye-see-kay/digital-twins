@@ -112,10 +112,10 @@ func rulesetFeature() feature {
 	return feature{
 		Name:   "rulesets",
 		Tables: rulesetTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeRepositoryRulesetCreated: handle(applyRulesetCreated),
-			prdomain.TypeRepositoryRulesetEdited:  handle(applyRulesetEdited),
-			prdomain.TypeRepositoryRulesetDeleted: handle(applyRulesetDeleted),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeRepositoryRulesetCreated: projection.Unchecked(applyRulesetCreated),
+			prdomain.TypeRepositoryRulesetEdited:  projection.Unchecked(applyRulesetEdited),
+			prdomain.TypeRepositoryRulesetDeleted: projection.Unchecked(applyRulesetDeleted),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeRepositoryRulesetCreated: none(projection.Believed, source),

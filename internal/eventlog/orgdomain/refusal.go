@@ -2,9 +2,15 @@ package orgdomain
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
+
+// ErrAppPermission is an App's bot whose installation, or job whose token, doesn't have the
+// permission that a write needs on the repository (GitHub: "Resource not accessible by
+// integration"). It wraps eventlog.ErrNotAllowed.
+var ErrAppPermission = fmt.Errorf("%w: the App's installation doesn't grant this", eventlog.ErrNotAllowed)
 
 // Refusal is the kind of refusal a domain gave an API write's event: what
 // each API's command handler maps to its own answer (REST's service.command,

@@ -19,9 +19,9 @@ import (
 func tokenFeature() feature {
 	return feature{
 		Name: "tokens",
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeTokenIssued:  handle(applyTokenIssued),
-			orgdomain.TypeTokenRevoked: handle(applyTokenRevoked),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeTokenIssued:  projection.Unchecked(applyTokenIssued),
+			orgdomain.TypeTokenRevoked: projection.Unchecked(applyTokenRevoked),
 		},
 		Bumps: tokenBumpRules(),
 	}

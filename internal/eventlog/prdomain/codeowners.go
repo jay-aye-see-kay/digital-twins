@@ -271,7 +271,7 @@ func (d *Domain) openingOwners(ev eventlog.Event, rs *repoState, store *gitmodel
 	base, _ := d.git(rs).Tip(p.Base)
 	mb, _ := store.MergeBase(base.SHA, head)
 	author, _ := d.org.AccountID(ev.Actor)
-	return c.ToAsk(filePaths(store.DiffRange(mb, head)), author, func(CodeOwner) bool { return false })
+	return c.ToAsk(ChangedPaths(store.DiffRange(mb, head)), author, func(CodeOwner) bool { return false })
 }
 
 // broughtOwners are the owners a change asks of an open pull request that isn't
@@ -288,7 +288,7 @@ func (d *Domain) broughtOwners(rs *repoState, store *gitmodel.Store, pr *pull, b
 	tip, _ := store.Tip(base)
 	mb, _ := store.MergeBase(tip.SHA, head)
 	author, _ := d.org.AccountID(pr.author)
-	return c.ToAsk(filePaths(store.DiffRange(mb, head)), author, func(o CodeOwner) bool {
+	return c.ToAsk(ChangedPaths(store.DiffRange(mb, head)), author, func(o CodeOwner) bool {
 		return d.asked(pr, o) || pr.ownerAsked[o.key()] || !o.Team && pr.reviewedBy(o.Name)
 	})
 }
@@ -301,7 +301,7 @@ func (d *Domain) readyOwners(rs *repoState, pr *pull) ([]CodeOwner, error) {
 	if c == nil || err != nil {
 		return nil, err
 	}
-	for _, p := range filePaths(d.diff(rs, pr)) {
+	for _, p := range ChangedPaths(d.diff(rs, pr)) {
 		owners, err := c.Of(p)
 		if err != nil {
 			return nil, err
@@ -449,9 +449,9 @@ func (d *Domain) checkHeadOwners(a access, store *gitmodel.Store, branch, tip st
 	return nil
 }
 
-// filePaths are the paths a diff changes, whose owners CODEOWNERS asks: each
+// ChangedPaths are the paths a diff changes, whose owners CODEOWNERS asks: each
 // file's, and a renamed one's old path too, as if it were deleted there (B17).
-func filePaths(files []gitmodel.FileDiff) []string {
+func ChangedPaths(files []gitmodel.FileDiff) []string {
 	out := make([]string, 0, len(files))
 	for _, f := range files {
 		out = append(out, f.Path)

@@ -17,37 +17,46 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/typetable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // ErrPayload means an event's payload isn't the type registered for its event
 // type, which the log prevents; it guards the handler table.
 var ErrPayload = errors.New("unexpected payload type")
 
-// New returns the pull request domain's module, which takes every write, and makes none by
-// itself: its checks, follow-ups and deadlines come back in tasks/ready/396-github-thin-path.md
-// and area by area after it.
-func New() projection.Module { return module(false) }
+// New returns the pull request domain's module. blobs has the bytes of logs and artifacts.
+func New(blobs blob.Source) projection.Module { return module(blobs, false) }
 
-func module(everywhere bool) projection.Module {
-	w := wiring()
+func module(blobs blob.Source, everywhere bool) projection.Module {
+	w := wiring(blobs)
+	payloads, types := new(prdomain.Domain).Payloads(), eventlog.Types{}
+	if err := types.Add(payloads...); err != nil {
+		panic(fmt.Errorf("prproj: %w", err)) // as wiring does
+	}
 	return projection.Module{
 		Name:     "pr",
-		Payloads: new(prdomain.Domain).Payloads(),
+		Payloads: payloads,
 		Schema:   w.Tables,
+		Check:    func(db projection.DB, ev eventlog.Event) error { return check(w, db, ev) },
 		Apply:    func(tx projection.Tx, ev eventlog.Event) error { return apply(w, tx, ev) },
 		Systems:  systems(w, everywhere),
+		// What one write brings on, in this order: what it owes, which are the runs that it starts
+		// and then the head branches that a merge leaves to delete; then the jobs of runs.
+		FollowUps: []projection.FollowUp{followOwed(types), followRuns},
+		Deadlines: []projection.Deadline{runsDue},
 	}
 }
 
 // wiring is the features put together. It panics on ones that don't fit together
 // (projection.Wire), a mistake in this package that no input makes.
-func wiring() projection.Wiring[rule] {
-	w, err := projection.Wire(features())
+func wiring(blobs blob.Source) projection.Wiring[rule] {
+	w, err := projection.Wire(features(blobs))
 	if err != nil {
 		panic(fmt.Errorf("prproj: %w", err))
 	}
@@ -57,7 +66,7 @@ func wiring() projection.Wiring[rule] {
 // features are the module's features, in the order their tables are made: a
 // feature comes after the ones whose tables its own reference or alter. A new
 // feature is a line here.
-func features() []feature {
+func features(blobs blob.Source) []feature {
 	return []feature{
 		gitFeature(),
 		refFeature(),
@@ -79,7 +88,7 @@ func features() []feature {
 		fileViewFeature(),
 		statusFeature(),
 		commitCommentFeature(),
-		checkFeature(),
+		checkFeature(blobs),
 		checkSuiteFeature(),
 		ruleFeature(),
 		rulesetFeature(),
@@ -89,6 +98,9 @@ func features() []feature {
 		actionsLogsFeature(),
 		actionsArtifactsFeature(),
 		workflowFileFeature(),
+		owedFeature(),
+		runStartFeature(),
+		runStepFeature(),
 		issueLinkFeature(),
 		issueEventFeature(),
 		closingFeature(),
@@ -100,6 +112,22 @@ func features() []feature {
 		releaseAssetFeature(),
 		releaseReactionFeature(),
 	}
+}
+
+// check is why a write isn't taken: nobody who may act does it, or what its feature says.
+func check(w projection.Wiring[rule], db projection.DB, ev eventlog.Event) error {
+	if _, ok := ev.Payload.(prdomain.ReleaseAssetDownloaded); ok {
+		return w.Check(db, ev) //nolint:wrapcheck // the one write that nobody is known to have caused
+	}
+	if ev.Actor == orgdomain.HarnessActor {
+		// Every write here is something an account does, GitHub's own included
+		// (Actions', the merge queue's), and shows who did it.
+		return fmt.Errorf("%w: %q is the harness, not an account, and %s needs one as its actor", eventlog.ErrNotAllowed, ev.Actor, ev.Type())
+	}
+	if err := orgproj.CheckActing(db, ev); err != nil {
+		return fmt.Errorf("acting installation: %w", err)
+	}
+	return w.Check(db, ev) //nolint:wrapcheck // the feature's refusal
 }
 
 // apply has an event's feature change the rows, and records what is seen from both sides of
@@ -214,7 +242,7 @@ func systems(w projection.Wiring[rule], everywhere bool) []projection.System {
 	}
 	own := func(run handler) func(projection.Tx, eventlog.Event) error { // for this module's writes alone
 		return func(tx projection.Tx, ev eventlog.Event) error {
-			if w.Handlers[ev.Type()] == nil {
+			if w.Writes[ev.Type()].Apply == nil {
 				return nil
 			}
 			return all(run)(tx, ev)
@@ -239,6 +267,10 @@ func systems(w projection.Wiring[rule], everywhere bool) []projection.System {
 		{Name: "reviews", Runs: rules, Run: all(runReviews)},
 		{Name: "updated_at", Run: all(runBumps(w.Bumps))},
 		{Name: "mergeable", Run: own(runMergeability)},
+		{Name: "latest_push", Run: all(runLatestPush)},
+		{Name: "owed", Run: runOwed},
+		{Name: "run_starts", Run: runRunStarts},
+		{Name: "run_steps", Run: runRunSteps},
 		{Name: "checks_gate", Runs: types.Runs(func(r typetable.Row) bool { return r.Gate }), Run: all(runChecksGate)},
 		{Name: "deleted_labels", Run: own(runDeletedLabels)},
 		{Name: "deleted_milestones", Run: own(runDeletedMilestones)},
@@ -247,7 +279,6 @@ func systems(w projection.Wiring[rule], everywhere bool) []projection.System {
 		{Name: "mentions", Run: own(runMentions)},
 		{Name: "closing_refs", Run: own(runClosingRefs)},
 		{Name: "on_behalf_of", Run: own(runOnBehalf)},
-		{Name: "latest_push", Run: all(runLatestPush)},
 		{Name: "workflow_files", Run: all(runWorkflowFiles)},
 	}
 }
@@ -256,19 +287,8 @@ func systems(w projection.Wiring[rule], everywhere bool) []projection.System {
 // and its tables.
 type feature = projection.Feature[rule]
 
-// handler applies one event type.
-type handler = projection.Handler
-
-// handle adapts a typed apply function to a handler.
-func handle[P eventlog.Payload](f func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p P) error) handler {
-	return func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
-		p, ok := ev.Payload.(P)
-		if !ok {
-			return fmt.Errorf("%w: %T for %s", ErrPayload, ev.Payload, ev.Type())
-		}
-		return f(ctx, tx, ev, p)
-	}
-}
+// handler is what a system runs, with the context of its Tx.
+type handler = func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error
 
 // exec runs a statement that must succeed.
 func exec(ctx context.Context, tx projection.Tx, query string, args ...any) error {

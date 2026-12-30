@@ -19,13 +19,13 @@ func repoFeature() feature {
 	return feature{
 		Name:   "labels and milestones",
 		Tables: slices.Concat(repoTables(), goneMilestoneTables()),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeLabelCreated:     handle(applyLabelCreated),
-			prdomain.TypeLabelChanged:     handle(applyLabelChanged),
-			prdomain.TypeLabelDeleted:     handle(applyLabelDeleted),
-			prdomain.TypeMilestoneCreated: handle(applyMilestoneCreated),
-			prdomain.TypeMilestoneDeleted: handle(applyMilestoneDeleted),
-			prdomain.TypeMilestoneChanged: handle(applyMilestoneChanged),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeLabelCreated:     projection.Unchecked(applyLabelCreated),
+			prdomain.TypeLabelChanged:     projection.Unchecked(applyLabelChanged),
+			prdomain.TypeLabelDeleted:     projection.Unchecked(applyLabelDeleted),
+			prdomain.TypeMilestoneCreated: projection.Unchecked(applyMilestoneCreated),
+			prdomain.TypeMilestoneDeleted: projection.Unchecked(applyMilestoneDeleted),
+			prdomain.TypeMilestoneChanged: projection.Unchecked(applyMilestoneChanged),
 		},
 		Bumps: repoBumpRules(),
 	}

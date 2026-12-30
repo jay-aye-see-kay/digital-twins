@@ -15,16 +15,16 @@ func teamFeature() feature {
 	return feature{
 		Name:   "teams",
 		Tables: teamTables(),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeTeamCreated:                 handle(applyTeamCreated),
-			orgdomain.TypeTeamChanged:                 handle(applyTeamChanged),
-			orgdomain.TypeTeamDeleted:                 handle(applyTeamDeleted),
-			orgdomain.TypeTeamMemberAdded:             handle(applyTeamMemberAdded),
-			orgdomain.TypeTeamMemberRemoved:           handle(applyTeamMemberRemoved),
-			orgdomain.TypeTeamRepoAdded:               handle(applyTeamRepoAdded),
-			orgdomain.TypeTeamRepoRemoved:             handle(applyTeamRepoRemoved),
-			orgdomain.TypeTeamsRepoGranted:            handle(applyTeamsRepoGranted),
-			orgdomain.TypeTeamReviewAssignmentChanged: handle(applyTeamReviewAssignmentChanged),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeTeamCreated:                 projection.Unchecked(applyTeamCreated),
+			orgdomain.TypeTeamChanged:                 projection.Unchecked(applyTeamChanged),
+			orgdomain.TypeTeamDeleted:                 projection.Unchecked(applyTeamDeleted),
+			orgdomain.TypeTeamMemberAdded:             projection.Unchecked(applyTeamMemberAdded),
+			orgdomain.TypeTeamMemberRemoved:           projection.Unchecked(applyTeamMemberRemoved),
+			orgdomain.TypeTeamRepoAdded:               projection.Unchecked(applyTeamRepoAdded),
+			orgdomain.TypeTeamRepoRemoved:             projection.Unchecked(applyTeamRepoRemoved),
+			orgdomain.TypeTeamsRepoGranted:            projection.Unchecked(applyTeamsRepoGranted),
+			orgdomain.TypeTeamReviewAssignmentChanged: projection.Unchecked(applyTeamReviewAssignmentChanged),
 		},
 		Bumps: teamBumpRules(),
 	}

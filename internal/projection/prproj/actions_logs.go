@@ -37,8 +37,8 @@ func actionsLogsFeature() feature {
 		run_id INTEGER PRIMARY KEY REFERENCES check_runs (id) ON DELETE CASCADE
 	) STRICT`,
 		},
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeWorkflowRunLogsDeleted: handle(applyWorkflowRunLogsDeleted),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeWorkflowRunLogsDeleted: projection.Unchecked(applyWorkflowRunLogsDeleted),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeWorkflowRunLogsDeleted: none(projection.Believed, "a run's logs are no part of the run, its suite or a pull request"),

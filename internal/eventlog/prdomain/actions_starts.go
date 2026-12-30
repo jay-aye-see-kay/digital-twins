@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -54,9 +53,9 @@ type NotStarted struct {
 	// None is that no list is refused for it, and it is here to be seen: GitHub makes no such
 	// run either, or it is all that a schedule named while the clock jumped.
 	None bool
-	// place is the sequence the run would have been requested at, which says whether another
+	// Place is the sequence the run would have been requested at, which says whether another
 	// of its workflow on the commit is newer.
-	place int64
+	Place int64
 }
 
 // runKey is what tells a run that the twin started from any other of its workflow.
@@ -331,7 +330,7 @@ func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
 	}
 	none := func(whose workflowfile.Party, why ...string) {
 		n := t.missing(ev, path, whose, why...)
-		n.place = seq
+		n.Place = seq
 		if len(at.unread) == 0 && countsForChecks(t.event) {
 			n.Checks = workflowplan.Names(w, known())
 		}
@@ -364,10 +363,12 @@ func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
 	}
 	run, err := asSaved(WorkflowRunRequested{
 		Repo: t.rs.fullName, Path: path, Name: name, Event: t.event, SHA: t.sha, Branch: t.branch,
-		Title: cmp.Or(plan.Title, t.title, name), Concurrency: groupOf(plan.Concurrency), ByRun: t.byRun, Jobs: planOf(plan),
+		Title: cmp.Or(plan.Title, t.title, name), Concurrency: GroupOf(plan.Concurrency), ByRun: t.byRun, Jobs: PlanOf(plan),
 	})
 	if err == nil {
-		err = run.checkRun(d, eventlog.Event{Seq: seq, At: ev.At, Actor: t.actor, Payload: run})
+		if err = run.Valid(); err == nil {
+			err = run.ValidJobs()
+		}
 	}
 	if err != nil {
 		none(workflowfile.Twin, "run-refused: "+err.Error())
@@ -422,14 +423,14 @@ func asSaved(p WorkflowRunRequested) (WorkflowRunRequested, error) {
 	return out, nil
 }
 
-// planOf is a file's plan as a run's request has it.
-func planOf(p workflowplan.Plan) Plan {
+// PlanOf is a file's plan as a run's request has it.
+func PlanOf(p workflowplan.Plan) Plan {
 	out := make(Plan, len(p.Jobs))
 	for i, j := range p.Jobs {
 		out[i] = PlannedJob{
 			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, MatrixLabels: j.MatrixLabels, Matrix: j.Matrix, Labels: j.Labels, Needs: j.Needs, When: JobWhen(j.When), If: j.If,
 			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes, Permissions: j.Permissions,
-			MaxParallel: j.MaxParallel, Concurrency: groupOf(j.Concurrency),
+			MaxParallel: j.MaxParallel, Concurrency: GroupOf(j.Concurrency),
 		}
 		if e := j.Environment; e != nil {
 			out[i].Environment = &JobEnvironment{Name: e.Name, URL: e.URL, URLExpr: e.URLExpr, NoDeployment: e.NoDeployment}
@@ -438,7 +439,8 @@ func planOf(p workflowplan.Plan) Plan {
 	return out
 }
 
-func groupOf(c *workflowplan.Concurrency) *Concurrency {
+// GroupOf is a file's concurrency, worked out, as a run's request has it.
+func GroupOf(c *workflowplan.Concurrency) *Concurrency {
 	if c == nil {
 		return nil
 	}
@@ -490,16 +492,6 @@ func (*Domain) blocked(ev eventlog.Event, t trigger, path string) {
 
 // ErrRunStarted is a run told that the twin has started already.
 var ErrRunStarted = errors.New("the twin started this workflow run itself")
-
-// checkNotStarted refuses a run that is told again, right for a harness written before the
-// twin started any: it would be there twice.
-func (p WorkflowRunRequested) checkNotStarted(d *Domain, rs *repoState) error {
-	run, ok := rs.checks().started[p.key()]
-	if !ok || !d.org.StartsRuns(p.Repo) {
-		return nil
-	}
-	return fmt.Errorf("%w: %w: run %d of %s, for %s. Report on its jobs, or say with a %s that you tell of the repository's runs", eventlog.ErrExists, ErrRunStarted, run, p.Path, p.Event, orgdomain.TypeWorkflowRunsSet)
-}
 
 // told forgets the run that couldn't be started and that somebody tells of.
 func (rs *repoState) told(p WorkflowRunRequested) {

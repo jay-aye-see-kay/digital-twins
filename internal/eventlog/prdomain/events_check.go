@@ -384,7 +384,7 @@ func (d *Domain) checkAccess(ev eventlog.Event, repo string) (access, error) {
 	if !d.org.ActorExists(ev.Actor) {
 		return access{}, fmt.Errorf("%w: actor %q", eventlog.ErrReference, ev.Actor)
 	}
-	if byActions(ev) {
+	if ByActions(ev) {
 		return d.actionsAccess(repo)
 	}
 	if !d.org.IsBot(ev.Actor) {
@@ -400,7 +400,8 @@ func (d *Domain) checkAccess(ev eventlog.Event, repo string) (access, error) {
 	return a, nil
 }
 
-func unmodelled(format string, args ...any) error {
+// Unmodelled refuses what the twin has no rule for, and says what that is.
+func Unmodelled(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrCheckUnmodelled, fmt.Sprintf(format, args...))
 }
 
@@ -416,7 +417,7 @@ func checkStatusGiven(s CheckStatus, actions bool) error {
 		if (s == CheckPending || s == CheckWaiting) && actions {
 			return nil // which checkJobReport holds to the twin's own
 		}
-		return unmodelled("status %q is GitHub Actions' own", s)
+		return Unmodelled("status %q is GitHub Actions' own", s)
 	default:
 		return fmt.Errorf("%w: check run status %q", eventlog.ErrInvalid, s)
 	}
@@ -491,15 +492,15 @@ func checkAnnotation(a CheckAnnotation) error {
 	}
 	switch {
 	case a.StartLine < 1 || a.EndLine < a.StartLine:
-		return unmodelled("annotation lines %d to %d", a.StartLine, a.EndLine)
+		return Unmodelled("annotation lines %d to %d", a.StartLine, a.EndLine)
 	case (a.StartColumn != nil || a.EndColumn != nil) && a.StartLine != a.EndLine:
-		return unmodelled("annotation columns across lines %d to %d", a.StartLine, a.EndLine)
+		return Unmodelled("annotation columns across lines %d to %d", a.StartLine, a.EndLine)
 	case a.StartColumn != nil && *a.StartColumn < 1, a.EndColumn != nil && *a.EndColumn < 1,
 		a.StartColumn != nil && a.EndColumn != nil && *a.EndColumn < *a.StartColumn:
-		return unmodelled("annotation columns out of range")
+		return Unmodelled("annotation columns out of range")
 	case len(a.Message) > maxAnnotationText, a.RawDetails != nil && len(*a.RawDetails) > maxAnnotationText,
 		a.Title != nil && utf8.RuneCountInString(*a.Title) > maxAnnotationTitle:
-		return unmodelled("an annotation beyond the documented sizes")
+		return Unmodelled("an annotation beyond the documented sizes")
 	}
 	return nil
 }
@@ -536,42 +537,6 @@ func checkRequest(status CheckStatus, conclusion CheckConclusion, started, compl
 		return err
 	}
 	return checkActions(actions)
-}
-
-func (p CheckRunCreated) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.checkAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	if p.Name == "" {
-		return fmt.Errorf("%w: a check run needs a name", eventlog.ErrInvalid)
-	}
-	if err := checkRequest(p.Status, p.Conclusion, p.StartedAt, p.CompletedAt, p.Output, p.Actions, true, byActions(ev)); err != nil {
-		return err
-	}
-	if p.Conclusion == "" && (p.Status == CheckCompleted || p.CompletedAt != nil) {
-		return ErrCheckIncomplete
-	}
-	if _, ok := d.git(a.rs).Commit(p.HeadSHA); !ok {
-		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.HeadSHA, p.Repo)
-	}
-	if byActions(ev) {
-		return p.checkJobMade(a.rs)
-	}
-	if p.CheckSuite != 0 || p.Job != 0 || p.CopyOf != 0 || p.Concurrency != "" {
-		return fmt.Errorf("%w: only GitHub Actions names a check run's suite and job", eventlog.ErrInvalid)
-	}
-	cs := a.rs.checks()
-	suite, ok := cs.suites[suiteKey{appSlug(ev.Actor), p.HeadSHA}]
-	if ev.Job != 0 {
-		if suite, ok = cs.suiteOfJob(ev.Job, p.HeadSHA); !ok {
-			return unmodelled("a check run by a job's token on another commit than its run's, %s: which suite GitHub puts it in isn't known (A53)", p.HeadSHA)
-		}
-	}
-	if ok && cs.names[nameKey{suite, p.Name}] >= MaxRunsPerName {
-		return unmodelled("the suite already has %d runs named %q", MaxRunsPerName, p.Name)
-	}
-	return nil
 }
 
 func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
@@ -623,64 +588,6 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	d.runChanged(d.state(p.Repo), suite, ev.At)
 }
 
-func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.checkAccess(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	run := a.rs.checks().runs[p.Run]
-	if run == nil {
-		return fmt.Errorf("%w: check run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
-	}
-	if run.app != appSlug(ev.Actor) {
-		return fmt.Errorf("%w: run %d", ErrCheckRunApp, p.Run)
-	}
-	if p.Name != nil && *p.Name == "" {
-		return fmt.Errorf("%w: a check run needs a name", eventlog.ErrInvalid)
-	}
-	if err := checkRequest(p.Status, p.Conclusion, p.StartedAt, p.CompletedAt, p.Output, p.Actions, false, byActions(ev)); err != nil {
-		return err
-	}
-	if err := checkSteps(ev.Actor, p.Steps); err != nil {
-		return err
-	}
-	if (run.job == 0) != (ev.Job != 0) && orgdomain.IsActions(ev.Actor) {
-		if run.job == 0 {
-			return fmt.Errorf("%w: check run %d is no job, so no runner reports on it: the token that made it does", eventlog.ErrInvalid, p.Run)
-		}
-		return unmodelled("a job's token changing check run %d, which is a job's (A53)", p.Run)
-	}
-	if byActions(ev) {
-		if err := p.checkJobReport(a.rs.checks(), run, a.rs.fullName, ev.At); err != nil {
-			return err
-		}
-	} else if p.Runner != nil || p.Outputs != nil || len(p.Steps) > 0 || len(p.Artifacts) > 0 || p.Concurrency != "" {
-		return fmt.Errorf("%w: only GitHub Actions' jobs have a runner, outputs and artifacts", eventlog.ErrInvalid)
-	}
-	if err := p.checkLogs(d, ev.Actor, run, p.isTwins(a.rs.checks().suite[run.suite], a.rs.fullName, ev.At)); err != nil {
-		return err
-	}
-	if err := p.checkArtifacts(d, a.rs.checks(), run); err != nil {
-		return err
-	}
-	completed := run.status == CheckCompleted
-	if !completed && run.staleAt(ev.At) {
-		return unmodelled("run %d went stale at %s", p.Run, run.created.Add(CheckRunStaleAfter).Format(time.RFC3339))
-	}
-	if p.Conclusion == "" {
-		switch {
-		case completed && (p.Status == CheckQueued || p.Status == CheckInProgress):
-			return unmodelled("reopening completed run %d", p.Run)
-		case !completed && (p.Status == CheckCompleted || p.CompletedAt != nil):
-			return ErrCheckIncomplete
-		}
-	}
-	if p.Name != nil && *p.Name != run.name && a.rs.checks().names[nameKey{run.suite, *p.Name}] >= MaxRunsPerName {
-		return unmodelled("the suite already has %d runs named %q", MaxRunsPerName, *p.Name)
-	}
-	return nil
-}
-
 func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 	cs := d.state(p.Repo).checks()
 	run := cs.runs[p.Run]
@@ -694,7 +601,7 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 	}
 	switch {
 	case p.Conclusion != "" && run.job != 0:
-		run.ended, run.outputs = ev.Seq, p.outputsOf(run)
+		run.ended, run.outputs = ev.Seq, p.outputsOf(ReportedRun{Status: run.status})
 		d.org.EndJobToken(p.Run)
 		if p.isTwins(cs.suite[run.suite], d.state(p.Repo).fullName, ev.At) {
 			run.outputs = map[string]string{}

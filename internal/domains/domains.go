@@ -20,11 +20,11 @@ import (
 // Modules are the twin's, each after those whose tables it reads. blobs has the bytes that
 // their writes name by digest: blob.InlineOnly for a twin with no store of them.
 //
-// None has a check, a follow-up or a deadline yet (tasks/ready/396 to 406), so a runner rule
-// is taken and nobody goes by it.
+// A type of write whose check isn't on the one state yet is a projection.Unchecked where its
+// module declares it (tasks/ready/398 to 406).
 func Modules(blobs blob.Source) []projection.Module {
 	return []projection.Module{
-		orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs),
+		orgproj.New(), consistproj.New(), prproj.New(blobs), faultproj.New(), hookproj.New(), pkgproj.New(blobs),
 		{Name: "runners", Payloads: []eventlog.Payload{runners.Scripted[prdomain.JobOutcome]{}, runners.Cleared{}}},
 	}
 }

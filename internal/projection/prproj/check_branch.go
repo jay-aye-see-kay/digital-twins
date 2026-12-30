@@ -1,0 +1,224 @@
+package prproj
+
+import (
+	"database/sql"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/codeowners"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+)
+
+// What every write that moves or makes a branch is held to (docs/domain-branch-protection.md):
+// a push, a merge, a ref written over the API.
+
+// repoAccess is a write's actor in a repository where they have at least a role, or the refusal.
+func repoAccess(db projection.DB, ev eventlog.Event, repo string, need orgdomain.Permission) (orgproj.RepoAccess, error) {
+	a, err := orgproj.InRepo(db, ev, repo)
+	if err != nil {
+		return a, err //nolint:wrapcheck // the refusal
+	}
+	return a, a.Require(need) //nolint:wrapcheck // as above
+}
+
+// pushAccess is repoAccess for a write that moves or deletes a branch: write, which an App
+// needs as contents (docs/domain-branch-protection.md#an-app-that-merges). Its role won't do:
+// administration raises that too.
+func pushAccess(db projection.DB, ev eventlog.Event, repo string) (orgproj.RepoAccess, error) {
+	a, err := orgproj.InRepo(db, ev, repo)
+	if err != nil {
+		return a, err //nolint:wrapcheck // the refusal
+	}
+	if a.Role.AtLeast(orgdomain.Read) {
+		if err := a.RequireGrant(db, permContents); err != nil {
+			return a, err //nolint:wrapcheck // as above
+		}
+	}
+	return a, a.Require(orgdomain.Write) //nolint:wrapcheck // as above
+}
+
+// ruleActorIn is the writer as the rules of the repository see them.
+func ruleActorIn(db projection.DB, a orgproj.RepoAccess) (prdomain.RuleActor, error) {
+	return ruleActorOf(db.Context(), db, a.By.Login, a.Role, a.OwnerID)
+}
+
+// layersIn is what holds a branch of the repository (layersOf).
+func layersIn(db projection.DB, a orgproj.RepoAccess, branch string) ([]prdomain.Layer, error) {
+	return layersOf(db.Context(), db, a.ID, a.DefaultBranch, branch)
+}
+
+// checkMove refuses a move of a branch to a commit, or its making there, that isn't the
+// writer's to make. store is the repository's as it is, with the commit, or made are those that
+// the write would make.
+func checkMove(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, store *gitmodel.Store, branch, tip string, made ...*gitmodel.Commit) error {
+	if err := prdomain.CheckJobRef(ev.Job, store, gitmodel.HeadsPrefix+branch, tip, made...); err != nil {
+		return err //nolint:wrapcheck // the refusal
+	}
+	if err := checkUpdate(db, ev, a, store, branch, tip, made...); err != nil {
+		return err
+	}
+	return checkHeadOwners(db, a, store, branch, tip, made...)
+}
+
+// checkUpdate is checkMove for what the branch's layers say.
+func checkUpdate(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, store *gitmodel.Store, branch, tip string, made ...*gitmodel.Commit) error {
+	if err := queueHolds(db, a, branch); err != nil {
+		return err
+	}
+	layers, err := layersIn(db, a, branch)
+	if err != nil || len(layers) == 0 {
+		return err
+	}
+	old, there := store.Tip(branch)
+	if !there {
+		return checkCreation(db, ev, a, store, branch, tip, made...)
+	}
+	by, err := ruleActorIn(db, a)
+	if err != nil {
+		return err
+	}
+	c := prdomain.BranchChange{Kind: prdomain.BranchUpdate, Pulls: map[string]int{}}
+	if c.Checks, err = layerChecks(db.Context(), db, a.ID, layers, tip, ts(ev)); err != nil {
+		return err
+	}
+	for _, p := range projection.All(db, func(r *sql.Rows) (p pulledHead, err error) { return p, r.Scan(&p.sha, &p.number) },
+		`SELECT head_sha, min(number) FROM pulls WHERE repo_id = ? AND base_branch = ? AND `+pullIsOpen+` GROUP BY head_sha`, a.ID, branch) {
+		c.Pulls[p.sha] = p.number
+	}
+	return prdomain.RefuseChange(by, prdomain.SyncedLayers(ev.Payload, layers), c.Brings(prdomain.WithPlanned(store, made), old.SHA, tip), branch, a.FullName) //nolint:wrapcheck // the refusal
+}
+
+type pulledHead struct {
+	sha    string
+	number int
+}
+
+// checkCreation refuses the making of a branch at a commit that a layer of its name keeps the
+// writer from making, by whatever write makes it. A commit the write itself makes has no reports.
+//
+// 401: of a write of several refs (prdomain.RefsTogether) the other branches' tips are those
+// before all of it, which only a rule that asks for signatures minds.
+func checkCreation(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, store *gitmodel.Store, branch, tip string, made ...*gitmodel.Commit) error {
+	if err := prdomain.QueueBranchRefused(branch); err != nil {
+		return err //nolint:wrapcheck // the refusal
+	}
+	layers, err := layersIn(db, a, branch)
+	if err != nil {
+		return err
+	}
+	by, err := ruleActorIn(db, a)
+	if err != nil {
+		return err
+	}
+	c := prdomain.BranchChange{Kind: prdomain.BranchCreation}
+	if c.Checks, err = layerChecks(db.Context(), db, a.ID, layers, tip, ts(ev)); err != nil {
+		return err
+	}
+	if prdomain.AsksOf(layers).Signatures {
+		c = c.Starts(prdomain.WithPlanned(store, made), tip, tipsOf(store))
+	}
+	return prdomain.RefuseChange(by, layers, c, branch, a.FullName) //nolint:wrapcheck // the refusal
+}
+
+func tipsOf(store *gitmodel.Store) []string {
+	branches := store.Branches()
+	out := make([]string, 0, len(branches))
+	for _, b := range branches {
+		if c, ok := store.Tip(b); ok {
+			out = append(out, c.SHA)
+		}
+	}
+	return out
+}
+
+// queueHolds refuses an update of a branch that is a merge queue's own, or the head of a queued
+// pull request, one of the repository itself first.
+func queueHolds(db projection.DB, a orgproj.RepoAccess, branch string) error {
+	if err := prdomain.QueueBranchRefused(branch); err != nil {
+		return err //nolint:wrapcheck // the refusal
+	}
+	var number int
+	var fork bool
+	if !db.Get(`SELECT p.number, p.repo_id <> ?1 FROM pulls p JOIN merge_queue_entries q ON q.pull_id = p.id
+		WHERE p.head_repo_id = ?1 AND p.head_branch = ?2 ORDER BY p.repo_id <> ?1, p.repo_id LIMIT 1`, []any{a.ID, branch}, &number, &fork) {
+		return nil
+	}
+	return prdomain.HeadQueued(number, fork) //nolint:wrapcheck // the refusal
+}
+
+// checkHeadOwners refuses a move of a branch that is the head of a pull request where whom it
+// asks to review isn't known (ownersOf).
+func checkHeadOwners(db projection.DB, a orgproj.RepoAccess, store *gitmodel.Store, branch, tip string, made ...*gitmodel.Commit) error {
+	type head struct {
+		pull, repo int64
+		base       string
+	}
+	places := codeowners.Paths()
+	heads := projection.All(db, func(r *sql.Rows) (h head, err error) { return h, r.Scan(&h.pull, &h.repo, &h.base) },
+		`SELECT p.id, p.repo_id, p.base_branch FROM pulls p JOIN git_branches b ON b.repo_id = p.repo_id AND b.name = p.base_branch
+		WHERE p.head_repo_id = ? AND p.head_branch = ? AND NOT p.is_draft AND NOT p.head_deleted AND EXISTS (SELECT 1 FROM issues i WHERE i.pull_id = p.id AND i.state = 'open')
+			AND EXISTS (SELECT 1 FROM git_files f WHERE f.repo_id = p.repo_id AND f.sha = b.tip_sha AND f.path IN (?, ?, ?))
+		ORDER BY p.repo_id, p.number`, a.ID, branch, places[0], places[1], places[2])
+	store = prdomain.WithPlanned(store, made)
+	for _, h := range heads {
+		in := store
+		if h.repo != a.ID { // a fork's branch, into the upstream repository
+			var err error
+			if in, err = loadStore(db.Context(), db, h.repo); err != nil {
+				return err
+			}
+			in.Fetch(store, tip)
+		}
+		base, _ := in.Tip(h.base)
+		mergeBase, _ := in.MergeBase(base.SHA, tip)
+		if _, _, err := ownersOf(db.Context(), db, h.pull, prdomain.ChangedPaths(in.DiffRange(mergeBase, tip))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// maintains says that somebody may push to a branch of a fork as a maintainer: an open pull
+// request has it as its head and allows maintainers to modify it, and they have write on its base
+// (believed, from GitHub's docs on allowing changes to a pull request branch created from a fork).
+func maintains(db projection.DB, a orgproj.RepoAccess, branch string) bool {
+	return db.Has(`SELECT 1 FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repo_permissions r ON r.repo_id = p.repo_id AND r.actor_id = ?
+		WHERE p.head_repo_id = ? AND p.head_branch = ? AND p.repo_id <> p.head_repo_id AND p.maintainer_can_modify AND i.state = 'open' AND r.rank >= ?`,
+		a.By.ID, a.ID, branch, orgdomain.Write.Rank())
+}
+
+// checkCommitsPushed: the writer has write, or maintains the pull request whose head it is; the
+// push is one that git takes (prdomain.CommitsPushed.Lands), and that the branch's rules let them
+// make; and GitHub has set the repository up.
+func checkCommitsPushed(db projection.DB, ev eventlog.Event, p prdomain.CommitsPushed) error {
+	a, err := orgproj.InRepo(db, ev, p.Repo)
+	if err != nil {
+		return err //nolint:wrapcheck // the refusal
+	}
+	need := orgdomain.Write
+	if !a.Role.AtLeast(need) && maintains(db, a, p.Branch) {
+		need = orgdomain.Read
+	}
+	if err := a.Require(need); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	if err := p.Valid(); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	store, err := loadStore(db.Context(), db, a.ID)
+	if err != nil {
+		return err
+	}
+	empty := store.Empty()
+	tip, made, err := p.Lands(store, prdomain.ActorIdentity(ev.Actor, a.By.ID), ev.At)
+	if err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	if err := checkMove(db, ev, a, store, p.Branch, tip, made...); err != nil {
+		return err
+	}
+	return prdomain.CheckPushTime(a.RepoInfo, p.Repo, p.Branch, ev.At, empty) //nolint:wrapcheck // as above
+}

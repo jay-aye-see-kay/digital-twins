@@ -1,7 +1,6 @@
 package prdomain
 
 import (
-	"errors"
 	"fmt"
 	"hash/crc32"
 	"maps"
@@ -297,8 +296,7 @@ func (p CheckRunUpdated) checkAlone(d *Domain) error {
 	if _, err := p.checkOutputNames(); err != nil {
 		return err
 	}
-	running := &checkRun{status: CheckInProgress}
-	return errors.Join(p.checkLogs(d, orgdomain.ActionsBot, running, false), p.checkArtifacts(d, &checkState{}, running))
+	return p.Leaves(d.blobs, orgdomain.ActionsBot, ReportedRun{Status: CheckInProgress})
 }
 
 // Runners is the domain of the runner rules, which the log needs beside this one.

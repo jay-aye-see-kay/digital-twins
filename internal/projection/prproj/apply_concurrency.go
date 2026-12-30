@@ -69,8 +69,16 @@ func comeInto(ctx context.Context, tx projection.Tx, ev eventlog.Event, m prdoma
 		return err
 	}
 	a := prdomain.Arrive(members, m, how)
+	if a.Stop {
+		if err := evict(ctx, tx, a.Members[0]); err != nil {
+			return err
+		}
+	}
 	came := true
 	for _, gone := range a.Gone {
+		if err := evict(ctx, tx, gone); err != nil {
+			return err
+		}
 		if gone == m {
 			came = false
 			continue
@@ -91,6 +99,14 @@ func comeInto(ctx context.Context, tx projection.Tx, ev eventlog.Event, m prdoma
 		}
 	}
 	return takeTurns(ctx, tx, ev, repo)
+}
+
+// evict has the twin end a run, or a job of one, for what came into its group.
+func evict(ctx context.Context, tx projection.Tx, m prdomain.GroupMember) error {
+	if m.Job != 0 {
+		return execOne(ctx, tx, `UPDATE check_runs SET evicted = 1 WHERE id = ?`, m.Job)
+	}
+	return execOne(ctx, tx, `UPDATE workflow_attempts SET evicted = 1 WHERE suite_id = ?1 AND attempt = (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?1)`, m.Suite)
 }
 
 // jobInGroup has a job come into its group, if the event of it names one, and it and its run

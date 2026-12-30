@@ -124,7 +124,7 @@ func (e *env) rules(ctx context.Context, where string, args ...any) ([]BranchRul
 		if !rules[i].RestrictPushes {
 			continue
 		}
-		listed, err := e.ruleActors(ctx, rules[i].ID)
+		listed, err := ruleActors(ctx, e.db, rules[i].ID)
 		if err != nil {
 			return nil, err
 		}

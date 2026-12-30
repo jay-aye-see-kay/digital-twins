@@ -201,12 +201,12 @@ func worse(a, b GateState) bool {
 func WithMissing(reports []GateReport, missing []NotStarted) []GateReport {
 	newest := map[string]NotStarted{}
 	for _, n := range missing {
-		if !n.None && countsForChecks(n.Event) && n.place >= newest[n.Path].place {
+		if !n.None && countsForChecks(n.Event) && n.Place >= newest[n.Path].Place {
 			newest[n.Path] = n
 		}
 	}
 	for path, n := range newest {
-		if slices.ContainsFunc(reports, func(r GateReport) bool { return r.Workflow == path && !r.Older && r.Suite > ids.Child(n.place, 0) }) {
+		if slices.ContainsFunc(reports, func(r GateReport) bool { return r.Workflow == path && !r.Older && r.Suite > ids.Child(n.Place, 0) }) {
 			delete(newest, path)
 		}
 	}

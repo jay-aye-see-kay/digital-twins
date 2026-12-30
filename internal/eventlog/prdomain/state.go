@@ -395,6 +395,13 @@ type payload interface {
 	apply(d *Domain, ev eventlog.Event)
 }
 
+// applies is a payload that the index is told of. One without a check here has it on the one
+// state (internal/projection/prproj).
+type applies interface {
+	eventlog.Payload
+	apply(d *Domain, ev eventlog.Event)
+}
+
 // Payloads implements eventlog.Domain. Each list is beside its event types.
 func (*Domain) Payloads() []eventlog.Payload {
 	return slices.Concat(
@@ -457,7 +464,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 // (pushSuites), in the same tick, and the merge queues run last; which workflow runs all of it
 // starts is worked out after that (startRuns).
 func (d *Domain) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(payload); ok {
+	if p, ok := ev.Payload.(applies); ok {
 		d.last = ev.At
 		was := d.beforeRuns(ev)
 		d.trackWrite(ev)

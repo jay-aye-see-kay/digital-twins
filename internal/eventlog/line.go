@@ -49,8 +49,7 @@ func (t Types) Decode(line []byte) (Event, error) {
 	if err := strictUnmarshal(line, &w); err != nil {
 		return Event{}, fmt.Errorf("%w: %w", ErrDecode, err)
 	}
-	typ, ok := t[w.Type]
-	if !ok {
+	if _, ok := t[w.Type]; !ok {
 		return Event{}, fmt.Errorf("%w: %q", ErrUnknownType, w.Type)
 	}
 	if len(w.Payload) == 0 || string(w.Payload) == "null" {
@@ -63,12 +62,25 @@ func (t Types) Decode(line []byte) (Event, error) {
 			return Event{}, fmt.Errorf("%w: %w: %q", ErrTimestamp, err, w.At)
 		}
 	}
-	ptr := reflect.New(typ)
-	if err := strictUnmarshal(w.Payload, ptr.Interface()); err != nil {
-		return Event{}, fmt.Errorf("%w: payload of %s: %w", ErrDecode, w.Type, err)
+	payload, err := t.Payload(w.Type, w.Payload)
+	if err != nil {
+		return Event{}, err
+	}
+	return Event{Seq: w.Seq, At: at, Actor: w.Actor, Installation: w.Installation, Job: w.Job, Payload: payload}, nil
+}
+
+// Payload reads a write's content from its JSON, as strictly as Decode.
+func (t Types) Payload(typ Type, raw []byte) (Payload, error) {
+	of, ok := t[typ]
+	if !ok {
+		return nil, fmt.Errorf("%w: %q", ErrUnknownType, typ)
+	}
+	ptr := reflect.New(of)
+	if err := strictUnmarshal(raw, ptr.Interface()); err != nil {
+		return nil, fmt.Errorf("%w: payload of %s: %w", ErrDecode, typ, err)
 	}
 	payload, _ := reflect.TypeAssert[Payload](ptr.Elem()) // as what was added is
-	return Event{Seq: w.Seq, At: at, Actor: w.Actor, Installation: w.Installation, Job: w.Job, Payload: payload}, nil
+	return payload, nil
 }
 
 // MarshalJSON writes the write as its line. There is no UnmarshalJSON: decoding needs the

@@ -21,33 +21,33 @@ func ownWebhookFeature() feature {
 	return feature{
 		Name:   "own webhooks",
 		Tables: ownWebhookTables(),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeRepoWebhookCreated: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoWebhookCreated) error {
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeRepoWebhookCreated: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoWebhookCreated) error {
 				return insertOwnWebhook(ctx, tx, ev, orgdomain.RepoWebhookID(ev.Seq), p.Webhook, p.Events,
 					`id, NULL FROM repos WHERE full_name_key = ?`, p.Repo)
 			}),
-			orgdomain.TypeRepoWebhookEdited: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoWebhookEdited) error {
+			orgdomain.TypeRepoWebhookEdited: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoWebhookEdited) error {
 				return updateOwnWebhook(ctx, tx, p.ID, p.Webhook, p.Events)
 			}),
-			orgdomain.TypeRepoWebhookDeleted: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoWebhookDeleted) error {
+			orgdomain.TypeRepoWebhookDeleted: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoWebhookDeleted) error {
 				return deleteOwnWebhook(ctx, tx, p.ID)
 			}),
-			orgdomain.TypeOrgWebhookCreated: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.OrgWebhookCreated) error {
+			orgdomain.TypeOrgWebhookCreated: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.OrgWebhookCreated) error {
 				return insertOwnWebhook(ctx, tx, ev, orgdomain.OrgWebhookID(ev.Seq), p.Webhook, p.Events,
 					`NULL, id FROM actors WHERE login_key = ?`, p.Org)
 			}),
-			orgdomain.TypeOrgWebhookEdited: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgWebhookEdited) error {
+			orgdomain.TypeOrgWebhookEdited: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgWebhookEdited) error {
 				return updateOwnWebhook(ctx, tx, p.ID, p.Webhook, p.Events)
 			}),
-			orgdomain.TypeOrgWebhookDeleted: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgWebhookDeleted) error {
+			orgdomain.TypeOrgWebhookDeleted: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgWebhookDeleted) error {
 				return deleteOwnWebhook(ctx, tx, p.ID)
 			}),
 			// The deliveries these cause are the webhook outbox's.
-			orgdomain.TypeRepoWebhookPinged:              handle(changesNothing[orgdomain.RepoWebhookPinged]),
-			orgdomain.TypeRepoWebhookTested:              handle(changesNothing[orgdomain.RepoWebhookTested]),
-			orgdomain.TypeRepoWebhookRedeliveryRequested: handle(changesNothing[orgdomain.RepoWebhookRedeliveryRequested]),
-			orgdomain.TypeOrgWebhookPinged:               handle(changesNothing[orgdomain.OrgWebhookPinged]),
-			orgdomain.TypeOrgWebhookRedeliveryRequested:  handle(changesNothing[orgdomain.OrgWebhookRedeliveryRequested]),
+			orgdomain.TypeRepoWebhookPinged:              projection.Unchecked(changesNothing[orgdomain.RepoWebhookPinged]),
+			orgdomain.TypeRepoWebhookTested:              projection.Unchecked(changesNothing[orgdomain.RepoWebhookTested]),
+			orgdomain.TypeRepoWebhookRedeliveryRequested: projection.Unchecked(changesNothing[orgdomain.RepoWebhookRedeliveryRequested]),
+			orgdomain.TypeOrgWebhookPinged:               projection.Unchecked(changesNothing[orgdomain.OrgWebhookPinged]),
+			orgdomain.TypeOrgWebhookRedeliveryRequested:  projection.Unchecked(changesNothing[orgdomain.OrgWebhookRedeliveryRequested]),
 		},
 		Bumps: map[eventlog.Type]rule{
 			orgdomain.TypeRepoWebhookCreated: none("no document says a webhook moves its repository's updated_at"),

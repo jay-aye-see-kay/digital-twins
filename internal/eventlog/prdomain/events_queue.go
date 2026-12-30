@@ -306,13 +306,13 @@ func (pr *pull) whileQueued(what string) error {
 	if pr.queued == nil {
 		return nil
 	}
-	return unmodelledQueue("%s while it is in a merge queue: #%d (Q13)", what, pr.number)
+	return queuedMeanwhile(what, pr.number)
 }
 
-// queueBranchRefused refuses by name a client's use of a name that is the queue's:
+// QueueBranchRefused refuses by name a client's use of a name that is the queue's:
 // GitHub lets any writer make such a branch, and what the queue does then isn't
 // known.
-func queueBranchRefused(branch string) error {
+func QueueBranchRefused(branch string) error {
 	if !IsQueueBranch(branch) {
 		return nil
 	}
@@ -335,23 +335,34 @@ func (d *Domain) queuedHead(repo, branch string) (rs *repoState, pr *pull) {
 // queueHolds refuses an update of a branch that is a merge queue's own, or the head
 // of a queued pull request.
 func (d *Domain) queueHolds(a access, branch string) error {
-	if err := queueBranchRefused(branch); err != nil {
+	if err := QueueBranchRefused(branch); err != nil {
 		return err
 	}
 	switch rs, pr := d.queuedHead(a.rs.fullName, branch); {
 	case pr == nil:
 		return nil
-	case rs != a.rs:
-		return pr.whileQueued("a push to its head in a fork")
 	default:
-		return fmt.Errorf("%w: %w", ErrHeadQueued, pr.whileQueued("an update of its head"))
+		return HeadQueued(pr.number, rs != a.rs)
 	}
+}
+
+// HeadQueued refuses an update of a branch that is the head of a pull request in a merge queue,
+// of another repository if it is a fork's.
+func HeadQueued(number int, fork bool) error {
+	if fork {
+		return queuedMeanwhile("a push to its head in a fork", number)
+	}
+	return fmt.Errorf("%w: %w", ErrHeadQueued, queuedMeanwhile("an update of its head", number))
+}
+
+func queuedMeanwhile(what string, number int) error {
+	return unmodelledQueue("%s while it is in a merge queue: #%d (Q13)", what, number)
 }
 
 // queueHoldsDeletion is queueHolds for a branch deleted or renamed, which no source
 // has GitHub's answer to.
 func (d *Domain) queueHoldsDeletion(a access, branch, what string) error {
-	if err := queueBranchRefused(branch); err != nil {
+	if err := QueueBranchRefused(branch); err != nil {
 		return err
 	}
 	if _, pr := d.queuedHead(a.rs.fullName, branch); pr != nil {

@@ -346,44 +346,19 @@ func gateRequired(ctx context.Context, q projection.Querier, repoID int64, branc
 	return prdomain.RequiredOnce(required), err
 }
 
-// gateReports are what has been reported on a commit, for the gate.
+// gateReports are what has been reported on a commit, for the gate, with the workflow runs that
+// couldn't be started on it (prdomain.WithMissing).
 func gateReports(ctx context.Context, q projection.Querier, repoID int64, sha, now string) ([]prdomain.GateReport, error) {
 	reports, err := gateStatuses(ctx, q, repoID, sha)
 	if err != nil {
 		return nil, err
 	}
 	runs, err := gateRuns(ctx, q, repoID, sha, now)
-	return append(reports, runs...), err
-}
-
-// gateReports is the same with the workflow runs that couldn't be started on the commit
-// (prdomain.WithMissing), as the domain has it. A tick can't: the domain says which those are
-// after it. So what a tick kept of the gate is asked again where one is missing (missingGate).
-func (e *env) gateReports(ctx context.Context, repoID int64, sha, now string) ([]prdomain.GateReport, error) {
-	reports, err := gateReports(ctx, e.db, repoID, sha, now)
 	if err != nil {
 		return nil, err
 	}
-	missing, err := e.missingOn(ctx, repoID, sha)
-	return prdomain.WithMissing(reports, missing), err
-}
-
-// missingGate is the gate on a commit where a run is missing. ok is false where none is.
-func (e *env) missingGate(ctx context.Context, repoID int64, branch, sha string) (g prdomain.ChecksGate, ok bool, err error) {
-	missing, err := e.missingOn(ctx, repoID, sha)
-	if err != nil || len(missing) == 0 {
-		return g, false, err
-	}
-	now, err := one[string](ctx, e.db, `SELECT `+projection.ReadNow)
-	if err != nil {
-		return g, false, err
-	}
-	required, err := gateRequired(ctx, e.db, repoID, branch)
-	if err != nil {
-		return g, false, err
-	}
-	reports, err := gateReports(ctx, e.db, repoID, sha, now)
-	return prdomain.Gate(required, prdomain.WithMissing(reports, missing)), true, err
+	missing, err := runsNotStarted(ctx, q, repoID, sha)
+	return prdomain.WithMissing(append(reports, runs...), missing), err
 }
 
 // gateStatuses are each context's latest status on a commit, for the gate.
@@ -468,20 +443,15 @@ func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now 
 	return reports, nil
 }
 
-// layerChecks are what each layer's required checks make of a commit now, as the
-// domain's layerChecks.
-func (e *env) layerChecks(ctx context.Context, repoID int64, layers []prdomain.Layer, sha string) (map[prdomain.RuleSource]prdomain.ChecksGate, error) {
-	now, err := one[string](ctx, e.db, `SELECT `+projection.ReadNow)
-	if err != nil {
-		return nil, err
-	}
-	reports, err := e.gateReports(ctx, repoID, sha, now)
+// layerChecks are what each layer's required checks make of a commit as read at now.
+func layerChecks(ctx context.Context, q projection.ReadDB, repoID int64, layers []prdomain.Layer, sha, now string) (map[prdomain.RuleSource]prdomain.ChecksGate, error) {
+	reports, err := gateReports(ctx, q, repoID, sha, now)
 	if err != nil {
 		return nil, err
 	}
 	out := map[prdomain.RuleSource]prdomain.ChecksGate{}
 	for _, l := range layers {
-		required, err := e.layerRequires(ctx, l)
+		required, err := layerRequires(ctx, q, l)
 		if err != nil {
 			return nil, err
 		}
@@ -490,8 +460,17 @@ func (e *env) layerChecks(ctx context.Context, repoID int64, layers []prdomain.L
 	return out, nil
 }
 
+// layerChecks is that at the read's own time.
+func (e *env) layerChecks(ctx context.Context, repoID int64, layers []prdomain.Layer, sha string) (map[prdomain.RuleSource]prdomain.ChecksGate, error) {
+	now, err := one[string](ctx, e.db, `SELECT `+projection.ReadNow)
+	if err != nil {
+		return nil, err
+	}
+	return layerChecks(ctx, e.db, repoID, layers, sha, now)
+}
+
 // layerRequires are the contexts a layer requires, for the gate.
-func (e *env) layerRequires(ctx context.Context, l prdomain.Layer) ([]prdomain.GateRequirement, error) {
+func layerRequires(ctx context.Context, q projection.ReadDB, l prdomain.Layer) ([]prdomain.GateRequirement, error) {
 	if l.Rule.Checks == nil {
 		return nil, nil
 	}
@@ -502,7 +481,7 @@ func (e *env) layerRequires(ctx context.Context, l prdomain.Layer) ([]prdomain.G
 			continue
 		}
 		var err error
-		if required[i].App, err = one[string](ctx, e.db, `SELECT lower(slug) FROM apps WHERE id = ?`, *x.AppID); err != nil {
+		if required[i].App, err = one[string](ctx, q, `SELECT lower(slug) FROM apps WHERE id = ?`, *x.AppID); err != nil {
 			return nil, err
 		}
 	}

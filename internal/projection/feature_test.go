@@ -1,7 +1,6 @@
 package projection_test
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -17,10 +16,10 @@ type testFeature = projection.Feature[projection.BumpRule]
 func wired(name string, types ...eventlog.Type) testFeature {
 	f := testFeature{
 		Name: name, Tables: []string{"CREATE TABLE " + name},
-		Handlers: map[eventlog.Type]projection.Handler{}, Bumps: map[eventlog.Type]projection.BumpRule{},
+		Writes: map[eventlog.Type]projection.Write{}, Bumps: map[eventlog.Type]projection.BumpRule{},
 	}
 	for _, typ := range types {
-		f.Handlers[typ] = func(context.Context, projection.Tx, eventlog.Event) error { return nil }
+		f.Writes[typ] = projection.Write{Apply: func(projection.Tx, eventlog.Event) error { return nil }}
 		f.Bumps[typ] = projection.BumpRule{Bumps: "nothing"}
 	}
 	return f
@@ -36,8 +35,8 @@ func TestWirePutsFeaturesTogetherInOrder(t *testing.T) {
 	if want := []string{"CREATE TABLE b", "CREATE TABLE a", "CREATE TABLE c", "CREATE INDEX c1"}; !slices.Equal(w.Tables, want) {
 		t.Errorf("tables = %q, want the features' order %q", w.Tables, want)
 	}
-	if len(w.Handlers) != 3 || len(w.Bumps) != 3 {
-		t.Errorf("%d handlers and %d bump rules, want 3 of each", len(w.Handlers), len(w.Bumps))
+	if len(w.Writes) != 3 || len(w.Bumps) != 3 {
+		t.Errorf("%d handlers and %d bump rules, want 3 of each", len(w.Writes), len(w.Bumps))
 	}
 }
 
@@ -46,7 +45,7 @@ func TestWireNamesEachMistake(t *testing.T) {
 
 	noRule, noHandler := wired("a", "a_made"), wired("a", "a_made")
 	delete(noRule.Bumps, "a_made")
-	delete(noHandler.Handlers, "a_made")
+	delete(noHandler.Writes, "a_made")
 	for name, c := range map[string]struct {
 		features []testFeature
 		want     []string

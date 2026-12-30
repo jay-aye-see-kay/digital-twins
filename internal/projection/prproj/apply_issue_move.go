@@ -78,9 +78,9 @@ func issueMoveFeature() feature {
 	return feature{
 		Name:   "issue moves",
 		Tables: goneIssueTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeIssueDeleted:     handle(applyIssueDeleted),
-			prdomain.TypeIssueTransferred: handle(applyIssueTransferred),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeIssueDeleted:     projection.Unchecked(applyIssueDeleted),
+			prdomain.TypeIssueTransferred: projection.Unchecked(applyIssueTransferred),
 		},
 		Bumps: issueMoveBumpRules(),
 	}

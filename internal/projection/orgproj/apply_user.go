@@ -14,8 +14,8 @@ func userFeature() feature {
 	return feature{
 		Name:   "user profiles",
 		Tables: userTables(),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeUserEmailSet: handle(applyUserEmailSet),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeUserEmailSet: projection.Unchecked(applyUserEmailSet),
 		},
 		Bumps: userBumpRules(),
 	}

@@ -39,12 +39,12 @@ var ErrJobNotRunning = errors.New("the job isn't in progress: it is given its to
 // has the permission for that, which only another App can (believed).
 var ErrWorkflowFiles = errors.New("a job's token can't change workflow files")
 
-// byActions says GitHub Actions itself caused an event, a runner's report included, and
+// ByActions says GitHub Actions itself caused an event, a runner's report included, and
 // not a job with its token.
-func byActions(ev eventlog.Event) bool { return orgdomain.IsActions(ev.Actor) && ev.Job == 0 }
+func ByActions(ev eventlog.Event) bool { return orgdomain.IsActions(ev.Actor) && ev.Job == 0 }
 
 func (p JobTokenIssued) check(d *Domain, ev eventlog.Event) error {
-	if !byActions(ev) {
+	if !ByActions(ev) {
 		return fmt.Errorf("%w: only %s gives a job its token", eventlog.ErrNotAllowed, orgdomain.ActionsBot)
 	}
 	a, err := d.actionsAccess(p.Repo)
@@ -60,7 +60,7 @@ func (p JobTokenIssued) check(d *Domain, ev eventlog.Event) error {
 	case d.org.HasJobToken(p.Job):
 		return fmt.Errorf("%w: job %d was given its token", eventlog.ErrExists, p.Job)
 	case a.rs.check.suite[run.suite].from == fromUnknown:
-		return unmodelled("the token of job %d, whose run is of a branch that pull requests of several repositories have: whether it is a fork's, and so read-only, can't be told", p.Job)
+		return Unmodelled("the token of job %d, whose run is of a branch that pull requests of several repositories have: whether it is a fork's, and so read-only, can't be told", p.Job)
 	}
 	return d.org.CheckTokenFree(p.Token) //nolint:wrapcheck // the organisation domain's refusal, already an event log error
 }
@@ -159,11 +159,16 @@ func (cs *checkState) suiteOfJob(job int64, sha string) (int64, bool) {
 //     others.
 //
 // One that is made at a commit the repository has, or a tag, brings nothing new.
-func (d *Domain) checkJobRef(ev eventlog.Event, a access, store *gitmodel.Store, ref, to string, planned ...*gitmodel.Commit) error {
-	if ev.Job == 0 {
+func (d *Domain) checkJobRef(ev eventlog.Event, _ access, store *gitmodel.Store, ref, to string, planned ...*gitmodel.Commit) error {
+	return CheckJobRef(ev.Job, store, ref, to, planned...)
+}
+
+// CheckJobRef is that for a job, 0 for none. The refs in store are where they are before it.
+func CheckJobRef(job int64, store *gitmodel.Store, ref, to string, planned ...*gitmodel.Commit) error {
+	if job == 0 {
 		return nil
 	}
-	store = withPlanned(store, planned)
+	store = WithPlanned(store, planned)
 	target, ok := store.Peel(to)
 	if !ok {
 		return nil
@@ -180,7 +185,7 @@ func (d *Domain) checkJobRef(ev eventlog.Event, a access, store *gitmodel.Store,
 		}
 	}
 	branch, isBranch := strings.CutPrefix(ref, gitmodel.HeadsPrefix)
-	was, there := d.git(a.rs).Tip(branch)
+	was, there := store.Tip(branch)
 	if now, ok := store.Commit(target.SHA); ok && isBranch && there {
 		if path := workflowDiffers(was, now); path != "" {
 			return refuse(path, fmt.Sprintf("the workflow `%s` would be another on %s. The commits are there already, so GitHub may allow it: that isn't known (A55)", path, branch))

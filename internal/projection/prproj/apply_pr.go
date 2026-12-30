@@ -21,17 +21,17 @@ func pullFeature() feature {
 	return feature{
 		Name:   "pull requests",
 		Tables: slices.Concat(pullTables(), pullChildTables()),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypePROpened:               handle(applyPROpened),
-			prdomain.TypePREdited:               handle(applyPREdited),
-			prdomain.TypePRClosed:               handle(applyPRClosed),
-			prdomain.TypePRReopened:             handle(applyPRReopened),
-			prdomain.TypePRMerged:               handle(applyPRMerged),
-			prdomain.TypePRReadyForReview:       handle(applyPRReady),
-			prdomain.TypePRConvertedToDraft:     handle(applyPRDraft),
-			prdomain.TypePRReviewRequested:      handle(applyPRReviewRequested),
-			prdomain.TypePRReviewRequestRemoved: handle(applyPRReviewRequestRemoved),
-			prdomain.TypeHeadRefDeleted:         handle(applyHeadRefDeleted),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypePROpened:               projection.Unchecked(applyPROpened),
+			prdomain.TypePREdited:               projection.Unchecked(applyPREdited),
+			prdomain.TypePRClosed:               projection.Unchecked(applyPRClosed),
+			prdomain.TypePRReopened:             projection.Unchecked(applyPRReopened),
+			prdomain.TypePRMerged:               projection.Unchecked(applyPRMerged),
+			prdomain.TypePRReadyForReview:       projection.Unchecked(applyPRReady),
+			prdomain.TypePRConvertedToDraft:     projection.Unchecked(applyPRDraft),
+			prdomain.TypePRReviewRequested:      projection.Unchecked(applyPRReviewRequested),
+			prdomain.TypePRReviewRequestRemoved: projection.Unchecked(applyPRReviewRequestRemoved),
+			prdomain.TypeHeadRefDeleted:         projection.Unchecked(applyHeadRefDeleted),
 		},
 		Bumps: pullBumpRules(),
 	}

@@ -41,8 +41,6 @@ func (r *Reader) ProtectionByRule(ctx context.Context, v Viewer, repoID, id int6
 	return r.protection(ctx, v, repoID, `branch_rules WHERE repo_id = ? AND id = ?`, id)
 }
 
-// protection reads the one rule of a repository that from selects, a table or
-// view with branch_rules' columns and a condition of the repository and which.
 func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from string, which any) (Protection, bool, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
@@ -51,6 +49,12 @@ func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from st
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return Protection{}, false, err
 	}
+	return protectionOf(ctx, e.db, repoID, from, which)
+}
+
+// protectionOf reads the one rule of a repository that from selects, a table or
+// view with branch_rules' columns and a condition of the repository and which.
+func protectionOf(ctx context.Context, q projection.Querier, repoID int64, from string, which any) (Protection, bool, error) {
 	type row struct {
 		Protection
 		reviews, checks, dismissals, pushes bool
@@ -59,7 +63,7 @@ func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from st
 		queueMethod                         sql.NullString
 		queue                               prdomain.MergeQueueRule
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
+	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
 		var x row
 		p := &x.Rule
 		return x, scanErr(rows.Scan(&x.ID, &x.Pattern,
@@ -85,12 +89,12 @@ func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from st
 		out.Rule.Reviews = &x.review
 	}
 	if x.checks {
-		if x.check.Required, err = e.requiredContexts(ctx, x.ID); err != nil {
+		if x.check.Required, err = requiredContexts(ctx, q, x.ID); err != nil {
 			return Protection{}, false, err
 		}
 		out.Rule.Checks = &x.check
 	}
-	listed, err := e.ruleActors(ctx, x.ID)
+	listed, err := ruleActors(ctx, q, x.ID)
 	if err != nil {
 		return Protection{}, false, err
 	}
@@ -119,8 +123,8 @@ func teamsOf(ctx context.Context, q projection.Querier, org int64, loginKey stri
 
 // requiredContexts are a rule's required contexts as its event named them, in
 // its order.
-func (e *env) requiredContexts(ctx context.Context, ruleID int64) ([]prdomain.RequiredCheck, error) {
-	return queryAll(ctx, e.db, func(rows *sql.Rows) (prdomain.RequiredCheck, error) {
+func requiredContexts(ctx context.Context, q projection.Querier, ruleID int64) ([]prdomain.RequiredCheck, error) {
+	return queryAll(ctx, q, func(rows *sql.Rows) (prdomain.RequiredCheck, error) {
 		var c prdomain.RequiredCheck
 		return c, scanErr(rows.Scan(&c.Context, &c.AppID))
 	}, `SELECT context, app_id FROM required_checks WHERE rule_id = ? ORDER BY position`, ruleID)
@@ -128,12 +132,12 @@ func (e *env) requiredContexts(ctx context.Context, ruleID int64) ([]prdomain.Re
 
 // ruleActors are who a rule's lists name, by the list, each in the order the
 // event gave its kind.
-func (e *env) ruleActors(ctx context.Context, ruleID int64) (map[string]*prdomain.ActorList, error) {
+func ruleActors(ctx context.Context, q projection.Querier, ruleID int64) (map[string]*prdomain.ActorList, error) {
 	type row struct {
 		list, name string
 		team       bool
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
+	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
 		var x row
 		return x, scanErr(rows.Scan(&x.list, &x.name, &x.team))
 	}, `SELECT l.list, COALESCE(a.login, t.slug), l.team_id IS NOT NULL FROM branch_rule_actors l

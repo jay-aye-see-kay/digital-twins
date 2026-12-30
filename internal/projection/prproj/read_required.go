@@ -78,6 +78,6 @@ func (r *Reader) MeetsRequired(ctx context.Context, v Viewer, run CheckRun) (boo
 	if err != nil {
 		return false, err
 	}
-	reports, err := e.gateReports(ctx, run.RepoID, run.HeadSHA, now)
+	reports, err := gateReports(ctx, e.db, run.RepoID, run.HeadSHA, now)
 	return slices.ContainsFunc(reports, func(g prdomain.GateReport) bool { return g.ID == run.ID && !g.Older }), err
 }
