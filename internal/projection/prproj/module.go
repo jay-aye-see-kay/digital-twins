@@ -35,13 +35,9 @@ func New(blobs blob.Source) projection.Module { return module(blobs, false) }
 
 func module(blobs blob.Source, everywhere bool) projection.Module {
 	w := wiring(blobs)
-	payloads, types := new(prdomain.Domain).Payloads(), eventlog.Types{}
-	if err := types.Add(payloads...); err != nil {
-		panic(fmt.Errorf("prproj: %w", err)) // as wiring does
-	}
 	return projection.Module{
 		Name:     "pr",
-		Payloads: payloads,
+		Payloads: new(prdomain.Domain).Payloads(),
 		Schema:   w.Tables,
 		Check:    func(db projection.DB, ev eventlog.Event) error { return check(w, db, ev) },
 		Apply:    func(tx projection.Tx, ev eventlog.Event) error { return apply(w, tx, ev) },
@@ -49,7 +45,7 @@ func module(blobs blob.Source, everywhere bool) projection.Module {
 		// What one write brings on, in this order: what it owes, which are the runs that it starts
 		// and then the head branches that a merge leaves to delete; then the jobs of runs; then the
 		// merges that waited.
-		FollowUps: []projection.FollowUp{followOwed(types), followRuns, followAutoMerges},
+		FollowUps: []projection.FollowUp{followOwed, followRuns, followAutoMerges},
 		Deadlines: []projection.Deadline{runsDue},
 	}
 }

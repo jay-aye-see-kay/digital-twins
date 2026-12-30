@@ -54,24 +54,20 @@ func newSuiteWorld() *suiteWorld {
 // domain, for what the index says.
 func domainOf(t *testing.T, w *story.World) *prdomain.Domain {
 	t.Helper()
-	return domainstest.OldDomains(t, eventsOf(t, w)).PR
+	return replayed(t, w).PR
 }
 
 // replayed is a state of its own with the story's events, for a write that is to be refused
 // and leave the story be.
 func replayed(t *testing.T, w *story.World) *domainstest.Old {
 	t.Helper()
-	return domainstest.NewOld(t, blob.InlineOnly{}, eventsOf(t, w))
+	return domainstest.NewOld(t, blob.InlineOnly{}, toldOf(t, w))
 }
 
 // lastSeq is the sequence of the story's last event of a type.
 func lastSeq(t *testing.T, w *story.World, typ eventlog.Type) int64 {
 	t.Helper()
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, ev := range slices.Backward(events) {
+	for _, ev := range slices.Backward(eventsOf(t, w)) {
 		if ev.Type() == typ {
 			return ev.Seq
 		}

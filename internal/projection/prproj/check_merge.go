@@ -364,7 +364,8 @@ func runLandedHeads(tx projection.Tx, ev eventlog.Event) error {
 	if tx.Get(`SELECT default_branch FROM repos WHERE id = ?`, []any{pr.repoID}, &main); !deletesHead(pr.settings, main, pr) {
 		return nil
 	}
-	return owe(tx, ev.Actor, prdomain.HeadRefDeleted{Repo: p.Repo, Number: p.Number})
+	oweDeletion(tx, pr.id)
+	return nil
 }
 
 func checkHeadRefDeleted(db projection.DB, ev eventlog.Event, p prdomain.HeadRefDeleted) error {

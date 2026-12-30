@@ -142,8 +142,8 @@ func checkStoredTimes(t *testing.T, events []eventlog.Event, delays bool) {
 type timeScan struct {
 	t       *testing.T
 	p       *projection.Projection
-	all     string // each text column's name and its largest time after ?1, if it has one
-	updates string // each row's ID and updated_at, of each table with both
+	all     []string // of each text column, its name and its largest time after ?1, if it has one
+	updates string   // each row's ID and updated_at, of each table with both
 }
 
 func newTimeScan(t *testing.T, p *projection.Projection) timeScan {
@@ -160,13 +160,17 @@ func newTimeScan(t *testing.T, p *projection.Projection) timeScan {
 			updates = append(updates, fmt.Sprintf(`SELECT '%s ' || id, updated_at FROM %s`, table, table))
 		}
 	}
-	s.all, s.updates = strings.Join(all, ` UNION ALL `), strings.Join(updates, ` UNION ALL `)
+	s.all, s.updates = all, strings.Join(updates, ` UNION ALL `)
 	return s
 }
 
 func (s timeScan) later(than string) map[string]string {
 	s.t.Helper()
-	return s.pairs(s.all, than)
+	out := map[string]string{}
+	for query := range slices.Chunk(s.all, 400) { // SQLite takes 500 together
+		maps.Copy(out, s.pairs(strings.Join(query, ` UNION ALL `), than))
+	}
+	return out
 }
 
 func (s timeScan) updated() map[string]string {

@@ -43,12 +43,8 @@ func shipSets(w *story.World, sets ...prdomain.RulesetRules) {
 // refusal, or "?" for one by name.
 func answer(t *testing.T, w *story.World, actor string, p eventlog.Payload) string {
 	t.Helper()
-	d := domainOf(t, w)
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = d.Check(eventlog.Event{Seq: int64(len(events)) + 1, At: w.Now(), Actor: actor, Payload: p})
+	d := replayed(t, w)
+	err := d.Refusal(eventlog.Event{Seq: int64(d.Len()) + 1, At: w.Now(), Actor: actor, Payload: p})
 	merge, _ := p.(prdomain.PRMerged)
 	message, _, ok := refusalBy(err, merge.Method)
 	switch {
@@ -77,7 +73,7 @@ func TestApprovalsOfThreeLayers(t *testing.T) {
 				t.Errorf("%d approvals, %s: %q, want %q", n, actor, got, want)
 			}
 		}
-		err := domainOf(t, w).Check(eventlog.Event{Seq: 1 << 20, At: w.Now(), Actor: "bob", Payload: merge})
+		err := replayed(t, w).Refusal(eventlog.Event{Seq: 1 << 20, At: w.Now(), Actor: "bob", Payload: merge})
 		var said []string
 		for _, v := range prdomain.ProtectionViolations(err) {
 			for _, s := range v.From {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -77,7 +78,7 @@ func TestWhoGetsPastARuleset(t *testing.T) { //nolint:funlen // one table
 	started := push
 	started.Branch, started.From = "new", "aside"
 	joined := prdomain.BranchesMerged{Repo: bypassRepo, Base: "main", Head: "aside"}
-	var worlds []*prdomain.Domain
+	var worlds []*domainstest.Old
 	blocks := []struct {
 		name  string
 		rules prdomain.RulesetRules
@@ -115,9 +116,9 @@ func TestWhoGetsPastARuleset(t *testing.T) { //nolint:funlen // one table
 				who := l.who
 				who.Mode = mode
 				ship.By("alice").Ruleset("set", set(b.rules, who))
-				d := domainOf(t, w)
+				d := replayed(t, w)
 				ship.By("alice").Ruleset("second", set(b.rules))
-				worlds = append(worlds[:0], d, domainOf(t, w))
+				worlds = append(worlds[:0], d, replayed(t, w))
 				ship.By("alice").DeleteRuleset("second")
 				for _, actor := range bypassPeople() {
 					passes := l.past[actor]
@@ -142,8 +143,8 @@ func TestWhoGetsPastARuleset(t *testing.T) { //nolint:funlen // one table
 }
 
 // told is answer for a domain already there.
-func told(d *prdomain.Domain, w *story.World, actor string, p eventlog.Payload) string {
-	err := d.Check(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: actor, Payload: p})
+func told(d *domainstest.Old, w *story.World, actor string, p eventlog.Payload) string {
+	err := d.Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: actor, Payload: p})
 	merge, _ := p.(prdomain.PRMerged)
 	message, _, ok := refusalBy(err, merge.Method)
 	switch {
@@ -184,7 +185,7 @@ func TestBypassBesideProtection(t *testing.T) {
 		}{{merge, c.merge}, {push, c.push}} {
 			got := answer(t, w, c.actor, x.p)
 			if x.want == needsPull { // protection's alone, which has its own shape
-				err := domainOf(t, w).Check(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: c.actor, Payload: x.p})
+				err := replayed(t, w).Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: c.actor, Payload: x.p})
 				if got = prdomain.ProtectionWords(err); prdomain.RulesetRefused(err) {
 					t.Errorf("%s: %v is blamed on the ruleset", c.who, err)
 				}
@@ -240,7 +241,7 @@ func TestWhatABypassLeaves(t *testing.T) { //nolint:funlen // one world, case by
 
 	sets(pullRules(prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Dismissers: &prdomain.ActorList{Users: []string{"carol"}}}}), prdomain.RulesetRules{Deletion: true})
 	dismissal := prdomain.ReviewDismissed{Repo: bypassRepo, Number: 1, Review: review, Message: "No"}
-	err := domainOf(t, w).Check(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: "bob", Payload: dismissal})
+	err := replayed(t, w).Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: "bob", Payload: dismissal})
 	if !errors.Is(err, prdomain.ErrProtectionUnmodelled) || !strings.Contains(fmt.Sprint(err), "(R30)") {
 		t.Errorf("a dismissal by a bypass actor: %v", err)
 	}
@@ -251,7 +252,7 @@ func TestWhatABypassLeaves(t *testing.T) { //nolint:funlen // one world, case by
 	sets(countRules(3), prdomain.RulesetRules{Deletion: true})
 	want("a merge past it all", "bob", merge, "")
 	w.Do("bob", prdomain.AutoMergeEnabled{Repo: bypassRepo, Number: 1, Method: gitmodel.MergeCommit})
-	if p, ok := domainOf(t, w).Pull(bypassRepo, 1); !ok || p.State != prdomain.Open {
+	if p, ok := replayed(t, w).PR.Pull(bypassRepo, 1); !ok || p.State != prdomain.Open {
 		t.Errorf("auto-merge by a bypass actor: %+v, want one that waits", p)
 	}
 	w.Check(t)
@@ -274,20 +275,20 @@ func TestRenamePastRulesets(t *testing.T) {
 	rename := prdomain.BranchRenamed{Repo: bypassRepo, Branch: "aside", NewName: "beside"}
 	free := rename
 	free.NewName = "free"
-	d := domainOf(t, w)
+	d := replayed(t, w)
 	for _, c := range []struct {
 		actor        string
 		rename, free bool
 	}{{"bob", true, true}, {"dave", false, true}, {"alice", false, false}} {
 		for p, want := range map[prdomain.BranchRenamed]bool{rename: c.rename, free: c.free} {
-			err := d.Check(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: c.actor, Payload: p})
+			err := d.Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: c.actor, Payload: p})
 			if (err == nil) != want || err != nil && !strings.Contains(prdomain.RulesetCase(err), "(R9)") {
 				t.Errorf("%s to %s: %v, want taken %t", c.actor, p.NewName, err, want)
 			}
 		}
 	}
 	ship.Ruleset("old", set("aside", prdomain.BypassPullRequest, "bob"))
-	if err := domainOf(t, w).Check(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: "bob", Payload: free}); err == nil {
+	if err := replayed(t, w).Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: "bob", Payload: free}); err == nil {
 		t.Error("renamed by someone past it at a merge alone")
 	}
 }

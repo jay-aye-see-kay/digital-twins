@@ -112,7 +112,7 @@ func TestSchedulesStartRuns(t *testing.T) {
 // missing are the runs that weren't started, each as `file why`.
 func (s *scheduled) missing() []string {
 	s.t.Helper()
-	all := s.log.PR.AllNotStarted()
+	all := notStarted(s.t, s.log.State)
 	out := make([]string, 0, len(all))
 	for _, n := range all {
 		out = append(out, strings.TrimPrefix(n.Path, ".github/workflows/")+" "+strings.Join(n.Why, "; "))

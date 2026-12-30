@@ -443,7 +443,9 @@ func (*Domain) Payloads() []eventlog.Payload {
 // Check implements eventlog.Domain.
 func (d *Domain) Check(ev eventlog.Event) error {
 	p, ok := ev.Payload.(payload)
-	if !ok {
+	if _, applies := ev.Payload.(applies); !ok && applies {
+		return nil // whose check is prproj's
+	} else if !ok {
 		return fmt.Errorf("%w: %T is not a pull request event", eventlog.ErrInvalid, ev.Payload)
 	}
 	if dl, ok := p.(ReleaseAssetDownloaded); ok {

@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -199,7 +198,7 @@ func TestJobTokenOfAForksBranch(t *testing.T) {
 			continue
 		}
 		w.Check(t)
-		if _, perms, ok := domainstest.OldDomains(t, eventsOf(t, w)).Org.JobToken(job.ID(), w.Now()); !ok || perms["contents"] != c.level {
+		if _, perms, ok := replayed(t, w).Org.JobToken(job.ID(), w.Now()); !ok || perms["contents"] != c.level {
 			t.Errorf("%s: %v %v, want contents at %s", name, ok, perms, c.level)
 		}
 	}

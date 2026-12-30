@@ -187,7 +187,7 @@ func (s *starting) startFile(t trigger, f workflowAt) error {
 		return none(workflowfile.Twin, "run-refused: "+err.Error())
 	}
 	s.runs = append(s.runs, run)
-	return owe(s.tx, t.actor, run)
+	return oweRun(s.tx, t.actor, run)
 }
 
 // note keeps a run that isn't started.

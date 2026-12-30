@@ -17,7 +17,8 @@ type Actions struct {
 	Standing   []prdomain.StandingDismissal
 }
 
-// Actions reads it. The state has none of it yet: tasks/ready/406-actions-runs.md.
+// Actions reads it. The rows have the first three (run_switches, runs_not_started), and what the
+// harness dismisses of those to come is still to be kept: tasks/ready/406-actions-runs.md.
 func (*Twin) Actions() (Actions, error) {
 	return Actions{}, fmt.Errorf("%w: which workflow runs the twin starts (406)", ErrNotYet)
 }

@@ -305,10 +305,7 @@ func TestRunsFollowed(t *testing.T) {
 	x.w.Wait(time.Minute)
 	build.Succeeds()
 	x.w.Check(t)
-	events, err := x.w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
+	events := eventsOf(t, x.w)
 	last := events[len(events)-1]
 	p, ok := last.Payload.(prdomain.CheckRunCreated)
 	if !ok || p.Name != "ship" || p.CheckSuite != second.SuiteID() || !last.At.Equal(events[len(events)-2].At) {
