@@ -354,7 +354,7 @@ func TestToldRuns(t *testing.T) {
 	other := told
 	other.Event = "workflow_dispatch"
 	s.Do("alice", other)
-	missing := func() int { return len(notStarted(t, replayed(t, s.World))) }
+	missing := func() int { return len(notStarted(t, copied(t, s.World))) }
 	if missing() != 1 {
 		t.Fatalf("%d", missing())
 	}
@@ -456,7 +456,7 @@ func TestTooManyRuns(t *testing.T) {
 			runs++
 		}
 	}
-	missing := notStarted(t, replayed(t, s.World))
+	missing := notStarted(t, copied(t, s.World))
 	if runs != 500 || len(missing) != 1 || !missing[0].None || missing[0].Path != ".github/workflows/0500.yml" || missing[0].Whose != "GitHub" {
 		t.Errorf("%d runs, and %+v", runs, missing)
 	}
@@ -544,7 +544,7 @@ jobs:
 			pr := s.pull()
 			s.mark()
 			s.from-- // the opening
-			missing := notStarted(t, replayed(t, s.World))
+			missing := notStarted(t, copied(t, s.World))
 			if want := []string{"build", "test 1", "test 2"}; len(missing) != 1 || !slices.Equal(missing[0].Checks, want) {
 				t.Fatalf("%+v, want %q", missing, want)
 			}
@@ -574,7 +574,7 @@ jobs:
 
 func pullGate(t *testing.T, w *story.World) string {
 	t.Helper()
-	return replayed(t, w).Strings(`SELECT COALESCE(checks_gate, '') FROM pulls WHERE number = 1`)[0]
+	return copied(t, w).Strings(`SELECT COALESCE(checks_gate, '') FROM pulls WHERE number = 1`)[0]
 }
 
 // TestMissingInTheGate: which of a commit's reports count beside a run that is missing.

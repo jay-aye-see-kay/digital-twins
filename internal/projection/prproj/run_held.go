@@ -85,10 +85,7 @@ func (s *starting) release(tx projection.Tx, p prdomain.WorkflowRunsDue) error {
 		if r.Told || !orgproj.StartsRuns(tx.DB, r.Repo) || workflowOff(tx.DB, r.Repo, r.Path) {
 			continue
 		}
-		repo, err := repoAt(tx.DB, r.Repo)
-		if err != nil {
-			return err
-		}
+		repo, _ := orgproj.RepoAt(tx.DB, r.Repo)
 		if err := s.startFile(tx, trigger{
 			repo: repo, event: r.Event, activity: r.Activity, actor: r.Actor, sha: r.SHA, branch: r.Branch, ref: r.Ref, from: r.From, title: r.Title, unknown: r.Unknown, byRun: r.ByRun,
 			admits: func(workflowfile.Trigger) (bool, error) { return r.Listens, nil },

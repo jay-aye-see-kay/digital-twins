@@ -210,7 +210,7 @@ func TestContentsWritesPastProtection(t *testing.T) {
 			w := passing(t)
 			w.Do("alice", protect(ship, "main", c.rule))
 			tip := w.Repo(ship).RefSHA("main")
-			l := replayed(t, w)
+			l := copied(t, w)
 			for _, p := range []eventlog.Payload{
 				prdomain.BranchCommitted{Repo: ship, Branch: "main", ExpectedHeadID: tip, Headline: "Add c", Additions: []prdomain.File{{Path: "c.txt", ContentBase64: "aGkK"}}},
 				prdomain.FileCommitted{Repo: ship, Branch: "main", Path: "d.txt", ContentBase64: "aGkK", Message: "Add d"},
@@ -238,7 +238,7 @@ func TestEmptyBypassList(t *testing.T) {
 	rule := reviewing(1)
 	rule.Reviews.Bypassers = &prdomain.ActorList{}
 	w.Do("alice", protect("acme/api", "main", rule))
-	info := readsOf(t, replayed(t, w)).layers("main")[0]
+	info := readsOf(t, copied(t, w)).layers("main")[0]
 	if info.Rule.Reviews.Bypassers != nil {
 		t.Errorf("%+v", info.Rule)
 	}

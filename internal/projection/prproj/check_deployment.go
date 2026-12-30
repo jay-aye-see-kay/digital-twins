@@ -53,6 +53,9 @@ func checkDeploymentCreated(db projection.DB, ev eventlog.Event, p prdomain.Depl
 			return prdomain.UnmodelledDeployment("auto_merge of %s into %s, which is behind it: the merge GitHub makes, or its 409 for a conflict, isn't modelled (send \"auto_merge\": false)", a.DefaultBranch, p.Ref)
 		}
 	}
+	if p.RequiredContexts != nil && len(p.RequiredContexts) == 0 {
+		return nil // whatever the commit has, which may be a lot
+	}
 	contexts, err := deploymentContexts(db, a.ID, p.SHA, ts(ev))
 	if err != nil {
 		return err

@@ -99,6 +99,7 @@ func (c *routes) list(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	q.Bodiless = !whole
 	page, err := c.o.List(q)
 	if err != nil {
 		fail(w, err)

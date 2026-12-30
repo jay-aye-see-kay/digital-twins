@@ -116,6 +116,12 @@ type Shell struct {
 	deadlines []projection.Deadline
 	around    []projection.Around
 	own       own
+	// quiet is a time that nothing is due before while the state stays (due), as most
+	// requests change nothing.
+	quiet struct {
+		states int64 // Projection.ReadState
+		before time.Time
+	}
 	// changed is closed at the next change, for who waits for one (Held.Changes).
 	// Nil while nobody does.
 	changed chan struct{}

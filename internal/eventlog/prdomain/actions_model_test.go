@@ -299,6 +299,7 @@ func TestRunsBesideAModel(t *testing.T) {
 				t.Fatalf("check run %d of a past attempt was %+v, and is %+v", id, was, now)
 			}
 		}
+		a.Done()
 	}
 	for _, kind := range []string{"starts", "success", "failure", "timed_out", "cancelled", "cancel", "force", "wait", "rerun-all", "rerun-failed", "rerun-job", "refused", "untold"} {
 		if seen[kind] < 20 {

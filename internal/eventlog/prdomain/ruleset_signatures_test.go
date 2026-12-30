@@ -88,11 +88,11 @@ func TestChangesUnderSignedRulesets(t *testing.T) { //nolint:funlen // a table
 		return prdomain.RefUpdated{Repo: ship, Ref: shipMain, SHA: c.SHA, Objects: c.Objects}
 	}
 	r.By("alice").Ruleset("signed", onEvery(signedRules()))
-	alone := replayed(t, w)
+	alone := copied(t, w)
 	w.Do("alice", protect(ship, "*", prdomain.ProtectionRule{Signatures: true}))
-	beside := replayed(t, w)
+	beside := copied(t, w)
 	r.By("alice").DeleteRuleset("signed")
-	protected := replayed(t, w)
+	protected := copied(t, w)
 	for _, c := range []struct {
 		name             string
 		p                eventlog.Payload
@@ -168,7 +168,7 @@ func TestBranchesMadeTogether(t *testing.T) {
 		{"before it goes", []write{{ref("new", plain), drop}}, false},
 		{"by the next write", []write{{ref("free", brought.SHA), ref("more", brought.SHA)}, {ref("even", brought.SHA), ref("new", brought.SHA)}}, false},
 	} {
-		l := replayed(t, w)
+		l := copied(t, w)
 		var err error
 		for i, ps := range c.writes {
 			prdomain.WriteTogether(ps, false)

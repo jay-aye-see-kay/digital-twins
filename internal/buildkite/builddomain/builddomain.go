@@ -405,9 +405,10 @@ func jobWhere(db projection.DB, where string, args ...any) (j job, there bool) {
 		created time.Time
 		expiry  int
 	)
-	there = db.Get(`SELECT j.id, coalesce(j.rule ->> 'number', 0), j.kind, j.place, j.state, j.unblockable, j.agents, j.queue_id, coalesce(q.key, ''), q.paused_at IS NOT NULL, j.agent_id, j.exit_status, j.timeout,
+	there = db.Get(`SELECT j.id, coalesce(j.rule ->> 'number', 0), j.kind, j.place, j.state, j.unblockable, j.agents, j.queue_id,
+			coalesce((SELECT key FROM queues WHERE id = j.queue_id), ''), (SELECT paused_at FROM queues WHERE id = j.queue_id) IS NOT NULL, j.agent_id, j.exit_status, j.timeout,
 			coalesce(j.started_at, j.created_at), j.created_at, j.expiry, j.canceled, j.timed_out_at IS NOT NULL, j.retried_in IS NOT NULL, j.retrying IS NOT NULL, j.log_size, j.rule_left
-		FROM jobs j LEFT JOIN queues q ON q.id = j.queue_id WHERE `+where, args,
+		FROM jobs j WHERE `+where, args, // no LEFT JOIN, with which SQLite plans it again for every other job
 		&j.id, &j.step, &j.kind, &j.place, &j.state, &j.unblockable, projection.ScanJSON(&j.agents), &j.queue, &j.queueKey, &j.paused, &j.agent, &j.exit, &j.timeout,
 		projection.ScanTime(&j.started), projection.ScanTime(&created), &expiry, &j.canceled, &j.timedOut, &j.retried, &j.retrying, &j.log, &j.left)
 	j.expires = MinutesAfter(created, expiry)

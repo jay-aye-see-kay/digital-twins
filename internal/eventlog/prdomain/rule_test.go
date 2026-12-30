@@ -186,7 +186,7 @@ func TestEffectiveRule(t *testing.T) {
 	api := w.Repo(repo).By("alice")
 	want := func(step string, branches map[string]string) {
 		t.Helper()
-		rows := readsOf(t, replayed(t, w))
+		rows := readsOf(t, copied(t, w))
 		for branch, pattern := range branches {
 			got := ""
 			for _, l := range rows.layers(branch) {
@@ -226,7 +226,7 @@ func TestWildcardRuleGatesMerge(t *testing.T) {
 	merge := prdomain.PRMerged{Repo: "acme/api", Number: 1, Method: gitmodel.MergeCommit}
 	refused := func(when string) {
 		t.Helper()
-		l := replayed(t, w)
+		l := copied(t, w)
 		if _, err := l.Tell(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: merge}); !errors.Is(err, prdomain.ErrReviewRequired) {
 			t.Fatalf("%s: %v, want %v", when, err, prdomain.ErrReviewRequired)
 		}
@@ -279,7 +279,7 @@ func TestDirectBranchMergeAsksForChecks(t *testing.T) {
 	w := base()
 	api := w.Repo(repo).By("alice")
 	api.RequireChecks(branch, false, prdomain.RequiredCheck{Context: "build"})
-	l := replayed(t, w)
+	l := copied(t, w)
 	baseSHA := api.RefSHA(branch)
 	before := len(l.Events())
 	merge := prdomain.BranchesMerged{Repo: repo, Base: branch, Head: "feature"}

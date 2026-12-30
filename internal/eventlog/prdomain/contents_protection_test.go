@@ -35,7 +35,7 @@ func TestProtectedContentsWrites(t *testing.T) {
 						Additions: []prdomain.File{{Path: "other.md", ContentBase64: "aGkK"}}}
 				},
 			} {
-				l := replayed(t, w)
+				l := copied(t, w)
 				tip := api.RefSHA(branch)
 				payload := command(tip)
 				for _, actor := range []string{"bob", "carol"} { // write, maintain

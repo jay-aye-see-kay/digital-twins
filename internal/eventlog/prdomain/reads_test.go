@@ -35,7 +35,7 @@ func must[T any](t *testing.T, x T, err error) T {
 // queued are the entries of the merge queue of main in the story's world.
 func queued(t *testing.T, w *story.World) []prproj.QueueEntry {
 	t.Helper()
-	r := readsOf(t, replayed(t, w))
+	r := readsOf(t, copied(t, w))
 	entries, err := r.pulls.MergeQueue(t.Context(), "alice", r.repo.ID, "main")
 	return must(t, entries, err)
 }

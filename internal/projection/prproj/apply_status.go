@@ -26,14 +26,16 @@ func statusTables() []string {
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
 		sha TEXT NOT NULL,
 		state TEXT NOT NULL CHECK (state IN ('error', 'failure', 'pending', 'success')),
-		-- context as posted; contexts match case-insensitively (Combine)
+		-- context as posted; contexts match case-insensitively (Combine), by their key
 		context TEXT NOT NULL,
+		context_key TEXT NOT NULL,
 		description TEXT,
 		target_url TEXT,
 		creator_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
 		created_at TEXT NOT NULL
 	) STRICT`,
 		`CREATE INDEX commit_statuses_by_commit ON commit_statuses (repo_id, sha, id)`,
+		`CREATE INDEX commit_statuses_by_context ON commit_statuses (repo_id, sha, context_key, id)`,
 	}
 }
 
@@ -51,12 +53,8 @@ func checkStatusPosted(db projection.DB, ev eventlog.Event, p prdomain.StatusPos
 	if err := hasCommit(db, a, p.SHA, p.Repo); err != nil {
 		return err
 	}
-	same := 0
-	for _, context := range projection.All(db, scanOne[string], `SELECT context FROM commit_statuses WHERE repo_id = ? AND sha = ?`, a.ID, p.SHA) {
-		if key(context) == key(p.Context) {
-			same++
-		}
-	}
+	var same int
+	db.Get(`SELECT count(*) FROM commit_statuses WHERE repo_id = ? AND sha = ? AND context_key = ?`, []any{a.ID, p.SHA, key(p.Context)}, &same)
 	if same >= prdomain.MaxStatusesPerContext {
 		return fmt.Errorf("%w: %s on %s", prdomain.ErrStatusLimit, p.Context, p.SHA)
 	}
@@ -73,8 +71,8 @@ func applyStatusPosted(ctx context.Context, tx projection.Tx, ev eventlog.Event,
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `INSERT INTO commit_statuses (id, repo_id, sha, state, context, description, target_url, creator_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, ev.Seq, repo, p.SHA, string(p.State), p.Context, p.Description, p.TargetURL, creator, ts(ev))
+	return execOne(ctx, tx, `INSERT INTO commit_statuses (id, repo_id, sha, state, context, context_key, description, target_url, creator_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ev.Seq, repo, p.SHA, string(p.State), p.Context, key(p.Context), p.Description, p.TargetURL, creator, ts(ev))
 }
 
 // statusFeature is card 139's: commit statuses.
