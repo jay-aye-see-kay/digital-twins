@@ -166,9 +166,10 @@ func Module() projection.Module {
 			goes_to INTEGER NOT NULL,
 			about TEXT NOT NULL -- JSON
 		) STRICT`,
-		`CREATE INDEX calls_state ON calls (state, id)`,
+		// None is of every state: SQLite would take it for all that names one.
+		`CREATE INDEX calls_stuck ON calls (state, id) WHERE state = 'withheld' OR state = 'blocked'`,
 		`CREATE INDEX calls_owed ON calls (due, id) WHERE state = 'owed'`,
-		`CREATE INDEX calls_reordered ON calls (id) WHERE state = 'owed' AND swapped IS NOT NULL`,
+		`CREATE INDEX calls_reordered ON calls (due, id) WHERE state = 'owed' AND swapped > 0`,
 		`CREATE INDEX calls_unswapped ON calls (id) WHERE swapped = 0`,
 		`CREATE INDEX calls_seq ON calls (seq)`,
 		`CREATE INDEX calls_to ON calls (goes_to, id)`,
