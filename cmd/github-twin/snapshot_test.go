@@ -1,16 +1,27 @@
 package main
 
 import (
+	"bufio"
+	"cmp"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command/commandtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -165,5 +176,134 @@ func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
 				control(c, "webhooks/deliver", "")
 			},
 		},
+	}
+}
+
+// asProcess, if set, has the test's own executable be the command.
+const asProcess = "GITHUB_TWIN_TEST_AS_PROCESS"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(asProcess) != "" {
+		main()
+		return
+	}
+	os.Exit(m.Run())
+}
+
+// process runs the command as a process of its own until the test ends, and is where its API and
+// its container registry are. A limit is how many KiB of memory of its own it may have, 0 for any.
+func process(t *testing.T, limit int, args ...string) (api, images string) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := `exec "$0" "$@"`
+	if limit > 0 {
+		script = fmt.Sprintf("ulimit -d %d; %s", limit, script)
+	}
+	cmd := exec.CommandContext(t.Context(), "sh", append([]string{"-c", script, self, "--addr", "127.0.0.1:0", "--container-addr", "127.0.0.1:0"}, args...)...) //nolint:gosec // G204: this very program
+	cmd.Env = append(os.Environ(), asProcess+"=1")
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) } // so that it leaves nothing
+	cmd.WaitDelay = 10 * time.Second
+	said, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Wait() }) // the test's context has ended, and it with it
+	lines := bufio.NewScanner(said)
+	for images == "" {
+		if !lines.Scan() {
+			t.Fatalf("it ended: %v", lines.Err())
+		}
+		if _, at, ok := strings.Cut(lines.Text(), "listening on "); ok {
+			at, _, _ = strings.Cut(at, " ")
+			api, images = cmp.Or(api, at), at
+			if api == images {
+				images = ""
+			}
+		}
+	}
+	go func() { _, _ = io.Copy(io.Discard, said) }()
+	return api, images
+}
+
+// TestProcessesOfOneSnapshot: four start from one file at once, which none can write, and
+// each goes on by itself.
+func TestProcessesOfOneSnapshot(t *testing.T) {
+	t.Parallel()
+	first, _ := process(t, 0, "--seed-file", "../../internal/world/base.jsonl")
+	_, base := get(t, first+commandtest.SnapshotPath)
+	file := filepath.Join(t.TempDir(), "base.db")
+	if err := os.WriteFile(file, []byte(base), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	const issues = "/repos/" + world.RepoAPI + "/issues"
+	type issue struct{ Number, ID int }
+	created := make([]issue, 4)
+	var all sync.WaitGroup
+	for i := range created {
+		all.Go(func() {
+			api, _ := process(t, 0, "--from-snapshot", file)
+			request(t, http.MethodPost, api+issues, world.Token(world.Alice), fmt.Sprintf(`{"title":"%d"}`, i), http.StatusCreated, &created[i])
+			var is struct{ Title string }
+			request(t, http.MethodGet, fmt.Sprintf("%s%s/%d", api, issues, created[i].Number), world.Token(world.Alice), "", http.StatusOK, &is)
+			if is.Title != strconv.Itoa(i) {
+				t.Errorf("the %dth has issue %q", i, is.Title)
+			}
+		})
+	}
+	all.Wait()
+	if created[0].ID == 0 || created[1] != created[0] || created[2] != created[0] || created[3] != created[0] {
+		t.Errorf("they made %v", created)
+	}
+}
+
+// TestABlobLargerThanMemory goes in and comes out of a twin whose database is on disk.
+func TestABlobLargerThanMemory(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS != "linux" || testing.Short() {
+		t.Skip("only Linux limits what a process may map, and it takes seconds")
+	}
+	const limit, size = 480 << 10, 640 << 20 // in KiB, and in bytes
+	seed := filepath.Join(t.TempDir(), "seed.jsonl")
+	if err := os.WriteFile(seed, []byte(`{"seq":1,"at":"2026-12-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}
+{"seq":2,"at":"2026-12-01T00:00:00Z","actor":"alice","type":"token_issued","payload":{"token":"packager","login":"alice","scopes":["write:packages"]}}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, images := process(t, limit, "--seed-file", seed, "--db-in-memory=false", "--db-dir", t.TempDir())
+	send := func(method, url, auth string, body io.Reader) *http.Response {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, url, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", auth)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = res.Body.Close() })
+		if res.StatusCode >= http.StatusBadRequest {
+			t.Fatalf("%s %s: %s", method, url, res.Status)
+		}
+		return res
+	}
+	var signedIn struct{ Token string }
+	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte("alice:packager"))
+	if err := json.NewDecoder(send(http.MethodGet, images+"/token?service=ghcr.io&scope=repository:alice/web:pull,push", basic, nil).Body).Decode(&signedIn); err != nil {
+		t.Fatal(err)
+	}
+	bearer, blobs := "Bearer "+signedIn.Token, images+"/v2/alice/web/blobs/"
+	digest := blobtest.PatternDigest(t, size).String()
+	upload := send(http.MethodPost, blobs+"uploads/", bearer, nil).Header.Get("Location")
+	send(http.MethodPut, upload+"?digest="+digest, bearer, blobtest.NewPattern(size))
+	want := blobtest.NewPattern(size)
+	if n, err := io.Copy(want, send(http.MethodGet, blobs+digest, bearer, nil).Body); n != size || err != nil {
+		t.Errorf("%d bytes came out, %v", n, err)
 	}
 }

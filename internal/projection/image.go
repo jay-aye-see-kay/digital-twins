@@ -201,11 +201,11 @@ func copyIn(s serializer, file string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrImage, err)
 	}
-	_, err = b.Step(-1)
-	if err := errors.Join(err, b.Finish()); err != nil {
-		return fmt.Errorf("%w: %w", ErrImage, err)
+	if _, err = b.Step(-1); err != nil {
+		_ = b.Finish() // which says the same
+		return fmt.Errorf("%w: it can't be read as a whole database: %w", ErrImage, err)
 	}
-	return nil
+	return b.Finish() //nolint:wrapcheck // there is nothing left to fail
 }
 
 // madeBy refuses what another build saved, whose rows may mean something else. That meta has a
@@ -213,7 +213,7 @@ func copyIn(s serializer, file string) error {
 func madeBy(ctx context.Context, db *sql.DB, build string) error {
 	var by string
 	if err := db.QueryRowContext(ctx, `SELECT build FROM meta`).Scan(&by); err != nil {
-		return fmt.Errorf("%w: %w", ErrImage, err)
+		return fmt.Errorf("%w: no twin made it: %w", ErrImage, err)
 	}
 	if by != build {
 		return fmt.Errorf("%w: it was made by %s, and this is %s: a snapshot is only for the build that made it", ErrImage, by, build)
