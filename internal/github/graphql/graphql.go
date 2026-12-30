@@ -260,6 +260,9 @@ func (t postTransport) Do(w http.ResponseWriter, r *http.Request, ex gqlgen.Grap
 	warned := &legacyWarnings{}
 	responses, ctx := ex.DispatchOperation(withLegacyWarnings(withSpent(ctx, spent{cost: c, budget: b}), warned), oc)
 	resp := responses(ctx)
+	if resp == nil {
+		return // whoever asked has gone, so gqlgen ran nothing
+	}
 	if c.dryRun {
 		resp = rateLimitOnly(resp, oc)
 	} else {

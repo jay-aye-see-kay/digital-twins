@@ -230,7 +230,7 @@ GitHub has no "upsert": finding the marker and choosing create or update is the 
 - **An App reacts to anybody's comment**, unlike editing one: nothing of the comment changes.
 - **Reacting to a pull request takes `issues:write`**, though it is a pull request, and reacting to a line's comment `pull_requests:write`: an App that reviews and acknowledges commands with 👀 needs both. With `issues:write` alone it reacts to a pull request that it can't read, as it [comments on one](#marker-comments).
 - **A plain issue's reaction is unsupported**, with `issues:write` too, as every write there by an App. **A locked conversation's** is unsupported in an App's words; [a person's is too](domain-issues.md#assignees-and-reactions).
-- **The domain doesn't ask the installation's grant** for a reaction, as it does for a comment: worlds saved before this, the base world among them, tell of a bot that reacted with `pull_requests:write` alone, and must still load. Each API checks the token, and a seed may tell of any bot's reaction.
+- **The check doesn't ask the installation's grant** for a reaction, as it does for a comment: the base world tells of a bot that reacted with `pull_requests:write` alone. Each API checks the token.
 
 ### Reviews
 
