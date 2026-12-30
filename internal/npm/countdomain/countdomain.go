@@ -178,6 +178,9 @@ func schema() []string {
 		) STRICT, WITHOUT ROWID`,
 		`CREATE TABLE count_settings (downloads_delay INTEGER NOT NULL) STRICT`,
 		`INSERT INTO count_settings (downloads_delay) VALUES (0)`,
+		// How many requests the downloads API has had, which its answers' Request-Ids go by. No write is.
+		`CREATE TABLE downloads_asked (times INTEGER NOT NULL) STRICT`,
+		`INSERT INTO downloads_asked (times) VALUES (0)`,
 	}
 }
 

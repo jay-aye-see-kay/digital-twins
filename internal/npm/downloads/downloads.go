@@ -34,6 +34,8 @@ type Twin interface {
 	Clock() Clock
 	Packages() *pkgproj.Reader
 	Counts() *countproj.Reader
+	// DownloadsAsked counts one more request, and is how many there were with it.
+	DownloadsAsked() (int64, error)
 }
 
 // Clock gives the simulated time.
@@ -47,7 +49,6 @@ type Handler struct {
 	origin origin.Origin
 	routes *route.Router
 	serves map[string]operation
-	asked  int64 // the requests so far, counted holding the twin
 }
 
 // request is one request as its operation sees it, holding the twin.
@@ -82,8 +83,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// connection on a client that is still sending when it is answered.
 	_, _ = io.Copy(io.Discard, r.Body) // one that is cut short changes no answer
 	h.origin.Run(w, r, func(r *http.Request) (answer, error) {
-		h.asked++
-		header, now := everywhere(h.asked), h.twin.Clock().Now()
+		asked, err := h.twin.DownloadsAsked()
+		if err != nil {
+			return nil, err //nolint:wrapcheck // it says what it is
+		}
+		header, now := everywhere(asked), h.twin.Clock().Now()
 		m, ok := h.routes.Match(r.Method, r.URL.EscapedPath())
 		serve := h.serves[m.ID]
 		if !ok || serve == nil {
