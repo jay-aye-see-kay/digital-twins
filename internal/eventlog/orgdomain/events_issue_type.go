@@ -297,11 +297,6 @@ type IssueTypeInfo struct {
 	Enabled bool
 }
 
-// HasIssueType reports whether the issue type with that ID still exists
-// (not deleted). The issue domain reads an issue's type through it, since it
-// doesn't see issue_type_deleted (review fixes for 091).
-func (d *Domain) HasIssueType(id int64) bool { return d.issueTypes[id] != nil }
-
 // IssueType is the organisation owner's type of that name (in any case),
 // and false if it has none: a user, who has no types, never has one. Cards
 // 091 and 092 give an issue a type through it: an issue's type must be one
