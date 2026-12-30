@@ -7,6 +7,6 @@
 - **Writes**, whose bodies are kept as sent, as text or base64: a manifest's digest is of its exact bytes. `registry` refuses any method but `GET` and `HEAD`, and any token but to pull.
 - **A persona's own token**: `Basic` at `/token`, `Bearer` at npm. `registry` takes `anon` and `invalid` alone.
 - **Upload sessions**: their `Location` isn't a redirect, so `follow` doesn't take it, and only its query is redacted. The normaliser tells sessions apart by the ID in its path, so one stand-in for all of them won't do.
-- **The lab's seed** for a registry scenario holds invented packages (`internal/fidelity/lab/packages.go`), to be replaced with what the org really holds, and no App persona in it has the `packages` permission.
+- **The lab's world** for a registry scenario holds invented packages (`internal/fidelity/lab/packages.go`), to be replaced with what the org really holds, and no App persona in it has the `packages` permission.
 
-218's captures of public packages can be normalised but not replayed: the seed has no such packages, and a blob over 64 KiB can't be put in it.
+218's captures of public packages can be normalised but not replayed: the lab's world has no such packages.

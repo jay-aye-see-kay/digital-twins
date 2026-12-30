@@ -8,7 +8,7 @@ The tests spend clearly less CPU on SQLite, and no test can see what another wro
 
 ## Context
 
-The backlog note this card was promoted from, kept below in short: a sketch took a quarter to a third off the CPU of the packages it was measured on, with few runs and under `-short` only. Related: [test time](../backlog/test-time-after-webhooks.md), [read hotspots](../backlog/twin-read-hotspots.md), [incremental permissions](../backlog/incremental-permissions.md). The note itself (`reuse-test-databases.md`) is gone: what was worth keeping of it is in the Outcome.
+The backlog note this card was promoted from, kept below in short: a sketch took a quarter to a third off the CPU of the packages it was measured on, with few runs and under `-short` only. Related: test time, [read hotspots](../backlog/twin-read-hotspots.md), [incremental permissions](../backlog/incremental-permissions.md). The note itself (`reuse-test-databases.md`) is gone: what was worth keeping of it is in the Outcome.
 
 ## In scope
 

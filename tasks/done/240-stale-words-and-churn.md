@@ -41,7 +41,7 @@ Found with three throwaway scripts: links and anchors in the docs and backlog (n
 | The domain and API docs (`rest-pull-requests`, `graphql-pull-requests`, `domain-pull-requests`, ...) | 20 to 36 each | Legitimate: a card updates one domain doc | Nothing |
 | `internal/fidelity/writes.go` | 18 | Was accidental; card 159 moved the write effects to the operations table. Three commits since | Nothing |
 | `internal/github/graphql/fields.txt`, `rest/fields.txt`, `optable/*.txt`, `gqlgen.yml` | 9 to 18 | Legitimate lists, union-merged but for `gqlgen.yml` | Nothing |
-| `internal/github/rest/constants.go`, `internal/webhook/silent.go`, the bump rules, `agreement/bump_test.go` | 10 to 17 each | Legitimate decisions, one per event type, but in five files found one failing test at a time | Backlog: [one row per event type](../backlog/event-type-table.md) |
+| `internal/github/rest/constants.go`, `internal/webhook/silent.go`, the bump rules, `agreement/bump_test.go` | 10 to 17 each | Legitimate decisions, one per event type, but in five files found one failing test at a time | Backlog: one row per event type |
 | `internal/github/rest/apps_auth.go` | 16 | Accidental: `jwtOp` listed the operations that take only an App's JWT, which the operations table's `jwt` already says, and a load check kept the two in step | **Fixed**: the table is the one list |
 | `internal/github/graphql/mutation.go` (`mutationWrites`) | 15 | Legitimate: a mutation's row, as REST's is in the table | Nothing; it could join the table's `Mutation.` rows one day |
 | `internal/github/agreement/coverage_test.go`, `shards.go` | 13, 8 | Was accidental; card 161 split them by domain. One commit since | Nothing |

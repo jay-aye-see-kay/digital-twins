@@ -66,4 +66,4 @@ A pull request's diff and patch media types ([REST pull requests](rest-pull-requ
 ## Not modelled
 
 - Copies, `.gitattributes` (diff drivers, `binary`, custom headings) and `diff.renameLimit` settings: GitHub's repositories may set these, and the twin uses git's defaults.
-- `pull_git` recomputes every open pull request's files on every pull request event. That's fine at test scale ([backlog](../tasks/backlog/pull-git-recompute.md)).
+- `pull_git` works the files out again of the open pull requests that a write can have changed ([`scope.go`](../internal/github/prdb/scope.go)).

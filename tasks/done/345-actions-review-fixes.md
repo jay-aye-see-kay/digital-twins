@@ -8,7 +8,7 @@ No check counts for a merge that wouldn't on GitHub, a loaded world works as the
 
 ## Context
 
-[The review](../ideas/actions-review-2026-12-27.md), findings 1, 2, 4, 9, 10 and 12, each with its reproduction. 1 and 2 must be in v0.0.9.
+The review, findings 1, 2, 4, 9, 10 and 12, each with its reproduction. 1 and 2 must be in v0.0.9.
 
 ## Done when
 

@@ -8,7 +8,7 @@ A follow-up, a deadline or a runner rule's event that turns out refused is dropp
 
 ## Context
 
-Finding 3 of [the tech health review](../ideas/tech-health-2026-12-27.md): `internal/eventlog/log.go:428` breaks the twin for good, and most events of an Actions or a Buildkite world are now made by it. Findings 10 and 11 are the engine's too.
+Finding 3 of the tech health review: `internal/eventlog/log.go:428` breaks the twin for good, and most events of an Actions or a Buildkite world are now made by it. Findings 10 and 11 are the engine's too.
 
 ## In scope
 
