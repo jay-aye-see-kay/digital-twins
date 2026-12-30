@@ -138,7 +138,7 @@ func (*ownControl) putPackage(r *http.Request, db projection.DB, do engine.Doer,
 	}
 	owner, err := orgproj.OwnerOf(db, name.Owner)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	changes, err := body.changes(name, is)
 	if err != nil {
@@ -160,21 +160,21 @@ func (*ownControl) putPackage(r *http.Request, db projection.DB, do engine.Doer,
 // what was given.
 func (p packageJSON) changes(n pkgdomain.Name, is pkgproj.Settings) (out []eventlog.Payload, err error) {
 	kind, name := n.Kind, n.String()
+	repo := is.Repo
 	if p.Repository != nil {
-		var repo string // null leaves it
+		repo = "" // which null leaves
 		if err := json.Unmarshal(p.Repository, &repo); err != nil {
 			return nil, fmt.Errorf("%w: repository is \"owner/name\" or null: %w", control.ErrBadRequest, err)
 		}
-		if orgdomain.Fold(repo) != orgdomain.Fold(is.Repo) {
-			if is.Repo != "" {
-				out = append(out, pkgdomain.PackageUnlinked{Kind: kind, Package: name})
-			}
-			if repo != "" {
-				out = append(out, pkgdomain.PackageLinked{Kind: kind, Package: name, Repo: repo})
-			}
-			is.Inherits = false
-		}
 	}
+	relinked := orgdomain.Fold(repo) != orgdomain.Fold(is.Repo)
+	if relinked && is.Repo != "" {
+		out = append(out, pkgdomain.PackageUnlinked{Kind: kind, Package: name})
+	}
+	if relinked && repo != "" {
+		out = append(out, pkgdomain.PackageLinked{Kind: kind, Package: name, Repo: repo})
+	}
+	is.Inherits = is.Inherits && !relinked
 	if p.InheritAccess != nil && *p.InheritAccess != is.Inherits {
 		out = append(out, pkgdomain.PackageInheritanceChanged{Kind: kind, Package: name, Inherits: *p.InheritAccess})
 		is.Users, is.Teams = nil, nil

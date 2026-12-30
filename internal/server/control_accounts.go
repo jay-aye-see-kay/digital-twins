@@ -70,7 +70,7 @@ func (c *ownControl) putUser(r *http.Request, _ projection.DB, do engine.Doer, b
 	case errors.Is(err, orgproj.ErrNotFound):
 		writes = append(writes, draftBy(login, orgdomain.UserCreated{Login: login}))
 	case err != nil:
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	default:
 		login = u.Login
 	}
@@ -102,7 +102,7 @@ func (c *ownControl) putUser(r *http.Request, _ projection.DB, do engine.Doer, b
 
 func (c *ownControl) account(r *http.Request, login string) (any, error) {
 	a, err := c.twin.Reader().Owner(r.Context(), login)
-	return accountJSON{a.ID, a.Login}, err //nolint:wrapcheck // it says what it is
+	return accountJSON{a.ID, a.Login}, err
 }
 
 // tokens are the writes that have a user, or an App's bot at an installation, hold these
@@ -114,12 +114,12 @@ func (c *ownControl) tokens(r *http.Request, login string, installation int64, t
 		live := err == nil
 		switch {
 		case !live && !errors.Is(err, orgproj.ErrNotFound):
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		case t == nil && live && !strings.EqualFold(string(is.Viewer), login):
 			return nil, fmt.Errorf("%w: %s has no token %q", eventlog.ErrReference, login, token)
 		case t == nil && live:
 			writes = append(writes, draftBy(eventlog.HarnessActor, orgdomain.TokenRevoked{Token: token}))
-		case t != nil && !(live && t.is(is, login, installation)):
+		case t != nil && (!live || !t.is(is, login, installation)):
 			writes = append(writes, draftBy(eventlog.HarnessActor, orgdomain.TokenIssued{
 				Token: token, Login: login, Scopes: t.Scopes, Installation: installation, Permissions: t.Permissions, Repositories: t.Repositories,
 			}))
@@ -181,15 +181,15 @@ func (c *ownControl) putOrg(r *http.Request, db projection.DB, do engine.Doer, b
 		}
 		writes = append(writes, draftBy(owner, orgdomain.OrgCreated{Login: login}))
 	case err != nil:
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	case owner == "":
 		if owner, err = orgproj.OwnerOf(db, login); err != nil {
-			return nil, err //nolint:wrapcheck // as above
+			return nil, err
 		}
 	default:
 		o, err := orgproj.InOrg(db, eventlog.Event{Actor: owner}, login)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // as above
+			return nil, err
 		}
 		if o.Role != orgdomain.RoleAdmin {
 			return nil, fmt.Errorf("%w: %s is there and %s doesn't own it, which GitHub's API can change", eventlog.ErrInvalid, login, owner)

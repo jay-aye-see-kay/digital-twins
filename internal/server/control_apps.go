@@ -65,7 +65,7 @@ func (c *ownControl) putApp(r *http.Request, db projection.DB, do engine.Doer, b
 		return nil, err
 	}
 	if is, err = c.twin.Reader().AppBySlug(ctx, slug); err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	out := registeredJSON{ID: is.ID, Slug: is.Slug, ClientID: is.ClientID}
 	if key := appkey.For(is.Slug); is.PublicKey != nil && *is.PublicKey == appkey.PublicPEM(key) {
@@ -80,7 +80,7 @@ func (a appJSON) registers(db projection.DB, slug string) ([]eventlog.Draft, err
 	}
 	owner, err := orgproj.OwnerOf(db, *a.Owner)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	p := orgdomain.AppRegistered{
 		Slug: slug, Name: *a.Name, Description: valueOf(a.Description), Owner: *a.Owner, URL: *a.ExternalURL, PublicKey: appkey.PublicPEM(appkey.For(slug)),
@@ -116,7 +116,7 @@ func (a appJSON) changes(db projection.DB, is orgproj.App) (writes []eventlog.Dr
 	}
 	owner, err := orgproj.OwnerOf(db, is.Owner.Login)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	if a.Permissions != nil {
 		writes = append(writes, draftBy(owner, orgdomain.AppPermissionsChanged{App: is.Slug, Permissions: a.Permissions}))
@@ -175,7 +175,7 @@ func (c *ownControl) putInstallation(r *http.Request, db projection.DB, do engin
 	ctx, slug, account := r.Context(), r.PathValue("slug"), r.PathValue("account")
 	owner, err := orgproj.OwnerOf(db, account)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	app, err := c.twin.Reader().AppBySlug(ctx, slug)
 	if err != nil {
@@ -184,7 +184,7 @@ func (c *ownControl) putInstallation(r *http.Request, db projection.DB, do engin
 	is, err := c.twin.Reader().AppInstallationOn(ctx, slug, account)
 	there := err == nil
 	if !there && !errors.Is(err, orgproj.ErrNotFound) {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	to := orgdomain.AppInstalled{App: slug, Org: account, Selection: orgdomain.SelectionAll, Permissions: app.Permissions}
 	if there {
@@ -220,7 +220,7 @@ func (c *ownControl) putInstallation(r *http.Request, db projection.DB, do engin
 		return nil, err
 	}
 	if is, err = c.twin.Reader().AppInstallationOn(ctx, slug, account); err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	tokens, err := c.tokens(r, app.Slug+orgdomain.BotSuffix, is.ID, body.Tokens)
 	if err != nil {
@@ -238,5 +238,5 @@ func (c *ownControl) uninstall(r *http.Request, db projection.DB, do engine.Doer
 	if err == nil {
 		_, err = do(draftBy(owner, orgdomain.AppUninstalled{App: r.PathValue("slug"), Org: account}))
 	}
-	return nil, err //nolint:wrapcheck // it says what it is
+	return nil, err
 }

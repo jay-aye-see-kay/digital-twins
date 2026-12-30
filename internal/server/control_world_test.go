@@ -47,10 +47,25 @@ func (s teller) put(path, body string) map[string]any {
 	return s.ask(http.MethodPut, "/__control/"+path, "", body)
 }
 
-func (s teller) push(repo, body string) []any {
+// push pushes to initech/web, and gives the SHAs.
+func (s teller) push(body string) []any {
 	s.t.Helper()
-	shas, _ := s.ask(http.MethodPost, "/__control/repos/"+repo+"/push", "", body)["commits"].([]any)
+	shas, _ := s.ask(http.MethodPost, "/__control/repos/initech/web/push", "", body)["commits"].([]any)
 	return shas
+}
+
+// rows are a list in an answer.
+func (s teller) rows(answer map[string]any, name string) (out []map[string]any) {
+	s.t.Helper()
+	list, ok := answer[name].([]any)
+	for _, row := range list {
+		o, is := row.(map[string]any)
+		out, ok = append(out, o), ok && is
+	}
+	if !ok {
+		s.t.Fatalf("no list of %s: %v", name, answer)
+	}
+	return out
 }
 
 // refused asks for what the control plane doesn't do, which leaves everything as it was.
@@ -58,7 +73,9 @@ func (s teller) refused(status int, says, method, path, body string) {
 	s.t.Helper()
 	before := s.twin.Status()
 	r := s.do(method, "/__control/"+path, "", body)
-	var out struct{ Message string }
+	var out struct {
+		Message string `json:"message"`
+	}
 	if err := json.Unmarshal([]byte(r.body), &out); err != nil || r.status != status || !strings.Contains(out.Message, says) {
 		s.t.Errorf("%s %s %s: %d %s, want %d with %q", method, path, body, r.status, r.body, status, says)
 	}
@@ -94,8 +111,8 @@ func TestWorldByRequests(t *testing.T) {
 		"webhook":{"url":%q,"content_type":"json","secret":%q}}`, bot.srv.URL+"/hook", world.ReviewerHookSecret))
 	s.put("apps/critic/installations/initech", `{"repositories":["web"],"tokens":{"critic-token":{}}}`)
 	s.ask(http.MethodPost, "/__control/runners", "", `{"run_for":60,"outcome":{"conclusion":"success"}}`)
-	s.push("initech/web", testsWorkflow)
-	head := s.push("initech/web", `{"as":"ben","branch":"hello","from":"main","commits":[{"message":"Say hello","files":{"hello.txt":"Hello\n"}},{"message":"Louder","files":{"hello.txt":"HELLO\n"}}]}`)
+	s.push(testsWorkflow)
+	head := s.push(`{"as":"ben","branch":"hello","from":"main","commits":[{"message":"Say hello","files":{"hello.txt":"Hello\n"}},{"message":"Louder","files":{"hello.txt":"HELLO\n"}}]}`)
 	s.ask(http.MethodPost, deliverPath, "", "")
 	bot.received()
 
@@ -112,8 +129,8 @@ func TestWorldByRequests(t *testing.T) {
 		t.Errorf("the pull request has %v commits to %v, and the push made %v", pull["commits"], tip["sha"], head)
 	}
 	s.ask(http.MethodPost, "/__control/clock", "", `{"advance":"2m"}`)
-	runs := s.ask(http.MethodGet, "/repos/initech/web/commits/hello/check-runs", "ada-token", "")
-	if list, _ := runs["check_runs"].([]any); len(list) != 1 || fmt.Sprint(list[0].(map[string]any)["conclusion"]) != "success" {
+	runs := s.rows(s.ask(http.MethodGet, "/repos/initech/web/commits/hello/check-runs", "ada-token", ""), "check_runs")
+	if len(runs) != 1 || runs[0]["conclusion"] != "success" {
 		t.Errorf("the workflow's jobs: %v", runs)
 	}
 
@@ -216,12 +233,11 @@ func TestAppsByRequest(t *testing.T) {
 	if again := s.put("apps/critic", critic); fmt.Sprint(first) != fmt.Sprint(again) || first["pem"] == nil {
 		t.Errorf("%v, and put again %v", first, again)
 	}
-	reaches := func(want ...string) {
+	reaches := func(want ...any) {
 		t.Helper()
-		var got []string
-		list, _ := s.ask(http.MethodGet, "/installation/repositories", "critic-token", "")["repositories"].([]any)
-		for _, r := range list {
-			got = append(got, fmt.Sprint(r.(map[string]any)["name"]))
+		got := []any{}
+		for _, r := range s.rows(s.ask(http.MethodGet, "/installation/repositories", "critic-token", ""), "repositories") {
+			got = append(got, r["name"])
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("it reaches %q, want %q", got, want)
@@ -234,7 +250,7 @@ func TestAppsByRequest(t *testing.T) {
 	reaches("api")
 	s.put("apps/critic", `{"permissions":{"metadata":"read","issues":"write","checks":"read"},"events":["check_run"],"webhook":{"active":false,"url":"http://127.0.0.1:2/"}}`)
 	held := func() string {
-		return fmt.Sprint(s.ask(http.MethodGet, "/orgs/initech/installations", "ada-token", "")["installations"].([]any)[0].(map[string]any)["permissions"])
+		return fmt.Sprint(s.rows(s.ask(http.MethodGet, "/orgs/initech/installations", "ada-token", ""), "installations")[0]["permissions"])
 	}
 	if got := held(); got != "map[issues:write metadata:read]" {
 		t.Errorf("before anybody accepts more it holds %s", got)
@@ -252,19 +268,30 @@ func TestAppsByRequest(t *testing.T) {
 	s.put(at, `{"repository_selection":"all"}`)
 	reaches("web", "api")
 
-	s.refused(422, "the name of critic", http.MethodPut, "apps/critic", `{"name":"Reviewer"}`)
-	s.refused(400, "insecure_ssl", http.MethodPut, "apps/critic", `{"webhook":{"insecure_ssl":"no"}}`)
-	s.refused(422, "a new one has an owner, a name and an external_url", http.MethodPut, "apps/other", `{"owner":"ada"}`)
-	s.refused(422, "globex", http.MethodPut, "apps/critic/installations/globex", `{}`)
-	s.refused(422, `"other"`, http.MethodPut, "apps/other/installations/initech", `{}`)
-	s.refused(422, "initech/ops", http.MethodPut, at, `{"repositories":["ops"]}`)
-	s.refused(422, "already exists", http.MethodPut, at, `{"tokens":{"ada-token":{}}}`)
-
 	s.ask(http.MethodDelete, "/__control/"+at, "", "")
 	s.refused(422, "not installed", http.MethodDelete, at, "")
 	if r := s.do(http.MethodGet, "/installation/repositories", "critic-token", ""); r.status != http.StatusUnauthorized {
 		t.Errorf("a token of no installation: %d %s", r.status, r.body)
 	}
+}
+
+// TestAppsRefusedByRequest: an App keeps what it is registered as, and holds nothing that its
+// owners couldn't give.
+func TestAppsRefusedByRequest(t *testing.T) {
+	t.Parallel()
+	s := newTeller(t)
+	s.initech()
+	s.put("apps/critic", `{"owner":"ada","name":"Critic","external_url":"https://critic.test","permissions":{"metadata":"read"}}`)
+	const at = "apps/critic/installations/initech"
+	s.refused(422, "a private App of ada", http.MethodPut, at, `{}`)
+	s.put("apps/open", `{"owner":"ada","name":"Open","external_url":"https://open.test","public":true,"permissions":{"metadata":"read"}}`)
+	s.refused(422, "the name of critic", http.MethodPut, "apps/critic", `{"name":"Reviewer"}`)
+	s.refused(400, "insecure_ssl", http.MethodPut, "apps/critic", `{"webhook":{"insecure_ssl":"no"}}`)
+	s.refused(422, "a new one has an owner, a name and an external_url", http.MethodPut, "apps/other", `{"owner":"ada"}`)
+	s.refused(422, "globex", http.MethodPut, "apps/open/installations/globex", `{}`)
+	s.refused(422, `"other"`, http.MethodPut, "apps/other/installations/initech", `{}`)
+	s.refused(422, "initech/ops", http.MethodPut, "apps/open/installations/initech", `{"repositories":["ops"]}`)
+	s.refused(422, "already exists", http.MethodPut, "apps/open/installations/initech", `{"tokens":{"ada-token":{}}}`)
 }
 
 // TestPushByRequest: a push without git has what git's would: files of any bytes and mode, some
@@ -274,7 +301,7 @@ func TestPushByRequest(t *testing.T) {
 	s := newTeller(t)
 	s.initech()
 	const web = "repos/initech/web/"
-	made := s.push("initech/web", `{"as":"ben","branch":"fix","from":"main","commits":[
+	made := s.push(`{"as":"ben","branch":"fix","from":"main","commits":[
 		{"message":"One","author":{"name":"Cleo","email":"cleo@initech.test","date":"2020-02-02T02:02:02+01:00"},"files":{"a.bin":{"content":"/wA=\n","encoding":"base64"},"run.sh":{"content":"#!/bin/sh\n","mode":"100755"},"b/c.txt":"c\n"}},
 		{"message":"Two","files":{"b/c.txt":null}}]}`)
 	if len(made) != 2 {
@@ -285,9 +312,7 @@ func TestPushByRequest(t *testing.T) {
 		t.Errorf("the first commit: %v", commit)
 	}
 	files := func(ref string) (out []string) {
-		tree, _ := s.ask(http.MethodGet, "/"+web+"git/trees/"+ref+"?recursive=1", "ben-token", "")["tree"].([]any)
-		for _, e := range tree {
-			f, _ := e.(map[string]any)
+		for _, f := range s.rows(s.ask(http.MethodGet, "/"+web+"git/trees/"+ref+"?recursive=1", "ben-token", ""), "tree") {
 			out = append(out, fmt.Sprint(f["mode"], " ", f["path"]))
 		}
 		return out
@@ -298,7 +323,7 @@ func TestPushByRequest(t *testing.T) {
 	if raw := s.ask(http.MethodGet, "/"+web+"contents/a.bin?ref=fix", "ben-token", ""); raw["content"] != "/wA=\n" {
 		t.Errorf("a.bin: %v", raw)
 	}
-	s.push("initech/web", `{"as":"ben","branch":"fix","from":"main","force":true,"commits":[{"message":"Again","files":{"d.txt":"d"}}]}`)
+	s.push(`{"as":"ben","branch":"fix","from":"main","force":true,"commits":[{"message":"Again","files":{"d.txt":"d"}}]}`)
 	if got, want := files("fix"), []string{"100644 README.md", "100644 d.txt"}; !slices.Equal(got, want) {
 		t.Errorf("replaced, the branch has %q, want %q", got, want)
 	}
@@ -325,7 +350,7 @@ func TestButtonByRequest(t *testing.T) {
 	s.put("apps/critic", fmt.Sprintf(`{"owner":"ada","name":"Critic","external_url":"https://critic.test","public":true,"permissions":{"metadata":"read","checks":"write"},"events":["check_run"],
 		"webhook":{"url":%q,"content_type":"json","secret":%q}}`, bot.srv.URL, world.ReviewerHookSecret))
 	s.put("apps/critic/installations/initech", `{"tokens":{"critic-token":{}}}`)
-	sha := s.push("initech/web", `{"as":"ben","branch":"main","commits":[{"message":"One","files":{"a":"a"}}]}`)[0]
+	sha := s.push(`{"as":"ben","branch":"main","commits":[{"message":"One","files":{"a":"a"}}]}`)[0]
 	run := s.ask(http.MethodPost, "/repos/initech/web/check-runs", "critic-token", fmt.Sprintf(`{"name":"review","head_sha":%q,"conclusion":"neutral","actions":[{"label":"Fix","description":"Mend it","identifier":"fix"}]}`, sha))
 	path := fmt.Sprintf("repos/initech/web/check-runs/%.0f/request-action", run["id"])
 	s.ask(http.MethodPost, "/__control/"+path, "", `{"as":"ben","identifier":"fix"}`)
