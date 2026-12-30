@@ -39,7 +39,7 @@ func TestProtectedContentsWrites(t *testing.T) {
 				tip := api.RefSHA(branch)
 				payload := command(tip)
 				for _, actor := range []string{"bob", "carol"} { // write, maintain
-					_, err := l.Append(eventlog.Draft{Actor: actor, At: w.Now(), Payload: payload})
+					_, err := l.Tell(eventlog.Draft{Actor: actor, At: w.Now(), Payload: payload})
 					if !errors.Is(err, prdomain.ErrBranchProtected) || prdomain.ProtectionWords(err) != words {
 						t.Fatalf("%s by %s: got %v, want %q", payload.EventType(), actor, err, words)
 					}

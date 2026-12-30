@@ -87,16 +87,6 @@ func (p ActionsSettingsChanged) CheckDays(repo string, held, most int) error {
 	return nil
 }
 
-func (p ActionsSettingsChanged) apply(d *Domain, _ eventlog.Event) {
-	switch {
-	case p.ForkApproval == nil:
-	case p.Org != "":
-		d.orgs[fold(p.Org)].forkApproval = *p.ForkApproval
-	default:
-		d.repos[fold(p.Repo)].forkApproval = *p.ForkApproval
-	}
-}
-
 // RetentionOf is for how many days a repository keeps artifacts and logs, and the most it may:
 // its own choice, else its organisation's, 0 for none, else 90, and never more than its
 // organisation's or than its visibility allows. That an organisation's choice is the most its

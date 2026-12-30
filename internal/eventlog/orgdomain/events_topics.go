@@ -56,8 +56,6 @@ func (p RepoTopicsReplaced) Valid() error {
 	return nil
 }
 
-func (RepoTopicsReplaced) apply(*Domain, eventlog.Event) {}
-
 // TopicNames is names as GitHub saves them: lowercase, each once, in the
 // order first given (believed: REST's description says topic names are saved
 // as lowercase; that a repeat is dropped rather than refused is a guess

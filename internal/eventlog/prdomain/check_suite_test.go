@@ -51,9 +51,9 @@ func newSuiteWorld() *suiteWorld {
 
 // replayed is a state of its own with the story's events, for a write that is to be refused
 // and leave the story be.
-func replayed(t *testing.T, w *story.World) *domainstest.Old {
+func replayed(t *testing.T, w *story.World) *domainstest.State {
 	t.Helper()
-	return domainstest.NewOld(t, toldOf(t, w))
+	return domainstest.Told(t, toldOf(t, w))
 }
 
 // lastSeq is the sequence of the story's last event of a type.

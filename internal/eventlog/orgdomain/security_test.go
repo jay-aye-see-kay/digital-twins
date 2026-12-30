@@ -32,7 +32,7 @@ func TestAnInstallationTokensWriteReachesItsInstallationOnly(t *testing.T) {
 	onZeta := w.do("dave", all("roamer", "zeta"))
 	topics := orgdomain.RepoTopicsReplaced{Repo: "zeta/secret", Names: []string{"x"}}
 	as := func(installation int64) error {
-		if _, err := w.log.Append(eventlog.Draft{Actor: "roamer[bot]", Installation: installation, Payload: topics}); err != nil {
+		if _, err := w.log.Tell(eventlog.Draft{Actor: "roamer[bot]", Installation: installation, Payload: topics}); err != nil {
 			return fmt.Errorf("append: %w", err)
 		}
 		return nil

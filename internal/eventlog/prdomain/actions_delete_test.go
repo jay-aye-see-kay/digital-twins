@@ -57,7 +57,7 @@ func TestDeleteRun(t *testing.T) {
 	build, _ := a.domain.WorkflowJob(a.suite, "build")
 	for _, wait := range []time.Duration{0, prdomain.WorkflowRunDeletable} {
 		a.wait(wait)
-		_, err := a.Append(eventlog.Draft{Actor: "alice", Payload: gone})
+		_, err := a.Tell(eventlog.Draft{Actor: "alice", Payload: gone})
 		wantErr(t, "a run that isn't over", err, prdomain.ErrWorkflowRunYoung)
 	}
 	a.wait(time.Second)
@@ -69,9 +69,9 @@ func TestDeleteRun(t *testing.T) {
 		t.Error("its job is still a check run")
 	}
 	events := len(a.Events())
-	_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: build, Conclusion: cancelled}})
+	_, err := a.Tell(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: build, Conclusion: cancelled}})
 	wantErr(t, "a report on a deleted run's job", err, eventlog.ErrReference)
-	_, err = a.Append(eventlog.Draft{Actor: "alice", Payload: gone})
+	_, err = a.Tell(eventlog.Draft{Actor: "alice", Payload: gone})
 	wantErr(t, "a second delete", err, eventlog.ErrReference)
 	a.wait(60 * 24 * time.Hour)
 	if got := a.Events()[events:]; len(got) != 0 {
@@ -117,7 +117,7 @@ func TestDisabledWorkflow(t *testing.T) {
 	on.Delete("alice")
 	x.w.Check(t)
 	log := replayed(t, x.w)
-	_, err := log.Append(eventlog.Draft{Actor: "alice", At: x.w.Now(), Payload: actionsRun(x.sha, 0)})
+	_, err := log.Tell(eventlog.Draft{Actor: "alice", At: x.w.Now(), Payload: actionsRun(x.sha, 0)})
 	wantErr(t, "a run of a workflow that is off", err, prdomain.ErrWorkflowDisabled)
 	ci.Enable("bob")
 	run()

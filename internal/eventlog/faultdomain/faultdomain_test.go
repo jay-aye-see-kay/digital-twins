@@ -102,16 +102,15 @@ func ev(actor string, p eventlog.Payload) eventlog.Event {
 
 func TestCheck(t *testing.T) {
 	t.Parallel()
-	d := faultdomain.New()
 	ok := faultdomain.FaultScripted{Path: "/user", Effect: faultdomain.Timeout}
-	if err := d.Check(ev("twin", ok)); err != nil {
+	if err := faultdomain.Check(ev("twin", ok)); err != nil {
 		t.Errorf("valid rule: %v", err)
 	}
-	if err := d.Check(ev("twin", faultdomain.FaultsCleared{})); err != nil {
+	if err := faultdomain.Check(ev("twin", faultdomain.FaultsCleared{})); err != nil {
 		t.Errorf("clear: %v", err)
 	}
 	for _, p := range []eventlog.Payload{ok, faultdomain.FaultsCleared{}} {
-		if err := d.Check(ev("alice", p)); !errors.Is(err, eventlog.ErrNotAllowed) {
+		if err := faultdomain.Check(ev("alice", p)); !errors.Is(err, eventlog.ErrNotAllowed) {
 			t.Errorf("%T by a user: %v", p, err)
 		}
 	}
@@ -133,7 +132,7 @@ func TestCheck(t *testing.T) {
 		"reset on secondary":  {Path: "/user", ResetAfter: &zero, Effect: faultdomain.SecondaryRateLimit},
 		"** not last":         {Path: "/**/user", Effect: faultdomain.Timeout},
 	} {
-		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
+		if err := faultdomain.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -143,7 +142,7 @@ func TestCheck(t *testing.T) {
 // takes what is the other's.
 func TestCheckWebhookRules(t *testing.T) {
 	t.Parallel()
-	d, zero := faultdomain.New(), 0
+	zero := 0
 	every, pulls := &faultdomain.WebhookMatch{}, &faultdomain.WebhookMatch{Event: "pull_request", Action: "opened", App: "reviewer"}
 	for _, r := range []faultdomain.Rule{
 		{Webhook: every, Effect: faultdomain.Drop},
@@ -153,7 +152,7 @@ func TestCheckWebhookRules(t *testing.T) {
 		{Webhook: every, Effect: faultdomain.DeliveryTimeout},
 		{Webhook: every, Effect: faultdomain.ConnectionFailed},
 	} {
-		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); err != nil {
+		if err := faultdomain.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); err != nil {
 			t.Errorf("%s: %v", r.Effect, err)
 		}
 	}
@@ -173,7 +172,7 @@ func TestCheckWebhookRules(t *testing.T) {
 		"seconds of a drop":          {Webhook: every, Effect: faultdomain.Drop, Seconds: 1},
 		"seconds of a call's":        {Path: "/user", Effect: faultdomain.Timeout, Seconds: 1},
 	} {
-		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
+		if err := faultdomain.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -183,7 +182,7 @@ func TestCheckWebhookRules(t *testing.T) {
 // of the API's effects nor the API its own, and that neither matches the other's.
 func TestCheckRegistryRules(t *testing.T) {
 	t.Parallel()
-	d, zero, neg, none, less := faultdomain.New(), 0, -1, int64(0), int64(-1)
+	zero, neg, none, less := 0, -1, int64(0), int64(-1)
 	docker, npm := faultdomain.RegistryContainer, faultdomain.RegistryNPM
 	for _, r := range []faultdomain.Rule{
 		{Registry: docker, Path: "/v2/**", Effect: faultdomain.TooManyRequests, RetryAfter: &zero},
@@ -191,7 +190,7 @@ func TestCheckRegistryRules(t *testing.T) {
 		{Registry: docker, Path: "/_blobs/*", Effect: faultdomain.ServiceUnavailable, After: 2},
 		{Registry: docker, Path: "/_blobs/*", Effect: faultdomain.CutOff, Bytes: &none},
 	} {
-		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); err != nil {
+		if err := faultdomain.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); err != nil {
 			t.Errorf("%s: %v", r.Effect, err)
 		}
 	}
@@ -210,7 +209,7 @@ func TestCheckRegistryRules(t *testing.T) {
 		"cut off with a retry":       {Registry: docker, Path: "/**", Effect: faultdomain.CutOff, Bytes: &none, RetryAfter: &zero},
 		"too many, a negative retry": {Registry: docker, Path: "/**", Effect: faultdomain.TooManyRequests, RetryAfter: &neg},
 	} {
-		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
+		if err := faultdomain.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -229,7 +228,7 @@ func TestCheckRegistryRules(t *testing.T) {
 // that neither it nor an API rule matches the other's requests.
 func TestCheckGitRules(t *testing.T) {
 	t.Parallel()
-	d, none := faultdomain.New(), int64(0)
+	none := int64(0)
 	every := &faultdomain.GitMatch{}
 	pack := &faultdomain.GitMatch{Repo: "acme/api", Request: faultdomain.GitUploadPack}
 	for _, r := range []faultdomain.Rule{
@@ -238,7 +237,7 @@ func TestCheckGitRules(t *testing.T) {
 		{Git: pack, Effect: faultdomain.Timeout, Status: http.StatusGatewayTimeout},
 		{Git: &faultdomain.GitMatch{Repo: "acme/*"}, Effect: faultdomain.CutOff, Bytes: &none},
 	} {
-		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); err != nil {
+		if err := faultdomain.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); err != nil {
 			t.Errorf("%s: %v", r.Effect, err)
 		}
 	}
@@ -261,7 +260,7 @@ func TestCheckGitRules(t *testing.T) {
 		"the API on a pack":        {Path: "/{owner}/{repo}/git-upload-pack", Effect: faultdomain.BadGateway},
 		"the API on a push's pack": {Path: "/acme/api/git-receive-pack", Effect: faultdomain.BadGateway},
 	} {
-		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
+		if err := faultdomain.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -292,7 +291,7 @@ func TestCheckGitRules(t *testing.T) {
 // one, and that a size rule matches only an answer, and only one over its size.
 func TestCheckGraphQLRules(t *testing.T) {
 	t.Parallel()
-	d, none, less := faultdomain.New(), int64(0), int64(-1)
+	none, less := int64(0), int64(-1)
 	at := func(path string) *faultdomain.FieldError { return &faultdomain.FieldError{Path: path} }
 	typed := func(typ, message string) *faultdomain.FieldError {
 		return &faultdomain.FieldError{Path: "viewer", Type: typ, Message: message}
@@ -305,7 +304,7 @@ func TestCheckGraphQLRules(t *testing.T) {
 		{Operation: "Q", Effect: timeout, Status: http.StatusBadGateway},
 		{Path: "/graphql", Effect: timeout, OverNodes: &none},
 	} {
-		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); err != nil {
+		if err := faultdomain.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); err != nil {
 			t.Errorf("%+v: %v", r, err)
 		}
 	}
@@ -329,7 +328,7 @@ func TestCheckGraphQLRules(t *testing.T) {
 		"a size of another effect":    {Operation: "Q", Effect: faultdomain.Timeout, OverNodes: &none},
 		"a size of a registry's rule": {Registry: faultdomain.RegistryNPM, Path: "/**", Effect: faultdomain.BadGateway, OverNodes: &none},
 	} {
-		if err := d.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
+		if err := faultdomain.Check(ev("twin", faultdomain.FaultScripted{Rule: r})); !errors.Is(err, eventlog.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

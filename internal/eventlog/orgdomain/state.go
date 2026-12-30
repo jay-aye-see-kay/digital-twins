@@ -1,64 +1,11 @@
 package orgdomain
 
 import (
-	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
-
-// Domain is the organisation domain as it was: an index in Go maps of what was written, which
-// the pull request and package domains' old rules read, and which decides nothing. It goes with
-// card 408.
-type Domain struct {
-	setupDelay    time.Duration // SetSetupDelay
-	users         map[string]*user
-	orgs          map[string]*org
-	repos         map[string]*repo // by lowercase "owner/name"
-	apps          map[string]*app
-	installations map[string]*installation   // by lowercase "org/slug"
-	jobTokens     map[int64]*jobToken        // by job (job_token.go)
-	teams         map[string]*team           // by lowercase "org/slug" (events_team.go)
-	verified      map[string]map[string]bool // an email address, folded, to the logins that verified it (card 178)
-
-	// noRuns is that the harness said the twin starts no workflow runs (WorkflowRunsSet).
-	noRuns bool
-	last   time.Time // Last
-}
-
-type user struct {
-	login string
-	id    int64
-}
-
-type member struct {
-	role    Role
-	pending bool
-	// teams are those a pending member joins on accepting.
-	teams []*team
-}
-
-type org struct {
-	login   string
-	id      int64
-	members map[string]*member
-	// plan is the plan's name, "" until the harness sets one (OrgPlanSet).
-	plan string
-	// workflows is what its workflows' token may do (events_workflow_permissions.go).
-	workflows WorkflowPermissions
-	// variables and secrets are those of GitHub Actions (actions_values.go).
-	variables, secrets actionsValues
-	// actionsRepos is which repositories may have Actions on, "" for all, and
-	// actionsSelected those of "selected", by ID (events_actions_permissions.go).
-	actionsRepos    string
-	actionsSelected map[int64]bool
-	// forkApproval is whose pull requests from forks wait (events_actions_settings.go).
-	forkApproval string
-
-	Settings
-}
 
 // Settings are an organisation's settings: those the rules read, and those
 // only reads show (REST's organization-full, GraphQL's Organization). The
@@ -167,36 +114,6 @@ func DefaultSettings() Settings {
 	}
 }
 
-type repo struct {
-	id            int64 // the sequence of the event that created it
-	owner         string
-	ownerIsOrg    bool
-	name          string
-	visibility    Visibility
-	archived      bool
-	collaborators map[string]Permission
-	invitations   map[string]invitation // pending repository invitations, by invitee
-	parent        string                // the source's full name, for a fork
-	defaultBranch string
-	origin        *Origin   // the initial commit's facts, nil if the repository is empty
-	setUpAt       time.Time // when GitHub finished creating it (SetSetupDelay); zero for a fork
-	settings      RepoSettings
-	startsRuns    *bool // what the harness said of it (WorkflowRunsSet), nil for nothing
-	// workflows is what its workflows' token may do, nil until somebody sets it.
-	workflows *WorkflowPermissions
-	// variables and secrets are those of GitHub Actions (actions_values.go).
-	variables, secrets actionsValues
-	// actionsOff is that somebody turned Actions off here (events_actions_permissions.go).
-	actionsOff bool
-	// forkApproval is whose pull requests from forks wait (events_actions_settings.go).
-	forkApproval string
-}
-
-type app struct {
-	slug string
-	id   int64
-}
-
 // Origin is what the initial commit of an auto-initialised repository is made
 // from: the creator and the time, the repository's first name and
 // description, and the branch it started on. A fork has the same initial
@@ -220,46 +137,9 @@ type Origin struct {
 // (created_at, then updated_at and pushed_at, then the default labels).
 const SetupTime = 2 * time.Second
 
-// SetSetupDelay sets how long after its created_at GitHub finishes creating
-// each repository made from now on, SetupTime until it is called. The
-// consistency domain calls it (repo_setup_delay, docs/consistency.md).
-func (d *Domain) SetSetupDelay(delay time.Duration) { d.setupDelay = delay }
-
-type installation struct {
-	id          int64  // the sequence of its app_installed
-	org, app    string // as told
-	selection   Selection
-	repos       map[int64]bool // repository IDs, when selected
-	permissions map[string]string
-	suspended   suspender // who has it suspended (events_app_suspend.go)
-}
-
-// New returns an empty organisation domain.
-func New() *Domain {
-	return &Domain{
-		setupDelay:    SetupTime,
-		users:         map[string]*user{},
-		orgs:          map[string]*org{},
-		repos:         map[string]*repo{},
-		apps:          builtinApps(),
-		installations: map[string]*installation{},
-		jobTokens:     map[int64]*jobToken{},
-		teams:         map[string]*team{},
-		verified:      map[string]map[string]bool{},
-	}
-}
-
-var _ eventlog.Domain = (*Domain)(nil)
-
-// applies is a payload that the index is told of. What checks it is on the one state
-// (internal/projection/orgproj).
-type applies interface {
-	eventlog.Payload
-	apply(d *Domain, ev eventlog.Event)
-}
-
-// Payloads implements eventlog.Domain. Each list is beside its event types.
-func (*Domain) Payloads() []eventlog.Payload {
+// Payloads are the content of every type of write of the organisation domain. Each list is beside its
+// types.
+func Payloads() []eventlog.Payload {
 	return slices.Concat(
 		accountPayloads(),
 		userPayloads(),
@@ -285,60 +165,6 @@ func (*Domain) Payloads() []eventlog.Payload {
 		issueTypePayloads(),
 		workflowRunsPayloads(),
 	)
-}
-
-// Check implements eventlog.Domain: orgproj has the checks.
-func (*Domain) Check(eventlog.Event) error { return nil }
-
-// CheckActing validates an event's Installation: none, or an installation of
-// the App whose bot is the actor, not suspended. Every domain whose events a bot may cause
-// calls it (prdomain too), so a write can't claim another App's reach. An event made with
-// a job's token (Event.Job) needs one that was good then.
-func (d *Domain) CheckActing(ev eventlog.Event) error {
-	if ev.Job != 0 {
-		return d.checkJob(ev)
-	}
-	if ev.Installation == 0 {
-		return nil
-	}
-	in := d.installationByID(ev.Installation)
-	if in == nil {
-		return fmt.Errorf("%w: installation %d", eventlog.ErrReference, ev.Installation)
-	}
-	if fold(in.app+BotSuffix) != fold(ev.Actor) {
-		return fmt.Errorf("%w: %q can't act through installation %d, which is %s's", eventlog.ErrInvalid, ev.Actor, ev.Installation, in.app)
-	}
-	if in.suspended != nobody {
-		return fmt.Errorf("%w: %q can't act through installation %d, which is suspended", eventlog.ErrNotAllowed, ev.Actor, ev.Installation)
-	}
-	return nil
-}
-
-// Apply implements eventlog.Domain.
-func (d *Domain) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(applies); ok {
-		d.last = ev.At
-		p.apply(d, ev)
-	}
-}
-
-// AccountID is the database ID of a user, organisation or App's bot: the
-// sequence of the event that created it (internal/ids). The second result is
-// false for the harness actor and for logins that don't exist.
-func (d *Domain) AccountID(login string) (int64, bool) {
-	if slug, ok := strings.CutSuffix(login, BotSuffix); ok {
-		if a := d.apps[fold(slug)]; a != nil {
-			return a.id, true
-		}
-		return 0, false
-	}
-	if u := d.users[fold(login)]; u != nil {
-		return u.id, true
-	}
-	if o := d.orgs[fold(login)]; o != nil {
-		return o.id, true
-	}
-	return 0, false
 }
 
 // RepoInfo is what a later domain needs to know about a repository.
@@ -375,127 +201,8 @@ type RepoInfo struct {
 	Settings RepoSettings
 }
 
-// Repo returns facts about a repository, and false if it doesn't exist.
-func (d *Domain) Repo(fullName string) (RepoInfo, bool) {
-	r, ok := d.repos[fold(fullName)]
-	if !ok {
-		return RepoInfo{}, false
-	}
-	plan := ""
-	if o := d.orgs[fold(r.owner)]; o != nil && r.ownerIsOrg {
-		plan = o.plan
-	}
-	return RepoInfo{ID: r.id, FullName: r.fullName(), OwnerIsOrg: r.ownerIsOrg, Private: r.visibility == Private, Plan: plan, Fork: r.parent != "", DefaultBranch: r.defaultBranch, Archived: r.archived, Origin: r.origin, SetUpAt: r.setUpAt, Settings: r.settings}, true
-}
-
-// ActorExists reports whether login is something that can act: a user, an
-// App's bot, or the harness.
-func (d *Domain) ActorExists(login string) bool {
-	if login == HarnessActor {
-		return true
-	}
-	if slug, ok := strings.CutSuffix(login, BotSuffix); ok {
-		_, found := d.apps[fold(slug)]
-		return found
-	}
-	_, found := d.users[fold(login)]
-	return found
-}
-
-// isBot reports whether login is the bot of a registered App.
-func (d *Domain) isBot(login string) bool {
-	slug, ok := strings.CutSuffix(login, BotSuffix)
-	return ok && d.apps[fold(slug)] != nil
-}
-
-// IsBot reports whether login is the bot of a registered App.
-func (d *Domain) IsBot(login string) bool { return d.isBot(login) }
-
-// RepoExists reports whether the repository "owner/name" exists.
-func (d *Domain) RepoExists(fullName string) bool {
-	_, ok := d.repos[fold(fullName)]
-	return ok
-}
-
-// PermissionOf is Permission for the event's actor, through the
-// installation it acted with (Event.Installation), if any: what a write's
-// check asks.
-func (d *Domain) PermissionOf(ev eventlog.Event, fullName string) (p Permission, ok bool) {
-	r, ok := d.repos[fold(fullName)]
-	if !ok {
-		return None, false
-	}
-	return d.acting(ev, r), true
-}
-
-// BotGrant is the level ("read", "write", "admin") of one of the App
-// permissions (such as "statuses") that the event's actor, an App's bot,
-// holds on a repository through its installation, and "" if the actor isn't
-// a bot, its installation doesn't cover the repository, or it lacks the
-// permission. A write whose resource has its own App permission (a commit
-// status, card 139) checks it in place of BotLevel's coarse role.
-func (d *Domain) BotGrant(ev eventlog.Event, fullName, permission string) string {
-	r, ok := d.repos[fold(fullName)]
-	if ok && ev.Job != 0 {
-		return d.jobGrant(ev.Job, r)[permission]
-	}
-	if !ok || !r.ownerIsOrg {
-		return ""
-	}
-	slug, ok := strings.CutSuffix(ev.Actor, BotSuffix)
-	if !ok {
-		return ""
-	}
-	inst := d.installations[installKey(r.owner, slug)]
-	if inst == nil || (ev.Installation != 0 && inst.id != ev.Installation) ||
-		(inst.selection == SelectionSelected && !inst.repos[r.id]) {
-		return ""
-	}
-	return inst.permissions[permission]
-}
-
-// acting is the event's actor's effective permission on r, through its
-// installation if it acted with one.
-func (d *Domain) acting(ev eventlog.Event, r *repo) Permission {
-	return d.effective(ev.Actor, through{ev.Installation, ev.Job}, r)
-}
-
-// through is what a bot acted through: an installation, a job's token, or neither.
-type through struct{ installation, job int64 }
-
-func (d *Domain) effective(actor string, by through, r *repo) Permission {
-	return d.access(actor, by, r).Permission()
-}
-
-// access is what the permission rule reads about the actor and the repository.
-func (d *Domain) access(actor string, by through, r *repo) Access {
-	a := Access{Public: r.visibility == Public}
-	if by.job != 0 {
-		if perms := d.jobGrant(by.job, r); perms != nil {
-			a.Bot = BotLevel(perms)
-		}
-		return a
-	}
-	if p, ok := r.collaborators[fold(actor)]; ok {
-		a.Direct = p
-	}
-	if !r.ownerIsOrg {
-		a.UserOwner = fold(actor) == fold(r.owner)
-		return a
-	}
-	o := d.orgs[fold(r.owner)]
-	m := o.members[fold(actor)]
-	a.OrgMember = m != nil && !m.pending
-	a.OrgOwner = o.isOwner(actor)
-	a.Base = o.BasePermission
-	a.Bot = d.botPermission(actor, by.installation, o, r)
-	a.Team = d.teamGrant(o, actor, r)
-	return a
-}
-
 // Access is everything the effective-permission rule reads about one actor and
-// one repository. Domain computes it from its index and the projection from
-// its tables, and both ask Permission, so the rule exists once.
+// one repository.
 type Access struct {
 	// Public is true if the repository is public.
 	Public bool
@@ -558,30 +265,6 @@ func (a Access) Granted() Permission {
 	return a.Permission()
 }
 
-// botPermission is a bot's role on an organisation's repository from its
-// App's installation there. An event made with an installation token names
-// its installation (Event.Installation), and reaches only that
-// installation's organisation: the bot is one actor for every installation
-// of its App, but a token is one installation's (H2 of the security review;
-// believed, GitHub's docs: an installation token reaches the repositories
-// of the installation it was made for). A selected installation covers the
-// repositories selected by ID, so one deleted and made again under the same
-// name isn't covered.
-//
-// believed: the levels are invented, as the doc on Permission says.
-func (d *Domain) botPermission(actor string, installation int64, o *org, r *repo) Permission {
-	slug, ok := strings.CutSuffix(actor, BotSuffix)
-	if !ok {
-		return None
-	}
-	inst := d.installations[installKey(o.login, slug)]
-	if inst == nil || (installation != 0 && inst.id != installation) ||
-		(inst.selection == SelectionSelected && !inst.repos[r.id]) {
-		return None
-	}
-	return BotLevel(inst.permissions)
-}
-
 // BotLevel is the role an installation's permissions give its bot on a
 // repository the installation covers: what a repository's permissions object
 // and the collaborator reads show, and what a write's domain rule checks.
@@ -599,12 +282,3 @@ func BotLevel(permissions map[string]string) Permission {
 	}
 	return Read
 }
-
-func installKey(orgLogin, slug string) string { return fold(orgLogin) + "/" + fold(slug) }
-
-func (o *org) isOwner(login string) bool {
-	m := o.members[fold(login)]
-	return m != nil && !m.pending && m.role == RoleAdmin
-}
-
-func (r *repo) fullName() string { return r.owner + "/" + r.name }

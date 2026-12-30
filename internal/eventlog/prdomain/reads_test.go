@@ -17,7 +17,7 @@ type reads struct {
 	repo  orgproj.Repo
 }
 
-func readsOf(t *testing.T, d *domainstest.Old) reads {
+func readsOf(t *testing.T, d *domainstest.State) reads {
 	t.Helper()
 	repos := orgproj.NewReader(d.Proj)
 	repo, err := repos.Repo(t.Context(), "alice", "acme/api")

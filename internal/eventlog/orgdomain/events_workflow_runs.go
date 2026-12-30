@@ -30,18 +30,3 @@ func (WorkflowRunsSet) EventType() eventlog.Type { return TypeWorkflowRunsSet }
 
 // Unstepped implements eventlog.Unstepped: a setting isn't a GitHub write.
 func (WorkflowRunsSet) Unstepped() {}
-
-func (p WorkflowRunsSet) apply(d *Domain, _ eventlog.Event) {
-	if p.Repo == "" {
-		d.noRuns = !p.Start
-	} else {
-		d.repos[fold(p.Repo)].startsRuns = &p.Start
-	}
-}
-
-// runsUnless is what a repository's creation says of the switch.
-func (r *repo) runsUnless(no bool) {
-	if no {
-		r.startsRuns = new(bool)
-	}
-}

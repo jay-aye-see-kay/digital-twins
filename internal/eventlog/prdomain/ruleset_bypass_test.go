@@ -78,7 +78,7 @@ func TestWhoGetsPastARuleset(t *testing.T) { //nolint:funlen // one table
 	started := push
 	started.Branch, started.From = "new", "aside"
 	joined := prdomain.BranchesMerged{Repo: bypassRepo, Base: "main", Head: "aside"}
-	var worlds []*domainstest.Old
+	var worlds []*domainstest.State
 	blocks := []struct {
 		name  string
 		rules prdomain.RulesetRules
@@ -143,7 +143,7 @@ func TestWhoGetsPastARuleset(t *testing.T) { //nolint:funlen // one table
 }
 
 // told is answer for a domain already there.
-func told(d *domainstest.Old, w *story.World, actor string, p eventlog.Payload) string {
+func told(d *domainstest.State, w *story.World, actor string, p eventlog.Payload) string {
 	err := d.Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: actor, Payload: p})
 	merge, _ := p.(prdomain.PRMerged)
 	message, _, ok := refusalBy(err, merge.Method)

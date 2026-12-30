@@ -28,7 +28,7 @@ func New() projection.Module {
 	w := wiring()
 	return projection.Module{
 		Name:     "org",
-		Payloads: new(orgdomain.Domain).Payloads(),
+		Payloads: orgdomain.Payloads(),
 		Schema:   w.Tables,
 		Check: func(db projection.DB, ev eventlog.Event) error {
 			if err := CheckActing(db, ev); err != nil {

@@ -22,15 +22,6 @@ var (
 	ErrOthersSuspension = errors.New("whether an App may lift the organisation's suspension of its installation, or the organisation the App's (open question W162)")
 )
 
-// suspender is which side suspended an installation.
-type suspender int
-
-const (
-	nobody suspender = iota // it isn't suspended
-	theOrganisation
-	theApp
-)
-
 // AppInstallationSuspended is an installation being suspended, by the App as
 // itself (its bot, through no installation: PUT
 // /app/installations/{id}/suspended) or by an owner of the organisation, from
@@ -45,10 +36,6 @@ type AppInstallationSuspended struct {
 // EventType implements eventlog.Payload.
 func (AppInstallationSuspended) EventType() eventlog.Type { return TypeAppInstallationSuspended }
 
-func (p AppInstallationSuspended) apply(d *Domain, ev eventlog.Event) {
-	d.installations[installKey(p.Org, p.App)].suspended = sideOf(p.App, ev)
-}
-
 // AppInstallationUnsuspended is the suspension being lifted, by the side that
 // made it.
 type AppInstallationUnsuspended struct {
@@ -58,15 +45,3 @@ type AppInstallationUnsuspended struct {
 
 // EventType implements eventlog.Payload.
 func (AppInstallationUnsuspended) EventType() eventlog.Type { return TypeAppInstallationUnsuspended }
-
-func (p AppInstallationUnsuspended) apply(d *Domain, _ eventlog.Event) {
-	d.installations[installKey(p.Org, p.App)].suspended = nobody
-}
-
-// sideOf is the side an event about the App's installation is from.
-func sideOf(app string, ev eventlog.Event) suspender {
-	if fold(ev.Actor) == fold(app+BotSuffix) {
-		return theApp
-	}
-	return theOrganisation
-}

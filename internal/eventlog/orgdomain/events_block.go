@@ -62,46 +62,6 @@ type UserBlocked struct {
 // EventType implements eventlog.Payload.
 func (UserBlocked) EventType() eventlog.Type { return TypeUserBlocked }
 
-func (p UserBlocked) apply(d *Domain, _ eventlog.Event) {
-	blocker, user := fold(p.Blocker), fold(p.User)
-	if o := d.orgs[blocker]; o != nil {
-		if m := o.members[user]; m != nil && m.pending {
-			delete(o.members, user)
-		}
-		for _, r := range d.repos {
-			if r.ownerIsOrg && fold(r.owner) == blocker {
-				r.dropCollaborator(user)
-			}
-		}
-		return
-	}
-	for _, r := range d.repos {
-		switch {
-		case r.ownerIsOrg:
-		case fold(r.owner) == blocker:
-			r.dropCollaborator(user)
-		case fold(r.owner) == user:
-			delete(r.collaborators, blocker)
-			delete(r.invitations, blocker)
-		}
-	}
-}
-
-// dropCollaborator is what a block does to the blocked user on one of the
-// blocker's repositories: their grant goes, as CollaboratorRemoved's does,
-// with the invitations they sent to it (card 075's rule for a removed
-// collaborator, believed to hold for a block's removal too), and so does
-// their own pending invitation.
-func (r *repo) dropCollaborator(user string) {
-	delete(r.collaborators, user)
-	delete(r.invitations, user)
-	for invitee, in := range r.invitations {
-		if in.inviter == user {
-			delete(r.invitations, invitee)
-		}
-	}
-}
-
 // UserUnblocked is the blocker lifting a block. What the block removed stays
 // removed (believed: GitHub's docs say nothing is restored).
 type UserUnblocked struct {
@@ -111,5 +71,3 @@ type UserUnblocked struct {
 
 // EventType implements eventlog.Payload.
 func (UserUnblocked) EventType() eventlog.Type { return TypeUserUnblocked }
-
-func (UserUnblocked) apply(*Domain, eventlog.Event) {}

@@ -75,8 +75,7 @@ type RepoSettingsChange struct {
 	AllowRebaseMerge          *bool                      `json:"allow_rebase_merge,omitempty"`
 }
 
-// Change applies the set fields to s: the domain's index and the projection
-// both apply them through here.
+// Change applies the set fields to s.
 func (c RepoSettingsChange) Change(s *RepoSettings) {
 	setTo(&s.AllowForking, c.AllowForking)
 	setTo(&s.WebCommitSignoffRequired, c.WebCommitSignoffRequired)

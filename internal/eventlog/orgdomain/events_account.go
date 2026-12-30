@@ -62,10 +62,6 @@ func (p UserCreated) Valid() error {
 	return nil
 }
 
-func (p UserCreated) apply(d *Domain, ev eventlog.Event) {
-	d.users[fold(p.Login)] = &user{login: p.Login, id: ev.Seq}
-}
-
 // UserProfileChanged is a user editing their own profile. Only the fields
 // that are set change; an empty string clears one (card 067: the fields
 // GET /users/{username} and GraphQL's User show).
@@ -87,8 +83,6 @@ type UserProfileChanged struct {
 
 // EventType implements eventlog.Payload.
 func (UserProfileChanged) EventType() eventlog.Type { return TypeUserProfileChanged }
-
-func (UserProfileChanged) apply(*Domain, eventlog.Event) {}
 
 // TwoFactor is how a user signs in with a second factor, as far as GitHub's
 // member filters tell them apart: not at all, by SMS (which GitHub calls
@@ -127,8 +121,6 @@ type UserTwoFactorSet struct {
 // EventType implements eventlog.Payload.
 func (UserTwoFactorSet) EventType() eventlog.Type { return TypeUserTwoFactorSet }
 
-func (UserTwoFactorSet) apply(*Domain, eventlog.Event) {}
-
 // ErrFlagged is a refusal because the acting account is flagged
 // (UserFlagged). It is wrapped beside eventlog.ErrNotAllowed, so an
 // operation that maps ErrNotAllowed answers it, and one that has GitHub's
@@ -153,8 +145,6 @@ type UserFlagged struct {
 // EventType implements eventlog.Payload.
 func (UserFlagged) EventType() eventlog.Type { return TypeUserFlagged }
 
-func (UserFlagged) apply(*Domain, eventlog.Event) {}
-
 // OrgCreated is a user creating an organisation, and becoming its first
 // owner. A new organisation has DefaultSettings.
 //
@@ -176,19 +166,6 @@ type OrgCreated struct {
 // EventType implements eventlog.Payload.
 func (OrgCreated) EventType() eventlog.Type { return TypeOrgCreated }
 
-func (p OrgCreated) apply(d *Domain, ev eventlog.Event) {
-	members := map[string]*member{}
-	if ev.Actor != HarnessActor {
-		members[fold(ev.Actor)] = &member{role: RoleAdmin}
-	}
-	d.orgs[fold(p.Login)] = &org{
-		login:    p.Login,
-		id:       ev.Seq,
-		members:  members,
-		Settings: DefaultSettings(),
-	}
-}
-
 // OrgProfileChanged is an owner editing the profile. Only set fields change.
 type OrgProfileChanged struct {
 	Org         string  `json:"org"`
@@ -200,8 +177,6 @@ type OrgProfileChanged struct {
 
 // EventType implements eventlog.Payload.
 func (OrgProfileChanged) EventType() eventlog.Type { return TypeOrgProfileChanged }
-
-func (OrgProfileChanged) apply(*Domain, eventlog.Event) {}
 
 // OrgSettingChanged is an owner changing the organisation's settings. Only
 // set fields change. members_can_create_repositories sets the public,
@@ -261,12 +236,7 @@ func (p OrgSettingChanged) Valid() error {
 	return nil
 }
 
-func (p OrgSettingChanged) apply(d *Domain, _ eventlog.Event) {
-	p.Change(&d.orgs[fold(p.Org)].Settings)
-}
-
-// Change applies the event to settings: the domain's index and the
-// projection both apply it through here.
+// Change applies the event to settings.
 func (p OrgSettingChanged) Change(s *Settings) {
 	if p.DefaultRepositoryPermission != nil {
 		s.BasePermission = *p.DefaultRepositoryPermission
@@ -353,5 +323,3 @@ func (p OrgPlanSet) Valid() error {
 	}
 	return nil
 }
-
-func (p OrgPlanSet) apply(d *Domain, _ eventlog.Event) { d.orgs[fold(p.Org)].plan = p.Name }

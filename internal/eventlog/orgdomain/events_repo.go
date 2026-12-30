@@ -1,8 +1,6 @@
 package orgdomain
 
 import (
-	"strings"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -82,21 +80,6 @@ const CreatorGrant = Admin
 // EventType implements eventlog.Payload.
 func (RepoCreated) EventType() eventlog.Type { return TypeRepoCreated }
 
-// NewRepoBranch is the default branch a repository the event creates starts
-// with: the one it names, else its organisation's default_repository_branch
-// (believed: GitHub's organisation setting, "main" by default), else
-// DefaultBranchName. The projection applies the same rule in SQL
-// (orgproj's applyRepoCreated); prproj reads the result.
-func (d *Domain) NewRepoBranch(p RepoCreated) string {
-	if p.DefaultBranch != "" {
-		return p.DefaultBranch
-	}
-	if o := d.orgs[fold(p.Owner)]; o != nil {
-		return o.DefaultRepositoryBranch
-	}
-	return DefaultBranchName
-}
-
 // Valid refuses what no repository can be created with.
 func (p RepoCreated) Valid() error {
 	if err := ValidRepo(p.Name, p.Visibility); err != nil {
@@ -113,33 +96,6 @@ func ValidRepo(name string, v Visibility) error {
 		return err
 	}
 	return v.Valid()
-}
-
-func (p RepoCreated) apply(d *Domain, ev eventlog.Event) {
-	branch := d.NewRepoBranch(p)
-	r := d.addRepo(p.Owner, p.Name, p.Visibility, ev.Seq)
-	r.defaultBranch = branch
-	p.Change(&r.settings)
-	r.setUpAt = ev.At.Add(d.setupDelay)
-	r.runsUnless(p.NoWorkflowRuns)
-	if r.ownerIsOrg && !d.orgs[fold(p.Owner)].isOwner(ev.Actor) {
-		r.collaborators[fold(ev.Actor)] = CreatorGrant
-	}
-	if p.AutoInit {
-		r.origin = &Origin{Name: p.Name, Description: p.Description, Creator: ev.Actor, CommittedAt: r.setUpAt, Branch: branch}
-	}
-}
-
-func (d *Domain) addRepo(ownerLogin, name string, vis Visibility, id int64) *repo {
-	owner, isOrg := ownerLogin, false
-	if o := d.orgs[fold(ownerLogin)]; o != nil {
-		owner, isOrg = o.login, true
-	} else if u := d.users[fold(ownerLogin)]; u != nil {
-		owner = u.login
-	}
-	r := &repo{id: id, owner: owner, ownerIsOrg: isOrg, name: name, visibility: vis, collaborators: map[string]Permission{}, settings: DefaultRepoSettings()}
-	d.repos[fold(r.fullName())] = r
-	return r
 }
 
 // RepoSettingsChanged is a repository admin changing settings. Only set
@@ -163,14 +119,6 @@ type RepoSettingsChanged struct {
 // EventType implements eventlog.Payload.
 func (RepoSettingsChanged) EventType() eventlog.Type { return TypeRepoSettingsChanged }
 
-func (p RepoSettingsChanged) apply(d *Domain, _ eventlog.Event) {
-	r := d.repos[fold(p.Repo)]
-	if p.DefaultBranch != nil {
-		r.defaultBranch = *p.DefaultBranch
-	}
-	p.Change(&r.settings)
-}
-
 // RepoVisibilityChanged is the repository going public or private. The actor
 // is the organisation's owner, or a repository admin if the organisation
 // allows members to change visibility (believed: the org setting
@@ -184,10 +132,6 @@ type RepoVisibilityChanged struct {
 // EventType implements eventlog.Payload.
 func (RepoVisibilityChanged) EventType() eventlog.Type { return TypeRepoVisibilityChanged }
 
-func (p RepoVisibilityChanged) apply(d *Domain, _ eventlog.Event) {
-	d.repos[fold(p.Repo)].visibility = p.Visibility
-}
-
 // RepoArchived is a repository admin archiving a repository.
 type RepoArchived struct {
 	Repo string `json:"repo"`
@@ -196,8 +140,6 @@ type RepoArchived struct {
 // EventType implements eventlog.Payload.
 func (RepoArchived) EventType() eventlog.Type { return TypeRepoArchived }
 
-func (p RepoArchived) apply(d *Domain, _ eventlog.Event) { d.repos[fold(p.Repo)].archived = true }
-
 // RepoUnarchived is a repository admin unarchiving a repository.
 type RepoUnarchived struct {
 	Repo string `json:"repo"`
@@ -205,8 +147,6 @@ type RepoUnarchived struct {
 
 // EventType implements eventlog.Payload.
 func (RepoUnarchived) EventType() eventlog.Type { return TypeRepoUnarchived }
-
-func (p RepoUnarchived) apply(d *Domain, _ eventlog.Event) { d.repos[fold(p.Repo)].archived = false }
 
 // RepoForked is a user forking a repository they can read into an account
 // they can create repositories in, other than the source's own owner. One whom
@@ -229,14 +169,6 @@ type RepoForked struct {
 // EventType implements eventlog.Payload.
 func (RepoForked) EventType() eventlog.Type { return TypeRepoForked }
 
-func (p RepoForked) apply(d *Domain, ev eventlog.Event) {
-	src := d.repos[fold(p.Source)]
-	r := d.addRepo(p.Owner, p.Name, src.visibility, ev.Seq)
-	r.parent = src.fullName()
-	r.defaultBranch = src.defaultBranch
-	r.origin = src.origin // a fork has its source's initial commit
-}
-
 // RepoDeleted is a repository admin deleting a repository: it is gone, with
 // everything in it (its collaborators, pull requests, labels and commits),
 // and its name is free again. believed: GitHub lets repository admins delete
@@ -256,19 +188,6 @@ type RepoDeleted struct {
 // EventType implements eventlog.Payload.
 func (RepoDeleted) EventType() eventlog.Type { return TypeRepoDeleted }
 
-func (p RepoDeleted) apply(d *Domain, _ eventlog.Event) {
-	r := d.repos[fold(p.Repo)]
-	delete(d.repos, fold(p.Repo))
-	d.forgetSelected(r)
-	if r.ownerIsOrg {
-		for k, inst := range d.installations {
-			if strings.HasPrefix(k, fold(r.owner)+"/") {
-				delete(inst.repos, r.id)
-			}
-		}
-	}
-}
-
 // CollaboratorAdded is a repository admin granting a user a direct
 // permission. For a user who isn't a member of the organisation this makes
 // them an outside collaborator. The twin seeds the grant directly, without a
@@ -283,10 +202,6 @@ type CollaboratorAdded struct {
 // EventType implements eventlog.Payload.
 func (CollaboratorAdded) EventType() eventlog.Type { return TypeCollaboratorAdded }
 
-func (p CollaboratorAdded) apply(d *Domain, _ eventlog.Event) {
-	d.repos[fold(p.Repo)].collaborators[fold(p.User)] = p.Permission
-}
-
 // CollaboratorPermissionChanged is a repository admin changing a
 // collaborator's level.
 type CollaboratorPermissionChanged struct {
@@ -298,10 +213,6 @@ type CollaboratorPermissionChanged struct {
 // EventType implements eventlog.Payload.
 func (CollaboratorPermissionChanged) EventType() eventlog.Type {
 	return TypeCollaboratorPermissionChanged
-}
-
-func (p CollaboratorPermissionChanged) apply(d *Domain, _ eventlog.Event) {
-	d.repos[fold(p.Repo)].collaborators[fold(p.User)] = p.Permission
 }
 
 // CollaboratorRemoved is a repository admin removing a direct grant, or the
@@ -321,11 +232,6 @@ type CollaboratorRemoved struct {
 
 // EventType implements eventlog.Payload.
 func (CollaboratorRemoved) EventType() eventlog.Type { return TypeCollaboratorRemoved }
-
-func (p CollaboratorRemoved) apply(d *Domain, _ eventlog.Event) {
-	r := d.repos[fold(p.Repo)]
-	r.dropCollaborator(fold(p.User))
-}
 
 // BelowBase reports whether a permission is less than an organisation's base
 // one, which its members can't be given: "the role being given must be equal

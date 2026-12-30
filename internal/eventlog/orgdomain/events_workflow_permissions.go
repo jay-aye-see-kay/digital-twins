@@ -87,24 +87,3 @@ func (p WorkflowPermissionsSet) Valid() error {
 	}
 	return nil
 }
-
-func (p WorkflowPermissionsSet) apply(d *Domain, _ eventlog.Event) {
-	if p.Org != "" {
-		o := d.orgs[fold(p.Org)]
-		o.workflows = p.Change(o.workflows)
-		return
-	}
-	r := d.repos[fold(p.Repo)]
-	now := p.Change(d.workflowPermissions(r))
-	r.workflows = &now
-}
-
-func (d *Domain) workflowPermissions(r *repo) WorkflowPermissions {
-	if !r.ownerIsOrg {
-		if r.workflows == nil {
-			return WorkflowPermissions{}
-		}
-		return *r.workflows
-	}
-	return d.orgs[fold(r.owner)].workflows.Of(r.workflows)
-}

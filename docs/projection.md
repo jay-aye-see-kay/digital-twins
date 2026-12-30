@@ -1,6 +1,6 @@
 # Projection
 
-> How GitHub's twin takes a write: what checks it, what changes, what follows from it, and what a read then sees. With how to bring back the check of a write that has none yet.
+> How GitHub's twin takes a write: what checks it, what changes, what follows from it, and what a read then sees.
 
 A twin's world is one SQLite database, and a write is one transaction on it ([one state](one-state.md)). Each domain is a `projection.Module`: `orgproj` (accounts, repositories, Apps), `prproj` (git, issues, pull requests, checks, Actions), `pkgproj` (packages), and the small ones of the harness. [`internal/domains`](../internal/domains/domains.go) lists them. [`internal/engine`](../internal/engine/do.go) does the writes.
 
@@ -26,7 +26,7 @@ flowchart LR
 | **What a write brings on** | A `followX` or `xDue` function beside its rule, with a line in `module.go` |
 | **Reads** for the APIs | `prproj/read_<thing>.go`, methods of `Reader` |
 
-The same holds for `orgdomain` with `orgproj` and `pkgdomain` with `pkgproj`. The old domains of organisations and packages (`orgdomain.Domain` and `pkgdomain.Domain`, Go maps) still track writes for packages' tests and decide nothing. They go with [408](../tasks/ready/408-delete-the-log.md).
+The same holds for `orgdomain` with `orgproj` and `pkgdomain` with `pkgproj`.
 
 ## An example: cancelling a workflow run
 
@@ -35,7 +35,7 @@ The same holds for `orgdomain` with `orgproj` and `pkgdomain` with `pkgproj`. Th
 ```go
 Writes: map[eventlog.Type]projection.Write{
 	prdomain.TypeWorkflowRunCancelRequested: projection.Checked(checkWorkflowRunCancelRequested, applyWorkflowRunCancelRequested),
-	prdomain.TypeWorkflowRunRerequested:     projection.Unchecked(applyWorkflowRunRerequested), // still to be ported
+	prdomain.TypeWorkflowRunRerequested:     projection.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested),
 ```
 
 **The check** asks who writes, then what there is, then the rule, in the order in which GitHub refuses ([`check_runs.go`](../internal/projection/prproj/check_runs.go), shortened):
@@ -148,14 +148,10 @@ For [the agreement tests](api-agreement.md#read-traces), `Projection.Trace` reco
 
 `orgproj` owns `repos`. `prproj` writes three of its columns, as their content is in its tables: `pushed_at` with `is_empty` (`orgproj.RecordPush`), `open_issues` and `size`.
 
-## Porting a type of write
+## Testing a write
 
-1. **Find it**: `grep -rn "projection.Unchecked" internal/projection`. Comments that begin with your card's number (`// 405:`) are what a card before you left for you.
-2. **Read the old check** in `internal/eventlog/<domain>`. If it is gone from there, it is in main.
-3. **Write the check** in `prproj` or `orgproj` and wire it with `projection.Checked`. What needs no facts from the state moves out of the old check as an exported pure function, and what is left of the old check goes.
-4. **Follow-ups and deadlines** the same way. Then take the twin's own lines out of [the example worlds](base-world.md): `go run ./internal/world/gen internal/world`. No other line may change.
-5. **Tests ask the rows.** `domainstest.State` is a state with nobody asking it. `Replay` calls back after each write told, with all that it brought on, and `ReplayEach` after every single write. `domainstest.Old` has the old domains beside it, and `Old.Refusal` asks the rows first and the old check after.
-6. **Compare with main.** Send one random stream of writes to main's binary and to yours over `/_twin/events`, and compare the answers, `seq` in the status, and the reads. It finds what no test asks.
+- **Tests ask the rows.** `domainstest.State` is a state with nobody asking it. `Replay` calls back after each write told, with all that it brought on, and `ReplayEach` after every single write. `Told` is one with a story's writes made, and `Refusal` says why a write isn't taken.
+- **Compare with main** what a change may alter without meaning to: send one random stream of writes to both binaries over `/_twin/events`, and compare the answers, `seq` in the status, and the reads. It finds what no test asks.
 
 ## The tests in shards
 

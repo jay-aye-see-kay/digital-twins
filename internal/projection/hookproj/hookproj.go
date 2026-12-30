@@ -11,5 +11,8 @@ import (
 
 // New returns the module of webhook deliveries' events.
 func New() projection.Module {
-	return projection.Module{Name: "hooks", Payloads: []eventlog.Payload{hookdomain.DeliveryAttempted{}, hookdomain.RedeliveryRequested{}}}
+	return projection.Module{
+		Name: "hooks", Payloads: []eventlog.Payload{hookdomain.DeliveryAttempted{}, hookdomain.RedeliveryRequested{}},
+		Check: func(_ projection.DB, ev eventlog.Event) error { return hookdomain.Check(ev) },
+	}
 }

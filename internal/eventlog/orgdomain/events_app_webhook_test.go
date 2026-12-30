@@ -109,7 +109,7 @@ func TestAppWebhookConfiguredThroughAnInstallation(t *testing.T) {
 	w.do("alice", hooked(map[string]string{"metadata": "read"}))
 	in := w.do("alice", orgdomain.AppInstalled{App: "hooked", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}})
 	before := w.log.Len()
-	_, err := w.log.Append(eventlog.Draft{Actor: "hooked[bot]", Installation: in.Seq, Payload: orgdomain.AppWebhookConfigured{App: "hooked", InsecureSSL: new(true)}})
+	_, err := w.log.Tell(eventlog.Draft{Actor: "hooked[bot]", Installation: in.Seq, Payload: orgdomain.AppWebhookConfigured{App: "hooked", InsecureSSL: new(true)}})
 	if !errors.Is(err, eventlog.ErrNotAllowed) || w.log.Len() != before {
 		t.Errorf("error = %v, want ErrNotAllowed and nothing recorded", err)
 	}

@@ -54,13 +54,3 @@ var ErrAutoMergeStranded = errors.New("turning off auto-merge, or its merge meth
 // ruleset would give a second queue. What becomes of them isn't known. It is wrapped with eventlog.ErrInvalid, and is the twin's refusal,
 // not GitHub's.
 var ErrQueueStranded = errors.New("another default branch while pull requests are in a merge queue, or have auto-merge enabled beside one (Q40), or that would give the branch two different queues (Q3), isn't modelled")
-
-// UserID is the ID of the user with the login: not an organisation's or a
-// bot's.
-func (d *Domain) UserID(login string) (int64, bool) {
-	u := d.users[fold(login)]
-	if u == nil {
-		return 0, false
-	}
-	return u.id, true
-}

@@ -32,12 +32,6 @@ func invitationPayloads() []eventlog.Payload {
 // org-reads capture only shows a fresh one, expired false).
 const InvitationLifetime = 7 * 24 * time.Hour
 
-// invitation is a pending repository invitation.
-type invitation struct {
-	permission Permission
-	inviter    string // the event's actor, folded: removing them as a collaborator cancels it
-}
-
 // CollaboratorInvited is a repository admin adding a collaborator who isn't a
 // member of the owning organisation (or anyone, on a user's repository):
 // GitHub creates a pending invitation, and the grant only takes effect when
@@ -56,14 +50,6 @@ type CollaboratorInvited struct {
 // EventType implements eventlog.Payload.
 func (CollaboratorInvited) EventType() eventlog.Type { return TypeCollaboratorInvited }
 
-func (p CollaboratorInvited) apply(d *Domain, ev eventlog.Event) {
-	r := d.repos[fold(p.Repo)]
-	if r.invitations == nil {
-		r.invitations = map[string]invitation{}
-	}
-	r.invitations[fold(p.User)] = invitation{p.Permission, fold(ev.Actor)}
-}
-
 // CollaboratorInvitationAccepted is the invitee accepting a repository
 // invitation before it expires: they become a collaborator at the invited
 // permission, and the invitation is gone (captured: org-reads, the
@@ -76,12 +62,6 @@ type CollaboratorInvitationAccepted struct {
 // EventType implements eventlog.Payload.
 func (CollaboratorInvitationAccepted) EventType() eventlog.Type {
 	return TypeCollaboratorInvitationAccepted
-}
-
-func (p CollaboratorInvitationAccepted) apply(d *Domain, _ eventlog.Event) {
-	r := d.repos[fold(p.Repo)]
-	r.collaborators[fold(p.User)] = r.invitations[fold(p.User)].permission
-	delete(r.invitations, fold(p.User))
 }
 
 // CollaboratorInvitationRemoved is a repository admin cancelling a pending
@@ -98,10 +78,6 @@ func (CollaboratorInvitationRemoved) EventType() eventlog.Type {
 	return TypeCollaboratorInvitationRemoved
 }
 
-func (p CollaboratorInvitationRemoved) apply(d *Domain, _ eventlog.Event) {
-	delete(d.repos[fold(p.Repo)].invitations, fold(p.User))
-}
-
 // CollaboratorInvitationDeclined is the invitee declining a repository
 // invitation, expired or not (DELETE /user/repository_invitations/{id}, card
 // 075; believed: not captured, org-writes.sh has it). The invitation is gone,
@@ -114,10 +90,6 @@ type CollaboratorInvitationDeclined struct {
 // EventType implements eventlog.Payload.
 func (CollaboratorInvitationDeclined) EventType() eventlog.Type {
 	return TypeCollaboratorInvitationDeclined
-}
-
-func (p CollaboratorInvitationDeclined) apply(d *Domain, _ eventlog.Event) {
-	delete(d.repos[fold(p.Repo)].invitations, fold(p.User))
 }
 
 // CollaboratorInvitationChanged is a repository admin changing the
@@ -135,9 +107,4 @@ type CollaboratorInvitationChanged struct {
 // EventType implements eventlog.Payload.
 func (CollaboratorInvitationChanged) EventType() eventlog.Type {
 	return TypeCollaboratorInvitationChanged
-}
-
-func (p CollaboratorInvitationChanged) apply(d *Domain, _ eventlog.Event) {
-	have := d.repos[fold(p.Repo)].invitations
-	have[fold(p.User)] = invitation{p.Permission, have[fold(p.User)].inviter}
 }

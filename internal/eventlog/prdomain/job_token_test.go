@@ -40,7 +40,7 @@ func refusedJob(t *testing.T, w *story.World, d eventlog.Draft) error {
 	if d.At.IsZero() {
 		d.At = w.Now()
 	}
-	_, err := l.Append(d)
+	_, err := l.Tell(d)
 	return err //nolint:wrapcheck // the refusal, for the test to read
 }
 

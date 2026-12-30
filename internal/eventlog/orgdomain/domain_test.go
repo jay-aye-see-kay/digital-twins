@@ -20,14 +20,13 @@ func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 type world struct {
 	t   *testing.T
-	log *domainstest.Old
-	org *orgdomain.Domain
+	log *domainstest.State
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	log := domainstest.NewOld(t, nil)
-	return &world{t: t, log: log, org: log.Org}
+	log := domainstest.Told(t, nil)
+	return &world{t: t, log: log}
 }
 
 // next is a second after the last write.
@@ -41,7 +40,7 @@ func (w *world) next() time.Time {
 // do appends an event that must succeed.
 func (w *world) do(actor string, p eventlog.Payload) eventlog.Event {
 	w.t.Helper()
-	ev, err := w.log.Append(eventlog.Draft{Actor: actor, At: w.next(), Payload: p})
+	ev, err := w.log.Tell(eventlog.Draft{Actor: actor, At: w.next(), Payload: p})
 	if err != nil {
 		w.t.Fatalf("%s %T: %v", actor, p, err)
 	}
@@ -50,7 +49,7 @@ func (w *world) do(actor string, p eventlog.Payload) eventlog.Event {
 
 // try appends an event and returns the error.
 func (w *world) try(actor string, p eventlog.Payload) error {
-	if _, err := w.log.Append(eventlog.Draft{Actor: actor, At: w.next(), Payload: p}); err != nil {
+	if _, err := w.log.Tell(eventlog.Draft{Actor: actor, At: w.next(), Payload: p}); err != nil {
 		return fmt.Errorf("append: %w", err)
 	}
 	return nil
@@ -307,7 +306,7 @@ func TestEveryEventTypeAppliesAndRoundTrips(t *testing.T) {
 	for _, ev := range w.log.Events() {
 		seen[ev.Type()] = true
 	}
-	for _, p := range w.org.Payloads() {
+	for _, p := range orgdomain.Payloads() {
 		if !seen[p.EventType()] {
 			t.Errorf("no event of type %s in the story", p.EventType())
 		}
@@ -981,7 +980,7 @@ func TestCollaboratorInvitationRules(t *testing.T) {
 	// An invitation can't be accepted once it has expired, but can be removed.
 	invited := w.do("alice", orgdomain.CollaboratorInvited{Repo: "acme/web", User: "dave", Permission: orgdomain.Write})
 	late := eventlog.Draft{Actor: "dave", At: invited.At.Add(orgdomain.InvitationLifetime), Payload: orgdomain.CollaboratorInvitationAccepted{Repo: "acme/web", User: "dave"}}
-	if _, err := w.log.Append(late); !errors.Is(err, eventlog.ErrNotAllowed) {
+	if _, err := w.log.Tell(late); !errors.Is(err, eventlog.ErrNotAllowed) {
 		t.Errorf("accepting an expired invitation: error = %v, want ErrNotAllowed", err)
 	}
 	w.do("dave", orgdomain.CollaboratorInvitationDeclined{Repo: "acme/web", User: "dave"})
@@ -1077,7 +1076,7 @@ func TestMemberGrantsStartAtTheBase(t *testing.T) {
 		"changed": orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "bob", Permission: orgdomain.Read},
 		"added":   orgdomain.CollaboratorAdded{Repo: "acme/web", User: "bob", Permission: orgdomain.Read},
 	} {
-		if _, err := w.log.Append(eventlog.Draft{Actor: "alice", Payload: p}); !errors.Is(err, eventlog.ErrInvalid) {
+		if _, err := w.log.Tell(eventlog.Draft{Actor: "alice", Payload: p}); !errors.Is(err, eventlog.ErrInvalid) {
 			t.Errorf("%s below the base: %v, want ErrInvalid", name, err)
 		}
 	}
@@ -1095,7 +1094,7 @@ func TestTeamDefaultPermissionValues(t *testing.T) {
 		t.Errorf("the default of a team made without one: %q", p.Defaults().DefaultPermission)
 	}
 	for _, p := range []orgdomain.Permission{orgdomain.Triage, orgdomain.Maintain, orgdomain.None} {
-		if _, err := w.log.Append(eventlog.Draft{Actor: "alice", Payload: orgdomain.TeamChanged{Org: "acme", Team: "plain", DefaultPermission: new(p)}}); !errors.Is(err, eventlog.ErrInvalid) {
+		if _, err := w.log.Tell(eventlog.Draft{Actor: "alice", Payload: orgdomain.TeamChanged{Org: "acme", Team: "plain", DefaultPermission: new(p)}}); !errors.Is(err, eventlog.ErrInvalid) {
 			t.Errorf("a default of %q: %v, want ErrInvalid", p, err)
 		}
 	}

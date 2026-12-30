@@ -197,10 +197,10 @@ func TestBranchEventsUnderLockSignaturesLinear(t *testing.T) {
 		for rule, want := range map[string]string{"lock": c.lock, "signatures": c.signatures, "linear": c.linear} {
 			set := map[string]prdomain.ProtectionRule{"lock": {Lock: true}, "signatures": {Signatures: true}, "linear": {LinearHistory: true}}[rule]
 			l := replayed(t, w)
-			if _, err := l.Append(eventlog.Draft{Actor: "alice", At: w.Now(), Payload: protect(ship, "*", set)}); err != nil {
+			if _, err := l.Tell(eventlog.Draft{Actor: "alice", At: w.Now(), Payload: protect(ship, "*", set)}); err != nil {
 				t.Fatal(err)
 			}
-			_, err := l.Append(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: c.p})
+			_, err := l.Tell(eventlog.Draft{Actor: "bob", At: w.Now(), Payload: c.p})
 			switch {
 			case want == "" && err != nil:
 				t.Errorf("%s under %s: %v", c.name, rule, err)

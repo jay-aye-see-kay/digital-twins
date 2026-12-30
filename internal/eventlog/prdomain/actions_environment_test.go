@@ -99,7 +99,7 @@ func TestJobDeploys(t *testing.T) {
 	// Nobody else makes a job's deployment, and a run isn't made for an environment that has a protection.
 	log := replayed(t, s.World)
 	off := false
-	_, err := log.Append(eventlog.Draft{At: s.Now(), Actor: "alice", Payload: prdomain.DeploymentCreated{Repo: "acme/api", Ref: "main", SHA: s.api.RefSHA("main"), Task: "deploy", Environment: "staging", Job: second.Job("ship").ID(), RequiredContexts: []string{}, AutoMerge: &off}})
+	_, err := log.Tell(eventlog.Draft{At: s.Now(), Actor: "alice", Payload: prdomain.DeploymentCreated{Repo: "acme/api", Ref: "main", SHA: s.api.RefSHA("main"), Task: "deploy", Environment: "staging", Job: second.Job("ship").ID(), RequiredContexts: []string{}, AutoMerge: &off}})
 	if err == nil || !strings.Contains(err.Error(), "GitHub Actions' to make") {
 		t.Errorf("a job's deployment by another: %v", err)
 	}
@@ -215,13 +215,13 @@ func TestJobWaitsForItsEnvironment(t *testing.T) { //nolint:funlen // three runs
 			p = prdomain.CheckRunUpdated{Repo: "acme/api", Run: third.Job("ship").ID(), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 1, Name: "r"}}
 			c.want = eventlog.ErrInvalid
 		}
-		if _, err := log.Append(eventlog.Draft{At: s.Now(), Actor: c.by, Payload: p}); !errors.Is(err, c.want) {
+		if _, err := log.Tell(eventlog.Draft{At: s.Now(), Actor: c.by, Payload: p}); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
 	// With self-review prevented the one who pushed can't approve, though a reviewer; a cancelled run ends the wait.
 	s.api.Environment("production").By("alice").Reviewers("alice", "bob").PreventSelfReview().Configure()
-	if _, err := log.Append(eventlog.Draft{At: s.Now(), Actor: "bob", Payload: prdomain.DeploymentsReviewed{Repo: "acme/api", Run: third.ID(), Environments: []string{"production"}, State: prdomain.ReviewApproved}}); !errors.Is(err, prdomain.ErrNotReviewer) {
+	if _, err := log.Tell(eventlog.Draft{At: s.Now(), Actor: "bob", Payload: prdomain.DeploymentsReviewed{Repo: "acme/api", Run: third.ID(), Environments: []string{"production"}, State: prdomain.ReviewApproved}}); !errors.Is(err, prdomain.ErrNotReviewer) {
 		t.Errorf("one's own run: %v", err)
 	}
 	s.mark()

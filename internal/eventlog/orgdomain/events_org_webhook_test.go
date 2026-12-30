@@ -56,7 +56,7 @@ func TestAppMakesAnOrgWebhook(t *testing.T) {
 	w.do("alice", orgdomain.AppRegistered{Slug: "wirer", Name: "Wirer", Owner: "acme"})
 	for level, want := range map[string]error{"read": eventlog.ErrNotAllowed, "write": nil} {
 		in := w.do("alice", orgdomain.AppInstalled{App: "wirer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"api"}, Permissions: map[string]string{"organization_hooks": level}})
-		if _, err := w.log.Append(eventlog.Draft{Actor: "wirer[bot]", Installation: in.Seq, Payload: orgHook("push")}); !errors.Is(err, want) {
+		if _, err := w.log.Tell(eventlog.Draft{Actor: "wirer[bot]", Installation: in.Seq, Payload: orgHook("push")}); !errors.Is(err, want) {
 			t.Errorf("with %s: error = %v, want %v", level, err, want)
 		}
 		w.do("alice", orgdomain.AppUninstalled{App: "wirer", Org: "acme"})

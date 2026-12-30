@@ -74,7 +74,7 @@ func TestRulesetMatches(t *testing.T) {
 func seeded(t *testing.T, w *story.World, typ, payload string) error {
 	t.Helper()
 	line := fmt.Sprintf(`{"at":%q,"actor":"alice","type":%q,"payload":%s}`, w.Now().Format("2006-01-02T15:04:05Z"), typ, payload)
-	_, _, err := replayed(t, w).Shell.Append(strings.NewReader(line))
+	_, _, err := replayed(t, w).Append(strings.NewReader(line))
 	return err //nolint:wrapcheck // a test
 }
 

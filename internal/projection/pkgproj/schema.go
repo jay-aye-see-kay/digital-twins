@@ -31,6 +31,7 @@ func packageTables() []string {
 		` + deletedColumns + `
 	) STRICT`,
 		`CREATE UNIQUE INDEX packages_live ON packages (owner_id, type, name) WHERE deleted_at IS NULL`,
+		`CREATE INDEX packages_by_name ON packages (owner_id, type, name)`, // the deleted too
 		`CREATE INDEX packages_by_repo ON packages (repo_id)`,
 
 		// A version, by the event that published it. Its name is a container's
@@ -49,6 +50,7 @@ func packageTables() []string {
 		` + deletedColumns + `
 	) STRICT`,
 		`CREATE UNIQUE INDEX package_versions_live ON package_versions (package_id, name) WHERE deleted_at IS NULL`,
+		`CREATE INDEX package_versions_by_name ON package_versions (package_id, name)`, // the deleted too
 
 		// Tags. set_by is the event that put the tag on its version.
 		`CREATE TABLE package_tags (

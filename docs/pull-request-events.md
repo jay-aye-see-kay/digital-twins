@@ -19,9 +19,9 @@ flowchart LR
     end
 ```
 
-- **`internal/eventlog/prdomain`** is the domain: 36 event types, each with `check` and `apply` like the organisation domain's. It takes the `*orgdomain.Domain` (so `domains.All` builds both from one instance) and asks it who exists, what an actor may do on a repository, whether it is archived and how its initial commit was made. It keeps an index of pull requests, labels, milestones and review rules, and a `gitmodel.Store` per repository.
+- **`internal/eventlog/prdomain`** is what the domain's writes say, and its pure rules.
 - **`internal/gitmodel`** is the git the domain needs, pure and unaware of GitHub (below).
-- **`internal/projection/prproj`** is the module: tables, one apply function per event type (a test fails if one is missing), and systems.
+- **`internal/projection/prproj`** is the module: tables, a check and a change for each type of write (a test fails if one is missing), and systems.
 - **`internal/story`** has the builder: `w.Repo("acme/api").PR(42).By("alice").Review(...)`.
 
 ## Event types

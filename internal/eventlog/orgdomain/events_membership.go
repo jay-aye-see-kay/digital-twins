@@ -59,16 +59,6 @@ type MemberInvited struct {
 // EventType implements eventlog.Payload.
 func (MemberInvited) EventType() eventlog.Type { return TypeMemberInvited }
 
-func (p MemberInvited) apply(d *Domain, _ eventlog.Event) {
-	if p.Email == "" {
-		m := &member{role: p.Role, pending: true}
-		for _, slug := range p.Teams {
-			m.teams = append(m.teams, d.teams[teamKey(p.Org, slug)])
-		}
-		d.orgs[fold(p.Org)].members[fold(p.Invitee)] = m
-	}
-}
-
 // ValidEmail is the twin's check of an invitation's email: something before
 // and after one @, and no spaces (believed: GitHub's own check isn't known).
 func ValidEmail(s string) error {
@@ -89,20 +79,6 @@ type InvitationAccepted struct {
 // EventType implements eventlog.Payload.
 func (InvitationAccepted) EventType() eventlog.Type { return TypeInvitationAccepted }
 
-// apply makes the membership active and adds the invitee to the
-// invitation's teams that still exist, as a member (card 076; believed:
-// create-invitation's description, "the teams you want to invite new
-// members to").
-func (p InvitationAccepted) apply(d *Domain, _ eventlog.Event) {
-	m := d.orgs[fold(p.Org)].members[fold(p.Invitee)]
-	for _, t := range m.teams {
-		if _, in := t.members[fold(p.Invitee)]; !in {
-			t.members[fold(p.Invitee)] = TeamMember
-		}
-	}
-	m.pending, m.teams = false, nil
-}
-
 // MemberRoleChanged is an owner setting an active member's role. An
 // organisation always keeps at least one owner.
 type MemberRoleChanged struct {
@@ -114,10 +90,6 @@ type MemberRoleChanged struct {
 // EventType implements eventlog.Payload.
 func (MemberRoleChanged) EventType() eventlog.Type { return TypeMemberRoleChanged }
 
-func (p MemberRoleChanged) apply(d *Domain, _ eventlog.Event) {
-	d.orgs[fold(p.Org)].members[fold(p.Member)].role = p.Role
-}
-
 // MembershipPublicised is a member making their own membership public.
 type MembershipPublicised struct {
 	Org    string `json:"org"`
@@ -127,8 +99,6 @@ type MembershipPublicised struct {
 // EventType implements eventlog.Payload.
 func (MembershipPublicised) EventType() eventlog.Type { return TypeMembershipPublicised }
 
-func (MembershipPublicised) apply(*Domain, eventlog.Event) {}
-
 // MembershipConcealed is a member making their own membership private again.
 type MembershipConcealed struct {
 	Org    string `json:"org"`
@@ -137,8 +107,6 @@ type MembershipConcealed struct {
 
 // EventType implements eventlog.Payload.
 func (MembershipConcealed) EventType() eventlog.Type { return TypeMembershipConcealed }
-
-func (MembershipConcealed) apply(*Domain, eventlog.Event) {}
 
 // MemberRemoved is an owner removing a member or cancelling an invitation, or
 // the member leaving or declining.
@@ -154,11 +122,6 @@ type MemberRemoved struct {
 // EventType implements eventlog.Payload.
 func (MemberRemoved) EventType() eventlog.Type { return TypeMemberRemoved }
 
-func (p MemberRemoved) apply(d *Domain, _ eventlog.Event) {
-	delete(d.orgs[fold(p.Org)].members, fold(p.Member))
-	d.dropFromTeams(p.Org, p.Member)
-}
-
 // OrgInvitationCancelled is an owner cancelling an invitation to join, to a
 // user or an email address, expired or not (card 076, DELETE
 // /orgs/{org}/invitations/{id}; believed: no capture cancelled one, and
@@ -173,12 +136,6 @@ type OrgInvitationCancelled struct {
 
 // EventType implements eventlog.Payload.
 func (OrgInvitationCancelled) EventType() eventlog.Type { return TypeOrgInvitationCancelled }
-
-func (p OrgInvitationCancelled) apply(d *Domain, _ eventlog.Event) {
-	if p.Email == "" {
-		delete(d.orgs[fold(p.Org)].members, fold(p.Invitee))
-	}
-}
 
 // MemberConvertedToOutsideCollaborator is an owner turning an active member
 // into an outside collaborator (card 076, PUT
@@ -200,17 +157,6 @@ func (MemberConvertedToOutsideCollaborator) EventType() eventlog.Type {
 	return TypeMemberConvertedToOutsideCollaborator
 }
 
-func (p MemberConvertedToOutsideCollaborator) apply(d *Domain, _ eventlog.Event) {
-	o := d.orgs[fold(p.Org)]
-	for _, r := range d.orgRepos(o) {
-		if g := d.teamGrant(o, p.Member, r); g != None && g.Rank() > r.collaborators[fold(p.Member)].Rank() {
-			r.collaborators[fold(p.Member)] = g
-		}
-	}
-	delete(o.members, fold(p.Member))
-	d.dropFromTeams(p.Org, p.Member)
-}
-
 // OutsideCollaboratorRemoved is an owner removing a user who isn't a member
 // from every repository of the organisation (card 076, DELETE
 // /orgs/{org}/outside_collaborators/{username}; GitHub's description:
@@ -229,24 +175,6 @@ type OutsideCollaboratorRemoved struct {
 
 // EventType implements eventlog.Payload.
 func (OutsideCollaboratorRemoved) EventType() eventlog.Type { return TypeOutsideCollaboratorRemoved }
-
-func (p OutsideCollaboratorRemoved) apply(d *Domain, _ eventlog.Event) {
-	u := fold(p.User)
-	for _, r := range d.orgRepos(d.orgs[fold(p.Org)]) {
-		r.dropCollaborator(u)
-	}
-}
-
-// orgRepos are the organisation's repositories.
-func (d *Domain) orgRepos(o *org) []*repo {
-	var out []*repo
-	for _, r := range d.repos {
-		if r.ownerIsOrg && fold(r.owner) == fold(o.login) {
-			out = append(out, r)
-		}
-	}
-	return out
-}
 
 // DefaultInvitationLimit is how many invitation-type changes (invitations
 // made, and role changes) an organisation may make in 24 hours (captured:
@@ -307,18 +235,4 @@ func (p InvitationLimitsSet) Valid() error {
 		return fmt.Errorf("%w: invitation_limits_set: lifetime must be 0 to %d seconds, not %d", eventlog.ErrInvalid, MaxInvitationLifetime, *p.Lifetime)
 	}
 	return nil
-}
-
-func (InvitationLimitsSet) apply(*Domain, eventlog.Event) {}
-
-// IsActiveMember reports whether the user is an active member (owners
-// included) of the organisation; false for a user's login or a pending
-// invitee. The issue domain asks it for who can be assigned (card 091).
-func (d *Domain) IsActiveMember(orgLogin, login string) bool {
-	o := d.orgs[fold(orgLogin)]
-	if o == nil {
-		return false
-	}
-	m := o.members[fold(login)]
-	return m != nil && !m.pending
 }

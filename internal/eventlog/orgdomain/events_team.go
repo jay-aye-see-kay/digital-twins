@@ -117,60 +117,6 @@ func TeamSlug(name string) string {
 	return b.String()
 }
 
-type team struct {
-	id      int64
-	name    string
-	slug    string
-	privacy TeamPrivacy
-	parent  *team
-	members map[string]TeamRole  // by lowercase login
-	repos   map[int64]Permission // by repository ID, so a deleted name reused is a new repository
-	// assigns says review assignment is on (TeamReviewAssignmentChanged).
-	assigns bool
-}
-
-func teamKey(orgLogin, slug string) string { return fold(orgLogin) + "/" + fold(slug) }
-
-// team finds a team of an organisation by slug.
-func (d *Domain) team(orgLogin, slug string) (*team, error) {
-	t := d.teams[teamKey(orgLogin, slug)]
-	if t == nil {
-		return nil, fmt.Errorf("%w: team %q of %s", eventlog.ErrReference, slug, orgLogin)
-	}
-	return t, nil
-}
-
-// orgTeams are an organisation's teams.
-func (d *Domain) orgTeams(orgLogin string) []*team {
-	var out []*team
-	prefix := fold(orgLogin) + "/"
-	for k, t := range d.teams {
-		if strings.HasPrefix(k, prefix) {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
-// teamGrant is the highest permission the actor's teams give on a repository
-// of the organisation: each team the actor is in, and every ancestor of it,
-// since a child team inherits its parent's repositories (docs/domain.md
-// "Teams").
-func (d *Domain) teamGrant(o *org, actor string, r *repo) Permission {
-	best := None
-	for _, t := range d.orgTeams(o.login) {
-		if _, in := t.members[fold(actor)]; !in {
-			continue
-		}
-		for a := t; a != nil; a = a.parent {
-			if p, ok := a.repos[r.id]; ok && p.Rank() > best.Rank() {
-				best = p
-			}
-		}
-	}
-	return best
-}
-
 // TeamCreated is an organisation member creating a team: an owner, or any
 // member while members_can_create_teams is on (GitHub's "Allow members to
 // create teams", believed from its docs). Its ID is the
@@ -236,24 +182,6 @@ func (p TeamCreated) Valid() error {
 	return validTeamDefault(p.DefaultPermission)
 }
 
-func (p TeamCreated) apply(d *Domain, ev eventlog.Event) {
-	p = p.Defaults()
-	t := &team{
-		id: ev.Seq, name: p.Name, slug: TeamSlug(p.Name), privacy: p.Privacy,
-		members: map[string]TeamRole{fold(ev.Actor): TeamMaintainer}, repos: map[int64]Permission{},
-	}
-	if p.Parent != "" {
-		t.parent = d.teams[teamKey(p.Org, p.Parent)]
-	}
-	for _, m := range p.Maintainers {
-		t.members[fold(m)] = TeamMaintainer
-	}
-	for _, name := range p.Repos {
-		t.repos[d.repos[fold(name)].id] = p.DefaultPermission
-	}
-	d.teams[teamKey(p.Org, t.slug)] = t
-}
-
 // validTeamDefault refuses a team's default permission that isn't one of the
 // three teams/update-in-org's description lists: pull, push and admin.
 func validTeamDefault(p Permission) error {
@@ -302,24 +230,6 @@ func (p TeamChanged) Valid() error {
 	return nil
 }
 
-func (p TeamChanged) apply(d *Domain, _ eventlog.Event) {
-	t := d.teams[teamKey(p.Org, p.Team)]
-	if p.Name != nil {
-		delete(d.teams, teamKey(p.Org, t.slug))
-		t.name, t.slug = *p.Name, TeamSlug(*p.Name)
-		d.teams[teamKey(p.Org, t.slug)] = t
-	}
-	if p.Privacy != nil {
-		t.privacy = *p.Privacy
-	}
-	if p.Parent != nil {
-		t.parent = nil
-		if *p.Parent != "" {
-			t.parent = d.teams[teamKey(p.Org, *p.Parent)]
-		}
-	}
-}
-
 // TeamDeleted is an owner or the team's maintainer deleting it. Its child
 // teams are deleted with it, and theirs, which only an owner may do ("If
 // you are an organization owner, deleting a parent team will delete all of
@@ -333,18 +243,6 @@ type TeamDeleted struct {
 
 // EventType implements eventlog.Payload.
 func (TeamDeleted) EventType() eventlog.Type { return TypeTeamDeleted }
-
-func (p TeamDeleted) apply(d *Domain, _ eventlog.Event) {
-	gone := d.teams[teamKey(p.Org, p.Team)]
-	for k, t := range d.teams {
-		for a := t; a != nil; a = a.parent {
-			if a == gone {
-				delete(d.teams, k)
-				break
-			}
-		}
-	}
-}
 
 // TeamMemberAdded is an owner or the team's maintainer adding an active
 // member of the organisation to the team, or changing their role in it.
@@ -360,10 +258,6 @@ type TeamMemberAdded struct {
 // EventType implements eventlog.Payload.
 func (TeamMemberAdded) EventType() eventlog.Type { return TypeTeamMemberAdded }
 
-func (p TeamMemberAdded) apply(d *Domain, _ eventlog.Event) {
-	d.teams[teamKey(p.Org, p.Team)].members[fold(p.Member)] = p.Role
-}
-
 // TeamMemberRemoved is an owner or the team's maintainer removing a member,
 // or the member leaving.
 type TeamMemberRemoved struct {
@@ -374,19 +268,6 @@ type TeamMemberRemoved struct {
 
 // EventType implements eventlog.Payload.
 func (TeamMemberRemoved) EventType() eventlog.Type { return TypeTeamMemberRemoved }
-
-func (p TeamMemberRemoved) apply(d *Domain, _ eventlog.Event) {
-	delete(d.teams[teamKey(p.Org, p.Team)].members, fold(p.Member))
-}
-
-// dropFromTeams takes a user who leaves an organisation out of its teams
-// (believed: GitHub's docs on removing a member say they lose their team
-// memberships).
-func (d *Domain) dropFromTeams(orgLogin, login string) {
-	for _, t := range d.orgTeams(orgLogin) {
-		delete(t.members, fold(login))
-	}
-}
 
 // TeamRepoAdded gives a team a permission on one of its organisation's
 // repositories, or changes it. The actor is an owner, or a maintainer of the
@@ -402,10 +283,6 @@ type TeamRepoAdded struct {
 // EventType implements eventlog.Payload.
 func (TeamRepoAdded) EventType() eventlog.Type { return TypeTeamRepoAdded }
 
-func (p TeamRepoAdded) apply(d *Domain, _ eventlog.Event) {
-	d.teams[teamKey(p.Org, p.Team)].repos[d.repos[fold(p.Repo)].id] = p.Permission
-}
-
 // TeamRepoRemoved takes a repository away from a team.
 type TeamRepoRemoved struct {
 	Org  string `json:"org"`
@@ -415,7 +292,3 @@ type TeamRepoRemoved struct {
 
 // EventType implements eventlog.Payload.
 func (TeamRepoRemoved) EventType() eventlog.Type { return TypeTeamRepoRemoved }
-
-func (p TeamRepoRemoved) apply(d *Domain, _ eventlog.Event) {
-	delete(d.teams[teamKey(p.Org, p.Team)].repos, d.repos[fold(p.Repo)].id)
-}

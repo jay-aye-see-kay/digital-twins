@@ -71,11 +71,3 @@ func (p UserEmailSet) Valid() error {
 	}
 	return nil
 }
-
-// apply keeps who verified an address (OwnerByEmail).
-func (p UserEmailSet) apply(d *Domain, _ eventlog.Event) {
-	if d.verified[fold(p.Email)] == nil {
-		d.verified[fold(p.Email)] = map[string]bool{}
-	}
-	d.verified[fold(p.Email)][fold(p.Login)] = p.Verified
-}

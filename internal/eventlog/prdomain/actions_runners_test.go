@@ -355,12 +355,12 @@ func TestRulesAreRefused(t *testing.T) {
 		`{"conclusion":"success","artifacts":[{"name":"a","files":{"a":"b"}},{"name":"a","files":{"a":"b"}}]}`:                               `one called \"a\"`,
 	} {
 		p := ruleOf(t, `{"run_for":10,"outcome":`+outcome+`}`)
-		_, err := a.Append(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: p})
+		_, err := a.Tell(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: p})
 		if said := fmt.Sprintf("%q", fmt.Sprint(err)); err == nil || !strings.Contains(said, strings.ReplaceAll(want, `"`, `\"`)) && !strings.Contains(said, want) {
 			t.Errorf("%s: %v, want %q", outcome, err, want)
 		}
 	}
-	if _, err := a.Append(eventlog.Draft{Actor: "alice", Payload: ruleOf(t, `{}`)}); !errors.Is(err, eventlog.ErrNotAllowed) {
+	if _, err := a.Tell(eventlog.Draft{Actor: "alice", Payload: ruleOf(t, `{}`)}); !errors.Is(err, eventlog.ErrNotAllowed) {
 		t.Errorf("a person's rule: %v", err)
 	}
 }

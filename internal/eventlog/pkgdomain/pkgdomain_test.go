@@ -22,14 +22,14 @@ import (
 
 type world struct {
 	t   *testing.T
-	log *domainstest.Old
+	log *domainstest.State
 }
 
 // newWorld is alice, who owns acme (with api) and tools of her own, bob, a member
 // of acme, and carol, who has pub.
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{t: t, log: domainstest.NewOld(t, nil)}
+	w := &world{t: t, log: domainstest.Told(t, nil)}
 	w.do("alice", orgdomain.UserCreated{Login: "alice"})
 	w.do("bob", orgdomain.UserCreated{Login: "bob"})
 	w.do("carol", orgdomain.UserCreated{Login: "carol"})
@@ -43,7 +43,7 @@ func newWorld(t *testing.T) *world {
 }
 
 func (w *world) try(actor string, p eventlog.Payload) error {
-	_, err := w.log.Append(eventlog.Draft{Actor: actor, At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Payload: p})
+	_, err := w.log.Tell(eventlog.Draft{Actor: actor, At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Payload: p})
 	return err //nolint:wrapcheck // the log's own, looked at by the test
 }
 

@@ -2,9 +2,7 @@ package orgdomain
 
 import (
 	"fmt"
-	"maps"
 	"regexp"
-	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -105,9 +103,6 @@ func (p TokenIssued) CheckClientID() error {
 	return nil
 }
 
-// apply records nothing: tokens are in the rows.
-func (TokenIssued) apply(*Domain, eventlog.Event) {}
-
 // TokenRevoked is a token being revoked: it never works again, and its
 // string is never reused. A bot revokes its own installation token (DELETE
 // /installation/token); the harness may revoke any token.
@@ -117,24 +112,6 @@ type TokenRevoked struct {
 
 // EventType implements eventlog.Payload.
 func (TokenRevoked) EventType() eventlog.Type { return TypeTokenRevoked }
-
-func (p TokenRevoked) apply(d *Domain, _ eventlog.Event) {
-	for _, t := range d.jobTokens {
-		if t.token == p.Token {
-			t.over = true
-		}
-	}
-}
-
-// installationByID is the installation with the ID, or nil.
-func (d *Domain) installationByID(id int64) *installation {
-	for _, k := range slices.Sorted(maps.Keys(d.installations)) {
-		if in := d.installations[k]; in.id == id {
-			return in
-		}
-	}
-	return nil
-}
 
 // clientIDPattern is an OAuth app's client ID: GitHub's are 20 hex digits
 // (gh's is 178c6fc778ccc68e1d6a) or Iv1./Ov23 prefixed; any one word will do.

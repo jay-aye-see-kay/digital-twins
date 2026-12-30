@@ -55,7 +55,7 @@ func TestLogsTold(t *testing.T) {
 		job, _ := a.domain.WorkflowJob(a.suite, "build")
 		for i, p := range c.reports {
 			p.Repo, p.Run = "acme/api", job
-			_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: p})
+			_, err := a.Tell(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: p})
 			if i < len(c.reports)-1 {
 				wantErr(t, name+", before", err, nil)
 				continue
@@ -75,7 +75,7 @@ func TestDeleteLogs(t *testing.T) {
 	gone := prdomain.WorkflowRunLogsDeleted{Repo: "acme/api", Run: a.suite + 1}
 	as := func(actor string, want error) {
 		t.Helper()
-		_, err := a.Append(eventlog.Draft{Actor: actor, Payload: gone})
+		_, err := a.Tell(eventlog.Draft{Actor: actor, Payload: gone})
 		wantErr(t, "by "+actor, err, want)
 	}
 	as("alice", prdomain.ErrWorkflowRunLogsLater)

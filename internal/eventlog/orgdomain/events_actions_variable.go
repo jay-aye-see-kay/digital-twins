@@ -52,24 +52,6 @@ func CheckVariableValue(value string) error {
 	return checkActionsValue(value)
 }
 
-func (p ActionsVariableCreated) apply(d *Domain, _ eventlog.Event) {
-	k := variables
-	at := d.actionsOwnerOf(p.Repo, p.Org)
-	v := &actionsValue{value: p.Value, visibility: p.Visibility}
-	if at.org != nil {
-		v.selected = d.selection(p.SelectedRepositories)
-	}
-	k.put(at, p.Name, v)
-}
-
-// actionsOwnerOf is the repository or the organisation of an event that was checked.
-func (d *Domain) actionsOwnerOf(repoName, orgLogin string) actionsOwner {
-	if orgLogin != "" {
-		return actionsOwner{org: d.orgs[fold(orgLogin)]}
-	}
-	return actionsOwner{repo: d.repos[fold(repoName)]}
-}
-
 // ActionsVariableUpdated changes a variable: what isn't set stays. A new visibility
 // other than "selected" forgets the selected repositories, and "selected" without them
 // selects none (believed: the description lets them be left out).
@@ -88,32 +70,6 @@ type ActionsVariableUpdated struct {
 // EventType implements eventlog.Payload.
 func (ActionsVariableUpdated) EventType() eventlog.Type { return TypeActionsVariableUpdated }
 
-func (p ActionsVariableUpdated) apply(d *Domain, _ eventlog.Event) {
-	k := variables
-	at := d.actionsOwnerOf(p.Repo, p.Org)
-	have := *k.values(at)
-	v := have[ActionsName(p.Name)]
-	if p.Value != nil {
-		v.value = *p.Value
-	}
-	if at.org != nil {
-		was := v.visibility
-		if p.Visibility != nil {
-			v.visibility = *p.Visibility
-		}
-		switch {
-		case p.SelectedRepositories != nil:
-			v.selected = d.selection(p.SelectedRepositories)
-		case v.visibility != was:
-			v.selected = map[int64]bool{}
-		}
-	}
-	if p.NewName != nil {
-		delete(have, ActionsName(p.Name))
-		have[ActionsName(*p.NewName)] = v
-	}
-}
-
 // ActionsVariableDeleted deletes a variable.
 type ActionsVariableDeleted struct {
 	Repo string `json:"repo,omitempty"`
@@ -123,10 +79,6 @@ type ActionsVariableDeleted struct {
 
 // EventType implements eventlog.Payload.
 func (ActionsVariableDeleted) EventType() eventlog.Type { return TypeActionsVariableDeleted }
-
-func (p ActionsVariableDeleted) apply(d *Domain, _ eventlog.Event) {
-	delete(*variables.values(d.actionsOwnerOf(p.Repo, p.Org)), ActionsName(p.Name))
-}
 
 // ActionsVariableRepositoryAdded is an owner selecting one more repository for an
 // organisation's variable whose visibility is "selected".
@@ -141,10 +93,6 @@ func (ActionsVariableRepositoryAdded) EventType() eventlog.Type {
 	return TypeActionsVariableRepositoryAdded
 }
 
-func (p ActionsVariableRepositoryAdded) apply(d *Domain, _ eventlog.Event) {
-	d.applySelect(variables, p.Org, p.Name, p.Repo, true)
-}
-
 // ActionsVariableRepositoryRemoved is the reverse.
 type ActionsVariableRepositoryRemoved struct {
 	Org  string `json:"org"`
@@ -155,18 +103,4 @@ type ActionsVariableRepositoryRemoved struct {
 // EventType implements eventlog.Payload.
 func (ActionsVariableRepositoryRemoved) EventType() eventlog.Type {
 	return TypeActionsVariableRepositoryRemoved
-}
-
-func (p ActionsVariableRepositoryRemoved) apply(d *Domain, _ eventlog.Event) {
-	d.applySelect(variables, p.Org, p.Name, p.Repo, false)
-}
-
-func (d *Domain) applySelect(k actionsKind, orgLogin, name, repoName string, add bool) {
-	v := (*k.values(actionsOwner{org: d.orgs[fold(orgLogin)]}))[ActionsName(name)]
-	id := d.repos[fold(repoName)].id
-	if add {
-		v.selected[id] = true
-		return
-	}
-	delete(v.selected, id)
 }

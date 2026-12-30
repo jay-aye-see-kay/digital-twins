@@ -26,15 +26,6 @@ const (
 	levelWrite = "write"
 )
 
-// jobToken is what the domain knows of a job's token.
-type jobToken struct {
-	token       string
-	repo        int64
-	permissions map[string]string
-	expires     time.Time
-	over        bool
-}
-
 // tokenScopes are the permissions a workflow can give its jobs' token, by the App
 // permissions' names, each with the highest level it has: all of the page's.
 func tokenScopes() map[string]string {
@@ -118,49 +109,4 @@ func ValidToken(token string) error {
 		return fmt.Errorf("%w: a token is 1 to 255 letters, digits, '_', '.' or '-'", eventlog.ErrInvalid)
 	}
 	return nil
-}
-
-// JobToken is what the token of a job may do and where, for tests that compare it with
-// the projection; ok is false if it has none that is good at the time.
-func (d *Domain) JobToken(job int64, at time.Time) (repo int64, permissions map[string]string, ok bool) {
-	t := d.jobTokens[job]
-	if t == nil || t.over || !at.Before(t.expires) {
-		return 0, nil, false
-	}
-	return t.repo, t.permissions, true
-}
-
-// checkJob checks an event that a job caused with its token: GitHub Actions' bot is who
-// did it, and the token was good then.
-func (d *Domain) checkJob(ev eventlog.Event) error {
-	if !IsActions(ev.Actor) || ev.Installation != 0 {
-		return fmt.Errorf("%w: only %s, and through no installation, acts with the token of job %d", eventlog.ErrInvalid, ActionsBot, ev.Job)
-	}
-	if _, _, ok := d.JobToken(ev.Job, ev.At); !ok {
-		return fmt.Errorf("%w: job %d", ErrJobTokenOver, ev.Job)
-	}
-	return nil
-}
-
-// jobGrant is what a job's token gives on a repository: nil on any but its own.
-func (d *Domain) jobGrant(job int64, r *repo) map[string]string {
-	if t := d.jobTokens[job]; job != 0 && t != nil && t.repo == r.id {
-		return t.permissions
-	}
-	return nil
-}
-
-// JobRepo is the repository of the job that caused an event with its token, false if
-// none did, or the repository is gone.
-func (d *Domain) JobRepo(ev eventlog.Event) (fullName string, ok bool) {
-	t := d.jobTokens[ev.Job]
-	if ev.Job == 0 || t == nil {
-		return "", false
-	}
-	for _, r := range d.repos {
-		if r.id == t.repo {
-			return r.fullName(), true
-		}
-	}
-	return "", false
 }

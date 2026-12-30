@@ -425,11 +425,11 @@ func (l *runsLog) refused(step string) error {
 	what, of, _ := strings.Cut(step, " ")
 	name, job, _ := strings.Cut(of, ".")
 	if what == "delete" {
-		_, err := l.Append(eventlog.Draft{Actor: "alice", Payload: prdomain.WorkflowRunDeleted{Repo: "acme/api", Run: l.suits[name] + 1}})
+		_, err := l.Tell(eventlog.Draft{Actor: "alice", Payload: prdomain.WorkflowRunDeleted{Repo: "acme/api", Run: l.suits[name] + 1}})
 		return err //nolint:wrapcheck // the refusal, for the test to read
 	}
 	id, _ := l.domain.WorkflowJob(l.suits[name], job)
-	_, err := l.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.CheckConclusion(what)}})
+	_, err := l.Tell(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.CheckConclusion(what)}})
 	return err //nolint:wrapcheck // the refusal, for the test to read
 }
 
@@ -532,7 +532,7 @@ func TestConcurrencyRefused(t *testing.T) {
 		"an App's check that waits":     {"ci[bot]", prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: l.sha, Name: "x", Status: prdomain.CheckPending}, prdomain.ErrCheckUnmodelled},
 		"an App's check in a group":     {"ci[bot]", prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: l.sha, Name: "x", Concurrency: "g"}, eventlog.ErrInvalid},
 	} {
-		if _, err := l.Append(eventlog.Draft{Actor: tt.actor, Payload: tt.p}); !errors.Is(err, tt.want) {
+		if _, err := l.Tell(eventlog.Draft{Actor: tt.actor, Payload: tt.p}); !errors.Is(err, tt.want) {
 			t.Errorf("%s: %v, want %v", name, err, tt.want)
 		}
 	}
@@ -585,7 +585,7 @@ func TestPendingArtifacts(t *testing.T) {
 	l := playRuns(t, map[string]runPlan{"A": {group("g cancel"), plan("a")}, "B": {group("g cancel"), plan("a")}})
 	leave := func(run string) error {
 		id, _ := l.domain.WorkflowJob(l.suits[run], "a")
-		_, err := l.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{
+		_, err := l.Tell(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{
 			Repo: "acme/api", Run: id, Artifacts: []prdomain.JobArtifact{{Name: "junit", Files: map[string]string{"junit.xml": "x"}}},
 		}})
 		return err //nolint:wrapcheck // the refusal, for the test to read

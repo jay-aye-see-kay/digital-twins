@@ -44,7 +44,7 @@ Names are lowercase ([oci]'s grammar, [npm]) and an owner is matched ignoring ca
 
 ### As built
 
-`pkgdomain` checks and `pkgproj` projects what [events](#events) say. Both read a container's manifest and its config through `pkgdomain.Read`, and [npm's](#npms-model) manifest through `ReadNPM`.
+`pkgdomain` has what [events](#events) say, and the rules that need no more than facts given to them. `pkgproj` has the rows, what checks each write against them ([`check.go`](../internal/projection/pkgproj/check.go), and beside each change) and the reads. Both the check and the change read a container's manifest and its config through `pkgdomain.Read`, and [npm's](#npms-model) manifest through `ReadNPM`.
 
 | Table | Holds |
 | --- | --- |
@@ -117,7 +117,7 @@ What a viewer can't read answers as what doesn't exist: a 404 over REST, and eac
 | `ErrRole` | They can read it, and no more |
 | `pkgdomain.ErrDeclined` | An open question, named |
 
-The rules are in `pkgdomain`: `Access.Role` for a user, `BotRole` for an installation, `Creator.Check` for a new package. The domain asks them from its index to admit an event, and the projection from its tables to fill `package_roles`; a test compares the two after every event. How far an installation's token was narrowed is the credential's, so only `Authorise` knows it: a write asks it before it appends. A read by the `Reader` needs the scope or permission too, so an origin that forgot to ask gives nothing away.
+The rules are in `pkgdomain`: `Access.Role` for a user, `BotRole` for an installation, `Creator.Check` for a new package. `package_roles` has what the first gives each user, for a write's check and for a request alike. An App's bot has no rows there: a check asks its installation (`target.require`), and a request its token. How far that token was narrowed only `Authorise` knows, so a handler asks it before it writes. A read by the `Reader` needs the scope or permission too, so an origin that forgot to ask gives nothing away.
 
 ## Over REST
 

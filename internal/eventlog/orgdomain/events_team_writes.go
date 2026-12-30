@@ -82,14 +82,6 @@ func (s TeamReviewSettings) Valid() error {
 	return nil
 }
 
-// The domain keeps only whether it is on, which a code owner's check reads
-// (OwnerTeam).
-func (p TeamReviewAssignmentChanged) apply(d *Domain, _ eventlog.Event) {
-	if t, err := d.team(p.Org, p.Team); err == nil {
-		t.assigns = p.Enabled
-	}
-}
-
 // MaxTeamsPerGrant is updateTeamsRepository's limit on its teams ("A list of
 // teams being granted access. Limit: 10", the schema).
 const MaxTeamsPerGrant = 10
@@ -108,10 +100,3 @@ type TeamsRepoGranted struct {
 
 // EventType implements eventlog.Payload.
 func (TeamsRepoGranted) EventType() eventlog.Type { return TypeTeamsRepoGranted }
-
-func (p TeamsRepoGranted) apply(d *Domain, _ eventlog.Event) {
-	id := d.repos[fold(p.Repo)].id
-	for _, slug := range p.Teams {
-		d.teams[teamKey(p.Org, slug)].repos[id] = p.Permission
-	}
-}
