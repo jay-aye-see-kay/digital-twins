@@ -356,23 +356,34 @@ func TestDeliveriesThatFail(t *testing.T) {
 			t.Errorf("%+v", a)
 		}
 	})
-	t.Run("blocked", func(t *testing.T) {
-		t.Parallel()
-		// TestOutboundAccess in internal/webhook checks that no connection is
-		// tried. The address is one kept for documentation.
-		f, _ := newAppReviewer(t, "http://203.0.113.1/hook")
-		reinstall(t, f)
-		seq := f.twin.Status().Seq
-		for range 2 {
-			out := deliver(t, f, "")
-			if len(out.Delivered) != 0 || out.Settled || out.NextDue != nil || len(out.Blocked) != 2 || out.Seq != seq {
-				t.Fatalf("%+v", out)
-			}
-			if d := out.Blocked[0]; d.State != "blocked" || d.Attempt != nil || !strings.Contains(d.Reason, "--webhook-allow 203.0.113.1:80") {
-				t.Errorf("%+v", d)
-			}
+}
+
+// TestABlockedDelivery: one that may not be sent never settles, until the harness lets it go.
+func TestABlockedDelivery(t *testing.T) {
+	t.Parallel()
+	// TestOutboundAccess in internal/webhook checks that no connection is
+	// tried. The address is one kept for documentation.
+	f, _ := newAppReviewer(t, "http://203.0.113.1/hook")
+	reinstall(t, f)
+	seq := f.twin.Status().Seq
+	for range 2 {
+		out := deliver(t, f, "")
+		if len(out.Delivered) != 0 || out.Settled || out.NextDue != nil || len(out.Blocked) != 2 || out.Seq != seq {
+			t.Fatalf("%+v", out)
 		}
-	})
+		if d := out.Blocked[0]; d.State != "blocked" || d.Attempt != nil || !strings.Contains(d.Reason, "--webhook-allow 203.0.113.1:80") {
+			t.Errorf("%+v", d)
+		}
+	}
+	if r := f.do(http.MethodPost, "/__control/webhooks/wait", "", ""); r.status != http.StatusConflict || !strings.Contains(r.body, "DELETE /__control/webhooks lets them go") {
+		t.Errorf("a wait for them: %d %s", r.status, r.body)
+	}
+	if r := f.do(http.MethodDelete, "/__control/webhooks?state=blocked", "", ""); r.status != http.StatusOK || r.body != `{"settled":true,"next_due":null,"deliveries":[]}` {
+		t.Errorf("let go: %d %s", r.status, r.body)
+	}
+	if r := f.do(http.MethodPost, "/__control/webhooks/wait", "", ""); r.status != http.StatusOK || strings.Count(r.body, "webhook target not allowed") != 2 {
+		t.Errorf("a wait after that: %d %s", r.status, r.body)
+	}
 }
 
 // TestAHungDelivery: the harness gives up on a deliver whose App doesn't answer.

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -32,15 +31,12 @@ type jobTokenJSON struct {
 }
 
 func (c *ownControl) jobToken(w http.ResponseWriter, r *http.Request) {
-	var req jobTokenRequest
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	err := dec.Decode(&req)
+	req, err := control.Body[jobTokenRequest](r)
 	if err == nil && req.Job <= 0 {
-		err = errNoJob
+		err = fmt.Errorf("%w: %w", control.ErrBadRequest, errNoJob)
 	}
 	if err != nil {
-		control.Fail(w, fmt.Errorf(`%w: want a job by its ID, such as {"job": 292}: %w`, control.ErrBadRequest, err))
+		control.Fail(w, control.Wants(`a job by its ID, such as {"job": 292}`, err))
 		return
 	}
 	g, repo, err := c.twin.JobToken(r.Context(), req.Job, req.Token)

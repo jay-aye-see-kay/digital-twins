@@ -67,6 +67,12 @@ func checkTokenIssued(db projection.DB, ev eventlog.Event, p orgdomain.TokenIssu
 	if err := p.CheckClientID(); err != nil {
 		return err
 	}
+	// The harness may say anew what a token of the holder's is, or give one that is over.
+	if ev.Actor == orgdomain.HarnessActor && db.Has(`SELECT 1 FROM tokens t JOIN actors a ON a.id = t.actor_id WHERE t.token = ?1
+			AND (a.login_key = ?2 OR EXISTS (SELECT 1 FROM revoked_tokens r WHERE r.token = t.token))
+			AND NOT EXISTS (SELECT 1 FROM installation_tokens i WHERE i.token = t.token AND i.job_id IS NOT NULL)`, p.Token, key(p.Login)) {
+		return nil
+	}
 	return CheckTokenFree(db, p.Token)
 }
 
@@ -125,6 +131,10 @@ func applyTokenIssued(ctx context.Context, tx projection.Tx, ev eventlog.Event, 
 		sorted := slices.Sorted(slices.Values(p.Scopes))
 		joined := strings.Join(sorted, ", ")
 		scopes = &joined
+	}
+	// One that is told anew is another by the same string.
+	for _, table := range []string{"revoked_tokens", "installation_token_permissions", "installation_token_repos", "installation_tokens", "tokens"} {
+		tx.ExecAll(`DELETE FROM `+table+` WHERE token = ?`, p.Token)
 	}
 	if err := execOne(ctx, tx, `INSERT INTO tokens (token, actor_id, created_at, scopes, oauth_client_id)
 		VALUES (?, (SELECT id FROM actors WHERE login_key = ? AND kind IN ('User', 'Bot')), ?, ?, ?)`,

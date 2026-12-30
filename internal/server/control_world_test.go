@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -80,6 +81,7 @@ func (s teller) refused(status int, says, method, path, body string) {
 	if err := json.Unmarshal([]byte(r.body), &out); err != nil || r.status != status || !strings.Contains(out.Message, says) {
 		s.t.Errorf("%s %s %s: %d %s, want %d with %q", method, path, body, r.status, r.body, status, says)
 	}
+	controltest.Plain(s.t, r.body)
 	if after := s.twin.Status(); after != before {
 		s.t.Errorf("%s %s %s: refused, and left %+v of %+v", method, path, body, after, before)
 	}
@@ -161,7 +163,7 @@ func TestUsersByRequest(t *testing.T) {
 	t.Parallel()
 	s := newTeller(t)
 	const ada = `{"name":"Ada","email":"ada@initech.test","company":"Initech","time_zone":"Europe/Vienna","two_factor":"secure","flagged":true,
-		"emails":[{"email":"ada@initech.test","primary":true,"verified":true,"visibility":"public"},{"email":"ada@home.test","primary":false,"verified":false,"visibility":null}],
+		"emails":{"ada@initech.test":{"primary":true,"verified":true,"visibility":"public"},"ada@home.test":{}},
 		"tokens":{"ada-token":{"scopes":["user","repo"]},"spare":{"scopes":[]}}}`
 	first := s.put("users/ada", ada)
 	if again := s.put("users/ADA", ada); first["login"] != "ada" || again["id"] != first["id"] || again["login"] != "ada" {
@@ -196,10 +198,9 @@ func TestUsersByRequest(t *testing.T) {
 	s.refused(405, "use PUT", http.MethodGet, "users/ada", "")
 	s.refused(422, "login", http.MethodPut, "users/-cleo-", `{}`)
 	s.refused(422, "scope", http.MethodPut, "users/cleo", `{"name":"Cleo","tokens":{"cleo-token":{"scopes":["everything"]}}}`)
-	s.refused(422, "already exists", http.MethodPut, "users/ben", `{"tokens":{"ada-token":{"scopes":["user","repo"]}}}`)
-	s.refused(422, "already exists", http.MethodPut, "users/ada", `{"tokens":{"ada-token":{"scopes":["repo"]}}}`)
-	s.refused(422, "ben has no token", http.MethodPut, "users/ben", `{"tokens":{"ada-token":null}}`)
-	s.refused(422, "time zone", http.MethodPut, "users/ben", `{"time_zone":"Initech"}`)
+	s.refused(422, "tokens.ada-token: not allowed: it is the token of ada", http.MethodPut, "users/ben", `{"tokens":{"ada-token":{"scopes":["user","repo"]}}}`)
+	s.refused(422, "it is the token of ada", http.MethodPut, "users/ben", `{"tokens":{"ada-token":null}}`)
+	s.refused(422, "time_zone", http.MethodPut, "users/ben", `{"time_zone":"Initech"}`)
 }
 
 // TestOrgsByRequest: an organisation has an owner and, as its owner or GitHub's billing sets
@@ -257,7 +258,7 @@ func TestAppsByRequest(t *testing.T) {
 	if got := held(); got != "map[issues:write metadata:read]" {
 		t.Errorf("before anybody accepts more it holds %s", got)
 	}
-	if again := s.put(at, `{"permissions":{"metadata":"read","checks":"read"},"tokens":{"critic-token":{}}}`); again["id"] != is["id"] || held() != "map[checks:read metadata:read]" {
+	if again := s.put(at, `{"permissions":{"issues":null,"checks":"read"},"tokens":{"critic-token":{}}}`); again["id"] != is["id"] || held() != "map[checks:read metadata:read]" {
 		t.Errorf("the installation %v, now %v, holds %s", is, again, held())
 	}
 	reaches("api")
@@ -271,7 +272,7 @@ func TestAppsByRequest(t *testing.T) {
 	reaches("web", "api")
 
 	s.ask(http.MethodDelete, "/__control/"+at, "", "")
-	s.refused(422, "not installed", http.MethodDelete, at, "")
+	s.refused(404, "not installed", http.MethodDelete, at, "")
 	if r := s.do(http.MethodGet, "/installation/repositories", "critic-token", ""); r.status != http.StatusUnauthorized {
 		t.Errorf("a token of no installation: %d %s", r.status, r.body)
 	}
@@ -287,13 +288,13 @@ func TestAppsRefusedByRequest(t *testing.T) {
 	const at = "apps/critic/installations/initech"
 	s.refused(422, "a private App of ada", http.MethodPut, at, `{}`)
 	s.put("apps/open", `{"owner":"ada","name":"Open","external_url":"https://open.test","public":true,"permissions":{"metadata":"read"}}`)
-	s.refused(422, "the name of critic", http.MethodPut, "apps/critic", `{"name":"Reviewer"}`)
+	s.refused(422, "name: it was made with Critic", http.MethodPut, "apps/critic", `{"name":"Reviewer"}`)
 	s.refused(400, "insecure_ssl", http.MethodPut, "apps/critic", `{"webhook":{"insecure_ssl":"no"}}`)
 	s.refused(422, "a new one has an owner, a name and an external_url", http.MethodPut, "apps/other", `{"owner":"ada"}`)
-	s.refused(422, "globex", http.MethodPut, "apps/open/installations/globex", `{}`)
-	s.refused(422, `"other"`, http.MethodPut, "apps/other/installations/initech", `{}`)
+	s.refused(404, "globex", http.MethodPut, "apps/open/installations/globex", `{}`)
+	s.refused(404, `"other"`, http.MethodPut, "apps/other/installations/initech", `{}`)
 	s.refused(422, "initech/ops", http.MethodPut, "apps/open/installations/initech", `{"repositories":["ops"]}`)
-	s.refused(422, "already exists", http.MethodPut, "apps/open/installations/initech", `{"tokens":{"ada-token":{}}}`)
+	s.refused(422, "it is the token of ada", http.MethodPut, "apps/open/installations/initech", `{"tokens":{"ada-token":{}}}`)
 }
 
 // TestPushByRequest: a push without git has what git's would: files of any bytes and mode, some
@@ -367,7 +368,7 @@ func TestButtonByRequest(t *testing.T) {
 		t.Errorf("the App heard of %q", pressed)
 	}
 	s.refused(422, `"other"`, http.MethodPost, path, `{"as":"ben","identifier":"other"}`)
-	s.refused(400, "the check run's ID", http.MethodPost, "repos/initech/web/check-runs/first/request-action", `{}`)
+	s.refused(404, "check run first", http.MethodPost, "repos/initech/web/check-runs/first/request-action", `{}`)
 }
 
 // newPackages is the packages story, whose bob, dana and owen have a token each.
@@ -435,6 +436,6 @@ func TestDownloadsByRequest(t *testing.T) {
 	s.refused(422, "can't be undone", http.MethodPut, "packages/"+label, `{"visibility":"private"}`)
 	s.refused(422, `"9.9.9"`, http.MethodPut, "packages/"+label, `{"downloads":{"9.9.9":0}}`)
 	s.refused(422, "want read, write or admin", http.MethodPut, "packages/"+signer, `{"users":{"bob":"push"}}`)
-	s.refused(422, "acme/nothing", http.MethodPut, "packages/container/acme/nothing", `{}`)
-	s.refused(400, "repository is", http.MethodPut, "packages/"+signer, `{"repository":7}`)
+	s.refused(404, "acme/nothing", http.MethodPut, "packages/container/acme/nothing", `{}`)
+	s.refused(400, "repository: a JSON number won't do", http.MethodPut, "packages/"+signer, `{"repository":7}`)
 }

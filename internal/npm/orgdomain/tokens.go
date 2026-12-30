@@ -1,6 +1,7 @@
 package orgdomain
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/netip"
@@ -138,7 +139,7 @@ func (p TokenIssued) check(db projection.DB, ev eventlog.Event) error {
 	default:
 		return fmt.Errorf("%w: the kind %q is neither granular nor session", eventlog.ErrInvalid, p.Kind)
 	}
-	if err := p.checkEnd(ev.At); err != nil {
+	if err := p.checkEnd(p.made(db, ev), ev.At); err != nil {
 		return err
 	}
 	if err := requireUser(db, p.User); err != nil {
@@ -150,23 +151,44 @@ func (p TokenIssued) check(db projection.DB, ev eventlog.Event) error {
 	if err := checkNamed(db, p); err != nil {
 		return err
 	}
-	if db.Has(`SELECT 1 FROM tokens WHERE token = ?`, p.Token) {
+	// The harness may say anew what a token of the user's is, or give one that is over.
+	if db.Has(`SELECT 1 FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ? AND NOT (? AND (t.revoked_at IS NOT NULL OR u.name = ?))`, p.Token, ev.Actor == eventlog.HarnessActor, p.User) {
 		return fmt.Errorf("%w: token %q", eventlog.ErrExists, p.Token)
 	}
 	return nil
 }
 
 func (p TokenIssued) apply(tx projection.Tx, ev eventlog.Event) {
-	tx.Exec(`INSERT INTO tokens (id, user_id, `+tokenColumns+`) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM users WHERE name = ?`,
-		slices.Concat([]any{ev.Seq}, p.columns(ev.At), []any{p.User})...)
+	made := p.made(tx.DB, ev)
+	tx.Exec(`INSERT OR REPLACE INTO tokens (id, user_id, `+tokenColumns+`) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM users WHERE name = ?`,
+		slices.Concat([]any{ev.Seq}, p.columns(made), []any{p.User})...)
 }
 
-// There is whether somebody made just this token, and it isn't revoked.
-func (p TokenIssued) There(db projection.DB) bool {
-	var at time.Time
-	return db.Get(`SELECT created_at FROM tokens WHERE token = ?`, []any{p.Token}, projection.ScanTime(&at)) &&
-		db.Has(`SELECT 1 FROM tokens WHERE revoked_at IS NULL AND (`+tokenColumns+`) IS (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AND user_id = (SELECT id FROM users WHERE name = ?)`,
-			append(p.columns(at), p.User)...)
+// made is when the token was made: now, or for one that is told anew when it was.
+func (p TokenIssued) made(db projection.DB, ev eventlog.Event) time.Time {
+	at := ev.At
+	db.Get(`SELECT created_at FROM tokens WHERE token = ? AND revoked_at IS NULL`, []any{p.Token}, projection.ScanTime(&at))
+	return at
+}
+
+// TokenNow is what would make a token as it is, the zero one for none and for one revoked.
+func TokenNow(db projection.DB, token string) (p TokenIssued) {
+	var expires sql.NullString
+	if !db.Get(`SELECT t.token, u.name, t.kind, t.name, t.description, t.packages, t.scopes, t.orgs, t.packages_permission, t.orgs_permission, t.bypass_2fa, t.cidr, t.expires_at
+		FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ? AND t.revoked_at IS NULL`, []any{token},
+		&p.Token, &p.User, &p.Kind, &p.Name, &p.Description, projection.ScanJSON(&p.Packages), projection.ScanJSON(&p.Scopes), projection.ScanJSON(&p.Orgs),
+		&p.Access, &p.OrgAccess, &p.Bypass2FA, projection.ScanJSON(&p.CIDR), &expires) {
+		return p
+	}
+	if at, err := projection.ParseTime(expires.String); expires.Valid && err == nil {
+		p.ExpiresAt = &at
+	}
+	for _, none := range []*Permission{&p.Access, &p.OrgAccess} { // which goes without saying
+		if *none == NoAccess {
+			*none = ""
+		}
+	}
+	return p
 }
 
 const tokenColumns = `token, kind, name, description, packages, scopes, orgs, packages_permission, orgs_permission, bypass_2fa, cidr, created_at, expires_at` //nolint:gosec // G101: columns, and no credential
@@ -252,7 +274,7 @@ func (p TokenIssued) checkLists() error {
 
 // checkEnd has the rules of when a token ends, which no log can say of a time past the
 // year 9999.
-func (p TokenIssued) checkEnd(issued time.Time) error {
+func (p TokenIssued) checkEnd(issued, now time.Time) error {
 	ends := p.Ends(issued)
 	if ends == nil {
 		return nil
@@ -262,7 +284,7 @@ func (p TokenIssued) checkEnd(issued time.Time) error {
 		return fmt.Errorf("%w: the token would end past the year 9999", eventlog.ErrInvalid)
 	case !ends.Equal(ends.Truncate(time.Second)):
 		return fmt.Errorf("%w: expires_at isn't a whole second", eventlog.ErrInvalid)
-	case !ends.After(issued):
+	case !ends.After(now):
 		return fmt.Errorf("%w: a token expiring at %s is dead when issued", eventlog.ErrInvalid, ends.Format(time.RFC3339))
 	case p.Kind == Granular && ends.Before(issued.Add(day)):
 		return fmt.Errorf("%w: a granular token lasts a day or more", eventlog.ErrInvalid)

@@ -87,7 +87,7 @@ func (t twin) waiting(ctx context.Context) ([]int64, error) {
 	return out, nil
 }
 
-// handed is a job as the twin hands it (GET /__control/actions/job).
+// handed is a job as the twin hands it (GET /__control/runner/job).
 type handed struct {
 	Job            int64    `json:"job"`
 	Key            string   `json:"key"`
@@ -113,7 +113,7 @@ type handed struct {
 
 // job asks for a job; ok is false for one that the twin doesn't hand, with why.
 func (t twin) job(ctx context.Context, id int64) (h handed, ok bool, why string, err error) {
-	status, said, err := t.ask(ctx, http.MethodGet, "/__control/actions/job?job="+strconv.FormatInt(id, 10), nil, &h)
+	status, said, err := t.ask(ctx, http.MethodGet, "/__control/runner/job?job="+strconv.FormatInt(id, 10), nil, &h)
 	return h, status == http.StatusOK, said, err
 }
 
@@ -124,7 +124,7 @@ type jobToken struct {
 
 func (t twin) token(ctx context.Context, job int64) (jobToken, error) {
 	var out jobToken
-	err := t.must(ctx, http.MethodPost, "/__control/actions/token", fmt.Appendf(nil, `{"job":%d}`, job), &out)
+	err := t.must(ctx, http.MethodPost, "/__control/runner/token", fmt.Appendf(nil, `{"job":%d}`, job), &out)
 	return out, err
 }
 
@@ -165,7 +165,7 @@ func (t twin) tell(ctx context.Context, r report) (ok bool, said string, err err
 	if err != nil {
 		return false, "", fmt.Errorf("%w: a report: %w", ErrTwin, err)
 	}
-	status, said, err := t.ask(ctx, http.MethodPost, "/__control/actions/job", body, nil)
+	status, said, err := t.ask(ctx, http.MethodPost, "/__control/runner/job", body, nil)
 	return status/100 == 2, said, err
 }
 

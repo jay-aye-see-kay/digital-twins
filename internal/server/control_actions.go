@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -22,7 +23,7 @@ type setActionsRequest struct {
 
 func setActions(req setActionsRequest) (eventlog.Payload, error) {
 	if req.StartRuns == nil {
-		return nil, fmt.Errorf("%w: start_runs is required", eventlog.ErrInvalid)
+		return nil, fmt.Errorf("%w: start_runs isn't said", control.ErrBadRequest)
 	}
 	return orgdomain.WorkflowRunsSet{Repo: req.Repo, Start: *req.StartRuns}, nil
 }

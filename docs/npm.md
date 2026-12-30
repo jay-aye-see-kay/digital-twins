@@ -164,7 +164,7 @@ These work as [every twin's](server.md#setting-a-world-up) do, and answer a 204,
 | --- | --- |
 | `email` | Said once. Needed for a new one |
 | `two_factor`, `paid` | Said once: `auth-and-writes`, `auth-only` or `""` for none, which is the default; and whether they have a paid plan |
-| `tokens` | By their own strings: any word, never a real one. A [granular](#tokens) one has the members of `POST /-/npm/v1/tokens`, `name` and so on, and `expires_at`. One that has none of them but `expires_at` is a session. `null` revokes one |
+| `tokens` | By their own strings: any word, never a real one. A [granular](#tokens) one has the members of `POST /-/npm/v1/tokens`, `name` and so on, and `expires_at`. One that has none of them but `expires_at` is a session. One that is changed is as old as it was. `null` revokes one |
 
 | `PUT orgs/{name}` |  |
 | --- | --- |

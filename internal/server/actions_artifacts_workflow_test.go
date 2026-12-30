@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	artifactControl = "/__control/actions/artifacts"
+	artifactControl = "/__control/runner/artifacts"
 	apiArtifacts    = "/repos/" + world.RepoAPI + "/actions/artifacts"
 	zipType         = "application/zip"
 )

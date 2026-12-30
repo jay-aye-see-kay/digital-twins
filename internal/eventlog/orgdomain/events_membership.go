@@ -228,11 +228,11 @@ func (InvitationLimitsSet) Unstepped() {}
 func (p InvitationLimitsSet) Valid() error {
 	switch {
 	case p.RateLimit == nil && p.Lifetime == nil:
-		return fmt.Errorf("%w: invitation_limits_set: give rate_limit, lifetime or both", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: give invitation_rate_limit, invitation_lifetime or both", eventlog.ErrInvalid)
 	case p.RateLimit != nil && (*p.RateLimit < 0 || *p.RateLimit > MaxInvitationLimit):
-		return fmt.Errorf("%w: invitation_limits_set: rate_limit must be 0 to %d, not %d", eventlog.ErrInvalid, MaxInvitationLimit, *p.RateLimit)
+		return fmt.Errorf("%w: invitation_rate_limit must be 0 to %d, not %d", eventlog.ErrInvalid, MaxInvitationLimit, *p.RateLimit)
 	case p.Lifetime != nil && (*p.Lifetime < 0 || *p.Lifetime > MaxInvitationLifetime):
-		return fmt.Errorf("%w: invitation_limits_set: lifetime must be 0 to %d seconds, not %d", eventlog.ErrInvalid, MaxInvitationLifetime, *p.Lifetime)
+		return fmt.Errorf("%w: invitation_lifetime must be 0 to %d seconds, not %d", eventlog.ErrInvalid, MaxInvitationLifetime, *p.Lifetime)
 	}
 	return nil
 }

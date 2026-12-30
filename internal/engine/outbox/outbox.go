@@ -80,7 +80,8 @@ type State string
 const (
 	// Owed is to be sent, now or at its due time.
 	Owed State = "owed"
-	// Withheld is one the service sends or may send and the twin can't make.
+	// Withheld is one the service sends or may send and the twin can't make, or that was Blocked
+	// and let go.
 	Withheld State = "withheld"
 	// InFlight is being posted. At most one call is.
 	InFlight State = "in_flight"

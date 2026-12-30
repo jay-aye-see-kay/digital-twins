@@ -237,6 +237,24 @@ func (r *Reader) CredentialForToken(ctx context.Context, token string) (Credenti
 	return x.c, nil
 }
 
+// Narrowed is what an installation token was narrowed to, as it was told: some of its
+// installation's permissions, and the names of some of its repositories. Nil is all.
+func Narrowed(db projection.DB, token string) (permissions map[string]*string, repositories []string) {
+	var perms, repos bool
+	db.Get(`SELECT permissions_told, repos_told FROM installation_tokens WHERE token = ?`, []any{token}, &perms, &repos)
+	if perms {
+		permissions = map[string]*string{}
+		for name, level := range heldLevels(db, `SELECT name, level FROM installation_token_permissions WHERE token = ?`, token) {
+			permissions[name] = &level
+		}
+	}
+	if repos {
+		repositories = append([]string{}, projection.All(db, func(r *sql.Rows) (name string, err error) { return name, scanErr(r.Scan(&name)) },
+			`SELECT r.name FROM installation_token_repos t JOIN repos r ON r.id = t.repo_id WHERE t.token = ? ORDER BY r.id`, token)...)
+	}
+	return permissions, repositories
+}
+
 // tokenRow is a token's row: its holder and, for a bot's, its installation.
 type tokenRow struct {
 	c       Credential

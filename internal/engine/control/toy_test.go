@@ -661,7 +661,7 @@ func TestToyControl(t *testing.T) {
 	c.want(200, `{"rules":0}`, "DELETE", "/__control/faults", "")
 	c.want(201, "", "POST", "/doors/front/ring", "")
 	c.want(200, `{"rules":1}`, "POST", "/__control/faults", `{"door":"front"}`)
-	c.want(400, `bad request: want a jam, such as {\"door\": \"front\"}: json: unknown field`, "POST", "/__control/faults", `{"gate":"front"}`)
+	c.want(400, `unknown field \"gate\"; want a jam, such as {\"door\": \"front\"}`, "POST", "/__control/faults", `{"gate":"front"}`)
 	c.want(200, `{"seconds":2}`, "PUT", "/__control/consistency", `{"seconds":2}`)
 	c.want(200, `{"seconds":2}`, "GET", "/__control/consistency", "")
 

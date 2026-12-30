@@ -78,12 +78,13 @@ No lock is held over the network, so a handler can read and write freely. Each c
 | Endpoint |  |
 | --- | --- |
 | `GET /__control/webhooks` (built) | Every delivery, oldest first: ID, GUID, cause (`seq`), App, installation and repository IDs, event, action, state, reason, [`class`](#why-one-is-withheld), due time, the hook as it was (without its secret), headers, and the body as a string, exactly as it is signed; `redelivery_of`, the ID of the delivery that a redelivery sends again; `duplicate_of` and `fault`, what a [fault rule](#faults-and-disorder) did; its `attempt`, with the response, once it has one. And `settled`, `next_due`, of all there are. For a page of a long list: `after=ID` leaves out that delivery and those before it, `limit=n` stops after n, and the answer then has `next_after`, the next page's `after`, unless it is the last; `state=owed,blocked` gives those states alone; `bodies=false` leaves out each request's headers and body and the response, as `deliver` does. Anything else in the query is a 400 |
+| `DELETE /__control/webhooks` (built) | Lets those go that are `blocked`: they are `withheld`, and nobody waits for them. It answers as the `GET` then does |
 | `POST /__control/webhooks/deliver` (built) | Sends what is due, oldest first, what its own handlers cause included, until nothing is. `{"max": n}` stops after n (default 1000, so two Apps answering each other end). 409 while the clock runs, naming `wait`, and while another is running: a handler can't call it. The body may be empty |
 | `POST /__control/webhooks/wait` (built) | Answers once every delivery is settled, and waits for nothing else. `{"timeout": n}`, in real seconds on any clock, 1 to 3600 and 60 if it is left out; 408 when it passes. The body may be empty. It sends nothing and moves no clock |
 
-`deliver` answers `{"delivered": [...], "settled": bool, "next_due": time or null, "withheld": [...], "blocked": [...], "seq": n}`, `seq` being the last event's. The first is what this call sent; `withheld` and `blocked` are every one there is. Each is as `GET /__control/webhooks` has it, without its request or the response's. `deliver` never moves the clock: a delivery due later leaves `settled` false and gives `next_due`.
+`deliver` answers `{"delivered": [...], "settled": bool, "next_due": time or null, "withheld": [...], "blocked": [...], "seq": n}`, `seq` being the last write's. The first is what this call sent; `withheld` and `blocked` are every one there is. Each is as `GET /__control/webhooks` has it, without its request or the response's. `deliver` never moves the clock: a delivery due later leaves `settled` false and gives `next_due`.
 
-`wait` answers the same but for `delivered`. Its 408 has all that too, as things stood then, and a `message`. It ends early with a 503 if the twin stops, and with a **409 as soon as a delivery is `blocked`**: that never settles, so waiting longer can't help. The message names the target and the flag that allows it. A handler can't wait before it answers: its own delivery is in flight.
+`wait` answers the same but for `delivered`. Its 408 has all that too, as things stood then, and a `message`. It ends early with a 503 if the twin stops, and with a **409 as soon as a delivery is `blocked`**: that never settles, so waiting longer can't help. The message names the target, the flag that allows it, and the `DELETE` that lets it go. A handler can't wait before it answers: its own delivery is in flight.
 
 A delivery is in one state:
 
@@ -94,7 +95,7 @@ A delivery is in one state:
 | `attempted` | Has its one attempt | yes |
 | `dropped` | A fault rule lost it | yes |
 | `withheld` | GitHub sends or may send it and the twin can't say what: the reason names the action or the open question, and its [`class`](#why-one-is-withheld) is that in a word | yes, and listed in every answer so a test can assert there are none |
-| `blocked` | Its target isn't [allowed](#outbound-access). It isn't tried again: start the twin from a [snapshot](server.md#snapshots) made before it was caused, with the target allowed | no |
+| `blocked` | Its target isn't [allowed](#outbound-access). It isn't tried again: let it go, or start the twin from a [snapshot](server.md#snapshots) made before it was caused, with the target allowed | no |
 
 <a id="why-one-is-withheld"></a>**Why one is withheld**, for a test that expects some and no others: `class` is one of these.
 
@@ -104,7 +105,7 @@ A delivery is in one state:
 | `start-not-told` | The `in_progress` of a job that one report started and ended, and of its run. Report the start first |
 | `too-large` | GitHub doesn't send it either |
 | `past-limit` | An event has 999 numbers for its deliveries (twin). This one stands for all past them, which aren't sent, and its reason says how many: have fewer Apps or webhooks listen |
-| `not-served` | The twin makes no such payload, or can't represent what it is about |
+| `not-served` | The twin makes no such payload, or can't represent what it is about; or it was `blocked`, and let go |
 
 ```sh
 curl -s localhost:8080/__control/webhooks | jq '[.deliveries[] | select(.class and .class != "A35")]'    # want []

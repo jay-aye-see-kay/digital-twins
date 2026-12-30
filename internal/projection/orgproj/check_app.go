@@ -103,7 +103,7 @@ func heldLevels(db projection.DB, query string, args ...any) map[string]string {
 // twin takes one only with app_registered.
 func (a app) requireWebhook() error {
 	if !a.hooked {
-		return fmt.Errorf("%w: %s has no webhook, which only app_registered gives", eventlog.ErrReference, a.slug)
+		return fmt.Errorf("%w: %s has no webhook, and gets none once it is registered", eventlog.ErrReference, a.slug)
 	}
 	return nil
 }

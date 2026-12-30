@@ -286,7 +286,7 @@ func tellCIApp(acme *story.Org) {
 // (card 076). Carol's invitation is from April 2025, and GitHub's expire
 // after seven days, so at the clocks the tests and the lab run at she would
 // have failed; the base world wants her pending. A test that wants expiry
-// sets a lifetime through /__control/limits. Told last so the IDs before stay
+// sets a lifetime through /__control/invitation-limits. Told last so the IDs before stay
 // put.
 func tellInvitationLifetime(w *story.World) {
 	never := 0

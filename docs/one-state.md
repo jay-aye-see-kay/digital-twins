@@ -63,17 +63,18 @@ flowchart LR
 | `GET status` | Time, the next deadline, webhooks waiting, refused follow-ups, version | all |
 | `GET`, `POST clock` | `{"advance"}`, `{"set"}`, `{"run": true}` | all |
 | `GET`, `PUT snapshot` | The world as bytes, and back | all |
-| `GET`, `PUT rate-limits` | `{"enabled": false}`; on again starts full, so off and on is the reset. On by default | all |
+| `GET`, `PUT rate-limits` | `{"enabled": false}`; on again starts full, so off and on is the reset. On by default | GitHub, Buildkite |
 | `faults`, `consistency`, `runners`, `webhooks`, `webhooks/deliver`, `webhooks/wait` | As `/_twin` had them, but that a wait is for deliveries to settle, never for a type of event | as now |
 | `PUT users/{login}` | Create or change: profile, emails, two-factor, spam flag, tokens with scopes | all, in each service's words |
-| `PUT orgs/{login}` | Create or change: owner, plan, and the settings that have no API | all |
+| `PUT orgs/{login}` | Create or change: owner, members, plan, and the settings that have no API | all |
 | `PUT apps/{slug}`, `PUT` and `DELETE apps/{slug}/installations/{account}` | Register, with a private key in the answer; install, with tokens | GitHub |
 | `POST repos/{owner}/{repo}/push` | [A push](#a-push-without-git) | GitHub |
-| `actions…`, `limits` | As `/_twin` had them | GitHub |
+| `actions`, `invitation-limits` | As `/_twin` had them | GitHub |
+| `runner/…` | What `github-runner` and the twin say to each other. No promise, ever | GitHub |
 | `PUT packages/{package_type}/{owner}/{package_name}` | Visibility, access, link and download counts | GitHub |
 | Anything else with no API, such as a check run's button and what an agent reports of a job | One endpoint each | as needed |
 
-A `PUT` changes the members it is given and leaves the rest. Two underscores, as WireMock's `/__admin`; no name of ours in it, so that a rename of the project doesn't move it.
+A `PUT` changes the members it is given and leaves the rest, at any depth. [The rules](server.md#control-plane). Two underscores, as WireMock's `/__admin`; no name of ours in it, so that a rename of the project doesn't move it.
 
 **Webhooks**: register them last, and setup sends nothing.
 

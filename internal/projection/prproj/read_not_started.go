@@ -64,7 +64,7 @@ func checkWorkflowRunsDismissed(db projection.DB, ev eventlog.Event, p prdomain.
 		if len(dismissedBy(db, a.ID, p)) > 0 {
 			return nil
 		}
-		return fmt.Errorf("%w: a workflow run of %s that wasn't started, of event %d (0 for any), file %q and reason %q (none for any)", eventlog.ErrReference, p.Repo, p.Seq, p.Path, p.Reason)
+		return fmt.Errorf("%w: a workflow run of %s that wasn't started, with seq %d, path %q and reason %q, where 0 and \"\" are any", eventlog.ErrReference, p.Repo, p.Seq, p.Path, p.Reason)
 	}
 	kind, there := eventlog.ErrExists, db.Has(`SELECT 1 FROM run_dismissals WHERE repo_id = ? AND path = ? AND reason = ?`, a.ID, p.Path, p.Reason)
 	switch {
