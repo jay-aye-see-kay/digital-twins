@@ -164,7 +164,7 @@ func TestABusyWorldGoesOn(t *testing.T) {
 				url = f.downloads
 			}
 			got := f.via(http.DefaultClient, s.method, url+s.path, "Bearer ann-ci", s.body)
-			got.header.Del("Etag") // which is of a body with the server's address
+			got.header.Del("ETag") // which is of a body with the server's address
 			return strings.ReplaceAll(fmt.Sprintf("%d %v %s", got.status, got.header, got.raw), f.url, "http://twin")
 		}
 		if a, b := ask(first), ask(second); a != b || strings.HasPrefix(a, "5") {

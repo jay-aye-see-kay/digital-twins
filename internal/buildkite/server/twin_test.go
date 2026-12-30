@@ -118,7 +118,7 @@ func TestOneLimitKeepsTheOther(t *testing.T) {
 // TestABusyWorldGoesOn: a twin with webhooks owed, one that failed, a rule half used, a job that
 // it runs and a rate limit half spent, dumped and loaded, answers what comes next as the first
 // does, and sends the same.
-func TestABusyWorldGoesOn(t *testing.T) { //nolint:funlen // one story
+func TestABusyWorldGoesOn(t *testing.T) {
 	t.Parallel()
 	h, bot := hearing(t), receive(t)
 	h.hook(allEvents(bot.url), "")
@@ -155,12 +155,12 @@ func TestABusyWorldGoesOn(t *testing.T) { //nolint:funlen // one story
 	for _, s := range steps {
 		ask := func(f *fixture) string {
 			got := f.send(s.method, s.path, "Bearer "+all, s.body)
-			said := fmt.Sprintf("%d %v %s", got.status, got.header, got.raw)
+			said := []string{fmt.Sprintf("%d %v %s", got.status, got.header, got.raw)}
 			for _, one := range bot.heard() {
 				one.header.Del("Content-Length") // the two servers' addresses may not be as long
-				said += fmt.Sprintf("\nsent %v %s", one.header, one.raw)
+				said = append(said, fmt.Sprintf("sent %v %s", one.header, one.raw))
 			}
-			return strings.ReplaceAll(strings.ReplaceAll(said, f.url, "http://twin"), h.url, "http://twin") // what was made before the dump has the first's
+			return strings.ReplaceAll(strings.ReplaceAll(strings.Join(said, "\n"), f.url, "http://twin"), h.url, "http://twin") // what was made before the dump has the first's
 		}
 		if a, b := ask(h.fixture), ask(second); a != b || strings.HasPrefix(a, "5") {
 			t.Errorf("%s %s: the first answers\n%s\nand the second\n%s", s.method, s.path, a, b)
