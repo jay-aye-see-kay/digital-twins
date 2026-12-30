@@ -52,8 +52,8 @@ func serveCommand(t *testing.T, args ...string) serving {
 	return s
 }
 
-// harness tells the control plane something, which it has to take.
-func (s serving) harness(method, path, body string) {
+// harness asks the control plane something, which it has to take, and is its answer.
+func (s serving) harness(method, path, body string) string {
 	s.t.Helper()
 	req, err := http.NewRequestWithContext(s.t.Context(), method, s.url+"/_twin/"+path, strings.NewReader(body))
 	if err != nil {
@@ -64,9 +64,11 @@ func (s serving) harness(method, path, body string) {
 		s.t.Fatal(err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // a test's
-	if answer, err := io.ReadAll(resp.Body); err != nil || resp.StatusCode != http.StatusOK {
+	answer, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusOK {
 		s.t.Fatalf("/_twin/%s: %d %s, %v", path, resp.StatusCode, answer, err)
 	}
+	return string(answer)
 }
 
 // unlimited is for a test that asks for more than Buildkite's 50 requests a minute, on a clock
