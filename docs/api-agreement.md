@@ -15,7 +15,7 @@ flowchart LR
 
 ## What is compared
 
-For each entity, **every viewer** (`world.Viewers()`: owner, five kinds of member (public, concealed, base permission only, maintain, triage), pending invitee, outside collaborator, non-member, user-account owner, the App's bot, anonymous), **every subject** (each user, organisation and repository in the log, which a test asks its twin in process, plus one that doesn't exist), and **two page sizes** (100, and 1 so that every list crosses Link headers and cursors):
+For each entity, **every viewer** (`world.Viewers()`: owner, five kinds of member (public, concealed, base permission only, maintain, triage), pending invitee, outside collaborator, non-member, user-account owner, the App's bot, anonymous), **every subject** (each user, organisation and repository in the world, which a test asks its twin in process, plus one that doesn't exist), and **two page sizes** (100, and 1 so that every list crosses Link headers and cursors):
 
 - the same outcome: REST 404 is GraphQL `NOT_FOUND`, 403 is `FORBIDDEN`, 401 is a refusal to authenticate;
 - the same rows in the same order, as facts: IDs, node IDs, logins and names, web paths, avatar URLs, timestamps, counts (`totalCount` against the rows over all pages), flags, visibility, parent, and the viewer's permission (REST's cumulative `permissions` object against `viewerPermission`);
@@ -58,10 +58,10 @@ A trace is verified on a twin of the new state (`Twin.Verify`): every statement 
 
 **What makes a trace incomplete**, so that it never holds and its cell is always compared:
 
-- a fault rule matched the request (its hit counts are the twin's, not the log's);
+- a fault rule matched the request (its hit counts are of all requests);
 - a statement wrote, other than `Read`'s own read clock;
 - a statement ran outside `Projection.Read`, or failed;
-- events were applied while the request was served (a release of scheduled events);
+- the request wrote, or asked what a write would come to;
 - one statement returned different rows twice within the request;
 - the response shows a rate-limit budget's numbers (`GET /rate_limit`, GraphQL's `rateLimit`), or a budget refused the request: those depend on every request the twin has served.
 
@@ -140,7 +140,7 @@ Rulesets (`ruleset_entities.go`, the `checks` shard too, whose worlds alone have
 Each domain is a small change:
 
 1. **Columns** (`columns.go` is the model): one `column{name, rest, gql}` per field, with `restMap` or `gqlMap` where the representations differ (`level` turns REST's `permissions` into a GraphQL enum). The columns are also the GraphQL selection.
-2. **Entities**: a function returning `entity{...}` with its `shard` (a constant of `shards.go`: the shard of the entities it shares requests with, or the cheapest), `ops` (REST operation IDs), `nodeType`, `subjects` (from the log's `cast`: add the new subjects, such as PR numbers, to `readCast`), `rest` and `graphql` (use `restOne`, `restMany`, `gqlOne`, `gqlMany`, which also follow every page), `variants` for orderings and filters, and `differences`.
+2. **Entities**: a function returning `entity{...}` with its `shard` (a constant of `shards.go`: the shard of the entities it shares requests with, or the cheapest), `ops` (REST operation IDs), `nodeType`, `subjects` (from the world's `cast`: add the new subjects, such as PR numbers, to `readCast`), `rest` and `graphql` (use `restOne`, `restMany`, `gqlOne`, `gqlMany`, which also follow every page), `variants` for orderings and filters, and `differences`.
 3. **Register** a new file's list in `allEntities` (`registry.go`), one line. An entity added to a list already there needs no line anywhere else.
 4. **Run**. The coverage tests list every operation or field not yet compared: compare it, or give the reason it can't be in its domain's list (`coverage_org_test.go`, `coverage_issue_test.go`, `coverage_git_test.go`, `coverage_pull_test.go`, `coverage_check_test.go`) or in `coverage_fields_test.go`, where a stale reason fails too; the base-world test lists every unexplained difference. Declare a difference only after checking `domain.md` (and, read-only, real GitHub) says it is real.
 5. For **changes**, add a step to `TestAgreementUnderChange`: the events as JSONL, and what must now be visible.

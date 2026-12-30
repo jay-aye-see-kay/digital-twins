@@ -44,7 +44,7 @@ func newWorld(t *testing.T) *world {
 
 func (w *world) try(actor string, p eventlog.Payload) error {
 	_, err := w.log.Tell(eventlog.Draft{Actor: actor, At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Payload: p})
-	return err //nolint:wrapcheck // the log's own, looked at by the test
+	return err //nolint:wrapcheck // the check's own, looked at by the test
 }
 
 func (w *world) do(actor string, p eventlog.Payload) {

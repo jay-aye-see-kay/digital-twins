@@ -36,10 +36,9 @@ func setupDelay(ctx context.Context, tx projection.Tx) (time.Duration, error) {
 }
 
 // runDefaultLabels gives a new repository, but not a fork, GitHub's default
-// labels (prdomain.DefaultLabels), as the domain's index does: one made from
-// a template too, which has no set-up delay (believed: GitHub's docs say a
-// template's issues aren't copied, and say nothing of its labels). Their IDs
-// are children of the repository's creation, in the order GitHub makes them.
+// labels (prdomain.DefaultLabels): one made from a template too, which has no set-up delay
+// (believed: GitHub's docs say a template's issues aren't copied, and say nothing of its labels).
+// Their IDs are children of the repository's creation, in the order GitHub makes them.
 func runDefaultLabels(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	var (
 		repo  string

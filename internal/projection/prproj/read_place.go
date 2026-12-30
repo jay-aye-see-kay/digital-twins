@@ -36,9 +36,8 @@ const filePosition = 1
 // (mergeBase, frozen once it closes): believed, as GitHub's originalPosition
 // is the comment's place in the diff it was written on, which a base change
 // (card 132) or merging the base into the head moves. A comment in no diff
-// is ErrInconsistent: the log refuses one when it is made, and the threads
-// system marks one outdated whose line has left the current diff, so it is a
-// bug, and the twin says so rather than invent a hunk.
+// is ErrInconsistent: one is refused as it is made, and the threads system marks one outdated whose
+// line has left the current diff, so it is a bug, and the twin says so rather than invent a hunk.
 //
 // A file-level comment has no hunk and reads position and originalPosition 1
 // (captured 2026-12-02, review-extras: diff_hunk "", both positions 1).

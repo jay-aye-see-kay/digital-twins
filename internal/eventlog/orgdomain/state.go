@@ -130,11 +130,11 @@ type Origin struct {
 }
 
 // SetupTime is how long after a repository's created_at GitHub finishes
-// creating it, unless the harness sets another delay (SetSetupDelay). Its
-// updated_at and pushed_at are then, whether it is empty or not, and so is an auto_init repository's initial commit: captured on six
-// repositories of ghtwin-lab (2026-11-28 and 2026-12-02), 1 to 3 s, two of
-// them empty. The twin takes the middle, 2 s, which keeps GitHub's order
-// (created_at, then updated_at and pushed_at, then the default labels).
+// creating it, unless the harness sets another delay (consistdomain.ConsistencySet). Its updated_at
+// and pushed_at are then, whether it is empty or not, and so is an auto_init repository's initial
+// commit: captured on six repositories of ghtwin-lab (2026-11-28 and 2026-12-02), 1 to 3 s, two of
+// them empty. The twin takes the middle, 2 s, which keeps GitHub's order (created_at, then
+// updated_at and pushed_at, then the default labels).
 const SetupTime = 2 * time.Second
 
 // Payloads are the content of every type of write of the organisation domain. Each list is beside its

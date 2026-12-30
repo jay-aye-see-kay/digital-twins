@@ -13,9 +13,8 @@ import (
 // A merge moves its base as a push does (BranchMove); a rename moves no
 // commit. A rename moves what names the branch with it (card 135, from
 // GitHub's docs "Renaming a branch", all believed): the default branch, the
-// exact-name protection rule, the base of each open pull request (retarget.go) and
-// the head of each open pull request from it; a closed or merged pull
-// request keeps the old name.
+// exact-name protection rule, the base of each open pull request and the head of each open pull
+// request from it; a closed or merged pull request keeps the old name.
 
 // The branch event types.
 const (

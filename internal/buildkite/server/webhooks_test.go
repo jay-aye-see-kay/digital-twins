@@ -144,8 +144,8 @@ func hearing(t *testing.T) pipedFixture {
 }
 
 // TestConsumerHearsItsBuilds: a backend adds a webhook, is told that it did, and hears a
-// build of two jobs with a block between: each event once, in the order of the log, with
-// the bodies that REST has.
+// build of two jobs with a block between: each event once, in the order of the writes, with the
+// bodies that REST has.
 func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
 	h, bot := hearing(t), receive(t)

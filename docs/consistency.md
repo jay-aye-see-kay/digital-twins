@@ -29,7 +29,7 @@ A field that a `PUT` leaves out keeps its value, and the delays run from 0 to 36
 
 ## How they behave
 
-**The delay is fixed in the tick.** A system reads the settings when it applies the event it delays, and writes down when the value becomes readable. Changing a setting later doesn't move a value that is already waiting, and a rebuild from the log gives the same projection (`TestDelaysAreFixedWhenTheEventHappens`).
+**The delay is fixed in the tick.** A system reads the settings when it applies the event it delays, and writes down when the value becomes readable. Changing a setting later doesn't move a value that is already waiting (`TestDelaysAreFixedWhenTheEventHappens`).
 
 **Hiding is a visibility rule, not a background job.** Nothing runs when a delay ends. Each read is made at the clock's now (`projection.ReadNow`), and it compares now with the time the tick wrote down ([projection](projection.md#reads-see-only-what-is-visible)). So a clock moved past the delay shows the value with no event in between, and a wall clock shows it on time.
 

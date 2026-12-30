@@ -63,7 +63,7 @@ func (o *Origin) URL(r *http.Request) string { return origin.URL(r, o.cfg.URL) }
 // Front is the first thing each request meets: it is counted, holding the twin,
 // by the origin and by the fault rules that match it, and gets the registry's
 // constant headers and its Date (dated.Handler). A rule that fires answers here,
-// or cuts next off, and a broken twin answers here, whatever was asked.
+// or cuts next off, and a fault of the twin's own answers here, whatever was asked.
 func (o *Origin) Front(next http.Handler) http.Handler {
 	return dated.Handler(o.twin, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		maps.Copy(w.Header(), o.cfg.Header.Clone())

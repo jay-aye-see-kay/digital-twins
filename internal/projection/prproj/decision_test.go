@@ -41,7 +41,7 @@ func reviewWorld(rule bool) (*story.World, *story.PR, *story.Repo) {
 	return w, pr, repo
 }
 
-// stepper replays a story into one twin as it grows, so a test can check the
+// stepper tells a story to one twin as it grows, so a test can check the
 // projection after each step.
 type stepper struct {
 	t       *testing.T

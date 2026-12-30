@@ -24,9 +24,9 @@ import (
 )
 
 // A runner played by hand, which knows docs/runners.md and docs/actions.md#rules-that-run-jobs
-// and not the code: it reads the log as a runner's harness would, keeps who has which job, and
-// reports by appending. Beside it the rules run the same jobs in another log, and the two have to
-// be the same, line for line.
+// and not the code: it reads what was written as a runner's harness would, keeps who has which job,
+// and reports. Beside it the rules run the same jobs in another twin, and the writes of the two
+// have to be the same, one for one.
 
 const modelWorkflow = `name: CI
 on: {push: {branches: [main, dev]}, workflow_dispatch: }

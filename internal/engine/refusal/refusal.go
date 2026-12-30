@@ -37,7 +37,7 @@ type Reason struct {
 	// Twin says that the refusal is the twin's own: the service allows it, or no source says
 	// what it does.
 	Twin bool
-	// As is the log's error that it is, such as eventlog.ErrReference: nil is ErrInvalid.
+	// As is eventlog's error that it is, such as eventlog.ErrReference: nil is ErrInvalid.
 	As error
 }
 
@@ -94,7 +94,7 @@ func (r refused) Error() string {
 	return fmt.Sprintf("%v: %v: %s", first.as(), ErrNotImplemented, first.Words)
 }
 
-// Unwrap has the log's errors that the service's reasons are, or the twin's own and
+// Unwrap has eventlog's errors that the service's reasons are, or the twin's own and
 // ErrNotImplemented if there are only those.
 func (r refused) Unwrap() []error {
 	all, out := r.theirs(), make([]error, 0, len(r)+1)

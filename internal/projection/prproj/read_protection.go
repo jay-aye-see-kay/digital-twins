@@ -111,8 +111,7 @@ func protectionOf(ctx context.Context, q projection.Querier, repoID int64, from 
 	return out, true, nil
 }
 
-// teamsOf is orgdomain.TeamsOf: the slugs of the organisation's teams the login
-// is in, and of every team above them.
+// teamsOf are the slugs of the organisation's teams the login is in, and of every team above them.
 func teamsOf(ctx context.Context, q projection.Querier, org int64, loginKey string) ([]string, error) {
 	return queryAll(ctx, q, scanOne[string], `WITH RECURSIVE up (id) AS (
 			SELECT tm.team_id FROM team_members tm JOIN teams t ON t.id = tm.team_id JOIN actors a ON a.id = tm.user_id

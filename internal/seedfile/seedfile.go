@@ -7,13 +7,13 @@
 // Join puts the two together as one flat seed, the base's lines and then the
 // delta's, each numbered ("seq") on from the base's last (Last), which is what a story
 // told in one piece saves. So a change to the base rewrites the base's file
-// and no delta, and every reader still loads the same log. A seed with no
-// header is flat already, and is returned as it is.
+// and no delta, and every reader still loads the same world. A seed with no header is flat already,
+// and is returned as it is.
 //
 // The header pins as little of the base as keeps the delta right:
 //
 //   - "extends" is the base's file, relative to the delta's own. A delta read
-//     without it isn't a seed: the header is no event, so the log refuses it.
+//     without it isn't a seed: the header is no event, so it is refused.
 //   - "after", when there, is how many events the base had when the delta was
 //     written, those that the twin made of it by itself counted. IDs are made from sequence numbers, so a delta whose events
 //     name something by ID (a reply's "reply_to") is right only after exactly
@@ -23,8 +23,8 @@
 //     whatever is added to it.
 //
 // Nothing else of the base is pinned, on purpose: what a delta needs of its
-// base it names (a login, a repository), and the log's own validation refuses
-// an event whose reference is gone or whose time is before the base's last.
+// base it names (a login, a repository), and the twin refuses an event whose reference is gone or
+// whose time is before the base's last.
 package seedfile
 
 import (
@@ -48,7 +48,7 @@ var ErrBase = errors.New("cannot read the seed this one extends")
 var ErrStale = errors.New("stale seed")
 
 // ErrNotDelta means a seed doesn't begin with the lines of the base it would
-// be a delta of, or its lines aren't numbered as a saved log's are.
+// be a delta of, or its lines aren't numbered.
 var ErrNotDelta = errors.New("seed isn't its base and then more")
 
 // A Header is the first line of a delta.
@@ -64,7 +64,7 @@ type Header struct {
 func Split(seed []byte) (h Header, events []byte, ok bool, err error) {
 	first, rest, _ := bytes.Cut(seed, []byte("\n"))
 	var probe map[string]json.RawMessage
-	_ = json.Unmarshal(first, &probe) // a line that is no object has no "extends", and is the log's to refuse
+	_ = json.Unmarshal(first, &probe) // a line that is no object has no "extends", and is the twin's to refuse
 	if probe["extends"] == nil {
 		return Header{}, seed, false, nil
 	}
@@ -114,7 +114,7 @@ func Join(name string, seed []byte, open func(extends string) ([]byte, error)) (
 		}
 		n++
 		// A line that has a "seq" already, or isn't an object, is left for
-		// the log to judge, with its line number.
+		// the twin to judge, with its line number.
 		if bytes.HasPrefix(line, []byte(`{"`)) && !bytes.HasPrefix(line, []byte(seqKey)) {
 			out = append(out, seqKey...)
 			out = strconv.AppendInt(out, int64(n), 10)
@@ -159,10 +159,9 @@ func Read(path string) ([]byte, error) {
 	})
 }
 
-// Delta is the delta of whole, a flat seed as a log saves it, over base, the
-// seed it begins with: a header that extends the file given, with "after" if
-// it isn't 0, and whole's lines after the base's without their "seq". Join
-// gives whole back.
+// Delta is the delta of whole, a flat seed whose lines are numbered, over base, the seed it begins
+// with: a header that extends the file given, with "after" if it isn't 0, and whole's lines after
+// the base's without their "seq". Join gives whole back.
 func Delta(extends string, after int, base, whole []byte) ([]byte, error) {
 	rest, ok := bytes.CutPrefix(whole, base)
 	if !ok || (len(base) > 0 && base[len(base)-1] != '\n') {

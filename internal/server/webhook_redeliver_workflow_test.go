@@ -128,8 +128,7 @@ func linkRel(link, rel string) string {
 // TestAppRedeliversWhatItMissed is an App that was down for three deliveries. It
 // comes back, runs GitHub's example script and gets them, but answers one of
 // them 500; the script's next run asks for that one again, a redelivery of a
-// redelivery, and the one after for nothing. The saved log then shows the same
-// and calls nobody. Offline and believed, not a recording:
+// redelivery, and the one after for nothing. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/using-webhooks/automatically-redelivering-failed-deliveries-for-a-github-app-webhook
 // https://docs.github.com/en/rest/apps/webhooks#list-deliveries-for-an-app-webhook
 func TestAppRedeliversWhatItMissed(t *testing.T) {
@@ -345,7 +344,7 @@ func TestDeliveriesAreTheAppsOwn(t *testing.T) {
 			}
 		}
 		if now := f.written(); now != log {
-			t.Errorf("%s: a refusal changed the log", who)
+			t.Errorf("%s: a refusal is written", who)
 		}
 	}
 	token := apps.Token(world.Reviewer, world.Org, apptest.Ask{}).Token
@@ -358,8 +357,8 @@ func TestDeliveriesAreTheAppsOwn(t *testing.T) {
 	wantAll("an App with no webhook", apps.JWT(world.Critic), 501, 501, 501, "the webhook deliveries of an App with no webhook")
 }
 
-// refusedRedelivery expects a redelivery to be refused with the words, leaving
-// the log as it was: over the API, and through the control plane as the App.
+// refusedRedelivery expects a redelivery to be refused with the words, and nothing written: over
+// the API, and through the control plane as the App.
 func refusedRedelivery(t *testing.T, f *fixture, jwt, when string, id int64, words string) {
 	t.Helper()
 	log := f.written()
@@ -368,7 +367,7 @@ func refusedRedelivery(t *testing.T, f *fixture, jwt, when string, id int64, wor
 	}
 	refusedLines(t, f, when, fmt.Sprintf(redeliveryLine, "reviewer[bot]", id), words)
 	if now := f.written(); now != log {
-		t.Errorf("%s: a refusal changed the log", when)
+		t.Errorf("%s: a refusal is written", when)
 	}
 }
 
@@ -448,7 +447,7 @@ func refusedLines(t *testing.T, f *fixture, when, lines, words string) {
 		t.Errorf("told %s: %d %s, want a 422 with %q", when, r.status, r.body, words)
 	}
 	if now := f.written(); now != log {
-		t.Errorf("told %s: a refusal changed the log", when)
+		t.Errorf("told %s: a refusal is written", when)
 	}
 }
 

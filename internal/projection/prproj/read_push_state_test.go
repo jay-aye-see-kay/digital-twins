@@ -136,7 +136,7 @@ func TestLatestPush(t *testing.T) {
 		}
 		w := newTwin(t)
 		c := &latestPushCheck{t: t, name: name, w: w, reader: prproj.NewReader(w.proj, nil), states: map[string]prproj.PushState{}, latest: map[string]prproj.LatestPush{}, had: map[string]map[string]bool{}}
-		w.replay(events, func(_ int, ev eventlog.Event) {
+		w.ReplayEach(events, func(ev eventlog.Event) {
 			if err := c.after(ev); err != nil {
 				t.Error(err)
 			}
@@ -163,7 +163,7 @@ func TestMovesRefs(t *testing.T) {
 		}
 		w := newTwin(t)
 		was, moved := w.refsByRepo(), 0
-		w.replay(events, func(_ int, ev eventlog.Event) {
+		w.ReplayEach(events, func(ev eventlog.Event) {
 			now := w.refsByRepo()
 			for _, repo := range slices.Sorted(maps.Keys(now)) {
 				if maps.Equal(was[repo], now[repo]) {

@@ -98,8 +98,7 @@ func (s *courierSteps) selected(repos string) string {
 }
 
 // TestInstallationWebhooks is an App whose installation is made, changed,
-// granted more and removed: what it is owed, in order, and the same again from
-// the saved log. Offline and believed, not a recording:
+// granted more and removed: what it is owed, in order. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#installation
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#installation_repositories
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#ping

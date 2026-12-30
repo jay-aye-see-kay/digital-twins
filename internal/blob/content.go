@@ -21,11 +21,11 @@ func (c Content) MarshalJSON() ([]byte, error) {
 	if c.Brought() && utf8.Valid(c.Data) {
 		return json.Marshal(string(c.Data)) //nolint:wrapcheck // a text always does
 	}
-	return json.Marshal(c.Ref) //nolint:wrapcheck // the log's encoder says whose it is
+	return json.Marshal(c.Ref) //nolint:wrapcheck // the encoder says whose it is
 }
 
 // UnmarshalJSON implements json.Unmarshaler. It refuses a field that a Ref hasn't, as
-// the log's own decoder does.
+// a line's own decoder does (eventlog.Types).
 func (c *Content) UnmarshalJSON(data []byte) error {
 	if len(data) > 0 && data[0] == '"' {
 		var text string

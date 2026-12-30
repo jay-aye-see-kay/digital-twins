@@ -512,7 +512,7 @@ func TestSuspendedInstallation(t *testing.T) {
 }
 
 // A registry token is a function of the seed, the credential and the scopes, not
-// of what was asked before, and leaves nothing in the log.
+// of what was asked before, and is no write.
 func TestTokensAreDeterministicAndNoEvent(t *testing.T) {
 	t.Parallel()
 	a, b := newRegistry(t), newRegistry(t)

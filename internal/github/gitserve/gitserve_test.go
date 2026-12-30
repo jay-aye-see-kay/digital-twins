@@ -863,7 +863,7 @@ func TestCloneAdvertisesEveryRef(t *testing.T) {
 }
 
 // TestSameSeedSameRepositories checks that two twins from one seed write the
-// same bytes: the repositories depend on nothing but the log.
+// same bytes: the repositories depend on nothing but the seed.
 func TestSameSeedSameRepositories(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)

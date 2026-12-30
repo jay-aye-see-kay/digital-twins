@@ -49,8 +49,7 @@ func acmeAPI() *story.World {
 // branch moves the open pull requests based on it onto its base, each with
 // an automatic_base_change_succeeded event by the deleter after the
 // deletion's own, in number order; a closed one keeps its base's name and
-// can't be reopened (card 133c, believed). The oracles (the domain against
-// the tables, counts, updated_at) hold after every event.
+// can't be reopened (card 133c, believed). The oracles (counts, updated_at) hold after every event.
 func TestMergedHeadDeletedRetargets(t *testing.T) {
 	t.Parallel()
 

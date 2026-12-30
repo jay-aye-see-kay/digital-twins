@@ -10,9 +10,8 @@ import (
 )
 
 // TestHarnessSeedsARuleset follows a harness that seeds rulesets through the
-// control plane: one without rules is taken, saved with the log and holds
-// nothing, and one that says something the twin hasn't built is refused whole, by
-// name, rather than taken and not enforced.
+// control plane: one without rules is taken and holds nothing, and one that says something the twin
+// hasn't built is refused whole, by name, rather than taken and not enforced.
 //
 // Source: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets.
 // Believed: no recording has a ruleset.
@@ -27,7 +26,7 @@ func TestHarnessSeedsARuleset(t *testing.T) {
 	alice.object(seed("trunk", `{}`), http.StatusOK)
 	saved := alice.written()
 	if !strings.Contains(saved, `"name":"trunk"`) {
-		t.Error("the saved log has no ruleset")
+		t.Error("no ruleset is written")
 	}
 	for rules, named := range map[string]string{
 		`{"pull_request":{"reviews":{},"required_reviewers":[{}]}}`: "required_reviewers",
@@ -37,6 +36,6 @@ func TestHarnessSeedsARuleset(t *testing.T) {
 		}
 	}
 	if now := alice.written(); now != saved {
-		t.Error("a refused ruleset changed the log")
+		t.Error("a refused ruleset is written")
 	}
 }

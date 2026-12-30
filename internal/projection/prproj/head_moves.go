@@ -143,7 +143,7 @@ func (f ownersFiles) of(ctx context.Context, q projection.Querier, b ownedBranch
 	return got
 }
 
-// asks is what the layers ask, as the domain's reviewAsks works it out.
+// asks is what the layers ask.
 func (p askedPull) asks(ctx context.Context, q projection.Querier, files ownersFiles) (prdomain.ReviewAsks, error) {
 	out := prdomain.ReviewAsks{Approvals: p.approvals, LastPush: p.lastPush}
 	if p.codeOwners {

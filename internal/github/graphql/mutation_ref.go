@@ -328,8 +328,6 @@ func (r *Resolver) appender(ctx context.Context, field string) pullwrite.AppendA
 		switch {
 		case err == nil:
 			return evs, -1, nil
-		case len(evs) > 0:
-			return nil, -1, fmt.Errorf("twin: %s: %d of %d causes appended: %w", field, len(evs), len(ps), err)
 		case errors.Is(err, orgdomain.ErrAppPermission):
 			return nil, -1, integrationForbidden() // as commandEvent
 		case errors.Is(err, prdomain.ErrOwnersUnmodelled):

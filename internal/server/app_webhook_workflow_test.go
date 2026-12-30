@@ -103,6 +103,6 @@ func TestAppWebhookConfiguration(t *testing.T) {
 		}
 	}
 	if now := f.written(); now != log {
-		t.Error("a refusal changed the log")
+		t.Error("a refusal is written")
 	}
 }

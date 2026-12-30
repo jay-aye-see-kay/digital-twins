@@ -1,6 +1,6 @@
 // Package ids makes Buildkite's identifiers: a UUID for each thing an event makes,
 // and the GraphQL ID made from it. They depend on the event alone, never on chance,
-// so a log gives the same ones each time it is loaded.
+// so the same script gives the same ones.
 package ids
 
 import (
@@ -53,7 +53,7 @@ func GraphQL(kind Kind, uuid string) string {
 
 // Secret is the part of an address that nobody is to guess, of a thing that the event
 // seq made: 50 hex digits, as a pipeline's webhook and badge have. It is made as a UUID
-// is, so whoever has the log can: a fixture, and no secret.
+// is, so whoever knows the event can: a fixture, and no secret.
 func Secret(seq int64, what string) string {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%d/%s", seq, what))
 	return hex.EncodeToString(sum[:25])

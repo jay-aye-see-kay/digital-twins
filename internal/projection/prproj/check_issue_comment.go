@@ -171,10 +171,9 @@ func checkReactionRemoved(db projection.DB, ev eventlog.Event, p prdomain.Reacti
 }
 
 // checkReaction refuses a reaction that the actor adds a second time, or takes back and never
-// made. Anyone who reads may react, and an App's grant isn't asked, as a comment's is: the worlds
-// people saved before an App's token could react (card 353), the base world among them, tell of a
-// bot's reaction made with pull_requests alone, and must still load. Each API checks the token
-// instead (docs/app-writers.md#reactions).
+// made. Anyone who reads may react, and an App's grant isn't asked, as a comment's is: the base
+// world tells of a bot's reactions made with pull_requests alone (TestReactionsAndBots reads them).
+// Each API checks the token instead (docs/app-writers.md#reactions).
 func checkReaction(db projection.DB, ev eventlog.Event, p prdomain.ReactionAdded, adds bool) error {
 	a, is, err := issueIn(db, ev, p.Repo, p.Number, orgdomain.Read)
 	switch {

@@ -60,7 +60,7 @@ func TestJoinNumbersOnFromTheBaseAsItIsNow(t *testing.T) {
 		t.Errorf("joined = %q, %v; want %q", got, err, want)
 	}
 	// A line with a "seq" of its own, and one that is no object, are left
-	// for the log to refuse by line.
+	// for the twin to refuse by line.
 	odd := `{"extends":"b"}` + "\n" + `{"seq":9,"type":"c"}` + "\n" + "nope\n"
 	if got, err := seedfile.Join("odd.jsonl", []byte(odd), opens(base)); err != nil || string(got) != base+`{"seq":9,"type":"c"}`+"\nnope\n" {
 		t.Errorf("joined = %q, %v", got, err)

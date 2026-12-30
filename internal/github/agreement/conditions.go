@@ -170,9 +170,8 @@ func (x situation) hasScope(scope string) bool {
 	return slices.Contains(world.Scopes(x.gqlViewer.Login), scope)
 }
 
-// isOrg says whether a name is an organisation in the log, as the cast
-// has it, and records the question in the cell: a cell whose answer changes
-// isn't skipped (traces.go).
+// isOrg says whether a name is an organisation in the world, as the cast has it, and records the
+// question in the cell: a cell whose answer changes isn't skipped (traces.go).
 func (x situation) isOrg(name string) bool {
 	is := slices.Contains(x.cast.orgs, name)
 	if c := x.cl.cell; c != nil {

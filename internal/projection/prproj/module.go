@@ -26,7 +26,7 @@ import (
 )
 
 // ErrPayload means an event's payload isn't the type registered for its event
-// type, which the log prevents; it guards the handler table.
+// type, a mistake of ours; it guards the handler table.
 var ErrPayload = errors.New("unexpected payload type")
 
 // New returns the pull request domain's module.
@@ -314,9 +314,8 @@ func exec(ctx context.Context, tx projection.Tx, query string, args ...any) erro
 	return nil
 }
 
-// execOne runs an apply statement that must change exactly one row: the log's
-// validation guarantees its target exists, so finding none means the
-// projection and the log disagree, which fails the tick (orgproj's rule).
+// execOne runs an apply statement that must change exactly one row: the check found its target, so
+// finding none is a fault of the twin's (orgproj's rule).
 func execOne(ctx context.Context, tx projection.Tx, query string, args ...any) error {
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -341,8 +340,7 @@ func queryAll[T any](ctx context.Context, q projection.Querier, scan func(*sql.R
 	return out, nil
 }
 
-// one runs a query for a single value an apply needs; no row is the
-// projection and the log disagreeing.
+// one runs a query for a single value an apply needs; no row is a fault of the twin's.
 func one[T any](ctx context.Context, q rowQuerier, query string, args ...any) (T, error) {
 	var v T
 	if err := q.QueryRowContext(ctx, query, args...).Scan(&v); err != nil {

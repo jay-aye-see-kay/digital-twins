@@ -33,7 +33,7 @@ const (
 	saysBadDigest = `{"errors":[{"code":"DIGEST_INVALID","message":"provided digest did not match uploaded content"}]}` + "\n"
 )
 
-// pushed is the package's last push under the tag, from the log.
+// pushed is the package's last push under the tag, as it was written.
 func (f *registryOf) pushed(repository, tag string) pkgdomain.ContainerManifestPushed {
 	f.t.Helper()
 	var found pkgdomain.ContainerManifestPushed

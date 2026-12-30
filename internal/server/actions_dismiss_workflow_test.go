@@ -14,8 +14,8 @@ import (
 // run of, and has a file with two reasons. Each push has a run missing, and its lists of runs
 // refused. A standing dismissal of the reason has them back, for each push to come, of the
 // runs that nothing else keeps from being started; one of the file has the other. What is
-// dismissed and how often is said, a saved log has it, and the runs are missing again once
-// it is ended. The twin's own way.
+// dismissed and how often is said, and the runs are missing again once it is ended. The twin's own
+// way.
 func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, step by step
 	t.Parallel()
 	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())

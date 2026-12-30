@@ -20,7 +20,7 @@ type AboutRule struct {
 const ruleRenamed = "whether renaming a branch, which takes its rule along, is announced as the rule edited isn't documented (open question W63)"
 
 // branchProtectionRule is the branch_protection_rule event: a rule made, edited
-// or deleted. The events of the log are the actions.
+// or deleted. The twin's types are the actions.
 func branchProtectionRule() Family {
 	return Family{Event: "branch_protection_rule", Causes: map[eventlog.Type]Rule{
 		prdomain.TypeBranchProtectionRuleCreated: after(func(ctx context.Context, t *Tick, p prdomain.BranchProtectionRuleCreated) error {

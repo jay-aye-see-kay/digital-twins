@@ -153,9 +153,9 @@ type catalogue struct {
 }
 
 // newCatalogue puts the families and the silent types together. It refuses,
-// naming each: a type of the log with no row or in both, a row for a type the
-// log doesn't have, a silent type without a reason, a family listed twice, and
-// families that aren't exactly the webhook events of orgdomain.WebhookEvents.
+// naming each: a type with no row or in both, a row for a type that there isn't, a silent type
+// without a reason, a family listed twice, and families that aren't exactly the webhook events of
+// orgdomain.WebhookEvents.
 func newCatalogue(families []Family, silent map[eventlog.Type]string, types []eventlog.Type) (*catalogue, error) {
 	c := &catalogue{rules: map[eventlog.Type][]rule{}}
 	var errs []error
@@ -194,12 +194,12 @@ func newCatalogue(families []Family, silent map[eventlog.Type]string, types []ev
 	}
 	for _, typ := range slices.Sorted(maps.Keys(c.rules)) {
 		if !slices.Contains(types, typ) {
-			refuse("event type %s is in a family and not in the log", typ)
+			refuse("event type %s is in a family, and there is none", typ)
 		}
 	}
 	for _, typ := range slices.Sorted(maps.Keys(silent)) {
 		if !slices.Contains(types, typ) {
-			refuse("event type %s is silent and not in the log", typ)
+			refuse("event type %s is silent, and there is none", typ)
 		}
 	}
 	return c, errors.Join(errs...)

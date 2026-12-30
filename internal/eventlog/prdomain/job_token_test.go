@@ -33,7 +33,7 @@ func tokenWorld(t *testing.T, perms map[string]string) (w *story.World, job *sto
 	return w, job, sha
 }
 
-// refusedJob is why the log refuses what a job does with its token.
+// refusedJob is why a job may not do what it does with its token.
 func refusedJob(t *testing.T, w *story.World, d eventlog.Draft) error {
 	t.Helper()
 	l := replayed(t, w)

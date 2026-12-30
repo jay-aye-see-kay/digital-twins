@@ -286,7 +286,7 @@ func TestReviewRequestsPage(t *testing.T) {
 	}
 	w := newTwin(t)
 	n := slices.IndexFunc(events, func(ev eventlog.Event) bool { return ev.Type() == "pr_review_requested" })
-	w.replay(events[:n+1], func(int, eventlog.Event) {})
+	w.replay(events[:n+1], nil)
 	var pull int64
 	for _, ev := range events[:n] {
 		if ev.Type() == "pr_opened" {

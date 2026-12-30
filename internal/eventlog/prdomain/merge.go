@@ -94,7 +94,7 @@ type PRMerged struct {
 	Async *AsyncMerge `json:"async,omitempty"`
 	// Auto says GitHub made the merge, as auto-merge (auto_merge.go): the
 	// actor is who enabled it, and nothing of the rule is skipped for them. The
-	// log appends it itself; a seed may have it too, as any saved log does.
+	// twin makes it itself; a seed may have it too.
 	Auto bool `json:"auto,omitempty"`
 }
 

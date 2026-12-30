@@ -33,7 +33,7 @@ The owner accepted the direction. These are taken as recommended, but for the [t
 
 **7. Rules with a date are the ones in force in December 2026.** npm is changing how CI publishes, month by month ([below](#what-is-the-owners)). The twin doesn't read its simulated clock to pick a rule, as npm gives months and no days.
 
-**8. An identity token is checked against keys the log declares.** A trusted publisher's token is a JWT from a CI provider. The twin holds the public half of each issuer's key, as an event, like [a GitHub App's](server.md#apps), and calls nobody. A test signs as the CI.
+**8. An identity token is checked against keys the world declares.** A trusted publisher's token is a JWT from a CI provider. The twin holds the public half of each issuer's key, as an event, like [a GitHub App's](server.md#apps), and calls nobody. A test signs as the CI.
 
 **9. Registry signatures are real, under the twin's own key; provenance is kept, and not verified.** `npm audit signatures` can then pass against the twin's `/-/npm/v1/keys`. A provenance bundle leads to Sigstore's public log, which a simulation has no part in: the twin checks what the bundle says of the tarball, and says that it checked no more.
 
@@ -411,7 +411,7 @@ curl localhost:8084/__control/downloads -d '{"package": "@acme/web", "from": "20
 - **They add up.** The event is a cause, "these downloads happened", so two for one day are both counted, and a correction is a new world.
 - **A day may be ahead of the clock.** No answer has it until the clock has passed it, so one event can also tell the year to come.
 - **Refused**: a package or a version that isn't there; downloads on a day before one of the versions was published, though a day of none may be; a negative number; a day before 2015-01-10, which npm never counted. So a year with a dozen releases in it is a dozen runs, or one shared among the versions that were there throughout. Once a version can be unpublished, one that is keeps what was told up to that day.
-- **The story builder makes the numbers**, for a test or a seed. The log has only what came out, so nothing is drawn at a load:
+- **The story builder makes the numbers**, for a test or a seed. The seed has only what came out, so nothing is drawn as it is done:
 
 ```go
 w.Downloads("@acme/web", "2025-01-01", 365,
@@ -528,7 +528,7 @@ It is `npm_` and 36 letters and digits, and a list shows the first eight charact
 
 ### What a publish is refused with
 
-In this order, which is believed, but that what the body says by itself (not JSON, of another package, a tag on another version, too large) comes before what the log has to be asked. Everything is `{"error":"…"}`, believed too: npm's client prints it whatever it is in. Each records nothing.
+In this order, which is believed, but that what the body says by itself (not JSON, of another package, a tag on another version, too large) comes before what the state has to be asked. Everything is `{"error":"…"}`, believed too: npm's client prints it whatever it is in. Each records nothing.
 
 | Why | Answer | Evidence |
 | --- | --- | --- |
@@ -651,7 +651,7 @@ sequenceDiagram
 
 ### Provenance and signatures
 
-- `dist.signatures` has an ECDSA P-256 signature of `name@version:integrity` [D17], by a key the twin makes from its seed. Go signs the same bytes to the same signature when given no random source (RFC 6979), so a replay has the same.
+- `dist.signatures` has an ECDSA P-256 signature of `name@version:integrity` [D17], by a key the twin makes from its seed. Go signs the same bytes to the same signature when given no random source (RFC 6979), so the same script has the same.
 - A publish with a bundle [D6] gets `dist.attestations`, and `/-/npm/v1/attestations/…` has the bundle and npm's own of the publish (O033). The twin's own has no entry in a transparency log, so a full check of it fails, and that is said in the refusals (twin).
 - The bundle's subject has to be this package, this version and this tarball's SHA-512, or it is a 400 (believed).
 

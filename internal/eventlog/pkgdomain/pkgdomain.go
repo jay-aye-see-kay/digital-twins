@@ -14,7 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// Sentinel errors, each beside one of the event log's.
+// Sentinel errors, each beside one of eventlog's.
 var (
 	// ErrDeclined means GitHub may well take this and the twin doesn't, as
 	// nothing says what it would do or the twin doesn't model it: a registry

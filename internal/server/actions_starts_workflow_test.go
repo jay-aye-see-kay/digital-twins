@@ -46,9 +46,8 @@ jobs:
 // request, and nobody tells the twin of a run: GitHub's service half starts one for each
 // event, and a runner that is a program of its own hears of their jobs and runs them. Main
 // has a merge queue that requires test. The pull request is queued once its test passed, its
-// group's run is started, and it lands on that. The log saved then loads as the same world.
-// Offline: what starts a run, and whose file it is, are documented; the rest is as each rule
-// of docs/actions.md says. No recording.
+// group's run is started, and it lands on that. Offline: what starts a run, and whose file it is,
+// are documented; the rest is as each rule of docs/actions.md says. No recording.
 // https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows#workflow-triggers
 // https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#merge_group
 func TestRunnerRunsAPushedWorkflow(t *testing.T) { //nolint:funlen // one story, step by step

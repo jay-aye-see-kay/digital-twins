@@ -25,8 +25,8 @@ type RepoRef struct {
 
 // Repo refers to an existing repository by "owner/name", to work on its pull
 // requests: w.Repo("acme/api").PR(42).By("alice").Review(...). Nothing is
-// checked until a step is taken, and then by the log, so a misspelt
-// repository fails the story with the log's own error.
+// checked until a step is taken, and then by its check, so a misspelt repository fails the story
+// with the check's own error.
 func (w *World) Repo(fullName string) *RepoRef { return &RepoRef{w: w, name: fullName} }
 
 // FullName is "owner/name".

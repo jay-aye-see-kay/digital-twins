@@ -174,13 +174,13 @@ func moveMain(w *story.World) {
 }
 
 // mergeCheck is a TestMergeChecks case: a setup, who merges, the refusal
-// (nil for none) and PullInfo.ChecksGate before the merge.
+// (nil for none) and the pull request's gate before the merge.
 type mergeCheck struct {
 	name  string
 	setup func(w *story.World, ci int64)
 	actor string
 	err   error
-	gate  string // PullInfo.ChecksGate before the merge
+	gate  string // the pull request's gate before the merge
 }
 
 func mergeChecks() []mergeCheck {

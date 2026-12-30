@@ -195,7 +195,7 @@ func (f *registryOf) refuses(what, path, content string, status int, says string
 }
 
 // What is wrong with a publish is said in the registry's shape, and appends
-// nothing. Its tarball is stored only where the log is what refused it.
+// nothing. Its tarball is stored only where the check is what refused it.
 func TestPublishRefusals(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)

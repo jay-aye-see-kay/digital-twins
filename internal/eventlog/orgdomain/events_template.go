@@ -30,8 +30,6 @@ type RepoGenerated struct {
 	Description        string     `json:"description,omitempty"`
 	Visibility         Visibility `json:"visibility"`
 	IncludeAllBranches bool       `json:"include_all_branches,omitempty"`
-	// NoWorkflowRuns is RepoCreated's.
-	NoWorkflowRuns bool `json:"no_workflow_runs,omitempty"`
 }
 
 // EventType implements eventlog.Payload.

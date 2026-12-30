@@ -436,7 +436,7 @@ func TestConsumerPublishesFromAWorkflow(t *testing.T) { //nolint:funlen // one s
 	}
 	saved := j.f.written()
 	if strings.Count(saved, `"type":"container_manifest_pushed"`) != 3 {
-		t.Errorf("pushes in the log: %s", saved)
+		t.Errorf("pushes written: %s", saved)
 	}
 }
 
@@ -520,8 +520,7 @@ func TestJobTokenChangesNoWorkflow(t *testing.T) { //nolint:funlen // one reposi
 
 // TestRunsWithAJobsCheckRun: a check run that a job made is in its run's suite and is no job
 // of it, whatever is done with the run: it is run again, whole, in part or by its suite, is
-// stopped and is deleted, and the log loads as the same world. The token itself can be given
-// up, and what it did after that is refused.
+// stopped and is deleted. The token itself can be given up, and what it did after that is refused.
 func TestRunsWithAJobsCheckRun(t *testing.T) {
 	t.Parallel()
 	const api = "/repos/" + world.RepoAPI
@@ -577,7 +576,7 @@ func TestRunsWithAJobsCheckRun(t *testing.T) {
 	}
 }
 
-// TestJobTokenGivenUp: a job that revokes its token has none: the API and the log agree.
+// TestJobTokenGivenUp: a job that revokes its token has none, for the API and for a check.
 func TestJobTokenGivenUp(t *testing.T) {
 	t.Parallel()
 	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())

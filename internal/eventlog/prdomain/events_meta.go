@@ -29,9 +29,8 @@ func (PRConvertedToDraft) EventType() eventlog.Type { return TypePRConvertedToDr
 // PRReviewRequested is someone with write asking a user, or a team of the
 // repository's organisation, to review: Reviewer names a user, Team a
 // team's slug, and exactly one is set. The author can't be asked to review
-// their own pull request. A team is asked by slug (orgdomain.ReviewTeam's
-// rule: the actor sees it and it has access to the repository) and kept by
-// its ID, so a team renamed is still asked and a team deleted is asked no
+// their own pull request. A team is asked by slug (the actor sees it and it has access to the
+// repository) and kept by its ID, so a team renamed is still asked and a team deleted is asked no
 // longer.
 type PRReviewRequested struct {
 	Repo     string `json:"repo"`
@@ -74,8 +73,8 @@ func (PRReviewRequestRemoved) EventType() eventlog.Type { return TypePRReviewReq
 // branch in a fork (which needs write on the fork) through the upstream pull
 // request is not modelled, so it is refused. A merged pull request's head
 // deleted retargets the open pull requests based on it onto its base (card
-// 133c, retarget.go), as GitHub's automatic base change does; deleting any
-// other pull request's head while an open one is based on it is refused.
+// 133c), as GitHub's automatic base change does; deleting any other pull request's head while an
+// open one is based on it is refused.
 type HeadRefDeleted struct {
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`

@@ -140,11 +140,11 @@ func TestNarrowSystemsMissNothing(t *testing.T) { //nolint:tparallel // each sub
 // everyType are the stories that have every event type of the pull requests' between them,
 // and as much else as there is.
 func everyType() map[string]func() ([]eventlog.Event, error) {
-	out := map[string]func() ([]eventlog.Event, error){"story": prtest.WholeStory(time.Second).Events}
+	out := map[string]func() ([]eventlog.Event, error){"story": prtest.Story(time.Second).Events}
 	if testing.Short() { // check compares the story, the telling ones and random worlds
 		return out
 	}
-	out["same second"] = prtest.WholeStory(0).Events
+	out["same second"] = prtest.Story(0).Events
 	out["base"] = world.Base().Events
 	out["lab"] = func() ([]eventlog.Event, error) {
 		w, err := lab.Tell()
