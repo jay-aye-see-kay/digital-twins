@@ -329,7 +329,7 @@ func (p CollaboratorPermissionChanged) apply(d *Domain, _ eventlog.Event) {
 // target themselves"). It also cancels the pending invitations to the
 // repository that the collaborator sent, takes back their star on it and
 // takes them off the assignees of its issues, which the pull request domain
-// does (OnUnassigned; the same description: "Unstars the
+// does (its collaborator_unassigned; the same description: "Unstars the
 // repository", "Unassigns the user from any issues"; all believed, not
 // captured). Their subscription stays (the description doesn't say). What
 // else it lists (forks, packages) the twin doesn't model.

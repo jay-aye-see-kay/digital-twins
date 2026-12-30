@@ -46,7 +46,7 @@ var ErrBlocked = errors.New("blocked")
 //     the blocked user's repositories too ("You are removed as a
 //     collaborator on their repositories"), and nothing else of theirs there;
 //   - either takes the user's stars, watches and assignments on the blocker's
-//     own repositories (OnUnassigned: open or closed, issues and pull
+//     own repositories (prproj's collaborator_unassigned: open or closed, issues and pull
 //     requests).
 //
 // After it, the rules that would bring them together again refuse
