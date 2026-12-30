@@ -2,10 +2,7 @@ package control_test
 
 import (
 	"bytes"
-	"context"
-	"database/sql"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,7 +10,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/opencontainers/go-digest"
 
@@ -40,42 +36,33 @@ type bellFilmed struct {
 func (bellFilmed) EventType() eventlog.Type { return "bell_filmed" }
 func (p bellFilmed) Blobs() []blob.Ref      { return []blob.Ref{p.Film} }
 
-// films is the domain, and its projection, which keeps nothing.
-type films struct {
-	store *blob.Store
-	last  map[string]digest.Digest // of each door
-}
-
-func (*films) Payloads() []eventlog.Payload { return []eventlog.Payload{bellFilmed{}} }
-
-func (d *films) Check(ev eventlog.Event) error {
-	if p, ok := ev.Payload.(bellFilmed); ok {
-		if err := d.store.Check(p.Film); err != nil {
-			return fmt.Errorf("%w: %w", eventlog.ErrReference, err)
-		}
+// films is the module, which finds the films in store.
+func films(store blob.Source) projection.Module {
+	return projection.Module{
+		Name:     "films",
+		Payloads: []eventlog.Payload{bellFilmed{}},
+		Schema:   []string{`CREATE TABLE films (door TEXT PRIMARY KEY, digest TEXT NOT NULL) STRICT`},
+		Check: func(_ projection.DB, ev eventlog.Event) error {
+			if p, ok := ev.Payload.(bellFilmed); ok {
+				if err := store.Check(p.Film); err != nil {
+					return fmt.Errorf("%w: %w", eventlog.ErrReference, err)
+				}
+			}
+			return nil
+		},
+		Apply: func(tx projection.Tx, ev eventlog.Event) error {
+			if p, ok := ev.Payload.(bellFilmed); ok {
+				tx.Exec(`INSERT OR REPLACE INTO films VALUES (?, ?)`, p.Door, string(p.Film.Digest))
+			}
+			return nil
+		},
 	}
-	return nil
 }
-
-func (d *films) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(bellFilmed); ok {
-		d.last[p.Door] = p.Film.Digest
-	}
-}
-
-type filmsModule struct{}
-
-func (filmsModule) Name() string                                         { return "films" }
-func (filmsModule) Types() []eventlog.Type                               { return []eventlog.Type{"bell_filmed"} }
-func (filmsModule) Schema() []string                                     { return nil }
-func (filmsModule) Systems() []projection.System                         { return nil }
-func (filmsModule) Apply(context.Context, *sql.Tx, eventlog.Event) error { return nil }
 
 // filmingToy is the toy with two ways to answer: from memory, and as a stream.
 type filmingToy struct {
-	*engine.Shell
+	*toy
 
-	held   engine.Held
 	origin origin.Origin
 	key    signed.Key
 }
@@ -86,27 +73,16 @@ func newFilmingToy(t *testing.T) *filmingToy {
 	if err != nil {
 		t.Fatal(err)
 	}
-	random := rng.New(7)
-	tw := &filmingToy{key: signed.NewKey(random, "films", base64.URLEncoding)}
-	tw.Shell, tw.held, err = engine.New(engine.Config{
-		Clock: stepFrom(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), Rand: random, Blobs: store,
-		Domains: func() []eventlog.Domain {
-			return append(newDoorbells(), &films{store: store, last: map[string]digest.Digest{}})
-		},
-		Modules: []projection.Module{doors{}, filmsModule{}},
-		Around: func(*projection.Projection) (before, after []eventlog.Observer, err error) {
-			return nil, nil, nil
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	tw.origin = origin.Origin{Twin: tw.Shell, Fail: func(w http.ResponseWriter, message string) { http.Error(w, message, http.StatusInternalServerError) }}
-	t.Cleanup(func() {
-		if err := errors.Join(tw.Close(), store.Close()); err != nil {
+	t.Cleanup(func() { // after the twin's
+		if err := store.Close(); err != nil {
 			t.Error(err)
 		}
 	})
+	tw := &filmingToy{
+		toy: toyOf(t, engine.Config{Clock: stepFrom(t, start()), Blobs: store}, films(store)),
+		key: signed.NewKey(rng.New(7), "films", base64.URLEncoding),
+	}
+	tw.origin = origin.Origin{Twin: tw.Shell, Fail: func(w http.ResponseWriter, message string) { http.Error(w, message, http.StatusInternalServerError) }}
 	return tw
 }
 
@@ -128,19 +104,19 @@ func gone(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNot
 
 // sendOn answers with the address of a door's last film.
 func (tw *filmingToy) sendOn(r *http.Request, door string) (origin.Answer, error) {
-	for _, d := range tw.held.Domains() {
-		all, ok := d.(*films)
-		if !ok || all.last[door] == "" {
-			continue
-		}
-		film := all.last[door].String()
-		at := origin.URL(r, "") + "/films/" + film + "?" + url.Values{"key": {tw.key.Sign(film)}}.Encode()
-		return func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Location", at)
-			w.WriteHeader(http.StatusFound)
-		}, nil
+	var film string
+	err := tw.state.Ask(r.Context(), func(db projection.DB) error {
+		db.Get(`SELECT digest FROM films WHERE door = ?`, []any{door}, &film)
+		return nil
+	})
+	if err != nil || film == "" {
+		return gone, err //nolint:wrapcheck // for the test to see
 	}
-	return gone, nil
+	at := origin.URL(r, "") + "/films/" + film + "?" + url.Values{"key": {tw.key.Sign(film)}}.Encode()
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", at)
+		w.WriteHeader(http.StatusFound)
+	}, nil
 }
 
 // film streams what a signed address leads to.
@@ -160,7 +136,7 @@ func (tw *filmingToy) film(r *http.Request) (origin.Answer, error) {
 func (tw *filmingToy) ring(w http.ResponseWriter, r *http.Request) {
 	door, err := io.ReadAll(r.Body)
 	if err == nil {
-		_, err = tw.held.Append(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: string(door)}})
+		_, _, err = tw.held.Do(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: string(door)}})
 	}
 	if err != nil {
 		w.WriteHeader(http.StatusNotFound)

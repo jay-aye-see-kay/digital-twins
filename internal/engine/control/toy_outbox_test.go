@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -24,12 +23,12 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 // The toy with an outbox (internal/engine/outbox): a ring owes the chime a webhook
 // signed with a time in it, an answered door owes another service's API a call with a
-// token, and what a missed bell sends nobody knows. A chime that fails is tried once
+// token, and what a missed bell sends nobody knows. A door that is removed owes one that
+// says how it was, and how many are left. A chime that fails is tried once
 // more, ten seconds later.
 
 // phoned is what came of a call, in the toy's own words.
@@ -42,25 +41,8 @@ type phoned struct {
 
 func (phoned) EventType() eventlog.Type { return "phoned" }
 func (phoned) SelfRecorded()            {}
-func (phoned) Unscheduled()             {}
 func (phoned) Unstepped()               {}
 func (p phoned) AttemptOf() int64       { return p.Call }
-
-// phones is phoned's domain, and its projection, which keeps nothing.
-type phones struct{}
-
-func (phones) Payloads() []eventlog.Payload { return []eventlog.Payload{phoned{}} }
-func (phones) Check(eventlog.Event) error   { return nil }
-func (phones) Apply(eventlog.Event)         {}
-func (phones) Name() string                 { return "phones" }
-func (phones) Types() []eventlog.Type       { return []eventlog.Type{"phoned"} }
-func (phones) Schema() []string             { return nil }
-func (phones) Systems() []projection.System { return nil }
-
-// phonesModule is the module: both have an Apply.
-type phonesModule struct{ phones }
-
-func (phonesModule) Apply(context.Context, *sql.Tx, eventlog.Event) error { return nil }
 
 const (
 	chimeSecret = "ding"
@@ -75,33 +57,55 @@ type calling struct {
 
 // callRules are the toy's outbox.Rules: base is where everyone it calls is.
 type callRules struct {
-	base string
-	box  *outbox.Outbox
+	base  string
+	state *projection.Projection
+	box   *outbox.Outbox
 	// fault is that of a numbered door's calls.
 	fault *outbox.Fault
 }
 
-func (r *callRules) Owes(ev eventlog.Event) ([]outbox.Call, error) {
+// now is a rule that needs nothing of the state before its write.
+func now(calls ...outbox.Call) func() ([]outbox.Call, error) {
+	return func() ([]outbox.Call, error) { return calls, nil }
+}
+
+// count reads a number of the state, as a real rule reads by its twin's readers: as the write
+// finds it, and once the write is done, as that leaves it.
+func (r *callRules) count(query string, args ...any) (n int, err error) {
+	ctx := context.Background()
+	db, err := r.state.Read(ctx)
+	if err == nil {
+		err = db.QueryRowContext(ctx, query, args...).Scan(&n)
+	}
+	return n, err //nolint:wrapcheck // for the test to see
+}
+
+func (r *callRules) Owes(ev eventlog.Event) (func() ([]outbox.Call, error), error) {
 	switch p := ev.Payload.(type) {
 	case bellRung:
 		if n, err := strconv.Atoi(p.Door); err == nil { // a door with a number wakes as many
-			return slices.Repeat([]outbox.Call{{URL: r.base + "/chime", Due: ev.At, Fault: r.fault, About: calling{Door: p.Door}}}, n), nil
+			return now(slices.Repeat([]outbox.Call{{URL: r.base + "/chime", Due: ev.At, Fault: r.fault, About: calling{Door: p.Door}}}, n)...), nil
 		}
-		body := fmt.Sprintf(`{"door":%q}`, p.Door)
-		return []outbox.Call{{
-			URL: r.base + "/chime", Body: []byte(body), Due: ev.At, About: calling{Door: p.Door},
+		return now(outbox.Call{
+			URL: r.base + "/chime", Body: fmt.Appendf(nil, `{"door":%q}`, p.Door), Due: ev.At, About: calling{Door: p.Door},
 			Stamp: func(at time.Time, body []byte) []outbox.Header {
 				stamp := strconv.FormatInt(at.Unix(), 10)
 				return []outbox.Header{{Name: "X-Chime-Signature", Value: "timestamp=" + stamp + ",signature=" + chimeSign(stamp, string(body))}}
 			},
-		}}, nil
+		}), nil
+	case doorRemoved:
+		rings, err := r.count(`SELECT rings FROM doors WHERE name = ?`, p.Door)
+		if err != nil {
+			return nil, err
+		}
+		return func() ([]outbox.Call, error) {
+			left, err := r.count(`SELECT count(*) FROM doors`)
+			return []outbox.Call{r.api(ev, p.Door, fmt.Sprintf(`{"state":"removed","rings":%d,"left":%d}`, rings, left))}, err
+		}, nil
 	case bellAnswered:
-		return []outbox.Call{{
-			URL: r.base + "/api/doors/" + p.Door, Body: []byte(`{"state":"answered"}`), Due: ev.At, About: calling{Door: p.Door},
-			Headers: []outbox.Header{{Name: "Authorization", Value: "Bearer " + apiToken}, {Name: "Content-Type", Value: "application/json"}},
-		}}, nil
+		return now(r.api(ev, p.Door, `{"state":"answered"}`)), nil
 	case bellMissed:
-		return []outbox.Call{{Due: ev.At, Reason: "nobody knows what a missed bell sends", About: calling{Door: p.Door}}}, nil
+		return now(outbox.Call{Due: ev.At, Reason: "nobody knows what a missed bell sends", About: calling{Door: "front"}}), nil
 	case phoned:
 		c, _, err := r.box.Find(p.Call)
 		if err != nil {
@@ -109,10 +113,17 @@ func (r *callRules) Owes(ev eventlog.Event) ([]outbox.Call, error) {
 		}
 		if about, ok := c.About.(calling); ok && p.Code >= 500 && !about.Again {
 			about.Again = true
-			return []outbox.Call{{URL: c.URL, Headers: c.Headers, Body: c.Body, Stamp: c.Stamp, Due: ev.At.Add(10 * time.Second), About: about}}, nil
+			return now(outbox.Call{URL: c.URL, Headers: c.Headers, Body: c.Body, Stamp: c.Stamp, Due: ev.At.Add(10 * time.Second), About: about}), nil
 		}
 	}
-	return nil, nil
+	return nil, nil //nolint:nilnil // it owes nobody anything
+}
+
+func (r *callRules) api(ev eventlog.Event, door, body string) outbox.Call {
+	return outbox.Call{
+		URL: r.base + "/api/doors/" + door, Body: []byte(body), Due: ev.At, About: calling{Door: door},
+		Headers: []outbox.Header{{Name: "Authorization", Value: "Bearer " + apiToken}, {Name: "Content-Type", Value: "application/json"}},
+	}
 }
 
 func (*callRules) Attempt(call int64, o outbox.Outcome) outbox.Attempt {
@@ -127,37 +138,26 @@ func chimeSign(stamp, body string) string {
 }
 
 type callingToy struct {
-	*engine.Shell
+	*toy
 
 	box   *outbox.Outbox
 	rules *callRules
 	h     http.Handler
 }
 
-func newCallingToy(t *testing.T, clk *clock.Clock, seed, base string) *callingToy {
+func newCallingToy(t *testing.T, clk *clock.Clock, base string) *callingToy {
 	t.Helper()
-	rules := &callRules{base: base}
-	var err error
-	if rules.box, err = outbox.New(rules, outbox.Config{Clock: clk, Timeout: time.Minute}); err != nil {
-		t.Fatal(err)
-	}
-	s, held, err := engine.New(engine.Config{
-		Clock: clk, Rand: rng.New(7), Seed: strings.NewReader(seed),
-		Domains: func() []eventlog.Domain { return append(newDoorbells(), phones{}) }, Modules: []projection.Module{doors{}, phonesModule{}},
-		Around: func(*projection.Projection) (before, after []eventlog.Observer, err error) {
-			return nil, []eventlog.Observer{rules.box}, nil
-		},
-	})
+	state, err := projection.New(doorbells(), projection.Module{Name: "phones", Payloads: []eventlog.Payload{phoned{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	rules.box.Loaded(held)
-	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	return &callingToy{Shell: s, box: rules.box, rules: rules, h: control.New(s, rules.box.Routes(func(c outbox.Call, whole bool) any {
+	rules := &callRules{base: base, state: state}
+	if rules.box, err = outbox.New(rules, outbox.Config{Clock: clk, Timeout: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	tw := toyOf(t, engine.Config{Clock: clk, State: state, Around: rules.box.Around})
+	rules.box.Loaded(tw.held)
+	return &callingToy{toy: tw, box: rules.box, rules: rules, h: control.New(tw.Shell, rules.box.Routes(func(c outbox.Call, whole bool) any {
 		shown := map[string]any{"id": c.ID, "state": c.State, "about": c.About}
 		if whole {
 			shown["body"], shown["reason"] = string(c.Body), c.Reason
@@ -227,8 +227,8 @@ const (
 )
 
 // TestToyOutbox: a twin with rules of its own owes calls with its own signature or
-// credential, records what came of each in its own event, and follows a failure with
-// what its rules say. Its saved log makes the same again, and calls nobody.
+// credential, records what came of each as a write of its own, and follows a failure with
+// what its rules say.
 func TestToyOutbox(t *testing.T) {
 	t.Parallel()
 	they := newCalled(t)
@@ -240,7 +240,7 @@ func TestToyOutbox(t *testing.T) {
 		}
 		return http.StatusCreated, "ding"
 	}
-	tw := newCallingToy(t, stepFrom(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), "", they.url)
+	tw := newCallingToy(t, stepFrom(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), they.url)
 	c := caller{t, tw.h}
 	c.want(200, `bell_answered`, "POST", "/_twin/events", frontDoor+"\n"+ringFront+"\n"+openFront)
 	c.want(200, `{"settled":false,"next_due":"2026-01-01T00:00:01Z","deliveries":[{"about":{"door":"front"},"body":"{\"door\":\"front\"}","id":2001,"reason":"","state":"owed"},{"about":{"door":"front"},"body":"{\"state\":\"answered\"}","id":3001,`,
@@ -270,7 +270,6 @@ func TestToyOutbox(t *testing.T) {
 	c.want(422, `only the twin records this event`, "POST", "/_twin/events", `{"actor":"twin","type":"phoned","payload":{"call":2001,"ended":"answered"}}`)
 
 	c.want(200, ``, "POST", "/_twin/events", ringFront) // left owed
-	replaysTheSame(t, tw, they)
 	listsAPage(c)
 }
 
@@ -287,8 +286,7 @@ func TestToyOwesTooMany(t *testing.T) {
 		{"999", false, 999, 0}, {"1000", false, 999, 2}, {"5000", false, 999, 4002},
 		{"499", true, 998, 0}, {"500", true, 999, 1}, {"501", true, 999, 2},
 	} {
-		start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-		tw := newCallingToy(t, stepFrom(t, start), "", "http://127.0.0.1:9")
+		tw := newCallingToy(t, stepFrom(t, start()), "http://127.0.0.1:9")
 		if c.twice {
 			tw.rules.fault = &outbox.Fault{ID: 1, Effect: outbox.Duplicate}
 		}
@@ -308,9 +306,6 @@ func TestToyOwesTooMany(t *testing.T) {
 		last := calls[c.made-1]
 		if stands := strings.Contains(last.Reason, fmt.Sprintf("the last %d of the %s", c.stand, c.doors)); stands != (c.stand > 0) || stands != (last.State == outbox.Withheld) || stands && !strings.HasPrefix(last.Reason, outbox.PastLimit) {
 			t.Errorf("%+v: the last is %s: %q", c, last.State, last.Reason)
-		}
-		if st := tw.Status(); st.Broken != nil {
-			t.Errorf("%+v: %v", c, st.Broken)
 		}
 	}
 }
@@ -364,36 +359,24 @@ func listsAPage(c caller) {
 	}
 }
 
-func stepFrom(t *testing.T, at time.Time) *clock.Clock {
-	t.Helper()
-	clk, err := clock.NewStep(at, time.Second)
-	if err != nil {
+// TestToyOwesWhatWasAndIs: a rule reads the state on each side of its write, and another
+// write in the same transaction. What is rolled back owes nothing.
+func TestToyOwesWhatWasAndIs(t *testing.T) {
+	t.Parallel()
+	they := newCalled(t)
+	tw := newCallingToy(t, stepFrom(t, start()), they.url)
+	tw.did(t, "owner", doorAdded{Door: "front"}, doorAdded{Door: "back"})
+	ringAndRemove := []eventlog.Draft{{Actor: "visitor", Payload: bellRung{Door: "front"}}, {Actor: "owner", Payload: doorRemoved{Door: "front"}}}
+	if _, failed, err := tw.Do(append(ringAndRemove, ringAndRemove...)...); failed != 2 {
+		t.Fatalf("a ring at a door that is gone: %d, %v", failed, err)
+	}
+	if _, _, err := tw.Do(ringAndRemove...); err != nil {
 		t.Fatal(err)
 	}
-	return clk
-}
-
-// replaysTheSame loads the toy's saved log: it saves to the same bytes, owes the
-// same calls with what came of them, and calls nobody.
-func replaysTheSame(t *testing.T, tw *callingToy, they *called) {
-	t.Helper()
-	c := caller{t, tw.h}
-	saved := c.want(200, `"type":"phoned"`, "GET", "/_twin/events", "")
-	listed := c.want(200, `"state":"owed"`, "GET", "/_twin/webhooks", "")
-	before := they.received()
-	again := caller{t, newCallingToy(t, stepFrom(t, tw.Status().Clock.Now), saved, they.url).h}
-	if got := again.want(200, "", "GET", "/_twin/events", ""); got != saved {
-		t.Errorf("the saved log loads to\n%s\nwant\n%s", got, saved)
-	}
-	// What was owed as the log was saved, or withheld, is the past's.
-	_, want, _ := strings.Cut(listed, `"deliveries":`)
-	want = strings.NewReplacer(`"state":"owed"`, `"state":"past"`, `"state":"withheld"`, `"state":"past"`).Replace(want)
-	if got := again.want(200, `{"settled":true,"next_due":null,`, "GET", "/_twin/webhooks", ""); want == "" || !strings.HasSuffix(got, want) {
-		t.Errorf("the saved log owes\n%s\nwant\n%s", got, want)
-	}
-	again.want(200, `{"delivered":[],"settled":true`, "POST", "/_twin/webhooks/deliver", "")
-	if got := they.received(); !slices.Equal(got, before) {
-		t.Errorf("the load called %q", got[len(before):])
+	(caller{t, tw.h}).want(200, `"settled":true`, "POST", "/_twin/webhooks/deliver", "")
+	want := []string{`POST /chime {"door":"front"}`, `POST /api/doors/front {"state":"removed","rings":1,"left":1}`}
+	if got := they.received(); !slices.Equal(got, want) {
+		t.Errorf("called %q, want %q", got, want)
 	}
 }
 
@@ -402,7 +385,7 @@ func replaysTheSame(t *testing.T, tw *callingToy, they *called) {
 func TestToyOutboxOnAWallClock(t *testing.T) {
 	t.Parallel()
 	they := newCalled(t)
-	tw := newCallingToy(t, clock.NewWall(), "", they.url)
+	tw := newCallingToy(t, clock.NewWall(), they.url)
 	c := caller{t, tw.h}
 	they.answer = func(path string) (int, string) {
 		if path == "/chime" {

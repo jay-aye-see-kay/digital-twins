@@ -127,9 +127,9 @@ func (o *Outbox) oweFrom(seq int64) error {
 	return nil
 }
 
-// attempted puts an attempt with its call: the one in flight, or as a log is
-// loaded, a past one.
-func (o *Outbox) attempted(ev eventlog.Event, id int64) error {
+// attemptable refuses an attempt at a call that isn't the one in flight, or in a seed, a past
+// one.
+func (o *Outbox) attemptable(ev eventlog.Event, id int64) error {
 	c, sendable := o.find(id), InFlight
 	if o.loading {
 		sendable = Past
@@ -142,7 +142,12 @@ func (o *Outbox) attempted(ev eventlog.Event, id int64) error {
 	case c.State != sendable:
 		return fmt.Errorf("%w: event %d (%s) names delivery %d, which is %s", ErrAttempt, ev.Seq, ev.Type(), id, c.State)
 	}
+	return nil
+}
+
+// attempted puts an attempt with its call.
+func (o *Outbox) attempted(ev eventlog.Event, id int64) {
+	c := o.find(id)
 	c.State, c.Recorded = Attempted, &ev
 	o.packer.pack(c)
-	return nil
 }

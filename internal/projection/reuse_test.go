@@ -19,14 +19,14 @@ import (
 // the same whose aren't.
 func reusing(t *testing.T) (img, plain *projection.Image) {
 	t.Helper()
-	first := newProjection(t, userModule{name: "a"})
+	first := newProjection(t, users("a"))
 	defer first.Close() //nolint:errcheck // a test
 	for i, login := range []string{"alice", "bob"} {
-		if err := first.Observe(userEvent(int64(i+1), login)); err != nil {
+		if err := do(first, userEvent(int64(i+1), login)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	plain, err := first.Image(context.Background())
+	plain, err := first.Image(context.Background(), time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,11 +40,11 @@ func reusing(t *testing.T) (img, plain *projection.Image) {
 
 func fromImage(t *testing.T, img *projection.Image) *projection.Projection {
 	t.Helper()
-	p, err := projection.FromImage(img, userModule{name: "a"})
+	p, err := projection.FromImage(img, users("a"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Bind(func() (time.Time, error) { return time.Time{}, nil })
+	p.Bind(func() time.Time { return time.Time{} })
 	return p
 }
 
@@ -67,7 +67,7 @@ func closed(t *testing.T, p *projection.Projection) {
 func execs(t *testing.T, p *projection.Projection, queries ...string) {
 	t.Helper()
 	for _, q := range queries {
-		if _, err := projection.DB(p).ExecContext(context.Background(), q); err != nil {
+		if _, err := projection.Database(p).ExecContext(context.Background(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -82,7 +82,7 @@ func asFresh(t *testing.T, got *projection.Projection, plain *projection.Image) 
 	defer closed(t, fresh)
 	var clocks [2]string
 	for i, p := range []*projection.Projection{got, fresh} {
-		if err := projection.DB(p).QueryRowContext(context.Background(), `SELECT now FROM temp.read_clock`).Scan(&clocks[i]); err != nil {
+		if err := projection.Database(p).QueryRowContext(context.Background(), `SELECT now FROM temp.read_clock`).Scan(&clocks[i]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -100,9 +100,9 @@ func asFresh(t *testing.T, got *projection.Projection, plain *projection.Image) 
 		seq   int64
 		login string
 		want  error
-	}{{3, "carol", nil}, {4, "sys", errSystemRan}, {4, "boom", errBoom}, {4, "dave", nil}} {
+	}{{3, "carol", nil}, {4, "sys", projection.ErrFault}, {4, "boom", projection.ErrFault}, {4, "dave", nil}} {
 		for _, p := range []*projection.Projection{got, fresh} {
-			if err := p.Observe(userEvent(step.seq, step.login)); !errors.Is(err, step.want) {
+			if err := do(p, userEvent(step.seq, step.login)); !errors.Is(err, step.want) {
 				t.Errorf("event %d of %s: %v, want %v", step.seq, step.login, err, step.want)
 			}
 		}
@@ -123,7 +123,7 @@ func eventUses() []use {
 		{"writes", func(t *testing.T, p *projection.Projection) {
 			t.Helper()
 			for i, login := range []string{"carol", "dave", "erin"} {
-				if err := p.Observe(userEvent(int64(i+3), login)); err != nil {
+				if err := do(p, userEvent(int64(i+3), login)); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -133,26 +133,28 @@ func eventUses() []use {
 		}},
 		{"a refused write", func(t *testing.T, p *projection.Projection) {
 			t.Helper()
-			if err := p.Observe(userEvent(9, "carol")); !errors.Is(err, projection.ErrOutOfOrder) {
-				t.Errorf("an event out of order: %v", err)
+			if err := do(p, userEvent(3, "")); !errors.Is(err, eventlog.ErrInvalid) {
+				t.Errorf("a user with no name: %v", err)
+			}
+		}},
+		{"a write inside another that is rolled back", func(t *testing.T, p *projection.Projection) {
+			t.Helper()
+			if err := p.Atomically(func(tx projection.Tx) error {
+				if err := do(p, userEvent(3, "sys")); !errors.Is(err, projection.ErrFault) {
+					t.Errorf("a system that fails: %v", err)
+				}
+				return p.Do(tx, userEvent(3, "carol"), nil)
+			}); err != nil {
+				t.Error(err)
 			}
 		}},
 		{"a tick that broke half way", func(t *testing.T, p *projection.Projection) {
 			t.Helper()
-			if err := p.Observe(userEvent(3, "carol")); err != nil {
+			if err := do(p, userEvent(3, "carol")); err != nil {
 				t.Fatal(err)
 			}
-			if err := p.Observe(userEvent(4, "sys")); !errors.Is(err, errSystemRan) {
+			if err := do(p, userEvent(4, "sys")); !errors.Is(err, projection.ErrFault) {
 				t.Errorf("a system that fails: %v", err)
-			}
-		}},
-		{"a rebuild", func(t *testing.T, p *projection.Projection) {
-			t.Helper()
-			if err := p.Rebuild([]eventlog.Event{userEvent(1, "dana")}); err != nil {
-				t.Fatal(err)
-			}
-			if n := count(t, p, "a_users"); n != 1 {
-				t.Errorf("%d users after the rebuild, want 1", n)
 			}
 		}},
 	}
@@ -164,7 +166,7 @@ func otherUses() []use {
 	return []use{
 		{"the read clock and a trace", func(t *testing.T, p *projection.Projection) {
 			t.Helper()
-			p.Bind(func() (time.Time, error) { return time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), nil })
+			p.Bind(func() time.Time { return time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC) })
 			p.Trace(readtrace.New())
 			count(t, p, "a_users")
 		}},
@@ -175,7 +177,7 @@ func otherUses() []use {
 		{"a statement that fails", func(t *testing.T, p *projection.Projection) {
 			t.Helper()
 			for _, q := range []string{`SELECT nothing FROM nowhere`, `INSERT INTO a_users (id, login) VALUES (1, 'again')`} {
-				if _, err := projection.DB(p).ExecContext(ctx, q); err == nil {
+				if _, err := projection.Database(p).ExecContext(ctx, q); err == nil {
 					t.Errorf("%s ran", q)
 				}
 			}
@@ -184,7 +186,7 @@ func otherUses() []use {
 			t.Helper()
 			gone, cancel := context.WithCancel(ctx)
 			cancel()
-			if err := projection.DB(p).QueryRowContext(gone, `SELECT login FROM a_users`).Scan(new(string)); !errors.Is(err, context.Canceled) {
+			if err := projection.Database(p).QueryRowContext(gone, `SELECT login FROM a_users`).Scan(new(string)); !errors.Is(err, context.Canceled) {
 				t.Errorf("a read of nobody's: %v", err)
 			}
 		}},
@@ -300,7 +302,7 @@ func TestATransactionLeftOpen(t *testing.T) {
 	img, plain := reusing(t)
 	p := fromImage(t, img)
 	conn, reads := connOf(t, p), readDB(t, p)
-	tx, err := projection.DB(p).BeginTx(ctx, nil)
+	tx, err := projection.Database(p).BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +328,7 @@ func TestATransactionLeftOpen(t *testing.T) {
 	if _, err := reads.QueryContext(ctx, `SELECT login FROM a_users`); err == nil { //nolint:sqlclosecheck,rowserrcheck // it fails
 		t.Error("a read of a closed projection ran")
 	}
-	if err := p.Observe(userEvent(3, "late")); !errors.Is(err, projection.ErrDatabase) {
+	if err := do(p, userEvent(3, "late")); !errors.Is(err, projection.ErrDatabase) {
 		t.Errorf("an event for a closed projection: %v", err)
 	}
 	if err := p.Close(); err != nil {
@@ -340,7 +342,7 @@ func TestReusedStatementsStayPrepared(t *testing.T) {
 	img, _ := reusing(t)
 	for i := range 3 {
 		p := fromImage(t, img)
-		if err := p.Observe(userEvent(3, "carol")); err != nil {
+		if err := do(p, userEvent(3, "carol")); err != nil {
 			t.Fatal(err)
 		}
 		count(t, p, "a_users")
@@ -380,10 +382,10 @@ func TestIdleConnectionsAreBounded(t *testing.T) {
 func TestAnImageOfAReusedDatabase(t *testing.T) {
 	img, plain := reusing(t)
 	p := fromImage(t, img)
-	if err := p.Observe(userEvent(3, "carol")); err != nil {
+	if err := do(p, userEvent(3, "carol")); err != nil {
 		t.Fatal(err)
 	}
-	later, err := p.Image(context.Background())
+	later, err := p.Image(context.Background(), time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,8 +397,8 @@ func TestAnImageOfAReusedDatabase(t *testing.T) {
 	for _, tc := range []struct {
 		login string
 		want  error
-	}{{"sys", errSystemRan}, {"dave", nil}} {
-		if err := p.Observe(userEvent(4, tc.login)); !errors.Is(err, tc.want) {
+	}{{"sys", projection.ErrFault}, {"dave", nil}} {
+		if err := do(p, userEvent(4, tc.login)); !errors.Is(err, tc.want) {
 			t.Errorf("%s after the image: %v, want %v", tc.login, err, tc.want)
 		}
 	}

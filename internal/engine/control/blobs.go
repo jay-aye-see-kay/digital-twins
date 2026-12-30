@@ -12,28 +12,6 @@ import (
 // (docs/packages.md#the-blob-store).
 const BlobPath = "/_twin/blobs/"
 
-type blobJSON struct {
-	Digest digest.Digest `json:"digest"`
-	Size   int64         `json:"size"`
-	Inline bool          `json:"inline"`
-}
-
-// blobs lists what the log names, so a harness knows what to move with it.
-func (c *control) blobs(w http.ResponseWriter, _ *http.Request) {
-	refs, err := c.twin.NamedBlobs()
-	if err != nil {
-		Fail(w, err)
-		return
-	}
-	out := make([]blobJSON, 0, len(refs))
-	for _, r := range refs {
-		out = append(out, blobJSON{Digest: r.Digest, Size: r.Size, Inline: r.Inline()})
-	}
-	WriteJSON(w, http.StatusOK, struct {
-		Blobs []blobJSON `json:"blobs"`
-	}{out})
-}
-
 func requestDigest(r *http.Request) digest.Digest {
 	return digest.Digest(strings.TrimPrefix(r.URL.Path, BlobPath))
 }

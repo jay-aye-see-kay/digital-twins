@@ -3,23 +3,18 @@ package projection
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// ErrPayload means an event's payload isn't the type registered for its type, which the
-// log prevents.
-var ErrPayload = errors.New("unexpected payload type")
-
 // On is a handler of one payload type.
-func On[P eventlog.Payload](apply func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error) Handler {
-	return func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func On[P eventlog.Payload](apply func(ctx context.Context, tx Tx, ev eventlog.Event, p P) error) Handler {
+	return func(ctx context.Context, tx Tx, ev eventlog.Event) error {
 		p, ok := ev.Payload.(P)
 		if !ok {
-			return fmt.Errorf("%w: %T for %s", ErrPayload, ev.Payload, ev.Type())
+			return fmt.Errorf("%w: a %T for %s", ErrFault, ev.Payload, ev.Type())
 		}
 		return apply(ctx, tx, ev, p)
 	}
@@ -27,7 +22,7 @@ func On[P eventlog.Payload](apply func(ctx context.Context, tx *sql.Tx, ev event
 
 // ExecOne runs a statement that has to change one row: an event names what there is, so
 // anything else is the twin's fault.
-func ExecOne(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
+func ExecOne(ctx context.Context, tx Tx, query string, args ...any) error {
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDatabase, err)
@@ -37,7 +32,7 @@ func ExecOne(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
 		return fmt.Errorf("%w: %w", ErrDatabase, err)
 	}
 	if n != 1 {
-		return fmt.Errorf("%w: %d rows changed, not 1", ErrApply, n)
+		return fmt.Errorf("%w: %d rows changed, not 1", ErrFault, n)
 	}
 	return nil
 }

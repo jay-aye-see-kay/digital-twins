@@ -26,7 +26,7 @@ import (
 )
 
 // traceSlot holds the trace of the request being served, if any. One slot
-// belongs to a projection and outlives a Rebuild's database.
+// belongs to a projection.
 type traceSlot struct {
 	cur atomic.Pointer[readtrace.Trace]
 }

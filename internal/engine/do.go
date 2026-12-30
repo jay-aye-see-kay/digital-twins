@@ -1,0 +1,285 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+)
+
+// ErrRefusedOwn means that the twin refused a write that it offered itself, or that it
+// offers them without end, which is a fault of the twin's.
+var ErrRefusedOwn = errors.New("the twin refused what it called for itself, which is a fault of the twin's")
+
+// maxOwn is how many writes of its own the twin makes in one second, with nobody writing
+// between: a run of the most jobs there are starts and ends them all at once.
+const maxOwn = 50_000
+
+// own is what the twin knows of the writes it offers itself (projection.Module's FollowUps
+// and Deadlines).
+type own struct {
+	leaveOut bool // Config.LeaveOut
+	logger   *slog.Logger
+	// refused are those refused ever, by their key, and left those that aren't offered
+	// again until somebody writes, which may have the state take them after all.
+	refused, left map[string]bool
+	// made counts those made at the second at, since somebody wrote.
+	made int
+	at   time.Time
+}
+
+// Do does writes, all of them or none, as somebody's one request: Held.Do, for who doesn't
+// hold the twin.
+func (s *Shell) Do(drafts ...eventlog.Draft) (done []eventlog.Event, failed int, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.do(drafts, true)
+}
+
+// do does writes in order, all of them or none. One with no time happens now, and a step
+// clock then steps: once if they are together, one request's, and all in one second, and
+// else for each. failed is the index of the one refused, or -1. The caller holds the lock.
+func (s *Shell) do(drafts []eventlog.Draft, together bool) (done []eventlog.Event, failed int, err error) {
+	failed = -1
+	steps := false
+	err = s.whole(func(tx projection.Tx) error {
+		for i, d := range drafts {
+			failed = i
+			at, err := s.timeOf(tx, d, together && i > 0)
+			if err != nil {
+				return err
+			}
+			ev, err := s.write(tx, at, d)
+			if err == nil {
+				s.own.made, s.own.left = 0, nil
+				err = s.follow(tx)
+			}
+			if err != nil {
+				return err
+			}
+			done = append(done, ev)
+			if _, still := d.Payload.(eventlog.Unstepped); still || !d.At.IsZero() {
+				continue
+			}
+			if together {
+				steps = true
+			} else {
+				s.clock.Advance()
+			}
+		}
+		if steps {
+			s.clock.Advance()
+		}
+		failed = -1
+		return nil
+	})
+	if err != nil {
+		return nil, failed, err
+	}
+	return done, failed, nil
+}
+
+// timeOf is when a draft happens, once what comes before it is made. What is due at the
+// very second of one that has its own time comes after it: that one is in time.
+func (s *Shell) timeOf(tx projection.Tx, d eventlog.Draft, sameSecond bool) (time.Time, error) {
+	now := s.clock.Now()
+	switch {
+	case !d.At.IsZero() && d.At.Before(now):
+		return now, fmt.Errorf("%w: %s is before the clock's now, %s", eventlog.ErrTimestamp, d.At.Format(time.RFC3339), now.Format(time.RFC3339))
+	case !d.At.IsZero():
+		if d.At.After(now) {
+			if err := s.clock.Set(d.At); err != nil {
+				return now, fmt.Errorf("%w: %w", eventlog.ErrTimestamp, err)
+			}
+		}
+		return d.At, s.reach(tx, d.At)
+	case sameSecond:
+		return now, nil
+	}
+	return now, s.reach(tx, secondAfter(now))
+}
+
+// write numbers and does one write.
+func (s *Shell) write(tx projection.Tx, at time.Time, d eventlog.Draft) (eventlog.Event, error) {
+	ev := s.numbered(at, d)
+	if err := ev.Valid(); err != nil {
+		return ev, err //nolint:wrapcheck // it says what it is
+	}
+	return ev, s.state.Do(tx, ev, s.beside) //nolint:wrapcheck // as above
+}
+
+func (s *Shell) numbered(at time.Time, d eventlog.Draft) eventlog.Event {
+	return eventlog.Event{Seq: s.state.Applied() + 1, At: at, Actor: d.Actor, Installation: d.Installation, Job: d.Job, Payload: d.Payload}
+}
+
+// beside keeps the bytes that a write has in it, so that whoever reads a blob need not know
+// which kind it is, and tells who else is told (Config.Around).
+func (s *Shell) beside(tx projection.Tx, ev eventlog.Event) (after func() error, err error) {
+	if n, ok := ev.Payload.(blob.Namer); ok && s.blobs != nil {
+		for _, r := range n.Blobs() {
+			if err := s.blobs.Keep(r); err != nil {
+				return nil, fmt.Errorf("keep a blob: %w", err)
+			}
+		}
+	}
+	if s.around == nil {
+		return nil, nil //nolint:nilnil // nothing to do after it
+	}
+	return s.around(tx, ev)
+}
+
+// whole does all of fn or none of it, the clock's moves included, on a clock that stands
+// still but for those. The caller holds the lock.
+func (s *Shell) whole(fn func(tx projection.Tx) error) error {
+	defer s.clock.Hold()()
+	was := *s.clock
+	if err := s.state.Atomically(fn); err != nil {
+		*s.clock = was
+		return err //nolint:wrapcheck // it says what it is
+	}
+	s.wake()
+	return nil
+}
+
+// follow makes what the state calls for after a write, one by one, as each may call for
+// more, or for something else.
+func (s *Shell) follow(tx projection.Tx) error {
+	for {
+		d, ok := s.called(tx.DB)
+		if !ok {
+			return nil
+		}
+		if err := s.makeOwn(s.state.Last(), d); err != nil {
+			return err
+		}
+	}
+}
+
+func (s *Shell) called(db projection.DB) (next eventlog.Draft, ok bool) {
+	for _, asks := range s.followUps {
+		asks(db, func(d eventlog.Draft) (goOn bool) {
+			if s.isLeft(d) {
+				return true
+			}
+			next, ok = d, true
+			return false
+		})
+		if ok {
+			return next, true
+		}
+	}
+	return next, false
+}
+
+// reach makes what time brings on before a moment, the soonest first, each at its own time
+// and with what it calls for. One that only a later write called for is late, and takes
+// that one's time.
+func (s *Shell) reach(tx projection.Tx, before time.Time) error {
+	for {
+		at, d, ok := s.due(tx.DB)
+		if !ok || !at.Before(before) {
+			return nil
+		}
+		if last := s.state.Last(); at.Before(last) {
+			at = last
+		}
+		if err := s.makeOwn(at, d); err != nil {
+			return err
+		}
+		if err := s.follow(tx); err != nil {
+			return err
+		}
+	}
+}
+
+// due is what time alone brings on next, and when.
+func (s *Shell) due(db projection.DB) (at time.Time, next eventlog.Draft, ok bool) {
+	for _, asks := range s.deadlines {
+		asks(db, func(when time.Time, d eventlog.Draft) (goOn bool) {
+			if s.isLeft(d) {
+				return true
+			}
+			if eventlog.Holds(when) && (!ok || when.Before(at)) { // no clock gets to one it can't hold
+				at, next, ok = when, d, true
+			}
+			return false
+		})
+	}
+	return at, next, ok
+}
+
+// makeOwn makes a write that the twin's own modules offer, or leaves it out.
+func (s *Shell) makeOwn(at time.Time, d eventlog.Draft) error {
+	if !at.Equal(s.own.at) {
+		s.own.at, s.own.made = at, 0
+	}
+	s.own.made++
+	err := s.state.Atomically(func(tx projection.Tx) error {
+		if s.own.made > maxOwn {
+			return fmt.Errorf("%w: %d in one second", ErrRefusedOwn, maxOwn)
+		}
+		_, err := s.write(tx, at, d)
+		return err
+	})
+	if err == nil {
+		return nil
+	}
+	if !s.own.leaveOut {
+		return fmt.Errorf("%w: %w: %s", projection.ErrFault, ErrRefusedOwn, err.Error())
+	}
+	key := keyOf(d)
+	if s.own.left == nil {
+		s.own.left = map[string]bool{}
+	}
+	s.own.left[key] = true
+	if !s.own.refused[key] {
+		s.own.refused[key] = true
+		s.own.logger.Error("the twin refused what it called for itself, and went on without it: a fault of the twin's, please report it",
+			slog.String("type", string(d.Payload.EventType())), slog.String("at", projection.FormatTime(at)),
+			slog.String("actor", d.Actor), slog.String("reason", err.Error()))
+	}
+	return nil
+}
+
+func (s *Shell) isLeft(d eventlog.Draft) bool { return len(s.own.left) > 0 && s.own.left[keyOf(d)] }
+
+// keyOf tells one offer from another.
+func keyOf(d eventlog.Draft) string {
+	raw, err := eventlog.Event{Actor: d.Actor, Installation: d.Installation, Job: d.Job, Payload: d.Payload}.MarshalJSON()
+	if err != nil {
+		return fmt.Sprintf("%#v", d)
+	}
+	return string(raw)
+}
+
+// nextDue is when time alone brings on something next.
+//
+//nolint:contextcheck,nolintlint // contextcheck reads it here: it is the question of no request
+func (s *Shell) nextDue() (at time.Time, ok bool, err error) {
+	if len(s.deadlines) == 0 {
+		return at, false, nil
+	}
+	err = s.state.Ask(context.Background(), func(db projection.DB) error {
+		at, _, ok = s.due(db)
+		return nil
+	})
+	return at, ok, err //nolint:wrapcheck // it says what it is
+}
+
+// catchUp makes what has fallen due by the clock's now: a wall clock moves unannounced, and a
+// step clock after the write that moves it.
+func (s *Shell) catchUp() error {
+	at, ok, err := s.nextDue()
+	if err != nil || !ok || at.After(s.clock.Now()) {
+		return err
+	}
+	return s.whole(func(tx projection.Tx) error { return s.reach(tx, secondAfter(s.clock.Now())) })
+}
+
+// secondAfter is the limit that lets in what is due at now: times are whole seconds.
+func secondAfter(now time.Time) time.Time { return now.Add(time.Second) }

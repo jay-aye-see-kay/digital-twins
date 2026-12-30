@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // ErrUsage means a flag or an environment variable has a bad value.
@@ -69,8 +68,8 @@ func (s *Seeded) Parse(flags *flag.FlagSet, args []string, env Env) error {
 	chosen := env.Or("CLOCK", "") != ""
 	flags.StringVar(&s.SeedFile, "seed-file", env.Or("SEED_FILE", ""), "JSONL events to load at startup"+named("SEED_FILE"))
 	flags.StringVar(&s.ClockMode, "clock", env.Or("CLOCK", s.ClockMode), "clock mode: step, manual or wall"+named("CLOCK"))
-	flags.StringVar(&s.ClockStart, "clock-start", env.Or("CLOCK_START", ""), "start time of a step or manual clock, RFC 3339, whole seconds; default where a saved log says its clock stood, else the time of the seed's last event, so a seed is fully visible, or "+startWithNoSeed+" with no seed; start earlier to schedule the seed's later events"+named("CLOCK_START"))
-	step := flags.String("clock-step", env.Or("CLOCK_STEP", "1s"), "how far a step clock moves per recorded event, such as 1s, or 0 for same-second ties"+named("CLOCK_STEP"))
+	flags.StringVar(&s.ClockStart, "clock-start", env.Or("CLOCK_START", ""), "start time of a step or manual clock, RFC 3339, whole seconds; default the time of the seed's last event, before which it can't start, or "+startWithNoSeed+" with no seed"+named("CLOCK_START"))
+	step := flags.String("clock-step", env.Or("CLOCK_STEP", "1s"), "how far a step clock moves per write, such as 1s, or 0 for same-second ties"+named("CLOCK_STEP"))
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", ErrUsage, err)
 	}
@@ -121,22 +120,16 @@ func (s *Seeded) Clock(start time.Time) (*clock.Clock, error) {
 	return c, nil
 }
 
-// SeedEnd is where a clock starts unless told otherwise: where a saved log says that its
-// clock stood (eventlog.Stood), and of a seed with no such line the time of its last event, so
-// that everything in it is visible, and nothing is scheduled by accident. An empty seed starts at StartWithNoSeed. The error, ErrSeed, is the first
+// SeedEnd is where a clock starts unless told otherwise: the time of a seed's last line. An
+// empty seed starts at StartWithNoSeed. The error, ErrSeed, is the first
 // line that has no time to read, and the time is then that of the others: the twin says
-// the same of the line in its own words as it loads the seed, so a command may leave it
+// the same of the line in its own words as it does the seed, so a command may leave it
 // to it.
 func SeedEnd(seed []byte) (time.Time, error) {
 	end, found := StartWithNoSeed(), false
-	var stood *time.Time
 	var bad error
 	for i, line := range bytes.Split(seed, []byte("\n")) {
 		if len(bytes.TrimSpace(line)) == 0 {
-			continue
-		}
-		if at, ok := eventlog.Stood(line); ok {
-			stood = &at
 			continue
 		}
 		at, err := when(line)
@@ -146,9 +139,6 @@ func SeedEnd(seed []byte) (time.Time, error) {
 		case err == nil && (!found || at.After(end)):
 			end, found = at, true
 		}
-	}
-	if stood != nil {
-		end = *stood
 	}
 	return end, bad
 }
@@ -178,7 +168,7 @@ func Logger(w io.Writer) *slog.Logger {
 	}}))
 }
 
-// Refusals has the twin of a command go on without an event that it made itself and
-// refused, and say so. In a test the command's twin breaks, as any other does there: a
+// LeaveOut has the twin of a command go on without a write of its own that it refused, and
+// say so (engine.Config). In a test the command's twin fails, as any other does there: a
 // test that a fault of the twin's passes by is no test of it.
-func Refusals() eventlog.Refusals { return eventlog.Refusals{GoOn: !testing.Testing()} }
+func LeaveOut() bool { return !testing.Testing() }

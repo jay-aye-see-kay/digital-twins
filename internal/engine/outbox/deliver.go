@@ -37,7 +37,7 @@ const DefaultMaxDeliveries = 1000
 type DeliverOptions struct {
 	// Max is how many deliveries it may send, 0 for DefaultMaxDeliveries.
 	Max int
-	// FromSequence, if not 0, first makes the deliveries of the loaded log's
+	// FromSequence, if not 0, first makes the deliveries of the seed's
 	// events from that one on, that had no attempt, owed.
 	FromSequence int64
 }
@@ -103,13 +103,12 @@ func (o *Outbox) Deliver(ctx context.Context, opts DeliverOptions) (Delivered, e
 // KeepDelivering sends the deliveries of a twin on a wall clock as they fall
 // due, one at a time, until ctx ends, and sleeps while none is. It is the twin's
 // only goroutine, and the caller's to start and to wait for
-// (docs/server.md#concurrency). It also releases the scheduled events and
-// makes the deadlines (eventlog.Waker) as the clock reaches them, which on a wall
-// clock nobody else may come to do.
+// (docs/server.md#concurrency). It also makes the deadlines (projection.Module) as the
+// clock reaches them, which on a wall clock nobody else may come to do.
 //
 // It returns nil once ctx has ended: a delivery that was in flight is then owed
 // again, with no attempt recorded, though its consumer may have acted on it. It
-// ends early only with what broke the twin, or a delivery it can't make sense
+// ends early only with a fault of the twin's, or a delivery it can't make sense
 // of.
 func (o *Outbox) KeepDelivering(ctx context.Context) error {
 	if err := o.startDelivering(true, 0); err != nil {
@@ -148,14 +147,17 @@ type idle struct {
 func (o *Outbox) nextOrIdle() (*taken, idle, error) {
 	o.held.Lock()
 	defer o.held.Unlock()
-	if err := o.healthy(); err != nil {
+	if err := o.catchUp(); err != nil {
 		return nil, idle{}, err
 	}
 	if d := o.takeDue(); d != nil {
 		return d, idle{}, nil
 	}
 	until := idle{changed: o.held.Changes()}
-	due, some := o.held.NextDue()
+	due, some, err := o.held.NextDue()
+	if err != nil {
+		return nil, idle{}, err //nolint:wrapcheck // it says what failed
+	}
 	if owed, ok := o.nextDue(); ok && (!some || owed.Before(due)) {
 		due, some = owed, true
 	}
@@ -191,7 +193,7 @@ func (o *Outbox) startDelivering(background bool, from int64) error {
 	case o.delivering:
 		return ErrDelivering
 	}
-	if err := o.healthy(); err != nil {
+	if err := o.catchUp(); err != nil {
 		return err
 	}
 	if from != 0 {
@@ -234,7 +236,7 @@ func (o *Outbox) takeDue() *taken {
 func (o *Outbox) nextDelivery(sent []int64, limit int) (*taken, *Delivered, error) {
 	o.held.Lock()
 	defer o.held.Unlock()
-	if err := o.healthy(); err != nil {
+	if err := o.catchUp(); err != nil {
 		return nil, nil, err
 	}
 	if len(sent) < limit {
@@ -298,14 +300,14 @@ func (o *Outbox) send(ctx context.Context, d taken) (attempted bool, err error) 
 		o.held.Wake() // no event says so
 		return false, nil
 	}
-	if err := o.healthy(); err != nil {
+	if err := o.catchUp(); err != nil {
 		return false, err
 	}
 	if timedOut {
 		out = Outcome{End: TimedOut}
 	}
 	out.Took = o.clock.Now().Sub(d.at)
-	if _, err := o.held.Append(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: o.rules.Attempt(d.ID, out)}); err != nil {
+	if _, _, err := o.held.Do(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: o.rules.Attempt(d.ID, out)}); err != nil {
 		return false, fmt.Errorf("record webhook delivery %d: %w", d.ID, err)
 	}
 	return true, nil

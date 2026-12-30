@@ -4,7 +4,7 @@ package projection
 // that starts from an image needs a database of its own, and making one is a
 // connection, a copy of the image, SQLite reading the whole schema and every
 // statement prepared again. A connection of a reusing image (Image.Reusing)
-// holds a transaction open from the image on, and a tick's own transaction is
+// holds a transaction open from the image on, and a write's own transaction is
 // a savepoint in it, so rolling back the outer one leaves the image as it was
 // and the statements prepared. Closing the database does that, and leaves the
 // connection for the next one from the image.
@@ -94,13 +94,10 @@ func giveIdle(c *idleConn) error {
 // puts its database back as the image has it, for the next FromImage. A
 // projection of it answers as one of the image does. It is for tests, where one
 // binary makes hundreds of projections of one image; a process that makes one
-// gains nothing.
+// gains nothing. A deferred constraint would never be checked, as the outermost
+// transaction, which here is never committed, is where that is done: no module has one.
 func (i *Image) Reusing() *Image {
-	out := *i
-	// A deferred constraint is checked when the outermost transaction commits,
-	// which here none does.
-	out.reuse = !strings.Contains(strings.ToUpper(i.schema), "DEFERR")
-	return &out
+	return &Image{db: i.db, reuse: true}
 }
 
 // reused opens a database on an idle connection of the image, or else a new one
@@ -217,7 +214,7 @@ func undoable(query string) bool {
 	case "SELECT", "WITH", "INSERT", "UPDATE", "DELETE", "REPLACE":
 		return true
 	}
-	return false
+	return query == sqlNest || query == sqlUnnest || query == sqlNestBack
 }
 
 // putBack leaves a held connection for the next projection of its image, and

@@ -2,7 +2,6 @@ package command
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 
@@ -39,8 +38,8 @@ type Sender interface {
 
 // KeepDelivering has a twin on a wall clock send its webhooks by itself, as its service
 // does, until ctx ends or stop is called, which waits for the end. On another clock the
-// harness asks for each round, and nothing is started. A twin that breaks ends it and is
-// still served, to say so; anything else that ends it is reported on failed.
+// harness asks for each round, and nothing is started. What else ends it is reported on
+// failed.
 func KeepDelivering(ctx context.Context, t Sender, failed chan<- error) (stop func()) {
 	if t.ReadClock().Mode != clock.Wall {
 		return func() {}
@@ -49,7 +48,7 @@ func KeepDelivering(ctx context.Context, t Sender, failed chan<- error) (stop fu
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if err := t.KeepDelivering(ctx); err != nil && !errors.Is(err, engine.ErrBroken) {
+		if err := t.KeepDelivering(ctx); err != nil {
 			failed <- fmt.Errorf("send webhooks: %w", err)
 		}
 	}()

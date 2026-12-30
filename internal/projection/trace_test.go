@@ -49,10 +49,10 @@ func logins(ctx context.Context, t *testing.T, db projection.ReadDB) []string {
 func TestTraceRecordsWhatAReadRead(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	p := newProjection(t, userModule{name: "a"})
+	p := newProjection(t, users("a"))
 	defer p.Close() //nolint:errcheck // a test
 	for i, login := range []string{"alice", "bob"} {
-		if err := p.Observe(userEvent(int64(i+1), login)); err != nil {
+		if err := do(p, userEvent(int64(i+1), login)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -86,7 +86,7 @@ func TestTraceRecordsWhatAReadRead(t *testing.T) {
 	if why, err := tr.Verify(inputs{p}); why != "" || err != nil {
 		t.Fatalf("the trace doesn't hold in its own state: %q, %v", why, err)
 	}
-	if err := p.Observe(userEvent(3, "carol")); err != nil {
+	if err := do(p, userEvent(3, "carol")); err != nil {
 		t.Fatal(err)
 	}
 	if why, err := tr.Verify(inputs{p}); !strings.Contains(why, "SELECT login FROM a_users ORDER BY id") || err != nil {
@@ -110,21 +110,12 @@ func TestTraceIsIncomplete(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "outside Projection.Read"},
-		{"a tick", func(t *testing.T, p *projection.Projection) {
+		{"a write", func(t *testing.T, p *projection.Projection) {
 			t.Helper()
-			if err := p.Observe(userEvent(2, "bob")); err != nil {
+			if err := do(p, userEvent(2, "bob")); err != nil {
 				t.Fatal(err)
 			}
 		}, "wrote"},
-		{"events applied by Read", func(t *testing.T, p *projection.Projection) {
-			t.Helper()
-			p.Bind(func() (time.Time, error) { return time.Time{}, p.Observe(userEvent(2, "bob")) }) //nolint:contextcheck // as the twin's release does
-			db, err := p.Read(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			logins(ctx, t, db)
-		}, "during the request"},
 		{"a failed statement", func(t *testing.T, p *projection.Projection) {
 			t.Helper()
 			db, err := p.Read(ctx)
@@ -138,9 +129,9 @@ func TestTraceIsIncomplete(t *testing.T) {
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			t.Parallel()
-			p := newProjection(t, userModule{name: "a"})
+			p := newProjection(t, users("a"))
 			defer p.Close() //nolint:errcheck // a test
-			if err := p.Observe(userEvent(1, "alice")); err != nil {
+			if err := do(p, userEvent(1, "alice")); err != nil {
 				t.Fatal(err)
 			}
 			tr := traced(p, func() { x.do(t, p) })
@@ -155,14 +146,14 @@ func TestTraceIsIncomplete(t *testing.T) {
 // ever, and a trace set later records only what is read while it is.
 func TestUntracedReadsRecordNothing(t *testing.T) {
 	t.Parallel()
-	p := newProjection(t, userModule{name: "a"})
+	p := newProjection(t, users("a"))
 	defer p.Close() //nolint:errcheck // a test
-	if err := p.Observe(userEvent(1, "alice")); err != nil {
+	if err := do(p, userEvent(1, "alice")); err != nil {
 		t.Fatal(err)
 	}
 	logins(context.Background(), t, readDB(t, p))
 	tr := traced(p, func() {})
-	if err := p.Observe(userEvent(2, "bob")); err != nil {
+	if err := do(p, userEvent(2, "bob")); err != nil {
 		t.Fatal(err)
 	}
 	if len(tr.Reads()) != 0 || tr.Why() != "" {

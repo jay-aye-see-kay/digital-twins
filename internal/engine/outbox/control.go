@@ -14,9 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -26,7 +24,7 @@ import (
 //	GET  /_twin/webhooks          the calls, all or a page of them (listQuery), and
 //	                              whether all is settled
 //	POST /_twin/webhooks/deliver  send what is due, and say whether all is settled
-//	POST /_twin/webhooks/wait     answer once all is settled, or an event has come
+//	POST /_twin/webhooks/wait     answer once all is settled
 //
 // show is a call as the twin's JSON has it: whole, or without its request and the
 // response, which the answers to the last two leave out.
@@ -126,8 +124,8 @@ func dueBody(due *time.Time) *string {
 // errDeliverBody is a number out of range, or something after the object.
 var errDeliverBody = errors.New("out of range, or trailing data")
 
-// errWaitBody is a wait for neither or both, or a number missing or out of range.
-var errWaitBody = errors.New("give one condition, whole, and a timeout in range")
+// errWaitBody is a wait for nothing, or a timeout missing or out of range.
+var errWaitBody = errors.New("give both, and a timeout in range")
 
 // deliverRequest is the body of POST /_twin/webhooks/deliver, which may be
 // empty.
@@ -217,36 +215,30 @@ const maxWait = 3600
 
 // waitRequest is the body of POST /_twin/webhooks/wait.
 type waitRequest struct {
-	Settled bool `json:"settled"`
-	Until   *struct {
-		Type  eventlog.Type `json:"type"`
-		After *int64        `json:"after"`
-	} `json:"until"`
+	Settled bool  `json:"settled"`
 	Timeout int64 `json:"timeout"`
 }
 
-// waitJSON is its answer: the event waited for, null if none was or it didn't
-// come, and how things stand. Message is there when the timeout passed.
+// waitJSON is its answer: how things stand. Message is there when the timeout passed.
 type waitJSON struct {
-	Message string          `json:"message,omitempty"`
-	Event   *eventlog.Event `json:"event"`
+	Message string `json:"message,omitempty"`
 	standingJSON
 }
 
 // wait runs outside exclusive, as deliver does: others must be able to do what
 // it waits for.
 func (c *routes) wait(w http.ResponseWriter, r *http.Request) {
-	opts, err := waitOptions(r.Body)
+	timeout, err := waitTimeout(r.Body)
 	if err != nil {
-		fail(w, fmt.Errorf("%w: want {\"settled\": true, \"timeout\": seconds} or {\"until\": {\"type\": \"an event's\", \"after\": a sequence}, \"timeout\": seconds}, the timeout from 1 to %d: %w", control.ErrBadRequest, maxWait, err))
+		fail(w, fmt.Errorf("%w: want {\"settled\": true, \"timeout\": seconds}, the timeout from 1 to %d: %w", control.ErrBadRequest, maxWait, err))
 		return
 	}
-	got, err := c.o.Wait(r.Context(), opts)
+	got, err := c.o.Wait(r.Context(), timeout)
 	if err != nil && !errors.Is(err, ErrWaitTimeout) {
 		fail(w, err)
 		return
 	}
-	out := waitJSON{Event: got.Event, standingJSON: c.standing(got.Standing)}
+	out := waitJSON{standingJSON: c.standing(got)}
 	if err != nil {
 		out.Message = err.Error()
 		control.WriteJSON(w, StatusFor(err), out)
@@ -255,28 +247,20 @@ func (c *routes) wait(w http.ResponseWriter, r *http.Request) {
 	control.WriteJSON(w, http.StatusOK, out)
 }
 
-func waitOptions(body io.Reader) (WaitOptions, error) {
+func waitTimeout(body io.Reader) (time.Duration, error) {
 	// To the end, as deliverOptions does, or a client that has gone is waited for.
 	raw, err := io.ReadAll(body)
 	if err != nil {
-		return WaitOptions{}, fmt.Errorf("read: %w", err)
+		return 0, fmt.Errorf("read: %w", err)
 	}
 	var req waitRequest
 	if err := decodeOnly(raw, &req); err != nil {
-		return WaitOptions{}, err
+		return 0, err
 	}
-	if req.Settled == (req.Until != nil) || req.Timeout < 1 || req.Timeout > maxWait {
-		return WaitOptions{}, errWaitBody
+	if !req.Settled || req.Timeout < 1 || req.Timeout > maxWait {
+		return 0, errWaitBody
 	}
-	opts := WaitOptions{Timeout: time.Duration(req.Timeout) * time.Second}
-	if req.Until != nil {
-		// after has no default: "from now" would miss what has just come.
-		if req.Until.Type == "" || req.Until.After == nil || *req.Until.After < 0 {
-			return WaitOptions{}, errWaitBody
-		}
-		opts.Until, opts.After = req.Until.Type, *req.Until.After
-	}
-	return opts, nil
+	return time.Duration(req.Timeout) * time.Second, nil
 }
 
 func fail(w http.ResponseWriter, err error) { control.FailWith(w, StatusFor(err), err) }
@@ -284,7 +268,6 @@ func fail(w http.ResponseWriter, err error) { control.FailWith(w, StatusFor(err)
 // StatusFor is control.StatusFor, with the statuses of the outbox's own errors.
 func StatusFor(err error) int {
 	switch {
-	case errors.Is(err, engine.ErrBroken): // whatever it stopped
 	case errors.Is(err, ErrWaitTimeout):
 		return http.StatusRequestTimeout
 	case errors.Is(err, ErrDeliveryStopped), errors.Is(err, ErrWaitStopped):
