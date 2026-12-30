@@ -278,7 +278,7 @@ func (s *Shell) makeOwn(tx projection.Tx, at time.Time, d eventlog.Draft) error 
 	if err == nil {
 		return nil
 	}
-	if !s.own.leaveOut {
+	if !s.own.leaveOut || errors.Is(err, projection.ErrRollback) {
 		return fmt.Errorf("%w: %w: %s", projection.ErrFault, ErrRefusedOwn, err.Error())
 	}
 	key := keyOf(d)
