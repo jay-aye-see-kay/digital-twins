@@ -10,7 +10,7 @@ Packages, and the harness's fault rules, consistency settings and webhook attemp
 
 ## Context
 
-The pattern is [396](396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `pkgdomain`, `faultdomain`, `consistdomain`, `hookdomain`.
+The pattern is [396](../done/396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `pkgdomain`, `faultdomain`, `consistdomain`, `hookdomain`.
 
 ## In scope
 

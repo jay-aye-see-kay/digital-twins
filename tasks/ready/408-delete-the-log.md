@@ -33,8 +33,12 @@ Until here red was allowed. This card ends that.
 What the cards before this one left slower than main, and their ideas.
 
 - **Buildkite's twin** ([397](../done/397-buildkite-on-the-engine.md#outcome), with all numbers): 1,000 builds of 10 jobs take 1.6 times main's time, and 3 to 3.5 times with a runner rule. A third of that is the deadlines, asked two or three times a write and making the whole write each time. Idea: tell a `Deadline` until when to look, and have it offer a function that makes the draft.
+- **GitHub's thin path** ([396](../done/396-github-thin-path.md#speed), with where a write's time goes): a push with a run and its job takes 4.4 ms for 3.6.
+  - **`run_starts`** costs a push 0.19 ms where nothing listens, as it loads the git store and works out the push first. Idea: ask `git_files` for a workflow file at the tip before that.
+  - **A push loads the store three times**, each reading every branch. Idea: keep it for the transaction.
+  - **`run_steps`** costs a report 0.09 ms, as `runNow` reads the run's plan, which never changes. Idea: keep it by run (`KeptBy`).
 - **A build of 4,000 jobs** is quadratic, on main too, as each write reads the whole build. Idea: keep its parsed steps (`KeptBy`), which only an upload changes.
-- **All that affects an answer as rows** ([407](407-all-state-as-rows.md#outcome)). None of it grows with the world.
+- **All that affects an answer as rows** ([407](../done/407-all-state-as-rows.md#outcome)). None of it grows with the world.
   - **A request** costs 0.1 to 0.2 ms more: its transaction, and the rows of its count and its budget. `GET /zen` takes 0.13 ms for 0.04, a repository 0.7 for 0.5, a comment 3.6 for 2.9. Idea: write the count with the budget, once a request.
   - **The list of webhooks without bodies** reads the bodies too: 0.3 s for 0.05, of 34,000. All of it with bodies is ten times faster than it was. Idea: select them only if they are asked for.
   - **A page of the events feed** takes 7.5 ms for 2.5. Idea: a column for each API version's body, where one JSON document has both, and one query for a page, where each item is one.

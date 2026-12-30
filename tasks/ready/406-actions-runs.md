@@ -1,6 +1,6 @@
 # 406: Actions' runs
 
-Depends on: 401, 402
+Depends on: 396
 
 Branch: `one-state`. [How to work on it](../../docs/one-state.md#working-on-a-card).
 
@@ -10,7 +10,7 @@ Workflow runs, jobs, schedules, runner rules, artifacts and job tokens go by the
 
 ## Context
 
-The pattern is [396](396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `prdomain`: `actions_…`, `events_actions…`, `events_job_token`. Nearly all of it is follow-ups and deadlines. What a workflow file says is parsed once and may be cached, as text fixes it.
+The pattern is [396](../done/396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `prdomain`: `actions_…`, `events_actions…`, `events_job_token`. Nearly all of it is follow-ups and deadlines. What a workflow file says is parsed once and may be cached, as text fixes it.
 
 ## In scope
 
@@ -20,7 +20,9 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](../done/395-re
 - The order of what one write brings on stays: runs, deletions of merged heads, jobs, merges, then the queue.
 
 - A long move of the clock leaves out surplus schedules, which `Omit` did. A `Deadline` isn't told how far the clock goes, so give it the time to look until, which [397](../done/397-buildkite-on-the-engine.md#outcome) wants for speed too. That Outcome has how the runner rules are used; a repository is a `Lane`.
-- The example worlds without the lines of the twin's own that this area now makes, in the same order, so that no ID moves.
+- **First, and merged by itself**: that change of `Deadline`. It is told until when to look, and offers a time with a function that makes the draft, for all three twins. A rule that has a job costs every write 0.12 ms on GitHub's twin without it.
+- A push's runs, their jobs, ends and rules are done ([396](../done/396-github-thin-path.md#for-the-later-cards)). Left: the other triggers, runs that come later, environments (`RunNow` is where they go), reruns, artifacts, logs, and starting runs being there twice, about 1,000 lines. Comments that begin with `// 406:` are for you.
+- Merge groups' runs: the queue's system runs before `run_starts`, and an entry's state is mended as it is read (`groupWaits`). Settle the order with 405.
 
 ## Out of scope
 

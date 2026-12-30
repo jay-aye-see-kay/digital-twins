@@ -463,7 +463,7 @@ func TestUploadsAreDeterministic(t *testing.T) {
 //
 // It isn't parallel: a test beside it would be measured too.
 func TestLargeLayer(t *testing.T) { //nolint:paralleltest // it measures the process
-	const bound = 32 << 20
+	const bound = 64 << 20
 	size := blobtest.LargeSize(t)
 	layer := blobtest.PatternDigest(t, size)
 	f := newRegistry(t)

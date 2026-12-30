@@ -21,7 +21,7 @@ npm's twin has no follow-ups, git, or permission from many sources, so this is t
 - Measured against main: a load of the example world, 3,000 issues and 3,000 comments over REST (main: 4.7 and 2.5 ms each on an 8-core machine).
 
 - The example worlds without the twin's own lines that this path now makes by itself (runs, jobs, merges), in the same order, so that no ID moves.
-- What asking every follow-up and deadline costs a write, measured, as the areas will add more. A follow-up gets no event ([394](../done/394-engine-and-npm.md#outcome)): if a push's runs come out clumsy as rows that are owed, say so here, before the areas copy it.
+- What asking every follow-up and deadline costs a write, measured, as the areas will add more. A follow-up gets no event ([394](394-engine-and-npm.md#outcome)): if a push's runs come out clumsy as rows that are owed, say so here, before the areas copy it.
 
 ## Out of scope
 
@@ -36,7 +36,7 @@ npm's twin has no follow-ups, git, or permission from many sources, so this is t
 
 **In short.** The path runs on SQL alone, from a `git push` to the webhook, with its refusals and a runner rule: `TestPushToMerge` (`internal/server`) is it over HTTP, and the same file passes on main's code. It is about as fast as main. The pattern is simpler to read than two copies, and not shorter yet. So the areas can start: [how](../../docs/projection.md).
 
-249 of 395's 749 red tests are green. One that was green is red, `TestPullsOfOthers`: it now asks the rows, which 406 has yet to write. [What is left, by card](../done/395-red-tests.md).
+249 of 395's 749 red tests are green. One that was green is red, `TestPullsOfOthers`: it now asks the rows, which 406 has yet to write. [What is left, by card](395-red-tests.md).
 
 14 types of write are checked: a push, a ref made, moved and deleted, a workflow run and its cancel, the switch of runs, a check run made and reported on, a job's token, auto-merge on and off, a merge, a head's deletion. Runner rules are checked by the engine's module. The other 230 or so are `projection.Unchecked`.
 

@@ -10,7 +10,7 @@ Issues, labels, milestones, comments, reactions and issue links are checked on t
 
 ## Context
 
-The pattern is [396](396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `prdomain`: `events_issue…`, `_comment` (an issue's), `_meta` (but review requests and drafts, which are 403's), `issue_event`; labels and milestones, from `events_repo`.
+The pattern is [396](../done/396-github-thin-path.md)'s, and [395's list](../done/395-red-tests.md) has the area's red tests. `prdomain`: `events_issue…`, `_comment` (an issue's), `_meta` (but review requests and drafts, which are 403's), `issue_event`; labels and milestones, from `events_repo`.
 
 ## In scope
 
