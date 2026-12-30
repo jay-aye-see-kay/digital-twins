@@ -249,11 +249,8 @@ func TestReplay(t *testing.T) {
 		t.Skip("replays every recording")
 	}
 	rep, err := Run(context.Background(), root)
-	if rep == nil {
-		t.Fatal(err)
-	}
 	if err != nil {
-		t.Error(err)
+		t.Fatal(err)
 	}
 	// The report itself, for `go test -v` (mise run verify shows its totals):
 	// the same text `mise run fidelity` prints, from the one replay.
