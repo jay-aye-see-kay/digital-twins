@@ -119,11 +119,12 @@ func InRepo(db projection.DB, ev eventlog.Event, fullName string) (RepoAccess, e
 	a := RepoAccess{By: by, named: fullName}
 	var name string
 	// A bot has a row for every organisation that its App is in, and through an installation
-	// it reaches that one's alone.
+	// it reaches that one's alone. Not a LEFT JOIN, which SQLite plans again for every
+	// other actor.
 	if !db.Get(`SELECT r.id, o.login, r.name, r.owner_id, o.kind = 'Organization', r.visibility = 'private', COALESCE(g.plan_name, ''), r.fork, r.default_branch, r.archived, COALESCE(r.set_up_at, r.created_at), r.settings,
-			COALESCE(p.permission, IIF(r.visibility = 'public', 'read', 'none'))
+			COALESCE((SELECT p.permission FROM repo_permissions p WHERE p.repo_id = r.id AND p.actor_id = ?2 AND (?3 = 0 OR r.owner_id = (SELECT org_id FROM installations WHERE id = ?3))),
+				IIF(r.visibility = 'public', 'read', 'none'))
 		FROM repos r JOIN actors o ON o.id = r.owner_id LEFT JOIN orgs g ON g.actor_id = r.owner_id
-			LEFT JOIN repo_permissions p ON p.repo_id = r.id AND p.actor_id = ?2 AND (?3 = 0 OR r.owner_id = (SELECT org_id FROM installations WHERE id = ?3))
 		WHERE r.full_name_key = ?1`, []any{key(fullName), holder, by.installation},
 		&a.ID, &a.Owner, &name, &a.OwnerID, &a.OwnerIsOrg, &a.Private, &a.Plan, &a.Fork, &a.DefaultBranch, &a.Archived, projection.ScanTime(&a.SetUpAt), projection.ScanJSON(&a.Settings), &a.Role) {
 		return a, fmt.Errorf("%w: repository %q", eventlog.ErrReference, fullName)
