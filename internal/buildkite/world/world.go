@@ -1,9 +1,7 @@
 // Package world is the example world of Buildkite's twin: a small organisation with a
-// build in each state there is, told with the story builder and committed as a seed,
-// base.jsonl. It is in the container image, and the README's commands are run on it.
+// build in each state there is, told with the story builder. buildkite-twin starts with it for
+// --example-world, as its container image does, and the README's commands are run on it.
 // Who is who is in docs/buildkite.md, "The example world".
-//
-// The seed is generated from Base and never edited by hand: run `mise run gen`.
 package world
 
 import (

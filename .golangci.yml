@@ -221,7 +221,6 @@ linters:
             - "!**/cmd/buildkite-twin/**"
             - "!**/internal/npm/**"
             - "!**/cmd/npm-twin/**"
-            - "!**/cmd/catalogue/**" # it writes down the events of all three
           deny:
             - pkg: github.com/jay-aye-see-kay/digital-twins/internal/buildkite
               desc: GitHub's twin knows no other; twins talk over HTTP (docs/buildkite.md#decisions-to-make)

@@ -24,15 +24,11 @@ internal/github/graphql/model/** linguist-generated -diff
 internal/github/graphql/unimplemented_gen.go linguist-generated -diff
 
 # Generated, but the review surface (what changed in the trimmed REST
-# description and webhook schemas, the seeds, the recordings and the scope lists): collapsed,
+# description and webhook schemas, the recordings and the scope lists): collapsed,
 # diffs kept. The same rule on a conflict.
 internal/github/rest/openapi.json linguist-generated
 internal/buildkite/rest/openapi.json linguist-generated
 internal/webhook/webhooktest/schemas.json linguist-generated
-internal/world/base.jsonl linguist-generated
-internal/world/stories/*.jsonl linguist-generated
-internal/buildkite/world/base.jsonl linguist-generated
-internal/npm/world/base.jsonl linguist-generated
 recordings/*.jsonl linguist-generated
 docs/scope/*.txt linguist-generated
 

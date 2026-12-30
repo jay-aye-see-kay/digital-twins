@@ -1,9 +1,7 @@
 // Package world is the example world of npm's twin: a small organisation with a year of
-// releases and of downloads, told with the story builder and committed as a seed,
-// base.jsonl. It is in the container image, and the README's commands are run on it. Who is
+// releases and of downloads, told with the story builder. npm-twin starts with it for
+// --example-world, as its container image does, and the README's commands are run on it. Who is
 // who, and what happened to each package, is in docs/npm.md, "The example world".
-//
-// The seed is generated from Base and never edited by hand: run `mise run gen`.
 package world
 
 import (
