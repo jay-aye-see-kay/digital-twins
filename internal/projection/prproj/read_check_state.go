@@ -121,15 +121,6 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 	return out, nil
 }
 
-// runStateNow is the status of the workflow run a suite is.
-func runStateNow(ctx context.Context, q projection.Querier, suite int64) (prdomain.CheckStatus, error) {
-	plan, err := workflowPlan(ctx, q, suite)
-	if err != nil {
-		return "", err
-	}
-	return planStateNow(ctx, q, suite, plan)
-}
-
 func planStateNow(ctx context.Context, q projection.Querier, suite int64, plan prdomain.Plan) (prdomain.CheckStatus, error) {
 	jobs, err := runJobs(ctx, q, suite)
 	if err != nil {

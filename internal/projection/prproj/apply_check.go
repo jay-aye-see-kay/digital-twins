@@ -76,6 +76,13 @@ func checkTables() []string { //nolint:funlen // tables
 		began_at TEXT,
 		told_at TEXT,
 		evicted INTEGER NOT NULL DEFAULT 0,
+		-- what a reviewer said of a job that waits for its environment (prdomain.JobGate); and its
+		-- deployment, 0 for none, with the last status the twin gave that, and what its runner made
+		-- of the environment's url (prdomain.JobDeployment)
+		reviewed TEXT NOT NULL DEFAULT '',
+		deployment_id INTEGER NOT NULL DEFAULT 0,
+		deployed TEXT NOT NULL DEFAULT '',
+		environment_url TEXT NOT NULL DEFAULT '',
 		-- as the events left it; completed exactly when it has a conclusion
 		status TEXT NOT NULL CHECK (status IN ('queued', 'in_progress', 'completed', 'pending', 'waiting')), -- pending and waiting are a job's alone
 		-- waiting_since is when a job began to wait for its environment, NULL once it doesn't
@@ -253,7 +260,7 @@ func annotate(ctx context.Context, tx projection.Tx, seq, run int64, out *prdoma
 // ended itself, set no outputs.
 func jobTimes(db projection.DB, set map[string]any, was string, p prdomain.CheckRunUpdated, ev eventlog.Event) error {
 	if p.Status == prdomain.CheckWaiting {
-		set["waiting_since"] = ts(ev)
+		set["waiting_since"], set["reviewed"] = ts(ev), ""
 	} else if was == string(prdomain.CheckWaiting) && (p.Status != "" || p.Conclusion != "") {
 		set["waiting_since"] = nil
 	}
@@ -262,6 +269,9 @@ func jobTimes(db projection.DB, set map[string]any, was string, p prdomain.Check
 	}
 	if p.Runner != nil {
 		set["began_at"] = ts(ev)
+	}
+	if p.EnvironmentURL != nil {
+		set["environment_url"] = *p.EnvironmentURL
 	}
 	if p.Conclusion == "" {
 		return nil
@@ -279,7 +289,7 @@ func jobTimes(db projection.DB, set map[string]any, was string, p prdomain.Check
 	default:
 		var suite int64
 		if db.Get(`SELECT suite_id FROM check_runs WHERE id = ? AND job IS NOT NULL`, []any{p.Run}, &suite) {
-			if r, ok := runNow(db, suite); ok && ownStep(r, ev.At, p) {
+			if r, ok := runNow(db, suite, ev.At); ok && ownStep(r, ev.At, p) {
 				set["no_outputs"] = 1
 			}
 		}

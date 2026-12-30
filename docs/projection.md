@@ -91,16 +91,16 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 **A follow-up is asked of the rows after every write, and isn't told which write it was.** It offers writes by the twin itself. The engine makes the first, then asks again from the start. So:
 
 - **If the rows say it, ask them.** A job is queued because its needs are over. Auto-merge merges because nothing holds the pull request. This is nearly every case.
-- **If only the write can say it, a system owes it**, as a row of `owed` ([`owed.go`](../internal/projection/prproj/owed.go)): the runs that a push starts, and the deletion of a head that auto-merge or a merge queue landed. A row goes once its write is made. Don't add a kind if a row says it already.
+- **If only the write can say it, a system owes it**, as a row of `owed` ([`owed.go`](../internal/projection/prproj/owed.go)): the runs that a write starts, and the deletion of a head that auto-merge or a merge queue landed. A row goes once its write is made. Don't add a kind if a row says it already.
 - **Offer only what your check takes.** One that is refused is our fault: a test fails, and a command logs it and goes on.
 - **Make "nothing to do" one indexed query.** It is asked on every write of any type. Ours cost 2 to 3 µs each.
 - **Order matters**, and is the list in `module.go`: what is owed (runs, then deletions), jobs, merges, then the queue.
 
-A **deadline** offers what time alone brings on, with when, soonest first: an indexed `due` column and `LIMIT 1`. It is asked on every write too, so it offers the time and a function that makes the write, which is called only once the write is due. It is told until when to look, for one that has to work out what it offers: past that nothing is made. Of two at one second, the first in `module.go` is first: what a [runner rule](runners.md) has a runner report is in time, and so comes before the end of a job that nobody reports on ([`run_rules.go`](../internal/projection/prproj/run_rules.go)).
+A **deadline** offers what time alone brings on, with when, soonest first: an indexed `due` column and `LIMIT 1`. It is asked on every write too, so it offers the time and a function that makes the write, which is called only once the write is due. It is told until when to look, for one that has to work out what it offers: past that nothing is made. One that would bring on too much says so first, as [schedules](actions.md#schedules) do. Of two at one second, the first in `module.go` is first: what a [runner rule](runners.md) has a runner report is in time, and so comes before the end of a job that nobody reports on ([`run_rules.go`](../internal/projection/prproj/run_rules.go)).
 
 ## Systems
 
-After the change, every module's systems run in the order listed in `module.go`, each reading what those before it wrote. They derive what is asked often: permissions, a branch's rules in force, `reviewDecision`, mergeability, the checks gate, counts, `updated_at`. Most work it all out again. What a change must tell a system is a row, not an argument.
+After the change, every module's systems run in the order listed in `module.go`, each reading what those before it wrote. They derive what is asked often: permissions, a branch's rules in force, `reviewDecision`, mergeability, the checks gate, counts, `updated_at`. Most work it all out again. What a change must tell a system is a row, not an argument, and so is what a system asks of the rows as they were (`was_before`, [`run_before.go`](../internal/projection/prproj/run_before.go)).
 
 ### Systems that look narrowly
 

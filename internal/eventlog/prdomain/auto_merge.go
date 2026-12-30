@@ -140,13 +140,6 @@ func (p AutoMergeEnabled) apply(d *Domain, ev eventlog.Event) {
 
 func (AutoMergeDisabled) apply(*Domain, eventlog.Event) {} // autoMergeEnded
 
-var _ eventlog.Follower = (*Domain)(nil)
-
-// Follow implements eventlog.Follower: the deployments' part. The rest of it is prproj's.
-func (d *Domain) Follow(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
-	return d.followDeployments(last, skip)
-}
-
 // AutoMergeEnd is why a pull request's auto-merge was disabled, in GitHub's words
 // (AutoMergeDisabledEvent's reasonCode and reason). Code is "" where no source
 // shows it.

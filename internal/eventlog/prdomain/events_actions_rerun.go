@@ -3,7 +3,7 @@ package prdomain
 import (
 	"errors"
 	"fmt"
-	"slices"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
@@ -41,53 +41,6 @@ type WorkflowRunRerequested struct {
 // EventType implements eventlog.Payload.
 func (WorkflowRunRerequested) EventType() eventlog.Type { return TypeWorkflowRunRerequested }
 
-func (p WorkflowRunRerequested) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.actionsWriter(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	s, err := a.rs.workflowRun(p.Run)
-	if err != nil {
-		return err
-	}
-	cs := a.rs.check
-	if p.Job != 0 {
-		switch run := cs.runs[p.Job]; {
-		case p.Failed:
-			return fmt.Errorf("%w: re-running the failed jobs of a run, or job %d of it: say one", eventlog.ErrInvalid, p.Job)
-		case run == nil || run.job == 0 || cs.suite[run.suite] != s:
-			return fmt.Errorf("%w: job %d of workflow run %d", eventlog.ErrReference, p.Job, p.Run)
-		case s.jobs[run.job] != p.Job:
-			return Unmodelled("re-running job %d, which is of an attempt of its run before the latest", p.Job)
-		}
-	}
-	refused := func(why error) error { return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, why, p.Run) }
-	switch {
-	case cs.workflow(s.workflow).disabled:
-		return fmt.Errorf("%w: %w: %s in %s", eventlog.ErrNotAllowed, ErrWorkflowDisabled, s.workflow, p.Repo)
-	case !cs.runOver(s):
-		return refused(ErrWorkflowRunGoing)
-	case ev.At.Sub(s.created) > WorkflowRerunWithin:
-		return refused(ErrWorkflowRunOld)
-	case s.attempt > MaxReruns:
-		return refused(ErrWorkflowRunReruns)
-	}
-	jobs := cs.jobs(s)
-	again := s.plan.Rerun(jobs, p.Failed, p.place(cs))
-	if len(again) == 0 {
-		return refused(ErrWorkflowRunPassed)
-	}
-	return s.plan.checkFollowing(jobs.without(again), StopNone)
-}
-
-// place is the place in the plan of the one job asked for, 0 for none.
-func (p WorkflowRunRerequested) place(cs *checkState) int {
-	if run := cs.runs[p.Job]; run != nil {
-		return run.job
-	}
-	return 0
-}
-
 // Rerun are the places of the jobs that a request to run a run again runs, given its latest
 // attempt's jobs: the one at a place if that isn't 0, those that failed, or all, each with
 // what needs it (reruns). The domain and the projection both ask it.
@@ -105,25 +58,22 @@ func (p Plan) Rerun(made RunJobs, failed bool, place int) []int {
 	return all
 }
 
-// apply starts the new attempt: what of the last is run again is no job of it, and the rest
-// is copied next (checkSuite.copying). It has its own limits, hasn't been asked to stop, and
-// comes into its concurrency group again.
-func (p WorkflowRunRerequested) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	cs := rs.checks()
-	suite := cs.workflowRuns[p.Run]
-	s := cs.suite[suite]
-	again := s.plan.Rerun(cs.jobs(s), p.Failed, p.place(cs))
-	for _, place := range again {
-		delete(s.jobs, place)
+// Refuses is why a run whose workflow is on can't be run again so. created is when it was first
+// asked for, and place that of Job in its plan, 0 for none.
+func (p WorkflowRunRerequested) Refuses(r RunNow, created time.Time, place int) error {
+	refused := func(why error) error { return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, why, p.Run) }
+	switch {
+	case !r.completed():
+		return refused(ErrWorkflowRunGoing)
+	case r.At.Sub(created) > WorkflowRerunWithin:
+		return refused(ErrWorkflowRunOld)
+	case r.Attempt > MaxReruns:
+		return refused(ErrWorkflowRunReruns)
 	}
-	for _, id := range s.runs {
-		if run := cs.runs[id]; run.maker != 0 && slices.Contains(again, run.maker) {
-			run.replaced = true
-		}
+	jobs := r.jobs()
+	again := r.Plan.Rerun(jobs, p.Failed, place)
+	if len(again) == 0 {
+		return refused(ErrWorkflowRunPassed)
 	}
-	s.attempt, s.requested, s.stop, s.waits, s.superseded = s.attempt+1, ev.At, StopNone, false, false
-	s.by = ev.Actor
-	d.running = append(d.running, runningRun{rs, suite})
-	d.runComes(rs, suite, ev.At)
+	return r.Plan.checkFollowing(jobs.without(again), StopNone)
 }

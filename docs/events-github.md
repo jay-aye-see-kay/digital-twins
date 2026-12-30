@@ -726,12 +726,6 @@ The harness's switch of the runs that the twin starts by itself from a repositor
 
 Has `start` (true or false). May have `repo`.
 
-### `workflow_runs_dismissed`
-
-The harness saying that workflow runs which the twin couldn't start (docs/actions.md#a-run-that-isnt-started) don't matter to it: nothing says any more that they are missing, and no merge waits for them. ([source](../internal/eventlog/orgdomain/events_workflow_runs.go))
-
-Has `repo`. May have `seq` (a number), `path`, `reason`, `standing` (true or false).
-
 ## Consistency
 
 ### `consistency_set`
@@ -1245,6 +1239,12 @@ Has `until` (a time), `schedules` (a list of [LeftOutSchedule](#leftoutschedule)
 GitHub getting to the workflow runs of an event. ([source](../internal/eventlog/prdomain/actions_held.go))
 
 Has `of` (a number).
+
+### `workflow_runs_dismissed`
+
+The harness saying that workflow runs which the twin couldn't start (docs/actions.md#a-run-that-isnt-started) don't matter to it: nothing says any more that they are missing, and no merge waits for them. ([source](../internal/eventlog/prdomain/actions_dismissed.go))
+
+Has `repo`. May have `seq` (a number), `path`, `reason`, `standing` (true or false).
 
 ### `pr_enqueued`
 

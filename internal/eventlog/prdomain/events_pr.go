@@ -173,18 +173,16 @@ func (rs *repoState) checkNoOpenPull(base, head string, headID int64, except int
 func (p PROpened) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	pr := &pull{
-		issue: newIssue(rs.nextNumber, ev.Actor, p.Title, p.Body), draft: p.Draft, base: p.Base, head: p.Head,
+		issue: &issue{number: rs.nextNumber, author: ev.Actor, state: Open, title: p.Title, body: p.Body}, draft: p.Draft, base: p.Base, head: p.Head,
 		requested: map[string]bool{}, requestedTeams: map[int64]bool{}, reviews: map[int64]*review{}, reviewCmts: map[int64]*reviewComment{},
 		threads: map[int64]*thread{}, ownerAsked: map[ownerKey]bool{}, withdrawn: map[ownerKey]bool{}, asOwner: map[ownerKey]bool{},
 	}
-	pr.pull = pr
 	if p.Cross() {
 		info, _ := d.org.Repo(p.HeadRepo)
 		pr.headRepo, pr.headRepoID, pr.maintainerCanModify = info.FullName, info.ID, p.MaintainerCanModify
 		pr.headOwner, _, _ = orgdomain.SplitRepo(info.FullName)
 		d.fetchHead(rs, pr)
 	}
-	rs.issues[rs.nextNumber] = pr.issue
 	rs.prs[rs.nextNumber] = pr
 	rs.nextNumber++
 	if head, _, ok := d.span(rs, pr); ok {

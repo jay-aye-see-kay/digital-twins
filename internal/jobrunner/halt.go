@@ -84,8 +84,7 @@ func (j *running) watch(ctx context.Context) (unwatch func()) {
 		defer close(done)
 		after, err := t.seq(ctx)
 		for err == nil && ctx.Err() == nil {
-			const patience = 60 // seconds
-			if !t.until(ctx, after, patience, "workflow_run_cancel_requested", "check_run_updated") {
+			if !t.until(ctx, after, time.Minute) {
 				continue
 			}
 			var next int64

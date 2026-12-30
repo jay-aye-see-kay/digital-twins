@@ -57,10 +57,6 @@ func (p LabelCreated) ColorOrDefault() string {
 	return fold(p.Color)
 }
 
-func (p LabelCreated) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).labels[fold(p.Name)] = &label{name: p.Name}
-}
-
 // Fits is what is wrong with the label itself, or that its name is taken.
 func (p LabelCreated) Fits(taken bool) error {
 	if err := validLabelName(p.Name); err != nil {
@@ -143,23 +139,6 @@ func (p LabelChanged) Fits(taken bool) error {
 
 var errChangesNothing = fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
 
-func (p LabelChanged) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	l := rs.labels[fold(p.Label)]
-	if p.Name == nil {
-		return
-	}
-	delete(rs.labels, fold(p.Label))
-	l.name = *p.Name
-	rs.labels[fold(*p.Name)] = l
-	for _, is := range rs.issues { // a renamed label stays on the issues and pull requests that carry it
-		if is.labels[fold(p.Label)] {
-			delete(is.labels, fold(p.Label))
-			is.labels[fold(*p.Name)] = true
-		}
-	}
-}
-
 // LabelDeleted is someone with triage deleting a label: every pull request
 // that carried it loses it, and its name is free again. Deleting one of the
 // default labels is the same.
@@ -170,14 +149,6 @@ type LabelDeleted struct {
 
 // EventType implements eventlog.Payload.
 func (LabelDeleted) EventType() eventlog.Type { return TypeLabelDeleted }
-
-func (p LabelDeleted) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	delete(rs.labels, fold(p.Label))
-	for _, is := range rs.issues {
-		delete(is.labels, fold(p.Label))
-	}
-}
 
 // MilestoneCreated is someone with triage defining a milestone. Its number is
 // the repository's next milestone number.
@@ -208,15 +179,6 @@ func (p MilestoneCreated) Fits(taken bool) error {
 	return requireWholeSecond(p.DueOn, "milestone due date")
 }
 
-// apply takes the repository's next milestone number, which only rises:
-// deleting a milestone doesn't free its number (captured: issues-rest's
-// second version's milestones are 3 and 4, after the first version deleted 2).
-func (p MilestoneCreated) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	rs.nextMilestone++
-	rs.milestones[rs.nextMilestone] = &milestone{title: p.Title}
-}
-
 // MilestoneChanged is someone with triage editing or closing a milestone.
 type MilestoneChanged struct {
 	Repo        string          `json:"repo"`
@@ -245,13 +207,6 @@ func (p MilestoneChanged) Fits(taken bool) error {
 	return requireWholeSecond(p.DueOn, "milestone due date")
 }
 
-func (p MilestoneChanged) apply(d *Domain, _ eventlog.Event) {
-	m := d.state(p.Repo).milestones[p.Number]
-	if p.Title != nil {
-		m.title = *p.Title
-	}
-}
-
 // MilestoneDeleted is someone with triage deleting a milestone: every issue
 // and pull request in it is taken out of it, and its number is not used
 // again. GitHub's own 422 for a milestone filter naming it afterwards is the
@@ -263,16 +218,6 @@ type MilestoneDeleted struct {
 
 // EventType implements eventlog.Payload.
 func (MilestoneDeleted) EventType() eventlog.Type { return TypeMilestoneDeleted }
-
-func (p MilestoneDeleted) apply(d *Domain, _ eventlog.Event) {
-	rs := d.state(p.Repo)
-	delete(rs.milestones, p.Number)
-	for _, is := range rs.issues {
-		if is.milestone == p.Number {
-			is.milestone = 0
-		}
-	}
-}
 
 // Person is the name, email and date of a commit's author or committer. A
 // field left out is the default: the pushing actor's login and noreply

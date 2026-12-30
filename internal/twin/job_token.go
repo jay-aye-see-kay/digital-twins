@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -45,9 +46,16 @@ func (t *Twin) JobToken(ctx context.Context, job int64, token string) (g orgproj
 	return g, repo, err
 }
 
-// JobHandOff is a job of a workflow run as a runner is handed it, by the job's ID
-// (docs/actions.md#handing-a-job-to-a-runner). What the run began with isn't in the state
-// yet: tasks/ready/406-actions-runs.md.
-func (*Twin) JobHandOff(_ context.Context, job int64) (prdomain.JobHandOff, error) {
-	return prdomain.JobHandOff{}, fmt.Errorf("%w: hand job %d to a runner (406)", ErrNotYet, job)
+// JobHandOff is a job of a workflow run as a runner is handed it (prproj.JobHandOff).
+func (t *Twin) JobHandOff(ctx context.Context, job int64) (out prdomain.JobHandOff, err error) {
+	err = t.Exclusive(func() error {
+		return t.state.Ask(ctx, func(db projection.DB) error { //nolint:contextcheck // the DB has the context
+			out, err = prproj.JobHandOff(db, job)
+			return err //nolint:wrapcheck // as above
+		})
+	})
+	if err != nil {
+		return prdomain.JobHandOff{}, fmt.Errorf("hand job %d to a runner: %w", job, err)
+	}
+	return out, nil
 }

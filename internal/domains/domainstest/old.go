@@ -69,7 +69,7 @@ func old() *Old {
 	o := &Old{Org: orgdomain.New()}
 	blobs := func(ask func(db projection.DB) error) error { return o.Proj.Ask(context.Background(), ask) }
 	o.PR = prdomain.New(o.Org).WithBlobs(blobs)
-	o.Pkg = pkgdomain.New(o.Org, blobs).OnPublished(o.PR.Published)
+	o.Pkg = pkgdomain.New(o.Org, blobs)
 	return o
 }
 

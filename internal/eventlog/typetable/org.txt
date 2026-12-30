@@ -142,4 +142,3 @@ organization_webhook_redelivery_requested | safe | no gate | no size | no rules 
 
 # Card 324: the harness's switch of the workflow runs the twin starts by itself.
 workflow_runs_set                         | safe | no gate | no size | no rules | silent: the harness's own, nothing on GitHub
-workflow_runs_dismissed                   | safe | no gate | no size | no rules | silent: the harness's own, nothing on GitHub

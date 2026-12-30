@@ -83,7 +83,7 @@ func (l *runsLog) step(line string) {
 	case "rerun", "failed":
 		l.do("bob", prdomain.WorkflowRunRerequested{Repo: "acme/api", Run: run.suite + 1, Failed: what == "failed"})
 	case "again":
-		id, _ := l.domain.WorkflowJob("acme/api", run.suite, job)
+		id, _ := l.domain.WorkflowJob(run.suite, job)
 		l.do("bob", prdomain.WorkflowRunRerequested{Repo: "acme/api", Run: run.suite + 1, Job: id})
 	case "delete":
 		l.do("alice", prdomain.WorkflowRunDeleted{Repo: "acme/api", Run: run.suite + 1})
@@ -147,7 +147,7 @@ func (l *runsLog) checkGroups(after string) {
 			}
 		}
 	}
-	groups := l.domain.ConcurrencyGroups("acme/api")
+	groups := l.domain.ConcurrencyGroups()
 	for name, going := range let {
 		if len(going) != 1 || len(groups[name]) == 0 {
 			l.t.Fatalf("after %s: in the group %q go on %q, and there are %v", after, name, going, groups[name])
@@ -428,7 +428,7 @@ func (l *runsLog) refused(step string) error {
 		_, err := l.Append(eventlog.Draft{Actor: "alice", Payload: prdomain.WorkflowRunDeleted{Repo: "acme/api", Run: l.suits[name] + 1}})
 		return err //nolint:wrapcheck // the refusal, for the test to read
 	}
-	id, _ := l.domain.WorkflowJob("acme/api", l.suits[name], job)
+	id, _ := l.domain.WorkflowJob(l.suits[name], job)
 	_, err := l.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.CheckConclusion(what)}})
 	return err //nolint:wrapcheck // the refusal, for the test to read
 }
@@ -501,8 +501,8 @@ func TestConcurrencyRefused(t *testing.T) {
 	l := playRuns(t, map[string]runPlan{"A": {group("g"), plan("a")}, "B": {group("g"), plan("a")}})
 	l.step("request A")
 	l.step("request B")
-	pending, _ := l.domain.WorkflowJob("acme/api", l.suits["B"], "a")
-	queued, _ := l.domain.WorkflowJob("acme/api", l.suits["A"], "a")
+	pending, _ := l.domain.WorkflowJob(l.suits["B"], "a")
+	queued, _ := l.domain.WorkflowJob(l.suits["A"], "a")
 	run := func(edit func(*prdomain.WorkflowRunRequested)) prdomain.WorkflowRunRequested {
 		p := actionsRun(l.sha, 0)
 		p.Jobs = plan("m/1", "m/2")
@@ -555,7 +555,7 @@ func TestGroupsOfFiles(t *testing.T) {
 	runs := func(want ...string) {
 		t.Helper()
 		var got []string
-		suites := domainOf(t, s.World).CheckSuites("acme/api")
+		suites := rowsOf(t, s.World).CheckSuites("acme/api")
 		for _, id := range slices.Sorted(maps.Keys(suites)) {
 			if x := suites[id]; x.Workflow != "" {
 				status, conclusion := x.Plan.State(x.Jobs, x.Stop, x.Waits)
@@ -584,14 +584,14 @@ func TestPendingArtifacts(t *testing.T) {
 	t.Parallel()
 	l := playRuns(t, map[string]runPlan{"A": {group("g cancel"), plan("a")}, "B": {group("g cancel"), plan("a")}})
 	leave := func(run string) error {
-		id, _ := l.domain.WorkflowJob("acme/api", l.suits[run], "a")
+		id, _ := l.domain.WorkflowJob(l.suits[run], "a")
 		_, err := l.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{
 			Repo: "acme/api", Run: id, Artifacts: []prdomain.JobArtifact{{Name: "junit", Files: map[string]string{"junit.xml": "x"}}},
 		}})
 		return err //nolint:wrapcheck // the refusal, for the test to read
 	}
 	left := func(run string) int64 {
-		id, _ := l.domain.WorkflowArtifact("acme/api", l.suits[run], "junit")
+		id, _ := l.domain.WorkflowArtifact(l.suits[run], "junit")
 		return id
 	}
 	l.step("request A")

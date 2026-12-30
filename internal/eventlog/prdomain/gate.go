@@ -361,18 +361,7 @@ func (rs *repoState) noteStatus(p StatusPosted, app string) {
 // attempt alone (a run made CheckRunStaleAfter before at and still incomplete reads stale,
 // but for an Actions job).
 func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
-	return WithMissing(rs.reported(sha, at), rs.missingOn(sha))
-}
-
-// missingOn are the runs that couldn't be started on a commit.
-func (rs *repoState) missingOn(sha string) []NotStarted {
-	var out []NotStarted
-	for _, n := range rs.notStarted {
-		if n.SHA == sha {
-			out = append(out, n)
-		}
-	}
-	return out
+	return rs.reported(sha, at)
 }
 
 func (rs *repoState) reported(sha string, at time.Time) []GateReport {

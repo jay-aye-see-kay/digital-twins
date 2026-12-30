@@ -48,10 +48,6 @@ type IssueCommentPosted struct {
 // EventType implements eventlog.Payload.
 func (IssueCommentPosted) EventType() eventlog.Type { return TypeIssueCommentPosted }
 
-func (p IssueCommentPosted) apply(d *Domain, ev eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].issueCmts[ev.Seq] = &issueComment{author: ev.Actor}
-}
-
 // IssueCommentEdited is the comment's author, or an admin, changing its body.
 type IssueCommentEdited struct {
 	Repo    string `json:"repo"`
@@ -63,8 +59,6 @@ type IssueCommentEdited struct {
 // EventType implements eventlog.Payload.
 func (IssueCommentEdited) EventType() eventlog.Type { return TypeIssueCommentEdited }
 
-func (IssueCommentEdited) apply(*Domain, eventlog.Event) {}
-
 // IssueCommentDeleted is the comment's author, or someone with write,
 // removing a comment.
 type IssueCommentDeleted struct {
@@ -75,10 +69,6 @@ type IssueCommentDeleted struct {
 
 // EventType implements eventlog.Payload.
 func (IssueCommentDeleted) EventType() eventlog.Type { return TypeIssueCommentDeleted }
-
-func (p IssueCommentDeleted) apply(d *Domain, _ eventlog.Event) {
-	delete(d.state(p.Repo).issues[p.Number].issueCmts, p.Comment)
-}
 
 // ErrOwnPull is the refusal of a verdict on the reviewer's own pull request
 // (an approval or a request for changes by its author), wrapped beside

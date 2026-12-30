@@ -52,7 +52,7 @@ func TestLogsTold(t *testing.T) {
 		"not its digest's":       {[]prdomain.CheckRunUpdated{{Runner: runner, Conclusion: success, Log: forged}}, eventlog.ErrInvalid, "doesn't match"},
 	} {
 		a := playRun(t, plan("build"))
-		job, _ := a.domain.WorkflowJob("acme/api", a.suite, "build")
+		job, _ := a.domain.WorkflowJob(a.suite, "build")
 		for i, p := range c.reports {
 			p.Repo, p.Run = "acme/api", job
 			_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: p})
@@ -79,7 +79,7 @@ func TestDeleteLogs(t *testing.T) {
 		wantErr(t, "by "+actor, err, want)
 	}
 	as("alice", prdomain.ErrWorkflowRunLogsLater)
-	job, _ := a.domain.WorkflowJob("acme/api", a.suite, "build")
+	job, _ := a.domain.WorkflowJob(a.suite, "build")
 	a.do(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: "acme/api", Run: job, Conclusion: prdomain.ConclusionSuccess, Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"}})
 	as("carol", eventlog.ErrNotAllowed)
 	as(orgdomain.ActionsBot, eventlog.ErrNotAllowed)
@@ -91,13 +91,13 @@ func TestDeleteLogs(t *testing.T) {
 func TestForcedCancelNeedsNoLogs(t *testing.T) {
 	t.Parallel()
 	a := playRun(t, plan("build"))
-	job, _ := a.domain.WorkflowJob("acme/api", a.suite, "build")
+	job, _ := a.domain.WorkflowJob(a.suite, "build")
 	log := blob.Text("a")
 	a.do(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: "acme/api", Run: job, Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"}, Steps: []prdomain.CheckStep{
 		{Name: "make", Number: 1, Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess, Log: &log}, {Name: "test", Number: 2, Status: prdomain.CheckInProgress},
 	}})
 	a.do("alice", prdomain.WorkflowRunCancelRequested{Repo: "acme/api", Run: a.suite + 1, Force: true})
-	if run, _ := a.domain.CheckRun("acme/api", job); run.Conclusion != cancelled {
+	if run, _ := a.domain.CheckRun(job); run.Conclusion != cancelled {
 		t.Errorf("the job is %+v", run)
 	}
 }
