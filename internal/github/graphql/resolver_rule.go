@@ -6,13 +6,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Branch rules (cards 144, 166 and 176,
@@ -41,7 +41,7 @@ func (r *Resolver) RequiredStatusCheckDescription() exec.RequiredStatusCheckDesc
 // strict. A required check's App holds only its node ID; its resolver reads
 // it. requiresDeployments is false because no rule can require one: neither a
 // story nor an API takes the setting.
-func branchRuleModel(b prproj.BranchRule) *model.BranchProtectionRule {
+func branchRuleModel(b prdb.BranchRule) *model.BranchProtectionRule {
 	m := &model.BranchProtectionRule{
 		ID: b.NodeID(), DatabaseID: intp(b.ID), Pattern: b.Pattern,
 		RequiresApprovingReviews: b.Reviews, DismissesStaleReviews: b.Reviews && b.DismissStale,
@@ -73,19 +73,19 @@ func branchRuleModel(b prproj.BranchRule) *model.BranchProtectionRule {
 
 // ruleOf reads the rule a model holds again, as the viewer sees it now,
 // with its repository. ok is false for a rule that is gone.
-func (r *Resolver) ruleOf(ctx context.Context, nodeID string) (prproj.BranchRule, orgproj.Repo, bool, error) {
+func (r *Resolver) ruleOf(ctx context.Context, nodeID string) (prdb.BranchRule, orgdb.Repo, bool, error) {
 	k, repoID, id, err := ids.ParseRepoNode(nodeID)
 	if err != nil || k != ids.BranchProtectionRule {
-		return prproj.BranchRule{}, orgproj.Repo{}, false, fmt.Errorf("%w: %q is not a branch rule's node ID", ErrUnexpected, nodeID)
+		return prdb.BranchRule{}, orgdb.Repo{}, false, fmt.Errorf("%w: %q is not a branch rule's node ID", ErrUnexpected, nodeID)
 	}
 	v := viewerOf(ctx)
 	repo, err := r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return prproj.BranchRule{}, orgproj.Repo{}, false, fail(err, "Could not resolve to a Repository.")
+		return prdb.BranchRule{}, orgdb.Repo{}, false, fail(err, "Could not resolve to a Repository.")
 	}
 	b, ok, err := r.pulls.BranchRuleByID(ctx, v, repoID, id)
 	if err != nil {
-		return prproj.BranchRule{}, orgproj.Repo{}, false, fail(err, "Could not resolve to a Repository.")
+		return prdb.BranchRule{}, orgdb.Repo{}, false, fail(err, "Could not resolve to a Repository.")
 	}
 	return b, repo, ok, nil
 }
@@ -136,7 +136,7 @@ func (br branchRuleResolver) MatchingRefs(ctx context.Context, obj *model.Branch
 	if err != nil {
 		return nil, err
 	}
-	var refs []prproj.GitRef
+	var refs []prdb.GitRef
 	if ok {
 		branches, err := br.r.pulls.RuleBranches(ctx, viewerOf(ctx), b)
 		if err != nil {
@@ -153,18 +153,18 @@ func (br branchRuleResolver) MatchingRefs(ctx context.Context, obj *model.Branch
 		}
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "matchingRefs"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.GitRef], error) {
-			return projection.PaginatePositions(refs, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.GitRef], error) {
+			return statedb.PaginatePositions(refs, p)
 		},
-		plainConn[model.RefEdge, model.RefConnection](infallible(func(g prproj.GitRef) *model.Ref {
+		plainConn[model.RefEdge, model.RefConnection](infallible(func(g prdb.GitRef) *model.Ref {
 			return refModel(repo.ID, g, headsPrefix)
 		})))
 }
 
 // ruleConflict is a branch that a rule and another both match.
 type ruleConflict struct {
-	ref         prproj.GitRef
-	rule, other prproj.BranchRule
+	ref         prdb.GitRef
+	rule, other prdb.BranchRule
 }
 
 // BranchProtectionRuleConflicts are the branches the rule and another both
@@ -183,8 +183,8 @@ func (br branchRuleResolver) BranchProtectionRuleConflicts(ctx context.Context, 
 		}
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "branchProtectionRuleConflicts"), true,
-		func(p projection.PageArgs) (projection.Paged[ruleConflict], error) {
-			return projection.PaginatePositions(conflicts, p)
+		func(p statedb.PageArgs) (statedb.Paged[ruleConflict], error) {
+			return statedb.PaginatePositions(conflicts, p)
 		},
 		plainConn[model.BranchProtectionRuleConflictEdge, model.BranchProtectionRuleConflictConnection](infallible(func(c ruleConflict) *model.BranchProtectionRuleConflict {
 			return &model.BranchProtectionRuleConflict{
@@ -194,7 +194,7 @@ func (br branchRuleResolver) BranchProtectionRuleConflicts(ctx context.Context, 
 		})))
 }
 
-func (r *Resolver) conflictsOf(ctx context.Context, b prproj.BranchRule, repo orgproj.Repo) ([]ruleConflict, error) {
+func (r *Resolver) conflictsOf(ctx context.Context, b prdb.BranchRule, repo orgdb.Repo) ([]ruleConflict, error) {
 	v := viewerOf(ctx)
 	rules, err := r.pulls.BranchRules(ctx, v, repo.ID)
 	if err != nil {
@@ -204,7 +204,7 @@ func (r *Resolver) conflictsOf(ctx context.Context, b prproj.BranchRule, repo or
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a Repository.")
 	}
-	matches := func(x prproj.BranchRule, branch string) bool {
+	matches := func(x prdb.BranchRule, branch string) bool {
 		return prdomain.EffectivePattern([]string{x.Pattern}, branch) == 0
 	}
 	var out []ruleConflict
@@ -247,7 +247,7 @@ func (rr requiredCheckResolver) App(ctx context.Context, obj *model.RequiredStat
 // ruleOfRef is the effective rule of the ref a REF_ node ID names, with its
 // repository and branch. ok is false for a branch without one, another kind of
 // ref, or a ref that is gone (believed: null).
-func (r *Resolver) ruleOfRef(ctx context.Context, id string) (repo orgproj.Repo, branch string, b prproj.BranchRule, ok bool, err error) {
+func (r *Resolver) ruleOfRef(ctx context.Context, id string) (repo orgdb.Repo, branch string, b prdb.BranchRule, ok bool, err error) {
 	repo, g, found, err := r.refOfNode(ctx, id)
 	if err != nil || !found {
 		return repo, "", b, false, err
@@ -283,8 +283,8 @@ func (rr repositoryResolver) BranchProtectionRules(ctx context.Context, obj *mod
 		return nil, fail(err, "Could not resolve to a Repository with the name '"+obj.NameWithOwner+"'.")
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "branchProtectionRules"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.BranchRule], error) {
-			return projection.PaginatePositions(rules, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.BranchRule], error) {
+			return statedb.PaginatePositions(rules, p)
 		},
 		plainConn[model.BranchProtectionRuleEdge, model.BranchProtectionRuleConnection](infallible(branchRuleModel)))
 }
@@ -295,7 +295,7 @@ func (rr repositoryResolver) BranchProtectionRules(ctx context.Context, obj *mod
 // (isRequired false, believed); both,
 // or a pull request of another repository, is not implemented; one that
 // doesn't exist is NOT_FOUND.
-func (r *Resolver) requiredBy(ctx context.Context, coord string, repo orgproj.Repo, pullID *string, pullNumber *int) (prproj.RequiredChecks, error) {
+func (r *Resolver) requiredBy(ctx context.Context, coord string, repo orgdb.Repo, pullID *string, pullNumber *int) (prdb.RequiredChecks, error) {
 	switch {
 	case pullID == nil && pullNumber == nil:
 		return nil, nil
@@ -317,35 +317,35 @@ func (r *Resolver) requiredBy(ctx context.Context, coord string, repo orgproj.Re
 }
 
 // requiredByPull resolves the one selector that requiredBy accepted.
-func (r *Resolver) requiredByPull(ctx context.Context, coord string, repo orgproj.Repo, pullID *string, pullNumber *int) (prproj.Pull, error) {
+func (r *Resolver) requiredByPull(ctx context.Context, coord string, repo orgdb.Repo, pullID *string, pullNumber *int) (prdb.Pull, error) {
 	v := viewerOf(ctx)
 	if pullNumber != nil {
 		p, err := r.pulls.Pull(ctx, v, repo.FullName(), *pullNumber)
 		if err != nil {
-			return prproj.Pull{}, fail(err, fmt.Sprintf(missingPull, *pullNumber))
+			return prdb.Pull{}, fail(err, fmt.Sprintf(missingPull, *pullNumber))
 		}
 		return p, nil
 	}
 
 	kind, repoID, n, err := ids.ParseRepoNode(*pullID)
 	if err != nil || kind != ids.PullRequest {
-		return prproj.Pull{}, nodeMissing(*pullID)
+		return prdb.Pull{}, nodeMissing(*pullID)
 	}
 	if repoID != repo.ID {
-		return prproj.Pull{}, notImplementedArg(coord + " for a pull request of another repository")
+		return prdb.Pull{}, notImplementedArg(coord + " for a pull request of another repository")
 	}
 	p, err := r.pulls.PullByID(ctx, v, n)
 	if err != nil {
-		return prproj.Pull{}, fail(err, "Could not resolve to a node with the global id of '"+*pullID+"'.")
+		return prdb.Pull{}, fail(err, "Could not resolve to a node with the global id of '"+*pullID+"'.")
 	}
 	if p.RepoID != repoID {
-		return prproj.Pull{}, nodeMissing(*pullID)
+		return prdb.Pull{}, nodeMissing(*pullID)
 	}
 	return p, nil
 }
 
 // IsRequired says whether the pull request's base branch requires
-// this status (prproj.RequiredChecks).
+// this status (prdb.RequiredChecks).
 func (sr statusContextResolver) IsRequired(ctx context.Context, obj *model.StatusContext, pullRequestID *string, pullRequestNumber *int) (bool, error) {
 	k, repoID, id, err := ids.ParseRepoNode(obj.ID)
 	if err != nil || k != ids.StatusContext {
@@ -365,8 +365,8 @@ func (sr statusContextResolver) IsRequired(ctx context.Context, obj *model.Statu
 }
 
 // IsRequired says whether the pull request's base branch requires
-// this run (prproj.RequiredChecks), and it can meet that: not the job of a workflow run that
-// was dispatched, which the merge gate doesn't read (prproj.Reader.MeetsRequired).
+// this run (prdb.RequiredChecks), and it can meet that: not the job of a workflow run that
+// was dispatched, which the merge gate doesn't read (prdb.Reader.MeetsRequired).
 func (cr checkRunResolver) IsRequired(ctx context.Context, obj *model.CheckRun, pullRequestID *string, pullRequestNumber *int) (bool, error) {
 	run, _, err := cr.r.checkRunOf(ctx, obj.ID)
 	if err != nil {

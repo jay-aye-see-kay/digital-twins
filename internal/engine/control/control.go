@@ -30,8 +30,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Routes are endpoints of the control plane: a handler for each method of each
@@ -119,27 +119,27 @@ func Beside(api, control http.Handler) http.Handler {
 // Settings are the endpoints of settings: read gives those in force, and a PUT of a T changes
 // them by the write that is made of it. want says what the body should be, for the refusal of
 // one that isn't.
-func Settings[T any](s *engine.Shell, read Read, want string, write func(body T) (eventlog.Payload, error)) map[string]http.HandlerFunc {
-	return map[string]http.HandlerFunc{http.MethodGet: Reads(read), http.MethodPut: Causes(s, read, want, write)}
+func Settings[T any](s *engine.Shell, read Read, want string, made func(body T) (write.Payload, error)) map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{http.MethodGet: Reads(read), http.MethodPut: Causes(s, read, want, made)}
 }
 
 // Rules are the endpoints of a list of rules: read gives those in force, a POST of a T adds
 // one, and a DELETE does the write that clears them. want is Settings's.
-func Rules[T any](s *engine.Shell, read Read, want string, write func(body T) (eventlog.Payload, error), clears eventlog.Payload) map[string]http.HandlerFunc {
+func Rules[T any](s *engine.Shell, read Read, want string, made func(body T) (write.Payload, error), clears write.Payload) map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
-		http.MethodGet: Reads(read), http.MethodPost: Causes(s, read, want, write),
+		http.MethodGet: Reads(read), http.MethodPost: Causes(s, read, want, made),
 		http.MethodDelete: func(w http.ResponseWriter, r *http.Request) { cause(w, r, s, read, clears) },
 	}
 }
 
 // Causes is an endpoint that does one write as the harness, made of a T that the body has,
 // and then answers what read gives. It refuses members that a T lacks. want is Settings's.
-func Causes[T any](s *engine.Shell, read Read, want string, write func(body T) (eventlog.Payload, error)) http.HandlerFunc {
+func Causes[T any](s *engine.Shell, read Read, want string, made func(body T) (write.Payload, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := decode[T](r)
-		var p eventlog.Payload
+		var p write.Payload
 		if err == nil {
-			p, err = write(body)
+			p, err = made(body)
 		}
 		if err != nil {
 			Fail(w, badBody(want, err))
@@ -164,7 +164,7 @@ func badBody(want string, err error) error {
 // does what it says there: fn asks how things are, does the writes that it takes, all or none
 // (engine.Shell.Arrange), and gives the answer, nil for none. No body is an empty one. The
 // path's parts are r's (http.Request.PathValue), and want is Settings's.
-func Arranges[T any](s *engine.Shell, want string, fn func(r *http.Request, db projection.DB, do engine.Doer, body T) (answer any, err error)) http.HandlerFunc {
+func Arranges[T any](s *engine.Shell, want string, fn func(r *http.Request, db statedb.DB, do engine.Doer, body T) (answer any, err error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := decode[T](r)
 		if err != nil && !errors.Is(err, io.EOF) {
@@ -172,7 +172,7 @@ func Arranges[T any](s *engine.Shell, want string, fn func(r *http.Request, db p
 			return
 		}
 		var answer any
-		if err := s.Arrange(r.Context(), func(db projection.DB, do engine.Doer) (err error) {
+		if err := s.Arrange(r.Context(), func(db statedb.DB, do engine.Doer) (err error) {
 			answer, err = fn(r, db, do, body)
 			return err
 		}); err != nil {
@@ -187,8 +187,8 @@ func Arranges[T any](s *engine.Shell, want string, fn func(r *http.Request, db p
 	}
 }
 
-func cause(w http.ResponseWriter, r *http.Request, s *engine.Shell, read Read, p eventlog.Payload) {
-	if _, _, err := s.Do(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: p}); err != nil {
+func cause(w http.ResponseWriter, r *http.Request, s *engine.Shell, read Read, p write.Payload) {
+	if _, _, err := s.Do(write.Draft{Actor: write.HarnessActor, Payload: p}); err != nil {
 		Fail(w, err)
 		return
 	}
@@ -229,15 +229,15 @@ func StatusFor(err error) int {
 	switch {
 	case errors.As(err, &tooBig):
 		return http.StatusRequestEntityTooLarge
-	case errors.Is(err, projection.ErrFault):
+	case errors.Is(err, statedb.ErrFault):
 		return http.StatusInternalServerError
 	case errors.Is(err, clock.ErrPrecision), errors.Is(err, clock.ErrRange),
 		errors.Is(err, ErrBadRequest):
 		return http.StatusBadRequest
 	case errors.Is(err, clock.ErrBackwards):
 		return http.StatusConflict
-	case errors.Is(err, projection.ErrImage), errors.Is(err, eventlog.ErrInvalid), errors.Is(err, eventlog.ErrReference), errors.Is(err, eventlog.ErrExists),
-		errors.Is(err, eventlog.ErrNotAllowed), errors.Is(err, eventlog.ErrTimestamp):
+	case errors.Is(err, statedb.ErrImage), errors.Is(err, write.ErrInvalid), errors.Is(err, write.ErrReference), errors.Is(err, write.ErrExists),
+		errors.Is(err, write.ErrNotAllowed), errors.Is(err, write.ErrTimestamp):
 		return http.StatusUnprocessableEntity
 	}
 	return http.StatusInternalServerError
@@ -253,7 +253,7 @@ type clockJSON struct {
 }
 
 func clockBody(s engine.ClockState) clockJSON {
-	return clockJSON{Now: projection.FormatTime(s.Now), Running: s.Runs, StepSeconds: int64(s.Step / time.Second)}
+	return clockJSON{Now: statedb.FormatTime(s.Now), Running: s.Runs, StepSeconds: int64(s.Step / time.Second)}
 }
 
 type statusJSON struct {
@@ -274,7 +274,7 @@ func (c *control) status(w http.ResponseWriter, _ *http.Request) {
 	}
 	out := statusJSON{Version: engine.Version, Seq: s.Seq, Clock: clockBody(s.Clock), RefusedFollowUps: s.RefusedOwn}
 	if s.NextDue != nil {
-		out.NextDue = new(projection.FormatTime(*s.NextDue))
+		out.NextDue = new(statedb.FormatTime(*s.NextDue))
 	}
 	if c.waiting != nil {
 		n, err := c.waiting()

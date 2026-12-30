@@ -2,7 +2,7 @@
 // (milestone 4, docs/rest-pull-requests.md#writes,
 // docs/graphql-pull-requests.md#reviews): which of what a caller sends, or of
 // the state it is sent in, the twin doesn't model, or has no capture of
-// GitHub's answer to, decided before anything is appended. Each API answers
+// GitHub's answer to, decided before anything is written. Each API answers
 // an Unsupported its own way: REST a named 501, GraphQL NOT_IMPLEMENTED.
 //
 // The domain (prdomain.ReviewSubmitted, ReviewStarted, ReviewDismissed,
@@ -16,14 +16,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
-// Unsupported is a review write the twin refuses before appending: What it
+// Unsupported is a review write the twin refuses before writing: What it
 // is, and whether GitHub has an answer no capture shows (Unrecorded, REST's
 // "GitHub's answer to ...") or the twin doesn't model the case at all.
 type Unsupported struct {
@@ -40,7 +40,7 @@ func unrecorded(what string) *Unsupported { return &Unsupported{What: what, Unre
 // source says it may make (docs/app-writers.md#refusals): changing another
 // actor's comment, and any write while the conversation is locked. author
 // wrote the comment being changed, "" for any other write. For people both
-// turn on write, which for a bot the domain takes from its installation's
+// turn on write, which for a bot the check takes from its installation's
 // contents, whatever the token was narrowed to. Each API asks once the
 // token's grant and reach are known and what the write names is found.
 func AppWrite(bot, author string, locked bool) *Unsupported {
@@ -58,11 +58,11 @@ func AppWrite(bot, author string, locked bool) *Unsupported {
 // where what it would count for isn't known: prdomain.Voter.Counts, by the
 // installation's grants, as the decision itself reads them. A token whose
 // contents is narrowed below its installation's is refused whatever the
-// verdict, as an event can't say it was and which one GitHub judges by isn't
+// verdict, as a write can't say it was and which one GitHub judges by isn't
 // known. A comment decides nothing, and the App's own pull request takes no
-// verdict from it whatever it may do: the domain's refusal
+// verdict from it whatever it may do: the check's refusal
 // (prdomain.ErrOwnPull).
-func AppVerdict(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v prproj.Viewer, p prproj.Pull, state prdomain.ReviewState) (*Unsupported, error) {
+func AppVerdict(ctx context.Context, pulls *prdb.Reader, g *orgdb.Grant, v prdb.Viewer, p prdb.Pull, state prdomain.ReviewState) (*Unsupported, error) {
 	if g == nil || state == prdomain.Commented || strings.EqualFold(p.Author.Login, string(v)) {
 		return nil, nil //nolint:nilnil // nothing to refuse
 	}
@@ -91,11 +91,11 @@ func AppVerdict(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v p
 // dismissal without contents:write on the token and its installation
 // (docs/app-writers.md#who-a-verdict-counts-for; inferred, as a person needs
 // write). The domain doesn't know what the token was narrowed to, so each API
-// asks before it appends; who the base branch's rule lets is the domain's
+// asks before it writes; who the base branch's rule lets is the domain's
 // (prdomain.MayDismiss). A grant's permissions are already capped at the
 // installation's, so they speak for both; the role won't do, as
 // administration raises it without contents.
-func AppDismissal(g *orgproj.Grant) *Unsupported {
+func AppDismissal(g *orgdb.Grant) *Unsupported {
 	if g == nil || orgdomain.LevelRank(g.Permissions[permContents]) >= orgdomain.LevelRank("write") {
 		return nil
 	}
@@ -131,7 +131,7 @@ func WhyUnknown(on prdomain.Unknown) string {
 // (docs/app-writers.md#inline-comments-and-threads). The domain would, by the
 // role its installation's contents gives. An API asks for an App alone, once
 // the token's grants (contents:write too) and reach are known.
-func AppResolution(bot string, root prproj.ReviewComment) *Unsupported {
+func AppResolution(bot string, root prdb.ReviewComment) *Unsupported {
 	if strings.EqualFold(root.Author.Login, bot) {
 		return nil
 	}
@@ -166,7 +166,7 @@ func OtherCommit(sent *string, head string) *Unsupported {
 
 // InPull answers whether a full SHA, in any case, is one of the pull
 // request's commits, and the SHA as the event names it:
-// prproj.Reader.PullHasCommit for the pull request written to.
+// prdb.Reader.PullHasCommit for the pull request written to.
 type InPull func(sha string) (string, bool, error)
 
 // Commit is the commit a review, or a new thread, is placed on as the
@@ -206,7 +206,7 @@ func ChangesWithoutBody(state prdomain.ReviewState, body string) *Unsupported {
 // reply on its own, the pull request's author, and someone in a team under the
 // one asked but not in it. A member's other
 // reviews end the request, and anyone else's leave the team asked (believed).
-func TeamAsked(p prproj.Pull, v prproj.Viewer, in prproj.InTeamsAsked, reply bool, what string) *Unsupported {
+func TeamAsked(p prdb.Pull, v prdb.Viewer, in prdb.InTeamsAsked, reply bool, what string) *Unsupported {
 	var who string
 	switch {
 	case !in.Member:
@@ -239,11 +239,11 @@ type Place struct {
 
 // PositionAt is the line a position names in a file of the pull request's
 // diff as of the commit the comment is on (its head now, or an earlier
-// commit, card 134b), false if it names none: prproj.Reader.DiffPlaceAt for
+// commit, card 134b), false if it names none: prdb.Reader.DiffPlaceAt for
 // the pull request and commit written to.
 type PositionAt func(path string, position int) (gitmodel.DiffPlace, bool, error)
 
-// Comment is the place as the event holds it, or what of it the twin
+// Comment is the place as the write holds it, or what of it the twin
 // refuses. A range may start on the other side (start_side, card 134); the
 // domain checks it starts earlier in the diff. A position is placed by at
 // on the line it names (believed, from the description of
@@ -309,9 +309,9 @@ func FileComment(path, body string, namesPlace bool) (prdomain.InlineComment, *U
 // the body sent (bodySent: one was sent, maybe empty) where the twin
 // doesn't model it or no capture shows GitHub's answer. The team check is
 // TeamAsked's.
-func Submission(p prproj.Pull, r prproj.Review, state prdomain.ReviewState, body string, bodySent bool) *Unsupported {
+func Submission(p prdb.Pull, r prdb.Review, state prdomain.ReviewState, body string, bodySent bool) *Unsupported {
 	switch {
-	case r.State != prproj.ReviewPending:
+	case r.State != prdb.ReviewPending:
 		return unrecorded("submitting a review that is already submitted")
 	case !strings.EqualFold(r.CommitSHA, p.HeadSHA):
 		return notModelled("submitting a pending review of an earlier commit than the head, started before a push or on an earlier commit (whether its commit_id moves to the head isn't modelled)")
@@ -324,17 +324,17 @@ func Submission(p prproj.Pull, r prproj.Review, state prdomain.ReviewState, body
 	return nil
 }
 
-// Dismissal refuses each dismissal of r the domain refuses and no capture
+// Dismissal refuses each dismissal of r the check refuses and no capture
 // shows GitHub's answer to.
-func Dismissal(p prproj.Pull, r prproj.Review, message string) *Unsupported {
+func Dismissal(p prdb.Pull, r prdb.Review, message string) *Unsupported {
 	switch {
 	case !p.Repository.Permission.AtLeast(orgdomain.Write):
 		return unrecorded("dismissing a review without write")
-	case r.State == prproj.ReviewPending:
+	case r.State == prdb.ReviewPending:
 		return unrecorded("dismissing a pending review")
-	case r.State == prproj.ReviewCommented:
+	case r.State == prdb.ReviewCommented:
 		return unrecorded("dismissing a comment-only review")
-	case r.State == prproj.ReviewDismissed:
+	case r.State == prdb.ReviewDismissed:
 		return unrecorded("dismissing a review already dismissed")
 	case strings.TrimSpace(message) == "":
 		return unrecorded("a dismissal with an empty or blank message")
@@ -344,21 +344,21 @@ func Dismissal(p prproj.Pull, r prproj.Review, message string) *Unsupported {
 
 // Deletion refuses deleting a submitted review (the description documents
 // a 422 with no body; no capture shows it).
-func Deletion(r prproj.Review) *Unsupported {
-	if r.State != prproj.ReviewPending {
+func Deletion(r prdb.Review) *Unsupported {
+	if r.State != prdb.ReviewPending {
 		return unrecorded("deleting a submitted review")
 	}
 	return nil
 }
 
-// Edit refuses each edit of r's body the domain refuses and no capture shows
+// Edit refuses each edit of r's body the check refuses and no capture shows
 // GitHub's answer to: someone else's review, a pending one (the twin gives a
 // pending review its body when it is submitted) and an empty or blank body.
-func Edit(viewer string, r prproj.Review, body string) *Unsupported {
+func Edit(viewer string, r prdb.Review, body string) *Unsupported {
 	switch {
 	case !strings.EqualFold(r.Author.Login, viewer):
 		return unrecorded("editing someone else's review")
-	case r.State == prproj.ReviewPending:
+	case r.State == prdb.ReviewPending:
 		return notModelled("editing a pending review's body (submit it with the body instead)")
 	case strings.TrimSpace(body) == "":
 		return unrecorded("a review edit with an empty or blank body")
@@ -372,7 +372,7 @@ func Edit(viewer string, r prproj.Review, body string) *Unsupported {
 // head, started before a push or on an earlier commit (card 134b), when the
 // comment names no commit of its own (which commit it is on, the review's
 // or the head, isn't modelled, as for Submission).
-func Draft(p prproj.Pull, r prproj.Review) *Unsupported {
+func Draft(p prdb.Pull, r prdb.Review) *Unsupported {
 	if u := DraftOnCommit(r); u != nil {
 		return u
 	}
@@ -386,8 +386,8 @@ func Draft(p prproj.Pull, r prproj.Review) *Unsupported {
 // (GraphQL's addPullRequestReviewComment with commitOID, card 134b): only
 // a submitted review is refused, as the comment is on the commit it names
 // whatever the review's.
-func DraftOnCommit(r prproj.Review) *Unsupported {
-	if r.State != prproj.ReviewPending {
+func DraftOnCommit(r prdb.Review) *Unsupported {
+	if r.State != prdb.ReviewPending {
 		return unrecorded("adding a comment to a review that is already submitted")
 	}
 	return nil
@@ -395,9 +395,9 @@ func DraftOnCommit(r prproj.Review) *Unsupported {
 
 // Reply refuses a reply to c: to a reply (REST's description: "Replies to
 // replies are not supported"; GitHub's answer isn't captured), and to a
-// comment of a pending review, the viewer's own included (the domain
+// comment of a pending review, the viewer's own included (the check
 // refuses it: answering one's own pending thread isn't modelled).
-func Reply(c prproj.ReviewComment) *Unsupported {
+func Reply(c prdb.ReviewComment) *Unsupported {
 	switch {
 	case c.ReplyToID != 0:
 		return notModelled("a reply to a reply (the description says replies to replies are not supported)")
@@ -411,7 +411,7 @@ func Reply(c prproj.ReviewComment) *Unsupported {
 // first comment is root, in the cases no capture shows GitHub's answer to
 // (card 125): a thread of the viewer's own pending review (the domain keeps
 // it the author's alone), and a thread already as asked.
-func Resolution(t prproj.Thread, root prproj.ReviewComment, resolve bool) *Unsupported {
+func Resolution(t prdb.Thread, root prdb.ReviewComment, resolve bool) *Unsupported {
 	switch {
 	case root.PublishedAt == nil:
 		return notModelled("a thread of a pending review")
@@ -428,9 +428,9 @@ func Resolution(t prproj.Thread, root prproj.ReviewComment, resolve bool) *Unsup
 // a comment of a pending review, someone else's comment by a viewer with
 // admin (admin may edit someone else's issue comment, captured; whether the
 // same holds for a review comment isn't), and an empty or blank body.
-// Someone else's comment by anyone else is the domain's refusal (only the
+// Someone else's comment by anyone else is the check's refusal (only the
 // author edits; believed, as issue comments' captured FORBIDDEN).
-func CommentEdit(viewer string, admin bool, c prproj.ReviewComment, body string) *Unsupported {
+func CommentEdit(viewer string, admin bool, c prdb.ReviewComment, body string) *Unsupported {
 	switch {
 	case c.PublishedAt == nil:
 		return notModelled("editing a comment of a pending review")
@@ -446,8 +446,8 @@ func CommentEdit(viewer string, admin bool, c prproj.ReviewComment, body string)
 // doesn't model (cards 125 and 126): a comment of a pending review (deleting
 // the review removes it whole), and a thread's first comment while the
 // thread has replies (what becomes of them isn't documented). Someone else's
-// comment by a viewer without write is the domain's refusal.
-func CommentDeletion(c prproj.ReviewComment, hasReplies bool) *Unsupported {
+// comment by a viewer without write is the check's refusal.
+func CommentDeletion(c prdb.ReviewComment, hasReplies bool) *Unsupported {
 	switch {
 	case c.PublishedAt == nil:
 		return notModelled("deleting a comment of a pending review")

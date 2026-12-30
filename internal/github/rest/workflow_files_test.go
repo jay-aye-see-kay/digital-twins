@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ciFile is a workflow file with a name, and a line of its own.
@@ -44,12 +44,12 @@ func newFilesWorld(t *testing.T) filesWorld {
 // puts commits a file to a branch, and removes takes one away.
 func (f filesWorld) puts(branch, file, text string) {
 	f.t.Helper()
-	f.append(eventlog.By("alice", prdomain.FileCommitted{Repo: "acme/api", Branch: branch, Path: ".github/workflows/" + file, Message: "m", ContentBase64: base64.StdEncoding.EncodeToString([]byte(text)), SHA: f.replacing(branch, file)}))
+	f.tell(write.By("alice", prdomain.FileCommitted{Repo: "acme/api", Branch: branch, Path: ".github/workflows/" + file, Message: "m", ContentBase64: base64.StdEncoding.EncodeToString([]byte(text)), SHA: f.replacing(branch, file)}))
 }
 
 func (f filesWorld) removes(branch, file string) {
 	f.t.Helper()
-	f.append(eventlog.By("alice", prdomain.FileDeleted{Repo: "acme/api", Branch: branch, Path: ".github/workflows/" + file, Message: "m", SHA: f.replacing(branch, file)}))
+	f.tell(write.By("alice", prdomain.FileDeleted{Repo: "acme/api", Branch: branch, Path: ".github/workflows/" + file, Message: "m", SHA: f.replacing(branch, file)}))
 }
 
 // replacing names the blob that a write of the file replaces, if there is one.
@@ -104,7 +104,7 @@ func TestWorkflowFiles(t *testing.T) { //nolint:funlen // one repository, commit
 	// What is no workflow file, and what isn't on the default branch.
 	f.puts("main", "README.md", "x")
 	f.puts("main", "shared/deep.yml", ciFile("Deep", ""))
-	f.append(eventlog.By("alice", prdomain.RefCreated{Repo: "acme/api", Ref: "refs/heads/next", SHA: f.head("main")}))
+	f.tell(write.By("alice", prdomain.RefCreated{Repo: "acme/api", Ref: "refs/heads/next", SHA: f.head("main")}))
 	f.puts("next", "next.yaml", ciFile("Next", ""))
 	f.wants("other files", "ci.yml CI active")
 	wantStatus(t, f.get("", "/repos/acme/api/actions/workflows/README.md"), http.StatusNotFound, "Not Found")
@@ -136,7 +136,7 @@ func TestWorkflowFiles(t *testing.T) { //nolint:funlen // one repository, commit
 	}
 
 	// Another default branch has other files.
-	f.append(eventlog.By("alice", orgdomain.RepoSettingsChanged{Repo: "acme/api", DefaultBranch: new("next")}))
+	f.tell(write.By("alice", orgdomain.RepoSettingsChanged{Repo: "acme/api", DefaultBranch: new("next")}))
 	f.wants("another default branch", "ci.yml CI active, bare.yaml Back deleted, broken.yml Mended deleted, build.yml Build deleted, next.yaml Next active")
 
 	// One that only the twin refuses, and not once it has no name.
@@ -175,7 +175,7 @@ func TestWorkflowNamesOfRuns(t *testing.T) {
 	t.Parallel()
 	f := newFilesWorld(t)
 	run := func(name string) {
-		f.append(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: name, Event: "push", SHA: f.head("main"), Branch: "main", Title: "T", Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
+		f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: name, Event: "push", SHA: f.head("main"), Branch: "main", Title: "T", Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
 	}
 	runs := func() string {
 		list := subs(t, f.read("/repos/acme/api/actions/runs"), "workflow_runs")
@@ -211,13 +211,13 @@ func TestWorkflowsOfAFork(t *testing.T) {
 	t.Parallel()
 	f := newFilesWorld(t)
 	f.puts("main", "ci.yml", ciFile("CI", ""))
-	f.event("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
+	f.does("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
 	for _, path := range []string{"", "/ci.yml"} {
 		if r := f.get("", "/repos/dave/api/actions/workflows"+path); r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "(docs/actions.md, open question A33)") {
 			t.Errorf("a fork's: %d %s", r.Status, r.Raw)
 		}
 	}
-	f.append(eventlog.By("dave", prdomain.WorkflowRunRequested{Repo: "dave/api", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: f.head("main"), Branch: "main", Title: "T", Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
+	f.tell(write.By("dave", prdomain.WorkflowRunRequested{Repo: "dave/api", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: f.head("main"), Branch: "main", Title: "T", Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
 	if got, _ := f.list("dave/api"); got != "ci.yml CI active" {
 		t.Errorf("once it ran: %s", got)
 	}

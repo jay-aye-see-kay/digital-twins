@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const mustUsePull = "Changes must be made through a pull request."
@@ -27,9 +27,9 @@ func TestConsumerIsKeptOffMain(t *testing.T) { //nolint:funlen // one change, st
 	t.Parallel()
 	f, _ := newMarkerWriters(t)
 	const bot = "fake-token-shipbot"
-	f.tell(eventlog.By("shipbot", orgdomain.UserCreated{Login: "shipbot"}))
-	f.tell(eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/shop", User: "shipbot", Permission: orgdomain.Write}))
-	f.tell(eventlog.By("shipbot", orgdomain.TokenIssued{Token: bot, Login: "shipbot", Scopes: []string{"repo"}}))
+	f.tell(write.By("shipbot", orgdomain.UserCreated{Login: "shipbot"}))
+	f.tell(write.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/shop", User: "shipbot", Permission: orgdomain.Write}))
+	f.tell(write.By("shipbot", orgdomain.TokenIssued{Token: bot, Login: "shipbot", Scopes: []string{"repo"}}))
 	const repo = "/repos/acme/shop"
 	owner := world.Token(world.Owner)
 	const rule = `{"required_status_checks":null,"enforce_admins":true,"required_pull_request_reviews":{"required_approving_review_count":1},"restrictions":null}`
@@ -51,7 +51,7 @@ func TestConsumerIsKeptOffMain(t *testing.T) { //nolint:funlen // one change, st
 	refused := func(what, method, path, body string, status int, says ...string) {
 		t.Helper()
 		var r reply
-		twintest.WantNothingAppended(t, f.twin, func() { r = f.do(method, path, bot, body) })
+		twintest.WantNoWrite(t, f.twin, func() { r = f.do(method, path, bot, body) })
 		for _, s := range says {
 			if r.status != status || !strings.Contains(r.body, s) {
 				t.Errorf("%s: %d %s, want %d %s", what, r.status, r.body, status, s)

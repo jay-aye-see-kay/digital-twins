@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 130: the rest of milestone 4's GraphQL fields. Believed throughout
@@ -43,7 +43,7 @@ func TestPullRemainingFields(t *testing.T) {
 		"reviewThreads":{"nodes":[{"resolutionReason":null,"repository":{"nameWithOwner":"acme/api"}}]}}}}`)
 
 	// A review that isn't a comment makes its reviewer a participant.
-	f.append(eventlog.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 5, State: prdomain.Approved}))
+	f.tell(write.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 5, State: prdomain.Approved}))
 	r = f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequest(number: 5) { participants(first: 10) { nodes { login } } } } }`)
 	found := false
 	for _, n := range arr(lookup(r.Data, "repository", "pullRequest", "participants", "nodes")) {
@@ -62,9 +62,9 @@ func TestPullRemainingFields(t *testing.T) {
 func TestPullEditHistory(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("owen", prdomain.PREdited{Repo: "acme/api", Number: 3, Body: new("Plain words")}),
-		eventlog.By("bob", prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: 85, Body: "Changed review"}),
-		eventlog.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Changed comment"}))
+	f.tell(write.By("owen", prdomain.PREdited{Repo: "acme/api", Number: 3, Body: new("Plain words")}),
+		write.By("bob", prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: 85, Body: "Changed review"}),
+		write.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Changed comment"}))
 	r := f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) {
 		bodyHTML bodyText userContentEdits(first: 5) { totalCount nodes { editor { login } } }
 		reviews(first: 20) { nodes { databaseId bodyText userContentEdits(first: 5) { totalCount nodes { editor { login } } }

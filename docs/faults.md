@@ -189,11 +189,11 @@ The next clone of `acme/api` stops after 2,000 bytes of the answer that has its 
 
 ## Rules are events
 
-A rule is a write by the harness (`fault_scripted`, `faults_cleared`), whose content is in `internal/eventlog/faultdomain` and whose table in `internal/projection/faultproj`.
+A rule is a write by the harness (`fault_scripted`, `faults_cleared`), whose content is in `internal/github/faults` and whose table in `internal/github/faults`.
 
 - "From a point onward" is `after`, in calls. For a point in time, move the clock there and then script the rule.
 - Its ID is its sequence number, and a clear is ordered against rules by sequence, like every other cause.
-- A rule doesn't step the clock: `fault_scripted` and `faults_cleared` are `eventlog.Unstepped`, because they aren't GitHub writes, so the world's timestamps are the same with or without faults. They do take a sequence number, as every write does (`token_issued` too), so the IDs of everything created after a rule are one higher per rule than in a run without it. Script rules before the world is made, or compare runs by relation rather than by ID, where that matters.
+- A rule doesn't step the clock: `fault_scripted` and `faults_cleared` are `write.Unstepped`, because they aren't GitHub writes, so the world's timestamps are the same with or without faults. They do take a sequence number, as every write does (`token_issued` too), so the IDs of everything created after a rule are one higher per rule than in a run without it. Script rules before the world is made, or compare runs by relation rather than by ID, where that matters.
 
 **How often a rule fired is no write**, but for a [webhook rule's](webhooks.md#faults-and-disorder), which follows from writes. It depends on the requests that the twin receives, which count in the table `fault_hits` (`internal/twin/faults.go`), so an image has it. The same world, clock moves and requests in the same order give the same answers, faults included, because calls are counted in the order the twin serialises them.
 

@@ -12,13 +12,13 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Pushing a manifest (docs/packages.md#pushing), the one event of a push. The
+// Pushing a manifest (docs/packages.md#pushing), the one write of a push. The
 // blobs it names are the package's already (uploads.go).
 
 // pushed is a manifest as it came.
@@ -31,7 +31,7 @@ type pushed struct {
 // push answers the PUT of a manifest: it lets the caller in, reads the manifest
 // without the twin, and takes the twin again to record it.
 func (h *handler) push(r *http.Request, on target) (origin.Answer, error) {
-	if _, refused, err := h.enter(r, on.repository, pkgproj.Publish); err != nil || refused != nil {
+	if _, refused, err := h.enter(r, on.repository, pkgdb.Publish); err != nil || refused != nil {
 		return refused, err
 	}
 	if r.URL.Query().Has("tag") {
@@ -70,10 +70,10 @@ func (h *handler) push(r *http.Request, on target) (origin.Answer, error) {
 	}, nil
 }
 
-// record appends the event of a manifest, if who sent it may still push and all
-// that it names is there, and answers from the projection.
+// record makes the write of a manifest, if who sent it may still push and all
+// that it names is there, and answers from the state.
 func (h *handler) record(r *http.Request, on target, m pushed) (origin.Answer, error) {
-	p, refused, err := h.enter(r, on.repository, pkgproj.Publish)
+	p, refused, err := h.enter(r, on.repository, pkgdb.Publish)
 	if err != nil || refused != nil {
 		return refused, err
 	}
@@ -88,7 +88,7 @@ func (h *handler) record(r *http.Request, on target, m pushed) (origin.Answer, e
 		}
 	}
 	ev.Manifest = blob.NewRef(m.data)
-	if _, err := h.twin.Writer().Append(p.cred, ev); err != nil {
+	if _, err := h.twin.Writer().Write(p.cred, ev); err != nil {
 		return pushRefusal(err)
 	}
 	if err := h.named(p.name, ev.Layers); err != nil {
@@ -114,7 +114,7 @@ func (h *handler) layers(p entry, c pkgdomain.Contents) ([]blob.Ref, error) {
 			return nil, fmt.Errorf("%w: %s in %s", blob.ErrMissing, d.Digest, p.name)
 		}
 		ref := blob.Ref{Digest: d.Digest}
-		if err := h.twin.Ask(p.ctx, func(db projection.DB) (err error) {
+		if err := h.twin.Ask(p.ctx, func(db statedb.DB) (err error) {
 			ref.Size, err = blob.In(db).Stat(d.Digest)
 			return err //nolint:wrapcheck // as below
 		}); err != nil {
@@ -134,7 +134,7 @@ func pushRefusal(err error) (origin.Answer, error) {
 		return failure(http.StatusBadRequest, codeManifestBlobUnknown, "blob unknown to registry"), nil
 	case errors.Is(err, pkgdomain.ErrManifest):
 		return manifestInvalid, nil
-	case errors.Is(err, eventlog.ErrNotAllowed):
+	case errors.Is(err, write.ErrNotAllowed):
 		return denied, nil
 	}
 	return nil, err

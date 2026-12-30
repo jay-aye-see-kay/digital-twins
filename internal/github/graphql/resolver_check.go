@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Check runs, their annotations and steps, and check suites as GraphQL
@@ -36,7 +36,7 @@ func checkRunPath(repo string, id int64) string {
 // url and permalink are its page, as REST's html_url: an Actions job's is
 // under its workflow run (believed, card 146). Its suite, repository,
 // annotations and steps are read when asked for.
-func checkRunModel(run prproj.CheckRun, repo string) (*model.CheckRun, error) {
+func checkRunModel(run prdb.CheckRun, repo string) (*model.CheckRun, error) {
 	status := model.CheckStatusState(strings.ToUpper(string(run.Status)))
 	if !status.IsValid() {
 		return nil, fmt.Errorf("%w: check run status %q", ErrUnexpected, run.Status)
@@ -82,19 +82,19 @@ func checkConclusion(c prdomain.CheckConclusion) (*model.CheckConclusionState, e
 
 // checkRunOf reads the run a model holds again, as the viewer sees it now,
 // with its repository's full name.
-func (r *Resolver) checkRunOf(ctx context.Context, nodeID string) (prproj.CheckRun, string, error) {
+func (r *Resolver) checkRunOf(ctx context.Context, nodeID string) (prdb.CheckRun, string, error) {
 	k, repoID, id, err := ids.ParseRepoNode(nodeID)
 	if err != nil || k != ids.CheckRun {
-		return prproj.CheckRun{}, "", fmt.Errorf("%w: %q is not a check run's node ID", ErrUnexpected, nodeID)
+		return prdb.CheckRun{}, "", fmt.Errorf("%w: %q is not a check run's node ID", ErrUnexpected, nodeID)
 	}
 	v := viewerOf(ctx)
 	repo, err := r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return prproj.CheckRun{}, "", fail(err, "Could not resolve to a Repository.")
+		return prdb.CheckRun{}, "", fail(err, "Could not resolve to a Repository.")
 	}
 	run, err := r.pulls.CheckRun(ctx, v, repoID, id)
 	if err != nil {
-		return prproj.CheckRun{}, "", fail(err, "Could not resolve to a CheckRun.")
+		return prdb.CheckRun{}, "", fail(err, "Could not resolve to a CheckRun.")
 	}
 	return run, repo.FullName(), nil
 }
@@ -122,7 +122,7 @@ func (cr checkRunResolver) Repository(ctx context.Context, obj *model.CheckRun) 
 	return cr.r.repositoryOfNode(ctx, obj.ID, ids.CheckRun)
 }
 
-// Annotations are the run's annotations in the order its events gave them
+// Annotations are the run's annotations in the order its writes gave them
 // (believed, C10), with positional cursors. blobUrl is the file's page at
 // the run's commit, its path escaped as a pull request file's blob_url is
 // (believed: REST's blob_href is an API link to the blob instead).
@@ -138,10 +138,10 @@ func (cr checkRunResolver) Annotations(ctx context.Context, obj *model.CheckRun,
 	}
 	blob := webURL + repo + "/blob/" + run.HeadSHA + "/"
 	return serveConn(ctx, prArgs(first, last, after, before, "annotations"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.CheckAnnotation], error) {
-			return projection.PaginatePositions(all, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.CheckAnnotation], error) {
+			return statedb.PaginatePositions(all, p)
 		},
-		plainConn[model.CheckAnnotationEdge, model.CheckAnnotationConnection](func(a prproj.CheckAnnotation) (*model.CheckAnnotation, error) {
+		plainConn[model.CheckAnnotationEdge, model.CheckAnnotationConnection](func(a prdb.CheckAnnotation) (*model.CheckAnnotation, error) {
 			level := model.CheckAnnotationLevel(strings.ToUpper(string(a.Level)))
 			if !level.IsValid() {
 				return nil, fmt.Errorf("%w: annotation level %q", ErrUnexpected, a.Level)
@@ -162,7 +162,7 @@ func (cr checkRunResolver) Annotations(ctx context.Context, obj *model.CheckRun,
 // workflow run a GitHub Actions suite is (card 146), and null for
 // another App's suite. Its App, branch, runs, commit, pull requests and
 // repository are read when asked for.
-func checkSuiteModel(s prproj.CheckSuite) (*model.CheckSuite, error) {
+func checkSuiteModel(s prdb.CheckSuite) (*model.CheckSuite, error) {
 	out := &model.CheckSuite{
 		ID: s.NodeID(), DatabaseID: intp(s.ID),
 		CreatedAt: timestamp(s.CreatedAt), UpdatedAt: timestamp(s.UpdatedAt),
@@ -180,14 +180,14 @@ func checkSuiteModel(s prproj.CheckSuite) (*model.CheckSuite, error) {
 
 // checkSuiteOf reads the suite a model holds again, as the viewer sees it
 // now.
-func (r *Resolver) checkSuiteOf(ctx context.Context, nodeID string) (prproj.CheckSuite, error) {
+func (r *Resolver) checkSuiteOf(ctx context.Context, nodeID string) (prdb.CheckSuite, error) {
 	k, repoID, id, err := ids.ParseRepoNode(nodeID)
 	if err != nil || k != ids.CheckSuite {
-		return prproj.CheckSuite{}, fmt.Errorf("%w: %q is not a check suite's node ID", ErrUnexpected, nodeID)
+		return prdb.CheckSuite{}, fmt.Errorf("%w: %q is not a check suite's node ID", ErrUnexpected, nodeID)
 	}
 	s, err := r.pulls.CheckSuite(ctx, viewerOf(ctx), repoID, id)
 	if err != nil {
-		return prproj.CheckSuite{}, fail(err, "Could not resolve to a CheckSuite.")
+		return prdb.CheckSuite{}, fail(err, "Could not resolve to a CheckSuite.")
 	}
 	return s, nil
 }
@@ -245,24 +245,24 @@ func (sr checkSuiteResolver) CheckRuns(ctx context.Context, obj *model.CheckSuit
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a CheckSuite.")
 	}
-	runs = slices.DeleteFunc(runs, func(run prproj.CheckRun) bool { return !keep(run) })
+	runs = slices.DeleteFunc(runs, func(run prdb.CheckRun) bool { return !keep(run) })
 	return serveConn(ctx, prArgs(first, last, after, before, "checkRuns"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.CheckRun], error) {
-			return projection.PaginatePositions(runs, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.CheckRun], error) {
+			return statedb.PaginatePositions(runs, p)
 		},
-		plainConn[model.CheckRunEdge, model.CheckRunConnection](func(run prproj.CheckRun) (*model.CheckRun, error) {
+		plainConn[model.CheckRunEdge, model.CheckRunConnection](func(run prdb.CheckRun) (*model.CheckRun, error) {
 			return checkRunModel(run, repo.FullName())
 		}))
 }
 
 // checkRunFilterOf is a CheckRunFilter as the reader's filter, and what it
 // keeps of the runs the reader returns.
-func checkRunFilterOf(in *model.CheckRunFilter) (prproj.CheckRunFilter, func(prproj.CheckRun) bool, error) {
-	all := func(prproj.CheckRun) bool { return true }
+func checkRunFilterOf(in *model.CheckRunFilter) (prdb.CheckRunFilter, func(prdb.CheckRun) bool, error) {
+	all := func(prdb.CheckRun) bool { return true }
 	if in == nil {
-		return prproj.CheckRunFilter{}, all, nil
+		return prdb.CheckRunFilter{}, all, nil
 	}
-	var f prproj.CheckRunFilter
+	var f prdb.CheckRunFilter
 	if in.CheckType != nil {
 		f.All = *in.CheckType == model.CheckRunTypeAll
 	}
@@ -284,7 +284,7 @@ func checkRunFilterOf(in *model.CheckRunFilter) (prproj.CheckRunFilter, func(prp
 	if statuses != nil && len(statuses) == 0 {
 		return f, nil, notImplementedArg("CheckRunFilter.statuses: []")
 	}
-	keep := func(run prproj.CheckRun) bool {
+	keep := func(run prdb.CheckRun) bool {
 		if in.AppID != nil && int64(*in.AppID) != run.App.ID {
 			return false
 		}

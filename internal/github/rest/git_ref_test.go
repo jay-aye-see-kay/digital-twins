@@ -139,7 +139,7 @@ func (f *fixture) gitRefsListed(t *testing.T) {
 func (f *fixture) gitRefsMoved(t *testing.T, first, last string) {
 	t.Helper()
 	const refs = refsPath
-	// Moved: a fast-forward, the same SHA again (nothing appended), a
+	// Moved: a fast-forward, the same SHA again (nothing written), a
 	// rewind refused without force and made with it.
 	path := refs + "/heads/rel/one"
 	wantStatus(t, f.send(http.MethodPatch, world.Bob, path, `{"sha":"`+last+`"}`), http.StatusOK, "")

@@ -3,8 +3,8 @@ package story
 import (
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgnpm"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgnpm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
@@ -71,7 +71,7 @@ func NPMTag(tag string) NPMPart {
 
 // Publish makes a version and publishes it as "latest", unless NPMTag says
 // otherwise. The same parts always make the same tarball, whenever it is
-// published. It has to fit in its event: 64 KiB, its headers included
+// published. It has to fit in its write: 64 KiB, its headers included
 // (docs/packages.md#the-blob-store).
 func (p *NPM) Publish(version string, parts ...NPMPart) *NPM {
 	p.w.settle()

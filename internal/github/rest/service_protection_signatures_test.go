@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -51,12 +51,12 @@ func TestProtectionSignatures(t *testing.T) {
 	} {
 		var r reply
 		send := func() { r = f.send(c.method, world.Owner, main+signedPart, "") }
-		twintest.WantAppended(t, f.tw, send, edited(c.on))
+		twintest.WantWrites(t, f.tw, send, edited(c.on))
 		if r.Status != c.status || r.Raw != c.body {
 			t.Errorf("%s: %d %q", c.method, r.Status, r.Raw)
 		}
 		reads(c.method, c.on)
-		twintest.WantNothingAppended(t, f.tw, send)
+		twintest.WantNoWrite(t, f.tw, send)
 		if r.Status != c.status || r.Raw != c.body {
 			t.Errorf("%s again: %d %q", c.method, r.Status, r.Raw)
 		}
@@ -84,7 +84,7 @@ func TestProtectionLinearAndLock(t *testing.T) {
 	refused := func(method, path, body, names string) {
 		t.Helper()
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(method, world.Owner, path, body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(method, world.Owner, path, body) })
 		if r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, names) {
 			t.Errorf("%s %s: %d %s", method, path, r.Status, r.Raw)
 		}

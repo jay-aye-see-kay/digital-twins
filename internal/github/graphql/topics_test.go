@@ -5,18 +5,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestRepositoryTopics (card 074): a repository's topics in the order given,
 // paged by position, each a node that resolves, and Query.topic by name.
 func TestRepositoryTopics(t *testing.T) {
 	f := newBase(t)
-	f.append(eventlog.By("mia", orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{"api", "go"}}),
-		eventlog.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/ops", Names: []string{"operations"}}))
+	f.tell(write.By("mia", orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{"api", "go"}}),
+		write.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/ops", Names: []string{"operations"}}))
 	r := f.ask("erin", `{ repository(owner: "acme", name: "api") { viewerCanUpdateTopics repositoryTopics(first: 1) { totalCount pageInfo { hasNextPage endCursor } nodes { id url resourcePath topic { id name } } } } }`)
 	conn := obj(obj(obj(r.Data)["repository"])["repositoryTopics"])
 	nodes, _ := conn["nodes"].([]any)
@@ -64,7 +64,7 @@ func TestRepositoryTopics(t *testing.T) {
 	r.want(t, `{"repository":{"viewerCanUpdateTopics":true}}`)
 }
 
-// TestUpdateTopics: updateTopics appends one RepoTopicsReplaced, as REST's
+// TestUpdateTopics: updateTopics writes one RepoTopicsReplaced, as REST's
 // PUT does, and answers with the repository read back; names that aren't
 // topics leave the topics as they were and come back in invalidTopicNames.
 func TestUpdateTopics(t *testing.T) {
@@ -72,12 +72,12 @@ func TestUpdateTopics(t *testing.T) {
 	api := str(obj(obj(f.ask("mia", `{ repository(owner: "acme", name: "api") { id } }`).Data)["repository"])["id"])
 	const fields = `clientMutationId invalidTopicNames repository { repositoryTopics(first: 5) { nodes { topic { name } } } }`
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask("mia", fmt.Sprintf(`mutation { updateTopics(input: {repositoryId: %q, topicNames: ["CLI", "go"], clientMutationId: "m1"}) { %s } }`, api, fields))
 	}, twintest.Want{Actor: "mia", Payload: orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{"cli", "go"}}})
 	r.want(t, `{"updateTopics":{"clientMutationId":"m1","invalidTopicNames":null,"repository":{"repositoryTopics":{"nodes":[{"topic":{"name":"cli"}},{"topic":{"name":"go"}}]}}}}`)
 
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask("mia", fmt.Sprintf(`mutation { updateTopics(input: {repositoryId: %q, topicNames: ["ok", "Bad Topic"]}) { %s } }`, api, fields))
 	})
 	r.wantData(t, `{"updateTopics":{"clientMutationId":null,"invalidTopicNames":["Bad Topic"],"repository":{"repositoryTopics":{"nodes":[{"topic":{"name":"cli"}},{"topic":{"name":"go"}}]}}}}`)
@@ -85,7 +85,7 @@ func TestUpdateTopics(t *testing.T) {
 }
 
 // TestUpdateTopicsRefusals: each is an error at the mutation's path, with a
-// null payload, and appends nothing.
+// null payload, and writes nothing.
 func TestUpdateTopicsRefusals(t *testing.T) {
 	f := newBase(t)
 	id := func(repo string) string {
@@ -93,7 +93,7 @@ func TestUpdateTopicsRefusals(t *testing.T) {
 		return str(obj(obj(f.ask(world.Owner, fmt.Sprintf(`{ repository(owner: %q, name: %q) { id } }`, owner, name)).Data)["repository"])["id"])
 	}
 	api, ops, billing := id("acme/api"), id("acme/ops"), id("acme/billing")
-	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/billing"}))
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: "acme/billing"}))
 	quoted := make([]string, orgdomain.MaxTopics+1)
 	for i := range quoted {
 		quoted[i] = fmt.Sprintf(`"t%d"`, i)
@@ -111,7 +111,7 @@ func TestUpdateTopicsRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() {
+			twintest.WantNoWrite(t, f.tw, func() {
 				r = f.ask(c.login, fmt.Sprintf(`mutation { updateTopics(input: {repositoryId: %q, topicNames: %s}) { repository { id } } }`, c.repo, c.names))
 			})
 			r.wantError(t, c.typ, `["updateTopics"]`, c.message)

@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
@@ -21,6 +20,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -115,11 +115,11 @@ func TestDeprecatingFromAnOldPackument(t *testing.T) {
 	// An old one that says something of a version says it, though it was said otherwise since.
 	old := f.read("bob-ci", "@acme/web")
 	f.want("said otherwise", f.deprecate("bob-ci", "@acme/web", "ONE", "1.0.0"), 200, success)
-	ev := f.one("the old one", func() {
+	w := f.one("the old one", func() {
 		f.want("the old one", f.sendBack("bob-ci", "@acme/web", old.say("three", "2.0.0")), 200, success)
 	})
-	if want := (pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: map[string]string{"1.0.0": "one", "2.0.0": "three"}}); !reflect.DeepEqual(ev.Payload, want) {
-		t.Errorf("%+v, want %+v", ev.Payload, want)
+	if want := (pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: map[string]string{"1.0.0": "one", "2.0.0": "three"}}); !reflect.DeepEqual(w.Payload, want) {
+		t.Errorf("%+v, want %+v", w.Payload, want)
 	}
 	// And one that was undone since is said again.
 	old = f.read("bob-ci", "@acme/web")
@@ -140,8 +140,8 @@ func TestAReleaseWhileDeprecating(t *testing.T) {
 	if got := f.send(http.MethodPut, tagsOf("@acme/web")+"/lts", "Bearer bob-ci", `"1.1.0"`); got.raw != tagged {
 		t.Fatal(got)
 	}
-	f.tell(eventlog.By("zed", orgdomain.UserCreated{Name: "zed", Email: "z@acme.test"}),
-		eventlog.By("alice", orgdomain.OrgMemberSet{Org: "acme", User: "zed", Role: orgdomain.Developer}))
+	f.tell(write.By("zed", orgdomain.UserCreated{Name: "zed", Email: "z@acme.test"}),
+		write.By("alice", orgdomain.OrgMemberSet{Org: "acme", User: "zed", Role: orgdomain.Developer}))
 	before := f.read("bob-ci", "@acme/web")
 	f.want("all that there were", f.sendBack("bob-ci", "@acme/web", old), 200, success)
 	f.deprecated("but the new one", map[string]string{"1.0.0": "all", "1.1.0": "all", "2.0.0-rc.1": "all", "2.0.0": "all"})
@@ -243,11 +243,11 @@ func TestWhatAnotherClientMaySend(t *testing.T) {
 		dist["tarball"] = strings.Replace(fmt.Sprint(dist["tarball"]), f.url, "https://registry.npmjs.org", 1)
 	}
 	delete(p["versions"].(map[string]any), "2.0.0") //nolint:forcetypeassert // likewise
-	ev := f.one("three things", func() {
+	w := f.one("three things", func() {
 		f.want("three things", f.sendBack("bob-ci", "@acme/web", packument{"name": "@acme/web", "versions": p["versions"]}), 200, success)
 	})
-	if want := (pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: map[string]string{"1.0.0": "a", "2.0.0-rc.1": "a", "1.1.0": "b", "3.1.0": ""}}); !reflect.DeepEqual(ev.Payload, want) {
-		t.Errorf("%+v, want %+v", ev.Payload, want)
+	if want := (pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: map[string]string{"1.0.0": "a", "2.0.0-rc.1": "a", "1.1.0": "b", "3.1.0": ""}}); !reflect.DeepEqual(w.Payload, want) {
+		t.Errorf("%+v, want %+v", w.Payload, want)
 	}
 	f.deprecated("then", map[string]string{"1.0.0": "a", "2.0.0-rc.1": "a", "1.1.0": "b"})
 	f.want("the one that says false", f.deprecate("bob-ci", "@acme/web", "x", "3.0.0"), 200, success)
@@ -362,7 +362,7 @@ func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
 			what, want = "told", 200
 			now, days := f.twin.ReadClock().Now, []int64{int64(r.IntN(50)), int64(r.IntN(50))}
 			got = f.untouched(what, func() answer {
-				f.tell(eventlog.By("twin", countdomain.DownloadsCounted{Package: "@acme/web", From: now.Format(time.DateOnly), Days: []int64{days[0], days[1]}, Versions: countdomain.Shares{tags["latest"]: 1}}))
+				f.tell(write.By("twin", countdomain.DownloadsCounted{Package: "@acme/web", From: now.Format(time.DateOnly), Days: []int64{days[0], days[1]}, Versions: countdomain.Shares{tags["latest"]: 1}}))
 				return answer{status: 200}
 			})
 			counts.add(tags["latest"], now, days[0])
@@ -473,7 +473,7 @@ func (f *fixture) domainHas(what string, versions []string, tags, said map[strin
 	for _, v := range versions {
 		all[v] = said[v]
 	}
-	same := []eventlog.Payload{pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: all}}
+	same := []write.Payload{pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: all}}
 	for tag, version := range tags {
 		same = append(same, pkgdomain.DistTagSet{Package: "@acme/web", Tag: tag, Version: version})
 	}
@@ -484,7 +484,7 @@ func (f *fixture) domainHas(what string, versions []string, tags, said map[strin
 	}
 	for _, p := range same {
 		f.none(what, func() {
-			if _, _, err := f.twin.Do(eventlog.By("bob", p)); !errors.Is(err, pkgdomain.ErrUnchanged) {
+			if _, _, err := f.twin.Do(write.By("bob", p)); !errors.Is(err, pkgdomain.ErrUnchanged) {
 				f.t.Errorf("%s: %+v is %v", what, p, err)
 			}
 		})

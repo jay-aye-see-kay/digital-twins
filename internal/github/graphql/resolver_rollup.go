@@ -8,13 +8,13 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The status check rollup (card 142, docs/checks.md): a commit's statuses
-// and check runs together (prproj.Rollup), on Commit, PullRequest (its
+// and check runs together (prdb.Rollup), on Commit, PullRequest (its
 // head) and Status (combinedContexts). Believed from the schema's docs and
 // docs/domain-checks.md#derived-state: no capture has a rollup yet (card
 // 147).
@@ -82,7 +82,7 @@ func (sr statusCheckRollupResolver) State(ctx context.Context, obj *model.Status
 		return "", fail(err, "Could not resolve to a Commit.")
 	}
 	state, err := ru.State()
-	if errors.Is(err, prproj.ErrRollupState) {
+	if errors.Is(err, prdb.ErrRollupState) {
 		return "", notImplementedArg("StatusCheckRollup.state: " + err.Error())
 	}
 	if err != nil {
@@ -134,17 +134,17 @@ func (r *Resolver) rollupContexts(ctx context.Context, repoID int64, sha string,
 		return nil, err
 	}
 	all := ru.Contexts()
-	node := func(c prproj.RollupContext) (model.StatusCheckRollupContext, error) {
+	node := func(c prdb.RollupContext) (model.StatusCheckRollupContext, error) {
 		if c.Status != nil {
 			return statusContextModel(*c.Status, commit)
 		}
 		return checkRunModel(*c.Run, repo.FullName())
 	}
 	return serve(ctx, a, true,
-		func(p projection.PageArgs) (projection.Paged[prproj.RollupContext], error) {
-			return projection.PaginatePositions(all, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.RollupContext], error) {
+			return statedb.PaginatePositions(all, p)
 		},
-		func(page projection.Paged[prproj.RollupContext], fault bool) (*model.StatusCheckRollupContextConnection, error) {
+		func(page statedb.Paged[prdb.RollupContext], fault bool) (*model.StatusCheckRollupContextConnection, error) {
 			out := counts
 			out.TotalCount, out.PageInfo = page.Total, pageInfo(page)
 			if fault {
@@ -166,7 +166,7 @@ func (r *Resolver) rollupContexts(ctx context.Context, repoID int64, sha string,
 
 // rollupCounts is a rollup's connection with its counts of each kind and
 // by state set, as every page of it has them.
-func rollupCounts(ru prproj.Rollup) (model.StatusCheckRollupContextConnection, error) {
+func rollupCounts(ru prdb.Rollup) (model.StatusCheckRollupContextConnection, error) {
 	out := model.StatusCheckRollupContextConnection{CheckRunCount: len(ru.Runs), StatusContextCount: len(ru.Statuses)}
 	runs, err := countsOf(ru.RunCountsByState(), func(s string) (model.CheckRunState, bool) {
 		m := model.CheckRunState(strings.ToUpper(s))
@@ -199,8 +199,8 @@ type stateCount[S any] struct {
 	count int
 }
 
-// countsOf converts the projection's counts by state to an enum's.
-func countsOf[S any](counts []prproj.StateCount, enum func(string) (S, bool)) ([]stateCount[S], error) {
+// countsOf converts the state's counts by state to an enum's.
+func countsOf[S any](counts []prdb.StateCount, enum func(string) (S, bool)) ([]stateCount[S], error) {
 	out := make([]stateCount[S], len(counts))
 	for i, c := range counts {
 		s, ok := enum(c.State)

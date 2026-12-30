@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // search(type: ISSUE) (card 098) on the base world: acme/api has plain issues
@@ -83,7 +83,7 @@ func TestSearchStatusInstallationPermissions(t *testing.T) {
 func TestSearchReviewRequested(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: 3, Reviewer: "bob"}))
+	f.tell(write.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: 3, Reviewer: "bob"}))
 	const q = "repo:acme/api state:open review-requested:@me"
 	for _, c := range []struct{ viewer, query, want string }{
 		{world.Bob, q, "[PullRequest#3]"},
@@ -96,7 +96,7 @@ func TestSearchReviewRequested(t *testing.T) {
 			t.Errorf("%q as %q: %s, want %s", c.query, c.viewer, got, c.want)
 		}
 	}
-	f.append(eventlog.By("alice", prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: 3, Reviewer: "bob"}))
+	f.tell(write.By("alice", prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: 3, Reviewer: "bob"}))
 	if got := searched(t, f.search(world.Bob, q, ", first: 10")); got != "[]" {
 		t.Errorf("removed request still found: %s", got)
 	}
@@ -173,8 +173,8 @@ func TestSearchIssuesRefusals(t *testing.T) {
 func TestSearchIssuesDelay(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("twin", consistdomain.ConsistencySet{SearchDelay: new(600)}))
-	f.append(eventlog.By("alice", prdomain.IssueOpened{Repo: "acme/api", Title: "Later"}))
+	f.tell(write.By("twin", consistency.ConsistencySet{SearchDelay: new(600)}))
+	f.tell(write.By("alice", prdomain.IssueOpened{Repo: "acme/api", Title: "Later"}))
 	if got := searched(t, f.search(world.Alice, "repo:acme/api is:issue later", ", first: 10")); got != "[]" {
 		t.Errorf("found at once: %s", got)
 	}
@@ -212,7 +212,7 @@ func (f *fixture) found(login, typ, query, args string) string {
 func TestSearchRepositories(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/billing", IsTemplate: new(true)}))
+	f.tell(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/billing", IsTemplate: new(true)}))
 	for _, c := range []struct{ viewer, q, args, want string }{
 		{world.Alice, "org:acme", ", first: 10", "3 acme/api acme/ops acme/billing"},
 		{world.Erin, "org:acme", ", first: 10", "1 acme/api"},
@@ -234,7 +234,7 @@ func TestSearchRepositories(t *testing.T) {
 	refused("language:go", "search(query:) with the language: qualifier")
 	refused("api OR ops", "search(query:) with the OR operator")
 	refused("org:frank", "search(query:) with org: naming a user")
-	f.append(eventlog.By("twin", orgdomain.UserFlagged{Login: "alice"}))
+	f.tell(write.By("twin", orgdomain.UserFlagged{Login: "alice"}))
 	refused("api", "search(type: REPOSITORY) as a flagged user")
 }
 

@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutLabel is what a label payload is about: the label, by its ID.
@@ -27,12 +27,12 @@ const (
 
 // label is the label event: a repository's label made, edited or deleted.
 func label() Family {
-	return Family{Event: "label", Causes: map[eventlog.Type]Rule{
-		prdomain.TypeLabelCreated: after(func(ctx context.Context, t *Tick, p prdomain.LabelCreated) error {
-			return t.oweIn(ctx, p.Repo, Notice{Action: created, About: AboutLabel{ID: ids.Child(t.Event.Seq, 1)}})
+	return Family{Event: "label", Causes: map[write.Type]Rule{
+		prdomain.TypeLabelCreated: after(func(ctx context.Context, c *Cause, p prdomain.LabelCreated) error {
+			return c.oweIn(ctx, p.Repo, Notice{Action: created, About: AboutLabel{ID: ids.Child(c.Write.Seq, 1)}})
 		}),
-		prdomain.TypeLabelChanged: before(func(ctx context.Context, t *Tick, p prdomain.LabelChanged) (After, error) {
-			was, err := t.labelOf(ctx, p.Repo, p.Label)
+		prdomain.TypeLabelChanged: before(func(ctx context.Context, c *Cause, p prdomain.LabelChanged) (After, error) {
+			was, err := c.labelOf(ctx, p.Repo, p.Label)
 			if err != nil {
 				return nil, err
 			}
@@ -41,7 +41,7 @@ func label() Family {
 				if p.Name != nil {
 					name = *p.Name
 				}
-				now, err := t.labelOf(ctx, p.Repo, name)
+				now, err := c.labelOf(ctx, p.Repo, name)
 				if err != nil {
 					return err
 				}
@@ -49,16 +49,16 @@ func label() Family {
 				if about == (AboutLabel{ID: was.ID}) && withheld == "" {
 					return nil // what was there, restated, which no API makes an event of
 				}
-				return t.oweIn(ctx, p.Repo, Notice{Action: edited, About: about, Withheld: withheld})
+				return c.oweIn(ctx, p.Repo, Notice{Action: edited, About: about, Withheld: withheld})
 			}, nil
 		}),
 		// The label as it was, so rendered before it goes.
-		prdomain.TypeLabelDeleted: before(func(ctx context.Context, t *Tick, p prdomain.LabelDeleted) (After, error) {
-			was, err := t.labelOf(ctx, p.Repo, p.Label)
+		prdomain.TypeLabelDeleted: before(func(ctx context.Context, c *Cause, p prdomain.LabelDeleted) (After, error) {
+			was, err := c.labelOf(ctx, p.Repo, p.Label)
 			if err != nil {
 				return nil, err
 			}
-			return nil, t.oweIn(ctx, p.Repo, Notice{Action: deleted, About: AboutLabel{ID: was.ID}})
+			return nil, c.oweIn(ctx, p.Repo, Notice{Action: deleted, About: AboutLabel{ID: was.ID}})
 		}),
 		// A fork starts without labels.
 		orgdomain.TypeRepoCreated:   withheld(created, labelsOfARepo),
@@ -67,7 +67,7 @@ func label() Family {
 }
 
 // labelEdit is the old value of what differs, and why its payload can't be made.
-func labelEdit(was, now prproj.Label) (about AboutLabel, withheld string) {
+func labelEdit(was, now prdb.Label) (about AboutLabel, withheld string) {
 	about.ID = was.ID
 	if was.Name != now.Name {
 		about.Name = &was.Name
@@ -91,10 +91,10 @@ func oldText(was, now *string) (from *string, withheld string) {
 	return was, ""
 }
 
-func (t *Tick) labelOf(ctx context.Context, repo, name string) (prproj.Label, error) {
-	l, err := t.Pulls.LabelState(ctx, repo, name)
+func (c *Cause) labelOf(ctx context.Context, repo, name string) (prdb.Label, error) {
+	l, err := c.Pulls.LabelState(ctx, repo, name)
 	if err != nil {
-		return prproj.Label{}, fmt.Errorf("%s: %w", t.event, err)
+		return prdb.Label{}, fmt.Errorf("%s: %w", c.event, err)
 	}
 	return l, nil
 }

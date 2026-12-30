@@ -11,8 +11,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // What an installation token without contents=read may read of a private
@@ -45,7 +45,7 @@ func contentsField(coord string) bool {
 }
 
 // contentsType says a type is git data, whichever field reaches it: a pull
-// request's mergeCommit, a review's commit, an event's.
+// request's mergeCommit, a review's commit, a write's.
 func contentsType(typeName string) bool {
 	switch typeName {
 	case "Commit", "CommitConnection", "CommitEdge", "CommitHistoryConnection", "Blob", "Tree", "TreeEntry", "Tag",
@@ -142,7 +142,7 @@ func (g gate) publicObject(ctx context.Context, v any) (public, ok bool, err err
 // isPublic says a repository is one the viewer sees, and public.
 func (r *Resolver) isPublic(ctx context.Context, id int64) (bool, error) {
 	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), id)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return false, nil
 	}
 	if err != nil {
@@ -179,7 +179,7 @@ func (r *Resolver) gitNodeGate(ctx context.Context, id string) error {
 	}
 	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), repoID)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil
 	case err != nil:
 		return fmt.Errorf("twin: the repository of %s: %w", id, err)

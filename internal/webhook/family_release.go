@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutRelease is what a release payload is about: the release, by its ID.
@@ -46,8 +46,8 @@ const releaseHadNone = "what changes says of a release's name or body that wasn'
 // unpublished has no cause here: the twin refuses to make a published release
 // a draft again.
 func release() Family {
-	return Family{Event: "release", Causes: map[eventlog.Type]Rule{
-		prdomain.TypeReleaseCreated: after(func(ctx context.Context, t *Tick, p prdomain.ReleaseCreated) error {
+	return Family{Event: "release", Causes: map[write.Type]Rule{
+		prdomain.TypeReleaseCreated: after(func(ctx context.Context, c *Cause, p prdomain.ReleaseCreated) error {
 			actions := []string{created}
 			switch {
 			case p.Draft:
@@ -56,49 +56,49 @@ func release() Family {
 			default:
 				actions = append(actions, published, released)
 			}
-			return t.oweRelease(ctx, p.Repo, AboutRelease{ID: t.Event.Seq}, actions...)
+			return c.oweRelease(ctx, p.Repo, AboutRelease{ID: c.Write.Seq}, actions...)
 		}),
-		prdomain.TypeReleasePublished: after(func(ctx context.Context, t *Tick, p prdomain.ReleasePublished) error {
-			now, err := t.Pulls.ReleaseState(ctx, p.Release)
+		prdomain.TypeReleasePublished: after(func(ctx context.Context, c *Cause, p prdomain.ReleasePublished) error {
+			now, err := c.Pulls.ReleaseState(ctx, p.Release)
 			if err != nil {
-				return fmt.Errorf("%s: %w", t.event, err)
+				return fmt.Errorf("%s: %w", c.event, err)
 			}
 			actions := []string{published}
 			if !now.Prerelease {
 				actions = append(actions, released)
 			}
-			return t.oweRelease(ctx, p.Repo, AboutRelease{ID: p.Release}, actions...)
+			return c.oweRelease(ctx, p.Repo, AboutRelease{ID: p.Release}, actions...)
 		}),
-		prdomain.TypeReleaseEdited: before(func(ctx context.Context, t *Tick, p prdomain.ReleaseEdited) (After, error) {
-			was, err := t.Pulls.ReleaseState(ctx, p.Release)
+		prdomain.TypeReleaseEdited: before(func(ctx context.Context, c *Cause, p prdomain.ReleaseEdited) (After, error) {
+			was, err := c.Pulls.ReleaseState(ctx, p.Release)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", t.event, err)
+				return nil, fmt.Errorf("%s: %w", c.event, err)
 			}
 			return func(ctx context.Context) error {
-				now, err := t.Pulls.ReleaseState(ctx, p.Release)
+				now, err := c.Pulls.ReleaseState(ctx, p.Release)
 				if err != nil {
-					return fmt.Errorf("%s: %w", t.event, err)
+					return fmt.Errorf("%s: %w", c.event, err)
 				}
 				about, withheld := releaseEdit(was, now, p.MakeLatest)
-				if err := t.oweIn(ctx, p.Repo, Notice{Action: edited, About: about, Withheld: withheld}); err != nil {
+				if err := c.oweIn(ctx, p.Repo, Notice{Action: edited, About: about, Withheld: withheld}); err != nil {
 					return err
 				}
 				if was.Prerelease && !now.Prerelease && !now.Draft {
-					return t.oweRelease(ctx, p.Repo, AboutRelease{ID: p.Release}, released)
+					return c.oweRelease(ctx, p.Repo, AboutRelease{ID: p.Release}, released)
 				}
 				return nil
 			}, nil
 		}),
 		// The release as it was, so rendered before it goes.
-		prdomain.TypeReleaseDeleted: before(func(ctx context.Context, t *Tick, p prdomain.ReleaseDeleted) (After, error) {
-			return nil, t.oweRelease(ctx, p.Repo, AboutRelease{ID: p.Release}, deleted)
+		prdomain.TypeReleaseDeleted: before(func(ctx context.Context, c *Cause, p prdomain.ReleaseDeleted) (After, error) {
+			return nil, c.oweRelease(ctx, p.Repo, AboutRelease{ID: p.Release}, deleted)
 		}),
 	}}
 }
 
-func (t *Tick) oweRelease(ctx context.Context, repo string, about AboutRelease, actions ...string) error {
+func (c *Cause) oweRelease(ctx context.Context, repo string, about AboutRelease, actions ...string) error {
 	for _, action := range actions {
-		if err := t.oweIn(ctx, repo, Notice{Action: action, About: about}); err != nil {
+		if err := c.oweIn(ctx, repo, Notice{Action: action, About: about}); err != nil {
 			return err
 		}
 	}
@@ -107,7 +107,7 @@ func (t *Tick) oweRelease(ctx context.Context, repo string, about AboutRelease, 
 
 // releaseEdit is the old value of what an edit changed, and why its payload
 // can't be made.
-func releaseEdit(was, now prproj.Release, asked prdomain.ReleaseLatest) (about AboutRelease, withheld string) {
+func releaseEdit(was, now prdb.Release, asked prdomain.ReleaseLatest) (about AboutRelease, withheld string) {
 	about.ID = was.ID
 	if was.TagName != now.TagName {
 		about.TagName = &was.TagName

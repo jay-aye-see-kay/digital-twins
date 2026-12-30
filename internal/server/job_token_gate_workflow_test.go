@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // tokenGate is a pull request whose base requires the check "verify", and the workflow runs
@@ -24,7 +24,7 @@ func newTokenGate(t *testing.T) tokenGate {
 	alice := newLifecycleClient(t)
 	bob := alice
 	bob.token = world.Token(world.Bob)
-	alice.tell(eventlog.By(world.Owner, prdomain.BranchProtectionRuleEdited{
+	alice.tell(write.By(world.Owner, prdomain.BranchProtectionRuleEdited{
 		Repo: world.RepoAPI, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "verify"}}}},
 	}))
 	id, number, head := openApproved(alice, bob, "checked")
@@ -36,14 +36,14 @@ type tokenRun struct {
 	Suite int64 `json:"check_suite_id"`
 }
 
-// runs tells a run of a workflow for an event, with these jobs, none needing another.
+// runs tells a run of a workflow for a write, with these jobs, none needing another.
 func (g tokenGate) runs(event string, jobs ...string) tokenRun {
 	g.t.Helper()
 	planned := make(prdomain.Plan, len(jobs))
 	for i, name := range jobs {
 		planned[i] = prdomain.PlannedJob{Key: name, Name: name, Labels: []string{"self-hosted"}, Permissions: map[string]string{"checks": "write", "statuses": "write"}}
 	}
-	g.client.tell(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{
+	g.client.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
 		Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: event, SHA: g.head, Branch: g.branch, Title: "CI", Jobs: planned,
 	}))
 	var runs struct {
@@ -71,7 +71,7 @@ func (g tokenGate) job(run tokenRun, name string) int64 {
 func (g tokenGate) with(run tokenRun, job string, do func(c lifecycleClient)) {
 	g.t.Helper()
 	id := g.job(run, job)
-	g.client.tell(eventlog.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
+	g.client.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
 		Repo: world.RepoAPI, Run: id, Status: "in_progress", Runner: &prdomain.JobRunner{ID: 1, Name: "runner-1", GroupID: 1, GroupName: "Default"},
 	}))
 	var issued issuedJobToken
@@ -79,7 +79,7 @@ func (g tokenGate) with(run tokenRun, job string, do func(c lifecycleClient)) {
 	c := g.client
 	c.token = issued.Token
 	do(c)
-	g.client.tell(eventlog.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: id, Conclusion: "success"}))
+	g.client.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: id, Conclusion: "success"}))
 }
 
 // verifies is a job that makes the required check with its token.

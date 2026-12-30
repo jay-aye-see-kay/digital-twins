@@ -19,8 +19,8 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // LargeSize is how large a blob a test of memory streams: 256 MiB, or 64 MiB with
@@ -110,13 +110,13 @@ type State struct {
 
 	tb    testing.TB
 	mu    sync.Mutex
-	state *projection.Projection
+	state *statedb.State
 }
 
 // New is an empty one.
 func New(tb testing.TB) *State {
 	tb.Helper()
-	p, err := projection.New(projection.Module{Name: "blobs", Schema: blob.Tables()})
+	p, err := statedb.New(statedb.Module{Name: "blobs", Schema: blob.Tables()})
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func New(tb testing.TB) *State {
 		}
 	})
 	s := &State{tb: tb, state: p}
-	s.Store = blob.NewStore(func(ask func(db projection.DB) error) error {
+	s.Store = blob.NewStore(func(ask func(db statedb.DB) error) error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return p.Ask(tb.Context(), ask)
@@ -136,7 +136,7 @@ func New(tb testing.TB) *State {
 }
 
 // Change does something to the state as one transaction.
-func (s *State) Change(fn func(tx projection.Tx) error) error {
+func (s *State) Change(fn func(tx statedb.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.state.Atomically(fn) //nolint:wrapcheck // for the test to see
@@ -144,7 +144,7 @@ func (s *State) Change(fn func(tx projection.Tx) error) error {
 
 // Keep has a write name these.
 func (s *State) Keep(refs ...blob.Ref) error {
-	return s.Change(func(tx projection.Tx) error {
+	return s.Change(func(tx statedb.Tx) error {
 		for _, r := range refs {
 			if err := blob.Keep(tx, r); err != nil {
 				return err //nolint:wrapcheck // for the test to see
@@ -157,14 +157,14 @@ func (s *State) Keep(refs ...blob.Ref) error {
 // Count is how many blobs there are, whole or not.
 func (s *State) Count() (n int) {
 	s.tb.Helper()
-	if err := s.Source(func(db projection.DB) error { n = Count(db); return nil }); err != nil {
+	if err := s.Source(func(db statedb.DB) error { n = Count(db); return nil }); err != nil {
 		s.tb.Fatal(err)
 	}
 	return n
 }
 
 // Count is how many blobs a state has, whole or not.
-func Count(db projection.DB) (n int) {
+func Count(db statedb.DB) (n int) {
 	db.Get(`SELECT count(*) FROM blobs`, nil, &n)
 	return n
 }

@@ -6,25 +6,25 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // variablesApps are an App with the variables' permissions, installed on acme, and an
 // owner's token for the organisation's own.
-func variablesApps() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("alice", orgdomain.AppRegistered{Slug: "writer", Name: "writer", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
-		eventlog.By("alice", orgdomain.AppInstalled{App: "writer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "writer-token", Login: "writer[bot]"}),
-		eventlog.By("alice", orgdomain.AppRegistered{Slug: "watcher", Name: "watcher", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
-		eventlog.By("alice", orgdomain.AppInstalled{App: "watcher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "watcher-token", Login: "watcher[bot]"}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "alice-public", Login: "alice", Scopes: []string{"public_repo"}}),
-		eventlog.By("alice", orgdomain.AppRegistered{Slug: "keeper", Name: "keeper", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions_variables": "write", "metadata": "read", "organization_actions_variables": "write", "organization_secrets": "write", "secrets": "write"}}),
-		eventlog.By("alice", orgdomain.AppInstalled{App: "keeper", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions_variables": "write", "metadata": "read", "organization_actions_variables": "write", "organization_secrets": "write", "secrets": "write"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "keeper-token", Login: "keeper[bot]"}),
-		eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-org", Login: "alice", Scopes: []string{"admin:org", "repo"}}),
+func variablesApps() []write.Draft {
+	return []write.Draft{
+		write.By("alice", orgdomain.AppRegistered{Slug: "writer", Name: "writer", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
+		write.By("alice", orgdomain.AppInstalled{App: "writer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "writer-token", Login: "writer[bot]"}),
+		write.By("alice", orgdomain.AppRegistered{Slug: "watcher", Name: "watcher", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
+		write.By("alice", orgdomain.AppInstalled{App: "watcher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "watcher-token", Login: "watcher[bot]"}),
+		write.By("twin", orgdomain.TokenIssued{Token: "alice-public", Login: "alice", Scopes: []string{"public_repo"}}),
+		write.By("alice", orgdomain.AppRegistered{Slug: "keeper", Name: "keeper", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions_variables": "write", "metadata": "read", "organization_actions_variables": "write", "organization_secrets": "write", "secrets": "write"}}),
+		write.By("alice", orgdomain.AppInstalled{App: "keeper", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions_variables": "write", "metadata": "read", "organization_actions_variables": "write", "organization_secrets": "write", "secrets": "write"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "keeper-token", Login: "keeper[bot]"}),
+		write.By("alice", orgdomain.TokenIssued{Token: "alice-org", Login: "alice", Scopes: []string{"admin:org", "repo"}}),
 	}
 }
 
@@ -40,7 +40,7 @@ func TestRepoVariables(t *testing.T) { //nolint:gocognit,funlen // one repositor
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(variablesApps()...)
+			f.tell(variablesApps()...)
 			send := func(method, viewer, path, body string, status int, message string) reply {
 				t.Helper()
 				r := f.send(method, viewer, path, body, "X-GitHub-Api-Version", version)
@@ -146,7 +146,7 @@ func TestOrgVariables(t *testing.T) { //nolint:gocognit,funlen // one organisati
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(variablesApps()...)
+			f.tell(variablesApps()...)
 			send := func(method, viewer, path, body string, status int, message string) reply {
 				t.Helper()
 				r := f.send(method, viewer, path, body, "X-GitHub-Api-Version", version)
@@ -232,7 +232,7 @@ func TestOrgVariables(t *testing.T) { //nolint:gocognit,funlen // one organisati
 				t.Errorf("shared with the public repository %q, with the private one %q", public, private)
 			}
 			// On the Free plan a private repository reads none.
-			f.append(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "free", Space: 1, PrivateRepos: 1, Seats: 5}))
+			f.tell(write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "free", Space: 1, PrivateRepos: 1, Seats: 5}))
 			if public, private := shared("api"), shared("vault"); public != "CHOSEN EVERYWHERE" || private != "" {
 				t.Errorf("on the Free plan: shared with the public repository %q, with the private one %q", public, private)
 			}

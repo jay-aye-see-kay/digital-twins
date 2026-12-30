@@ -32,7 +32,7 @@ import (
 // captured), and a fork (GitHub may list the pull requests a fork's head
 // branch opened on its parent; the twin doesn't know).
 //
-// The rule is prproj.Reader.AssociatedPulls, which GraphQL's
+// The rule is prdb.Reader.AssociatedPulls, which GraphQL's
 // Commit.associatedPullRequests shares (card 130).
 func (s *service) ReposListPullRequestsAssociatedWithCommit(ctx context.Context, params oas.ReposListPullRequestsAssociatedWithCommitParams) (oas.ReposListPullRequestsAssociatedWithCommitRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)

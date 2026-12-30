@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // askVars is ask with variables, for a query that takes them.
@@ -49,7 +49,7 @@ func prPayloads() []payload {
 	payloads := prdomain.Payloads()
 	out := make([]payload, 0, len(payloads))
 	for _, p := range payloads {
-		out = append(out, payload{typ: string(p.EventType()), fields: fieldNames(reflect.TypeOf(p), map[reflect.Type]bool{})})
+		out = append(out, payload{typ: string(p.WriteType()), fields: fieldNames(reflect.TypeOf(p), map[reflect.Type]bool{})})
 	}
 	return out
 }

@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // actionsHook is acme/ledger with the reviewer App, a webhook of the repository's own
@@ -31,7 +31,7 @@ func newActionsHook(t *testing.T) *actionsHook {
 	h := &actionsHook{orgHooks: newOrgHooks(t, app, `"workflow_run","workflow_job"`), app: app}
 	covers(t, h.f, `"ledger"`, "actions")
 	h.owner(http.MethodPatch, h.path(""), `{"events":["workflow_run","workflow_job"]}`, http.StatusOK, nil)
-	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_run", "workflow_job", "check_run", "check_suite"}}))
+	h.f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_run", "workflow_job", "check_run", "check_suite"}}))
 	h.token = issuerOn(t, h.f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	h.settle()
 	return h
@@ -49,7 +49,7 @@ func (h *actionsHook) settle() {
 // plan has alice trigger a run of a workflow on a branch of a repository.
 func (h *actionsHook) plan(repo, event, sha, branch, jobs string) {
 	h.t.Helper()
-	h.f.tell(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: repo, Path: ".github/workflows/ci.yml", Name: "CI", Event: event, SHA: sha, Branch: branch, Title: "CI", Jobs: twintest.JSON[prdomain.Plan](h.t, "["+jobs+"]")}))
+	h.f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: repo, Path: ".github/workflows/ci.yml", Name: "CI", Event: event, SHA: sha, Branch: branch, Title: "CI", Jobs: twintest.JSON[prdomain.Plan](h.t, "["+jobs+"]")}))
 }
 
 // job is a planned job on a runner, with more of its members.
@@ -328,7 +328,7 @@ func TestActionsWebhooksOfOtherChecks(t *testing.T) {
 	}
 
 	f, _ := newAppReviewer(t, "http://127.0.0.1:1/hook")
-	if words := f.refusal(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job"}})); !strings.Contains(words, `needs actions: read`) {
+	if words := f.refusal(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job"}})); !strings.Contains(words, `needs actions: read`) {
 		t.Errorf("subscribing without actions: %s", words)
 	}
 }
@@ -343,7 +343,7 @@ func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen 
 	t.Parallel()
 	h := newActionsHook(t)
 	const fork, inside = "bobs-secret", "acmes-secret"
-	h.f.tell(eventlog.By("bob", orgdomain.RepoForked{Source: "acme/ledger", Owner: "bob", Name: fork}))
+	h.f.tell(write.By("bob", orgdomain.RepoForked{Source: "acme/ledger", Owner: "bob", Name: fork}))
 	h.rest(world.Bob, http.MethodPut, "/repos/bob/"+fork+"/collaborators/"+world.Owner, `{"permission":"push"}`)
 	invitations := h.f.do(http.MethodGet, "/user/repository_invitations", world.Token(world.Owner), "")
 	var asked []struct{ ID int64 }
@@ -351,7 +351,7 @@ func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen 
 	for _, i := range asked {
 		h.rest(world.Owner, http.MethodPatch, fmt.Sprintf("/user/repository_invitations/%d", i.ID), "")
 	}
-	h.f.tell(eventlog.By("owen", orgdomain.RepoForked{Source: "bob/" + fork, Owner: "acme", Name: inside}))
+	h.f.tell(write.By("owen", orgdomain.RepoForked{Source: "bob/" + fork, Owner: "acme", Name: inside}))
 	for _, name := range []string{"bob/" + fork, world.Org + "/" + inside} {
 		if h.rest(world.Owner, http.MethodGet, "/repos/"+name, "")["private"] != true {
 			t.Fatalf("%s isn't private, or its owner can't see it", name)
@@ -362,7 +362,7 @@ func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen 
 	h.put(world.Alice, "main", "news.txt")
 	into := make([]string, 0, 2)
 	for _, repo := range []string{"bob/" + fork, world.Org + "/" + inside} {
-		h.f.tell(eventlog.By("owen", prdomain.PROpened{Repo: repo, Title: "Take main", Base: "main", Head: "main", HeadRepo: "acme/ledger"}))
+		h.f.tell(write.By("owen", prdomain.PROpened{Repo: repo, Title: "Take main", Base: "main", Head: "main", HeadRepo: "acme/ledger"}))
 		into = append(into, fmt.Sprint(h.rest(world.Owner, http.MethodGet, "/repos/"+repo+"/pulls/1", "")["url"]))
 	}
 	sha := h.tip("main")
@@ -412,7 +412,7 @@ func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen 
 	}
 
 	// A public fork is named to whoever is told of the run.
-	h.f.tell(eventlog.By("bob", orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"}))
+	h.f.tell(write.By("bob", orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"}))
 	h.rest(world.Bob, http.MethodPut, "/repos/bob/api/contents/f.go", `{"message":"Add a file","content":"Zg==","branch":"main"}`)
 	open := asObject(h.rest(world.Bob, http.MethodPost, "/repos/acme/api/pulls", `{"title":"From a fork","head":"bob:main","base":"main","maintainer_can_modify":true}`)["head"])["sha"]
 	public := h.told("org", func() { h.plan(world.RepoAPI, "pull_request", fmt.Sprint(open), "main", job("a", "")) })
@@ -426,7 +426,7 @@ func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen 
 func TestActionsWebhookPermission(t *testing.T) {
 	t.Parallel()
 	h := newActionsHook(t)
-	h.f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: world.ReviewerPermissions()}))
+	h.f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: world.ReviewerPermissions()}))
 	got := h.told(world.Reviewer, func() {
 		h.plan(world.RepoLedger, "push", h.tip("skip-voided"), "skip-voided", job("a", ""))
 	})

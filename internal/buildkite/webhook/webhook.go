@@ -23,15 +23,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Timeout is how long whoever a webhook goes to has to answer, while the clock runs. No page
@@ -41,10 +38,10 @@ const Timeout = 10 * time.Second
 
 // World is what the rules and a renderer read, as a write leaves it.
 type World struct {
-	Who       *orgproj.Reader
-	Pipelines *pipeproj.Reader
-	Builds    *buildproj.Reader
-	Hooks     *hookproj.Reader
+	Who       *orgdomain.Reader
+	Pipelines *pipedomain.Reader
+	Builds    *builddomain.Reader
+	Hooks     *hookdomain.Reader
 }
 
 // Subject is what a webhook event is about: a job with its build and pipeline, a build
@@ -52,17 +49,17 @@ type World struct {
 type Subject struct {
 	// Event is its name, such as build.finished.
 	Event        string
-	Organization orgproj.Organization
-	Pipeline     *pipeproj.Pipeline
-	Build        *buildproj.Build
-	Job          *buildproj.Job
-	Agent        *buildproj.Agent
+	Organization orgdomain.Organization
+	Pipeline     *pipedomain.Pipeline
+	Build        *builddomain.Build
+	Job          *builddomain.Job
+	Agent        *builddomain.Agent
 }
 
 // Renderer makes the bodies (rest.NewWebhookBodies), of the world alone: no clock, no random
 // source, no request.
 type Renderer interface {
-	Render(ctx context.Context, w World, about Subject, to hookproj.Service) ([]byte, error)
+	Render(ctx context.Context, w World, about Subject, to hookdomain.NotificationService) ([]byte, error)
 }
 
 // Outbox is the twin's outbox with Buildkite's rules: every webhook that the writes have
@@ -77,7 +74,7 @@ type Outbox struct {
 var _ outbox.Rules = (*Outbox)(nil)
 
 // New is the outbox of a state, to be sent as cfg says, but for how long there is to answer.
-func New(state *projection.Projection, w World, r Renderer, cfg outbox.Config) (*Outbox, error) {
+func New(state *statedb.State, w World, r Renderer, cfg outbox.Config) (*Outbox, error) {
 	o := &Outbox{world: w, renderer: r}
 	cfg.Timeout = Timeout
 	var err error
@@ -122,14 +119,14 @@ func (*Outbox) Swaps(outbox.Call, outbox.Call) bool { return false }
 
 // Owes implements outbox.Rules. An attempt owes nothing, whatever came of it: no page
 // says that Buildkite tries again (K7).
-func (o *Outbox) Owes(ev eventlog.Event) (after func() ([]outbox.Call, error), err error) {
+func (o *Outbox) Owes(w write.Write) (after func() ([]outbox.Call, error), err error) {
 	return func() ([]outbox.Call, error) {
 		ctx := context.Background()
 		hooked, err := o.world.Hooks.Any(ctx)
 		if err != nil || !hooked {
 			return nil, err //nolint:wrapcheck // it says what it is
 		}
-		owed, err := o.owed(ctx, ev)
+		owed, err := o.owed(ctx, w)
 		if err != nil {
 			return nil, fmt.Errorf("webhooks: %w", err)
 		}
@@ -137,13 +134,13 @@ func (o *Outbox) Owes(ev eventlog.Event) (after func() ([]outbox.Call, error), e
 	}, nil
 }
 
-func (o *Outbox) owed(ctx context.Context, ev eventlog.Event) ([]outbox.Call, error) {
-	notices, err := o.noticesOf(ctx, ev)
+func (o *Outbox) owed(ctx context.Context, w write.Write) ([]outbox.Call, error) {
+	notices, err := o.noticesOf(ctx, w)
 	if err != nil || len(notices) == 0 {
 		return nil, err
 	}
 	var out []outbox.Call
-	services := map[int64][]hookproj.Service{}
+	services := map[int64][]hookdomain.NotificationService{}
 	for _, n := range notices {
 		organization := n.about.Organization.ID
 		if _, read := services[organization]; !read {
@@ -159,7 +156,7 @@ func (o *Outbox) owed(ctx context.Context, ev eventlog.Event) ([]outbox.Call, er
 			if !told {
 				continue
 			}
-			c, err := o.call(ctx, ev, n, s, withheld)
+			c, err := o.call(ctx, w, n, s, withheld)
 			if err != nil {
 				return nil, err
 			}
@@ -171,7 +168,7 @@ func (o *Outbox) owed(ctx context.Context, ev eventlog.Event) ([]outbox.Call, er
 
 // tells says whether a service is told of a notice, by the events it asks for and what
 // it is narrowed to. withheld is why the twin can't know.
-func (n notice) tells(s hookproj.Service) (told bool, withheld string) {
+func (n notice) tells(s hookdomain.NotificationService) (told bool, withheld string) {
 	about := n.about
 	if !slices.Contains(s.Events, about.Event) {
 		return false, ""
@@ -210,9 +207,9 @@ func (n notice) tells(s hookproj.Service) (told bool, withheld string) {
 }
 
 // call is a webhook as the outbox takes it: due as it is caused.
-func (o *Outbox) call(ctx context.Context, ev eventlog.Event, n notice, s hookproj.Service, withheld string) (c outbox.Call, err error) {
+func (o *Outbox) call(ctx context.Context, w write.Write, n notice, s hookdomain.NotificationService, withheld string) (c outbox.Call, err error) {
 	about := About{Service: s.UUID, Number: s.Number, Organization: n.about.Organization.Slug, Event: n.about.Event, Mode: s.TokenMode}
-	c = outbox.Call{URL: s.URL, InsecureSSL: !s.TLSVerify, Due: ev.At, Reason: withheld, To: s.ID}
+	c = outbox.Call{URL: s.URL, InsecureSSL: !s.TLSVerify, Due: w.At, Reason: withheld, To: s.ID}
 	if withheld == "" {
 		if c.Body, err = o.renderer.Render(ctx, o.world, n.about, s); err != nil {
 			return c, fmt.Errorf("%s: %w", n.about.Event, err)
@@ -273,7 +270,7 @@ func (*Outbox) Attempt(call int64, o outbox.Outcome) outbox.Attempt {
 
 // agentOf is which agent an event is about, and the webhook event it is told as, or two
 // empty texts.
-func agentOf(p eventlog.Payload) (ref builddomain.AgentRef, event string) {
+func agentOf(p write.Payload) (ref builddomain.AgentRef, event string) {
 	switch p := p.(type) {
 	case builddomain.AgentConnected:
 		return builddomain.AgentRef{Organization: p.Organization, Agent: p.Name}, hookdomain.EventAgentConnected

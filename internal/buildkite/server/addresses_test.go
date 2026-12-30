@@ -28,7 +28,7 @@ func TestAddressesStayOnTheTwin(t *testing.T) {
 		if step == "job_finished" {
 			more = `,"exit_status":0`
 		}
-		if err := h.event("twin", payload(t, step, `{"organization":"acme","pipeline":"release","build":2,"job":0`+more+`}`)); err != nil {
+		if err := h.makes("twin", payload(t, step, `{"organization":"acme","pipeline":"release","build":2,"job":0`+more+`}`)); err != nil {
 			t.Fatalf("%s: %v", step, err)
 		}
 	}

@@ -6,18 +6,18 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 type step struct {
 	actor string
-	p     eventlog.Payload
+	p     write.Payload
 }
 
 // world is acme, which pays, with ann who owns it and dev; and eve, who is in nothing.
@@ -64,25 +64,25 @@ func TestRefusals(t *testing.T) {
 		p     pkgdomain.VersionPublished
 		wants []error
 	}{
-		"nobody":                       {"zed", version(t, "web", "1.0.0"), []error{eventlog.ErrReference}},
-		"a name":                       {"eve", version(t, "Web", "1.0.0"), []error{eventlog.ErrInvalid, pkgdomain.ErrName}},
-		"a scope of nobody's":          {"eve", version(t, "@zed/web", "1.0.0"), []error{eventlog.ErrReference, pkgdomain.ErrScope}},
-		"another's scope":              {"eve", version(t, "@acme/new", "1.0.0"), []error{eventlog.ErrNotAllowed, pkgdomain.ErrUnseen}},
-		"another's restricted package": {"eve", version(t, "@acme/web", "2.0.0"), []error{eventlog.ErrNotAllowed, pkgdomain.ErrUnseen}},
-		"another's public package":     {"eve", version(t, "@acme/open", "2.0.0"), []error{eventlog.ErrNotAllowed, pkgdomain.ErrPermission}},
-		"a version that is there":      {"ann", version(t, "@acme/web", "1.0.0"), []error{eventlog.ErrExists, pkgdomain.ErrPublished}},
-		"another name for it":          {"ann", version(t, "a_b", "1.0.0"), []error{eventlog.ErrNotAllowed, pkgdomain.ErrSimilar}},
-		"not paying":                   {"eve", version(t, "@eve/web", "1.0.0"), []error{eventlog.ErrNotAllowed, pkgdomain.ErrPlan}},
-		"no scope, and restricted":     {"eve", version(t, "web", "1.0.0", access(pkgdomain.Restricted)), []error{eventlog.ErrInvalid, pkgdomain.ErrUnscoped}},
-		"opened by who isn't an owner": {"dev", version(t, "@acme/web", "2.0.0", access(pkgdomain.Public)), []error{eventlog.ErrNotAllowed, pkgdomain.ErrPermission}},
-		"no such access":               {"eve", version(t, "web", "1.0.0", access("private")), []error{eventlog.ErrInvalid}},
-		"a tag twice":                  {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tags = []string{"a", "a"} }), []error{eventlog.ErrInvalid}},
-		"a number too large":           {"eve", version(t, "web", "9007199254740992.0.0"), []error{eventlog.ErrInvalid}},
-		"a tarball too large":          {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball.Size = pkgdomain.MaxTarball }), []error{eventlog.ErrInvalid, pkgdomain.ErrTooLarge}},
-		"a tarball that isn't there":   {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball.Data = nil }), []error{eventlog.ErrReference, blob.ErrMissing}},
-		"another tarball":              {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball = version(t, "web", "1.0.1").Tarball }), []error{eventlog.ErrInvalid, pkgdomain.ErrManifest}},
-		"no tarball":                   {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball = blob.NewRef([]byte("x")) }), []error{eventlog.ErrInvalid, pkgdomain.ErrTarball}},
-		"no manifest":                  {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Manifest = nil }), []error{eventlog.ErrInvalid, pkgdomain.ErrManifest}},
+		"nobody":                       {"zed", version(t, "web", "1.0.0"), []error{write.ErrReference}},
+		"a name":                       {"eve", version(t, "Web", "1.0.0"), []error{write.ErrInvalid, pkgdomain.ErrName}},
+		"a scope of nobody's":          {"eve", version(t, "@zed/web", "1.0.0"), []error{write.ErrReference, pkgdomain.ErrScope}},
+		"another's scope":              {"eve", version(t, "@acme/new", "1.0.0"), []error{write.ErrNotAllowed, pkgdomain.ErrUnseen}},
+		"another's restricted package": {"eve", version(t, "@acme/web", "2.0.0"), []error{write.ErrNotAllowed, pkgdomain.ErrUnseen}},
+		"another's public package":     {"eve", version(t, "@acme/open", "2.0.0"), []error{write.ErrNotAllowed, pkgdomain.ErrPermission}},
+		"a version that is there":      {"ann", version(t, "@acme/web", "1.0.0"), []error{write.ErrExists, pkgdomain.ErrPublished}},
+		"another name for it":          {"ann", version(t, "a_b", "1.0.0"), []error{write.ErrNotAllowed, pkgdomain.ErrSimilar}},
+		"not paying":                   {"eve", version(t, "@eve/web", "1.0.0"), []error{write.ErrNotAllowed, pkgdomain.ErrPlan}},
+		"no scope, and restricted":     {"eve", version(t, "web", "1.0.0", access(pkgdomain.Restricted)), []error{write.ErrInvalid, pkgdomain.ErrUnscoped}},
+		"opened by who isn't an owner": {"dev", version(t, "@acme/web", "2.0.0", access(pkgdomain.Public)), []error{write.ErrNotAllowed, pkgdomain.ErrPermission}},
+		"no such access":               {"eve", version(t, "web", "1.0.0", access("private")), []error{write.ErrInvalid}},
+		"a tag twice":                  {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tags = []string{"a", "a"} }), []error{write.ErrInvalid}},
+		"a number too large":           {"eve", version(t, "web", "9007199254740992.0.0"), []error{write.ErrInvalid}},
+		"a tarball too large":          {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball.Size = pkgdomain.MaxTarball }), []error{write.ErrInvalid, pkgdomain.ErrTooLarge}},
+		"a tarball that isn't there":   {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball.Data = nil }), []error{write.ErrReference, blob.ErrMissing}},
+		"another tarball":              {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball = version(t, "web", "1.0.1").Tarball }), []error{write.ErrInvalid, pkgdomain.ErrManifest}},
+		"no tarball":                   {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Tarball = blob.NewRef([]byte("x")) }), []error{write.ErrInvalid, pkgdomain.ErrTarball}},
+		"no manifest":                  {"eve", version(t, "web", "1.0.0", func(p *pkgdomain.VersionPublished) { p.Manifest = nil }), []error{write.ErrInvalid, pkgdomain.ErrManifest}},
 	} {
 		err := d.Judge(c.by, c.p)
 		for _, want := range c.wants {
@@ -103,7 +103,7 @@ func TestSimilar(t *testing.T) {
 	} {
 		n, ok := npmdoc.ParseName(name)
 		var got string
-		if err := d.State.Ask(t.Context(), func(db projection.DB) error { got = pkgdomain.Similar(db, n); return nil }); err != nil {
+		if err := d.State.Ask(t.Context(), func(db statedb.DB) error { got = pkgdomain.Similar(db, n); return nil }); err != nil {
 			t.Fatal(err)
 		}
 		if !ok || got != want {

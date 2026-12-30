@@ -33,9 +33,9 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](395-red-tests.
 
 ### The shape
 
-- **[`check_account.go`](../../internal/projection/orgproj/check_account.go)**: `self` is the one refusal of who writes what is another user's, and `blockerOf` is who may block for an account.
-- **[`check_member.go`](../../internal/projection/orgproj/check_member.go)**: methods of `OrgAccess`: `member`, `checkNotLastOwner`, `checkMayJoin` (blocks), and `invited`, whether an invitation is there and can still be accepted at the write.
-- **[`check_team.go`](../../internal/projection/orgproj/check_team.go)**: `inTeam` and `managedTeam` are a write's actor at a team, and `givenRepo` a repository that they may give it. `teamsUnder` is a team with all below it.
+- **[`check_account.go`](../../internal/github/orgdb/check_account.go)**: `self` is the one refusal of who writes what is another user's, and `blockerOf` is who may block for an account.
+- **[`check_member.go`](../../internal/github/orgdb/check_member.go)**: methods of `OrgAccess`: `member`, `checkNotLastOwner`, `checkMayJoin` (blocks), and `invited`, whether an invitation is there and can still be accepted at the write.
+- **[`check_team.go`](../../internal/github/orgdb/check_team.go)**: `inTeam` and `managedTeam` are a write's actor at a team, and `givenRepo` a repository that they may give it. `teamsUnder` is a team with all below it.
 - **Pure rules** stay with the content, as `Valid`. The checks of issue types are beside their change.
 
 ### What went

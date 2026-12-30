@@ -34,7 +34,7 @@ npm's twin has no follow-ups, git, or permission from many sources, so this is t
 
 ## Outcome
 
-**In short.** The path runs on SQL alone, from a `git push` to the webhook, with its refusals and a runner rule: `TestPushToMerge` (`internal/server`) is it over HTTP, and the same file passes on main's code. It is about as fast as main. The pattern is simpler to read than two copies, and not shorter yet. So the areas can start: [how](../../docs/projection.md).
+**In short.** The path runs on SQL alone, from a `git push` to the webhook, with its refusals and a runner rule: `TestPushToMerge` (`internal/server`) is it over HTTP, and the same file passes on main's code. It is about as fast as main. The pattern is simpler to read than two copies, and not shorter yet. So the areas can start: [how](../../docs/state.md).
 
 249 of 395's 749 red tests are green. One that was green is red, `TestPullsOfOthers`: it now asks the rows, which 406 has yet to write. [What is left, by card](395-red-tests.md).
 

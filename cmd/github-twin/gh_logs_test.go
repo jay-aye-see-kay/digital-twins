@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerReadsLogsWithGh drives the real CLI against a local twin: `gh run view
@@ -35,7 +35,7 @@ func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, s
 	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
 	var main struct{ Object struct{ SHA string } }
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	g.tell(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "push", SHA: main.Object.SHA, Branch: "main", Title: "Nightly", Jobs: prdomain.Plan{{Key: "test", Name: "unit / linux (1)", Labels: []string{"x"}}, {Key: "lint", Name: "lint", Labels: []string{"x"}}, {Key: "ship", Name: "ship", Labels: []string{"x"}, Needs: []string{"test"}}}}))
+	g.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "push", SHA: main.Object.SHA, Branch: "main", Title: "Nightly", Jobs: prdomain.Plan{{Key: "test", Name: "unit / linux (1)", Labels: []string{"x"}}, {Key: "lint", Name: "lint", Labels: []string{"x"}}, {Key: "ship", Name: "ship", Labels: []string{"x"}, Needs: []string{"test"}}}}))
 	var runs struct {
 		WorkflowRuns []struct{ ID int64 } `json:"workflow_runs"`
 	}
@@ -106,7 +106,7 @@ func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, s
 	prints(debugged, id, "--log", "--attempt", "2")
 	prints(debugged, id, "--log")
 
-	g.tell(eventlog.By("alice", prdomain.WorkflowRunLogsDeleted{Repo: world.RepoAPI, Run: runs.WorkflowRuns[0].ID}))
+	g.tell(write.By("alice", prdomain.WorkflowRunLogsDeleted{Repo: world.RepoAPI, Run: runs.WorkflowRuns[0].ID}))
 	other := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Bob}) // whose gh has kept no archive
 	ghCase{args: in(id, "--log"), fails: "failed to get run log: log not found"}.verify(other)
 }

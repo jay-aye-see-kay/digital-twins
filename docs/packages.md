@@ -2,7 +2,7 @@
 
 > How the twin serves GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store, and what stays refused. Built, and mostly believed: a section names its code, and what nothing settles is an [open question](#open-questions).
 
-A consumer publishes and installs with `docker`, `crane` or `npm` as it would against `ghcr.io` and `npm.pkg.github.com`, and reads and deletes the same packages over REST. All of it is one projection.
+A consumer publishes and installs with `docker`, `crane` or `npm` as it would against `ghcr.io` and `npm.pkg.github.com`, and reads and deletes the same packages over REST. All of it is one state.
 
 Each rule says how sure we are:
 
@@ -44,13 +44,13 @@ Names are lowercase ([oci]'s grammar, [npm]) and an owner is matched ignoring ca
 
 ### As built
 
-`pkgdomain` has what [events](#events) say, and the rules that need no more than facts given to them. `pkgproj` has the rows, what checks each write against them ([`check.go`](../internal/projection/pkgproj/check.go), and beside each change) and the reads. Both the check and the change read a container's manifest and its config through `pkgdomain.Read`, and [npm's](#npms-model) manifest through `ReadNPM`.
+`pkgdomain` has what [writes](#events) say, and the rules that need no more than facts given to them. `pkgdb` has the rows, what checks each write against them ([`check.go`](../internal/github/pkgdb/check.go), and beside each change) and the reads. Both the check and the change read a container's manifest and its config through `pkgdomain.Read`, and [npm's](#npms-model) manifest through `ReadNPM`.
 
 | Table | Holds |
 | --- | --- |
 | `packages` | Owner, type, name, visibility, linked repository, whether its access is inherited and whether it was ever linked, first publisher. A deleted repository is let go. A deleted package keeps its row, with `deleted_at` and `restorable_until`, and so do its versions theirs |
 | `package_versions` | Name (the digest, or npm's version), description, licence, publisher. The package's and the first version's ID are both the first push's sequence. `downloads` is what the harness said |
-| `package_tags`, `deleted_package_tags` | The version each tag is on, and the event that put it there; the tags a deleted version had, for its restore |
+| `package_tags`, `deleted_package_tags` | The version each tag is on, and the write that put it there; the tags a deleted version had, for its restore |
 | `container_manifests` | A version's media type and size, and an image's config, layers and labels. Its bytes are in the blob store, by its name |
 | `package_user_grants`, `package_team_grants` | The role a person or a team was given |
 | `org_package_settings` | An organisation's settings, once it changed one |
@@ -58,19 +58,19 @@ Names are lowercase ([oci]'s grammar, [npm]) and an owner is matched ignoring ca
 | `container_names` | What a manifest names, each once, in its order: an image's config and layers, or an index's manifests |
 | `npm_versions` | A version's manifest, as published, and its tarball: digest, size, `shasum` and `integrity` |
 
-`pkgproj.Reader` (`Twin.Packages()`, inside `Exclusive`) is the one way to read them: `Package`, `Packages`, `Versions`, `VersionByID`, `VersionByName`, `VersionByTag`, `Tags`, `Blob` and `Role`, `Packument` and `NPMManifest` for npm, `Image` for a container's, and for what is deleted `DeletedVersions` and `DeletedVersionByID`. Each takes the viewer, and answers `ErrNotFound` for a package they can't read. Who can read one is [who may do what](#who-may-do-what).
+`pkgdb.Reader` (`Twin.Packages()`, inside `Exclusive`) is the one way to read them: `Package`, `Packages`, `Versions`, `VersionByID`, `VersionByName`, `VersionByTag`, `Tags`, `Blob` and `Role`, `Packument` and `NPMManifest` for npm, `Image` for a container's, and for what is deleted `DeletedVersions` and `DeletedVersionByID`. Each takes the viewer, and answers `ErrNotFound` for a package they can't read. Who can read one is [who may do what](#who-may-do-what).
 
 ### Deleting and restoring
 
 Built (`pkgdomain/events_delete.go`), over [REST](#over-rest) and by events.
 
-- A package or a version can be deleted, then restored within **30 days** if its name hasn't been taken again [delete]. The 30 days are the clock's, the last second included (believed): after them no read finds it, by the [read clock](projection.md#reads-see-only-what-is-visible).
+- A package or a version can be deleted, then restored within **30 days** if its name hasn't been taken again [delete]. The 30 days are the clock's, the last second included (believed): after them no read finds it, by the [read clock](state.md#reads-see-only-what-is-visible).
 - **What is deleted is gone** from every list and lookup, `version_count`, the registry's tags and manifests, and the blobs that only it named (believed). It comes back whole: its ID, times, tags, grants and link (believed). Neither moves `updated_at` (believed).
 - **Its name is free at once** [delete]: a push to a deleted package's name makes another package, of whoever may publish a new one there, and a push of a deleted version's digest another version (believed), each with an ID of its own. The tags of a deleted version are free too (believed). A restore is refused while the name is taken, so the new one has to be deleted first [delete].
-- Then **two deleted packages have the name**, and nothing says which one a restore by name gets: [K31](#open-questions), until only one is within its 30 days. Versions have IDs, so a restore of one of two with a digest is by that (`version_id` in the event).
+- Then **two deleted packages have the name**, and nothing says which one a restore by name gets: [K31](#open-questions), until only one is within its 30 days. Versions have IDs, so a restore of one of two with a digest is by that (`version_id` in the write).
 - A version whose **tag has moved** to another one meanwhile can't be restored: [K32](#open-questions).
 - A deleted package's versions aren't deleted themselves: those that were before it keep their own 30 days.
-- A public package or version with more than **5,000 downloads** can't be deleted [delete]; for a package, any of its versions that aren't deleted (believed). No API shows the count, and the twin doesn't count its own pulls, as a pull isn't an event: the harness says the total so far with `package_downloads_recorded` (twin).
+- A public package or version with more than **5,000 downloads** can't be deleted [delete]; for a package, any of its versions that aren't deleted (believed). No API shows the count, and the twin doesn't count its own pulls, as a pull isn't a write: the harness says the total so far with `package_downloads_recorded` (twin).
 - Deleting the last version, or a container's last tagged one, is [K3](#open-questions); npm's `latest` is [K36](#npms-model), so the version a package's installs get can't be deleted, and any other can, tagged or not: npm has no rule of a last tagged one (believed). Deleting a platform's manifest leaves an index that can't be pulled there, as nothing documents a check.
 - A deleted version's bytes stay in the [blob store](#the-blob-store).
 
@@ -100,14 +100,14 @@ Built, and the same for containers and npm but where the table says: [in code](#
 | None | Pull a public container. Not npm, whose installs need a token even when public | [permissions], [npm] |
 | Classic token | Role and scopes, over the registries and REST | documented |
 | Installation token | **Registries:** by its `packages` permission, a package that inherits from a repository it [reaches](server.md#apps), and any public one, to read (believed); a job's token, the next line, has more. A new package, one linked to nothing and one that is linked and doesn't inherit are [K5](#open-questions). **REST:** the integration 403 | the permission is in [spec]'s `app-permissions`; every `packages` operation there is `enabledForGitHubApps: false` |
-| Actions' `GITHUB_TOKEN`, [a job's token](actions.md#job-tokens) | By its `packages` permission, over the registries and REST: administers a package linked to its repository, inherited or not, and pulls any public one. It may publish a new one in its repository's account, which is then linked to the repository, whatever the package says of itself, with the repository's visibility and access. No event gives a repository access to a package it isn't linked to, so that one is as to a stranger | the page on [packages and Actions][actions-packages]: "repositories that publish packages using a workflow, and repositories that you have explicitly connected to packages, are automatically granted admin permission", "inherits the visibility and permissions model of the repository where the workflow is run". That deleting and restoring take `packages: write`, and that it reads over REST, are believed. A package that says it is another repository's is refused by name (K1) |
+| Actions' `GITHUB_TOKEN`, [a job's token](actions.md#job-tokens) | By its `packages` permission, over the registries and REST: administers a package linked to its repository, inherited or not, and pulls any public one. It may publish a new one in its repository's account, which is then linked to the repository, whatever the package says of itself, with the repository's visibility and access. No write gives a repository access to a package it isn't linked to, so that one is as to a stranger | the page on [packages and Actions][actions-packages]: "repositories that publish packages using a workflow, and repositories that you have explicitly connected to packages, are automatically granted admin permission", "inherits the visibility and permissions model of the repository where the workflow is run". That deleting and restoring take `packages: write`, and that it reads over REST, are believed. A package that says it is another repository's is refused by name (K1) |
 | Fine-grained token | Nothing: "only supports … (classic)" [permissions]. The twin has [none yet](../tasks/backlog/fine-grained-tokens.md) | documented |
 
 What a viewer can't read answers as what doesn't exist: a 404 over REST, and each registry's own words below. A credential without the scope or permission is refused before the package is looked at, so that says nothing of it either, a public one included (believed). Two exceptions. A K5 refusal says that the package is there, which is the twin's. And whoever may publish a new package learns that a name is taken, by being refused it: asking for less, they learn nothing.
 
 ### Access in code
 
-`pkgproj.Reader.Authorise(ctx, credential, via, action, name)` is the one answer, for each registry (`ViaRegistry`) and REST (`ViaREST`), and `Allows` its first half, for a listing. The actions are `Pull`, `Publish`, `Delete`, `Restore` (a version) and `RestorePackage`, which is asked of the last deleted package with the name; each has its `Role()` and `Scopes()`.
+`pkgdb.Reader.Authorise(ctx, credential, via, action, name)` is the one answer, for each registry (`ViaRegistry`) and REST (`ViaREST`), and `Allows` its first half, for a listing. The actions are `Pull`, `Publish`, `Delete`, `Restore` (a version) and `RestorePackage`, which is asked of the last deleted package with the name; each has its `Role()` and `Scopes()`.
 
 | Error | Means |
 | --- | --- |
@@ -133,7 +133,7 @@ The rules are in `pkgdomain`: `Access.Role` for a user, `BotRole` for an install
 
 The three refusals of a credential come before the owner, the type and the package are looked at, so they say nothing of them. An organisation's packages are under `/orgs` and a user's under `/users`: the other form is a 404 (believed, [K27](#open-questions)).
 
-A delete is a `DELETE` and a restore a `POST` to `…/restore`, of a package or of a version by its ID. Each is one event, and answers 204 with no body [spec].
+A delete is a `DELETE` and a restore a `POST` to `…/restore`, of a package or of a version by its ID. Each is one write, and answers 204 with no body [spec].
 
 | Caller of a delete or a restore | Answer | Evidence |
 | --- | --- | --- |
@@ -155,9 +155,9 @@ What GitHub refuses in words nothing documents ([K3, K19](#open-questions)), and
 
 ## Events
 
-Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
+Causes only, in a domain of their own (`pkgdomain`), projected by `pkgdb`.
 
-| Event | Payload | Caused by |
+| Write | Payload | Caused by |
 | --- | --- | --- |
 | `container_manifest_pushed` | `package` (`acme/api/web`), `tag` if any, `media_type`, `manifest` and `blobs`, each `{digest, size, data?}`. `blobs` are an image's config and layers, each once, in the manifest's order | `PUT /v2/…/manifests/…` |
 | `npm_version_published` | `package` (`@acme/web`), `version`, `manifest` (its JSON as sent, with `dist`), `tags`, `tarball` `{digest, size, data?}` | npm's `PUT /@acme%2fweb` |
@@ -169,7 +169,7 @@ Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
 
 - **The manifest `PUT` is the cause**, not the uploads before it: until then the registry has only bytes. The event names every blob the manifest does, so one whose bytes aren't there is refused. An index names manifests, not blobs: each has to be a version of the package already, of the size the index says, so the event has no `blobs`.
 - **What a manifest may be**: an OCI or Docker schema 2 image manifest or index, with the members of its type and the `mediaType` it was pushed as (OCI's may leave it out). A manifest or an image's config over 4 MiB is refused by name, as the twin reads them whole (twin). A refusal wraps `pkgdomain.ErrManifest` (malformed), `ErrManifestUnknown` or `blob.ErrMissing` (something it names isn't there), or `ErrDeclined` (the twin's own "not implemented").
-- **The projection derives** the package (its first publish makes it, by that actor), versions, tags, link, description, licence, counts and times. It reads labels from the config blob in the tick.
+- **The state derives** the package (its first publish makes it, by that actor), versions, tags, link, description, licence, counts and times. It reads labels from the config blob in the tick.
 - **Publishing the same manifest again** under a tag that has it is recorded, as GitHub is asked again; it makes no version. Whether it moves `updated_at` is [K6](#open-questions).
 - **Uploads, mounts and registry tokens are no writes** but rows that requests use up (`internal/github/served`): they have no number and no actor. A layer that was uploaded or mounted, and that no manifest has named yet, is there for `HEAD` in that repository, as a client expects between its uploads and its `PUT`.
 
@@ -325,7 +325,7 @@ So `/token` gives each viewer, for a pull and for a push (`push,pull`):
 
 - `service` stays `ghcr.io` on any origin (twin): clients pass it back unread.
 - The scopes are given all together or not at all (believed, K8). Those of one package count as one: docker's daemon asks for `pull` and for `pull,push` of what it pushes in the same request, and its push of a new package would fail if the first were refused. Who may push may pull too, though the package isn't there yet: a push looks for what is there first.
-- **A registry token is opaque (twin)**: an HMAC of its credential and scopes under a key from the seeded source, kept beside what it stands for. So the same request gets the same token, and it is no event. Each request checks the credential and the access **again**, so revoking a token, a clock past an installation token's `expires_at`, or a package made private stops a client at once. The twin's doesn't end by itself.
+- **A registry token is opaque (twin)**: an HMAC of its credential and scopes under a key from the seeded source, kept beside what it stands for. So the same request gets the same token, and it is no write. Each request checks the credential and the access **again**, so revoking a token, a clock past an installation token's `expires_at`, or a package made private stops a client at once. The twin's doesn't end by itself.
 - **GitHub's** is base64 of `v1:`, the repository, `:` and a time in nanoseconds, within a minute of when it was given, so the same request later gets another (captured, for an anonymous one: `registries` 003, 029). It says nothing of its end, and was still good after 332 s (045, 046). How long it lasts is [K9](#open-questions).
 
 ### Protocol
@@ -340,7 +340,7 @@ Paths are [oci]'s. Answers follow it but where ghcr was observed to differ. All 
 | `POST …/blobs/uploads/`, then `PATCH`es and `PUT`, or one `PUT` | in | Chunks in order, else 416. `GET` for the offset, `DELETE` to cancel |
 | `POST …/uploads/?digest=` with the bytes | later | 202, as [oci] asks of a registry without it: clients go on with a `PUT` |
 | `POST …/uploads/?mount=&from=` | in | 201 if the caller can read `from` and it has the blob, else 202 |
-| `PUT` a manifest by tag or digest | in | Docker's schema 2 and OCI's image manifests and indexes. What it names has to be there, which [oci] allows; the event couldn't name it otherwise. With `?tag=`: refused by name |
+| `PUT` a manifest by tag or digest | in | Docker's schema 2 and OCI's image manifests and indexes. What it names has to be there, which [oci] allows; the write couldn't name it otherwise. With `?tag=`: refused by name |
 | `subject`, `GET …/referrers/{digest}` | as ghcr | 404 `MANIFEST_UNKNOWN` for a manifest that exists (observed), and no `OCI-Subject`: clients fall back to a `sha256-…` tag, which is a tag like any other |
 | `DELETE` a tag, a manifest or a blob | refused | 405 `UNSUPPORTED` `The operation is unsupported.` (believed, [community]): deleting is REST's |
 | `GET /v2/_catalog` | refused, as ghcr | Not in [oci]. A 401 `UNAUTHORIZED` with `/v2/`'s challenge: `authentication required` with no token, and `unauthenticated: User cannot be authenticated with the token provided.` with one to pull a public image (captured: `registries` 024, 025). No token has no [two headers](#captured) either. Any other token, and a `HEAD`, are refused by name ([K11](#open-questions)) |
@@ -373,11 +373,11 @@ Built (`container/pulls.go`). Each answer is for a viewer [who may pull](#signin
 
 - **What is sent is an open file**, found and opened while holding the twin and streamed without it. So a pull that has begun ends well, though the package is made private or its file is removed meanwhile; a request that comes after is refused.
 - **What is deleted** answers as what isn't there: a version's manifest by digest or tag, and a blob only it named, their 404s; a package, as one that isn't there yet ([deleting](#deleting-and-restoring)).
-- **A pull is no event** and isn't counted ([deleting](#deleting-and-restoring)).
+- **A pull is no write** and isn't counted ([deleting](#deleting-and-restoring)).
 
 ### Pushing
 
-Built: `container/uploads.go` has the blobs, `container/pushes.go` the manifest. A push is any number of blobs, then the manifest that names them, which is [the one event](#events). Each request asks again whether the caller may publish, and one that brings bytes asks again once they have come.
+Built: `container/uploads.go` has the blobs, `container/pushes.go` the manifest. A push is any number of blobs, then the manifest that names them, which is [the one write](#events). Each request asks again whether the caller may publish, and one that brings bytes asks again once they have come.
 
 ```mermaid
 stateDiagram-v2
@@ -410,7 +410,7 @@ stateDiagram-v2
 
 All of it is believed: nothing here was observed on ghcr.
 
-- **Refused by name**: a manifest with no `Content-Type`, one over 4 MiB, a layer over 10 GB ([K12](#open-questions)), and what the [events](#events) refuse, such as a source label that can't be settled ([K1](#open-questions)).
+- **Refused by name**: a manifest with no `Content-Type`, one over 4 MiB, a layer over 10 GB ([K12](#open-questions)), and what the [writes](#events) refuse, such as a source label that can't be settled ([K1](#open-questions)).
 - **An upload** is one of the [blob store](#the-blob-store)'s and a session, named from the seeded source. It ends with its `PUT` or a `DELETE`. Bytes that were cut off are kept, for the client to ask the offset and go on. Requests at once on one upload take turns (twin).
 - **A blob that no manifest names yet** is its package's: `HEAD` and `GET` have it there and nowhere else, and it can be mounted from there. It stays in the store if the manifest never comes, as [nothing deletes a blob](#the-blob-store).
 - **A refused manifest is never stored**, as [nothing a refused write brings is](#the-blob-store).
@@ -435,7 +435,7 @@ A bearer token on each request (`_authToken`), no exchange. `npm login --auth-ty
 
 ### npm's model
 
-Built (`pkgdomain/npm.go`, `events_npm.go`, `pkgproj/apply_npm.go`). The grammars and the reading of a manifest are npm's, and are in [`internal/npmdoc`](npm.md#npms-documents); what GitHub refuses of them, and its words, are in `pkgdomain`.
+Built (`pkgdomain/npm.go`, `events_npm.go`, `pkgdb/apply_npm.go`). The grammars and the reading of a manifest are npm's, and are in [`internal/npmdoc`](npm.md#npms-documents); what GitHub refuses of them, and its words, are in `pkgdomain`.
 
 | Rule | Evidence |
 | --- | --- |
@@ -445,7 +445,7 @@ Built (`pkgdomain/npm.go`, `events_npm.go`, `pkgproj/apply_npm.go`). The grammar
 | A version that is there is refused (`ErrExists`) | the 409 is [K14](#open-questions) |
 | One that was there and is **deleted**, by itself or with its package, is [K35](#open-questions). A new package may take a deleted one's name, with versions that one never had | [delete] for the name |
 | **The manifest** has the `name` and `version` it is published as, and a `dist` with the `shasum` (SHA-1) and `integrity` (one SHA-512) that npm's client always sends. Other hashes, or none, are K37 | [npm-cli], [npm-registry] |
-| **The tarball** is under 256 MB (2²⁸ bytes, believed), and is the one `dist` names. An event checks the bytes it has in it; a larger one's are checked as they arrive, by the reader below, and not again at a load | the size [npm] |
+| **The tarball** is under 256 MB (2²⁸ bytes, believed), and is the one `dist` names. A write checks the bytes it has in it; a larger one's are checked as they arrive, by the reader below, and not again at a load | the size [npm] |
 | **A publish's tags** are those asked for, or `latest` if none is | [npm-dist-tag] |
 | `latest` is on the first version too, whatever tag that asks for, as every package has it. Later it moves only when asked | [npm-registry]; that GitHub's does is believed |
 | So `latest` can't be removed, nor its version deleted: [K36](#open-questions) |  |
@@ -457,7 +457,7 @@ A publish moves the package's and the version's `updated_at`. So does a tag that
 
 **To read**, `Reader.Packument(ctx, viewer, name)` is the package, its tags and every version, oldest first: its manifest, tarball, publisher and time. The full and the abbreviated packument are both made from that. A manifest's `dist.tarball` is what the client made up, so what is served has to say its own. `Version.NPM` has the tarball too, without the manifest.
 
-**The body of a publish**, `npm.ReadPublish(body, store, name)` (`registry/npm/body.go`), is one JSON document with the tarball in it as base64. The reader (`npmdoc.Read`) finds that by the document's structure, wherever it is, and decodes it into an upload of the [blob store](#the-blob-store)'s as it comes. The rest is held, up to a little over 4 MiB (twin). `ReadPublish` checks both hashes and that the package is the one named, and gives the event to append. Without the tarball (`deprecate`, `unpublish`: K15), or with two attachments (provenance) or two versions, it is refused by name. A body that is refused leaves nothing in the store.
+**The body of a publish**, `npm.ReadPublish(body, store, name)` (`registry/npm/body.go`), is one JSON document with the tarball in it as base64. The reader (`npmdoc.Read`) finds that by the document's structure, wherever it is, and decodes it into an upload of the [blob store](#the-blob-store)'s as it comes. The rest is held, up to a little over 4 MiB (twin). `ReadPublish` checks both hashes and that the package is the one named, and gives the write to append. Without the tarball (`deprecate`, `unpublish`: K15), or with two attachments (provenance) or two versions, it is refused by name. A body that is refused leaves nothing in the store.
 
 ### Installing
 
@@ -489,7 +489,7 @@ Built (`registry/npm/installs.go`, `packument.go`, from the pieces of [`internal
 
 ### Publishing
 
-Built (`registry/npm/publishes.go`). Each write lets its caller in by [the one answer](#access-in-code) for `Publish` before it reads the body, reads that without the twin, and asks again as it appends its [one event](#events). npm's client reads the packument, or the dist-tags, first.
+Built (`registry/npm/publishes.go`). Each write lets its caller in by [the one answer](#access-in-code) for `Publish` before it reads the body, reads that without the twin, and asks again as it writes its [one write](#events). npm's client reads the packument, or the dist-tags, first.
 
 | Request | Answer | Evidence |
 | --- | --- | --- |
@@ -511,7 +511,7 @@ Built (`registry/npm/publishes.go`). Each write lets its caller in by [the one a
 | A token nobody issued or that has ended, whatever the package, or `Basic`; an App's, for a new package or one that doesn't inherit | refused by name | [K16](#open-questions), [K38](#open-questions); [K5](#open-questions) |
 
 - **`access`** in the body (`npm publish --access`, `publishConfig`) is refused by name where it isn't what the package is, a new one being private: [K39](#open-questions). npm sends `null` unless it is told.
-- **A refused publish** appends nothing. Its tarball isn't stored either.
+- **A refused publish** writes nothing. Its tarball isn't stored either.
 - **`npm deprecate`** sends the whole packument back, with no tarball. **`npm unpublish`** sends it to `/-rev/<rev>` without the version, then a `DELETE` of the tarball, or a `DELETE` of the package [npm-cli]. GitHub's guides mention neither, and tell of deleting on the web, over REST and by GraphQL alone [npm], [delete]: refused by name ([K15](#open-questions)).
 
 ## Webhooks
@@ -582,7 +582,7 @@ npm has no Go library worth using. Its server is four JSON shapes. Its versions 
 
 ## Seeding
 
-The [story builder](../internal/story/doc.go) pushes container images. Each step is one event.
+The [story builder](../internal/story/doc.go) pushes container images. Each step is one write.
 
 ```go
 web := w.Repo("acme/api").Package("web").By("alice") // acme/api/web, labelled with its source, acme/api
@@ -617,7 +617,7 @@ web.Publish("2.0.0-rc.1", story.NPMTag("next"))
 web.Tag("stable", "1.0.0").Untag("next")
 ```
 
-`w.NPM("@acme/web")` names any, and `.Source("acme/api")` its repository. `DeleteVersion`, `RestoreVersion` and `Downloads` take the version's number. `npmpack` makes the tarballs, and `pkgnpm` the events: `package.json` first, every file dated as `npm pack` does, in a gzip of stored blocks that it writes itself, for the reason layers aren't compressed. `tar` and npm unpack them.
+`w.NPM("@acme/web")` names any, and `.Source("acme/api")` its repository. `DeleteVersion`, `RestoreVersion` and `Downloads` take the version's number. `npmpack` makes the tarballs, and `pkgnpm` the writes: `package.json` first, every file dated as `npm pack` does, in a gzip of stored blocks that it writes itself, for the reason layers aren't compressed. `tar` and npm unpack them.
 
 The [`packages` story](base-world.md#packages) has a package of each kind.
 

@@ -35,7 +35,7 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](395-red-tests.
 
 ### The shape
 
-- **[`pkgproj/check.go`](../../internal/projection/pkgproj/check.go)** has what every check asks. `find` is the package that a write names, with its owner, its link and the actor's role; `target.require` refuses who has less than a role, an App's bot and a job by their grants; `publishable` adds the rule for a new package. Each type's check stands beside its change in `apply_*.go`.
+- **[`pkgproj/check.go`](../../internal/github/pkgdb/check.go)** has what every check asks. `find` is the package that a write names, with its owner, its link and the actor's role; `target.require` refuses who has less than a role, an App's bot and a job by their grants; `publishable` adds the rule for a new package. Each type's check stands beside its change in `apply_*.go`.
 - **A person's role is `package_roles`'**, for a check as for a request. `creatorOf`, what an account's rule for new packages reads, is one function for the check, `Authorise` and the settings' checks.
 - **Pure rules stay in `pkgdomain`**: `ContainerManifestPushed.Read` and `Fits`, `NPMVersionPublished.Valid` and `Read`. `Declined` is the refusal of an open question.
 - **The harness's writes need no rows**: `faultdomain.Check`, `consistdomain.Check` and `hookdomain.Check` are functions that their modules ask.

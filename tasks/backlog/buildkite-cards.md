@@ -33,11 +33,11 @@ Neither card changes what the GitHub twin does.
 
 Depends on: none.
 
-The lock, the append function, the clock's control, the schedule's release and the generic half of `/__control` (status, events, clock, dropped, blobs, faults, consistency), in a package that imports no domain of GitHub's. `internal/twin` becomes GitHub's use of it and keeps its callers. The harness's actor comes out of `orgdomain`. A lint rule: the engine imports no twin, `internal/buildkite` nothing of GitHub's, and the reverse.
+The lock, the write function, the clock's control, the schedule's release and the generic half of `/__control` (status, writes, clock, dropped, blobs, faults, consistency), in a package that imports no domain of GitHub's. `internal/twin` becomes GitHub's use of it and keeps its callers. The harness's actor comes out of `orgdomain`. A lint rule: the engine imports no twin, `internal/buildkite` nothing of GitHub's, and the reverse.
 
-Done when: a test builds a twin of one toy domain on the shell, appends, moves the clock and reads `/__control/status`; no test of the GitHub twin changes; the lint rule fails on a deliberate import.
+Done when: a test builds a twin of one toy domain on the shell, writes, moves the clock and reads `/__control/status`; no test of the GitHub twin changes; the lint rule fails on a deliberate import.
 
-Files: `internal/twin`, `internal/server` (`control*.go`), `faultdomain`, `consistdomain`, `hookdomain`, `.golangci.yml`, `docs/server.md`, `docs/event-log.md`.
+Files: `internal/twin`, `internal/server` (`control*.go`), `faults`, `consistency`, `hooks`, `.golangci.yml`, `docs/server.md`, `docs/writes.md`.
 
 ### E2. The outbox apart from GitHub's payloads
 
@@ -53,7 +53,7 @@ Files: `internal/webhook`, `internal/twin/deliver.go`, `docs/webhooks.md`.
 
 Depends on: E1.
 
-A domain like faults': `runner_scripted` and `runners_cleared`, by the harness, unstepped, under `/__control/runners`. A rule matches waiting jobs by a name and labels, for the nth, the next N or all, and says when one starts, when it ends and with which outcome, a value the twin reads. The domain answers, for a waiting job a twin describes, what is due and when; the twin's own `Wake` makes its events.
+A domain like faults': `runner_scripted` and `runners_cleared`, by the harness, unstepped, under `/__control/runners`. A rule matches waiting jobs by a name and labels, for the nth, the next N or all, and says when one starts, when it ends and with which outcome, a value the twin reads. The domain answers, for a waiting job a twin describes, what is due and when; the twin's own `Wake` makes its writes.
 
 Done when: a toy twin's job is started and ended by a rule at the right seconds on each clock; a saved log loads to the same bytes; a rule that matches nothing changes nothing.
 
@@ -71,7 +71,7 @@ Done when: every endpoint of the pages read has a route; a test names a document
 
 Depends on: E1, K1.
 
-`cmd/buildkite-twin` and `internal/buildkite`: organisations, users, membership, API tokens with scopes, as events, a projection and a story builder. `GET /v2/user`, `/v2/access-token`, `/v2/organizations`. Bearer tokens only; a missing scope's 403; `Link` pagination; both rate limits' headers and the 429.
+`cmd/buildkite-twin` and `internal/buildkite`: organisations, users, membership, API tokens with scopes, as writes, a state and a story builder. `GET /v2/user`, `/v2/access-token`, `/v2/organizations`. Bearer tokens only; a missing scope's 403; `Link` pagination; both rate limits' headers and the 429.
 
 Done when: a token without `read_user` is refused in Buildkite's shape; a seed loads and saves to the same bytes; `/__control` works as the GitHub twin's does.
 
@@ -97,7 +97,7 @@ Depends on: K3, K4. Alone among this list's cards.
 
 `build_created`. The pure function of a build's steps and reports: the jobs, each one's state, the build's state and `blocked`. Wait, block, `depends_on`, `soft_fail`, `broken`. The three lists of builds with their filters, one build, create, cancel; the lists of jobs and one job.
 
-Done when: a table test of the function has a wait after a failure, `continue_on_failure`, a block with each `blocked_state`, a dependency that fails with and without leave, and a soft failure; REST shows `passed` where the function says `finished`; a build made over REST and one from a seed are the same event.
+Done when: a table test of the function has a wait after a failure, `continue_on_failure`, a block with each `blocked_state`, a dependency that fails with and without leave, and a soft failure; REST shows `passed` where the function says `finished`; a build made over REST and one from a seed are the same write.
 
 ### K6. Agents as told, logs and artifacts
 
@@ -135,9 +135,9 @@ Depends on: K6, E2.
 
 A webhook notification service as an event, with its events, pipelines and branches. `ping`, the four build events and the four job events, with the token or the signature header.
 
-Done when: a build of two jobs with a block between sends each event once, in the log's order; a signature verifies as the documentation's example does; a delivery that fails is recorded and not sent again.
+Done when: a build of two jobs with a block between sends each write once, in the log's order; a signature verifies as the documentation's example does; a delivery that fails is recorded and not sent again.
 
-From the review of the outbox (card 301): its `show` hides the token header, which is the raw secret; the answer timeout needs a value and a label; `Owes` reads the projection inside `Projection.Pinned`.
+From the review of the outbox (card 301): its `show` hides the token header, which is the raw secret; the answer timeout needs a value and a label; `Owes` reads the state inside `State.Pinned`.
 
 From the review of builds (card 307): two blocks in a row show no change of `state` to send from, and `blocked_state` can change while `state` doesn't, so comparing `state` isn't enough for once each.
 

@@ -7,15 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The ways to submit a review, side by side (climb): REST's pulls/create-review and
 // GraphQL's addPullRequestReview for a new one, REST's pulls/submit-review and GraphQL's
-// submitPullRequestReview for one pending. A refused one appends nothing. Which answers are captured and which believed:
+// submitPullRequestReview for one pending. A refused one writes nothing. Which answers are captured and which believed:
 // docs/rest-pull-requests.md#writes and docs/graphql-pull-requests.md#reviews.
 
 func reviewCreateWays() []updateWay {
@@ -90,20 +90,20 @@ const (
 // alice and the App each have a pending review of #7: bob's of the commit before the head,
 // dana's with nothing in it and alice's with a comment alone. tom has submitted one, of that
 // earlier commit too. The App may write pull requests, and only read contents.
-func reviewSeed() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("tom", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 7, State: prdomain.Commented, Body: "Hm."}),
-		eventlog.By("bob", prdomain.ReviewStarted{Repo: "acme/api", Number: 7, Body: "Drafted."}),
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "request-logging", Commits: []prdomain.PushedCommit{{Message: "Say why", Files: []prdomain.File{{Path: "why.txt", Content: "why\n"}}}}}),
-		eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "acme-reader", Permissions: map[string]string{"contents": "write", "members": "read", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("owen", orgdomain.AppInstallationChanged{App: "acme-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "members": "read", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("mia", prdomain.ReviewStarted{Repo: "acme/api", Number: 7, Body: "Drafted."}),
-		eventlog.By("dana", prdomain.ReviewStarted{Repo: "acme/api", Number: 7}),
-		eventlog.By("alice", prdomain.ReviewStarted{Repo: "acme/api", Number: 7, Comments: []prdomain.InlineComment{{Path: "why.txt", Line: 1, Body: "Because."}}}),
-		eventlog.By("acme-reader[bot]", prdomain.ReviewStarted{Repo: "acme/api", Number: 7, Body: "Drafted."}),
-		eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: 7, Team: "engineering"}),
-		eventlog.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: 7}),
-		eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}),
+func reviewSeed() []write.Draft {
+	return []write.Draft{
+		write.By("tom", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 7, State: prdomain.Commented, Body: "Hm."}),
+		write.By("bob", prdomain.ReviewStarted{Repo: "acme/api", Number: 7, Body: "Drafted."}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "request-logging", Commits: []prdomain.PushedCommit{{Message: "Say why", Files: []prdomain.File{{Path: "why.txt", Content: "why\n"}}}}}),
+		write.By("owen", orgdomain.AppPermissionsChanged{App: "acme-reader", Permissions: map[string]string{"contents": "write", "members": "read", "metadata": "read", "pull_requests": "write"}}),
+		write.By("owen", orgdomain.AppInstallationChanged{App: "acme-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "members": "read", "metadata": "read", "pull_requests": "write"}}),
+		write.By("mia", prdomain.ReviewStarted{Repo: "acme/api", Number: 7, Body: "Drafted."}),
+		write.By("dana", prdomain.ReviewStarted{Repo: "acme/api", Number: 7}),
+		write.By("alice", prdomain.ReviewStarted{Repo: "acme/api", Number: 7, Comments: []prdomain.InlineComment{{Path: "why.txt", Line: 1, Body: "Because."}}}),
+		write.By("acme-reader[bot]", prdomain.ReviewStarted{Repo: "acme/api", Number: 7, Body: "Drafted."}),
+		write.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: 7, Team: "engineering"}),
+		write.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: 7}),
+		write.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}),
 	}
 }
 
@@ -111,24 +111,24 @@ func reviewSeed() []eventlog.Draft {
 // reviewAppPushes push too.
 const ()
 
-func reviewAppPushes() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("owen", orgdomain.AppInstallationChanged{App: "acme-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "members": "read", "metadata": "read", "pull_requests": "write"}})}
+func reviewAppPushes() []write.Draft {
+	return []write.Draft{write.By("owen", orgdomain.AppInstallationChanged{App: "acme-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "members": "read", "metadata": "read", "pull_requests": "write"}})}
 }
 
-func reviewUnarchive() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"})}
+func reviewUnarchive() []write.Draft {
+	return []write.Draft{write.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"})}
 }
 
-func reviewUnlock() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("alice", prdomain.IssueUnlocked{Repo: "acme/api", Number: 7})}
+func reviewUnlock() []write.Draft {
+	return []write.Draft{write.By("alice", prdomain.IssueUnlocked{Repo: "acme/api", Number: 7})}
 }
 
-func reviewUnask() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("alice", prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: 7, Team: "engineering"})}
+func reviewUnask() []write.Draft {
+	return []write.Draft{write.By("alice", prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: 7, Team: "engineering"})}
 }
 
-func reviewBlock() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"})}
+func reviewBlock() []write.Draft {
+	return []write.Draft{write.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"})}
 }
 
 // reviewCreateLadder is every refusal of a new review, in the order they are checked: a
@@ -202,7 +202,7 @@ var reviewCreateLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`{"event":"APPROVE"}`, `501 not implemented: GitHub's answer to a review by someone with a pending review on the pull request`},
 		{`event: APPROVE`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review by someone with a pending review on the pull request`},
 	}},
-	{"changes without a body", []eventlog.Draft{eventlog.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: 7})}, world.Mia, 7, []updateAsk{
+	{"changes without a body", []write.Draft{write.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: 7})}, world.Mia, 7, []updateAsk{
 		{`{"event":"REQUEST_CHANGES","comments":[{"path":"why.txt","line":9,"body":"x"}]}`, `501 not implemented: GitHub's answer to a request for changes without a body`},
 		{`event: REQUEST_CHANGES, threads: [{path: "why.txt", line: 9, body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a request for changes without a body`},
 	}},
@@ -266,7 +266,7 @@ var reviewCreateLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`{"event":"COMMENT","body":"x"}`, `501 not implemented: a write by a viewer blocked by the repository owner`},
 		{`event: COMMENT, body: "x"`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview by a viewer blocked by the repository owner`},
 	}},
-	{"by an App that can't write pull requests", []eventlog.Draft{eventlog.By("owen", orgdomain.AppInstallationChanged{App: "acme-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "members": "read", "metadata": "read", "pull_requests": "read"}})}, world.AppBot, 7, []updateAsk{
+	{"by an App that can't write pull requests", []write.Draft{write.By("owen", orgdomain.AppInstallationChanged{App: "acme-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "members": "read", "metadata": "read", "pull_requests": "read"}})}, world.AppBot, 7, []updateAsk{
 		{`{"commit_id":"` + strangeCommit + `","event":"APPROVE"}`, `403 Resource not accessible by integration`},
 		{`commitOID: "` + strangeCommit + `", event: APPROVE`, `FORBIDDEN Resource not accessible by integration`},
 	}},
@@ -320,7 +320,7 @@ var reviewSubmitLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`acme-reader[bot]! event: REQUEST_CHANGES, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with a request for changes by an App's installation token without contents:write`},
 		{`event: REQUEST_CHANGES, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with a request for changes by an App's installation token without contents:write`},
 	}},
-	{"submitted, of an earlier commit", []eventlog.Draft{eventlog.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: 7})}, world.Tom, 7, []updateAsk{
+	{"submitted, of an earlier commit", []write.Draft{write.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: 7})}, world.Tom, 7, []updateAsk{
 		{`tom! {"event":"REQUEST_CHANGES","body":""}`, `501 not implemented: GitHub's answer to submitting a review that is already submitted`},
 		{`tom! event: REQUEST_CHANGES, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to submitting a review that is already submitted`},
 		{`event: REQUEST_CHANGES, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to a pull request the viewer has no pending review of`},
@@ -375,9 +375,9 @@ var reviewSubmitLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`dana! event: COMMENT, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to a review write the domain refuses (nothing in it, a comment off the diff, or a bad side or range)`},
 		{`event: COMMENT, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to a review write the domain refuses (nothing in it, a comment off the diff, or a bad side or range)`},
 	}},
-	{"by someone the owner blocked", []eventlog.Draft{
-		eventlog.By("erin", prdomain.ReviewStarted{Repo: "acme/api", Number: 7}),
-		eventlog.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"}),
+	{"by someone the owner blocked", []write.Draft{
+		write.By("erin", prdomain.ReviewStarted{Repo: "acme/api", Number: 7}),
+		write.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"}),
 	}, world.Erin, 7, []updateAsk{
 		{`erin! {"event":"COMMENT","body":"x"}`, `501 not implemented: a write by a viewer blocked by the repository owner`},
 		{`erin! event: COMMENT, body: "x"`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview by a viewer blocked by the repository owner`},
@@ -386,10 +386,10 @@ var reviewSubmitLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 }
 
 // reviewOpen mends the seed so that anyone may review #7.
-func reviewOpen() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"}),
-		eventlog.By("alice", prdomain.IssueUnlocked{Repo: "acme/api", Number: 7}),
+func reviewOpen() []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"}),
+		write.By("alice", prdomain.IssueUnlocked{Repo: "acme/api", Number: 7}),
 	}
 }
 
@@ -461,7 +461,7 @@ var reviewCreateChoices = []updateRung{ //nolint:gochecknoglobals // a constant 
 		{`event: COMMENT, body: "Mine."`, `ok
 +0 review_submitted {"state":"commented","body":"Mine."}`},
 	}},
-	{"pending, in a team under the one asked", []eventlog.Draft{eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: 11, Team: "engineering"})}, world.Mia, 11, []updateAsk{
+	{"pending, in a team under the one asked", []write.Draft{write.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: 11, Team: "engineering"})}, world.Mia, 11, []updateAsk{
 		{`{}`, `ok
 +0 review_started {}`},
 		{`body: null`, `ok
@@ -479,7 +479,7 @@ var reviewCreateChoices = []updateRung{ //nolint:gochecknoglobals // a constant 
 		{`event: APPROVE`, `ok
 +0 review_submitted {"state":"approved"}`},
 	}},
-	{"a locked one, with write", []eventlog.Draft{eventlog.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: 11})}, world.Owner, 11, []updateAsk{
+	{"a locked one, with write", []write.Draft{write.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: 11})}, world.Owner, 11, []updateAsk{
 		{`{"event":"APPROVE"}`, `ok
 +0 review_submitted {"state":"approved"}`},
 		{`event: APPROVE`, `ok
@@ -571,7 +571,7 @@ var reviewSubmitChoices = []updateRung{ //nolint:gochecknoglobals // a constant 
 		{`event: REQUEST_CHANGES, body: "No."`, `ok
 +0 review_submitted {"review":311,"state":"changes_requested","body":"No."}`},
 	}},
-	{"a locked one, with write", []eventlog.Draft{eventlog.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: 7})}, world.Mia, 7, []updateAsk{
+	{"a locked one, with write", []write.Draft{write.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: 7})}, world.Mia, 7, []updateAsk{
 		{`mia! {"event":"APPROVE"}`, `ok
 +0 review_submitted {"review":308,"state":"approved"}`},
 		{`mia! event: APPROVE`, `ok

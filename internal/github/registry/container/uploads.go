@@ -15,15 +15,15 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Uploading (docs/packages.md#pushing): a POST begins a session, PATCHes add to
 // it in order, and a PUT with the digest ends it, with the last bytes or all of
-// them. Or a POST mounts a blob another package has. None of it is an event: a
+// them. Or a POST mounts a blob another package has. None of it is a write: a
 // manifest that names the blob is (pushes.go).
 
 // maxLayer is the largest layer ghcr takes, "10 GB" in its documentation: which
@@ -83,7 +83,7 @@ func (h *handler) open(n pkgdomain.Name) (id string, err error) {
 	}); err != nil {
 		return "", fmt.Errorf("begin an upload: %w", err)
 	}
-	return id, h.twin.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+	return id, h.twin.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
 		tx.Exec(`INSERT INTO registry_uploads (id, package, blob) VALUES (?, ?, ?)`, id, n.String(), blob.Begin(tx))
 		return nil
 	})
@@ -92,7 +92,7 @@ func (h *handler) open(n pkgdomain.Name) (id string, err error) {
 // find is a package's session, holding the twin, or nil.
 func (h *handler) find(r *http.Request, n pkgdomain.Name, id string) (*session, error) {
 	s, there := session{id: id}, false
-	err := h.twin.Ask(r.Context(), func(db projection.DB) error {
+	err := h.twin.Ask(r.Context(), func(db statedb.DB) error {
 		there = db.Get(`SELECT blob FROM registry_uploads WHERE id = ? AND package = ?`, []any{id, n.String()}, &s.blob)
 		return nil
 	})
@@ -106,7 +106,7 @@ func (h *handler) find(r *http.Request, n pkgdomain.Name, id string) (*session, 
 // now. The caller has the turn.
 func (h *handler) close(s *session) error {
 	h.turns.forget(s.id)
-	return h.twin.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+	return h.twin.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
 		blob.Cancel(tx, s.blob)
 		tx.ExecAll(`DELETE FROM registry_uploads WHERE id = ?`, s.id)
 		return nil
@@ -120,7 +120,7 @@ func (h *handler) end(s *session) error {
 
 // add gives a package a blob that no manifest of it names yet.
 func (h *handler) add(n pkgdomain.Name, d digest.Digest) error {
-	return h.twin.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+	return h.twin.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
 		tx.ExecAll(`INSERT INTO registry_unnamed (package, digest) VALUES (?, ?) ON CONFLICT DO NOTHING`, n.String(), string(d))
 		return nil
 	})
@@ -129,7 +129,7 @@ func (h *handler) add(n pkgdomain.Name, d digest.Digest) error {
 // named is that a manifest of the package now names the blobs, so the packages' rows
 // answer for them.
 func (h *handler) named(n pkgdomain.Name, refs []blob.Ref) error {
-	return h.twin.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+	return h.twin.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
 		for _, r := range refs {
 			tx.ExecAll(`DELETE FROM registry_unnamed WHERE package = ? AND digest = ?`, n.String(), string(r.Digest))
 		}
@@ -139,7 +139,7 @@ func (h *handler) named(n pkgdomain.Name, refs []blob.Ref) error {
 
 // begin answers a POST: a mount if it asks for one that can be, or a new session.
 func (h *handler) begin(r *http.Request, on target) (origin.Answer, error) {
-	p, refused, err := h.enter(r, on.repository, pkgproj.Publish)
+	p, refused, err := h.enter(r, on.repository, pkgdb.Publish)
 	if err != nil || refused != nil {
 		return refused, err
 	}
@@ -172,7 +172,7 @@ func (h *handler) mount(r *http.Request, p entry) (origin.Answer, error) {
 	if !g.on(from).pull {
 		return nil, nil //nolint:nilnil // no mount
 	}
-	err = h.twin.Packages().Authorise(r.Context(), cred, pkgproj.ViaRegistry, pkgproj.Pull, from)
+	err = h.twin.Packages().Authorise(r.Context(), cred, pkgdb.ViaRegistry, pkgdb.Pull, from)
 	if refused, failed := refusal(err); failed != nil || errors.Is(err, pkgdomain.ErrDeclined) {
 		return refused, failed
 	} else if refused != nil {
@@ -205,7 +205,7 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request, on target) {
 		return
 	}
 	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
-		p, refused, err := h.enter(r, on.repository, pkgproj.Publish)
+		p, refused, err := h.enter(r, on.repository, pkgdb.Publish)
 		if err != nil || refused != nil {
 			return refused, err
 		}
@@ -272,7 +272,7 @@ func (h *handler) finish(w http.ResponseWriter, r *http.Request, on target, s *s
 		return
 	}
 	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
-		p, refused, err := h.enter(r, on.repository, pkgproj.Publish)
+		p, refused, err := h.enter(r, on.repository, pkgdb.Publish)
 		switch ref := s.bytes.Ref(); {
 		case err != nil:
 			return nil, err
@@ -280,7 +280,7 @@ func (h *handler) finish(w http.ResponseWriter, r *http.Request, on target, s *s
 		case ref.Digest != d:
 			refused = digestInvalid
 		default:
-			err = errors.Join(h.twin.UseUp(func(tx projection.Tx) error { return blob.Keep(tx, ref) }), h.add(p.name, d))
+			err = errors.Join(h.twin.UseUp(func(tx statedb.Tx) error { return blob.Keep(tx, ref) }), h.add(p.name, d))
 			refused = h.created(r, on.repository, blobs, d)
 		}
 		return refused, errors.Join(err, h.close(s))

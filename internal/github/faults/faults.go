@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 )
@@ -43,13 +42,13 @@ func (c Caller) name() string {
 	return fmt.Sprintf("user ID %d", c.ID)
 }
 
-// Request is the call a fault answers.
-type Request struct {
+// Call is the call a fault answers.
+type Call struct {
 	GraphQL bool
 	Caller  Caller
 	// Now is the twin's clock, for X-RateLimit-Reset.
 	Now time.Time
-	// RequestID is the X-GitHub-Request-Id the response will carry, which
+	// RequestID is the X-GitHub-Call-Id the response will carry, which
 	// GitHub quotes in some messages.
 	RequestID string
 	// Limit is the caller's limit for the resource the call spends, which a
@@ -82,23 +81,23 @@ const (
 // The repository creation limit is GraphQL's createRepository's own
 // field error (captured: org-writes-graphql 044), so GraphQL defers it to
 // the resolver, as it does a scripted error at any other field.
-func InApp(e faultdomain.Effect, graphQL bool) bool {
+func InApp(e Effect, graphQL bool) bool {
 	if graphQL {
-		return e == faultdomain.RepositoryCreationLimit || e == faultdomain.GraphQLError
+		return e == RepositoryCreationLimit || e == GraphQLError
 	}
-	return e == faultdomain.ContentCreationLimit
+	return e == ContentCreationLimit
 }
 
 type deferredKey struct{}
 
 // WithDeferred returns ctx carrying a rule the API itself is to answer.
-func WithDeferred(ctx context.Context, rule faultdomain.Rule) context.Context {
+func WithDeferred(ctx context.Context, rule Rule) context.Context {
 	return context.WithValue(ctx, deferredKey{}, rule)
 }
 
 // Deferred is the rule WithDeferred put in ctx, if any.
-func Deferred(ctx context.Context) (faultdomain.Rule, bool) {
-	rule, ok := ctx.Value(deferredKey{}).(faultdomain.Rule)
+func Deferred(ctx context.Context) (Rule, bool) {
+	rule, ok := ctx.Value(deferredKey{}).(Rule)
 	return rule, ok
 }
 
@@ -107,14 +106,14 @@ type bySizeKey struct{}
 // WithBySize returns ctx carrying the size rules that cover a query: match
 // counts an answer of so many nodes against them, and returns the rule that
 // times it out, if any.
-func WithBySize(ctx context.Context, match func(nodes int64) *faultdomain.Rule) context.Context {
+func WithBySize(ctx context.Context, match func(nodes int64) *Rule) context.Context {
 	return context.WithValue(ctx, bySizeKey{}, match)
 }
 
 // BySize is the match WithBySize put in ctx, or nil if no size rule covers the
 // query.
-func BySize(ctx context.Context) func(nodes int64) *faultdomain.Rule {
-	match, _ := ctx.Value(bySizeKey{}).(func(nodes int64) *faultdomain.Rule)
+func BySize(ctx context.Context) func(nodes int64) *Rule {
+	match, _ := ctx.Value(bySizeKey{}).(func(nodes int64) *Rule)
 	return match
 }
 
@@ -139,11 +138,11 @@ func Put(ctx context.Context) {
 // believed: both. The one RATE_LIMITED at a field that is captured is about
 // creating repositories (org-writes-graphql 044), so the words are the primary
 // limit's; without a type they are the timeout's.
-func FieldMessage(e faultdomain.FieldError, c Caller, requestID string) string {
+func FieldMessage(e FieldError, c Caller, requestID string) string {
 	switch {
 	case e.Message != "":
 		return e.Message
-	case e.Type == faultdomain.TypeRateLimited:
+	case e.Type == TypeRateLimited:
 		return "API rate limit exceeded for " + c.name() + "."
 	}
 	return queryTimeoutMessage(requestID)
@@ -169,9 +168,9 @@ func WriteQueryTimeout(w http.ResponseWriter, status int, requestID string) {
 }
 
 // Write answers req with the rule's effect.
-func Write(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
+func Write(w http.ResponseWriter, rule Rule, req Call) {
 	switch rule.Effect {
-	case faultdomain.PrimaryRateLimit:
+	case PrimaryRateLimit:
 		// The caller's real limit, all used, resetting when the rule says.
 		resource := ratelimit.Core
 		if req.GraphQL {
@@ -179,23 +178,23 @@ func Write(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
 		}
 		reset := req.Now.Add(time.Duration(rule.ResetAfterOr()) * time.Second)
 		WritePrimary(w, req, ratelimit.Exhausted(req.Limit, resource, reset), rule.StatusOr())
-	case faultdomain.SecondaryRateLimit:
+	case SecondaryRateLimit:
 		writeSecondary(w, rule, req)
-	case faultdomain.ContentCreationLimit:
+	case ContentCreationLimit:
 		writeContentCreation(w, req)
-	case faultdomain.RepositoryCreationLimit:
-		// Unreachable: a GraphQL rule (faultdomain's Validate), which
+	case RepositoryCreationLimit:
+		// Unreachable: a GraphQL rule (faults's Validate), which
 		// createRepository answers itself (InApp).
 		writeBody(w, http.StatusInternalServerError, body{Message: "twin: repository_creation_limit is answered by createRepository"})
-	case faultdomain.GraphQLError:
+	case GraphQLError:
 		// Unreachable: the field answers it (InApp).
 		writeBody(w, http.StatusInternalServerError, body{Message: "twin: graphql_error is answered by the field"})
-	case faultdomain.QueryTimeout:
+	case QueryTimeout:
 		if req.Budget != nil {
 			ratelimit.SetHeaders(w.Header(), *req.Budget)
 		}
 		WriteQueryTimeout(w, rule.StatusOr(), req.RequestID)
-	case faultdomain.Timeout:
+	case Timeout:
 		// believed: GitHub's docs say a request that runs over 10 seconds is
 		// terminated with a "Server Error" message on REST, and on GraphQL
 		// with a 502 or 504 saying "We couldn't respond to your request in
@@ -206,17 +205,17 @@ func Write(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
 			return
 		}
 		writeBody(w, rule.StatusOr(), body{Message: "Server Error"})
-	case faultdomain.BadGateway:
+	case BadGateway:
 		// believed: the "Server Error" GitHub's docs name for a failed
 		// request; a 502 has not been recorded.
 		writeBody(w, http.StatusBadGateway, body{Message: "Server Error"})
-	case faultdomain.ServiceUnavailable:
+	case ServiceUnavailable:
 		// believed: GitHub's edge's wording for a 503; not recorded.
 		writeBody(w, http.StatusServiceUnavailable, body{Message: "No server is currently available to service your request. Sorry about that. Please try resubmitting your request and contact us if the problem persists."})
-	case faultdomain.Drop, faultdomain.Delay, faultdomain.Reorder, faultdomain.Duplicate, faultdomain.DeliveryTimeout, faultdomain.ConnectionFailed:
-		// Unreachable: a webhook rule matches no call (faultdomain's Matches).
+	case Drop, Delay, Reorder, Duplicate, DeliveryTimeout, ConnectionFailed:
+		// Unreachable: a webhook rule matches no call (faults's Matches).
 		writeBody(w, http.StatusInternalServerError, body{Message: "twin: " + string(rule.Effect) + " is a webhook delivery's"})
-	case faultdomain.TooManyRequests, faultdomain.CutOff:
+	case TooManyRequests, CutOff:
 		// Unreachable: a registry's rule, or git's, matches no call to the API.
 		writeBody(w, http.StatusInternalServerError, body{Message: "twin: " + string(rule.Effect) + " is not an API call's"})
 	}
@@ -226,7 +225,7 @@ func Write(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
 // answers, and what the twin answers once a caller has spent its budget
 // (b, whose headers it carries). X-RateLimit-Remaining 0 and a Reset to wait
 // for are GitHub's documented signal, on 403 or 429 (status) for REST.
-func WritePrimary(w http.ResponseWriter, req Request, b ratelimit.Budget, status int) {
+func WritePrimary(w http.ResponseWriter, req Call, b ratelimit.Budget, status int) {
 	if req.Caller.Kind == KindAnonymous {
 		if req.GraphQL {
 			// captured: the anonymous GraphQL 403.
@@ -252,7 +251,7 @@ func WritePrimary(w http.ResponseWriter, req Request, b ratelimit.Budget, status
 		type gqlBody struct {
 			Errors []gqlError `json:"errors"`
 		}
-		writeJSON(w, http.StatusOK, gqlBody{Errors: []gqlError{{Type: faultdomain.TypeRateLimited, Message: "API rate limit exceeded for " + who + "."}}})
+		writeJSON(w, http.StatusOK, gqlBody{Errors: []gqlError{{Type: TypeRateLimited, Message: "API rate limit exceeded for " + who + "."}}})
 		return
 	}
 	// believed: REST's authenticated primary limit, as public client issues
@@ -269,7 +268,7 @@ func WritePrimary(w http.ResponseWriter, req Request, b ratelimit.Budget, status
 // way (believed: GraphQL's docs allow 200 or 403). The X-RateLimit-* headers
 // report the primary budget, unspent by the refused call (believed: GitHub
 // sends them on every API response it serves).
-func writeSecondary(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
+func writeSecondary(w http.ResponseWriter, rule Rule, req Call) {
 	if req.Budget != nil {
 		ratelimit.SetHeaders(w.Header(), *req.Budget)
 	}
@@ -289,7 +288,7 @@ func writeSecondary(w http.ResponseWriter, rule faultdomain.Rule, req Request) {
 // without the host, "status", and the primary budget's X-RateLimit-*
 // headers but no Retry-After. GraphQL answers the same (believed: GitHub's
 // docs give one secondary limit for both APIs).
-func writeContentCreation(w http.ResponseWriter, req Request) {
+func writeContentCreation(w http.ResponseWriter, req Call) {
 	if req.Budget != nil {
 		ratelimit.SetHeaders(w.Header(), *req.Budget)
 	}

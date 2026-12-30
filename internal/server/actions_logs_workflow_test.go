@@ -16,14 +16,14 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // logReader is an analytics backend that reads logs of acme/api, as erin, who can only
@@ -110,7 +110,7 @@ func (l logReader) tellRun(jobs string) (run int64, ids map[string]int64) {
 	l.t.Helper()
 	var main struct{ Object struct{ SHA string } }
 	l.get("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	l.f.tell(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: main.Object.SHA, Branch: "main", Title: "Nightly", Jobs: twintest.JSON[prdomain.Plan](l.t, "["+jobs+"]")}))
+	l.f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: main.Object.SHA, Branch: "main", Title: "Nightly", Jobs: twintest.JSON[prdomain.Plan](l.t, "["+jobs+"]")}))
 	var runs struct {
 		Runs []struct{ ID int64 } `json:"workflow_runs"`
 	}
@@ -140,7 +140,7 @@ func (f *fixture) report(repo string, job int64, members string) {
 	f.t.Helper()
 	told := twintest.JSON[prdomain.CheckRunUpdated](f.t, "{"+members+"}")
 	told.Repo, told.Run = repo, job
-	f.tell(eventlog.By(actionsBot, told))
+	f.tell(write.By(actionsBot, told))
 }
 
 func (l logReader) report(job int64, members string) {
@@ -250,7 +250,7 @@ func TestLogsOfARerun(t *testing.T) { //nolint:funlen // one story, step by step
 	l.advance(month)
 	alice(http.MethodPost, at+"/rerun-failed-jobs", `{"enable_debug_logging":true}`, http.StatusCreated)
 	if asked := l.f.wrote("workflow_run_rerequested"); len(asked) != 1 || asked[0].Payload != (prdomain.WorkflowRunRerequested{Repo: world.RepoAPI, Run: run, Failed: true, Debug: true}) {
-		t.Error("the event doesn't say that debug logging was asked for")
+		t.Error("the write doesn't say that debug logging was asked for")
 	}
 	alice(http.MethodGet, at+"/logs", "", http.StatusNotFound) // it goes on
 	second := l.jobs(run)
@@ -450,7 +450,7 @@ func TestRunnerRunsARequiredCheck(t *testing.T) { //nolint:funlen // one story, 
 	l := newLogTwin(t, img, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 	f := l.f
 	covers(t, f, `"ledger"`, "actions")
-	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job"}}))
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job"}}))
 	runner := &aRunner{app: app, origin: f.srv.URL, token: issuerOn(t, f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token, labels: []string{"self-hosted", "arm64"}}
 	deliver(t, f, "")
 	app.on(runner.hears)
@@ -470,7 +470,7 @@ func TestRunnerRunsARequiredCheck(t *testing.T) { //nolint:funlen // one story, 
 	for _, branch := range []string{"release", "change"} {
 		alice(http.MethodPost, "/git/refs", fmt.Sprintf(`{"ref":"refs/heads/%s","sha":%q}`, branch, main.Object.SHA), http.StatusCreated, nil)
 	}
-	f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "release", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "test"}}}}}))
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "release", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "test"}}}}}))
 	put := func(file string) (sha string) {
 		t.Helper()
 		var made struct{ Commit struct{ SHA string } }
@@ -479,7 +479,7 @@ func TestRunnerRunsARequiredCheck(t *testing.T) { //nolint:funlen // one story, 
 	}
 	runs := func(sha string) {
 		t.Helper()
-		f.tell(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/ledger", Path: ".github/workflows/ci.yml", Name: "CI", Event: "pull_request", SHA: sha, Branch: "change", Title: "Change", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"self-hosted", "arm64"}}, {Key: "test", Name: "test", Labels: []string{"self-hosted", "arm64"}, Needs: []string{"build"}}, {Key: "bench", Name: "bench", Labels: []string{"self-hosted", "gpu"}}}}))
+		f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/ledger", Path: ".github/workflows/ci.yml", Name: "CI", Event: "pull_request", SHA: sha, Branch: "change", Title: "Change", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"self-hosted", "arm64"}}, {Key: "test", Name: "test", Labels: []string{"self-hosted", "arm64"}, Needs: []string{"build"}}, {Key: "bench", Name: "bench", Labels: []string{"self-hosted", "gpu"}}}}))
 		deliver(t, f, "")
 	}
 	head := put("change.txt")

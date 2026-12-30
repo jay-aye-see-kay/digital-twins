@@ -12,8 +12,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The quotas of a build, "subject to default service quotas" (docs/buildkite.md, B6).
@@ -45,7 +45,7 @@ const (
 // PlanSteps plans a build of a pipeline as it is, or says why there can be none.
 func PlanSteps(b pipedomain.Buildable) (Planned, []refusal.Reason) {
 	out, refusals := planDocument(fieldSteps, b.Configuration, b.Dispatch, 0, nil)
-	if len(refusals) > 0 && len(out.Steps) == 0 { // which a pipeline's own event refuses
+	if len(refusals) > 0 && len(out.Steps) == 0 { // which a pipeline's own write refuses
 		return out, refusals
 	}
 	refuse := func(words string) {
@@ -175,8 +175,8 @@ type origin struct {
 
 // insert makes the jobs of the steps. The write makes something and then, of each step, the
 // job and the step. expiry is in minutes.
-func (p *Planned) insert(tx projection.Tx, ev eventlog.Event, build int64, from origin, expiry int) {
-	at := projection.FormatTime(ev.At)
+func (p *Planned) insert(tx statedb.Tx, w write.Write, build int64, from origin, expiry int) {
+	at := statedb.FormatTime(w.At)
 	for i, s := range p.Steps {
 		command, priority, fields := &steps.Command{}, 0, any(nil)
 		if s.Command != nil {
@@ -193,9 +193,9 @@ func (p *Planned) insert(tx projection.Tx, ev eventlog.Event, build int64, from 
 				fields, timeout, retries, scheduled_at, cluster_id, queue_id, expiry, created_at)
 			SELECT ?, b.id, ?, ?, ?, ?, ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), ?, nullif(?, ''), ?, nullif(?, ''), ?, ?, ?, ?, ?,
 				iif(?, b.cluster_id, NULL), (SELECT q.id FROM queues q WHERE q.cluster_id = b.cluster_id AND q.key = ?), ?, ? FROM builds b WHERE b.id = ?`,
-			ids.UUID(ev.At, ev.Seq, 2*i+1), p.Rules[i].Number, Placed(from.place, from.upload, i), encoded(p.Rules[i]), ids.UUID(ev.At, ev.Seq, 2*i+2), string(s.Kind), s.Key, s.Label, strings.Join(command.Commands, "\n"),
+			ids.UUID(w.At, w.Seq, 2*i+1), p.Rules[i].Number, Placed(from.place, from.upload, i), encoded(p.Rules[i]), ids.UUID(w.At, w.Seq, 2*i+2), string(s.Kind), s.Key, s.Label, strings.Join(command.Commands, "\n"),
 			encoded(append([]string{}, command.Agents...)), strings.Join(command.ArtifactPaths, ";"), priority, command.SkipReason, document(keptEnv(s.Kept)),
-			fields, command.Timeout, encoded(Retries{Rule: command.Retry}), projection.FormatTime(from.scheduledAt), s.Kind == steps.KindCommand, p.Queues[i], expiry, at, build)
+			fields, command.Timeout, encoded(Retries{Rule: command.Retry}), statedb.FormatTime(from.scheduledAt), s.Kind == steps.KindCommand, p.Queues[i], expiry, at, build)
 	}
 	tx.Exec(`UPDATE builds SET jobs_made = jobs_made + ? WHERE id = ?`, len(p.Steps), build)
 }

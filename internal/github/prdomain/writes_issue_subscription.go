@@ -1,0 +1,49 @@
+package prdomain
+
+import (
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// TypeIssueSubscriptionSet is a user setting their subscription to an
+// issue's thread: watching it, ignoring it, or removing the subscription
+// (updateSubscription on an Issue, card 101).
+const TypeIssueSubscriptionSet write.Type = "issue_subscription_set"
+
+func issueSubscriptionPayloads() []write.Payload {
+	return []write.Payload{IssueSubscriptionSet{}}
+}
+
+// IssueSubscriptionSet is a user subscribing to or ignoring an issue's or a
+// pull request's conversation, or removing their subscription, on an issue
+// they can read.
+//
+// The subscriptions the causes make (the author of an issue, a commenter,
+// an assignee and a user a body mentions are subscribed, believed from
+// GitHub's docs on notifications) aren't events. A set that changes nothing
+// isn't refused: a handler that wants to write nothing for one asks first (as
+// updateSubscription does).
+type IssueSubscriptionSet struct {
+	Repo   string                 `json:"repo"`
+	Number int                    `json:"number"`
+	State  orgdomain.Subscription `json:"state"`
+}
+
+// Issue implements IssueEvent.
+func (p IssueSubscriptionSet) Issue() (string, int) { return p.Repo, p.Number }
+
+// WriteType implements write.Payload.
+func (IssueSubscriptionSet) WriteType() write.Type { return TypeIssueSubscriptionSet }
+
+// Valid refuses a state that no subscription is set to.
+func (p IssueSubscriptionSet) Valid() error {
+	switch p.State {
+	case orgdomain.Subscribed, orgdomain.Ignored, orgdomain.Unsubscribed:
+		return nil
+	}
+	return fmt.Errorf("%w: subscription state %q (want subscribed, ignored or removed)", write.ErrInvalid, p.State)
+}
+
+var _ IssueEvent = IssueSubscriptionSet{}

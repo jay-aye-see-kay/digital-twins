@@ -6,9 +6,9 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/search"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // SearchCommits is GET /search/commits (card 112): the commits on the
@@ -95,7 +95,7 @@ func (s *service) commitHits(ctx context.Context, v auth.Viewer, q search.Commit
 	return found, nil
 }
 
-func (s *service) repoCommitHits(ctx context.Context, v auth.Viewer, r orgproj.Repo, q search.Commits) ([]search.CommitHit, error) {
+func (s *service) repoCommitHits(ctx context.Context, v auth.Viewer, r orgdb.Repo, q search.Commits) ([]search.CommitHit, error) {
 	g, err := s.pulls.GitObjects(ctx, v, r.FullName())
 	if err != nil {
 		return nil, fmt.Errorf("search commits: %w", err)

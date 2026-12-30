@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/genfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ErrStale means a recording no longer matches what its capture normalises
@@ -92,7 +92,7 @@ func Run(ctx context.Context, root string) (*Report, error) {
 
 // run is Run with the table of implemented writes and a wrapper for the
 // twin's handler given, so a test can implement a write without the server.
-func run(ctx context.Context, root string, effects map[string][]eventlog.Type, wrap func(http.Handler) http.Handler) (*Report, error) {
+func run(ctx context.Context, root string, effects map[string][]write.Type, wrap func(http.Handler) http.Handler) (*Report, error) {
 	plan, err := lab.NewPlan()
 	if err != nil {
 		return nil, fmt.Errorf("%w: lab world: %w", ErrReplay, err)
@@ -117,7 +117,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 		// The lab without the acts of this capture that the twin's own
 		// writes make: the replay sends those, and feeds the rest of the
 		// lab in between. Only
-		// the writes this capture sends claim their events, so a write
+		// the writes this capture sends claim their writes, so a write
 		// implemented in one API doesn't take the acts another capture
 		// tells with the other API's unimplemented write.
 		plan, tokens := plan, personas(rec)

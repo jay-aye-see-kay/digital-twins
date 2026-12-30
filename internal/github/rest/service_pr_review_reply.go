@@ -12,7 +12,7 @@ import (
 // docs/rest-pull-requests.md#writes): POST
 // /repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies
 // as a command handler (write.go) on the domain's review_submitted with one
-// comment answering comment_id and no body, the event a story tells: GitHub
+// comment answering comment_id and no body, the write a story tells: GitHub
 // makes a reply a one-comment COMMENTED review (captured: its
 // pull_request_review_id is its own). The reply joins the comment's thread
 // and takes its place (path, line, side, commit) from it. Who may is the
@@ -27,10 +27,10 @@ import (
 //
 // The comment must be one of the path's pull request as the viewer sees it:
 // otherwise the plain 404 (the description documents a 404; its body isn't
-// captured). Not implemented, before anything is appended (replySent,
+// captured). Not implemented, before anything is written (replySent,
 // commentAlone): a reply to a reply (the description: "Replies to replies
 // are not supported"), to a comment of the viewer's pending review, by
-// someone in a team asked to review or in one under it, and the domain's refusals no capture shows
+// someone in a team asked to review or in one under it, and the check's refusals no capture shows
 // (a locked pull request without write, a blank body, a replier with a pending
 // review).
 

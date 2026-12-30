@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // A job's token (card 325, docs/actions.md#job-tokens): how whoever plays a runner gets
@@ -49,6 +49,6 @@ func (c *ownControl) jobToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	control.WriteJSON(w, http.StatusCreated, jobTokenJSON{
-		Token: g.Token, ExpiresAt: projection.FormatTime(*g.ExpiresAt), Permissions: g.Permissions, Repository: repo, Job: g.Job,
+		Token: g.Token, ExpiresAt: statedb.FormatTime(*g.ExpiresAt), Permissions: g.Permissions, Repository: repo, Job: g.Job,
 	})
 }

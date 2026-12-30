@@ -14,4 +14,4 @@ Card 134 serves placing a review comment by `position` and ranges across the sid
 - A reply (`in_reply_to`, `addPullRequestReviewThreadReply`) whose `commit_id` is an earlier commit: whose commit it is on (the twin answers 501 / `NOT_IMPLEMENTED`).
 - A pending review started with an earlier `commit_id`, and one started before a push: submitting it (does the review's `commit_id` move to the head?), and drafting a thread without `commitOID` into it (on the review's commit or the head's?). The twin refuses both.
 
-Then turn the believed rules into captured ones or correct them (`internal/gitmodel/position.go`, `internal/github/reviewwrite`, `internal/eventlog/prdomain/events_comment.go`), and replace each 501 GitHub's answer settles.
+Then turn the believed rules into captured ones or correct them (`internal/gitmodel/position.go`, `internal/github/reviewwrite`, `internal/github/prdomain/writes_comment.go`), and replace each 501 GitHub's answer settles.

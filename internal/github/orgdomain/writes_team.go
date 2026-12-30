@@ -1,0 +1,294 @@
+package orgdomain
+
+import (
+	"fmt"
+	"strings"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// Write types for teams (card 070): an organisation's teams, their members
+// and the repositories they grant (docs/domain.md "Teams").
+const (
+	TypeTeamCreated       write.Type = "team_created"
+	TypeTeamChanged       write.Type = "team_changed"
+	TypeTeamDeleted       write.Type = "team_deleted"
+	TypeTeamMemberAdded   write.Type = "team_member_added"
+	TypeTeamMemberRemoved write.Type = "team_member_removed"
+	TypeTeamRepoAdded     write.Type = "team_repo_added"
+	TypeTeamRepoRemoved   write.Type = "team_repo_removed"
+	// TypeTeamReviewAssignmentChanged is a team's review assignment
+	// settings (card 077).
+	TypeTeamReviewAssignmentChanged write.Type = "team_review_assignment_changed"
+	// TypeTeamsRepoGranted is several teams given a repository at once
+	// (card 077, GraphQL's updateTeamsRepository).
+	TypeTeamsRepoGranted write.Type = "teams_repo_granted"
+)
+
+func teamPayloads() []write.Payload {
+	return []write.Payload{
+		TeamCreated{}, TeamChanged{}, TeamDeleted{}, TeamMemberAdded{}, TeamMemberRemoved{}, TeamRepoAdded{}, TeamRepoRemoved{},
+		TeamReviewAssignmentChanged{}, TeamsRepoGranted{},
+	}
+}
+
+// TeamPrivacy is who can see a team: every member of its organisation
+// (closed), or only its own members and the organisation's owners (secret).
+type TeamPrivacy string
+
+// Team privacies, as REST spells them.
+const (
+	TeamClosed TeamPrivacy = "closed"
+	TeamSecret TeamPrivacy = "secret"
+)
+
+// Valid refuses any other.
+func (p TeamPrivacy) Valid() error {
+	if p != TeamClosed && p != TeamSecret {
+		return fmt.Errorf("%w: team privacy %q (want closed or secret)", write.ErrInvalid, p)
+	}
+	return nil
+}
+
+// TeamNotifications is a team's notification setting: whether mentioning the
+// team notifies its members.
+type TeamNotifications string
+
+// Notification settings, as REST spells them.
+const (
+	TeamNotificationsEnabled  TeamNotifications = "notifications_enabled"
+	TeamNotificationsDisabled TeamNotifications = "notifications_disabled"
+)
+
+// Valid refuses any other.
+func (n TeamNotifications) Valid() error {
+	if n != TeamNotificationsEnabled && n != TeamNotificationsDisabled {
+		return fmt.Errorf("%w: notification setting %q", write.ErrInvalid, n)
+	}
+	return nil
+}
+
+// TeamRole is a member's role in a team.
+type TeamRole string
+
+// Team roles, as REST spells them.
+const (
+	TeamMember     TeamRole = "member"
+	TeamMaintainer TeamRole = "maintainer"
+)
+
+// Valid refuses any other.
+func (r TeamRole) Valid() error {
+	if r != TeamMember && r != TeamMaintainer {
+		return fmt.Errorf("%w: team role %q (want member or maintainer)", write.ErrInvalid, r)
+	}
+	return nil
+}
+
+// TeamSlug is the slug GitHub makes of a team's name: "To create the slug,
+// GitHub replaces special characters in the name string, changes all words to
+// lowercase, and replaces spaces with a - separator. For example, "My TEam
+// Näme" would become my-team-name." (teams/get-by-name's description;
+// captured in graphql-shape: "Capture shape 20261203T121125Z" is
+// capture-shape-20261203t121125z). Believed beyond that, as Rails'
+// parameterize, which the description describes: letters lose their accents,
+// every run of anything but a letter, a digit, - or _ is one -, and - is
+// trimmed from the ends.
+func TeamSlug(name string) string {
+	var b strings.Builder
+	sep := false
+	for _, r := range norm.NFD.String(name) {
+		switch {
+		case unicode.Is(unicode.Mn, r): // an accent, once decomposed
+			continue
+		case r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'):
+			if sep && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			sep = false
+			b.WriteRune(unicode.ToLower(r))
+		default: // '-' included: a run of separators is one
+			sep = true
+		}
+	}
+	return b.String()
+}
+
+// TeamCreated is an organisation member creating a team: an owner, or any
+// member while members_can_create_teams is on (GitHub's "Allow members to
+// create teams", believed from its docs). Its ID is the
+// event's and its slug TeamSlug of the name. A user who creates a team becomes
+// its maintainer (captured, graphql-shape: members_count 1 on the creation's
+// answer, with no maintainers asked for).
+//
+// Privacy defaults to secret, or closed for a team with a parent, and the
+// notification setting to enabled (believed, from teams/create's
+// description; the capture asked for closed and got notifications enabled).
+// A secret team can't have a parent (the same description).
+//
+// Maintainers are made maintainers beside the creator, each an active member
+// of the organisation, and Repos, repositories of the organisation, are given
+// to the team (card 077: teams/create's maintainers and repo_names,
+// at the team's DefaultPermission; an actor who isn't an owner needs admin on
+// each, as TeamRepoAdded's).
+//
+// DefaultPermission is REST's closing-down permission attribute: "the
+// permission that new repositories will be added to the team with when none
+// is specified" (teams/create's description), read unless given (card 272).
+type TeamCreated struct {
+	Org                 string            `json:"org"`
+	Name                string            `json:"name"`
+	Description         string            `json:"description,omitempty"`
+	Privacy             TeamPrivacy       `json:"privacy,omitempty"`
+	NotificationSetting TeamNotifications `json:"notification_setting,omitempty"`
+	// Parent is the slug of the parent team, empty for none.
+	Parent            string     `json:"parent,omitempty"`
+	Maintainers       []string   `json:"maintainers,omitempty"`
+	Repos             []string   `json:"repos,omitempty"`
+	DefaultPermission Permission `json:"default_permission,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (TeamCreated) WriteType() write.Type { return TypeTeamCreated }
+
+// Defaults returns the payload with the defaults filled in.
+func (p TeamCreated) Defaults() TeamCreated {
+	if p.Privacy == "" {
+		p.Privacy = TeamSecret
+		if p.Parent != "" {
+			p.Privacy = TeamClosed
+		}
+	}
+	if p.NotificationSetting == "" {
+		p.NotificationSetting = TeamNotificationsEnabled
+	}
+	if p.DefaultPermission == "" {
+		p.DefaultPermission = Read
+	}
+	return p
+}
+
+// Valid refuses what no team has, of one with its defaults filled in.
+func (p TeamCreated) Valid() error {
+	if err := p.Privacy.Valid(); err != nil {
+		return err
+	}
+	if err := p.NotificationSetting.Valid(); err != nil {
+		return err
+	}
+	return validTeamDefault(p.DefaultPermission)
+}
+
+// validTeamDefault refuses a team's default permission that isn't one of the
+// three teams/update-in-org's description lists: pull, push and admin.
+func validTeamDefault(p Permission) error {
+	if p != Read && p != Write && p != Admin {
+		return fmt.Errorf("%w: a team's default permission %q (want read, write or admin)", write.ErrInvalid, p)
+	}
+	return nil
+}
+
+// TeamChanged is an owner or the team's maintainer editing it. Only the set
+// fields change. A new name gives a new slug (believed: GitHub's docs on
+// renaming a team say the old links stop working). Parent "" makes it a
+// top-level team. A team can't be its own ancestor, and a secret team can't
+// have a parent or children. A new DefaultPermission is for repositories given
+// to the team later: those it has keep theirs ("new repositories", the
+// description).
+type TeamChanged struct {
+	Org                 string             `json:"org"`
+	Team                string             `json:"team"` // the slug
+	Name                *string            `json:"name,omitempty"`
+	Description         *string            `json:"description,omitempty"`
+	Privacy             *TeamPrivacy       `json:"privacy,omitempty"`
+	NotificationSetting *TeamNotifications `json:"notification_setting,omitempty"`
+	Parent              *string            `json:"parent,omitempty"`
+	DefaultPermission   *Permission        `json:"default_permission,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (TeamChanged) WriteType() write.Type { return TypeTeamChanged }
+
+// Valid refuses what no team has.
+func (p TeamChanged) Valid() error {
+	if p.NotificationSetting != nil {
+		if err := p.NotificationSetting.Valid(); err != nil {
+			return err
+		}
+	}
+	if p.DefaultPermission != nil {
+		if err := validTeamDefault(*p.DefaultPermission); err != nil {
+			return err
+		}
+	}
+	if p.Privacy != nil {
+		return p.Privacy.Valid()
+	}
+	return nil
+}
+
+// TeamDeleted is an owner or the team's maintainer deleting it. Its child
+// teams are deleted with it, and theirs, which only an owner may do ("If
+// you are an organization owner, deleting a parent team will delete all of
+// its child teams as well", teams/delete-in-org's description). Believed,
+// and the conservative reading: a maintainer who isn't an owner may delete
+// only a team with no child teams, and is refused one with them.
+type TeamDeleted struct {
+	Org  string `json:"org"`
+	Team string `json:"team"`
+}
+
+// WriteType implements write.Payload.
+func (TeamDeleted) WriteType() write.Type { return TypeTeamDeleted }
+
+// TeamMemberAdded is an owner or the team's maintainer adding an active
+// member of the organisation to the team, or changing their role in it.
+// Adding someone who isn't a member yet invites them on GitHub; that is card
+// 076's invitation and not this write.
+type TeamMemberAdded struct {
+	Org    string   `json:"org"`
+	Team   string   `json:"team"`
+	Member string   `json:"member"`
+	Role   TeamRole `json:"role"`
+}
+
+// WriteType implements write.Payload.
+func (TeamMemberAdded) WriteType() write.Type { return TypeTeamMemberAdded }
+
+// TeamMemberRemoved is an owner or the team's maintainer removing a member,
+// or the member leaving.
+type TeamMemberRemoved struct {
+	Org    string `json:"org"`
+	Team   string `json:"team"`
+	Member string `json:"member"`
+}
+
+// WriteType implements write.Payload.
+func (TeamMemberRemoved) WriteType() write.Type { return TypeTeamMemberRemoved }
+
+// TeamRepoAdded gives a team a permission on one of its organisation's
+// repositories, or changes it. The actor is an owner, or a maintainer of the
+// team with admin on the repository (believed, from teams'
+// add-or-update-repo-permissions description).
+type TeamRepoAdded struct {
+	Org        string     `json:"org"`
+	Team       string     `json:"team"`
+	Repo       string     `json:"repo"` // owner/name
+	Permission Permission `json:"permission"`
+}
+
+// WriteType implements write.Payload.
+func (TeamRepoAdded) WriteType() write.Type { return TypeTeamRepoAdded }
+
+// TeamRepoRemoved takes a repository away from a team.
+type TeamRepoRemoved struct {
+	Org  string `json:"org"`
+	Team string `json:"team"`
+	Repo string `json:"repo"`
+}
+
+// WriteType implements write.Payload.
+func (TeamRepoRemoved) WriteType() write.Type { return TypeTeamRepoRemoved }

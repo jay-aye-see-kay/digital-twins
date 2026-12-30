@@ -5,15 +5,15 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Blocks (card 078): an organisation's, for its owners, and the viewer's
 // own, read and written. The writes are command handlers (write.go) that
-// append orgdomain.UserBlocked and UserUnblocked; what a block does to the
+// write orgdomain.UserBlocked and UserUnblocked; what a block does to the
 // blocked user's access is the domain's rule. docs/rest-organisation.md
 // says what each answers and what of it was observed.
 
@@ -40,19 +40,19 @@ const (
 // may, blocks for: 404 to anyone else, as if it didn't exist (captured:
 // org-users, alpha, bravo and charlie, a member, a member and a pending
 // invitee, in both versions), and 401 anonymously (believed).
-func (s *service) orgBlocker(ctx context.Context, x *exchange, v auth.Viewer, login string, scopes ...orgdomain.Scope) (orgproj.Org, error) {
+func (s *service) orgBlocker(ctx context.Context, x *exchange, v auth.Viewer, login string, scopes ...orgdomain.Scope) (orgdb.Org, error) {
 	if err := x.requireAuth(v, genericDocs); err != nil {
-		return orgproj.Org{}, err
+		return orgdb.Org{}, err
 	}
 	o, err := s.org(ctx, x, v, login)
 	if err != nil {
-		return orgproj.Org{}, err
+		return orgdb.Org{}, err
 	}
 	if !o.ViewerIsOwner {
-		return orgproj.Org{}, x.notFound()
+		return orgdb.Org{}, x.notFound()
 	}
 	if err := x.requireScope(x.notFound, scopes...); err != nil {
-		return orgproj.Org{}, err
+		return orgdb.Org{}, err
 	}
 	return o, nil
 }
@@ -60,13 +60,13 @@ func (s *service) orgBlocker(ctx context.Context, x *exchange, v auth.Viewer, lo
 // userBlocker is the viewer, a user whose token has the user scope: 404
 // without it (captured: org-users, every persona, both versions). scope is
 // the check: a read's own, a write's from its row (requireAccepted).
-func (s *service) userBlocker(ctx context.Context, x *exchange, v auth.Viewer, scope scopeCheck) (orgproj.Account, error) {
+func (s *service) userBlocker(ctx context.Context, x *exchange, v auth.Viewer, scope scopeCheck) (orgdb.Account, error) {
 	a, err := s.user(ctx, x, v, genericDocs)
 	if err != nil {
-		return orgproj.Account{}, err
+		return orgdb.Account{}, err
 	}
 	if err := scope(x.notFound); err != nil {
-		return orgproj.Account{}, err
+		return orgdb.Account{}, err
 	}
 	return a, nil
 }
@@ -105,13 +105,13 @@ func (s *service) checkBlocked(ctx context.Context, x *exchange, blockerID int64
 
 // blockTarget is the user a block names: 404 if there is no such user (an
 // organisation can't be blocked; believed).
-func (s *service) blockTarget(ctx context.Context, x *exchange, login string) (orgproj.Account, error) {
+func (s *service) blockTarget(ctx context.Context, x *exchange, login string) (orgdb.Account, error) {
 	a, err := s.reader.User(ctx, login)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return orgproj.Account{}, x.notFound()
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return orgdb.Account{}, x.notFound()
 	}
 	if err != nil {
-		return orgproj.Account{}, fmt.Errorf("user: %w", err)
+		return orgdb.Account{}, fmt.Errorf("user: %w", err)
 	}
 	return a, nil
 }
@@ -184,7 +184,7 @@ func (s *service) OrgsUnblockUser(ctx context.Context, params oas.OrgsUnblockUse
 	return s.unblock(ctx, x, v, o.ID, o.Login, u.Login)
 }
 
-// unblock appends the unblocking of user by blocker, if it is blocked:
+// unblock writes the unblocking of user by blocker, if it is blocked:
 // unblocking a user who isn't is a 204 that changes nothing (captured:
 // org-writes blocks-1 005 and 013).
 func (s *service) unblock(ctx context.Context, x *exchange, v auth.Viewer, blockerID int64, blocker, user string) error {

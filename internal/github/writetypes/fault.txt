@@ -1,0 +1,8 @@
+# The fault domain's event types (internal/github/faults).
+# One row per event type; writetypes.go says what each column means.
+#   type | constants | gate | size | rules | webhook
+
+# The harness's scripted faults (card 021) change how the twin answers, and
+# nothing GitHub stores.
+fault_scripted                            | safe | no gate | no size | no rules | silent: the harness's own, nothing on GitHub
+faults_cleared                            | safe | no gate | no size | no rules | silent: the harness's own, nothing on GitHub

@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -32,7 +32,7 @@ func errorsOf(t *testing.T, r reply) []map[string]any {
 func TestIssueCreate(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Alice, "/repos/acme/api/issues",
 			`{"title":"Crash on start","body":"It panics.","labels":["bug","fresh"],"assignees":["bob","bob"],"milestone":1,"type":"Bug"}`)
 	},
@@ -56,7 +56,7 @@ func TestIssueCreate(t *testing.T) {
 	}
 
 	// Without triage the facets are dropped (captured: charlie's).
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Erin, "/repos/acme/api/issues", `{"title":"From outside","labels":["bug"],"assignees":["bob"],"type":"Bug"}`)
 	}, twintest.Want{Actor: world.Erin, Payload: prdomain.IssueOpened{Repo: "acme/api", Title: "From outside"}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -87,7 +87,7 @@ func TestIssueCreateRefusals(t *testing.T) {
 
 	// An unassignable assignee: the 422, but the new label stays made
 	// (captured: issues-rest 015).
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Alice, "/repos/acme/api/issues", `{"title":"x","labels":["kept"],"assignees":["erin"]}`)
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.LabelCreated{Repo: "acme/api", Name: "kept", Color: prdomain.DefaultLabelColor}})
 	wantStatus(t, r, http.StatusUnprocessableEntity, "Validation Failed")
@@ -108,12 +108,12 @@ func TestIssueUpdate(t *testing.T) {
 	f := newBase(t)
 	const path = "/repos/acme/api/issues/14"
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Dana, path, `{"title":"Document the limits"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Dana, path, `{"title":"Document the limits"}`) },
 		twintest.Want{Actor: world.Dana, Payload: prdomain.IssueEdited{Repo: "acme/api", Number: 14, Title: new("Document the limits")}})
 	wantStatus(t, r, http.StatusOK, "")
 
 	body := `{"title":"Document the limits","labels":["bug"],"assignees":["bob"],"milestone":2,"type":"Feature","state":"closed","state_reason":"not_planned"}`
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, path, body) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, path, body) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.IssueTypeChanged{Repo: "acme/api", Number: 14, Type: "Feature"}},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.IssueMilestoned{Repo: "acme/api", Number: 14, Milestone: 2}},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.IssueUnlabeled{Repo: "acme/api", Number: 14, Label: "docs"}},
@@ -133,7 +133,7 @@ func TestIssueUpdate(t *testing.T) {
 	f.refused(t, http.MethodPatch, world.Alice, path, `{"state_reason":"completed"}`, http.StatusOK)
 
 	// A closed issue's new reason (captured: 063).
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Alice, path, `{"state":"closed","state_reason":"completed"}`)
 	},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.IssueReasonChanged{Repo: "acme/api", Number: 14, Reason: prdomain.Completed}})
@@ -141,7 +141,7 @@ func TestIssueUpdate(t *testing.T) {
 		t.Errorf("the new reason: %s", r.Raw)
 	}
 
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Alice, path, `{"type":null,"milestone":null,"labels":[],"assignees":[],"state":"open"}`)
 	},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.IssueTypeChanged{Repo: "acme/api", Number: 14}},
@@ -154,16 +154,16 @@ func TestIssueUpdate(t *testing.T) {
 	}
 
 	// The deprecated assignee, in 2022-11-28 only.
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, path, `{"assignee":"bob"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, path, `{"assignee":"bob"}`) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.IssueAssigned{Repo: "acme/api", Number: 14, User: "bob"}})
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, path, `{"assignee":null}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, path, `{"assignee":null}`) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.IssueUnassigned{Repo: "acme/api", Number: 14, User: "bob"}})
 }
 
 func TestIssueUpdateOfAPullRequest(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Alice, "/repos/acme/api/issues/3", `{"title":"Rework the configuration","state":"closed"}`)
 	},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PREdited{Repo: "acme/api", Number: 3, Title: new("Rework the configuration")}},
@@ -194,7 +194,7 @@ func TestIssueUpdateRefusals(t *testing.T) {
 	// Refused as a whole: the title isn't changed when the milestone fails.
 	f.refused(t, http.MethodPatch, world.Alice, path, `{"title":"y","milestone":9999}`, http.StatusUnprocessableEntity)
 	// 2026-03-10 has no assignee.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Alice, path, `{"assignee":"bob"}`, versionHeader, string(Version20260310))
 	})
 	wantStatus(t, r, http.StatusNotImplemented, "")
@@ -204,7 +204,7 @@ func TestIssueLock(t *testing.T) {
 	f := newBase(t)
 	const path = "/repos/acme/api/issues/14/lock"
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Alice, path, `{"lock_reason":"resolved"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Alice, path, `{"lock_reason":"resolved"}`) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.IssueLocked{Repo: "acme/api", Number: 14, Reason: "resolved"}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	// Locked already: 204, keeping the first reason (captured: issues-rest 080).
@@ -212,13 +212,13 @@ func TestIssueLock(t *testing.T) {
 	if is := f.get(world.Alice, "/repos/acme/api/issues/14").object(t); is["locked"] != true || is["active_lock_reason"] != "resolved" {
 		t.Errorf("locked: %v %v", is["locked"], is["active_lock_reason"])
 	}
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Alice, path, "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Alice, path, "") },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.IssueUnlocked{Repo: "acme/api", Number: 14}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	f.refused(t, http.MethodDelete, world.Alice, path, "", http.StatusNoContent)
 
 	// Without a reason, and on a pull request (captured: pr-bumps 133).
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Alice, "/repos/acme/api/issues/1/lock", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Alice, "/repos/acme/api/issues/1/lock", "") },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.IssueLocked{Repo: "acme/api", Number: 1}})
 	wantStatus(t, r, http.StatusNoContent, "")
 
@@ -232,7 +232,7 @@ func TestIssueLock(t *testing.T) {
 }
 
 // TestIssueTypeDeletedClearsIssues: deleting a type takes it off its issues
-// (prproj's issue_types_cleared system), and they read null.
+// (prdb's issue_types_cleared system), and they read null.
 func TestIssueTypeDeletedClearsIssues(t *testing.T) {
 	f := newBase(t)
 	f.send(http.MethodPatch, world.Alice, "/repos/acme/api/issues/14", `{"type":"Bug"}`)
@@ -284,14 +284,14 @@ func TestAnonymousWrite401RateLimitHeaders(t *testing.T) {
 func TestPlainIssueWriteHidden(t *testing.T) {
 	t.Parallel()
 	prsOnly := auth.WithCredential(context.Background(), auth.Credential{Viewer: "bot",
-		Installation: &orgproj.Grant{Permissions: map[string]string{"pull_requests": "write"}}})
+		Installation: &orgdb.Grant{Permissions: map[string]string{"pull_requests": "write"}}})
 	withIssues := auth.WithCredential(context.Background(), auth.Credential{Viewer: "bot",
-		Installation: &orgproj.Grant{Permissions: map[string]string{"issues": "write"}}})
-	plain, pull := prproj.Issue{}, prproj.Issue{Pull: &prproj.Pull{}}
+		Installation: &orgdb.Grant{Permissions: map[string]string{"issues": "write"}}})
+	plain, pull := prdb.Issue{}, prdb.Issue{Pull: &prdb.Pull{}}
 	for _, c := range []struct {
 		name    string
 		ctx     context.Context //nolint:containedctx // a test table
-		is      prproj.Issue
+		is      prdb.Issue
 		refused bool
 	}{
 		{"pull_requests alone, a plain issue", prsOnly, plain, true},

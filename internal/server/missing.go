@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // missingRunsHeader says which workflow runs GitHub has, or may have, on the commits whose
@@ -28,7 +28,7 @@ func sayMissing(h http.Header, runs []prdomain.NotStarted) {
 			named = append(named, fmt.Sprintf("%d more", len(runs)-i))
 			break
 		}
-		if n.Path == "" { // which the token may not read (prproj's missingShown)
+		if n.Path == "" { // which the token may not read (prdb's missingShown)
 			named = append(named, fmt.Sprintf("a workflow's for %s at %s", n.Event, n.SHA))
 			continue
 		}

@@ -1,7 +1,7 @@
 package story
 
 import (
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // Refs made, moved and deleted directly (card 107). A target names what the

@@ -15,12 +15,12 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Pulling (docs/packages.md#pulling): manifests, blobs, tags and referrers. Each
@@ -32,14 +32,14 @@ import (
 type entry struct {
 	ctx        context.Context //nolint:containedctx // the one request's, with its credential
 	cred       auth.Credential
-	viewer     orgproj.Viewer
+	viewer     orgdb.Viewer
 	repository string // as the path has it
 	name       pkgdomain.Name
 }
 
 // enter is a request that may do the action to the repository, or the answer if
 // it may not (handler.access).
-func (h *handler) enter(r *http.Request, repository string, a pkgproj.Action) (entry, origin.Answer, error) {
+func (h *handler) enter(r *http.Request, repository string, a pkgdb.Action) (entry, origin.Answer, error) {
 	cred, refused, err := h.access(r, repository, a)
 	if err != nil || refused != nil {
 		return entry{}, refused, err
@@ -50,7 +50,7 @@ func (h *handler) enter(r *http.Request, repository string, a pkgproj.Action) (e
 
 // pull answers a GET or HEAD on a repository, whoever it is from.
 func (h *handler) pull(r *http.Request, on target) (origin.Answer, error) {
-	p, refused, err := h.enter(r, on.repository, pkgproj.Pull)
+	p, refused, err := h.enter(r, on.repository, pkgdb.Pull)
 	if err != nil || refused != nil {
 		return refused, err
 	}
@@ -75,7 +75,7 @@ func manifestUnknown(w http.ResponseWriter, _ *http.Request) {
 // manifest answers with a manifest's bytes as they were pushed, by tag or digest.
 func (h *handler) manifest(r *http.Request, p entry, reference string) (origin.Answer, error) {
 	var (
-		v   pkgproj.Version
+		v   pkgdb.Version
 		err error
 	)
 	if strings.Contains(reference, ":") {
@@ -87,7 +87,7 @@ func (h *handler) manifest(r *http.Request, p entry, reference string) (origin.A
 	} else {
 		v, err = h.twin.Packages().VersionByTag(p.ctx, p.viewer, p.name, reference)
 	}
-	if errors.Is(err, pkgproj.ErrNotFound) {
+	if errors.Is(err, pkgdb.ErrNotFound) {
 		return manifestUnknown, nil
 	} else if err != nil {
 		return nil, fmt.Errorf("pull a manifest: %w", err)
@@ -156,14 +156,14 @@ func (h *handler) blob(r *http.Request, p entry, reference string) (origin.Answe
 // its manifest.
 func (h *handler) has(p entry, n pkgdomain.Name, d digest.Digest) (bool, error) {
 	unnamed := false
-	if err := h.twin.Ask(p.ctx, func(db projection.DB) error {
+	if err := h.twin.Ask(p.ctx, func(db statedb.DB) error {
 		unnamed = db.Has(`SELECT 1 FROM registry_unnamed WHERE package = ? AND digest = ?`, n.String(), string(d))
 		return nil
 	}); err != nil || unnamed {
 		return unnamed, err //nolint:wrapcheck // it says what it is
 	}
 	_, err := h.twin.Packages().Blob(p.ctx, p.viewer, n, d)
-	if errors.Is(err, pkgproj.ErrNotFound) {
+	if errors.Is(err, pkgdb.ErrNotFound) {
 		return false, nil
 	} else if err != nil {
 		return false, fmt.Errorf("find a blob: %w", err)
@@ -221,7 +221,7 @@ func (h *handler) tags(r *http.Request, p entry) (origin.Answer, error) {
 		limit = int(i)
 	}
 	found, more, err := h.twin.Packages().Tags(p.ctx, p.viewer, p.name, q.Get("last"), limit)
-	if errors.Is(err, pkgproj.ErrNotFound) { // a push of a new package looks first
+	if errors.Is(err, pkgdb.ErrNotFound) { // a push of a new package looks first
 		return failure(http.StatusNotFound, codeNameUnknown, "repository name not known to registry"), nil
 	} else if err != nil {
 		return nil, fmt.Errorf("list tags: %w", err)
@@ -242,6 +242,6 @@ func (h *handler) tags(r *http.Request, p entry) (origin.Answer, error) {
 		if link != "" {
 			w.Header().Set("Link", link)
 		}
-		write(w, mediaJSON, http.StatusOK, body)
+		respond(w, mediaJSON, http.StatusOK, body)
 	}, nil
 }

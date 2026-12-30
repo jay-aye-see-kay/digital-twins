@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 

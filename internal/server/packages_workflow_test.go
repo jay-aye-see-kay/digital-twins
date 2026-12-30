@@ -13,12 +13,12 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerFindsATagsDigest is a deploy tool that pins an image: it lists the
@@ -79,7 +79,7 @@ func newDeployer(t *testing.T) deployClient {
 		t.Fatal(err)
 	}
 	f := serveTwin(t, "", img, twin.Config{Clock: clk})
-	f.tell(eventlog.By("dana", orgdomain.TokenIssued{Token: deployer, Login: "dana", Scopes: []string{"read:packages"}}))
+	f.tell(write.By("dana", orgdomain.TokenIssued{Token: deployer, Login: "dana", Scopes: []string{"read:packages"}}))
 	return deployClient{f}
 }
 

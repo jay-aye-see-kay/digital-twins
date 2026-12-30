@@ -3,12 +3,12 @@ package server
 import (
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// The mutations that change an issue's labels or assignees alone, whose events are one
+// The mutations that change an issue's labels or assignees alone, whose writes are one
 // batch as updateIssue's are.
 func facetUpdateWays() []updateWay {
 	labels, assignees := mutated("addLabelsToLabelable", "labelableId"), mutated("addAssigneesToAssignable", "assignableId")
@@ -16,7 +16,7 @@ func facetUpdateWays() []updateWay {
 	return []updateWay{labels, assignees}
 }
 
-// facetUpdates are those mutations of several events, and of the same thing twice. #13
+// facetUpdates are those mutations of several writes, and of the same thing twice. #13
 // has the label bug and bob.
 var facetUpdates = []updateRung{ //nolint:gochecknoglobals // a constant table
 	{"several added", nil, world.Bob, 13, []updateAsk{
@@ -39,9 +39,9 @@ var facetUpdates = []updateRung{ //nolint:gochecknoglobals // a constant table
 		{`removeAssigneesFromAssignable! assigneeIds: [<user bob>, <user bob>]`, `ok
 +0 issue_unassigned {"user":"bob"}`},
 	}},
-	{"several taken off", []eventlog.Draft{
-		eventlog.By("bob", prdomain.IssueLabeled{Repo: "acme/api", Number: 13, Label: "docs"}),
-		eventlog.By("bob", prdomain.IssueAssigned{Repo: "acme/api", Number: 13, User: "alice"}),
+	{"several taken off", []write.Draft{
+		write.By("bob", prdomain.IssueLabeled{Repo: "acme/api", Number: 13, Label: "docs"}),
+		write.By("bob", prdomain.IssueAssigned{Repo: "acme/api", Number: 13, User: "alice"}),
 	}, world.Bob, 13, []updateAsk{
 		{`removeLabelsFromLabelable! labelIds: [<label docs>, <label bug>]`, `ok
 +0 issue_unlabeled {"label":"docs"}

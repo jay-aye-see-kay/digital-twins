@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -48,15 +48,15 @@ func TestPullRequestCreateReplyForReviewComment(t *testing.T) {
 	f := newBase(t)
 	to := danasComment(t, f)
 	var r reply
-	evs := twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Alice, replies7(to["id"]), `{"body":"Good idea."}`) },
+	writes := twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPost, world.Alice, replies7(to["id"]), `{"body":"Good idea."}`) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.ReviewSubmitted{
 			Repo: "acme/api", Number: 7, State: prdomain.Commented,
 			Comments: []prdomain.InlineComment{{ReplyTo: mustInt64(t, jsonNumber(to["id"])), Body: "Good idea."}},
 		}})
 	wantStatus(t, r, http.StatusCreated, "")
 	got := r.object(t)
-	id := jsonNumber(float64(ids.Child(evs[0].Seq, 1)))
-	if jsonNumber(got["id"]) != id || jsonNumber(got["in_reply_to_id"]) != jsonNumber(to["id"]) || jsonNumber(got["pull_request_review_id"]) != jsonNumber(float64(evs[0].Seq)) {
+	id := jsonNumber(float64(ids.Child(writes[0].Seq, 1)))
+	if jsonNumber(got["id"]) != id || jsonNumber(got["in_reply_to_id"]) != jsonNumber(to["id"]) || jsonNumber(got["pull_request_review_id"]) != jsonNumber(float64(writes[0].Seq)) {
 		t.Errorf("the 201: %s", r.Raw)
 	}
 	for _, k := range []string{"path", "line", "original_line", "side", "start_line", "subject_type", "commit_id", "original_commit_id", "diff_hunk", "position"} {
@@ -91,7 +91,7 @@ func TestPullRequestCreateReplyForReviewComment(t *testing.T) {
 // show GitHub answering (401, 404, the archived 403) is answered so, and a
 // comment that isn't the path pull request's, or is hidden, the plain 404
 // (believed); what the twin doesn't model, or no capture shows, is not
-// implemented, naming it. Each appends nothing, and the thread stands.
+// implemented, naming it. Each writes nothing, and the thread stands.
 func TestPullRequestCreateReplyForReviewCommentRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)

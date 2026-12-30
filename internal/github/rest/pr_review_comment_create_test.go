@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -41,7 +41,7 @@ func TestPullRequestCreateReviewComment(t *testing.T) {
 	wantStatus(t, f.send(http.MethodPost, world.Alice, reviewers7, `{"reviewers":["bob"]}`), http.StatusCreated, "")
 	head := head7(t, f)
 	var r reply
-	evs := twintest.WantAppended(t, f.tw, func() {
+	writes := twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Bob, comments7, lineComment(strings.ToUpper(head), "Three lines", 13, `,"start_line":11,"start_side":"RIGHT","side":"RIGHT"`))
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewSubmitted{
 		Repo: "acme/api", Number: 7, State: prdomain.Commented,
@@ -49,8 +49,8 @@ func TestPullRequestCreateReviewComment(t *testing.T) {
 	}})
 	wantStatus(t, r, http.StatusCreated, "")
 	got := r.object(t)
-	id := jsonNumber(float64(ids.Child(evs[0].Seq, 1)))
-	if jsonNumber(got["id"]) != id || jsonNumber(got["pull_request_review_id"]) != jsonNumber(float64(evs[0].Seq)) ||
+	id := jsonNumber(float64(ids.Child(writes[0].Seq, 1)))
+	if jsonNumber(got["id"]) != id || jsonNumber(got["pull_request_review_id"]) != jsonNumber(float64(writes[0].Seq)) ||
 		jsonNumber(got["start_line"]) != "11" || jsonNumber(got["line"]) != "13" || got["start_side"] != "RIGHT" || got["side"] != "RIGHT" ||
 		got["subject_type"] != "line" || got["commit_id"] != head || got["body"] != "Three lines" {
 		t.Errorf("the 201: %s", r.Raw)
@@ -95,7 +95,7 @@ func TestPullRequestCreateReviewCommentInReplyTo(t *testing.T) {
 	wantStatus(t, root, http.StatusCreated, "")
 	rootID := jsonNumber(root.object(t)["id"])
 	var r reply
-	evs := twintest.WantAppended(t, f.tw, func() {
+	writes := twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Dana, comments7, `{"commit_id":"0000000000000000000000000000000000000000","path":"nothing.go","line":99,"in_reply_to":`+rootID+`,"body":"Agreed."}`)
 	}, twintest.Want{Actor: world.Dana, Payload: prdomain.ReviewSubmitted{
 		Repo: "acme/api", Number: 7, State: prdomain.Commented,
@@ -104,7 +104,7 @@ func TestPullRequestCreateReviewCommentInReplyTo(t *testing.T) {
 	wantStatus(t, r, http.StatusCreated, "")
 	got := r.object(t)
 	if jsonNumber(got["in_reply_to_id"]) != rootID || jsonNumber(got["line"]) != "14" || got["path"] != "middleware.go" ||
-		jsonNumber(got["pull_request_review_id"]) != jsonNumber(float64(evs[0].Seq)) {
+		jsonNumber(got["pull_request_review_id"]) != jsonNumber(float64(writes[0].Seq)) {
 		t.Errorf("the reply: %s", r.Raw)
 	}
 	r = f.refused(t, http.MethodPost, world.Bob, comments7, `{"commit_id":"`+head+`","path":"middleware.go","in_reply_to":`+jsonNumber(got["id"])+`,"body":"Again."}`, http.StatusNotImplemented)
@@ -126,7 +126,7 @@ func mustInt64(t *testing.T, s string) int64 {
 // TestPullRequestCreateReviewCommentRefusals: what the captures show GitHub
 // answering (401, 404, the archived 403) is answered so; what the twin
 // doesn't model, or no capture shows, is not implemented, naming it; each
-// appends nothing, and the pull request's review comments stand.
+// writes nothing, and the pull request's review comments stand.
 func TestPullRequestCreateReviewCommentRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -181,7 +181,7 @@ func TestPullRequestCreateReviewCommentRefusals(t *testing.T) {
 
 // TestPullRequestCreateReviewCommentPendingTarget: a reply to a comment of
 // the replier's own pending review is not implemented; to someone else's
-// it is the plain 404 (they can't see it). Nothing is appended.
+// it is the plain 404 (they can't see it). Nothing is written.
 func TestPullRequestCreateReviewCommentPendingTarget(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)

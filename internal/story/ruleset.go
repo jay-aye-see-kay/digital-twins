@@ -1,9 +1,9 @@
 package story
 
 import (
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Ruleset sets all that a repository's ruleset of this name says (a repository
@@ -31,10 +31,10 @@ func (r *RepoRef) DeleteRuleset(name string) *RepoRef {
 	return r
 }
 
-// rulesetID is the ID of the ruleset of this name after every event so far, and
+// rulesetID is the ID of the ruleset of this name after every write so far, and
 // whether there is one; ok is false once the story has failed.
 func (r *RepoRef) rulesetID(name string) (id int64, there, ok bool) {
-	ok = r.w.ask(func(db projection.DB) error {
+	ok = r.w.ask(func(db statedb.DB) error {
 		there = db.Get(`SELECT s.id FROM rulesets s JOIN repos r ON r.id = s.repo_id WHERE r.full_name_key = ? AND s.name = ?`, []any{orgdomain.Fold(r.name), name}, &id)
 		return nil
 	})

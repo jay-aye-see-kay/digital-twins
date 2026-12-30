@@ -30,8 +30,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 )
 
@@ -57,10 +57,10 @@ const typeNotImplemented = "NOT_IMPLEMENTED"
 // no token is a 403 (see package auth). Every query then spends its cost
 // from the viewer's GraphQL budget in meters (cost.go; nil spends nothing,
 // for tests that never reach a resolver that reads). A resolver reads the
-// viewer with auth.ViewerFrom, the projection through reader, and a
-// mutation appends through writer (mutation.go). The handler must run
+// viewer with auth.ViewerFrom, the state through reader, and a
+// mutation writes through writer (mutation.go). The handler must run
 // inside twin.Exclusive, like every read.
-func New(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, opts ...Option) (http.Handler, error) {
+func New(authn *auth.Authenticator, meters *budget.Meters, reader *orgdb.Reader, pulls *prdb.Reader, writer Writer, opts ...Option) (http.Handler, error) {
 	return newAPI(authn, meters, reader, pulls, writer, mutationWrites, opts...)
 }
 
@@ -84,7 +84,7 @@ func apiOrigin(ctx context.Context) string {
 
 // newAPI is New with how each mutation treats an App. Only New and this
 // package's tests call it, so the binary always serves mutationWrites.
-func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, writes map[string]mutationWrite, opts ...Option) (http.Handler, error) {
+func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgdb.Reader, pulls *prdb.Reader, writer Writer, writes map[string]mutationWrite, opts ...Option) (http.Handler, error) {
 	var cfg options
 	for _, o := range opts {
 		o(&cfg)
@@ -102,8 +102,8 @@ func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Re
 		if !ok || !authn.RequireToken(w, r, cred.Viewer) {
 			return
 		}
-		// The request's reads are memoised for its length (prproj.Memo).
-		ctx := withReached(prproj.WithMemo(auth.WithCredential(r.Context(), cred)))
+		// The request's reads are memoised for its length (prdb.Memo).
+		ctx := withReached(prdb.WithMemo(auth.WithCredential(r.Context(), cred)))
 		ctx = context.WithValue(ctx, originKey{}, origin.URL(r, cfg.apiURL))
 		setScopeHeaders(w.Header(), cred)
 		if meters != nil {

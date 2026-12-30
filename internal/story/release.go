@@ -2,8 +2,8 @@ package story
 
 import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // ReleaseRef is a release of a repository (card 357,
@@ -86,7 +86,7 @@ func (s *ReleaseRef) Publish() *ReleaseRef {
 
 func (s *ReleaseRef) create() *ReleaseRef {
 	s.repo.w.settle()
-	s.id = s.repo.w.emitEvent(s.actor, s.p).Seq
+	s.id = s.repo.w.does(s.actor, s.p).Seq
 	return s
 }
 
@@ -117,10 +117,10 @@ type AssetRef struct {
 // its text.
 func (s *ReleaseRef) Asset(name, contentType, text string) *AssetRef {
 	s.repo.w.settle()
-	ev := s.repo.w.emitEvent(s.actor, prdomain.ReleaseAssetUploaded{
+	w := s.repo.w.does(s.actor, prdomain.ReleaseAssetUploaded{
 		Repo: s.repo.name, Release: s.id, Name: name, ContentType: contentType, File: blob.NewRef([]byte(text)),
 	})
-	return &AssetRef{release: s, id: ev.Seq}
+	return &AssetRef{release: s, id: w.Seq}
 }
 
 // ID is the asset's database ID.

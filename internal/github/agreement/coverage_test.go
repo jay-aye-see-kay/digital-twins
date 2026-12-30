@@ -22,7 +22,7 @@ import (
 // (selects.go) holds each to that as the base world is compared.
 
 // restUnmatched are served operations no entity compares, and why, by
-// domain. A write (a row of the operations table with events) needs no line: a
+// domain. A write (a row of the operations table with writes) needs no line: a
 // writes test sends it and reads back what it did, which everyWriteSent
 // (main_test.go) checks.
 var restUnmatched = slices.Concat(
@@ -89,7 +89,7 @@ func TestEveryServedOperationIsCompared(t *testing.T) {
 	table := optable.Must()
 	for _, op := range table.REST() {
 		served[op] = true
-		if len(table[op].Events) > 0 {
+		if len(table[op].Writes) > 0 {
 			if declared(t, restUnmatched, op) {
 				t.Errorf("%s is a write, which needs no restUnmatched line (everyWriteSent checks a writes test sends it)", op)
 			}

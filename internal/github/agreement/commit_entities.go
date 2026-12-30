@@ -166,7 +166,7 @@ func commitEntities() []entity {
 
 // commitPullsEntity is a commit's pull requests (card 130): REST's
 // commits/{sha}/pulls against Commit.associatedPullRequests, one rule both
-// ways (prproj.Reader.AssociatedPulls), by ID.
+// ways (prdb.Reader.AssociatedPulls), by ID.
 func commitPullsEntity() entity {
 	return entity{
 		name: "commit pull requests", shard: shardPulls, ops: []string{"repos/list-pull-requests-associated-with-commit"}, nodeType: "PullRequest",

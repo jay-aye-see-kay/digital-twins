@@ -1,6 +1,6 @@
 # GitHub domain model
 
-> What the twin models of GitHub, domain by domain: entities, causes, derived state, and the GraphQL and REST shapes served from one projection. Written from GitHub's specs and docs, so every rule is **believed** until a recording settles it. Sections: [organisation domain](#organisation-domain), [pull request domain](#pull-request-domain) (in [its own doc](domain-pull-requests.md)).
+> What the twin models of GitHub, domain by domain: entities, causes, derived state, and the GraphQL and REST shapes served from one state. Written from GitHub's specs and docs, so every rule is **believed** until a recording settles it. Sections: [organisation domain](#organisation-domain), [pull request domain](#pull-request-domain) (in [its own doc](domain-pull-requests.md)).
 
 ## How to read this
 
@@ -8,7 +8,7 @@
 - **Observed** means seen by hand against real GitHub, with the date, but not stored as a recording. Stronger than believed; the first fidelity pass re-records it.
 - Every other rule below is believed, and its source is the spec or doc named beside it.
 - **Core fields** are the ones the twin models. Every other field, operation and endpoint on the type returns an explicit "not implemented" error (see [AGENTS.md](../AGENTS.md)).
-- **Causes** are the events that change an entity. Events record causes, never effects. Derived state is computed by the projection.
+- **Causes** are the writes that change an entity. Writes record causes, never effects. Derived state is computed by the state.
 - GraphQL names are `camelCase`, REST names are `snake_case`. Where a table gives one name, both sides use it in that form.
 
 ### Sources
@@ -42,7 +42,7 @@ Organisations and users are both accounts that own repositories. Membership link
 
 ### Viewers
 
-Every read has a **viewer**: who the token acts as. The server resolves it from the credential on every request: a bearer token declared by a `token_issued` event, mapped to a user or an App's bot ([server](server.md#callers)). The matrix below is by viewer kind.
+Every read has a **viewer**: who the token acts as. The server resolves it from the credential on every request: a bearer token declared by a `token_issued` write, mapped to a user or an App's bot ([server](server.md#callers)). The matrix below is by viewer kind.
 
 | Viewer | Test org account | Notes |
 | --- | --- | --- |
@@ -79,7 +79,7 @@ Node ID format, believed from GitHub's "migrating global node IDs" doc: a type p
 - **Accounts and Apps** (believed): found by either form, with no warning, as nothing shows one. Whether GitHub warns is open.
 - **Not taken**: other types' legacy IDs, but for a commit's ([Git](domain-git.md)), and a repository's spelt any other way. Each is an ID that doesn't decode ([left to do](../tasks/backlog/graphql-legacy-node-ids.md)).
 
-In the twin, database IDs come from the event sequence, so ordering by ID is creation order (see AGENTS.md). Node IDs are derived from the type and database ID, never stored.
+In the twin, database IDs come from the write sequence, so ordering by ID is creation order (see AGENTS.md). Node IDs are derived from the type and database ID, never stored.
 
 ### Organisation
 
@@ -89,7 +89,7 @@ An account that owns repositories and has members.
 
 **Causes**
 
-| Event | Actor | Effect |
+| Write | Actor | Effect |
 | --- | --- | --- |
 | Organisation created | A user, who becomes the first owner | Creates the org and the owner membership |
 | Profile changed (name, description, email, location, and so on) | Owner | Bumps `updated_at` |
@@ -144,12 +144,12 @@ Everything else (the many `*_enabled_for_new_repositories` flags, sponsors, proj
 
 **Causes**
 
-| Event | Actor | Effect |
+| Write | Actor | Effect |
 | --- | --- | --- |
 | Repository created | Owner, or a member if the org allows it | Creates the repo, with an initial commit if requested, a direct admin grant for a creating member who isn't an owner (derived from the actor, believed), and GitHub's ten [default labels](domain-pull-requests.md#labels-and-milestones) (not on a fork). In the test org, members can't create repos |
 | Settings changed (description, homepage, features, default branch, merge options) | Repo admin | Bumps `updated_at` (believed), not `pushed_at`. The default branch must exist (a reference refusal). Refused on an archived repository |
 | Visibility changed (public to private and back) | Org owner, or repo admin if the org allows it | Changes who can see the repo; bumps `updated_at`, not `pushed_at` (believed). `internal` is a known gap. Refused on an archived repository |
-| Topics replaced (`repo_topics_replaced`) | Repo maintainer or admin (believed: GitHub's role table gives "Manage topics" to maintain) | The repository's topics become the event's names, in order: the whole list, as both APIs replace it, and an empty list clears them. A name is lowercase letters, digits and hyphens, not starting with a hyphen, at most 50 characters, at most 20 per repository, and the event holds them as GitHub saves them (lowercased, each once: `orgdomain.TopicNames`); anything else is refused (believed, from GitHub's docs). A topic is GitHub's, by name: the first event naming one creates it, and it outlives the repositories that had it (believed). Bumps `updated_at` (believed, as the settings: topics are edited beside the description), not `pushed_at`. Refused on an archived repository |
+| Topics replaced (`repo_topics_replaced`) | Repo maintainer or admin (believed: GitHub's role table gives "Manage topics" to maintain) | The repository's topics become the write's names, in order: the whole list, as both APIs replace it, and an empty list clears them. A name is lowercase letters, digits and hyphens, not starting with a hyphen, at most 50 characters, at most 20 per repository, and the write holds them as GitHub saves them (lowercased, each once: `orgdomain.TopicNames`); anything else is refused (believed, from GitHub's docs). A topic is GitHub's, by name: the first write naming one creates it, and it outlives the repositories that had it (believed). Bumps `updated_at` (believed, as the settings: topics are edited beside the description), not `pushed_at`. Refused on an archived repository |
 | Archived or unarchived | Repo admin | Sets `isArchived`; bumps `updated_at`, not `pushed_at` (believed). An archived repository refuses every other write to it |
 | Commits pushed | Anyone with write | Sets `pushed_at`, makes the repo non-empty. Deleting a branch sets `pushed_at` too (captured 2026-12-02, through the git refs API) |
 | Forked | Anyone who can read it, into an account they can create repos in | Creates a repo with `fork: true`, a `parent` and a `source` (the network's root), the source's branches (or only its default, `default_branch_only`), its `pushed_at` and `has_issues` false (captured 2026-12-02, `forks`; [pull requests from forks](domain-pull-requests.md#pull-requests-from-forks)). Refused to someone its owner [blocked](#blocks) |
@@ -161,9 +161,9 @@ Everything else (the many `*_enabled_for_new_repositories` flags, sponsors, proj
 
 | Field | Rule |
 | --- | --- |
-| `pushed_at` | Time of the last push or branch deletion. GitHub finishes creating a repository about 2 s after `created_at` ([`repo_setup_delay`](consistency.md#repository-set-up)), and `pushed_at` starts at that moment, push or none: never null. It never goes back: the domain refuses a push before the set-up, because GitHub answers the creation only after it (both new-repos creations: the response's `Date` a second after its `pushed_at`), and such a push would be dated before an `auto_init` repository's initial commit. A fork has no set-up time. Captured 2026-12-02: an empty repository's `pushed_at` and `updated_at` 2 s after `created_at`, an `auto_init` one's 1 s after, the README commit's own time; the lab's repositories 1 to 3 s |
+| `pushed_at` | Time of the last push or branch deletion. GitHub finishes creating a repository about 2 s after `created_at` ([`repo_setup_delay`](consistency.md#repository-set-up)), and `pushed_at` starts at that moment, push or none: never null. It never goes back: the check refuses a push before the set-up, because GitHub answers the creation only after it (both new-repos creations: the response's `Date` a second after its `pushed_at`), and such a push would be dated before an `auto_init` repository's initial commit. A fork has no set-up time. Captured 2026-12-02: an empty repository's `pushed_at` and `updated_at` 2 s after `created_at`, an `auto_init` one's 1 s after, the README commit's own time; the lab's repositories 1 to 3 s |
 | `updated_at` | Starts as `pushed_at` does, at the set-up moment; then believed: bumps on settings changes (never back to before set-up). Whether a push, an issue or a PR bumps it is open |
-| `created_at` | The clock's time at the creation event |
+| `created_at` | The clock's time at the creation write |
 | `isEmpty` | True until the first push; false from creation with `auto_init`. An empty repository reads `branches` `[]`, `commits` 409 "Git Repository is empty.", `contents/` 404 "This repository is empty." and `readme` 404 (captured 2026-12-02, `new-repos`; the reads are [the git domain](domain-git.md)'s) |
 | Viewer's `permissions` / `viewerPermission` | The [effective permission](#repository-permissions) of the viewer |
 | `private`, `isPrivate` | `visibility != public`. REST `private` is true for `internal` too |
@@ -187,7 +187,7 @@ Everything else (the many `*_enabled_for_new_repositories` flags, sponsors, proj
 | Template flag | `isTemplate` | `is_template` |
 | Topics | `repositoryTopics` (`RepositoryTopic { topic { name } }`), `viewerCanUpdateTopics`; `Query.topic(name:)` | `topics`, `GET`/`PUT /repos/{o}/{r}/topics` (`names`) |
 
-Not implemented: `size`, licence, security and analysis, custom properties and the merge-option flags (these come with the pull request domain). The `*_url` templates REST adds **are** served: each is a function of the full name and was observed. Stars and watchers are counted from their events ([stars and watching](#stars-and-watching)); the issue counts are documented constants (zero) and `language` and `mirror_url` empty ones (`topics` is modelled), until a cause exists ([constants](rest-organisation.md#how-a-body-is-made)); `forks_count` is the real fork count. REST's `open_issues` and `open_issues_count` include pull requests: the twin serves the number of open pull requests, since it has no issues.
+Not implemented: `size`, licence, security and analysis, custom properties and the merge-option flags (these come with the pull request domain). The `*_url` templates REST adds **are** served: each is a function of the full name and was observed. Stars and watchers are counted from their writes ([stars and watching](#stars-and-watching)); the issue counts are documented constants (zero) and `language` and `mirror_url` empty ones (`topics` is modelled), until a cause exists ([constants](rest-organisation.md#how-a-body-is-made)); `forks_count` is the real fork count. REST's `open_issues` and `open_issues_count` include pull requests: the twin serves the number of open pull requests, since it has no issues.
 
 **Ordering.** REST `GET /orgs/{org}/repos`: `sort` is `created` (default), `updated`, `pushed` or `full_name`. `direction` defaults to `asc` for `full_name` and `desc` otherwise (from the spec). GraphQL `RepositoryOrderField`: `CREATED_AT`, `NAME`, `PUSHED_AT`, `STARGAZERS`, `UPDATED_AT`. `STARGAZERS` is by `stargazerCount` (believed, from the schema's "Order repositories by number of stargazers") on every repositories connection. Ties break by ID in the sort's direction (believed: each order's cursor holds its key and then the ID, [observed](#graphql-connections-observed-not-yet-a-recording)). REST's forks `sort=stargazers` and `sort=watchers` are 501: the description says the first "will sort by star count" but not which way, and nothing of the second. Open: that direction, and whether `watchers` counts stars, as `watchers_count` does, or subscribers.
 
@@ -203,11 +203,11 @@ Not implemented: `size`, licence, security and analysis, custom properties and t
 
 ### Stars and watching
 
-A user stars a repository they can read, and may take the star back; separately, they watch it (subscribe), ignore it, or neither. Events: `repo_starred`, `repo_unstarred` and `repo_subscription_set` (`subscribed`, `ignored` or `removed`), all by the user (an App's bot neither stars nor watches: the endpoints are the authenticated user's). The domain refuses a second star, an unstar of nothing and a subscription to the state it already has, so each event changes something; GitHub's writes answer 204 either way: nothing appended, the write's answer as if it had ([REST](rest-organisation.md#stars-watching-and-follows-writes), [GraphQL](graphql-organisation.md#stars-watching-and-follows)).
+A user stars a repository they can read, and may take the star back; separately, they watch it (subscribe), ignore it, or neither. Events: `repo_starred`, `repo_unstarred` and `repo_subscription_set` (`subscribed`, `ignored` or `removed`), all by the user (an App's bot neither stars nor watches: the endpoints are the authenticated user's). The check refuses a second star, an unstar of nothing and a subscription to the state it already has, so each event changes something; GitHub's writes answer 204 either way: nothing written, the write's answer as if it had ([REST](rest-organisation.md#stars-watching-and-follows-writes), [GraphQL](graphql-organisation.md#stars-watching-and-follows)).
 
 **GitHub's naming quirk.** REST's `watchers_count` and `watchers` are the **star** count, as `stargazers_count` (a name from before stars were called stars); the watchers proper are `subscribers_count` (on the full repository only) and `GET /repos/{o}/{r}/subscribers`. GraphQL is plain: `stargazerCount`, `stargazers`, and `watchers` for the subscribers. A user who ignores a repository is no watcher.
 
-**Derived state.** The counts are counted from the stars and subscriptions when read, every one whoever made it (believed: the count is the repository's, not the viewer's); the lists show only what the viewer can see (a private repository's stargazers 404 to a non-member, and a user's starred list leaves it out). `starred_at` is the star's event time; a subscription's `created_at` is its latest change's (believed). A star is one row with the event's sequence as its ID, which orders same-second stars.
+**Derived state.** The counts are counted from the stars and subscriptions when read, every one whoever made it (believed: the count is the repository's, not the viewer's); the lists show only what the viewer can see (a private repository's stargazers 404 to a non-member, and a user's starred list leaves it out). `starred_at` is the star's write time; a subscription's `created_at` is its latest change's (believed). A star is one row with the write's sequence as its ID, which orders same-second stars.
 
 | Read | Order |
 | --- | --- |
@@ -221,7 +221,7 @@ A user stars a repository they can read, and may take the star back; separately,
 
 **Captured (2026-12-13, `org-writes` repo pieces):** starring and watching each move the repository's `updated_at` a second later (repo-2 073 to 076, 080 to 083), so both bump it (unstarring and the other subscription changes are believed to as well). A private repository's watchers 404 to alpha with read (075), where alpha with push got `private-sandbox`'s in `org-users`: the twin hides them below write (believed: triage wasn't seen apart).
 
-**Removing a collaborator unstars the repository** (GitHub's description of remove-collaborator, believed): `collaborator_removed` takes back the removed user's star, in the domain and the projection, and bumps nothing; their subscription stays, as the description doesn't mention it.
+**Removing a collaborator unstars the repository** (GitHub's description of remove-collaborator, believed): `collaborator_removed` takes back the removed user's star, in the domain and the state, and bumps nothing; their subscription stays, as the description doesn't mention it.
 
 **Going private erases a repository's stars and watchers** (believed, from GitHub's [Setting repository visibility](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility), which says they are "permanently erased"; from memory, as it isn't in the pinned specs: to be read again). `repo_visibility_changed` to `private` takes every star and every `subscribed` subscription, whoever could still read the repository, and making it public again brings none back. A subscription that ignores the repository stays, as its user is no watcher.
 
@@ -243,7 +243,7 @@ Anything that acts: a user, a bot (an App's identity), an organisation (as an ow
 
 Followed and unfollowed (the follower; `user_followed` and `user_unfollowed`): a user follows a user or an organisation, never themselves; following twice, or unfollowing whom they don't follow, is refused. A user's and an organisation's `followers` and `following` counts are derived (`following` counts users only, as REST's `GET /users/{user}/following` lists them; believed). SSH key added and removed (the user; `ssh_key_added` and `ssh_key_removed`): an authentication or signing key with a title and, for authentication, `read_only`; a key in use for the same purpose on any account is refused, as GitHub does. The key is stored as its type and base64 blob, the comment dropped, and its fingerprint (`SHA256:` and the unpadded base64 of the blob's SHA-256, as `ssh-keygen -l`) is derived, never stored. Social account added and removed (the user; `social_account_added` and `social_account_removed`): a URL, at most four, the provider derived from the host (believed from GitHub's docs: [follows, keys and social accounts](rest-organisation.md#follows-keys-and-social-accounts)). None of the three bumps a user's `updated_at` but a social account (believed: it is on the profile). One `social_account_added` or `social_account_removed` carries a list of URLs (REST's writes take several at once): none twice, each linked (to remove) or not (to add), at most four in all.
 
-Email visibility set (the user; `user_email_visibility_set`): the primary address made `public` or `private`; a user with no primary address is refused. Status changed (the user; `user_status_changed`): an emoji, a message (81 characters were taken, captured; no limit is known), limited availability, an expiry and an organisation the user is an active member of, replacing any status; with no emoji, message or limited availability it clears the status, and then may name no organisation or expiry. An expired status is hidden on the read clock, not by an event. Neither bumps anything (believed).
+Email visibility set (the user; `user_email_visibility_set`): the primary address made `public` or `private`; a user with no primary address is refused. Status changed (the user; `user_status_changed`): an emoji, a message (81 characters were taken, captured; no limit is known), limited availability, an expiry and an organisation the user is an active member of, replacing any status; with no emoji, message or limited availability it clears the status, and then may name no organisation or expiry. An expired status is hidden on the read clock, not by a write. Neither bumps anything (believed).
 
 **Core fields.** `login`, `id`/`databaseId`, `node_id`, `avatarUrl`/`avatar_url`, `url`/`html_url`, `type`/`__typename`, `createdAt`/`created_at`, `updatedAt`/`updated_at`, `name`, `email` (public email, null if private), `site_admin`/`isSiteAdmin`. `followers` and `following` (counts and lists), public keys and social accounts; a status (GraphQL only). Not implemented: gists, sponsors, projects, contributions, and the REST `*_url` templates.
 
@@ -273,7 +273,7 @@ Membership is concealed (private) by default, so `orgs/ghtwin-lab/public_members
 
 **Causes**
 
-| Event | Actor | Effect |
+| Write | Actor | Effect |
 | --- | --- | --- |
 | Member invited (with role, teams) | Owner | Creates a `pending` membership and an invitation, to a user or to an email address (which no API accepts). The teams are where the invitee goes on accepting. A live invitation can't be made twice; an expired one may be made again, renewing it |
 | Invitation accepted | The invitee | Becomes `active` and joins the invitation's teams that still exist. Refused once the invitation has expired |
@@ -305,13 +305,13 @@ An invitation expires `OrgInvitationLifetime` (7 days) after it was made, a rule
 
 An organisation or a user blocking a user (`orgdomain.UserBlocked` and `UserUnblocked`). GraphQL has no block fields in milestone 1; REST's eight operations are in [REST organisation](rest-organisation.md#blocks). Everything here is believed, from GitHub's docs on blocking a user from an organisation and from a personal account: no capture blocked anyone.
 
-| Event | Actor | Refused when |
+| Write | Actor | Refused when |
 | --- | --- | --- |
 | `user_blocked` (blocker an organisation) | An active owner | The user is an active member (the owner included), already blocked, not a user |
 | `user_blocked` (blocker a user) | The user | The blocked user is themselves, already blocked, not a user |
 | `user_unblocked` | As for the block | The user isn't blocked |
 
-**What a block does**, applied with the event by the domain and the projection (the cause is the block; the effects are rules, not further events):
+**What a block does**, applied with the write by the domain and the state (the cause is the block; the effects are rules, not further writes):
 
 - An organisation's block removes the user's direct grants on the organisation's repositories, cancels their pending repository invitations there, the invitations they sent there as an admin collaborator (as `CollaboratorRemoved` does), and their pending invitation to join. Afterwards, inviting them to the organisation or as a collaborator, or adding them as one, is refused (`ErrInvalid` with `orgdomain.ErrBlocked`), as is joining when any active owner has blocked them. REST's `repos/add-collaborator` answers that refusal 422 "User is blocked" (believed wording; `refusals.blocked`).
 - A user's block removes the blocked user's direct grants on the blocker's own repositories (with the invitations they sent there) and cancels the repository invitations between the two on either's own repositories. It removes the blocker's own direct grants on the blocked user's repositories too ("You are removed as a collaborator on their repositories", the personal account's page alone [6]). Only the grant is said to go: the blocker's stars, watches and assignments there stay (believed). Afterwards neither can add or invite the other as a collaborator, and the blocker's repositories refuse the blocked user.
@@ -320,7 +320,7 @@ An organisation or a user blocking a user (`orgdomain.UserBlocked` and `UserUnbl
 - Either block takes the blocked user off the assignees of every issue and pull request, open or closed, in the blocker's own repositories (an organisation's, or a user's): "The user's stars and issue assignments are removed from your repositories" [6]. That a pull request's go with an issue's is our reading. It is as [a removed collaborator's](domain-issues.md#assignees-and-reactions): no timeline event, no `updated_at`, and `unassigned` is `withheld` ([W205](webhooks.md#open-questions)); none of that is documented.
 - Either block refuses the blocked user a fork of the blocker's own repositories (`ErrBlocked`, to a story too), as a star: they cannot "Fork, watch, pin, or star" them [6]. Of a fork, its own owner's block counts, not the root's (believed: the pages don't say). A fork made before stays, and a repository made from a template isn't one.
 - Nothing else changes for anybody: an owner's personal block takes nothing in the organisation's repositories, and no block reaches a third account's.
-- Unblocking restores nothing (believed: neither page says). Blocks bump no `updated_at`. A block that takes nothing is its one event, as every block is.
+- Unblocking restores nothing (believed: neither page says). Blocks bump no `updated_at`. A block that takes nothing is its one write, as every block is.
 
 **What a blocked user's writes answer** (each write's check asks the `blocks` rows):
 
@@ -331,7 +331,7 @@ An organisation or a user blocking a user (`orgdomain.UserBlocked` and `UserUnbl
 
 #### A blocked user's writes to issues and pull requests
 
-`blocks.Refused` ([blocks.go](../internal/github/blocks/blocks.go)) is the one rule, and both APIs ask it before anything is appended: whether the write is by someone the repository's owner has blocked, or someone the author of the thing written to, or a user it assigns, has. Such a write is not implemented, naming whose block it is (`501`, `NOT_IMPLEMENTED`): GitHub's docs say it can't be made and not how it answers, or say nothing of it. Only opening an issue is also the domain's rule, so a story may tell any other write of a blocked user, as history the block came after.
+`blocks.Refused` ([blocks.go](../internal/github/blocks/blocks.go)) is the one rule, and both APIs ask it before anything is written: whether the write is by someone the repository's owner has blocked, or someone the author of the thing written to, or a user it assigns, has. Such a write is not implemented, naming whose block it is (`501`, `NOT_IMPLEMENTED`): GitHub's docs say it can't be made and not how it answers, or say nothing of it. Only opening an issue is also the domain's rule, so a story may tell any other write of a blocked user, as history the block came after.
 
 | Write | The repository's owner's block | The author's or assignee's block, in anybody's repository | From |
 | --- | --- | --- | --- |
@@ -402,21 +402,21 @@ Open: [what a capture has to ask](../tasks/backlog/capture-blocked-writes.md).
 
 ### Issue types
 
-An organisation's issue types (`orgdomain.IssueTypeCreated`, `IssueTypeUpdated` and `IssueTypeDeleted`, in `events_issue_type.go`; `orgproj`'s `issue_types`). They belong to the organisation, not to issues: an issue in one of its repositories carries one of its enabled types. A user account has none: GitHub answers `GET /user/issue-types` 403 "Must have admin rights to Repository." (captured), so the user's create, update and delete are `out` ([milestone scopes](milestones-scope.md#milestone-2-issues)).
+An organisation's issue types (`orgdomain.IssueTypeCreated`, `IssueTypeUpdated` and `IssueTypeDeleted`, in `events_issue_type.go`; `orgdb`'s `issue_types`). They belong to the organisation, not to issues: an issue in one of its repositories carries one of its enabled types. A user account has none: GitHub answers `GET /user/issue-types` 403 "Must have admin rights to Repository." (captured), so the user's create, update and delete are `out` ([milestone scopes](milestones-scope.md#milestone-2-issues)).
 
-| Event | Actor | Refused when |
+| Write | Actor | Refused when |
 | --- | --- | --- |
 | `issue_type_created` | An active owner | The name is empty, over 50 characters (believed), or taken in the organisation in any case (believed); the colour isn't one of GitHub's eight |
 | `issue_type_updated` (by `id`; only set fields change, a description of `""` removes it) | An active owner | No type of the organisation's has that ID; the new name or colour as for a create |
 | `issue_type_deleted` (by `id`) | An active owner | No type of the organisation's has that ID |
 
-- **Defaults.** A new organisation has GitHub's three, made with it (`OrgCreated`'s apply and `orgproj`'s `insertDefaultIssueTypes`), stamped two seconds after it, all enabled: Task (yellow, "A specific piece of work"), Bug (red, "An unexpected problem or behavior"), Feature (blue, "A request, idea, or new functionality") (captured: `issues-rest`, the lab's three, in this order). They need no event and take no sequence number: their IDs are children of `org_created`'s sequence (`orgdomain.DefaultIssueTypeID`), as a repository's default labels are of `repo_created`'s. The twin's exist at once, dated at the organisation's creation until the clock reaches those two seconds ([consistency](consistency.md#repository-set-up)); GitHub likely makes them asynchronously, so a read in those seconds may find none there (believed; not captured).
-- **Keyed by ID.** `issue_type_updated` and `issue_type_deleted` name the type by its database ID, as both APIs do (REST's path, GraphQL's node ID), not by name: a rename landing between a handler's read and its append can't send the write to another type that has since taken the old name. The domain refuses an ID that isn't one of the organisation's types; `orgproj` updates and deletes the row by `id`.
-- **IDs.** A created type's ID is the first child of its event's sequence (`orgdomain.IssueTypeID`), so ordering by ID is creation order across the defaults and the created ones, and lists use it. The node ID is `IT_` with `[0, organisationID, typeID]` (captured, like a team's).
+- **Defaults.** A new organisation has GitHub's three, made with it (`OrgCreated`'s apply and `orgdb`'s `insertDefaultIssueTypes`), stamped two seconds after it, all enabled: Task (yellow, "A specific piece of work"), Bug (red, "An unexpected problem or behavior"), Feature (blue, "A request, idea, or new functionality") (captured: `issues-rest`, the lab's three, in this order). They need no write and take no sequence number: their IDs are children of `org_created`'s sequence (`orgdomain.DefaultIssueTypeID`), as a repository's default labels are of `repo_created`'s. The twin's exist at once, dated at the organisation's creation until the clock reaches those two seconds ([consistency](consistency.md#repository-set-up)); GitHub likely makes them asynchronously, so a read in those seconds may find none there (believed; not captured).
+- **Keyed by ID.** `issue_type_updated` and `issue_type_deleted` name the type by its database ID, as both APIs do (REST's path, GraphQL's node ID), not by name: a rename landing between a handler's read and its write can't send the write to another type that has since taken the old name. The check refuses an ID that isn't one of the organisation's types; `orgdb` updates and deletes the row by `id`.
+- **IDs.** A created type's ID is the first child of its write's sequence (`orgdomain.IssueTypeID`), so ordering by ID is creation order across the defaults and the created ones, and lists use it. The node ID is `IT_` with `[0, organisationID, typeID]` (captured, like a team's).
 - **Defaults of a create** (believed): no colour is gray; no description is none. REST answers a create 200, not 201 (captured), and its update is a PUT whose body requires the name and `is_enabled`.
 - **Who sees them.** The organisation's list (both APIs) is its active members' (captured: REST's 404 to charlie, an outside collaborator); a repository's is its owner's enabled types, to anyone signed in who can read the repository (captured: REST's 404 anonymously, even on a public repository); a user's repository has none (believed). GraphQL's answer to a non-member's `Organization.issueTypes` wasn't recorded, so it is `NOT_IMPLEMENTED`.
-- **Deleting a type in use** clears it from its issues, and nothing else changes on them (believed, from GitHub's docs on managing issue types). It is the issue domain's rule, applied by a `prproj` _system_ on `issue_type_deleted` (not a module: `orgproj` owns that event type's handler, and `projection.New` refuses a second): it sets `type_id = NULL` on the issues whose `type_id` is the event's `id`. It runs after `orgproj` has deleted the row, so it must take the ID from the event, not look the type up. Disabling a type leaves it on the issues that carry it (believed); only enabled types can be given.
-- **On an issue.** An issue's type is the type's database ID, which the write finds by the repository's owner and the name, in any case (a user has no types), and `orgproj.Reader.IssueTypeByID(orgID, id)` reads the type for an issue's `type` (REST's `issue-type` schema, now served whole) and `issueType` (GraphQL's `IssueType`, `issueTypeModel`). The type's name can change, so events naming an issue's type should name it as REST's `type` does (by name, resolved at the write) and store the ID.
+- **Deleting a type in use** clears it from its issues, and nothing else changes on them (believed, from GitHub's docs on managing issue types). It is the issue domain's rule, applied by a `prdb` _system_ on `issue_type_deleted` (not a module: `orgdb` owns that write type's handler, and `statedb.New` refuses a second): it sets `type_id = NULL` on the issues whose `type_id` is the write's `id`. It runs after `orgdb` has deleted the row, so it must take the ID from the write, not look the type up. Disabling a type leaves it on the issues that carry it (believed); only enabled types can be given.
+- **On an issue.** An issue's type is the type's database ID, which the write finds by the repository's owner and the name, in any case (a user has no types), and `orgdb.Reader.IssueTypeByID(orgID, id)` reads the type for an issue's `type` (REST's `issue-type` schema, now served whole) and `issueType` (GraphQL's `IssueType`, `issueTypeModel`). The type's name can change, so writes naming an issue's type should name it as REST's `type` does (by name, resolved at the write) and store the ID.
 - Not modelled: issue fields and `IssueType.pinnedFields`, the deprecated `isPrivate`, and a limit on how many types an organisation may have.
 
 ### Repository permissions
@@ -449,7 +449,7 @@ The spec says there is "presently not a way to differentiate between an organiza
 
 **Causes**
 
-| Event | Actor | Effect |
+| Write | Actor | Effect |
 | --- | --- | --- |
 | Collaborator added (with level) | Repo admin, or org owner | A direct grant. For a member, GitHub's `PUT repos/<repo>/collaborators/<login>` grants at once; the twin also takes it for a non-member, as a seeding shortcut for an accepted invitation. A member can't be given less than the organisation's base permission ([GitHub's description](https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator); believed); a grant they have stays when the base goes above it |
 | Collaborator invited (`collaborator_invited`) | Repo admin | For a non-member, `PUT .../collaborators/<login>` is a 201 with a pending invitation, not a grant (captured: `org-reads`). Refused for an active member (that is collaborator added), a collaborator or someone already invited |
@@ -499,7 +499,7 @@ A team belongs to one organisation and groups its members; it may have a parent 
 
 **Causes**
 
-| Event | Actor | Effect |
+| Write | Actor | Effect |
 | --- | --- | --- |
 | `team_created` | An owner, or an active member while `members_can_create_teams` is on | A team, with the creator as maintainer |
 | `team_changed` | Owner or the team's maintainer | Name (and so slug), description, privacy, notification setting, parent (`""` for top-level), default permission |
@@ -508,7 +508,7 @@ A team belongs to one organisation and groups its members; it may have a parent 
 | `team_member_removed` | The member, an owner or the team's maintainer | Leaves |
 | `team_repo_added` (with a permission) | Owner, or a maintainer with admin on the repository | Grants, or changes the grant |
 | `team_repo_removed` | As `team_repo_added` | Removes the grant |
-| `teams_repo_granted` (several teams, one permission) | As `team_repo_added`, for every team | Grants each team, or changes its grant (GraphQL's `updateTeamsRepository`: one write, one event) |
+| `teams_repo_granted` (several teams, one permission) | As `team_repo_added`, for every team | Grants each team, or changes its grant (GraphQL's `updateTeamsRepository`: one write, one write) |
 | `team_review_assignment_changed` | Owner or the team's maintainer | The review assignment settings, replaced |
 
 `team_created` can also name `maintainers` (active members) and `repos` (the organisation's, given at the team's default permission; an actor who isn't an owner needs admin on each), as REST's create does. Whether the actor may create a team is checked first, so a refusal doesn't depend on the maintainers' membership.
@@ -620,7 +620,7 @@ The org domain's lists are small, so 100-versus-101 boundaries aren't recordable
 
 #### GraphQL connections (observed, not yet a recording)
 
-Observed 2026-11-29 with the persona accounts against `ghtwin-lab` (four repositories, three members), read-only. The twin copies each of these; where only one case was tried, the generalisation to the other connections is **believed**. The twin serves them from [`orgproj.Reader`](projection.md) and [`internal/github/graphql`](graphql-organisation.md).
+Observed 2026-11-29 with the persona accounts against `ghtwin-lab` (four repositories, three members), read-only. The twin copies each of these; where only one case was tried, the generalisation to the other connections is **believed**. The twin serves them from [`orgdb.Reader`](state.md) and [`internal/github/graphql`](graphql-organisation.md).
 
 - **Cursors are keyset and GitHub's own format.** URL-safe base64, with padding, of `cursor:v2:` and a MessagePack array: `[id]` with no `orderBy` (and for `membersWithRole`, `collaborators` and a user's `organizations`), `[key, id]` with one, where the key is the timestamp (`"2026-11-28T11:44:42Z"`) for `CREATED_AT`, `UPDATED_AT` and `PUSHED_AT`, and the name for `NAME`. `STARGAZERS` uses `[0, id]`, the count as an integer. The direction doesn't change the cursor. Decoding `Y3Vyc29yOnYyOpHOV_KiMQ==` gives the repository's database ID, 1475519025.
 - **Order**: repositories by database ID with no `orderBy` (the same as creation order); members, collaborators and organisations by the user's or organisation's database ID. `NAME` order puts `private-collab` before `private-sandbox` before `sandbox-a`: believed to compare lowercase, since every name tried was.
@@ -660,7 +660,7 @@ The [`Link` header, `per_page` and `page`](rest-organisation.md#pagination-and-t
 
 - **Visibility first.** Every read resolves the viewer, then the effective permission, then the answer. A private repo the viewer can't read is indistinguishable from one that doesn't exist.
 - **Known fields only.** Unimplemented fields, endpoints and arguments are errors, never defaults.
-- **Same projection, two APIs.** REST and GraphQL read the same rows. The [agreement tests](api-agreement.md) assert that the same viewer gets the same facts from both.
+- **Same state, two APIs.** REST and GraphQL read the same rows. The [agreement tests](api-agreement.md) assert that the same viewer gets the same facts from both.
 - **REST tolerates bad query values.** Malformed or out-of-range values (`per_page=abc`, `page=abc`, `type=bogus`) are ignored with a 200 and the defaults, and `per_page` above 100 is capped (observed 2026-11-29). Unknown paths, and methods a path doesn't have, are 404s.
 - **REST JSON formatting depends on the client.** curl's user agent gets indented JSON; other clients (Go's default, `gh`) get compact JSON (observed 2026-11-29). The twin always sends compact JSON.
 - **Rate limits are per viewer** (observed for installation tokens: 5000 an hour core, with `X-Accepted-GitHub-Permissions`). The twin models them per caller and resource: [rate limits](rate-limits.md).
@@ -681,7 +681,7 @@ REST is versioned by date, chosen per request with the `X-GitHub-Api-Version` he
 
 **Retirement follows the clock.** GitHub supports a version for at least 24 months after its successor is released (believed, from the API versions doc). The twin retires a version once the simulated clock passes its successor's release date plus 24 months, so `2022-11-28` returns 410 from `2028-03-10`. Each version's release date and the window are configuration.
 
-**What `2026-03-10` removes in our domains** (observed for the first two and `assignee`, otherwise from the spec's changelog): `has_downloads` from repositories, `merge_commit_sha` and the singular `assignee` from pull requests, `use_squash_pr_title_as_default` from repository settings, and `rate` from `GET /rate_limit`. The `beta` media type is deprecated. The full list is GitHub's `CHANGELOG.md` beside the descriptions. Both versions render the same projection: the generator makes a field that `2026-03-10` removes optional, a handler sets it only for the version that has it (`has_downloads`), and a test checks every served field against both pinned schemas ([REST organisation domain](rest-organisation.md#rest-api-versions)). `use_squash_pr_title_as_default` and the organisation's `secret_scanning_push_protection_custom_link_enabled` are not served.
+**What `2026-03-10` removes in our domains** (observed for the first two and `assignee`, otherwise from the spec's changelog): `has_downloads` from repositories, `merge_commit_sha` and the singular `assignee` from pull requests, `use_squash_pr_title_as_default` from repository settings, and `rate` from `GET /rate_limit`. The `beta` media type is deprecated. The full list is GitHub's `CHANGELOG.md` beside the descriptions. Both versions render the same state: the generator makes a field that `2026-03-10` removes optional, a handler sets it only for the version that has it (`has_downloads`), and a test checks every served field against both pinned schemas ([REST organisation domain](rest-organisation.md#rest-api-versions)). `use_squash_pr_title_as_default` and the organisation's `secret_scanning_push_protection_custom_link_enabled` are not served.
 
 ### Unimplemented fields and operations
 

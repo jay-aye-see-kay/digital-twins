@@ -575,7 +575,7 @@ func (g *reviewGate) wantMergeRefused(why string) {
 	for who, token := range map[string]string{"bob": world.Token(world.Bob), "mender": g.token(world.Mender)} {
 		for api, code := range map[bool]string{false: "405", true: "UNPROCESSABLE"} {
 			var a answer
-			twintest.WantNothingAppended(g.t, g.f.twin, func() { a = mergeAs(g.t, g.f, token, api) })
+			twintest.WantNoWrite(g.t, g.f.twin, func() { a = mergeAs(g.t, g.f, token, api) })
 			if a.refused != code || !strings.Contains(a.message, why) {
 				g.t.Errorf("%s merges: %+v, want %s %q", who, a, code, why)
 			}
@@ -747,7 +747,7 @@ func Price(n, each int) int {
 }
 
 // TestAppReviewGateRefusals is what the gate can't do, each asked for over
-// every API that has it. Nothing is appended. Most are the twin's own "not
+// every API that has it. Nothing is written. Most are the twin's own "not
 // implemented", as what GitHub does isn't known (docs/app-writers.md#refusals);
 // the rest are GitHub's refusals of a grant the App hasn't. main has the
 // gate's rule, with bob let dismiss reviews, and gate and mender have both

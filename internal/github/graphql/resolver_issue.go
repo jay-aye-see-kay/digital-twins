@@ -8,18 +8,18 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // A plain issue over GraphQL (card 092, docs/domain-issues.md): its core
 // fields, Repository.issue and issueOrPullRequest, and node(id:) of an I_
-// ID. Visibility is the repository's, through prproj's issue reads. A pull
+// ID. Visibility is the repository's, through prdb's issue reads. A pull
 // request's number is not an Issue here (captured: issue(number:) of a pull
 // request's number is NOT_FOUND, issues-graphql 147); issueOrPullRequest
 // answers it as the PullRequest.
@@ -76,7 +76,7 @@ func (issueResolver) TitleHTML(_ context.Context, obj *model.Issue) (string, err
 
 // issueModel is a plain issue as the viewer sees it. A pull request's issue
 // facet is its PullRequest, never an Issue.
-func issueModel(is prproj.Issue, v orgproj.Viewer) (*model.Issue, error) {
+func issueModel(is prdb.Issue, v orgdb.Viewer) (*model.Issue, error) {
 	if is.IsPull() {
 		return nil, fmt.Errorf("%w: issue %d is a pull request's", ErrUnexpected, is.ID)
 	}
@@ -123,13 +123,13 @@ func issueModel(is prproj.Issue, v orgproj.Viewer) (*model.Issue, error) {
 
 // plainIssue reads an issue by number for Repository.issue: NOT_FOUND for a
 // pull request's number, as for none.
-func (r *Resolver) plainIssue(ctx context.Context, repo string, number int) (prproj.Issue, error) {
+func (r *Resolver) plainIssue(ctx context.Context, repo string, number int) (prdb.Issue, error) {
 	is, err := r.pulls.Issue(ctx, viewerOf(ctx), repo, number)
 	if err == nil && is.IsPull() {
-		err = prproj.ErrNotFound
+		err = prdb.ErrNotFound
 	}
 	if err != nil {
-		return prproj.Issue{}, fail(err, fmt.Sprintf(missingIssue, number))
+		return prdb.Issue{}, fail(err, fmt.Sprintf(missingIssue, number))
 	}
 	return is, nil
 }
@@ -166,14 +166,14 @@ func (rr repositoryResolver) IssueOrPullRequest(ctx context.Context, obj *model.
 
 // issueOf is the plain issue a model holds, read again as the viewer sees
 // it.
-func (ir issueResolver) issueOf(ctx context.Context, obj *model.Issue) (prproj.Issue, error) {
+func (ir issueResolver) issueOf(ctx context.Context, obj *model.Issue) (prdb.Issue, error) {
 	id, err := entityIDOf(obj.ID, ids.Issue)
 	if err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	is, err := ir.r.pulls.IssueByID(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prproj.Issue{}, fail(err, "Could not resolve to an Issue.")
+		return prdb.Issue{}, fail(err, "Could not resolve to an Issue.")
 	}
 	return is, nil
 }
@@ -190,7 +190,7 @@ func (ir issueResolver) Labels(ctx context.Context, obj *model.Issue, after, bef
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "labels"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.Label], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Label], error) {
 			return ir.r.pulls.Labels(ctx, v, id, sortBy, descending, p)
 		},
 		plainConn[model.LabelEdge, model.LabelConnection](infallible(labelModel)))
@@ -222,7 +222,7 @@ func (ir issueResolver) DuplicateOf(ctx context.Context, obj *model.Issue) (*mod
 	v := viewerOf(ctx)
 	dup, err := ir.r.pulls.Issue(ctx, v, is.Repo, is.DuplicateOf)
 	switch {
-	case errors.Is(err, prproj.ErrNotFound):
+	case errors.Is(err, prdb.ErrNotFound):
 		return nil, nil //nolint:nilnil // gone, or a pull request's number
 	case err != nil:
 		return nil, fmt.Errorf("twin: %w", err)
@@ -238,7 +238,7 @@ func (r *Resolver) issueNode(ctx context.Context, n int64) (model.Node, int64, e
 	v := viewerOf(ctx)
 	is, err := r.pulls.IssueByID(ctx, v, n)
 	if err == nil && is.IsPull() {
-		err = prproj.ErrNotFound
+		err = prdb.ErrNotFound
 	}
 	if err != nil {
 		return nil, 0, fmt.Errorf("issue: %w", err)

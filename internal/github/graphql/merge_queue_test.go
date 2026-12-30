@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 257: the merge queue over GraphQL (docs/merge-queue.md#graphql). Nothing is
@@ -81,7 +81,7 @@ func (f *fixture) entryOf(number int) map[string]any {
 // reported posts build on the group of acme/api#n.
 func (f *fixture) reported(number int, state string) {
 	f.t.Helper()
-	f.append(eventlog.By("bob", prdomain.StatusPosted{Repo: "acme/api", SHA: str(obj(f.entryOf(number)["headCommit"])["oid"]), State: prdomain.StatusState(state), Context: "build"}))
+	f.tell(write.By("bob", prdomain.StatusPosted{Repo: "acme/api", SHA: str(obj(f.entryOf(number)["headCommit"])["oid"]), State: prdomain.StatusState(state), Context: "build"}))
 }
 
 // enqueued asks as login for acme/api#n to be queued, which it is.
@@ -111,7 +111,7 @@ func TestMergeQueueGraphQL(t *testing.T) { //nolint:funlen // one queue, step by
 
 	// The answer is the entry as it was asked for; the next read has its group.
 	head := str(lookup(f.ask(ritaTok, fmt.Sprintf(headOid, 1)).Data, "repository", "pullRequest", "headRefOid"))
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(bobTok, fmt.Sprintf(enqueueMut, mergeNodeID(f, 1), `, jump: false, expectedHeadOid: "`+head+`"`))
 	}, twintest.Want{Actor: "bob", Payload: prdomain.PREnqueued{Repo: "acme/api", Number: 1, SHA: head}})
 	one := f.entryOf(1)
@@ -140,7 +140,7 @@ func TestMergeQueueGraphQL(t *testing.T) { //nolint:funlen // one queue, step by
 	if info := obj(first["pageInfo"]); first["totalCount"] != 3.0 || info["hasNextPage"] != true || info["hasPreviousPage"] != false {
 		t.Errorf("the first page: %v", first)
 	}
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(aliTok, fmt.Sprintf(dequeueMut, mergeNodeID(f, 1))) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(aliTok, fmt.Sprintf(dequeueMut, mergeNodeID(f, 1))) },
 		twintest.Want{Actor: "alice", Payload: prdomain.PRDequeued{Repo: "acme/api", Number: 1}})
 	r.want(t, `{"dequeuePullRequest":{"clientMutationId":"d","mergeQueueEntry":{"id":"`+str(one["id"])+`","position":1,"state":"AWAITING_CHECKS","jump":false,"solo":false,"enqueuer":{"__typename":"User","login":"bob"},
 		"headCommit":{"oid":"`+str(obj(one["headCommit"])["oid"])+`"},"baseCommit":{"oid":"`+main+`"},"pullRequest":{"number":1,"state":"OPEN"},"mergeQueue":{"id":"`+queue+`"}}}}`)
@@ -190,7 +190,7 @@ func TestMergeQueueJumpGraphQL(t *testing.T) {
 	_, before := page("first: 1") // #1's
 	for _, number := range []int{3, 8} {
 		var r reply
-		twintest.WantAppended(t, f.tw, func() { r = f.ask(aliTok, fmt.Sprintf(enqueueMut, mergeNodeID(f, number), ", jump: true")) },
+		twintest.WantWrites(t, f.tw, func() { r = f.ask(aliTok, fmt.Sprintf(enqueueMut, mergeNodeID(f, number), ", jump: true")) },
 			twintest.Want{Actor: "alice", Payload: prdomain.PREnqueued{Repo: "acme/api", Number: number, Jump: true}})
 		if e := obj(lookup(r.Data, enqueueOp, "mergeQueueEntry")); len(r.Errors) > 0 || e["position"] != 1.0 || e["jump"] != true || e["state"] != "QUEUED" {
 			t.Errorf("#%d jumps: %s", number, r.Raw)
@@ -257,7 +257,7 @@ func TestMergeQueueWithoutChecksGraphQL(t *testing.T) {
 }
 
 // TestMergeQueueRefusalsGraphQL: in GitHub's words where someone has quoted them, by
-// name with its open question where nobody has, and with nothing appended.
+// name with its open question where nobody has, and with nothing written.
 func TestMergeQueueRefusalsGraphQL(t *testing.T) { //nolint:funlen // one refusal after another, in one world
 	t.Parallel()
 	f := lineWorld(t)
@@ -267,7 +267,7 @@ func TestMergeQueueRefusalsGraphQL(t *testing.T) { //nolint:funlen // one refusa
 	refused := func(login, query, message string) {
 		t.Helper()
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(login, query) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.ask(login, query) })
 		r.wantError(t, typeUnprocessable, `["enqueuePullRequest"]`, message)
 	}
 	named := func(login, query, field, question string) {
@@ -295,16 +295,16 @@ func TestMergeQueueRefusalsGraphQL(t *testing.T) { //nolint:funlen // one refusa
 	named(ritaTok, dequeue(8), dequeueOp, "Q15")
 
 	// An App without contents:write; and with it, the queue is its bot's to use.
-	f.append(installedBy("alice", "looker", map[string]string{"contents": "read", "metadata": "read", "pull_requests": "write"})...)
-	f.append(installedBy("alice", "lander", map[string]string{"contents": "write", "metadata": "read", "pull_requests": "read"})...)
+	f.tell(installedBy("alice", "looker", map[string]string{"contents": "read", "metadata": "read", "pull_requests": "write"})...)
+	f.tell(installedBy("alice", "lander", map[string]string{"contents": "write", "metadata": "read", "pull_requests": "read"})...)
 	for field, query := range map[string]string{enqueueOp: enqueue(2, ""), dequeueOp: dequeue(1)} {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.ask("token:looker-token", query) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.ask("token:looker-token", query) })
 		r.wantError(t, typeForbidden, `["`+field+`"]`, noGrantMessage)
 	}
 	named("token:lander-token", enqueue(2, ", jump: true"), enqueueOp, "Q92")
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.ask("token:lander-token", enqueue(2, "")) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask("token:lander-token", enqueue(2, "")) },
 		twintest.Want{Actor: "lander[bot]", Payload: prdomain.PREnqueued{Repo: "acme/api", Number: 2}})
 	if by := obj(lookup(r.Data, enqueueOp, "mergeQueueEntry", "enqueuer")); len(r.Errors) > 0 || by["__typename"] != "Bot" || by["login"] != "lander" {
 		t.Errorf("queued by an App: %s", r.Raw)
@@ -360,7 +360,7 @@ func TestMergeQueueTimelineGraphQL(t *testing.T) { //nolint:funlen // one queue,
 
 	// Merged by a bypass, then with the queue gone.
 	f.enqueued(bobTok, 3)
-	f.append(eventlog.By("alice", prdomain.PRMerged{Repo: "acme/api", Number: 3, Method: gitmodel.MergeCommit}))
+	f.tell(write.By("alice", prdomain.PRMerged{Repo: "acme/api", Number: 3, Method: gitmodel.MergeCommit}))
 	if r := items(3, "id", "reason"); len(r.Errors) != 1 || r.Errors[0]["type"] != typeNotImplemented || !strings.Contains(r.Raw, "Q12") {
 		t.Errorf("merged by a bypass: %s", r.Raw)
 	}
@@ -376,11 +376,11 @@ func TestMergeQueueTimelineGraphQL(t *testing.T) { //nolint:funlen // one queue,
 	}
 }
 
-// TestMergeQueueByAnAppGraphQL: an App's enqueuer is no User, which an event's is.
+// TestMergeQueueByAnAppGraphQL: an App's enqueuer is no User, which a write's is.
 func TestMergeQueueByAnAppGraphQL(t *testing.T) {
 	t.Parallel()
 	f := lineWorld(t)
-	f.append(installedBy("alice", "lander", map[string]string{"contents": "write", "metadata": "read", "pull_requests": "read"})...)
+	f.tell(installedBy("alice", "lander", map[string]string{"contents": "write", "metadata": "read", "pull_requests": "read"})...)
 	f.enqueued("token:lander-token", 1)
 	f.ask("token:lander-token", fmt.Sprintf(dequeueMut, mergeNodeID(f, 1)))
 	r := f.ask(ritaTok, fmt.Sprintf(queueTimeline, 1, "actor { login }", ""))
@@ -391,7 +391,7 @@ func TestMergeQueueByAnAppGraphQL(t *testing.T) {
 	}
 }
 
-// TestMergeQueueNodes: a queue, an entry and the two events by their IDs, for whoever
+// TestMergeQueueNodes: a queue, an entry and the two writes by their IDs, for whoever
 // sees the repository, while they are there.
 func TestMergeQueueNodes(t *testing.T) {
 	t.Parallel()
@@ -456,12 +456,12 @@ func TestAutoMergeIntoAQueueGraphQL(t *testing.T) {
 	}
 	f.ask(bobTok, enable(1, "")).wantError(t, typeUnprocessable, `["`+field+`"]`, "Auto merge is not allowed for this repository")
 	can(1, false)
-	f.append(eventlog.By("alice", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true), AllowMergeCommit: new(false)}))
+	f.tell(write.By("alice", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true), AllowMergeCommit: new(false)}))
 
 	// Ready: straight into the queue.
 	can(1, true)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(bobTok, enable(1, "")) }, twintest.Want{Actor: "bob", Payload: prdomain.PREnqueued{Repo: "acme/api", Number: 1}})
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(bobTok, enable(1, "")) }, twintest.Want{Actor: "bob", Payload: prdomain.PREnqueued{Repo: "acme/api", Number: 1}})
 	r.want(t, `{"enablePullRequestAutoMerge":{"clientMutationId":"e","actor":{"login":"bob"},"pullRequest":{"number":1,"state":"OPEN","autoMergeRequest":null}}}`)
 	if e := f.entryOf(1); obj(e["enqueuer"])["login"] != "bob" {
 		t.Errorf("#1's entry: %v", e)
@@ -475,15 +475,15 @@ func TestAutoMergeIntoAQueueGraphQL(t *testing.T) {
 
 	// Not ready: enabled, and queued by its check.
 	can(4, true)
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(aliTok, enable(4, "")) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(aliTok, enable(4, "")) },
 		twintest.Want{Actor: "alice", Payload: prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 4, Method: gitmodel.MergeCommit}})
 	if by := lookup(r.Data, field, "pullRequest", "autoMergeRequest", "enabledBy", "login"); by != "alice" {
 		t.Errorf("enabled: %s", r.Raw)
 	}
 	f.ask(bobTok, fmt.Sprintf(enqueueMut, mergeNodeID(f, 4), "")).wantError(t, typeUnprocessable, `["enqueuePullRequest"]`, `Pull request Required status check "build" is expected.`)
 	head := str(lookup(f.ask(ritaTok, fmt.Sprintf(headOid, 4)).Data, "repository", "pullRequest", "headRefOid"))
-	twintest.WantAppended(t, f.tw, func() {
-		f.append(eventlog.By("bob", prdomain.StatusPosted{Repo: "acme/api", SHA: head, State: prdomain.StatusSuccess, Context: "build"}))
+	twintest.WantWrites(t, f.tw, func() {
+		f.tell(write.By("bob", prdomain.StatusPosted{Repo: "acme/api", SHA: head, State: prdomain.StatusSuccess, Context: "build"}))
 	}, twintest.Want{Actor: "bob", Payload: prdomain.StatusPosted{Repo: "acme/api", SHA: head, State: prdomain.StatusSuccess, Context: "build"}},
 		twintest.Want{Actor: "alice", Payload: prdomain.PREnqueued{Repo: "acme/api", Number: 4, Auto: true}})
 	f.ask(ritaTok, `{ repository(owner: "acme", name: "api") { pullRequest(number: 4) { autoMergeRequest { mergeMethod } isInMergeQueue mergeQueueEntry { enqueuer { login } }

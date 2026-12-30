@@ -34,7 +34,7 @@ An App's bot as an owner (B18), review assignment, a CODEOWNERS file changing on
 
 **Built**
 
-- [`broughtOwners`](../../internal/eventlog/prdomain/codeowners.go): whom a push, a base change or a reopening asks, and with `readyOwners` a draft made ready. The checks and `askMovedOwners`, run after each event, share it. The projection's `code_owners` system does the same for every pull request the event moved, and keeps who was asked in a new table, `pull_owners_asked`.
+- [`broughtOwners`](../../internal/github/prdomain/codeowners.go): whom a push, a base change or a reopening asks, and with `readyOwners` a draft made ready. The checks and `askMovedOwners`, run after each event, share it. The projection's `code_owners` system does the same for every pull request the event moved, and keeps who was asked in a new table, `pull_owners_asked`.
 - An App hears a `review_requested` for each, after the cause's own delivery (W70, widened).
 
 **Evidence.** GitHub's docs speak only of an opening and a draft made ready. The rest is from public pages: a community discussion that says it of pushes, and the timelines of pull requests in `python/cpython` and `NixOS/nixpkgs`, which show the time, the actor and "as a code owner" of each request. About 350 pages were fetched as anyone sees them, and scanned by a script for these events: no API call and no credential. [The doc's Sources](../../docs/domain-branch-protection.md#sources) has each. They are believed (T), not recordings.

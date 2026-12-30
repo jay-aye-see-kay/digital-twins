@@ -12,15 +12,15 @@ import (
 
 	"github.com/go-faster/jx"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Dispatches (card 338, docs/actions.md#dispatches). Which refusals there are and their words
@@ -31,7 +31,7 @@ import (
 // 200 with the run if return_run_details asks, as 2026-03-10 always answers.
 func (s *service) ActionsCreateWorkflowDispatch(ctx context.Context, req jx.Raw, p oas.ActionsCreateWorkflowDispatchParams) (oas.ActionsCreateWorkflowDispatchRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	r, err := s.actionsWriteRepo(ctx, x, v, p.Owner, p.Repo, func(orgproj.Repo) scopeCheck { return x.requireAccepted })
+	r, err := s.actionsWriteRepo(ctx, x, v, p.Owner, p.Repo, func(orgdb.Repo) scopeCheck { return x.requireAccepted })
 	if err != nil {
 		return nil, err
 	}
@@ -70,15 +70,15 @@ func (s *service) ActionsCreateWorkflowDispatch(ctx context.Context, req jx.Raw,
 		}
 		event.Inputs[name] = text
 	}
-	ev, err := s.commandEvent(x, v, event, x.dispatchRefusals(x.needRepoAdmin))
+	wr, err := s.commandWrite(x, v, event, x.dispatchRefusals(x.needRepoAdmin))
 	if err != nil {
 		return nil, err
 	}
 	if !event.ReturnRunDetails {
 		return &oas.ActionsCreateWorkflowDispatchNoContent{}, nil
 	}
-	// The run is the next event, which the twin makes at once.
-	suite, err := s.pulls.WorkflowRunSuite(ctx, v, r.ID, ids.Child(ev.Seq+1, 2))
+	// The run is the next write, which the twin makes at once.
+	suite, err := s.pulls.WorkflowRunSuite(ctx, v, r.ID, ids.Child(wr.Seq+1, 2))
 	if err != nil {
 		return nil, fmt.Errorf("dispatched run: %w", err)
 	}
@@ -146,7 +146,7 @@ func (x *exchange) dispatchRefusals(forbidden func() error) refusals {
 			{err: prdomain.ErrDispatchRefused, detail: func(err error) error {
 				return x.fail(http.StatusUnprocessableEntity, prdomain.DispatchRefusal(err))
 			}},
-			{err: eventlog.ErrInvalid, detail: func(err error) error { return x.notImplemented(err.Error()) }},
+			{err: write.ErrInvalid, detail: func(err error) error { return x.notImplemented(err.Error()) }},
 		},
 	}
 }
@@ -182,9 +182,9 @@ func isNull(raw json.RawMessage) bool {
 
 // wholeRef is the full name of a branch or tag asked for by either name, a branch before a
 // tag of the same name (believed). One there isn't stays as it was asked for.
-func wholeRef(refs prproj.GitRefs, asked string) string {
+func wholeRef(refs prdb.GitRefs, asked string) string {
 	for _, name := range []string{asked, gitmodel.HeadsPrefix + asked, gitmodel.TagsPrefix + asked} {
-		if slices.ContainsFunc(refs.Refs, func(g prproj.GitRef) bool { return g.Name == name }) {
+		if slices.ContainsFunc(refs.Refs, func(g prdb.GitRef) bool { return g.Name == name }) {
 			return name
 		}
 	}

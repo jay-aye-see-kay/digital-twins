@@ -13,12 +13,12 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// TypeJobUnblocked is the event type of JobUnblocked.
-const TypeJobUnblocked eventlog.Type = "job_unblocked"
+// TypeJobUnblocked is the write type of JobUnblocked.
+const TypeJobUnblocked write.Type = "job_unblocked"
 
 // MaxMetaData is the most that a value of meta-data has: "a maximum of 100 kilobytes".
 const MaxMetaData = 100 << 10
@@ -35,11 +35,11 @@ type JobUnblocked struct {
 	Unblocker string `json:"unblocker,omitempty"`
 }
 
-// EventType implements eventlog.Payload.
-func (JobUnblocked) EventType() eventlog.Type { return TypeJobUnblocked }
+// WriteType implements write.Payload.
+func (JobUnblocked) WriteType() write.Type { return TypeJobUnblocked }
 
-func (p JobUnblocked) check(d state, ev eventlog.Event) error {
-	if err := orgdomain.RequireAdministrator(d.DB, ev, p.Organization); err != nil {
+func (p JobUnblocked) check(d state, w write.Write) error {
+	if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
 	if p.Unblocker != "" {
@@ -51,30 +51,30 @@ func (p JobUnblocked) check(d state, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if err := b.unblockable(j, ev.At); err != nil {
+	if err := b.unblockable(j, w.At); err != nil {
 		return err
 	}
 	_, refusals := FillFields(j.fields(d.DB), p.Fields)
 	return refusal.Because(refusals...)
 }
 
-func (p JobUnblocked) apply(tx projection.Tx, ev eventlog.Event) {
+func (p JobUnblocked) apply(tx statedb.Tx, w write.Write) {
 	b, j := p.checked(tx)
-	metaData, by := map[string]string{}, ev.Actor
+	metaData, by := map[string]string{}, w.Actor
 	if p.Unblocker != "" {
 		by = p.Unblocker
 	}
-	tx.Get(`SELECT meta_data FROM builds WHERE id = ?`, []any{b.id}, projection.ScanJSON(&metaData))
+	tx.Get(`SELECT meta_data FROM builds WHERE id = ?`, []any{b.id}, statedb.ScanJSON(&metaData))
 	filled, _ := FillFields(j.fields(tx.DB), p.Fields)
 	maps.Copy(metaData, filled) // "the build retains whichever value was written last"
 	tx.Exec(`UPDATE builds SET meta_data = ?, unblocker_id = (SELECT id FROM users WHERE email_key = ?) WHERE id = ?`, encoded(metaData), orgdomain.Fold(by), b.id)
-	tx.Exec(`UPDATE jobs SET unblocked_at = ?, unblocked_by = (SELECT id FROM users WHERE email_key = ?) WHERE id = ?`, projection.FormatTime(ev.At), orgdomain.Fold(by), j.id)
-	derive(tx, ev, b.id, cause{unblocked: true})
+	tx.Exec(`UPDATE jobs SET unblocked_at = ?, unblocked_by = (SELECT id FROM users WHERE email_key = ?) WHERE id = ?`, statedb.FormatTime(w.At), orgdomain.Fold(by), j.id)
+	derive(tx, w, b.id, cause{unblocked: true})
 }
 
 // fields are those of a block or an input.
-func (j job) fields(db projection.DB) (out []steps.Field) {
-	db.Get(`SELECT fields FROM jobs WHERE id = ?`, []any{j.id}, projection.ScanJSON(&out))
+func (j job) fields(db statedb.DB) (out []steps.Field) {
+	db.Get(`SELECT fields FROM jobs WHERE id = ?`, []any{j.id}, statedb.ScanJSON(&out))
 	return out
 }
 

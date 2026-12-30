@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The viewer's merge and branch fields on a pull request (card 129b,
@@ -25,15 +25,15 @@ import (
 // fields do (resolver_pr_viewer.go): mergePullRequest's (prdomain.PRMerged,
 // pullwrite.Merge), updatePullRequestBranch's (prdomain.PlanBranchMerge),
 // createCommitOnBranch's (prdomain.BranchCommitted) and deleteRef's
-// (prproj.Reader.RefDeletion, prdomain.HeadRefDeleted). Believed
+// (prdb.Reader.RefDeletion, prdomain.HeadRefDeleted). Believed
 // throughout: no capture selects one of these fields.
 
 // mergeBranches is the base repository's branches, for a viewer field that
 // reads git.
-func (pr pullRequestResolver) mergeBranches(ctx context.Context, k pullStanding) (prproj.Branches, error) {
+func (pr pullRequestResolver) mergeBranches(ctx context.Context, k pullStanding) (prdb.Branches, error) {
 	br, err := pr.r.pulls.Branches(ctx, k.v, k.p.Repo)
 	if err != nil {
-		return prproj.Branches{}, fmt.Errorf("twin: the repository's branches: %w", err)
+		return prdb.Branches{}, fmt.Errorf("twin: the repository's branches: %w", err)
 	}
 	return br, nil
 }
@@ -49,7 +49,7 @@ func (pr pullRequestResolver) mayMerge(ctx context.Context, k pullStanding, muta
 }
 
 // headGone says the pull request's head branch was deleted or isn't there.
-func headGone(br prproj.Branches, p prproj.Pull) bool {
+func headGone(br prdb.Branches, p prdb.Pull) bool {
 	_, ok := br.Store.Tip(p.HeadBranch)
 	return p.HeadDeleted || !ok
 }
@@ -162,7 +162,7 @@ func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *mo
 	// Only the refusal is read: the commit's identity and date don't decide
 	// whether the merge can be made.
 	merger := gitmodel.Identity{Name: string(k.v), Email: string(k.v)}
-	merged, err := prdomain.PlanBranchMerge(br.Store, pullwrite.UpdateBranchMerge(p), merger, eventlog.Event{})
+	merged, err := prdomain.PlanBranchMerge(br.Store, pullwrite.UpdateBranchMerge(p), merger, write.Write{})
 	switch {
 	case errors.Is(err, prdomain.ErrNothingToMerge):
 		return false, nil
@@ -352,7 +352,7 @@ func (pr pullRequestResolver) canPushHead(ctx context.Context, obj *model.PullRe
 // request's head_ref_deleted (RefDeletion). Not implemented: a head in a fork, an open pull request's head (deleting it,
 // which closes the pull request, isn't modelled), a branch another open
 // pull request heads, and a closed (not merged) pull request's head an open
-// one has as its base (the domain refuses each as unmodelled). A merged
+// one has as its base (the check refuses each as unmodelled). A merged
 // pull request's head that open ones are based on can be deleted: they are
 // retargeted (card 133c; one the twin can't retarget is refused on the
 // delete itself).
@@ -401,7 +401,7 @@ func (pr pullRequestResolver) ViewerCanDeleteHeadRef(ctx context.Context, obj *m
 		// The open pull requests based on it are retargeted (card 133c).
 		return true, nil
 	}
-	based, err := pr.r.pulls.Pulls(ctx, k.v, p.Repo, prproj.PullQuery{Base: p.HeadBranch, States: []prdomain.State{prdomain.Open}, Page: projection.PageArgs{Size: 0}})
+	based, err := pr.r.pulls.Pulls(ctx, k.v, p.Repo, prdb.PullQuery{Base: p.HeadBranch, States: []prdomain.State{prdomain.Open}, Page: statedb.PageArgs{Size: 0}})
 	if err != nil {
 		return false, fmt.Errorf("twin: the pull requests based on %s: %w", p.HeadBranch, err)
 	}

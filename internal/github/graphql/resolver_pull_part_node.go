@@ -7,10 +7,10 @@ import (
 	gqlgen "github.com/99designs/gqlgen/graphql"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // node(id:) of the parts of a pull request whose IDs aren't [0, repository,
@@ -60,7 +60,7 @@ func (r *Resolver) pullCommitNode(ctx context.Context, id string) (model.Node, e
 	v := viewerOf(ctx)
 	c, err := r.pulls.PullCommitOf(ctx, v, pullID, sha)
 	if err == nil && c.RepoID != repoID {
-		err = prproj.ErrNotFound
+		err = prdb.ErrNotFound
 	}
 	if err != nil {
 		return nil, fail(err, missing)
@@ -87,7 +87,7 @@ func (r *Resolver) reactionNode(ctx context.Context, id string) (model.Node, err
 	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	rc, err := r.pulls.ReactionByID(ctx, viewerOf(ctx), n)
 	if err == nil && rc.NodeID() != id {
-		err = prproj.ErrNotFound
+		err = prdb.ErrNotFound
 	}
 	if err != nil {
 		return nil, fail(err, missing)
@@ -109,7 +109,7 @@ func (r *Resolver) reactionNode(ctx context.Context, id string) (model.Node, err
 }
 
 // reactedTo is the kind and database ID of what a reaction is on.
-func reactedTo(rc prproj.Reaction) (ids.Kind, int64) {
+func reactedTo(rc prdb.Reaction) (ids.Kind, int64) {
 	switch rc.Subject {
 	case prdomain.OnIssueComment:
 		return ids.IssueComment, rc.SubjectID

@@ -7,13 +7,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Commit comments (card 354, docs/domain-git.md#commit-comments): a comment on
@@ -27,7 +27,7 @@ import (
 // commitComment is a commit comment as REST shows it. path, position and line
 // are null: the twin has no comment on a file or a line. Its html_url is the
 // commit's page at the comment (the description's example).
-func (s *service) commitComment(ctx context.Context, x *exchange, v auth.Viewer, c prproj.CommitComment) (*obj, error) {
+func (s *service) commitComment(ctx context.Context, x *exchange, v auth.Viewer, c prdb.CommitComment) (*obj, error) {
 	api := fmt.Sprintf("%s/comments/%d", x.repoAPI(c.Repo), c.ID)
 	reactions, err := s.reactions(ctx, v, 0, prdomain.OnCommitComment, c.ID, api)
 	if err != nil {
@@ -43,7 +43,7 @@ func (s *service) commitComment(ctx context.Context, x *exchange, v auth.Viewer,
 }
 
 // commitCommentRead is a commit comment in the generated type.
-func (s *service) commitCommentRead(ctx context.Context, x *exchange, v auth.Viewer, c prproj.CommitComment) (oas.CommitComment, error) {
+func (s *service) commitCommentRead(ctx context.Context, x *exchange, v auth.Viewer, c prdb.CommitComment) (oas.CommitComment, error) {
 	var out oas.CommitComment
 	o, err := s.commitComment(ctx, x, v, c)
 	if err != nil {
@@ -54,17 +54,17 @@ func (s *service) commitCommentRead(ctx context.Context, x *exchange, v auth.Vie
 
 // commitCommentIn finds a commit comment of the path's repository: one in
 // another is the same 404 (believed, as an issue comment's).
-func (s *service) commitCommentIn(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prproj.CommitComment, orgproj.Repo, error) {
+func (s *service) commitCommentIn(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prdb.CommitComment, orgdb.Repo, error) {
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
-		return prproj.CommitComment{}, r, err
+		return prdb.CommitComment{}, r, err
 	}
 	c, err := s.pulls.CommitCommentByID(ctx, v, id)
-	if errors.Is(err, prproj.ErrNotFound) || (err == nil && c.RepoID != r.ID) {
-		return prproj.CommitComment{}, r, x.notFound()
+	if errors.Is(err, prdb.ErrNotFound) || (err == nil && c.RepoID != r.ID) {
+		return prdb.CommitComment{}, r, x.notFound()
 	}
 	if err != nil {
-		return prproj.CommitComment{}, r, fmt.Errorf("commit comment: %w", err)
+		return prdb.CommitComment{}, r, fmt.Errorf("commit comment: %w", err)
 	}
 	return c, r, nil
 }
@@ -73,7 +73,7 @@ func (s *service) commitCommentIn(ctx context.Context, x *exchange, v auth.Viewe
 // SHA. A ref or an abbreviated SHA in its place, and a commit that isn't
 // there, aren't implemented: nothing says whether GitHub resolves the one, or
 // what it answers the other.
-func (s *service) commentedCommit(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, sha string) (*gitmodel.Commit, error) {
+func (s *service) commentedCommit(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, sha string) (*gitmodel.Commit, error) {
 	g, err := s.gitObjects(ctx, x, v, r.FullName())
 	if err != nil {
 		return nil, err
@@ -90,7 +90,7 @@ func (s *service) commentedCommit(ctx context.Context, x *exchange, v auth.Viewe
 
 // commitCommentList is a page of a repository's commit comments, on one
 // commit or, with no sha, on all, by ascending ID (documented), with its Link.
-func (s *service) commitCommentList(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, sha, perPage, page, path string) ([]oas.CommitComment, oas.OptString, error) {
+func (s *service) commitCommentList(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, sha, perPage, page, path string) ([]oas.CommitComment, oas.OptString, error) {
 	pg, err := x.paginate(perPage, page)
 	if err != nil {
 		return nil, oas.OptString{}, err
@@ -155,7 +155,7 @@ func (s *service) ReposGetCommitComment(ctx context.Context, params oas.ReposGet
 // commitCommentWritable is the checks before a commit comment write, once
 // its repository is found: 403 for an archived one (believed, as card 073's
 // writes), and a blocked user's by name.
-func (s *service) commitCommentWritable(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo) error {
+func (s *service) commitCommentWritable(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo) error {
 	if r.Archived {
 		return x.fail(http.StatusForbidden, msgArchived)
 	}
@@ -188,12 +188,12 @@ func (s *service) ReposCreateCommitComment(ctx context.Context, req *oas.ReposCr
 	if strings.TrimSpace(req.Body) == "" {
 		return nil, x.unrecorded("a commit comment with a blank body")()
 	}
-	ev, err := s.commandEvent(x, v, prdomain.CommitCommentPosted{Repo: r.FullName(), SHA: c.SHA, Body: req.Body},
+	w, err := s.commandWrite(x, v, prdomain.CommitCommentPosted{Repo: r.FullName(), SHA: c.SHA, Body: req.Body},
 		refusals{notAllowed: x.unrecorded("a commit comment it refuses"), reference: x.notFound, invalid: x.unrecorded("a commit comment with a body it refuses")})
 	if err != nil {
 		return nil, err
 	}
-	made, err := s.pulls.CommitCommentByID(ctx, v, ev.Seq)
+	made, err := s.pulls.CommitCommentByID(ctx, v, w.Seq)
 	if err != nil {
 		return nil, fmt.Errorf("the written commit comment: %w", err)
 	}
@@ -206,13 +206,13 @@ func (s *service) ReposCreateCommitComment(ctx context.Context, req *oas.ReposCr
 
 // commitCommentForWrite is the comment an edit or a deletion names, after the
 // write gate and the repository's checks.
-func (s *service) commitCommentForWrite(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prproj.CommitComment, error) {
+func (s *service) commitCommentForWrite(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prdb.CommitComment, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return prproj.CommitComment{}, err
+		return prdb.CommitComment{}, err
 	}
 	c, r, err := s.commitCommentIn(ctx, x, v, owner, repo, id)
 	if err != nil {
-		return prproj.CommitComment{}, err
+		return prdb.CommitComment{}, err
 	}
 	return c, s.commitCommentWritable(ctx, x, v, r)
 }
@@ -284,16 +284,16 @@ func (s *service) ReactionsListForCommitComment(ctx context.Context, params oas.
 // commitCommentForReaction is the comment a reaction write names, after the
 // write gate and the repository's checks; a user whom the comment's author
 // blocked is refused by name too.
-func (s *service) commitCommentForReaction(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prproj.CommitComment, error) {
+func (s *service) commitCommentForReaction(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prdb.CommitComment, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return prproj.CommitComment{}, err
+		return prdb.CommitComment{}, err
 	}
 	c, r, err := s.commitCommentIn(ctx, x, v, owner, repo, id)
 	if err != nil {
-		return prproj.CommitComment{}, err
+		return prdb.CommitComment{}, err
 	}
 	if r.Archived {
-		return prproj.CommitComment{}, x.fail(http.StatusForbidden, msgArchived)
+		return prdb.CommitComment{}, x.fail(http.StatusForbidden, msgArchived)
 	}
 	return c, s.notBlocked(ctx, x, v, r, blocks.Comment(c.Author))
 }
@@ -310,7 +310,7 @@ func (s *service) ReactionsCreateForCommitComment(ctx context.Context, req *oas.
 		return nil, err
 	}
 	content := prdomain.Content(req.Content)
-	have, err := s.pulls.Reactions(ctx, v, 0, prdomain.OnCommitComment, c.ID, prproj.ReactionQuery{Content: content, Page: childPage()})
+	have, err := s.pulls.Reactions(ctx, v, 0, prdomain.OnCommitComment, c.ID, prdb.ReactionQuery{Content: content, Page: childPage()})
 	if err != nil {
 		return nil, fmt.Errorf("reactions: %w", err)
 	}
@@ -320,12 +320,12 @@ func (s *service) ReactionsCreateForCommitComment(ctx context.Context, req *oas.
 			return (*oas.ReactionsCreateForCommitCommentOK)(&out), err
 		}
 	}
-	ev, err := s.commandEvent(x, v, prdomain.CommitCommentReactionAdded{Repo: c.Repo, Comment: c.ID, Content: content},
+	w, err := s.commandWrite(x, v, prdomain.CommitCommentReactionAdded{Repo: c.Repo, Comment: c.ID, Content: content},
 		refusals{notAllowed: x.notFound, reference: x.notFound, invalid: x.unrecorded("a reaction it refuses")})
 	if err != nil {
 		return nil, err
 	}
-	rc, err := s.pulls.ReactionByID(ctx, v, ev.Seq)
+	rc, err := s.pulls.ReactionByID(ctx, v, w.Seq)
 	if err != nil {
 		return nil, fmt.Errorf("the written reaction: %w", err)
 	}
@@ -344,7 +344,7 @@ func (s *service) ReactionsDeleteForCommitComment(ctx context.Context, params oa
 		return err
 	}
 	rc, err := s.pulls.ReactionByID(ctx, v, int64(params.ReactionID))
-	if errors.Is(err, prproj.ErrNotFound) || (err == nil && (rc.Subject != prdomain.OnCommitComment || rc.SubjectID != c.ID)) {
+	if errors.Is(err, prdb.ErrNotFound) || (err == nil && (rc.Subject != prdomain.OnCommitComment || rc.SubjectID != c.ID)) {
 		return x.notFound()
 	}
 	if err != nil {

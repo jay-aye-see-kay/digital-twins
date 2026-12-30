@@ -429,7 +429,7 @@ pass() { # <version> <tag> <anon budget>
   rd 200 admin GET "/repos/$R/issues/$n1/timeline?per_page=3&page=2"
   rd 200 admin GET "/repos/$R/issues/$n4/timeline"
   rd 404 admin GET "/repos/$R/issues/9999/timeline"
-  # since is no documented parameter of the events lists: what GitHub does with it
+  # since is no documented parameter of the writes lists: what GitHub does with it
   rd 200 admin GET "/repos/$R/issues/$n1/events?since=2099-01-01T00:00:00Z"
   rd 200 admin GET "/repos/$R/issues/$n1/events?since=2000-01-01T00:00:00Z&per_page=2"
   rd 200 admin GET "/repos/$R/issues/events?since=2099-01-01T00:00:00Z"

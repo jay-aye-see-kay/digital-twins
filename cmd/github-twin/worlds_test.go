@@ -7,20 +7,20 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command/commandtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // tell has the command at the origin api go on with writes that it has no request for.
-func tell(t *testing.T, api string, drafts ...eventlog.Draft) {
+func tell(t *testing.T, api string, drafts ...write.Draft) {
 	t.Helper()
-	commandtest.Tell(t, api, func(from *projection.Image) (*engine.Shell, error) {
+	commandtest.Tell(t, api, func(from *statedb.Image) (*engine.Shell, error) {
 		return shell(twin.Config{From: from, Webhooks: webhooktest.Checked(t, rest.NewPayloads(api))})
 	}, drafts...)
 }

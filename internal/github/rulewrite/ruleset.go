@@ -8,14 +8,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What REST's and GraphQL's ruleset writes share (card 227,
 // docs/rulesets.md#reading-and-writing): a ruleset's rules as the list both APIs
-// have, and the event a create or an update comes to. Each API reads its own
+// have, and the write a create or an update comes to. Each API reads its own
 // input into a RulesetChange, and words the refusals.
 
 // The types of the rules the twin has a model of, as REST names them. GraphQL's
@@ -46,7 +46,7 @@ type Rule struct {
 // GitHub makes of one (R12).
 var ErrRuleTwice = errors.New("two rules of one type in a ruleset")
 
-// Rules is a list of rules as an event has them. A type the twin has no model of
+// Rules is a list of rules as a write has them. A type the twin has no model of
 // is kept as Unmodelled, for the domain to refuse by name.
 func Rules(list []Rule) (prdomain.RulesetRules, error) {
 	var out prdomain.RulesetRules
@@ -83,7 +83,7 @@ func Rules(list []Rule) (prdomain.RulesetRules, error) {
 }
 
 // RuleList is Rules' inverse: a ruleset's rules in the order the APIs show them,
-// the event's (R12).
+// the write's (R12).
 func RuleList(r prdomain.RulesetRules) []Rule {
 	out := []Rule{}
 	add := func(on bool, rule Rule) {
@@ -115,7 +115,7 @@ type RulesetChange struct {
 }
 
 // RefConditions are a ruleset's conditions on a ref's name. A nil Include is one
-// left out, which the domain refuses by name (R1).
+// left out, which the check refuses by name (R1).
 type RefConditions struct{ Include, Exclude []string }
 
 // on is a ruleset with the parts the change has replaced, each whole (R15).
@@ -137,14 +137,14 @@ func set[T any](to, from *T) {
 	}
 }
 
-// CreateRuleset is the event that makes a ruleset of repo.
+// CreateRuleset is the write that makes a ruleset of repo.
 func CreateRuleset(repo string, c RulesetChange) prdomain.RepositoryRulesetCreated {
 	return prdomain.RepositoryRulesetCreated{Repo: repo, Ruleset: c.on(prdomain.Ruleset{})}
 }
 
-// EditRuleset is the event that changes a ruleset of repo, or nil when that
+// EditRuleset is the write that changes a ruleset of repo, or nil when that
 // leaves it as it is, as Edit has it.
-func EditRuleset(repo string, was prproj.Ruleset, c RulesetChange) (eventlog.Payload, error) {
+func EditRuleset(repo string, was prdb.Ruleset, c RulesetChange) (write.Payload, error) {
 	now := c.on(was.Says)
 	x, err := json.Marshal(was.Says.Kept())
 	if err != nil {

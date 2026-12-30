@@ -5,17 +5,17 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Opening a pull request over REST (milestone 4,
 // docs/rest-pull-requests.md#writes): POST /repos/{owner}/{repo}/pulls as a
-// command handler (write.go) on the domain's pr_opened, the event a story
+// command handler (write.go) on the domain's pr_opened, the write a story
 // tells. Captured: every 201 of the lab (pr-bumps 008, review-decision 007,
 // bump-timing 006, ties 005, 008 and 011, edges 005, diffs 052, diff-lines
 // 035, merge-gate 007, push-lag 005, merge-ok 007, 039 and 062,
@@ -83,7 +83,7 @@ func (s *service) PullsCreate(ctx context.Context, req *oas.PullsCreateReq, para
 	case m:
 		return nil, x.unrecorded("maintainer_can_modify on a head in the repository itself")()
 	}
-	evs, err := s.commandAll(x, v, []cause{{payload: open, refusals: refusals{
+	writes, err := s.commandAll(x, v, []cause{{payload: open, refusals: refusals{
 		notAllowed: x.unrecorded("opening a pull request without the right to (write on the repository for a head in it)"),
 		invalid:    x.unrecorded("a pull request it refuses (no title, a branch name it refuses, no commits between the branches, or maintainer_can_modify where it isn't allowed)"),
 		reference:  x.unrecorded("a pull request whose base or head branch, or head repository, isn't there"),
@@ -92,7 +92,7 @@ func (s *service) PullsCreate(ctx context.Context, req *oas.PullsCreateReq, para
 	if err != nil {
 		return nil, err
 	}
-	p, err := s.pulls.PullByID(ctx, v, evs[len(evs)-1].Seq)
+	p, err := s.pulls.PullByID(ctx, v, writes[len(writes)-1].Seq)
 	if err != nil {
 		return nil, fmt.Errorf("the new pull request: %w", err)
 	}
@@ -109,7 +109,7 @@ func (s *service) PullsCreate(ctx context.Context, req *oas.PullsCreateReq, para
 
 // forkOf is owner's repository in r's fork network that the viewer can see
 // (pullwrite.HeadFork, shared with GraphQL's createPullRequest).
-func (s *service) forkOf(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, owner string) (string, error) {
+func (s *service) forkOf(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, owner string) (string, error) {
 	found, u, err := pullwrite.HeadFork(ctx, s.reader, v, r, owner)
 	if err != nil {
 		return "", fmt.Errorf("the head's fork: %w", err)

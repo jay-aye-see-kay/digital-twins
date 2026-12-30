@@ -5,10 +5,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The lab tells without error, and the same way twice.
@@ -39,7 +39,7 @@ func TestDiffPatchSizes(t *testing.T) {
 	}
 }
 
-// A plan leaves out exactly the acts of one chapter whose events are all
+// A plan leaves out exactly the acts of one chapter whose writes are all
 // claimed, and nothing else; with nothing claimed it is all of them.
 func TestPlanWithout(t *testing.T) {
 	t.Parallel()
@@ -47,7 +47,7 @@ func TestPlanWithout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	locks := func(typ eventlog.Type, _ string) bool {
+	locks := func(typ write.Type, _ string) bool {
 		return typ == prdomain.TypeIssueLocked || typ == prdomain.TypeIssueUnlocked
 	}
 	if left, changed := p.Without("pr-bumps", nil); changed || !reflect.DeepEqual(left, p.Writes()) {
@@ -58,14 +58,14 @@ func TestPlanWithout(t *testing.T) {
 		t.Fatal("pr-bumps locks and unlocks a pull request, yet nothing was left out")
 	}
 	for _, d := range left {
-		if locks(d.Payload.EventType(), "") {
-			t.Errorf("a %s left in what pr-bumps replays against", d.Payload.EventType())
+		if locks(d.Payload.WriteType(), "") {
+			t.Errorf("a %s left in what pr-bumps replays against", d.Payload.WriteType())
 		}
 	}
 	// Another chapter's acts all stay: their writes aren't sent in this
 	// replay (pr-bumps' locks are the only ones in the lab).
 	if _, changed := p.Without("ties", locks); changed {
-		t.Error("ties' writes changed for events only pr-bumps tells")
+		t.Error("ties' writes changed for writes only pr-bumps tells")
 	}
 	if _, changed := p.Without(lab.Setup, locks); changed {
 		t.Error("the setup's writes changed")

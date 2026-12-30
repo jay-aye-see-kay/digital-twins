@@ -17,17 +17,16 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // fixture is a twin, its API's origin and a registry's, whose
@@ -57,7 +56,7 @@ func newFixture(t *testing.T, handler func(f *fixture) http.HandlerFunc) *fixtur
 	}
 	f := &fixture{t: t, twin: tw}
 	f.origin = registry.New(tw, registry.Config{
-		Name:   faultdomain.RegistryContainer,
+		Name:   faults.RegistryContainer,
 		Number: 7,
 		Header: http.Header{"X-Constant": {"yes"}},
 		Fail: func(w http.ResponseWriter, message string) {
@@ -118,7 +117,7 @@ func (f *fixture) apiAnswers(when string) {
 	if a := f.do(http.MethodGet, f.api.URL+"/users/alice", "alice-token", ""); a.status != http.StatusOK {
 		f.t.Errorf("%s: a read is %d %s", when, a.status, a.body)
 	}
-	f.twin.Tell(f.t, eventlog.By("alice", orgdomain.TokenIssued{Token: strings.ReplaceAll(when, " ", "-"), Login: "alice", Scopes: []string{}}))
+	f.twin.Tell(f.t, write.By("alice", orgdomain.TokenIssued{Token: strings.ReplaceAll(when, " ", "-"), Login: "alice", Scopes: []string{}}))
 }
 
 // A client that has read the start of a long answer, and reads no more for now,
@@ -193,7 +192,7 @@ func TestASlowPushHoldsNothingUp(t *testing.T) {
 			}
 			f.origin.Run(w, r, func(*http.Request) (origin.Answer, error) {
 				var data []byte
-				err := f.twin.UseUp(func(tx projection.Tx) (err error) {
+				err := f.twin.UseUp(func(tx statedb.Tx) (err error) {
 					if err = blob.Keep(tx, u.Ref()); err == nil {
 						data, err = blob.In(tx.DB).Bytes(blob.Ref{Digest: u.Ref().Digest, Size: u.Size()})
 					}
@@ -238,7 +237,7 @@ func TestADecisionThatFails(t *testing.T) {
 			return nil, err //nolint:wrapcheck // a test's own
 		}, "twin error: " + origin.ErrBody.Error()},
 		"a fault": {func(*http.Request) (origin.Answer, error) {
-			return nil, fmt.Errorf("%w: %w", projection.ErrFault, errTrouble)
+			return nil, fmt.Errorf("%w: %w", statedb.ErrFault, errTrouble)
 		}, "twin error: the twin is at fault: "},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -258,12 +257,12 @@ func TestADecisionThatFails(t *testing.T) {
 // brokenTwin refuses, as a twin that is at fault does.
 type brokenTwin struct{}
 
-func (brokenTwin) UseUp(func(tx projection.Tx) error) error { return nil }
+func (brokenTwin) UseUp(func(tx statedb.Tx) error) error { return nil }
 
-func (brokenTwin) Exclusive(func() error) error { return projection.ErrFault }
+func (brokenTwin) Exclusive(func() error) error { return statedb.ErrFault }
 
-func (brokenTwin) MatchFault(context.Context, faultdomain.Request) (*faultproj.Rule, error) {
-	return nil, projection.ErrFault
+func (brokenTwin) MatchFault(context.Context, faults.Request) (*faults.InForce, error) {
+	return nil, statedb.ErrFault
 }
 
 func (brokenTwin) ReadClock() twin.ClockState {

@@ -3,7 +3,7 @@ package world
 import (
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // The base world's plain issues (card 089, docs/base-world.md#plain-issues): a

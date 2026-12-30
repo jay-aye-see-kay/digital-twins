@@ -2,7 +2,7 @@
 // (docs/packages.md#the-container-registry): signing in, which is the challenge,
 // /token, and who may do what on each request (signin.go), pulling (pulls.go), and
 // pushing, which is blobs (uploads.go) and then the manifest that names them, the
-// one event (pushes.go). Every other path is a 501 in the registry's own shape.
+// one write (pushes.go). Every other path is a 501 in the registry's own shape.
 package container
 
 import (
@@ -13,10 +13,10 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
@@ -69,7 +69,7 @@ type handler struct {
 func New(t *twin.Twin, url string) http.Handler {
 	h := &handler{
 		origin: registry.New(t, registry.Config{
-			Name:   faultdomain.RegistryContainer,
+			Name:   faults.RegistryContainer,
 			Number: 1,
 			URL:    url,
 			Header: http.Header{
@@ -151,7 +151,7 @@ func (h *handler) route(w http.ResponseWriter, r *http.Request) {
 		h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) { return h.push(r, on) })
 	case onRepository && r.Method == http.MethodDelete && (on.kind == manifests || on.kind == blobs):
 		h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
-			if _, refused, err := h.enter(r, on.repository, pkgproj.Publish); err != nil || refused != nil {
+			if _, refused, err := h.enter(r, on.repository, pkgdb.Publish); err != nil || refused != nil {
 				return refused, err
 			}
 			return unsupported, nil
@@ -198,14 +198,14 @@ func writeErrorAs(w http.ResponseWriter, media string, status int, code, message
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	}
-	write(w, media, status, struct {
+	respond(w, media, status, struct {
 		Errors []item `json:"errors"`
 	}{[]item{{code, message}}})
 }
 
 // write answers with a body and the newline that ends ghcr's: each is a byte longer
 // than its JSON (captured: registries 002, 005, 007), which is believed to be that.
-func write(w http.ResponseWriter, media string, status int, body any) {
+func respond(w http.ResponseWriter, media string, status int, body any) {
 	data, err := json.Marshal(body)
 	if err != nil {
 		panic(err) // strings

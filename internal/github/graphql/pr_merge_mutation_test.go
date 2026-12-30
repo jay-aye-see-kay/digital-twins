@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -17,7 +17,7 @@ import (
 
 // Card 124: the merge mutations. No capture sends them, so each answer is
 // believed (REST's captured merges of the same causes), and each case the
-// twin doesn't model is NOT_IMPLEMENTED with nothing appended.
+// twin doesn't model is NOT_IMPLEMENTED with nothing written.
 
 // mergeWorld: alice owns acme/api, whose main needs one approval; bob has
 // write, rita read. acme/api#1 (feature) is bob's, approved by alice and a
@@ -67,7 +67,7 @@ const (
 	aliTok  = "token:alice-token"
 )
 
-// TestMergePullRequestGraphQL: the domain's refusals in GitHub's words,
+// TestMergePullRequestGraphQL: the check's refusals in GitHub's words,
 // the refusals the twin doesn't model, and a squash with its own commit
 // message, merged by bob.
 func TestMergePullRequestGraphQL(t *testing.T) {
@@ -75,11 +75,11 @@ func TestMergePullRequestGraphQL(t *testing.T) {
 	f := mergeWorld(t)
 	pr1, pr2, pr3, pr4 := mergeNodeID(f, 1), mergeNodeID(f, 2), mergeNodeID(f, 3), mergeNodeID(f, 4)
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(bobTok, fmt.Sprintf(mergeMut, pr4, "")) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(bobTok, fmt.Sprintf(mergeMut, pr4, "")) })
 	r.wantError(t, typeUnprocessable, `["mergePullRequest"]`, "At least 1 approving review is required by reviewers with write access.")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(aliTok, fmt.Sprintf(mergeMut, pr2, "")) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(aliTok, fmt.Sprintf(mergeMut, pr2, "")) })
 	r.wantError(t, typeUnprocessable, `["mergePullRequest"]`, "Pull Request is not mergeable")
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(bobTok, fmt.Sprintf(mergeMut, pr1, `, expectedHeadOid: "0000000000000000000000000000000000000000"`))
 	})
 	r.wantError(t, typeUnprocessable, `["mergePullRequest"]`, "Head branch was modified. Review and try the merge again.")
@@ -93,7 +93,7 @@ func TestMergePullRequestGraphQL(t *testing.T) {
 
 	head := str(lookup(f.ask(bobTok, fmt.Sprintf(headOid, 1)).Data, "repository", "pullRequest", "headRefOid"))
 	body := "Adds feature.txt."
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(bobTok, fmt.Sprintf(mergeMut, pr1, `, mergeMethod: SQUASH, expectedHeadOid: "`+head+`", commitHeadline: "Add a feature (#1)", commitBody: "Adds feature.txt."`))
 	}, twintest.Want{Actor: "bob", Payload: prdomain.PRMerged{
 		Repo: "acme/api", Number: 1, Method: gitmodel.Squash, SHA: head, CommitTitle: "Add a feature (#1)", CommitMessage: &body,
@@ -110,7 +110,7 @@ func TestUpdatePullRequestBranchGraphQL(t *testing.T) {
 	f := mergeWorld(t)
 	pr1, pr2 := mergeNodeID(f, 1), mergeNodeID(f, 2)
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(bobTok, fmt.Sprintf(updateMut, pr1, `, expectedHeadOid: "0000000000000000000000000000000000000000"`))
 	})
 	r.wantError(t, typeUnprocessable, `["updatePullRequestBranch"]`, "expected head sha didn't match current head ref.")
@@ -122,7 +122,7 @@ func TestUpdatePullRequestBranchGraphQL(t *testing.T) {
 		wantNI(t, f, c.login, fmt.Sprintf(updateMut, c.id, c.more), "updatePullRequestBranch", c.why)
 	}
 	head := str(lookup(f.ask(bobTok, fmt.Sprintf(headOid, 1)).Data, "repository", "pullRequest", "headRefOid"))
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(bobTok, fmt.Sprintf(updateMut, pr1, `, expectedHeadOid: "`+head+`", updateMethod: MERGE`))
 	}, twintest.Want{Actor: "bob", Payload: prdomain.BranchesMerged{Repo: "acme/api", Base: "feature", Head: "main", CommitMessage: "Merge branch 'main' into feature"}})
 	if got := str(lookup(r.Data, "updatePullRequestBranch", "pullRequest", "headRefOid")); got == head || len(r.Errors) != 0 {
@@ -148,7 +148,7 @@ func TestRevertPullRequestGraphQL(t *testing.T) {
 		"repository", "pullRequest", "mergeCommit", "oid"))
 	wantNI(t, f, ritaTok, fmt.Sprintf(revertMut, pr1, ""), "revertPullRequest", "a reader")
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(bobTok, fmt.Sprintf(revertMut, pr1, "")) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(bobTok, fmt.Sprintf(revertMut, pr1, "")) },
 		twintest.Want{Actor: "bob", Payload: prdomain.CommitReverted{Repo: "acme/api", Commit: merge, Onto: "main", Branch: "revert-1-feature"}},
 		twintest.Want{Actor: "bob", Payload: prdomain.PROpened{Repo: "acme/api", Title: `Revert "Add a feature"`, Body: "Reverts acme/api#1", Base: "main", Head: "revert-1-feature"}})
 	msg := `Revert \"Merge pull request #1 from acme/feature\"\n\nThis reverts commit ` + merge
@@ -170,7 +170,7 @@ func TestRevertPullRequestGraphQL(t *testing.T) {
 // a rebase's several commits.
 func TestRevertableRefusesASeveralCommitRebase(t *testing.T) {
 	t.Parallel()
-	p := prproj.Pull{MergeCommit: &prproj.Commit{SHA: "x"}, MergeMethod: gitmodel.Rebase}
+	p := prdb.Pull{MergeCommit: &prdb.Commit{SHA: "x"}, MergeMethod: gitmodel.Rebase}
 	p.State = prdomain.Merged
 	p.Commits = 2
 	p.Repository.Permission = orgdomain.Write

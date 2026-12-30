@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // start is half a second into a second, so resets show their truncation.
@@ -17,12 +17,12 @@ type budgets struct {
 	*Limiter
 
 	t     *testing.T
-	state *projection.Projection
+	state *statedb.State
 }
 
 func on(t *testing.T, overrides ...Override) budgets {
 	t.Helper()
-	p, err := projection.New(Module())
+	p, err := statedb.New(Module())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,25 +30,25 @@ func on(t *testing.T, overrides ...Override) budgets {
 	return budgets{New(overrides...), t, p}
 }
 
-func (l budgets) use(fn func(tx projection.Tx)) {
+func (l budgets) use(fn func(tx statedb.Tx)) {
 	l.t.Helper()
-	if err := l.state.Atomically(func(tx projection.Tx) error { fn(tx); return nil }); err != nil {
+	if err := l.state.Atomically(func(tx statedb.Tx) error { fn(tx); return nil }); err != nil {
 		l.t.Fatal(err)
 	}
 }
 
 func (l budgets) Budget(s Subject, r Resource, now time.Time) (b Budget, err error) {
-	l.use(func(tx projection.Tx) { b, err = l.Limiter.Budget(tx.DB, s, r, now) })
+	l.use(func(tx statedb.Tx) { b, err = l.Limiter.Budget(tx.DB, s, r, now) })
 	return b, err
 }
 
 func (l budgets) Spend(s Subject, r Resource, cost int, now time.Time) (b Budget, err error) {
-	l.use(func(tx projection.Tx) { b, err = l.Limiter.Spend(tx, s, r, cost, now) })
+	l.use(func(tx statedb.Tx) { b, err = l.Limiter.Spend(tx, s, r, cost, now) })
 	return b, err
 }
 
 func (l budgets) Overview(s Subject, now time.Time) (all []Budget) {
-	l.use(func(tx projection.Tx) { all = l.Limiter.Overview(tx.DB, s, now) })
+	l.use(func(tx statedb.Tx) { all = l.Limiter.Overview(tx.DB, s, now) })
 	return all
 }
 

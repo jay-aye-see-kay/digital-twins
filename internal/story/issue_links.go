@@ -1,6 +1,6 @@
 package story
 
-import "github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+import "github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 
 // The links between plain issues, and pinning (card 097). Each is done by the
 // issue's current actor; sub is another issue, in this or another repository.

@@ -6,7 +6,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
@@ -26,7 +26,7 @@ func (a *artifactDownloads) answer(r *http.Request) (origin.Answer, error) {
 		return refuseLink(http.StatusForbidden, errLink.Error()), nil
 	}
 	file, err := a.twin.Pulls().ArtifactFile(r.Context(), id)
-	if errors.Is(err, prproj.ErrNotFound) || err == nil && file.Expired(now) {
+	if errors.Is(err, prdb.ErrNotFound) || err == nil && file.Expired(now) {
 		return refuseLink(http.StatusNotFound, "the artifact was deleted, or has expired, since the link to it was made"), nil
 	}
 	if err != nil {

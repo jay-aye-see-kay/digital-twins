@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // An App authenticates as itself with a JWT (card 081): RS256, signed with
@@ -51,9 +51,9 @@ var (
 // MaxJWTLife is the longest a JWT may live: its exp at most this after now.
 const MaxJWTLife = 10 * time.Minute
 
-// Apps looks up the App a JWT's iss names. *orgproj.Reader implements it.
+// Apps looks up the App a JWT's iss names. *orgdb.Reader implements it.
 type Apps interface {
-	AppByIssuer(ctx context.Context, iss string) (orgproj.App, error)
+	AppByIssuer(ctx context.Context, iss string) (orgdb.App, error)
 }
 
 // LooksLikeJWT reports whether a bearer token is shaped as a JWT: three
@@ -102,7 +102,7 @@ func (a *Authenticator) App(ctx context.Context, token string) (Credential, erro
 	}
 	app, err := apps.AppByIssuer(ctx, iss)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound) || iss == "":
+	case errors.Is(err, orgdb.ErrNotFound) || iss == "":
 		return Credential{}, ErrJWTUndecodable
 	case err != nil:
 		return Credential{}, fmt.Errorf("resolve App: %w", err)

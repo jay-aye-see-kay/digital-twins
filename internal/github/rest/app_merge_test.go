@@ -8,31 +8,31 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // installed tells an App on every repository of acme with the permissions
 // (JSON), and its token, "<slug>-token".
-func installed(slug string, permissions map[string]string) []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: permissions}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: permissions}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}),
+func installed(slug string, permissions map[string]string) []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: permissions}),
+		write.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: permissions}),
+		write.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}),
 	}
 }
 
 // mainMoves gives acme/shop's main a commit that acme/shop#1's branch hasn't,
 // so that there is something to update it with.
-func mainMoves() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/shop", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Move on", Files: []prdomain.File{{Path: "NEWS.md", Content: "news\n"}}}}})}
+func mainMoves() []write.Draft {
+	return []write.Draft{write.By("alice", prdomain.CommitsPushed{Repo: "acme/shop", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Move on", Files: []prdomain.File{{Path: "NEWS.md", Content: "news\n"}}}}})}
 }
 
 // mergeOps are the merge and update operations an App may ask for.
@@ -49,12 +49,12 @@ const noGrant = "Resource not accessible by integration"
 func TestAppMergeAccess(t *testing.T) { //nolint:tparallel // its subtests share a world, and each checks what was appended
 	t.Parallel()
 	f, apps := newAppWriters(t)
-	f.append(mainMoves()...)
-	f.append(installed("pusher", map[string]string{"contents": "write", "metadata": "read"})...)
-	f.append(installed("keeper", map[string]string{"administration": "write", "contents": "read", "metadata": "read", "pull_requests": "write"})...)
-	f.append(installed("roamer", map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"})...)
-	f.append(eventlog.By("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"}),
-		eventlog.By("dave", prdomain.CommitsPushed{Repo: "dave/api", Branch: "fix", From: "main", Commits: []prdomain.PushedCommit{{Message: "Fix", Files: []prdomain.File{{Path: "fix.txt", Content: "fix\n"}}}}}))
+	f.tell(mainMoves()...)
+	f.tell(installed("pusher", map[string]string{"contents": "write", "metadata": "read"})...)
+	f.tell(installed("keeper", map[string]string{"administration": "write", "contents": "read", "metadata": "read", "pull_requests": "write"})...)
+	f.tell(installed("roamer", map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"})...)
+	f.tell(write.By("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"}),
+		write.By("dave", prdomain.CommitsPushed{Repo: "dave/api", Branch: "fix", From: "main", Commits: []prdomain.PushedCommit{{Message: "Fix", Files: []prdomain.File{{Path: "fix.txt", Content: "fix\n"}}}}}))
 	made := f.send(http.MethodPost, world.Dave, "/repos/acme/api/pulls", `{"title":"Fix","head":"dave:fix","base":"main","maintainer_can_modify":false}`)
 	wantStatus(t, made, http.StatusCreated, "")
 	fork := num(t, made.object(t), "number")
@@ -92,7 +92,7 @@ func TestAppMergeAccess(t *testing.T) { //nolint:tparallel // its subtests share
 				path := strings.NewReplacer("{owner}/{repo}", c.repo, "{pull_number}", strconv.Itoa(c.number)).Replace(op.path)
 				for _, version := range []string{"2022-11-28", "2026-03-10"} {
 					var r reply
-					twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, c.token, path, "", "X-GitHub-Api-Version", version) })
+					twintest.WantNoWrite(t, f.tw, func() { r = f.send(op.method, c.token, path, "", "X-GitHub-Api-Version", version) })
 					wantStatus(t, r, c.status, c.message)
 				}
 			})
@@ -111,13 +111,13 @@ func TestAppMergeAccess(t *testing.T) { //nolint:tparallel // its subtests share
 // comments, not on a merge.
 func wantAppMerges(t *testing.T, f *fixture, mender string) {
 	t.Helper()
-	f.append(eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
+	f.tell(write.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
 	update1 := prdomain.BranchesMerged{Repo: world.RepoShop, Base: "bulk-discount", Head: "main", CommitMessage: "Merge branch 'main' into bulk-discount"}
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, mender, "/repos/acme/shop/pulls/1/update-branch", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, mender, "/repos/acme/shop/pulls/1/update-branch", "") },
 		twintest.Want{Actor: "mender[bot]", Payload: update1})
 	wantStatus(t, r, http.StatusAccepted, msgUpdatingBranch)
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, "token:pusher-token", "/repos/acme/shop/pulls/1/merge", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, "token:pusher-token", "/repos/acme/shop/pulls/1/merge", "") },
 		twintest.Want{Actor: "pusher[bot]", Payload: prdomain.PRMerged{Repo: world.RepoShop, Number: 1, Method: gitmodel.MergeCommit}})
 	wantStatus(t, r, http.StatusOK, msgMerged)
 }
@@ -142,14 +142,14 @@ func TestAppMergeUnrenderable(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppWriters(t)
 	grants := map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}
-	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "blank", Name: "blank", Owner: "acme", Permissions: grants}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "blank", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: grants}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "blank-token", Login: "blank[bot]"}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "blank", Name: "blank", Owner: "acme", Permissions: grants}),
+		write.By("owen", orgdomain.AppInstalled{App: "blank", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: grants}),
+		write.By("twin", orgdomain.TokenIssued{Token: "blank-token", Login: "blank[bot]"}))
 
 	for _, op := range mergeOps() {
 		path := strings.NewReplacer("{owner}/{repo}", world.RepoShop, "{pull_number}", "1").Replace(op.path)
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(op.method, "token:blank-token", path, "") })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(op.method, "token:blank-token", path, "") })
 		wantStatus(t, r, http.StatusNotImplemented, "not implemented: an App registered without its homepage or permissions")
 	}
 }
@@ -166,10 +166,10 @@ func TestAppMerged(t *testing.T) {
 			t.Run(string(method)+" "+version, func(t *testing.T) {
 				t.Parallel()
 				f, apps := newAppWriters(t)
-				f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/shop", DeleteBranchOnMerge: new(true)}))
+				f.tell(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/shop", DeleteBranchOnMerge: new(true)}))
 				token := "token:" + apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 				var r reply
-				twintest.WantAppended(t, f.tw, func() {
+				twintest.WantWrites(t, f.tw, func() {
 					r = f.send(http.MethodPut, token, "/repos/acme/shop/pulls/1/merge", fmt.Sprintf(`{"merge_method":%q}`, method), "X-GitHub-Api-Version", version)
 				},
 					twintest.Want{Actor: "mender[bot]", Payload: prdomain.PRMerged{Repo: world.RepoShop, Number: 1, Method: method}},
@@ -200,7 +200,7 @@ func wantMergedBy(t *testing.T, f *fixture, sha string, method gitmodel.MergeMet
 		got = append(got, str(t, e, "event")+" "+str(t, sub(t, e, "actor"), "login"))
 	}
 	if want := []string{"merged " + bot, "closed " + bot, "head_ref_deleted " + bot}; !slices.Equal(got, want) {
-		t.Errorf("the events end %q, want %q", got, want)
+		t.Errorf("the writes end %q, want %q", got, want)
 	}
 	want := map[gitmodel.MergeMethod][2]string{gitmodel.MergeCommit: {bot, github}, gitmodel.Squash: {person, github}, gitmodel.Rebase: {person, bot}}[method]
 	commit := sub(t, read("/commits/"+sha).object(t), "commit")
@@ -219,7 +219,7 @@ func wantMergedBy(t *testing.T, f *fixture, sha string, method gitmodel.MergeMet
 func TestAppMergeAsync(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)
-	f.append(installed("pusher", map[string]string{"contents": "write", "metadata": "read"})...)
+	f.tell(installed("pusher", map[string]string{"contents": "write", "metadata": "read"})...)
 	const path = "/repos/acme/shop/pulls/1/merge-async"
 	token := "token:" + apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 	r := f.send(http.MethodPut, token, path, "")
@@ -241,17 +241,17 @@ func TestAppMergeAsync(t *testing.T) {
 // words, until its own approval counts; one that has administration:write too
 // is refused by name where that would matter (B13), as whether it merges as an
 // admin does isn't known. Its token narrowed off administration is refused the
-// same: the domain sees the installation.
+// same: the check sees the installation.
 func TestAppMergesPastARule(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppWriters(t)
-	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "ruler", Name: "ruler", Owner: "acme", URL: "https://acme.test/ruler", Permissions: map[string]string{"administration": "write", "contents": "write", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "ruler", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "contents": "write", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "ruler-token", Login: "ruler[bot]"}),
-		eventlog.By("owen", orgdomain.AppRegistered{Slug: "roamer", Name: "roamer", Owner: "acme", URL: "https://acme.test/roamer", Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "roamer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "roamer-token", Login: "roamer[bot]"}),
-		eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "ruler", Name: "ruler", Owner: "acme", URL: "https://acme.test/ruler", Permissions: map[string]string{"administration": "write", "contents": "write", "metadata": "read", "pull_requests": "write"}}),
+		write.By("owen", orgdomain.AppInstalled{App: "ruler", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "contents": "write", "metadata": "read", "pull_requests": "write"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "ruler-token", Login: "ruler[bot]"}),
+		write.By("owen", orgdomain.AppRegistered{Slug: "roamer", Name: "roamer", Owner: "acme", URL: "https://acme.test/roamer", Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}),
+		write.By("owen", orgdomain.AppInstalled{App: "roamer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "roamer-token", Login: "roamer[bot]"}),
+		write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}))
 	merge := func(slug string, status int, message string) {
 		t.Helper()
 		var r reply
@@ -259,7 +259,7 @@ func TestAppMergesPastARule(t *testing.T) {
 		if status == http.StatusOK {
 			do()
 		} else {
-			twintest.WantNothingAppended(t, f.tw, do)
+			twintest.WantNoWrite(t, f.tw, do)
 		}
 		wantStatus(t, r, status, message)
 	}
@@ -267,8 +267,8 @@ func TestAppMergesPastARule(t *testing.T) {
 	merge("roamer", http.StatusMethodNotAllowed, "At least 1 approving review is required by reviewers with write access.")
 	wantStatus(t, f.send(http.MethodPost, "token:roamer-token", "/repos/acme/shop/pulls/1/reviews", `{"event":"APPROVE"}`), http.StatusOK, "")
 	// gate's request for changes counts for nobody knows what, until dismissed.
-	gates := f.appended(eventlog.By("gate[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.ChangesRequested, Body: "x"}))
+	gates := f.told(write.By("gate[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.ChangesRequested, Body: "x"}))
 	merge("roamer", http.StatusNotImplemented, "not implemented: a merge "+reviewwrite.UnknownDecision)
-	f.append(eventlog.By("owen", prdomain.ReviewDismissed{Repo: "acme/shop", Number: 1, Review: gates, Message: "x"}))
+	f.tell(write.By("owen", prdomain.ReviewDismissed{Repo: "acme/shop", Number: 1, Review: gates, Message: "x"}))
 	merge("roamer", http.StatusOK, msgMerged)
 }

@@ -70,9 +70,9 @@ func (s *soup) ids(path, field string) []string {
 	return out
 }
 
-// event has the harness tell something, which may be refused.
+// write has the harness tell something, which may be refused.
 func (s *soup) event(kind, format string, args ...any) bool {
-	return s.fixture.event("twin", payload(s.t, kind, `{"organization":"acme",`+fmt.Sprintf(format, args...)+`}`)) == nil
+	return s.fixture.makes("twin", payload(s.t, kind, `{"organization":"acme",`+fmt.Sprintf(format, args...)+`}`)) == nil
 }
 
 // often is one of the first, and now and then the other.

@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const opsRelease = `name: Release
@@ -127,7 +127,7 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 		t.Helper()
 		var h handedJob
 		var said string
-		twintest.WantNothingAppended(t, f.twin, func() {
+		twintest.WantNoWrite(t, f.twin, func() {
 			r := f.do(http.MethodGet, fmt.Sprintf("/__control/actions/job?job=%d", job), "", "")
 			said = r.body
 			readerDecode(t, r, http.StatusOK, &h)
@@ -201,7 +201,7 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 	}
 
 	// What isn't handed.
-	twintest.WantNothingAppended(t, f.twin, func() {
+	twintest.WantNoWrite(t, f.twin, func() {
 		for what, c := range map[string]struct {
 			query string
 			want  int
@@ -219,10 +219,10 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 	})
 
 	// A run that somebody told, with its plan: nobody worked its contexts out.
-	f.tell(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoOps, Path: ".github/workflows/told.yml", Name: "Told", Event: "push", SHA: sha, Branch: "main", Title: "Told", Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
+	f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoOps, Path: ".github/workflows/told.yml", Name: "Told", Event: "push", SHA: sha, Branch: "main", Title: "Told", Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
 	readerDecode(t, f.do(http.MethodGet, ops+"/actions/runs", alice, ""), http.StatusOK, &runs)
 	run = runs.WorkflowRuns[0].ID
-	twintest.WantNothingAppended(t, f.twin, func() {
+	twintest.WantNoWrite(t, f.twin, func() {
 		r := f.do(http.MethodGet, fmt.Sprintf("/__control/actions/job?job=%d", jobs()["a"]), "", "")
 		if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "didn't start the run from a workflow file") {
 			t.Errorf("a told run's job: %d %s", r.status, r.body)

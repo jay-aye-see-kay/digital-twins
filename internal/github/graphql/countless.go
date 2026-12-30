@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/msgpack"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // countlessPrefix starts a countless cursor's bytes: GitHub's "cursor:v2:" and
@@ -25,8 +25,8 @@ const countlessPrefix = "cursor:v2:\x92\xc0"
 // believed: a page before a countless cursor is empty too, as after one is;
 // and a cursor of another shape (a CREATED_AT one) is INVALID_CURSOR_ARGUMENTS,
 // as for the other orderings.
-func countless[T any](read func(projection.PageArgs) (projection.Paged[T], error)) func(projection.PageArgs) (projection.Paged[T], error) {
-	return func(p projection.PageArgs) (projection.Paged[T], error) {
+func countless[T any](read func(statedb.PageArgs) (statedb.Paged[T], error)) func(statedb.PageArgs) (statedb.Paged[T], error) {
+	return func(p statedb.PageArgs) (statedb.Paged[T], error) {
 		if p.After == "" && p.Before == "" {
 			page, err := read(p)
 			if err != nil {
@@ -34,7 +34,7 @@ func countless[T any](read func(projection.PageArgs) (projection.Paged[T], error
 			}
 			for i, c := range page.Cursors {
 				if page.Cursors[i], err = countlessCursor(c); err != nil {
-					return projection.Paged[T]{}, err
+					return statedb.Paged[T]{}, err
 				}
 			}
 			if n := len(page.Cursors); n > 0 {
@@ -44,20 +44,20 @@ func countless[T any](read func(projection.PageArgs) (projection.Paged[T], error
 		}
 		for _, c := range []string{p.After, p.Before} {
 			if c != "" && !isCountless(c) {
-				return projection.Paged[T]{}, fmt.Errorf("%w: %q is not a cursor of this ordering", projection.ErrCursor, c)
+				return statedb.Paged[T]{}, fmt.Errorf("%w: %q is not a cursor of this ordering", statedb.ErrCursor, c)
 			}
 		}
-		all, err := read(projection.PageArgs{})
+		all, err := read(statedb.PageArgs{})
 		if err != nil {
 			return all, err
 		}
-		return projection.Paged[T]{Total: all.Total}, nil
+		return statedb.Paged[T]{Total: all.Total}, nil
 	}
 }
 
-// countlessCursor is a projection cursor as GitHub's [null, id].
+// countlessCursor is a state cursor as GitHub's [null, id].
 func countlessCursor(s string) (string, error) {
-	c, err := projection.DecodeCursor(s)
+	c, err := statedb.DecodeCursor(s)
 	if err != nil {
 		return "", fmt.Errorf("countless cursor: %w", err)
 	}

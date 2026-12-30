@@ -10,7 +10,7 @@ How the twin delivers webhooks is decided and written down, and the slice of mil
 
 Jack's target (2026-12-23): develop a GitHub App at work, an AI reviewer, against the twin. A real App waits to be told "pull request opened", "commits pushed" or "re-run requested"; the twin never calls anything today. Order agreed: branch protection ([card 164](164-scope-branch-protection.md), running at the same time in another worktree), then this slice of webhooks, then the whole scenario, then release v0.0.6. The rest of milestone 7 (every other domain's payloads, organisation and repository hooks if they aren't needed here) stays in milestone 7.
 
-Start from backlog [webhooks](../backlog/webhooks.md), [App writers](../../docs/app-writers.md), [server](../../docs/server.md#apps) and [the event log](../../docs/event-log.md). Precedent for a scoping card: [138](../done/138-scope-checks-milestone.md). Jack authorised the main session (2026-12-23) to move and prioritise cards in `ready/`; this card writes its implementation cards there directly.
+Start from backlog [webhooks](../backlog/webhooks.md), [App writers](../../docs/app-writers.md), [server](../../docs/server.md#apps) and [the event log](../../docs/writes.md). Precedent for a scoping card: [138](../done/138-scope-checks-milestone.md). Jack authorised the main session (2026-12-23) to move and prioritise cards in `ready/`; this card writes its implementation cards there directly.
 
 This is the twin's first outbound call, so the delivery design is the real decision. AGENTS.md's rules hold: a deterministic simulation, a single writer, no goroutine-order dependence, no wall clock outside `internal/clock`, any run replays exactly from its seed and event log, and outbound access stays under the test's control.
 

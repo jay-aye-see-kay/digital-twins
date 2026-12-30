@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // id asks for an object's node ID.
@@ -151,8 +151,8 @@ func TestAvatarSize(t *testing.T) {
 func TestRepositoryFields(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "empty", Visibility: orgdomain.Private}),
-		eventlog.By("bob", orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"}))
+	f.tell(write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "empty", Visibility: orgdomain.Private}),
+		write.By("bob", orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"}))
 	const fields = `name nameWithOwner visibility isPrivate description homepageUrl isFork isArchived isDisabled isEmpty isTemplate
 		defaultBranchRef { name } hasIssuesEnabled hasWikiEnabled hasProjectsEnabled hasDiscussionsEnabled hasPullRequestsEnabled
 		createdAt updatedAt pushedAt url resourcePath sshUrl viewerPermission viewerCanAdminister owner { __typename login } parent { nameWithOwner }`
@@ -172,8 +172,8 @@ func TestRepositoryFields(t *testing.T) {
 	f.ask("erin", `{ repository(owner: "bob", name: "api") { isFork owner { __typename login ... on User { name } } parent { nameWithOwner owner { login } } } }`).
 		want(t, `{"repository":{"isFork":true,"owner":{"__typename":"User","login":"bob","name":"Bob Reviewer"},"parent":{"nameWithOwner":"acme/api","owner":{"login":"acme"}}}}`)
 	// A fork of a repository the viewer can't read shows no parent (believed).
-	f.append(eventlog.By("bob", orgdomain.RepoForked{Source: "acme/ops", Owner: "bob", Name: "ops"}),
-		eventlog.By("bob", orgdomain.RepoVisibilityChanged{Repo: "bob/ops", Visibility: orgdomain.Public}))
+	f.tell(write.By("bob", orgdomain.RepoForked{Source: "acme/ops", Owner: "bob", Name: "ops"}),
+		write.By("bob", orgdomain.RepoVisibilityChanged{Repo: "bob/ops", Visibility: orgdomain.Public}))
 	f.ask("erin", `{ repository(owner: "bob", name: "ops") { isFork parent { nameWithOwner } } }`).want(t, `{"repository":{"isFork":true,"parent":null}}`)
 	f.ask("owen", `{ repository(owner: "bob", name: "ops") { parent { nameWithOwner } } }`).want(t, `{"repository":{"parent":{"nameWithOwner":"acme/ops"}}}`)
 	// Names match case-insensitively.
@@ -198,13 +198,13 @@ func TestFieldsOutsideTheDomainAreNotImplemented(t *testing.T) {
 // isSiteAdmin and archivedAt are served as constants because no cause in the
 // model can change them. This test names that limit: when a site-admin cause or
 // an organisation-archive cause is added, it fails, and the two functions in
-// convert.go must start reading the projection instead.
+// convert.go must start reading the state instead.
 func TestNoSiteAdminOrArchiveCause(t *testing.T) {
 	t.Parallel()
 	for _, p := range orgdomain.Payloads() {
-		typ := string(p.EventType())
+		typ := string(p.WriteType())
 		if strings.Contains(typ, "site_admin") || strings.Contains(typ, "org_archived") || strings.Contains(typ, "org_unarchived") {
-			t.Errorf("event %q can change isSiteAdmin or archivedAt: make them read the projection (convert.go)", typ)
+			t.Errorf("write %q can change isSiteAdmin or archivedAt: make them read the state (convert.go)", typ)
 		}
 	}
 	f := readBase(t)

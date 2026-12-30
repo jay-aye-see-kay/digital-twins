@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 )
 
 // aliased resolves GitHub's by-ID listing URLs back to the named routes the
@@ -50,7 +50,7 @@ func (h *Handler) aliased(w http.ResponseWriter, r *http.Request) (path string, 
 				h.internalError(w, err)
 				return "", true
 			}
-		} else if !errors.Is(err, orgproj.ErrNotFound) {
+		} else if !errors.Is(err, orgdb.ErrNotFound) {
 			h.internalError(w, err)
 			return "", true
 		}
@@ -58,15 +58,15 @@ func (h *Handler) aliased(w http.ResponseWriter, r *http.Request) (path string, 
 		repo, err := h.reader.RepoByID(r.Context(), viewer, id)
 		if err == nil {
 			named = "/repos/" + url.PathEscape(repo.Owner.Login) + "/" + url.PathEscape(repo.Name) + rest.tail
-		} else if !errors.Is(err, orgproj.ErrNotFound) {
+		} else if !errors.Is(err, orgdb.ErrNotFound) {
 			h.internalError(w, err)
 			return "", true
 		}
 	case aliasUser:
-		a, err := h.reader.AccountByID(r.Context(), id, orgproj.KindUser)
+		a, err := h.reader.AccountByID(r.Context(), id, orgdb.KindUser)
 		if err == nil {
 			named = "/users/" + url.PathEscape(a.Login) + rest.tail
-		} else if !errors.Is(err, orgproj.ErrNotFound) {
+		} else if !errors.Is(err, orgdb.ErrNotFound) {
 			h.internalError(w, err)
 			return "", true
 		}
@@ -85,7 +85,7 @@ func (h *Handler) aliased(w http.ResponseWriter, r *http.Request) (path string, 
 // `/orgs/{org}/teams/{slug}/members`, as a team's url and its Link headers
 // name it (captured: a team's url). A team the viewer can't see leaves the
 // path as it was.
-func (h *Handler) teamAlias(r *http.Request, viewer orgproj.Viewer, o orgproj.Org, tail, named string) (string, error) {
+func (h *Handler) teamAlias(r *http.Request, viewer orgdb.Viewer, o orgdb.Org, tail, named string) (string, error) {
 	after, ok := strings.CutPrefix(tail, "/team/")
 	if !ok {
 		return named, nil
@@ -97,7 +97,7 @@ func (h *Handler) teamAlias(r *http.Request, viewer orgproj.Viewer, o orgproj.Or
 	}
 	t, err := h.reader.TeamByID(r.Context(), viewer, id)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return "", nil
 	case err != nil:
 		return "", fmt.Errorf("team %d: %w", id, err)

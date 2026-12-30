@@ -20,13 +20,13 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/types"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -61,8 +61,8 @@ func newPackageHooks(t *testing.T, hookURL string) packageHooks {
 	h.registry = httptest.NewServer(container.New(h.f.twin.Twin, ""))
 	t.Cleanup(h.registry.Close)
 	covers(t, h.f, `"ledger"`, "packages")
-	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"registry_package"}}))
-	h.f.tell(eventlog.By("alice", orgdomain.TokenIssued{Token: packager, Login: "alice", Scopes: []string{"write:packages", "delete:packages"}}))
+	h.f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"registry_package"}}))
+	h.f.tell(write.By("alice", orgdomain.TokenIssued{Token: packager, Login: "alice", Scopes: []string{"write:packages", "delete:packages"}}))
 	return h
 }
 
@@ -327,7 +327,7 @@ func TestAppToldOfAPush(t *testing.T) {
 	}
 
 	if got := h.told(func() {
-		h.f.tell(eventlog.By("owen", pkgdomain.PackageVersionDeleted{Kind: pkgdomain.Container, Package: ledgerImage, Version: digestOf(t, first)}))
+		h.f.tell(write.By("owen", pkgdomain.PackageVersionDeleted{Kind: pkgdomain.Container, Package: ledgerImage, Version: digestOf(t, first)}))
 	}); len(got) != 0 {
 		t.Errorf("a deletion is announced: %q", names(got))
 	}
@@ -345,17 +345,17 @@ func TestAppToldOfAPush(t *testing.T) {
 func TestPackageWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newPackageHooks(t, world.ReviewerHookURL)
-	const none, read, write = `{"metadata":"read"}`, `{"metadata":"read","packages":"read"}`, `{"metadata":"read","packages":"write"}`
+	const none, read, writes = `{"metadata":"read"}`, `{"metadata":"read","packages":"read"}`, `{"metadata":"read","packages":"write"}`
 	const asks = `["registry_package"]`
 	h.f.listeners(
 		listener{"scanner", asks, "ledger", read, read},
 		listener{"elsewhere", asks, "api", read, read},
 		listener{"not-asking", `[]`, "ledger", read, read},
 		listener{"unable", asks, "ledger", read, none},
-		listener{"builder", asks, "ledger", write, write},
+		listener{"builder", asks, "ledger", writes, writes},
 	)
 
-	h.f.tell(eventlog.By("twin", orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}))
+	h.f.tell(write.By("twin", orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}))
 
 	check := func(step string, got []deliveryJSON, state, reason string, apps ...string) {
 		t.Helper()
@@ -380,11 +380,11 @@ func TestPackageWebhookAudience(t *testing.T) {
 	}
 	check("linked to nothing", h.told(h.push(packager, "acme/loose:1", labelled(t, nil))), "withheld", withheldAlone, "reviewer", "scanner", "elsewhere", "builder")
 
-	h.f.tell(eventlog.By("owen", pkgdomain.PackageInheritanceChanged{Kind: pkgdomain.Container, Package: ledgerImage}))
-	h.f.tell(eventlog.By("owen", pkgdomain.PackageAccessGranted{Kind: pkgdomain.Container, Package: ledgerImage, User: "alice", Role: pkgdomain.RoleWrite}))
+	h.f.tell(write.By("owen", pkgdomain.PackageInheritanceChanged{Kind: pkgdomain.Container, Package: ledgerImage}))
+	h.f.tell(write.By("owen", pkgdomain.PackageAccessGranted{Kind: pkgdomain.Container, Package: ledgerImage, User: "alice", Role: pkgdomain.RoleWrite}))
 	check("not inheriting", h.told(h.push(packager, ledgerImage+":3", ofLedger(t, "3"))), "withheld", withheldApart, over...)
-	h.f.tell(eventlog.By("owen", pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.Container, Package: ledgerImage, Visibility: pkgdomain.Public}))
+	h.f.tell(write.By("owen", pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.Container, Package: ledgerImage, Visibility: pkgdomain.Public}))
 	check("public", h.told(h.push(packager, ledgerImage+":4", ofLedger(t, "4"))), "owed", "", over...)
 
-	h.f.refuses(eventlog.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"registry_package"}}), "registry_package")
+	h.f.refuses(write.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"registry_package"}}), "registry_package")
 }

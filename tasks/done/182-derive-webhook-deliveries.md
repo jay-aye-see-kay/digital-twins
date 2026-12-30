@@ -36,7 +36,7 @@ Sending (183), and every other payload. A twin with no App webhook must do no ex
 - [x] A workflow test: install, change repositories, accept permissions and uninstall over the control plane; the owed deliveries have the right payloads, order and GUIDs, all valid against GitHub's schemas; a replay gives byte-identical ones, all `past`.
 - [x] A payload with old state (`installation` `deleted`) is right, and a late read still shows the moment of the cause.
 - [x] A type with no catalogue row, and a payload that breaks its schema, each fail a test: tried by breaking one.
-- [x] `docs/webhooks.md` updated where the build differs, with how to add an event; [event-log](../../docs/event-log.md) and [projection](../../docs/projection.md) link to the catalogue step and the pinned read.
+- [x] `docs/webhooks.md` updated where the build differs, with how to add an event; [event-log](../../docs/writes.md) and [projection](../../docs/state.md) link to the catalogue step and the pinned read.
 - [x] `mise run verify` passes and `mise run fidelity` has 0 unexplained.
 
 No contract yet: a consumer sees nothing until 183.

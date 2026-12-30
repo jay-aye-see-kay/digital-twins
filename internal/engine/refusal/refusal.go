@@ -1,7 +1,7 @@
-// Package refusal is how a twin's domain says why an event can't be, so that an API can
+// Package refusal is how a twin's domain says why a write can't be, so that an API can
 // answer in its service's words what the domain judged, and needn't judge it again.
 //
-// A domain's Check returns Because(reasons). A handler appends its event and asks Of what
+// A domain's Check returns Because(reasons). A handler makes its write and asks Of what
 // came back: it has one table from a Kind to a status and words. No status is here, and no
 // domain has one (docs/server.md, "Refusals").
 package refusal
@@ -11,10 +11,10 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// ErrNotImplemented means that an event says what the service allows and the twin doesn't
+// ErrNotImplemented means that a write says what the service allows and the twin doesn't
 // model. The message names it.
 var ErrNotImplemented = errors.New("not implemented by the twin")
 
@@ -25,7 +25,7 @@ type Kind string
 // Words are all there is to say of it.
 const Value Kind = ""
 
-// Reason is one thing that is wrong with an event.
+// Reason is one thing that is wrong with a write.
 type Reason struct {
 	Kind Kind
 	// Field is what the reason is about as the service's API names it, such as
@@ -37,13 +37,13 @@ type Reason struct {
 	// Twin says that the refusal is the twin's own: the service allows it, or no source says
 	// what it does.
 	Twin bool
-	// As is eventlog's error that it is, such as eventlog.ErrReference: nil is ErrInvalid.
+	// As is eventlog's error that it is, such as write.ErrReference: nil is ErrInvalid.
 	As error
 }
 
 func (r Reason) as() error {
 	if r.As == nil {
-		return eventlog.ErrInvalid
+		return write.ErrInvalid
 	}
 	return r.As
 }
@@ -51,7 +51,7 @@ func (r Reason) as() error {
 // refused is reasons as an error, of which there is at least one.
 type refused []Reason
 
-// Because is the reasons as an event's error, or nil if there are none.
+// Because is the reasons as a write's error, or nil if there are none.
 func Because(reasons ...Reason) error {
 	if len(reasons) == 0 {
 		return nil

@@ -7,8 +7,8 @@ import (
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // A pull request's diff and patch: GET /repos/{o}/{r}/pulls/{n} with the
@@ -40,7 +40,7 @@ func (x *exchange) tooManyFiles() error {
 
 // pullText answers the pull request with its diff or patch, on the exchange
 // for apiError to write.
-func (s *service) pullText(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull) error {
+func (s *service) pullText(ctx context.Context, x *exchange, v auth.Viewer, p prdb.Pull) error {
 	g, err := s.pulls.PullGit(ctx, v, p.ID)
 	if err != nil {
 		return fmt.Errorf("pull request git: %w", err)

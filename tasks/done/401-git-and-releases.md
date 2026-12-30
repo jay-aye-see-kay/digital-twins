@@ -34,7 +34,7 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](395-red-tests.
 
 ### The shape
 
-- **Pure rules stay with the content**, as methods that are given facts: `FileCommitted.Fits`, `BranchRenamed.UnruledFor`, `ReleaseWrite.LatestFits`. The checks ask the rows and those. They are beside the change ([`apply_branch.go`](../../internal/projection/prproj/apply_branch.go), `git.go`, `apply_commit_comment.go`), and releases' in [`check_release.go`](../../internal/projection/prproj/check_release.go).
+- **Pure rules stay with the content**, as methods that are given facts: `FileCommitted.Fits`, `BranchRenamed.UnruledFor`, `ReleaseWrite.LatestFits`. The checks ask the rows and those. They are beside the change ([`apply_branch.go`](../../internal/github/prdb/apply_branch.go), `git.go`, `apply_commit_comment.go`), and releases' in [`check_release.go`](../../internal/github/prdb/check_release.go).
 - **A write of contents is the push of its one commit**, in its check too (`checkFileWrite`), and **publishing a release makes its tag** through `checkRefCreated`, so a job's token is asked of it, as main does.
 - **Several refs in one write** look at the other branches as they were before all of it (R130). The table `refs_writes` has the first number of a repository's last such write, and `ref_moves`, which was there, has where each branch was. `tipsAsked` puts them together. It replaces `writing.go`.
 

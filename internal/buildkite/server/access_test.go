@@ -148,7 +148,7 @@ func TestRateLimits(t *testing.T) {
 	}
 
 	// An organisation's own limits, and both run out at once.
-	if err := f.event("twin", orgdomain.RateLimitsSet{Organization: "acme", REST: new(3), RESTUser: new(2)}); err != nil {
+	if err := f.makes("twin", orgdomain.RateLimitsSet{Organization: "acme", REST: new(3), RESTUser: new(2)}); err != nil {
 		t.Fatal(err)
 	}
 	get("bob-token", http.StatusOK)

@@ -30,7 +30,7 @@ func (g *gitTwin) work(repo, token string) string {
 	return filepath.Join(dir, "w")
 }
 
-func write(t *testing.T, path, content string, mode os.FileMode) {
+func writeFile(t *testing.T, path, content string, mode os.FileMode) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
@@ -51,8 +51,8 @@ func TestPushAgreesWithAPIs(t *testing.T) {
 	alice := world.Token(world.Alice)
 	w := g.work("acme/api", alice)
 	env := pushEnv(w)
-	write(t, filepath.Join(w, "bin", "run"), "#!/bin/sh\necho run\n", 0o755)
-	write(t, filepath.Join(w, "data.bin"), "\x00\xff\xfe binary \x80", 0o644)
+	writeFile(t, filepath.Join(w, "bin", "run"), "#!/bin/sh\necho run\n", 0o755)
+	writeFile(t, filepath.Join(w, "data.bin"), "\x00\xff\xfe binary \x80", 0o644)
 	if err := os.Symlink("bin/run", filepath.Join(w, "run")); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestPushAgreesWithAPIs(t *testing.T) {
 	mustGitEnv(t, w, env, "push", "--quiet", "origin", "pushed/one")
 
 	// A fast-forward, a forced rewrite and an annotated tag.
-	write(t, filepath.Join(w, "more.txt"), "more\n", 0o644)
+	writeFile(t, filepath.Join(w, "more.txt"), "more\n", 0o644)
 	mustGitEnv(t, w, env, "add", "-A")
 	mustGitEnv(t, w, env, "commit", "--quiet", "-m", "More")
 	mustGitEnv(t, w, env, "push", "--quiet", "origin", "pushed/one")
@@ -99,7 +99,7 @@ func TestPushAgreesWithAPIs(t *testing.T) {
 }
 
 // TestPushRefusals: a viewer without write is refused before receive-pack
-// runs, and an update the domain refuses comes back as git's remote error,
+// runs, and an update the check refuses comes back as git's remote error,
 // with nothing moved.
 func TestPushRefusals(t *testing.T) {
 	t.Parallel()
@@ -107,7 +107,7 @@ func TestPushRefusals(t *testing.T) {
 	alice := world.Token(world.Alice)
 	w := g.work("acme/api", alice)
 	env := pushEnv(w)
-	write(t, filepath.Join(w, "x.txt"), "x\n", 0o644)
+	writeFile(t, filepath.Join(w, "x.txt"), "x\n", 0o644)
 	mustGitEnv(t, w, env, "checkout", "--quiet", "-b", "erins")
 	mustGitEnv(t, w, env, "add", "-A")
 	mustGitEnv(t, w, env, "commit", "--quiet", "-m", "x")

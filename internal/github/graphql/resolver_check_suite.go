@@ -8,25 +8,25 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
-// The parts of a check suite card 141 derives (prproj.CheckSuite): its
+// The parts of a check suite card 141 derives (prdb.CheckSuite): its
 // status and conclusion, its push's branch, a commit's suites and the pull
 // requests a suite matches. Believed, as card 141's rules are.
 
 // checkSuitePath is the commit's checks page with this suite selected (believed).
-func checkSuitePath(s prproj.CheckSuite) string {
+func checkSuitePath(s prdb.CheckSuite) string {
 	return "/" + s.RepoName + "/commit/" + s.HeadSHA + "/checks?check_suite_id=" + strconv.FormatInt(s.ID, 10)
 }
 
 // suiteState sets a suite's derived status and conclusion: queued until a
 // run starts, in progress until every latest run completes, then the most
 // severe conclusion (prdomain.SuiteState); a rerequest reads queued.
-func suiteState(s prproj.CheckSuite, out *model.CheckSuite) error {
+func suiteState(s prdb.CheckSuite, out *model.CheckSuite) error {
 	status := model.CheckStatusState(strings.ToUpper(string(s.Status)))
 	if !status.IsValid() {
 		return fmt.Errorf("%w: check suite status %q", ErrUnexpected, s.Status)
@@ -48,7 +48,7 @@ func (cr commitResolver) CheckSuites(ctx context.Context, obj *model.Commit, aft
 	if err != nil {
 		return nil, fmt.Errorf("%w: %q is not a commit's node ID", ErrUnexpected, obj.ID)
 	}
-	var f prproj.CheckSuiteFilter
+	var f prdb.CheckSuiteFilter
 	if filterBy != nil && filterBy.AppID != nil {
 		if *filterBy.AppID <= 0 {
 			return nil, notImplementedArg("CheckSuiteFilter.appId must be positive")
@@ -67,8 +67,8 @@ func (cr commitResolver) CheckSuites(ctx context.Context, obj *model.Commit, aft
 		return nil, fail(err, "Could not resolve to a Commit.")
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "checkSuites"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.CheckSuite], error) {
-			return projection.PaginatePositions(suites, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.CheckSuite], error) {
+			return statedb.PaginatePositions(suites, p)
 		},
 		plainConn[model.CheckSuiteEdge, model.CheckSuiteConnection](checkSuiteModel))
 }
@@ -82,11 +82,11 @@ func (sr checkSuiteResolver) Creator(ctx context.Context, obj *model.CheckSuite)
 	if err != nil {
 		return nil, err
 	}
-	a, err := sr.r.reader.AccountByID(ctx, s.TriggerActorID, orgproj.KindUser, orgproj.KindBot, orgproj.KindOrganization)
+	a, err := sr.r.reader.AccountByID(ctx, s.TriggerActorID, orgdb.KindUser, orgdb.KindBot, orgdb.KindOrganization)
 	if err != nil {
 		return nil, fmt.Errorf("read check suite trigger: %w", err)
 	}
-	if a.Kind != orgproj.KindUser {
+	if a.Kind != orgdb.KindUser {
 		return nil, notImplementedArg("CheckSuite.creator for a non-user trigger")
 	}
 	return userModel(a), nil
@@ -127,13 +127,13 @@ func (sr checkSuiteResolver) MatchingPullRequests(ctx context.Context, obj *mode
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a CheckSuite.")
 	}
-	pulls = slices.DeleteFunc(pulls, func(p prproj.Pull) bool {
+	pulls = slices.DeleteFunc(pulls, func(p prdb.Pull) bool {
 		return (states != nil && !slices.Contains(states, model.PullRequestStateOpen)) ||
 			(baseRefName != nil && p.BaseBranch != *baseRefName) || (headRefName != nil && p.HeadBranch != *headRefName)
 	})
 	return serveConn(ctx, prArgs(first, last, after, before, "matchingPullRequests"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.Pull], error) {
-			return projection.PaginatePositions(pulls, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Pull], error) {
+			return statedb.PaginatePositions(pulls, p)
 		},
-		plainConn[model.PullRequestEdge, model.PullRequestConnection](func(p prproj.Pull) (*model.PullRequest, error) { return pullModel(p, v) }))
+		plainConn[model.PullRequestEdge, model.PullRequestConnection](func(p prdb.Pull) (*model.PullRequest, error) { return pullModel(p, v) }))
 }

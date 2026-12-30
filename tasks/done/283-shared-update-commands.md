@@ -2,7 +2,7 @@
 
 Depends on: 275
 
-Card [162](../done/162-shared-write-commands.md) made merging one command (`pullwrite.Merge`) that REST and GraphQL both call ([commands](../../docs/event-log.md#commands)). It is worth doing where both APIs choose between causes or repeat an ordered list of checks. In this order:
+Card [162](../done/162-shared-write-commands.md) made merging one command (`pullwrite.Merge`) that REST and GraphQL both call ([commands](../../docs/writes.md#commands)). It is worth doing where both APIs choose between causes or repeat an ordered list of checks. In this order:
 
 1. **Updating a pull request**: `pulls/update` (`pullUpdateCauses`) and `updatePullRequest` (`pullUpdates`). Both compare what was sent with what is there, drop what is unchanged, put the title, body and base in one edit, then close or reopen. It is the same function written twice, and the smallest step. `closePullRequest`, `reopenPullRequest` and the state in `issues/update` on a pull request make some of the same causes.
 2. **Updating an issue**: `issues/update` (`issueUpdate`) and `updateIssue` (`issueUpdates`). The same again, with labels, assignees, the milestone and the type as sets to replace. The most duplicated of all, but after the pull request, as the APIs differ more: REST drops what a caller without triage may not set and takes a close reason, and GraphQL takes node IDs. The command should take names already resolved.

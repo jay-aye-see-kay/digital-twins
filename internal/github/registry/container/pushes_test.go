@@ -24,8 +24,8 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgimage"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgimage"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -131,7 +131,7 @@ func TestGoContainerRegistryPushes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := f.twin.Status().Seq - before; n != 4 {
-		t.Errorf("%d events for an index of three images, want 4", n)
+		t.Errorf("%d writes for an index of three images, want 4", n)
 	}
 	samePulled(t, repo.Tag("1.0"), index, as)
 
@@ -252,7 +252,7 @@ func longer(m *ocispec.Manifest) {
 	m.Annotations = map[string]string{"long": strings.Repeat("x", 64<<10)}
 }
 
-// A manifest that is refused appends nothing and is stored nowhere.
+// A manifest that is refused writes nothing and is stored nowhere.
 func TestManifestsRefused(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
@@ -325,7 +325,7 @@ func TestManifestsPushed(t *testing.T) {
 			t.Errorf("%s: %s", c.what, a)
 		}
 		if now := f.twin.Status().Seq; now != seq+1 {
-			t.Errorf("%s: %d events", c.what, now-seq)
+			t.Errorf("%s: %d writes", c.what, now-seq)
 		}
 		if a := f.with(bearer, http.MethodGet, "/v2/"+fresh+"/manifests/"+c.reference); a.status != http.StatusOK || a.body != c.body {
 			t.Errorf("%s, pulled: %d, %d bytes", c.what, a.status, len(a.body))

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const ledgerHooks = ledgerAPI + "/hooks"
@@ -253,7 +253,7 @@ func TestRepositoryWebhookAudience(t *testing.T) { //nolint:funlen // a table
 			h.owner(http.MethodPatch, fmt.Sprintf("%s/%d", ledgerHooks, inactive), `{"active":true}`, http.StatusOK, nil)
 		}, []string{"inactive ping W9)"}},
 		{"another repository", func() {
-			h.f.tell(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "elsewhere", Visibility: orgdomain.Private, AutoInit: true}))
+			h.f.tell(write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "elsewhere", Visibility: orgdomain.Private, AutoInit: true}))
 		}, nil},
 	}
 	for _, c := range steps {

@@ -29,7 +29,7 @@ func builtOf(t *testing.T, configuration string) (h pipedFixture, at string) {
 	return h, pipelines + "/p/builds/1"
 }
 
-// does tells the harness's events of jobs of P's first build, each a job's number and what
+// does tells the harness's writes of jobs of P's first build, each a job's number and what
 // it does: 0 accepted, 0 started, 0 1 for an exit status, or 0 ran 1 for all three.
 func (h pipedFixture) does(job int, whats ...string) {
 	h.t.Helper()
@@ -181,9 +181,9 @@ func TestConsumerRetriesAFailure(t *testing.T) { //nolint:funlen // one story
 	h.does(6, "accepted", "started", "exit 1")
 	last := h.seq()
 	b = retried("", 2, "running scheduled scheduled passed waiting waiting") // both, and "its value is empty"
-	// One event, so nobody hears of a build that has one job retried and not the other.
+	// One write, so nobody hears of a build that has one job retried and not the other.
 	if made := h.wrote(last); len(made) != 1 || made[0].Type() != builddomain.TypeJobsRetried {
-		t.Errorf("it took %d events", len(made))
+		t.Errorf("it took %d writes", len(made))
 	}
 	if _, there := h.build(at)["retried_jobs_count"]; there {
 		t.Errorf("a build says how many of it were retried: %v", b)

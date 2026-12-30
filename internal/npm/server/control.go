@@ -11,12 +11,11 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What npm's website is for, or takes a one-time code, and how often packages were downloaded
@@ -31,7 +30,7 @@ func (c ownControl) routes() control.Routes {
 		"/__control/orgs/{name}":  {http.MethodPut: control.Arranges(s, wantOrg, putOrg)},
 		"/__control/downloads":    {http.MethodPost: control.Arranges(s, wantDownloads, countDownloads)},
 		"/__control/consistency": control.Settings(s, c.consistency, `consistency settings, such as {"downloads_delay": 21600}`,
-			func(p countdomain.ConsistencySet) (eventlog.Payload, error) { return p, nil }),
+			func(p countdomain.ConsistencySet) (write.Payload, error) { return p, nil }),
 	}
 }
 
@@ -42,8 +41,8 @@ func (c ownControl) consistency(ctx context.Context) (any, error) {
 
 const wantDownloads = `a run of days, such as {"package": "@initech/web", "from": "2026-01-01", "days": [120, 95], "versions": "1.0.0"}`
 
-func countDownloads(_ *http.Request, _ projection.DB, do engine.Doer, body countdomain.DownloadsCounted) (any, error) {
-	_, err := do(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: body})
+func countDownloads(_ *http.Request, _ statedb.DB, do engine.Doer, body countdomain.DownloadsCounted) (any, error) {
+	_, err := do(write.Draft{Actor: write.HarnessActor, Payload: body})
 	return nil, err
 }
 
@@ -83,23 +82,23 @@ func (t tokenJSON) issued(token, user string) orgdomain.TokenIssued {
 	return p
 }
 
-func (c ownControl) putUser(r *http.Request, db projection.DB, do engine.Doer, body userJSON) (any, error) {
+func (c ownControl) putUser(r *http.Request, db statedb.DB, do engine.Doer, body userJSON) (any, error) {
 	name := r.PathValue("name")
-	var writes []eventlog.Draft
+	var writes []write.Draft
 	if is, there := orgdomain.User(db, name); there {
 		if err := errors.Join(control.Same("email of "+name, body.Email, is.Email), control.Same("two_factor of "+name, body.TwoFactor, is.TwoFactor), control.Same("paid of "+name, body.Paid, is.Paid)); err != nil {
 			return nil, err
 		}
 	} else {
-		writes = append(writes, eventlog.Draft{Actor: name, Payload: orgdomain.UserCreated{Name: name, Email: valueOf(body.Email), TwoFactor: valueOf(body.TwoFactor), Paid: valueOf(body.Paid)}})
+		writes = append(writes, write.Draft{Actor: name, Payload: orgdomain.UserCreated{Name: name, Email: valueOf(body.Email), TwoFactor: valueOf(body.TwoFactor), Paid: valueOf(body.Paid)}})
 	}
 	tokens, err := control.Tokens(name, body.Tokens, func(token string, t *tokenJSON) (string, bool, error) {
 		is, err := c.twin.Who().Token(r.Context(), token)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdomain.ErrNotFound) {
 			return "", false, nil
 		}
 		return is.User, err == nil && t != nil && t.issued(token, name).There(db), err //nolint:wrapcheck // as above
-	}, func(token string, t *tokenJSON) eventlog.Payload {
+	}, func(token string, t *tokenJSON) write.Payload {
 		if t == nil {
 			return orgdomain.TokenRevoked{Token: token}
 		}
@@ -135,26 +134,26 @@ type teamJSON struct {
 	Packages map[string]orgdomain.Permission `json:"packages"` // null for one that it has no longer
 }
 
-func putOrg(r *http.Request, db projection.DB, do engine.Doer, body orgJSON) (any, error) {
+func putOrg(r *http.Request, db statedb.DB, do engine.Doer, body orgJSON) (any, error) {
 	name := r.PathValue("name")
 	var pays bool
 	switch there := db.Get(`SELECT paid FROM orgs WHERE name = ?`, []any{name}, &pays); {
 	case !there && body.Owner == "":
-		return nil, fmt.Errorf("%w: there is no organization %q, and a new one has an owner", eventlog.ErrInvalid, name)
+		return nil, fmt.Errorf("%w: there is no organization %q, and a new one has an owner", write.ErrInvalid, name)
 	case !there:
-		if _, err := do(eventlog.Draft{Actor: body.Owner, Payload: orgdomain.OrgCreated{Name: name, Paid: valueOf(body.Paid)}}); err != nil {
+		if _, err := do(write.Draft{Actor: body.Owner, Payload: orgdomain.OrgCreated{Name: name, Paid: valueOf(body.Paid)}}); err != nil {
 			return nil, err
 		}
 	case body.Owner != "" && orgdomain.RoleOf(db, name, body.Owner) != orgdomain.Owner:
-		return nil, fmt.Errorf("%w: %s is there and %s doesn't own it", eventlog.ErrInvalid, name, body.Owner)
+		return nil, fmt.Errorf("%w: %s is there and %s doesn't own it", write.ErrInvalid, name, body.Owner)
 	default:
 		if err := control.Same("paid of "+name, body.Paid, pays); err != nil {
 			return nil, err
 		}
 	}
-	var writes []eventlog.Draft
-	harness := func(p eventlog.Payload) {
-		writes = append(writes, eventlog.Draft{Actor: eventlog.HarnessActor, Payload: p})
+	var writes []write.Draft
+	harness := func(p write.Payload) {
+		writes = append(writes, write.Draft{Actor: write.HarnessActor, Payload: p})
 	}
 	for _, user := range slices.Sorted(maps.Keys(body.Members)) {
 		switch role := body.Members[user]; role { //nolint:exhaustive // the others are a change
@@ -179,11 +178,11 @@ func putOrg(r *http.Request, db projection.DB, do engine.Doer, body orgJSON) (an
 }
 
 // changes are the writes that have a team be so. A nil one is to be no more.
-func (t *teamJSON) changes(db projection.DB, org, team string) (all []eventlog.Payload) {
+func (t *teamJSON) changes(db statedb.DB, org, team string) (all []write.Payload) {
 	there := orgdomain.IsTeam(db, org, team)
 	switch {
 	case t == nil && there:
-		return []eventlog.Payload{orgdomain.TeamDeleted{Org: org, Team: team}}
+		return []write.Payload{orgdomain.TeamDeleted{Org: org, Team: team}}
 	case t == nil:
 		return nil
 	case !there:

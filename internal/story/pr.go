@@ -5,11 +5,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // RepoRef is an existing repository, for the pull request work in it: pushing
@@ -38,7 +38,7 @@ func (r *RepoRef) By(actor string) *RepoRef {
 	return r
 }
 
-// At sets the time of the next event.
+// At sets the time of the next write.
 func (r *RepoRef) At(t time.Time) *RepoRef {
 	r.w.settle()
 	r.w.setCursor(t)
@@ -79,8 +79,8 @@ func (r *RepoRef) Delete() {
 func (r *RepoRef) Milestone(title string) *Milestone {
 	r.w.settle()
 	number := 1
-	for _, ev := range r.w.line.Events() {
-		if p, ok := ev.Payload.(prdomain.MilestoneCreated); ok && sameRepo(p.Repo, r.name) {
+	for _, w := range r.w.line.Writes() {
+		if p, ok := w.Payload.(prdomain.MilestoneCreated); ok && sameRepo(p.Repo, r.name) {
 			number++
 		}
 	}
@@ -129,7 +129,7 @@ func (r *RepoRef) RequireReviews(branch string, approvals int, dismissStale bool
 			rule.Reviews = nil
 			return
 		}
-		var reviews prdomain.ReviewRule // its own, as an event has the one before
+		var reviews prdomain.ReviewRule // its own, as a write has the one before
 		if rule.Reviews != nil {
 			reviews = *rule.Reviews
 		}
@@ -168,7 +168,7 @@ func (r *RepoRef) Unprotect(pattern string) *RepoRef {
 	return r
 }
 
-// changeRule makes the one event that changes the rule for a pattern: created,
+// changeRule makes the one write that changes the rule for a pattern: created,
 // edited with everything it asks as it stands after, or deleted when that is
 // nothing.
 func (r *RepoRef) changeRule(pattern string, change func(*prdomain.ProtectionRule)) *RepoRef {
@@ -196,8 +196,8 @@ func (r *RepoRef) setRule(pattern string, there bool, rule prdomain.ProtectionRu
 // false once the story has failed.
 func (r *RepoRef) rule(pattern string) (rule prdomain.ProtectionRule, there, ok bool) {
 	r.w.settle()
-	for _, ev := range r.w.line.Events() {
-		switch p := ev.Payload.(type) {
+	for _, w := range r.w.line.Writes() {
+		switch p := w.Payload.(type) {
 		case prdomain.BranchProtectionRuleCreated:
 			if sameRepo(p.Repo, r.name) && p.Pattern == pattern {
 				rule, there = p.Rule, true
@@ -260,7 +260,7 @@ func (b *Branch) At(t time.Time) *Branch {
 	return b
 }
 
-// Push pushes commits to the branch, as one event. After it the branch exists,
+// Push pushes commits to the branch, as one write. After it the branch exists,
 // so From and Force are spent.
 func (b *Branch) Push(commits ...*CommitSpec) *Branch {
 	b.repo.w.settle()
@@ -324,7 +324,7 @@ func (c *CommitSpec) Delete(path string) *CommitSpec {
 	return c
 }
 
-// Pushed is the commit as the event carries it, for a test that appends
+// Pushed is the commit as the write carries it, for a test that writes
 // commits_pushed itself.
 func (c *CommitSpec) Pushed() prdomain.PushedCommit { return c.c }
 
@@ -387,7 +387,7 @@ func (r *RepoRef) PR(number int) *PR {
 }
 
 // PR is a pull request in the story. Until the next step an opened one is only
-// being described; after that it exists and steps are events.
+// being described; after that it exists and steps are writes.
 type PR struct {
 	w       *World
 	repo    string
@@ -406,7 +406,7 @@ func (p *PR) create() {
 // nextNumber is the number the repository's next issue or pull request
 // takes: they share one counter.
 func (w *World) nextNumber(repo string) (n int) {
-	w.ask(func(db projection.DB) error {
+	w.ask(func(db statedb.DB) error {
 		db.Get(`SELECT coalesce(max(number), 0) + 1 FROM (SELECT number FROM issues WHERE repo_id = (SELECT id FROM repos WHERE full_name_key = ?1)
 			UNION ALL SELECT number FROM gone_issues WHERE repo_id = (SELECT id FROM repos WHERE full_name_key = ?1))`, []any{orgdomain.Fold(repo)}, &n)
 		return nil
@@ -492,7 +492,7 @@ func (p *PR) By(actor string) *PR {
 	return &cp
 }
 
-// At sets the time of the next event, the opening if it is still waiting.
+// At sets the time of the next write, the opening if it is still waiting.
 func (p *PR) At(t time.Time) *PR {
 	p.w.setCursor(t)
 	return p
@@ -526,7 +526,7 @@ func (p *PR) Merge(method gitmodel.MergeMethod) *PR {
 	return p.MergeAs(prdomain.PRMerged{Method: method})
 }
 
-// MergeAs merges the pull request as the event says (its method, and the
+// MergeAs merges the pull request as the write says (its method, and the
 // commit title, message or expected head SHA a merge may give); its
 // repository and number are the pull request's.
 func (p *PR) MergeAs(m prdomain.PRMerged) *PR {
@@ -537,13 +537,13 @@ func (p *PR) MergeAs(m prdomain.PRMerged) *PR {
 }
 
 // EnableAutoMerge asks for the merge by the method once the base's rule allows it.
-// The story gets the merge itself when an event later in it does.
+// The story gets the merge itself when a write later in it does.
 func (p *PR) EnableAutoMerge(method gitmodel.MergeMethod) *PR {
 	return p.EnableAutoMergeAs(prdomain.AutoMergeEnabled{Method: method})
 }
 
 // EnableAutoMergeAs is EnableAutoMerge with the commit's title and message too, as
-// the event says them.
+// the write says them.
 func (p *PR) EnableAutoMergeAs(m prdomain.AutoMergeEnabled) *PR {
 	p.w.settle()
 	m.Repo, m.Number = p.repo, p.number
@@ -658,7 +658,7 @@ type IssueComment struct {
 	id     int64
 }
 
-// ID is the comment's database ID: the sequence of the event that made it.
+// ID is the comment's database ID: the sequence of the write that made it.
 func (c *IssueComment) ID() int64 { return c.id }
 
 // Comment posts a comment in the conversation.
@@ -669,8 +669,8 @@ func (p *PR) Comment(body string) *IssueComment {
 
 func comment(w *World, actor, repo string, number int, body string) *IssueComment {
 	w.settle()
-	ev := w.emitEvent(actor, prdomain.IssueCommentPosted{Repo: repo, Number: number, Body: body})
-	return &IssueComment{w: w, repo: repo, number: number, actor: actor, id: ev.Seq}
+	wr := w.does(actor, prdomain.IssueCommentPosted{Repo: repo, Number: number, Body: body})
+	return &IssueComment{w: w, repo: repo, number: number, actor: actor, id: wr.Seq}
 }
 
 // By returns the comment as seen by someone else, who then acts on it.
@@ -755,7 +755,7 @@ type Review struct {
 	comments int
 }
 
-// ID is the review's database ID: the sequence of the event that made it.
+// ID is the review's database ID: the sequence of the write that made it.
 func (r *Review) ID() int64 { return r.id }
 
 // Comment is the database ID of the i'th comment (from 0) of the review. The
@@ -765,16 +765,16 @@ func (r *Review) Comment(i int) int64 { return ids.Child(r.id, i+1) }
 // Review submits a review with a verdict, a body and inline comments.
 func (p *PR) Review(state prdomain.ReviewState, body string, comments ...prdomain.InlineComment) *Review {
 	p.w.settle()
-	ev := p.w.emitEvent(p.actor, prdomain.ReviewSubmitted{Repo: p.repo, Number: p.number, State: state, Body: body, Comments: comments})
-	return &Review{pr: p, id: ev.Seq, comments: len(comments)}
+	w := p.w.does(p.actor, prdomain.ReviewSubmitted{Repo: p.repo, Number: p.number, State: state, Body: body, Comments: comments})
+	return &Review{pr: p, id: w.Seq, comments: len(comments)}
 }
 
 // StartReview starts a pending review, with an optional body and inline
 // comments, that only its author sees until Submit.
 func (p *PR) StartReview(body string, comments ...prdomain.InlineComment) *Review {
 	p.w.settle()
-	ev := p.w.emitEvent(p.actor, prdomain.ReviewStarted{Repo: p.repo, Number: p.number, Body: body, Comments: comments})
-	return &Review{pr: p, id: ev.Seq, comments: len(comments)}
+	w := p.w.does(p.actor, prdomain.ReviewStarted{Repo: p.repo, Number: p.number, Body: body, Comments: comments})
+	return &Review{pr: p, id: w.Seq, comments: len(comments)}
 }
 
 // Submit submits a pending review with a verdict; a body, if not empty,
@@ -791,8 +791,8 @@ func (r *Review) Submit(state prdomain.ReviewState, body string) *Review {
 // thread's is too.
 func (r *Review) Add(c prdomain.InlineComment) int64 {
 	r.pr.w.settle()
-	ev := r.pr.w.emitEvent(r.pr.actor, prdomain.ReviewCommentDrafted{Repo: r.pr.repo, Number: r.pr.number, Review: r.id, Comment: c})
-	return ids.Child(ev.Seq, 1)
+	w := r.pr.w.does(r.pr.actor, prdomain.ReviewCommentDrafted{Repo: r.pr.repo, Number: r.pr.number, Review: r.id, Comment: c})
+	return ids.Child(w.Seq, 1)
 }
 
 // Delete deletes a pending review (its author).

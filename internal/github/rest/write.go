@@ -15,50 +15,50 @@ import (
 	"github.com/ogen-go/ogen/ogenerrors"
 	"github.com/ogen-go/ogen/validate"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// A write operation is a command handler (docs/event-log.md#writes, card
+// A write operation is a command handler (docs/writes.md#writes, card
 // 072). Every one has the same shape, and these are its pieces:
 //
 //	func (s *service) ReposDelete(ctx, params) (oas.ReposDeleteRes, error) {
 //		x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 //		// 1. authenticate: s.writeGate (anonymous 401; an App: auth.MayWrite)
-//		// 2. permission, against the projection, with GitHub's answers:
+//		// 2. permission, against the state, with GitHub's answers:
 //		//    404 for what the viewer can't see (s.repo), 403 for what it
 //		//    sees but may not change, x.requireAccepted for the token
 //		// 3. validate the body: x.validationFailed (422 errors[]), or
 //		//    x.notImplemented for what the twin doesn't model
-//		// 4. append one event, the domain's refusals mapped to GitHub's
+//		// 4. make one write, the check's refusals mapped to GitHub's
 //		//    answers: s.command(x, v, payload, refusals{...})
-//		// 5. answer from the projection: read it back as a read would
+//		// 5. answer from the state: read it back as a read would
 //		//    (s.repo, s.fullRepoObj), x.repoAPI for a 201's Location
 //	}
 //
 // The domain's check is the rule (a story doing the same is refused the same
-// way): what an operation checks before appending is only what GitHub
+// way): what an operation checks before writing is only what GitHub
 // answers differently (a 404 before a 403, a scope, a body), and a rule the
 // domain owns (who may create in an organisation, a name taken) comes back
-// as the append's refusal, which refusals maps to GitHub's status and
+// as the write's refusal, which refusals maps to GitHub's status and
 // message. A refusal an operation doesn't map is a twin bug, a 500, never a
-// guess. A refused write appends nothing and leaves the clock where it was.
+// guess. A refused write writes nothing and leaves the clock where it was.
 
-// refusals map the domain's refusal of a write (orgdomain.RefusalOf's
+// refusals map the check's refusal of a write (orgdomain.RefusalOf's
 // kinds) to the operation's GitHub answer. Each returns the operation's
 // error (an exchange.fail and the like); a nil one leaves that refusal
 // unmapped.
 type refusals struct {
-	notAllowed func() error // eventlog.ErrNotAllowed: a rule says no
-	exists     func() error // eventlog.ErrExists: the name or thing is taken
-	invalid    func() error // eventlog.ErrInvalid: a value the domain refuses
-	reference  func() error // eventlog.ErrReference: something named isn't there
+	notAllowed func() error // write.ErrNotAllowed: a rule says no
+	exists     func() error // write.ErrExists: the name or thing is taken
+	invalid    func() error // write.ErrInvalid: a value the check refuses
+	reference  func() error // write.ErrReference: something named isn't there
 	// blocked is orgdomain.ErrBlocked, a refusal because of a block (card
 	// 078); nil leaves it to invalid, which it is wrapped beside.
 	blocked func() error
@@ -122,11 +122,11 @@ func (r refusals) answer(k orgdomain.Refusal) func() error {
 	return nil
 }
 
-// errUnmapped means the domain refused a write in a way its operation has no
+// errUnmapped means the check refused a write in a way its operation has no
 // GitHub answer for: the operation should have checked first, or mapped it.
 var errUnmapped = errors.New("the domain refused a write its operation doesn't map")
 
-// errUngated means an operation appended without passing writeGate first: a
+// errUngated means an operation wrote without passing writeGate first: a
 // twin bug, so no write can skip who-may-write.
 var errUngated = errors.New("a write appended without its write gate")
 
@@ -136,7 +136,7 @@ var errUngated = errors.New("a write appended without its write gate")
 // write, gets GitHub's integration 403 (believed: no installation token has
 // written in a capture), and one GitHub would let write where the twin doesn't
 // model a bot's write is not implemented. How each write treats an App is in
-// its row of the operations table (optable). command refuses to append for an
+// its row of the operations table (optable). command refuses to write for an
 // operation that didn't pass it.
 func (s *service) writeGate(x *exchange, v auth.Viewer) error {
 	if err := x.requireAuth(v, genericDocs); err != nil {
@@ -156,7 +156,7 @@ func (s *service) writeGate(x *exchange, v auth.Viewer) error {
 
 // notBlocked refuses, by name, a write to an issue or a pull request of r by someone r's
 // owner or author has blocked (blocks.Refused). The viewer has been found to see r.
-func (s *service) notBlocked(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, others ...blocks.Blocker) error {
+func (s *service) notBlocked(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, others ...blocks.Blocker) error {
 	who, err := blocks.Refused(ctx, s.reader, v, r.Owner, others...)
 	if err != nil {
 		return fmt.Errorf("write: %w", err)
@@ -167,78 +167,78 @@ func (s *service) notBlocked(ctx context.Context, x *exchange, v auth.Viewer, r 
 	return nil
 }
 
-// command appends a write's one event, caused by the viewer and stamped with
-// the clock's now, through the one append function (Writer). The domain
-// checks it, and the projection has applied it when command returns, so the
+// command writes a write's one write, caused by the viewer and stamped with
+// the clock's now, through the one write function (Writer). The check
+// checks it, and the state has applied it when command returns, so the
 // operation answers with a read. A refusal is answered through r.
-func (s *service) command(x *exchange, v auth.Viewer, p eventlog.Payload, r refusals) error {
-	_, err := s.commandEvent(x, v, p, r)
+func (s *service) command(x *exchange, v auth.Viewer, p write.Payload, r refusals) error {
+	_, err := s.commandWrite(x, v, p, r)
 	return err
 }
 
-// commandEvent is command, with the event appended: for a write whose
-// answer reads back what the event made by its ID (a key's is the event's).
-func (s *service) commandEvent(x *exchange, v auth.Viewer, p eventlog.Payload, r refusals) (eventlog.Event, error) {
+// commandWrite is command, with the write made: for a write whose
+// answer reads back what the write made by its ID (a key's is the write's).
+func (s *service) commandWrite(x *exchange, v auth.Viewer, p write.Payload, r refusals) (write.Write, error) {
 	if !x.writeGated {
-		return eventlog.Event{}, fmt.Errorf("%w: %s", errUngated, x.op.id)
+		return write.Write{}, fmt.Errorf("%w: %s", errUngated, x.op.id)
 	}
 	if x.appUnrenderable {
-		return eventlog.Event{}, x.notImplemented(unrenderableApp) // before appending what no read could serve
+		return write.Write{}, x.notImplemented(unrenderableApp) // before writing what no read could serve
 	}
 	c := x.cred // the event names the token's installation (Writer)
 	if c.Viewer != v {
 		c = auth.Credential{Viewer: v}
 	}
-	ev, err := s.writer.Append(c, p)
+	w, err := s.writer.Write(c, p)
 	if err == nil {
-		return ev, nil
+		return w, nil
 	}
 	if errors.Is(err, orgdomain.ErrAppPermission) {
-		return eventlog.Event{}, x.bot() // whatever the operation says of a person
+		return write.Write{}, x.bot() // whatever the operation says of a person
 	}
 	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {
-		return eventlog.Event{}, x.notImplemented(prdomain.OwnersCase(err)) // whatever the operation
+		return write.Write{}, x.notImplemented(prdomain.OwnersCase(err)) // whatever the operation
 	}
 	if errors.Is(err, prdomain.ErrQueueUnmodelled) {
-		return eventlog.Event{}, x.notImplemented(prdomain.QueueCase(err))
+		return write.Write{}, x.notImplemented(prdomain.QueueCase(err))
 	}
 	k := orgdomain.RefusalOf(err)
 	if k == orgdomain.NotRefused {
-		return eventlog.Event{}, fmt.Errorf("write: %w", err)
+		return write.Write{}, fmt.Errorf("write: %w", err)
 	}
 	if answer := r.answerTo(err, k); answer != nil {
-		return eventlog.Event{}, answer()
+		return write.Write{}, answer()
 	}
-	return eventlog.Event{}, fmt.Errorf("%w: %s: %w", errUnmapped, x.op.id, err)
+	return write.Write{}, fmt.Errorf("%w: %s: %w", errUnmapped, x.op.id, err)
 }
 
-// cause is one event of a write that appends several, with the operation's
-// answers to the domain refusing it (card 091).
+// cause is one write of a write that writes several, with the operation's
+// answers to the check refusing it (card 091).
 type cause struct {
-	payload  eventlog.Payload
+	payload  write.Payload
 	refusals refusals
 }
 
 // commandAll is command for a write GitHub makes in one request and the twin
 // keeps as several causes (an issue PATCH: docs/domain-issues.md): it
-// appends them all or none (Writer.AppendAll), in order, and a refusal is
-// answered through the refused cause's refusals. No causes appends nothing.
-func (s *service) commandAll(x *exchange, v auth.Viewer, causes []cause) ([]eventlog.Event, error) {
+// writes them all or none (Writer.AppendAll), in order, and a refusal is
+// answered through the refused cause's refusals. No causes writes nothing.
+func (s *service) commandAll(x *exchange, v auth.Viewer, causes []cause) ([]write.Write, error) {
 	if len(causes) == 0 {
 		return nil, nil
 	}
-	ps := make([]eventlog.Payload, len(causes))
+	ps := make([]write.Payload, len(causes))
 	for i, k := range causes {
 		ps[i] = k.payload
 	}
-	evs, failed, err := s.appender(x, v)(ps...)
+	writes, failed, err := s.writeAll(x, v)(ps...)
 	if err == nil || failed < 0 {
-		return evs, err
+		return writes, err
 	}
 	return nil, x.domainRefused(causes[failed].refusals, err)
 }
 
-// domainRefused is the operation's answer to err, the domain's refusal of an event of a batch
+// domainRefused is the operation's answer to err, the check's refusal of a write of a batch
 // (commandAll's, or a shared command's).
 func (x *exchange) domainRefused(r refusals, err error) error {
 	if answer := r.answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
@@ -247,11 +247,11 @@ func (x *exchange) domainRefused(r refusals, err error) error {
 	return fmt.Errorf("%w: %s: %w", errUnmapped, x.op.id, err)
 }
 
-// appender is the one append function for a write that passed its gate, all
+// writeAll is the one write function for a write that passed its gate, all
 // or none (Writer.AppendAll): commandAll's, and a shared command's
 // (pullwrite.AppendAll says what failed and err are).
-func (s *service) appender(x *exchange, v auth.Viewer) pullwrite.AppendAll {
-	return func(ps ...eventlog.Payload) ([]eventlog.Event, int, error) {
+func (s *service) writeAll(x *exchange, v auth.Viewer) pullwrite.WriteAll {
+	return func(ps ...write.Payload) ([]write.Write, int, error) {
 		if !x.writeGated {
 			return nil, -1, fmt.Errorf("%w: %s", errUngated, x.op.id)
 		}
@@ -262,10 +262,10 @@ func (s *service) appender(x *exchange, v auth.Viewer) pullwrite.AppendAll {
 		if c.Viewer != v {
 			c = auth.Credential{Viewer: v}
 		}
-		evs, failed, err := s.writer.AppendAll(c, ps...)
+		writes, failed, err := s.writer.WriteAll(c, ps...)
 		switch {
 		case err == nil:
-			return evs, -1, nil
+			return writes, -1, nil
 		case errors.Is(err, orgdomain.ErrAppPermission):
 			return nil, -1, x.bot()
 		case errors.Is(err, prdomain.ErrOwnersUnmodelled):

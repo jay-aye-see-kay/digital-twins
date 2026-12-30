@@ -11,9 +11,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
@@ -289,7 +289,7 @@ func (s *service) AppsRedeliverWebhookDelivery(ctx context.Context, params oas.A
 		return nil, err
 	}
 	bot := auth.Viewer(auth.CredentialFrom(ctx).App + orgdomain.BotSuffix)
-	if err := s.command(x, bot, hookdomain.RedeliveryRequested{Delivery: int64(params.DeliveryID)}, x.redeliveryRefusals()); err != nil {
+	if err := s.command(x, bot, hooks.RedeliveryRequested{Delivery: int64(params.DeliveryID)}, x.redeliveryRefusals()); err != nil {
 		return nil, err
 	}
 	return &oas.Accepted{}, nil

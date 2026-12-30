@@ -8,15 +8,15 @@ import (
 
 	gqlgen "github.com/99designs/gqlgen/graphql"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // What the viewer can do on a pull request, its reviews, review comments
@@ -39,7 +39,7 @@ import (
 //     would refuse the write (unlessBlocked);
 //   - an anonymous viewer, and anyone in an archived repository, is false:
 //     every write needs a login, and an archived repository is read-only
-//     (the domain refuses it; the mutations' answer is unrecorded);
+//     (the check refuses it; the mutations' answer is unrecorded);
 //   - what a write refuses because the state is already so (closing a closed
 //     pull request, resolving a resolved thread) is false.
 //
@@ -54,8 +54,8 @@ func viewerNI(ctx context.Context, why string) error {
 // pullStanding is the viewer's standing on a pull request.
 type pullStanding struct {
 	prdomain.Standing
-	p prproj.Pull
-	v orgproj.Viewer
+	p prdb.Pull
+	v orgdb.Viewer
 	// unmodelled is why the viewer's writes aren't modelled ("" if they are).
 	unmodelled string
 }
@@ -75,7 +75,7 @@ func (k pullStanding) gate(ctx context.Context) error {
 }
 
 // standingOn is the viewer's standing on p.
-func (r *Resolver) standingOn(ctx context.Context, p prproj.Pull) (pullStanding, error) {
+func (r *Resolver) standingOn(ctx context.Context, p prdb.Pull) (pullStanding, error) {
 	v := viewerOf(ctx)
 	k := pullStanding{
 		Perm: p.Repository.Permission, Author: authored(v, p.Author.Login),
@@ -98,19 +98,19 @@ func (r *Resolver) standingOn(ctx context.Context, p prproj.Pull) (pullStanding,
 }
 
 // authored says the viewer is the login's user.
-func authored(v orgproj.Viewer, login string) bool {
+func authored(v orgdb.Viewer, login string) bool {
 	return v != "" && strings.EqualFold(login, string(v))
 }
 
 // pullOfModel is the pull request a model names, as the viewer sees it.
-func (r *Resolver) pullOfModel(ctx context.Context, obj *model.PullRequest) (prproj.Pull, error) {
+func (r *Resolver) pullOfModel(ctx context.Context, obj *model.PullRequest) (prdb.Pull, error) {
 	id, err := pullIDOf(obj.ID)
 	if err != nil {
-		return prproj.Pull{}, err
+		return prdb.Pull{}, err
 	}
 	p, err := r.pulls.PullByID(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prproj.Pull{}, fail(err, "Could not resolve to a PullRequest with the global id of '"+obj.ID+"'.")
+		return prdb.Pull{}, fail(err, "Could not resolve to a PullRequest with the global id of '"+obj.ID+"'.")
 	}
 	return p, nil
 }
@@ -236,9 +236,9 @@ func (pr pullRequestResolver) ViewerCanReopen(ctx context.Context, obj *model.Pu
 	if _, ok := br.Store.Tip(p.HeadBranch); !ok {
 		return false, nil
 	}
-	open, err := pr.r.pulls.Pulls(ctx, k.v, p.Repo, prproj.PullQuery{
+	open, err := pr.r.pulls.Pulls(ctx, k.v, p.Repo, prdb.PullQuery{
 		Base: p.BaseBranch, Head: p.HeadBranch, States: []prdomain.State{prdomain.Open},
-		Page: projection.PageArgs{Size: requestsPage},
+		Page: statedb.PageArgs{Size: requestsPage},
 	})
 	if err != nil {
 		return false, fmt.Errorf("twin: the open pull requests: %w", err)
@@ -302,7 +302,7 @@ func (pr pullRequestResolver) ViewerCanSubscribe(ctx context.Context, obj *model
 // ViewerSubscription is the viewer's subscription to the thread, as an
 // issue's: SUBSCRIBED, IGNORED or UNSUBSCRIBED, null for an anonymous viewer
 // and an App's. The author, commenters, assignees, reviewers, requested
-// reviewers and the mentioned are subscribed by what they did (prproj's
+// reviewers and the mentioned are subscribed by what they did (prdb's
 // subscribeIssue). Without a subscription of their own, while a team is
 // asked to review, it is not implemented: which of its members GitHub
 // subscribes isn't known.
@@ -337,7 +337,7 @@ func (pr pullRequestResolver) ViewerSubscription(ctx context.Context, obj *model
 
 // subscriptionState is a thread subscription as a SubscriptionState:
 // UNSUBSCRIBED with none.
-func subscriptionState(sub *prproj.Subscription) *model.SubscriptionState {
+func subscriptionState(sub *prdb.Subscription) *model.SubscriptionState {
 	state := model.SubscriptionStateUnsubscribed
 	if sub != nil {
 		switch sub.State {
@@ -370,8 +370,8 @@ func (pr pullRequestResolver) ViewerLatestReview(ctx context.Context, obj *model
 	if err != nil {
 		return nil, err
 	}
-	pending, err := pr.r.pulls.Reviews(ctx, v, id, prproj.ReviewQuery{
-		Page: projection.PageArgs{Size: 1}, States: []prproj.ReviewState{prproj.ReviewPending}, Author: string(v),
+	pending, err := pr.r.pulls.Reviews(ctx, v, id, prdb.ReviewQuery{
+		Page: statedb.PageArgs{Size: 1}, States: []prdb.ReviewState{prdb.ReviewPending}, Author: string(v),
 	})
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a PullRequest with the global id of '"+obj.ID+"'.")
@@ -379,9 +379,9 @@ func (pr pullRequestResolver) ViewerLatestReview(ctx context.Context, obj *model
 	if len(pending.Items) > 0 {
 		return nil, viewerNI(ctx, "while the viewer has a pending review")
 	}
-	got, err := pr.r.pulls.Reviews(ctx, v, id, prproj.ReviewQuery{
-		Page: projection.PageArgs{Size: 1, Backward: true}, Author: string(v),
-		States: []prproj.ReviewState{prproj.ReviewApproved, prproj.ReviewChangesRequested, prproj.ReviewCommented, prproj.ReviewDismissed},
+	got, err := pr.r.pulls.Reviews(ctx, v, id, prdb.ReviewQuery{
+		Page: statedb.PageArgs{Size: 1, Backward: true}, Author: string(v),
+		States: []prdb.ReviewState{prdb.ReviewApproved, prdb.ReviewChangesRequested, prdb.ReviewCommented, prdb.ReviewDismissed},
 	})
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a PullRequest with the global id of '"+obj.ID+"'.")
@@ -405,7 +405,7 @@ func (pr pullRequestResolver) ViewerLatestReviewRequest(ctx context.Context, obj
 	if err != nil {
 		return nil, err
 	}
-	page := projection.PageArgs{Size: requestsPage}
+	page := statedb.PageArgs{Size: requestsPage}
 	for {
 		got, err := pr.r.pulls.ReviewRequests(ctx, v, id, page)
 		if err != nil {
@@ -449,7 +449,7 @@ func (pr pullRequestResolver) ViewerCanEnableAutoMerge(ctx context.Context, obj 
 		return false, err
 	}
 	p := k.p
-	if !k.writable() || !k.write() || p.State != prdomain.Open || p.IsDraft || p.MergeState() == prproj.MergeStateDirty {
+	if !k.writable() || !k.write() || p.State != prdomain.Open || p.IsDraft || p.MergeState() == prdb.MergeStateDirty {
 		return false, nil
 	}
 	method, err := pullwrite.AutoMergeMethod(ctx, pr.r.pulls, k.v, p)
@@ -486,7 +486,7 @@ func (pr pullRequestResolver) ViewerCanDisableAutoMerge(ctx context.Context, obj
 }
 
 // reviewStanding is the viewer's standing on a review and its pull request.
-func (rr reviewResolver) reviewStanding(ctx context.Context, obj *model.PullRequestReview) (pullStanding, prproj.Review, error) {
+func (rr reviewResolver) reviewStanding(ctx context.Context, obj *model.PullRequestReview) (pullStanding, prdb.Review, error) {
 	rv, err := rr.review(ctx, obj)
 	if err != nil {
 		return pullStanding{}, rv, err
@@ -510,13 +510,13 @@ func (rr reviewResolver) ViewerDidAuthor(ctx context.Context, obj *model.PullReq
 // FORBIDDEN, and their NOT_IMPLEMENTED where the write isn't modelled for an
 // App (a locked conversation, an App REST can't serve). An archived repository
 // is false, as for a person.
-func (r *Resolver) appMayReview(ctx context.Context, mutation string, p prproj.Pull) (bool, error) {
+func (r *Resolver) appMayReview(ctx context.Context, mutation string, p prdb.Pull) (bool, error) {
 	return r.appMayWrite(ctx, mutation, p, p.Locked)
 }
 
 // appMayWrite is appMayReview for any mutation of a pull request, locked as
 // writablePull takes it.
-func (r *Resolver) appMayWrite(ctx context.Context, mutation string, p prproj.Pull, locked bool) (bool, error) {
+func (r *Resolver) appMayWrite(ctx context.Context, mutation string, p prdb.Pull, locked bool) (bool, error) {
 	if p.Repository.Archived {
 		return false, nil
 	}
@@ -536,7 +536,7 @@ func (r *Resolver) appMayWrite(ctx context.Context, mutation string, p prproj.Pu
 // and, for someone with write, another's are not implemented (the mutation
 // isn't); anyone else can't. To an App it is the mutation's own answer, so
 // another actor's review is not implemented whatever the App's role.
-func (rr reviewResolver) reviewUpdate(ctx context.Context, k pullStanding, rv prproj.Review) (bool, error) {
+func (rr reviewResolver) reviewUpdate(ctx context.Context, k pullStanding, rv prdb.Review) (bool, error) {
 	if isBot(k.v) {
 		const mutation = "updatePullRequestReview"
 		if ok, err := rr.r.appMayReview(ctx, mutation, k.p); !ok {
@@ -554,7 +554,7 @@ func (rr reviewResolver) reviewUpdate(ctx context.Context, k pullStanding, rv pr
 	switch {
 	case !k.writable():
 		return false, nil
-	case mine && rv.State == prproj.ReviewPending:
+	case mine && rv.State == prdb.ReviewPending:
 		return false, viewerNI(ctx, "of a pending review (its body is given when it is submitted)")
 	case mine:
 		return true, nil
@@ -593,7 +593,7 @@ func (rr reviewResolver) ViewerCanDelete(ctx context.Context, obj *model.PullReq
 	if err != nil {
 		return false, err
 	}
-	mine := authored(k.v, rv.Author.Login) && rv.State == prproj.ReviewPending
+	mine := authored(k.v, rv.Author.Login) && rv.State == prdb.ReviewPending
 	if isBot(k.v) {
 		ok, err := rr.r.appMayReview(ctx, "deletePullRequestReview", k.p)
 		return ok && mine, err
@@ -608,7 +608,7 @@ func (rr reviewResolver) ViewerCanReact(ctx context.Context, obj *model.PullRequ
 	if err != nil {
 		return false, err
 	}
-	if rv.State == prproj.ReviewPending {
+	if rv.State == prdb.ReviewPending {
 		return false, k.reactGate(ctx)
 	}
 	can, err := rr.r.canReact(ctx, k, obj.ID, prdomain.OnReview)
@@ -638,7 +638,7 @@ func (rr reviewResolver) ViewerCanMinimize(ctx context.Context, obj *model.PullR
 	if err != nil {
 		return false, err
 	}
-	return canMinimize(ctx, k, rv.Author.Login, rv.State != prproj.ReviewPending)
+	return canMinimize(ctx, k, rv.Author.Login, rv.State != prdb.ReviewPending)
 }
 
 // ViewerCanUnminimize is false: no review is minimized in the twin.
@@ -649,7 +649,7 @@ func (rr reviewResolver) ViewerCanUnminimize(ctx context.Context, obj *model.Pul
 
 // commentStanding is the viewer's standing on a review comment and its pull
 // request.
-func (cr reviewCommentResolver) commentStanding(ctx context.Context, obj *model.PullRequestReviewComment) (pullStanding, prproj.ReviewComment, error) {
+func (cr reviewCommentResolver) commentStanding(ctx context.Context, obj *model.PullRequestReviewComment) (pullStanding, prdb.ReviewComment, error) {
 	c, err := cr.comment(ctx, obj)
 	if err != nil {
 		return pullStanding{}, c, err
@@ -670,7 +670,7 @@ func (cr reviewCommentResolver) ViewerDidAuthor(ctx context.Context, obj *model.
 
 // appMayChange is appMayReview for a mutation that changes the comment, which
 // only its own author's App may (reviewwrite.AppWrite).
-func (cr reviewCommentResolver) appMayChange(ctx context.Context, mutation string, k pullStanding, c prproj.ReviewComment) (bool, error) {
+func (cr reviewCommentResolver) appMayChange(ctx context.Context, mutation string, k pullStanding, c prdb.ReviewComment) (bool, error) {
 	if ok, err := cr.r.appMayReview(ctx, mutation, k.p); !ok {
 		return false, err
 	}
@@ -683,7 +683,7 @@ func (cr reviewCommentResolver) appMayChange(ctx context.Context, mutation strin
 // published comment; a pending one, and an admin editing someone else's, are
 // not implemented (the mutation isn't); anyone else can't.
 // To an App it is the mutation's own answer.
-func (cr reviewCommentResolver) commentUpdate(ctx context.Context, k pullStanding, c prproj.ReviewComment) (bool, error) {
+func (cr reviewCommentResolver) commentUpdate(ctx context.Context, k pullStanding, c prdb.ReviewComment) (bool, error) {
 	if isBot(k.v) {
 		const mutation = "updatePullRequestReviewComment"
 		if ok, err := cr.appMayChange(ctx, mutation, k, c); !ok {
@@ -766,7 +766,7 @@ func (cr reviewCommentResolver) ViewerCanDelete(ctx context.Context, obj *model.
 
 // appMayDelete is ViewerCanDelete for an App's token: what
 // deletePullRequestReviewComment would do.
-func (cr reviewCommentResolver) appMayDelete(ctx context.Context, k pullStanding, c prproj.ReviewComment) (bool, error) {
+func (cr reviewCommentResolver) appMayDelete(ctx context.Context, k pullStanding, c prdb.ReviewComment) (bool, error) {
 	const mutation = "deletePullRequestReviewComment"
 	if ok, err := cr.appMayChange(ctx, mutation, k, c); !ok {
 		return false, err
@@ -815,10 +815,10 @@ func (cr reviewCommentResolver) ViewerCanUnminimize(ctx context.Context, obj *mo
 
 // threadStanding is the viewer's standing on a thread's pull request, with
 // the thread and its first comment.
-func (tr threadResolver) threadStanding(ctx context.Context, obj *model.PullRequestReviewThread) (pullStanding, prproj.Thread, prproj.ReviewComment, error) {
+func (tr threadResolver) threadStanding(ctx context.Context, obj *model.PullRequestReviewThread) (pullStanding, prdb.Thread, prdb.ReviewComment, error) {
 	t, err := tr.thread(ctx, obj)
 	if err != nil {
-		return pullStanding{}, t, prproj.ReviewComment{}, err
+		return pullStanding{}, t, prdb.ReviewComment{}, err
 	}
 	v := viewerOf(ctx)
 	root, err := tr.r.pulls.ReviewCommentByID(ctx, v, t.ID)
@@ -857,7 +857,7 @@ func (tr threadResolver) resolvable(ctx context.Context, obj *model.PullRequestR
 }
 
 // appMayResolve is resolvable for an App's token.
-func (tr threadResolver) appMayResolve(ctx context.Context, k pullStanding, t prproj.Thread, root prproj.ReviewComment, resolve bool) (bool, error) {
+func (tr threadResolver) appMayResolve(ctx context.Context, k pullStanding, t prdb.Thread, root prdb.ReviewComment, resolve bool) (bool, error) {
 	mutation := "unresolveReviewThread"
 	if resolve {
 		mutation = "resolveReviewThread"
@@ -877,7 +877,7 @@ func (tr threadResolver) appMayResolve(ctx context.Context, k pullStanding, t pr
 
 // appMayReply is ViewerCanReply for an App's token: what
 // addPullRequestReviewThreadReply would do.
-func (tr threadResolver) appMayReply(ctx context.Context, k pullStanding, root prproj.ReviewComment) (bool, error) {
+func (tr threadResolver) appMayReply(ctx context.Context, k pullStanding, root prdb.ReviewComment) (bool, error) {
 	const mutation = "addPullRequestReviewThreadReply"
 	if ok, err := tr.r.appMayReview(ctx, mutation, k.p); !ok {
 		return false, err

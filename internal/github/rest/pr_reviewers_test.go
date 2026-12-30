@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -70,7 +70,7 @@ func TestPullRequestReviewers(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Alice, reviewers7, `{"reviewers":["BOB","mia","bob"],"team_reviewers":["Platform","engineering","platform"]}`)
 	},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReviewRequested{Repo: "acme/api", Number: 7, Reviewer: "bob"}},
@@ -113,7 +113,7 @@ func TestPullRequestReviewers(t *testing.T) {
 		t.Errorf("the list to an outsider: %v", l)
 	}
 
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodDelete, world.Alice, reviewers7, `{"reviewers":["Bob"],"team_reviewers":["PLATFORM"]}`)
 	},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: 7, Reviewer: "bob"}},
@@ -132,7 +132,7 @@ func TestPullRequestReviewers(t *testing.T) {
 
 // TestPullRequestReviewersRefusals: what GitHub answers that the captures
 // show (401, 404, the decoder's 422) is answered so; every refusal no
-// capture shows is not implemented, naming it; none appends.
+// capture shows is not implemented, naming it; none writes.
 func TestPullRequestReviewersRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)

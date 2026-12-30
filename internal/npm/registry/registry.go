@@ -20,33 +20,32 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Twin is the twin that the API is of: npm's (internal/npm/twin).
 type Twin interface {
 	origin.Holder
 	Clock() Clock
-	Who() *orgproj.Reader
-	Packages() *pkgproj.Reader
+	Who() *orgdomain.Reader
+	Packages() *pkgdomain.Reader
 	Tarballs() *pkgdomain.Tarballs
 	state
 	MayPublish(user, name string) error
 	MayChange(user, name string) error
 	Similar(name string) (string, error)
-	Append(user string, p eventlog.Payload) error
+	Write(user string, p write.Payload) error
 }
 
 // state is where a tarball's bytes are: Ask for who holds the twin, and Blobs for who doesn't.
 type state interface {
 	Blobs() blob.Store
-	Ask(ctx context.Context, fn func(db projection.DB) error) error
+	Ask(ctx context.Context, fn func(db statedb.DB) error) error
 }
 
 // Clock gives the simulated time.
@@ -75,7 +74,7 @@ type request struct {
 	route.Match
 	// token is the caller's: of an operation that needs an account always, and of another
 	// if there is a good one. Its zero value is nobody's.
-	token orgproj.Token
+	token orgdomain.Token
 	// body is the beginning of it, of setDistTag alone.
 	body []byte
 }

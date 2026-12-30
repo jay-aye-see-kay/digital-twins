@@ -6,17 +6,17 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // An issue's sub-issues, its parent, and the issues that block it (card 097,
 // docs/domain-issues.md#sub-issues-dependencies-and-pins), over prdomain's
-// link events. Captured in issues-rest, both versions (222 to 244 and 558 to
+// link writes. Captured in issues-rest, both versions (222 to 244 and 558 to
 // 578):
 //
 //   - every answer is an issue as GET gives it, without closed_by and with
@@ -37,7 +37,7 @@ import (
 //
 // Believed, from GitHub's docs: the write needs triage on the issue changed
 // (the parent, or the blocked issue), neither issue is a pull request, the two
-// are in repositories of one owner, and what the domain refuses beyond the
+// are in repositories of one owner, and what the check refuses beyond the
 // captured 422s (a cycle, a limit, an issue blocking itself) isn't answered
 // (GitHub's wording isn't known).
 
@@ -52,25 +52,25 @@ const (
 // linkTarget is the issue a link write changes, for a viewer with triage:
 // 404 for one the viewer can't see and for one they can't change (captured:
 // charlie, 233 and 242), and not implemented for a pull request.
-func (s *service) linkTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prproj.Issue, error) {
+func (s *service) linkTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Issue, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	is, err := s.issue(ctx, x, v, owner, repo, number)
 	if err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	if err := x.issueWritable(is.Repository, is.Pull == nil); err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	if err := x.plainIssueWriteHidden(ctx, is); err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	if !is.Repository.Permission.AtLeast(orgdomain.Triage) {
-		return prproj.Issue{}, x.notFound()
+		return prdb.Issue{}, x.notFound()
 	}
 	if is.Pull != nil {
-		return prproj.Issue{}, x.notImplemented("a sub-issue or dependency on a pull request")
+		return prdb.Issue{}, x.notImplemented("a sub-issue or dependency on a pull request")
 	}
 	return is, nil
 }
@@ -78,23 +78,23 @@ func (s *service) linkTarget(ctx context.Context, x *exchange, v auth.Viewer, ow
 // linkedByID is the other issue of a link, named by its database ID in the
 // body or the path: not implemented where no issue the viewer can see has
 // it (no capture names one that doesn't exist), and for a pull request.
-func (s *service) linkedByID(ctx context.Context, x *exchange, v auth.Viewer, id int64, what string) (prproj.Issue, error) {
+func (s *service) linkedByID(ctx context.Context, x *exchange, v auth.Viewer, id int64, what string) (prdb.Issue, error) {
 	is, err := s.pulls.IssueByID(ctx, v, id)
-	if errors.Is(err, prproj.ErrNotFound) {
-		return prproj.Issue{}, x.unrecorded(what + " that finds no issue")()
+	if errors.Is(err, prdb.ErrNotFound) {
+		return prdb.Issue{}, x.unrecorded(what + " that finds no issue")()
 	}
 	if err != nil {
-		return prproj.Issue{}, fmt.Errorf("linked issue: %w", err)
+		return prdb.Issue{}, fmt.Errorf("linked issue: %w", err)
 	}
 	if is.Pull != nil {
-		return prproj.Issue{}, x.notImplemented(what + " that is a pull request")
+		return prdb.Issue{}, x.notImplemented(what + " that is a pull request")
 	}
 	return is, nil
 }
 
 // linkObj is an issue as the link operations give it: GET's, without
 // closed_by and with its repository.
-func (s *service) linkObj(ctx context.Context, x *exchange, v auth.Viewer, is prproj.Issue) (*obj, error) {
+func (s *service) linkObj(ctx context.Context, x *exchange, v auth.Viewer, is prdb.Issue) (*obj, error) {
 	o, err := s.issueObj(ctx, x, v, is)
 	if err != nil {
 		return nil, err
@@ -233,7 +233,7 @@ func (s *service) IssuesReprioritizeSubIssue(ctx context.Context, req *oas.Issue
 // linkList is a list of issues linked to the issue, for the viewer. An
 // anonymous caller's is empty (captured).
 func (s *service) linkList(ctx context.Context, x *exchange, v auth.Viewer, perPage, page, path string,
-	read func(projection.PageArgs) (projection.Paged[prproj.Issue], error), parent *prproj.IssueRef) ([]oas.Issue, oas.OptString, error) {
+	read func(statedb.PageArgs) (statedb.Paged[prdb.Issue], error), parent *prdb.IssueRef) ([]oas.Issue, oas.OptString, error) {
 	pg, err := x.paginate(perPage, page)
 	if err != nil {
 		return nil, oas.OptString{}, err
@@ -270,7 +270,7 @@ func (s *service) IssuesListSubIssues(ctx context.Context, params oas.IssuesList
 		return nil, err
 	}
 	path := fmt.Sprintf("/repositories/%d/issues/%d/sub_issues", is.RepoID, is.Number)
-	items, link, err := s.linkList(ctx, x, v, params.PerPage.Or(""), params.Page.Or(""), path, func(p projection.PageArgs) (projection.Paged[prproj.Issue], error) {
+	items, link, err := s.linkList(ctx, x, v, params.PerPage.Or(""), params.Page.Or(""), path, func(p statedb.PageArgs) (statedb.Paged[prdb.Issue], error) {
 		return s.pulls.SubIssues(ctx, v, is.ID, p)
 	}, &is.IssueRef)
 	if err != nil {
@@ -288,7 +288,7 @@ func (s *service) IssuesGetParent(ctx context.Context, params oas.IssuesGetParen
 		return nil, err
 	}
 	parent, err := s.pulls.ParentIssue(ctx, v, is.ID)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, x.fail(http.StatusNotFound, "No parent issue found")
 	}
 	if err != nil {
@@ -344,7 +344,7 @@ func (s *service) IssuesRemoveDependencyBlockedBy(ctx context.Context, params oa
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.pulls.Blockers(ctx, v, is.ID, prproj.DependencyOrder{}, projection.PageArgs{Size: 1000})
+	page, err := s.pulls.Blockers(ctx, v, is.ID, prdb.DependencyOrder{}, statedb.PageArgs{Size: 1000})
 	if err != nil {
 		return nil, fmt.Errorf("blockers: %w", err)
 	}
@@ -369,14 +369,14 @@ func (s *service) IssuesRemoveDependencyBlockedBy(ctx context.Context, params oa
 // dependencyList is a list of the issues that block the issue, or that it
 // blocks, newest first.
 func (s *service) dependencyList(ctx context.Context, owner, repo string, number int, perPage, page, kind string,
-	read func(is prproj.Issue, v auth.Viewer, p projection.PageArgs) (projection.Paged[prproj.Issue], error)) ([]oas.Issue, oas.OptString, error) {
+	read func(is prdb.Issue, v auth.Viewer, p statedb.PageArgs) (statedb.Paged[prdb.Issue], error)) ([]oas.Issue, oas.OptString, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	is, err := s.issue(ctx, x, v, owner, repo, number)
 	if err != nil {
 		return nil, oas.OptString{}, err
 	}
 	path := fmt.Sprintf("/repositories/%d/issues/%d/dependencies/%s", is.RepoID, is.Number, kind)
-	return s.linkList(ctx, x, v, perPage, page, path, func(p projection.PageArgs) (projection.Paged[prproj.Issue], error) {
+	return s.linkList(ctx, x, v, perPage, page, path, func(p statedb.PageArgs) (statedb.Paged[prdb.Issue], error) {
 		return read(is, v, p)
 	}, nil)
 }
@@ -387,8 +387,8 @@ func (s *service) dependencyList(ctx context.Context, owner, repo string, number
 // the captures have one each).
 func (s *service) IssuesListDependenciesBlockedBy(ctx context.Context, params oas.IssuesListDependenciesBlockedByParams) (oas.IssuesListDependenciesBlockedByRes, error) {
 	items, link, err := s.dependencyList(ctx, params.Owner, params.Repo, params.IssueNumber, params.PerPage.Or(""), params.Page.Or(""), "blocked_by",
-		func(is prproj.Issue, v auth.Viewer, p projection.PageArgs) (projection.Paged[prproj.Issue], error) {
-			return s.pulls.Blockers(ctx, v, is.ID, prproj.DependencyOrder{}, p)
+		func(is prdb.Issue, v auth.Viewer, p statedb.PageArgs) (statedb.Paged[prdb.Issue], error) {
+			return s.pulls.Blockers(ctx, v, is.ID, prdb.DependencyOrder{}, p)
 		})
 	if err != nil {
 		return nil, err
@@ -403,8 +403,8 @@ func (s *service) IssuesListDependenciesBlockedBy(ctx context.Context, params oa
 // anonymous caller.
 func (s *service) IssuesListDependenciesBlocking(ctx context.Context, params oas.IssuesListDependenciesBlockingParams) (oas.IssuesListDependenciesBlockingRes, error) {
 	items, link, err := s.dependencyList(ctx, params.Owner, params.Repo, params.IssueNumber, params.PerPage.Or(""), params.Page.Or(""), "blocking",
-		func(is prproj.Issue, v auth.Viewer, p projection.PageArgs) (projection.Paged[prproj.Issue], error) {
-			return s.pulls.Blocking(ctx, v, is.ID, prproj.DependencyOrder{}, p)
+		func(is prdb.Issue, v auth.Viewer, p statedb.PageArgs) (statedb.Paged[prdb.Issue], error) {
+			return s.pulls.Blocking(ctx, v, is.ID, prdb.DependencyOrder{}, p)
 		})
 	if err != nil {
 		return nil, err

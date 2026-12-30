@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const checkRunsPath = "/repos/acme/api/check-runs"
@@ -22,9 +22,9 @@ const checkWriter = "token:rest-checks-token"
 // CI App (or any GitHub credentials).
 func addCheckApp(f *fixture, slug, permission string) {
 	f.t.Helper()
-	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: "REST Checks", Owner: "acme", URL: "https://checks.example.test/", Permissions: map[string]string{"checks": permission, "contents": "read", "metadata": "read"}}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": permission, "contents": "read", "metadata": "read"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: "REST Checks", Owner: "acme", URL: "https://checks.example.test/", Permissions: map[string]string{"checks": permission, "contents": "read", "metadata": "read"}}),
+		write.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": permission, "contents": "read", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}))
 }
 
 func createCheck(t *testing.T, f *fixture, version, fields string) map[string]any {
@@ -181,7 +181,7 @@ func TestCheckRunRESTAnnotations(t *testing.T) {
 
 	tooMany := strings.TrimSuffix(strings.Repeat(fmt.Sprintf(annotation, "extra")+",", 51), ",")
 	var response reply
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		response = f.send(http.MethodPatch, checkWriter, path, `{"output":{"title":"Test","summary":"Too many","annotations":[`+tooMany+`]}}`)
 	})
 	wantStatus(t, response, http.StatusUnprocessableEntity, "")
@@ -194,7 +194,7 @@ func TestCheckRunRESTRefusesUnrenderableAnnotations(t *testing.T) {
 			t.Parallel()
 			f := newBase(t)
 			addCheckApp(f, "rest-checks", "write")
-			f.append(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "rework-config", Commits: []prdomain.PushedCommit{{Message: "Add CI configuration", Files: []prdomain.File{{Path: "ci/config.yml", Content: "jobs: []"}}}}}))
+			f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "rework-config", Commits: []prdomain.PushedCommit{{Message: "Add CI configuration", Files: []prdomain.File{{Path: "ci/config.yml", Content: "jobs: []"}}}}}))
 			const annotation = `{"path":%q,"start_line":1,"end_line":1,"annotation_level":"failure","message":"failed"}`
 			valid := fmt.Sprintf(annotation, "ci/config.yml")
 			fields := `,"output":{"title":"CI","summary":"Failed","annotations":[` + valid + `]}`
@@ -206,7 +206,7 @@ func TestCheckRunRESTRefusesUnrenderableAnnotations(t *testing.T) {
 			} {
 				body := c.prefix + `"output":{"title":"CI","summary":"Failed","annotations":[` + valid + `,` + fmt.Sprintf(annotation, c.badPath) + `]}}`
 				var r reply
-				twintest.WantNothingAppended(t, f.tw, func() {
+				twintest.WantNoWrite(t, f.tw, func() {
 					r = f.send(c.method, checkWriter, c.target, body, "X-GitHub-Api-Version", version)
 				})
 				wantStatus(t, r, http.StatusNotImplemented, "not implemented: blob_href for a check annotation without a blob at its path")
@@ -243,7 +243,7 @@ func TestCheckRunRESTRefusalsAndStale(t *testing.T) {
 		{http.MethodPost, checkWriter, checkRunsPath, `{"name":"x","head_sha":"0000000000000000000000000000000000000000"}`, msgNoCommitFound + strings.Repeat("0", 40), http.StatusUnprocessableEntity},
 	} {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, c.viewer, c.path, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, c.viewer, c.path, c.body) })
 		wantStatus(t, r, c.status, c.message)
 	}
 	wantStatus(t, f.get("", "/repos/acme/ops/check-runs/"+fmt.Sprintf("%.0f", created["id"])), http.StatusNotFound, "Not Found")

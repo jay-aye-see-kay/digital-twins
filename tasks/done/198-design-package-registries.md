@@ -10,7 +10,7 @@ A design doc, `docs/packages.md`, that the milestone's cards can be cut from: th
 
 ## Context
 
-[Package registries](../backlog/package-registries.md) has what Jack and the main session settled on 2026-12-23: read it first, and don't reopen it. Precedents: [165](../done/165-design-app-webhooks.md) for a design card, [git](../../docs/git.md) for serving a real protocol, [event log](../../docs/event-log.md) for events and commands. Sources: GitHub's Packages docs, the pinned REST description (27 `packages` operations, the `package` and `registry_package` webhooks), the OCI distribution and image specs, npm's registry API.
+[Package registries](../backlog/package-registries.md) has what Jack and the main session settled on 2026-12-23: read it first, and don't reopen it. Precedents: [165](../done/165-design-app-webhooks.md) for a design card, [git](../../docs/git.md) for serving a real protocol, [event log](../../docs/writes.md) for events and commands. Sources: GitHub's Packages docs, the pinned REST description (27 `packages` operations, the `package` and `registry_package` webhooks), the OCI distribution and image specs, npm's registry API.
 
 ## In scope
 

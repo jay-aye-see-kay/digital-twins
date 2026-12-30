@@ -11,8 +11,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 )
@@ -22,7 +21,7 @@ func (s *service) ArtifactsListArtifactsForBuild(ctx context.Context, params oas
 	if err != nil {
 		return nil, err
 	}
-	return s.listArtifacts(ctx, exchangeFrom(ctx).buildAddress(p, b), buildproj.ArtifactFilter{Build: b.ID})
+	return s.listArtifacts(ctx, exchangeFrom(ctx).buildAddress(p, b), builddomain.ArtifactFilter{Build: b.ID})
 }
 
 func (s *service) ArtifactsListArtifactsForJob(ctx context.Context, _ oas.ArtifactsListArtifactsForJobParams) ([]oas.Artifact, error) {
@@ -38,10 +37,10 @@ func (s *service) listOfJob(ctx context.Context) ([]oas.Artifact, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.listArtifacts(ctx, l.address, buildproj.ArtifactFilter{Job: l.job.ID})
+	return s.listArtifacts(ctx, l.address, builddomain.ArtifactFilter{Job: l.job.ID})
 }
 
-func (s *service) listArtifacts(ctx context.Context, at address, f buildproj.ArtifactFilter) ([]oas.Artifact, error) {
+func (s *service) listArtifacts(ctx context.Context, at address, f builddomain.ArtifactFilter) ([]oas.Artifact, error) {
 	x := exchangeFrom(ctx)
 	f.State, f.Path = builddomain.ArtifactState(x.query.Get("state")), x.query.Get("path")
 	if f.State != "" && !slices.Contains(builddomain.ArtifactStates(), f.State) { // "Returns a 422 Unprocessable Entity error for unknown values"
@@ -60,7 +59,7 @@ func (s *service) listArtifacts(ctx context.Context, at address, f buildproj.Art
 	return representAll[oas.Artifact](all)
 }
 
-func artifact(at address, a buildproj.Artifact) object {
+func artifact(at address, a builddomain.Artifact) object {
 	url := at.api + "/jobs/" + a.Job + "/artifacts/" + a.UUID
 	return object{
 		"id": a.UUID, "job_id": a.Job, "url": url, "download_url": url + "/download", "state": string(a.State),
@@ -70,11 +69,11 @@ func artifact(at address, a buildproj.Artifact) object {
 }
 
 // artifact is the artifact of the path, deleted or not, or a 404.
-func (s *service) artifact(ctx context.Context) (located, buildproj.Artifact, error) {
+func (s *service) artifact(ctx context.Context) (located, builddomain.Artifact, error) {
 	x := exchangeFrom(ctx)
 	l, err := s.command(ctx)
 	if err != nil {
-		return l, buildproj.Artifact{}, err
+		return l, builddomain.Artifact{}, err
 	}
 	id, _ := x.op.param("id", x.path)
 	a, err := s.Read.Builds.Artifact(ctx, s.Clock.Now(), l.job.ID, id)
@@ -91,7 +90,7 @@ func (s *service) ArtifactsGetArtifactInBuild(ctx context.Context, _ oas.Artifac
 
 // there is artifact without one that is deleted, which "will not be returned by the
 // artifact APIs".
-func (s *service) there(ctx context.Context) (located, buildproj.Artifact, error) {
+func (s *service) there(ctx context.Context) (located, builddomain.Artifact, error) {
 	l, a, err := s.artifact(ctx)
 	if err == nil && a.State == builddomain.ArtifactGone {
 		return l, a, exchangeFrom(ctx).fail(http.StatusNotFound, msgNoArtifact)
@@ -120,7 +119,7 @@ func (s *service) deleteArtifact(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.append(ctx, builddomain.ArtifactDeleted{JobRef: l.ref(exchangeFrom(ctx).token.Organization.Slug), Artifact: &a.Number})
+	_, err = s.write(ctx, builddomain.ArtifactDeleted{JobRef: l.ref(exchangeFrom(ctx).token.Organization.Slug), Artifact: &a.Number})
 	return err
 }
 
@@ -216,7 +215,7 @@ func (h *Handler) download(ctx context.Context, x *exchange, r *http.Request) er
 		return refuse(http.StatusForbidden, "AccessDenied", "Request has expired")
 	}
 	a, err := h.Read.Builds.ArtifactByUUID(ctx, h.Clock.Now(), uuid)
-	if errors.Is(err, orgproj.ErrNotFound) || err == nil && a.State != builddomain.ArtifactFinished {
+	if errors.Is(err, orgdomain.ErrNotFound) || err == nil && a.State != builddomain.ArtifactFinished {
 		return refuse(http.StatusNotFound, "NoSuchKey", "The specified key does not exist.")
 	}
 	if err != nil {

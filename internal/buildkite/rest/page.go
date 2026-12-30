@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 const (
@@ -30,13 +30,13 @@ func (x *exchange) page() page {
 	return page{number: number("page", 1), size: min(number("per_page", defaultPerPage), maxPerPage)}
 }
 
-// args is the page's window of the projection's listing.
-func (p page) args() projection.PageArgs {
+// args is the page's window of the state's listing.
+func (p page) args() statedb.PageArgs {
 	offset := math.MaxInt32 // past any end
 	if p.number-1 <= offset/p.size {
 		offset = (p.number - 1) * p.size
 	}
-	return projection.PageArgs{Size: p.size, Offset: offset}
+	return statedb.PageArgs{Size: p.size, Offset: offset}
 }
 
 // link sets the Link header of a page of a list that has total things: "zero or more

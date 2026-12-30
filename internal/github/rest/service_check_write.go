@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // ChecksCreate accepts a commit's full SHA, not a resolved ref. The domain
@@ -29,7 +29,7 @@ func (s *service) ChecksCreate(ctx context.Context, req *oas.ChecksCreateReq, pa
 	if !fullSHA.MatchString(req.HeadSha) {
 		return nil, unknownSHA()
 	}
-	// The domain still checks head_sha in the actual git store; the REST
+	// The check still checks head_sha in the actual git store; the REST
 	// store used to check annotation paths also has synthetic merge objects.
 	refused := x.checkWriteRefusals()
 	refused.reference = unknownSHA
@@ -37,11 +37,11 @@ func (s *service) ChecksCreate(ctx context.Context, req *oas.ChecksCreateReq, pa
 	if err := s.checkAnnotationPaths(ctx, x, v, r, p.HeadSHA, p.Output); err != nil {
 		return nil, err
 	}
-	ev, err := s.commandEvent(x, v, p, refused)
+	w, err := s.commandWrite(x, v, p, refused)
 	if err != nil {
 		return nil, err
 	}
-	return s.writtenCheckRun(ctx, x, v, r, ids.Database(ev.Seq))
+	return s.writtenCheckRun(ctx, x, v, r, ids.Database(w.Seq))
 }
 
 // ChecksUpdate changes just the supplied fields; the domain enforces App
@@ -77,7 +77,7 @@ func (s *service) ChecksUpdate(ctx context.Context, req *oas.ChecksUpdateReq, pa
 
 // checkAnnotationPaths refuses writes that would make the annotations list
 // unrenderable. The domain still validates the annotation shape and limit.
-func (s *service) checkAnnotationPaths(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, sha string, output *prdomain.CheckOutput) error {
+func (s *service) checkAnnotationPaths(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, sha string, output *prdomain.CheckOutput) error {
 	if output == nil || len(output.Annotations) == 0 || len(output.Annotations) > prdomain.MaxAnnotationsPerRequest {
 		return nil
 	}
@@ -100,7 +100,7 @@ func (s *service) checkAnnotationPaths(ctx context.Context, x *exchange, v auth.
 	return nil
 }
 
-// Refuse before appending if the App lacks the metadata required for the
+// Refuse before writing if the App lacks the metadata required for the
 // success representation, as appObj already does on reads.
 func (s *service) checkAppWritable(ctx context.Context, x *exchange, slug string) error {
 	a, err := s.reader.AppBySlug(ctx, slug)
@@ -111,7 +111,7 @@ func (s *service) checkAppWritable(ctx context.Context, x *exchange, slug string
 	return err
 }
 
-func (s *service) writtenCheckRun(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, id int64) (*oas.CheckRun, error) {
+func (s *service) writtenCheckRun(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, id int64) (*oas.CheckRun, error) {
 	run, err := s.pulls.CheckRun(ctx, v, r.ID, id)
 	if err != nil {
 		return nil, fmt.Errorf("read back the check run: %w", err)

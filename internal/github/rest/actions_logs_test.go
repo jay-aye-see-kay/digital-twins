@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // tellLogs reports, by a runner that has both, on the two jobs of the world that still
@@ -18,7 +18,7 @@ import (
 func (f actionsWorld) tellLogs() {
 	report := func(told prdomain.CheckRunUpdated) {
 		told.Conclusion, told.Runner = "failure", &prdomain.JobRunner{ID: 1, Name: "r", GroupID: 1, GroupName: "g"}
-		f.append(eventlog.By(orgdomain.ActionsBot, told))
+		f.tell(write.By(orgdomain.ActionsBot, told))
 	}
 	report(prdomain.CheckRunUpdated{Repo: "acme/api", Run: f.job["main/build"], Steps: []prdomain.CheckStep{
 		{Name: "make", Number: 1, Status: "completed", Conclusion: "failure", Log: new(blob.Text("oops\n"))},
@@ -83,7 +83,7 @@ func TestActionsLogsViewers(t *testing.T) {
 	t.Parallel()
 	f := newActionsWorld(t)
 	f.tellLogs()
-	f.append(actionsApps()...)
+	f.tell(actionsApps()...)
 	const reader = "Must have admin rights to Repository."
 	vault, public := fmt.Sprintf("/repos/acme/vault/actions/jobs/%d/logs", f.job["vault/build"]), f.jobPath("main/build")+"/logs"
 	for _, c := range []struct {
@@ -116,7 +116,7 @@ func TestActionsDeleteLogs(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
 			f.tellLogs()
-			f.append(actionsApps()...)
+			f.tell(actionsApps()...)
 			run := f.runPath("main") + "/logs"
 			for _, c := range []struct {
 				viewer, path string

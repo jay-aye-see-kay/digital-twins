@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Commit statuses (card 139, docs/checks.md): the write and two reads,
@@ -35,18 +35,18 @@ const (
 // names. An unknown ref is GitHub's 422 for a commit it can't find
 // (believed: as repos/get-commit answers, captured; docs/domain-checks.md
 // C8).
-func (s *service) statusTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo, ref string) (orgproj.Repo, prproj.GitObjects, *gitmodel.Commit, error) {
+func (s *service) statusTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo, ref string) (orgdb.Repo, prdb.GitObjects, *gitmodel.Commit, error) {
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
-		return orgproj.Repo{}, prproj.GitObjects{}, nil, err
+		return orgdb.Repo{}, prdb.GitObjects{}, nil, err
 	}
 	g, err := s.gitObjects(ctx, x, v, r.FullName())
 	if err != nil {
-		return orgproj.Repo{}, prproj.GitObjects{}, nil, err
+		return orgdb.Repo{}, prdb.GitObjects{}, nil, err
 	}
 	c, ok := g.Commit(ref)
 	if !ok {
-		return orgproj.Repo{}, prproj.GitObjects{}, nil, x.fail(http.StatusUnprocessableEntity, msgNoCommitFound+ref)
+		return orgdb.Repo{}, prdb.GitObjects{}, nil, x.fail(http.StatusUnprocessableEntity, msgNoCommitFound+ref)
 	}
 	return r, g, c, nil
 }
@@ -55,7 +55,7 @@ func (s *service) statusTarget(ctx context.Context, x *exchange, v auth.Viewer, 
 // creator the full status. Its url is the commit's statuses (as GitHub's
 // examples show), its avatar_url its creator's (an App's for its bot), and
 // updated_at its created_at: a status never changes.
-func (x *exchange) statusObj(repo string, st prproj.Status, creator bool) *obj {
+func (x *exchange) statusObj(repo string, st prdb.Status, creator bool) *obj {
 	_, av := accountPage(st.Creator.Actor)
 	o := newObj().
 		set("url", x.repoAPI(repo)+"/statuses/"+st.SHA).set("avatar_url", av).
@@ -69,7 +69,7 @@ func (x *exchange) statusObj(repo string, st prproj.Status, creator bool) *obj {
 }
 
 // statusesOf are a commit's statuses, newest first.
-func (s *service) statusesOf(ctx context.Context, v auth.Viewer, g prproj.GitObjects, sha string) ([]prproj.Status, error) {
+func (s *service) statusesOf(ctx context.Context, v auth.Viewer, g prdb.GitObjects, sha string) ([]prdb.Status, error) {
 	all, err := s.pulls.Statuses(ctx, v, g.RepoID, sha)
 	if err != nil {
 		return nil, fmt.Errorf("commit statuses: %w", err)
@@ -115,7 +115,7 @@ func (s *service) ReposCreateCommitStatus(ctx context.Context, req *oas.ReposCre
 	if err != nil {
 		return nil, err
 	}
-	ev, err := s.commandEvent(x, v, p, refusals{
+	w, err := s.commandWrite(x, v, p, refusals{
 		cases: []refusalCase{{err: prdomain.ErrStatusLimit, answer: func() error {
 			return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceStatus, Code: "custom", Field: "context", Message: msgStatusLimit})
 		}}},
@@ -134,7 +134,7 @@ func (s *service) ReposCreateCommitStatus(ctx context.Context, req *oas.ReposCre
 		return nil, err
 	}
 	for _, st := range all {
-		if st.ID == ev.Seq {
+		if st.ID == w.Seq {
 			var out oas.Status
 			if err := decodeInto(x.statusObj(r.FullName(), st, true), &out); err != nil {
 				return nil, err
@@ -142,10 +142,10 @@ func (s *service) ReposCreateCommitStatus(ctx context.Context, req *oas.ReposCre
 			return &oas.StatusHeaders{Location: oas.NewOptString(x.repoAPI(r.FullName()) + "/statuses/" + c.SHA), Response: out}, nil
 		}
 	}
-	return nil, fmt.Errorf("%w: status %d after posting it", errStatusLost, ev.Seq)
+	return nil, fmt.Errorf("%w: status %d after posting it", errStatusLost, w.Seq)
 }
 
-// statusPayload is the event a create-commit-status body asks for: the
+// statusPayload is the write a create-commit-status body asks for: the
 // context "default" when it names none, and an empty one not implemented.
 func statusPayload(x *exchange, req *oas.ReposCreateCommitStatusReq, repo, sha string) (prdomain.StatusPosted, error) {
 	p := prdomain.StatusPosted{Repo: repo, SHA: sha, State: prdomain.StatusState(req.State), Context: defaultContext}
@@ -164,13 +164,13 @@ func statusPayload(x *exchange, req *oas.ReposCreateCommitStatusReq, repo, sha s
 	return p, nil
 }
 
-// errStatusLost is a posted status the projection can't read back.
+// errStatusLost is a posted status the state can't read back.
 var errStatusLost = errors.New("the posted status isn't in the projection")
 
 // statusNeedsPush refuses a viewer who may see the repository but not post
 // on it: 404 on a private repository (believed, as GitHub hides what only
 // writers may do); on a public one GitHub's answer isn't known.
-func (s *service) statusNeedsPush(x *exchange, r orgproj.Repo) error {
+func (s *service) statusNeedsPush(x *exchange, r orgdb.Repo) error {
 	if r.Private() {
 		return x.notFound()
 	}
@@ -211,7 +211,7 @@ func (s *service) ReposListCommitStatusesForRef(ctx context.Context, params oas.
 // ReposGetCombinedStatusForRef is GET
 // /repos/{owner}/{repo}/commits/{ref}/status: the latest status of each
 // context on the commit ref names and the state they combine to
-// (prproj.Combine), pending with none. total_count counts the contexts, and
+// (prdb.Combine), pending with none. total_count counts the contexts, and
 // per_page and page them (believed, from the docs).
 func (s *service) ReposGetCombinedStatusForRef(ctx context.Context, params oas.ReposGetCombinedStatusForRefParams) (oas.ReposGetCombinedStatusForRefRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
@@ -227,7 +227,7 @@ func (s *service) ReposGetCombinedStatusForRef(ctx context.Context, params oas.R
 	if err != nil {
 		return nil, err
 	}
-	combined := prproj.Combine(all)
+	combined := prdb.Combine(all)
 	required, ruled, err := s.refRequired(ctx, v, g, params.Ref)
 	if err != nil {
 		return nil, err
@@ -261,7 +261,7 @@ func (s *service) ReposGetCombinedStatusForRef(ctx context.Context, params oas.R
 // docs/domain-checks.md C6): each entry's required is then whether it is among
 // them. A SHA, a tag or a branch without a layer leaves required out, as GitHub's
 // example does.
-func (s *service) refRequired(ctx context.Context, v auth.Viewer, g prproj.GitObjects, ref string) (prproj.RequiredChecks, bool, error) {
+func (s *service) refRequired(ctx context.Context, v auth.Viewer, g prdb.GitObjects, ref string) (prdb.RequiredChecks, bool, error) {
 	branch, ok := g.BranchNamed(ref)
 	if !ok {
 		return nil, false, nil

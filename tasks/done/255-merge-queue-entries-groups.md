@@ -34,9 +34,9 @@ Parallel: 254 with 255.
 
 **Built**
 
-- `merge_queue` as a rule of the ruleset model ([`ruleset_queue.go`](../../internal/eventlog/prdomain/ruleset_queue.go)): seven parameters, their ranges, where a queue can be. Both APIs read and show it, and answer GitHub's two 422s. Still on `refusedParts()`.
-- `pr_enqueued` and `pr_dequeued` ([`events_queue.go`](../../internal/eventlog/prdomain/events_queue.go)). Ready is what every layer holds a merge for, by the merge's own gates, with nobody getting past any; `EnqueueRefusal` has GitHub's words for GraphQL's card.
-- `prdomain.PlanQueue` ([`queue.go`](../../internal/eventlog/prdomain/queue.go)), the one function that says who has a group, on what, in what state and who is thrown out, and `BuildGroup`, a hand merge's commits on another parent. The domain's `runQueues` and the projection's `merge_queue` system both call them.
+- `merge_queue` as a rule of the ruleset model ([`ruleset_queue.go`](../../internal/github/prdomain/ruleset_queue.go)): seven parameters, their ranges, where a queue can be. Both APIs read and show it, and answer GitHub's two 422s. Still on `refusedParts()`.
+- `pr_enqueued` and `pr_dequeued` ([`events_queue.go`](../../internal/github/prdomain/writes_queue.go)). Ready is what every layer holds a merge for, by the merge's own gates, with nobody getting past any; `EnqueueRefusal` has GitHub's words for GraphQL's card.
+- `prdomain.PlanQueue` ([`queue.go`](../../internal/github/prdomain/queue.go)), the one function that says who has a group, on what, in what state and who is thrown out, and `BuildGroup`, a hand merge's commits on another parent. The domain's `runQueues` and the projection's `merge_queue` system both call them.
 - A group's branch, in clones and the refs APIs. The story builder's `Queue(branch)`, with `Report` for a check on an entry's group.
 - What is held while queued: a push to the head (GH006 in git, by name over the APIs), and the rest of Q13 by name.
 

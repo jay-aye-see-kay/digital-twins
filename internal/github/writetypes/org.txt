@@ -1,0 +1,144 @@
+# The organisation domain's event types (internal/github/orgdomain).
+# One row per event type; writetypes.go says what each column means.
+#   type | constants | gate | size | rules | webhook
+
+# The team writes (cards 070 and 077), reviewed for both groups of constants: a team
+# sets no account's profile fields, and no repository's stars, topics or
+# pages. Nor do they turn off an organisation's projects (team-organization's
+# has_organization_projects and has_repository_projects, rep_team.go).
+team_created                              | safe | no gate | no size | rules    | family
+team_changed                              | safe | no gate | no size | rules    | family
+team_deleted                              | safe | no gate | no size | rules    | family
+team_member_added                         | safe | no gate | no size | rules    | family
+team_member_removed                       | safe | no gate | no size | rules    | family
+
+# Card 077.
+team_repo_added                           | safe | no gate | no size | rules    | family
+team_repo_removed                         | safe | no gate | no size | rules    | family
+team_review_assignment_changed            | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+teams_repo_granted                        | safe | no gate | no size | rules    | family
+
+# Accounts, memberships, repositories, collaborators, Apps and tokens: what each
+# sets is read from the state, and is no constant (rest/constants.go's
+# accountSafe and repoSafe say which). `organization` and `membership` have no
+# action for a role, or for an invitation that comes to nothing (open question
+# W144 of docs/webhooks.md), so those are silent.
+user_created                              | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+user_profile_changed                      | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+org_created                               | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+org_profile_changed                       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+org_setting_changed                       | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
+org_plan_set                              | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+member_invited                            | safe | no gate | no size | no rules | family
+invitation_accepted                       | safe | no gate | no size | rules    | family
+member_role_changed                       | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
+membership_publicised                     | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+membership_concealed                      | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+member_removed                            | safe | no gate | no size | rules    | family
+repo_created                              | safe | no gate | size    | no rules | family
+repo_settings_changed                     | safe | gate    | no size | rules    | family
+repo_visibility_changed                   | safe | no gate | no size | no rules | family
+repo_archived                             | safe | no gate | no size | no rules | family
+repo_unarchived                           | safe | no gate | no size | no rules | family
+repo_forked                               | safe | no gate | size    | no rules | family
+repo_deleted                              | safe | no gate | no size | no rules | family
+repo_topics_replaced                      | safe | no gate | no size | no rules | family
+
+# Card 112: a repository from a template is a create, whose language
+# stays null as an auto-initialised one's does.
+repo_generated                            | safe | no gate | size    | no rules | family
+collaborator_added                        | safe | no gate | no size | rules    | family
+collaborator_permission_changed           | safe | no gate | no size | rules    | family
+collaborator_removed                      | safe | no gate | no size | rules    | family
+collaborator_invited                      | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+collaborator_invitation_accepted          | safe | no gate | no size | rules    | family
+collaborator_invitation_removed           | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+collaborator_invitation_changed           | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+collaborator_invitation_declined          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+app_registered                            | safe | no gate | no size | no rules | family
+app_installed                             | safe | no gate | no size | rules    | family
+app_installation_changed                  | safe | no gate | no size | rules    | family
+app_installation_suspended                | safe | no gate | no size | no rules | family
+app_installation_unsuspended              | safe | no gate | no size | no rules | family
+app_uninstalled                           | safe | no gate | no size | rules    | family
+app_permissions_changed                   | safe | no gate | no size | no rules | silent: an App hears of new permissions as each installation accepts them
+# Card 325: what the token of a workflow's jobs may do by default.
+workflow_permissions_set                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+# Card 379: configuration variables of Actions, a repository's and an organisation's.
+actions_variable_created                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_variable_updated                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_variable_deleted                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_variable_repository_added         | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_variable_repository_removed       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+# Card 381: secrets of Actions, a repository's and an organisation's.
+actions_secret_set                        | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_secret_deleted                    | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_secret_repositories_set           | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_secret_repository_added           | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_secret_repository_removed         | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+# Card 382: whether Actions is on, for a repository and by its organisation's policy.
+actions_permissions_set                   | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_repository_enabled                | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_repository_disabled               | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+# Card 383: for how long artifacts and logs are kept, and whose fork pull requests wait.
+actions_settings_changed                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+token_issued                              | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+token_revoked                             | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+user_two_factor_set                       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+user_email_set                            | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
+user_flagged                              | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+
+# Card 078: they take grants and invitations, which no constant reads
+user_blocked                              | safe | no gate | no size | rules    | family
+user_unblocked                            | safe | no gate | no size | no rules | family
+user_followed                             | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+user_unfollowed                           | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+ssh_key_added                             | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+ssh_key_removed                           | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+social_account_added                      | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+social_account_removed                    | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+
+# Card 069: stars and subscriptions change the star and subscriber
+# counts, which read the state, and no constant.
+repo_starred                              | safe | no gate | no size | no rules | family
+repo_unstarred                            | safe | no gate | no size | no rules | family
+repo_subscription_set                     | safe | no gate | no size | no rules | family
+
+# Card 076: invitations and membership; an invitation's email,
+# failure and teams read the state, not a constant.
+org_invitation_cancelled                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+member_converted_to_outside_collaborator  | safe | no gate | no size | rules    | family
+outside_collaborator_removed              | safe | no gate | no size | rules    | family
+invitation_limits_set                     | safe | no gate | no size | no rules | silent: the harness's own, nothing on GitHub
+
+# Card 080: the primary address's visibility is GET /user/emails',
+# and a status is GraphQL's alone.
+user_email_visibility_set                 | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+user_status_changed                       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+
+# Card 090: an organisation's issue types are rows of their own.
+issue_type_created                        | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+issue_type_updated                        | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+issue_type_deleted                        | safe | no gate | no size | no rules | family
+
+# Card 181: an App's webhook is rows of its own, which events reads.
+app_webhook_configured                    | safe | no gate | no size | no rules | family
+app_webhook_changed                       | safe | no gate | no size | no rules | family
+
+# Card 251: and so is a repository's own.
+repository_webhook_created                | safe | no gate | no size | no rules | family
+repository_webhook_edited                 | safe | no gate | no size | no rules | family
+repository_webhook_deleted                | safe | no gate | no size | no rules | silent: announced by an event nobody can subscribe to here yet: `meta`
+repository_webhook_pinged                 | safe | no gate | no size | no rules | family
+repository_webhook_tested                 | safe | no gate | no size | no rules | family
+repository_webhook_redelivery_requested   | safe | no gate | no size | no rules | silent: it makes a delivery of its own, of the event it names, and is announced to nobody
+
+# Card 263: and an organisation's.
+organization_webhook_created              | safe | no gate | no size | no rules | family
+organization_webhook_edited               | safe | no gate | no size | no rules | family
+organization_webhook_deleted              | safe | no gate | no size | no rules | silent: announced by an event nobody can subscribe to here yet: `meta`
+organization_webhook_pinged               | safe | no gate | no size | no rules | family
+organization_webhook_redelivery_requested | safe | no gate | no size | no rules | silent: it makes a delivery of its own, of the event it names, and is announced to nobody
+
+# Card 324: the harness's switch of the workflow runs the twin starts by itself.
+workflow_runs_set                         | safe | no gate | no size | no rules | silent: the harness's own, nothing on GitHub

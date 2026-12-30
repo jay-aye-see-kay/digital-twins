@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // timelineStory makes an issue in acme/api with every kind of event a plain
@@ -18,29 +18,29 @@ func timelineStory(t *testing.T, f *fixture) int {
 	t.Helper()
 	_, n := newIssue(t, f, "Timeline")
 	const api = world.RepoAPI
-	f.append(eventlog.By("alice", prdomain.IssueLabeled{Repo: api, Number: n, Label: "bug"}),
-		eventlog.By("alice", prdomain.IssueAssigned{Repo: api, Number: n, User: "bob"}),
-		eventlog.By("alice", prdomain.IssueMilestoned{Repo: api, Number: n, Milestone: 1}),
-		eventlog.By("alice", prdomain.IssueEdited{Repo: api, Number: n, Title: new("Timeline, retitled")}),
-		eventlog.By("alice", prdomain.IssueLocked{Repo: api, Number: n, Reason: "off-topic"}),
-		eventlog.By("alice", prdomain.IssueUnlocked{Repo: api, Number: n}),
-		eventlog.By("alice", prdomain.IssueLocked{Repo: api, Number: n}),
-		eventlog.By("alice", prdomain.IssueUnlocked{Repo: api, Number: n}),
-		eventlog.By("alice", prdomain.IssueTypeChanged{Repo: api, Number: n, Type: "Bug"}),
-		eventlog.By("alice", prdomain.IssueTypeChanged{Repo: api, Number: n, Type: "Feature"}),
-		eventlog.By("alice", prdomain.IssueTypeChanged{Repo: api, Number: n}),
-		eventlog.By("alice", prdomain.IssueClosed{Repo: api, Number: n, Reason: "not_planned"}),
-		eventlog.By("alice", prdomain.IssueReopened{Repo: api, Number: n}),
-		eventlog.By("alice", prdomain.IssueClosed{Repo: api, Number: n, Reason: "duplicate", DuplicateOf: 13}),
-		eventlog.By("alice", prdomain.IssueReopened{Repo: api, Number: n}),
-		eventlog.By("alice", prdomain.IssueClosed{Repo: api, Number: n}),
-		eventlog.By("alice", prdomain.IssueReopened{Repo: api, Number: n}),
-		eventlog.By("bob", prdomain.IssueCommentPosted{Repo: api, Number: n, Body: "bob's comment"}),
-		eventlog.By("alice", prdomain.IssuePinned{Repo: api, Number: n}),
-		eventlog.By("alice", prdomain.IssueUnpinned{Repo: api, Number: n}),
-		eventlog.By("alice", prdomain.IssueUnassigned{Repo: api, Number: n, User: "bob"}),
-		eventlog.By("alice", prdomain.IssueUnlabeled{Repo: api, Number: n, Label: "bug"}),
-		eventlog.By("alice", prdomain.IssueDemilestoned{Repo: api, Number: n}))
+	f.tell(write.By("alice", prdomain.IssueLabeled{Repo: api, Number: n, Label: "bug"}),
+		write.By("alice", prdomain.IssueAssigned{Repo: api, Number: n, User: "bob"}),
+		write.By("alice", prdomain.IssueMilestoned{Repo: api, Number: n, Milestone: 1}),
+		write.By("alice", prdomain.IssueEdited{Repo: api, Number: n, Title: new("Timeline, retitled")}),
+		write.By("alice", prdomain.IssueLocked{Repo: api, Number: n, Reason: "off-topic"}),
+		write.By("alice", prdomain.IssueUnlocked{Repo: api, Number: n}),
+		write.By("alice", prdomain.IssueLocked{Repo: api, Number: n}),
+		write.By("alice", prdomain.IssueUnlocked{Repo: api, Number: n}),
+		write.By("alice", prdomain.IssueTypeChanged{Repo: api, Number: n, Type: "Bug"}),
+		write.By("alice", prdomain.IssueTypeChanged{Repo: api, Number: n, Type: "Feature"}),
+		write.By("alice", prdomain.IssueTypeChanged{Repo: api, Number: n}),
+		write.By("alice", prdomain.IssueClosed{Repo: api, Number: n, Reason: "not_planned"}),
+		write.By("alice", prdomain.IssueReopened{Repo: api, Number: n}),
+		write.By("alice", prdomain.IssueClosed{Repo: api, Number: n, Reason: "duplicate", DuplicateOf: 13}),
+		write.By("alice", prdomain.IssueReopened{Repo: api, Number: n}),
+		write.By("alice", prdomain.IssueClosed{Repo: api, Number: n}),
+		write.By("alice", prdomain.IssueReopened{Repo: api, Number: n}),
+		write.By("bob", prdomain.IssueCommentPosted{Repo: api, Number: n, Body: "bob's comment"}),
+		write.By("alice", prdomain.IssuePinned{Repo: api, Number: n}),
+		write.By("alice", prdomain.IssueUnpinned{Repo: api, Number: n}),
+		write.By("alice", prdomain.IssueUnassigned{Repo: api, Number: n, User: "bob"}),
+		write.By("alice", prdomain.IssueUnlabeled{Repo: api, Number: n, Label: "bug"}),
+		write.By("alice", prdomain.IssueDemilestoned{Repo: api, Number: n}))
 	return n
 }
 
@@ -236,12 +236,12 @@ func TestTimelineOtherEvents(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	_, n := newIssue(t, f, "Epic")
-	f.append(eventlog.By("alice", prdomain.IssueEdited{Repo: "acme/api", Number: n, Body: new("cc @bob")}),
-		eventlog.By("bob", prdomain.IssueCommentPosted{Repo: "acme/api", Number: n, Body: "first"}),
-		eventlog.By("bob", prdomain.IssueCommentPosted{Repo: "acme/api", Number: n, Body: "second"}),
-		eventlog.By("alice", prdomain.SubIssueAdded{Repo: "acme/api", Number: n, SubRepo: "acme/api", SubNumber: 13}),
-		eventlog.By("alice", prdomain.BlockedByAdded{Repo: "acme/api", Number: n, BlockerRepo: "acme/api", BlockerNumber: 14}),
-		eventlog.By("alice", prdomain.SubIssueRemoved{Repo: "acme/api", Number: n, SubRepo: "acme/api", SubNumber: 13}))
+	f.tell(write.By("alice", prdomain.IssueEdited{Repo: "acme/api", Number: n, Body: new("cc @bob")}),
+		write.By("bob", prdomain.IssueCommentPosted{Repo: "acme/api", Number: n, Body: "first"}),
+		write.By("bob", prdomain.IssueCommentPosted{Repo: "acme/api", Number: n, Body: "second"}),
+		write.By("alice", prdomain.SubIssueAdded{Repo: "acme/api", Number: n, SubRepo: "acme/api", SubNumber: 13}),
+		write.By("alice", prdomain.BlockedByAdded{Repo: "acme/api", Number: n, BlockerRepo: "acme/api", BlockerNumber: 14}),
+		write.By("alice", prdomain.SubIssueRemoved{Repo: "acme/api", Number: n, SubRepo: "acme/api", SubNumber: 13}))
 	first := f.ask("alice", timelineQuery2(n, "first: 20", "nodes { ... on IssueComment { databaseId body } }")).Data
 	var ids []int64
 	for _, c := range lookup(first, "repository", "issue", "timelineItems", "nodes").([]any) { //nolint:forcetypeassert // the query's shape
@@ -249,9 +249,9 @@ func TestTimelineOtherEvents(t *testing.T) {
 			ids = append(ids, int64(id))
 		}
 	}
-	f.append(eventlog.By("alice", prdomain.IssueCommentPinned{Repo: "acme/api", Number: n, Comment: ids[0]}),
-		eventlog.By("alice", prdomain.IssueCommentUnpinned{Repo: "acme/api", Number: n, Comment: ids[0]}),
-		eventlog.By("alice", prdomain.IssueCommentDeleted{Repo: "acme/api", Number: n, Comment: ids[1]}))
+	f.tell(write.By("alice", prdomain.IssueCommentPinned{Repo: "acme/api", Number: n, Comment: ids[0]}),
+		write.By("alice", prdomain.IssueCommentUnpinned{Repo: "acme/api", Number: n, Comment: ids[0]}),
+		write.By("alice", prdomain.IssueCommentDeleted{Repo: "acme/api", Number: n, Comment: ids[1]}))
 	const body = `nodes { __typename
 		... on MentionedEvent { actor { login } databaseId }
 		... on SubscribedEvent { actor { login } subscribable { ... on Issue { number } } }
@@ -287,7 +287,7 @@ func TestTimelineOtherEvents(t *testing.T) {
 		t.Errorf("databaseId of a mention or a deleted comment: %v, %v", nodes[0], nodes[8])
 	}
 	// The pin of the comment that was deleted is null now.
-	f.append(eventlog.By("alice", prdomain.IssueCommentDeleted{Repo: "acme/api", Number: n, Comment: ids[0]}))
+	f.tell(write.By("alice", prdomain.IssueCommentDeleted{Repo: "acme/api", Number: n, Comment: ids[0]}))
 	r = f.ask("alice", timelineQuery2(n, "first: 30", `nodes { ... on IssueCommentPinnedEvent { issueComment { body } } }`))
 	if got := lookup(r.Data, "repository", "issue", "timelineItems", "nodes", 6, "issueComment"); got != nil {
 		t.Errorf("a pinned comment deleted since = %v", got)
@@ -306,8 +306,8 @@ func TestTimelineVisibility(t *testing.T) {
 	}
 	// A label deleted since.
 	_, n := newIssue(t, f, "Labelled")
-	f.append(eventlog.By("alice", prdomain.IssueLabeled{Repo: "acme/api", Number: n, Label: "bug"}),
-		eventlog.By("alice", prdomain.LabelDeleted{Repo: "acme/api", Label: "bug"}))
+	f.tell(write.By("alice", prdomain.IssueLabeled{Repo: "acme/api", Number: n, Label: "bug"}),
+		write.By("alice", prdomain.LabelDeleted{Repo: "acme/api", Label: "bug"}))
 	r := f.ask("alice", timelineQuery2(n, "first: 5", "nodes { ... on LabeledEvent { label { name color url } } ... on UnlabeledEvent { label { name } } }"))
 	if got := lookup(r.Data, "repository", "issue", "timelineItems", "nodes", 0, "label", "name"); got != "bug" || len(r.Errors) != 0 {
 		t.Errorf("a label deleted since: %s", r.Raw)
@@ -322,7 +322,7 @@ func TestTimelineTransferred(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	_, n := newIssue(t, f, "Moving")
-	f.append(eventlog.By("alice", prdomain.IssueTransferred{Repo: "acme/api", Number: n, To: "acme/ops"}))
+	f.tell(write.By("alice", prdomain.IssueTransferred{Repo: "acme/api", Number: n, To: "acme/ops"}))
 	const q = `{ repository(owner: "acme", name: "ops") { issues(first: 1, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { title timelineItems(first: 5%s) { totalCount nodes { __typename } } } } } }`
 	r := f.ask("alice", fmt.Sprintf(q, ""))
 	if len(r.Errors) == 0 || !strings.Contains(r.Raw, "not implemented: Issue.timelineItems of a transferred event") {

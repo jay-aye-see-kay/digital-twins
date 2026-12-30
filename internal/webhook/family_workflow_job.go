@@ -3,9 +3,9 @@ package webhook
 import (
 	"context"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutJob is what a workflow_job payload is about: the job, by its check run's ID.
@@ -34,13 +34,13 @@ const jobCopied = "whether a job that a re-run copies into its new attempt is an
 // steps sends nothing: GitHub has no action for it. waiting is for an environment's
 // approval, which isn't modelled. Its sender is who triggered the attempt (A7).
 func workflowJob() Family {
-	return Family{Event: "workflow_job", Causes: map[eventlog.Type]Rule{
-		prdomain.TypeCheckRunCreated: after(func(ctx context.Context, t *Tick, p prdomain.CheckRunCreated) error {
+	return Family{Event: "workflow_job", Causes: map[write.Type]Rule{
+		prdomain.TypeCheckRunCreated: after(func(ctx context.Context, c *Cause, p prdomain.CheckRunCreated) error {
 			if p.Job == 0 {
 				return nil // another App's
 			}
 			if p.CopyOf != 0 {
-				return t.oweJob(ctx, t.Event.Seq, p.CheckSuite, completed, jobCopied)
+				return c.oweJob(ctx, c.Write.Seq, p.CheckSuite, completed, jobCopied)
 			}
 			action := queued
 			switch {
@@ -51,49 +51,49 @@ func workflowJob() Family {
 			case p.Status == prdomain.CheckWaiting:
 				action = waiting // "A job in a workflow run was created and is waiting for approvals"
 			}
-			return t.oweJob(ctx, t.Event.Seq, p.CheckSuite, action, "")
+			return c.oweJob(ctx, c.Write.Seq, p.CheckSuite, action, "")
 		}),
-		prdomain.TypeCheckRunUpdated: before(func(ctx context.Context, t *Tick, p prdomain.CheckRunUpdated) (After, error) {
-			job, err := t.checkRunState(ctx, p.Run)
+		prdomain.TypeCheckRunUpdated: before(func(ctx context.Context, c *Cause, p prdomain.CheckRunUpdated) (After, error) {
+			job, err := c.checkRunState(ctx, p.Run)
 			if err != nil || !job.Job {
 				return nil, err
 			}
-			return func(ctx context.Context) error { return t.oweReport(ctx, job, p) }, nil
+			return func(ctx context.Context) error { return c.oweReport(ctx, job, p) }, nil
 		}),
 	}}
 }
 
 // oweReport owes what a report on a job tells, which was as it says before.
-func (t *Tick) oweReport(ctx context.Context, job prproj.CheckRunState, p prdomain.CheckRunUpdated) error {
+func (c *Cause) oweReport(ctx context.Context, job prdb.CheckRunState, p prdomain.CheckRunUpdated) error {
 	if (job.Status == prdomain.CheckPending || job.Status == prdomain.CheckWaiting) && p.Status == prdomain.CheckQueued {
-		return t.oweJob(ctx, p.Run, job.SuiteID, queued, "")
+		return c.oweJob(ctx, p.Run, job.SuiteID, queued, "")
 	}
 	if p.Status == prdomain.CheckWaiting { // a pending job whose turn has come, and which now waits for its environment
-		return t.oweJob(ctx, p.Run, job.SuiteID, waiting, "")
+		return c.oweJob(ctx, p.Run, job.SuiteID, waiting, "")
 	}
 	if starts(p) {
 		withheld := ""
 		if completes(p) {
 			withheld = startNotTold
 		}
-		if err := t.oweJob(ctx, p.Run, job.SuiteID, inProgress, withheld); err != nil {
+		if err := c.oweJob(ctx, p.Run, job.SuiteID, inProgress, withheld); err != nil {
 			return err
 		}
 	}
 	if !completes(p) {
 		return nil
 	}
-	return t.oweJob(ctx, p.Run, job.SuiteID, completed, "")
+	return c.oweJob(ctx, p.Run, job.SuiteID, completed, "")
 }
 
 // starts reports whether a report on a job starts it: the one that gives it its
-// runner, which the domain takes only then.
+// runner, which the check takes only then.
 func starts(p prdomain.CheckRunUpdated) bool { return p.Runner != nil }
 
-func (t *Tick) oweJob(ctx context.Context, job, suite int64, action, withheld string) error {
-	run, err := t.workflowRunState(ctx, suite)
+func (c *Cause) oweJob(ctx context.Context, job, suite int64, action, withheld string) error {
+	run, err := c.workflowRunState(ctx, suite)
 	if err != nil {
 		return err
 	}
-	return t.Owe(ctx, Notice{Action: action, To: Repository(run.RepoID), About: AboutJob{ID: job}, Sender: run.TriggeredBy, Withheld: withheld})
+	return c.Owe(ctx, Notice{Action: action, To: Repository(run.RepoID), About: AboutJob{ID: job}, Sender: run.TriggeredBy, Withheld: withheld})
 }

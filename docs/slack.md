@@ -215,7 +215,7 @@ Every event has its actor: a user, a bot's user, or the harness. Slice by slice;
 
 "`ts` is the unique (per-channel) timestamp" of a message [D23], sixteen digits with a point after the tenth: seconds and microseconds. It is the message's identity (with its channel), its time, and its place in the order.
 
-- **Made by the projection** (twin): the event's time in microseconds. If that isn't after the channel's last `ts`, one microsecond after that. The last `ts` is kept through a deletion, so none is used twice.
+- **Made by the state** (twin): the event's time in microseconds. If that isn't after the channel's last `ts`, one microsecond after that. The last `ts` is kept through a deletion, so none is used twice.
 - **So**: two messages of one second, on a clock whose step is 0, are `1767225600.000000` and `1767225600.000001`, in the log's order. Ordering by `ts` is ordering by sequence, in a channel. Timestamps never decrease, as [everywhere](../AGENTS.md#architecture-rules).
 - **It depends on the log alone**, and on the channel's own messages alone.
 - **A thread's replies have a `ts` of the channel's**, not the thread's: a reply is a message of the channel (believed, from `conversations.replies` taking the channel and the parent's `ts` [D22]).
@@ -266,7 +266,7 @@ Every event has its actor: a user, a bot's user, or the harness. Slice by slice;
 
 ## What the twin does by itself
 
-As [follow-ups](event-log.md#an-event-the-twin-makes) and [deadlines](event-log.md#a-deadline), which need no change in the engine.
+As [follow-ups](writes.md#an-event-the-twin-makes) and [deadlines](writes.md#a-deadline), which need no change in the engine.
 
 **In the same tick**, derived and not recorded: a message's `ts`, a thread's counts, who is told of what.
 

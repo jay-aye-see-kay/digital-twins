@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -24,7 +24,7 @@ func commentIDOf(t *testing.T, r reply) int64 {
 func TestIssueCommentCreate(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Bob, "/repos/acme/api/issues/14/comments", `{"body":"Same here."}`)
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.IssueCommentPosted{Repo: "acme/api", Number: 14, Body: "Same here."}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -82,7 +82,7 @@ func TestIssueCommentUpdateAndDelete(t *testing.T) {
 	path := "/repos/acme/api/issues/comments/" + strconv.FormatInt(id, 10)
 
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Dana, path, `{"body":"Edited."}`)
 	}, twintest.Want{Actor: world.Dana, Payload: prdomain.IssueCommentEdited{Repo: "acme/api", Number: 14, Comment: id, Body: "Edited."}})
 	wantStatus(t, r, http.StatusOK, "")
@@ -102,7 +102,7 @@ func TestIssueCommentUpdateAndDelete(t *testing.T) {
 	// The author or write deletes (captured: 129, 133); a second delete is
 	// a 404 (130).
 	f.refused(t, http.MethodDelete, world.Erin, path, "", http.StatusForbidden)
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodDelete, world.Bob, path, "")
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.IssueCommentDeleted{Repo: "acme/api", Number: 14, Comment: id}})
 	wantStatus(t, r, http.StatusNoContent, "")
@@ -118,7 +118,7 @@ func TestIssueCommentPin(t *testing.T) {
 
 	f.refused(t, http.MethodPut, world.Dana, path, "", http.StatusForbidden) // the author, without write (captured: charlie)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Bob, path, "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Bob, path, "") },
 		twintest.Want{Actor: world.Bob, Payload: prdomain.IssueCommentPinned{Repo: "acme/api", Number: 14, Comment: id}})
 	wantStatus(t, r, http.StatusOK, "")
 	pin := sub(t, r.object(t), "pin")
@@ -128,7 +128,7 @@ func TestIssueCommentPin(t *testing.T) {
 
 	// Pinning the pinned comment changes nothing; the issue and a read show
 	// the pin; a second comment can't be pinned beside it (not implemented).
-	twintest.WantNothingAppended(t, f.tw, func() { f.send(http.MethodPut, world.Bob, path, "") })
+	twintest.WantNoWrite(t, f.tw, func() { f.send(http.MethodPut, world.Bob, path, "") })
 	if got := f.get(world.Dana, "/repos/acme/api/issues/comments/"+strconv.FormatInt(id, 10)).object(t); got["pin"] == nil {
 		t.Errorf("the read: %v", got)
 	}
@@ -139,10 +139,10 @@ func TestIssueCommentPin(t *testing.T) {
 
 	// Unpinning: write only; 204; again, nothing.
 	f.refused(t, http.MethodDelete, world.Dana, path, "", http.StatusForbidden)
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Bob, path, "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Bob, path, "") },
 		twintest.Want{Actor: world.Bob, Payload: prdomain.IssueCommentUnpinned{Repo: "acme/api", Number: 14, Comment: id}})
 	wantStatus(t, r, http.StatusNoContent, "")
-	twintest.WantNothingAppended(t, f.tw, func() { f.send(http.MethodDelete, world.Bob, path, "") })
+	twintest.WantNoWrite(t, f.tw, func() { f.send(http.MethodDelete, world.Bob, path, "") })
 	if pc := f.get(world.Dana, "/repos/acme/api/issues/14").object(t)["pinned_comment"]; pc != nil {
 		t.Errorf("the issue's pinned_comment after the unpin: %v", pc)
 	}

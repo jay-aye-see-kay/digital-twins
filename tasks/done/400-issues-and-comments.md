@@ -33,8 +33,8 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](395-red-tests.
 
 ### The shape
 
-- **[`check_issue.go`](../../internal/projection/prproj/check_issue.go)**: `issueIn` is who writes and the issue or pull request that is there; `plainIssueIn` and `changedIssueIn` (its author, or triage) narrow it. **[`check_issue_comment.go`](../../internal/projection/prproj/check_issue_comment.go)** has comments, pins, minimizing and reactions. The checks of labels, milestones and links are beside their change.
-- **[`check_standing.go`](../../internal/projection/prproj/check_standing.go)** is 403's, and has what issues and pull requests ask alike.
+- **[`check_issue.go`](../../internal/github/prdb/check_issue.go)**: `issueIn` is who writes and the issue or pull request that is there; `plainIssueIn` and `changedIssueIn` (its author, or triage) narrow it. **[`check_issue_comment.go`](../../internal/github/prdb/check_issue_comment.go)** has comments, pins, minimizing and reactions. The checks of labels, milestones and links are beside their change.
+- **[`check_standing.go`](../../internal/github/prdb/check_standing.go)** is 403's, and has what issues and pull requests ask alike.
 - **Pure rules** stay with the content: `LabelCreated.Fits`, `MilestoneChanged.Fits`, `IssueEdited.Valid`, `StateReason.Closes`.
 - **Who can be assigned** is one condition in SQL (`assignable`), for the check and for `Reader.Unassignable`. A tree's depth and height, and a cycle of blockers, are recursive queries.
 

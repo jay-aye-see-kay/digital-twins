@@ -1,0 +1,132 @@
+package prdomain_test
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// Card 346: runs that come a while after what starts them (docs/consistency.md#workflow-runs).
+
+const (
+	onPush = "on: push\nrun-name: push of ${{ github.event.head_commit.message }}\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"
+	onPull = "on: {pull_request: {paths: ['*.go']}}\nrun-name: ${{ github.event.action }} ${{ github.event.pull_request.title }} ${{ github.run_number }}\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"
+	onHand = "on: workflow_dispatch\nrun-name: by hand\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"
+	onLost = "on: push\njobs: {a: {runs-on: {group: g}, steps: [{run: a}]}}\n"
+)
+
+func startHeld(t *testing.T, seconds int, files ...string) *started {
+	t.Helper()
+	s := startWorld(t, files...)
+	s.Do(orgdomain.HarnessActor, consistency.ConsistencySet{WorkflowRunDelay: &seconds})
+	s.mark()
+	return s
+}
+
+func TestRunsAreHeld(t *testing.T) {
+	t.Parallel()
+	s := startHeld(t, 10, onPush, onPull, onHand, onLost)
+	pr := s.pull()
+	s.want("at once: neither a run nor one that is missing")
+	title := "Another title"
+	pr.By("bob").Edit(&title, nil, nil)
+	s.Wait(4 * time.Second)
+	s.api.Branch("main").Push(story.Commit("Later").File("y.go", "package main\n"))
+	s.Do("alice", prdomain.WorkflowDispatched{Repo: "acme/api", Path: ".github/workflows/c.yml", Ref: gitmodel.HeadsPrefix + "main"})
+	s.want("a dispatch doesn't wait", "c.yml workflow_dispatch alice main: by hand")
+	s.Wait(6 * time.Second)
+	s.User("tick")
+	s.want("ten seconds on, as things were", "a.yml push bob x: push of On x", "b.yml pull_request bob x: opened About x 1", "!d.yml push: unplanned-group")
+	s.Wait(10 * time.Second)
+	s.User("tock")
+	s.want("the second push's", "a.yml push alice main: push of Later", "!d.yml push: unplanned-group")
+	s.Check(t)
+}
+
+// TestHeldRunsThatNeverCome: what happens meanwhile stops them, or tells of them.
+func TestHeldRunsThatNeverCome(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		do   func(*started, string)
+		want []string
+	}{
+		"the workflow turned off": {do: func(s *started, _ string) {
+			s.Do("alice", prdomain.WorkflowDisabled{Repo: "acme/api", Path: ".github/workflows/a.yml"})
+		}},
+		"the switch":             {do: func(s *started, _ string) { s.api.StartsRuns(false) }},
+		"the repository deleted": {do: func(s *started, _ string) { s.Do("alice", orgdomain.RepoDeleted{Repo: "acme/api"}) }},
+		"the delay set to 0": {
+			do: func(s *started, _ string) {
+				none := 0
+				s.Do(orgdomain.HarnessActor, consistency.ConsistencySet{WorkflowRunDelay: &none})
+			},
+			want: []string{"a.yml push alice main: push of Go"},
+		},
+		"told": {
+			do: func(s *started, sha string) {
+				s.Do("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/a.yml", Name: "CI", Event: "push", SHA: sha, Branch: "main", Title: "Told",
+					Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}, When: "success"}}})
+			},
+			want: []string{"a.yml push alice main: Told"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := startHeld(t, 10, onPush)
+			s.api.Branch("main").Push(story.Commit("Go").File("y.go", "package main\n"))
+			sha := s.api.RefSHA("main")
+			c.do(s, sha)
+			s.Wait(10 * time.Second)
+			s.User("tick")
+			s.want(name, c.want...)
+			s.Check(t)
+		})
+	}
+}
+
+// TestHeldRunsByTheClock: nothing but the clock brings them, and nobody else says that they are
+// due.
+func TestHeldRunsByTheClock(t *testing.T) {
+	t.Parallel()
+	s := startHeld(t, 10, onPush)
+	s.api.Branch("main").Push(story.Commit("Go").File("y.go", "package main\n"))
+	of := int64(len(s.writes()))
+	state := redone(t, s.World)
+	last := func() []write.Type {
+		since := state.Writes()[of:]
+		out := make([]write.Type, 0, len(since))
+		for _, w := range since {
+			out = append(out, w.Type())
+		}
+		return out
+	}
+	due := prdomain.WorkflowRunsDue{Of: of}
+	for name, c := range map[string]struct {
+		draft write.Draft
+		want  error
+	}{
+		"early":            {write.Draft{Actor: orgdomain.ActionsBot, Payload: due}, write.ErrInvalid},
+		"of nothing":       {write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.WorkflowRunsDue{Of: 1}}, write.ErrReference},
+		"by somebody else": {write.Draft{Actor: "alice", Payload: due}, write.ErrNotAllowed},
+	} {
+		if _, err := state.Tell(c.draft); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+	for seconds, want := range [][]write.Type{9: nil, 10: {prdomain.TypeWorkflowRunsDue, prdomain.TypeWorkflowRunRequested, prdomain.TypeCheckRunCreated}} {
+		if _, err := state.SetClock(state.Writes()[of-1].At.Add(time.Duration(seconds) * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if got := last(); !slices.Equal(got, want) {
+			t.Errorf("after %d s: %v, want %v", seconds, got, want)
+		}
+	}
+}

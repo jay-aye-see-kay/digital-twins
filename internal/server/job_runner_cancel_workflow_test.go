@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/jobrunner"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -155,8 +155,8 @@ func TestRunnerStopsACancelledJob(t *testing.T) { //nolint:funlen // two runs, s
 
 	// Each step was told as it started: the log has a report for each.
 	n := 0
-	for _, ev := range f.wrote("check_run_updated") {
-		if p, ok := ev.Payload.(prdomain.CheckRunUpdated); ok && len(p.Steps) > 0 && p.Steps[len(p.Steps)-1].Status == prdomain.CheckInProgress {
+	for _, w := range f.wrote("check_run_updated") {
+		if p, ok := w.Payload.(prdomain.CheckRunUpdated); ok && len(p.Steps) > 0 && p.Steps[len(p.Steps)-1].Status == prdomain.CheckInProgress {
 			n++
 		}
 	}

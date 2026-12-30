@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 101: the remaining Issue fields, what each viewer can do and the
@@ -62,7 +62,7 @@ func TestIssueViewerCan(t *testing.T) {
 		t.Errorf("an anonymous ask: %d %s", r.Status, r.Raw)
 	}
 	// A locked conversation takes reactions from nobody (documented, card 352).
-	f.append(eventlog.By(world.Owner, prdomain.IssueLocked{Repo: "acme/api", Number: 14, Reason: "too heated"}))
+	f.tell(write.By(world.Owner, prdomain.IssueLocked{Repo: "acme/api", Number: 14, Reason: "too heated"}))
 	f.ask(world.Erin, `{ repository(owner: "acme", name: "api") { issue(number: 14) { viewerCanReact } } }`).
 		want(t, `{"repository":{"issue":{"viewerCanReact":false}}}`)
 	f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { issue(number: 14) { viewerCanReact } } }`).
@@ -88,7 +88,7 @@ func TestIssueViewerSubscription(t *testing.T) {
 	if r := f.ask("", `{ repository(owner: "acme", name: "api") { issue(number: 14) { viewerSubscription } } }`); r.Status != 403 {
 		t.Errorf("an anonymous ask: %d %s", r.Status, r.Raw)
 	}
-	// Erin subscribes, is subscribed already (nothing appended), ignores,
+	// Erin subscribes, is subscribed already (nothing written), ignores,
 	// and unsubscribes: each move is one event, and the thread's timeline
 	// ends with the unsubscribed event alone (believed: only an
 	// unsubscribe has one).
@@ -98,16 +98,16 @@ func TestIssueViewerSubscription(t *testing.T) {
 		return f.ask(erin, fmt.Sprintf(`mutation { updateSubscription(input: {subscribableId: %q, state: %s}) {
 			subscribable { ... on Issue { number viewerSubscription } } } }`, id, state))
 	}
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		sub("SUBSCRIBED")
 	}, twintest.Want{Actor: world.Erin, Payload: prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 14, State: orgdomain.Subscribed}})
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		sub("SUBSCRIBED").want(t, `{"updateSubscription":{"subscribable":{"number":14,"viewerSubscription":"SUBSCRIBED"}}}`)
 	})
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		sub("IGNORED").want(t, `{"updateSubscription":{"subscribable":{"number":14,"viewerSubscription":"IGNORED"}}}`)
 	}, twintest.Want{Actor: world.Erin, Payload: prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 14, State: orgdomain.Ignored}})
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		sub("UNSUBSCRIBED").want(t, `{"updateSubscription":{"subscribable":{"number":14,"viewerSubscription":"UNSUBSCRIBED"}}}`)
 	}, twintest.Want{Actor: world.Erin, Payload: prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 14, State: orgdomain.Unsubscribed}})
 	f.ask(world.Erin, `{ repository(owner: "acme", name: "api") { issue(number: 14) { timelineItems(first: 10, itemTypes: UNSUBSCRIBED_EVENT) { totalCount nodes { ... on UnsubscribedEvent { actor { login } } } } } } }`).
@@ -156,15 +156,15 @@ func TestIssuePayloadActors(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	id := issueID(t, f, "api", 14)
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		f.ask(world.Owner, fmt.Sprintf(`mutation { lockLockable(input: {lockableId: %q}) { actor { login } } }`, id)).
 			want(t, `{"lockLockable":{"actor":{"login":"owen"}}}`)
 	}, twintest.Want{Actor: world.Owner, Payload: prdomain.IssueLocked{Repo: "acme/api", Number: 14}})
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		f.ask(world.Owner, fmt.Sprintf(`mutation { unlockLockable(input: {lockableId: %q}) { actor { login } } }`, id)).
 			want(t, `{"unlockLockable":{"actor":{"login":"owen"}}}`)
 	}, twintest.Want{Actor: world.Owner, Payload: prdomain.IssueUnlocked{Repo: "acme/api", Number: 14}})
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		f.ask(world.Dana, fmt.Sprintf(`mutation { updateIssue(input: {id: %q, body: "What should a client expect, exactly?"}) { actor { login } } }`, id)).
 			want(t, `{"updateIssue":{"actor":{"login":"dana"}}}`)
 	}, twintest.Want{Actor: world.Dana, Payload: prdomain.IssueEdited{Repo: "acme/api", Number: 14, Body: new("What should a client expect, exactly?")}})
@@ -184,7 +184,7 @@ func TestIssueImplicitSubscriptions(t *testing.T) {
 		return strings.TrimSpace(r.Raw)
 	}
 	// Alice, with write, closes dana's #14: subscribed, and a participant.
-	f.append(eventlog.By(world.Alice, prdomain.IssueClosed{Repo: "acme/api", Number: 14}))
+	f.tell(write.By(world.Alice, prdomain.IssueClosed{Repo: "acme/api", Number: 14}))
 	if got := read(world.Alice, 14); !strings.Contains(got, `"SUBSCRIBED"`) {
 		t.Errorf("a user who closed it: %s", got)
 	}
@@ -192,7 +192,7 @@ func TestIssueImplicitSubscriptions(t *testing.T) {
 		want(t, `{"repository":{"issue":{"participants":{"totalCount":2,"nodes":[{"login":"dana"},{"login":"alice"}]}}}}`)
 	// A new issue's body names mia: subscribed, with a subscribed event, but
 	// not a participant; its assignee is both.
-	f.append(eventlog.By(world.Alice, prdomain.IssueOpened{Repo: "acme/api", Title: "Mentions", Body: "Over to @" + world.Mia + ".", Assignees: []string{world.Bob}}))
+	f.tell(write.By(world.Alice, prdomain.IssueOpened{Repo: "acme/api", Title: "Mentions", Body: "Over to @" + world.Mia + ".", Assignees: []string{world.Bob}}))
 	if got := read(world.Mia, 15); !strings.Contains(got, `"SUBSCRIBED"`) {
 		t.Errorf("a mentioned user: %s", got)
 	}
@@ -202,12 +202,12 @@ func TestIssueImplicitSubscriptions(t *testing.T) {
 	f.ask(world.Bob, `{ repository(owner: "acme", name: "api") { issue(number: 15) { participants(first: 10) { nodes { login } } } } }`).
 		want(t, `{"repository":{"issue":{"participants":{"nodes":[{"login":"alice"},{"login":"bob"}]}}}}`)
 	// An ignore is kept through a comment, and removed by an unsubscribe.
-	f.append(eventlog.By(world.Erin, prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 15, State: orgdomain.Ignored}))
-	f.append(eventlog.By(world.Erin, prdomain.IssueCommentPosted{Repo: "acme/api", Number: 15, Body: "Noted."}))
+	f.tell(write.By(world.Erin, prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 15, State: orgdomain.Ignored}))
+	f.tell(write.By(world.Erin, prdomain.IssueCommentPosted{Repo: "acme/api", Number: 15, Body: "Noted."}))
 	if got := read(world.Erin, 15); !strings.Contains(got, `"IGNORED"`) {
 		t.Errorf("an ignore after a comment: %s", got)
 	}
-	f.append(eventlog.By(world.Erin, prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 15, State: orgdomain.Unsubscribed}))
+	f.tell(write.By(world.Erin, prdomain.IssueSubscriptionSet{Repo: "acme/api", Number: 15, State: orgdomain.Unsubscribed}))
 	if got := read(world.Erin, 15); !strings.Contains(got, `"UNSUBSCRIBED"`) {
 		t.Errorf("after an unsubscribe: %s", got)
 	}

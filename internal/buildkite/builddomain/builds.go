@@ -13,14 +13,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types of builds.
+// Write types of builds.
 const (
-	TypeBuildCreated  eventlog.Type = "build_created"
-	TypeBuildCanceled eventlog.Type = "build_canceled"
+	TypeBuildCreated  write.Type = "build_created"
+	TypeBuildCanceled write.Type = "build_canceled"
 )
 
 // Source is how a build came to be asked for.
@@ -55,7 +55,7 @@ type BuildCreated struct {
 	// IgnoreFilters is that the pipeline's filters of branches aren't asked.
 	IgnoreFilters bool `json:"ignore_pipeline_branch_filters,omitempty"`
 	// RebuiltFrom is the number of the build that this one is made again from, whose
-	// steps, commit, branch, message, variables and first meta-data it has. The event
+	// steps, commit, branch, message, variables and first meta-data it has. The write
 	// then says none of them.
 	RebuiltFrom *int `json:"rebuilt_from,omitempty"`
 }
@@ -70,8 +70,8 @@ func (p BuildCreated) Rebuilt(from BuildCreated) BuildCreated {
 
 // resolve is the build to be made whole, and what it is made of: the pipeline as it is,
 // but for a rebuild's steps.
-func (p BuildCreated) resolve(db projection.DB) (whole BuildCreated, pipeline int64, b pipedomain.Buildable, err error) {
-	id, err := pipedomain.Pipeline(db, p.Organization, p.Pipeline)
+func (p BuildCreated) resolve(db statedb.DB) (whole BuildCreated, pipeline int64, b pipedomain.Buildable, err error) {
+	id, err := pipedomain.PipelineID(db, p.Organization, p.Pipeline)
 	if err != nil {
 		return p, id, b, err //nolint:wrapcheck // it says what it is
 	}
@@ -84,19 +84,19 @@ func (p BuildCreated) resolve(db projection.DB) (whole BuildCreated, pipeline in
 		return p, id, b, err
 	}
 	if !reflect.DeepEqual(p, BuildCreated{Organization: p.Organization, Pipeline: p.Pipeline, Source: p.Source, RebuiltFrom: p.RebuiltFrom}) {
-		return p, id, b, fmt.Errorf("%w: a rebuild copies what it is made of, and says nothing of it", eventlog.ErrInvalid)
+		return p, id, b, fmt.Errorf("%w: a rebuild copies what it is made of, and says nothing of it", write.ErrInvalid)
 	}
 	var from BuildCreated
 	db.Get(`SELECT sha, branch, message, env, first_meta_data, configuration FROM builds WHERE id = ?`, []any{of.id},
-		&from.Commit, &from.Branch, &from.Message, projection.ScanJSON(&from.Env), projection.ScanJSON(&from.MetaData), &b.Configuration)
+		&from.Commit, &from.Branch, &from.Message, statedb.ScanJSON(&from.Env), statedb.ScanJSON(&from.MetaData), &b.Configuration)
 	return p.Rebuilt(from), id, b, nil
 }
 
-// EventType implements eventlog.Payload.
-func (BuildCreated) EventType() eventlog.Type { return TypeBuildCreated }
+// WriteType implements write.Payload.
+func (BuildCreated) WriteType() write.Type { return TypeBuildCreated }
 
-func (p BuildCreated) check(d state, ev eventlog.Event) error {
-	if err := orgdomain.RequireAdministrator(d.DB, ev, p.Organization); err != nil {
+func (p BuildCreated) check(d state, w write.Write) error {
+	if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
 	p, id, b, err := p.resolve(d.DB)
@@ -111,14 +111,14 @@ func (p BuildCreated) check(d state, ev eventlog.Event) error {
 	switch p.Source {
 	case "", SourceAPI, SourceUI, SourceWebhook, SourceSchedule:
 	case "trigger_job":
-		return fmt.Errorf("%w: %w: a build of a trigger step", eventlog.ErrInvalid, orgdomain.ErrNotImplemented)
+		return fmt.Errorf("%w: %w: a build of a trigger step", write.ErrInvalid, orgdomain.ErrNotImplemented)
 	default:
-		return fmt.Errorf("%w: source %q", eventlog.ErrInvalid, p.Source)
+		return fmt.Errorf("%w: source %q", write.ErrInvalid, p.Source)
 	}
 	var earlier []string
 	if b.Replaces() {
 		// Those that are over are never asked about.
-		earlier = projection.All(d.DB, func(r *sql.Rows) (rest string, err error) { return rest, r.Scan(&rest) },
+		earlier = statedb.All(d.DB, func(r *sql.Rows) (rest string, err error) { return rest, r.Scan(&rest) },
 			`SELECT DISTINCT rest_state FROM builds WHERE pipeline_id = ? AND state IN ('scheduled', 'running', 'failing', 'blocked') AND branch = ?`, id, p.Branch)
 	}
 	refusals := p.refusals(b, earlier)
@@ -131,7 +131,7 @@ func (p BuildCreated) check(d state, ev eventlog.Event) error {
 	return refusal.Because(refusals...)
 }
 
-func (p BuildCreated) apply(tx projection.Tx, ev eventlog.Event) {
+func (p BuildCreated) apply(tx statedb.Tx, w write.Write) {
 	p, pipeline, b, err := p.resolve(tx.DB)
 	if err != nil {
 		panic(err)
@@ -139,7 +139,7 @@ func (p BuildCreated) apply(tx projection.Tx, ev eventlog.Event) {
 	settings := settingsOf(tx.DB, p.Organization)
 	planned, _ := PlanSteps(b)
 	planned.Limit(b.Timeouts.Over(settings.Timeouts))
-	creator := ev.Actor
+	creator := w.Actor
 	if p.Author != "" {
 		creator = p.Author
 	}
@@ -153,10 +153,10 @@ func (p BuildCreated) apply(tx projection.Tx, ev eventlog.Event) {
 			configuration, rebuilt_from, lifetime, pipeline_env, created_at)
 		SELECT ?, ?, p.organization_id, p.id, p.cluster_id, (SELECT coalesce(max(number), 0) + 1 FROM builds WHERE pipeline_id = p.id), ?, ?, ?, ?,
 			(SELECT id FROM users WHERE email_key = ?), ?, ?, ?, ?, (SELECT id FROM builds WHERE pipeline_id = p.id AND number = ?), ?, ?, ? FROM pipelines p WHERE p.id = ?`,
-		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Commit, p.Branch, p.Message, string(p.From()), orgdomain.Fold(creator),
-		texts(p.Env), texts(p.MetaData), texts(p.MetaData), b.Configuration, p.RebuiltFrom, settings.Lifetime, document(planned.Env), projection.FormatTime(ev.At), pipeline)
-	planned.insert(tx, ev, ev.Seq, origin{scheduledAt: ev.At}, settings.Expiry)
-	derive(tx, ev, ev.Seq, cause{})
+		w.Seq, ids.UUID(w.At, w.Seq, 0), p.Commit, p.Branch, p.Message, string(p.From()), orgdomain.Fold(creator),
+		texts(p.Env), texts(p.MetaData), texts(p.MetaData), b.Configuration, p.RebuiltFrom, settings.Lifetime, document(planned.Env), statedb.FormatTime(w.At), pipeline)
+	planned.insert(tx, w, w.Seq, origin{scheduledAt: w.At}, settings.Expiry)
+	derive(tx, w, w.Seq, cause{})
 }
 
 // refusals is why there can be no such build of a pipeline as it is. earlier are the
@@ -244,11 +244,11 @@ type BuildCanceled struct {
 	Reason Reason `json:"reason,omitempty"`
 }
 
-// EventType implements eventlog.Payload.
-func (BuildCanceled) EventType() eventlog.Type { return TypeBuildCanceled }
+// WriteType implements write.Payload.
+func (BuildCanceled) WriteType() write.Type { return TypeBuildCanceled }
 
-func (p BuildCanceled) check(d state, ev eventlog.Event) error {
-	if err := orgdomain.RequireAdministrator(d.DB, ev, p.Organization); err != nil {
+func (p BuildCanceled) check(d state, w write.Write) error {
+	if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
 	b, err := p.find(d.DB)
@@ -260,7 +260,7 @@ func (p BuildCanceled) check(d state, ev eventlog.Event) error {
 	case ReasonLifetime: // which nobody gives: BuildLifetimeReached
 		fallthrough
 	default:
-		return fmt.Errorf("%w: reason %q", eventlog.ErrInvalid, p.Reason)
+		return fmt.Errorf("%w: reason %q", write.ErrInvalid, p.Reason)
 	}
 	if !Cancelable(b.rest) {
 		return why(BuildOver, fmt.Sprintf("a build that is %s can't be cancelled", b.state))
@@ -268,13 +268,13 @@ func (p BuildCanceled) check(d state, ev eventlog.Event) error {
 	return nil
 }
 
-func (p BuildCanceled) apply(tx projection.Tx, ev eventlog.Event) {
+func (p BuildCanceled) apply(tx statedb.Tx, w write.Write) {
 	b, reason := p.checked(tx), p.Reason
 	if reason == "" {
 		reason = ReasonAPI
 	}
-	tx.Exec(cancelBuild, projection.FormatTime(ev.At), string(reason), b.id)
-	derive(tx, ev, b.id, cause{})
+	tx.Exec(cancelBuild, statedb.FormatTime(w.At), string(reason), b.id)
+	derive(tx, w, b.id, cause{})
 }
 
 const cancelBuild = `UPDATE builds SET canceled_at = ?, cancel_reason = ? WHERE id = ?`

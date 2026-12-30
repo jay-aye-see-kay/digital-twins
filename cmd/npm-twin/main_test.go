@@ -44,7 +44,7 @@ func get(t *testing.T, url string) (int, string) {
 // when told.
 func TestRun(t *testing.T) {
 	t.Parallel()
-	told := world.Base().Events()
+	told := world.Base().Writes()
 	last := told[len(told)-1]
 	now := last.At.Format(time.RFC3339)
 	env := map[string]string{"NPM_TWIN_EXAMPLE_WORLD": "true", "NPM_TWIN_ADDR": "not an address", "NPM_TWIN_DOWNLOADS_ADDR": "127.0.0.1:0"}

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The REST rows of docs/domain.md's visibility matrix, against the base world
@@ -167,7 +167,7 @@ func TestMembersList(t *testing.T) { // GET /orgs/{org}/members
 		t.Errorf("member with 2fa_insecure: %d", r.Status)
 	}
 	// A member who turns two-factor off is listed by 2fa_disabled.
-	f.append(eventlog.By("bob", orgdomain.UserTwoFactorSet{Login: "bob", Method: orgdomain.TwoFactorOff}))
+	f.tell(write.By("bob", orgdomain.UserTwoFactorSet{Login: "bob", Method: orgdomain.TwoFactorOff}))
 	if got := logins(t, f.get(owen, "/orgs/acme/members?filter=2fa_disabled"), "login"); !slices.Equal(got, []string{"bob"}) {
 		t.Errorf("after bob turns it off: %v", got)
 	}
@@ -317,7 +317,7 @@ func TestOutsideCollaborators(t *testing.T) { // GET /orgs/{org}/outside_collabo
 		t.Errorf("2fa_insecure: %d %s", got.Status, got.Raw)
 	}
 	// Dave is secure; with SMS he is insecure.
-	f.append(eventlog.By("dave", orgdomain.UserTwoFactorSet{Login: "dave", Method: orgdomain.TwoFactorSMS}))
+	f.tell(write.By("dave", orgdomain.UserTwoFactorSet{Login: "dave", Method: orgdomain.TwoFactorSMS}))
 	if got := logins(t, f.get(owen, "/orgs/acme/outside_collaborators?filter=2fa_insecure"), "login"); !slices.Equal(got, []string{"dave"}) {
 		t.Errorf("2fa_insecure after dave's sms: %v", got)
 	}

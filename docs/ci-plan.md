@@ -11,17 +11,17 @@ Neither design has a capture behind it. This page adds nothing to either model: 
 | Both have | Verdict | Why |
 | --- | --- | --- |
 | A run or a build made of jobs with dependencies | **Looks alike; separate** | Below |
-| Jobs queued, skipped, cancelled and timed out by the twin | **Shared already** | The engine's [follow-ups](event-log.md#an-event-the-twin-makes) and [deadlines](event-log.md#a-deadline). Neither twin needs a change to them |
+| Jobs queued, skipped, cancelled and timed out by the twin | **Shared already** | The engine's [follow-ups](writes.md#an-event-the-twin-makes) and [deadlines](writes.md#a-deadline). Neither twin needs a change to them |
 | Somebody outside reporting starts, steps and outcomes | **The events separate; the rule that plays a runner shared** | Seam 3 |
 | Logs and artifacts | **Shared already** | The [blob store](packages.md#the-blob-store), and the expiring links the [registries](packages.md#where-blobs-come-from) have: both services give a link good for a minute. Routes and words are each twin's |
 | A YAML file with conditions, matrices and concurrency | **Looks alike; separate** | Below |
 | Webhooks out | **One piece** | Seam 2 |
 | Commit statuses and check runs into GitHub | **Looks alike; separate** | Actions writes check runs inside GitHub's log, as the service. Buildkite is a client of GitHub's API with a token. The second is an owed HTTP call, so it rides on seam 2 |
-| The twin's shell: the lock, the append function, the clock, `/__control`, faults | **One piece** | Seam 1 |
+| The twin's shell: the lock, the write function, the clock, `/__control`, faults | **One piece** | Seam 1 |
 
 ### What would be one piece of engine
 
-**Seam 1: the shell.** Built: [the engine](server.md#the-engine). It takes a factory of domains, their projections and the twin's own routes as arguments. The harness's actor is one name for all twins, not a parameter. Buildkite can't start without it; Actions doesn't need it.
+**Seam 1: the shell.** Built: [the engine](server.md#the-engine). It takes a factory of domains, their states and the twin's own routes as arguments. The harness's actor is one name for all twins, not a parameter. Buildkite can't start without it; Actions doesn't need it.
 
 **Seam 2: the outbox.** Built: [the engine's outbox](server.md#the-outbox), of which GitHub's [webhooks](webhooks.md#the-decision) are one use: a call owed because of an event, its bytes frozen in that event's tick, sent with the twin unlocked, each attempt recorded as an event, driven and waited for under `/__control`. Each twin supplies which events owe which calls, the body, the headers and signature (`X-Hub-Signature-256`; `X-Buildkite-Token` or `X-Buildkite-Signature`), and what a failure leads to. Buildkite will use it for its own webhooks and for its statuses to GitHub.
 

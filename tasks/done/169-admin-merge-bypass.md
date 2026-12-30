@@ -10,7 +10,7 @@ Who gets past a protected base at the merge is what the rule says: admins unless
 
 ## Context
 
-[Who gets past](../../docs/domain-branch-protection.md#who-gets-past) has the table, its sources and the two named refusals (B12, B13). Today `reviewGate` and `mergeChecks` in [merge.go](../../internal/eventlog/prdomain/merge.go) and [gate.go](../../internal/eventlog/prdomain/gate.go) each let an admin through, `asyncBypass` ([pullwrite](../../internal/github/pullwrite/merge.go)) handles the asynchronous merge, and `viewerCanMergeAsAdmin` is any admin.
+[Who gets past](../../docs/domain-branch-protection.md#who-gets-past) has the table, its sources and the two named refusals (B12, B13). Today `reviewGate` and `mergeChecks` in [merge.go](../../internal/github/prdomain/merge.go) and [gate.go](../../internal/github/prdomain/gate.go) each let an admin through, `asyncBypass` ([pullwrite](../../internal/github/pullwrite/merge.go)) handles the asynchronous merge, and `viewerCanMergeAsAdmin` is any admin.
 
 ## In scope
 
@@ -35,7 +35,7 @@ Direct updates of the branch (173), push restrictions (175), GraphQL (177).
 
 **Built.** Who gets past a rule is decided in one place, and a rule may include admins and name bypassers, from a seed and over REST.
 
-- **The function**: `prdomain.WhoPasses(actor, rule, block)` in [bypass.go](../../internal/eventlog/prdomain/bypass.go). It covers every block in the doc's table, the unbuilt ones too, and answers `Applies`, `Skipped`, or one of two cases that aren't known: `AdminApp` (B13) and `EnforcedBypasser` (B12). `Domain.held` turns that into nil, the refusal or `ErrProtectionUnmodelled`, and `prproj.Reader.RuleFor` gives an API the same actor and rule. The review and checks blocks, the contents writes, `merge-async`, `viewerCanMergeAsAdmin` and `viewerCanEditFiles` ask it.
+- **The function**: `prdomain.WhoPasses(actor, rule, block)` in [bypass.go](../../internal/github/prdomain/bypass.go). It covers every block in the doc's table, the unbuilt ones too, and answers `Applies`, `Skipped`, or one of two cases that aren't known: `AdminApp` (B13) and `EnforcedBypasser` (B12). `Domain.held` turns that into nil, the refusal or `ErrProtectionUnmodelled`, and `prproj.Reader.RuleFor` gives an API the same actor and rule. The review and checks blocks, the contents writes, `merge-async`, `viewerCanMergeAsAdmin` and `viewerCanEditFiles` ask it.
 - **REST**: the three `enforce_admins` operations, and `bypass_pull_request_allowances` written and shown. The 501 for a `PUT` that leaves a list out now names the list.
 - **Tests**: `TestWhoPasses` (15 actors, both settings, 12 blocks); `TestMergePastProtection` (7 actors, both settings, 3 blocks); `TestWhoMergesPastARule` (people, through REST, GraphQL and `merge-async`); `TestContentsWritesPastProtection` and `TestCommitsPastARule`; `TestProtectionEnforceAdmins`, `TestProtectionBypassList`, `TestProtectionUnknownBypassers`, `TestProtectionSecretBypassers`; `TestConsumerCannotBypassWithAdminsIncluded`, registered as a contract.
 - **Apps are tested at the domain only**, since neither API lets one merge until [171](171-app-pull-merges.md).

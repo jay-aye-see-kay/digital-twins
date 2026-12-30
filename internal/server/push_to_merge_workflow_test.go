@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // testOnPush is a workflow of one job, which main asks for.
@@ -115,8 +115,8 @@ func TestPushToMerge(t *testing.T) { //nolint:funlen // one change, step by step
 	if err := json.Unmarshal([]byte(r.body), &runs); err != nil || len(runs.CheckRuns) != 1 {
 		t.Fatalf("the push's jobs: %s", r.body)
 	}
-	report := func(as string, conclusion prdomain.CheckConclusion, status prdomain.CheckStatus, runner *prdomain.JobRunner) eventlog.Draft {
-		return eventlog.By(as, prdomain.CheckRunUpdated{Repo: world.RepoLedger, Run: runs.CheckRuns[0].ID, Conclusion: conclusion, Status: status, Runner: runner})
+	report := func(as string, conclusion prdomain.CheckConclusion, status prdomain.CheckStatus, runner *prdomain.JobRunner) write.Draft {
+		return write.By(as, prdomain.CheckRunUpdated{Repo: world.RepoLedger, Run: runs.CheckRuns[0].ID, Conclusion: conclusion, Status: status, Runner: runner})
 	}
 	runner := &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}
 	const actions = "github-actions[bot]"
@@ -149,10 +149,10 @@ func TestPushToMerge(t *testing.T) { //nolint:funlen // one change, step by step
 		t.Errorf("the merge's run, by a rule: %s", r.body)
 	}
 
-	events := h.f.twin.EventsAfter(start)
-	made := make([]string, 0, len(events))
-	for _, ev := range events {
-		made = append(made, fmt.Sprintf("%s by %s", ev.Type(), ev.Actor))
+	writes := h.f.twin.WritesAfter(start)
+	made := make([]string, 0, len(writes))
+	for _, w := range writes {
+		made = append(made, fmt.Sprintf("%s by %s", w.Type(), w.Actor))
 	}
 	if want := []string{
 		"commits_pushed by alice", "workflow_run_requested by alice", "check_run_created by " + actions,

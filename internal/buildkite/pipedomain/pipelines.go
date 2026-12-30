@@ -9,17 +9,17 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types of pipelines.
+// Write types of pipelines.
 const (
-	TypePipelineCreated    eventlog.Type = "pipeline_created"
-	TypePipelineUpdated    eventlog.Type = "pipeline_updated"
-	TypePipelineArchived   eventlog.Type = "pipeline_archived"
-	TypePipelineUnarchived eventlog.Type = "pipeline_unarchived"
-	TypePipelineDeleted    eventlog.Type = "pipeline_deleted"
+	TypePipelineCreated    write.Type = "pipeline_created"
+	TypePipelineUpdated    write.Type = "pipeline_updated"
+	TypePipelineArchived   write.Type = "pipeline_archived"
+	TypePipelineUnarchived write.Type = "pipeline_unarchived"
+	TypePipelineDeleted    write.Type = "pipeline_deleted"
 )
 
 // Options are what a pipeline can be made with or changed to besides what it has to
@@ -75,19 +75,19 @@ type PipelineCreated struct {
 	Options
 }
 
-// EventType implements eventlog.Payload.
-func (PipelineCreated) EventType() eventlog.Type { return TypePipelineCreated }
+// WriteType implements write.Payload.
+func (PipelineCreated) WriteType() write.Type { return TypePipelineCreated }
 
 func (p PipelineCreated) organization() string { return p.Organization }
 
-func (p PipelineCreated) check(db projection.DB) error {
+func (p PipelineCreated) check(db statedb.DB) error {
 	_, refusals := p.Resolve(takenIn(db, p.Organization, ""))
 	return refusal.Because(append(refusals, checkCluster(db, p.Organization, p.Cluster)...)...)
 }
 
 // checkCluster refuses a pipeline's cluster that isn't there.
-func checkCluster(db projection.DB, organization, name string) []refusal.Reason {
-	if _, err := Cluster(db, organization, name); err == nil {
+func checkCluster(db statedb.DB, organization, name string) []refusal.Reason {
+	if _, err := ClusterID(db, organization, name); err == nil {
 		return nil
 	}
 	missing := noCluster(organization, name)
@@ -106,18 +106,18 @@ func (p PipelineCreated) Resolve(taken Taken) (slug string, refusals []refusal.R
 	return slug, append(refusals, p.refusals()...)
 }
 
-func (p PipelineCreated) apply(tx projection.Tx, ev eventlog.Event) {
+func (p PipelineCreated) apply(tx statedb.Tx, w write.Write) {
 	slug, _ := p.Resolve(takenIn(tx.DB, p.Organization, ""))
 	tx.Exec(`INSERT INTO pipelines (id, uuid, organization_id, cluster_id, slug, name, name_key, repository, repository_key, configuration,
 			default_branch, allow_rebuilds, skip_queued_branch_builds, cancel_running_branch_builds, tags, provider_settings, created_at, created_by)
 		VALUES (?, ?, `+organizationID+`, `+clusterID+`, ?, ?, ?, ?, ?, ?, 'main', 1, 0, 0, '[]', '{}', ?, `+userID+`)`,
-		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Organization, p.Organization, p.Cluster, slug, p.Name, strings.ToLower(p.Name),
-		p.Repository, strings.ToLower(p.Repository), p.Configuration, projection.FormatTime(ev.At), orgdomain.Fold(ev.Actor))
-	p.set(tx, ev.Seq, DefaultSettings())
+		w.Seq, ids.UUID(w.At, w.Seq, 0), p.Organization, p.Organization, p.Cluster, slug, p.Name, strings.ToLower(p.Name),
+		p.Repository, strings.ToLower(p.Repository), p.Configuration, statedb.FormatTime(w.At), orgdomain.Fold(w.Actor))
+	p.set(tx, w.Seq, DefaultSettings())
 }
 
 // set sets the options that are given. settings are the provider's before them.
-func (o Options) set(tx projection.Tx, pipeline int64, settings Settings) {
+func (o Options) set(tx statedb.Tx, pipeline int64, settings Settings) {
 	encoded, _ := json.Marshal(settings.With(o.ProviderSettings)) //nolint:errchkjson // as JSON gave them
 	var tags any
 	if o.Tags != nil {
@@ -190,13 +190,13 @@ type PipelineUpdated struct {
 	Options
 }
 
-// EventType implements eventlog.Payload.
-func (PipelineUpdated) EventType() eventlog.Type { return TypePipelineUpdated }
+// WriteType implements write.Payload.
+func (PipelineUpdated) WriteType() write.Type { return TypePipelineUpdated }
 
 func (p PipelineUpdated) organization() string { return p.Organization }
 
-func (p PipelineUpdated) check(db projection.DB) error {
-	id, err := Pipeline(db, p.Organization, p.Pipeline)
+func (p PipelineUpdated) check(db statedb.DB) error {
+	id, err := PipelineID(db, p.Organization, p.Pipeline)
 	if err != nil {
 		return err
 	}
@@ -235,13 +235,13 @@ func (p PipelineUpdated) Resolve(name string, archived bool, taken Taken) (slug 
 	return slug, append(refusals, p.refusals()...)
 }
 
-func (p PipelineUpdated) apply(tx projection.Tx, _ eventlog.Event) {
+func (p PipelineUpdated) apply(tx statedb.Tx, _ write.Write) {
 	var (
 		id       int64
 		name     string
 		settings Settings
 	)
-	tx.Get(`SELECT id, name, provider_settings FROM pipelines`+thePipeline, []any{p.Organization, p.Pipeline}, &id, &name, projection.ScanJSON(&settings))
+	tx.Get(`SELECT id, name, provider_settings FROM pipelines`+thePipeline, []any{p.Organization, p.Pipeline}, &id, &name, statedb.ScanJSON(&settings))
 	slug, _ := p.Resolve(name, false, takenIn(tx.DB, p.Organization, p.Pipeline))
 	tx.Exec(`UPDATE pipelines SET slug = ?, name = coalesce(?, name), name_key = coalesce(?, name_key),
 			repository = coalesce(?, repository), repository_key = coalesce(?, repository_key), configuration = coalesce(?, configuration) WHERE id = ?`,
@@ -266,12 +266,12 @@ type PipelineArchived struct {
 	Pipeline     string `json:"pipeline"` // its slug
 }
 
-// EventType implements eventlog.Payload.
-func (PipelineArchived) EventType() eventlog.Type { return TypePipelineArchived }
+// WriteType implements write.Payload.
+func (PipelineArchived) WriteType() write.Type { return TypePipelineArchived }
 
 func (p PipelineArchived) organization() string { return p.Organization }
 
-func (p PipelineArchived) check(db projection.DB) error {
+func (p PipelineArchived) check(db statedb.DB) error {
 	archived, err := isArchived(db, p.Organization, p.Pipeline)
 	if err == nil && archived {
 		return refusal.Because(refusal.Reason{Kind: AlreadyArchived, Words: fmt.Sprintf("pipeline %q is already archived", p.Pipeline)})
@@ -279,13 +279,13 @@ func (p PipelineArchived) check(db projection.DB) error {
 	return err
 }
 
-func isArchived(db projection.DB, organization, slug string) (archived bool, err error) {
-	id, err := Pipeline(db, organization, slug)
+func isArchived(db statedb.DB, organization, slug string) (archived bool, err error) {
+	id, err := PipelineID(db, organization, slug)
 	return db.Has(`SELECT 1 FROM pipelines WHERE id = ? AND archived_at IS NOT NULL`, id), err
 }
 
-func (p PipelineArchived) apply(tx projection.Tx, ev eventlog.Event) {
-	tx.Exec(`UPDATE pipelines SET archived_at = ?`+thePipeline, projection.FormatTime(ev.At), p.Organization, p.Pipeline)
+func (p PipelineArchived) apply(tx statedb.Tx, w write.Write) {
+	tx.Exec(`UPDATE pipelines SET archived_at = ?`+thePipeline, statedb.FormatTime(w.At), p.Organization, p.Pipeline)
 }
 
 // PipelineUnarchived is an archived pipeline being taken back.
@@ -294,12 +294,12 @@ type PipelineUnarchived struct {
 	Pipeline     string `json:"pipeline"` // its slug
 }
 
-// EventType implements eventlog.Payload.
-func (PipelineUnarchived) EventType() eventlog.Type { return TypePipelineUnarchived }
+// WriteType implements write.Payload.
+func (PipelineUnarchived) WriteType() write.Type { return TypePipelineUnarchived }
 
 func (p PipelineUnarchived) organization() string { return p.Organization }
 
-func (p PipelineUnarchived) check(db projection.DB) error {
+func (p PipelineUnarchived) check(db statedb.DB) error {
 	archived, err := isArchived(db, p.Organization, p.Pipeline)
 	if err == nil && !archived {
 		return refusal.Because(refusal.Reason{Kind: NotArchived, Words: fmt.Sprintf("pipeline %q is not archived", p.Pipeline)})
@@ -307,7 +307,7 @@ func (p PipelineUnarchived) check(db projection.DB) error {
 	return err
 }
 
-func (p PipelineUnarchived) apply(tx projection.Tx, _ eventlog.Event) {
+func (p PipelineUnarchived) apply(tx statedb.Tx, _ write.Write) {
 	tx.Exec(`UPDATE pipelines SET archived_at = NULL`+thePipeline, p.Organization, p.Pipeline)
 }
 
@@ -318,16 +318,16 @@ type PipelineDeleted struct {
 	Pipeline     string `json:"pipeline"` // its slug
 }
 
-// EventType implements eventlog.Payload.
-func (PipelineDeleted) EventType() eventlog.Type { return TypePipelineDeleted }
+// WriteType implements write.Payload.
+func (PipelineDeleted) WriteType() write.Type { return TypePipelineDeleted }
 
 func (p PipelineDeleted) organization() string { return p.Organization }
 
-func (p PipelineDeleted) check(db projection.DB) error {
-	_, err := Pipeline(db, p.Organization, p.Pipeline)
+func (p PipelineDeleted) check(db statedb.DB) error {
+	_, err := PipelineID(db, p.Organization, p.Pipeline)
 	return err
 }
 
-func (p PipelineDeleted) apply(tx projection.Tx, _ eventlog.Event) {
+func (p PipelineDeleted) apply(tx statedb.Tx, _ write.Write) {
 	tx.Exec(`DELETE FROM pipelines`+thePipeline, p.Organization, p.Pipeline)
 }

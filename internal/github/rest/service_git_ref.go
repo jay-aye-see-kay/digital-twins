@@ -9,14 +9,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // A repository's refs read, made, moved and deleted (card 107,
@@ -59,7 +59,7 @@ func (x *exchange) checkRefSHA(sha string) error {
 }
 
 // gitRefObj is a ref as the API shows it.
-func (x *exchange) gitRefObj(repo string, repoID int64, g prproj.GitRef) oas.GitRef {
+func (x *exchange) gitRefObj(repo string, repoID int64, g prdb.GitRef) oas.GitRef {
 	objects := "commits"
 	if g.Kind != "commit" {
 		objects = "tags"
@@ -73,13 +73,13 @@ func (x *exchange) gitRefObj(repo string, repoID int64, g prproj.GitRef) oas.Git
 }
 
 // gitRefs are the repository's refs as the viewer reads them.
-func (s *service) gitRefs(ctx context.Context, x *exchange, v auth.Viewer, repo string) (prproj.GitRefs, error) {
+func (s *service) gitRefs(ctx context.Context, x *exchange, v auth.Viewer, repo string) (prdb.GitRefs, error) {
 	refs, err := s.pulls.GitRefs(ctx, v, repo)
-	if errors.Is(err, prproj.ErrNotFound) {
-		return prproj.GitRefs{}, x.notFound()
+	if errors.Is(err, prdb.ErrNotFound) {
+		return prdb.GitRefs{}, x.notFound()
 	}
 	if err != nil {
-		return prproj.GitRefs{}, fmt.Errorf("refs: %w", err)
+		return prdb.GitRefs{}, fmt.Errorf("refs: %w", err)
 	}
 	return refs, nil
 }
@@ -89,7 +89,7 @@ func (s *service) gitRefs(ctx context.Context, x *exchange, v auth.Viewer, repo 
 // Last-Modified the repository's updated_at, which a push doesn't move
 // (captured: git-rest 007 to 056 and 181 to 199, and every capture's
 // get-ref of main: ties 002 has the repository's updated_at).
-func refRead(x *exchange, r orgproj.Repo) {
+func refRead(x *exchange, r orgdb.Repo) {
 	x.pollInterval = 300
 	x.lastModified = r.UpdatedAt
 }
@@ -152,35 +152,35 @@ func (s *service) GitListMatchingRefs(ctx context.Context, params oas.GitListMat
 // reader is refused with the same 404 as for none (captured: charlie on
 // each write). An archived repository is read-only (believed, as card
 // 073's writes).
-func (s *service) refRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (orgproj.Repo, error) {
+func (s *service) refRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (orgdb.Repo, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	if !r.Permission.AtLeast(orgdomain.Write) {
-		return orgproj.Repo{}, x.notFound()
+		return orgdb.Repo{}, x.notFound()
 	}
 	if r.Archived {
-		return orgproj.Repo{}, x.fail(http.StatusForbidden, msgArchived)
+		return orgdb.Repo{}, x.fail(http.StatusForbidden, msgArchived)
 	}
 	return r, nil
 }
 
 // refNamed is a repository's ref by its full name, as the writer reads it.
-func (s *service) refNamed(ctx context.Context, x *exchange, v auth.Viewer, repo, full string) (prproj.GitRef, int64, bool, error) {
+func (s *service) refNamed(ctx context.Context, x *exchange, v auth.Viewer, repo, full string) (prdb.GitRef, int64, bool, error) {
 	refs, err := s.gitRefs(ctx, x, v, repo)
 	if err != nil {
-		return prproj.GitRef{}, 0, false, err
+		return prdb.GitRef{}, 0, false, err
 	}
 	for _, g := range refs.Refs {
 		if g.Name == full {
 			return g, refs.RepoID, true, nil
 		}
 	}
-	return prproj.GitRef{}, refs.RepoID, false, nil
+	return prdb.GitRef{}, refs.RepoID, false, nil
 }
 
 // refUnmodelled is the answer to a ref write the twin doesn't model (a pull
@@ -235,12 +235,12 @@ func (s *service) GitCreateRef(ctx context.Context, req *oas.GitCreateRefReq, pa
 	return &oas.GitRefHeaders{Location: oas.NewOptString(out.URL), Response: out}, nil
 }
 
-// errWrittenMissing means a write appended and its answer can't read back
+// errWrittenMissing means a write written and its answer can't read back
 // what it made: a twin bug.
 var errWrittenMissing = errors.New("a written ref is missing")
 
 // GitUpdateRef is PATCH /repos/{owner}/{repo}/git/refs/{ref}: 200 with the
-// ref. The same SHA again is 200 and appends nothing (captured: 194, and no
+// ref. The same SHA again is 200 and writes nothing (captured: 194, and no
 // capture read pushed_at after it); a move that isn't a fast-forward needs
 // force (captured, on a branch, the default one included). A move or a
 // deletion the branch's rule refuses is a 422 with its words (captured: 255

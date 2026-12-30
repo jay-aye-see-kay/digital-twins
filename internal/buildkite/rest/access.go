@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ratelimit"
 )
 
@@ -25,9 +25,9 @@ func (h *Handler) authenticate(x *exchange, r *http.Request) error {
 	}
 	token, err := h.Read.Who.Token(r.Context(), value)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound) && jwtPattern.MatchString(value):
+	case errors.Is(err, orgdomain.ErrNotFound) && jwtPattern.MatchString(value):
 		return x.notImplemented("a public-key credential")
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdomain.ErrNotFound):
 		return x.fail(http.StatusUnauthorized, msgUnauthorized)
 	case err != nil:
 		return fmt.Errorf("authenticate: %w", err)

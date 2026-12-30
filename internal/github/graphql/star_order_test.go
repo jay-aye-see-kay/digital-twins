@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestRepositoriesByStars: orderBy STARGAZERS is by stargazerCount, ties by
@@ -58,9 +58,9 @@ func TestRepositoriesByStars(t *testing.T) {
 	f.ask(world.Owner, fmt.Sprintf(`{ organization(login: "acme") { repositories(first: 1, after: %q, orderBy: {field: STARGAZERS, direction: ASC}) { totalCount nodes { name } } } }`, other)).
 		wantError(t, typeInvalidCursorArguments, `["organization","repositories"]`, "The cursor does not appear to be a valid cursor.")
 	// A star moves it, and a topic's repositories take the order too.
-	f.append(eventlog.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{"shared"}}),
-		eventlog.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/ops", Names: []string{"shared"}}),
-		eventlog.By("owen", orgdomain.RepoStarred{Repo: "acme/ops"}))
+	f.tell(write.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{"shared"}}),
+		write.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/ops", Names: []string{"shared"}}),
+		write.By("owen", orgdomain.RepoStarred{Repo: "acme/ops"}))
 	if got := names(world.Owner, org, "DESC}"); !slices.Equal(got, []string{"api 4", "ops 2", "billing 1"}) {
 		t.Errorf("after a star: %v", got)
 	}

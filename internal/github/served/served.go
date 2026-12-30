@@ -4,11 +4,11 @@
 // these rows up (engine.Held.UseUp), and who does has the SQL.
 package served
 
-import "github.com/jay-aye-see-kay/digital-twins/internal/projection"
+import "github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 
 // Module has the tables.
-func Module() projection.Module {
-	return projection.Module{Name: "served", Schema: []string{
+func Module() statedb.Module {
+	return statedb.Module{Name: "served", Schema: []string{
 		// The requests of each origin, by which each has its X-GitHub-Request-Id: API, and a
 		// registry's Number (registry.Config).
 		`CREATE TABLE requests (origin INTEGER PRIMARY KEY, served INTEGER NOT NULL) STRICT`,
@@ -31,7 +31,7 @@ func Module() projection.Module {
 const API = 0
 
 // Count counts one more request of an origin, and is how many there were with it.
-func Count(tx projection.Tx, origin int) (n int64) {
+func Count(tx statedb.Tx, origin int) (n int64) {
 	tx.Exec(`INSERT INTO requests (origin, served) VALUES (?, 1) ON CONFLICT DO UPDATE SET served = served + 1`, origin)
 	tx.Get(`SELECT served FROM requests WHERE origin = ?`, []any{origin}, &n)
 	return n

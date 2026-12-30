@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Admins included, and the bypass list (card 169,
@@ -44,21 +44,21 @@ func TestProtectionEnforceAdmins(t *testing.T) {
 	}
 	reads("at first", false)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Owner, main+enforcePart, "") }, edited(true))
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPost, world.Owner, main+enforcePart, "") }, edited(true))
 	if r.Status != http.StatusOK || r.Raw != object(true) {
 		t.Errorf("POST: %d %s", r.Status, r.Raw)
 	}
 	reads("on", true)
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Owner, main+enforcePart, "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, world.Owner, main+enforcePart, "") })
 	if r.Status != http.StatusOK || r.Raw != object(true) {
 		t.Errorf("POST again: %d %s", r.Status, r.Raw)
 	}
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, main+enforcePart, "") }, edited(false))
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, main+enforcePart, "") }, edited(false))
 	if r.Status != http.StatusNoContent || r.Raw != "" {
 		t.Errorf("DELETE: %d %q", r.Status, r.Raw)
 	}
 	reads("off", false)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		wantStatus(t, f.send(http.MethodDelete, world.Owner, main+enforcePart, ""), http.StatusNoContent, "")
 	})
 	wantStatus(t, f.send(http.MethodPut, world.Owner, main, strings.Replace(oneApproval, `"enforce_admins":null`, `"enforce_admins":true`, 1)), http.StatusOK, "")
@@ -156,7 +156,7 @@ func TestProtectionBypassList(t *testing.T) {
 	want("a PATCH of the list", patch(`{"bypass_pull_request_allowances":{"users":["mia"]}}`), "users mia")
 	// A PUT that says nothing of a list the rule has (B21).
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = put(`{}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = put(`{}`) })
 	if r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, prdomain.ListBypassers) {
 		t.Errorf("a PUT without the key: %d %s", r.Status, r.Raw)
 	}
@@ -175,7 +175,7 @@ func TestProtectionUnknownBypassers(t *testing.T) {
 	main := protectionPath("acme/api", "main")
 	var r reply
 	for _, who := range []string{`{"users":["nobody"]}`, `{"teams":["nobody"]}`, `{"apps":["nobody"]}`, `{"users":["acme"]}`} {
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.putReviews(main, `{"bypass_pull_request_allowances":`+who+`}`) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.putReviews(main, `{"bypass_pull_request_allowances":`+who+`}`) })
 		if r.Status != http.StatusNotImplemented {
 			t.Errorf("%s: %d %s", who, r.Status, r.Raw)
 		}
@@ -188,12 +188,12 @@ func TestProtectionUnknownBypassers(t *testing.T) {
 func TestProtectionSecretBypassers(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("owen", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "alice", Permission: orgdomain.CreatorGrant}))
+	f.tell(write.By("owen", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "alice", Permission: orgdomain.CreatorGrant}))
 	main := protectionPath("acme/api", "main")
 	const body = `{"bypass_pull_request_allowances":{"teams":["security"]}}`
 	refused := func(method, path, body string) {
 		t.Helper()
-		twintest.WantNothingAppended(t, f.tw, func() {
+		twintest.WantNoWrite(t, f.tw, func() {
 			wantStatus(t, f.send(method, world.Alice, path, body), http.StatusNotImplemented,
 				unimplemented+`branch protection that names a team the viewer can't see, "security"`)
 		})
@@ -237,7 +237,7 @@ func TestProtectionDismissers(t *testing.T) {
 	// Without the key (B21), or naming someone who can't write (B52).
 	for body, names := range map[string]string{`{}`: prdomain.ListDismissers, `{"dismissal_restrictions":{"users":["dana"]}}`: `naming user \"dana\", who can't write to acme/api`} {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = put(body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = put(body) })
 		if r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, names) {
 			t.Errorf("a PUT of %s: %d %s", body, r.Status, r.Raw)
 		}

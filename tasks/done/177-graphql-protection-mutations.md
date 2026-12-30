@@ -10,7 +10,7 @@ An admin, or an App with `administration:write`, makes, edits and deletes rules 
 
 ## Context
 
-[GraphQL is per rule](../../docs/domain-branch-protection.md#reading-and-writing-rules): what each mutation takes, keeps and refuses (B2, B21). [Mutations](../../docs/event-log.md#writes): `mutationWrites` and `fields.txt`; `pinChecks` is 168's, the actor function 169's.
+[GraphQL is per rule](../../docs/domain-branch-protection.md#reading-and-writing-rules): what each mutation takes, keeps and refuses (B2, B21). [Mutations](../../docs/writes.md#writes): `mutationWrites` and `fields.txt`; `pinChecks` is 168's, the actor function 169's.
 
 ## In scope
 

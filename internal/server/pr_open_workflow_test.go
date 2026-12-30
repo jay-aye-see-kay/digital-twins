@@ -15,7 +15,7 @@ import (
 // tip, commits a file to it, opens a pull request from it, and follows the
 // 201's Location. A syncing consumer then finds it in REST's open list, its
 // commits and files, its diff, and GraphQL's open pull requests, with the
-// same head commit everywhere; opening it again is refused, appending
+// same head commit everywhere; opening it again is refused, writing
 // nothing.
 func TestConsumerOpensPullRequest(t *testing.T) {
 	t.Parallel()

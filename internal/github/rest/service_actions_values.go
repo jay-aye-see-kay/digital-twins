@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // What the operations on the configuration variables and on the secrets of GitHub Actions
@@ -36,7 +36,7 @@ const (
 // must be a repository collaborator"), with a scope for it (scope is the check). An App
 // needs the permission (installationGate) on a repository that its installation covers.
 // The 403's words are believed: those of the repository's other settings.
-func (s *service) actionsRepo(ctx context.Context, x *exchange, owner, name string, scope scopeCheck) (orgproj.Repo, error) {
+func (s *service) actionsRepo(ctx context.Context, x *exchange, owner, name string, scope scopeCheck) (orgdb.Repo, error) {
 	r, err := s.repo(ctx, x, auth.ViewerFrom(ctx), owner, name)
 	if err != nil {
 		return r, err
@@ -58,9 +58,9 @@ func (s *service) actionsRepo(ctx context.Context, x *exchange, owner, name stri
 
 // writesActionsRepo is actionsRepo for a write: an archived repository is read-only
 // (believed, as its other settings).
-func (s *service) writesActionsRepo(ctx context.Context, x *exchange, owner, name string) (orgproj.Repo, error) {
+func (s *service) writesActionsRepo(ctx context.Context, x *exchange, owner, name string) (orgdb.Repo, error) {
 	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	r, err := s.actionsRepo(ctx, x, owner, name, x.requireAccepted)
 	if err != nil {
@@ -76,20 +76,20 @@ func (s *service) writesActionsRepo(ctx context.Context, x *exchange, owner, nam
 // (documented: "Organization owners can create secrets or variables at the organization
 // level"), and an App that is installed there. Anybody else gets the 404 of an
 // organisation's other settings (believed).
-func (s *service) actionsOrg(ctx context.Context, x *exchange, login string) (orgproj.Org, error) {
+func (s *service) actionsOrg(ctx context.Context, x *exchange, login string) (orgdb.Org, error) {
 	if _, err := s.org(ctx, x, auth.ViewerFrom(ctx), login); err != nil {
-		return orgproj.Org{}, err
+		return orgdb.Org{}, err
 	}
 	if err := x.requireAuth(auth.ViewerFrom(ctx), x.op.docs); err != nil && x.cred.Installation == nil {
-		return orgproj.Org{}, err // believed
+		return orgdb.Org{}, err // believed
 	}
 	return s.orgWebhooks(ctx, x, login, x.scoped(scopeAdminOrg))
 }
 
 // writesActionsOrg is actionsOrg for a write.
-func (s *service) writesActionsOrg(ctx context.Context, x *exchange, login string) (orgproj.Org, error) {
+func (s *service) writesActionsOrg(ctx context.Context, x *exchange, login string) (orgdb.Org, error) {
 	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgproj.Org{}, err
+		return orgdb.Org{}, err
 	}
 	return s.orgWebhooks(ctx, x, login, x.requireAccepted)
 }
@@ -114,7 +114,7 @@ func actionsPage[T any](x *exchange, all []T, perPage, page oas.OptString, def, 
 func actionsList[T any, P interface {
 	*T
 	coder
-}](x *exchange, all []orgproj.ActionsEntry, perPage, pageNo oas.OptString, def, most int64, path string, shown func(orgproj.ActionsEntry) *obj) ([]T, oas.OptString, error) {
+}](x *exchange, all []orgdb.ActionsEntry, perPage, pageNo oas.OptString, def, most int64, path string, shown func(orgdb.ActionsEntry) *obj) ([]T, oas.OptString, error) {
 	page, link, err := actionsPage(x, all, perPage, pageNo, def, most, path)
 	if err != nil {
 		return nil, link, err
@@ -132,7 +132,7 @@ func actionsList[T any, P interface {
 func orgActionsList[T any, P interface {
 	*T
 	coder
-}](ctx context.Context, s *service, org string, kind orgproj.ActionsKind, perPage, pageNo oas.OptString, def, most int64, shown func(*exchange, orgproj.Org, orgproj.ActionsEntry) *obj) ([]T, int, oas.OptString, error) {
+}](ctx context.Context, s *service, org string, kind orgdb.ActionsKind, perPage, pageNo oas.OptString, def, most int64, shown func(*exchange, orgdb.Org, orgdb.ActionsEntry) *obj) ([]T, int, oas.OptString, error) {
 	x := exchangeFrom(ctx)
 	o, err := s.actionsOrg(ctx, x, org)
 	if err != nil {
@@ -143,13 +143,13 @@ func orgActionsList[T any, P interface {
 		return nil, 0, oas.OptString{}, fmt.Errorf("%ss: %w", kind, err)
 	}
 	list, link, err := actionsList[T, P](x, all, perPage, pageNo, def, most, fmt.Sprintf("/organizations/%d/actions/%ss", o.ID, kind),
-		func(e orgproj.ActionsEntry) *obj { return shown(x, o, e) })
+		func(e orgdb.ActionsEntry) *obj { return shown(x, o, e) })
 	return list, len(all), link, err
 }
 
 // actionsValueOf answers a read of one that isn't there: the 404.
-func actionsValueOf(x *exchange, e orgproj.ActionsEntry, err error) (orgproj.ActionsEntry, error) {
-	if errors.Is(err, orgproj.ErrNotFound) {
+func actionsValueOf(x *exchange, e orgdb.ActionsEntry, err error) (orgdb.ActionsEntry, error) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return e, x.notFound()
 	}
 	if err != nil {
@@ -158,7 +158,7 @@ func actionsValueOf(x *exchange, e orgproj.ActionsEntry, err error) (orgproj.Act
 	return e, nil
 }
 
-// actionsRefusals answer the domain refusing a write of a variable or a secret. A name
+// actionsRefusals answer the check refusing a write of a variable or a secret. A name
 // that is taken is the operation's own (taken). A reader's 403 and an owner's 404 were
 // answered before; a limit, and selected repositories where they can't be, have no
 // documented answer and are refused by name.
@@ -174,10 +174,10 @@ func (x *exchange) actionsRefusals(what string, forbidden func() error, taken fu
 	}
 }
 
-// selectedRepoNames are the repositories that a body selects by their IDs, as events
+// selectedRepoNames are the repositories that a body selects by their IDs, as writes
 // name them: nil if it names none. One that isn't the organisation's, or that the caller
 // can't see, is refused by name: what GitHub answers isn't documented.
-func (s *service) selectedRepoNames(ctx context.Context, x *exchange, o orgproj.Org, ids []int) ([]string, error) {
+func (s *service) selectedRepoNames(ctx context.Context, x *exchange, o orgdb.Org, ids []int) ([]string, error) {
 	if ids == nil {
 		return nil, nil
 	}
@@ -185,7 +185,7 @@ func (s *service) selectedRepoNames(ctx context.Context, x *exchange, o orgproj.
 	for _, id := range ids {
 		r, err := s.reader.RepoByID(ctx, auth.ViewerFrom(ctx), int64(id))
 		switch {
-		case errors.Is(err, orgproj.ErrNotFound) || err == nil && !strings.EqualFold(r.Owner.Login, o.Login):
+		case errors.Is(err, orgdb.ErrNotFound) || err == nil && !strings.EqualFold(r.Owner.Login, o.Login):
 			return nil, x.notImplemented(fmt.Sprintf("GitHub's answer to selecting repository %d, which is not one of %s", id, o.Login))
 		case err != nil:
 			return nil, fmt.Errorf("selected repository: %w", err)
@@ -197,10 +197,10 @@ func (s *service) selectedRepoNames(ctx context.Context, x *exchange, o orgproj.
 
 // selectedRepo is the repository of an organisation that a path names by its ID, or the
 // 404 (believed, as any path that names nothing).
-func (s *service) selectedRepo(ctx context.Context, x *exchange, o orgproj.Org, id int) (orgproj.Repo, error) {
+func (s *service) selectedRepo(ctx context.Context, x *exchange, o orgdb.Org, id int) (orgdb.Repo, error) {
 	r, err := s.reader.RepoByID(ctx, auth.ViewerFrom(ctx), int64(id))
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound) || err == nil && !strings.EqualFold(r.Owner.Login, o.Login):
+	case errors.Is(err, orgdb.ErrNotFound) || err == nil && !strings.EqualFold(r.Owner.Login, o.Login):
 		return r, x.notFound()
 	case err != nil:
 		return r, fmt.Errorf("selected repository: %w", err)
@@ -210,7 +210,7 @@ func (s *service) selectedRepo(ctx context.Context, x *exchange, o orgproj.Org, 
 
 // actionsSelected is the repositories selected for an organisation's variable or
 // secret, as the caller sees them, or the 409 for one whose visibility isn't "selected".
-func (s *service) actionsSelected(ctx context.Context, x *exchange, e orgproj.ActionsEntry) ([]orgproj.Repo, error) {
+func (s *service) actionsSelected(ctx context.Context, x *exchange, e orgdb.ActionsEntry) ([]orgdb.Repo, error) {
 	if e.Visibility != orgdomain.ActionsVisibilitySelected {
 		return nil, x.fail(http.StatusConflict, msgActionsNotSelected)
 	}
@@ -218,10 +218,10 @@ func (s *service) actionsSelected(ctx context.Context, x *exchange, e orgproj.Ac
 	if err != nil {
 		return nil, fmt.Errorf("selected repositories: %w", err)
 	}
-	out := make([]orgproj.Repo, 0, len(ids))
+	out := make([]orgdb.Repo, 0, len(ids))
 	for _, id := range ids {
 		r, err := s.reader.RepoByID(ctx, auth.ViewerFrom(ctx), id)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			continue // an App's installation that doesn't cover it
 		}
 		if err != nil {
@@ -233,7 +233,7 @@ func (s *service) actionsSelected(ctx context.Context, x *exchange, e orgproj.Ac
 }
 
 // isSelected says whether a repository is among those selected.
-func (s *service) isSelected(ctx context.Context, e orgproj.ActionsEntry, repoID int64) (bool, error) {
+func (s *service) isSelected(ctx context.Context, e orgdb.ActionsEntry, repoID int64) (bool, error) {
 	ids, err := s.reader.ActionsSelectedRepos(ctx, e.ID)
 	if err != nil {
 		return false, fmt.Errorf("selected repositories: %w", err)

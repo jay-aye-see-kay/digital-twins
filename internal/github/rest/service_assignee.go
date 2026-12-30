@@ -6,13 +6,13 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Who can be assigned, and an issue's or pull request's assignees added and
@@ -20,10 +20,10 @@ import (
 // command handlers (write.go). Captured in issues-rest (both versions: 168 to
 // 183 and 508 to 524) and, on pull requests, in pr-bumps (85 and 93).
 //
-// The rule for who can be assigned is prproj's assignable, one for the lists, the checks and the
-// writes. The list and the repository check read it through orgproj.Reader.RepoUsers, which narrows
+// The rule for who can be assigned is prdb's assignable, one for the lists, the checks and the
+// writes. The list and the repository check read it through orgdb.Reader.RepoUsers, which narrows
 // it to the users the viewer may see (GraphQL's assignableUsers does too); the writes read it whole
-// (prproj.Reader.Unassignable), as the 422s of an issue's create and update do.
+// (prdb.Reader.Unassignable), as the 422s of an issue's create and update do.
 
 const (
 	// maxAssignees is how many assignees one add names (GitHub's docs: "up
@@ -37,8 +37,8 @@ const (
 // canBeAssigned says whether login is in the repository's assignable users
 // as the viewer sees them (RepoUsers): the repository check's answer.
 func (s *service) canBeAssigned(ctx context.Context, v auth.Viewer, repo, login string) (bool, error) {
-	page, err := s.reader.RepoUsers(ctx, v, repo, orgproj.RepoUserQuery{
-		Kind: orgproj.Assignable, Logins: []string{login}, Page: projection.PageArgs{Size: 1},
+	page, err := s.reader.RepoUsers(ctx, v, repo, orgdb.RepoUserQuery{
+		Kind: orgdb.Assignable, Logins: []string{login}, Page: statedb.PageArgs{Size: 1},
 	})
 	if err != nil {
 		return false, fmt.Errorf("assignable users: %w", err)
@@ -61,7 +61,7 @@ func (s *service) IssuesListAssignees(ctx context.Context, params oas.IssuesList
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.reader.RepoUsers(ctx, v, r.FullName(), orgproj.RepoUserQuery{Kind: orgproj.Assignable, Page: pg.args()})
+	page, err := s.reader.RepoUsers(ctx, v, r.FullName(), orgdb.RepoUserQuery{Kind: orgdb.Assignable, Page: pg.args()})
 	if err != nil {
 		return nil, fmt.Errorf("assignable users: %w", err)
 	}
@@ -118,22 +118,22 @@ func (s *service) IssuesCheckUserCanBeAssignedToIssue(ctx context.Context, param
 // viewer with triage: 404 for one who can't see it, 403 "Must have admin
 // rights to Repository." for one who can and may not (captured: charlie,
 // 181, on a public repository's issue).
-func (s *service) assigneeTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prproj.Issue, error) {
+func (s *service) assigneeTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Issue, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	is, err := s.issue(ctx, x, v, owner, repo, number)
 	if err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	if err := x.issueWritable(is.Repository, is.Pull == nil); err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	if err := x.plainIssueWriteHidden(ctx, is); err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	if !is.Repository.Permission.AtLeast(orgdomain.Triage) {
-		return prproj.Issue{}, x.needRepoAdmin()
+		return prdb.Issue{}, x.needRepoAdmin()
 	}
 	return is, nil
 }
@@ -190,7 +190,7 @@ func (s *service) issueAnswer(ctx context.Context, x *exchange, v auth.Viewer, o
 }
 
 // assigned are the logins assigned to the issue, by folded login.
-func (s *service) assigned(ctx context.Context, v auth.Viewer, is prproj.Issue) (map[string]string, error) {
+func (s *service) assigned(ctx context.Context, v auth.Viewer, is prdb.Issue) (map[string]string, error) {
 	page, err := s.pulls.Assignees(ctx, v, is.ID, childPage())
 	if err != nil {
 		return nil, fmt.Errorf("assignees: %w", err)
@@ -205,8 +205,8 @@ func (s *service) assigned(ctx context.Context, v auth.Viewer, is prproj.Issue) 
 // byUserID orders accounts by user ID, which is the order GitHub gave
 // assignees added together (captured: issues-rest 176, [bravo, admin] sent
 // and [admin, bravo] kept).
-func (s *service) byUserID(ctx context.Context, logins []string) ([]orgproj.Account, error) {
-	accounts := make([]orgproj.Account, 0, len(logins))
+func (s *service) byUserID(ctx context.Context, logins []string) ([]orgdb.Account, error) {
+	accounts := make([]orgdb.Account, 0, len(logins))
 	for _, l := range logins {
 		a, err := s.reader.User(ctx, l)
 		if err != nil {
@@ -214,7 +214,7 @@ func (s *service) byUserID(ctx context.Context, logins []string) ([]orgproj.Acco
 		}
 		accounts = append(accounts, a)
 	}
-	slices.SortFunc(accounts, func(a, b orgproj.Account) int { return int(a.ID - b.ID) })
+	slices.SortFunc(accounts, func(a, b orgdb.Account) int { return int(a.ID - b.ID) })
 	return accounts, nil
 }
 

@@ -8,10 +8,10 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // GitHub Apps and where they are installed (docs/server.md#apps-and-installations), which on
@@ -50,12 +50,12 @@ type registeredJSON struct {
 	PEM      string `json:"pem,omitempty"`
 }
 
-func (c *ownControl) putApp(r *http.Request, db projection.DB, do engine.Doer, body appJSON) (any, error) {
+func (c *ownControl) putApp(r *http.Request, db statedb.DB, do engine.Doer, body appJSON) (any, error) {
 	ctx, slug := r.Context(), r.PathValue("slug")
 	is, err := c.twin.Reader().AppBySlug(ctx, slug)
-	var writes []eventlog.Draft
+	var writes []write.Draft
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		writes, err = body.registers(db, slug)
 	case err == nil:
 		writes, err = body.changes(db, is)
@@ -76,11 +76,11 @@ func (c *ownControl) putApp(r *http.Request, db projection.DB, do engine.Doer, b
 	return out, nil
 }
 
-func (a appJSON) registers(db projection.DB, slug string) ([]eventlog.Draft, error) {
+func (a appJSON) registers(db statedb.DB, slug string) ([]write.Draft, error) {
 	if a.Owner == nil || a.Name == nil || a.ExternalURL == nil {
-		return nil, fmt.Errorf("%w: there is no App %q, and a new one has an owner, a name and an external_url", eventlog.ErrInvalid, slug)
+		return nil, fmt.Errorf("%w: there is no App %q, and a new one has an owner, a name and an external_url", write.ErrInvalid, slug)
 	}
-	owner, err := orgproj.OwnerOf(db, *a.Owner)
+	owner, err := orgdb.OwnerOf(db, *a.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -98,10 +98,10 @@ func (a appJSON) registers(db projection.DB, slug string) ([]eventlog.Draft, err
 		}
 		p.Webhook = &orgdomain.Webhook{URL: valueOf(h.URL), ContentType: valueOf(h.ContentType), Secret: valueOf(h.Secret), InsecureSSL: valueOf(insecure), Active: h.Active}
 	}
-	return []eventlog.Draft{draftBy(owner, p)}, nil
+	return []write.Draft{draftBy(owner, p)}, nil
 }
 
-func (a appJSON) changes(db projection.DB, is orgproj.App) (writes []eventlog.Draft, err error) {
+func (a appJSON) changes(db statedb.DB, is orgdb.App) (writes []write.Draft, err error) {
 	for _, set := range []struct {
 		name string
 		same bool
@@ -113,10 +113,10 @@ func (a appJSON) changes(db projection.DB, is orgproj.App) (writes []eventlog.Dr
 		{"public", a.Public == nil || *a.Public == is.Public},
 	} {
 		if !set.same {
-			return nil, fmt.Errorf("%w: the %s of %s is as it was registered with, and the twin has it change no more", eventlog.ErrInvalid, set.name, is.Slug)
+			return nil, fmt.Errorf("%w: the %s of %s is as it was registered with, and the twin has it change no more", write.ErrInvalid, set.name, is.Slug)
 		}
 	}
-	owner, err := orgproj.OwnerOf(db, is.Owner.Login)
+	owner, err := orgdb.OwnerOf(db, is.Owner.Login)
 	if err != nil {
 		return nil, err
 	}
@@ -173,26 +173,26 @@ type installationJSON struct {
 	Tokens              map[string]*tokenJSON `json:"tokens"`
 }
 
-func (c *ownControl) putInstallation(r *http.Request, db projection.DB, do engine.Doer, body installationJSON) (any, error) {
+func (c *ownControl) putInstallation(r *http.Request, db statedb.DB, do engine.Doer, body installationJSON) (any, error) {
 	ctx, slug, account := r.Context(), r.PathValue("slug"), r.PathValue("account")
-	owner, err := orgproj.OwnerOf(db, account)
+	owner, err := orgdb.OwnerOf(db, account)
 	if err != nil {
 		return nil, err
 	}
 	app, err := c.twin.Reader().AppBySlug(ctx, slug)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", eventlog.ErrReference, err)
+		return nil, fmt.Errorf("%w: %w", write.ErrReference, err)
 	}
 	is, err := c.twin.Reader().AppInstallationOn(ctx, slug, account)
 	there := err == nil
-	if !there && !errors.Is(err, orgproj.ErrNotFound) {
+	if !there && !errors.Is(err, orgdb.ErrNotFound) {
 		return nil, err
 	}
 	to := orgdomain.AppInstalled{App: slug, Org: account, Selection: orgdomain.SelectionAll, Permissions: app.Permissions}
 	if there {
 		to.Selection, to.Permissions = orgdomain.Selection(is.Selection), is.Permissions
 		if to.Selection == orgdomain.SelectionSelected {
-			to.Repos = orgproj.SelectedRepos(db, is.ID)
+			to.Repos = orgdb.SelectedRepos(db, is.ID)
 		}
 	}
 	if body.RepositorySelection != nil {
@@ -206,7 +206,7 @@ func (c *ownControl) putInstallation(r *http.Request, db projection.DB, do engin
 	if body.Permissions != nil {
 		to.Permissions = body.Permissions
 	}
-	var writes []eventlog.Draft
+	var writes []write.Draft
 	switch {
 	case !there:
 		writes = append(writes, draftBy(owner, to))
@@ -234,9 +234,9 @@ func (c *ownControl) putInstallation(r *http.Request, db projection.DB, do engin
 	return map[string]int64{"id": is.ID}, nil
 }
 
-func (c *ownControl) uninstall(r *http.Request, db projection.DB, do engine.Doer, _ struct{}) (any, error) {
+func (c *ownControl) uninstall(r *http.Request, db statedb.DB, do engine.Doer, _ struct{}) (any, error) {
 	account := r.PathValue("account")
-	owner, err := orgproj.OwnerOf(db, account)
+	owner, err := orgdb.OwnerOf(db, account)
 	if err == nil {
 		_, err = do(draftBy(owner, orgdomain.AppUninstalled{App: r.PathValue("slug"), Org: account}))
 	}

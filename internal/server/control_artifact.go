@@ -13,8 +13,8 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // artifactsPath is where a job's artifacts are left, whose zip is the body.
@@ -65,7 +65,7 @@ func (c *ownControl) jobArtifact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	control.WriteJSON(w, http.StatusCreated, jobArtifactJSON{
-		ID: a.ID, Name: a.Name, Digest: a.Digest, Size: a.Size, ExpiresAt: projection.FormatTime(a.ExpiresAt), Repository: repo, Job: job,
+		ID: a.ID, Name: a.Name, Digest: a.Digest, Size: a.Size, ExpiresAt: statedb.FormatTime(a.ExpiresAt), Repository: repo, Job: job,
 	})
 }
 

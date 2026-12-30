@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -24,7 +24,7 @@ func TestChangeUserStatus(t *testing.T) {
 		return fmt.Sprintf(`mutation { changeUserStatus(input: {%s, clientMutationId: "s1"}) { clientMutationId status { %s } } }`, input, statusFields)
 	}
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Bob, set(fmt.Sprintf(`emoji: ":rocket:", message: "Shipping", limitedAvailability: true, expiresAt: "2030-01-01T00:00:00Z", organizationId: %q`, acme)))
 	}, twintest.Want{Actor: world.Bob, Payload: orgdomain.UserStatusChanged{
 		Login: world.Bob, Emoji: ":rocket:", Message: "Shipping", LimitedAvailability: true, ExpiresAt: new(mustTime(t, "2030-01-01T00:00:00Z")), Org: world.Org,
@@ -51,17 +51,17 @@ func TestChangeUserStatus(t *testing.T) {
 	f.ask(world.Alice, node).want(t, `{"node":{"message":"Shipping"}}`)
 	f.ask(world.Erin, node).wantError(t, typeNotFound, `["node"]`, "Could not resolve to a node with the global id of '"+id+"'.")
 
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Erin, set(fmt.Sprintf(`message: "Hi", organizationId: %q`, acme))) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(world.Erin, set(fmt.Sprintf(`message: "Hi", organizationId: %q`, acme))) })
 	r.wantError(t, typeUnprocessable, `["changeUserStatus"]`, "You can only limit your status to an organization you belong to.")
 	// GitHub took 81 characters, past its form's 80 (org-writes-graphql 040).
 	long := strings.Repeat("x", 81)
-	twintest.WantAppended(t, f.tw, func() { f.ask(world.Erin, set(`message: "`+long+`"`)) },
+	twintest.WantWrites(t, f.tw, func() { f.ask(world.Erin, set(`message: "`+long+`"`)) },
 		twintest.Want{Actor: world.Erin, Payload: orgdomain.UserStatusChanged{Login: world.Erin, Message: long}})
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Erin, set(`message: "Hi", expiresAt: "soon"`)) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(world.Erin, set(`message: "Hi", expiresAt: "soon"`)) })
 	r.wantError(t, typeUnprocessable, `["changeUserStatus"]`, `Expires at "soon" is not a date and time.`)
 
 	// Clearing it: the organisation and expiry go with it.
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Bob, set(fmt.Sprintf(`organizationId: %q`, acme))) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(world.Bob, set(fmt.Sprintf(`organizationId: %q`, acme))) },
 		twintest.Want{Actor: world.Bob, Payload: orgdomain.UserStatusChanged{Login: world.Bob}})
 	r.want(t, `{"changeUserStatus":{"clientMutationId":"s1","status":null}}`)
 	f.ask(world.Alice, bobs).want(t, `{"user":{"status":null}}`)

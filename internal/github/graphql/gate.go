@@ -10,9 +10,9 @@ import (
 	"sync"
 
 	gqlgen "github.com/99designs/gqlgen/graphql"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/vektah/gqlparser/v2/ast"
 )
@@ -74,7 +74,7 @@ func checkFields(schema *ast.Schema, implemented map[string]bool) error {
 //
 // It also runs one field at a time. gqlgen resolves the fields of a selection
 // in goroutines, but the twin is single-threaded: a resolver reads the
-// projection, and every read runs the log's release, which isn't safe to call
+// state, and every read runs the log's release, which isn't safe to call
 // concurrently. The server holds the twin for the whole request (Twin.
 // Exclusive), so this is the only concurrency left, and the lock removes it.
 // A resolver must therefore never wait on another field's resolution (it
@@ -144,7 +144,7 @@ func botAsUser(fc *gqlgen.FieldContext) error {
 	return notImplementedArg("User." + fc.Field.Name + " of an App's bot")
 }
 
-// webFlowUnknown refuses a field of GitHub's web-flow account (orgproj.WebFlow)
+// webFlowUnknown refuses a field of GitHub's web-flow account (orgdb.WebFlow)
 // that no capture shows: its profile, its dates and what it owns.
 func webFlowUnknown(fc *gqlgen.FieldContext) error {
 	if fc.Object != "User" || fc.Parent == nil {

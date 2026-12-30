@@ -62,7 +62,7 @@ It takes most of the machine's cores, so it is in neither `check` nor `verify`, 
 `mise run mutants` fails if:
 
 1. **`check` misses a mutant `verify` kills**, at the shipped seed. A cut to `check` must not lose what `verify` catches.
-2. **A known gap is killed.** A mutant with a `gap` reason in `mutants.go` is one no agreement run can kill, the exhaustive matrix included: projection code both APIs share, a declared difference that hides it, a persona the base world lacks, an output nothing compares. When one is killed, take its `gap` out.
+2. **A known gap is killed.** A mutant with a `gap` reason in `mutants.go` is one no agreement run can kill, the exhaustive matrix included: the state's code both APIs share, a declared difference that hides it, a persona the base world lacks, an output nothing compares. When one is killed, take its `gap` out.
 3. **An unlisted mutant survives the exhaustive matrix.** Either something stopped catching it, or it is a gap to list with its reason.
 4. **The unmutated twin fails**, a mutant's text no longer occurs exactly once in its file, or a run doesn't build: the scores would mean nothing.
 
@@ -70,7 +70,7 @@ The gate doesn't fail when `check`'s rate over other seeds falls, or when `verif
 
 ## Adding a mutant
 
-1. Add an entry to `mutants()` in `scripts/mutants/mutants.go`: an `id`, its `class` (`rest` or `graphql` for one API's rendering, `proj-rest` for a projection read only REST uses, `proj-shared` for one both use, `adversarial` for a bug built to sit where a tier's selection is thin), the `file`, the exact `old` text (it must occur once) and its `new` text, and `bug`: one line naming the class of real bug it stands for.
+1. Add an entry to `mutants()` in `scripts/mutants/mutants.go`: an `id`, its `class` (`rest` or `graphql` for one API's rendering, `proj-rest` for a read of the state only REST uses, `proj-shared` for one both use, `adversarial` for a bug built to sit where a tier's selection is thin), the `file`, the exact `old` text (it must occur once) and its `new` text, and `bug`: one line naming the class of real bug it stands for.
    - Model it on a bug this project had or could plausibly have, in the twin's code, not the tests'.
    - If no agreement run can kill it by design, give the `gap` too.
    - Leave `shard` out at first: it runs on everything. The packages whose cells failed are then in `.mutants/<id>/`; name the cheapest that settles it.
@@ -90,7 +90,7 @@ What keeps the scores true now: the memo answers a repeated read with the bytes 
     AGREEMENT_STATS=$PWD/stats go test -count=1 -short ./internal/github/agreement/... # check's run
     head -qn1 stats/*.txt                                                               # each package's totals
 
-A request is one call into the server's handler. A read the memo answers never reaches it, so it isn't a request: the `memo` column counts those by test. REST and GraphQL counts are exact and repeat run to run: the first to ask for a read sends it and any other asking for it at once waits for its answer. Control requests (events appended, the clock moved) vary by a few dozen, with how often the twin pool makes steps.
+A request is one call into the server's handler. A read the memo answers never reaches it, so it isn't a request: the `memo` column counts those by test. REST and GraphQL counts are exact and repeat run to run: the first to ask for a read sends it and any other asking for it at once waits for its answer. Control requests (writes made, the clock moved) vary by a few dozen, with how often the twin pool makes steps.
 
 Measured 2026-12-03 (nine packages, summed; earlier stages are in [agreement scaling](agreement-scaling.md)):
 

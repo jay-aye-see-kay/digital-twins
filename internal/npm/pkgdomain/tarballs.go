@@ -8,9 +8,9 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // maxUnpacked is what a tarball may come to once unpacked: the twin's own bound, so that a
@@ -30,14 +30,14 @@ type Tarballs struct {
 func NewTarballs() *Tarballs { return &Tarballs{read: map[digest.Digest]npmdoc.Contents{}} }
 
 // Read is what a tarball has in it. The error is ErrTarball for one that npm's client
-// couldn't unpack, eventlog.ErrReference for one that isn't there, or the twin's own.
+// couldn't unpack, write.ErrReference for one that isn't there, or the twin's own.
 func (t *Tarballs) Read(from blob.Source, r blob.Ref) (npmdoc.Contents, error) {
 	if err := from.Check(r); errors.Is(err, blob.ErrMissing) {
-		return npmdoc.Contents{}, fmt.Errorf("%w: %w", eventlog.ErrReference, err)
-	} else if errors.Is(err, projection.ErrFault) {
+		return npmdoc.Contents{}, fmt.Errorf("%w: %w", write.ErrReference, err)
+	} else if errors.Is(err, statedb.ErrFault) {
 		return npmdoc.Contents{}, err //nolint:wrapcheck // it says what it is
 	} else if err != nil {
-		return npmdoc.Contents{}, fmt.Errorf("%w: %w", eventlog.ErrInvalid, err)
+		return npmdoc.Contents{}, fmt.Errorf("%w: %w", write.ErrInvalid, err)
 	}
 	t.mu.Lock()
 	c, known := t.read[r.Digest]
@@ -62,12 +62,12 @@ func (t *Tarballs) Read(from blob.Source, r blob.Ref) (npmdoc.Contents, error) {
 func tarballRefusal(r npmdoc.TarballRefusal) error {
 	switch r.Reason {
 	case npmdoc.TarballNotGzip:
-		return fmt.Errorf("%w: %w: it isn't gzip: %w", eventlog.ErrInvalid, ErrTarball, r.Err)
+		return fmt.Errorf("%w: %w: it isn't gzip: %w", write.ErrInvalid, ErrTarball, r.Err)
 	case npmdoc.TarballNotTar:
-		return fmt.Errorf("%w: %w: it isn't a tar: %w", eventlog.ErrInvalid, ErrTarball, r.Err)
+		return fmt.Errorf("%w: %w: it isn't a tar: %w", write.ErrInvalid, ErrTarball, r.Err)
 	case npmdoc.TarballUnpacked:
-		return fmt.Errorf("%w: %w: a tarball of over %d bytes unpacked", eventlog.ErrInvalid, ErrNotImplemented, int64(maxUnpacked))
+		return fmt.Errorf("%w: %w: a tarball of over %d bytes unpacked", write.ErrInvalid, ErrNotImplemented, int64(maxUnpacked))
 	case npmdoc.TarballStream:
 	}
-	return fmt.Errorf("%w: a tarball: %w", projection.ErrFault, r.Err)
+	return fmt.Errorf("%w: a tarball: %w", statedb.ErrFault, r.Err)
 }

@@ -10,13 +10,13 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 )
 
 // Installing (docs/packages.md#installing). Each request has the GitHub token
@@ -41,19 +41,19 @@ func (a asked) missing() origin.Answer {
 type entry struct {
 	ctx    context.Context //nolint:containedctx // the one request's, with its credential
 	cred   auth.Credential
-	viewer orgproj.Viewer
+	viewer orgdb.Viewer
 	name   pkgdomain.Name
 	asked  asked
 }
 
 // enter is a request whose caller may do the action to the package, or the answer
 // if they may not. Call it in every Decide: nothing is kept from the one before.
-func (h *handler) enter(r *http.Request, a asked, action pkgproj.Action) (entry, origin.Answer, error) {
+func (h *handler) enter(r *http.Request, a asked, action pkgdb.Action) (entry, origin.Answer, error) {
 	n, bad := a.parse()
 	cred, refused, err := h.bearer(r)
 	if errors.Is(err, auth.ErrBadCredentials) {
 		refused, err = badToken, nil
-		if bad == nil && action == pkgproj.Pull {
+		if bad == nil && action == pkgdb.Pull {
 			refused, err = h.badTokenOn(r.Context(), n)
 		}
 	}
@@ -61,12 +61,12 @@ func (h *handler) enter(r *http.Request, a asked, action pkgproj.Action) (entry,
 		return entry{}, refused, err
 	}
 	if bad == nil {
-		err = h.twin.Packages().Authorise(r.Context(), cred, pkgproj.ViaRegistry, action, n)
-	} else if err = pkgproj.Allows(cred, pkgproj.ViaRegistry, action); err == nil { // a token is looked at first
-		if action == pkgproj.Publish {
+		err = h.twin.Packages().Authorise(r.Context(), cred, pkgdb.ViaRegistry, action, n)
+	} else if err = pkgdb.Allows(cred, pkgdb.ViaRegistry, action); err == nil { // a token is looked at first
+		if action == pkgdb.Publish {
 			return entry{}, badName(a), nil
 		}
-		err = pkgproj.ErrNotFound // no package has the name
+		err = pkgdb.ErrNotFound // no package has the name
 	}
 	if refused, err := refusal(err, a); err != nil || refused != nil {
 		return entry{}, refused, err
@@ -78,7 +78,7 @@ func (h *handler) enter(r *http.Request, a asked, action pkgproj.Action) (entry,
 // refusal if its caller may not read it.
 func (h *handler) read(w http.ResponseWriter, r *http.Request, a asked, decide func(*http.Request, entry) (origin.Answer, error)) {
 	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
-		on, refused, err := h.enter(r, a, pkgproj.Pull)
+		on, refused, err := h.enter(r, a, pkgdb.Pull)
 		if err != nil || refused != nil {
 			return refused, err
 		}
@@ -97,11 +97,11 @@ func badToken(w http.ResponseWriter, r *http.Request) {
 // issued: registries 035 to 037). Any other gets the one refusal, there or not: a
 // bad token learns nothing of what is private.
 func (h *handler) badTokenOn(ctx context.Context, n pkgdomain.Name) (origin.Answer, error) {
-	err := h.twin.Packages().Authorise(ctx, auth.Credential{}, pkgproj.ViaRegistry, pkgproj.Pull, n)
+	err := h.twin.Packages().Authorise(ctx, auth.Credential{}, pkgdb.ViaRegistry, pkgdb.Pull, n)
 	switch {
-	case err == nil, errors.Is(err, pkgproj.ErrAnonymous): // it is public
+	case err == nil, errors.Is(err, pkgdb.ErrAnonymous): // it is public
 		return failure(http.StatusUnauthorized, "unauthenticated: User cannot be authenticated with the token provided."), nil
-	case errors.Is(err, pkgproj.ErrNotFound):
+	case errors.Is(err, pkgdb.ErrNotFound):
 		return badToken, nil
 	}
 	return nil, err //nolint:wrapcheck // it says it was reading a package's access
@@ -135,17 +135,17 @@ func refusal(err error, a asked) (origin.Answer, error) {
 		return nil, nil //nolint:nilnil // no refusal
 	case errors.Is(err, pkgdomain.ErrDeclined):
 		return failure(http.StatusNotImplemented, err.Error()), nil
-	case errors.Is(err, pkgproj.ErrScope), errors.Is(err, pkgproj.ErrIntegration):
+	case errors.Is(err, pkgdb.ErrScope), errors.Is(err, pkgdb.ErrIntegration):
 		// Remembered, with no source read (K14).
 		return failure(http.StatusForbidden, "Permission permission_denied: The token provided does not match expected scopes."), nil
-	case errors.Is(err, pkgproj.ErrAnonymous):
+	case errors.Is(err, pkgdb.ErrAnonymous):
 		// Captured for a public package's packument (registries 031 to 033), and
 		// believed for its tarball and dist-tags, and for a write, which GitHub's
 		// guide says needs a token.
 		return failure(http.StatusUnauthorized, "authentication token not provided"), nil
-	case errors.Is(err, pkgproj.ErrRole):
+	case errors.Is(err, pkgdb.ErrRole):
 		return mayNotWrite, nil
-	case errors.Is(err, pkgproj.ErrNotFound):
+	case errors.Is(err, pkgdb.ErrNotFound):
 		return a.missing(), nil
 	}
 	return nil, err
@@ -172,7 +172,7 @@ func (h *handler) packument(r *http.Request, on entry) (origin.Answer, error) {
 	}
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Vary", "Accept") // npm keeps answers, by their URL (twin)
-		write(w, media, body)
+		respond(w, media, body)
 	}, nil
 }
 
@@ -186,10 +186,10 @@ func (h *handler) distTags(_ *http.Request, on entry) (origin.Answer, error) {
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says it was encoding
 	}
-	return func(w http.ResponseWriter, _ *http.Request) { write(w, npmdoc.MediaFull, body) }, nil
+	return func(w http.ResponseWriter, _ *http.Request) { respond(w, npmdoc.MediaFull, body) }, nil
 }
 
-func write(w http.ResponseWriter, media string, body []byte) {
+func respond(w http.ResponseWriter, media string, body []byte) {
 	w.Header().Set("Content-Type", media)
 	_, _ = w.Write(body) // the client is gone
 }
@@ -203,7 +203,7 @@ func tarballURL(origin string, n pkgdomain.Name, version, shasum string) string 
 // K13).
 func (h *handler) tarball(r *http.Request, on entry, version, shasum string) (origin.Answer, error) {
 	v, err := h.twin.Packages().VersionByName(on.ctx, on.viewer, on.name, version)
-	if errors.Is(err, pkgproj.ErrNotFound) || err == nil && v.NPM.Shasum != shasum {
+	if errors.Is(err, pkgdb.ErrNotFound) || err == nil && v.NPM.Shasum != shasum {
 		// The status is HTTP's, and the words are the twin's (K14).
 		return failure(http.StatusNotFound, fmt.Sprintf("npm package %s has no tarball %s/%s", on.name, version, shasum)), nil
 	} else if err != nil {

@@ -31,7 +31,7 @@ No check counts for a merge that wouldn't on GitHub, a loaded world works as the
 - **A run that is missing** (`WithMissing`) left older runs' token checks counting. It doesn't.
 - **Sound already**: another App's check run and a status, which count whichever run they came from, as GitHub's page says; a deleted run's; and a merge group's, but for the same fault.
 
-**2. A token's string is drawn for the sequence number that issues it**, and again while the log has it ([how](../../docs/event-log.md#clock-and-randomness)), so a loaded twin mints what the saved one would have. Nothing else that is drawn goes into a log: Buildkite's UUIDs and secrets and npm's `_rev` are made of their event. `controltest.SavedLogs` has both twins mint after every load, in the random worlds of all three.
+**2. A token's string is drawn for the sequence number that issues it**, and again while the log has it ([how](../../docs/writes.md#clock-and-randomness)), so a loaded twin mints what the saved one would have. Nothing else that is drawn goes into a log: Buildkite's UUIDs and secrets and npm's `_rev` are made of their event. `controltest.SavedLogs` has both twins mint after every load, in the random worlds of all three.
 
 **4. A matrix that was never expanded** has the labels its file has, `${{ matrix.os }}`, by `matrix_labels` in the plan (believed, A21). One told without them has what its jobs have in common. So no job of a run is refused any more, nor its `workflow_job`. A matrix that is certain to be skipped is never expanded now, so one from an output or a variable is planned.
 

@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Reviews of a pull request that a team is asked to review (card 193,
@@ -68,16 +68,16 @@ func TestReviewsWhileATeamIsAsked(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		team  string
-		tell  []eventlog.Draft
+		tell  []write.Draft
 		child string // the team under it, whose members aren't its own
 	}{
 		{"engineering", askTeam(), "platform"},
 		// A parent's member isn't the child's.
-		{"platform", []eventlog.Draft{
-			eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/shop", Permission: orgdomain.Read}),
-			eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "engineering"}),
-			eventlog.By("alice", prdomain.PRReviewRequestRemoved{Repo: "acme/shop", Number: 1, Team: "engineering"}),
-			eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "platform"}),
+		{"platform", []write.Draft{
+			write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/shop", Permission: orgdomain.Read}),
+			write.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "engineering"}),
+			write.By("alice", prdomain.PRReviewRequestRemoved{Repo: "acme/shop", Number: 1, Team: "engineering"}),
+			write.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "platform"}),
 		}, ""},
 	} {
 		t.Run(c.team, func(t *testing.T) {
@@ -135,9 +135,9 @@ func (w *teamAsked) stillAsked() {
 func (w *teamAsked) recorded(actor string, write namedWrite) {
 	w.t.Helper()
 	var a answer
-	evs := twintest.Appended(w.t, w.f.twin, func() { a = write.do() })
-	if a.refused != "" || len(evs) != 1 || evs[0].Actor != actor || evs[0].Type() != prdomain.TypeReviewSubmitted {
-		w.t.Fatalf("%s: answered %+v, and appended %+v", write.name, a, evs)
+	writes := twintest.Wrote(w.t, w.f.twin, func() { a = write.do() })
+	if a.refused != "" || len(writes) != 1 || writes[0].Actor != actor || writes[0].Type() != prdomain.TypeReviewSubmitted {
+		w.t.Fatalf("%s: answered %+v, and written %+v", write.name, a, writes)
 	}
 	w.users = slices.DeleteFunc(slices.Clone(w.users), func(login string) bool { return login == actor })
 }
@@ -163,7 +163,7 @@ func (w *teamAsked) serves(actor, token string) {
 func (w *teamAsked) ends(actor, token string) {
 	w.t.Helper()
 	w.refusesReply(token)
-	again := []eventlog.Draft{eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: w.team})}
+	again := []write.Draft{write.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: w.team})}
 	ended := func(write namedWrite) {
 		w.stillAsked()
 		w.recorded(actor, write)
@@ -264,7 +264,7 @@ func (w *teamAsked) submission(token string) namedWrite {
 func TestReviewerAppReviewsATeamsFiles(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	h.f.tell(eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
+	h.f.tell(write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/CODEOWNERS", fmt.Sprintf(`{"message":"Owners","content":%q,"branch":"main"}`,
 		base64.StdEncoding.EncodeToString([]byte("*.go @acme/engineering\n"))))
 	h.branch("fees", "main")
@@ -326,8 +326,8 @@ func TestTeamOwnsTheCode(t *testing.T) {
 	f, _ := newMarkerWriters(t)
 	s := &strictShop{t: t, f: f}
 	alice, owen := world.Token(world.Alice), world.Token(world.Owner)
-	f.tell(eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/shop", Permission: orgdomain.Write}),
-		eventlog.By("owen", orgdomain.TeamMemberAdded{Org: "acme", Team: "engineering", Member: "dana", Role: orgdomain.TeamMember}))
+	f.tell(write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/shop", Permission: orgdomain.Write}),
+		write.By("owen", orgdomain.TeamMemberAdded{Org: "acme", Team: "engineering", Member: "dana", Role: orgdomain.TeamMember}))
 	s.put(world.Owner, "main", "CODEOWNERS", "*.go @acme/engineering\n")
 	s.do(owen, http.MethodPut, shopProtection, `{"required_status_checks":null,"enforce_admins":true,"restrictions":null,
 		"required_pull_request_reviews":{"required_approving_review_count":1,"require_code_owner_reviews":true}}`, http.StatusOK)
@@ -382,9 +382,9 @@ func TestTeamReviewsNotKnown(t *testing.T) {
 		}
 		wantRefusal(t, f, api, kindUnsupported, "by the pull request's author, a member of the team", comments(author))
 
-		f.tell(eventlog.By("owen", orgdomain.TeamCreated{Org: "acme", Name: "Pricing", Privacy: orgdomain.TeamClosed, Repos: []string{"acme/shop"}}),
-			eventlog.By("owen", orgdomain.TeamMemberAdded{Org: "acme", Team: "pricing", Member: "bob", Role: orgdomain.TeamMember}),
-			eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "pricing"}))
+		f.tell(write.By("owen", orgdomain.TeamCreated{Org: "acme", Name: "Pricing", Privacy: orgdomain.TeamClosed, Repos: []string{"acme/shop"}}),
+			write.By("owen", orgdomain.TeamMemberAdded{Org: "acme", Team: "pricing", Member: "bob", Role: orgdomain.TeamMember}),
+			write.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "pricing"}))
 		teamsAsked(t, f, world.RepoShop, 1, []string{world.Bob}, []string{"engineering", "pricing"})
 		f.tell(assignsReviews()...)
 		if a := comments(world.Bob)(); a.refused != "" {
@@ -395,8 +395,8 @@ func TestTeamReviewsNotKnown(t *testing.T) {
 }
 
 // assignsReviews turns the engineering team's review assignment on.
-func assignsReviews() []eventlog.Draft {
-	return []eventlog.Draft{eventlog.By("owen", orgdomain.TeamReviewAssignmentChanged{Org: "acme", Team: "engineering", Enabled: true})}
+func assignsReviews() []write.Draft {
+	return []write.Draft{write.By("owen", orgdomain.TeamReviewAssignmentChanged{Org: "acme", Team: "engineering", Enabled: true})}
 }
 
 // TestAskATeamThatAssigns: asking a team with review assignment on to review is
@@ -433,6 +433,6 @@ func TestAskATeamThatAssigns(t *testing.T) {
 		}
 	}
 	if now := f.twin.Status().Seq; now != seq {
-		t.Errorf("%d events appended", now-seq)
+		t.Errorf("%d writes made", now-seq)
 	}
 }

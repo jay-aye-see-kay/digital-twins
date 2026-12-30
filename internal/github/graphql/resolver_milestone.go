@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"html"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/render"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // A repository's labels and milestones as GraphQL reads them (card 095,
@@ -46,8 +46,8 @@ func (rr repositoryResolver) Milestone(ctx context.Context, obj *model.Repositor
 // milestoneQuery is milestones' states and orderBy as the reader takes them:
 // every state and number order, ascending, unless they say otherwise (the
 // default order is believed).
-func milestoneQuery(states []model.MilestoneState, orderBy *model.MilestoneOrder) prproj.MilestoneQuery {
-	q := prproj.MilestoneQuery{Open: len(states) == 0, Closed: len(states) == 0, Sort: prproj.MilestonesByNumber}
+func milestoneQuery(states []model.MilestoneState, orderBy *model.MilestoneOrder) prdb.MilestoneQuery {
+	q := prdb.MilestoneQuery{Open: len(states) == 0, Closed: len(states) == 0, Sort: prdb.MilestonesByNumber}
 	for _, s := range states {
 		q.Open = q.Open || s == model.MilestoneStateOpen
 		q.Closed = q.Closed || s == model.MilestoneStateClosed
@@ -58,11 +58,11 @@ func milestoneQuery(states []model.MilestoneState, orderBy *model.MilestoneOrder
 	q.Descending = orderBy.Direction == model.OrderDirectionDesc
 	switch orderBy.Field {
 	case model.MilestoneOrderFieldCreatedAt:
-		q.Sort = prproj.MilestonesByCreated
+		q.Sort = prdb.MilestonesByCreated
 	case model.MilestoneOrderFieldDueDate:
-		q.Sort = prproj.MilestonesByDue
+		q.Sort = prdb.MilestonesByDue
 	case model.MilestoneOrderFieldUpdatedAt:
-		q.Sort = prproj.MilestonesByUpdated
+		q.Sort = prdb.MilestonesByUpdated
 	case model.MilestoneOrderFieldNumber:
 	}
 	return q
@@ -78,7 +78,7 @@ func (rr repositoryResolver) Milestones(ctx context.Context, obj *model.Reposito
 	q := milestoneQuery(states, orderBy)
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "milestones"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.Milestone], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Milestone], error) {
 			return rr.r.pulls.RepoMilestones(ctx, v, obj.NameWithOwner, q, p)
 		},
 		plainConn[model.MilestoneEdge, model.MilestoneConnection](infallible(milestoneModel)))
@@ -111,19 +111,19 @@ func (r *Resolver) repositoryOfNode(ctx context.Context, id string, kind ids.Kin
 
 // milestoneOf is the milestone the model names, read again as the viewer
 // sees it, and the viewer's permission on its repository.
-func (m milestoneResolver) milestoneOf(ctx context.Context, obj *model.Milestone) (prproj.Milestone, orgdomain.Permission, error) {
+func (m milestoneResolver) milestoneOf(ctx context.Context, obj *model.Milestone) (prdb.Milestone, orgdomain.Permission, error) {
 	k, repoID, id, err := ids.ParseRepoNode(obj.ID)
 	if err != nil || k != ids.Milestone {
-		return prproj.Milestone{}, orgdomain.None, nodeMissing(obj.ID)
+		return prdb.Milestone{}, orgdomain.None, nodeMissing(obj.ID)
 	}
 	v := viewerOf(ctx)
 	repo, err := m.r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return prproj.Milestone{}, orgdomain.None, fail(err, "Could not resolve to a Repository.")
+		return prdb.Milestone{}, orgdomain.None, fail(err, "Could not resolve to a Repository.")
 	}
 	ms, err := m.r.pulls.RepoMilestoneByID(ctx, v, repo.FullName(), id)
 	if err != nil {
-		return prproj.Milestone{}, orgdomain.None, fail(err, "Could not resolve to a Milestone.")
+		return prdb.Milestone{}, orgdomain.None, fail(err, "Could not resolve to a Milestone.")
 	}
 	return ms, repo.Permission, nil
 }

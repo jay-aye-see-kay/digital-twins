@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/msgpack"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // REST's issues endpoints (card 026, docs/rest-pull-requests.md#issues, and
@@ -55,13 +55,13 @@ var errIssueCursor = errors.New("not an issue list cursor")
 
 // issue finds an issue, plain or a pull request's, by repository and number,
 // or answers 404 (also for a hidden repository, as for a pull request).
-func (s *service) issue(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prproj.Issue, error) {
+func (s *service) issue(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Issue, error) {
 	is, err := s.pulls.Issue(ctx, v, owner+"/"+repo, number)
-	if errors.Is(err, prproj.ErrNotFound) {
-		return prproj.Issue{}, x.notFound()
+	if errors.Is(err, prdb.ErrNotFound) {
+		return prdb.Issue{}, x.notFound()
 	}
 	if err != nil {
-		return prproj.Issue{}, fmt.Errorf("issue: %w", err)
+		return prdb.Issue{}, fmt.Errorf("issue: %w", err)
 	}
 	return is, nil
 }
@@ -162,9 +162,9 @@ type issueListParams struct {
 }
 
 // issueListQuery reads the states, order, since and labels of an issue list.
-func (x *exchange) issueListQuery(p issueListParams) (prproj.PullQuery, error) {
+func (x *exchange) issueListQuery(p issueListParams) (prdb.PullQuery, error) {
 	// A REST issue list has pull requests, unless the harness says not.
-	q := prproj.PullQuery{RESTList: true}
+	q := prdb.PullQuery{RESTList: true}
 	switch p.state {
 	case "", stateOpen:
 		q.States = []prdomain.State{prdomain.Open}
@@ -176,15 +176,15 @@ func (x *exchange) issueListQuery(p issueListParams) (prproj.PullQuery, error) {
 	}
 	switch p.sort {
 	case sortUpdated:
-		q.Sort = prproj.SortUpdated
+		q.Sort = prdb.SortUpdated
 	case "comments":
-		q.Sort = prproj.SortComments
+		q.Sort = prdb.SortComments
 	default:
-		q.Sort = prproj.SortCreated
+		q.Sort = prdb.SortCreated
 	}
 	q.Descending = desc(p.direction, true)
 	if p.since != "" {
-		var c prproj.CommentQuery
+		var c prdb.CommentQuery
 		if err := x.since(p.since, &c); err != nil {
 			return q, x.failDocs(x.problem.status, errIssuesSince, p.sinceDocs)
 		}
@@ -199,7 +199,7 @@ func (x *exchange) issueListQuery(p issueListParams) (prproj.PullQuery, error) {
 }
 
 // issueQuery reads the repository list's filters and order.
-func (s *service) issueQuery(ctx context.Context, x *exchange, v auth.Viewer, repo string, params oas.IssuesListForRepoParams) (prproj.PullQuery, error) {
+func (s *service) issueQuery(ctx context.Context, x *exchange, v auth.Viewer, repo string, params oas.IssuesListForRepoParams) (prdb.PullQuery, error) {
 	q, err := x.issueListQuery(issueListParams{
 		state: params.State.Value, labels: params.Labels.Value, sort: params.Sort.Value, direction: params.Direction.Value, since: params.Since.Value,
 		stateDocs: issuesValidationDocs, sinceDocs: issuesListDocs,
@@ -210,7 +210,7 @@ func (s *service) issueQuery(ctx context.Context, x *exchange, v auth.Viewer, re
 	q.Creator = params.Creator.Value
 	q.Assignee = params.Assignee.Value
 	q.Type = params.Type.Value
-	if m := params.Milestone.Value; m != "" && m != prproj.FilterNone && m != prproj.FilterAny {
+	if m := params.Milestone.Value; m != "" && m != prdb.FilterNone && m != prdb.FilterAny {
 		n, ok := wholeNumber(m)
 		if !ok {
 			return q, x.invalidParam("Issue", "milestone", m, issuesValidationDocs)
@@ -231,12 +231,12 @@ func (s *service) issueQuery(ctx context.Context, x *exchange, v auth.Viewer, re
 
 // issuePage is the window: a keyset one when the request has an after or
 // before cursor (from a Link), else the numbered page.
-func issuePage(x *exchange, pg pagination, sort prproj.PullSort) (projection.PageArgs, error) {
+func issuePage(x *exchange, pg pagination, sort prdb.PullSort) (statedb.PageArgs, error) {
 	vals, err := url.ParseQuery(x.rawQuery)
 	if err != nil {
 		vals = url.Values{}
 	}
-	args := projection.PageArgs{Size: int(pg.perPage)}
+	args := statedb.PageArgs{Size: int(pg.perPage)}
 	switch {
 	case vals.Get(paramAfter) != "":
 		args.After, err = fromIssueCursor(vals.Get(paramAfter), sort)
@@ -257,7 +257,7 @@ func issuePage(x *exchange, pg pagination, sort prproj.PullSort) (projection.Pag
 // only when rows lie that way, and no first or last. Each carries the
 // request's query with the cursor set (replacing one sent, or appended), the
 // other cursor dropped, and page moved by one (in place, or appended).
-func (x *exchange) issueLink(path string, pg pagination, sort prproj.PullSort, page projection.Paged[prproj.Issue]) (string, error) {
+func (x *exchange) issueLink(path string, pg pagination, sort prdb.PullSort, page statedb.Paged[prdb.Issue]) (string, error) {
 	n := len(page.Cursors)
 	if n == 0 {
 		return "", nil
@@ -292,22 +292,22 @@ func (x *exchange) issueLink(path string, pg pagination, sort prproj.PullSort, p
 // own values, so a consumer that follows the Link reads the page after.
 const issueCursorPrefix = "cursor:v2:"
 
-// toIssueCursor turns a projection cursor (key, issue ID) into GitHub's
+// toIssueCursor turns a state cursor (key, issue ID) into GitHub's
 // issue cursor (key as a number, issue ID).
-func toIssueCursor(s string, sort prproj.PullSort) (string, error) {
-	c, err := projection.DecodeCursor(s)
+func toIssueCursor(s string, sort prdb.PullSort) (string, error) {
+	c, err := statedb.DecodeCursor(s)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", errIssueCursor, err)
 	}
 	var k uint64
-	if sort == prproj.SortComments {
+	if sort == prdb.SortComments {
 		n, err := strconv.ParseUint(c.Key, 10, 64)
 		if err != nil {
 			return "", fmt.Errorf("%w: %q", errIssueCursor, c.Key)
 		}
 		k = n
 	} else {
-		t, err := projection.ParseTime(c.Key)
+		t, err := statedb.ParseTime(c.Key)
 		if err != nil {
 			return "", fmt.Errorf("%w: %w", errIssueCursor, err)
 		}
@@ -319,8 +319,8 @@ func toIssueCursor(s string, sort prproj.PullSort) (string, error) {
 	return base64.StdEncoding.EncodeToString(buf), nil
 }
 
-// fromIssueCursor reads what toIssueCursor made back into the projection's.
-func fromIssueCursor(s string, sort prproj.PullSort) (string, error) {
+// fromIssueCursor reads what toIssueCursor made back into the state's.
+func fromIssueCursor(s string, sort prdb.PullSort) (string, error) {
 	raw, err := base64.StdEncoding.DecodeString(s)
 	if err != nil || !strings.HasPrefix(string(raw), issueCursorPrefix) || len(raw) <= len(issueCursorPrefix) {
 		return "", fmt.Errorf("%w: %q", errIssueCursor, s)
@@ -337,18 +337,18 @@ func fromIssueCursor(s string, sort prproj.PullSort) (string, error) {
 	if err != nil || len(rest) != 0 || issueID%ids.ChildrenPerSequence != 1 {
 		return "", fmt.Errorf("%w: %q", errIssueCursor, s)
 	}
-	c := projection.Cursor{HasKey: true, ID: int64(issueID)} //nolint:gosec // decoded from a twin ID
-	if sort == prproj.SortComments {
+	c := statedb.Cursor{HasKey: true, ID: int64(issueID)} //nolint:gosec // decoded from a twin ID
+	if sort == prdb.SortComments {
 		c.Key = fmt.Sprintf("%010d", k)
 	} else {
-		c.Key = projection.FormatTime(time.UnixMilli(int64(k))) //nolint:gosec // a time the twin encoded
+		c.Key = statedb.FormatTime(time.UnixMilli(int64(k))) //nolint:gosec // a time the twin encoded
 	}
 	return c.Encode(), nil
 }
 
 // issueObj is an issue as GitHub's issue. Its id is the issue's (a pull
 // request's is its issue facet's, ids.Child(seq, 1):
-// docs/pull-request-events.md), its node_id I_ for a plain issue and the pull
+// docs/pull-request-writes.md), its node_id I_ for a plain issue and the pull
 // request's PR_ for a pull request's (observed). A pull request's has the
 // pull_request object and draft; a plain issue's has neither, and has
 // sub_issues_summary, issue_dependencies_summary, status and pinned_comment
@@ -356,7 +356,7 @@ func fromIssueCursor(s string, sort prproj.PullSort) (string, error) {
 // for a pull request).
 // typeOfIssue is an issue's type object, null for none (and a pull
 // request's): keyed off the issue's repository, read through the viewer's.
-func (s *service) typeOfIssue(ctx context.Context, is prproj.Issue) (any, error) {
+func (s *service) typeOfIssue(ctx context.Context, is prdb.Issue) (any, error) {
 	if is.TypeID == 0 {
 		return json.RawMessage("null"), nil
 	}
@@ -368,9 +368,9 @@ func (s *service) typeOfIssue(ctx context.Context, is prproj.Issue) (any, error)
 	return &ot, nil
 }
 
-func (s *service) issueObj(ctx context.Context, x *exchange, v auth.Viewer, is prproj.Issue) (*obj, error) {
+func (s *service) issueObj(ctx context.Context, x *exchange, v auth.Viewer, is prdb.Issue) (*obj, error) {
 	api, web := x.issueAPI(is.IssueRef), webOfIssue(is.IssueRef)
-	if is.Pull == nil && is.Author.Kind == orgproj.KindBot {
+	if is.Pull == nil && is.Author.Kind == orgdb.KindBot {
 		return nil, x.notImplemented("performed_via_github_app on an issue an App's bot opened")
 	}
 	labels, err := s.labels(ctx, x, v, is.ID)
@@ -426,7 +426,7 @@ func (s *service) issueObj(ctx context.Context, x *exchange, v auth.Viewer, is p
 
 // issueKindFields adds what differs between a pull request's issue and a plain
 // issue's.
-func (s *service) issueKindFields(ctx context.Context, x *exchange, v auth.Viewer, o *obj, is prproj.Issue, users []*obj) (*obj, error) {
+func (s *service) issueKindFields(ctx context.Context, x *exchange, v auth.Viewer, o *obj, is prdb.Issue, users []*obj) (*obj, error) {
 	web := webOfIssue(is.IssueRef)
 	if p := is.Pull; p != nil {
 		return o.set("pull_request", newObj().set("url", x.pullURLs(p.PullRef).self).set("html_url", web).
@@ -451,7 +451,7 @@ func (s *service) issueKindFields(ctx context.Context, x *exchange, v auth.Viewe
 // issue of issues-rest) while none is, else the comment as GET .../comments/{id}
 // gives it (the description's nullable-issue-comment; believed: no capture
 // read an issue with a comment pinned).
-func (s *service) pinnedComment(ctx context.Context, x *exchange, v auth.Viewer, is prproj.Issue) (any, error) {
+func (s *service) pinnedComment(ctx context.Context, x *exchange, v auth.Viewer, is prdb.Issue) (any, error) {
 	c, ok, err := s.pulls.PinnedComment(ctx, v, is.ID)
 	if err != nil {
 		return nil, fmt.Errorf("pinned comment: %w", err)

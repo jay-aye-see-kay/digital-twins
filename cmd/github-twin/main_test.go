@@ -122,17 +122,17 @@ func get(t *testing.T, url string) (int, string) {
 	return res.StatusCode, string(b)
 }
 
-// The example world, as a human would run it: its clock starts at the world's last event, so all
+// The example world, as a human would run it: its clock starts at the world's last write, so all
 // of it is visible.
 func TestRunServesTheExampleWorldAndStopsCleanly(t *testing.T) {
 	t.Parallel()
 
 	w := world.Base()
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := events[len(events)-1] // with the twin's own before it
+	last := writes[len(writes)-1] // with the twin's own before it
 	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0", "--random-seed", "5")
 
 	status, body := get(t, "http://"+addr+"/__control/status")

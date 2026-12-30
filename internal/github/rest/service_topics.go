@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // A repository's topics (card 074): GET and PUT /repos/{owner}/{repo}/topics.
@@ -66,7 +66,7 @@ func (s *service) ReposReplaceAllTopics(ctx context.Context, req *oas.ReposRepla
 	}
 	p := orgdomain.RepoTopicsReplaced{Repo: r.FullName(), Names: orgdomain.TopicNames(req.Names)}
 	if err := s.command(x, v, p, refusals{
-		// Maintain and archiving are checked above, so the domain refusing
+		// Maintain and archiving are checked above, so the check refusing
 		// beyond them is a twin bug answered as the permission.
 		notAllowed: needMaintain,
 		invalid:    func() error { return x.topicsInvalid(req.Names) },
@@ -83,14 +83,14 @@ func (s *service) ReposReplaceAllTopics(ctx context.Context, req *oas.ReposRepla
 // repoScopes are the classic token scopes a write to the repository needs:
 // repo, or public_repo for a public one (believed, as for a create), with a
 // 404 without (requireScope's answer the callers give).
-func repoScopes(r orgproj.Repo) []orgdomain.Scope {
+func repoScopes(r orgdb.Repo) []orgdomain.Scope {
 	if r.Visibility == orgdomain.Public {
 		return []orgdomain.Scope{scopeRepo, "public_repo"}
 	}
 	return []orgdomain.Scope{scopeRepo}
 }
 
-// topicsInvalid is the 422 for names the domain refused, its errors plain
+// topicsInvalid is the 422 for names the check refused, its errors plain
 // strings (captured: org-writes repo-2 019 and 020): the rule, once however
 // many names break it (believed: the capture sent one), else the count.
 func (x *exchange) topicsInvalid(names []string) error {

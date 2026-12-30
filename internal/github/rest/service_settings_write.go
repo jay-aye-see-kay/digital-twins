@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The settings writes (card 073): PATCH /repos/{owner}/{repo} and PATCH
@@ -19,16 +19,16 @@ import (
 // docs/rest-organisation.md#writes says what each answers and what
 // org-writes.sh will confirm.
 //
-// A write appends one event (docs/event-log.md#writes), and the twin's
-// events split what GitHub's one PATCH can change at once: a repository's
+// A write makes one write (docs/writes.md#writes), and the twin's
+// writes split what GitHub's one PATCH can change at once: a repository's
 // settings, its visibility and archiving are three causes, and an
 // organisation's profile and settings two. A field sent at the value it
 // already has changes nothing and is left out, so a body that restates the
-// rest (as a client sending the whole resource does) still makes one event.
+// rest (as a client sending the whole resource does) still makes one write.
 // (allow_forking and web_commit_signoff_required are always taken as sent,
 // since a read shows them with the organisation's.) A body that changes more
 // than one of them is "not implemented" rather than
-// half done, and one that changes nothing appends nothing and answers the
+// half done, and one that changes nothing writes nothing and answers the
 // resource as it is (believed: that leaves updated_at alone).
 
 // GitHub's messages for the settings writes, believed (no capture was
@@ -124,7 +124,7 @@ func commitFieldError(c orgdomain.RepoSettingsChange) fieldError {
 }
 
 // repoUpdate is what a PATCH body asks of a repository, against how it is:
-// the one event it causes (nil for none), or what the twin can't do.
+// the one write it causes (nil for none), or what the twin can't do.
 type repoUpdate struct {
 	settings   orgdomain.RepoSettingsChanged
 	visibility *orgdomain.Visibility
@@ -132,7 +132,7 @@ type repoUpdate struct {
 	unmodelled []string
 }
 
-func newRepoUpdate(r orgproj.Repo, req oas.ReposUpdateReq, forks int) repoUpdate {
+func newRepoUpdate(r orgdb.Repo, req oas.ReposUpdateReq, forks int) repoUpdate {
 	u := repoUpdate{settings: orgdomain.RepoSettingsChanged{
 		Repo: r.FullName(), Description: sentString(req.Description.Get()), Homepage: sentString(req.Homepage.Get()),
 		DefaultBranch: sentString(req.DefaultBranch.Get()),
@@ -183,7 +183,7 @@ func newRepoUpdate(r orgproj.Repo, req oas.ReposUpdateReq, forks int) repoUpdate
 // already has. allow_forking and web_commit_signoff_required stay as sent:
 // a read shows them with the organisation's (orgdomain.Effective), not as
 // the repository has them.
-func unlessNow(p orgdomain.RepoSettingsChanged, r orgproj.Repo) orgdomain.RepoSettingsChanged {
+func unlessNow(p orgdomain.RepoSettingsChanged, r orgdb.Repo) orgdomain.RepoSettingsChanged {
 	st := r.Settings
 	p.Description, p.Homepage = unlessSame(p.Description, r.Description), unlessSame(p.Homepage, r.Homepage)
 	p.DefaultBranch = unlessSame(p.DefaultBranch, &r.DefaultBranch)
@@ -219,11 +219,11 @@ func unlessSame(sent, now *string) *string {
 	return sent
 }
 
-// event is the one event the update causes, nil for none, or the causes it
+// does is the one write the update causes, nil for none, or the causes it
 // mixes.
-func (u repoUpdate) event() (eventlog.Payload, []string) {
+func (u repoUpdate) does() (write.Payload, []string) {
 	var causes []string
-	var p eventlog.Payload
+	var p write.Payload
 	if orgdomain.AnySet(u.settings) {
 		causes, p = append(causes, "settings"), u.settings
 	}
@@ -272,7 +272,7 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 	if len(u.unmodelled) > 0 {
 		return nil, x.notImplemented("updating a repository's " + strings.Join(u.unmodelled, ", "))
 	}
-	p, mixed := u.event()
+	p, mixed := u.does()
 	if len(mixed) > 0 {
 		return nil, x.notImplemented("one update that changes a repository's " + strings.Join(mixed, " and ") + " together")
 	}
@@ -281,7 +281,7 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 			return nil, x.fail(http.StatusForbidden, msgArchived)
 		}
 		if err := s.command(x, v, p, refusals{
-			// The admin is checked above, so what the domain refuses beyond
+			// The admin is checked above, so what the check refuses beyond
 			// it is an organisation keeping visibility to its owners.
 			notAllowed: func() error { return x.fail(http.StatusForbidden, msgVisibilityOwners) },
 			invalid: func() error {
@@ -315,7 +315,7 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 // update's 200 in org-writes). An update's answer has security_and_analysis
 // even for a private repository, which a GET never shows; a create's has it
 // for neither (captured: org-writes repo-2's updates, new-repos' creates), and
-// is of the repository once set up (orgproj.Repo.AsSetUp).
+// is of the repository once set up (orgdb.Repo.AsSetUp).
 func (s *service) writtenRepo(ctx context.Context, x *exchange, v auth.Viewer, fullName string, update bool) (*oas.FullRepository, error) {
 	r, err := s.reader.Repo(ctx, v, fullName)
 	if err != nil {
@@ -345,7 +345,7 @@ func (s *service) writtenRepo(ctx context.Context, x *exchange, v auth.Viewer, f
 // orgUpdate is what a PATCH body asks of an organisation: its profile
 // (OrgProfileChanged) and its settings (OrgSettingChanged), each only as
 // far as it changes them.
-func orgUpdate(o orgproj.Org, req oas.OrgsUpdateReq) (profile orgdomain.OrgProfileChanged, settings orgdomain.OrgSettingChanged, unmodelled []string) {
+func orgUpdate(o orgdb.Org, req oas.OrgsUpdateReq) (profile orgdomain.OrgProfileChanged, settings orgdomain.OrgSettingChanged, unmodelled []string) {
 	profile = orgdomain.OrgProfileChanged{
 		Org: o.Login, Name: unlessSame(sentString(req.Name.Get()), o.Name), Description: unlessSame(sentString(req.Description.Get()), o.Description),
 		Email: unlessSame(sentString(req.Email.Get()), o.Email), Location: unlessSame(sentString(req.Location.Get()), o.Location),
@@ -428,7 +428,7 @@ func (s *service) OrgsUpdate(ctx context.Context, req oas.OptOrgsUpdateReq, para
 	if len(unmodelled) > 0 {
 		return nil, x.notImplemented("updating an organisation's " + strings.Join(unmodelled, ", "))
 	}
-	var p eventlog.Payload
+	var p write.Payload
 	switch changesProfile, changesSettings := orgdomain.AnySet(profile), orgdomain.AnySet(settings); {
 	case changesProfile && changesSettings:
 		return nil, x.notImplemented("one update that changes an organisation's profile and settings together")

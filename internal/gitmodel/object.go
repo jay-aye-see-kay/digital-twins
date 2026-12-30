@@ -9,7 +9,7 @@
 // clones are served from (docs/git.md). Dates come
 // from the caller, never the clock: a commit pushed today can be years old.
 //
-// The pull request domain's validation index and the projection both use a
+// The pull request domain's validation index and the state both use a
 // Store, so there is one implementation of what a push, a merge base or a
 // merge is.
 package gitmodel

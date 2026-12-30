@@ -1,7 +1,7 @@
 // Package search is GitHub's search syntax for users and repositories (card
 // 071): the query (keywords and qualifiers, ranges and dates), what matches
-// it and the order results come in. It works on what the projection reads
-// (orgproj.SearchRepo and SearchAccount), so REST's GET /search/users and
+// it and the order results come in. It works on what the state reads
+// (orgdb.SearchRepo and SearchAccount), so REST's GET /search/users and
 // GET /search/repositories, and GraphQL's Query.search (cards 098 and 273),
 // share one reading of a query.
 //

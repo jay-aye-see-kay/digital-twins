@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestControlPlane tells a story through /__control alone, on the default clock.
@@ -31,17 +31,17 @@ func TestControlPlane(t *testing.T) {
 			t.Fatalf("%s %s: %d %s\nwant %d with %s", method, path, got.status, got.raw, status, contains)
 		}
 	}
-	signUp := eventlog.By("ann", orgdomain.UserCreated{Name: "ann", Email: "ann@acme.test"})
-	if _, n, err := f.twin.Do(signUp, eventlog.By("bob", orgdomain.OrgCreated{Name: "acme"})); n != 1 || err == nil {
+	signUp := write.By("ann", orgdomain.UserCreated{Name: "ann", Email: "ann@acme.test"})
+	if _, n, err := f.twin.Do(signUp, write.By("bob", orgdomain.OrgCreated{Name: "acme"})); n != 1 || err == nil {
 		t.Fatalf("by nobody: %d, %v", n, err)
 	}
 	want(200, `"seq":0`, "GET", "/__control/status", "")
 	f.tell(signUp,
-		eventlog.By("ann", orgdomain.OrgCreated{Name: "acme"}),
-		eventlog.By("ann", orgdomain.TokenIssued{Token: "t", User: "ann", Kind: orgdomain.Granular, Name: "T", Scopes: []string{"@acme"}, Access: orgdomain.ReadWrite}))
+		write.By("ann", orgdomain.OrgCreated{Name: "acme"}),
+		write.By("ann", orgdomain.TokenIssued{Token: "t", User: "ann", Kind: orgdomain.Granular, Name: "T", Scopes: []string{"@acme"}, Access: orgdomain.ReadWrite}))
 	want(200, `"seq":3,"clock":{"now":"2026-01-01T00:00:03Z","running":false,"step_seconds":1},"next_due":null,"refused_follow_ups":0}`, "GET", "/__control/status", "")
 	f.want("the token", f.send(http.MethodGet, whoami, "Bearer t", ""), http.StatusOK, user("ann"))
-	f.tell(eventlog.Draft{Actor: "ann", At: time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC), Payload: orgdomain.TokenRevoked{Token: "t"}})
+	f.tell(write.Draft{Actor: "ann", At: time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC), Payload: orgdomain.TokenRevoked{Token: "t"}})
 	want(200, `"now":"2026-01-01T01:00:00Z"`, "GET", "/__control/clock", "")
 	f.want("the token, revoked", f.send(http.MethodGet, whoami, "Bearer t", ""), http.StatusUnauthorized, unauthorized)
 	for _, others := range []string{"faults", "webhooks", "rate-limits"} { // npm has none, or no rule is known

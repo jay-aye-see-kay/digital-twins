@@ -5,7 +5,7 @@
 // in the transaction of the event that causes it, payload included, and has it as a row,
 // frozen: a pure function of the writes and of the origin the payloads' URLs
 // have. What the consumer answered comes from outside, so
-// that is an event (internal/eventlog/hookdomain).
+// that is an event (internal/github/hooks).
 //
 // How a delivery is kept, sent, recorded and waited for is any twin's
 // (internal/engine/outbox). What is here is what of it is GitHub's: which events
@@ -14,7 +14,7 @@
 //
 // The catalogue says what each event type owes (catalogue.go): a family per
 // webhook event, in its own file, and the types no webhook announces, which the
-// event type table names with why (internal/eventlog/typetable). A type with
+// event type table names with why (internal/github/writetypes). A type with
 // neither fails twin.New, and a test.
 //
 // Rendering is internal/github/rest's, behind Renderer, so that a payload's
@@ -31,10 +31,10 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 )
 
 var (
@@ -43,7 +43,7 @@ var (
 	// code, not in an event.
 	ErrCatalogue = errors.New("webhook catalogue")
 	// ErrRule means a rule of the catalogue was given what it can't use, or is the
-	// outbox's own. It breaks the twin, as a failed tick does.
+	// outbox's own. It breaks the twin, as a failed write does.
 	ErrRule = outbox.ErrRule
 	// ErrAttempt is the outbox's own.
 	ErrAttempt = outbox.ErrAttempt
@@ -58,9 +58,9 @@ var (
 // World is what a rule and a renderer read: the twin's own readers, at the
 // moment of the event, before it is applied or after.
 type World struct {
-	Orgs     *orgproj.Reader
-	Pulls    *prproj.Reader
-	Packages *pkgproj.Reader
+	Orgs     *orgdb.Reader
+	Pulls    *prdb.Reader
+	Packages *pkgdb.Reader
 }
 
 // Renderer makes payloads (rest.NewPayloads). It must be a pure function of
@@ -82,7 +82,7 @@ type Recipient struct {
 	// RepoID is the repository whose own webhook it is, and OrgID the
 	// organisation, 0 for the others.
 	RepoID, OrgID int64
-	Hook          orgproj.Webhook
+	Hook          orgdb.Webhook
 }
 
 // Payload is what a payload is rendered from: one notice, to one webhook.
@@ -99,10 +99,10 @@ type Payload struct {
 	// through, nil for a payload about the App's hook itself and for a
 	// repository's or an organisation's own webhook.
 	To           Recipient
-	Installation *orgproj.Installation
+	Installation *orgdb.Installation
 	// Credential is who the payload's objects are read as: the installation, the
 	// App, or for a repository's or an organisation's own webhook its owner.
-	Credential orgproj.Credential
+	Credential orgdb.Credential
 	// Repo is the ID of the repository it is about, 0 for none.
 	Repo int64
 	// Org is the login of the organisation whose Apps and own webhooks an event that isn't a
@@ -234,13 +234,13 @@ type Attempt struct {
 	// Seq and At are the event's: At is when the attempt ended.
 	Seq int64
 	At  time.Time
-	hookdomain.DeliveryAttempted
+	hooks.DeliveryAttempted
 }
 
 // unsettled is what no document says about an attempt's outcome.
-func unsettled(p hookdomain.DeliveryAttempted) string {
+func unsettled(p hooks.DeliveryAttempted) string {
 	switch {
-	case p.Status == hookdomain.StatusTimedOut:
+	case p.Status == hooks.StatusTimedOut:
 		return "GitHub doesn't document the status_code of a delivery that timed out (W3)"
 	case p.Status != "":
 		return ""

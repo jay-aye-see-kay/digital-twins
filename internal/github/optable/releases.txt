@@ -1,8 +1,8 @@
 # Milestone 10: releases (docs/domain-releases.md).
 # One row per operation; optable.go says what each column means.
 #   REST read:  operationId | scopes | scopes on a 404 | App permissions
-#   REST write: the same, then | how it treats an App | events it appends
-#   Mutation:   Mutation.name | events it appends
+#   REST write: the same, then | how it treats an App | writes it writes
+#   Mutation:   Mutation.name | writes it writes
 
 # A repository's releases (card 357): listed, read by ID, by tag and as the
 # latest, made, edited, published and deleted.
@@ -32,7 +32,7 @@ repos/upload-release-asset | repo | - | contents=write | allowed | release_asset
 repos/update-release-asset | repo | - | contents=write | allowed | release_asset_edited
 repos/delete-release-asset | repo | - | contents=write | allowed | release_asset_deleted
 
-# Generated notes (card 361): a POST that appends nothing. Its page asks a
+# Generated notes (card 361): a POST that writes nothing. Its page asks a
 # token for contents at write.
 repos/generate-release-notes | repo | - | contents=write | allowed | none
 # Reactions to a release (card 356, docs/domain-releases.md#reactions)
@@ -41,7 +41,7 @@ repos/generate-release-notes | repo | - | contents=write | allowed | none
 # fine-grained token does not require any permissions", for the list, the
 # create and the delete alike.
 # App: GitHub allows each; a bot's reaction to a release isn't modelled.
-# Events: the reaction made and taken back.
+# Writes: the reaction made and taken back.
 reactions/list-for-release   | "" | - | permissionless
 reactions/create-for-release | "" | - | permissionless | unmodelled | release_reaction_added
 reactions/delete-for-release | "" | - | permissionless | unmodelled | release_reaction_removed

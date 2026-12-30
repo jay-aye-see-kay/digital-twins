@@ -6,11 +6,11 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The follow, public key and social account fields card 068 serves
@@ -25,7 +25,7 @@ func (u userResolver) notFoundUser(obj *model.User) string {
 
 // followPage is a page of a follow list as GraphQL's connections hold it.
 func (u userResolver) followPage(ctx context.Context, obj *model.User, field string, after, before *string, first, last *int,
-	list func(context.Context, string, projection.PageArgs) (projection.Paged[orgproj.Account], error),
+	list func(context.Context, string, statedb.PageArgs) (statedb.Paged[orgdb.Account], error),
 ) ([]*model.User, []*model.UserEdge, *model.PageInfo, int, error) {
 	p, err := connArgs{first: first, last: last, after: after, before: before, field: field, named: true}.page(ctx)
 	if err != nil {
@@ -119,7 +119,7 @@ func (o organizationResolver) ViewerIsFollowing(ctx context.Context, obj *model.
 // read-only flag only to its owner ("Values will be null for keys not owned
 // by the user"), and accessedAt null to everyone, as nothing uses a key.
 // A key is never edited, so it was last updated when it was added.
-func publicKeyModel(k orgproj.SSHKey, v orgproj.Viewer) *model.PublicKey {
+func publicKeyModel(k orgdb.SSHKey, v orgdb.Viewer) *model.PublicKey {
 	m := &model.PublicKey{ID: ids.Node(ids.PublicKey, k.ID), Key: string(k.Key), Fingerprint: k.Key.Fingerprint()}
 	if v != "" && strings.EqualFold(string(v), k.Owner.Login) {
 		created := timestamp(k.CreatedAt)
@@ -140,7 +140,7 @@ func (u userResolver) PublicKeys(ctx context.Context, obj *model.User, after, be
 		return nil, cursorError(fail(err, u.notFoundUser(obj)), p)
 	}
 	v := viewerOf(ctx)
-	nodes, edges := mapPage(page, func(k orgproj.SSHKey) *model.PublicKey { return publicKeyModel(k, v) },
+	nodes, edges := mapPage(page, func(k orgdb.SSHKey) *model.PublicKey { return publicKeyModel(k, v) },
 		func(cursor string, n *model.PublicKey) *model.PublicKeyEdge {
 			return &model.PublicKeyEdge{Cursor: cursor, Node: n}
 		})
@@ -160,7 +160,7 @@ func (r *Resolver) publicKeyNode(ctx context.Context, id int64) (model.Node, err
 // believed from GitHub's profile pages (no capture has one): "@name" for a
 // Twitter account, "@name@host" for a Mastodon one, and otherwise the URL
 // without its scheme, "www." or a trailing slash.
-func socialDisplayName(a orgproj.SocialAccount) string {
+func socialDisplayName(a orgdb.SocialAccount) string {
 	u, err := url.Parse(a.URL)
 	if err != nil {
 		return a.URL
@@ -177,7 +177,7 @@ func socialDisplayName(a orgproj.SocialAccount) string {
 	return strings.TrimPrefix(u.Host, "www.") + path
 }
 
-func socialModel(a orgproj.SocialAccount) *model.SocialAccount {
+func socialModel(a orgdb.SocialAccount) *model.SocialAccount {
 	return &model.SocialAccount{
 		DisplayName: socialDisplayName(a), Provider: model.SocialAccountProvider(strings.ToUpper(string(a.Provider))), URL: a.URL,
 	}

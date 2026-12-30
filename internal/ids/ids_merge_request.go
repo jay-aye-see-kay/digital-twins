@@ -6,10 +6,10 @@ import (
 	"fmt"
 )
 
-// MergeRequestUUID is the UUID of the asynchronous merge request the event
+// MergeRequestUUID is the UUID of the asynchronous merge request the write
 // seq made (REST's merge-async, card 121): a version 4 layout whose bits
 // come from a hash of the sequence, so it is stable across runs and unique
-// per event. GitHub's are random version 4 UUIDs (the description's
+// per write. GitHub's are random version 4 UUIDs (the description's
 // examples).
 func MergeRequestUUID(seq int64) string {
 	var in [8]byte

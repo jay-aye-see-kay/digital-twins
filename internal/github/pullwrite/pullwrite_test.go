@@ -3,9 +3,9 @@ package pullwrite_test
 import (
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // TestMergeDeletion: which merges delete their head branch (card 133b,
@@ -14,8 +14,8 @@ import (
 // deletion, or that another open pull request shares, is refused by name.
 func TestMergeDeletion(t *testing.T) {
 	t.Parallel()
-	pull := func(change func(*prproj.Pull)) prproj.Pull {
-		p := prproj.Pull{Number: 7, HeadBranch: "feature", BaseBranch: "main"}
+	pull := func(change func(*prdb.Pull)) prdb.Pull {
+		p := prdb.Pull{Number: 7, HeadBranch: "feature", BaseBranch: "main"}
 		p.Repository.Owner.Login, p.Repository.Name, p.Repository.DefaultBranch = "acme", "api", "main"
 		p.Repository.Settings.DeleteBranchOnMerge = true
 		if change != nil {
@@ -25,18 +25,18 @@ func TestMergeDeletion(t *testing.T) {
 	}
 	cases := []struct {
 		name    string
-		p       prproj.Pull
-		use     prproj.HeadBranchUse
+		p       prdb.Pull
+		use     prdb.HeadBranchUse
 		deletes bool
 		refused string
 	}{
-		{"deleted", pull(nil), prproj.HeadBranchUse{}, true, ""},
-		{"the setting off", pull(func(p *prproj.Pull) { p.Repository.Settings.DeleteBranchOnMerge = false }), prproj.HeadBranchUse{}, false, ""},
-		{"a fork's head", pull(func(p *prproj.Pull) { p.IsCrossRepository = true }), prproj.HeadBranchUse{}, false, ""},
-		{"the default branch", pull(func(p *prproj.Pull) { p.HeadBranch, p.BaseBranch = "main", "release" }), prproj.HeadBranchUse{}, false, ""},
-		{"already gone", pull(func(p *prproj.Pull) { p.HeadDeleted = true }), prproj.HeadBranchUse{}, false, ""},
-		{"protected from deletion", pull(nil), prproj.HeadBranchUse{Undeletable: true}, false, pullwrite.MergeDeletesProtectedHead},
-		{"a shared head", pull(nil), prproj.HeadBranchUse{OtherHeads: 1}, false, pullwrite.MergeDeletesSharedHead},
+		{"deleted", pull(nil), prdb.HeadBranchUse{}, true, ""},
+		{"the setting off", pull(func(p *prdb.Pull) { p.Repository.Settings.DeleteBranchOnMerge = false }), prdb.HeadBranchUse{}, false, ""},
+		{"a fork's head", pull(func(p *prdb.Pull) { p.IsCrossRepository = true }), prdb.HeadBranchUse{}, false, ""},
+		{"the default branch", pull(func(p *prdb.Pull) { p.HeadBranch, p.BaseBranch = "main", "release" }), prdb.HeadBranchUse{}, false, ""},
+		{"already gone", pull(func(p *prdb.Pull) { p.HeadDeleted = true }), prdb.HeadBranchUse{}, false, ""},
+		{"protected from deletion", pull(nil), prdb.HeadBranchUse{Undeletable: true}, false, pullwrite.MergeDeletesProtectedHead},
+		{"a shared head", pull(nil), prdb.HeadBranchUse{OtherHeads: 1}, false, pullwrite.MergeDeletesSharedHead},
 	}
 	for _, c := range cases {
 		del, u := pullwrite.MergeDeletion(c.p, c.use)

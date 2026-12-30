@@ -4,20 +4,20 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
 )
 
 // Consistency reports the consistency settings in force at the clock's now
 // (card 023).
-func (t *Twin) Consistency(ctx context.Context) (consistdomain.Settings, error) {
+func (t *Twin) Consistency(ctx context.Context) (consistency.Settings, error) {
 	t.held.Lock()
 	defer t.held.Unlock()
 	if err := t.held.CatchUp(); err != nil {
-		return consistdomain.Settings{}, err //nolint:wrapcheck // the twin says what is wrong with it
+		return consistency.Settings{}, err //nolint:wrapcheck // the twin says what is wrong with it
 	}
 	s, err := t.consistency.Settings(ctx)
 	if err != nil {
-		return consistdomain.Settings{}, fmt.Errorf("consistency: %w", err)
+		return consistency.Settings{}, fmt.Errorf("consistency: %w", err)
 	}
 	return s, nil
 }
@@ -25,10 +25,10 @@ func (t *Twin) Consistency(ctx context.Context) (consistdomain.Settings, error) 
 // Settings are the consistency settings in force, as an API request reads
 // them: only call it inside Exclusive, which holds the lock Consistency
 // takes.
-func (t *Twin) Settings(ctx context.Context) (consistdomain.Settings, error) {
+func (t *Twin) Settings(ctx context.Context) (consistency.Settings, error) {
 	s, err := t.consistency.Settings(ctx)
 	if err != nil {
-		return consistdomain.Settings{}, fmt.Errorf("consistency: %w", err)
+		return consistency.Settings{}, fmt.Errorf("consistency: %w", err)
 	}
 	return s, nil
 }

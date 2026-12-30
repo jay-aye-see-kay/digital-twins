@@ -59,13 +59,13 @@ func TestRefMutations(t *testing.T) {
 
 	// Creating: bob writes, dana reads; a taken name is UNPROCESSABLE.
 	create := fmt.Sprintf(`mutation { createRef(input: {repositoryId: %q, name: "refs/tags/gql/v1", oid: %q}) { ref { id name prefix target { ... on Commit { oid } } } } }`, repo, first)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("dana", create).wantError(t, "FORBIDDEN", `["createRef"]`, "dana does not have the correct permissions to execute `CreateRef`")
 	})
 	made := f.ask("bob", create)
 	tag := str(obj(obj(obj(made.Data)["createRef"])["ref"])["id"])
 	made.want(t, `{"createRef":{"ref":{"id":"`+tag+`","name":"gql/v1","prefix":"refs/tags/","target":{"oid":"`+first+`"}}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("bob", create).wantError(t, "UNPROCESSABLE", `["createRef"]`, `A ref named "refs/tags/gql/v1" already exists in the repository.`)
 	})
 
@@ -88,7 +88,7 @@ func refsMoved(t *testing.T, f *fixture, repo, tag, first, last string) {
 		return fmt.Sprintf(`mutation { updateRef(input: {refId: %q, oid: %q, force: %v}) { ref { target { ... on Commit { oid } } } } }`, tag, oid, force)
 	}
 	f.ask("bob", update(last, false)).want(t, `{"updateRef":{"ref":{"target":{"oid":"`+last+`"}}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("bob", update(last, false)).want(t, `{"updateRef":{"ref":{"target":{"oid":"`+last+`"}}}}`)
 		f.ask("bob", update(first, false)).wantError(t, "NOT_IMPLEMENTED", `["updateRef"]`, "not implemented: Mutation.updateRef that isn't a fast-forward, without force")
 		f.ask("dana", update(first, true)).wantError(t, "FORBIDDEN", `["updateRef"]`, "dana does not have the correct permissions to execute `UpdateRef`")
@@ -100,7 +100,7 @@ func refsMoved(t *testing.T, f *fixture, repo, tag, first, last string) {
 		{name: "refs/heads/gql", afterOid: %q, beforeOid: "0000000000000000000000000000000000000000"},
 		{name: "refs/tags/gql/v1", afterOid: "0000000000000000000000000000000000000000", beforeOid: %q}]}) { clientMutationId } }`, repo, last, first)
 	f.ask("bob", refs).want(t, `{"updateRefs":{"clientMutationId":null}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("bob", refs).wantError(t, "NOT_IMPLEMENTED", `["updateRefs"]`, "not implemented: Mutation.updateRefs with a beforeOid the ref isn't at")
 	})
 	f.ask("dana", `{ repository(owner: "acme", name: "api") { gql: ref(qualifiedName: "gql") { target { ... on Commit { oid } } } tags: refs(refPrefix: "refs/tags/") { totalCount } } }`).

@@ -4,15 +4,15 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestIssueTypesGraphQL (card 090): the defaults through the organisation
-// and a repository, an owner's create, update and delete as single events,
+// and a repository, an owner's create, update and delete as single writes,
 // node(id:), and the refusals.
 func TestIssueTypesGraphQL(t *testing.T) {
 	f := newBase(t)
@@ -23,7 +23,7 @@ func TestIssueTypesGraphQL(t *testing.T) {
 	orgID := str(obj(obj(f.ask(world.Owner, `{ organization(login: "acme") { id } }`).Data)["organization"])["id"])
 
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { createIssueType(input: {ownerId: %q, name: "Epic", color: GREEN, isEnabled: true, clientMutationId: "c"}) { clientMutationId issueType { id name color description isEnabled } } }`, orgID))
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.IssueTypeCreated{Org: "acme", Name: "Epic", Color: orgdomain.IssueTypeGreen, Enabled: true}})
 	created := obj(obj(r.Data)["createIssueType"])
@@ -36,7 +36,7 @@ func TestIssueTypesGraphQL(t *testing.T) {
 	f.ask(world.Alice, fmt.Sprintf(`{ node(id: %q) { __typename ... on IssueType { name } } }`, epic)).
 		want(t, `{"node":{"__typename":"IssueType","name":"Epic"}}`)
 
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { updateIssueType(input: {issueTypeId: %q, description: "Big", isEnabled: false}) { issueType { name description isEnabled } } }`, epic))
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.IssueTypeUpdated{Org: "acme", ID: epicID, Description: new("Big"), Enabled: new(false)}})
 	r.want(t, `{"updateIssueType":{"issueType":{"name":"Epic","description":"Big","isEnabled":false}}}`)
@@ -46,20 +46,20 @@ func TestIssueTypesGraphQL(t *testing.T) {
 	f.ask(world.Frank, `{ repository(owner: "frank", name: "dotfiles") { issueTypes(first: 10) { totalCount nodes { name } } } }`).
 		want(t, `{"repository":{"issueTypes":{"totalCount":0,"nodes":[]}}}`)
 
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { deleteIssueType(input: {issueTypeId: %q}) { clientMutationId } }`, epic))
 	})
 	r.wantError(t, typeForbidden, `["deleteIssueType"]`, "alice does not have the correct permissions to execute `DeleteIssueType`")
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { deleteIssueType(input: {issueTypeId: %q}) { clientMutationId deletedIssueTypeId } }`, epic))
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.IssueTypeDeleted{Org: "acme", ID: epicID}})
 	r.want(t, fmt.Sprintf(`{"deleteIssueType":{"clientMutationId":null,"deletedIssueTypeId":%q}}`, epic))
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { deleteIssueType(input: {issueTypeId: %q}) { clientMutationId } }`, epic))
 	})
 	r.wantError(t, typeNotFound, `["deleteIssueType"]`, fmt.Sprintf("Could not resolve to a node with the global id of '%s'.", epic))
 	// A member who isn't an owner can't create one; an outsider can't see them.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { createIssueType(input: {ownerId: %q, name: "x", isEnabled: true}) { clientMutationId } }`, orgID))
 	})
 	r.wantError(t, typeForbidden, `["createIssueType"]`, "alice does not have the correct permissions to execute `CreateIssueType`")
@@ -73,7 +73,7 @@ func TestIssueTypesGraphQL(t *testing.T) {
 func TestIssueTypesScopes(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-repo", Login: "alice", Scopes: []string{"repo"}}))
+	f.tell(write.By("alice", orgdomain.TokenIssued{Token: "alice-repo", Login: "alice", Scopes: []string{"repo"}}))
 	const q = `{ organization(login: "acme") { issueTypes(first: 1) { totalCount } } }`
 	r := f.ask("token:alice-repo", q)
 	r.wantData(t, `null`)

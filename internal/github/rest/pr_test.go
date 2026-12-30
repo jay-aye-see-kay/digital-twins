@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The pull request domain over REST, against the base world
@@ -302,8 +302,8 @@ func TestPullFiles(t *testing.T) {
 
 	// A removed file names the base commit, and its sha is the old blob
 	// (observed).
-	f.append(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "drop-scaffold", From: "main", Commits: []prdomain.PushedCommit{{Message: "Drop the README", Files: []prdomain.File{{Path: "README.md", Delete: true}}}}}),
-		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Drop the README", Base: "main", Head: "drop-scaffold"}))
+	f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "drop-scaffold", From: "main", Commits: []prdomain.PushedCommit{{Message: "Drop the README", Files: []prdomain.File{{Path: "README.md", Delete: true}}}}}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Drop the README", Base: "main", Head: "drop-scaffold"}))
 	pr15 := f.get(alice, "/repos/acme/api/pulls/15").object(t)
 	files = f.get(alice, "/repos/acme/api/pulls/15/files").list(t)
 	if len(files) != 1 || files[0]["status"] != "removed" {
@@ -322,9 +322,9 @@ func TestPullFiles(t *testing.T) {
 func TestPullFilesRenamedAndBinary(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Add notes", Files: []prdomain.File{{Path: "notes.txt", Content: "one\ntwo\nthree\n"}}}}}),
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "move-notes", From: "main", Commits: []prdomain.PushedCommit{{Message: "Move the notes", Files: []prdomain.File{{Path: "notes.txt", Delete: true}, {Path: "docs/notes.txt", Content: "one\ntwo\nthree\n"}, {Path: "logo.png", ContentBase64: "iVBORw0KGgoAAAAA"}}}}}),
-		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Move the notes", Base: "main", Head: "move-notes"}))
+	f.tell(write.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Add notes", Files: []prdomain.File{{Path: "notes.txt", Content: "one\ntwo\nthree\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "move-notes", From: "main", Commits: []prdomain.PushedCommit{{Message: "Move the notes", Files: []prdomain.File{{Path: "notes.txt", Delete: true}, {Path: "docs/notes.txt", Content: "one\ntwo\nthree\n"}, {Path: "logo.png", ContentBase64: "iVBORw0KGgoAAAAA"}}}}}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Move the notes", Base: "main", Head: "move-notes"}))
 	files := f.get(alice, "/repos/acme/api/pulls/15/files").list(t)
 	if len(files) != 2 {
 		t.Fatalf("files: %v", files)

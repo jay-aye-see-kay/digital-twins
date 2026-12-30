@@ -13,7 +13,7 @@
 # request's `head.repo` once its fork is deleted).
 #
 # Every field here is one of:
-#   - modelled: read from the projection;
+#   - modelled: read from the state;
 #   - derived: a function of identity (a URL from a login or full name);
 #   - a documented constant: the true value for every account the model can
 #     produce, named and tested where it is set (convert.go, constants_test.go).
@@ -87,7 +87,7 @@ security-and-analysis.secret_scanning: status
 security-and-analysis.secret_scanning_non_provider_patterns: status
 security-and-analysis.secret_scanning_push_protection: status
 security-and-analysis.secret_scanning_validity_checks: status
-# Never produced: no event gives a repository a license (lab repositories
+# Never produced: no write gives a repository a license (lab repositories
 # have no LICENSE file, and the twin detects none), so license is null.
 nullable-license-simple: key name url spdx_id node_id
 repository.permissions: admin maintain push triage pull

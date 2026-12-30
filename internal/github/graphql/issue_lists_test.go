@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/msgpack"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The issue lists (card 093, docs/domain-issues.md#issue-lists) on the base
@@ -227,7 +227,7 @@ func TestUserIssues(t *testing.T) {
 func TestLabelMilestoneAndTypeIssues(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("alice", prdomain.IssueTypeChanged{Repo: "acme/api", Number: 14, Type: "Bug"}))
+	f.tell(write.By("alice", prdomain.IssueTypeChanged{Repo: "acme/api", Number: 14, Type: "Bug"}))
 	// Repository.label isn't implemented: reach the label through the list.
 	for states, want := range map[string]string{"[OPEN, CLOSED]": "[13]", "[OPEN]": "[]"} {
 		r := f.ask(world.Alice, fmt.Sprintf(`{ repository(owner: "acme", name: "api") { labels(first: 30) { nodes { name issues(first: 5, states: %s) { nodes { number } } } } } }`, states))
@@ -265,9 +265,9 @@ func TestMentionedFilter(t *testing.T) {
 	if got := q("bob"); got != "[]" {
 		t.Fatalf("nobody mentions bob: %s", got)
 	}
-	f.append(eventlog.By("dana", prdomain.IssueEdited{Repo: "acme/api", Number: 14, Body: new("ping @bob please")}),
-		eventlog.By("dana", prdomain.IssueEdited{Repo: "acme/api", Number: 14, Body: new("nothing to see")}),
-		eventlog.By("alice", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 13, Body: "thanks @DANA"}))
+	f.tell(write.By("dana", prdomain.IssueEdited{Repo: "acme/api", Number: 14, Body: new("ping @bob please")}),
+		write.By("dana", prdomain.IssueEdited{Repo: "acme/api", Number: 14, Body: new("nothing to see")}),
+		write.By("alice", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 13, Body: "thanks @DANA"}))
 	if got := q("bob"); got != "[14]" {
 		t.Errorf("bob mentioned in an edited-away body: %s", got)
 	}

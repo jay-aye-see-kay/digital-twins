@@ -1,10 +1,10 @@
 package pullwrite
 
 import (
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // PullUpdate is the update of a pull request asked for. What is nil, or "", stays as it
@@ -14,22 +14,22 @@ type PullUpdate struct {
 	MaintainerCanModify *bool
 	// State is Open or Closed.
 	State prdomain.State
-	// Facets are the events of its issue facet (labels, assignees, a milestone),
+	// Facets are the writes of its issue facet (labels, assignees, a milestone),
 	// which go between the edit and the state. It is called once Update's own
 	// checks pass, so an API that refuses something here does so after them; its
 	// error is the write's answer.
-	Facets func() ([]eventlog.Payload, error)
+	Facets func() ([]write.Payload, error)
 }
 
 // UpdateResult is what came of an update: Updated, or why not. Every way of updating
 // switches on all of them.
 type UpdateResult int
 
-// The results, in the order they are decided. Everything after Updated appended nothing.
-// Those that end in Refused are the domain's refusal of one of the events,
+// The results, in the order they are decided. Everything after Updated written nothing.
+// Those that end in Refused are the check's refusal of one of the writes,
 // UpdateOutcome.Refusal.
 const (
-	// Updated is the pull request as asked: UpdateOutcome.Events are what it took,
+	// Updated is the pull request as asked: UpdateOutcome.Writes are what it took,
 	// none if it was so already.
 	Updated UpdateResult = iota + 1
 	// UpdateBaseUnsupported is a change of base branch that BaseChange names,
@@ -52,7 +52,7 @@ const (
 // UpdateOutcome is an update's result, with what an API needs to answer it.
 type UpdateOutcome struct {
 	Result      UpdateResult
-	Events      []eventlog.Event
+	Writes      []write.Write
 	Unsupported *reviewwrite.Unsupported
 	Refusal     error
 	Facet       int
@@ -65,13 +65,13 @@ const ReopenInvalid = "reopening a pull request with no commits between its bran
 // changing its title, body, base or state is this command (REST's pulls/update and
 // issues/update, GraphQL's updatePullRequest, closePullRequest and reopenPullRequest).
 //
-// A value it has already causes nothing, so restating a pull request appends nothing and
+// A value it has already causes nothing, so restating a pull request writes nothing and
 // bumps nothing (believed, as issues/update is captured to: issues-rest 036 and 049). A
 // changed title, body and base are one pr_edited, so one base_ref_changed and one bump, as
 // one request is (believed); then the facets, then the state. Closing a merged pull
 // request changes nothing, as it is closed; reopening one is the domain's to refuse. A
 // title no pull request can have is the domain's to refuse too.
-func Update(p prproj.Pull, ask PullUpdate, appendAll AppendAll) (UpdateOutcome, error) {
+func Update(p prdb.Pull, ask PullUpdate, writeAll WriteAll) (UpdateOutcome, error) {
 	edit := ask.edit(p)
 	if edit.Base != nil {
 		if u := BaseChange(p, *edit.Base); u != nil {
@@ -82,10 +82,10 @@ func Update(p prproj.Pull, ask PullUpdate, appendAll AppendAll) (UpdateOutcome, 
 		return UpdateOutcome{Result: UpdateMaintainersUnsupported}, nil
 	}
 
-	// refused is what the domain's refusal of each event is.
-	var events []eventlog.Payload
+	// refused is what the check's refusal of each write is.
+	var payloads []write.Payload
 	var refused []UpdateOutcome
-	cause := func(e eventlog.Payload, o UpdateOutcome) { events, refused = append(events, e), append(refused, o) }
+	cause := func(e write.Payload, o UpdateOutcome) { payloads, refused = append(payloads, e), append(refused, o) }
 	switch {
 	case edit.Base != nil:
 		cause(edit, UpdateOutcome{Result: UpdateBaseRefused})
@@ -107,13 +107,13 @@ func Update(p prproj.Pull, ask PullUpdate, appendAll AppendAll) (UpdateOutcome, 
 	case ask.State == prdomain.Open && p.State != prdomain.Open:
 		cause(prdomain.PRReopened{Repo: p.Repo, Number: p.Number}, UpdateOutcome{Result: UpdateReopenRefused})
 	}
-	if len(events) == 0 {
+	if len(payloads) == 0 {
 		return UpdateOutcome{Result: Updated}, nil
 	}
-	evs, failed, err := appendAll(events...)
+	writes, failed, err := writeAll(payloads...)
 	switch {
 	case err == nil:
-		return UpdateOutcome{Result: Updated, Events: evs}, nil
+		return UpdateOutcome{Result: Updated, Writes: writes}, nil
 	case failed < 0:
 		return UpdateOutcome{}, err
 	}
@@ -124,7 +124,7 @@ func Update(p prproj.Pull, ask PullUpdate, appendAll AppendAll) (UpdateOutcome, 
 
 // edit is the change asked for of p's title, body and base, with what is so already left
 // out.
-func (ask PullUpdate) edit(p prproj.Pull) prdomain.PREdited {
+func (ask PullUpdate) edit(p prdb.Pull) prdomain.PREdited {
 	body := ""
 	if p.Body != nil {
 		body = *p.Body

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // How a call's state changes as it is sent. Each of these is called holding the
@@ -34,10 +34,10 @@ const (
 //
 //nolint:contextcheck,nolintlint // contextcheck reads it here: it is the question of no request
 func (o *Outbox) settled() (settled bool, due *time.Time, err error) {
-	err = o.state.Ask(context.Background(), func(db projection.DB) error {
+	err = o.state.Ask(context.Background(), func(db statedb.DB) error {
 		settled = !db.Has(`SELECT 1 FROM calls WHERE state = 'owed'`) && !db.Has(`SELECT 1 FROM calls WHERE state = 'blocked'`)
 		var at time.Time
-		if db.Get(`SELECT due FROM calls c WHERE state = 'owed' AND id <> ? AND NOT `+held+` ORDER BY due LIMIT 1`, []any{o.inFlight, o.inFlight}, projection.ScanTime(&at)) {
+		if db.Get(`SELECT due FROM calls c WHERE state = 'owed' AND id <> ? AND NOT `+held+` ORDER BY due LIMIT 1`, []any{o.inFlight, o.inFlight}, statedb.ScanTime(&at)) {
 			due = &at
 		}
 		return nil
@@ -48,7 +48,7 @@ func (o *Outbox) settled() (settled bool, due *time.Time, err error) {
 // take is the oldest call that is owed and due, which is then in flight: by
 // due time, then ID, but for the reordered. ok is false if none is due.
 func (o *Outbox) take(now time.Time) (c Call, ok bool, err error) {
-	at := projection.FormatTime(now)
+	at := statedb.FormatTime(now)
 	for _, turn := range []struct {
 		is   string
 		args []any
@@ -71,7 +71,7 @@ func (o *Outbox) take(now time.Time) (c Call, ok bool, err error) {
 func (o *Outbox) block(reason string) error {
 	id := o.inFlight
 	o.inFlight = 0
-	return o.held.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+	return o.held.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
 		tx.ExecAll(`UPDATE calls SET state = 'blocked', reason = ? WHERE id = ? AND state = 'owed'`, reason, id)
 		return nil
 	})
@@ -79,18 +79,18 @@ func (o *Outbox) block(reason string) error {
 
 // attempted puts an attempt with its call, or refuses one at a call that isn't the one in
 // flight.
-func (o *Outbox) attempted(tx projection.Tx, ev eventlog.Event, id int64) error {
+func (o *Outbox) attempted(tx statedb.Tx, w write.Write, id int64) error {
 	c, ok, err := o.Find(id)
 	switch {
 	case err != nil:
 		return err
 	case !ok:
-		return fmt.Errorf("%w: event %d (%s) names delivery %d: %w", ErrAttempt, ev.Seq, ev.Type(), id, eventlog.ErrReference)
+		return fmt.Errorf("%w: event %d (%s) names delivery %d: %w", ErrAttempt, w.Seq, w.Type(), id, write.ErrReference)
 	case c.State != InFlight:
-		return fmt.Errorf("%w: event %d (%s) names delivery %d, which is %s", ErrAttempt, ev.Seq, ev.Type(), id, c.State)
+		return fmt.Errorf("%w: event %d (%s) names delivery %d, which is %s", ErrAttempt, w.Seq, w.Type(), id, c.State)
 	}
-	is := Recorded{Seq: ev.Seq, At: ev.At}
-	if is.Payload, err = json.Marshal(ev.Payload); err != nil {
+	is := Recorded{Seq: w.Seq, At: w.At}
+	if is.Payload, err = json.Marshal(w.Payload); err != nil {
 		return fmt.Errorf("%w: %w", ErrAttempt, err)
 	}
 	raw, err := json.Marshal(is)

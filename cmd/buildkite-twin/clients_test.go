@@ -13,8 +13,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command/commandtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // twinsRefusal is the body of the twin's own refusal, which Buildkite's have the message of.
@@ -83,15 +83,15 @@ func (s serving) unlimited() {
 }
 
 // tell has somebody do what there is no request for.
-func (s serving) tell(actor string, p eventlog.Payload) {
+func (s serving) tell(actor string, p write.Payload) {
 	s.t.Helper()
-	commandtest.Tell(s.t, s.url, func(from *projection.Image) (*engine.Shell, error) {
+	commandtest.Tell(s.t, s.url, func(from *statedb.Image) (*engine.Shell, error) {
 		tw, err := twin.New(twin.Config{From: from, Webhooks: rest.NewWebhookBodies(s.url)})
 		if err != nil {
 			return nil, err //nolint:wrapcheck // for the test to see
 		}
 		return tw.Shell, nil
-	}, eventlog.By(actor, p))
+	}, write.By(actor, p))
 }
 
 // quoted is a text as JSON.

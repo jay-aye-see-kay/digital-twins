@@ -8,7 +8,7 @@ A CI system without an App can post commit statuses to the twin and a pipeline c
 
 ## Context
 
-The first slice of milestone 5 ([scope](../../docs/milestones-scope.md#milestone-5-checks-and-statuses), [model](../../docs/domain-checks.md)): statuses need no App, so they are the cheapest consumer workflow and the one gh's rollup will build on (card 142). Follow the write pattern of cards 120 to 137 ([event log: writes](../../docs/event-log.md#writes)) and the domain pattern of [pull request events](../../docs/pull-request-events.md). Everything is believed until card 147 records it.
+The first slice of milestone 5 ([scope](../../docs/milestones-scope.md#milestone-5-checks-and-statuses), [model](../../docs/domain-checks.md)): statuses need no App, so they are the cheapest consumer workflow and the one gh's rollup will build on (card 142). Follow the write pattern of cards 120 to 137 ([event log: writes](../../docs/writes.md#writes)) and the domain pattern of [pull request events](../../docs/pull-request-writes.md). Everything is believed until card 147 records it.
 
 ## In scope
 

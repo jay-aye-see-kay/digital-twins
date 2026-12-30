@@ -3,12 +3,12 @@ package server
 import (
 	"context"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // GitHub's own limits the harness may set (card 076): the organisation
-// invitation rate limit and lifetime, an invitation_limits_set event.
+// invitation rate limit and lifetime, an invitation_limits_set write.
 
 // limitsJSON is the limits in force.
 type limitsJSON struct {
@@ -26,7 +26,7 @@ type setLimitsRequest struct {
 	InvitationLifetime  *int `json:"invitation_lifetime"`
 }
 
-func setLimits(req setLimitsRequest) (eventlog.Payload, error) {
+func setLimits(req setLimitsRequest) (write.Payload, error) {
 	return orgdomain.InvitationLimitsSet{RateLimit: req.InvitationRateLimit, Lifetime: req.InvitationLifetime}, nil
 }
 

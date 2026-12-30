@@ -1,9 +1,9 @@
 # Milestone 2: issues, their comments, labels, milestones, assignees,
-# reactions, links and events.
+# reactions, links and writes.
 # One row per operation; optable.go says what each column means.
 #   REST read:  operationId | scopes | scopes on a 404 | App permissions
-#   REST write: the same, then | how it treats an App | events it appends
-#   Mutation:   Mutation.name | events it appends
+#   REST write: the same, then | how it treats an App | writes it writes
+#   Mutation:   Mutation.name | writes it writes
 
 # Issue, comment, label and reaction reads, first served for pull requests
 # (docs/rest-pull-requests.md)
@@ -56,7 +56,7 @@ issues/list-for-org                | "" | = | issues=read
 # update, lock and unlock accept pull_requests=write, and already answer a
 # plain issue's write with that alone 403 (plainIssueWriteHidden, review fixes
 # for 091).
-# Events: The update also labels, assigns and edits, closes and reopens a pull
+# Writes: The update also labels, assigns and edits, closes and reopens a pull
 # request, but the lab tells those through writes the twin doesn't make yet
 # (issues/add-labels, issues/add-assignees, pulls/update), whose acts would be
 # left out of the replay if their types were claimed here; so the update claims
@@ -66,7 +66,7 @@ issues/create | ""                | repo | issues=write                      | u
 issues/update | ""                | repo | issues=write; pull_requests=write | unmodelled | issue_edited, issue_closed, issue_reopened, issue_reason_changed, issue_type_changed, issue_milestoned, issue_demilestoned
 issues/lock   | public_repo, repo | repo | issues=write; pull_requests=write | unmodelled | issue_locked
 issues/unlock | public_repo, repo | -    | issues=write; pull_requests=write | unmodelled | issue_unlocked
-# Card 092: the issue mutations. updateIssue appends one event per cause its
+# Card 092: the issue mutations. updateIssue makes one write per cause its
 # input sets.
 Mutation.createIssue            | issue_opened
 Mutation.updateIssue            | issue_edited, issue_labeled, issue_unlabeled, issue_assigned, issue_unassigned, issue_milestoned, issue_demilestoned, issue_closed, issue_reopened, issue_type_changed
@@ -90,7 +90,7 @@ Mutation.transferIssue          | issue_transferred
 # App: a pull request's conversation comments (card 154): the bot posts, edits
 # and deletes its own. commentForWrite and IssuesCreateComment refuse the rest
 # by name (docs/app-writers.md#marker-comments).
-# Events: an issue comment posted, edited, deleted, pinned, unpinned, minimized
+# Writes: an issue comment posted, edited, deleted, pinned, unpinned, minimized
 # and shown again, over REST and GraphQL.
 issues/create-comment       | "" | repo | issues=write; pull_requests=write | allowed    | issue_comment_posted
 issues/update-comment       | "" | -    | issues=write; pull_requests=write | allowed    | issue_comment_edited
@@ -117,7 +117,7 @@ Mutation.unminimizeComment  | comment_unminimized
 # the label and milestone writes under issues and pull requests (they work on a
 # pull request's too), and the reads under issues and pull requests as the
 # other issue reads.
-# Events: add-labels and set-labels also make the labels the repository lacks
+# Writes: add-labels and set-labels also make the labels the repository lacks
 # (as an issue's create does).
 issues/create-label              | ""   | =    | issues=write; pull_requests=write | unmodelled | label_created
 issues/update-label              | ""   | -    | issues=write; pull_requests=write | unmodelled | label_changed
@@ -134,7 +134,7 @@ issues/create-milestone          | ""   | =    | issues=write; pull_requests=wri
 issues/update-milestone          | ""   | -    | issues=write; pull_requests=write | unmodelled | milestone_changed
 issues/delete-milestone          | ""   | =    | issues=write; pull_requests=write | unmodelled | milestone_deleted
 # The mutations: addLabelsToLabelable and the others make the issue facets'
-# events.
+# writes.
 Mutation.createLabel               | label_created
 Mutation.updateLabel               | label_changed
 Mutation.deleteLabel               | label_deleted
@@ -161,7 +161,7 @@ Mutation.clearLabelsFromLabelable  | issue_unlabeled
 # reaction back (card 353, docs/app-writers.md#reactions; believed); on a plain
 # issue it is not implemented, as a comment there, and the assignee writes
 # aren't modelled for one.
-# Events: an issue's or pull request's assignees and its reactions and its
+# Writes: an issue's or pull request's assignees and its reactions and its
 # comments', over REST and GraphQL. The mutations' reactions also reach a
 # review's and a review comment's (addReaction on a review, pr-bumps 327),
 # which claims the type for the whole of that capture.
@@ -191,7 +191,7 @@ Mutation.removeReaction                    | reaction_removed, commit_comment_re
 # Permissions: believed: GitHub's "Permissions required for GitHub Apps" lists
 # them under issues (they work on a pull request's issue too, which the twin
 # doesn't serve here).
-# Events: an issue's sub-issues and dependencies over REST and GraphQL, and
+# Writes: an issue's sub-issues and dependencies over REST and GraphQL, and
 # pins (GraphQL only). The lab tells none of them.
 issues/add-sub-issue                | ""   | = | issues=write | unmodelled | sub_issue_added
 issues/remove-sub-issue             | ""   | = | issues=write | unmodelled | sub_issue_removed

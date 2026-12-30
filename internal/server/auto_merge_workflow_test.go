@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerAutoMerges is an ordinary client workflow over the real HTTP server
@@ -162,8 +162,8 @@ func (c lifecycleClient) autoMerge(mutation string) autoMergeView {
 func TestAutoMergeWebhooks(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	h.f.tell(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/ledger", AllowAutoMerge: new(true)}),
-		eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci"}}}}}))
+	h.f.tell(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/ledger", AllowAutoMerge: new(true)}),
+		write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci"}}}}}))
 	id := fmt.Sprint(h.pull(world.RepoLedger, 1)["node_id"])
 	enable := func() {
 		h.mutate(`enablePullRequestAutoMerge(input: {pullRequestId: "` + id + `", mergeMethod: SQUASH})`)

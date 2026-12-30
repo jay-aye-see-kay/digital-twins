@@ -7,14 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-func npmPackument(t *testing.T, name string) (p pkgproj.Packument, read string) {
+func npmPackument(t *testing.T, name string) (p pkgdb.Packument, read string) {
 	t.Helper()
 	n, err := pkgdomain.ParseName(pkgdomain.NPM, name)
 	if err != nil {
@@ -22,7 +22,7 @@ func npmPackument(t *testing.T, name string) (p pkgproj.Packument, read string) 
 	}
 	tw := packagesTwin(t)
 	if err := tw.Exclusive(func() error {
-		if p, err = tw.Packages().Packument(t.Context(), orgproj.Viewer(world.Owner), n); err != nil {
+		if p, err = tw.Packages().Packument(t.Context(), orgdb.Viewer(world.Owner), n); err != nil {
 			return err //nolint:wrapcheck // for the test to report
 		}
 		read, err = readers(t.Context(), tw, pkgdomain.NPM, name)
@@ -73,10 +73,10 @@ func TestNPMPackagesStory(t *testing.T) {
 // tarballs writes the story's npm tarballs to files, by name and version.
 func tarballs(t *testing.T) map[string]string {
 	t.Helper()
-	events := twintest.Told(t, world.StoryPackages)
+	writes := twintest.Told(t, world.StoryPackages)
 	dir, out := t.TempDir(), map[string]string{}
-	for _, ev := range events {
-		if p, ok := ev.Payload.(pkgdomain.NPMVersionPublished); ok {
+	for _, w := range writes {
+		if p, ok := w.Payload.(pkgdomain.NPMVersionPublished); ok {
 			file := filepath.Join(dir, strings.NewReplacer("@", "", "/", "-").Replace(p.Package)+"-"+p.Version+".tgz")
 			if err := os.WriteFile(file, p.Tarball.Data, 0o600); err != nil {
 				t.Fatal(err)

@@ -10,7 +10,7 @@ import (
 
 // TestConsumerDiscardsPendingReview is an ordinary client workflow over the
 // real HTTP server (not a fidelity recording), as a review tool throws away
-// a draft (octokit's pulls.createReview without an event, then
+// a draft (octokit's pulls.createReview without a write, then
 // pulls.deletePendingReview) and starts over: alice asks bob to review her
 // acme/api#7; bob drafts a pending review with an inline comment, which
 // only he sees; alice's attempt to delete it is GitHub's 404 and changes
@@ -21,7 +21,7 @@ import (
 // consumer sees only that review, the request ended, and reviewDecision
 // APPROVED.
 //
-// Sources: "Create a review for a pull request" (no event makes a PENDING
+// Sources: "Create a review for a pull request" (no write makes a PENDING
 // review), "Delete a pending review for a pull request" (the 200 with the
 // review),
 // https://docs.github.com/en/rest/pulls/reviews?apiVersion=2022-11-28#delete-a-pending-review-for-a-pull-request;

@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const runsPath = "/repos/acme/api/actions/runs"
@@ -51,7 +51,7 @@ func (f actionsWorld) names(t *testing.T, r reply) string {
 func TestActionsRunFilters(t *testing.T) { //nolint:funlen // a table of every filter
 	t.Parallel()
 	f := newActionsWorld(t)
-	seq := f.event("alice", prdomain.WorkflowRunRequested{
+	seq := f.does("alice", prdomain.WorkflowRunRequested{
 		Repo: "acme/api", Path: ".github/workflows/release.yml", Name: "Release", Event: "workflow_dispatch", SHA: str(t, f.read(t, f.runPath("main")), "head_sha"),
 		Branch: "main", Title: "Release", Jobs: prdomain.Plan{{Key: "ship", Name: "ship", Labels: []string{"x"}}},
 	})
@@ -222,7 +222,7 @@ func TestActionsRunsAreTheirOwn(t *testing.T) {
 		}
 	}
 
-	f.append(eventlog.By("dave", orgdomain.RepoDeleted{Repo: "dave/api"}))
+	f.tell(write.By("dave", orgdomain.RepoDeleted{Repo: "dave/api"}))
 	refused := fmt.Sprintf("which is workflow run %d of this page", f.run["fork"])
 	for _, query := range []string{"", "per_page=3", "status=queued"} {
 		r := f.get("", runsPath+"?"+query)
@@ -246,7 +246,7 @@ func TestActionsRunsCounted(t *testing.T) {
 	head := statusHead(t, f)
 	const more = 2600
 	for range more {
-		f.append(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/many.yml", Name: "Many", Event: "schedule", SHA: head, Branch: "rework-config", Title: "T", Jobs: []prdomain.PlannedJob{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
+		f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/many.yml", Name: "Many", Event: "schedule", SHA: head, Branch: "rework-config", Title: "T", Jobs: []prdomain.PlannedJob{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
 	}
 	for _, c := range []struct {
 		path        string

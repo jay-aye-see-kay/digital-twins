@@ -4,21 +4,21 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// TestSettingsMutations (card 073): each settings mutation appends its one
-// event and answers with what a read shows a moment later.
+// TestSettingsMutations (card 073): each settings mutation makes its one
+// write and answers with what a read shows a moment later.
 func TestSettingsMutations(t *testing.T) {
 	f := newBase(t)
 	ops := str(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "ops") { id } }`).Data)["repository"])["id"])
 	acme := str(obj(obj(f.ask(world.Owner, `{ organization(login: "acme") { id } }`).Data)["organization"])["id"])
 	var r reply
 
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { updateRepository(input: {repositoryId: %q, name: "ops", description: "Ops", hasWikiEnabled: false,
 			pullRequestCreationPolicy: COLLABORATORS_ONLY, clientMutationId: "m1"}) { clientMutationId repository { description hasWikiEnabled pullRequestCreationPolicy } } }`, ops))
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoSettingsChanged{
@@ -27,44 +27,44 @@ func TestSettingsMutations(t *testing.T) {
 	}})
 	r.want(t, `{"updateRepository":{"clientMutationId":"m1","repository":{"description":"Ops","hasWikiEnabled":false,"pullRequestCreationPolicy":"COLLABORATORS_ONLY"}}}`)
 
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { updateRepositoryWebCommitSignoffSetting(input: {repositoryId: %q, webCommitSignoffRequired: true}) { repository { webCommitSignoffRequired } } }`, ops))
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoSettingsChanged{Repo: "acme/ops", RepoSettingsChange: orgdomain.RepoSettingsChange{WebCommitSignoffRequired: new(true)}}})
 	r.want(t, `{"updateRepositoryWebCommitSignoffSetting":{"repository":{"webCommitSignoffRequired":true}}}`)
 
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { archiveRepository(input: {repositoryId: %q}) { repository { isArchived } } }`, ops))
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoArchived{Repo: "acme/ops"}})
 	r.want(t, `{"archiveRepository":{"repository":{"isArchived":true}}}`)
 	// Archiving it again changes nothing; updating it is refused.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { archiveRepository(input: {repositoryId: %q}) { repository { isArchived } } }`, ops))
 	})
 	r.want(t, `{"archiveRepository":{"repository":{"isArchived":true}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { updateRepository(input: {repositoryId: %q, description: "later"}) { repository { id } } }`, ops))
 	})
 	r.wantError(t, typeForbidden, `["updateRepository"]`, msgArchived)
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { unarchiveRepository(input: {repositoryId: %q}) { repository { isArchived } } }`, ops))
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoUnarchived{Repo: "acme/ops"}})
 	r.want(t, `{"unarchiveRepository":{"repository":{"isArchived":false}}}`)
 
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { updateOrganizationWebCommitSignoffSetting(input: {organizationId: %q, webCommitSignoffRequired: true}) { organization { webCommitSignoffRequired } } }`, acme))
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.OrgSettingChanged{Org: "acme", WebCommitSignoffRequired: new(true)}})
 	r.want(t, `{"updateOrganizationWebCommitSignoffSetting":{"organization":{"webCommitSignoffRequired":true}}}`)
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { updateOrganizationAllowPrivateRepositoryForkingSetting(input: {organizationId: %q, forkingEnabled: true}) { organization { membersCanForkPrivateRepositories } } }`, acme))
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.OrgSettingChanged{Org: "acme", MembersCanForkPrivateRepos: new(true)}})
 	r.want(t, `{"updateOrganizationAllowPrivateRepositoryForkingSetting":{"organization":{"membersCanForkPrivateRepositories":true}}}`)
 }
 
 // TestSettingsMutationRefusals: each is an error at the mutation's path and
-// appends nothing.
+// writes nothing.
 func TestSettingsMutationRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-admin-org", Login: "alice", Scopes: []string{"repo", "admin:org"}}))
+	f.tell(write.By("alice", orgdomain.TokenIssued{Token: "alice-admin-org", Login: "alice", Scopes: []string{"repo", "admin:org"}}))
 	api := str(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { id } }`).Data)["repository"])["id"])
 	ops := str(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "ops") { id } }`).Data)["repository"])["id"])
 	acme := str(obj(obj(f.ask(world.Owner, `{ organization(login: "acme") { id } }`).Data)["organization"])["id"])
@@ -84,7 +84,7 @@ func TestSettingsMutationRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(c.login, `mutation { `+c.mutation+` { clientMutationId } }`) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.ask(c.login, `mutation { `+c.mutation+` { clientMutationId } }`) })
 			if c.message == "" {
 				if len(r.Errors) != 1 || str(r.Errors[0]["type"]) != c.typ {
 					t.Errorf("want one %s error: %s", c.typ, r.Raw)

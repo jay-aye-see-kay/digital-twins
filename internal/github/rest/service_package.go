@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 )
 
 // Packages (card 206): list, get, list versions and get a version, each for an
@@ -47,7 +47,7 @@ type ownerPaths struct{ login, api, link string }
 func (s *service) orgPackages(login string) packageOwner {
 	return func(ctx context.Context, x *exchange, v auth.Viewer) (ownerPaths, error) {
 		o, err := s.org(ctx, x, v, login)
-		return ownerPaths{o.Login, packagesPath(orgproj.KindOrganization, o.Login), orgPath(o, pathPackages)}, err
+		return ownerPaths{o.Login, packagesPath(orgdb.KindOrganization, o.Login), orgPath(o, pathPackages)}, err
 	}
 }
 
@@ -55,7 +55,7 @@ func (s *service) orgPackages(login string) packageOwner {
 func (s *service) userPackages(login string) packageOwner {
 	return func(ctx context.Context, x *exchange, _ auth.Viewer) (ownerPaths, error) {
 		u, err := s.reader.User(ctx, login)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return ownerPaths{}, x.notFound()
 		}
 		if err != nil {
@@ -75,7 +75,7 @@ func (s *service) ownPackages() packageOwner {
 // packagesPath is an account's packages, as the URLs in GitHub's examples have
 // it, those of /user/packages too.
 func packagesPath(kind, login string) string {
-	if kind == orgproj.KindOrganization {
+	if kind == orgdb.KindOrganization {
 		return "/orgs/" + login + pathPackages
 	}
 	return "/users/" + login + pathPackages
@@ -85,16 +85,16 @@ func packagesPath(kind, login string) string {
 // to packages at all: 401 with none, the integration 403 to an App and 403 without its
 // scopes, before the type, the owner or the package is looked at, so that a
 // refusal says nothing of them.
-func (s *service) packageAccess(ctx context.Context, x *exchange, owner packageOwner, kind string, a pkgproj.Action, scopeMessage string) (ownerPaths, error) {
+func (s *service) packageAccess(ctx context.Context, x *exchange, owner packageOwner, kind string, a pkgdb.Action, scopeMessage string) (ownerPaths, error) {
 	if s.packages == nil {
 		return ownerPaths{}, x.notImplemented("packages, without WithPackages")
 	}
-	switch err := pkgproj.Allows(x.cred, pkgproj.ViaREST, a); {
-	case errors.Is(err, pkgproj.ErrAnonymous):
+	switch err := pkgdb.Allows(x.cred, pkgdb.ViaREST, a); {
+	case errors.Is(err, pkgdb.ErrAnonymous):
 		return ownerPaths{}, x.requireAuth("", genericDocs)
-	case errors.Is(err, pkgproj.ErrIntegration):
+	case errors.Is(err, pkgdb.ErrIntegration):
 		return ownerPaths{}, x.bot()
-	case errors.Is(err, pkgproj.ErrScope):
+	case errors.Is(err, pkgdb.ErrScope):
 		return ownerPaths{}, x.fail(http.StatusForbidden, scopeMessage)
 	case err != nil:
 		return ownerPaths{}, fmt.Errorf("package access: %w", err)
@@ -114,7 +114,7 @@ func (s *service) packageAccess(ctx context.Context, x *exchange, owner packageO
 // packageError answers a read's error: what isn't there and what the viewer
 // can't read are the same 404.
 func packageError(x *exchange, err error) error {
-	if errors.Is(err, pkgproj.ErrNotFound) {
+	if errors.Is(err, pkgdb.ErrNotFound) {
 		return x.notFound()
 	}
 	return fmt.Errorf("packages: %w", err)
@@ -123,12 +123,12 @@ func packageError(x *exchange, err error) error {
 // listPackages is a page of an account's packages.
 func (s *service) listPackages(ctx context.Context, owner packageOwner, kind, visibility, perPage, pageNo string) ([]oas.Package, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	o, err := s.packageAccess(ctx, x, owner, kind, pkgproj.Pull, msgListPackages)
+	o, err := s.packageAccess(ctx, x, owner, kind, pkgdb.Pull, msgListPackages)
 	if err != nil {
 		return nil, err
 	}
-	switch pkgproj.Visibility(visibility) {
-	case "", pkgproj.Public, pkgproj.Private, pkgproj.Internal:
+	switch pkgdb.Visibility(visibility) {
+	case "", pkgdb.Public, pkgdb.Private, pkgdb.Internal:
 	default:
 		return nil, x.notImplemented(fmt.Sprintf("packages of visibility %q", visibility))
 	}
@@ -139,8 +139,8 @@ func (s *service) listPackages(ctx context.Context, owner packageOwner, kind, vi
 	if p.page > maxPackageResults/p.perPage {
 		return nil, x.fail(http.StatusBadRequest, msgPackagePage)
 	}
-	page, err := s.packages.Packages(ctx, v, o.login, pkgproj.PackageQuery{
-		Kind: pkgdomain.Kind(kind), Visibility: pkgproj.Visibility(visibility), Page: p.args(),
+	page, err := s.packages.Packages(ctx, v, o.login, pkgdb.PackageQuery{
+		Kind: pkgdomain.Kind(kind), Visibility: pkgdb.Visibility(visibility), Page: p.args(),
 	})
 	if err != nil {
 		return nil, packageError(x, err)
@@ -158,7 +158,7 @@ func (s *service) listPackages(ctx context.Context, owner packageOwner, kind, vi
 // getPackage is one package.
 func (s *service) getPackage(ctx context.Context, owner packageOwner, kind oas.PackageType, name string) (*oas.Package, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	o, err := s.packageAccess(ctx, x, owner, string(kind), pkgproj.Pull, msgGetPackage)
+	o, err := s.packageAccess(ctx, x, owner, string(kind), pkgdb.Pull, msgGetPackage)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func queryVersionPage(ctx context.Context) versionPage {
 // listVersions is a page of a package's versions.
 func (s *service) listVersions(ctx context.Context, owner packageOwner, kind oas.PackageType, name string, q versionPage) ([]oas.PackageVersion, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	o, err := s.packageAccess(ctx, x, owner, string(kind), pkgproj.Pull, msgGetPackage)
+	o, err := s.packageAccess(ctx, x, owner, string(kind), pkgdb.Pull, msgGetPackage)
 	if err != nil {
 		return nil, err
 	}
@@ -231,13 +231,13 @@ func (s *service) listVersions(ctx context.Context, owner packageOwner, kind oas
 // getVersion is one version of a package.
 func (s *service) getVersion(ctx context.Context, owner packageOwner, kind oas.PackageType, name string, id int) (*oas.PackageVersion, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	o, err := s.packageAccess(ctx, x, owner, string(kind), pkgproj.Pull, msgGetPackage)
+	o, err := s.packageAccess(ctx, x, owner, string(kind), pkgdb.Pull, msgGetPackage)
 	if err != nil {
 		return nil, err
 	}
 	n := packageName(o, kind, name)
 	pv, err := s.packages.VersionByID(ctx, v, n, int64(id))
-	if errors.Is(err, pkgproj.ErrNotFound) {
+	if errors.Is(err, pkgdb.ErrNotFound) {
 		if gone, err := s.packages.DeletedVersionByID(ctx, v, n, int64(id)); err == nil && gone.Restorable {
 			return nil, x.notImplemented("a deleted version by its ID (K33 in docs/packages.md)")
 		}
@@ -271,8 +271,8 @@ func packagePage(o ownerPaths, n pkgdomain.Name) string {
 // packageObj is a package. Its repository has the fields GitHub's example has,
 // and is left out for a package linked to none, as there, and for a viewer who
 // can't read it (believed: K29).
-func (s *service) packageObj(ctx context.Context, x *exchange, v auth.Viewer, o ownerPaths, p pkgproj.Package) (*obj, error) {
-	if p.Visibility == pkgproj.Internal {
+func (s *service) packageObj(ctx context.Context, x *exchange, v auth.Viewer, o ownerPaths, p pkgdb.Package) (*obj, error) {
+	if p.Visibility == pkgdb.Internal {
 		return nil, x.notImplemented("the visibility of an internal package, which GitHub's schema has no word for (K2 in docs/packages.md)")
 	}
 	b := newObj().
@@ -284,7 +284,7 @@ func (s *service) packageObj(ctx context.Context, x *exchange, v auth.Viewer, o 
 		switch r, err := s.reader.RepoByID(ctx, v, *p.RepoID); {
 		case err == nil:
 			b.set("repository", x.simpleRepoObj(r))
-		case !errors.Is(err, orgproj.ErrNotFound):
+		case !errors.Is(err, orgdb.ErrNotFound):
 			return nil, fmt.Errorf("package repository: %w", err)
 		}
 	}
@@ -295,7 +295,7 @@ func (s *service) packageObj(ctx context.Context, x *exchange, v auth.Viewer, o 
 // there when it was published with them, as in GitHub's examples, and deleted_at
 // when it is deleted. A container's metadata has its tags; npm's has the type
 // alone, as in the examples, so nothing here shows a dist-tag.
-func (x *exchange) versionObj(o ownerPaths, n pkgdomain.Name, pv pkgproj.Version) *obj {
+func (x *exchange) versionObj(o ownerPaths, n pkgdomain.Name, pv pkgdb.Version) *obj {
 	path := packagePath(n)
 	b := newObj().
 		set("id", pv.ID).set("name", pv.Name).

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -26,7 +26,7 @@ func issueDependenciesPayload(ctx context.Context, s *service, x *exchange, p we
 	if err != nil {
 		return nil, fmt.Errorf("payload repository: %w", err)
 	}
-	if r.Owner.Kind != orgproj.KindOrganization {
+	if r.Owner.Kind != orgdb.KindOrganization {
 		return nil, x.notImplemented("a dependency in a user's repository: the schema requires an organization, and what is sent without one isn't documented (open question W183)")
 	}
 	return s.issueLink(ctx, x, p, "blocked_issue", "blocking_issue", strings.HasPrefix(p.Action, "blocking"))
@@ -47,7 +47,7 @@ func (s *service) issueLink(ctx context.Context, x *exchange, p webhook.Payload,
 		other bool
 	}{{under, about.Under, otherUnder}, {over, about.Over, !otherUnder}} {
 		is, err := s.pulls.IssueByID(ctx, x.viewer, end.id)
-		if errors.Is(err, prproj.ErrNotFound) {
+		if errors.Is(err, prdb.ErrNotFound) {
 			return nil, x.notImplemented("a link to an issue the installation can't read: what is sent of it isn't documented (open question W182)")
 		}
 		if err != nil {

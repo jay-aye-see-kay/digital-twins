@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/sealedbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // secretBody is the body that sets a secret: its value sealed for the public key at path,
@@ -46,7 +46,7 @@ func TestRepoSecrets(t *testing.T) { //nolint:gocognit,funlen // one repository'
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(variablesApps()...)
+			f.tell(variablesApps()...)
 			send := func(method, viewer, path, body string, status int, message string) reply {
 				t.Helper()
 				r := f.send(method, viewer, path, body, "X-GitHub-Api-Version", version)
@@ -95,7 +95,7 @@ func TestRepoSecrets(t *testing.T) { //nolint:gocognit,funlen // one repository'
 			_, id, _ := strings.Cut(hunter, `"key_id"`)
 			foreign = box + `"key_id"` + id
 
-			twintest.WantAppended(t, f.tw, func() {
+			twintest.WantWrites(t, f.tw, func() {
 				if r := send(http.MethodPut, "token:alice-token", path+"/deploy_key", hunter, http.StatusCreated, ""); strings.TrimSpace(r.Raw) != "{}" {
 					t.Errorf("a new secret is answered %s, want {}", r.Raw)
 				}
@@ -104,7 +104,7 @@ func TestRepoSecrets(t *testing.T) { //nolint:gocognit,funlen // one repository'
 			if first["name"] != "DEPLOY_KEY" || first["created_at"] != first["updated_at"] || len(first) != 3 {
 				t.Errorf("the secret: %v", first)
 			}
-			twintest.WantAppended(t, f.tw, func() {
+			twintest.WantWrites(t, f.tw, func() {
 				if r := send(http.MethodPut, "token:keeper-token", path+"/DEPLOY_KEY", foreign, http.StatusNoContent, ""); r.Raw != "" {
 					t.Errorf("a secret that was there is answered %q", r.Raw)
 				}
@@ -141,7 +141,7 @@ func TestOrgSecrets(t *testing.T) { //nolint:funlen,gocognit // one organisation
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(variablesApps()...)
+			f.tell(variablesApps()...)
 			send := func(method, viewer, path, body string, status int, message string) reply {
 				t.Helper()
 				r := f.send(method, viewer, path, body, "X-GitHub-Api-Version", version)
@@ -215,7 +215,7 @@ func TestOrgSecrets(t *testing.T) { //nolint:funlen,gocognit // one organisation
 			if public, private := shared("api"), shared("vault"); public != "CHOSEN EVERYWHERE" || private != "CHOSEN EVERYWHERE INSIDE" {
 				t.Errorf("shared with the public repository %q, with the private one %q", public, private)
 			}
-			f.append(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "free", Space: 1, PrivateRepos: 1, Seats: 5}))
+			f.tell(write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "free", Space: 1, PrivateRepos: 1, Seats: 5}))
 			if public, private := shared("api"), shared("vault"); public != "CHOSEN EVERYWHERE" || private != "" {
 				t.Errorf("on the Free plan: shared with the public repository %q, with the private one %q", public, private)
 			}

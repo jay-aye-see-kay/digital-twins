@@ -2,7 +2,7 @@
 // and which are deprecated, who may publish one, and who may read them. Its rules are in
 // docs/npm.md, "Publishing", "Dist-tags", "Deprecating" and "Who may do what".
 //
-// It judges a change once, for an event of a story and for a request alike: a refusal
+// It judges a change once, for a write of a story and for a request alike: a refusal
 // wraps one of the errors below beside eventlog's own, and the registry's API has npm's
 // words for each.
 package pkgdomain
@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Why npm refuses a publish, a dist-tag or a deprecation.
@@ -66,36 +66,36 @@ const (
 	Restricted Access = "restricted"
 )
 
-// New returns the module, after orgdomain's. It reads the tarballs that writes name through
+// Module returns the module, after orgdomain's. It reads the tarballs that writes name through
 // tarballs.
-func New(tarballs *Tarballs) projection.Module {
-	return projection.Module{
+func Module(tarballs *Tarballs) statedb.Module {
+	return statedb.Module{
 		Name:     "packages",
-		Payloads: []eventlog.Payload{VersionPublished{}, DistTagSet{}, DistTagRemoved{}, VersionsDeprecated{}},
+		Payloads: []write.Payload{VersionPublished{}, DistTagSet{}, DistTagRemoved{}, VersionsDeprecated{}},
 		Schema:   schema(),
-		Check: func(db projection.DB, ev eventlog.Event) error {
-			switch p := ev.Payload.(type) {
+		Check: func(db statedb.DB, w write.Write) error {
+			switch p := w.Payload.(type) {
 			case VersionPublished:
-				return p.check(db, ev, tarballs)
+				return p.check(db, w, tarballs)
 			case DistTagSet:
-				return p.check(db, ev)
+				return p.check(db, w)
 			case DistTagRemoved:
-				return p.check(db, ev)
+				return p.check(db, w)
 			case VersionsDeprecated:
-				return p.check(db, ev)
+				return p.check(db, w)
 			}
 			return nil
 		},
-		Apply: func(tx projection.Tx, ev eventlog.Event) error {
-			switch p := ev.Payload.(type) {
+		Apply: func(tx statedb.Tx, w write.Write) error {
+			switch p := w.Payload.(type) {
 			case VersionPublished:
-				return p.apply(tx, ev, tarballs)
+				return p.apply(tx, w, tarballs)
 			case DistTagSet:
-				return p.apply(tx, ev)
+				return p.apply(tx, w)
 			case DistTagRemoved:
-				return p.apply(tx, ev)
+				return p.apply(tx, w)
 			case VersionsDeprecated:
-				return p.apply(tx, ev)
+				return p.apply(tx, w)
 			}
 			return nil
 		},
@@ -158,28 +158,28 @@ func schema() []string {
 // known of the version. It is the first thing that a publish asks, and the registry's API
 // asks it too, for what npm refuses between this and the rest: what the token may do, and a
 // code. The error is ErrName, ErrScope, ErrUnseen or ErrPermission.
-func MayPublish(db projection.DB, user, name string) error {
+func MayPublish(db statedb.DB, user, name string) error {
 	n, ok := npmdoc.ParseName(name)
 	switch {
 	case !ok:
-		return fmt.Errorf("%w: %w: %q", eventlog.ErrInvalid, ErrName, name)
+		return fmt.Errorf("%w: %w: %q", write.ErrInvalid, ErrName, name)
 	case accessOf(db, name) != "":
 		return MayChange(db, user, name)
 	case n.Scope == "", n.Scope == user, orgdomain.RoleOf(db, n.Scope, user) != "":
 		return nil
 	case !orgdomain.IsUser(db, n.Scope) && !orgdomain.IsOrg(db, n.Scope):
-		return fmt.Errorf("%w: %w: %q", eventlog.ErrReference, ErrScope, n.Scope)
+		return fmt.Errorf("%w: %w: %q", write.ErrReference, ErrScope, n.Scope)
 	}
-	return fmt.Errorf("%w: %w: %q can't make a package in the scope %q", eventlog.ErrNotAllowed, ErrUnseen, user, n.Scope)
+	return fmt.Errorf("%w: %w: %q can't make a package in the scope %q", write.ErrNotAllowed, ErrUnseen, user, n.Scope)
 }
 
 // MayChange is whether a user may move the dist-tags of a package that is there, and
 // deprecate its versions. The registry's API asks it as it does MayPublish. The error is
 // ErrUnseen or ErrPermission.
-func MayChange(db projection.DB, user, name string) error {
+func MayChange(db statedb.DB, user, name string) error {
 	access := accessOf(db, name)
 	if access == "" {
-		return fmt.Errorf("%w: %w: %s", eventlog.ErrReference, ErrUnseen, name)
+		return fmt.Errorf("%w: %w: %s", write.ErrReference, ErrUnseen, name)
 	}
 	var can orgdomain.Permission
 	n, _ := npmdoc.ParseName(name)
@@ -192,36 +192,36 @@ func MayChange(db projection.DB, user, name string) error {
 	case can == orgdomain.ReadWrite:
 		return nil
 	case can == orgdomain.ReadOnly, access == Public:
-		return fmt.Errorf("%w: %w: %q, %s", eventlog.ErrNotAllowed, ErrPermission, user, name)
+		return fmt.Errorf("%w: %w: %q, %s", write.ErrNotAllowed, ErrPermission, user, name)
 	}
-	return fmt.Errorf("%w: %w: %q, %s", eventlog.ErrNotAllowed, ErrUnseen, user, name)
+	return fmt.Errorf("%w: %w: %q, %s", write.ErrNotAllowed, ErrUnseen, user, name)
 }
 
 // mayChange is MayChange for who does a command: the harness may do what anybody may.
-func mayChange(db projection.DB, ev eventlog.Event, name string) error {
-	if ev.Actor == eventlog.HarnessActor && accessOf(db, name) != "" {
+func mayChange(db statedb.DB, w write.Write, name string) error {
+	if w.Actor == write.HarnessActor && accessOf(db, name) != "" {
 		return nil
 	}
-	return MayChange(db, ev.Actor, name)
+	return MayChange(db, w.Actor, name)
 }
 
 // accessOf is a package's, "" for none that is there.
-func accessOf(db projection.DB, name string) (a Access) {
+func accessOf(db statedb.DB, name string) (a Access) {
 	db.Get(`SELECT access FROM packages WHERE name = ?`, []any{name}, &a)
 	return a
 }
 
 // Published is when a version of a package was published, and false for none that is there.
-func Published(db projection.DB, name, version string) (at time.Time, there bool) {
+func Published(db statedb.DB, name, version string) (at time.Time, there bool) {
 	there = db.Get(`SELECT v.published_at FROM versions v JOIN packages p ON p.id = v.package_id WHERE p.name = ? AND v.version = ?`,
-		[]any{name, version}, projection.ScanTime(&at))
+		[]any{name, version}, statedb.ScanTime(&at))
 	return at, there
 }
 
 // Similar is the package that a new one's name is too like, or "". Only names with no
 // scope are compared [D18]. npm doesn't say how, and has refused names that this allows
 // (docs/npm.md, Q6): here they are alike if only '-', '_' and '.' tell them apart.
-func Similar(db projection.DB, name npmdoc.Name) (like string) {
+func Similar(db statedb.DB, name npmdoc.Name) (like string) {
 	if name.Scope == "" && accessOf(db, name.String()) == "" {
 		db.Get(`SELECT name FROM packages WHERE bare = ?`, []any{bare(name)}, &like)
 	}

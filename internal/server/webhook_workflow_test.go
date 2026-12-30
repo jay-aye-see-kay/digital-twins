@@ -13,10 +13,10 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // owedAfter is the deliveries whose cause is after the sequence, as the control
@@ -84,9 +84,9 @@ type courierSteps struct {
 	reading map[string]map[string]any
 }
 
-func (s *courierSteps) tell(t *testing.T, step string, p eventlog.Payload) {
+func (s *courierSteps) tell(t *testing.T, step string, p write.Payload) {
 	t.Helper()
-	s.f.tell(eventlog.By("owen", p))
+	s.f.tell(write.By("owen", p))
 	r := s.f.do(http.MethodGet, "/orgs/acme/installation", s.jwt(), "")
 	if r.status == http.StatusOK {
 		var in map[string]any
@@ -95,7 +95,7 @@ func (s *courierSteps) tell(t *testing.T, step string, p eventlog.Payload) {
 	}
 }
 
-func (s *courierSteps) changed(repos ...string) eventlog.Payload {
+func (s *courierSteps) changed(repos ...string) write.Payload {
 	return orgdomain.AppInstallationChanged{App: courier, Org: "acme", Selection: selectionOf(repos), Repos: repos, Permissions: s.perms}
 }
 
@@ -117,7 +117,7 @@ func TestInstallationWebhooks(t *testing.T) { //nolint:funlen // one life, step 
 	f, apps := newAppReviewer(t, "http://127.0.0.1:8181/webhook")
 	start := f.twin.Status().Seq
 
-	f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: "courier", Name: "Courier", Owner: "acme", ClientID: world.WriterClientID(courier), URL: "https://acme.test/courier", PublicKey: appkey.PublicPEM(appkey.For(courier)), Permissions: map[string]string{"contents": "write", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: courierURL, ContentType: orgdomain.HookJSON, Secret: courierSecret}}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "courier", Name: "Courier", Owner: "acme", ClientID: world.WriterClientID(courier), URL: "https://acme.test/courier", PublicKey: appkey.PublicPEM(appkey.For(courier)), Permissions: map[string]string{"contents": "write", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: courierURL, ContentType: orgdomain.HookJSON, Secret: courierSecret}}))
 	s := &courierSteps{f: f, jwt: func() string { return apps.JWT(courier) }, perms: map[string]string{"metadata": "read"}, reading: map[string]map[string]any{}}
 	s.tell(t, "installed", orgdomain.AppInstalled{App: courier, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: s.perms})
 	s.tell(t, "swapped", s.changed("api", "ops"))
@@ -231,24 +231,24 @@ func TestWebhooksThatCantBeMade(t *testing.T) {
 	permissions := world.ReviewerPermissions()
 	steps := []struct {
 		name string
-		line []eventlog.Draft
+		line []write.Draft
 		want []string // what is owed, or the withheld one's reason
 	}{
-		{"a comment", []eventlog.Draft{eventlog.By("alice", prdomain.IssueCommentPosted{Repo: "acme/ledger", Number: 1, Body: "hi"})}, []string{"issue_comment created"}},
-		{"a comment where it isn't installed", []eventlog.Draft{eventlog.By("alice", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 1, Body: "hi"})}, nil},
-		{"a new URL", []eventlog.Draft{eventlog.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", URL: new("http://127.0.0.1:9/b")})}, []string{"ping: W9"}},
-		{"a new secret", []eventlog.Draft{eventlog.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", Secret: new("other")})}, nil},
-		{"no change", []eventlog.Draft{eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: permissions})}, nil},
-		{"every repository", []eventlog.Draft{eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: permissions})}, []string{"installation_repositories added"}},
-		{"a repository made", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "fresh", Visibility: orgdomain.Private})}, []string{"installation_repositories: W19", "label: W86", "repository created"}},
-		{"a repository deleted", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoDeleted{Repo: "acme/fresh"})}, []string{"installation_repositories: W19"}},
-		{"one repository again", []eventlog.Draft{eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: permissions})}, []string{"installation_repositories: W18"}},
-		{"fewer permissions", []eventlog.Draft{eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"metadata": "read"}})}, []string{"installation: W17"}},
-		{"a comment it may not read", []eventlog.Draft{eventlog.By("alice", prdomain.IssueCommentPosted{Repo: "acme/ledger", Number: 1, Body: "hi"})}, nil},
-		{"made inactive", []eventlog.Draft{eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Active: new(false)})}, nil},
-		{"changed while inactive", []eventlog.Draft{eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: permissions})}, nil},
-		{"made active", []eventlog.Draft{eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Active: new(true)})}, []string{"ping: W9"}},
-		{"uninstalled", []eventlog.Draft{eventlog.By("owen", orgdomain.AppUninstalled{App: "reviewer", Org: "acme"})}, []string{"installation deleted"}},
+		{"a comment", []write.Draft{write.By("alice", prdomain.IssueCommentPosted{Repo: "acme/ledger", Number: 1, Body: "hi"})}, []string{"issue_comment created"}},
+		{"a comment where it isn't installed", []write.Draft{write.By("alice", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 1, Body: "hi"})}, nil},
+		{"a new URL", []write.Draft{write.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", URL: new("http://127.0.0.1:9/b")})}, []string{"ping: W9"}},
+		{"a new secret", []write.Draft{write.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", Secret: new("other")})}, nil},
+		{"no change", []write.Draft{write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: permissions})}, nil},
+		{"every repository", []write.Draft{write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: permissions})}, []string{"installation_repositories added"}},
+		{"a repository made", []write.Draft{write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "fresh", Visibility: orgdomain.Private})}, []string{"installation_repositories: W19", "label: W86", "repository created"}},
+		{"a repository deleted", []write.Draft{write.By("owen", orgdomain.RepoDeleted{Repo: "acme/fresh"})}, []string{"installation_repositories: W19"}},
+		{"one repository again", []write.Draft{write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: permissions})}, []string{"installation_repositories: W18"}},
+		{"fewer permissions", []write.Draft{write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"metadata": "read"}})}, []string{"installation: W17"}},
+		{"a comment it may not read", []write.Draft{write.By("alice", prdomain.IssueCommentPosted{Repo: "acme/ledger", Number: 1, Body: "hi"})}, nil},
+		{"made inactive", []write.Draft{write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Active: new(false)})}, nil},
+		{"changed while inactive", []write.Draft{write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: permissions})}, nil},
+		{"made active", []write.Draft{write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Active: new(true)})}, []string{"ping: W9"}},
+		{"uninstalled", []write.Draft{write.By("owen", orgdomain.AppUninstalled{App: "reviewer", Org: "acme"})}, []string{"installation deleted"}},
 	}
 	watched := map[string]bool{}
 	for _, step := range steps {

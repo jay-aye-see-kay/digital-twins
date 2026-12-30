@@ -140,7 +140,7 @@ func rulesetReads(c lifecycleClient, id int64) string {
 }
 
 // TestRulesetWritesAreTheSameEvent: each ruleset write, sent over REST to one
-// twin and as its mutation to another from the same seed and clock, appends the
+// twin and as its mutation to another from the same seed and clock, writes the
 // same event and reads back the same over both APIs, and what one API refuses
 // the other does.
 func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one table
@@ -167,7 +167,7 @@ func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one tab
 		t.Fatalf("no owner: %v", org)
 	}
 	bob, team, ci := ids.Node(ids.User, who.User.DatabaseID), ids.TeamNode(int64(orgID), who.Organization.Team.DatabaseID), ids.Node(ids.App, app.ID)
-	// The first event made is the ruleset the later writes are about.
+	// The first write made is the ruleset the later writes are about.
 	id := before + 1
 	const path = "/repos/acme/api/rulesets"
 	var node string
@@ -264,8 +264,8 @@ func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one tab
 		}
 		var r reply
 		var errs []string
-		restAppended := twintest.Appended(t, restTwin, func() { r = rest.do(step.method, to, step.body) })
-		appended := twintest.Appended(t, gqlTwin, func() {
+		restWrites := twintest.Wrote(t, restTwin, func() { r = rest.do(step.method, to, step.body) })
+		writes := twintest.Wrote(t, gqlTwin, func() {
 			_, errs = gql.graphqlVars(`mutation { `+mutation+`(input: {`+input+`}) { clientMutationId } }`, nil)
 		})
 		want := 1
@@ -273,11 +273,11 @@ func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one tab
 			want = 0
 		}
 		events += want
-		if r.status != wantStatus || !strings.Contains(r.body, step.says) || len(restAppended) != want {
-			t.Fatalf("%s, REST: %d %s, and %d events", step.name, r.status, r.body, len(restAppended))
+		if r.status != wantStatus || !strings.Contains(r.body, step.says) || len(restWrites) != want {
+			t.Fatalf("%s, REST: %d %s, and %d writes", step.name, r.status, r.body, len(restWrites))
 		}
-		if len(appended) != want || (len(errs) == 0) != (step.typ == "") {
-			t.Fatalf("%s, GraphQL: %v, and %d events", step.name, errs, len(appended))
+		if len(writes) != want || (len(errs) == 0) != (step.typ == "") {
+			t.Fatalf("%s, GraphQL: %v, and %d writes", step.name, errs, len(writes))
 		}
 		if step.typ != "" && (len(errs) != 1 || !strings.Contains(errs[0], `"`+step.typ+`"`) || !strings.Contains(errs[0], step.says)) {
 			t.Errorf("%s, GraphQL: %v, want %s saying %q", step.name, errs, step.typ, step.says)

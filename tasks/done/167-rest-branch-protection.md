@@ -10,7 +10,7 @@ An admin, or an App with `administration:write`, reads, sets and removes a branc
 
 ## Context
 
-[Reading and writing rules](../../docs/domain-branch-protection.md#reading-and-writing-rules): who gets which answer, the answers that aren't a rule, what `PUT` replaces and keeps, wildcards. The six operations: `repos/get-`, `update-` and `delete-branch-protection`, `repos/get-`, `update-` and `delete-pull-request-review-protection`. [Adding an operation](../../docs/rest-codegen.md); [writes](../../docs/event-log.md#writes). Recorded answers in both versions: `PUT` 200 (`merge-gate` 002, `merge-ok` 002, `review-decision` 002, `git-rest` 252, 260, 579, 587), `PATCH` 200 (`review-decision` 072, 096), `DELETE` 204 (`merge-gate` 155, `merge-ok` 077, `review-decision` 137, `git-rest` 262, 589). `captures/` has the bodies sent.
+[Reading and writing rules](../../docs/domain-branch-protection.md#reading-and-writing-rules): who gets which answer, the answers that aren't a rule, what `PUT` replaces and keeps, wildcards. The six operations: `repos/get-`, `update-` and `delete-branch-protection`, `repos/get-`, `update-` and `delete-pull-request-review-protection`. [Adding an operation](../../docs/rest-codegen.md); [writes](../../docs/writes.md#writes). Recorded answers in both versions: `PUT` 200 (`merge-gate` 002, `merge-ok` 002, `review-decision` 002, `git-rest` 252, 260, 579, 587), `PATCH` 200 (`review-decision` 072, 096), `DELETE` 204 (`merge-gate` 155, `merge-ok` 077, `review-decision` 137, `git-rest` 262, 589). `captures/` has the bodies sent.
 
 ## In scope
 
@@ -38,7 +38,7 @@ The other 27 operations (168, 169, 174, 175). Any new effect.
 **Built.** An admin, or an App with `administration`, reads, sets and removes a branch's protection over REST, whole and by its review part, in both versions.
 
 - **REST**: [service_protection.go](../../internal/github/rest/service_protection.go) (`protected` answers who may ask and every case that isn't a rule; `protectionObj` renders a rule, `reviewsObj` and `requiredChecksObj` its parts) and [service_protection_write.go](../../internal/github/rest/service_protection_write.go) (`ruleFrom` builds a rule from a body with `reviewsFrom` and `checksFrom`; `writeRule` records it; `wrongType` is the 422 for a body of the wrong shape).
-- **Reads under it**: [read_protection.go](../../internal/projection/prproj/read_protection.go) (a branch's effective rule with every setting and list, and whether an App ever reported a check) and `orgproj`'s `OrgPlanName`. `prdomain.CheckPlan` is exported, so the API and the domain ask one plan rule.
+- **Reads under it**: [read_protection.go](../../internal/github/prdb/read_protection.go) (a branch's effective rule with every setting and list, and whether an App ever reported a check) and `orgproj`'s `OrgPlanName`. `prdomain.CheckPlan` is exported, so the API and the domain ask one plan rule.
 - **Generator**: `protectionBody` in `trim.go` lets a `PUT` leave out `contexts` and send a switch as null.
 - **Tests**: who, the answers that aren't a rule, both plans, Apps, exact bodies, events, unbuilt settings, refused bodies, checks and wildcards in `service_protection_test.go`; `TestConsumerProtectsABranch`, registered as a contract.
 

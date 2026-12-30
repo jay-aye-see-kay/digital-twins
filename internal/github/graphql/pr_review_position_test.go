@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -25,7 +25,7 @@ func TestReviewCommentsByPositionGraphQL(t *testing.T) {
 	f := newBase(t)
 	pr11 := pullNodeID(t, f, "api", 11)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReview(input: {pullRequestId: %q, comments: [{path: "routes.go", position: 4, body: "Added"}]}) {
 			pullRequestReview { id databaseId state comments(first: 5) { nodes { %s } } } } }`, pr11, placeFields))
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewStarted{Repo: "acme/api", Number: 11,
@@ -42,7 +42,7 @@ func TestReviewCommentsByPositionGraphQL(t *testing.T) {
 	}
 
 	// addPullRequestReviewComment adds one to the pending review.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReviewComment(input: {pullRequestReviewId: %q, path: "routes.go", position: 2, body: "Context"}) {
 			comment { %s pullRequestReview { id } } commentEdge { node { position } } } }`, str(review["id"]), placeFields))
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 11, Review: int64(num(review["databaseId"])),
@@ -53,7 +53,7 @@ func TestReviewCommentsByPositionGraphQL(t *testing.T) {
 		t.Errorf("the drafted comment: %s", r.Raw)
 	}
 	// A position past the diff, or a later hunk's header, names no line.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReviewComment(input: {pullRequestId: %q, path: "routes.go", position: 8, body: "x"}) { clientMutationId } }`, pr11))
 	})
 	wantNotImplemented(t, r, "addPullRequestReviewComment")
@@ -69,7 +69,7 @@ func TestReviewThreadAcrossSidesGraphQL(t *testing.T) {
 	f := newBase(t)
 	pr11 := pullNodeID(t, f, "api", 11)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReview(input: {pullRequestId: %q, event: COMMENT,
 			threads: [{path: "routes.go", startLine: 6, startSide: LEFT, line: 8, side: RIGHT, body: "Both sides"}]}) {
 			pullRequestReview { id } } }`, pr11))
@@ -81,7 +81,7 @@ func TestReviewThreadAcrossSidesGraphQL(t *testing.T) {
 	r = f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 11) { reviewThreads(first: 5) { nodes { startLine startDiffSide line diffSide } } } } }`)
 	r.want(t, `{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"startLine":6,"startDiffSide":"LEFT","line":8,"diffSide":"RIGHT"}]}}}}`)
 
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReview(input: {pullRequestId: %q, event: COMMENT,
 			threads: [{path: "routes.go", startLine: 8, line: 6, side: LEFT, body: "x"}]}) { clientMutationId } }`, pr11))
 	})

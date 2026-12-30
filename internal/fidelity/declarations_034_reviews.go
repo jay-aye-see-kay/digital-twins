@@ -14,7 +14,7 @@ func reviewExtrasDeclarations() []Declared {
 	const (
 		count   = "REST's review_comments read 1 for alpha a second after bravo's pending comment was made, then 0 for bravo (its author) at 5 s, and never counted admin's pending comment; and it read 1 a second after admin's file-level comment where the next reads gave 2. The twin counts published comments at once (docs/domain-pull-requests.md \"Reviews\")"
 		late    = "admin's file-level comment (04:09:25) bumps the pull request on the delayed path; GraphQL still read 04:09:11 at 04:09:35, past the lab's 10 s updated_at_delay, and REST read 04:09:25 at 04:09:39 (docs/consistency.md)"
-		order   = "after bravo's change request (04:10:13) latestReviews listed admin's comment (04:09:38) first, oldest first, where its reads before it were newest first; the twin orders newest first by submission (prproj.LatestReviews)"
+		order   = "after bravo's change request (04:10:13) latestReviews listed admin's comment (04:09:38) first, oldest first, where its reads before it were newest first; the twin orders newest first by submission (prdb.LatestReviews)"
 		message = "alpha's 404 for bravo's pending review names it in a GraphQL error, \"Could not resolve to a node with the global id of '<node ID>'\", which the twin gives with its own node ID; the normaliser replaces node IDs under id keys, not inside messages (backlog: normalise-ids-in-messages)"
 	)
 	return []Declared{

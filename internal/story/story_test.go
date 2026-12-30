@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 //nolint:funlen // a table of one story per refusal
@@ -24,15 +24,15 @@ func TestStoriesAreValidatedByTheLogsOwnRules(t *testing.T) {
 	}{
 		"a member who has no account": {
 			func(w *story.World) { w.User("alice"); w.Org("acme", "alice").Member("ghost") },
-			eventlog.ErrReference,
+			write.ErrReference,
 		},
 		"an org created by someone who has no account": {
 			func(w *story.World) { w.Org("acme", "ghost") },
-			eventlog.ErrReference,
+			write.ErrReference,
 		},
 		"a repository twice": {
 			func(w *story.World) { w.User("a"); o := w.Org("acme", "a"); o.Repo("api"); o.Repo("api") },
-			eventlog.ErrExists,
+			write.ErrExists,
 		},
 		"a collaborator granted by someone who isn't an admin": {
 			func(w *story.World) {
@@ -44,7 +44,7 @@ func TestStoriesAreValidatedByTheLogsOwnRules(t *testing.T) {
 				o.Member("b")
 				r.By("b").Collaborator("c", orgdomain.Write)
 			},
-			eventlog.ErrNotAllowed,
+			write.ErrNotAllowed,
 		},
 		"user repository collaborators are write only": {
 			func(w *story.World) {
@@ -52,18 +52,18 @@ func TestStoriesAreValidatedByTheLogsOwnRules(t *testing.T) {
 				w.User("b")
 				a.Repo("r").Collaborator("b", orgdomain.Admin)
 			},
-			eventlog.ErrNotAllowed,
+			write.ErrNotAllowed,
 		},
 		"time going backwards": {
 			func(w *story.World) { w.User("a"); w.At(t0().Add(-time.Hour)).User("b") },
-			eventlog.ErrTimestamp,
+			write.ErrTimestamp,
 		},
 		"a bot token issued by anyone but the harness": {
 			func(w *story.World) {
 				w.User("a")
 				w.Do("a", orgdomain.TokenIssued{Token: "x", Login: "nobody[bot]"})
 			},
-			eventlog.ErrReference,
+			write.ErrReference,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -76,8 +76,8 @@ func TestStoriesAreValidatedByTheLogsOwnRules(t *testing.T) {
 				t.Errorf("error = %v, want ErrStory wrapping %v", err, tc.want)
 			}
 			// Everything that reads the story out refuses it.
-			if _, err := w.Events(); err == nil {
-				t.Error("Events accepted a failed story")
+			if _, err := w.Writes(); err == nil {
+				t.Error("Writes accepted a failed story")
 			}
 			if _, err := w.Image(); err == nil {
 				t.Error("Image gave out a failed story")
@@ -112,21 +112,21 @@ func TestCreationWaitsForItsModifiers(t *testing.T) {
 	acme := w.Org("acme", "alice").Name("Acme Inc").Describe("An org")
 	acme.Repo("api").Private().AutoInit().Branch("trunk").Describe("API")
 	w.Check(t)
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []eventlog.Payload{
+	want := []write.Payload{
 		orgdomain.UserCreated{Login: "alice", Name: "Alice", Email: "alice@example.com"},
 		orgdomain.OrgCreated{Login: "acme", Name: "Acme Inc", Description: new("An org")},
 		orgdomain.RepoCreated{Owner: "acme", Name: "api", Visibility: orgdomain.Private, AutoInit: true, DefaultBranch: "trunk", Description: "API"},
 	}
-	if len(events) != len(want) {
-		t.Fatalf("%d events, want %d", len(events), len(want))
+	if len(writes) != len(want) {
+		t.Fatalf("%d writes, want %d", len(writes), len(want))
 	}
 	for i := range want {
-		if !reflect.DeepEqual(events[i].Payload, want[i]) {
-			t.Errorf("event %d = %+v, want %+v", i+1, events[i].Payload, want[i])
+		if !reflect.DeepEqual(writes[i].Payload, want[i]) {
+			t.Errorf("write %d = %+v, want %+v", i+1, writes[i].Payload, want[i])
 		}
 	}
 }
@@ -180,17 +180,17 @@ func TestExistingRepositoriesChangeByEvents(t *testing.T) {
 		Archive().
 		Unarchive()
 	w.Check(t)
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
 	types := make([]string, 0, 7)
-	for _, ev := range events[len(events)-7:] {
-		types = append(types, string(ev.Type()))
+	for _, wr := range writes[len(writes)-7:] {
+		types = append(types, string(wr.Type()))
 	}
 	want := "repo_created collaborator_added collaborator_permission_changed collaborator_removed repo_visibility_changed repo_archived repo_unarchived"
 	if got := strings.Join(types, " "); got != want {
-		t.Errorf("events = %s, want %s", got, want)
+		t.Errorf("writes = %s, want %s", got, want)
 	}
 }
 
@@ -227,13 +227,13 @@ func TestAppSteps(t *testing.T) {
 	if reader.Slug() != "reader" || reader.Bot() != "reader[bot]" {
 		t.Errorf("slug %q bot %q", reader.Slug(), reader.Bot())
 	}
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, ev := range events {
-		if ev.Type() == orgdomain.TypeTokenIssued && ev.Actor != orgdomain.HarnessActor {
-			t.Errorf("a bot's token was issued by %q, want the harness", ev.Actor)
+	for _, wr := range writes {
+		if wr.Type() == orgdomain.TypeTokenIssued && wr.Actor != orgdomain.HarnessActor {
+			t.Errorf("a bot's token was issued by %q, want the harness", wr.Actor)
 		}
 	}
 }
@@ -257,15 +257,15 @@ func TestTimeCursor(t *testing.T) {
 	w.User("a")
 	w.User("b").At(t0().Add(time.Hour)) // the creation of b waits, so At sets its time
 	w.User("c")
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := []time.Time{events[0].At, events[1].At, events[2].At}
+	got := []time.Time{writes[0].At, writes[1].At, writes[2].At}
 	want := []time.Time{t0(), t0().Add(time.Hour), t0().Add(time.Hour + 2*time.Second)}
 	for i := range want {
 		if !got[i].Equal(want[i]) {
-			t.Errorf("event %d at %s, want %s", i+1, got[i], want[i])
+			t.Errorf("write %d at %s, want %s", i+1, got[i], want[i])
 		}
 	}
 	if !w.Now().Equal(t0().Add(time.Hour + 4*time.Second)) {
@@ -281,11 +281,11 @@ func TestHandleAtSetsTheTimeOfTheCreationItHoldsBack(t *testing.T) {
 	w.User("alice")
 	acme := w.Org("acme", "alice")
 	acme.Repo("api").At(later)
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := events[len(events)-1].At; !got.Equal(later) {
+	if got := writes[len(writes)-1].At; !got.Equal(later) {
 		t.Errorf("repo created at %s, want %s", got, later)
 	}
 }
@@ -317,7 +317,7 @@ func TestBadStartsAndTimes(t *testing.T) {
 func TestAStoryIsDeterministic(t *testing.T) {
 	t.Parallel()
 
-	tell := func() ([]eventlog.Event, []byte) {
+	tell := func() ([]write.Write, []byte) {
 		w := story.New(t0())
 		w.User("alice")
 		w.User("bob")
@@ -326,7 +326,7 @@ func TestAStoryIsDeterministic(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		told, err := w.Events()
+		told, err := w.Writes()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -335,10 +335,10 @@ func TestAStoryIsDeterministic(t *testing.T) {
 	a, img := tell()
 	b, again := tell()
 	if !reflect.DeepEqual(a, b) || !bytes.Equal(img, again) {
-		t.Error("the same story gave different events, or another world")
+		t.Error("the same story gave different writes, or another world")
 	}
 	if len(a) != 6 {
-		t.Errorf("%d events, want 6", len(a))
+		t.Errorf("%d writes, want 6", len(a))
 	}
 }
 

@@ -7,7 +7,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const alice = "alice@acme.test"
@@ -36,16 +36,16 @@ func TestServices(t *testing.T) {
 			w.TheOrganization("acme", alice).Webhook("http://x/", "t", hookdomain.EventPing)
 			w.Do(alice, hookdomain.ServiceDisabled{ServiceRef: second})
 		}, nil},
-		"one that isn't": {func(w *story.World) { w.Do(alice, hookdomain.ServiceDisabled{ServiceRef: second}) }, eventlog.ErrReference},
+		"one that isn't": {func(w *story.World) { w.Do(alice, hookdomain.ServiceDisabled{ServiceRef: second}) }, write.ErrReference},
 		"one that is gone": {func(w *story.World) {
 			w.Do(alice, hookdomain.ServiceDeleted{ServiceRef: first}).Do(alice, hookdomain.ServiceDeleted{ServiceRef: first})
-		}, eventlog.ErrReference},
-		"on already": {func(w *story.World) { w.Do(alice, hookdomain.ServiceEnabled{ServiceRef: first}) }, eventlog.ErrInvalid},
+		}, write.ErrReference},
+		"on already": {func(w *story.World) { w.Do(alice, hookdomain.ServiceEnabled{ServiceRef: first}) }, write.ErrInvalid},
 		"off already": {func(w *story.World) {
 			w.Do(alice, hookdomain.ServiceDisabled{ServiceRef: first}).Do(alice, hookdomain.ServiceDisabled{ServiceRef: first})
-		}, eventlog.ErrInvalid},
-		"by somebody else":   {func(w *story.World) { w.Do("bob@acme.test", hookdomain.ServiceDisabled{ServiceRef: first}) }, eventlog.ErrNotAllowed},
-		"changed to nothing": {func(w *story.World) { w.Do(alice, hookdomain.ServiceUpdated{ServiceRef: first, URL: new("")}) }, eventlog.ErrInvalid},
+		}, write.ErrInvalid},
+		"by somebody else":   {func(w *story.World) { w.Do("bob@acme.test", hookdomain.ServiceDisabled{ServiceRef: first}) }, write.ErrNotAllowed},
+		"changed to nothing": {func(w *story.World) { w.Do(alice, hookdomain.ServiceUpdated{ServiceRef: first, URL: new("")}) }, write.ErrInvalid},
 	} {
 		if err := told(c.more); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)

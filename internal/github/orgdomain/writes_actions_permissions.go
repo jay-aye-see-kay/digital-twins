@@ -1,0 +1,96 @@
+package orgdomain
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// Whether GitHub Actions is on (card 382, docs/actions-config.md#whether-actions-is-on): a
+// repository's own setting, and its organisation's policy of which repositories may have
+// it on. Which actions a workflow may use isn't modelled: every one is allowed.
+
+// Write types for whether Actions is on.
+const (
+	TypeActionsPermissionsSet     write.Type = "actions_permissions_set"
+	TypeActionsRepositoryEnabled  write.Type = "actions_repository_enabled"
+	TypeActionsRepositoryDisabled write.Type = "actions_repository_disabled"
+)
+
+func actionsPermissionsPayloads() []write.Payload {
+	return []write.Payload{ActionsPermissionsSet{}, ActionsRepositoryEnabled{}, ActionsRepositoryDisabled{}}
+}
+
+// The repositories of an organisation that may have Actions on (documented: the
+// description's enabled-repositories).
+const (
+	ActionsReposAll      = "all"
+	ActionsReposNone     = "none"
+	ActionsReposSelected = "selected"
+)
+
+var (
+	// ErrActionsHeld means a repository's Actions was to be turned on where its
+	// organisation's policy has it off: what GitHub answers isn't documented.
+	ErrActionsHeld = errors.New("the organization's policy has Actions off for the repository")
+	// ErrActionsReposNotSelected means an organisation's selected repositories were to be
+	// changed where its policy isn't "selected".
+	ErrActionsReposNotSelected = errors.New("the organization's policy of enabled repositories is not selected")
+)
+
+// ActionsPermissionsSet is an administrator of a repository turning Actions on or off
+// there, or an owner of an organisation choosing which of its repositories may have it on.
+type ActionsPermissionsSet struct {
+	// Repo, "owner/name", with Enabled; or Org, with EnabledRepositories.
+	Repo    string `json:"repo,omitempty"`
+	Org     string `json:"org,omitempty"`
+	Enabled *bool  `json:"enabled,omitempty"`
+	// EnabledRepositories is "all", "none" or "selected".
+	EnabledRepositories string `json:"enabled_repositories,omitempty"`
+	// SelectedRepositories, if not nil, are an organisation's selected ones from now on,
+	// by "owner/name": for a policy that is "selected", or is to be.
+	SelectedRepositories []string `json:"selected_repositories,omitzero"`
+}
+
+// WriteType implements write.Payload.
+func (ActionsPermissionsSet) WriteType() write.Type { return TypeActionsPermissionsSet }
+
+// CheckOfOrg refuses what isn't an organisation's to say, given its policy before.
+func (p ActionsPermissionsSet) CheckOfOrg(org, policy string) error {
+	switch p.EnabledRepositories {
+	case "":
+	case ActionsReposAll, ActionsReposNone, ActionsReposSelected:
+		policy = p.EnabledRepositories
+	default:
+		return fmt.Errorf("%w: enabled repositories %q (want all, none or selected)", write.ErrInvalid, p.EnabledRepositories)
+	}
+	switch {
+	case p.Enabled != nil:
+		return fmt.Errorf("%w: an organisation has enabled repositories, and no switch of its own", write.ErrInvalid)
+	case p.EnabledRepositories == "" && p.SelectedRepositories == nil:
+		return fmt.Errorf("%w: changes nothing", write.ErrInvalid)
+	case p.SelectedRepositories != nil && policy != ActionsReposSelected:
+		return fmt.Errorf("%w: %w: %s", write.ErrInvalid, ErrActionsReposNotSelected, org)
+	}
+	return nil
+}
+
+// ActionsRepositoryEnabled is an owner selecting one more repository of an organisation
+// whose policy is "selected", and ActionsRepositoryDisabled the reverse.
+type ActionsRepositoryEnabled struct {
+	Org  string `json:"org"`
+	Repo string `json:"repo"`
+}
+
+// WriteType implements write.Payload.
+func (ActionsRepositoryEnabled) WriteType() write.Type { return TypeActionsRepositoryEnabled }
+
+// ActionsRepositoryDisabled takes a repository out of those an organisation selected.
+type ActionsRepositoryDisabled struct {
+	Org  string `json:"org"`
+	Repo string `json:"repo"`
+}
+
+// WriteType implements write.Payload.
+func (ActionsRepositoryDisabled) WriteType() write.Type { return TypeActionsRepositoryDisabled }

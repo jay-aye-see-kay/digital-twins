@@ -6,11 +6,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const month = 30 * 24 * time.Hour
@@ -64,7 +64,7 @@ func Month(pushes int, rules bool) (*story.World, error) {
 			if err := json.Unmarshal([]byte(body), &rule); err != nil {
 				return nil, fmt.Errorf("a month's rule: %w", err)
 			}
-			w.Do(eventlog.HarnessActor, rule)
+			w.Do(write.HarnessActor, rule)
 		}
 	}
 	w.Wait(orgdomain.SetupTime)

@@ -7,8 +7,8 @@ import (
 	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 )
 
 // An issue event as REST gives it (card 099, docs/domain-issues.md#events-and-the-timeline):
@@ -50,7 +50,7 @@ const (
 )
 
 // eventURL is the URL of an event: /repos/{owner}/{repo}/issues/events/{id}.
-func (x *exchange) eventURL(ev prproj.IssueEvent) string {
+func (x *exchange) eventURL(ev prdb.IssueEvent) string {
 	return x.repoAPI(ev.Issue.Repo) + "/issues/events/" + strconv.FormatInt(ev.ID, 10)
 }
 
@@ -58,7 +58,7 @@ func (x *exchange) eventURL(ev prproj.IssueEvent) string {
 // give it, which is the one an issue's own events list gives as well, with
 // the issue and the assigner on it where timeline is false, and without the
 // issue and the assigner where it is the timeline's.
-func (s *service) eventObj(ctx context.Context, x *exchange, ev prproj.IssueEvent, timeline bool) (*obj, error) {
+func (s *service) eventObj(ctx context.Context, x *exchange, ev prdb.IssueEvent, timeline bool) (*obj, error) {
 	if ev.Kind == eventTransferred {
 		return nil, x.notImplemented("a transferred event (GitHub's shape for it isn't recorded)")
 	}
@@ -89,7 +89,7 @@ func (s *service) eventObj(ctx context.Context, x *exchange, ev prproj.IssueEven
 }
 
 // eventKind adds what the kind of event has of its own.
-func (s *service) eventKind(ctx context.Context, x *exchange, o *obj, ev prproj.IssueEvent, timeline bool) error {
+func (s *service) eventKind(ctx context.Context, x *exchange, o *obj, ev prdb.IssueEvent, timeline bool) error {
 	switch ev.Kind {
 	case eventLabeled, eventUnlabeled:
 		o.set("label", newObj().set("name", ev.Name).set("color", ev.Color)).set("intent", nil)
@@ -135,10 +135,10 @@ func (s *service) eventKind(ctx context.Context, x *exchange, o *obj, ev prproj.
 // requested_team (issue-event's schema; believed: no team's event is
 // captured). A team the viewer can't see, or deleted since, is not
 // implemented: what GitHub shows for it isn't known.
-func (s *service) teamRequestEvent(ctx context.Context, x *exchange, o *obj, ev prproj.IssueEvent) error {
+func (s *service) teamRequestEvent(ctx context.Context, x *exchange, o *obj, ev prdb.IssueEvent) error {
 	v := auth.ViewerFrom(ctx)
 	t, err := s.reader.TeamByID(ctx, v, ev.RefID)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return x.notImplemented("the event of a team's review request, for a team the viewer can't see or one deleted")
 	}
 	if err != nil {
@@ -163,7 +163,7 @@ func nullIf(s string) any {
 // assignEvent adds the assignee, and the assigner where it isn't the
 // timeline's (captured: issues-rest 216 against 212), with the intent of an
 // assignment (null).
-func (x *exchange) assignEvent(o *obj, ev prproj.IssueEvent, timeline bool) {
+func (x *exchange) assignEvent(o *obj, ev prdb.IssueEvent, timeline bool) {
 	o.set("assignee", x.simpleUser(ev.User.Actor))
 	if !timeline {
 		o.set("assigner", x.simpleUser(ev.Actor.Actor))
@@ -175,7 +175,7 @@ func (x *exchange) assignEvent(o *obj, ev prproj.IssueEvent, timeline bool) {
 
 // typeEvent adds the type an issue got, left or changed, as its colour, ID
 // and name.
-func (x *exchange) typeEvent(o *obj, ev prproj.IssueEvent) {
+func (x *exchange) typeEvent(o *obj, ev prdb.IssueEvent) {
 	now := newObj().set("color", ev.Color).set("id", ev.TypeID).set("name", ev.Name)
 	switch ev.Kind {
 	case eventTypeAdded:
@@ -193,7 +193,7 @@ func (x *exchange) typeEvent(o *obj, ev prproj.IssueEvent) {
 // linkEvent adds the other issue of a dependency or parent event, as
 // GitHub's summary of it: its type, number, repository, state and title
 // (captured: issues-rest 548).
-func (s *service) linkEvent(ctx context.Context, x *exchange, o *obj, ev prproj.IssueEvent) error {
+func (s *service) linkEvent(ctx context.Context, x *exchange, o *obj, ev prdb.IssueEvent) error {
 	if ev.Other == nil {
 		return x.notImplemented("an event that names an issue the viewer can't read")
 	}
@@ -214,7 +214,7 @@ func (s *service) linkEvent(ctx context.Context, x *exchange, o *obj, ev prproj.
 
 // eventWithIssue is an event of a repository's list: the event, and the
 // issue it is on as the issue reads (without who closed it, captured).
-func (s *service) eventWithIssue(ctx context.Context, x *exchange, v auth.Viewer, ev prproj.IssueEvent, issues map[int64]*obj) (*obj, error) {
+func (s *service) eventWithIssue(ctx context.Context, x *exchange, v auth.Viewer, ev prdb.IssueEvent, issues map[int64]*obj) (*obj, error) {
 	o, err := s.eventObj(ctx, x, ev, false)
 	if err != nil {
 		return nil, err

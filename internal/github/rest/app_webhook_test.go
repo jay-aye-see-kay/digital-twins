@@ -9,12 +9,12 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const hookConfigPath = "/app/hook/config"
@@ -39,7 +39,7 @@ func (f *fixture) registerApp(slug, webhook string) {
 	if webhook != "" {
 		app.Webhook = twintest.JSON[*orgdomain.Webhook](f.t, webhook)
 	}
-	f.append(eventlog.By("owen", app))
+	f.tell(write.By("owen", app))
 }
 
 // TestAppWebhookConfig: what each field given changes, in the App's own
@@ -71,7 +71,7 @@ func TestAppWebhookConfig(t *testing.T) {
 	} {
 		c.payload.App = world.Reviewer
 		want[c.field] = c.value
-		twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, jwt, hookConfigPath, c.body) }, twintest.Want{Actor: bot, Payload: c.payload})
+		twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, jwt, hookConfigPath, c.body) }, twintest.Want{Actor: bot, Payload: c.payload})
 		wantStatus(t, r, http.StatusOK, "")
 		if got := r.object(t); !maps.Equal(got, want) {
 			t.Errorf("PATCH %s: %v, want %v", c.body, got, want)
@@ -111,7 +111,7 @@ func TestAppWebhookConfigRefusals(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, c.viewer, hookConfigPath, c.body) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, c.viewer, hookConfigPath, c.body) })
 			if got := str(t, r.object(t), "message"); r.Status != c.status || got != c.message && (c.status != http.StatusNotImplemented || !strings.Contains(got, c.message)) {
 				t.Errorf("%d %s, want %d %q", r.Status, r.Raw, c.status, c.message)
 			}
@@ -164,10 +164,10 @@ func TestAppWebhookEvents(t *testing.T) {
 		}
 	}
 	check("seeded", all, all)
-	f.append(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"pull_request", "push"}}))
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"pull_request", "push"}}))
 	two := []string{"check_run", "check_suite", "pull_request", "push"}
 	check("subscribed to two", two, two)
-	f.append(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
+	f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
 	check("the installation holds contents alone", two, []string{"push"})
 
 	f.registerApp("hookless", "")

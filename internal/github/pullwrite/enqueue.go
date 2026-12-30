@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // EnqueueResult is what an asynchronous merge comes to where a merge queue has a say.
@@ -31,7 +31,7 @@ const (
 // EnqueueOutcome is an EnqueueResult, with what an API needs to answer it.
 type EnqueueOutcome struct {
 	Result      EnqueueResult
-	Event       eventlog.Event
+	Write       write.Write
 	Unsupported *reviewwrite.Unsupported
 }
 
@@ -44,7 +44,7 @@ type EnqueueOutcome struct {
 // background run fails with words nobody has quoted in full (docs/merge-queue.md Q18).
 // The words sent for the commit and its method are for a direct merge, and change
 // nothing.
-func EnqueueAsync(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, ask prdomain.PRMerged, appendAll AppendAll) (EnqueueOutcome, error) {
+func EnqueueAsync(ctx context.Context, reader *prdb.Reader, v prdb.Viewer, p prdb.Pull, ask prdomain.PRMerged, writeAll WriteAll) (EnqueueOutcome, error) {
 	if _, refused := unmergeable(p); refused {
 		return EnqueueOutcome{}, nil // Merge says why
 	}
@@ -67,17 +67,17 @@ func EnqueueAsync(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p
 	case ask.Async.BypassRules:
 		return unsupported("an asynchronous merge with bypass_rules into a branch with a merge queue, but for a direct_merge (docs/merge-queue.md Q81)")
 	}
-	evs, failed, err := appendAll(prdomain.PREnqueued{Repo: p.Repository.FullName(), Number: p.Number, SHA: ask.SHA, Async: ask.Async})
+	writes, failed, err := writeAll(prdomain.PREnqueued{Repo: p.Repository.FullName(), Number: p.Number, SHA: ask.SHA, Async: ask.Async})
 	switch {
 	case err == nil:
-		return EnqueueOutcome{Result: Enqueued, Event: evs[0]}, nil
+		return EnqueueOutcome{Result: Enqueued, Write: writes[0]}, nil
 	case failed < 0:
 		return EnqueueOutcome{}, err
 	}
 	return unsupported("an asynchronous merge the background run would fail to add to the merge queue (" + enqueueRefused(err) + ", docs/merge-queue.md Q18)")
 }
 
-// enqueueRefused is why the domain refused to enqueue a pull request.
+// enqueueRefused is why the check refused to enqueue a pull request.
 func enqueueRefused(err error) string {
 	if words, ok := prdomain.EnqueueRefusal(err); ok {
 		return words

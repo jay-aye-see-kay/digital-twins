@@ -13,10 +13,9 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
@@ -24,15 +23,16 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// TestNoReadIsLater: after every event of the base world, every story and the
+// TestNoReadIsLater: after every write of the base world, every story and the
 // lab (which has GitHub's delays on), and in the seconds after one that GitHub
-// finishes late, what both APIs read of the event's repository and
+// finishes late, what both APIs read of the write's repository and
 // organisation has no time after the clock's now, and nothing's updatedAt has
 // gone back. The initial commit's dates are the exception, and aren't read
-// (docs/consistency.md#repository-set-up); internal/projection/prproj's
-// TestNoStoredTimeIsLater looks at every time the projection holds.
+// (docs/consistency.md#repository-set-up); internal/github/prdb's
+// TestNoStoredTimeIsLater looks at every time the state holds.
 func TestNoReadIsLater(t *testing.T) {
 	t.Parallel()
 
@@ -54,17 +54,17 @@ func TestNoReadIsLater(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			events, err := w.Events()
+			writes, err := w.Writes()
 			if err != nil {
 				t.Fatal(err)
 			}
-			r := newLaterReads(t, events[0].At, c.token)
-			for i, ev := range events {
-				until := ev.At.Add(5 * time.Second)
-				if i+1 < len(events) && events[i+1].At.Before(until) {
-					until = events[i+1].At
+			r := newLaterReads(t, writes[0].At, c.token)
+			for i, wr := range writes {
+				until := wr.At.Add(5 * time.Second)
+				if i+1 < len(writes) && writes[i+1].At.Before(until) {
+					until = writes[i+1].At
 				}
-				r.tell(ev, until)
+				r.tell(wr, until)
 			}
 			if r.times < 10_000 {
 				t.Errorf("only %d times read", r.times)
@@ -73,8 +73,8 @@ func TestNoReadIsLater(t *testing.T) {
 	}
 }
 
-// finishedLate is whether something of the event is dated after it.
-func finishedLate(p eventlog.Payload) bool {
+// finishedLate is whether something of the write is dated after it.
+func finishedLate(p write.Payload) bool {
 	switch p.(type) {
 	case orgdomain.RepoCreated, orgdomain.RepoGenerated, orgdomain.OrgCreated, prdomain.BranchMove:
 		return true
@@ -82,7 +82,7 @@ func finishedLate(p eventlog.Payload) bool {
 	return false
 }
 
-// laterReads reads a twin as its events are told.
+// laterReads reads a twin as its writes are told.
 type laterReads struct {
 	t       *testing.T
 	tw      *twintest.Twin
@@ -117,17 +117,17 @@ func newLaterReads(t *testing.T, start time.Time, token func(string) string) *la
 
 // tell does a write again, and looks at it then, and each second until
 // the time given if it is one that GitHub finishes late.
-func (r *laterReads) tell(ev eventlog.Event, until time.Time) {
+func (r *laterReads) tell(w write.Write, until time.Time) {
 	r.t.Helper()
-	r.moveTo(ev.At)
-	r.tw.Tell(r.t, ev.Draft())
-	r.look(ev)
-	if !finishedLate(ev.Payload) {
+	r.moveTo(w.At)
+	r.tw.Tell(r.t, w.Draft())
+	r.look(w)
+	if !finishedLate(w.Payload) {
 		return
 	}
-	for next := ev.At.Add(time.Second); !next.After(until); next = next.Add(time.Second) {
+	for next := w.At.Add(time.Second); !next.After(until); next = next.Add(time.Second) {
 		r.moveTo(next)
-		r.look(ev)
+		r.look(w)
 	}
 }
 
@@ -153,10 +153,10 @@ const laterQuery = `query($owner: String!, $name: String!, $n: Int!, $labels: In
 	} }
 } }`
 
-// look reads what the event is about and checks every time in it.
-func (r *laterReads) look(ev eventlog.Event) {
+// look reads what the write is about and checks every time in it.
+func (r *laterReads) look(w write.Write) {
 	r.t.Helper()
-	raw, err := json.Marshal(ev.Payload)
+	raw, err := json.Marshal(w.Payload)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -171,15 +171,15 @@ func (r *laterReads) look(ev eventlog.Event) {
 	if err := json.Unmarshal(raw, &of); err != nil {
 		return // a payload whose fields of these names are something else
 	}
-	if strings.HasPrefix(string(ev.Type()), "repo_") && of.Owner != "" {
+	if strings.HasPrefix(string(w.Type()), "repo_") && of.Owner != "" {
 		of.Repo = of.Owner + "/" + of.Name
 	}
-	if ev.Type() == orgdomain.TypeOrgCreated {
+	if w.Type() == orgdomain.TypeOrgCreated {
 		of.Org = of.Login
 	}
 	if of.Org != "" {
-		r.get(ev, of.Org, "/orgs/"+of.Org)
-		r.get(ev, of.Org, "/orgs/"+of.Org+"/issue-types")
+		r.get(w, of.Org, "/orgs/"+of.Org)
+		r.get(w, of.Org, "/orgs/"+of.Org+"/issue-types")
 	}
 	owner, name, ok := strings.Cut(of.Repo, "/")
 	if !ok {
@@ -187,7 +187,7 @@ func (r *laterReads) look(ev eventlog.Event) {
 	}
 	repo := "/repos/" + of.Repo
 	paths := []string{repo}
-	if finishedLate(ev.Payload) {
+	if finishedLate(w.Payload) {
 		paths = append(paths, repo+"/issues?state=all&sort=updated&per_page=10", repo+"/issues/events?per_page=10", "/orgs/"+owner+"/repos?sort=pushed&per_page=5")
 	}
 	if of.Number != 0 {
@@ -195,33 +195,33 @@ func (r *laterReads) look(ev eventlog.Event) {
 		paths = append(paths, pull, pull+"/reviews", pull+"/comments", fmt.Sprintf("%s/issues/%d/timeline", repo, of.Number))
 	}
 	for _, p := range paths {
-		r.get(ev, owner, p)
+		r.get(w, owner, p)
 	}
 	n, labels := 2, 1
-	if finishedLate(ev.Payload) {
+	if finishedLate(w.Payload) {
 		n, labels = 5, 20
 	}
 	body, err := json.Marshal(map[string]any{"query": laterQuery, "variables": map[string]any{"owner": owner, "name": name, "n": n, "labels": labels}})
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	r.ask(ev, httptest.NewRequestWithContext(r.t.Context(), http.MethodPost, "/graphql", bytes.NewReader(body)), owner)
+	r.ask(w, httptest.NewRequestWithContext(r.t.Context(), http.MethodPost, "/graphql", bytes.NewReader(body)), owner)
 }
 
-func (r *laterReads) get(ev eventlog.Event, owner, path string) {
+func (r *laterReads) get(w write.Write, owner, path string) {
 	r.t.Helper()
-	r.ask(ev, httptest.NewRequestWithContext(r.t.Context(), http.MethodGet, path, nil), owner)
+	r.ask(w, httptest.NewRequestWithContext(r.t.Context(), http.MethodGet, path, nil), owner)
 }
 
 // ask sends a request as the owner's token and checks an answer of 200. Any
 // other is a world without the token or the repository yet, or any more.
-func (r *laterReads) ask(ev eventlog.Event, req *http.Request, owner string) {
+func (r *laterReads) ask(w write.Write, req *http.Request, owner string) {
 	r.t.Helper()
 	req.Header.Set("Authorization", "Bearer "+r.token(owner))
 	rec := httptest.NewRecorder()
 	r.api.ServeHTTP(rec, req)
 	if rec.Code >= http.StatusInternalServerError {
-		r.t.Fatalf("event %d (%s): %s %s: %d %s", ev.Seq, ev.Type(), req.Method, req.URL, rec.Code, rec.Body)
+		r.t.Fatalf("write %d (%s): %s %s: %d %s", w.Seq, w.Type(), req.Method, req.URL, rec.Code, rec.Body)
 	}
 	if rec.Code != http.StatusOK {
 		return
@@ -230,7 +230,7 @@ func (r *laterReads) ask(ev eventlog.Event, req *http.Request, owner string) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		r.t.Fatal(err)
 	}
-	r.check(fmt.Sprintf("event %d (%s) at %s: %s %s", ev.Seq, ev.Type(), ts(r.now), req.Method, req.URL), "", body)
+	r.check(fmt.Sprintf("event %d (%s) at %s: %s %s", w.Seq, w.Type(), ts(r.now), req.Method, req.URL), "", body)
 }
 
 var aTime = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$`)

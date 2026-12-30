@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutCheck is what a check_run or check_suite payload is about: the run or
@@ -37,17 +37,17 @@ const (
 // requested_action to the run's App alone. A run that starts, or reports
 // output, is not announced: GitHub has no action for it.
 func checkRun() Family {
-	return Family{Event: "check_run", Causes: map[eventlog.Type]Rule{
-		prdomain.TypeCheckRunCreated: after(func(ctx context.Context, t *Tick, p prdomain.CheckRunCreated) error {
-			run, err := t.checkRunState(ctx, t.Event.Seq)
+	return Family{Event: "check_run", Causes: map[write.Type]Rule{
+		prdomain.TypeCheckRunCreated: after(func(ctx context.Context, c *Cause, p prdomain.CheckRunCreated) error {
+			run, err := c.checkRunState(ctx, c.Write.Seq)
 			if err != nil {
 				return err
 			}
 			to := Repository(run.RepoID)
 			if p.CopyOf != 0 {
-				return t.Owe(ctx, Notice{Action: created, To: to, Withheld: jobCopied})
+				return c.Owe(ctx, Notice{Action: created, To: to, Withheld: jobCopied})
 			}
-			if err := t.Owe(ctx, Notice{Action: created, To: to, About: AboutCheck{ID: run.ID}}); err != nil {
+			if err := c.Owe(ctx, Notice{Action: created, To: to, About: AboutCheck{ID: run.ID}}); err != nil {
 				return err
 			}
 			if run.Status != prdomain.CheckCompleted {
@@ -55,10 +55,10 @@ func checkRun() Family {
 			}
 			// "A check run was completed, and a conclusion is available", as it is created
 			// (believed, W6), as a skipped job's workflow_job says so.
-			return t.Owe(ctx, Notice{Action: completed, To: to, About: AboutCheck{ID: run.ID}})
+			return c.Owe(ctx, Notice{Action: completed, To: to, About: AboutCheck{ID: run.ID}})
 		}),
-		prdomain.TypeCheckRunUpdated: before(func(ctx context.Context, t *Tick, p prdomain.CheckRunUpdated) (After, error) {
-			was, err := t.checkRunState(ctx, p.Run)
+		prdomain.TypeCheckRunUpdated: before(func(ctx context.Context, c *Cause, p prdomain.CheckRunUpdated) (After, error) {
+			was, err := c.checkRunState(ctx, p.Run)
 			if err != nil {
 				return nil, err
 			}
@@ -69,15 +69,15 @@ func checkRun() Family {
 			case was.Status == prdomain.CheckCompleted:
 				n.Withheld = checkAgain
 			}
-			return func(ctx context.Context) error { return t.Owe(ctx, n) }, nil
+			return func(ctx context.Context) error { return c.Owe(ctx, n) }, nil
 		}),
 		// Of the moment before, as in the published samples: the suite in it is
 		// still completed (open question W34).
-		prdomain.TypeCheckRunRerequested: before(func(ctx context.Context, t *Tick, p prdomain.CheckRunRerequested) (After, error) {
-			return nil, t.oweRunsApp(ctx, rerequested, AboutCheck{ID: p.Run})
+		prdomain.TypeCheckRunRerequested: before(func(ctx context.Context, c *Cause, p prdomain.CheckRunRerequested) (After, error) {
+			return nil, c.oweRunsApp(ctx, rerequested, AboutCheck{ID: p.Run})
 		}),
-		prdomain.TypeCheckRunActionRequested: after(func(ctx context.Context, t *Tick, p prdomain.CheckRunActionRequested) error {
-			return t.oweRunsApp(ctx, "requested_action", AboutCheck{ID: p.Run, Identifier: p.Identifier})
+		prdomain.TypeCheckRunActionRequested: after(func(ctx context.Context, c *Cause, p prdomain.CheckRunActionRequested) error {
+			return c.oweRunsApp(ctx, "requested_action", AboutCheck{ID: p.Run, Identifier: p.Identifier})
 		}),
 	}}
 }
@@ -88,19 +88,19 @@ func completes(p prdomain.CheckRunUpdated) bool {
 	return p.Conclusion != "" || p.Status == prdomain.CheckCompleted
 }
 
-func (t *Tick) checkRunState(ctx context.Context, id int64) (prproj.CheckRunState, error) {
-	run, err := t.Pulls.CheckRunState(ctx, id)
+func (c *Cause) checkRunState(ctx context.Context, id int64) (prdb.CheckRunState, error) {
+	run, err := c.Pulls.CheckRunState(ctx, id)
 	if err != nil {
-		return run, fmt.Errorf("%s: %w", t.event, err)
+		return run, fmt.Errorf("%s: %w", c.event, err)
 	}
 	return run, nil
 }
 
 // oweRunsApp owes a notice about a run to the App that made it.
-func (t *Tick) oweRunsApp(ctx context.Context, action string, about AboutCheck) error {
-	run, err := t.checkRunState(ctx, about.ID)
+func (c *Cause) oweRunsApp(ctx context.Context, action string, about AboutCheck) error {
+	run, err := c.checkRunState(ctx, about.ID)
 	if err != nil {
 		return err
 	}
-	return t.Owe(ctx, Notice{Action: action, To: Repository(run.RepoID).Only(run.AppID).Writing(), About: about})
+	return c.Owe(ctx, Notice{Action: action, To: Repository(run.RepoID).Only(run.AppID).Writing(), About: about})
 }

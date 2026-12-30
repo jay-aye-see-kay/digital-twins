@@ -10,7 +10,6 @@ import (
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 )
@@ -21,7 +20,7 @@ import (
 // nullable parent of a field that can't be null.
 func scriptedError(ctx context.Context, fc *gqlgen.FieldContext) error {
 	rule, ok := faults.Deferred(ctx)
-	if !ok || rule.Effect != faultdomain.GraphQLError || rule.Error.Path != fc.Path().String() {
+	if !ok || rule.Effect != faults.GraphQLError || rule.Error.Path != fc.Path().String() {
 		return nil
 	}
 	var caller faults.Caller

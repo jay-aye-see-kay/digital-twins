@@ -7,11 +7,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // GitHub Actions (docs/actions.md): a commit with a workflow file starts its runs by itself
@@ -98,7 +98,7 @@ type WorkflowRunRef struct {
 	suite int64
 }
 
-// Run has the workflow run on a commit for an event, with the title GitHub would
+// Run has the workflow run on a commit for a write, with the title GitHub would
 // show without a run-name (displayTitle).
 func (wf *WorkflowRef) Run(sha, event string) *WorkflowRunRef {
 	title, ok := wf.repo.w.displayTitle(wf.repo.name, sha, event)
@@ -108,7 +108,7 @@ func (wf *WorkflowRef) Run(sha, event string) *WorkflowRunRef {
 	return wf.RunTitled(sha, event, title)
 }
 
-// RunTitled has the workflow run on a commit for an event, shown with a
+// RunTitled has the workflow run on a commit for a write, shown with a
 // title (its run-name).
 func (wf *WorkflowRef) RunTitled(sha, event, title string) *WorkflowRunRef {
 	wf.repo.w.settle()
@@ -119,21 +119,21 @@ func (wf *WorkflowRef) RunTitled(sha, event, title string) *WorkflowRunRef {
 			return &WorkflowRunRef{wf: wf}
 		}
 	}
-	ev := wf.repo.w.emitEvent(wf.actor, prdomain.WorkflowRunRequested{
+	w := wf.repo.w.does(wf.actor, prdomain.WorkflowRunRequested{
 		Repo: wf.repo.name, Path: wf.path, Name: wf.name, Event: event, SHA: sha, Branch: branch, Title: title, Concurrency: wf.group, Jobs: wf.plan,
 	})
 	ref := &WorkflowRunRef{wf: wf}
-	if ev.Seq != 0 {
-		ref.suite = ids.Child(ev.Seq, 1)
+	if w.Seq != 0 {
+		ref.suite = ids.Child(w.Seq, 1)
 	}
 	return ref
 }
 
 // Started is the run that the twin started of the workflow by itself, from its file at a
-// commit, for an event: the latest of them. The story fails if there is none.
+// commit, for a write: the latest of them. The story fails if there is none.
 func (wf *WorkflowRef) Started(sha, event string) *WorkflowRunRef {
 	ref := &WorkflowRunRef{wf: wf}
-	wf.repo.w.ask(func(db projection.DB) error {
+	wf.repo.w.ask(func(db statedb.DB) error {
 		if !db.Get(`SELECT s.id FROM workflow_runs wr JOIN check_suites s ON s.id = wr.suite_id JOIN workflows w ON w.id = wr.workflow_id JOIN repos r ON r.id = s.repo_id
 			WHERE r.full_name_key = ? AND s.head_sha = ? AND w.path = ? AND wr.event = ? ORDER BY s.id DESC LIMIT 1`,
 			[]any{orgdomain.Fold(wf.repo.name), sha, wf.path, event}, &ref.suite) {
@@ -148,9 +148,9 @@ func (wf *WorkflowRef) Started(sha, event string) *WorkflowRunRef {
 // with the inputs given (prdomain.WorkflowDispatched), and is the run that the twin starts.
 func (wf *WorkflowRef) Dispatch(ref string, inputs map[string]string) *WorkflowRunRef {
 	out := &WorkflowRunRef{wf: wf}
-	ev := wf.repo.w.emitEvent(wf.actor, prdomain.WorkflowDispatched{Repo: wf.repo.name, Path: wf.path, Ref: ref, Inputs: inputs, ReturnRunDetails: true})
-	if ev.Seq != 0 {
-		out.suite = ids.Child(ev.Seq+1, 1) // the next event is the run's
+	w := wf.repo.w.does(wf.actor, prdomain.WorkflowDispatched{Repo: wf.repo.name, Path: wf.path, Ref: ref, Inputs: inputs, ReturnRunDetails: true})
+	if w.Seq != 0 {
+		out.suite = ids.Child(w.Seq+1, 1) // the next write is the run's
 	}
 	return out
 }
@@ -171,7 +171,7 @@ func (r *WorkflowRunRef) ID() int64 {
 	if r.suite == 0 {
 		return 0
 	}
-	return r.suite + 1 // both are children of one event (prdomain.WorkflowRunRequested)
+	return r.suite + 1 // both are children of one write (prdomain.WorkflowRunRequested)
 }
 
 // Cancel has someone cancel the run: its queued jobs end, but for one that runs
@@ -238,7 +238,7 @@ func (r *WorkflowRunRef) DeleteLogs(by string) {
 func (r *WorkflowRunRef) DeleteArtifact(by, name string) *WorkflowRunRef {
 	w := r.wf.repo.w
 	var id int64
-	w.ask(func(db projection.DB) error {
+	w.ask(func(db statedb.DB) error {
 		if !db.Get(`SELECT id FROM workflow_artifacts WHERE suite_id = ? AND name = ? ORDER BY id DESC LIMIT 1`, []any{r.suite, name}, &id) {
 			return missing("the run of %s has left no artifact %q", r.wf.path, name)
 		}
@@ -340,7 +340,7 @@ func (j *JobRef) Artifacts(left ...prdomain.JobArtifact) *JobRef {
 // ID is the job's check run's database ID. The story fails if GitHub hasn't
 // queued or skipped the job.
 func (j *JobRef) ID() (id int64) {
-	j.run.wf.repo.w.ask(func(db projection.DB) error {
+	j.run.wf.repo.w.ask(func(db statedb.DB) error {
 		if !db.Get(`SELECT id FROM check_runs WHERE suite_id = ? AND name = ? AND job IS NOT NULL AND superseded = 0 ORDER BY id DESC LIMIT 1`, []any{j.run.suite, j.name}, &id) {
 			return missing("job %s of %s isn't in the plan, or needs a job that isn't over", j.name, j.run.wf.path)
 		}
@@ -441,10 +441,10 @@ func (j *JobRef) Token(token string) *JobRef {
 	return j
 }
 
-// Does has the job cause an event with its token (Token), as github-actions[bot].
-func (j *JobRef) Does(p eventlog.Payload) *JobRef {
+// Does has the job cause a write with its token (Token), as github-actions[bot].
+func (j *JobRef) Does(p write.Payload) *JobRef {
 	if id := j.ID(); id != 0 {
-		j.run.wf.repo.w.line.AppendDraft(eventlog.Draft{Actor: orgdomain.ActionsBot, Job: id, Payload: p})
+		j.run.wf.repo.w.line.TellDraft(write.Draft{Actor: orgdomain.ActionsBot, Job: id, Payload: p})
 	}
 	return j
 }

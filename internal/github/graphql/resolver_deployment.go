@@ -9,9 +9,9 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Deployments and their statuses (card 370, docs/domain-deployments.md), from
@@ -30,8 +30,8 @@ type deploymentResolver struct {
 // payload as it is (believed). environment and latestEnvironment are both
 // the latest status's ("The latest environment to which this deployment was
 // made", of each).
-func deploymentModel(d prproj.Deployment) (*model.Deployment, error) {
-	state := model.DeploymentState(prproj.DeploymentState(d))
+func deploymentModel(d prdb.Deployment) (*model.Deployment, error) {
+	state := model.DeploymentState(prdb.DeploymentState(d))
 	if !state.IsValid() {
 		return nil, fmt.Errorf("%w: deployment state %q", ErrUnexpected, state)
 	}
@@ -61,7 +61,7 @@ func deploymentModel(d prproj.Deployment) (*model.Deployment, error) {
 // deploymentStatusModel is a status as GraphQL shows it, on its deployment:
 // updatedAt is its createdAt, as a status never changes, and a URL it was
 // made without is null.
-func deploymentStatusModel(st prproj.DeploymentStatus, of *model.Deployment) (*model.DeploymentStatus, error) {
+func deploymentStatusModel(st prdb.DeploymentStatus, of *model.Deployment) (*model.DeploymentStatus, error) {
 	state := model.DeploymentStatusState(strings.ToUpper(string(st.State)))
 	if !state.IsValid() {
 		return nil, fmt.Errorf("%w: deployment status state %q", ErrUnexpected, st.State)
@@ -73,10 +73,10 @@ func deploymentStatusModel(st prproj.DeploymentStatus, of *model.Deployment) (*m
 }
 
 // deploymentOf is the deployment a model of it holds, read again.
-func (r *Resolver) deploymentOf(ctx context.Context, nodeID string) (prproj.Deployment, error) {
+func (r *Resolver) deploymentOf(ctx context.Context, nodeID string) (prdb.Deployment, error) {
 	kind, repoID, id, err := ids.ParseRepoNode(nodeID)
 	if err != nil || kind != ids.Deployment {
-		return prproj.Deployment{}, fmt.Errorf("%w: %q is not a deployment's node ID", ErrUnexpected, nodeID)
+		return prdb.Deployment{}, fmt.Errorf("%w: %q is not a deployment's node ID", ErrUnexpected, nodeID)
 	}
 	d, err := r.pulls.Deployment(ctx, viewerOf(ctx), repoID, id)
 	if err != nil {
@@ -87,10 +87,10 @@ func (r *Resolver) deploymentOf(ctx context.Context, nodeID string) (prproj.Depl
 
 // deployments is a connection of a repository's deployments: by when they
 // were made, oldest first unless asked otherwise (the schema's default).
-func (r *Resolver) deployments(ctx context.Context, repoID int64, f prproj.DeploymentFilter, after, before *string, first, last *int, orderBy *model.DeploymentOrder) (*model.DeploymentConnection, error) {
+func (r *Resolver) deployments(ctx context.Context, repoID int64, f prdb.DeploymentFilter, after, before *string, first, last *int, orderBy *model.DeploymentOrder) (*model.DeploymentConnection, error) {
 	newest := orderBy != nil && orderBy.Direction == model.OrderDirectionDesc
 	return serveConn(ctx, prArgs(first, last, after, before, "deployments"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.Deployment], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Deployment], error) {
 			page, err := r.pulls.Deployments(ctx, viewerOf(ctx), repoID, f, newest, p)
 			if err != nil {
 				err = fail(err, "Could not resolve to a Repository.")
@@ -109,7 +109,7 @@ func (rr repositoryResolver) Deployments(ctx context.Context, obj *model.Reposit
 	if environments != nil && len(environments) == 0 {
 		return nil, notImplementedArg("Repository.deployments(environments: [])")
 	}
-	return rr.r.deployments(ctx, int64(*obj.DatabaseID), prproj.DeploymentFilter{Environments: environments}, after, before, first, last, orderBy)
+	return rr.r.deployments(ctx, int64(*obj.DatabaseID), prdb.DeploymentFilter{Environments: environments}, after, before, first, last, orderBy)
 }
 
 // Deployments are the deployments of the commit.
@@ -121,7 +121,7 @@ func (cr commitResolver) Deployments(ctx context.Context, obj *model.Commit, aft
 	if environments != nil && len(environments) == 0 {
 		return nil, notImplementedArg("Commit.deployments(environments: [])")
 	}
-	return cr.r.deployments(ctx, repoID, prproj.DeploymentFilter{SHA: sha, Environments: environments}, after, before, first, last, orderBy)
+	return cr.r.deployments(ctx, repoID, prdb.DeploymentFilter{SHA: sha, Environments: environments}, after, before, first, last, orderBy)
 }
 
 // Commit is the deployment's commit.
@@ -167,7 +167,7 @@ func (dr deploymentResolver) Ref(ctx context.Context, obj *model.Deployment) (*m
 		return nil, fail(err, "Could not resolve to a Repository.")
 	}
 	for _, full := range []string{tagsPrefix + d.Ref, headsPrefix + d.Ref} {
-		if i := slices.IndexFunc(refs.Refs, func(g prproj.GitRef) bool { return g.Name == full }); i >= 0 {
+		if i := slices.IndexFunc(refs.Refs, func(g prdb.GitRef) bool { return g.Name == full }); i >= 0 {
 			return refModel(refs.RepoID, refs.Refs[i], ""), nil
 		}
 	}
@@ -182,14 +182,14 @@ func (dr deploymentResolver) Statuses(ctx context.Context, obj *model.Deployment
 		return nil, fmt.Errorf("%w: %q is not a deployment's node ID", ErrUnexpected, obj.ID)
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "statuses"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.DeploymentStatus], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.DeploymentStatus], error) {
 			page, err := dr.r.pulls.DeploymentStatuses(ctx, viewerOf(ctx), repoID, id, false, p)
 			if err != nil {
 				err = fail(err, "Could not resolve to a Deployment.")
 			}
 			return page, err
 		},
-		plainConn[model.DeploymentStatusEdge, model.DeploymentStatusConnection](func(st prproj.DeploymentStatus) (*model.DeploymentStatus, error) {
+		plainConn[model.DeploymentStatusEdge, model.DeploymentStatusConnection](func(st prdb.DeploymentStatus) (*model.DeploymentStatus, error) {
 			return deploymentStatusModel(st, obj)
 		}))
 }

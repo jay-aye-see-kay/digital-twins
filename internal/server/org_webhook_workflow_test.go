@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -34,8 +34,8 @@ func newOrgHooks(t *testing.T, app *hookApp, events string) *orgHooks {
 	t.Helper()
 	h := &orgHooks{repoHooks: newRepoHooks(t, app, `"push"`), all: newHookApp(t)}
 	h.all.secret = "the organisation's own"
-	h.f.tell(eventlog.By("owen", orgdomain.TokenIssued{Token: orgHooksToken, Login: "owen", Scopes: []string{"admin:org_hook"}}))
-	h.f.tell(eventlog.By("alice", orgdomain.TokenIssued{Token: memberHooksToken, Login: "alice", Scopes: []string{"admin:org_hook"}}))
+	h.f.tell(write.By("owen", orgdomain.TokenIssued{Token: orgHooksToken, Login: "owen", Scopes: []string{"admin:org_hook"}}))
+	h.f.tell(write.By("alice", orgdomain.TokenIssued{Token: memberHooksToken, Login: "alice", Scopes: []string{"admin:org_hook"}}))
 	deliver(t, h.f, "")
 	app.received()
 	h.ci.received()
@@ -85,7 +85,7 @@ func TestOrganisationWebhook(t *testing.T) { //nolint:funlen // one life, step b
 	h.git("push", "--quiet", "origin", "HEAD:refs/heads/ci")
 	deliver(t, h.f, "")
 	h.three("push", owedAfter(t, h.f, before))
-	h.f.tell(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "ci", From: "main", Commits: []prdomain.PushedCommit{{Message: "One", Files: []prdomain.File{{Path: "a.txt", Content: "a"}}}}}))
+	h.f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "ci", From: "main", Commits: []prdomain.PushedCommit{{Message: "One", Files: []prdomain.File{{Path: "a.txt", Content: "a"}}}}}))
 	h.rest(world.Alice, http.MethodPost, "/repos/acme/api/issues", `{"title":"Red"}`)
 	deliver(t, h.f, "")
 	if got, want := h.all.received(), []string{"push", "push", "issues opened"}; !slices.Equal(got, want) {
@@ -213,8 +213,8 @@ func TestOrganisationWebhookAudience(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newOrgHooks(t, app, `"*"`)
-	repo := func(p eventlog.Payload) func() {
-		return func() { h.f.tell(eventlog.By("owen", p)) }
+	repo := func(p write.Payload) func() {
+		return func() { h.f.tell(write.By("owen", p)) }
 	}
 	steps := []struct {
 		name string
@@ -225,13 +225,13 @@ func TestOrganisationWebhookAudience(t *testing.T) {
 		// "GitHub Apps and repository webhooks will not receive this event."
 		{"and deleted", repo(orgdomain.RepoDeleted{Repo: "acme/fresh"}), []string{"repository deleted owed"}},
 		{"a user's repository", func() {
-			h.f.tell(eventlog.By("frank", orgdomain.RepoCreated{Owner: "frank", Name: "own", Visibility: orgdomain.Public}))
+			h.f.tell(write.By("frank", orgdomain.RepoCreated{Owner: "frank", Name: "own", Visibility: orgdomain.Public}))
 		}, []string{}},
 		// Told to the App whose check it is alone (documented).
 		{"a check asked for again", func() {
-			h.f.tell(eventlog.By("reviewer[bot]", prdomain.CheckRunCreated{Repo: "acme/ledger", HeadSHA: h.tip("main"), Name: "lint", Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionFailure}))
+			h.f.tell(write.By("reviewer[bot]", prdomain.CheckRunCreated{Repo: "acme/ledger", HeadSHA: h.tip("main"), Name: "lint", Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionFailure}))
 			seq := h.f.twin.Status().Seq
-			h.f.tell(eventlog.By("owen", prdomain.CheckRunRerequested{Repo: "acme/ledger", Run: seq}))
+			h.f.tell(write.By("owen", prdomain.CheckRunRerequested{Repo: "acme/ledger", Run: seq}))
 		}, []string{"check_run created owed", "check_run completed owed", "check_suite completed owed"}},
 		// The organisation's own events, which no repository's webhook gets.
 		{"a user blocked", repo(orgdomain.UserBlocked{Blocker: "acme", User: "frank"}), []string{"star deleted withheld", "org_block blocked owed"}},

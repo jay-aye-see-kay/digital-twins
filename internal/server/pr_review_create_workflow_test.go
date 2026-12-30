@@ -21,7 +21,7 @@ import (
 // nothing.
 //
 // Sources: "Create a review for a pull request" (200 with the review; no
-// event makes a PENDING review without submitted_at; the comments' line,
+// write makes a PENDING review without submitted_at; the comments' line,
 // side and start_line),
 // https://docs.github.com/en/rest/pulls/reviews?apiVersion=2022-11-28#create-a-review-for-a-pull-request;
 // "Get all requested reviewers for a pull request" ("Once a requested
@@ -128,12 +128,12 @@ func (c lifecycleClient) reviewInGraphQL(id, sha string) {
 
 }
 
-// startsPendingReview has bob (c) start a pending review: no event, no
+// startsPendingReview has bob (c) start a pending review: no write, no
 // submitted_at, and seen by bob alone, not by alice.
 func (c lifecycleClient) startsPendingReview(alice lifecycleClient, pull string) {
 	t := c.t
 	t.Helper()
-	// A pending review: no event, no submitted_at, seen by bob alone.
+	// A pending review: no write, no submitted_at, seen by bob alone.
 	pending := c.object(c.do(http.MethodPost, pull+"/reviews", `{"body":"Thinking.","comments":[{"path":"middleware.go","line":2,"body":"Later."}]}`), http.StatusOK)
 	if _, ok := pending["submitted_at"]; ok || pending["state"] != "PENDING" {
 		t.Errorf("the pending review: %v", pending)

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestGitExtrasReads: card 113's fields on a history with a submodule, an
@@ -15,9 +15,9 @@ func TestGitExtrasReads(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	lib := strings.Repeat("a", 40)
-	f.append(eventlog.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Add notes", Author: &prdomain.Person{Name: "alice", Email: "4+alice@users.noreply.github.com"}, Files: []prdomain.File{{Path: "notes.txt", Content: "one\ntwo\nthree\n"}, {Path: ".gitmodules", Content: "[submodule \"lib\"]\n\tpath = vendor/lib\n\turl = https://github.com/acme/lib.git\n\tbranch = main\n[submodule \"gone\"]\n\tpath = vendor/gone\n\turl = ../gone.git\n"}, {Path: "vendor/lib", Content: lib, Mode: "160000"}}}}}),
-		eventlog.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Shout two\n\non-behalf-of: @acme <ops@acme.example>", Author: &prdomain.Person{Name: "alice", Email: "4+alice@users.noreply.github.com"}, Files: []prdomain.File{{Path: "notes.txt", Content: "one\nTWO\nthree\nfour\n"}}}}}),
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "side", From: "main", Commits: []prdomain.PushedCommit{{Message: "One\n\nCo-authored-by: Sam <sam@example.com>", Files: []prdomain.File{{Path: "a.txt", Content: "a\n"}}}, {Message: "Two", Files: []prdomain.File{{Path: "b.txt", Content: "b\n"}}}}}))
+	f.tell(write.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Add notes", Author: &prdomain.Person{Name: "alice", Email: "4+alice@users.noreply.github.com"}, Files: []prdomain.File{{Path: "notes.txt", Content: "one\ntwo\nthree\n"}, {Path: ".gitmodules", Content: "[submodule \"lib\"]\n\tpath = vendor/lib\n\turl = https://github.com/acme/lib.git\n\tbranch = main\n[submodule \"gone\"]\n\tpath = vendor/gone\n\turl = ../gone.git\n"}, {Path: "vendor/lib", Content: lib, Mode: "160000"}}}}}),
+		write.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Shout two\n\non-behalf-of: @acme <ops@acme.example>", Author: &prdomain.Person{Name: "alice", Email: "4+alice@users.noreply.github.com"}, Files: []prdomain.File{{Path: "notes.txt", Content: "one\nTWO\nthree\nfour\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "side", From: "main", Commits: []prdomain.PushedCommit{{Message: "One\n\nCo-authored-by: Sam <sam@example.com>", Files: []prdomain.File{{Path: "a.txt", Content: "a\n"}}}, {Message: "Two", Files: []prdomain.File{{Path: "b.txt", Content: "b\n"}}}}}))
 	const repo = `repository(owner: "acme", name: "api")`
 	hist := arr(obj(obj(obj(obj(f.ask("dana", `{ `+repo+` { object(expression: "main") { ... on Commit { history(first: 2) { nodes { oid } } } } } }`).Data)["repository"])["object"])["history"])["nodes"])
 	b, a := str(obj(hist[0])["oid"]), str(obj(hist[1])["oid"])

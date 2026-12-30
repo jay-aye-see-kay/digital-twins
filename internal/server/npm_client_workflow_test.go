@@ -15,11 +15,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // npmPublishes serves an npm registry that keeps the manifest of every version
@@ -122,8 +122,8 @@ func TestNPMReleaseWithdrawn(t *testing.T) { //nolint:funlen // one story, each 
 	t.Parallel()
 	app := newHookApp(t)
 	h := newPackageHooks(t, app.srv.URL)
-	h.f.tell(eventlog.By("bob", orgdomain.TokenIssued{Token: "installer", Login: "bob", Scopes: []string{"read:packages"}}))
-	deliver(t, h.f, "") // the App's own events
+	h.f.tell(write.By("bob", orgdomain.TokenIssued{Token: "installer", Login: "bob", Scopes: []string{"read:packages"}}))
+	deliver(t, h.f, "") // the App's own writes
 	app.received()
 	var published npmPublishes
 	registry := httptest.NewServer(published.keep(t, npm.New(h.f.twin.Twin, "")))

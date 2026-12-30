@@ -25,8 +25,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 var (
@@ -51,7 +51,7 @@ type Rules interface {
 	// It is asked of a story's writes too, and must be a function of the state and the
 	// write: no clock, no random source. An attempt is a write as any other, so what
 	// a failure leads to, if anything, is owed here.
-	Owes(ev eventlog.Event) (after func() ([]Call, error), err error)
+	Owes(w write.Write) (after func() ([]Call, error), err error)
 	// Attempt is the write that records what came of the call with the ID, which
 	// the harness's actor causes. The outbox knows it again as it comes.
 	Attempt(call int64, o Outcome) Attempt
@@ -68,7 +68,7 @@ type Rules interface {
 // for it. Its module checks what the state alone shows of it; that the call
 // is there and was to be sent, the outbox does.
 type Attempt interface {
-	eventlog.Unstepped
+	write.Unstepped
 	// AttemptOf is the ID of the call.
 	AttemptOf() int64
 }
@@ -158,8 +158,8 @@ const maxCalls = 1000
 const PastLimit = "the twin numbers at most 999 deliveries of one event"
 
 // Module is where the calls are. A twin has it among its own.
-func Module() projection.Module {
-	return projection.Module{Name: "outbox", Schema: []string{
+func Module() statedb.Module {
+	return statedb.Module{Name: "outbox", Schema: []string{
 		`CREATE TABLE calls (
 			id INTEGER PRIMARY KEY,
 			seq INTEGER NOT NULL,
@@ -204,7 +204,7 @@ type Config struct {
 // Exclusive; the others are only for who holds it.
 type Outbox struct {
 	rules   Rules
-	state   *projection.Projection
+	state   *statedb.State
 	timers  clock.Timers
 	timeout time.Duration
 	// sender is used without the lock.
@@ -220,7 +220,7 @@ type Outbox struct {
 }
 
 // New is the outbox of a state, which has its Module.
-func New(state *projection.Projection, rules Rules, cfg Config) (*Outbox, error) {
+func New(state *statedb.State, rules Rules, cfg Config) (*Outbox, error) {
 	if cfg.Timeout <= 0 {
 		return nil, fmt.Errorf("%w: a timeout is required", ErrConfig)
 	}
@@ -235,14 +235,14 @@ func New(state *projection.Projection, rules Rules, cfg Config) (*Outbox, error)
 func (o *Outbox) Begin(held engine.Held) { o.held = held }
 
 // Around is what the engine tells of every write (engine.Config).
-func (o *Outbox) Around(tx projection.Tx, ev eventlog.Event) (after func() error, err error) {
-	owes, err := o.rules.Owes(ev)
+func (o *Outbox) Around(tx statedb.Tx, w write.Write) (after func() error, err error) {
+	owes, err := o.rules.Owes(w)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the twin's own rule says what is wrong, and the state which write
 	}
-	attempt, ended := ev.Payload.(Attempt)
+	attempt, ended := w.Payload.(Attempt)
 	if ended {
-		if err := o.attempted(tx, ev, attempt.AttemptOf()); err != nil {
+		if err := o.attempted(tx, w, attempt.AttemptOf()); err != nil {
 			return nil, err
 		}
 	}
@@ -254,15 +254,15 @@ func (o *Outbox) Around(tx projection.Tx, ev eventlog.Event) (after func() error
 		if err != nil {
 			return err
 		}
-		return o.owe(tx, ev, owed)
+		return o.owe(tx, w, owed)
 	}, nil
 }
 
 // owe has the state have the calls that a write owes.
-func (o *Outbox) owe(tx projection.Tx, ev eventlog.Event, owed []Call) error {
+func (o *Outbox) owe(tx statedb.Tx, w write.Write, owed []Call) error {
 	n := 0 // so many have an ID
 	for i, c := range owed {
-		c.ID, c.Seq = ev.Seq*maxCalls+int64(n+1), ev.Seq
+		c.ID, c.Seq = w.Seq*maxCalls+int64(n+1), w.Seq
 		made, err := first(c)
 		if err != nil {
 			return err
@@ -273,7 +273,7 @@ func (o *Outbox) owe(tx projection.Tx, ev eventlog.Event, owed []Call) error {
 		last := n+len(made) >= maxCalls || n+len(made) == maxCalls-1 && left > 1
 		if last {
 			rest := Call{ID: c.ID, Seq: c.Seq, URL: c.URL, InsecureSSL: c.InsecureSSL, Due: c.Due, To: c.To, About: c.About}
-			rest.Reason = fmt.Sprintf("%s: this one stands for the last %d of the %d that event %d owes, none of which is sent", PastLimit, left, len(owed), ev.Seq)
+			rest.Reason = fmt.Sprintf("%s: this one stands for the last %d of the %d that event %d owes, none of which is sent", PastLimit, left, len(owed), w.Seq)
 			if made, err = first(rest); err != nil {
 				return err
 			}
@@ -292,7 +292,7 @@ func (o *Outbox) owe(tx projection.Tx, ev eventlog.Event, owed []Call) error {
 }
 
 // add makes the row of a call, and has the reordered ones that waited for such a one know it.
-func (o *Outbox) add(tx projection.Tx, c Call) error {
+func (o *Outbox) add(tx statedb.Tx, c Call) error {
 	headers, err := json.Marshal(c.Headers)
 	if err != nil {
 		return fmt.Errorf("%w: headers: %w", ErrRule, err)
@@ -323,7 +323,7 @@ func (o *Outbox) add(tx projection.Tx, c Call) error {
 		}
 	}
 	tx.Exec(`INSERT INTO calls (id, seq, url, insecure_ssl, headers, body, due, state, reason, fault, duplicate_of, swapped, goes_to, about) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, c.Seq, c.URL, c.InsecureSSL, string(headers), c.Body, projection.FormatTime(c.Due), string(c.State), c.Reason, fault, c.DuplicateOf, swapped, c.To, string(c.About))
+		c.ID, c.Seq, c.URL, c.InsecureSSL, string(headers), c.Body, statedb.FormatTime(c.Due), string(c.State), c.Reason, fault, c.DuplicateOf, swapped, c.To, string(c.About))
 	return nil
 }
 
@@ -346,14 +346,14 @@ func (o *Outbox) readWith(body, where string, args ...any) ([]Call, error) {
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
-	return projection.QueryAll(ctx, db, o.scan, `SELECT id, seq, url, insecure_ssl, headers, `+body+`, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where, //nolint:wrapcheck // as above
+	return statedb.QueryAll(ctx, db, o.scan, `SELECT id, seq, url, insecure_ssl, headers, `+body+`, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where, //nolint:wrapcheck // as above
 		append([]any{o.inFlight}, args...)...)
 }
 
 func (o *Outbox) scan(r *sql.Rows) (c Call, err error) {
 	var about string
 	var attempt sql.NullString
-	if err := r.Scan(&c.ID, &c.Seq, &c.URL, &c.InsecureSSL, projection.ScanJSON(&c.Headers), &c.Body, projection.ScanTime(&c.Due), &c.State, &c.Reason, projection.ScanJSON(&c.Fault), &c.DuplicateOf, &attempt, &c.To, &about); err != nil {
+	if err := r.Scan(&c.ID, &c.Seq, &c.URL, &c.InsecureSSL, statedb.ScanJSON(&c.Headers), &c.Body, statedb.ScanTime(&c.Due), &c.State, &c.Reason, statedb.ScanJSON(&c.Fault), &c.DuplicateOf, &attempt, &c.To, &about); err != nil {
 		return c, fmt.Errorf("scan: %w", err)
 	}
 	c.About = json.RawMessage(about)
@@ -435,7 +435,7 @@ func (o *Outbox) List(q Query) (out Page, err error) {
 func (o *Outbox) Waiting() (n int, err error) {
 	o.held.Lock()
 	defer o.held.Unlock()
-	err = o.state.Ask(context.Background(), func(db projection.DB) error {
+	err = o.state.Ask(context.Background(), func(db statedb.DB) error {
 		for _, state := range []string{`'owed'`, `'blocked'`} { // each with its index
 			var some int
 			db.Get(`SELECT count(*) FROM calls WHERE state = `+state, nil, &some)

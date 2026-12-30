@@ -131,7 +131,7 @@ func TestFetchAndPushFaults(t *testing.T) {
 	reader, w := g.mirror("acme/api", alice), filepath.Join(t.TempDir(), "w")
 	mustGit(t, filepath.Dir(w), "clone", "--quiet", g.remote("acme/api", alice), w)
 	env := append(pushEnv(w), closedEnv(w)...)
-	write(t, filepath.Join(w, "x.txt"), strings.Repeat("a line\n", 10), 0o644)
+	writeFile(t, filepath.Join(w, "x.txt"), strings.Repeat("a line\n", 10), 0o644)
 	mustGitEnv(t, w, env, "checkout", "--quiet", "-b", "cut")
 	mustGitEnv(t, w, env, "add", "-A")
 	mustGitEnv(t, w, env, "commit", "--quiet", "-m", "x")

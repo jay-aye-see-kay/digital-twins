@@ -3,8 +3,8 @@ package rest
 import (
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // A team's representations (card 070): team in a list, team-full on its own
@@ -14,13 +14,13 @@ import (
 
 // teamAPI is a team's API URL, by the organisation's and the team's IDs
 // (captured: /organizations/{org id}/team/{team id}).
-func (x *exchange) teamAPI(t orgproj.Team) string {
+func (x *exchange) teamAPI(t orgdb.Team) string {
 	return fmt.Sprintf("%s/organizations/%d/team/%d", x.api, t.Org.ID, t.ID)
 }
 
 // teamPath is a team listing's path for its Link header, under the team's
 // API URL (believed, as an organisation's listings use its ID).
-func teamPath(t orgproj.Team, suffix string) string {
+func teamPath(t orgdb.Team, suffix string) string {
 	return fmt.Sprintf("/organizations/%d/team/%d%s", t.Org.ID, t.ID, suffix)
 }
 
@@ -30,7 +30,7 @@ func teamPath(t orgproj.Team, suffix string) string {
 // Its permission is the team's own attribute, what a repository is given to
 // it at when none is said (captured: pull on a new team), except beside a
 // repository (team).
-func (x *exchange) teamSimple(t orgproj.Team) *obj {
+func (x *exchange) teamSimple(t orgdb.Team) *obj {
 	api := x.teamAPI(t)
 	return newObj().
 		set("id", t.ID).set("node_id", t.NodeID()).set("url", api).
@@ -46,7 +46,7 @@ func (x *exchange) teamSimple(t orgproj.Team) *obj {
 // team is a team in a list, with its parent. perm is the team's permission on
 // a repository, for a repository's teams (with the permissions flags,
 // believed from the description's example), or "" for its own.
-func (x *exchange) team(t orgproj.Team, parent *orgproj.Team, perm orgdomain.Permission) *obj {
+func (x *exchange) team(t orgdb.Team, parent *orgdb.Team, perm orgdomain.Permission) *obj {
 	o := x.teamSimple(t)
 	if perm != "" {
 		o.set("permission", legacyTeamPermission(perm)).set("permissions", permissions(perm))
@@ -55,7 +55,7 @@ func (x *exchange) team(t orgproj.Team, parent *orgproj.Team, perm orgdomain.Per
 }
 
 // teamParent is a team's parent, or null.
-func (x *exchange) teamParent(parent *orgproj.Team) any {
+func (x *exchange) teamParent(parent *orgdb.Team) any {
 	if parent == nil {
 		return nil
 	}
@@ -64,7 +64,7 @@ func (x *exchange) teamParent(parent *orgproj.Team) any {
 
 // teamFull is team-full: the team, its counts and timestamps, and its
 // organisation (team-organization).
-func (x *exchange) teamFull(t orgproj.Team, parent *orgproj.Team, org orgproj.Org, f follows) *obj {
+func (x *exchange) teamFull(t orgdb.Team, parent *orgdb.Team, org orgdb.Org, f follows) *obj {
 	return x.teamSimple(t).
 		set("created_at", timestamp(t.CreatedAt)).set("updated_at", timestamp(t.UpdatedAt)).
 		set("members_count", t.MembersCount).set("repos_count", t.ReposCount).
@@ -75,10 +75,10 @@ func (x *exchange) teamFull(t orgproj.Team, parent *orgproj.Team, org orgproj.Or
 // teamOrg is team-organization: organization-full's profile, as everyone
 // sees it, and has_organization_projects and has_repository_projects
 // (captured: both true, for an owner, without the member or owner fields
-// organization-full would give them). No event turns either off (the GitHub
+// organization-full would give them). No write turns either off (the GitHub
 // default; TestConstantsNameTheirLimit). Its followers are counted, as
 // organization-full's (card 068).
-func (x *exchange) teamOrg(o orgproj.Org, f follows) *obj {
+func (x *exchange) teamOrg(o orgdb.Org, f follows) *obj {
 	o.Member, o.Settings = nil, nil
 	return x.orgFull(o, f).set("has_organization_projects", true).set("has_repository_projects", true)
 }

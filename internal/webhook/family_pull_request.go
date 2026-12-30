@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutPull is what a pull_request payload is about: the pull request, by its
@@ -65,8 +65,8 @@ const (
 // it names, and what it does to others by moving a branch (pullsMoved) or by having
 // a merge queue remove them (dequeued).
 func pullRequest() Family {
-	causes := map[eventlog.Type]Rule{
-		prdomain.TypePROpened: onPull(func(_ prdomain.PROpened, _, now prproj.PullState) []Notice {
+	causes := map[write.Type]Rule{
+		prdomain.TypePROpened: onPull(func(_ prdomain.PROpened, _, now prdb.PullState) []Notice {
 			return []Notice{pullNotice("opened", AboutPull{Pull: now.ID})}
 		}),
 		prdomain.TypePREdited:           onPull(pullEdited),
@@ -75,37 +75,37 @@ func pullRequest() Family {
 		prdomain.TypePRReopened:         onPull(pullReopened),
 		prdomain.TypePRReadyForReview:   onPull(pullAction[prdomain.PRReadyForReview]("ready_for_review")),
 		prdomain.TypePRConvertedToDraft: onPull(pullAction[prdomain.PRConvertedToDraft]("converted_to_draft")),
-		prdomain.TypePRReviewRequested: onPull(func(p prdomain.PRReviewRequested, _, now prproj.PullState) []Notice {
+		prdomain.TypePRReviewRequested: onPull(func(p prdomain.PRReviewRequested, _, now prdb.PullState) []Notice {
 			return []Notice{pullNotice("review_requested", AboutPull{Pull: now.ID, Reviewer: p.Reviewer, Team: p.Team})}
 		}),
-		prdomain.TypePRReviewRequestRemoved: onPull(func(p prdomain.PRReviewRequestRemoved, _, now prproj.PullState) []Notice {
+		prdomain.TypePRReviewRequestRemoved: onPull(func(p prdomain.PRReviewRequestRemoved, _, now prdb.PullState) []Notice {
 			return []Notice{pullNotice("review_request_removed", AboutPull{Pull: now.ID, Reviewer: p.Reviewer, Team: p.Team})}
 		}),
 		prdomain.TypeAutoMergeEnabled:  onPull(pullAction[prdomain.AutoMergeEnabled]("auto_merge_enabled")),
 		prdomain.TypeAutoMergeDisabled: onPull(pullAutoMergeDisabled),
-		prdomain.TypeIssueLabeled: onPull(func(p prdomain.IssueLabeled, _, now prproj.PullState) []Notice {
+		prdomain.TypeIssueLabeled: onPull(func(p prdomain.IssueLabeled, _, now prdb.PullState) []Notice {
 			return []Notice{pullNotice("labeled", AboutPull{Pull: now.ID, Label: p.Label})}
 		}),
-		prdomain.TypeIssueUnlabeled: onPull(func(p prdomain.IssueUnlabeled, _, now prproj.PullState) []Notice {
+		prdomain.TypeIssueUnlabeled: onPull(func(p prdomain.IssueUnlabeled, _, now prdb.PullState) []Notice {
 			return []Notice{pullNotice("unlabeled", AboutPull{Pull: now.ID, Label: p.Label})}
 		}),
-		prdomain.TypeIssueAssigned: onPull(func(p prdomain.IssueAssigned, _, now prproj.PullState) []Notice {
+		prdomain.TypeIssueAssigned: onPull(func(p prdomain.IssueAssigned, _, now prdb.PullState) []Notice {
 			return []Notice{pullNotice(assigned, AboutPull{Pull: now.ID, Assignee: p.User})}
 		}),
-		prdomain.TypeIssueUnassigned: onPull(func(p prdomain.IssueUnassigned, _, now prproj.PullState) []Notice {
+		prdomain.TypeIssueUnassigned: onPull(func(p prdomain.IssueUnassigned, _, now prdb.PullState) []Notice {
 			return []Notice{pullNotice(unassigned, AboutPull{Pull: now.ID, Assignee: p.User})}
 		}),
 		prdomain.TypeIssueMilestoned: onPull(pullMilestoned),
-		prdomain.TypeIssueDemilestoned: onPull(func(_ prdomain.IssueDemilestoned, was, now prproj.PullState) []Notice {
+		prdomain.TypeIssueDemilestoned: onPull(func(_ prdomain.IssueDemilestoned, was, now prdb.PullState) []Notice {
 			return []Notice{pullNotice(demilestoned, AboutPull{Pull: now.ID, Milestone: was.Milestone})}
 		}),
 		prdomain.TypeIssueLocked:   onPull(pullAction[prdomain.IssueLocked]("locked")),
 		prdomain.TypeIssueUnlocked: onPull(pullAction[prdomain.IssueUnlocked]("unlocked")),
-		prdomain.TypeLabelDeleted: pullsLosing("unlabeled", pullLosesFacet, func(p prdomain.LabelDeleted) prproj.PullStateFilter {
-			return prproj.PullStateFilter{Repo: p.Repo, Label: p.Label}
+		prdomain.TypeLabelDeleted: pullsLosing("unlabeled", pullLosesFacet, func(p prdomain.LabelDeleted) prdb.PullStateFilter {
+			return prdb.PullStateFilter{Repo: p.Repo, Label: p.Label}
 		}),
-		prdomain.TypeMilestoneDeleted: pullsLosing(demilestoned, pullLosesFacet, func(p prdomain.MilestoneDeleted) prproj.PullStateFilter {
-			return prproj.PullStateFilter{Repo: p.Repo, Milestone: p.Number}
+		prdomain.TypeMilestoneDeleted: pullsLosing(demilestoned, pullLosesFacet, func(p prdomain.MilestoneDeleted) prdb.PullStateFilter {
+			return prdb.PullStateFilter{Repo: p.Repo, Milestone: p.Number}
 		}),
 		orgdomain.TypeCollaboratorRemoved: pullsLosing(unassigned, pullLosesUser, pullsAssigned),
 		orgdomain.TypeUserBlocked:         pullsLosing(unassigned, pullLosesUser, pullsBlocked),
@@ -117,11 +117,11 @@ func pullRequest() Family {
 	// Whatever moves a branch may move a head, a type added later included.
 	for _, p := range prdomain.Payloads() {
 		if _, moves := p.(prdomain.BranchMove); moves {
-			causes[p.EventType()] = pullsMoved()
+			causes[p.WriteType()] = pullsMoved()
 		}
-		if _, ok := causes[p.EventType()]; !ok && prdomain.MovesQueues(p) {
-			causes[p.EventType()] = after(func(ctx context.Context, t *Tick, _ eventlog.Payload) error {
-				return t.oweInOrder(ctx, nil)
+		if _, ok := causes[p.WriteType()]; !ok && prdomain.MovesQueues(p) {
+			causes[p.WriteType()] = after(func(ctx context.Context, c *Cause, _ write.Payload) error {
+				return c.oweInOrder(ctx, nil)
 			})
 		}
 	}
@@ -131,15 +131,15 @@ func pullRequest() Family {
 func pullNotice(action string, about AboutPull) Notice { return Notice{Action: action, About: about} }
 
 // pullAction is an action that adds nothing to the pull request.
-func pullAction[P eventlog.Payload](action string) func(P, prproj.PullState, prproj.PullState) []Notice {
-	return func(_ P, _, now prproj.PullState) []Notice {
+func pullAction[P write.Payload](action string) func(P, prdb.PullState, prdb.PullState) []Notice {
+	return func(_ P, _, now prdb.PullState) []Notice {
 		return []Notice{pullNotice(action, AboutPull{Pull: now.ID})}
 	}
 }
 
 // pullMilestoned announces the milestone entered, and by name the one it
 // replaces.
-func pullMilestoned(p prdomain.IssueMilestoned, was, now prproj.PullState) []Notice {
+func pullMilestoned(p prdomain.IssueMilestoned, was, now prdb.PullState) []Notice {
 	var out []Notice
 	if was.Milestone != 0 {
 		out = append(out, Notice{Action: demilestoned, Withheld: pullOtherMilestone})
@@ -149,7 +149,7 @@ func pullMilestoned(p prdomain.IssueMilestoned, was, now prproj.PullState) []Not
 
 // pullEdited announces what an edit changed: nothing, for one that restates
 // what was there, which no API makes an event of.
-func pullEdited(_ prdomain.PREdited, was, now prproj.PullState) []Notice {
+func pullEdited(_ prdomain.PREdited, was, now prdb.PullState) []Notice {
 	var c PullChanges
 	if was.Title != now.Title {
 		c.Title = &was.Title
@@ -179,7 +179,7 @@ func text(s *string) string {
 const autoMergeDisabled = "auto_merge_disabled"
 
 // pullClosed announces the close, and the end it makes of auto-merge.
-func pullClosed(p prdomain.PRClosed, was, now prproj.PullState) []Notice {
+func pullClosed(p prdomain.PRClosed, was, now prdb.PullState) []Notice {
 	out := pullAction[prdomain.PRClosed]("closed")(p, was, now)
 	if was.AutoMerge {
 		out = append(out, Notice{Action: autoMergeDisabled, Withheld: pullAutoMergeOff})
@@ -189,12 +189,12 @@ func pullClosed(p prdomain.PRClosed, was, now prproj.PullState) []Notice {
 
 // pullAutoMergeDisabled announces auto-merge disabled by someone, with the reason
 // its timeline event has (inferred: open question W71).
-func pullAutoMergeDisabled(p prdomain.AutoMergeDisabled, _, now prproj.PullState) []Notice {
+func pullAutoMergeDisabled(p prdomain.AutoMergeDisabled, _, now prdb.PullState) []Notice {
 	end, _ := prdomain.AutoMergeEnds(p)
 	return []Notice{pullNotice(autoMergeDisabled, AboutPull{Pull: now.ID, Reason: end.Reason})}
 }
 
-func pullReopened(_ prdomain.PRReopened, was, now prproj.PullState) []Notice {
+func pullReopened(_ prdomain.PRReopened, was, now prdb.PullState) []Notice {
 	out := []Notice{pullNotice("reopened", AboutPull{Pull: now.ID})}
 	if was.HeadSHA != now.HeadSHA {
 		out = append(out, Notice{Action: "synchronize", Withheld: pullReopenedHead})
@@ -206,17 +206,17 @@ func pullReopened(_ prdomain.PRReopened, was, now prproj.PullState) []Notice {
 // is announced by another webhook event and owes nothing here. own is what it
 // owes for that one, given as it was and is; what it does to the others is
 // moved's.
-func onPull[P eventlog.Payload](own func(p P, was, now prproj.PullState) []Notice) Rule {
-	return before(func(ctx context.Context, t *Tick, p P) (After, error) {
-		open, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Open: true})
+func onPull[P write.Payload](own func(p P, was, now prdb.PullState) []Notice) Rule {
+	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
+		open, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
 		if err != nil {
 			return nil, fmt.Errorf("pull request: %w", err)
 		}
 		// Nobody has the ID a new pull request will: its opening's sequence.
-		was := prproj.PullState{ID: t.Event.Seq}
+		was := prdb.PullState{ID: c.Write.Seq}
 		if about, ok := any(p).(prdomain.IssueEvent); ok {
 			repo, number := about.Issue()
-			named, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Repo: repo, Number: number})
+			named, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Repo: repo, Number: number})
 			if err != nil {
 				return nil, fmt.Errorf("pull request: %w", err)
 			}
@@ -226,37 +226,37 @@ func onPull[P eventlog.Payload](own func(p P, was, now prproj.PullState) []Notic
 			was = named[0]
 		}
 		return func(ctx context.Context) error {
-			now, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{ID: was.ID})
+			now, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{ID: was.ID})
 			if err != nil {
 				return fmt.Errorf("pull request: %w", err)
 			}
 			if len(now) != 1 {
-				return fmt.Errorf("%w: %s names no pull request", ErrRule, t.Event.Type())
+				return fmt.Errorf("%w: %s names no pull request", ErrRule, c.Write.Type())
 			}
 			notices := []pullOwed{}
 			for _, n := range own(p, was, now[0]) {
 				notices = append(notices, pullOwed{pull: now[0], notice: n})
 			}
-			return t.owePulls(ctx, open, notices)
+			return c.owePulls(ctx, open, notices)
 		}, nil
 	})
 }
 
 // pullsMoved is the rule of an event that names a branch.
 func pullsMoved() Rule {
-	return before(func(ctx context.Context, t *Tick, _ eventlog.Payload) (After, error) {
-		open, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Open: true})
+	return before(func(ctx context.Context, c *Cause, _ write.Payload) (After, error) {
+		open, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
 		if err != nil {
 			return nil, fmt.Errorf("pull requests moved: %w", err)
 		}
-		return func(ctx context.Context) error { return t.owePulls(ctx, open, nil) }, nil
+		return func(ctx context.Context) error { return c.owePulls(ctx, open, nil) }, nil
 	})
 }
 
 // pullEnqueued announces a pull request added to a merge queue, by name with the end
 // of the auto-merge that added it.
-func pullEnqueued(ctx context.Context, t *Tick, p prdomain.PREnqueued) error {
-	now, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Repo: p.Repo, Number: p.Number})
+func pullEnqueued(ctx context.Context, c *Cause, p prdomain.PREnqueued) error {
+	now, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Repo: p.Repo, Number: p.Number})
 	if err != nil {
 		return fmt.Errorf("pull request enqueued: %w", err)
 	}
@@ -267,21 +267,21 @@ func pullEnqueued(ctx context.Context, t *Tick, p prdomain.PREnqueued) error {
 			notices = append(notices, pullOwed{pull: pr, notice: Notice{Action: autoMergeDisabled, Withheld: pullAutoMergeQueued}})
 		}
 	}
-	return t.oweInOrder(ctx, notices)
+	return c.oweInOrder(ctx, notices)
 }
 
 // pullsLanded is pullsMoved for a merge queue's landing, which closes each pull
 // request it lands.
 func pullsLanded() Rule {
-	return before(func(ctx context.Context, t *Tick, p prdomain.MergeGroupMerged) (After, error) {
-		open, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Open: true})
+	return before(func(ctx context.Context, c *Cause, p prdomain.MergeGroupMerged) (After, error) {
+		open, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
 		if err != nil {
 			return nil, fmt.Errorf("pull requests landed: %w", err)
 		}
 		return func(ctx context.Context) error {
 			var notices []pullOwed
 			for _, number := range p.Numbers {
-				landed, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Repo: p.Repo, Number: number})
+				landed, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Repo: p.Repo, Number: number})
 				if err != nil {
 					return fmt.Errorf("pull requests landed: %w", err)
 				}
@@ -289,32 +289,32 @@ func pullsLanded() Rule {
 					notices = append(notices, pullOwed{pull: pr, notice: pullNotice("closed", AboutPull{Pull: pr.ID})})
 				}
 			}
-			return t.owePulls(ctx, open, notices)
+			return c.owePulls(ctx, open, notices)
 		}, nil
 	})
 }
 
 // pullsAssigned are a removed collaborator's pull requests in the repository.
-func pullsAssigned(p orgdomain.CollaboratorRemoved) prproj.PullStateFilter {
-	return prproj.PullStateFilter{Repo: p.Repo, Assignee: p.User}
+func pullsAssigned(p orgdomain.CollaboratorRemoved) prdb.PullStateFilter {
+	return prdb.PullStateFilter{Repo: p.Repo, Assignee: p.User}
 }
 
 // pullsBlocked are a blocked user's in the blocker's repositories.
-func pullsBlocked(p orgdomain.UserBlocked) prproj.PullStateFilter {
-	return prproj.PullStateFilter{Owner: p.Blocker, Assignee: p.User}
+func pullsBlocked(p orgdomain.UserBlocked) prdb.PullStateFilter {
+	return prdb.PullStateFilter{Owner: p.Blocker, Assignee: p.User}
 }
 
 // pullsLosing withholds the action for every pull request that has what the
 // event deletes or takes from it.
-func pullsLosing[P eventlog.Payload](action, reason string, has func(P) prproj.PullStateFilter) Rule {
-	return before(func(ctx context.Context, t *Tick, p P) (After, error) {
-		losing, err := t.Pulls.PullStates(ctx, has(p))
+func pullsLosing[P write.Payload](action, reason string, has func(P) prdb.PullStateFilter) Rule {
+	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
+		losing, err := c.Pulls.PullStates(ctx, has(p))
 		if err != nil {
 			return nil, fmt.Errorf("pull requests: %w", err)
 		}
 		return func(ctx context.Context) error {
 			for _, pr := range losing {
-				if err := t.Owe(ctx, Notice{Action: action, To: Repository(pr.RepoID), Withheld: reason}); err != nil {
+				if err := c.Owe(ctx, Notice{Action: action, To: Repository(pr.RepoID), Withheld: reason}); err != nil {
 					return err
 				}
 			}
@@ -325,37 +325,37 @@ func pullsLosing[P eventlog.Payload](action, reason string, has func(P) prproj.P
 
 // pullOwed is a notice about a pull request, before it has its audience.
 type pullOwed struct {
-	pull   prproj.PullState
+	pull   prdb.PullState
 	notice Notice
 }
 
 // owePulls owes the notices given, for each pull request open both before the
 // event and after those of its branches the event moved, and one for each code
 // owner the event asked (W70).
-func (t *Tick) owePulls(ctx context.Context, open []prproj.PullState, notices []pullOwed) error {
-	still, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Open: true})
+func (c *Cause) owePulls(ctx context.Context, open []prdb.PullState, notices []pullOwed) error {
+	still, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
 	if err != nil {
 		return fmt.Errorf("pull requests moved: %w", err)
 	}
-	now := make(map[int64]prproj.PullState, len(still))
+	now := make(map[int64]prdb.PullState, len(still))
 	for _, pr := range still {
 		now[pr.ID] = pr
 	}
 	for _, was := range open {
 		if is, ok := now[was.ID]; ok {
-			for _, n := range t.moved(was, is) {
+			for _, n := range c.moved(was, is) {
 				notices = append(notices, pullOwed{pull: is, notice: n})
 			}
 		}
 	}
-	reached, err := t.mergedAnotherWay(ctx)
+	reached, err := c.mergedAnotherWay(ctx)
 	if err != nil {
 		return err
 	}
 	for _, pr := range reached {
 		notices = append(notices, pullOwed{pull: pr, notice: pullNotice(closed, AboutPull{Pull: pr.ID})})
 	}
-	asked, err := t.Pulls.OwnersAsked(ctx, t.Event.Seq)
+	asked, err := c.Pulls.OwnersAsked(ctx, c.Write.Seq)
 	if err != nil {
 		return fmt.Errorf("pull requests moved: %w", err)
 	}
@@ -368,31 +368,31 @@ func (t *Tick) owePulls(ctx context.Context, open []prproj.PullState, notices []
 			notices = append(notices, pullOwed{pull: pr, notice: pullNotice("review_requested", about)})
 		}
 	}
-	return t.oweInOrder(ctx, notices)
+	return c.oweInOrder(ctx, notices)
 }
 
 // mergedAnotherWay are the pull requests whose base took in their head by the event, which
 // isn't their merge.
-func (t *Tick) mergedAnotherWay(ctx context.Context) ([]prproj.PullState, error) {
-	merged, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{MergedBy: t.Event.Seq})
+func (c *Cause) mergedAnotherWay(ctx context.Context) ([]prdb.PullState, error) {
+	merged, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{MergedBy: c.Write.Seq})
 	if err != nil {
 		return nil, fmt.Errorf("pull requests merged: %w", err)
 	}
 	var number []int
-	switch p := t.Event.Payload.(type) {
+	switch p := c.Write.Payload.(type) {
 	case prdomain.PRMerged:
 		number = []int{p.Number}
 	case prdomain.MergeGroupMerged:
 		number = p.Numbers
 	}
-	return slices.DeleteFunc(merged, func(pr prproj.PullState) bool { return slices.Contains(number, pr.Number) }), nil
+	return slices.DeleteFunc(merged, func(pr prdb.PullState) bool { return slices.Contains(number, pr.Number) }), nil
 }
 
 // oweInOrder owes the notices, and after them one for each pull request that the
 // event had leave a merge queue: by repository and number, with a pull request's in
 // that order. A queue's bot removes them, but for one that someone dequeued.
-func (t *Tick) oweInOrder(ctx context.Context, notices []pullOwed) error {
-	left, err := t.Pulls.QueueRemovals(ctx, t.Event.Seq)
+func (c *Cause) oweInOrder(ctx context.Context, notices []pullOwed) error {
+	left, err := c.Pulls.QueueRemovals(ctx, c.Write.Seq)
 	if err != nil {
 		return fmt.Errorf("pull requests dequeued: %w", err)
 	}
@@ -401,14 +401,14 @@ func (t *Tick) oweInOrder(ctx context.Context, notices []pullOwed) error {
 		if r.Reason != prdomain.ExitManual {
 			n.Sender = orgdomain.MergeQueueBot
 		}
-		notices = append(notices, pullOwed{pull: prproj.PullState{ID: r.PullID, RepoID: r.RepoID, Number: r.Number}, notice: n})
+		notices = append(notices, pullOwed{pull: prdb.PullState{ID: r.PullID, RepoID: r.RepoID, Number: r.Number}, notice: n})
 	}
 	slices.SortStableFunc(notices, func(a, b pullOwed) int {
 		return cmp.Or(cmp.Compare(a.pull.RepoID, b.pull.RepoID), cmp.Compare(a.pull.Number, b.pull.Number))
 	})
 	for _, n := range notices {
 		n.notice.To = Repository(n.pull.RepoID)
-		if err := t.Owe(ctx, n.notice); err != nil {
+		if err := c.Owe(ctx, n.notice); err != nil {
 			return err
 		}
 	}
@@ -417,13 +417,13 @@ func (t *Tick) oweInOrder(ctx context.Context, notices []pullOwed) error {
 
 // moved is what an open pull request's own webhook event says of its branches
 // as the event moved them, and of the auto-merge it ended.
-func (t *Tick) moved(was, now prproj.PullState) []Notice {
+func (c *Cause) moved(was, now prdb.PullState) []Notice {
 	var out []Notice
 	if was.HeadSHA != now.HeadSHA {
 		out = append(out, pullNotice("synchronize", AboutPull{Pull: now.ID, Before: was.HeadSHA, After: now.HeadSHA}))
 	}
-	_, renamed := t.Event.Payload.(prdomain.BranchRenamed)
-	_, own := t.Event.Payload.(prdomain.PREdited) // its own notice has the new base
+	_, renamed := c.Write.Payload.(prdomain.BranchRenamed)
+	_, own := c.Write.Payload.(prdomain.PREdited) // its own notice has the new base
 	switch {
 	case was.BaseBranch == now.BaseBranch || own:
 	case renamed:
@@ -434,7 +434,7 @@ func (t *Tick) moved(was, now prproj.PullState) []Notice {
 	if was.HeadBranch != now.HeadBranch {
 		out = append(out, Notice{Withheld: pullRenamed})
 	}
-	if _, own := t.Event.Payload.(prdomain.AutoMergeDisabled); was.AutoMerge && !now.AutoMerge && !own {
+	if _, own := c.Write.Payload.(prdomain.AutoMergeDisabled); was.AutoMerge && !now.AutoMerge && !own {
 		out = append(out, Notice{Action: autoMergeDisabled, Withheld: pullAutoMergeOff})
 	}
 	if !was.HeadDeleted && now.HeadDeleted {

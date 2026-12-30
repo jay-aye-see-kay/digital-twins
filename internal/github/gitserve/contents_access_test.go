@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // contentsQuestion is something to read of a repository, over REST and GraphQL.
@@ -42,7 +42,7 @@ func (g *gitTwin) mergedPull(repo string) (number int, merge, tag string) {
 	mustGitEnv(t, w, env, "checkout", "--quiet", "-b", "side")
 	mustGitEnv(t, w, env, "tag", "-a", "v7", "-m", "Seven")
 	mustGitEnv(t, w, env, "checkout", "--quiet", "-b", "feat")
-	write(t, filepath.Join(w, "docs", "secret.txt"), "the text\n", 0o644)
+	writeFile(t, filepath.Join(w, "docs", "secret.txt"), "the text\n", 0o644)
 	mustGitEnv(t, w, env, "add", "-A")
 	mustGitEnv(t, w, env, "commit", "--quiet", "-m", "Tell a secret")
 	mustGitEnv(t, w, env, "push", "--quiet", "origin", "side", "feat", "v7")
@@ -133,7 +133,7 @@ func (g *gitTwin) jobToken(repo, name string, permissions map[string]string) str
 	t := g.t
 	t.Helper()
 	bob := world.Token(world.Bob)
-	g.tell(eventlog.By(world.Bob, prdomain.WorkflowRunRequested{Repo: repo, Path: ".github/workflows/" + name + ".yml", Name: name, Event: "push", SHA: str(g.rest("/repos/"+repo+"/branches/side", bob), "commit", "sha"), Branch: "side", Title: name, Jobs: prdomain.Plan{{Key: name, Name: name, Labels: []string{"self-hosted"}, Permissions: permissions}}}))
+	g.tell(write.By(world.Bob, prdomain.WorkflowRunRequested{Repo: repo, Path: ".github/workflows/" + name + ".yml", Name: name, Event: "push", SHA: str(g.rest("/repos/"+repo+"/branches/side", bob), "commit", "sha"), Branch: "side", Title: name, Jobs: prdomain.Plan{{Key: name, Name: name, Labels: []string{"self-hosted"}, Permissions: permissions}}}))
 	runs := list(g.rest("/repos/"+repo+"/actions/runs", bob), "workflow_runs")
 	run, _ := obj(runs[0], "id").(float64)
 	jobs := list(g.rest(fmt.Sprintf("/repos/%s/actions/runs/%.0f/jobs", repo, run), bob), "jobs")
@@ -141,7 +141,7 @@ func (g *gitTwin) jobToken(repo, name string, permissions map[string]string) str
 		t.Fatal("the run has no jobs")
 	}
 	job, _ := obj(jobs[0], "id").(float64)
-	g.tell(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: repo, Run: int64(job), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}))
+	g.tell(write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: repo, Run: int64(job), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}))
 	status, v := g.do(http.MethodPost, "/__control/actions/token", "", fmt.Appendf(nil, `{"job":%.0f}`, job))
 	if status != http.StatusCreated {
 		t.Fatalf("the job's token: %d %v", status, v)
@@ -169,7 +169,7 @@ func TestContentsAccess(t *testing.T) {
 	for _, tok := range tokens {
 		if tok.narrowed != nil {
 			tok.narrowed.Token, tok.narrowed.Login, tok.narrowed.Installation = tok.token, world.AppBot, inst
-			g.tell(eventlog.By("twin", *tok.narrowed))
+			g.tell(write.By("twin", *tok.narrowed))
 		}
 	}
 	for _, repo := range []string{"acme/api", "acme/ops"} {

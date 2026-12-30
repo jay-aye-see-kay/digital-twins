@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Stars and watching (card 069, docs/rest-organisation.md): activity/starring
@@ -46,10 +46,10 @@ const repoWord = "repo"
 // created (when starred, the default) or updated (when the repository was
 // last pushed to), descending unless asc. believed: any other value is the
 // default, as on GitHub's other lists.
-func starOrder(sort, direction string) orgproj.StarQuery {
-	q := orgproj.StarQuery{Sort: orgproj.StarSortStarred, Descending: direction != ascending}
+func starOrder(sort, direction string) orgdb.StarQuery {
+	q := orgdb.StarQuery{Sort: orgdb.StarSortStarred, Descending: direction != ascending}
 	if sort == "updated" {
-		q.Sort = orgproj.StarSortPushed
+		q.Sort = orgdb.StarSortPushed
 	}
 	return q
 }
@@ -67,7 +67,7 @@ func (s *service) ActivityListStargazersForRepo(ctx context.Context, params oas.
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.reader.Stargazers(ctx, v, r.FullName(), orgproj.StarQuery{Sort: orgproj.StarSortID, Page: p.args()})
+	page, err := s.reader.Stargazers(ctx, v, r.FullName(), orgdb.StarQuery{Sort: orgdb.StarSortID, Page: p.args()})
 	if err != nil {
 		return nil, fmt.Errorf("stargazers: %w", err)
 	}
@@ -79,7 +79,7 @@ func (s *service) ActivityListStargazersForRepo(ctx context.Context, params oas.
 		}
 		return nil, x.starredJSON(items, link)
 	}
-	accounts := make([]orgproj.Account, len(page.Items))
+	accounts := make([]orgdb.Account, len(page.Items))
 	for i, sg := range page.Items {
 		accounts[i] = sg.Account
 	}
@@ -170,7 +170,7 @@ func weekOf(t time.Time) time.Time {
 
 // starredRepos answers a page of a user's starred repositories: as
 // repository, or in the star media type as {starred_at, repo}.
-func (s *service) starredRepos(ctx context.Context, x *exchange, v auth.Viewer, page []orgproj.StarredRepo, link string) ([]oas.Repository, error) {
+func (s *service) starredRepos(ctx context.Context, x *exchange, v auth.Viewer, page []orgdb.StarredRepo, link string) ([]oas.Repository, error) {
 	objs := make([]*obj, len(page))
 	for i, sr := range page {
 		o, err := s.repoObj(ctx, x, v, sr.Repo)
@@ -211,7 +211,7 @@ func (s *service) ActivityListReposStarredByAuthenticatedUser(ctx context.Contex
 func (s *service) ActivityListReposStarredByUser(ctx context.Context, params oas.ActivityListReposStarredByUserParams) (*oas.ActivityListReposStarredByUserOKHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	u, err := s.reader.User(ctx, params.Username)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
@@ -224,7 +224,7 @@ func (s *service) ActivityListReposStarredByUser(ctx context.Context, params oas
 	return &oas.ActivityListReposStarredByUserOKHeaders{Link: optLink(link), Response: items}, nil
 }
 
-func (s *service) listStarred(ctx context.Context, x *exchange, v auth.Viewer, u orgproj.Account, path, sort, direction, perPage, pageNo string) ([]oas.Repository, string, error) {
+func (s *service) listStarred(ctx context.Context, x *exchange, v auth.Viewer, u orgdb.Account, path, sort, direction, perPage, pageNo string) ([]oas.Repository, string, error) {
 	p, err := x.paginate(perPage, pageNo)
 	if err != nil {
 		return nil, "", err
@@ -258,7 +258,7 @@ func (s *service) ActivityCheckRepoIsStarredByAuthenticatedUser(ctx context.Cont
 	}
 	starred, err := s.reader.HasStarred(ctx, v, params.Owner+"/"+params.Repo)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, x.notFound()
 	case err != nil:
 		return nil, fmt.Errorf("star: %w", err)
@@ -315,7 +315,7 @@ func (s *service) ActivityGetRepoSubscription(ctx context.Context, params oas.Ac
 	full := params.Owner + "/" + params.Repo
 	sub, err := s.reader.ViewerSubscription(ctx, v, full)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, x.notFound()
 	case err != nil:
 		return nil, fmt.Errorf("subscription: %w", err)
@@ -354,7 +354,7 @@ func (s *service) ActivityListWatchedReposForAuthenticatedUser(ctx context.Conte
 func (s *service) ActivityListReposWatchedByUser(ctx context.Context, params oas.ActivityListReposWatchedByUserParams) (*oas.ActivityListReposWatchedByUserOKHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	u, err := s.reader.User(ctx, params.Username)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
@@ -371,12 +371,12 @@ func (s *service) ActivityListReposWatchedByUser(ctx context.Context, params oas
 	return &oas.ActivityListReposWatchedByUserOKHeaders{Link: optLink(link), Response: items}, nil
 }
 
-func (s *service) listWatched(ctx context.Context, x *exchange, v auth.Viewer, u orgproj.Account, path, perPage, pageNo string) ([]oas.MinimalRepository, string, error) {
+func (s *service) listWatched(ctx context.Context, x *exchange, v auth.Viewer, u orgdb.Account, path, perPage, pageNo string) ([]oas.MinimalRepository, string, error) {
 	p, err := x.paginate(perPage, pageNo)
 	if err != nil {
 		return nil, "", err
 	}
-	page, err := s.reader.WatchedRepos(ctx, v, u.Login, orgproj.RepoQuery{Sort: orgproj.SortID, Page: p.args()})
+	page, err := s.reader.WatchedRepos(ctx, v, u.Login, orgdb.RepoQuery{Sort: orgdb.SortID, Page: p.args()})
 	if err != nil {
 		return nil, "", fmt.Errorf("watched repositories: %w", err)
 	}

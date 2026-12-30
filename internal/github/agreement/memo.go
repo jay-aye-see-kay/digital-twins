@@ -22,7 +22,7 @@ import (
 // stale answer: the pool (twins) keeps one per number of steps made, and a
 // twin is given the memo of its state only after it has made its steps
 // (borrow). All the twins a pool has after n steps are in the same state:
-// the same events, appended on the same manual clock. A request that could
+// the same events, written on the same manual clock. A request that could
 // change the state (anything but a GET, or a GraphQL query, to the API) is
 // never memoised, and on a twin that has a memo it fails the test.
 //

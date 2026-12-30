@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestReleases: releases told to acme/api and read over GraphQL (card 360):
@@ -17,9 +17,9 @@ import (
 func TestReleases(t *testing.T) { //nolint:funlen,gocognit // one repository's releases, read part by part
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("alice", prdomain.ReleaseCreated{Repo: "acme/api", TagName: "v1.0.0", Name: new("One"), Body: new("The first.")}),
-		eventlog.By("bob", prdomain.ReleaseCreated{Repo: "acme/api", TagName: "v1.1.0", Name: new("Another"), Draft: true}),
-		eventlog.By("alice", prdomain.ReleaseCreated{Repo: "acme/api", TagName: "v0.9.0", Prerelease: true}))
+	f.tell(write.By("alice", prdomain.ReleaseCreated{Repo: "acme/api", TagName: "v1.0.0", Name: new("One"), Body: new("The first.")}),
+		write.By("bob", prdomain.ReleaseCreated{Repo: "acme/api", TagName: "v1.1.0", Name: new("Another"), Draft: true}),
+		write.By("alice", prdomain.ReleaseCreated{Repo: "acme/api", TagName: "v0.9.0", Prerelease: true}))
 	const fields = `id databaseId tagName name description isDraft isPrerelease isLatest immutable createdAt publishedAt updatedAt url resourcePath
 		author { login } repository { nameWithOwner } tag { name prefix } tagCommit { oid }`
 	ask := func(login, selection string) map[string]any {
@@ -82,8 +82,8 @@ func TestReleases(t *testing.T) { //nolint:funlen,gocognit // one repository's r
 		}
 	}
 	// Its assets, and each thing by its node ID.
-	f.append(eventlog.By("bob", prdomain.ReleaseAssetUploaded{Repo: "acme/api", Release: int64(num(one["databaseId"])), Name: "notes.txt", Label: new("Notes"), ContentType: "text/plain", File: blob.NewRef([]byte("a"))}),
-		eventlog.By("bob", prdomain.ReleaseAssetUploaded{Repo: "acme/api", Release: int64(num(one["databaseId"])), Name: "more.txt", ContentType: "text/plain", File: blob.NewRef([]byte("a"))}))
+	f.tell(write.By("bob", prdomain.ReleaseAssetUploaded{Repo: "acme/api", Release: int64(num(one["databaseId"])), Name: "notes.txt", Label: new("Notes"), ContentType: "text/plain", File: blob.NewRef([]byte("a"))}),
+		write.By("bob", prdomain.ReleaseAssetUploaded{Repo: "acme/api", Release: int64(num(one["databaseId"])), Name: "more.txt", ContentType: "text/plain", File: blob.NewRef([]byte("a"))}))
 	const assetFields = `id name contentType size digest downloadCount downloadUrl createdAt updatedAt uploadedBy { login } release { tagName }`
 	assets := obj(obj(ask("erin", `release(tagName: "v1.0.0") { releaseAssets(first: 5) { totalCount nodes { `+assetFields+` } } }`)["release"])["releaseAssets"])
 	nodes := arr(assets["nodes"])
@@ -121,9 +121,9 @@ func TestReleases(t *testing.T) { //nolint:funlen,gocognit // one repository's r
 		t.Errorf("a draft by its node ID, to a reader: %v", got)
 	}
 	// A bot is no User: what GitHub answers for its release's author isn't known.
-	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "packer", Name: "Packer", Owner: "acme"}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "packer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
-		eventlog.By("packer[bot]", prdomain.ReleaseCreated{Repo: "acme/api", TagName: "v2.0.0"}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "packer", Name: "Packer", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "packer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
+		write.By("packer[bot]", prdomain.ReleaseCreated{Repo: "acme/api", TagName: "v2.0.0"}))
 	if r := f.ask("dana", `{ repository(owner: "acme", name: "api") { release(tagName: "v2.0.0") { tagName author { login } } } }`); !strings.Contains(r.Raw, "NOT_IMPLEMENTED") || !strings.Contains(r.Raw, "Release.author of a bot") {
 		t.Errorf("a bot's release: %s", r.Raw)
 	}

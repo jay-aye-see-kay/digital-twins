@@ -89,7 +89,7 @@ func (o options) seed(cfg *twin.Config) (err error) {
 		if cfg.From, err = w.Image(); err != nil {
 			return fmt.Errorf("the example world: %w", err)
 		}
-		told := w.Events()
+		told := w.Writes()
 		end = told[len(told)-1].At
 	}
 	cfg.Clock, err = o.Clock(end)

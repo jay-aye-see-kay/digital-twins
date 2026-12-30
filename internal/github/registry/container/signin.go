@@ -11,10 +11,10 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 )
 
 // Signing in (docs/packages.md#signing-in): a request with no bearer is
@@ -82,7 +82,7 @@ func (h *handler) token(r *http.Request) (origin.Answer, error) {
 	if body.Token, err = h.tokens.issue(g); err != nil {
 		return nil, err
 	}
-	return func(w http.ResponseWriter, _ *http.Request) { write(w, mediaJSON, http.StatusOK, body) }, nil
+	return func(w http.ResponseWriter, _ *http.Request) { respond(w, mediaJSON, http.StatusOK, body) }, nil
 }
 
 // signIn is who /token's Basic credentials are: the password is a GitHub token,
@@ -158,11 +158,11 @@ func parseScope(asked string) (name string, s scope, ok bool) {
 // may is whether the credential may have the scope: nil, or the refusal. Who may
 // push may pull what they push, even before the package is there.
 func (h *handler) may(ctx context.Context, c auth.Credential, s scope) (origin.Answer, error) {
-	action := pkgproj.Pull
+	action := pkgdb.Pull
 	if s.push {
-		action = pkgproj.Publish
+		action = pkgdb.Publish
 	}
-	return refusal(h.twin.Packages().Authorise(ctx, c, pkgproj.ViaRegistry, action, s.name))
+	return refusal(h.twin.Packages().Authorise(ctx, c, pkgdb.ViaRegistry, action, s.name))
 }
 
 func packageName(name string) (pkgdomain.Name, bool) {
@@ -179,8 +179,8 @@ func refusal(err error) (origin.Answer, error) {
 		return nil, nil //nolint:nilnil // no refusal
 	case errors.Is(err, pkgdomain.ErrDeclined):
 		return failure(http.StatusNotImplemented, codeUnsupported, err.Error()), nil
-	case errors.Is(err, pkgproj.ErrAnonymous), errors.Is(err, pkgproj.ErrScope), errors.Is(err, pkgproj.ErrIntegration),
-		errors.Is(err, pkgproj.ErrNotFound), errors.Is(err, pkgproj.ErrRole):
+	case errors.Is(err, pkgdb.ErrAnonymous), errors.Is(err, pkgdb.ErrScope), errors.Is(err, pkgdb.ErrIntegration),
+		errors.Is(err, pkgdb.ErrNotFound), errors.Is(err, pkgdb.ErrRole):
 		return denied, nil
 	}
 	return nil, err
@@ -222,9 +222,9 @@ func (h *handler) catalog(r *http.Request) (origin.Answer, error) {
 // access is who a request on a repository is from, or the answer if they may not
 // do it. Call it in every Decide, and again in an upload's last: a token that was
 // revoked and a package made private stop a client that is signed in.
-func (h *handler) access(r *http.Request, repository string, a pkgproj.Action) (auth.Credential, origin.Answer, error) {
+func (h *handler) access(r *http.Request, repository string, a pkgdb.Action) (auth.Credential, origin.Answer, error) {
 	actions := pull
-	if a != pkgproj.Pull {
+	if a != pkgdb.Pull {
 		actions = pull + "," + push // the token specification's
 	}
 	g, c, refused, err := h.bearer(r, bare(h.challenge(r, repository, actions)))
@@ -233,15 +233,15 @@ func (h *handler) access(r *http.Request, repository string, a pkgproj.Action) (
 	}
 	n, ok := packageName(repository)
 	has := g.on(n)
-	if !ok || a == pkgproj.Pull && !has.pull || a != pkgproj.Pull && !has.push {
+	if !ok || a == pkgdb.Pull && !has.pull || a != pkgdb.Pull && !has.push {
 		return c, denied, nil
 	}
 	ctx, packages := r.Context(), h.twin.Packages()
-	err = packages.Authorise(ctx, c, pkgproj.ViaRegistry, a, n)
-	if a == pkgproj.Pull && has.push && errors.Is(err, pkgproj.ErrNotFound) {
+	err = packages.Authorise(ctx, c, pkgdb.ViaRegistry, a, n)
+	if a == pkgdb.Pull && has.push && errors.Is(err, pkgdb.ErrNotFound) {
 		// A push asks first what is there already, of a package it may be about
 		// to make.
-		err = packages.Authorise(ctx, c, pkgproj.ViaRegistry, pkgproj.Publish, n)
+		err = packages.Authorise(ctx, c, pkgdb.ViaRegistry, pkgdb.Publish, n)
 	}
 	refused, err = refusal(err)
 	return c, refused, err

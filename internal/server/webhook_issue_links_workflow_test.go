@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const linkEvents = `["sub_issues","issue_dependencies"]`
@@ -26,7 +26,7 @@ func newLinkHooks(t *testing.T, hookURL, repos string) linkHooks {
 	t.Helper()
 	h := linkHooks{newPullHooks(t, hookURL)}
 	covers(t, h.f, repos)
-	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"sub_issues", "issue_dependencies"}}))
+	h.f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"sub_issues", "issue_dependencies"}}))
 	return h
 }
 
@@ -181,15 +181,15 @@ func TestIssueLinkWebhookAudience(t *testing.T) {
 	h := linkHooks{newPullHooks(t, world.ReviewerHookURL)}
 	const triage, none = `{"metadata":"read","issues":"read"}`, `{"metadata":"read","pull_requests":"write"}`
 	for _, event := range []string{"sub_issues", "issue_dependencies"} {
-		if said := h.f.refusal(eventlog.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "unable", Owner: "acme", URL: "https://acme.test/unable", Permissions: map[string]string{"metadata": "read", "pull_requests": "write"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/unable", ContentType: orgdomain.HookJSON}, Events: []string{event}})); !strings.Contains(said, event) || !strings.Contains(said, "issues: read") {
+		if said := h.f.refusal(write.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "unable", Owner: "acme", URL: "https://acme.test/unable", Permissions: map[string]string{"metadata": "read", "pull_requests": "write"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/unable", ContentType: orgdomain.HookJSON}, Events: []string{event}})); !strings.Contains(said, event) || !strings.Contains(said, "issues: read") {
 			t.Errorf("%s without issues: %s", event, said)
 		}
 	}
 	for _, app := range []struct{ slug, granted, repo string }{
 		{"on-ledger", triage, "ledger"}, {"on-api", triage, "api"}, {"held-back", none, "ledger"},
 	} {
-		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: map[string]string{"issues": "read", "metadata": "read", "pull_requests": "write"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: []string{"sub_issues", "issue_dependencies"}}))
-		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
+		h.f.tell(write.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: map[string]string{"issues": "read", "metadata": "read", "pull_requests": "write"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: []string{"sub_issues", "issue_dependencies"}}))
+		h.f.tell(write.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
 	}
 	private, public := h.issue(world.RepoLedger, "Private"), h.issue(world.RepoAPI, "Public")
 	for _, step := range []struct {
@@ -219,8 +219,8 @@ func TestIssueLinkWebhooksWithheld(t *testing.T) {
 	h.as(http.MethodPost, first.path+"/sub_issues", `{"sub_issue_id":`+sub.id+`}`)()
 	h.as(http.MethodPost, sub.path+"/sub_issues", `{"sub_issue_id":`+below.id+`}`)()
 	h.as(http.MethodPost, sub.path+"/dependencies/blocked_by", `{"issue_id":`+far.id+`}`)()
-	event := func(p eventlog.Payload) func() {
-		return func() { h.t.Helper(); h.f.tell(eventlog.By("owen", p)) }
+	does := func(p write.Payload) func() {
+		return func() { h.t.Helper(); h.f.tell(write.By("owen", p)) }
 	}
 	for _, step := range []struct {
 		name string
@@ -230,18 +230,18 @@ func TestIssueLinkWebhooksWithheld(t *testing.T) {
 		{"another parent", h.as(http.MethodPost, second.path+"/sub_issues", `{"sub_issue_id":`+sub.id+`,"replace_parent":true}`), []string{
 			"sub_issues sub_issue_removed W180", "sub_issues parent_issue_removed W180", "sub_issues sub_issue_added", "sub_issues parent_issue_added",
 		}},
-		{"transferred", event(prdomain.IssueTransferred{Repo: "acme/ledger", Number: below.number(), To: "acme/api"}), []string{
+		{"transferred", does(prdomain.IssueTransferred{Repo: "acme/ledger", Number: below.number(), To: "acme/api"}), []string{
 			"sub_issues sub_issue_removed W181", "sub_issues parent_issue_removed W181",
 		}},
-		{"deleted", event(prdomain.IssueDeleted{Repo: "acme/ledger", Number: sub.number()}), []string{
+		{"deleted", does(prdomain.IssueDeleted{Repo: "acme/ledger", Number: sub.number()}), []string{
 			"sub_issues sub_issue_removed W181", "sub_issues parent_issue_removed W181",
 			"issue_dependencies blocking_removed W181", "issue_dependencies blocked_by_removed W181",
 		}},
-		{"no link to lose", event(prdomain.IssueDeleted{Repo: "acme/ledger", Number: first.number()}), []string{}},
+		{"no link to lose", does(prdomain.IssueDeleted{Repo: "acme/ledger", Number: first.number()}), []string{}},
 		{"its repository deleted", func() {
 			h.as(http.MethodPost, second.path+"/sub_issues", `{"sub_issue_id":`+far.id+`}`)()
 			h.as(http.MethodPost, second.path+"/dependencies/blocked_by", `{"issue_id":`+far.id+`}`)()
-			event(orgdomain.RepoDeleted{Repo: "acme/api"})()
+			does(orgdomain.RepoDeleted{Repo: "acme/api"})()
 		}, []string{
 			"sub_issues sub_issue_added", "sub_issues parent_issue_added", "issue_dependencies blocking_added", "issue_dependencies blocked_by_added",
 			"sub_issues sub_issue_removed W181", "issue_dependencies blocked_by_removed W181",

@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The merge queue's reads (card 257, docs/merge-queue.md#graphql): a branch's queue,
@@ -72,7 +72,7 @@ func (r *Resolver) mergeQueue(ctx context.Context, repoID int64, branch string) 
 	return queueModel(*q)
 }
 
-func queueModel(q prproj.Queue) (*model.MergeQueue, error) {
+func queueModel(q prdb.Queue) (*model.MergeQueue, error) {
 	method, err := enumOf[model.PullRequestMergeMethod](q.Rule.Method)
 	if err != nil {
 		return nil, err
@@ -94,7 +94,7 @@ func queueModel(q prproj.Queue) (*model.MergeQueue, error) {
 
 // queueEntryModel is an entry as it stands. Nothing asks for one to be deployed on its
 // own (solo).
-func queueEntryModel(e prproj.QueueEntry) (*model.MergeQueueEntry, error) {
+func queueEntryModel(e prdb.QueueEntry) (*model.MergeQueueEntry, error) {
 	state, err := enumOf[model.MergeQueueEntryState](e.State)
 	if err != nil {
 		return nil, err
@@ -125,7 +125,7 @@ func (q mergeQueueResolver) Entries(ctx context.Context, obj *model.MergeQueue, 
 		return nil, fmt.Errorf("twin: %w", err)
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "entries"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.QueueEntry], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.QueueEntry], error) {
 			return q.r.pulls.QueueEntries(ctx, viewerOf(ctx), repoID, branch, p)
 		},
 		plainConn[model.MergeQueueEntryEdge, model.MergeQueueEntryConnection](queueEntryModel))
@@ -282,7 +282,7 @@ var queueReasons = map[prdomain.QueueExit]string{ //nolint:gochecknoglobals // a
 // queueEvent is a pull request added to a merge queue, or gone from it. What the model
 // lacks, its resolver refuses by name: a queue that is gone, a reason without a word,
 // and an enqueuer who is no User. A removal's is who took it out, as the schema has it.
-func (c *timelineConverter) queueEvent(ev prproj.IssueEvent, h eventHead) (any, error) {
+func (c *timelineConverter) queueEvent(ev prdb.IssueEvent, h eventHead) (any, error) {
 	queue, err := c.r.mergeQueue(c.ctx, c.pr.RepoID, ev.Name)
 	if err != nil {
 		return nil, err

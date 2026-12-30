@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // actionsWorld is a world of runs of every kind the twin has: acme/api (public) has
@@ -248,8 +248,8 @@ func TestActionsRun(t *testing.T) { //nolint:funlen // a table of every kind of 
 		t.Errorf("the run's times %v %v %v, its last job's end %v", passed["created_at"], passed["run_started_at"], passed["updated_at"], build["completed_at"])
 	}
 	// #1 closed, the run has none; the fork gone, its run can't say where it is from.
-	f.append(eventlog.By("alice", prdomain.PRClosed{Repo: "acme/api", Number: 1}),
-		eventlog.By("dave", orgdomain.RepoDeleted{Repo: "dave/api"}))
+	f.tell(write.By("alice", prdomain.PRClosed{Repo: "acme/api", Number: 1}),
+		write.By("dave", orgdomain.RepoDeleted{Repo: "dave/api"}))
 	if prs := subs(t, f.read(t, f.runPath("passed")), "pull_requests"); len(prs) != 0 {
 		t.Errorf("a closed pull request is listed: %v", prs)
 	}
@@ -264,7 +264,7 @@ func TestActionsRunByApp(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	addCheckApp(f, "rest-checks", "write")
-	seq := f.event("rest-checks[bot]", prdomain.WorkflowRunRequested{
+	seq := f.does("rest-checks[bot]", prdomain.WorkflowRunRequested{
 		Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "workflow_dispatch", SHA: statusHead(t, f), Branch: "rework-config", Title: "CI",
 		Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}},
 	})
@@ -414,11 +414,11 @@ func TestActionsViewers(t *testing.T) {
 		{"elsewhere", `{"actions":"read","metadata":"read"}`, "api"},
 		{"checker", `{"checks":"write","metadata":"read"}`, "vault"},
 	} {
-		f.append(eventlog.By("alice", orgdomain.AppRegistered{Slug: a[0], Name: a[0], Owner: "acme", URL: "https://acme.test/", Permissions: twintest.JSON[map[string]string](t, a[1])}),
-			eventlog.By("alice", orgdomain.AppInstalled{App: a[0], Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{a[2]}, Permissions: twintest.JSON[map[string]string](t, a[1])}),
-			eventlog.By("twin", orgdomain.TokenIssued{Token: a[0] + "-token", Login: a[0] + "[bot]"}))
+		f.tell(write.By("alice", orgdomain.AppRegistered{Slug: a[0], Name: a[0], Owner: "acme", URL: "https://acme.test/", Permissions: twintest.JSON[map[string]string](t, a[1])}),
+			write.By("alice", orgdomain.AppInstalled{App: a[0], Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{a[2]}, Permissions: twintest.JSON[map[string]string](t, a[1])}),
+			write.By("twin", orgdomain.TokenIssued{Token: a[0] + "-token", Login: a[0] + "[bot]"}))
 	}
-	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "rita-public", Login: "rita", Scopes: []string{"public_repo"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "rita-public", Login: "rita", Scopes: []string{"public_repo"}}))
 	const noGrant = "Resource not accessible by integration"
 	for _, id := range []string{
 		fmt.Sprintf("actions/runs/%d", f.run["vault"]), fmt.Sprintf("actions/jobs/%d", f.job["vault/build"]), "actions/workflows/ci.yml",

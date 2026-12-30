@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The boundary stories (card 015), each through both APIs, as a consumer
@@ -41,7 +41,7 @@ func TestStoriesCompose(t *testing.T) {
 		total += len(twintest.Told(t, s.Name)) - base
 	}
 	if len(all) != total {
-		t.Errorf("all stories together have %d events, want the base world's and each story's: %d", len(all), total)
+		t.Errorf("all stories together have %d writes, want the base world's and each story's: %d", len(all), total)
 	}
 	if _, err := world.Tell("no-such-story"); !errors.Is(err, world.ErrUnknownStory) {
 		t.Errorf("an unknown story: %v, want ErrUnknownStory", err)
@@ -430,7 +430,7 @@ const churnQuery = `query($after: String) { repository(owner: "acme", name: "chu
 // never sees #3 in this pass. A consumer has to cope with both.
 func TestPaginationUnderChangePullRequests(t *testing.T) {
 	t.Parallel()
-	comment := []eventlog.Draft{eventlog.By("bob", prdomain.IssueCommentPosted{Repo: "acme/churn", Number: 1, Body: "Moved."})}
+	comment := []write.Draft{write.By("bob", prdomain.IssueCommentPosted{Repo: "acme/churn", Number: 1, Body: "Moved."})}
 
 	t.Run("GraphQL", func(t *testing.T) {
 		t.Parallel()
@@ -473,9 +473,9 @@ func TestPaginationUnderChangeComments(t *testing.T) {
 	t.Parallel()
 	q := `query($after: String) { repository(owner: "acme", name: "churn") { pullRequest(number: 6) {
 		comments(first: 2, after: $after) { pageInfo { hasNextPage endCursor } nodes { body databaseId } } } } }`
-	deleted := func(id any) eventlog.Draft {
+	deleted := func(id any) write.Draft {
 		n, _ := id.(float64)
-		return eventlog.By("bob", prdomain.IssueCommentDeleted{Repo: "acme/churn", Number: 6, Comment: int64(n)})
+		return write.By("bob", prdomain.IssueCommentDeleted{Repo: "acme/churn", Number: 6, Comment: int64(n)})
 	}
 
 	t.Run("GraphQL", func(t *testing.T) {
@@ -518,7 +518,7 @@ func TestPaginationUnderChangeComments(t *testing.T) {
 // nothing.
 func TestPaginationUnderChangeFiles(t *testing.T) {
 	t.Parallel()
-	push := []eventlog.Draft{eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/churn", Branch: "five-files", Commits: []prdomain.PushedCommit{{Message: "One more", Files: []prdomain.File{{Path: "a.txt", Content: "a\n"}}}}})}
+	push := []write.Draft{write.By("alice", prdomain.CommitsPushed{Repo: "acme/churn", Branch: "five-files", Commits: []prdomain.PushedCommit{{Message: "One more", Files: []prdomain.File{{Path: "a.txt", Content: "a\n"}}}}})}
 	want := []string{"c.txt", "d.txt", "e.txt", "f.txt"}
 	q := `query($after: String) { repository(owner: "acme", name: "churn") { pullRequest(number: 6) {
 		files(first: 2, after: $after) { pageInfo { hasNextPage endCursor } nodes { path } } } } }`

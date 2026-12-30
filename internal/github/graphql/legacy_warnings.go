@@ -8,8 +8,8 @@ import (
 	gqlgen "github.com/99designs/gqlgen/graphql"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // GitHub answers a request that names a repository by its legacy node ID
@@ -56,10 +56,10 @@ func withLegacyWarnings(ctx context.Context, w *legacyWarnings) context.Context 
 // argument that names a repository is read here, because this is what warns
 // of a legacy ID, and only once the viewer is known to see the repository: a
 // hidden one's must answer as a missing one's, and not give away its new ID.
-func (r *Resolver) repoByNode(ctx context.Context, id string, n int64) (orgproj.Repo, error) {
+func (r *Resolver) repoByNode(ctx context.Context, id string, n int64) (orgdb.Repo, error) {
 	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), n)
 	if err != nil {
-		return orgproj.Repo{}, fmt.Errorf("the repository a node ID names: %w", err)
+		return orgdb.Repo{}, fmt.Errorf("the repository a node ID names: %w", err)
 	}
 	if w, _ := ctx.Value(legacyWarningsKey{}).(*legacyWarnings); w != nil && id == ids.LegacyNode("Repository", n) {
 		found := legacyFound{legacy: id, next: repo.NodeID()}

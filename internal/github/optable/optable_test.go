@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/domains"
 )
 
 // methods are the operations the rows below name.
@@ -17,8 +17,8 @@ func methods() map[string]string {
 }
 
 const (
-	read  = `repos/get | repo | = | metadata=read`
-	write = `repos/delete | delete_repo | repo | administration=write | allowed | repo_deleted`
+	read    = `repos/get | repo | = | metadata=read`
+	deletes = `repos/delete | delete_repo | repo | administration=write | allowed | repo_deleted`
 )
 
 // check is every check on a table of the rows.
@@ -27,12 +27,12 @@ func check(rows ...string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(t.CheckOperations(methods()), t.CheckEvents(domains.Payloads()))
+	return errors.Join(t.CheckOperations(methods()), t.CheckWrites(domains.Payloads()))
 }
 
 func TestColumns(t *testing.T) {
 	t.Parallel()
-	if err := check(read, write, "Mutation.addStar | repo_starred, repo_unstarred"); err != nil {
+	if err := check(read, deletes, "Mutation.addStar | repo_starred, repo_unstarred"); err != nil {
 		t.Fatal(err)
 	}
 	table, err := parse(fstest.MapFS{
@@ -58,7 +58,7 @@ func TestColumns(t *testing.T) {
 	if same.Permissions.Sets != nil || same.Permissions.Header != "allows_permissionless_access=true" {
 		t.Errorf("permissionless: %+v", same.Permissions)
 	}
-	if !jwt.Scopes.None || !jwt.Permissions.JWT || jwt.App != AppOwn || len(jwt.Events) != 1 {
+	if !jwt.Scopes.None || !jwt.Permissions.JWT || jwt.App != AppOwn || len(jwt.Writes) != 1 {
 		t.Errorf("(none), jwt and own: %+v", jwt)
 	}
 	if empty.Scopes.NotFound == nil || *empty.Scopes.NotFound != "" {
@@ -82,13 +82,13 @@ func TestBadRows(t *testing.T) {
 	for _, tc := range []struct{ name, row, want string }{
 		{"a duplicate", read, "a.txt:4: repos/get: listed twice (first at a.txt:3)"},
 		{"an unknown operation", `repos/nope | repo | = | metadata=read`, "repos/nope: not an operation"},
-		{"an unknown event type", strings.Replace(write, "repo_deleted", "repo_vanished", 1), `repos/delete: no domain has the event type "repo_vanished"`},
+		{"an unknown event type", strings.Replace(deletes, "repo_deleted", "repo_vanished", 1), `repos/delete: no domain has the event type "repo_vanished"`},
 		{"a mutation's unknown event type", "Mutation.x | repo_vanished", `Mutation.x: no domain has the event type "repo_vanished"`},
 		{"a write without an App policy or events", `repos/delete | delete_repo | repo | administration=write`, "repos/delete: a write (DELETE) must say"},
-		{"a write that is public", strings.Replace(write, "administration=write", "administration=write or public", 1), "repos/delete: a write (DELETE) needs its permission"},
+		{"a write that is public", strings.Replace(deletes, "administration=write", "administration=write or public", 1), "repos/delete: a write (DELETE) needs its permission"},
 		{"a write without events", `repos/delete | delete_repo | repo | administration=write | allowed`, "repos/delete: 5 columns"},
 		{"a write with empty events", `repos/delete | delete_repo | repo | administration=write | allowed | `, "repos/delete: an empty cell"},
-		{"a write with an unknown App policy", strings.Replace(write, "allowed", "maybe", 1), `repos/delete: "maybe" isn't how a write treats an App`},
+		{"a write with an unknown App policy", strings.Replace(deletes, "allowed", "maybe", 1), `repos/delete: "maybe" isn't how a write treats an App`},
 		{"a mutation without events", "Mutation.x", "Mutation.x: a mutation's row is"},
 		{"an empty event type", "Mutation.x | repo_starred,", "Mutation.x: an empty or repeated event type"},
 		{"empty scopes", `repos/delete | | - | permissionless`, "repos/delete: an empty cell"},
@@ -101,7 +101,7 @@ func TestBadRows(t *testing.T) {
 		}
 	}
 	if err := check(`repos/get | repo | = | metadata=read | allowed | repo_deleted`); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "repos/get: a read (GET) has no App policy") {
-		t.Errorf("a read with an App policy and events: %v", err)
+		t.Errorf("a read with an App policy and writes: %v", err)
 	}
 }
 
@@ -111,7 +111,7 @@ func TestEmbeddedTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := table.CheckEvents(domains.Payloads()); err != nil {
+	if err := table.CheckWrites(domains.Payloads()); err != nil {
 		t.Error(err)
 	}
 }

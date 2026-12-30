@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // newLater is newManual once both API versions exist.
@@ -241,7 +241,7 @@ func TestHeadSharedCache(t *testing.T) {
 	f.do(http.MethodPut, "/__control/consistency", "", `{"anonymous_cache":60}`)
 	turn := func(visibility string) {
 		t.Helper()
-		f.tell(eventlog.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Visibility(visibility)}))
+		f.tell(write.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Visibility(visibility)}))
 	}
 	if r := f.ask(http.MethodHead, path, ""); r.status != http.StatusOK {
 		t.Fatalf("HEAD: %d, want 200", r.status)

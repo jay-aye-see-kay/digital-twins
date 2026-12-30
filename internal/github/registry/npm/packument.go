@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 )
 
 // The packument's two forms, from npm's own description of them
@@ -14,7 +14,7 @@ import (
 
 // published is a version's manifest with the address this registry serves its
 // tarball at.
-func published(origin string, n pkgdomain.Name, v pkgproj.NPMVersion) (npmdoc.Object, error) {
+func published(origin string, n pkgdomain.Name, v pkgdb.NPMVersion) (npmdoc.Object, error) {
 	manifest, err := npmdoc.Published(v.Manifest, tarballURL(origin, n, v.Name, v.Tarball.Shasum))
 	if err != nil {
 		return nil, fmt.Errorf("%s@%s: %w", n, v.Name, err)
@@ -22,7 +22,7 @@ func published(origin string, n pkgdomain.Name, v pkgproj.NPMVersion) (npmdoc.Ob
 	return manifest, nil
 }
 
-func tagsOf(tags []pkgproj.Tag) npmdoc.Object {
+func tagsOf(tags []pkgdb.Tag) npmdoc.Object {
 	out := make(npmdoc.Object, len(tags))
 	for i, t := range tags {
 		out[i] = npmdoc.Member{Key: t.Name, Value: t.Version}
@@ -32,7 +32,7 @@ func tagsOf(tags []pkgproj.Tag) npmdoc.Object {
 
 // full is the whole packument. What it says of the package is what its latest
 // version's manifest does.
-func full(p pkgproj.Packument, name pkgdomain.Name, origin string) (npmdoc.Object, error) {
+func full(p pkgdb.Packument, name pkgdomain.Name, origin string) (npmdoc.Object, error) {
 	id, latest := name.String(), ""
 	for _, t := range p.Tags {
 		if t.Name == npmdoc.LatestTag {
@@ -66,7 +66,7 @@ func full(p pkgproj.Packument, name pkgdomain.Name, origin string) (npmdoc.Objec
 
 // abbreviated is the packument for an install: the members of each manifest that
 // one needs, and no others.
-func abbreviated(p pkgproj.Packument, name pkgdomain.Name, origin string) (npmdoc.Object, error) {
+func abbreviated(p pkgdb.Packument, name pkgdomain.Name, origin string) (npmdoc.Object, error) {
 	var versions npmdoc.Object
 	for _, v := range p.Versions {
 		manifest, err := published(origin, name, v)

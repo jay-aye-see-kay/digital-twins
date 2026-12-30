@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const deployFile = `name: Deploy
@@ -45,10 +45,10 @@ func newDispatchWorld(t *testing.T) filesWorld {
 	}
 	img := twintest.Of(t, w)
 	f := filesWorld{newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img), t}
-	f.append(actionsApps()...)
-	f.append(eventlog.By("alice", orgdomain.AppRegistered{Slug: "pusher", Name: "pusher", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
-		eventlog.By("alice", orgdomain.AppInstalled{App: "pusher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "pusher-token", Login: "pusher[bot]"}))
+	f.tell(actionsApps()...)
+	f.tell(write.By("alice", orgdomain.AppRegistered{Slug: "pusher", Name: "pusher", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
+		write.By("alice", orgdomain.AppInstalled{App: "pusher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "pusher-token", Login: "pusher[bot]"}))
 	return f
 }
 
@@ -68,7 +68,7 @@ func TestWorkflowDispatch(t *testing.T) { //nolint:gocognit // a table, in each 
 			t.Parallel()
 			f := newDispatchWorld(t)
 			main := str(t, f.object(t, "/repos/acme/api/commits/main"), "sha")
-			f.append(eventlog.By("alice", prdomain.RefCreated{Repo: "acme/api", Ref: "refs/tags/v1", SHA: main}))
+			f.tell(write.By("alice", prdomain.RefCreated{Repo: "acme/api", Ref: "refs/tags/v1", SHA: main}))
 			byID := fmt.Sprintf("/repos/acme/api/actions/workflows/%d/dispatches", num(t, f.object(t, "/repos/acme/api/actions/workflows/deploy.yml"), "id"))
 			for i, c := range []struct{ viewer, path, body, title, branch, actor string }{
 				{"alice", dispatches, mainTag, "v1 false 3", "main", "alice"},
@@ -121,13 +121,13 @@ func TestWorkflowDispatchRefused(t *testing.T) {
 	f.puts("main", "off.yml", "on: workflow_dispatch\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n")
 	f.puts("main", "gone.yml", "on: workflow_dispatch\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n")
 	f.puts("main", "env.yml", "on: workflow_dispatch\njobs: {a: {runs-on: {group: g}, steps: [{run: a}]}}\n")
-	f.append(eventlog.By("alice", prdomain.WorkflowDisabled{Repo: "acme/api", Path: ".github/workflows/off.yml"}))
-	f.append(eventlog.By("alice", orgdomain.RepoCreated{Owner: "acme", Name: "old", Visibility: orgdomain.Public, AutoInit: true}))
+	f.tell(write.By("alice", prdomain.WorkflowDisabled{Repo: "acme/api", Path: ".github/workflows/off.yml"}))
+	f.tell(write.By("alice", orgdomain.RepoCreated{Owner: "acme", Name: "old", Visibility: orgdomain.Public, AutoInit: true}))
 	if _, err := f.tw.AdvanceClock(orgdomain.SetupTime); err != nil {
 		t.Fatal(err)
 	}
-	f.append(eventlog.By("alice", prdomain.FileCommitted{Repo: "acme/old", Branch: "main", Path: ".github/workflows/deploy.yml", ContentBase64: base64.StdEncoding.EncodeToString([]byte(deployFile)), Message: "m"}))
-	f.append(eventlog.By("alice", orgdomain.RepoArchived{Repo: "acme/old"}))
+	f.tell(write.By("alice", prdomain.FileCommitted{Repo: "acme/old", Branch: "main", Path: ".github/workflows/deploy.yml", ContentBase64: base64.StdEncoding.EncodeToString([]byte(deployFile)), Message: "m"}))
+	f.tell(write.By("alice", orgdomain.RepoArchived{Repo: "acme/old"}))
 	f.removes("main", "gone.yml")
 	at := func(file string) string { return strings.Replace(dispatches, "deploy.yml", file, 1) }
 	for _, c := range []struct {
@@ -163,7 +163,7 @@ func TestWorkflowDispatchRefused(t *testing.T) {
 		{"a map as an input", "token:alice-token", dispatches, `{"ref":"main","inputs":{"tag":{}}}`, http.StatusNotImplemented, ""},
 		{"a number that is written another way", "token:alice-token", dispatches, `{"ref":"main","inputs":{"tag":1.10}}`, http.StatusNotImplemented, ""},
 	} {
-		twintest.WantNothingAppended(t, f.tw, func() {
+		twintest.WantNoWrite(t, f.tw, func() {
 			r := f.send(http.MethodPost, c.viewer, c.path, c.body)
 			if r.Status != c.status || c.message != "" && str(t, r.object(t), "message") != c.message {
 				t.Errorf("%s: %d %s, want %d %q", c.name, r.Status, r.Raw, c.status, c.message)

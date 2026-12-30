@@ -5,18 +5,18 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The sub-issue, dependency and pin mutations (card 097,
 // docs/domain-issues.md#sub-issues-dependencies-and-pins): addSubIssue,
 // removeSubIssue, reprioritizeSubIssue, addBlockedBy, removeBlockedBy,
-// pinIssue and unpinIssue, over prdomain's link events. Recorded in
+// pinIssue and unpinIssue, over prdomain's link writes. Recorded in
 // issues-graphql 100 to 112:
 //
 //   - the payload reads the issues after the change (a sub-issue's parent,
@@ -29,7 +29,7 @@ import (
 //
 // Believed: triage for the links and write for a pin (REST's rules), a
 // removal of what isn't there, a pin of a pinned issue and an unpin of one
-// that isn't change nothing and answer as a write; what the domain refuses
+// that isn't change nothing and answer as a write; what the check refuses
 // beyond these (a cycle, a limit, a fourth pin, an issue as its own
 // sub-issue) is NOT_IMPLEMENTED.
 
@@ -43,7 +43,7 @@ func validation(format string, args ...any) error {
 	return newError(errValidation, typeValidation, format, args...)
 }
 
-// linkRefusals are what a link mutation answers the domain's refusals; exists
+// linkRefusals are what a link mutation answers the check's refusals; exists
 // is the mutation's VALIDATION.
 func linkRefusals(ctx context.Context, mutation, id string, exists error) refusals {
 	return linkRefusalsOf(ctx, mutation, id, "with what the twin refuses (a cycle, a limit, other owners)", exists)
@@ -60,32 +60,32 @@ func linkRefusalsOf(ctx context.Context, mutation, id, what string, exists error
 
 // linkIssueOfNode is the plain issue an ID names, for a viewer with at least
 // the permission on its repository (FORBIDDEN otherwise).
-func (r *Resolver) linkIssueOfNode(ctx context.Context, id, mutation string, need orgdomain.Permission) (prproj.Issue, error) {
+func (r *Resolver) linkIssueOfNode(ctx context.Context, id, mutation string, need orgdomain.Permission) (prdb.Issue, error) {
 	is, err := r.issueOfNode(ctx, id)
 	if err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	if !is.Repository.Permission.AtLeast(need) {
-		return prproj.Issue{}, noPermission(viewerOf(ctx), mutation)
+		return prdb.Issue{}, noPermission(viewerOf(ctx), mutation)
 	}
 	return is, nil
 }
 
 // parentOf is the issue's parent now, ok false without one.
-func (r *Resolver) parentOf(ctx context.Context, issueID int64) (prproj.Issue, bool, error) {
+func (r *Resolver) parentOf(ctx context.Context, issueID int64) (prdb.Issue, bool, error) {
 	p, err := r.pulls.ParentIssue(ctx, viewerOf(ctx), issueID)
 	if err != nil {
-		if errors.Is(err, prproj.ErrNotFound) {
-			return prproj.Issue{}, false, nil
+		if errors.Is(err, prdb.ErrNotFound) {
+			return prdb.Issue{}, false, nil
 		}
-		return prproj.Issue{}, false, fmt.Errorf("twin: %w", err)
+		return prdb.Issue{}, false, fmt.Errorf("twin: %w", err)
 	}
 	return p, true, nil
 }
 
 // blockedBy says whether blocker blocks the issue now.
 func (r *Resolver) blockedBy(ctx context.Context, issueID, blockerID int64) (bool, error) {
-	page, err := r.pulls.Blockers(ctx, viewerOf(ctx), issueID, prproj.DependencyOrder{}, projection.PageArgs{Size: 1000})
+	page, err := r.pulls.Blockers(ctx, viewerOf(ctx), issueID, prdb.DependencyOrder{}, statedb.PageArgs{Size: 1000})
 	if err != nil {
 		return false, fmt.Errorf("twin: %w", err)
 	}
@@ -280,19 +280,19 @@ func (m mutationResolver) RemoveBlockedBy(ctx context.Context, input model.Remov
 // pinIssueChange pins or unpins the issue with write on its repository, doing
 // nothing where it is already so (believed), and returns the pin as it was
 // before.
-func (m mutationResolver) pinIssueChange(ctx context.Context, mutation, id string, pin bool) (prproj.Issue, prproj.PinnedIssue, error) {
+func (m mutationResolver) pinIssueChange(ctx context.Context, mutation, id string, pin bool) (prdb.Issue, prdb.PinnedIssue, error) {
 	is, err := m.r.linkIssueOfNode(ctx, id, mutation, orgdomain.Write)
 	if err != nil {
-		return prproj.Issue{}, prproj.PinnedIssue{}, err
+		return prdb.Issue{}, prdb.PinnedIssue{}, err
 	}
 	was, pinned, err := m.r.pulls.PinOf(ctx, viewerOf(ctx), is.ID)
 	if err != nil {
-		return prproj.Issue{}, prproj.PinnedIssue{}, fmt.Errorf("twin: %w", err)
+		return prdb.Issue{}, prdb.PinnedIssue{}, fmt.Errorf("twin: %w", err)
 	}
 	if pinned == pin {
 		return is, was, nil
 	}
-	var p eventlog.Payload = prdomain.IssueUnpinned{Repo: is.Repo, Number: is.Number}
+	var p write.Payload = prdomain.IssueUnpinned{Repo: is.Repo, Number: is.Number}
 	if pin {
 		p = prdomain.IssuePinned{Repo: is.Repo, Number: is.Number}
 	}

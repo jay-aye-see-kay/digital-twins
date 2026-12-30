@@ -16,13 +16,13 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types.
+// Write types.
 const (
-	TypeScripted eventlog.Type = "runner_scripted"
-	TypeCleared  eventlog.Type = "runners_cleared"
+	TypeScripted write.Type = "runner_scripted"
+	TypeCleared  write.Type = "runners_cleared"
 )
 
 // MaxSeconds is the longest a rule may wait before a job's start, or its end: a
@@ -89,11 +89,11 @@ func Like(pattern, s string) bool {
 	return strings.HasSuffix(s, parts[last])
 }
 
-// Validate reports what is wrong with the rule, wrapping eventlog.ErrInvalid. The
+// Validate reports what is wrong with the rule, wrapping write.ErrInvalid. The
 // twin checks the rest (Module).
 func (r Rule[O]) Validate() error {
 	bad := func(format string, args ...any) error {
-		return fmt.Errorf("%w: runner rule: %s", eventlog.ErrInvalid, fmt.Sprintf(format, args...))
+		return fmt.Errorf("%w: runner rule: %s", write.ErrInvalid, fmt.Sprintf(format, args...))
 	}
 	switch {
 	case slices.Contains(r.Labels, ""):
@@ -119,8 +119,8 @@ type Scripted[O any] struct {
 	Rule[O]
 }
 
-// EventType implements eventlog.Payload.
-func (Scripted[O]) EventType() eventlog.Type { return TypeScripted }
+// WriteType implements write.Payload.
+func (Scripted[O]) WriteType() write.Type { return TypeScripted }
 
 // Blobs implements blob.Namer: those of the outcome, if it names any.
 func (p Scripted[O]) Blobs() []blob.Ref {
@@ -133,7 +133,7 @@ func (p Scripted[O]) Blobs() []blob.Ref {
 	return nil
 }
 
-// Unstepped implements eventlog.Unstepped: a rule isn't a write on the service, so
+// Unstepped implements write.Unstepped: a rule isn't a write on the service, so
 // it doesn't step the clock.
 func (Scripted[O]) Unstepped() {}
 
@@ -141,8 +141,8 @@ func (Scripted[O]) Unstepped() {}
 // again, and one that a rule started ends as that rule says.
 type Cleared struct{}
 
-// EventType implements eventlog.Payload.
-func (Cleared) EventType() eventlog.Type { return TypeCleared }
+// WriteType implements write.Payload.
+func (Cleared) WriteType() write.Type { return TypeCleared }
 
-// Unstepped implements eventlog.Unstepped.
+// Unstepped implements write.Unstepped.
 func (Cleared) Unstepped() {}

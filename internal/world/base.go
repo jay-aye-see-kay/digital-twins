@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -118,7 +118,7 @@ func Viewers() []Viewer {
 	}
 }
 
-// date is a moment of the base world: always 2025, and the story's events are
+// date is a moment of the base world: always 2025, and the story's writes are
 // in the order things happen. The pull request stories (pulls.go) come after
 // the last of them (the tokens, on 2025-04-15).
 func date(month time.Month, day, hour, minute int) time.Time {
@@ -215,7 +215,7 @@ func tellReader(acme *story.Org) *story.App {
 
 // tellReaderNarrowed has owen take the reader App's pull_requests down to
 // read, in its settings and its installation (card 152): it reviewed
-// acme/api#3 when it could, and only reads from now on. Appended so the IDs
+// acme/api#3 when it could, and only reads from now on. Written so the IDs
 // before stay put.
 func tellReaderNarrowed(w *story.World) {
 	perms := readerPerms(read)
@@ -228,7 +228,7 @@ func tellReaderNarrowed(w *story.World) {
 // both push and pull_request runs: once for alice's push of rework-routes
 // and once for the pull request, each with a build and a lint job that
 // pass, and a test report that the build leaves. The twin queues the jobs, and the story plays their runner. main and
-// acme/api#3 are left with no checks, or the ones card 139 told. Appended so the
+// acme/api#3 are left with no checks, or the ones card 139 told. Written so the
 // IDs before stay put.
 func tellActions(w *story.World) {
 	api := w.Repo(RepoAPI)
@@ -264,7 +264,7 @@ func tellAccounts(w *story.World, acme *story.Org) {
 // went pending and then passed, so its first status is superseded, and
 // ci/lint failed, so the commit's combined state is failure. Bob's script
 // posts them with his token: who posts a status isn't modelled, only that
-// they may. Appended so the IDs before stay put.
+// they may. Written so the IDs before stay put.
 func tellStatuses(w *story.World) {
 	api := w.Repo(RepoAPI).By(Bob)
 	head := api.RefSHA("rework-config")
@@ -273,7 +273,7 @@ func tellStatuses(w *story.World) {
 	api.Status(head, "ci/build").Description("Build passed").TargetURL("https://ci.acme.test/builds/41").Success()
 }
 
-// tellCIApp appends the installation after the existing events so their
+// tellCIApp writes the installation after the existing writes so their
 // IDs stay put. CI workflows use its token to report on acme's commits.
 func tellCIApp(acme *story.Org) {
 	perms := map[string]string{checksGrant: write, "statuses": write, metadata: read}

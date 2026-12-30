@@ -7,7 +7,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/limits"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // RateLimitsPath is where a twin that has rate limits has their switch.
@@ -21,11 +21,11 @@ type rateLimitsJSON struct {
 // limits are in force. budgets is the table of what was spent, and rows the twin's
 // (engine.Held).
 func RateLimits(s *engine.Shell, rows interface {
-	UseUp(fn func(tx projection.Tx) error) error
+	UseUp(fn func(tx statedb.Tx) error) error
 }, budgets string) map[string]http.HandlerFunc {
-	held := func(fn func(tx projection.Tx)) error {
+	held := func(fn func(tx statedb.Tx)) error {
 		return s.Exclusive(func() error {
-			return rows.UseUp(func(tx projection.Tx) error {
+			return rows.UseUp(func(tx statedb.Tx) error {
 				fn(tx)
 				return nil
 			})
@@ -33,7 +33,7 @@ func RateLimits(s *engine.Shell, rows interface {
 	}
 	read := Reads(func(context.Context) (any, error) {
 		var on bool
-		err := held(func(tx projection.Tx) { on = !limits.Off(tx.DB) })
+		err := held(func(tx statedb.Tx) { on = !limits.Off(tx.DB) })
 		return rateLimitsJSON{&on}, err
 	})
 	return map[string]http.HandlerFunc{
@@ -44,7 +44,7 @@ func RateLimits(s *engine.Shell, rows interface {
 				Fail(w, fmt.Errorf(`%w: want {"enabled": false}, or true for full budgets again`, ErrBadRequest))
 				return
 			}
-			if err := held(func(tx projection.Tx) { limits.Switch(tx, budgets, *body.Enabled) }); err != nil {
+			if err := held(func(tx statedb.Tx) { limits.Switch(tx, budgets, *body.Enabled) }); err != nil {
 				Fail(w, err)
 				return
 			}

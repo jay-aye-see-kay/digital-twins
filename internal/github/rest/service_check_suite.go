@@ -7,8 +7,8 @@ import (
 	"net/url"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // ChecksGetSuite reads a repository-scoped suite ID.
@@ -30,7 +30,7 @@ func (s *service) ChecksGetSuite(ctx context.Context, params oas.ChecksGetSuiteP
 }
 
 // ChecksListSuitesForRef resolves a SHA, branch or tag by the same rules as
-// check runs. Filtering and order come from the projection; the total is
+// check runs. Filtering and order come from the state; the total is
 // after filtering, before pagination.
 func (s *service) ChecksListSuitesForRef(ctx context.Context, params oas.ChecksListSuitesForRefParams) (*oas.ChecksListSuitesForRefOKHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
@@ -54,14 +54,14 @@ func (s *service) ChecksListSuitesForRef(ctx context.Context, params oas.ChecksL
 	if err != nil {
 		return nil, err
 	}
-	filter := prproj.CheckSuiteFilter{CheckName: params.CheckName.Value, AppID: appID}
+	filter := prdb.CheckSuiteFilter{CheckName: params.CheckName.Value, AppID: appID}
 	suites, err := s.pulls.CheckSuitesForRef(ctx, v, r.ID, c.SHA, filter)
 	if err != nil {
 		return nil, checkReadError(x, err)
 	}
 	page := checkPage(suites, pg)
 	items := make([]oas.CheckSuite, 0, len(page))
-	var commit prproj.Commit
+	var commit prdb.Commit
 	if len(page) > 0 {
 		commit, err = s.pulls.Commit(ctx, v, r.ID, c.SHA)
 		if err != nil {

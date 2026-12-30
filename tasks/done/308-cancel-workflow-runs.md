@@ -21,7 +21,7 @@ Card 6 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub Ac
 
 ## Outcome
 
-**Built.** `cancel` and `force-cancel` in both versions, for who can write and an App with `actions` at write. A request is one event, `workflow_run_cancel_requested`; every job it ends is an event of the twin's, so a run told job by job, one left to the twin and a saved log agree. `fail-fast` in a plan (`fail_fast`), `timeout_minutes`, at most 256 jobs of a matrix. The limits are deadlines, in [`actions_limits.go`](../../internal/eventlog/prdomain/actions_limits.go). The rules and how sure each is: [cancelling](../../docs/actions.md#cancelling) and [what the clock does](../../docs/actions.md#what-the-clock-does). Contracts: "Cancel the runs that a newer one supersedes" and "Cancel a workflow run with gh".
+**Built.** `cancel` and `force-cancel` in both versions, for who can write and an App with `actions` at write. A request is one event, `workflow_run_cancel_requested`; every job it ends is an event of the twin's, so a run told job by job, one left to the twin and a saved log agree. `fail-fast` in a plan (`fail_fast`), `timeout_minutes`, at most 256 jobs of a matrix. The limits are deadlines, in [`actions_limits.go`](../../internal/github/prdomain/actions_limits.go). The rules and how sure each is: [cancelling](../../docs/actions.md#cancelling) and [what the clock does](../../docs/actions.md#what-the-clock-does). Contracts: "Cancel the runs that a newer one supersedes" and "Cancel a workflow run with gh".
 
 **What the evidence says, read again** (files 004, 019, 023)
 

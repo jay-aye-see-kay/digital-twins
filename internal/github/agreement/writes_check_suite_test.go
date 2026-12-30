@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -27,9 +27,9 @@ func TestCheckSuiteWritesReadBackOverREST(t *testing.T) {
 			t.Parallel()
 			en := newEnv(t)
 			en.prepareRESTVersions()
-			en.appendEvents(eventlog.By("owen", orgdomain.AppRegistered{Slug: otherChecksApp, Name: "Other CI", Owner: "acme", URL: "https://checks.example.test/", Permissions: map[string]string{"checks": "write", "contents": "read", "metadata": "read"}}),
-				eventlog.By("owen", orgdomain.AppInstalled{App: otherChecksApp, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": "write", "contents": "read", "metadata": "read"}}),
-				eventlog.By("twin", orgdomain.TokenIssued{Token: otherChecksToken, Login: otherChecksApp + "[bot]"}))
+			en.tell(write.By("owen", orgdomain.AppRegistered{Slug: otherChecksApp, Name: "Other CI", Owner: "acme", URL: "https://checks.example.test/", Permissions: map[string]string{"checks": "write", "contents": "read", "metadata": "read"}}),
+				write.By("owen", orgdomain.AppInstalled{App: otherChecksApp, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": "write", "contents": "read", "metadata": "read"}}),
+				write.By("twin", orgdomain.TokenIssued{Token: otherChecksToken, Login: otherChecksApp + "[bot]"}))
 			c := en.client(t, version, 1)
 			f := tellCheckSuiteWrites(c)
 			f.checkLists(c)

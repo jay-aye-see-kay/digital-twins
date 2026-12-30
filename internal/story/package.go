@@ -6,8 +6,8 @@ import (
 	"github.com/opencontainers/go-digest"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgimage"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgimage"
 )
 
 // Package is a container package, there or not: its first Image makes it. Get
@@ -89,7 +89,7 @@ func Platform(platform string) ImagePart {
 
 // Image builds an image and pushes it with a tag, "" for none. A tag that is on
 // another version moves. The same parts always make the same digest, whenever
-// they are pushed. A file has to fit in its event with its tar's headers: 64 KiB
+// they are pushed. A file has to fit in its write with its tar's headers: 64 KiB
 // in all (docs/packages.md#the-blob-store).
 func (p *Package) Image(tag string, parts ...ImagePart) *Image {
 	p.w.settle()

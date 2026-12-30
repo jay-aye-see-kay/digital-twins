@@ -12,21 +12,21 @@ import (
 
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // pushes are the images a story pushed.
 func pushes(t *testing.T, w *story.World) []pkgdomain.ContainerManifestPushed {
 	t.Helper()
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out []pkgdomain.ContainerManifestPushed
-	for _, ev := range events {
-		if p, ok := ev.Payload.(pkgdomain.ContainerManifestPushed); ok {
+	for _, wr := range writes {
+		if p, ok := wr.Payload.(pkgdomain.ContainerManifestPushed); ok {
 			out = append(out, p)
 		}
 	}
@@ -125,7 +125,7 @@ func TestImageRefusals(t *testing.T) {
 		tell func(w *story.World)
 		want error
 	}{
-		"no actor":       {func(w *story.World) { w.Package("acme/web").Image("1") }, eventlog.ErrInvalid},
+		"no actor":       {func(w *story.World) { w.Package("acme/web").Image("1") }, write.ErrInvalid},
 		"a bad platform": {func(w *story.World) { w.Package("acme/web").By("alice").Image("1", story.Platform("arm64")) }, story.ErrStory},
 		"a path too long": {func(w *story.World) {
 			w.Package("acme/web").By("alice").Image("1", story.File(strings.Repeat("a", 300), ""))
@@ -142,14 +142,14 @@ func TestImageRefusals(t *testing.T) {
 	}
 }
 
-// Each step of a package's settings is one event, by whoever the handle acts as.
+// Each step of a package's settings is one write, by whoever the handle acts as.
 func TestPackageSettings(t *testing.T) {
 	t.Parallel()
 	w := acmeWithAPI()
 	web := w.Package("acme/web").By("alice")
 	first := web.Image("1")
 	web.Image("2", story.File("a", "a"))
-	before, err := w.Events()
+	before, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,13 +159,13 @@ func TestPackageSettings(t *testing.T) {
 	api.Inherit(false).Inherit(true)
 	web.DeleteVersion(first).RestoreVersion(first).Delete().Restore().Downloads(first, 5001)
 	w.Check(t)
-	events, err := w.Events()
+	writes, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := make([]string, 0, len(events)-len(before))
-	for _, ev := range events[len(before):] {
-		got = append(got, string(ev.Type()))
+	got := make([]string, 0, len(writes)-len(before))
+	for _, wr := range writes[len(before):] {
+		got = append(got, string(wr.Type()))
 	}
 	const visibility, inheritance = "package_visibility_changed", "package_inheritance_changed"
 	want := strings.Join([]string{

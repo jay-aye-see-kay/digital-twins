@@ -14,12 +14,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testaddr"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const deliveriesAPI = "/app/hook/deliveries"
@@ -357,7 +357,7 @@ func TestDeliveriesAreTheAppsOwn(t *testing.T) {
 	wantAll("an installation token", token, 401, 401, 401, undecoded)
 	wantAll("the App's owner", world.Token(world.Owner), 401, 401, 401, undecoded)
 	wantAll("nobody", "", 401, 401, 401, "Requires authentication")
-	f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: "courier", Name: "Courier", Owner: "acme", ClientID: world.WriterClientID(courier), PublicKey: appkey.PublicPEM(appkey.For(courier)), Webhook: &orgdomain.Webhook{URL: courierURL, ContentType: orgdomain.HookJSON}}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "courier", Name: "Courier", Owner: "acme", ClientID: world.WriterClientID(courier), PublicKey: appkey.PublicPEM(appkey.For(courier)), Webhook: &orgdomain.Webhook{URL: courierURL, ContentType: orgdomain.HookJSON}}))
 	wantAll("another App", apps.JWT(courier), 200, 404, 404, "Not Found")
 	wantAll("an App with no webhook", apps.JWT(world.Critic), 501, 501, 501, "the webhook deliveries of an App with no webhook")
 }
@@ -370,7 +370,7 @@ func refusedRedelivery(t *testing.T, f *fixture, jwt, when string, id int64, wor
 	if r := redeliver(f, jwt, id); r.status != http.StatusNotImplemented || !strings.Contains(r.body, words) {
 		t.Errorf("%s: %d %s, want a 501 with %q", when, r.status, r.body, words)
 	}
-	writesRefused(t, f, when, words, eventlog.By("reviewer[bot]", hookdomain.RedeliveryRequested{Delivery: id}))
+	writesRefused(t, f, when, words, write.By("reviewer[bot]", hooks.RedeliveryRequested{Delivery: id}))
 	if now := f.written(); now != log {
 		t.Errorf("%s: a refusal is written", when)
 	}
@@ -384,30 +384,30 @@ func TestRedeliveryRefusals(t *testing.T) {
 	configure := func(to orgdomain.AppWebhookConfigured) {
 		t.Helper()
 		to.App = world.Reviewer
-		f.tell(eventlog.By("reviewer[bot]", to))
+		f.tell(write.By("reviewer[bot]", to))
 	}
 	configure(orgdomain.AppWebhookConfigured{Secret: new("another")})
 	refusedRedelivery(t, f, jwt, "with another secret", first, "W10")
 	configure(orgdomain.AppWebhookConfigured{Secret: new(world.ReviewerHookSecret), URL: new("http://127.0.0.1:2/hook")})
 	refusedRedelivery(t, f, jwt, "with another URL", first, "W10")
 	configure(orgdomain.AppWebhookConfigured{URL: &url})
-	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Active: new(false)}))
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Active: new(false)}))
 	refusedRedelivery(t, f, jwt, "inactive", first, "W10")
-	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Active: new(true)}))
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Active: new(true)}))
 	all := owedAfter(t, f, 0)
 	refusedRedelivery(t, f, jwt, "a ping withheld", all[len(all)-1].ID, "W9")
 
 	// As it was, it can be sent, and the new one not until it has been.
-	f.tell(eventlog.By("reviewer[bot]", hookdomain.RedeliveryRequested{Delivery: first}))
+	f.tell(write.By("reviewer[bot]", hooks.RedeliveryRequested{Delivery: first}))
 	all = owedAfter(t, f, 0)
 	refusedRedelivery(t, f, jwt, "not sent yet", all[len(all)-1].ID, "W39")
-	for name, drafts := range map[string][]eventlog.Draft{
-		"by a user":        {eventlog.By(world.Alice, hookdomain.RedeliveryRequested{Delivery: first})},
-		"by another App":   {eventlog.By("critic[bot]", hookdomain.RedeliveryRequested{Delivery: first})},
-		"of none there is": {eventlog.By("reviewer[bot]", hookdomain.RedeliveryRequested{Delivery: first + 1})},
+	for name, drafts := range map[string][]write.Draft{
+		"by a user":        {write.By(world.Alice, hooks.RedeliveryRequested{Delivery: first})},
+		"by another App":   {write.By("critic[bot]", hooks.RedeliveryRequested{Delivery: first})},
+		"of none there is": {write.By("reviewer[bot]", hooks.RedeliveryRequested{Delivery: first + 1})},
 		"after a change, in one": {
-			eventlog.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", Secret: new("x")}),
-			eventlog.By("reviewer[bot]", hookdomain.RedeliveryRequested{Delivery: first}),
+			write.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", Secret: new("x")}),
+			write.By("reviewer[bot]", hooks.RedeliveryRequested{Delivery: first}),
 		},
 	} {
 		writesRefused(t, f, name, "", drafts...)
@@ -446,7 +446,7 @@ func TestThreeDaysOfDeliveries(t *testing.T) {
 }
 
 // writesRefused expects writes, all of them or none, to be refused with the words.
-func writesRefused(t *testing.T, f *fixture, when, words string, drafts ...eventlog.Draft) {
+func writesRefused(t *testing.T, f *fixture, when, words string, drafts ...write.Draft) {
 	t.Helper()
 	was := f.written()
 	if _, _, err := f.twin.Do(drafts...); err == nil || !strings.Contains(err.Error(), words) {
@@ -463,7 +463,7 @@ func TestFormDelivery(t *testing.T) {
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusAccepted) }))
 	defer app.Close()
 	f, apps := newAppReviewer(t, app.URL)
-	f.tell(eventlog.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", ContentType: new(orgdomain.HookForm)}))
+	f.tell(write.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", ContentType: new(orgdomain.HookForm)}))
 	start := f.twin.Status().Seq
 	reinstall(t, f)
 	deliver(t, f, "")

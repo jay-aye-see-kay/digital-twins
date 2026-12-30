@@ -5,18 +5,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // readerApp is the base world's App and its installation on acme.
-func (f *fixture) readerApp() (orgproj.App, orgproj.Installation) {
+func (f *fixture) readerApp() (orgdb.App, orgdb.Installation) {
 	f.t.Helper()
-	var a orgproj.App
-	var in orgproj.Installation
+	var a orgdb.App
+	var in orgdb.Installation
 	err := f.tw.Exclusive(func() error {
 		var err error
 		if a, err = f.tw.Reader().AppBySlug(f.t.Context(), world.App); err != nil {
@@ -58,7 +58,7 @@ func TestInstallationTokenNarrowedToRepositories(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	_, in := f.readerApp()
-	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "narrow", Login: world.AppBot, Installation: in.ID, Repositories: []string{"api"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "narrow", Login: world.AppBot, Installation: in.ID, Repositories: []string{"api"}}))
 	f.ask("token:narrow", `{ repository(owner: "acme", name: "api") { name } }`).want(t, `{"repository":{"name":"api"}}`)
 	f.ask("token:narrow", `{ repository(owner: "acme", name: "ops") { name } }`).
 		wantError(t, "NOT_FOUND", `["repository"]`, "Could not resolve to a Repository with the name 'acme/ops'.")
@@ -80,9 +80,9 @@ func TestMutationsAsAnApp(t *testing.T) {
 	org := lookup(f.ask(world.Owner, `{ organization(login: "acme") { id } }`).Data, "organization", "id")
 	update := fmt.Sprintf(`mutation { updateRepository(input: {repositoryId: %q, description: "by the bot"}) { repository { description } } }`, repo)
 	f.ask(world.AppBot, update).wantError(t, "FORBIDDEN", `["updateRepository"]`, "Resource not accessible by integration")
-	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "builder", Name: "Builder", Owner: "acme"}),
-		eventlog.By("owen", orgdomain.AppInstalled{App: "builder", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read", "organization_administration": "write"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "builder", Name: "Builder", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "builder", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read", "organization_administration": "write"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}))
 	f.ask("token:builder-token", update).want(t, `{"updateRepository":{"repository":{"description":"by the bot"}}}`)
 	r := f.ask("token:builder-token", fmt.Sprintf(`mutation { updateOrganizationWebCommitSignoffSetting(input: {organizationId: %q, webCommitSignoffRequired: true}) { message } }`, org))
 	if len(r.Errors) != 1 || r.Errors[0]["type"] != "NOT_IMPLEMENTED" {

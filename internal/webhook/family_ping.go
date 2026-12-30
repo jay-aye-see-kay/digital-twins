@@ -4,77 +4,77 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutOwnWebhook is what the ping of a repository's or an organisation's own
 // webhook is about.
-type AboutOwnWebhook struct{ Webhook orgproj.OwnWebhook }
+type AboutOwnWebhook struct{ Webhook orgdb.OwnWebhook }
 
 // ping is the ping event: a new webhook hears that it exists, and one of a
 // repository's or an organisation's own when it is asked for.
 func ping() Family {
 	const again = "whether a webhook whose URL changes, or that is made active again, is pinged isn't documented (open question W9)"
-	return Family{Event: "ping", Causes: map[eventlog.Type]Rule{
-		orgdomain.TypeAppRegistered: after(func(ctx context.Context, t *Tick, p orgdomain.AppRegistered) error {
+	return Family{Event: "ping", Causes: map[write.Type]Rule{
+		orgdomain.TypeAppRegistered: after(func(ctx context.Context, c *Cause, p orgdomain.AppRegistered) error {
 			if p.Webhook == nil {
 				return nil
 			}
-			return t.Owe(ctx, Notice{To: Hook(t.Event.Seq)}) // the App's ID
+			return c.Owe(ctx, Notice{To: Hook(c.Write.Seq)}) // the App's ID
 		}),
-		orgdomain.TypeAppWebhookConfigured: before(func(ctx context.Context, t *Tick, p orgdomain.AppWebhookConfigured) (After, error) {
-			old, err := t.Orgs.AppWebhook(ctx, p.App)
+		orgdomain.TypeAppWebhookConfigured: before(func(ctx context.Context, c *Cause, p orgdomain.AppWebhookConfigured) (After, error) {
+			old, err := c.Orgs.AppWebhook(ctx, p.App)
 			if err != nil {
 				return nil, fmt.Errorf("ping: %w", err)
 			}
 			if p.URL == nil || *p.URL == old.URL {
 				return nil, nil
 			}
-			return t.pingAgain(p.App, again), nil
+			return c.pingAgain(p.App, again), nil
 		}),
-		orgdomain.TypeAppWebhookChanged: before(func(ctx context.Context, t *Tick, p orgdomain.AppWebhookChanged) (After, error) {
-			old, err := t.Orgs.AppWebhook(ctx, p.App)
+		orgdomain.TypeAppWebhookChanged: before(func(ctx context.Context, c *Cause, p orgdomain.AppWebhookChanged) (After, error) {
+			old, err := c.Orgs.AppWebhook(ctx, p.App)
 			if err != nil {
 				return nil, fmt.Errorf("ping: %w", err)
 			}
 			if old.Active || p.Active == nil || !*p.Active {
 				return nil, nil
 			}
-			return t.pingAgain(p.App, again), nil
+			return c.pingAgain(p.App, again), nil
 		}),
-		orgdomain.TypeRepoWebhookCreated: after(func(ctx context.Context, t *Tick, p orgdomain.RepoWebhookCreated) error {
-			return t.pingOwn(ctx, t.ownOfRepo(p.Repo, orgdomain.RepoWebhookID(t.Event.Seq)))
+		orgdomain.TypeRepoWebhookCreated: after(func(ctx context.Context, c *Cause, p orgdomain.RepoWebhookCreated) error {
+			return c.pingOwn(ctx, c.ownOfRepo(p.Repo, orgdomain.RepoWebhookID(c.Write.Seq)))
 		}),
-		orgdomain.TypeRepoWebhookPinged: after(func(ctx context.Context, t *Tick, p orgdomain.RepoWebhookPinged) error {
-			return t.pingOwn(ctx, t.ownOfRepo(p.Repo, p.ID))
+		orgdomain.TypeRepoWebhookPinged: after(func(ctx context.Context, c *Cause, p orgdomain.RepoWebhookPinged) error {
+			return c.pingOwn(ctx, c.ownOfRepo(p.Repo, p.ID))
 		}),
-		orgdomain.TypeRepoWebhookEdited: before(func(ctx context.Context, t *Tick, p orgdomain.RepoWebhookEdited) (After, error) {
-			return t.pingEdited(ctx, t.ownOfRepo(p.Repo, p.ID), p.Webhook, again)
+		orgdomain.TypeRepoWebhookEdited: before(func(ctx context.Context, c *Cause, p orgdomain.RepoWebhookEdited) (After, error) {
+			return c.pingEdited(ctx, c.ownOfRepo(p.Repo, p.ID), p.Webhook, again)
 		}),
-		orgdomain.TypeOrgWebhookCreated: after(func(ctx context.Context, t *Tick, p orgdomain.OrgWebhookCreated) error {
-			return t.pingOwn(ctx, t.ownOfOrg(p.Org, orgdomain.OrgWebhookID(t.Event.Seq)))
+		orgdomain.TypeOrgWebhookCreated: after(func(ctx context.Context, c *Cause, p orgdomain.OrgWebhookCreated) error {
+			return c.pingOwn(ctx, c.ownOfOrg(p.Org, orgdomain.OrgWebhookID(c.Write.Seq)))
 		}),
-		orgdomain.TypeOrgWebhookPinged: after(func(ctx context.Context, t *Tick, p orgdomain.OrgWebhookPinged) error {
-			return t.pingOwn(ctx, t.ownOfOrg(p.Org, p.ID))
+		orgdomain.TypeOrgWebhookPinged: after(func(ctx context.Context, c *Cause, p orgdomain.OrgWebhookPinged) error {
+			return c.pingOwn(ctx, c.ownOfOrg(p.Org, p.ID))
 		}),
-		orgdomain.TypeOrgWebhookEdited: before(func(ctx context.Context, t *Tick, p orgdomain.OrgWebhookEdited) (After, error) {
-			return t.pingEdited(ctx, t.ownOfOrg(p.Org, p.ID), p.Webhook, again)
+		orgdomain.TypeOrgWebhookEdited: before(func(ctx context.Context, c *Cause, p orgdomain.OrgWebhookEdited) (After, error) {
+			return c.pingEdited(ctx, c.ownOfOrg(p.Org, p.ID), p.Webhook, again)
 		}),
 	}}
 }
 
 // own finds an own webhook, as it is now, and the audience that is it alone.
-type own func(ctx context.Context) (Audience, orgproj.OwnWebhook, error)
+type own func(ctx context.Context) (Audience, orgdb.OwnWebhook, error)
 
-func (t *Tick) ownOfRepo(repo string, id int64) own {
-	return func(ctx context.Context) (Audience, orgproj.OwnWebhook, error) {
-		on, err := t.Orgs.RepoID(ctx, repo)
+func (c *Cause) ownOfRepo(repo string, id int64) own {
+	return func(ctx context.Context) (Audience, orgdb.OwnWebhook, error) {
+		on, err := c.Orgs.RepoID(ctx, repo)
 		if err != nil {
-			return Audience{}, orgproj.OwnWebhook{}, fmt.Errorf("own webhook: %w", err)
+			return Audience{}, orgdb.OwnWebhook{}, fmt.Errorf("own webhook: %w", err)
 		}
-		h, err := t.Orgs.RepoWebhook(ctx, on, id)
+		h, err := c.Orgs.RepoWebhook(ctx, on, id)
 		if err != nil {
 			return Audience{}, h, fmt.Errorf("own webhook: %w", err)
 		}
@@ -82,13 +82,13 @@ func (t *Tick) ownOfRepo(repo string, id int64) own {
 	}
 }
 
-func (t *Tick) ownOfOrg(org string, id int64) own {
-	return func(ctx context.Context) (Audience, orgproj.OwnWebhook, error) {
-		o, err := t.Orgs.Owner(ctx, org)
+func (c *Cause) ownOfOrg(org string, id int64) own {
+	return func(ctx context.Context) (Audience, orgdb.OwnWebhook, error) {
+		o, err := c.Orgs.Owner(ctx, org)
 		if err != nil {
-			return Audience{}, orgproj.OwnWebhook{}, fmt.Errorf("own webhook: %w", err)
+			return Audience{}, orgdb.OwnWebhook{}, fmt.Errorf("own webhook: %w", err)
 		}
-		h, err := t.Orgs.OrgWebhook(ctx, o.ID, id)
+		h, err := c.Orgs.OrgWebhook(ctx, o.ID, id)
 		if err != nil {
 			return Audience{}, h, fmt.Errorf("own webhook: %w", err)
 		}
@@ -99,7 +99,7 @@ func (t *Tick) ownOfOrg(org string, id int64) own {
 const inactivePing = "whether an inactive webhook is pinged isn't documented (open question W95)"
 
 // pingOwn owes an own webhook a ping, withheld from an inactive one.
-func (t *Tick) pingOwn(ctx context.Context, find own) error {
+func (c *Cause) pingOwn(ctx context.Context, find own) error {
 	to, h, err := find(ctx)
 	if err != nil {
 		return err
@@ -108,12 +108,12 @@ func (t *Tick) pingOwn(ctx context.Context, find own) error {
 	if !h.Active {
 		n.Withheld = inactivePing
 	}
-	return t.Owe(ctx, n)
+	return c.Owe(ctx, n)
 }
 
 // pingEdited withholds a ping from an own webhook whose URL changes, or that is
 // made active again. It runs before the edit.
-func (t *Tick) pingEdited(ctx context.Context, find own, is orgdomain.Webhook, again string) (After, error) {
+func (c *Cause) pingEdited(ctx context.Context, find own, is orgdomain.Webhook, again string) (After, error) {
 	to, old, err := find(ctx)
 	if err != nil {
 		return nil, err
@@ -123,17 +123,17 @@ func (t *Tick) pingEdited(ctx context.Context, find own, is orgdomain.Webhook, a
 		if !pings {
 			return nil
 		}
-		return t.Owe(ctx, Notice{To: to, Withheld: again})
+		return c.Owe(ctx, Notice{To: to, Withheld: again})
 	}, nil
 }
 
 // pingAgain withholds a ping to an App whose webhook changed.
-func (t *Tick) pingAgain(slug, reason string) After {
+func (c *Cause) pingAgain(slug, reason string) After {
 	return func(ctx context.Context) error {
-		a, err := t.Orgs.AppBySlug(ctx, slug)
+		a, err := c.Orgs.AppBySlug(ctx, slug)
 		if err != nil {
 			return fmt.Errorf("ping: %w", err)
 		}
-		return t.Owe(ctx, Notice{To: Hook(a.ID), Withheld: reason})
+		return c.Owe(ctx, Notice{To: Hook(a.ID), Withheld: reason})
 	}
 }

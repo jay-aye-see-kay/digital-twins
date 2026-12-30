@@ -433,7 +433,7 @@ Repository.pullRequests
 Repository.pullRequest
 Repository.labels
 
-# PullRequest. reviewDecision is computed by the projection's reviews system
+# PullRequest. reviewDecision is computed by the state's reviews system
 # (card 014).
 PullRequest.id
 PullRequest.databaseId
@@ -485,7 +485,7 @@ PullRequest.reactions
 PullRequest.reactionGroups
 PullRequest.assignees
 PullRequest.reviewRequests
-# Card 027: from the reviews and total_comments systems and the edit events;
+# Card 027: from the reviews and total_comments systems and the edit writes;
 # mergeStateStatus from mergeable, the base's rule and reviewDecision.
 PullRequest.latestReviews
 PullRequest.latestOpinionatedReviews
@@ -793,7 +793,7 @@ UserStatus.expiresAt
 UserStatus.organization
 UserStatus.user
 # Card 082: the remaining Repository fields of milestone 1 (derived from the
-# projection, or documented constants; docs/graphql-organisation.md)
+# state, or documented constants; docs/graphql-organisation.md)
 Repository.archivedAt
 Repository.assignableUsers
 Repository.mentionableUsers
@@ -835,7 +835,7 @@ Repository.viewerDefaultCommitEmail
 Repository.viewerDefaultMergeMethod
 Repository.viewerPossibleCommitEmails
 # Card 083: the rest of Query, Organization and User. Sponsors and pins are
-# documented constants (no event makes a listing, a sponsorship or a pin);
+# documented constants (no write makes a listing, a sponsorship or a pin);
 # repositoriesContributedTo and topRepositories follow the believed rule in
 # docs/graphql-organisation.md. The Copilot channels and ActorLocation are
 # out of milestone 1 (internal/scope/graphql.rules).
@@ -1242,7 +1242,7 @@ MarkPullRequestReadyForReviewPayload.clientMutationId
 MarkPullRequestReadyForReviewPayload.pullRequest
 
 # The review mutations (card 122, mutation_pr_review.go): on REST's review
-# writes' events; no capture sends one (believed).
+# writes' writes; no capture sends one (believed).
 Mutation.addPullRequestReview
 AddPullRequestReviewPayload.clientMutationId
 AddPullRequestReviewPayload.pullRequestReview
@@ -2130,7 +2130,7 @@ BranchProtectionRule.matchingRefs
 BranchProtectionRule.repository
 RequiredStatusCheckDescription.app
 RequiredStatusCheckDescription.context
-# Card 143: the check mutations, on cards 140 and 141's events
+# Card 143: the check mutations, on cards 140 and 141's writes
 # (docs/checks.md).
 Mutation.createCheckRun
 CreateCheckRunPayload.checkRun
@@ -2198,7 +2198,7 @@ WorkflowRunFile.viewerCanReadRepository
 
 # Card 176: the rest of a branch protection rule, the rules it overlaps, who
 # its lists name, and what anyone who sees a branch may read of its rule
-# (docs/domain-branch-protection.md). A setting the domain refuses reads false:
+# (docs/domain-branch-protection.md). A setting the check refuses reads false:
 # no rule can have it. requiredDeploymentEnvironments stays not implemented.
 BranchProtectionRule.allowsDeletions
 BranchProtectionRule.allowsForcePushes

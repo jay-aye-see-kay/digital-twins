@@ -9,15 +9,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The pull request domain over REST (docs/rest-pull-requests.md). As for the
-// organisation domain, prproj.Reader decides who sees what: a pull request,
+// organisation domain, prdb.Reader decides who sees what: a pull request,
 // and everything under it, is visible exactly when its repository is, and a
 // hidden one is the same 404 as a missing one. What lives here is REST's own:
 // the query parameters, their quirks (observed 2026-11-29), Link headers and
@@ -39,26 +39,26 @@ const errSince = "Time values must be in ISO 8601 format: YYYY-MM-DDTHH:MM:SSZ"
 
 // pull finds a pull request by repository and number, or answers 404 (also
 // for a hidden repository: observed).
-func (s *service) pull(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prproj.Pull, error) {
+func (s *service) pull(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Pull, error) {
 	p, err := s.pulls.Pull(ctx, v, owner+"/"+repo, number)
-	if errors.Is(err, prproj.ErrNotFound) {
-		return prproj.Pull{}, x.notFound()
+	if errors.Is(err, prdb.ErrNotFound) {
+		return prdb.Pull{}, x.notFound()
 	}
 	if err != nil {
-		return prproj.Pull{}, fmt.Errorf("pull request: %w", err)
+		return prdb.Pull{}, fmt.Errorf("pull request: %w", err)
 	}
 	return p, nil
 }
 
 // pullPath is the Link path of a pull request's list: GitHub's
 // /repositories/{id}/... form (observed on every list here).
-func pullPath(p prproj.Pull, suffix string) string {
+func pullPath(p prdb.Pull, suffix string) string {
 	return fmt.Sprintf("/repositories/%d/pulls/%d%s", p.RepoID, p.Number, suffix)
 }
 
 // capped is a page of a list GitHub cuts at limit rows: the window, and the
 // total the Link header counts.
-func capped(p pagination, total, limit int) (projection.PageArgs, int) {
+func capped(p pagination, total, limit int) (statedb.PageArgs, int) {
 	a := p.args()
 	if a.Offset >= limit {
 		a.Offset, a.Size = limit, 0
@@ -86,9 +86,9 @@ const (
 // for a per_page that doesn't divide 30000 (that the page starting before the
 // limit answers, with the rows up to it), and that the cap holds however few
 // rows the list has (cli/cli has more than 30000).
-func (x *exchange) deepPage(p pagination) (projection.PageArgs, error) {
+func (x *exchange) deepPage(p pagination) (statedb.PageArgs, error) {
 	if p.args().Offset >= deepPageLimit {
-		return projection.PageArgs{}, x.failDocs(http.StatusUnprocessableEntity, errDeepPage, deepPageDocs)
+		return statedb.PageArgs{}, x.failDocs(http.StatusUnprocessableEntity, errDeepPage, deepPageDocs)
 	}
 	a, _ := capped(p, 0, deepPageLimit)
 	return a, nil
@@ -110,12 +110,12 @@ func desc(direction string, byDefault bool) bool {
 // since reads the since parameter into q: an ISO 8601 time, a date alone
 // (observed: accepted, as midnight UTC) or no value (no filter); anything
 // else is GitHub's 422.
-func (x *exchange) since(value string, q *prproj.CommentQuery) error {
+func (x *exchange) since(value string, q *prdb.CommentQuery) error {
 	return x.sinceOr(value, q, errSince)
 }
 
 // sinceOr is since with the 422's message the operation sends.
-func (x *exchange) sinceOr(value string, q *prproj.CommentQuery, message string) error {
+func (x *exchange) sinceOr(value string, q *prdb.CommentQuery, message string) error {
 	if value == "" {
 		return nil
 	}
@@ -133,15 +133,15 @@ func (x *exchange) sinceOr(value string, q *prproj.CommentQuery, message string)
 // directionNeedsSort is pulls/comments' rule: without a sort the order is by
 // ID ascending whatever the direction (observed); issues/comments honours a
 // direction alone.
-func (x *exchange) commentQuery(sort, direction, since string, directionNeedsSort bool) (prproj.CommentQuery, error) {
-	var q prproj.CommentQuery
+func (x *exchange) commentQuery(sort, direction, since string, directionNeedsSort bool) (prdb.CommentQuery, error) {
+	var q prdb.CommentQuery
 	if err := x.since(since, &q); err != nil {
 		return q, err
 	}
 	if sort == sortUpdated {
-		q.Sort = prproj.CommentsByUpdated
+		q.Sort = prdb.CommentsByUpdated
 	} else {
-		q.Sort = prproj.CommentsByCreated // created, and anything else (observed for "bogus")
+		q.Sort = prdb.CommentsByCreated // created, and anything else (observed for "bogus")
 	}
 	if sort != "" || !directionNeedsSort {
 		q.Descending = desc(direction, false)
@@ -210,8 +210,8 @@ func (s *service) PullsList(ctx context.Context, params oas.PullsListParams) (oa
 }
 
 // pullQuery reads PullsList's filters and order.
-func pullQuery(params oas.PullsListParams) prproj.PullQuery {
-	q := prproj.PullQuery{Base: params.Base.Value}
+func pullQuery(params oas.PullsListParams) prdb.PullQuery {
+	q := prdb.PullQuery{Base: params.Base.Value}
 	switch params.State.Value {
 	case stateClosed:
 		q.States = []prdomain.State{prdomain.Closed, prdomain.Merged}
@@ -222,13 +222,13 @@ func pullQuery(params oas.PullsListParams) prproj.PullQuery {
 	byDefault := false
 	switch params.Sort.Value {
 	case "", "created":
-		q.Sort, byDefault = prproj.SortCreated, true
+		q.Sort, byDefault = prdb.SortCreated, true
 	case sortUpdated:
-		q.Sort = prproj.SortUpdated
+		q.Sort = prdb.SortUpdated
 	case "popularity":
-		q.Sort = prproj.SortIssueComments
+		q.Sort = prdb.SortIssueComments
 	default: // long-running (captured: created's order), and an unknown sort
-		q.Sort = prproj.SortCreated
+		q.Sort = prdb.SortCreated
 	}
 	q.Descending = desc(params.Direction.Value, byDefault)
 	if headOwner, branch, ok := strings.Cut(params.Head.Value, ":"); ok {
@@ -367,7 +367,7 @@ func (s *service) PullsListReviews(ctx context.Context, params oas.PullsListRevi
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.pulls.Reviews(ctx, v, p.ID, prproj.ReviewQuery{Page: pg.args()})
+	page, err := s.pulls.Reviews(ctx, v, p.ID, prdb.ReviewQuery{Page: pg.args()})
 	if err != nil {
 		return nil, fmt.Errorf("reviews: %w", err)
 	}
@@ -384,19 +384,19 @@ func (s *service) PullsListReviews(ctx context.Context, params oas.PullsListRevi
 
 // review finds a review of the path's pull request: one that exists on
 // another is the same 404 (observed).
-func (s *service) review(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, id int) (prproj.Review, error) {
+func (s *service) review(ctx context.Context, x *exchange, v auth.Viewer, p prdb.Pull, id int) (prdb.Review, error) {
 	r, err := s.pulls.ReviewByID(ctx, v, int64(id))
-	if errors.Is(err, prproj.ErrHidden) {
+	if errors.Is(err, prdb.ErrHidden) {
 		// Someone else's pending review: GitHub's 404 names the node it
 		// couldn't resolve (captured 2026-12-02, on the review's own pull
 		// request). believed: an ID that is no review gets the plain 404.
-		return prproj.Review{}, x.notFoundNode("review", prproj.Review{PullRef: p.PullRef, ID: int64(id)}.NodeID())
+		return prdb.Review{}, x.notFoundNode("review", prdb.Review{PullRef: p.PullRef, ID: int64(id)}.NodeID())
 	}
-	if errors.Is(err, prproj.ErrNotFound) || (err == nil && r.PullRef.ID != p.ID) {
-		return prproj.Review{}, x.notFound()
+	if errors.Is(err, prdb.ErrNotFound) || (err == nil && r.PullRef.ID != p.ID) {
+		return prdb.Review{}, x.notFound()
 	}
 	if err != nil {
-		return prproj.Review{}, fmt.Errorf("review: %w", err)
+		return prdb.Review{}, fmt.Errorf("review: %w", err)
 	}
 	return r, nil
 }
@@ -452,7 +452,7 @@ func (s *service) PullsListCommentsForReview(ctx context.Context, params oas.Pul
 func reviewComments[T any, P interface {
 	*T
 	coder
-}](ctx context.Context, s *service, x *exchange, v auth.Viewer, comments []prproj.ReviewComment, where bool) ([]T, error) {
+}](ctx context.Context, s *service, x *exchange, v auth.Viewer, comments []prdb.ReviewComment, where bool) ([]T, error) {
 	objs := make([]*obj, len(comments))
 	for i, c := range comments {
 		var err error
@@ -521,17 +521,17 @@ func (s *service) PullsListReviewCommentsForRepo(ctx context.Context, params oas
 
 // reviewCommentIn finds a review comment of the path's repository: one in
 // another is the same 404 (observed).
-func (s *service) reviewCommentIn(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prproj.ReviewComment, error) {
+func (s *service) reviewCommentIn(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prdb.ReviewComment, error) {
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
-		return prproj.ReviewComment{}, err
+		return prdb.ReviewComment{}, err
 	}
 	c, err := s.pulls.ReviewCommentByID(ctx, v, id)
-	if errors.Is(err, prproj.ErrNotFound) || (err == nil && c.RepoID != r.ID) {
-		return prproj.ReviewComment{}, x.notFound()
+	if errors.Is(err, prdb.ErrNotFound) || (err == nil && c.RepoID != r.ID) {
+		return prdb.ReviewComment{}, x.notFound()
 	}
 	if err != nil {
-		return prproj.ReviewComment{}, fmt.Errorf("review comment: %w", err)
+		return prdb.ReviewComment{}, fmt.Errorf("review comment: %w", err)
 	}
 	return c, nil
 }
@@ -555,7 +555,7 @@ func (s *service) PullsGetReviewComment(ctx context.Context, params oas.PullsGet
 }
 
 // issueComments builds a list of issue comments.
-func (s *service) issueComments(ctx context.Context, x *exchange, v auth.Viewer, comments []prproj.IssueComment) ([]oas.IssueComment, error) {
+func (s *service) issueComments(ctx context.Context, x *exchange, v auth.Viewer, comments []prdb.IssueComment) ([]oas.IssueComment, error) {
 	objs := make([]*obj, len(comments))
 	for i, c := range comments {
 		var err error
@@ -574,7 +574,7 @@ func (s *service) IssuesListComments(ctx context.Context, params oas.IssuesListC
 	if err != nil {
 		return nil, err
 	}
-	var q prproj.CommentQuery
+	var q prdb.CommentQuery
 	// An issue's own comment list words it as the issue lists do (captured:
 	// issues-rest 116 and 456, on a plain issue); the repository's list's
 	// "Time values must be..." is believed from an older observation.
@@ -651,20 +651,20 @@ func plainIssuesHidden(ctx context.Context) bool {
 
 // issueCommentIn finds an issue comment of the path's repository: one in
 // another is the same 404 (observed).
-func (s *service) issueCommentIn(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prproj.IssueComment, error) {
+func (s *service) issueCommentIn(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prdb.IssueComment, error) {
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
-		return prproj.IssueComment{}, err
+		return prdb.IssueComment{}, err
 	}
 	c, err := s.pulls.IssueCommentByID(ctx, v, id)
-	if errors.Is(err, prproj.ErrNotFound) || (err == nil && c.RepoID != r.ID) {
-		return prproj.IssueComment{}, x.notFound()
+	if errors.Is(err, prdb.ErrNotFound) || (err == nil && c.RepoID != r.ID) {
+		return prdb.IssueComment{}, x.notFound()
 	}
 	if err != nil {
-		return prproj.IssueComment{}, fmt.Errorf("issue comment: %w", err)
+		return prdb.IssueComment{}, fmt.Errorf("issue comment: %w", err)
 	}
 	if !c.IsPull() && plainIssuesHidden(ctx) {
-		return prproj.IssueComment{}, x.fail(http.StatusForbidden, msgIntegration)
+		return prdb.IssueComment{}, x.fail(http.StatusForbidden, msgIntegration)
 	}
 	return c, nil
 }
@@ -694,8 +694,8 @@ type reactionsParams struct{ content, perPage, page string }
 // Link header for path. An unknown content is ignored (observed:
 // content=bogus lists every reaction).
 func (s *service) reactionList(ctx context.Context, x *exchange, v auth.Viewer, issueID int64, subject prdomain.Subject, id int64, params reactionsParams, path string) ([]oas.Reaction, oas.OptString, error) {
-	q := prproj.ReactionQuery{}
-	for _, c := range prproj.ReactionContents() {
+	q := prdb.ReactionQuery{}
+	for _, c := range prdb.ReactionContents() {
 		if string(c) == params.content {
 			q.Content = c
 		}

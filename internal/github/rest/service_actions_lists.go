@@ -7,12 +7,12 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/search"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // The lists of GitHub Actions (card 305, docs/actions.md#the-lists): a repository's
@@ -73,7 +73,7 @@ func (s *service) ActionsListWorkflowRuns(ctx context.Context, p oas.ActionsList
 // the links of the whole list, whose path under the repository is under. A page with a
 // run that the twin can't represent is refused, naming the run: leaving it out would
 // be a gap that nobody sees.
-func (s *service) workflowRuns(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, workflow int64, under string, p runListParams) ([]oas.WorkflowRun, int, oas.OptString, error) {
+func (s *service) workflowRuns(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, workflow int64, under string, p runListParams) ([]oas.WorkflowRun, int, oas.OptString, error) {
 	none := oas.OptString{}
 	f, filtered, err := x.runFilter(p)
 	if err != nil {
@@ -96,11 +96,11 @@ func (s *service) workflowRuns(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return nil, 0, none, actionsReadError(x, err)
 	}
-	ctx = prproj.WithMemo(ctx)
+	ctx = prdb.WithMemo(ctx)
 	if err := s.pulls.PreloadCommits(ctx, v, r.ID, list.Items); err != nil {
 		return nil, 0, none, actionsReadError(x, err)
 	}
-	var pulls map[int64][]prproj.Pull
+	var pulls map[int64][]prdb.Pull
 	if exclude == nil || !*exclude {
 		if pulls, err = s.pulls.WorkflowRunsPulls(ctx, v, r.ID, list.Items); err != nil {
 			return nil, 0, none, actionsReadError(x, err)
@@ -132,7 +132,7 @@ func (x *exchange) inList(item string, err error) error {
 // runFilter reads the filters of a list of runs, and says whether there is any. One the
 // twin can't tell GitHub's reading of is refused by name: a list that ignored it would
 // be another list.
-func (x *exchange) runFilter(p runListParams) (f prproj.WorkflowRunFilter, filtered bool, err error) {
+func (x *exchange) runFilter(p runListParams) (f prdb.WorkflowRunFilter, filtered bool, err error) {
 	for _, q := range []struct {
 		name  string
 		value oas.OptString
@@ -167,7 +167,7 @@ func (x *exchange) runFilter(p runListParams) (f prproj.WorkflowRunFilter, filte
 
 // runState reads the status filter, which takes a status or a conclusion. No run of
 // the twin's comes to some of them (docs/actions.md#refusals), so none has them.
-func runState(s string, f *prproj.WorkflowRunFilter) bool {
+func runState(s string, f *prdb.WorkflowRunFilter) bool {
 	switch s {
 	case string(prdomain.CheckQueued), string(prdomain.CheckInProgress), string(prdomain.CheckCompleted), "requested", "waiting", "pending":
 		f.Status = prdomain.CheckStatus(s)
@@ -193,7 +193,7 @@ func (s *service) ActionsListJobsForWorkflowRun(ctx context.Context, p oas.Actio
 	if f := p.Filter; f.Set && f.Value != "latest" && f.Value != wordAll {
 		return nil, x.notImplemented("GitHub's answer to filter=" + f.Value + " in a list of jobs")
 	}
-	jobs, total, link, err := s.workflowJobs(ctx, x, v, r, p.RunID, "", prproj.JobFilter{All: p.Filter.Value == wordAll}, p.PerPage, p.Page)
+	jobs, total, link, err := s.workflowJobs(ctx, x, v, r, p.RunID, "", prdb.JobFilter{All: p.Filter.Value == wordAll}, p.PerPage, p.Page)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +212,7 @@ func (s *service) ActionsListJobsForWorkflowRunAttempt(ctx context.Context, p oa
 	if p.AttemptNumber < 1 {
 		return nil, x.notFound()
 	}
-	jobs, total, link, err := s.workflowJobs(ctx, x, v, r, p.RunID, attemptPath(p.AttemptNumber), prproj.JobFilter{Attempt: p.AttemptNumber}, p.PerPage, p.Page)
+	jobs, total, link, err := s.workflowJobs(ctx, x, v, r, p.RunID, attemptPath(p.AttemptNumber), prdb.JobFilter{Attempt: p.AttemptNumber}, p.PerPage, p.Page)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +221,7 @@ func (s *service) ActionsListJobsForWorkflowRunAttempt(ctx context.Context, p oa
 
 // workflowJobs is a page of a run's jobs, those a filter keeps, with the count and the
 // links of the whole list, whose path under the run's begins with under.
-func (s *service) workflowJobs(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, run int, under string, f prproj.JobFilter, perPage, page oas.OptString) ([]oas.Job, int, oas.OptString, error) {
+func (s *service) workflowJobs(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, run int, under string, f prdb.JobFilter, perPage, page oas.OptString) ([]oas.Job, int, oas.OptString, error) {
 	none := oas.OptString{}
 	pg, err := x.paginate(perPage.Value, page.Value)
 	if err != nil {

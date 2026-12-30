@@ -17,10 +17,10 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -58,10 +58,10 @@ type fixture struct {
 // serve is a twin that goes on from where a story ends.
 func serve(t *testing.T, w *story.World, clk *clock.Clock) *fixture {
 	t.Helper()
-	return loadConfig(t, twin.Config{Clock: clk, From: imageOf(t, w)}, w.Events()...)
+	return loadConfig(t, twin.Config{Clock: clk, From: imageOf(t, w)}, w.Writes()...)
 }
 
-func imageOf(tb testing.TB, w *story.World) *projection.Image {
+func imageOf(tb testing.TB, w *story.World) *statedb.Image {
 	tb.Helper()
 	img, err := w.Image()
 	if err != nil {
@@ -81,25 +81,25 @@ func (f *fixture) seq() int64 {
 }
 
 // wrote are the writes above a number.
-func (f *fixture) wrote(after int64) []eventlog.Event {
+func (f *fixture) wrote(after int64) []write.Write {
 	f.t.Helper()
 	return f.writes.Between(after, f.seq())
 }
 
-// event does what has no request, and gives why it is refused.
-func (f *fixture) event(actor string, p eventlog.Payload) error {
-	_, _, err := f.twin.Do(eventlog.By(actor, p))
+// makes does what has no request, and gives why it is refused.
+func (f *fixture) makes(actor string, p write.Payload) error {
+	_, _, err := f.twin.Do(write.By(actor, p))
 	return err //nolint:wrapcheck // for the test to see
 }
 
-func payload(t *testing.T, kind, text string) eventlog.Payload {
+func payload(t *testing.T, kind, text string) write.Payload {
 	t.Helper()
 	return controltest.Payload(t, twin.Modules(), kind, text)
 }
 
 // loadConfig is a twin of a config, whose webhooks have the server's address. before is what was
 // written of its image.
-func loadConfig(t *testing.T, cfg twin.Config, before ...eventlog.Event) *fixture {
+func loadConfig(t *testing.T, cfg twin.Config, before ...write.Write) *fixture {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(nil)
 	url := "http://" + srv.Listener.Addr().String()

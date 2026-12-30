@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Collaborator and repository invitation writes (card 075), as command
@@ -66,42 +66,42 @@ func addPermission(name string) (orgdomain.Permission, bool) {
 // viewer who can't see it, and GitHub's 403 for one who sees it but isn't an
 // admin (captured: org-writes repo-2 049, alpha cancelling an invitation with
 // read, and the invitation list's in org-reads).
-func (s *service) repoAdmin(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
+func (s *service) repoAdmin(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
 	return s.repoAdminOr(ctx, x, v, owner, name, func() error { return x.fail(http.StatusForbidden, msgNeedRepoAdmin) })
 }
 
 // repoAdminOr is repoAdmin with refuse for a viewer who sees the repository
 // but isn't an admin: a collaborator write's is the 404 (captured: org-writes
 // repo-2 025, alpha with read adding a collaborator).
-func (s *service) repoAdminOr(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, refuse func() error) (orgproj.Repo, error) {
+func (s *service) repoAdminOr(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, refuse func() error) (orgdb.Repo, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	if !r.Permission.AtLeast(orgdomain.Admin) {
-		return orgproj.Repo{}, refuse()
+		return orgdb.Repo{}, refuse()
 	}
 	return r, nil
 }
 
 // targetUser is the user a collaborator write names: GitHub's 404 if there
 // is none (believed; org-writes.sh asks for nobody-ghtwin-404).
-func (s *service) targetUser(ctx context.Context, x *exchange, login string) (orgproj.Account, error) {
+func (s *service) targetUser(ctx context.Context, x *exchange, login string) (orgdb.Account, error) {
 	u, err := s.reader.User(ctx, login)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return orgproj.Account{}, x.notFound()
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return orgdb.Account{}, x.notFound()
 	}
 	if err != nil {
-		return orgproj.Account{}, fmt.Errorf("user: %w", err)
+		return orgdb.Account{}, fmt.Errorf("user: %w", err)
 	}
 	return u, nil
 }
 
 // ReposAddCollaborator is PUT /repos/{owner}/{repo}/collaborators/{username}.
-// What it does depends on where the user stands (orgproj.Standing):
+// What it does depends on where the user stands (orgdb.Standing):
 //
 //   - already a collaborator: the permission changes, or nothing does, and
 //     the answer is 204 either way (GitHub's description);
@@ -186,14 +186,14 @@ func (s *service) ReposAddCollaborator(ctx context.Context, req oas.OptReposAddC
 // permissionToAdd is the permission add-collaborator's body asks for: push
 // (GitHub's default, and ogen's when the body leaves it out) unless it says
 // otherwise, and write whatever it says on a user's repository.
-func (x *exchange) permissionToAdd(r orgproj.Repo, req oas.OptReposAddCollaboratorReq) (orgdomain.Permission, error) {
+func (x *exchange) permissionToAdd(r orgdb.Repo, req oas.OptReposAddCollaboratorReq) (orgdomain.Permission, error) {
 	name := permPush
 	if b, ok := req.Get(); ok {
 		name = b.Permission.Or(name)
 	}
 	perm, ok := addPermission(name)
 	switch {
-	case r.Owner.Kind != orgproj.KindOrganization:
+	case r.Owner.Kind != orgdb.KindOrganization:
 		return orgdomain.Write, nil
 	case name == "moderate":
 		return "", x.notImplemented("permission moderate (the twin has no moderator role)")
@@ -304,13 +304,13 @@ func (s *service) ReposRemoveCollaborator(ctx context.Context, params oas.ReposR
 // repoInvitationIn is the invitation an admin's write names, if it is one of
 // the repository's: GitHub's 404 otherwise, as for one already accepted
 // (captured: org-reads 080, with the operation's documentation_url).
-func (s *service) repoInvitationIn(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, id int) (orgproj.RepoInvitation, error) {
+func (s *service) repoInvitationIn(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, id int) (orgdb.RepoInvitation, error) {
 	in, err := s.reader.RepoInvitationByID(ctx, v, int64(id))
-	if errors.Is(err, orgproj.ErrNotFound) || err == nil && in.Repo.ID != r.ID {
-		return orgproj.RepoInvitation{}, x.notFound()
+	if errors.Is(err, orgdb.ErrNotFound) || err == nil && in.Repo.ID != r.ID {
+		return orgdb.RepoInvitation{}, x.notFound()
 	}
 	if err != nil {
-		return orgproj.RepoInvitation{}, fmt.Errorf("invitation: %w", err)
+		return orgdb.RepoInvitation{}, fmt.Errorf("invitation: %w", err)
 	}
 	return in, nil
 }
@@ -368,28 +368,28 @@ func (s *service) ReposDeleteInvitation(ctx context.Context, params oas.ReposDel
 	return s.command(x, v, orgdomain.CollaboratorInvitationRemoved{Repo: r.FullName(), User: in.Invitee.Login}, refusals{notAllowed: needAdmin})
 }
 
-// viewerInvitation is the invitation the invitee's write names. The domain
+// viewerInvitation is the invitation the invitee's write names. The check
 // decides who may accept or decline it (the invitee, before it expires for an
 // accept); GitHub hides another's invitation, so every refusal is its 404
 // (believed, as is the 404 for an expired one: no capture asked).
-func (s *service) viewerInvitation(ctx context.Context, x *exchange, v auth.Viewer, id int) (orgproj.RepoInvitation, error) {
+func (s *service) viewerInvitation(ctx context.Context, x *exchange, v auth.Viewer, id int) (orgdb.RepoInvitation, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return orgproj.RepoInvitation{}, err
+		return orgdb.RepoInvitation{}, err
 	}
 	if _, err := s.user(ctx, x, v, genericDocs); err != nil {
-		return orgproj.RepoInvitation{}, err
+		return orgdb.RepoInvitation{}, err
 	}
 	// The accepted scopes are captured (org-reads 066); the 404 without them
 	// is believed, as for a repository the token can't reach.
 	if err := x.requireAccepted(x.notFound); err != nil {
-		return orgproj.RepoInvitation{}, err
+		return orgdb.RepoInvitation{}, err
 	}
 	in, err := s.reader.RepoInvitationByID(ctx, v, int64(id))
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return orgproj.RepoInvitation{}, x.notFound()
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return orgdb.RepoInvitation{}, x.notFound()
 	}
 	if err != nil {
-		return orgproj.RepoInvitation{}, fmt.Errorf("invitation: %w", err)
+		return orgdb.RepoInvitation{}, fmt.Errorf("invitation: %w", err)
 	}
 	return in, nil
 }

@@ -6,35 +6,35 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // pullTimelineStory opens a pull request in acme/api and takes it through
 // every pull request event the twin causes, returning its number.
 func pullTimelineStory(t *testing.T, f *fixture) int {
 	t.Helper()
-	f.append(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl-base", From: "main", Commits: []prdomain.PushedCommit{{Message: "Change base.txt", Files: []prdomain.File{{Path: "base.txt", Content: "x\n"}}}}}),
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl", From: "main", Commits: []prdomain.PushedCommit{{Message: "Change one.txt", Files: []prdomain.File{{Path: "one.txt", Content: "x\n"}}}}}),
-		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Timeline", Base: "main", Head: "tl"}))
+	f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl-base", From: "main", Commits: []prdomain.PushedCommit{{Message: "Change base.txt", Files: []prdomain.File{{Path: "base.txt", Content: "x\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl", From: "main", Commits: []prdomain.PushedCommit{{Message: "Change one.txt", Files: []prdomain.File{{Path: "one.txt", Content: "x\n"}}}}}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Timeline", Base: "main", Head: "tl"}))
 	n := int(num(lookup(f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequests(last: 1) { nodes { number } } } }`).Data,
 		"repository", "pullRequests", "nodes", 0, "number")))
-	f.append(eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: n, Reviewer: "bob"}),
-		eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: n, Team: "engineering"}),
-		eventlog.By("alice", prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: n, Team: "engineering"}),
-		eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: n, State: prdomain.Approved, Body: "ok"}),
-		eventlog.By("bob", prdomain.IssueCommentPosted{Repo: "acme/api", Number: n, Body: "a comment"}))
-	f.append(eventlog.By("alice", prdomain.ReviewDismissed{Repo: "acme/api", Number: n, Review: f.lastReview(t, n), Message: "stale"}),
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl", Commits: []prdomain.PushedCommit{{Message: "Change two.txt", Files: []prdomain.File{{Path: "two.txt", Content: "x\n"}}}}}),
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl", From: "main", Force: true, Commits: []prdomain.PushedCommit{{Message: "Change three.txt", Files: []prdomain.File{{Path: "three.txt", Content: "x\n"}}}}}),
-		eventlog.By("alice", prdomain.PREdited{Repo: "acme/api", Number: n, Base: new("tl-base")}),
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl-base", Commits: []prdomain.PushedCommit{{Message: "Change four.txt", Files: []prdomain.File{{Path: "four.txt", Content: "x\n"}}}}}),
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl-base", From: "main", Force: true, Commits: []prdomain.PushedCommit{{Message: "Change five.txt", Files: []prdomain.File{{Path: "five.txt", Content: "x\n"}}}}}),
-		eventlog.By("alice", prdomain.PRConvertedToDraft{Repo: "acme/api", Number: n}),
-		eventlog.By("alice", prdomain.PRReadyForReview{Repo: "acme/api", Number: n}),
-		eventlog.By("alice", prdomain.PRMerged{Repo: "acme/api", Number: n, Method: gitmodel.MergeCommit}),
-		eventlog.By("alice", prdomain.HeadRefDeleted{Repo: "acme/api", Number: n}))
+	f.tell(write.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: n, Reviewer: "bob"}),
+		write.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: n, Team: "engineering"}),
+		write.By("alice", prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: n, Team: "engineering"}),
+		write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: n, State: prdomain.Approved, Body: "ok"}),
+		write.By("bob", prdomain.IssueCommentPosted{Repo: "acme/api", Number: n, Body: "a comment"}))
+	f.tell(write.By("alice", prdomain.ReviewDismissed{Repo: "acme/api", Number: n, Review: f.lastReview(t, n), Message: "stale"}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl", Commits: []prdomain.PushedCommit{{Message: "Change two.txt", Files: []prdomain.File{{Path: "two.txt", Content: "x\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl", From: "main", Force: true, Commits: []prdomain.PushedCommit{{Message: "Change three.txt", Files: []prdomain.File{{Path: "three.txt", Content: "x\n"}}}}}),
+		write.By("alice", prdomain.PREdited{Repo: "acme/api", Number: n, Base: new("tl-base")}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl-base", Commits: []prdomain.PushedCommit{{Message: "Change four.txt", Files: []prdomain.File{{Path: "four.txt", Content: "x\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl-base", From: "main", Force: true, Commits: []prdomain.PushedCommit{{Message: "Change five.txt", Files: []prdomain.File{{Path: "five.txt", Content: "x\n"}}}}}),
+		write.By("alice", prdomain.PRConvertedToDraft{Repo: "acme/api", Number: n}),
+		write.By("alice", prdomain.PRReadyForReview{Repo: "acme/api", Number: n}),
+		write.By("alice", prdomain.PRMerged{Repo: "acme/api", Number: n, Method: gitmodel.MergeCommit}),
+		write.By("alice", prdomain.HeadRefDeleted{Repo: "acme/api", Number: n}))
 	return n
 }
 
@@ -154,14 +154,14 @@ func TestPullTimelineFilters(t *testing.T) {
 // review with a thread, and alice pushes. It returns the number.
 func reviewedStory(t *testing.T, f *fixture) int {
 	t.Helper()
-	f.append(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "stale", From: "main", Commits: []prdomain.PushedCommit{{Message: "Change one.txt", Files: []prdomain.File{{Path: "one.txt", Content: "x\ny\n"}}}}}),
-		eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Stale", Base: "main", Head: "stale"}))
+	f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "stale", From: "main", Commits: []prdomain.PushedCommit{{Message: "Change one.txt", Files: []prdomain.File{{Path: "one.txt", Content: "x\ny\n"}}}}}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Stale", Base: "main", Head: "stale"}))
 	n := int(num(lookup(f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequests(last: 1) { nodes { number } } } }`).Data,
 		"repository", "pullRequests", "nodes", 0, "number")))
-	f.append(eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: n, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Path: "one.txt", Line: 1, Body: "first"}, {Path: "one.txt", Line: 2, Body: "second"}}}),
-		eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: n, State: prdomain.Approved}),
-		eventlog.By("dana", prdomain.ReviewStarted{Repo: "acme/api", Number: n, Comments: []prdomain.InlineComment{{Path: "one.txt", Line: 2, Body: "pending"}}}),
-		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "stale", Commits: []prdomain.PushedCommit{{Message: "Change two.txt", Files: []prdomain.File{{Path: "two.txt", Content: "x\ny\n"}}}}}))
+	f.tell(write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: n, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Path: "one.txt", Line: 1, Body: "first"}, {Path: "one.txt", Line: 2, Body: "second"}}}),
+		write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: n, State: prdomain.Approved}),
+		write.By("dana", prdomain.ReviewStarted{Repo: "acme/api", Number: n, Comments: []prdomain.InlineComment{{Path: "one.txt", Line: 2, Body: "pending"}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "stale", Commits: []prdomain.PushedCommit{{Message: "Change two.txt", Files: []prdomain.File{{Path: "two.txt", Content: "x\ny\n"}}}}}))
 	return n
 }
 

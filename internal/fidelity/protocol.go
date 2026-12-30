@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // protocolMilestone is the milestone the registries' protocols belong to.
@@ -25,9 +25,9 @@ type protocolRequest struct {
 	answers []int
 	// anyone is that nobody is refused it, so there is no refusal to record.
 	anyone bool
-	// appends are the events it causes, as an operation's in the operations table:
+	// writes are the writes it causes, as an operation's in the operations table:
 	// the lab leaves out the acts a replayed request makes (claimed).
-	appends []eventlog.Type
+	writes []write.Type
 }
 
 const mediaShortPackument = "application/vnd.npm.install-v1+json"
@@ -54,7 +54,7 @@ func protocolRequests() []protocolRequest {
 	remove := inContainer("delete", http.MethodDelete, repo+`(manifests|blobs)/`)
 	remove.answers = []int{http.StatusMethodNotAllowed}
 	push := inContainer("push-manifest", http.MethodPut, repo+`manifests/`)
-	push.appends = []eventlog.Type{pkgdomain.TypeContainerManifestPushed}
+	push.writes = []write.Type{pkgdomain.TypeContainerManifestPushed}
 
 	tarball := inNPM("download", http.MethodGet, `^`+downloadPath+`$`)
 	tarball.anyone = true
@@ -63,9 +63,9 @@ func protocolRequests() []protocolRequest {
 	short, full := inNPM("packument-abbreviated", http.MethodGet, `^/`+pkg+`$`), inNPM("packument", http.MethodGet, `^/`+pkg+`$`)
 	short.accept, full.accept = mediaShortPackument, "!"+mediaShortPackument
 	publish := inNPM("publish", http.MethodPut, `^/`+pkg+`$`)
-	publish.appends = []eventlog.Type{pkgdomain.TypeNPMVersionPublished}
+	publish.writes = []write.Type{pkgdomain.TypeNPMVersionPublished}
 	setTag, removeTag := inNPM("set-dist-tag", http.MethodPut, distTag+`/`), inNPM("remove-dist-tag", http.MethodDelete, distTag+`/`)
-	setTag.appends, removeTag.appends = []eventlog.Type{pkgdomain.TypeNPMTagSet}, []eventlog.Type{pkgdomain.TypeNPMTagRemoved}
+	setTag.writes, removeTag.writes = []write.Type{pkgdomain.TypeNPMTagSet}, []write.Type{pkgdomain.TypeNPMTagRemoved}
 
 	return []protocolRequest{
 		inContainer("sign-in", http.MethodGet, `^/v2/$`),

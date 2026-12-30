@@ -8,16 +8,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Rulesets (card 231, docs/rulesets.md#graphql): Repository.ruleset and
@@ -36,7 +36,7 @@ type rulesetResolver struct {
 
 // rulesetReader is a repository as someone who reads its rulesets sees it.
 type rulesetReader struct {
-	repo orgproj.Repo
+	repo orgdb.Repo
 	// writes says they may write a ruleset too, so they see who gets past one
 	// and the disabled ones.
 	writes bool
@@ -72,7 +72,7 @@ func appReadsRulesets(ctx context.Context) error {
 // writesRulesets is whether the viewer may write the repository's rulesets: an
 // admin whose token has its scope, or an App with administration:write whose
 // installation covers it.
-func (r *Resolver) writesRulesets(ctx context.Context, repo orgproj.Repo) (bool, error) {
+func (r *Resolver) writesRulesets(ctx context.Context, repo orgdb.Repo) (bool, error) {
 	c := auth.CredentialFrom(ctx)
 	if g := c.Installation; g != nil {
 		if !adminWrite.Permits(g.Permissions) {
@@ -93,8 +93,8 @@ func (r *Resolver) writesRulesets(ctx context.Context, repo orgproj.Repo) (bool,
 
 // planHasRulesets answers for a private repository whose plan has no rulesets,
 // as REST does (R90).
-func (r *Resolver) planHasRulesets(ctx context.Context, repo orgproj.Repo) error {
-	info := orgdomain.RepoInfo{FullName: repo.FullName(), OwnerIsOrg: repo.Owner.Kind == orgproj.KindOrganization, Private: repo.Private()}
+func (r *Resolver) planHasRulesets(ctx context.Context, repo orgdb.Repo) error {
+	info := orgdomain.RepoInfo{FullName: repo.FullName(), OwnerIsOrg: repo.Owner.Kind == orgdb.KindOrganization, Private: repo.Private()}
 	if info.Private && info.OwnerIsOrg {
 		var err error
 		if info.Plan, err = r.reader.OrgPlanName(ctx, repo.Owner.Login); err != nil {
@@ -115,8 +115,8 @@ func (r *Resolver) planHasRulesets(ctx context.Context, repo orgproj.Repo) error
 
 // disabledHidden refuses by name a read that turns on a disabled ruleset, for
 // someone who can't write one: whether they see it isn't known (R14).
-func (who rulesetReader) disabledHidden(ctx context.Context, all ...prproj.Ruleset) error {
-	if !who.writes && slices.ContainsFunc(all, func(rs prproj.Ruleset) bool { return rs.Says.Enforcement != prdomain.EnforcementActive }) {
+func (who rulesetReader) disabledHidden(ctx context.Context, all ...prdb.Ruleset) error {
+	if !who.writes && slices.ContainsFunc(all, func(rs prdb.Ruleset) bool { return rs.Says.Enforcement != prdomain.EnforcementActive }) {
 		return viewerNI(ctx, "that turns on whether someone who can't write a disabled ruleset sees it (R14)")
 	}
 	return nil
@@ -136,7 +136,7 @@ func enumOf[E interface {
 
 // rulesetModel is a ruleset as GraphQL shows it, but for what depends on the
 // viewer: its resolver reads that.
-func rulesetModel(rs prproj.Ruleset) (*model.RepositoryRuleset, error) {
+func rulesetModel(rs prdb.Ruleset) (*model.RepositoryRuleset, error) {
 	enforcement, err := enumOf[model.RuleEnforcement](rs.Says.Enforcement)
 	if err != nil {
 		return nil, err
@@ -198,7 +198,7 @@ func (rr repositoryResolver) Rulesets(ctx context.Context, obj *model.Repository
 		return nil, fail(err, missing)
 	}
 	if targets != nil {
-		all = slices.DeleteFunc(all, func(rs prproj.Ruleset) bool {
+		all = slices.DeleteFunc(all, func(rs prdb.Ruleset) bool {
 			return !slices.ContainsFunc(targets, func(t model.RepositoryRulesetTarget) bool {
 				return strings.EqualFold(string(t), string(rs.Says.Target))
 			})
@@ -208,24 +208,24 @@ func (rr repositoryResolver) Rulesets(ctx context.Context, obj *model.Repository
 		return nil, err
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "rulesets"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.Ruleset], error) {
-			return projection.PaginatePositions(all, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Ruleset], error) {
+			return statedb.PaginatePositions(all, p)
 		},
 		plainConn[model.RepositoryRulesetEdge, model.RepositoryRulesetConnection](rulesetModel))
 }
 
 // rulesetOf reads the ruleset a model holds again.
-func (r *Resolver) rulesetOf(ctx context.Context, nodeID string) (prproj.Ruleset, error) {
+func (r *Resolver) rulesetOf(ctx context.Context, nodeID string) (prdb.Ruleset, error) {
 	repoID, id, err := ids.ParseRulesetNode(nodeID)
 	if err != nil {
-		return prproj.Ruleset{}, fmt.Errorf("%w: %q is not a ruleset's node ID", ErrUnexpected, nodeID)
+		return prdb.Ruleset{}, fmt.Errorf("%w: %q is not a ruleset's node ID", ErrUnexpected, nodeID)
 	}
 	rs, ok, err := r.pulls.RulesetByID(ctx, viewerOf(ctx), repoID, id)
 	if err != nil {
-		return prproj.Ruleset{}, fail(err, "Could not resolve to a Repository.")
+		return prdb.Ruleset{}, fail(err, "Could not resolve to a Repository.")
 	}
 	if !ok {
-		return prproj.Ruleset{}, fmt.Errorf("%w: the ruleset %q is gone", ErrUnexpected, nodeID)
+		return prdb.Ruleset{}, fmt.Errorf("%w: the ruleset %q is gone", ErrUnexpected, nodeID)
 	}
 	return rs, nil
 }
@@ -287,19 +287,19 @@ func (rr refResolver) Rules(ctx context.Context, obj *model.Ref, after, before *
 // orderRulesets puts the rulesets in the order their rules are asked for. A
 // rule's own times aren't known, so it goes by its ruleset's, and rules of the
 // same time as REST lists them (I, R93). A null order is REST's.
-func orderRulesets(all []prproj.Ruleset, by *model.RepositoryRuleOrder) error {
+func orderRulesets(all []prdb.Ruleset, by *model.RepositoryRuleOrder) error {
 	if by == nil {
 		return nil
 	}
-	at := func(rs prproj.Ruleset) time.Time { return rs.UpdatedAt }
+	at := func(rs prdb.Ruleset) time.Time { return rs.UpdatedAt }
 	switch by.Field {
 	case model.RepositoryRuleOrderFieldUpdatedAt:
 	case model.RepositoryRuleOrderFieldCreatedAt:
-		at = func(rs prproj.Ruleset) time.Time { return rs.CreatedAt }
+		at = func(rs prdb.Ruleset) time.Time { return rs.CreatedAt }
 	case model.RepositoryRuleOrderFieldType:
 		return notImplementedArg("Ref.rules(orderBy: TYPE): by the type's name or its place in the enum isn't known (R93)")
 	}
-	slices.SortStableFunc(all, func(a, b prproj.Ruleset) int {
+	slices.SortStableFunc(all, func(a, b prdb.Ruleset) int {
 		if by.Direction == model.OrderDirectionDesc {
 			a, b = b, a
 		}
@@ -324,11 +324,11 @@ func (r *Resolver) rulesetNode(ctx context.Context, id string) (model.Node, erro
 
 // rulesetNodeOf is the ruleset a node ID is of, or in, as readsRulesets lets it
 // be read.
-func (r *Resolver) rulesetNodeOf(ctx context.Context, id string, repoID, n int64) (rulesetReader, prproj.Ruleset, error) {
+func (r *Resolver) rulesetNodeOf(ctx context.Context, id string, repoID, n int64) (rulesetReader, prdb.Ruleset, error) {
 	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	who, err := r.readsRulesets(ctx, repoID, missing)
 	if err != nil {
-		return who, prproj.Ruleset{}, err
+		return who, prdb.Ruleset{}, err
 	}
 	rs, ok, err := r.pulls.RulesetByID(ctx, viewerOf(ctx), repoID, n)
 	if err != nil {
@@ -342,11 +342,11 @@ func (r *Resolver) rulesetNodeOf(ctx context.Context, id string, repoID, n int64
 
 // ruleIn is one rule and the ruleset it is in.
 type ruleIn struct {
-	set  prproj.Ruleset
+	set  prdb.Ruleset
 	rule rulewrite.Rule
 }
 
-func rulesIn(rs prproj.Ruleset) []ruleIn {
+func rulesIn(rs prdb.Ruleset) []ruleIn {
 	list := rulewrite.RuleList(rs.Says.Rules)
 	out := make([]ruleIn, len(list))
 	for i, rule := range list {
@@ -357,8 +357,8 @@ func rulesIn(rs prproj.Ruleset) []ruleIn {
 
 func serveRules(ctx context.Context, a connArgs, rules []ruleIn) (*model.RepositoryRuleConnection, error) {
 	return serveConn(ctx, a, true,
-		func(p projection.PageArgs) (projection.Paged[ruleIn], error) {
-			return projection.PaginatePositions(rules, p)
+		func(p statedb.PageArgs) (statedb.Paged[ruleIn], error) {
+			return statedb.PaginatePositions(rules, p)
 		},
 		plainConn[model.RepositoryRuleEdge, model.RepositoryRuleConnection](ruleModel))
 }

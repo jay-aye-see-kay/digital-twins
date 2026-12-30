@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerPrunesRuns is a retention job over an App's token: it turns a noisy
@@ -93,7 +93,7 @@ func TestConsumerPrunesRuns(t *testing.T) { //nolint:funlen // one job, step by 
 		t.Errorf("the deliveries before it are now %s\nand were %s", now, owed)
 	}
 
-	h.f.refuses(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/ledger", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: recent, Branch: branch, Title: "CI", Jobs: prdomain.Plan{{Key: "noisy", Name: "noisy", Labels: []string{"self-hosted"}}}}), "the workflow is disabled")
+	h.f.refuses(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/ledger", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: recent, Branch: branch, Title: "CI", Jobs: prdomain.Plan{{Key: "noisy", Name: "noisy", Labels: []string{"self-hosted"}}}}), "the workflow is disabled")
 	h.report(recent, "noisy", `"conclusion":"success",`+jobRunner)
 	if got := rollup(recent); !strings.Contains(got, "SUCCESS") {
 		t.Errorf("a run that was going when its workflow was turned off: %s", got)

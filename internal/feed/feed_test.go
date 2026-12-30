@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // TestNoFeedMissesWhatGoes: whatever items there are, whoever reads which feed, and whenever, a feed
@@ -18,7 +18,7 @@ func TestNoFeedMissesWhatGoes(t *testing.T) {
 		r := rng.New(seed)
 		now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 		few, gap := 1+r.IntN(2), []int{1, 60, 3600, 12 * 3600}[seed%4] // so that there are more than Limit alike
-		state, err := projection.New(Module())
+		state, err := statedb.New(Module())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -34,7 +34,7 @@ func TestNoFeedMissesWhatGoes(t *testing.T) {
 				i.Visible = now.Add(time.Duration(r.IntN(400*gap)) * time.Second)
 			}
 			all = append(all, i)
-			if err := state.Atomically(func(tx projection.Tx) error { return add(tx, []Item{i}) }); err != nil {
+			if err := state.Atomically(func(tx statedb.Tx) error { return add(tx, []Item{i}) }); err != nil {
 				t.Fatal(err)
 			}
 			if n%97 != 0 {
@@ -51,8 +51,8 @@ func TestNoFeedMissesWhatGoes(t *testing.T) {
 		}
 		if gap == 1 { // when nothing goes for its age
 			kept, toCome := 0, 0
-			if err := state.Ask(t.Context(), func(db projection.DB) error {
-				db.Get(`SELECT count(*), count(*) FILTER (WHERE visible > ?) FROM feed_items`, []any{projection.FormatTime(now)}, &kept, &toCome)
+			if err := state.Ask(t.Context(), func(db statedb.DB) error {
+				db.Get(`SELECT count(*), count(*) FILTER (WHERE visible > ?) FROM feed_items`, []any{statedb.FormatTime(now)}, &kept, &toCome)
 				return nil
 			}); err != nil {
 				t.Fatal(err)

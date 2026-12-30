@@ -7,13 +7,13 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // A repository's releases (card 357, docs/domain-releases.md): the four
@@ -39,7 +39,7 @@ const (
 //   - upload_url is where its assets go, in the twin, with GitHub's template.
 //   - immutable is false of every release: the twin has no way to turn
 //     immutable releases on (those operations aren't implemented).
-func (x *exchange) releaseObj(repo string, r prproj.Release, assets []*obj) *obj {
+func (x *exchange) releaseObj(repo string, r prdb.Release, assets []*obj) *obj {
 	api := x.repoAPI(repo)
 	self := api + "/releases/" + strconv.FormatInt(r.ID, 10)
 	var tarball, zipball *string
@@ -65,7 +65,7 @@ func (x *exchange) releaseObj(repo string, r prproj.Release, assets []*obj) *obj
 }
 
 // release is a release's body, with its assets.
-func (s *service) release(ctx context.Context, x *exchange, v auth.Viewer, repo string, r prproj.Release) (*oas.Release, error) {
+func (s *service) release(ctx context.Context, x *exchange, v auth.Viewer, repo string, r prdb.Release) (*oas.Release, error) {
 	assets, err := s.assetsOf(ctx, x, v, repo, r)
 	if err != nil {
 		return nil, err
@@ -84,7 +84,7 @@ func (s *service) release(ctx context.Context, x *exchange, v auth.Viewer, repo 
 // releaseRead answers a release read's error: one that isn't there, or that
 // the viewer can't see, is the operation's 404.
 func releaseRead(x *exchange, err error) error {
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return x.notFound()
 	}
 	return fmt.Errorf("release: %w", err)
@@ -104,7 +104,7 @@ func (s *service) ReposListReleases(ctx context.Context, params oas.ReposListRel
 	if err != nil {
 		return nil, err
 	}
-	list, err := s.pulls.Releases(ctx, v, r.ID, prproj.ReleasesByCreated, false, pg.args())
+	list, err := s.pulls.Releases(ctx, v, r.ID, prdb.ReleasesByCreated, false, pg.args())
 	if err != nil {
 		return nil, releaseRead(x, err)
 	}
@@ -179,31 +179,31 @@ func (s *service) ReposGetReleaseByTag(ctx context.Context, params oas.ReposGetR
 //     (believed: GitHub hides a write from a token whose scopes don't reach it).
 //   - A viewer who sees the repository and can't push gets the 404 of a
 //     private one; what a public one answers isn't known.
-func (s *service) releaseWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (orgproj.Repo, error) {
+func (s *service) releaseWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (orgdb.Repo, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	need := []orgdomain.Scope{scopeRepo}
 	if !r.Private() {
 		need = append(need, scopePublicRepo)
 	}
 	if err := x.requireScope(x.notFound, need...); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	if !r.Permission.AtLeast(orgdomain.Write) {
-		return orgproj.Repo{}, s.releaseNeedsPush(x, r)
+		return orgdb.Repo{}, s.releaseNeedsPush(x, r)
 	}
 	if r.Archived {
-		return orgproj.Repo{}, x.fail(http.StatusForbidden, msgArchived)
+		return orgdb.Repo{}, x.fail(http.StatusForbidden, msgArchived)
 	}
 	return r, nil
 }
 
-func (s *service) releaseNeedsPush(x *exchange, r orgproj.Repo) error {
+func (s *service) releaseNeedsPush(x *exchange, r orgdb.Repo) error {
 	if r.Private() {
 		return x.notFound()
 	}
@@ -217,7 +217,7 @@ func (s *service) releaseNeedsPush(x *exchange, r orgproj.Repo) error {
 // token needs workflows at write, and a job's can't be given it; "some
 // authentication paths surface 403 Resource not accessible by integration
 // instead", and which do isn't said, so those two are refused by name.
-func (s *service) releaseWorkflows(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, target string) error {
+func (s *service) releaseWorkflows(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, target string) error {
 	if target == "" {
 		return nil
 	}
@@ -238,11 +238,11 @@ func (s *service) releaseWorkflows(ctx context.Context, x *exchange, v auth.View
 	return x.requireScope(x.notFound, "workflow")
 }
 
-// releaseRefusals are a release write's answers to what the domain refuses.
+// releaseRefusals are a release write's answers to what the check refuses.
 // The 422s are GitHub's validation errors as its clients report them
 // (believed): already_exists on tag_name for a tag that a published release
 // has, invalid on target_commitish for one that names nothing.
-func (s *service) releaseRefusals(x *exchange, r orgproj.Repo) refusals {
+func (s *service) releaseRefusals(x *exchange, r orgdb.Repo) refusals {
 	field := func(code, name string) func() error {
 		return func() error {
 			return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceRelease, Code: code, Field: name})
@@ -309,13 +309,13 @@ func (s *service) ReposCreateRelease(ctx context.Context, req *oas.ReposCreateRe
 		}
 		p.Body = &notes.body
 	}
-	ev, err := s.commandEvent(x, v, p, s.releaseRefusals(x, r))
+	w, err := s.commandWrite(x, v, p, s.releaseRefusals(x, r))
 	if err != nil {
 		return nil, err
 	}
-	rel, err := s.pulls.Release(ctx, v, r.ID, ev.Seq)
+	rel, err := s.pulls.Release(ctx, v, r.ID, w.Seq)
 	if err != nil {
-		return nil, fmt.Errorf("release %d after making it: %w", ev.Seq, err)
+		return nil, fmt.Errorf("release %d after making it: %w", w.Seq, err)
 	}
 	out, err := s.release(ctx, x, v, r.FullName(), rel)
 	if err != nil {
@@ -369,11 +369,11 @@ func (s *service) ReposUpdateRelease(ctx context.Context, req oas.OptReposUpdate
 	return s.release(ctx, x, v, r.FullName(), rel)
 }
 
-// releaseUpdate is the events an update's body asks for of a release as it
+// releaseUpdate is the writes an update's body asks for of a release as it
 // is: an edit of each field that it changes, then its publishing. make_latest
 // goes with the publishing if there is one, and is otherwise an edit of its
 // own where it would change which release is the latest.
-func releaseUpdate(repo string, rel prproj.Release, body oas.ReposUpdateReleaseReq) []eventlog.Payload {
+func releaseUpdate(repo string, rel prdb.Release, body oas.ReposUpdateReleaseReq) []write.Payload {
 	edit := prdomain.ReleaseEdited{Repo: repo, Release: rel.ID}
 	changed := false
 	text := func(sent oas.OptString, is *string, to **string) {
@@ -403,7 +403,7 @@ func releaseUpdate(repo string, rel prproj.Release, body oas.ReposUpdateReleaseR
 			edit.MakeLatest, changed = latest, true
 		}
 	}
-	var out []eventlog.Payload
+	var out []write.Payload
 	if changed {
 		out = append(out, edit)
 	}

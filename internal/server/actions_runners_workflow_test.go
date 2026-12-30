@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const flakyCI = `name: CI
@@ -68,7 +68,7 @@ func TestConsumerIsServedByRules(t *testing.T) { //nolint:funlen,gocognit // one
 	}
 	f := serveTwin(t, "", img, twin.Config{Clock: clk})
 	covers(t, f, `"ledger"`, "actions")
-	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job", "workflow_run"}}))
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job", "workflow_run"}}))
 	deliver(t, f, "")
 	var heard []string
 	app.on(func(_ http.ResponseWriter, _ *http.Request, name string, p hookPayload) {
@@ -243,7 +243,7 @@ func TestRulesOverTheControlPlane(t *testing.T) {
 	send(http.MethodPost, `{"run_for":1,"outcome":{"conclusion":"success","log":{"digest":"sha256:`+strings.Repeat("0", 64)+`","size":70000}}}`, http.StatusUnprocessableEntity, "blob not found")
 	send(http.MethodPost, `{"name":"build","start_after":3600,"run_for":1,"outcome":{"conclusion":"success"}}`, http.StatusOK, `"rules":[{"id":`)
 	sha := headOf(t, f, "main")
-	f.tell(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{
+	f.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
 		Repo: world.RepoAPI, Path: ".github/workflows/x.yml", Name: "X", Event: "push", SHA: sha, Branch: "main", Title: "X",
 		Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"x"}}, {Key: "lint", Name: "lint", Labels: []string{"x"}}},
 	}))

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
@@ -13,7 +13,7 @@ import (
 // The merge queue's mutations (card 257, docs/merge-queue.md#refusals):
 // enqueuePullRequest on pr_enqueued and dequeuePullRequest on pr_dequeued. Third
 // parties quote the words of some refusals (prdomain.EnqueueRefusal); any other is
-// NOT_IMPLEMENTED, naming its open question, and nothing is appended.
+// NOT_IMPLEMENTED, naming its open question, and nothing is written.
 
 // EnqueuePullRequest adds the pull request to its base's queue. The answer is the entry
 // as it was asked for, still without a group, as GitHub's is: the next read has the
@@ -30,7 +30,7 @@ func (m mutationResolver) EnqueuePullRequest(ctx context.Context, input model.En
 		return nil, fmt.Errorf("twin: %w", err)
 	}
 	jump := input.Jump != nil && *input.Jump
-	ev, err := m.r.commandEvent(ctx, "Mutation."+field, prdomain.PREnqueued{
+	w, err := m.r.commandWrite(ctx, "Mutation."+field, prdomain.PREnqueued{
 		Repo: p.Repository.FullName(), Number: p.Number, SHA: deref(input.ExpectedHeadOid), Jump: jump,
 	}, queueRefusals(ctx, mutation, input.PullRequestID))
 	if err != nil {
@@ -52,7 +52,7 @@ func (m mutationResolver) EnqueuePullRequest(ctx context.Context, input model.En
 		return nil, err
 	}
 	return &model.EnqueuePullRequestPayload{ClientMutationID: input.ClientMutationID, MergeQueueEntry: &model.MergeQueueEntry{
-		ID: ids.NodeInRepo(ids.MergeQueueEntry, p.RepoID, ev.Seq), Enqueuer: enqueuer, EnqueuedAt: timestamp(ev.At),
+		ID: ids.NodeInRepo(ids.MergeQueueEntry, p.RepoID, w.Seq), Enqueuer: enqueuer, EnqueuedAt: timestamp(w.At),
 		Jump: jump, Position: position, State: model.MergeQueueEntryStateQueued, PullID: p.ID, Branch: p.BaseBranch,
 	}}, nil
 }
@@ -82,7 +82,7 @@ func (m mutationResolver) DequeuePullRequest(ctx context.Context, input model.De
 	return &model.DequeuePullRequestPayload{ClientMutationID: input.ClientMutationID, MergeQueueEntry: entry}, nil
 }
 
-// queueRefusals are the two mutations' answers to the domain's refusals: GitHub's words
+// queueRefusals are the two mutations' answers to the check's refusals: GitHub's words
 // where they are known. commandEvent names a case of the queue's own.
 func queueRefusals(ctx context.Context, mutation, id string) refusals {
 	rf := pullRefusals(ctx, mutation, id)

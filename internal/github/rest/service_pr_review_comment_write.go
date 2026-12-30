@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // A review comment edited and deleted, and a review's body edited, over
@@ -19,15 +19,15 @@ import (
 // DELETE /repos/{owner}/{repo}/pulls/comments/{comment_id}, and PUT
 // /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}, as command
 // handlers (write.go) on the domain's review_comment_edited,
-// review_comment_deleted and review_edited (prdomain), the events a story
+// review_comment_deleted and review_edited (prdomain), the writes a story
 // tells and GraphQL's updatePullRequestReviewComment,
-// deletePullRequestReviewComment and updatePullRequestReview append (card
+// deletePullRequestReviewComment and updatePullRequestReview write (card
 // 125). The cases the twin doesn't model, or no capture shows GitHub's
 // answer to, are reviewwrite's, so both APIs refuse the same ones: a named
-// 501 before anything is appended. A comment's edit moves its own
+// 501 before anything is written. A comment's edit moves its own
 // updated_at, not the pull request's; a review's edit and a comment's
 // deletion move the pull request's, late (captured, pr-bumps; the
-// projection's bump rules).
+// state's bump rules).
 //
 // Captured (pr-bumps 271 and bump-timing 117: bravo editing its own
 // comment; pr-bumps 279: bravo editing its own COMMENTED review; pr-bumps
@@ -45,20 +45,20 @@ import (
 // reviewCommentPull is the review comment a write names, in the path's
 // repository and as the viewer sees it, with its pull request; an archived
 // repository refuses the write as it refuses any other on a pull request.
-func (s *service) reviewCommentPull(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prproj.ReviewComment, prproj.Pull, error) {
+func (s *service) reviewCommentPull(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prdb.ReviewComment, prdb.Pull, error) {
 	c, err := s.reviewCommentIn(ctx, x, v, owner, repo, id)
 	if err != nil {
-		return prproj.ReviewComment{}, prproj.Pull{}, err
+		return prdb.ReviewComment{}, prdb.Pull{}, err
 	}
 	p, err := s.pull(ctx, x, v, owner, repo, c.Number)
 	if err != nil {
-		return prproj.ReviewComment{}, prproj.Pull{}, err
+		return prdb.ReviewComment{}, prdb.Pull{}, err
 	}
 	if err := x.issueWritable(p.Repository, false); err != nil {
-		return prproj.ReviewComment{}, prproj.Pull{}, err
+		return prdb.ReviewComment{}, prdb.Pull{}, err
 	}
 	if err := x.appWrite(c.Author.Login, p.Locked); err != nil {
-		return prproj.ReviewComment{}, prproj.Pull{}, err
+		return prdb.ReviewComment{}, prdb.Pull{}, err
 	}
 	return c, p, nil
 }
@@ -118,7 +118,7 @@ func (s *service) PullsDeleteReviewComment(ctx context.Context, params oas.Pulls
 	if err != nil {
 		return nil, err
 	}
-	thread, err := s.pulls.ThreadComments(ctx, v, c.ThreadID, projection.PageArgs{Size: 2})
+	thread, err := s.pulls.ThreadComments(ctx, v, c.ThreadID, statedb.PageArgs{Size: 2})
 	if err != nil {
 		return nil, fmt.Errorf("the comment's thread: %w", err)
 	}

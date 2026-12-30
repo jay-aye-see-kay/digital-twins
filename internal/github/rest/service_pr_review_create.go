@@ -5,20 +5,20 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Creating a review over REST (milestone 4,
 // docs/rest-pull-requests.md#writes): POST
 // /repos/{owner}/{repo}/pulls/{pull_number}/reviews as a command handler
-// (write.go) on the review every API shares (pullwrite.Review), which appends the
+// (write.go) on the review every API shares (pullwrite.Review), which writes the
 // domain's review_submitted with an event, and its review_started without one (a
 // pending review, which only its author sees until pulls/submit-review submits
 // it), the events a story tells. Who may, and what a review must say, are the
@@ -62,7 +62,7 @@ import (
 const msgOwnApproval = "Review Can not approve your own pull request"
 
 // unsupported is a review write's answer to what the twin refuses before
-// appending (reviewwrite, shared with GraphQL): a named 501.
+// writing (reviewwrite, shared with GraphQL): a named 501.
 func (x *exchange) unsupported(u *reviewwrite.Unsupported) error {
 	if u.Unrecorded {
 		return x.unrecorded(u.What)()
@@ -71,7 +71,7 @@ func (x *exchange) unsupported(u *reviewwrite.Unsupported) error {
 }
 
 // PullsCreateReview is POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews:
-// a submitted review, or a pending one without an event, 200 with it as
+// a submitted review, or a pending one without a write, 200 with it as
 // pulls/get-review shows it.
 func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateReviewReq, params oas.PullsCreateReviewParams) (oas.PullsCreateReviewRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
@@ -101,7 +101,7 @@ func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateR
 	return s.reviewAnswer(ctx, x, v, out.Review)
 }
 
-// createReviewRefusals are pulls/create-review's answers to the domain's refusal of a
+// createReviewRefusals are pulls/create-review's answers to the check's refusal of a
 // review with the verdict state, "" for a pending one.
 func (x *exchange) createReviewRefusals(state prdomain.ReviewState) refusals {
 	return refusals{
@@ -123,8 +123,8 @@ func (x *exchange) createReviewRefusals(state prdomain.ReviewState) refusals {
 // reviewed makes the review asked for (pullwrite.Review, as GraphQL's mutations do): it is
 // made, or refused by the domain, which each operation answers in its own words. What the
 // twin refuses before that is answered here.
-func (s *service) reviewed(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, ask pullwrite.ReviewAsk) (pullwrite.ReviewOutcome, error) {
-	out, err := pullwrite.Review(ctx, s.pulls, x.cred.Installation, v, p, ask, s.appender(x, v))
+func (s *service) reviewed(ctx context.Context, x *exchange, v auth.Viewer, p prdb.Pull, ask pullwrite.ReviewAsk) (pullwrite.ReviewOutcome, error) {
+	out, err := pullwrite.Review(ctx, s.pulls, x.cred.Installation, v, p, ask, s.writeAll(x, v))
 	if err != nil {
 		return out, fmt.Errorf("review: %w", err)
 	}
@@ -181,7 +181,7 @@ func reviewSent(b oas.PullsCreateReviewReq) pullwrite.ReviewAsk {
 // teamAsked is the answer to what, a review v publishes, where what it does to
 // the request of a team asked to review p isn't known: not implemented
 // (reviewwrite.TeamAsked). reply says it is a reply on its own.
-func (s *service) teamAsked(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, reply bool, what string) error {
+func (s *service) teamAsked(ctx context.Context, x *exchange, v auth.Viewer, p prdb.Pull, reply bool, what string) error {
 	in, err := s.pulls.InTeamsAsked(ctx, v, p.ID)
 	if err != nil {
 		return fmt.Errorf("teams asked to review: %w", err)
@@ -201,7 +201,7 @@ func placeSent(c oas.PullsCreateReviewReqCommentsItem) reviewwrite.Place {
 	}
 }
 
-// inlineCommentSent is a review comment as the event places it: a
+// inlineCommentSent is a review comment as the write places it: a
 // line (or a range ending at it) on a side of the diff now, or the line a
 // position names in it (at).
 func inlineCommentSent(x *exchange, at reviewwrite.PositionAt, c oas.PullsCreateReviewReqCommentsItem) (prdomain.InlineComment, error) {
@@ -217,14 +217,14 @@ func inlineCommentSent(x *exchange, at reviewwrite.PositionAt, c oas.PullsCreate
 
 // positionAt places a comment by position in p's diff as of commit (its
 // head now if ""), as the viewer sees it.
-func (s *service) positionAt(ctx context.Context, v auth.Viewer, p prproj.Pull, commit string) reviewwrite.PositionAt {
+func (s *service) positionAt(ctx context.Context, v auth.Viewer, p prdb.Pull, commit string) reviewwrite.PositionAt {
 	return func(path string, position int) (gitmodel.DiffPlace, bool, error) {
 		return s.pulls.DiffPlaceAt(ctx, v, p.ID, commit, path, position)
 	}
 }
 
 // inPull says whether a commit sent is one of p's commits.
-func (s *service) inPull(ctx context.Context, v auth.Viewer, p prproj.Pull) reviewwrite.InPull {
+func (s *service) inPull(ctx context.Context, v auth.Viewer, p prdb.Pull) reviewwrite.InPull {
 	return func(sha string) (string, bool, error) {
 		return s.pulls.PullHasCommit(ctx, v, p.ID, sha)
 	}

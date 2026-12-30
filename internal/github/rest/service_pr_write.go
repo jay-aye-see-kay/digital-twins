@@ -3,9 +3,9 @@ package rest
 import (
 	"context"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 )
@@ -13,7 +13,7 @@ import (
 // A pull request's own writes (milestone 4, docs/rest-pull-requests.md#writes):
 // PATCH /repos/{owner}/{repo}/pulls/{pull_number} edits its title and body,
 // and closes and reopens it, as a command handler (write.go) on the domain's
-// pr_edited, pr_closed and pr_reopened (the same events a story tells and
+// pr_edited, pr_closed and pr_reopened (the same writes a story tells and
 // issues/update makes for a pull request's issue facet). Captured: every
 // 200 in pr-bumps (021 title, 029 body, 367 close, 375 reopen) and the
 // cleanup closes of ten other scenarios, all by the pull request's author or
@@ -28,13 +28,13 @@ import (
 // it (captured: the same keys, pr-bumps 021).
 //
 // A field at its current value causes nothing, so a client restating the
-// pull request appends nothing and bumps nothing (believed, as issues/update
+// pull request writes nothing and bumps nothing (believed, as issues/update
 // is captured to: issues-rest 036 and 049). A changed title, body and base
 // are one pr_edited, and a state change follows it, in one request
 // (pullwrite.Update). state "closed" on a merged pull request is its REST state
 // already, so it changes nothing (believed). A base change (card 132,
 // believed) moves an open pull request onto another branch of the
-// repository; the projection derives its commits, files, outdated threads,
+// repository; the state derives its commits, files, outdated threads,
 // test merge and base_ref_changed item.
 //
 // Not implemented, as the twin doesn't model them or no capture shows
@@ -42,7 +42,7 @@ import (
 // base change under an approval a stale-approval rule might dismiss, and
 // every refusal (another user's pull request without write, an empty title,
 // reopening a merged pull request or one whose head branch is gone, a base
-// change pullwrite.BaseChange or the domain refuses).
+// change pullwrite.BaseChange or the check refuses).
 func (s *service) PullsUpdate(ctx context.Context, req oas.OptPullsUpdateReq, params oas.PullsUpdateParams) (oas.PullsUpdateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -59,14 +59,14 @@ func (s *service) PullsUpdate(ctx context.Context, req oas.OptPullsUpdateReq, pa
 	if err := s.mayUpdate(ctx, x, v, p.Repository, p.Author.Login, ask.Title != nil || ask.Body != nil || ask.Base != nil, blocks.Pull(p)); err != nil {
 		return nil, err
 	}
-	out, err := pullwrite.Update(p, ask, s.appender(x, v))
+	out, err := pullwrite.Update(p, ask, s.writeAll(x, v))
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the append function's answer
 	}
 	if out.Result != pullwrite.Updated {
 		return nil, x.pullUpdateRefusal(out)
 	}
-	if len(out.Events) > 0 {
+	if len(out.Writes) > 0 {
 		if p, err = s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber); err != nil {
 			return nil, err
 		}

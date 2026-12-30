@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -38,8 +38,8 @@ const testRequired = `{"type":"required_status_checks","parameters":{"strict_req
 
 func (h *queueHooks) register(slug, may, events, url string) string {
 	h.t.Helper()
-	h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", ClientID: world.WriterClientID(slug), URL: "https://acme.test/" + slug, PublicKey: appkey.PublicPEM(appkey.For(slug)), Permissions: twintest.JSON[map[string]string](h.t, may), Webhook: &orgdomain.Webhook{URL: url, ContentType: orgdomain.HookJSON, Secret: world.ReviewerHookSecret}, Events: twintest.JSON[[]string](h.t, events)}))
-	h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"api"}, Permissions: twintest.JSON[map[string]string](h.t, may)}))
+	h.f.tell(write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", ClientID: world.WriterClientID(slug), URL: "https://acme.test/" + slug, PublicKey: appkey.PublicPEM(appkey.For(slug)), Permissions: twintest.JSON[map[string]string](h.t, may), Webhook: &orgdomain.Webhook{URL: url, ContentType: orgdomain.HookJSON, Secret: world.ReviewerHookSecret}, Events: twintest.JSON[[]string](h.t, events)}))
+	h.f.tell(write.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"api"}, Permissions: twintest.JSON[map[string]string](h.t, may)}))
 	return issuerOn(h.t, h.f).Token(slug, world.Org, apptest.Ask{}).Token
 }
 
@@ -65,7 +65,7 @@ func (h *queueHooks) open(branch, file string) (number int, head string) {
 
 func (h *queueHooks) enqueue(login string, number int) {
 	h.t.Helper()
-	h.f.tell(eventlog.By(login, prdomain.PREnqueued{Repo: "acme/api", Number: number}))
+	h.f.tell(write.By(login, prdomain.PREnqueued{Repo: "acme/api", Number: number}))
 }
 
 func (h *queueHooks) report(sha, state string) {
@@ -295,7 +295,7 @@ func TestMergeQueueWebhooks(t *testing.T) { //nolint:funlen // one queue, step b
 			return []string{d0, d1, d2, front1, push2, at("pull_request dequeued #%d CI_FAILURE", 0) + bot, g0, g1, g2, asked1, asked2, suite, suite, create, create, del, del, del}
 		}},
 		{"the front is dequeued", func() {
-			h.f.tell(eventlog.By("bob", prdomain.PRDequeued{Repo: "acme/api", Number: n[1]}))
+			h.f.tell(write.By("bob", prdomain.PRDequeued{Repo: "acme/api", Number: n[1]}))
 		}, func() []string {
 			d1, g1 := gone(1, "dequeued")
 			d2, g2 := gone(2, "invalidated")
@@ -353,24 +353,24 @@ func TestMergeQueueWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newQueueHooks(t, world.ReviewerHookURL, `["merge_group"]`)
 	h.register("quiet", landerMay, `["push"]`, world.ReviewerHookURL)
-	refused := func(name string, d eventlog.Draft, words ...string) {
+	refused := func(name string, d write.Draft, words ...string) {
 		t.Helper()
 		if said := h.f.refusal(d); slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(said, w) }) {
 			t.Errorf("%s: %s", name, said)
 		}
 	}
-	refused("an App without the permission", eventlog.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "Unable", Owner: "acme", Permissions: map[string]string{"checks": "write", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/a", ContentType: orgdomain.HookJSON}, Events: []string{"merge_group"}}), "merge_queues: read")
+	refused("an App without the permission", write.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "Unable", Owner: "acme", Permissions: map[string]string{"checks": "write", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/a", ContentType: orgdomain.HookJSON}, Events: []string{"merge_group"}}), "merge_queues: read")
 	hook := orgdomain.Webhook{URL: "http://127.0.0.1:9/own", ContentType: orgdomain.HookJSON}
-	for name, on := range map[string]func(events ...string) eventlog.Payload{
-		"a repository's": func(events ...string) eventlog.Payload {
+	for name, on := range map[string]func(events ...string) write.Payload{
+		"a repository's": func(events ...string) write.Payload {
 			return orgdomain.RepoWebhookCreated{Repo: "acme/api", Webhook: hook, Events: events}
 		},
-		"an organisation's": func(events ...string) eventlog.Payload {
+		"an organisation's": func(events ...string) write.Payload {
 			return orgdomain.OrgWebhookCreated{Org: "acme", Webhook: hook, Events: events}
 		},
 	} {
-		refused(name, eventlog.By("owen", on("merge_group")), "can't subscribe", "merge_group")
-		h.f.tell(eventlog.By("owen", on("*")))
+		refused(name, write.By("owen", on("merge_group")), "can't subscribe", "merge_group")
+		h.f.tell(write.By("owen", on("*")))
 	}
 	number, head := h.open("queued", "queued.txt")
 	h.report(head, "success")

@@ -6,36 +6,36 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The pull request lifecycle mutations (card 123,
 // docs/graphql-pull-requests.md#lifecycle-and-review-requests):
 // createPullRequest, updatePullRequest, closePullRequest and
 // reopenPullRequest on the events REST's pulls/create and pulls/update
-// append (prdomain's pr_opened, pr_edited, pr_closed and pr_reopened, and
+// write (prdomain's pr_opened, pr_edited, pr_closed and pr_reopened, and
 // for updatePullRequest's labels, assignees and milestone the issue facet's
-// events issues/update appends), and requestReviews, requestReviewsByLogin
+// events issues/update writes), and requestReviews, requestReviewsByLogin
 // and rerequestReviews on pr_review_requested and pr_review_request_removed,
-// the events REST's reviewer writes append.
+// the events REST's reviewer writes write.
 //
 // No capture sends one of these mutations, so every answer here is
 // believed, from the schema (specs/github/schema.docs.graphql) and REST's
 // captured behaviour of the same writes. Who may not is FORBIDDEN in
 // GitHub's wording for other mutations (as the draft pair's); what the twin
 // doesn't model, or no capture shows GitHub's answer to, is NOT_IMPLEMENTED
-// before anything is appended.
+// before anything is written.
 
-// pullRefusals are a lifecycle mutation's answers to the domain's
+// pullRefusals are a lifecycle mutation's answers to the check's
 // refusals: FORBIDDEN for who may not (believed, as issueRefusals'), and
 // NOT_IMPLEMENTED naming the case for the rest (no capture shows them).
 func pullRefusals(ctx context.Context, mutation, id string) refusals {
@@ -105,11 +105,11 @@ func (m mutationResolver) CreatePullRequest(ctx context.Context, input model.Cre
 	rf.notAllowed = func() error {
 		return notImplementedArg("Mutation." + field + ": GitHub's answer to a caller who may not open a pull request from this head")
 	}
-	ev, err := m.r.commandEvent(ctx, "Mutation."+field, open, rf)
+	w, err := m.r.commandWrite(ctx, "Mutation."+field, open, rf)
 	if err != nil {
 		return nil, err
 	}
-	pr, err := m.r.pullByID(ctx, ev.Seq)
+	pr, err := m.r.pullByID(ctx, w.Seq)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func (m mutationResolver) CreatePullRequest(ctx context.Context, input model.Cre
 
 // headFork is owner's fork in repo's network, or the mutation's
 // NOT_IMPLEMENTED for none or several.
-func (r *Resolver) headFork(ctx context.Context, field string, repo orgproj.Repo, owner string) (string, error) {
+func (r *Resolver) headFork(ctx context.Context, field string, repo orgdb.Repo, owner string) (string, error) {
 	found, u, err := pullwrite.HeadFork(ctx, r.reader, viewerOf(ctx), repo, owner)
 	if err != nil {
 		return "", fmt.Errorf("twin: %w", err)
@@ -132,7 +132,7 @@ func (r *Resolver) headFork(ctx context.Context, field string, repo orgproj.Repo
 // headRepository is the head repository createPullRequest's
 // headRepositoryId names ("" for the repository itself): it must agree with
 // what headRefName named (fork; named says headRefName had an owner).
-func (r *Resolver) headRepository(ctx context.Context, field string, repo orgproj.Repo, id string, named bool, fork string) (string, error) {
+func (r *Resolver) headRepository(ctx context.Context, field string, repo orgdb.Repo, id string, named bool, fork string) (string, error) {
 	head, err := r.repoOfNode(ctx, id)
 	if err != nil {
 		return "", err
@@ -167,13 +167,13 @@ func (r *Resolver) headRepository(ctx context.Context, field string, repo orgpro
 // where the twin doesn't model the write (an App REST can't serve, an archived
 // repository's, a viewer the owner blocked). A locked conversation doesn't
 // matter: a lock is on comments.
-func (r *Resolver) lifecyclePull(ctx context.Context, field, id string) (prproj.Pull, error) {
+func (r *Resolver) lifecyclePull(ctx context.Context, field, id string) (prdb.Pull, error) {
 	if err := r.writeGate(ctx); err != nil {
-		return prproj.Pull{}, err
+		return prdb.Pull{}, err
 	}
 	p, err := r.draftSubject(ctx, field, id)
 	if err != nil {
-		return prproj.Pull{}, err
+		return prdb.Pull{}, err
 	}
 	return p, r.writablePull(ctx, field, p, false)
 }
@@ -182,10 +182,10 @@ func (r *Resolver) lifecyclePull(ctx context.Context, field, id string) (prproj.
 // leaving out what is already so (believed, as REST's pulls/update and
 // updateIssue, captured for issues): the title and body (pr_edited), the
 // labels and assignees replaced and the milestone set or removed (the
-// issue facet's events, as updateIssue's), then the state (pr_closed,
+// issue facet's writes, as updateIssue's), then the state (pr_closed,
 // pr_reopened; CLOSED on a merged pull request changes nothing, as REST's).
 // A new baseRefName goes in the same pr_edited (card 132, believed, as
-// REST's pulls/update): the projection derives the base_ref_changed item,
+// REST's pulls/update): the state derives the base_ref_changed item,
 // the commits, files, mergeability and outdated threads; pullwrite.BaseChange
 // and the domain name what is refused. All or nothing. Not implemented: a
 // change of maintainerCanModify (as REST's), projects, a blank title, and
@@ -206,7 +206,7 @@ func (m mutationResolver) UpdatePullRequest(ctx context.Context, input model.Upd
 	}
 	ask := pullwrite.PullUpdate{
 		Title: input.Title, Body: input.Body, Base: input.BaseRefName, MaintainerCanModify: input.MaintainerCanModify,
-		Facets: func() ([]eventlog.Payload, error) {
+		Facets: func() ([]write.Payload, error) {
 			switch {
 			case input.Title != nil && strings.TrimSpace(*input.Title) == "":
 				return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to a blank title")
@@ -233,7 +233,7 @@ func (m mutationResolver) UpdatePullRequest(ctx context.Context, input model.Upd
 	return &model.UpdatePullRequestPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, Actor: actor}, nil
 }
 
-// baseRefusals are updatePullRequest's answers to the domain's refusals of
+// baseRefusals are updatePullRequest's answers to the check's refusals of
 // an edit that changes the base branch, in REST's words (pullwrite):
 // NOT_IMPLEMENTED, as no capture shows GitHub's answer, bar who may not edit
 // it, FORBIDDEN as for any edit.
@@ -252,9 +252,9 @@ func baseRefusals(rf refusals, field string) refusals {
 
 // updatePull updates p, which id names, as ask says (pullwrite.Update, as REST's
 // pulls/update), and answers for the mutation if it can't be.
-func (r *Resolver) updatePull(ctx context.Context, mutation, id string, p prproj.Pull, ask pullwrite.PullUpdate) error {
+func (r *Resolver) updatePull(ctx context.Context, mutation, id string, p prdb.Pull, ask pullwrite.PullUpdate) error {
 	field := lowerFirst(mutation)
-	out, err := pullwrite.Update(p, ask, r.appender(ctx, "Mutation."+field))
+	out, err := pullwrite.Update(p, ask, r.writeAll(ctx, "Mutation."+field))
 	if err != nil {
 		return err //nolint:wrapcheck // the append function's answer, or a facet's
 	}
@@ -277,9 +277,9 @@ func (r *Resolver) updatePull(ctx context.Context, mutation, id string, p prproj
 	return rf.refused("Mutation."+field, out.Refusal)
 }
 
-// facetUpdates are the issue facet's events updatePullRequest's labelIds,
+// facetUpdates are the issue facet's writes updatePullRequest's labelIds,
 // assigneeIds and milestoneId make, as updateIssue's do.
-func (r *Resolver) facetUpdates(ctx context.Context, p prproj.Pull, input model.UpdatePullRequestInput) ([]eventlog.Payload, error) {
+func (r *Resolver) facetUpdates(ctx context.Context, p prdb.Pull, input model.UpdatePullRequestInput) ([]write.Payload, error) {
 	if input.LabelIds == nil && input.AssigneeIds == nil && !input.MilestoneID.IsSet() {
 		return nil, nil
 	}
@@ -292,33 +292,33 @@ func (r *Resolver) facetUpdates(ctx context.Context, p prproj.Pull, input model.
 	if err != nil {
 		return nil, err
 	}
-	var events []eventlog.Payload
+	var payloads []write.Payload
 	if input.LabelIds != nil {
 		want, err := r.labelsOfNodes(ctx, p.Repository, input.LabelIds)
 		if err != nil {
 			return nil, err
 		}
-		events = append(events, replaceSet(labels, want,
-			func(l string) eventlog.Payload { return prdomain.IssueUnlabeled{Repo: repo, Number: number, Label: l} },
-			func(l string) eventlog.Payload { return prdomain.IssueLabeled{Repo: repo, Number: number, Label: l} })...)
+		payloads = append(payloads, replaceSet(labels, want,
+			func(l string) write.Payload { return prdomain.IssueUnlabeled{Repo: repo, Number: number, Label: l} },
+			func(l string) write.Payload { return prdomain.IssueLabeled{Repo: repo, Number: number, Label: l} })...)
 	}
 	if input.AssigneeIds != nil {
 		want, err := r.usersOfNodes(ctx, input.AssigneeIds)
 		if err != nil {
 			return nil, err
 		}
-		events = append(events, replaceSet(assignees, want,
-			func(u string) eventlog.Payload { return prdomain.IssueUnassigned{Repo: repo, Number: number, User: u} },
-			func(u string) eventlog.Payload { return prdomain.IssueAssigned{Repo: repo, Number: number, User: u} })...)
+		payloads = append(payloads, replaceSet(assignees, want,
+			func(u string) write.Payload { return prdomain.IssueUnassigned{Repo: repo, Number: number, User: u} },
+			func(u string) write.Payload { return prdomain.IssueAssigned{Repo: repo, Number: number, User: u} })...)
 	}
 	if ms, set := input.MilestoneID.ValueOK(); set {
 		ps, err := r.milestoneUpdate(ctx, is, ms)
 		if err != nil {
 			return nil, err
 		}
-		events = append(events, ps...)
+		payloads = append(payloads, ps...)
 	}
-	return events, r.mayAssign(ctx, "updatePullRequest", p.Repository, events)
+	return payloads, r.mayAssign(ctx, "updatePullRequest", p.Repository, payloads)
 }
 
 // ClosePullRequest closes an open pull request (pr_closed); a closed one is
@@ -372,10 +372,10 @@ type asked struct {
 }
 
 // reviewRequestsOf reads who is asked to review p.
-func (r *Resolver) reviewRequestsOf(ctx context.Context, p prproj.Pull) (asked, error) {
+func (r *Resolver) reviewRequestsOf(ctx context.Context, p prdb.Pull) (asked, error) {
 	v := viewerOf(ctx)
 	var out asked
-	page := projection.PageArgs{Size: requestsPage}
+	page := statedb.PageArgs{Size: requestsPage}
 	for {
 		got, err := r.pulls.ReviewRequests(ctx, v, p.ID, page)
 		if err != nil {
@@ -421,7 +421,7 @@ type reviewRequest struct {
 // input is a set). Not implemented: naming no one (GitHub's answer isn't
 // captured, as REST's), and replacing while a team is asked (whether a
 // team the viewer can't see would be taken off isn't known).
-func (r *Resolver) requestReviews(ctx context.Context, mutation string, p prproj.Pull, req reviewRequest) error {
+func (r *Resolver) requestReviews(ctx context.Context, mutation string, p prdb.Pull, req reviewRequest) error {
 	field := lowerFirst(mutation)
 	if len(req.users) == 0 && len(req.teams) == 0 {
 		return notImplementedArg("Mutation." + field + ": GitHub's answer to a review request naming no reviewer")
@@ -436,7 +436,7 @@ func (r *Resolver) requestReviews(ctx context.Context, mutation string, p prproj
 	if !req.union && now.anyTeam {
 		return notImplementedArg("Mutation." + field + " replacing review requests while a team is asked")
 	}
-	var events []eventlog.Payload
+	var payloads []write.Payload
 	var rfs []refusals
 	ni := func(what string) func() error {
 		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
@@ -458,29 +458,29 @@ func (r *Resolver) requestReviews(ctx context.Context, mutation string, p prproj
 	if !req.union {
 		for _, login := range now.users {
 			if !folded(req.users, login) {
-				events = append(events, prdomain.PRReviewRequestRemoved{Repo: p.Repo, Number: p.Number, Reviewer: login})
+				payloads = append(payloads, prdomain.PRReviewRequestRemoved{Repo: p.Repo, Number: p.Number, Reviewer: login})
 				rfs = append(rfs, refusals{reference: ni("removing a review request that isn't there")})
 			}
 		}
 	}
 	for _, login := range req.users {
 		if !folded(now.users, login) {
-			events = append(events, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Reviewer: login})
+			payloads = append(payloads, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Reviewer: login})
 			rfs = append(rfs, user)
 		}
 	}
 	for _, slug := range req.teams {
 		if !folded(now.teams, slug) {
-			events = append(events, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Team: slug})
+			payloads = append(payloads, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Team: slug})
 			rfs = append(rfs, team)
 		}
 	}
-	return r.commandAll(ctx, "Mutation."+field, events, rfs)
+	return r.commandAll(ctx, "Mutation."+field, payloads, rfs)
 }
 
 // reviewRequestPayload is the pull request and the actor after a review
 // request mutation.
-func (r *Resolver) reviewRequestPayload(ctx context.Context, p prproj.Pull) (*model.PullRequest, model.Actor, error) {
+func (r *Resolver) reviewRequestPayload(ctx context.Context, p prdb.Pull) (*model.PullRequest, model.Actor, error) {
 	pr, err := r.pullByID(ctx, p.ID)
 	if err != nil {
 		return nil, nil, err
@@ -494,7 +494,7 @@ func (r *Resolver) reviewRequestPayload(ctx context.Context, p prproj.Pull) (*mo
 
 // teamOfNode is the slug of the team a team ID names, which must be of the
 // repository's organisation.
-func (r *Resolver) teamOfNode(ctx context.Context, field string, repo orgproj.Repo, id string) (string, error) {
+func (r *Resolver) teamOfNode(ctx context.Context, field string, repo orgdb.Repo, id string) (string, error) {
 	if kind, _, _, err := ids.ParseRepoNode(id); err == nil && kind != ids.Team {
 		return "", notImplementedArg("Mutation." + field + " of a reviewer node that isn't a team")
 	}
@@ -630,11 +630,11 @@ func (m mutationResolver) RerequestReviews(ctx context.Context, input model.Rere
 	if err != nil {
 		return nil, err
 	}
-	events, rfs, err := m.r.rerequests(ctx, field, p, now, users, teams)
+	payloads, rfs, err := m.r.rerequests(ctx, field, p, now, users, teams)
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.commandAll(ctx, "Mutation."+field, events, rfs); err != nil {
+	if err := m.r.commandAll(ctx, "Mutation."+field, payloads, rfs); err != nil {
 		return nil, err
 	}
 	pr, actor, err := m.r.reviewRequestPayload(ctx, p)
@@ -649,7 +649,7 @@ func (m mutationResolver) RerequestReviews(ctx context.Context, input model.Rere
 }
 
 // teamsOfNodes are the slugs of the teams that IDs name (teamOfNode), each once.
-func (r *Resolver) teamsOfNodes(ctx context.Context, field string, repo orgproj.Repo, nodes []string) ([]string, error) {
+func (r *Resolver) teamsOfNodes(ctx context.Context, field string, repo orgdb.Repo, nodes []string) ([]string, error) {
 	out := make([]string, 0, len(nodes))
 	for _, id := range nodes {
 		slug, err := r.teamOfNode(ctx, field, repo, id)
@@ -663,8 +663,8 @@ func (r *Resolver) teamsOfNodes(ctx context.Context, field string, repo orgproj.
 
 // rerequests asks each user, and then each team, to review p again, or refuses
 // one who hasn't reviewed it or is asked now.
-func (r *Resolver) rerequests(ctx context.Context, field string, p prproj.Pull, now asked, users, teams []string) ([]eventlog.Payload, []refusals, error) {
-	events := make([]eventlog.Payload, 0, len(users)+len(teams))
+func (r *Resolver) rerequests(ctx context.Context, field string, p prdb.Pull, now asked, users, teams []string) ([]write.Payload, []refusals, error) {
+	payloads := make([]write.Payload, 0, len(users)+len(teams))
 	rfs := make([]refusals, 0, len(users)+len(teams))
 	for _, login := range users {
 		reviewed, err := r.hasReviewed(ctx, p, login)
@@ -674,7 +674,7 @@ func (r *Resolver) rerequests(ctx context.Context, field string, p prproj.Pull, 
 		if u := pullwrite.Rerequest(login, reviewed, folded(now.users, login)); u != nil {
 			return nil, nil, unsupportedArg(field, u)
 		}
-		events = append(events, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Reviewer: login})
+		payloads = append(payloads, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Reviewer: login})
 		rfs = append(rfs, refusals{
 			notAllowed: func() error {
 				return notImplementedArg("Mutation." + field + ": GitHub's answer to rerequesting a user who can no longer see the repository")
@@ -692,7 +692,7 @@ func (r *Resolver) rerequests(ctx context.Context, field string, p prproj.Pull, 
 		if u := pullwrite.RerequestTeam(slug, reviewed, folded(now.teams, slug)); u != nil {
 			return nil, nil, unsupportedArg(field, u)
 		}
-		events = append(events, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Team: slug})
+		payloads = append(payloads, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Team: slug})
 		rfs = append(rfs, refusals{
 			notAllowed: func() error {
 				return notImplementedArg("Mutation." + field + ": GitHub's answer to rerequesting a team without access to the repository")
@@ -705,15 +705,15 @@ func (r *Resolver) rerequests(ctx context.Context, field string, p prproj.Pull, 
 			},
 		})
 	}
-	return events, rfs, nil
+	return payloads, rfs, nil
 }
 
 // hasReviewed says whether login has submitted a review of p (any state
 // but pending).
-func (r *Resolver) hasReviewed(ctx context.Context, p prproj.Pull, login string) (bool, error) {
-	got, err := r.pulls.Reviews(ctx, viewerOf(ctx), p.ID, prproj.ReviewQuery{
-		Page:   projection.PageArgs{Size: 1},
-		States: []prproj.ReviewState{prproj.ReviewApproved, prproj.ReviewChangesRequested, prproj.ReviewCommented, prproj.ReviewDismissed},
+func (r *Resolver) hasReviewed(ctx context.Context, p prdb.Pull, login string) (bool, error) {
+	got, err := r.pulls.Reviews(ctx, viewerOf(ctx), p.ID, prdb.ReviewQuery{
+		Page:   statedb.PageArgs{Size: 1},
+		States: []prdb.ReviewState{prdb.ReviewApproved, prdb.ReviewChangesRequested, prdb.ReviewCommented, prdb.ReviewDismissed},
 		Author: login,
 	})
 	if err != nil {

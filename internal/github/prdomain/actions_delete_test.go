@@ -1,0 +1,125 @@
+package prdomain_test
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// Deleting a workflow run, and turning a workflow off (card 309,
+// docs/actions.md#deleting-a-run-turning-a-workflow-off). Documented, where a rule isn't
+// said to be believed:
+// https://docs.github.com/en/actions/how-tos/manage-workflow-runs/delete-a-workflow-run
+// https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows
+
+// Who may do any of the three, and to what.
+func TestWhoChangesWorkflows(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, actor string
+		does        func(run int64) write.Payload
+		err         error
+	}{
+		{"delete", "bob", func(run int64) write.Payload { return prdomain.WorkflowRunDeleted{Repo: "acme/api", Run: run} }, nil},
+		{"delete another repository's", "alice", func(run int64) write.Payload { return prdomain.WorkflowRunDeleted{Repo: "acme/web", Run: run} }, write.ErrReference},
+		{"delete none", "alice", func(run int64) write.Payload { return prdomain.WorkflowRunDeleted{Repo: "acme/api", Run: run + 1} }, write.ErrReference},
+		{"disable", "bob", func(int64) write.Payload { return prdomain.WorkflowDisabled{Repo: "acme/api", Path: ciPath} }, nil},
+		{"disable one that never ran", "bob", func(int64) write.Payload {
+			return prdomain.WorkflowDisabled{Repo: "acme/api", Path: ".github/workflows/x.yml"}
+		}, write.ErrReference},
+		{"enable one that is on", "bob", func(int64) write.Payload { return prdomain.WorkflowEnabled{Repo: "acme/api", Path: ciPath} }, prdomain.ErrWorkflowAsIs},
+	} {
+		for actor, err := range map[string]error{
+			c.actor: c.err, "carol": write.ErrNotAllowed, "mallory": write.ErrReference, "ci[bot]": write.ErrNotAllowed, orgdomain.ActionsBot: write.ErrNotAllowed,
+		} {
+			x := newSuiteWorld()
+			run := x.w.Repo("acme/api").Workflow(ciPath, "CI").By("alice").Plans("build").RunTitled(x.sha, "push", "Initial commit")
+			run.Job("build").Succeeds()
+			x.w.Check(t)
+			x.w.Do(actor, c.does(run.ID()))
+			wantErr(t, c.name+" by "+actor, x.w.Err(), err)
+		}
+	}
+}
+
+// A run is deleted once it is over, or once it is more than two weeks old: then nothing
+// more comes of it, neither a job nor a deadline, and no report is taken.
+func TestDeleteRun(t *testing.T) {
+	t.Parallel()
+	a := playRun(t, plan("build", "ship: build"))
+	gone := prdomain.WorkflowRunDeleted{Repo: "acme/api", Run: a.suite + 1}
+	build, _ := a.domain.WorkflowJob(a.suite, "build")
+	for _, wait := range []time.Duration{0, prdomain.WorkflowRunDeletable} {
+		a.wait(wait)
+		_, err := a.Tell(write.Draft{Actor: "alice", Payload: gone})
+		wantErr(t, "a run that isn't over", err, prdomain.ErrWorkflowRunYoung)
+	}
+	a.wait(time.Second)
+	a.do("alice", gone)
+	if len(a.domain.CheckSuites("acme/api")) != 0 {
+		t.Errorf("suites left: %+v", a.domain.CheckSuites("acme/api"))
+	}
+	if _, ok := a.domain.CheckRun(build); ok {
+		t.Error("its job is still a check run")
+	}
+	events := len(a.Writes())
+	_, err := a.Tell(write.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: build, Conclusion: cancelled}})
+	wantErr(t, "a report on a deleted run's job", err, write.ErrReference)
+	_, err = a.Tell(write.Draft{Actor: "alice", Payload: gone})
+	wantErr(t, "a second delete", err, write.ErrReference)
+	a.wait(60 * 24 * time.Hour)
+	if got := a.Writes()[events:]; len(got) != 0 {
+		t.Errorf("a deleted run brought on %+v", got)
+	}
+}
+
+// A pull request that a failed run holds is merged by its auto-merge once that run is
+// deleted, its check having passed in the run of the workflow before: that is the newest
+// then.
+func TestDeletedRunFreesAMerge(t *testing.T) {
+	t.Parallel()
+	w := awaiting()
+	api := w.Repo("acme/api").By("alice")
+	head := api.RefSHA("feature")
+	ci := api.Workflow(ciPath, "CI").Plans("ci")
+	passed, failed := ci.RunTitled(head, "push", "x"), ci.RunTitled(head, "pull_request", "x")
+	w.Do("alice", enabling(1, gitmodel.Squash))
+	api.PR(1).By("alice").Approve("")
+	failed.Job("ci").Fails()
+	passed.Job("ci").Succeeds()
+	if got := merges(t, w); len(got) != 0 {
+		t.Fatalf("merged past a failed check: %v", got)
+	}
+	failed.Delete("alice")
+	if got := merges(t, w); !slices.Equal(got, []string{"alice auto squash"}) {
+		t.Errorf("merges %v", got)
+	}
+}
+
+// Nothing triggers a workflow that is off; a run it has goes on, is cancelled and is
+// deleted, and once on it runs again, numbered after the one deleted.
+func TestDisabledWorkflow(t *testing.T) {
+	t.Parallel()
+	x := newSuiteWorld()
+	ci := x.w.Repo("acme/api").Workflow(ciPath, "CI").By("alice").PlansJobs(job("build"), job("ship: build"))
+	run := func() *story.WorkflowRunRef { return ci.RunTitled(x.sha, "push", "Initial commit") }
+	on, stopped := run(), run()
+	ci.Disable("bob")
+	on.Job("build").Succeeds()
+	on.Job("ship").Succeeds()
+	stopped.Cancel("alice")
+	on.Delete("alice")
+	x.w.Check(t)
+	state := copied(t, x.w)
+	_, err := state.Tell(write.Draft{Actor: "alice", At: x.w.Now(), Payload: actionsRun(x.sha, 0)})
+	wantErr(t, "a run of a workflow that is off", err, prdomain.ErrWorkflowDisabled)
+	ci.Enable("bob")
+	run()
+	x.w.Check(t)
+}

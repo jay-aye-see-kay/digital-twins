@@ -10,7 +10,7 @@ A single binary for each service, `github-twin`, `buildkite-twin` and `npm-twin`
 
 The three stand on [one engine](docs/server.md#the-engine), and none imports another. Most of this file was written for GitHub's twin, and names GitHub; the rules hold for all three unless [Buildkite's](docs/buildkite.md) or [npm's](docs/npm.md) design says otherwise.
 
-GitHub's twin is scoped by **GitHub domains**, not by any consumer's calls. A domain in scope is modelled from GitHub's own specs and docs and served over **both GraphQL and REST** from the one projection, because consumers can and will switch between them. No single consumer is the spec.
+GitHub's twin is scoped by **GitHub domains**, not by any consumer's calls. A domain in scope is modelled from GitHub's own specs and docs and served over **both GraphQL and REST** from the one state, because consumers can and will switch between them. No single consumer is the spec.
 
 - Within a domain, v1 models the **core fields**. Every other field, operation and endpoint returns an explicit "not implemented" error. Never a plausible-looking `null`, empty list or default: a silent default is how a twin turns into a fake.
 - Writes are in scope, milestone by milestone ([scopes](docs/milestones-scope.md)): each domain is taken to 100% for reads and writes together, organisations first, including what each kind of viewer can see.
@@ -22,7 +22,7 @@ Keep the door open: no decision should block a read-write twin (e.g. an agent po
 
 **Being replaced**, by [one state](docs/one-state.md) and cards 394 to 415. Where this file or another disagrees with that decision, the decision wins, and so do its rules for working on a card. All other cards wait until 415 is done.
 
-A twin's world is **one SQLite database**, and it runs as a **deterministic simulation**: a single writer and a simulated clock ([projection](docs/projection.md)).
+A twin's world is **one SQLite database**, and it runs as a **deterministic simulation**: a single writer and a simulated clock ([state](docs/state.md)).
 
 **Writes and state**
 
@@ -48,7 +48,7 @@ A twin's world is **one SQLite database**, and it runs as a **deterministic simu
 - No `time.Now()`, no global `rand`, no map-order or goroutine-order dependence in the twin. The clock and a seeded random source are passed in. The same script of requests and clock moves, with the same random seed, gives the same answers.
 - IDs are deterministic: database IDs, node IDs, and commit SHAs (via fixed commit dates) are stable across runs.
 
-**Write handlers.** A write endpoint is a command handler: check the caller's permission, make a write stamped with the clock's now, which its check may refuse, and answer from a read ([how](docs/event-log.md#writes)). A story's writes and an API's are the same.
+**Write handlers.** A write endpoint is a command handler: check the caller's permission, make a write stamped with the clock's now, which its check may refuse, and answer from a read ([how](docs/writes.md#writes)). A story's writes and an API's are the same.
 
 ## API layer
 
@@ -65,7 +65,7 @@ Generate the API's shape (field names, nullability, enums, connections) from Git
 
 Don't emulate git: write real repos and serve them with real git.
 
-- Bare repos are written from the projection with exact author and committer dates, as `gitmodel`'s loose objects, hashed as git does (not go-git).
+- Bare repos are written from the state with exact author and committer dates, as `gitmodel`'s loose objects, hashed as git does (not go-git).
 - `git http-backend` serves clones, so protocol details (v2, shallow and partial clones) are faithful. sshd only if SSH clones are needed.
 - The `git` binary is a runtime dependency, never linked in ([why](docs/git.md#decisions)).
 - Pushes come in through a `pre-receive` hook that turns ref updates into writes, all or nothing, carrying the pushed objects' exact bytes, before any ref moves. They need git 2.31 or later.
@@ -147,7 +147,7 @@ Codegen and cold builds take minutes: run long commands in the background and ke
 
 `mise run gen` skips gqlgen and ogen while their inputs are unchanged; `mise run -f gen` regenerates everything. A new input to a generator goes in its task's `sources`.
 
-Generated files on conflict: take either side and run `mise run -f gen`. The lists every card appends to (the operations table, `internal/github/optable/*.txt`, both `fields.txt`, the event type table, `internal/eventlog/typetable/*.txt`, and the contract registry, `cmd/contracts/contracts.txt`) merge as a union of both sides' lines, and a line listed twice is refused, by name: remove one.
+Generated files on conflict: take either side and run `mise run -f gen`. The lists every card appends to (the operations table, `internal/github/optable/*.txt`, both `fields.txt`, the write type table, `internal/github/writetypes/*.txt`, and the contract registry, `cmd/contracts/contracts.txt`) merge as a union of both sides' lines, and a line listed twice is refused, by name: remove one.
 
 Lint is strict (`.golangci.yml` says why each linter is off). Determinism is enforced: `time.Now`, `time.Since`, `time.Until`, sleeps, timers and tickers are banned outside `internal/clock`, and `math/rand`, `math/rand/v2` and `crypto/rand` outside `internal/rng`. Take a clock or a seeded source as a parameter instead. A `//nolint` must name the linter and say why.
 
@@ -197,9 +197,9 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 **Engine**
 
 - [your-own-world](docs/your-own-world.md): how a script sets each twin's world up, for whoever uses one
-- [event-log](docs/event-log.md): what a write is; add an event type or a write
-- [projection](docs/projection.md): tables, systems, add a feature
-- [pull-request-events](docs/pull-request-events.md): that domain's event types
+- [write-log](docs/writes.md): what a write is; add a write type or a write
+- [state](docs/state.md): tables, systems, add a feature
+- [pull-request-events](docs/pull-request-writes.md): that domain's event types
 - [server](docs/server.md): flags, tokens, Apps, the control plane, the engine under every twin
 - [webhooks](docs/webhooks.md): deliveries to an App
 - [events-feed](docs/events-feed.md): `activity/events`, for consumers that poll
@@ -225,7 +225,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 
 - [milestones-scope](docs/milestones-scope.md): what each milestone covers, and MET
 - [ci-plan](docs/ci-plan.md): a proposal: Actions and the Buildkite twin together, what they share, the decisions, an order
-- [one-state](docs/one-state.md): the decision to drop the event log: one copy of the state, snapshots, `/__control`, and how we get there
+- [one-state](docs/one-state.md): the decision to drop the write log: one copy of the state, snapshots, `/__control`, and how we get there
 - [writes-now](docs/writes-now.md), [organisation-domain-first](docs/organisation-domain-first.md): decisions
 - [tools-and-shipping](docs/tools-and-shipping.md), [releasing](docs/releasing.md)
 - [initial-brief](docs/initial-brief.md): the original intent, partly superseded (holdout scenarios, a one-pipeline v1): this file and later decisions win

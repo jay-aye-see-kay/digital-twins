@@ -18,18 +18,18 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgnpm"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgnpm"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -106,10 +106,10 @@ func newRegistry(t *testing.T) *registryOf {
 	return f
 }
 
-// do appends an event, and returns its sequence number.
-func (f *registryOf) do(actor string, p eventlog.Payload) int64 {
+// do makes a write, and returns its sequence number.
+func (f *registryOf) do(actor string, p write.Payload) int64 {
 	f.t.Helper()
-	return f.twin.Tell(f.t, eventlog.By(actor, p))[0].Seq
+	return f.twin.Tell(f.t, write.By(actor, p))[0].Seq
 }
 
 type answer struct {
@@ -402,8 +402,8 @@ func (f *registryOf) checkBadRead(method, bearer string, path int) {
 // dist is a version of the secret's, as the registry serves it.
 func (f *registryOf) dist(version string) string {
 	f.t.Helper()
-	for _, e := range slices.Concat(twintest.Told(f.t, world.StoryPackages), f.twin.EventsAfter(0)) {
-		if p, ok := e.Payload.(pkgdomain.NPMVersionPublished); ok && p.Package == secret && p.Version == version {
+	for _, w := range slices.Concat(twintest.Told(f.t, world.StoryPackages), f.twin.WritesAfter(0)) {
+		if p, ok := w.Payload.(pkgdomain.NPMVersionPublished); ok && p.Package == secret && p.Version == version {
 			h := npmdoc.NewDistHash()
 			_, _ = h.Write(p.Tarball.Data)
 			d := h.Dist()
@@ -570,7 +570,7 @@ func TestATarballOutlivesItsPackage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.twin.Do(eventlog.Draft{Actor: world.Owner, Payload: p.Event()}); err != nil {
+	if _, _, err := f.twin.Do(write.Draft{Actor: world.Owner, Payload: p.Event()}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -598,7 +598,7 @@ func TestATarballOutlivesItsPackage(t *testing.T) {
 	}
 }
 
-// Installing is no event, and the same seed gives the same tickets, which aren't
+// Installing is no write, and the same seed gives the same tickets, which aren't
 // the container registry's.
 func TestInstallsAreDeterministicAndNoEvent(t *testing.T) {
 	t.Parallel()
@@ -610,7 +610,7 @@ func TestInstallsAreDeterministicAndNoEvent(t *testing.T) {
 		f.get(a.header.Get("Location"), "")
 		tickets = append(tickets, strings.TrimPrefix(a.header.Get("Location"), f.srv.URL))
 		if after := f.twin.Status().Seq; after != before {
-			t.Errorf("%d events, and %d after an install", before, after)
+			t.Errorf("%d writes, and %d after an install", before, after)
 		}
 	}
 	if tickets[0] == "" || tickets[0] != tickets[1] {
@@ -619,8 +619,8 @@ func TestInstallsAreDeterministicAndNoEvent(t *testing.T) {
 }
 
 // script scripts a fault rule on the npm registry.
-func (f *registryOf) script(rule faultdomain.Rule) {
+func (f *registryOf) script(rule faults.Rule) {
 	f.t.Helper()
-	rule.Registry = faultdomain.RegistryNPM
-	f.do(orgdomain.HarnessActor, faultdomain.FaultScripted{Rule: rule})
+	rule.Registry = faults.RegistryNPM
+	f.do(orgdomain.HarnessActor, faults.FaultScripted{Rule: rule})
 }

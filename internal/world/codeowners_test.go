@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ownedPull is what both APIs say of one of the code-owners story's pull
@@ -203,7 +203,7 @@ func TestTeamReviewedThenItsFilesChange(t *testing.T) {
 	s.want("made ready", n, want)
 
 	push("split", "split.go") // engineering's
-	s.tell(eventlog.By("bob", prdomain.ReviewSubmitted{Repo: world.RepoCheckout, Number: world.CheckoutDraft, State: prdomain.Commented, Body: "Early days."}))
+	s.tell(write.By("bob", prdomain.ReviewSubmitted{Repo: world.RepoCheckout, Number: world.CheckoutDraft, State: prdomain.Commented, Body: "Early days."}))
 	turn("markPullRequestReadyForReview", world.CheckoutDraft)
 	both := []string{"dana", "engineering"}
 	s.want("reviewed before the team was asked, and made ready", world.CheckoutDraft, ownedPull{

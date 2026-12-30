@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // A pending review is its author's alone until it is submitted, as the
@@ -21,7 +21,7 @@ func TestPendingReview(t *testing.T) {
 	const pulls = "/repos/acme/api/pulls/3"
 	counted := func(login string) any { return f.get(login, pulls).object(t)["review_comments"] }
 	before := counted("alice")
-	f.append(eventlog.By("bob", prdomain.ReviewStarted{Repo: "acme/api", Number: 3, Body: "Draft", Comments: []prdomain.InlineComment{{Path: "config.go", SubjectType: prdomain.OnFile, Body: "About the whole file"}}}))
+	f.tell(write.By("bob", prdomain.ReviewStarted{Repo: "acme/api", Number: 3, Body: "Draft", Comments: []prdomain.InlineComment{{Path: "config.go", SubjectType: prdomain.OnFile, Body: "About the whole file"}}}))
 
 	pending := func(login string) map[string]any {
 		return findIn(f.get(login, pulls+"/reviews?per_page=100").list(t), "state", "PENDING")
@@ -61,7 +61,7 @@ func TestPendingReview(t *testing.T) {
 		}
 	}
 
-	f.append(eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, Review: id, State: prdomain.Commented, Body: "Done"}))
+	f.tell(write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, Review: id, State: prdomain.Commented, Body: "Done"}))
 	theirs := f.get("alice", one).object(t)
 	if theirs["state"] != "COMMENTED" || theirs["body"] != "Done" || theirs["submitted_at"] == nil {
 		t.Errorf("the submitted review: %v", theirs)
@@ -73,12 +73,12 @@ func TestPendingReview(t *testing.T) {
 func TestPendingReviewDeleted(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(eventlog.By("bob", prdomain.ReviewStarted{Repo: "acme/api", Number: 3, Body: "Never sent"}))
+	f.tell(write.By("bob", prdomain.ReviewStarted{Repo: "acme/api", Number: 3, Body: "Never sent"}))
 	id, _ := findIn(f.get("bob", "/repos/acme/api/pulls/3/reviews?per_page=100").list(t), "state", "PENDING")["id"].(float64)
 	if id == 0 {
 		t.Fatal("no pending review")
 	}
-	f.append(eventlog.By("bob", prdomain.ReviewDeleted{Repo: "acme/api", Number: 3, Review: int64(id)}))
+	f.tell(write.By("bob", prdomain.ReviewDeleted{Repo: "acme/api", Number: 3, Review: int64(id)}))
 	if r := f.get("bob", fmt.Sprintf("/repos/acme/api/pulls/3/reviews/%d", int64(id))); r.Status != http.StatusNotFound || strings.Contains(r.Raw, "errors") {
 		t.Errorf("a deleted review: %d %s, want the plain 404", r.Status, r.Raw)
 	}

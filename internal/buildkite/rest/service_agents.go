@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 )
@@ -15,7 +14,7 @@ import (
 func (s *service) AgentsListAgents(ctx context.Context, _ oas.AgentsListAgentsParams) ([]oas.Agent, error) {
 	x := exchangeFrom(ctx)
 	p := x.page()
-	got, err := s.Read.Builds.Agents(ctx, x.token.Organization.ID, buildproj.AgentFilter{
+	got, err := s.Read.Builds.Agents(ctx, x.token.Organization.ID, builddomain.AgentFilter{
 		Name: x.query.Get("name"), Hostname: x.query.Get("hostname"), Version: x.query.Get("version"), Queue: x.query.Get("cluster_queue_id"),
 	}, p.args())
 	if err != nil {
@@ -43,7 +42,7 @@ func (s *service) AgentsGetAgent(ctx context.Context, params oas.AgentsGetAgentP
 	return represent[oas.Agent](o)
 }
 
-func (s *service) agent(ctx context.Context, id string) (buildproj.Agent, error) {
+func (s *service) agent(ctx context.Context, id string) (builddomain.Agent, error) {
 	x := exchangeFrom(ctx)
 	a, err := s.Read.Builds.Agent(ctx, x.token.Organization.ID, id)
 	return a, x.found(err, msgNoAgent)
@@ -51,7 +50,7 @@ func (s *service) agent(ctx context.Context, id string) (buildproj.Agent, error)
 
 // agentOfJob is an agent as a job shows it, in the fields of the pages' example of one.
 // What nobody said of it is left out.
-func (x *exchange) agentOfJob(a buildproj.Agent) object {
+func (x *exchange) agentOfJob(a builddomain.Agent) object {
 	o := object{
 		"id": a.UUID, "graphql_id": ids.GraphQL(ids.Agent, a.UUID), "url": x.api + "/v2/organizations/" + x.token.Organization.Slug + "/agents/" + a.UUID,
 		"web_url": web + "organizations/" + x.token.Organization.Slug + "/clusters/" + a.Cluster + "/queues/" + a.Queue + "/agents/" + a.UUID,
@@ -72,7 +71,7 @@ func (x *exchange) agentOfJob(a buildproj.Agent) object {
 }
 
 // agentWithJob is an agent whole, with the job it has.
-func (s *service) agentWithJob(ctx context.Context, a buildproj.Agent) (object, error) {
+func (s *service) agentWithJob(ctx context.Context, a builddomain.Agent) (object, error) {
 	has, err := s.jobOf(ctx, a)
 	if err != nil {
 		return nil, err
@@ -81,7 +80,7 @@ func (s *service) agentWithJob(ctx context.Context, a buildproj.Agent) (object, 
 }
 
 // jobOf is the job that an agent has, with what it is of, or nil.
-func (s *service) jobOf(ctx context.Context, a buildproj.Agent) (*located, error) {
+func (s *service) jobOf(ctx context.Context, a builddomain.Agent) (*located, error) {
 	if a.Job == nil {
 		return nil, nil //nolint:nilnil // most have none
 	}
@@ -96,7 +95,7 @@ func (s *service) jobOf(ctx context.Context, a buildproj.Agent) (*located, error
 	return &located{address: exchangeFrom(ctx).buildAddress(p, b), pipeline: p, build: b, job: j}, nil
 }
 
-func (x *exchange) agent(a buildproj.Agent, has *located) object {
+func (x *exchange) agent(a builddomain.Agent, has *located) object {
 	o := x.agentOfJob(a)
 	for name, value := range map[string]*string{"version": a.Version, "os_id": a.OS, "arch": a.Arch} {
 		if value != nil {
@@ -116,10 +115,10 @@ func (x *exchange) agent(a buildproj.Agent, has *located) object {
 }
 
 // agentRef is how an event names an agent. One that has gone has left its name to another,
-// so it has none, and the domain finds nobody by it.
-func (x *exchange) agentRef(a buildproj.Agent) builddomain.AgentRef {
+// so it has none, and the check finds nobody by it.
+func (x *exchange) agentRef(a builddomain.Agent) builddomain.AgentRef {
 	ref := builddomain.AgentRef{Organization: x.token.Organization.Slug}
-	if state := a.State(); state == buildproj.Connected || state == buildproj.Stopping {
+	if state := a.State(); state == builddomain.Connected || state == builddomain.Stopping {
 		ref.Agent = a.Name
 	}
 	return ref
@@ -138,7 +137,7 @@ func (s *service) AgentsPauseAgent(ctx context.Context, params oas.AgentsPauseAg
 	if err := x.body(&in, reading{}); err != nil {
 		return err
 	}
-	_, err = s.append(ctx, builddomain.AgentPaused{AgentRef: x.agentRef(a), Note: in.Note, TimeoutInMinutes: in.TimeoutInMinutes})
+	_, err = s.write(ctx, builddomain.AgentPaused{AgentRef: x.agentRef(a), Note: in.Note, TimeoutInMinutes: in.TimeoutInMinutes})
 	return err
 }
 
@@ -147,7 +146,7 @@ func (s *service) AgentsResumeAgent(ctx context.Context, params oas.AgentsResume
 	if err != nil {
 		return err
 	}
-	_, err = s.append(ctx, builddomain.AgentResumed{AgentRef: exchangeFrom(ctx).agentRef(a)})
+	_, err = s.write(ctx, builddomain.AgentResumed{AgentRef: exchangeFrom(ctx).agentRef(a)})
 	return err
 }
 
@@ -163,6 +162,6 @@ func (s *service) AgentsStopAgent(ctx context.Context, params oas.AgentsStopAgen
 	if err := x.body(&in, reading{}); err != nil {
 		return err
 	}
-	_, err = s.append(ctx, builddomain.AgentStopping{AgentRef: x.agentRef(a), Force: in.Force})
+	_, err = s.write(ctx, builddomain.AgentStopping{AgentRef: x.agentRef(a), Force: in.Force})
 	return err
 }

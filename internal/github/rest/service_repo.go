@@ -8,11 +8,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The repository's reads: the repository itself, its collaborators and the
@@ -67,7 +67,7 @@ func (s *service) ReposListCollaborators(ctx context.Context, params oas.ReposLi
 	}
 	q.Page = p.args()
 	page, err := s.reader.Collaborators(ctx, v, r.FullName(), q)
-	if errors.Is(err, orgproj.ErrForbidden) {
+	if errors.Is(err, orgdb.ErrForbidden) {
 		return nil, x.needsPush(r, collaboratorsNeedPush)
 	}
 	if err != nil {
@@ -89,13 +89,13 @@ func (s *service) ReposListCollaborators(ctx context.Context, params oas.ReposLi
 // affiliation is all (observed for "bogus"); permission is one of GitHub's
 // values (a 422 for any other, observed for "read", "write" and "bogus") and
 // keeps collaborators at or above it.
-func (x *exchange) collaboratorQuery(params oas.ReposListCollaboratorsParams) (orgproj.CollaboratorQuery, error) {
-	var q orgproj.CollaboratorQuery
+func (x *exchange) collaboratorQuery(params oas.ReposListCollaboratorsParams) (orgdb.CollaboratorQuery, error) {
+	var q orgdb.CollaboratorQuery
 	switch params.Affiliation.Value {
 	case "direct":
-		q.Affiliation = orgproj.CollaboratorsDirect
+		q.Affiliation = orgdb.CollaboratorsDirect
 	case "outside":
-		q.Affiliation = orgproj.CollaboratorsOutside
+		q.Affiliation = orgdb.CollaboratorsOutside
 	}
 	switch params.Permission.Value {
 	case "":
@@ -135,7 +135,7 @@ func (s *service) ReposGetCollaboratorPermissionLevel(ctx context.Context, param
 	}
 	c, err := s.reader.CollaboratorPermission(ctx, v, r.FullName(), params.Username)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, x.fail(http.StatusNotFound, params.Username+" is not a user")
 	case err != nil:
 		return nil, fmt.Errorf("permission: %w", err)
@@ -159,20 +159,20 @@ func (s *service) ReposGetCollaboratorPermissionLevel(ctx context.Context, param
 //     full_name, and an unknown one means created;
 //   - the direction defaults to descending, except for full_name, and an
 //     unknown direction is the default.
-func repoOrder(sort, direction string, byDefault orgproj.Sort) (orgproj.Sort, bool) {
+func repoOrder(sort, direction string, byDefault orgdb.Sort) (orgdb.Sort, bool) {
 	order, desc := byDefault, false
 	if sort != "" {
 		switch sort {
 		case "updated":
-			order = orgproj.SortUpdated
+			order = orgdb.SortUpdated
 		case "pushed":
-			order = orgproj.SortPushed
+			order = orgdb.SortPushed
 		case "full_name":
-			order = orgproj.SortFullName
+			order = orgdb.SortFullName
 		default:
-			order = orgproj.SortCreated
+			order = orgdb.SortCreated
 		}
-		desc = order != orgproj.SortFullName
+		desc = order != orgdb.SortFullName
 	}
 	switch direction {
 	case "asc":
@@ -184,7 +184,7 @@ func repoOrder(sort, direction string, byDefault orgproj.Sort) (orgproj.Sort, bo
 }
 
 // minimalRepos builds a list of repositories as minimal-repository.
-func (s *service) minimalRepos(ctx context.Context, x *exchange, v auth.Viewer, repos []orgproj.Repo) ([]oas.MinimalRepository, error) {
+func (s *service) minimalRepos(ctx context.Context, x *exchange, v auth.Viewer, repos []orgdb.Repo) ([]oas.MinimalRepository, error) {
 	objs := make([]*obj, len(repos))
 	for i, r := range repos {
 		o, err := s.repoObj(ctx, x, v, r)
@@ -206,7 +206,7 @@ func (s *service) ReposListForOrg(ctx context.Context, params oas.ReposListForOr
 	if err != nil {
 		return nil, err
 	}
-	var f orgproj.RepoFilter
+	var f orgdb.RepoFilter
 	switch params.Type.Value {
 	case wordPublic:
 		f.Visibility = orgdomain.Public
@@ -225,8 +225,8 @@ func (s *service) ReposListForOrg(ctx context.Context, params oas.ReposListForOr
 	if err != nil {
 		return nil, err
 	}
-	sort, desc := repoOrder(params.Sort.Value, params.Direction.Value, orgproj.SortID)
-	page, err := s.reader.OwnerRepos(ctx, v, params.Org, orgproj.RepoQuery{Sort: sort, Descending: desc, Filter: f, Page: p.args()})
+	sort, desc := repoOrder(params.Sort.Value, params.Direction.Value, orgdb.SortID)
+	page, err := s.reader.OwnerRepos(ctx, v, params.Org, orgdb.RepoQuery{Sort: sort, Descending: desc, Filter: f, Page: p.args()})
 	if err != nil {
 		return nil, fmt.Errorf("repositories: %w", err)
 	}
@@ -270,7 +270,7 @@ func (s *service) ReposListForks(ctx context.Context, params oas.ReposListForksP
 	if err != nil {
 		return nil, err
 	}
-	q := orgproj.RepoQuery{Sort: orgproj.SortCreated, Descending: true}
+	q := orgdb.RepoQuery{Sort: orgdb.SortCreated, Descending: true}
 	switch params.Sort.Value {
 	case "oldest":
 		q.Descending = false
@@ -310,7 +310,7 @@ func (s *service) ReposListForks(ctx context.Context, params oas.ReposListForksP
 func (s *service) ReposListForUser(ctx context.Context, params oas.ReposListForUserParams) (*oas.ReposListForUserOKHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	owner, err := s.reader.Owner(ctx, params.Username)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
@@ -321,17 +321,17 @@ func (s *service) ReposListForUser(ctx context.Context, params oas.ReposListForU
 		return nil, err
 	}
 	link := fmt.Sprintf("/user/%d/repos", owner.ID)
-	if params.Type.Value == wordMember && owner.Kind != orgproj.KindUser {
+	if params.Type.Value == wordMember && owner.Kind != orgdb.KindUser {
 		return &oas.ReposListForUserOKHeaders{Response: []oas.MinimalRepository{}}, nil
 	}
-	sort, desc := repoOrder(params.Sort.Value, params.Direction.Value, orgproj.SortFullName)
-	q := orgproj.RepoQuery{Sort: sort, Descending: desc, Filter: orgproj.RepoFilter{Visibility: orgdomain.Public}, Page: p.args()}
-	var page projection.Paged[orgproj.Repo]
+	sort, desc := repoOrder(params.Sort.Value, params.Direction.Value, orgdb.SortFullName)
+	q := orgdb.RepoQuery{Sort: sort, Descending: desc, Filter: orgdb.RepoFilter{Visibility: orgdomain.Public}, Page: p.args()}
+	var page statedb.Paged[orgdb.Repo]
 	switch {
-	case owner.Kind == orgproj.KindUser && (params.Type.Value == wordMember || params.Type.Value == wordAll):
-		rel := orgproj.UserRepoRelation{OwnerAffiliations: []orgproj.Affiliation{orgproj.AffiliationCollaborator}}
+	case owner.Kind == orgdb.KindUser && (params.Type.Value == wordMember || params.Type.Value == wordAll):
+		rel := orgdb.UserRepoRelation{OwnerAffiliations: []orgdb.Affiliation{orgdb.AffiliationCollaborator}}
 		if params.Type.Value == wordAll {
-			rel.OwnerAffiliations = append(rel.OwnerAffiliations, orgproj.AffiliationOwner)
+			rel.OwnerAffiliations = append(rel.OwnerAffiliations, orgdb.AffiliationOwner)
 		}
 		page, err = s.reader.UserRepos(ctx, v, owner.Login, rel, q)
 	default:
@@ -350,11 +350,11 @@ func (s *service) ReposListForUser(ctx context.Context, params oas.ReposListForU
 // affiliations reads REST's comma-separated affiliation: the three values it
 // knows, case-sensitively, in any order, and unknown ones dropped, so a list
 // with none of them is empty (observed 2026-11-29).
-func affiliations(s string) []orgproj.Affiliation {
-	var out []orgproj.Affiliation
+func affiliations(s string) []orgdb.Affiliation {
+	var out []orgdb.Affiliation
 	for part := range strings.SplitSeq(s, ",") {
-		switch a := orgproj.Affiliation(part); a {
-		case orgproj.AffiliationOwner, orgproj.AffiliationCollaborator, orgproj.AffiliationOrganizationMember:
+		switch a := orgdb.Affiliation(part); a {
+		case orgdb.AffiliationOwner, orgdb.AffiliationCollaborator, orgdb.AffiliationOrganizationMember:
 			if !slices.Contains(out, a) {
 				out = append(out, a)
 			}
@@ -364,8 +364,8 @@ func affiliations(s string) []orgproj.Affiliation {
 }
 
 // allAffiliations is GET /user/repos' default affiliation.
-func allAffiliations() []orgproj.Affiliation {
-	return []orgproj.Affiliation{orgproj.AffiliationOwner, orgproj.AffiliationCollaborator, orgproj.AffiliationOrganizationMember}
+func allAffiliations() []orgdb.Affiliation {
+	return []orgdb.Affiliation{orgdb.AffiliationOwner, orgdb.AffiliationCollaborator, orgdb.AffiliationOrganizationMember}
 }
 
 const userReposDocs = "https://docs.github.com/rest/repos/repos#list-repositories-for-the-authenticated-user"
@@ -399,9 +399,9 @@ func (s *service) ReposListForAuthenticatedUser(ctx context.Context, params oas.
 	if err != nil {
 		return nil, err
 	}
-	sort, desc := repoOrder(params.Sort.Value, params.Direction.Value, orgproj.SortFullName)
-	page, err := s.reader.ViewerRepos(ctx, v, orgproj.ViewerRepoQuery{
-		Sort: sort, Descending: desc, Filter: orgproj.RepoFilter{Visibility: vis}, Page: p.args(), Affiliations: affil,
+	sort, desc := repoOrder(params.Sort.Value, params.Direction.Value, orgdb.SortFullName)
+	page, err := s.reader.ViewerRepos(ctx, v, orgdb.ViewerRepoQuery{
+		Sort: sort, Descending: desc, Filter: orgdb.RepoFilter{Visibility: vis}, Page: p.args(), Affiliations: affil,
 		MembershipOnly: membershipOnly,
 	})
 	if err != nil {
@@ -417,7 +417,7 @@ func (s *service) ReposListForAuthenticatedUser(ctx context.Context, params oas.
 // viewerRepoSelection reads GET /user/repos' affiliation, visibility and type
 // into the affiliations and visibility to list, and refuses what the twin
 // can't honour: type with either of the others (a 422, observed).
-func (x *exchange) viewerRepoSelection(params oas.ReposListForAuthenticatedUserParams) ([]orgproj.Affiliation, orgdomain.Visibility, error) {
+func (x *exchange) viewerRepoSelection(params oas.ReposListForAuthenticatedUserParams) ([]orgdb.Affiliation, orgdomain.Visibility, error) {
 	if params.Type.Set && (params.Visibility.Set || params.Affiliation.Set) {
 		return nil, "", x.failDocs(http.StatusUnprocessableEntity, "If you specify visibility or affiliation, you cannot specify type.",
 			"https://docs.github.com/rest/reference/repos#list-repositories-for-the-authenticated-user")
@@ -427,13 +427,13 @@ func (x *exchange) viewerRepoSelection(params oas.ReposListForAuthenticatedUserP
 	if params.Type.Set {
 		switch params.Type.Value {
 		case "owner":
-			affil = []orgproj.Affiliation{orgproj.AffiliationOwner}
+			affil = []orgdb.Affiliation{orgdb.AffiliationOwner}
 		case wordPublic:
 			vis = orgdomain.Public
 		case wordPrivate:
 			vis = orgdomain.Private
 		case wordMember:
-			affil = []orgproj.Affiliation{orgproj.AffiliationCollaborator}
+			affil = []orgdb.Affiliation{orgdb.AffiliationCollaborator}
 		}
 		return affil, vis, nil
 	}
@@ -455,7 +455,7 @@ func (x *exchange) viewerRepoSelection(params oas.ReposListForAuthenticatedUserP
 // alpha's list was private-collab alone, the one repository alpha reaches
 // only through the organisation, where without them it is all four (the
 // scopes capture). So either keeps only the repositories reached through
-// membership alone (orgproj.ViewerRepoQuery.MembershipOnly), whatever its
+// membership alone (orgdb.ViewerRepoQuery.MembershipOnly), whatever its
 // value; believed in general, never a guessed time rule. With affiliation or
 // type alongside, nothing was seen, so that is not implemented
 // (docs/rest-organisation.md#query-parameters).
@@ -470,7 +470,7 @@ func (x *exchange) sinceBefore(params oas.ReposListForAuthenticatedUserParams) (
 }
 
 // repositories builds a list of repositories as repository.
-func (s *service) repositories(ctx context.Context, x *exchange, v auth.Viewer, repos []orgproj.Repo) ([]oas.Repository, error) {
+func (s *service) repositories(ctx context.Context, x *exchange, v auth.Viewer, repos []orgdb.Repo) ([]oas.Repository, error) {
 	objs := make([]*obj, len(repos))
 	for i, r := range repos {
 		o, err := s.repoObj(ctx, x, v, r)
@@ -496,7 +496,7 @@ func (s *service) AppsListReposAccessibleToInstallation(ctx context.Context, par
 	if err != nil {
 		return nil, fmt.Errorf("viewer: %w", err)
 	}
-	if kind != orgproj.KindBot {
+	if kind != orgdb.KindBot {
 		return nil, x.fail(http.StatusForbidden, "You must authenticate with an installation access token in order to list repositories for an installation.")
 	}
 	p, err := x.paginate(params.PerPage.Value, params.Page.Value)

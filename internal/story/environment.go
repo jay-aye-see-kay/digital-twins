@@ -1,7 +1,7 @@
 package story
 
 import (
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // EnvironmentRef is an environment being told (card 371):
@@ -69,7 +69,7 @@ func (e *EnvironmentRef) Configure() *EnvironmentRef {
 // Pattern adds a name pattern, of branches or of tags, and is its ID.
 func (e *EnvironmentRef) Pattern(name string, target prdomain.PolicyTarget) int64 {
 	e.repo.w.settle()
-	return e.repo.w.emitEvent(e.actor, prdomain.DeploymentBranchPolicyCreated{Repo: e.repo.name, Environment: e.set.Name, Name: name, Target: target}).Seq
+	return e.repo.w.does(e.actor, prdomain.DeploymentBranchPolicyCreated{Repo: e.repo.name, Environment: e.set.Name, Name: name, Target: target}).Seq
 }
 
 // RenamePattern gives a name pattern another pattern.

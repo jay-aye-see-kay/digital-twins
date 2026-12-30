@@ -16,11 +16,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ErrReplay means the replay itself failed (the twin wouldn't start, or the
@@ -30,7 +30,7 @@ var ErrReplay = errors.New("replay failed")
 // A World is what a recording replays against: the scenario's history with
 // GitHub's times, and the token each persona sends.
 type World struct {
-	Writes []eventlog.Draft
+	Writes []write.Draft
 	// Tokens maps a capture's persona to the bearer token the twin knows
 	// it by. A persona missing from it sends no Authorization header.
 	Tokens map[string]string
@@ -79,7 +79,7 @@ const WhereRequest = "request"
 // each to the origin it names, with the twin's clock set to the moment GitHub
 // answered it (sentAt), and compares
 // every response with GitHub's. A write is sent like a read, as its persona,
-// at its time: if the twin implements it, it makes the event; if not, it
+// at its time: if the twin implements it, it makes the write; if not, it
 // answers "not implemented" and the world has the write the lab
 // told in its place (docs/fidelity.md#writes). topic names a step's area from
 // its cause.
@@ -143,9 +143,9 @@ type replayer struct {
 	tokens     map[string]string
 	jwts       map[string]func(at time.Time) (string, error)
 	minted     map[string]bool
-	made       string           // the installation token the twin last made (World.Minted)
-	now        time.Time        // the twin's clock, as this replayer last set it
-	later      []eventlog.Draft // the lab's writes held back, in order (newReplayer)
+	made       string        // the installation token the twin last made (World.Minted)
+	now        time.Time     // the twin's clock, as this replayer last set it
+	later      []write.Draft // the lab's writes held back, in order (newReplayer)
 	implements func(op string) bool
 	refused    map[int]string // World.Refused
 
@@ -178,7 +178,7 @@ func (t twinOnly) RoundTrip(req *http.Request) (*http.Response, error) {
 // another made by its sequence number, so a live write has to take the place in the order its lab
 // act would have.
 func newReplayer(world World, start time.Time, rec *Recording) (*replayer, error) {
-	head := slices.IndexFunc(world.Writes, func(d eventlog.Draft) bool { return d.At.After(start) })
+	head := slices.IndexFunc(world.Writes, func(d write.Draft) bool { return d.At.After(start) })
 	if head < 0 {
 		head = len(world.Writes)
 	}
@@ -604,12 +604,12 @@ func (r *replayer) feedRest() error {
 }
 
 func (r *replayer) feedUntil(due func(time.Time) bool) error {
-	n := slices.IndexFunc(r.later, func(d eventlog.Draft) bool { return !due(d.At) })
+	n := slices.IndexFunc(r.later, func(d write.Draft) bool { return !due(d.At) })
 	if n < 0 {
 		n = len(r.later)
 	}
 	if _, i, err := r.tw.Do(r.later[:n]...); err != nil {
-		return fmt.Errorf("%w: the lab's %s at %s: %w", ErrReplay, r.later[i].Payload.EventType(), r.later[i].At.Format(time.RFC3339), err)
+		return fmt.Errorf("%w: the lab's %s at %s: %w", ErrReplay, r.later[i].Payload.WriteType(), r.later[i].At.Format(time.RFC3339), err)
 	}
 	r.later = r.later[n:]
 	return nil

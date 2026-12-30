@@ -14,8 +14,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -25,6 +24,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestMonth is a month of pushes whose jobs runner rules run, told and over HTTP: a small
@@ -39,7 +39,7 @@ func TestMonth(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	load := func(what string, writes []eventlog.Draft, at time.Time) string {
+	load := func(what string, writes []write.Draft, at time.Time) string {
 		t.Helper()
 		return timed(t, what, func() *twintest.Twin { return monthTwin(t, writes, at) })
 	}
@@ -60,18 +60,18 @@ func TestMonth(t *testing.T) {
 }
 
 // month is the writes of so many pushes, and when it is over.
-func month(t *testing.T, pushes int, rules bool) (writes []eventlog.Draft, end time.Time) {
+func month(t *testing.T, pushes int, rules bool) (writes []write.Draft, end time.Time) {
 	t.Helper()
 	w, err := scale.Month(pushes, rules)
 	if err != nil {
 		t.Fatal(err)
 	}
-	told, err := w.Events()
+	told, err := w.Writes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, ev := range told {
-		writes = append(writes, ev.Draft())
+	for _, wr := range told {
+		writes = append(writes, wr.Draft())
 	}
 	return writes, w.Now().Add(time.Hour)
 }
@@ -83,11 +83,11 @@ func timed(t *testing.T, what string, do func() *twintest.Twin) string {
 	tw := do()
 	took := cpu(t) - before
 	events := tw.Status().Seq
-	t.Logf("%-28s %6d events in %5.1f s of CPU, %5.0f a second", what, events, took.Seconds(), float64(events)/took.Seconds())
+	t.Logf("%-28s %6d writes in %5.1f s of CPU, %5.0f a second", what, events, took.Seconds(), float64(events)/took.Seconds())
 	return tw.Written()
 }
 
-func monthTwin(t *testing.T, writes []eventlog.Draft, at time.Time) *twintest.Twin {
+func monthTwin(t *testing.T, writes []write.Draft, at time.Time) *twintest.Twin {
 	t.Helper()
 	clk, err := clock.NewManual(writes[0].At)
 	if err != nil {
@@ -109,7 +109,7 @@ func monthTwin(t *testing.T, writes []eventlog.Draft, at time.Time) *twintest.Tw
 }
 
 // pushedOverHTTP is a twin of the writes that is given the rules, and then a file at a time.
-func pushedOverHTTP(t *testing.T, writes []eventlog.Draft, at time.Time, pushes int) *twintest.Twin {
+func pushedOverHTTP(t *testing.T, writes []write.Draft, at time.Time, pushes int) *twintest.Twin {
 	t.Helper()
 	tw := monthTwin(t, writes, at)
 	h, err := server.New(tw.Twin)

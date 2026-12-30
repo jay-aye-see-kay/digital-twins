@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ghProjectItems is gh 2.106.1's query for `pr view`'s projects, word for
@@ -27,7 +27,7 @@ func ghProjectVars(number int) map[string]any {
 func projectReader(f *fixture, scope string) string {
 	f.t.Helper()
 	tok := "alice-" + strings.ReplaceAll(scope, ":", "-")
-	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: tok, Login: "alice", Scopes: append(world.Scopes(world.Alice), scope)}))
+	f.tell(write.By("alice", orgdomain.TokenIssued{Token: tok, Login: "alice", Scopes: append(world.Scopes(world.Alice), scope)}))
 	return "token:" + tok
 }
 
@@ -122,27 +122,27 @@ func TestPullProjectItemsArguments(t *testing.T) {
 
 // The empty connection holds only while nothing in the model can put an
 // issue or a pull request in a project. When a cause appears, this fails,
-// and projectItems (resolver_pr_projects.go) must read the projection
+// and projectItems (resolver_pr_projects.go) must read the state
 // instead.
 func TestNoProjectCause(t *testing.T) {
 	t.Parallel()
 	// The settings that show a Projects tab put nothing in a project.
 	settings := map[string]bool{"HasProjects": true, "HasOrganizationProjects": true, "HasRepositoryProjects": true}
 	for _, p := range domains.Payloads() {
-		checkProjectFree(t, payload{typ: string(p.EventType()), fields: fieldNames(reflect.TypeOf(p), map[reflect.Type]bool{})}, settings)
+		checkProjectFree(t, payload{typ: string(p.WriteType()), fields: fieldNames(reflect.TypeOf(p), map[reflect.Type]bool{})}, settings)
 	}
 	project := regexp.MustCompile(`(?i)project`)
 	for line := range strings.SplitSeq(fieldsTxt, "\n") {
 		if strings.HasPrefix(line, "Mutation.") && project.MatchString(line) {
-			t.Errorf("fields.txt serves %s: make projectItems read the projection", line)
+			t.Errorf("fields.txt serves %s: make projectItems read the state", line)
 		}
 	}
 	for _, op := range optable.Must().REST() {
 		if strings.HasPrefix(op, "projects/") {
-			t.Errorf("the operations table serves %s: make projectItems read the projection", op)
+			t.Errorf("the operations table serves %s: make projectItems read the state", op)
 		}
 	}
-	// The writes that take projects refuse them, before anything is appended.
+	// The writes that take projects refuse them, before anything is written.
 	f := readBase(t)
 	repo := f.id(`{ repository(owner: "acme", name: "api") { id } }`, "repository", "id")
 	issue := f.id(`{ repository(owner: "acme", name: "api") { issue(number: 14) { id } } }`, "repository", "issue", "id")
@@ -159,11 +159,11 @@ func TestNoProjectCause(t *testing.T) {
 func checkProjectFree(t *testing.T, p payload, allowed map[string]bool) {
 	t.Helper()
 	if strings.Contains(strings.ToLower(p.typ), "project") {
-		t.Errorf("event %s: make projectItems read the projection (resolver_pr_projects.go)", p.typ)
+		t.Errorf("write %s: make projectItems read the state (resolver_pr_projects.go)", p.typ)
 	}
 	for _, name := range p.fields {
 		if strings.Contains(strings.ToLower(name), "project") && !allowed[name] {
-			t.Errorf("event %s has %s: if it puts something in a project, make projectItems read the projection", p.typ, name)
+			t.Errorf("write %s has %s: if it puts something in a project, make projectItems read the state", p.typ, name)
 		}
 	}
 }

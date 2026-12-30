@@ -37,7 +37,7 @@ func TestABodyThatNoPageHas(t *testing.T) {
 		}
 	}
 	if after := h.seq(); after != before {
-		t.Errorf("%d events", after-before)
+		t.Errorf("%d writes", after-before)
 	}
 	if got := h.send(http.MethodDelete, hook, "Bearer "+all, "{"); got.status != http.StatusNoContent { // which has no meaning in HTTP
 		t.Errorf("a DELETE: %d %s", got.status, got.raw)

@@ -101,7 +101,7 @@ func (o options) seed(cfg *twin.Config) (err error) {
 		return err //nolint:wrapcheck // ErrUsage, which says what
 	}
 	w := world.Base()
-	told := w.Events()
+	told := w.Writes()
 	if cfg.Clock, err = o.Clock(told[len(told)-1].At); err != nil {
 		return err //nolint:wrapcheck // as above
 	}

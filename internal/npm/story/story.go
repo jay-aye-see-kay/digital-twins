@@ -15,7 +15,7 @@
 // every later step does nothing: Err and what reads the story out report it.
 //
 // Time is a cursor: it begins at the time given to New and moves one second on after each
-// event. At and Wait move it, and Step changes the second.
+// write. At and Wait move it, and Step changes the second.
 //
 // Each step is caused by who would cause it. Do has anybody do anything, for what has
 // no method here.
@@ -28,12 +28,12 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ErrStory means the story can't be told. It wraps the module's own error.
@@ -48,24 +48,24 @@ func New(start time.Time) *World {
 }
 
 // Do has an actor do something.
-func (w *World) Do(actor string, p eventlog.Payload) *World {
-	w.line.Append(actor, p)
+func (w *World) Do(actor string, p write.Payload) *World {
+	w.line.Tell(actor, p)
 	return w
 }
 
-// At sets the time of the next event.
+// At sets the time of the next write.
 func (w *World) At(t time.Time) *World {
 	w.line.At(t)
 	return w
 }
 
-// Wait moves the time of the next event on.
+// Wait moves the time of the next write on.
 func (w *World) Wait(d time.Duration) *World {
 	w.line.Wait(d)
 	return w
 }
 
-// Step sets how far time moves after each event: 0 for the same second.
+// Step sets how far time moves after each write: 0 for the same second.
 func (w *World) Step(d time.Duration) *World {
 	w.line.Step(d)
 	return w
@@ -74,11 +74,11 @@ func (w *World) Step(d time.Duration) *World {
 // Err is the first failure, or nil.
 func (w *World) Err() error { return w.line.Err() } //nolint:wrapcheck // the story's own failure
 
-// Events are what was told so far.
-func (w *World) Events() []eventlog.Event { return w.line.Events() }
+// Writes are what was told so far.
+func (w *World) Writes() []write.Write { return w.line.Writes() }
 
 // Image is the world that the story comes to, for a twin to go on from.
-func (w *World) Image() (*projection.Image, error) { return w.line.Image() } //nolint:wrapcheck // the story's own failure
+func (w *World) Image() (*statedb.Image, error) { return w.line.Image() } //nolint:wrapcheck // the story's own failure
 
 // User has a person sign up.
 func (w *World) User(name, email string) *World {
@@ -147,7 +147,7 @@ func Tagged(tags ...string) func(*pkgdomain.VersionPublished) {
 	return func(p *pkgdomain.VersionPublished) { p.Tags = tags }
 }
 
-// Publish publishes a version as a user, whose tarball is small enough to be in its event.
+// Publish publishes a version as a user, whose tarball is small enough to be in its write.
 func (w *World) Publish(by string, p npmpack.Package, how ...func(*pkgdomain.VersionPublished)) *World {
 	packed, err := p.Pack("http://registry.test")
 	if err != nil {

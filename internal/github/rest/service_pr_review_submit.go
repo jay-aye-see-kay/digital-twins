@@ -3,9 +3,9 @@ package rest
 import (
 	"context"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 )
@@ -14,7 +14,7 @@ import (
 // docs/rest-pull-requests.md#writes): POST
 // /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/events as a
 // command handler (write.go) on the review every API shares
-// (pullwrite.Review), which appends the domain's review_submitted naming the
+// (pullwrite.Review), which writes the domain's review_submitted naming the
 // pending review (prdomain.ReviewSubmitted with Review), the event a story
 // tells. The review keeps its ID, its node ID, its creation time and its
 // comments; it takes the verdict, the submission time and the body, if one

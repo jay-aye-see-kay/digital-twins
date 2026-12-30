@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -22,7 +22,7 @@ import (
 
 // packageSays is a package as docs/base-world.md#packages has it: its linked
 // repository, and each version's tags, newest first.
-func packageSays(ctx context.Context, tw *twintest.Twin, owner orgproj.Viewer, name string) (string, error) {
+func packageSays(ctx context.Context, tw *twintest.Twin, owner orgdb.Viewer, name string) (string, error) {
 	n, err := pkgdomain.ParseName(pkgdomain.Container, name)
 	if err != nil {
 		return "", err
@@ -31,7 +31,7 @@ func packageSays(ctx context.Context, tw *twintest.Twin, owner orgproj.Viewer, n
 	if err != nil {
 		return "", err //nolint:wrapcheck // for the test to report
 	}
-	versions, err := tw.Packages().Versions(ctx, owner, n, projection.PageArgs{Size: 10})
+	versions, err := tw.Packages().Versions(ctx, owner, n, statedb.PageArgs{Size: 10})
 	if err != nil {
 		return "", err //nolint:wrapcheck // for the test to report
 	}
@@ -58,10 +58,10 @@ func readers(ctx context.Context, tw *twintest.Twin, kind pkgdomain.Kind, name s
 		if v.Login == world.AppBot {
 			continue // it has no packages permission
 		}
-		switch _, err := tw.Packages().Package(ctx, orgproj.Viewer(v.Login), n); {
+		switch _, err := tw.Packages().Package(ctx, orgdb.Viewer(v.Login), n); {
 		case err == nil:
 			out = append(out, cmp.Or(v.Login, "anonymous"))
-		case !errors.Is(err, pkgproj.ErrNotFound):
+		case !errors.Is(err, pkgdb.ErrNotFound):
 			return "", err //nolint:wrapcheck // for the test to report
 		}
 	}
@@ -96,7 +96,7 @@ func TestPackagesStory(t *testing.T) {
 	if err := tw.Exclusive(func() error {
 		for _, c := range []struct {
 			name  string
-			owner orgproj.Viewer
+			owner orgdb.Viewer
 			want  string
 			read  string
 		}{

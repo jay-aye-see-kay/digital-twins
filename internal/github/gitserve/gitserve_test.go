@@ -22,15 +22,15 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // These tests run the real git client against the twin over HTTP, as a
@@ -38,7 +38,7 @@ import (
 // must hold. They skip when git isn't installed.
 
 // afterBase is when the tests' clocks start: after the whole base world, so
-// it is all visible and events a test schedules come later.
+// it is all visible and writes a test schedules come later.
 func afterBase() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC) }
 
 type gitTwin struct {
@@ -90,7 +90,7 @@ func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gi
 }
 
 // tell does writes, each now and by itself.
-func (g *gitTwin) tell(drafts ...eventlog.Draft) {
+func (g *gitTwin) tell(drafts ...write.Draft) {
 	g.t.Helper()
 	g.twin.Tell(g.t, drafts...)
 }
@@ -764,7 +764,7 @@ func TestCloneFollowsTheClock(t *testing.T) {
 	}
 	number, _ := open["number"].(float64)
 	n, headRef := int(number), str(open, "head", "ref")
-	writes := []eventlog.Payload{
+	writes := []write.Payload{
 		prdomain.CommitsPushed{Repo: "acme/api", Branch: "later", From: "main", Commits: []prdomain.PushedCommit{{Message: "Later", Files: []prdomain.File{{Path: "later.txt", Content: "later\n"}}}}},
 		prdomain.CommitsPushed{Repo: "acme/api", Branch: "later", From: "main", Force: true, Commits: []prdomain.PushedCommit{{Message: "Rewritten", Files: []prdomain.File{{Path: "later.txt", Content: "rewritten\n"}}}}},
 		prdomain.HeadRefDeleted{Repo: "acme/api", Number: n},
@@ -774,7 +774,7 @@ func TestCloneFollowsTheClock(t *testing.T) {
 	// tell does the write of an hour, which moves the clock there.
 	tell := func(h int) map[string]string {
 		t.Helper()
-		g.tell(eventlog.Draft{Actor: "alice", At: afterBase().Add(time.Duration(h) * time.Hour), Payload: writes[h-1]})
+		g.tell(write.Draft{Actor: "alice", At: afterBase().Add(time.Duration(h) * time.Hour), Payload: writes[h-1]})
 		mustGit(t, dir, "fetch", "--quiet", "--prune", "origin")
 		return refs(t, dir)
 	}
@@ -938,9 +938,9 @@ func files(t *testing.T, dir string) map[string][]byte {
 // installation is the ID of an App's installation in the base world.
 func (g *gitTwin) installation(app string) int64 {
 	g.t.Helper()
-	for _, ev := range twintest.Told(g.t) {
-		if p, ok := ev.Payload.(orgdomain.AppInstalled); ok && p.App == app {
-			return ev.Seq
+	for _, w := range twintest.Told(g.t) {
+		if p, ok := w.Payload.(orgdomain.AppInstalled); ok && p.App == app {
+			return w.Seq
 		}
 	}
 	g.t.Fatalf("%s isn't installed", app)
@@ -956,8 +956,8 @@ func TestInstallationTokensClone(t *testing.T) {
 	g := newGitTwin(t)
 	inst := g.installation(world.App)
 	g.tell(
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "narrow", Login: world.AppBot, Installation: inst, Repositories: []string{"api"}}),
-		eventlog.By("twin", orgdomain.TokenIssued{Token: "no-contents", Login: world.AppBot, Installation: inst, Permissions: map[string]string{"metadata": "read"}}))
+		write.By("twin", orgdomain.TokenIssued{Token: "narrow", Login: world.AppBot, Installation: inst, Repositories: []string{"api"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "no-contents", Login: world.AppBot, Installation: inst, Permissions: map[string]string{"metadata": "read"}}))
 	for _, c := range []struct {
 		name, repo, token string
 		ok                bool

@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // commitCommentsSeed tells of commit comments in the base world: erin's on the
@@ -21,12 +21,12 @@ func commitCommentsSeed(t *testing.T, f *fixture) {
 		return str(obj(obj(obj(r.Data)["repository"])["object"])["oid"])
 	}
 	api, first := tip("api"), f.tw.Status().Seq+1
-	f.append(eventlog.By("erin", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: api, Body: "Does this change the default timeout?"}),
-		eventlog.By("alice", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: api, Body: "It doesn't: the default is in config.go."}),
-		eventlog.By("erin", prdomain.CommitCommentEdited{Repo: "acme/api", Comment: first, Body: "Does this change the default timeout for retries?"}),
-		eventlog.By("dana", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: api, Body: "Wrong commit, sorry."}),
-		eventlog.By("bob", prdomain.CommitCommentDeleted{Repo: "acme/api", Comment: first + 3}),
-		eventlog.By("bob", prdomain.CommitCommentPosted{Repo: "acme/ops", SHA: tip("ops"), Body: "Rolled out on Tuesday."}))
+	f.tell(write.By("erin", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: api, Body: "Does this change the default timeout?"}),
+		write.By("alice", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: api, Body: "It doesn't: the default is in config.go."}),
+		write.By("erin", prdomain.CommitCommentEdited{Repo: "acme/api", Comment: first, Body: "Does this change the default timeout for retries?"}),
+		write.By("dana", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: api, Body: "Wrong commit, sorry."}),
+		write.By("bob", prdomain.CommitCommentDeleted{Repo: "acme/api", Comment: first + 3}),
+		write.By("bob", prdomain.CommitCommentPosted{Repo: "acme/ops", SHA: tip("ops"), Body: "Rolled out on Tuesday."}))
 }
 
 // TestCommitComments (card 354, docs/domain-git.md#commit-comments): a
@@ -110,7 +110,7 @@ func TestCommitCommentReactions(t *testing.T) {
 		len(groups) != 8 || jsonString(t, groups[6]) != `{"content":"ROCKET","reactors":{"nodes":[{"login":"dana"}],"totalCount":1},"viewerHasReacted":true}` {
 		t.Errorf("the payload: %s", r.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		if again := add(world.Dana, "ROCKET"); again.Errors != nil {
 			t.Errorf("the same again: %s", again.Raw)
 		}
@@ -126,7 +126,7 @@ func TestCommitCommentReactions(t *testing.T) {
 	remove := func(who, content string) reply {
 		return f.ask(who, fmt.Sprintf(`mutation { removeReaction(input: {subjectId: %q, content: %s}) { subject { ... on CommitComment { reactions { totalCount } } } } }`, id, content))
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		remove(world.Bob, "ROCKET").wantError(t, typeForbidden, `["removeReaction"]`, "bob does not have the correct permissions to execute `RemoveReaction`")
 		// The base world's App reads, and has neither Issues nor Contents at write.
 		f.ask(world.AppBot, fmt.Sprintf(`mutation { addReaction(input: {subjectId: %q, content: EYES}) { clientMutationId } }`, id)).
@@ -135,9 +135,9 @@ func TestCommitCommentReactions(t *testing.T) {
 	})
 	remove(world.Dana, "ROCKET").wantData(t, `{"removeReaction":{"subject":{"reactions":{"totalCount":1}}}}`)
 	// An archived repository takes none.
-	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	f.ask(world.Bob, fmt.Sprintf(`{ node(id: %q) { ... on CommitComment { viewerCanReact } } }`, id)).want(t, `{"node":{"viewerCanReact":false}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		if r := add(world.Bob, "HEART"); len(r.Errors) != 1 {
 			t.Errorf("in an archived repository: %s", r.Raw)
 		}

@@ -13,14 +13,14 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 )
 
-// Subjects says who a viewer is for rate limits. *orgproj.Reader implements
+// Subjects says who a viewer is for rate limits. *orgdb.Reader implements
 // it.
 type Subjects interface {
-	RateLimitSubject(ctx context.Context, v orgproj.Viewer) (string, int64, error)
+	RateLimitSubject(ctx context.Context, v orgdb.Viewer) (string, int64, error)
 }
 
 // Clock gives the simulated time.
@@ -75,7 +75,7 @@ type Meter struct {
 // A user spends their own budget and a bot its installation's (keyed by the
 // bot, since the twin's token names no installation). A GitHub Actions job's token
 // spends its repository's.
-func (ms *Meters) For(ctx context.Context, r *http.Request, c orgproj.Credential) (*Meter, error) {
+func (ms *Meters) For(ctx context.Context, r *http.Request, c orgdb.Credential) (*Meter, error) {
 	m := &Meter{limits: ms.limits, clock: ms.clock, requestID: RequestID(ctx)}
 	ip, v := auth.ClientIP(r), c.Viewer
 	if v == "" {
@@ -85,14 +85,14 @@ func (ms *Meters) For(ctx context.Context, r *http.Request, c orgproj.Credential
 	}
 	kind, id, err := ms.subjects.RateLimitSubject(ctx, v)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		// A token whose actor isn't a user or bot: budgeted as its address.
 		m.subject = ratelimit.Subject{Kind: ratelimit.Anonymous, Key: ip}
 		m.caller = faults.Caller{Kind: faults.KindAnonymous, IP: ip}
 		return m, nil
 	case err != nil:
 		return nil, fmt.Errorf("rate-limit subject: %w", err)
-	case kind == orgproj.KindBot:
+	case kind == orgdb.KindBot:
 		m.subject = ratelimit.Subject{Kind: ratelimit.Installation, Key: string(v)}
 		if g := c.Installation; g != nil && g.Job != 0 {
 			m.subject = ratelimit.Subject{Kind: ratelimit.JobToken, Key: fmt.Sprint(g.Repos)}
@@ -165,7 +165,7 @@ func (m *Meter) RefuseExhausted(w http.ResponseWriter, r ratelimit.Resource, cos
 	if err != nil {
 		return false, err
 	}
-	faults.WritePrimary(w, faults.Request{
+	faults.WritePrimary(w, faults.Call{
 		GraphQL: r == ratelimit.GraphQL, Caller: m.caller, Now: m.clock.Now(), RequestID: m.requestID,
 	}, b, http.StatusForbidden)
 	return true, nil

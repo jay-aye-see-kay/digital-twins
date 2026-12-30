@@ -4,16 +4,16 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // makeAPIPrivate makes acme/api private, on a plan where its rules hold still.
 func (f *fixture) makeAPIPrivate() {
 	f.t.Helper()
-	f.append(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 999999, Seats: 10}),
-		eventlog.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Private}))
+	f.tell(write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 999999, Seats: 10}),
+		write.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Private}))
 }
 
 // TestAppsReadPublicRepositories: an installation token with no permission but metadata
@@ -25,8 +25,8 @@ func TestAppsReadPublicRepositories(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	_, in := f.readerApp()
-	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "bare", Login: world.AppBot, Installation: in.ID, Permissions: map[string]string{"metadata": "read"}}))
-	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "owen-all", Login: "owen", Scopes: []string{"repo", "read:org"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "bare", Login: world.AppBot, Installation: in.ID, Permissions: map[string]string{"metadata": "read"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "owen-all", Login: "owen", Scopes: []string{"repo", "read:org"}}))
 	head := shaOf(f, "head")
 	checkRun(f, "acme/api", head, "build", `,"conclusion":"success"`)
 	repository := func(selection string) string {

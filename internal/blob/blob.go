@@ -17,7 +17,7 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Sentinel errors.
@@ -111,7 +111,7 @@ func Tables() []string {
 // chunk is the most of a blob that is in one row, and in memory for each stream.
 const chunk = 256 << 10
 
-func addChunks(tx projection.Tx, id, start int64, data []byte) {
+func addChunks(tx statedb.Tx, id, start int64, data []byte) {
 	for len(data) > 0 {
 		n := min(len(data), chunk)
 		tx.Exec(`INSERT INTO blob_chunks (blob, start, data) VALUES (?, ?, ?)`, id, start, data[:n])
@@ -122,7 +122,7 @@ func addChunks(tx projection.Tx, id, start int64, data []byte) {
 // Keep has the state have what a ref names, if it brings it. It is the engine's to call for
 // what a write names, or whoever ends an upload that no write names yet. The error is
 // Source.Check's.
-func Keep(tx projection.Tx, r Ref) error {
+func Keep(tx statedb.Tx, r Ref) error {
 	if err := In(tx.DB).Check(r); err != nil {
 		return err
 	}
@@ -139,7 +139,7 @@ func Keep(tx projection.Tx, r Ref) error {
 }
 
 // made is the ID of the blob just made.
-func made(tx projection.Tx) (id int64) {
+func made(tx statedb.Tx) (id int64) {
 	tx.Get(`SELECT last_insert_rowid()`, nil, &id)
 	return id
 }

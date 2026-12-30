@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Issue types (card 090): an organisation's, listed to its members and
 // written by its owners; a repository's, its owner's enabled ones; and the
 // viewer's own, which GitHub refuses. The writes are command handlers
-// (write.go) appending orgdomain.IssueTypeCreated, IssueTypeUpdated and
+// (write.go) writing orgdomain.IssueTypeCreated, IssueTypeUpdated and
 // IssueTypeDeleted. docs/rest-organisation.md says what each answers and
 // what of it was recorded (issues-rest, both versions).
 
@@ -48,49 +48,49 @@ func missingKey(name string) string {
 // to one who isn't a member (captured: charlie's list) or, for a write, an
 // owner (captured: bravo's create), or whose token scope refuses (believed:
 // a 404, as the blocks'). An App's read is not implemented.
-func (s *service) issueTypeOrg(ctx context.Context, x *exchange, v auth.Viewer, login string, write bool, scope scopeCheck) (orgproj.Org, error) {
+func (s *service) issueTypeOrg(ctx context.Context, x *exchange, v auth.Viewer, login string, write bool, scope scopeCheck) (orgdb.Org, error) {
 	if err := x.requireAuth(v, genericDocs); err != nil {
-		return orgproj.Org{}, err
+		return orgdb.Org{}, err
 	}
 	o, err := s.org(ctx, x, v, login)
 	if err != nil {
-		return orgproj.Org{}, err
+		return orgdb.Org{}, err
 	}
 	if !write && auth.IsBot(v) {
 		// An installation is never a member (orgColumns), so the member
 		// check below would be a confident 404; GitHub's answer to an App
 		// with issue_types:read wasn't recorded, so it is not implemented,
 		// as GraphQL's Organization.issueTypes (believed).
-		return orgproj.Org{}, x.notImplemented("an App's list of an organisation's issue types")
+		return orgdb.Org{}, x.notImplemented("an App's list of an organisation's issue types")
 	}
 	if write && !o.ViewerIsOwner {
-		return orgproj.Org{}, x.notFound()
+		return orgdb.Org{}, x.notFound()
 	}
 	if !o.ViewerIsMember {
-		return orgproj.Org{}, x.notFound()
+		return orgdb.Org{}, x.notFound()
 	}
 	if err := scope(x.notFound); err != nil {
-		return orgproj.Org{}, err
+		return orgdb.Org{}, err
 	}
 	return o, nil
 }
 
 // issueTypeOf is the type a path's ID names in the organisation, or 404
 // (captured: a second delete of the same ID).
-func (s *service) issueTypeOf(ctx context.Context, x *exchange, o orgproj.Org, id int) (orgproj.IssueType, error) {
+func (s *service) issueTypeOf(ctx context.Context, x *exchange, o orgdb.Org, id int) (orgdb.IssueType, error) {
 	t, err := s.reader.IssueTypeByID(ctx, o.ID, int64(id))
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return orgproj.IssueType{}, x.notFound()
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return orgdb.IssueType{}, x.notFound()
 	}
 	if err != nil {
-		return orgproj.IssueType{}, fmt.Errorf("issue type: %w", err)
+		return orgdb.IssueType{}, fmt.Errorf("issue type: %w", err)
 	}
 	return t, nil
 }
 
 // issueTypeObj is REST's issue-type. Every field is modelled; color is never
 // null, as a type always has one (orgdomain.DefaultIssueTypeColor).
-func issueTypeObj(t orgproj.IssueType) oas.IssueType {
+func issueTypeObj(t orgdb.IssueType) oas.IssueType {
 	out := oas.IssueType{
 		ID: int(t.ID), NodeID: t.NodeID(), Name: t.Name,
 		Color:     oas.NewOptNilIssueTypeColor(oas.IssueTypeColor(t.Color)),
@@ -104,7 +104,7 @@ func issueTypeObj(t orgproj.IssueType) oas.IssueType {
 	return out
 }
 
-func issueTypeList(ts []orgproj.IssueType) []oas.NilIssueType {
+func issueTypeList(ts []orgdb.IssueType) []oas.NilIssueType {
 	out := make([]oas.NilIssueType, len(ts))
 	for i, t := range ts {
 		out[i] = oas.NewNilIssueType(issueTypeObj(t))
@@ -112,7 +112,7 @@ func issueTypeList(ts []orgproj.IssueType) []oas.NilIssueType {
 	return out
 }
 
-// issueTypeRefusals are the domain's refusals of a type's name or colour.
+// issueTypeRefusals are the check's refusals of a type's name or colour.
 // GitHub's 422s for them weren't captured, so they are not implemented
 // rather than guessed (ogen's enum check catches a colour first).
 func issueTypeRefusals(x *exchange) refusals {
@@ -158,11 +158,11 @@ func (s *service) OrgsCreateIssueType(ctx context.Context, req *oas.IssueTypeReq
 	if c, ok := req.Color.Get(); ok {
 		p.Color = orgdomain.IssueTypeColor(c)
 	}
-	ev, err := s.commandEvent(x, v, p, issueTypeRefusals(x))
+	w, err := s.commandWrite(x, v, p, issueTypeRefusals(x))
 	if err != nil {
 		return nil, err
 	}
-	t, err := s.issueTypeOf(ctx, x, o, int(orgdomain.IssueTypeID(ev.Seq)))
+	t, err := s.issueTypeOf(ctx, x, o, int(orgdomain.IssueTypeID(w.Seq)))
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +245,7 @@ func (s *service) ReposListIssueTypes(ctx context.Context, params oas.ReposListI
 		return nil, err
 	}
 	out := oas.ReposListIssueTypesOKApplicationJSON{}
-	if r.Owner.Kind != orgproj.KindOrganization {
+	if r.Owner.Kind != orgdb.KindOrganization {
 		return &out, nil
 	}
 	ts, err := s.reader.IssueTypes(ctx, r.Owner.ID, true)

@@ -9,9 +9,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // service has a method for each operation of served.txt. When one runs, the token is
@@ -31,7 +30,7 @@ func (*service) UserGetCurrentUser(ctx context.Context) (*oas.User, error) {
 	return represent[oas.User](user(exchangeFrom(ctx).token.User))
 }
 
-func user(u orgproj.User) object {
+func user(u orgdomain.User) object {
 	return object{
 		"id": u.UUID, "graphql_id": ids.GraphQL(ids.User, u.UUID), "name": u.Name, "email": u.Email,
 		"avatar_url": avatar(u.Email), "created_at": millis(u.CreatedAt),
@@ -50,18 +49,18 @@ func (*service) AccessTokenGetCurrentToken(ctx context.Context) (*oas.AccessToke
 	o := object{
 		"uuid": t.UUID, "scopes": t.Scopes, "description": t.Description,
 		// The one body whose example has times without milliseconds.
-		"created_at": projection.FormatTime(t.CreatedAt), "expires_at": nil,
+		"created_at": statedb.FormatTime(t.CreatedAt), "expires_at": nil,
 		"user": object{"email": t.User.Email, "name": t.User.Name},
 	}
 	if t.ExpiresAt != nil {
-		o["expires_at"] = projection.FormatTime(*t.ExpiresAt)
+		o["expires_at"] = statedb.FormatTime(*t.ExpiresAt)
 	}
 	return represent[oas.AccessToken](o)
 }
 
 func (s *service) AccessTokenRevokeCurrentToken(ctx context.Context) error {
 	t := exchangeFrom(ctx).token
-	if _, err := s.Writer.Append(t.User.Email, orgdomain.APITokenRevoked{Token: t.Value}); err != nil {
+	if _, err := s.Writer.Write(t.User.Email, orgdomain.APITokenRevoked{Token: t.Value}); err != nil {
 		return fmt.Errorf("revoke: %w", err)
 	}
 	return nil
@@ -87,7 +86,7 @@ func (*service) OrganizationsGetOrganization(ctx context.Context, _ oas.Organiza
 	return represent[oas.Organization](x.organization(x.token.Organization)) // the path's: Handler.ServeHTTP
 }
 
-func (x *exchange) organization(o orgproj.Organization) object {
+func (x *exchange) organization(o orgdomain.Organization) object {
 	url := x.api + "/v2/organizations/" + o.Slug
 	return object{
 		"id": o.UUID, "graphql_id": ids.GraphQL(ids.Organization, o.UUID), "url": url, "web_url": web + o.Slug,

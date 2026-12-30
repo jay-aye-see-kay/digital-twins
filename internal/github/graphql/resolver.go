@@ -10,28 +10,28 @@ import (
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Resolver serves the organisation domain (docs/domain.md) from the
-// projection. Everything it doesn't override is the generated backstop that
+// state. Everything it doesn't override is the generated backstop that
 // answers "not implemented".
 //
 // It runs inside twin.Exclusive (see internal/server), so it reads the
-// projection with no locking of its own, and the viewer is in the context
-// (auth.ViewerFrom). The shared read logic is in orgproj.Reader, which the
+// state with no locking of its own, and the viewer is in the context
+// (auth.ViewerFrom). The shared read logic is in orgdb.Reader, which the
 // REST handlers use too: a resolver turns arguments into a Reader call and the
 // result into models, and decides nothing about who may see what.
 type Resolver struct {
 	Unimplemented
-	reader *orgproj.Reader
-	pulls  *prproj.Reader
+	reader *orgdb.Reader
+	pulls  *prdb.Reader
 	writer Writer
 	// writes is how each mutation treats an App: mutationWrites, but for
 	// this package's tests of a write that isn't open to Apps yet.
@@ -53,9 +53,9 @@ func (r *Resolver) Bot() exec.BotResolver { return botResolver{} }
 // Repository implements exec.ResolverRoot.
 func (r *Resolver) Repository() exec.RepositoryResolver { return repositoryResolver{r: r} }
 
-func viewerOf(ctx context.Context) orgproj.Viewer { return auth.ViewerFrom(ctx) }
+func viewerOf(ctx context.Context) orgdb.Viewer { return auth.ViewerFrom(ctx) }
 
-func isBot(v orgproj.Viewer) bool { return auth.IsBot(v) }
+func isBot(v orgdb.Viewer) bool { return auth.IsBot(v) }
 
 // fail turns an error from the reader into the error GraphQL answers with.
 // notFoundMsg is GitHub's NOT_FOUND text for the thing asked for; it is always
@@ -63,9 +63,9 @@ func isBot(v orgproj.Viewer) bool { return auth.IsBot(v) }
 // consumer an empty message.
 func fail(err error, notFoundMsg string) error {
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return notFound("%s", notFoundMsg)
-	case errors.Is(err, orgproj.ErrForbidden):
+	case errors.Is(err, orgdb.ErrForbidden):
 		return err
 	}
 	return fmt.Errorf("twin: %w", err)
@@ -118,10 +118,10 @@ func (q queryResolver) User(ctx context.Context, login string) (*model.User, err
 
 // orWebFlow is an account read by its login, or GitHub's web-flow account, which
 // no world tells, for its login (webFlowUnknown refuses most of it).
-func orWebFlow(login string) func(orgproj.Account, error) (orgproj.Account, error) {
-	return func(a orgproj.Account, err error) (orgproj.Account, error) {
-		if errors.Is(err, orgproj.ErrNotFound) && orgdomain.IsWebFlow(login) {
-			return orgproj.WebFlow(), nil
+func orWebFlow(login string) func(orgdb.Account, error) (orgdb.Account, error) {
+	return func(a orgdb.Account, err error) (orgdb.Account, error) {
+		if errors.Is(err, orgdb.ErrNotFound) && orgdomain.IsWebFlow(login) {
+			return orgdb.WebFlow(), nil
 		}
 		return a, err
 	}
@@ -131,7 +131,7 @@ func orWebFlow(login string) func(orgproj.Account, error) (orgproj.Account, erro
 // (observed 2026-11-29, unlike organization and user).
 func (q queryResolver) RepositoryOwner(ctx context.Context, login string) (model.RepositoryOwner, error) {
 	a, err := orWebFlow(login)(q.r.reader.Owner(ctx, login))
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, nil //nolint:nilnil // GitHub answers a null owner without an error
 	}
 	if err != nil {
@@ -142,8 +142,8 @@ func (q queryResolver) RepositoryOwner(ctx context.Context, login string) (model
 
 // owner is an account as a RepositoryOwner: an organisation reads with the
 // viewer's relation to it.
-func (r *Resolver) owner(ctx context.Context, a orgproj.Account) (model.RepositoryOwner, error) {
-	if a.Kind != orgproj.KindOrganization {
+func (r *Resolver) owner(ctx context.Context, a orgdb.Account) (model.RepositoryOwner, error) {
+	if a.Kind != orgdb.KindOrganization {
 		return userModel(a), nil
 	}
 	o, err := r.reader.OrgByID(ctx, viewerOf(ctx), a.ID)
@@ -237,12 +237,12 @@ func (r *Resolver) node(ctx context.Context, id string) (model.Node, error) {
 	case ids.User:
 		found, err = r.accountNode(ctx, v, n)
 	case ids.Organization:
-		var o orgproj.Org
+		var o orgdb.Org
 		if o, err = r.reader.OrgByID(ctx, v, n); err == nil {
 			found = orgModel(o)
 		}
 	case ids.Repository:
-		var repo orgproj.Repo
+		var repo orgdb.Repo
 		if repo, err = r.repoByNode(ctx, id, n); err == nil {
 			var m *model.Repository
 			if m, err = repoModel(repo, v); err != nil {
@@ -261,7 +261,7 @@ func (r *Resolver) node(ctx context.Context, id string) (model.Node, error) {
 	case ids.UserStatus: // card 080
 		found, err = r.statusNode(ctx, v, n)
 	default: // a type the twin doesn't have
-		err = orgproj.ErrNotFound
+		err = orgdb.ErrNotFound
 	}
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
@@ -272,15 +272,15 @@ func (r *Resolver) node(ctx context.Context, id string) (model.Node, error) {
 // accountNode is node(id:) of an ID of the user kind, which may name an
 // organisation's account: the user, or the organisation as the viewer sees
 // it.
-func (r *Resolver) accountNode(ctx context.Context, v orgproj.Viewer, n int64) (model.Node, error) {
-	a, err := r.reader.AccountByID(ctx, n, orgproj.KindUser, orgproj.KindOrganization)
+func (r *Resolver) accountNode(ctx context.Context, v orgdb.Viewer, n int64) (model.Node, error) {
+	a, err := r.reader.AccountByID(ctx, n, orgdb.KindUser, orgdb.KindOrganization)
 	if n == orgdomain.WebFlowID {
-		a, err = orgproj.WebFlow(), nil
+		a, err = orgdb.WebFlow(), nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)
 	}
-	if a.Kind != orgproj.KindOrganization {
+	if a.Kind != orgdb.KindOrganization {
 		return userModel(a), nil
 	}
 	o, err := r.reader.OrgByID(ctx, v, n)
@@ -344,7 +344,7 @@ func (r *Resolver) prefixedNode(ctx context.Context, id string) (found model.Nod
 
 // botNode is node(id:) of an App's bot.
 func (r *Resolver) botNode(ctx context.Context, n int64) (model.Node, error) {
-	a, err := r.reader.AccountByID(ctx, n, orgproj.KindBot)
+	a, err := r.reader.AccountByID(ctx, n, orgdb.KindBot)
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)
 	}

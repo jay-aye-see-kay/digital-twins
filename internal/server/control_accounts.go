@@ -11,11 +11,11 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The people and the organisations of a world (docs/server.md#accounts): what github.com has
@@ -64,15 +64,15 @@ type accountJSON struct {
 	Login string `json:"login"`
 }
 
-func draftBy(actor string, p eventlog.Payload) eventlog.Draft {
-	return eventlog.Draft{Actor: actor, Payload: p}
+func draftBy(actor string, p write.Payload) write.Draft {
+	return write.Draft{Actor: actor, Payload: p}
 }
 
-func (c *ownControl) putUser(r *http.Request, _ projection.DB, do engine.Doer, body userJSON) (any, error) {
+func (c *ownControl) putUser(r *http.Request, _ statedb.DB, do engine.Doer, body userJSON) (any, error) {
 	ctx, login := r.Context(), r.PathValue("login")
-	var writes []eventlog.Draft
+	var writes []write.Draft
 	switch u, err := c.twin.Reader().User(ctx, login); {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		writes = append(writes, draftBy(login, orgdomain.UserCreated{Login: login}))
 	case err != nil:
 		return nil, err
@@ -93,7 +93,7 @@ func (c *ownControl) putUser(r *http.Request, _ projection.DB, do engine.Doer, b
 		writes = append(writes, draftBy(login, orgdomain.UserTwoFactorSet{Login: login, Method: *body.TwoFactor}))
 	}
 	if body.Flagged != nil {
-		writes = append(writes, draftBy(eventlog.HarnessActor, orgdomain.UserFlagged{Login: login, Lifted: !*body.Flagged}))
+		writes = append(writes, draftBy(write.HarnessActor, orgdomain.UserFlagged{Login: login, Lifted: !*body.Flagged}))
 	}
 	tokens, err := c.tokens(ctx, login, 0, body.Tokens)
 	if err != nil {
@@ -112,14 +112,14 @@ func (c *ownControl) account(r *http.Request, login string) (any, error) {
 
 // tokens are the writes that have a user, or an App's bot at an installation, hold these tokens
 // (control.Tokens).
-func (c *ownControl) tokens(ctx context.Context, login string, installation int64, tokens map[string]*tokenJSON) ([]eventlog.Draft, error) {
+func (c *ownControl) tokens(ctx context.Context, login string, installation int64, tokens map[string]*tokenJSON) ([]write.Draft, error) {
 	return control.Tokens(login, tokens, func(token string, t *tokenJSON) (string, bool, error) {
 		is, err := c.twin.Reader().CredentialForToken(ctx, token)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return "", false, nil
 		}
 		return string(is.Viewer), err == nil && t != nil && t.is(is, login, installation), err
-	}, func(token string, t *tokenJSON) eventlog.Payload {
+	}, func(token string, t *tokenJSON) write.Payload {
 		if t == nil {
 			return orgdomain.TokenRevoked{Token: token}
 		}
@@ -129,7 +129,7 @@ func (c *ownControl) tokens(ctx context.Context, login string, installation int6
 
 // is says whether a token that somebody has is this one of the holder's. A narrowed one never
 // is, so to make it twice is refused, as is to change any.
-func (t tokenJSON) is(c orgproj.Credential, login string, installation int64) bool {
+func (t tokenJSON) is(c orgdb.Credential, login string, installation int64) bool {
 	if !strings.EqualFold(string(c.Viewer), login) {
 		return false
 	}
@@ -172,32 +172,32 @@ type planJSON struct {
 	Seats        int    `json:"seats"`
 }
 
-func (c *ownControl) putOrg(r *http.Request, db projection.DB, do engine.Doer, body orgJSON) (any, error) {
+func (c *ownControl) putOrg(r *http.Request, db statedb.DB, do engine.Doer, body orgJSON) (any, error) {
 	login, owner := r.PathValue("login"), body.Owner
-	var writes []eventlog.Draft
+	var writes []write.Draft
 	switch a, err := c.twin.Reader().Owner(r.Context(), login); {
-	case errors.Is(err, orgproj.ErrNotFound) || err == nil && a.Kind != orgproj.KindOrganization:
+	case errors.Is(err, orgdb.ErrNotFound) || err == nil && a.Kind != orgdb.KindOrganization:
 		if owner == "" {
-			return nil, fmt.Errorf("%w: there is no organisation %q, and a new one has an owner", eventlog.ErrInvalid, login)
+			return nil, fmt.Errorf("%w: there is no organisation %q, and a new one has an owner", write.ErrInvalid, login)
 		}
 		writes = append(writes, draftBy(owner, orgdomain.OrgCreated{Login: login}))
 	case err != nil:
 		return nil, err
 	case owner == "":
-		if owner, err = orgproj.OwnerOf(db, login); err != nil {
+		if owner, err = orgdb.OwnerOf(db, login); err != nil {
 			return nil, err
 		}
 	default:
-		o, err := orgproj.InOrg(db, eventlog.Event{Actor: owner}, login)
+		o, err := orgdb.InOrg(db, write.Write{Actor: owner}, login)
 		if err != nil {
 			return nil, err
 		}
 		if o.Role != orgdomain.RoleAdmin {
-			return nil, fmt.Errorf("%w: %s is there and %s doesn't own it, which GitHub's API can change", eventlog.ErrInvalid, login, owner)
+			return nil, fmt.Errorf("%w: %s is there and %s doesn't own it, which GitHub's API can change", write.ErrInvalid, login, owner)
 		}
 	}
 	if p := body.Plan; p != nil {
-		writes = append(writes, draftBy(eventlog.HarnessActor, orgdomain.OrgPlanSet{Org: login, Name: p.Name, Space: p.Space, PrivateRepos: p.PrivateRepos, Seats: p.Seats}))
+		writes = append(writes, draftBy(write.HarnessActor, orgdomain.OrgPlanSet{Org: login, Name: p.Name, Space: p.Space, PrivateRepos: p.PrivateRepos, Seats: p.Seats}))
 	}
 	settings := orgdomain.OrgSettingChanged{
 		Org: login, DefaultRepositoryBranch: body.DefaultRepositoryBranch, TwoFactorRequired: body.TwoFactorRequirementEnabled,

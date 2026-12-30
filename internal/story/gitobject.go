@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Git objects made directly, as a client of the Git Data API makes them
@@ -63,14 +63,14 @@ func (r *RepoRef) signature() prdomain.GitSignature {
 	return prdomain.GitSignature{Name: id.Name, Email: id.Email, Date: r.w.line.Now().UTC().Format(time.RFC3339)}
 }
 
-// object emits an object event and returns the SHA of the object it
+// object emits an object write and returns the SHA of the object it
 // answers with.
 func (r *RepoRef) object(p prdomain.GitObjectEvent) (string, bool) {
 	var sha string
 	if !r.w.git(r.name, func(store *gitmodel.Store) error {
 		objs, err := p.Build(store)
 		if err != nil {
-			return fmt.Errorf("%s: %w", p.EventType(), err)
+			return fmt.Errorf("%s: %w", p.WriteType(), err)
 		}
 		sha = objs[len(objs)-1].SHA
 		return nil
@@ -147,7 +147,7 @@ func (r *RepoRef) GitDataCommit(branch, from, message string, at time.Time, file
 		return r
 	}
 	exists := false
-	r.w.ask(func(db projection.DB) error {
+	r.w.ask(func(db statedb.DB) error {
 		_, exists = refSHA(db, r.name, branch)
 		return nil
 	})

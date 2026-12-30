@@ -17,7 +17,7 @@ flowchart LR
     c3 --> c9[9 protection's queue]
 ```
 
-**Pairs that share no files** but the lists every card appends to and `docs/merge-queue.md` (different sections): 1 with 2, 4 with 5, 6 with 7. 5 can also run beside 6 or 7. 3 is alone: it touches the merge in the domain and the projection. 8 and 9 are alone, or with a card from another milestone.
+**Pairs that share no files** but the lists every card appends to and `docs/merge-queue.md` (different sections): 1 with 2, 4 with 5, 6 with 7. 5 can also run beside 6 or 7. 3 is alone: it touches the merge in the domain and the state. 8 and 9 are alone, or with a card from another milestone.
 
 ## The first slice
 
@@ -25,9 +25,9 @@ flowchart LR
 
 Depends on: none.
 
-`eventlog.Waker` ([the decision](../../docs/merge-queue.md#time)): the log releases a domain's next deadline in time order with the schedule, at its own time, on a clock move, an append, a read, a load and a dry run; `next_due`, and the wall clock's background sender. No domain implements it yet: a made-up one in the tests does.
+`write.Waker` ([the decision](../../docs/merge-queue.md#time)): the log releases a domain's next deadline in time order with the schedule, at its own time, on a clock move, a write, a read, a load and a dry run; `next_due`, and the wall clock's background sender. No domain implements it yet: a made-up one in the tests does.
 
-Done when: under each clock mode a deadline is made once, at its own second; one jump over several makes each in order, and those they bring on; an event before the deadline cancels or moves it; a saved log loads to the same bytes, and a seed without the deadline's event gets it; batches and rehearsals agree; `event-log.md` has the mechanism, moved from the design.
+Done when: under each clock mode a deadline is made once, at its own second; one jump over several makes each in order, and those they bring on; a write before the deadline cancels or moves it; a saved log loads to the same bytes, and a seed without the deadline's write gets it; batches and rehearsals agree; `event-log.md` has the mechanism, moved from the design.
 
 Files: `eventlog`, its tests, `internal/server`'s status, `event-log.md`.
 
@@ -35,11 +35,11 @@ Files: `eventlog`, its tests, `internal/server`'s status, `event-log.md`.
 
 Depends on: none.
 
-The rule's parameters in the ruleset model and in both APIs, with GitHub's 422s, still on the refused list. `pr_enqueued` and `pr_dequeued`, readiness from the layers, the pure plan: which entries have a group, on which parent, `ALLGREEN`, conflicts, failures, positions and states. The groups' commits by the queue's method, and their branches. Projection tables; the story builder's `Queue` with a way to report on a group without knowing its SHA. What is held while queued: pushes to the head (GH006), and Q13's by name.
+The rule's parameters in the ruleset model and in both APIs, with GitHub's 422s, still on the refused list. `pr_enqueued` and `pr_dequeued`, readiness from the layers, the pure plan: which entries have a group, on which parent, `ALLGREEN`, conflicts, failures, positions and states. The groups' commits by the queue's method, and their branches. State tables; the story builder's `Queue` with a way to report on a group without knowing its SHA. What is held while queued: pushes to the head (GH006), and Q13's by name.
 
-Done when: a table test of the plan has each of the docs' three worked examples; the domain and the projection agree after every event; a clone has the group's branch, at the commit the API gives.
+Done when: a table test of the plan has each of the docs' three worked examples; the domain and the state agree after every write; a clone has the group's branch, at the commit the API gives.
 
-Files: `prdomain` (new files, `ruleset*.go`), `prproj` (new files, `ruleset*`), `rulewrite`, `story`, `gitmodel` if a merge there can't take a parent.
+Files: `prdomain` (new files, `ruleset*.go`), `prdb` (new files, `ruleset*`), `rulewrite`, `story`, `gitmodel` if a merge there can't take a parent.
 
 ### 3. Landing and removal
 
@@ -49,7 +49,7 @@ Depends on: 1, 2.
 
 Done when: two entries land with one move of the base; a failed one in front is removed and the one behind passes on a new commit; a group nobody reports on times out when the clock is moved, and not before; a queue without required checks lands at once; a saved log of each loads the same.
 
-Files: `prdomain`'s and `prproj`'s merge, auto-merge and rules; `pullwrite`; `orgproj`'s built-in Apps.
+Files: `prdomain`'s and `prdb`'s merge, auto-merge and rules; `pullwrite`; `orgdb`'s built-in Apps.
 
 ### 4. The queue over GraphQL
 

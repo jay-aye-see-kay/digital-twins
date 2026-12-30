@@ -56,7 +56,7 @@ Done, with the email bodies and most of the hovercard believed: no capture had a
   - `causeLegacyAccountNode` now covers user lists and `/user/1` (`MDQ6VXNlcjE=`).
   - `causeFlagged` covers charlie's hovercard 422s.
   - `causeWeakETag` gains three steps.
-- **Docs.** [REST organisation](../../docs/rest-organisation.md), [GraphQL organisation](../../docs/graphql-organisation.md), [domain](../../docs/domain.md), [projection](../../docs/projection.md), [base world](../../docs/base-world.md), [fidelity](../../docs/fidelity.md), [milestones scope](../../docs/milestones-scope.md) and [raw captures](../../docs/raw-captures.md).
+- **Docs.** [REST organisation](../../docs/rest-organisation.md), [GraphQL organisation](../../docs/graphql-organisation.md), [domain](../../docs/domain.md), [projection](../../docs/state.md), [base world](../../docs/base-world.md), [fidelity](../../docs/fidelity.md), [milestones scope](../../docs/milestones-scope.md) and [raw captures](../../docs/raw-captures.md).
 - **Believed, not captured.** Each would be confirmed on a machine with the test org by:
   - `GET /user/emails` with a `user:email` token: the order, the noreply address, and the visibility of non-primary addresses;
   - `GET /user/public_emails` with a public primary address;

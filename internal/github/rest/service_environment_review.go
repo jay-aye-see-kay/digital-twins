@@ -9,11 +9,11 @@ import (
 
 	"github.com/go-faster/jx"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // The jobs of a workflow run that wait for their environments (card 393,
@@ -21,7 +21,7 @@ import (
 // reviews there were. Believed, from GitHub's pinned description and its documentation.
 
 // shortEnvironment is an environment as a pending deployment and a review name it.
-func (x *exchange) shortEnvironment(repo string, e prproj.Environment, times bool) *obj {
+func (x *exchange) shortEnvironment(repo string, e prdb.Environment, times bool) *obj {
 	o := newObj().set("id", e.ID).set("node_id", e.NodeID()).set("name", e.Name).
 		set("url", x.repoAPI(repo)+"/environments/"+url.PathEscape(e.Name)).
 		set("html_url", webURL+repo+"/deployments/activity_log?environments_filter="+url.QueryEscape(e.Name))
@@ -35,7 +35,7 @@ func (x *exchange) shortEnvironment(repo string, e prproj.Environment, times boo
 // lists or a member of a team it lists, and not who asked for the run where the
 // environment prevents self-review (prdomain's reviews; a member of a child team alone
 // is found by the domain and not here).
-func (s *service) mayApprove(ctx context.Context, v auth.Viewer, e prproj.Environment, by int64) (bool, error) {
+func (s *service) mayApprove(ctx context.Context, v auth.Viewer, e prdb.Environment, by int64) (bool, error) {
 	if v == "" || auth.IsBot(v) {
 		return false, nil
 	}
@@ -54,7 +54,7 @@ func (s *service) mayApprove(ctx context.Context, v auth.Viewer, e prproj.Enviro
 			continue
 		}
 		t, err := s.reader.TeamByID(ctx, v, rv.TeamID)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			continue
 		}
 		if err != nil {
@@ -62,7 +62,7 @@ func (s *service) mayApprove(ctx context.Context, v auth.Viewer, e prproj.Enviro
 		}
 		if _, _, err := s.reader.TeamMembershipOf(ctx, t, string(v)); err == nil {
 			return true, nil
-		} else if !errors.Is(err, orgproj.ErrNotFound) {
+		} else if !errors.Is(err, orgdb.ErrNotFound) {
 			return false, fmt.Errorf("a reviewer team's members: %w", err)
 		}
 	}
@@ -161,7 +161,7 @@ func (s *service) ActionsReviewPendingDeploymentsForRun(ctx context.Context, req
 	p := prdomain.DeploymentsReviewed{Repo: r.FullName(), Run: int64(params.RunID), State: string(req.State), Comment: req.Comment}
 	var jobs []int64
 	for _, id := range req.EnvironmentIds {
-		i := slices.IndexFunc(pending, func(w prproj.PendingDeployment) bool { return w.Environment.ID == int64(id) })
+		i := slices.IndexFunc(pending, func(w prdb.PendingDeployment) bool { return w.Environment.ID == int64(id) })
 		if i < 0 {
 			return nil, x.unrecorded("a review of an environment that no job of the run waits for")()
 		}

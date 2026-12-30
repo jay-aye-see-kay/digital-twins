@@ -10,15 +10,15 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Publishing (docs/npm.md, "Publishing"). The caller is let in before the body is read,
 // which is read without the twin, its tarball going to the state as it comes; and they are
-// let in again as the one event is appended, as minutes may have passed. What isn't
+// let in again as the one write is made, as minutes may have passed. What isn't
 // allowed is the domain's to say (pkgdomain), but for what only a request has: its token
 // and its body.
 
@@ -67,7 +67,7 @@ func (h *Handler) publish(w http.ResponseWriter, r *request) {
 				if c.packument != nil {
 					return h.deprecate(req, c.packument)
 				}
-				if err := h.twin.Append(req.token.User, c.version); err != nil {
+				if err := h.twin.Write(req.token.User, c.version); err != nil {
 					return h.refusal(err, subject{name: c.version.Package, version: c.version.Version})
 				}
 				return says(http.StatusOK, succeeded), nil
@@ -191,7 +191,7 @@ func (h *Handler) refusal(err error, of subject) (answer, error) {
 		return wrong(http.StatusForbidden, fmt.Sprintf(msgSimilar, like))
 	case errors.Is(err, pkgdomain.ErrNotImplemented):
 		return wrong(http.StatusNotImplemented, "not implemented: publish: "+err.Error())
-	case errors.Is(err, eventlog.ErrInvalid): // a name, a version, a tag, a manifest or a tarball: words of the twin's
+	case errors.Is(err, write.ErrInvalid): // a name, a version, a tag, a manifest or a tarball: words of the twin's
 		return wrong(http.StatusBadRequest, "Bad Request: "+err.Error())
 	}
 	return nil, err
@@ -258,7 +258,7 @@ func (h *Handler) read(body io.Reader, store blob.Store, r *request, unpublishab
 	}
 	p.Tarball = tarball.Ref()
 	// It is read now, so that the publish's check needn't while it holds the twin. That judges it.
-	if _, err := h.twin.Tarballs().Read(store.Source, p.Tarball); err != nil && !errors.Is(err, eventlog.ErrInvalid) {
+	if _, err := h.twin.Tarballs().Read(store.Source, p.Tarball); err != nil && !errors.Is(err, write.ErrInvalid) {
 		return none, failed(err)
 	}
 	return content{version: p, cancel: doc.Cancel}, nil
@@ -280,7 +280,7 @@ func failed(err error) badBody {
 	return func() (answer, error) { return nil, fmt.Errorf("npm publish: %w", err) }
 }
 
-// published is the event of a document, but for its tarball.
+// published is the write of a document, but for its tarball.
 func published(doc *npmdoc.Document, to string) (pkgdomain.VersionPublished, badBody) {
 	var (
 		p      pkgdomain.VersionPublished
@@ -314,7 +314,7 @@ func published(doc *npmdoc.Document, to string) (pkgdomain.VersionPublished, bad
 	}
 	if access != nil {
 		p.Access = *access
-		if p.Access == "" { // which an event says for nothing
+		if p.Access == "" { // which a write says for nothing
 			return p, invalid("its access is empty")
 		}
 	}

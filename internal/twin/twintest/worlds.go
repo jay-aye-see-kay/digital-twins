@@ -7,17 +7,17 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // told is a world with its image, and what its story wrote.
 type told struct {
 	img   *twin.Image
-	wrote []eventlog.Event
+	wrote []write.Write
 }
 
 var worlds = struct { //nolint:gochecknoglobals // images of immutable worlds, made once a test binary
@@ -72,19 +72,19 @@ func tell(cfg twin.Config, before told, fn func(w *story.World) error) (told, er
 	if err != nil {
 		return told{}, err //nolint:wrapcheck // it says what it is
 	}
-	return told{img: img.Reusing(), wrote: tw.EventsAfter(0)}, nil
+	return told{img: img.Reusing(), wrote: tw.WritesAfter(0)}, nil
 }
 
 // World is the base world with the stories named, for twin.Config.From. It is told once in a test
 // binary. A twin that is closed leaves its database, put back as the image has it, for the next
-// (projection.Image.Reusing): a test must close its twin for that, and may not use it after.
+// (statedb.Image.Reusing): a test must close its twin for that, and may not use it after.
 func World(stories ...string) (*twin.Image, error) {
 	is, err := tellOnce(stories)
 	return is.img, err
 }
 
 // Told is what the story of World wrote, and what the twin made of it by itself.
-func Told(tb testing.TB, stories ...string) []eventlog.Event {
+func Told(tb testing.TB, stories ...string) []write.Write {
 	tb.Helper()
 	is, err := tellOnce(stories)
 	if err != nil {

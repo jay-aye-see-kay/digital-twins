@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -28,7 +28,7 @@ const scopeOrgHooks orgdomain.Scope = "admin:org_hook"
 // an App needs the permission (installationGate) and to be installed there. A
 // person needs to be an owner, with the scope (scope is the check), and is
 // answered the operations' own 404 without (W130).
-func (s *service) orgWebhooks(ctx context.Context, x *exchange, login string, scope scopeCheck) (orgproj.Org, error) {
+func (s *service) orgWebhooks(ctx context.Context, x *exchange, login string, scope scopeCheck) (orgdb.Org, error) {
 	o, err := s.org(ctx, x, auth.ViewerFrom(ctx), login)
 	if err != nil {
 		return o, err
@@ -46,17 +46,17 @@ func (s *service) orgWebhooks(ctx context.Context, x *exchange, login string, sc
 }
 
 // writesOrgWebhooks is orgWebhooks for a write.
-func (s *service) writesOrgWebhooks(ctx context.Context, x *exchange, login string) (orgproj.Org, error) {
+func (s *service) writesOrgWebhooks(ctx context.Context, x *exchange, login string) (orgdb.Org, error) {
 	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgproj.Org{}, err
+		return orgdb.Org{}, err
 	}
 	return s.orgWebhooks(ctx, x, login, x.requireAccepted)
 }
 
 // orgWebhookOf is an organisation's webhook, or the 404.
-func (s *service) orgWebhookOf(ctx context.Context, x *exchange, o orgproj.Org, id int64) (orgproj.OwnWebhook, error) {
+func (s *service) orgWebhookOf(ctx context.Context, x *exchange, o orgdb.Org, id int64) (orgdb.OwnWebhook, error) {
 	h, err := s.reader.OrgWebhook(ctx, o.ID, id)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return h, x.notFound()
 	}
 	if err != nil {
@@ -66,20 +66,20 @@ func (s *service) orgWebhookOf(ctx context.Context, x *exchange, o orgproj.Org, 
 }
 
 // readsOrgWebhook is orgWebhooks for one of them.
-func (s *service) readsOrgWebhook(ctx context.Context, x *exchange, login string, id int) (orgproj.Org, orgproj.OwnWebhook, error) {
+func (s *service) readsOrgWebhook(ctx context.Context, x *exchange, login string, id int) (orgdb.Org, orgdb.OwnWebhook, error) {
 	o, err := s.orgWebhooks(ctx, x, login, x.scoped(scopeOrgHooks))
 	if err != nil {
-		return o, orgproj.OwnWebhook{}, err
+		return o, orgdb.OwnWebhook{}, err
 	}
 	h, err := s.orgWebhookOf(ctx, x, o, int64(id))
 	return o, h, err
 }
 
 // writesOrgWebhook is writesOrgWebhooks for one of them.
-func (s *service) writesOrgWebhook(ctx context.Context, x *exchange, login string, id int) (orgproj.Org, orgproj.OwnWebhook, error) {
+func (s *service) writesOrgWebhook(ctx context.Context, x *exchange, login string, id int) (orgdb.Org, orgdb.OwnWebhook, error) {
 	o, err := s.writesOrgWebhooks(ctx, x, login)
 	if err != nil {
-		return o, orgproj.OwnWebhook{}, err
+		return o, orgdb.OwnWebhook{}, err
 	}
 	h, err := s.orgWebhookOf(ctx, x, o, int64(id))
 	return o, h, err
@@ -87,12 +87,12 @@ func (s *service) writesOrgWebhook(ctx context.Context, x *exchange, login strin
 
 // orgWebhookObj is an organisation's own webhook: here, and in its ping's payload.
 // It has no test_url, as there is no operation to test one.
-func (x *exchange) orgWebhookObj(org orgproj.Account, h orgproj.OwnWebhook) *obj {
+func (x *exchange) orgWebhookObj(org orgdb.Account, h orgdb.OwnWebhook) *obj {
 	return ownWebhookObj("Organization", x.orgAPI(org.Actor)+webhookPath(h.ID), h)
 }
 
 // orgWebhookBody is the webhook as an answer.
-func (x *exchange) orgWebhookBody(o orgproj.Org, h orgproj.OwnWebhook) (*oas.OrgHook, error) {
+func (x *exchange) orgWebhookBody(o orgdb.Org, h orgdb.OwnWebhook) (*oas.OrgHook, error) {
 	var out oas.OrgHook
 	if err := decodeInto(x.orgWebhookObj(o.Account, h), &out); err != nil {
 		return nil, err
@@ -100,7 +100,7 @@ func (x *exchange) orgWebhookBody(o orgproj.Org, h orgproj.OwnWebhook) (*oas.Org
 	return &out, nil
 }
 
-// orgWebhookRefusals answer the domain refusing an organisation's webhook.
+// orgWebhookRefusals answer the check refusing an organisation's webhook.
 func (x *exchange) orgWebhookRefusals() refusals {
 	return x.webhookRefusals("an organisation's webhook with the same config as another and an event in common (open question W132)")
 }
@@ -174,11 +174,11 @@ func (s *service) OrgsCreateWebhook(ctx context.Context, req *oas.OrgsCreateWebh
 	if req.Active.Set {
 		h.Active = &req.Active.Value
 	}
-	ev, err := s.commandEvent(x, auth.ViewerFrom(ctx), orgdomain.OrgWebhookCreated{Org: o.Login, Webhook: h, Events: newWebhookEvents(req.Events)}, x.orgWebhookRefusals())
+	w, err := s.commandWrite(x, auth.ViewerFrom(ctx), orgdomain.OrgWebhookCreated{Org: o.Login, Webhook: h, Events: newWebhookEvents(req.Events)}, x.orgWebhookRefusals())
 	if err != nil {
 		return nil, err
 	}
-	made, err := s.orgWebhookOf(ctx, x, o, orgdomain.OrgWebhookID(ev.Seq))
+	made, err := s.orgWebhookOf(ctx, x, o, orgdomain.OrgWebhookID(w.Seq))
 	if err != nil {
 		return nil, err
 	}
@@ -189,11 +189,11 @@ func (s *service) OrgsCreateWebhook(ctx context.Context, req *oas.OrgsCreateWebh
 	return &oas.OrgHookHeaders{Location: oas.NewOptString(out.URL), Response: *out}, nil
 }
 
-// editOrgWebhook appends the change of a webhook and reads it back.
-func (s *service) editOrgWebhook(ctx context.Context, x *exchange, o orgproj.Org, id int64, h orgdomain.Webhook, events []string) (orgproj.OwnWebhook, error) {
+// editOrgWebhook writes the change of a webhook and reads it back.
+func (s *service) editOrgWebhook(ctx context.Context, x *exchange, o orgdb.Org, id int64, h orgdomain.Webhook, events []string) (orgdb.OwnWebhook, error) {
 	p := orgdomain.OrgWebhookEdited{Org: o.Login, ID: id, Webhook: h, Events: events}
 	if err := s.command(x, auth.ViewerFrom(ctx), p, x.orgWebhookRefusals()); err != nil {
-		return orgproj.OwnWebhook{}, err
+		return orgdb.OwnWebhook{}, err
 	}
 	return s.orgWebhookOf(ctx, x, o, id)
 }
@@ -282,7 +282,7 @@ func (s *service) OrgsPingWebhook(ctx context.Context, params oas.OrgsPingWebhoo
 }
 
 // orgWebhookDeliveries are the deliveries of an organisation's webhook, for a read.
-func (s *service) orgWebhookDeliveries(ctx context.Context, x *exchange, login string, id int) (orgproj.Org, []webhook.Delivery, error) {
+func (s *service) orgWebhookDeliveries(ctx context.Context, x *exchange, login string, id int) (orgdb.Org, []webhook.Delivery, error) {
 	o, h, err := s.readsOrgWebhook(ctx, x, login, id)
 	if err != nil {
 		return o, nil, err

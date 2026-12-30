@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Merging a pull request over REST (milestone 4, pulls/merge), in the base
@@ -29,7 +29,7 @@ const pull7Merge = "/repos/acme/api/pulls/7/merge"
 // merge commit, title and message hers: the domain's pr_merged, a 200 with
 // the merge commit's SHA in GitHub's words (captured: merge-ok 021), which
 // pulls/get shows merged by alice, check-if-merged answers 204 and main's
-// ref points at. Merging again answers the same 200 and appends nothing
+// ref points at. Merging again answers the same 200 and writes nothing
 // (captured: merge-ok 034).
 func TestPullRequestMerge(t *testing.T) {
 	t.Parallel()
@@ -38,7 +38,7 @@ func TestPullRequestMerge(t *testing.T) {
 	head := str(t, f.get(world.Alice, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any), "sha") //nolint:forcetypeassert // a pull request's head is an object
 	message := "Logs every request."
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Alice, pull7Merge, `{"commit_title":"Add request logging (#7)","commit_message":"Logs every request.","sha":"`+head+`","merge_method":"merge"}`)
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.PRMerged{
 		Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit, SHA: head, CommitTitle: "Add request logging (#7)", CommitMessage: &message,
@@ -108,7 +108,7 @@ func TestPullRequestMergeByAdmin(t *testing.T) {
 // isn't the head, 409; a merge_method outside the enum, 422; captured:
 // merge-gate 037, 041, 043), as are 401 and 404, an archived repository's
 // 403 the other writes give, and every refusal no capture shows is not
-// implemented, naming it; nothing is appended.
+// implemented, naming it; nothing is written.
 func TestPullRequestMergeRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -240,7 +240,7 @@ func TestPullRequestMergeContract(t *testing.T) {
 	}
 }
 
-// TestPullRequestMergeKindsRefused: a merge the domain refuses without one
+// TestPullRequestMergeKindsRefused: a merge the check refuses without one
 // of a merge's own reasons, which no world the APIs can make has it do
 // (what they read first refuses it), is not implemented, naming the kind.
 func TestPullRequestMergeKindsRefused(t *testing.T) {
@@ -251,11 +251,11 @@ func TestPullRequestMergeKindsRefused(t *testing.T) {
 		sync, async string
 	}{
 		{
-			eventlog.ErrNotAllowed, "a merge the domain refuses (without write, closed, a draft, or merged already)",
+			write.ErrNotAllowed, "a merge the domain refuses (without write, closed, a draft, or merged already)",
 			"an asynchronous merge the background run would fail (a sha that isn't the head, a conflict, the review rule, the checks rule)",
 		},
-		{eventlog.ErrInvalid, "a merge the domain refuses as invalid", "an asynchronous merge the domain refuses as invalid"},
-		{eventlog.ErrReference, "merging a pull request whose head branch is gone", "an asynchronous merge of a pull request whose head branch is gone"},
+		{write.ErrInvalid, "a merge the domain refuses as invalid", "an asynchronous merge the domain refuses as invalid"},
+		{write.ErrReference, "merging a pull request whose head branch is gone", "an asynchronous merge of a pull request whose head branch is gone"},
 	} {
 		h, err := New(f.h.clock, f.h.random, f.h.authn, f.h.meters, f.h.reader, f.h.pulls, refusingWriter{Writer: f.tw.Writer(), refusal: c.kind}, "")
 		if err != nil {
@@ -271,12 +271,12 @@ func TestPullRequestMergeKindsRefused(t *testing.T) {
 	}
 }
 
-// refusingWriter refuses every append as the domain would.
+// refusingWriter refuses every write as the domain would.
 type refusingWriter struct {
 	Writer
 	refusal error
 }
 
-func (w refusingWriter) AppendAll(auth.Credential, ...eventlog.Payload) ([]eventlog.Event, int, error) {
+func (w refusingWriter) WriteAll(auth.Credential, ...write.Payload) ([]write.Write, int, error) {
 	return nil, 0, w.refusal
 }

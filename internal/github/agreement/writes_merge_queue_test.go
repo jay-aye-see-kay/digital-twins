@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestMergeQueueWritesReadBackAcrossAPIs (card 257): alice queues two pull requests
@@ -21,13 +21,13 @@ import (
 func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen,gocognit // one queue, step by step
 	t.Parallel()
 	w := newIssueWriter(t)
-	push := func(branch, from string) eventlog.Draft {
-		return eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: branch, From: from, Commits: []prdomain.PushedCommit{{Message: "Add " + branch, Files: []prdomain.File{{Path: branch + ".txt", Content: "x\n"}}}}})
+	push := func(branch, from string) write.Draft {
+		return write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: branch, From: from, Commits: []prdomain.PushedCommit{{Message: "Add " + branch, Files: []prdomain.File{{Path: branch + ".txt", Content: "x\n"}}}}})
 	}
-	opened := func(head string) eventlog.Draft {
-		return eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "In line", Base: "line", Head: head})
+	opened := func(head string) write.Draft {
+		return write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "In line", Base: "line", Head: head})
 	}
-	w.en.appendEvents(push("line", "main"), push("one", "line"), push("two", "line"), opened("one"), opened("two"))
+	w.en.tell(push("line", "main"), push("one", "line"), push("two", "line"), opened("one"), opened("two"))
 	pulls := readCast(w.en).pulls
 	pulls = pulls[len(pulls)-2:]
 	ids := make([]string, len(pulls))
@@ -40,7 +40,7 @@ func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen,goco
 		ids[i] = str(p["node_id"])
 		report(obj(p["head"])["sha"], "success")
 	}
-	w.en.appendEvents(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "line", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/line"}, Rules: prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "ci"}}}, MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 1, MinMergeWait: 3, MaxMerge: 4, CheckTimeout: 60}}}}))
+	w.en.tell(write.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "line", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/line"}, Rules: prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "ci"}}}, MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 1, MinMergeWait: 3, MaxMerge: 4, CheckTimeout: 60}}}}))
 
 	agree := func() {
 		t.Helper()
@@ -123,7 +123,7 @@ func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen,goco
 		}
 		agree()
 	}
-	w.en.appendEvents(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)}))
+	w.en.tell(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)}))
 	report(behind, "pending") // the clock stands still, so its new group is this very commit
 	async := pullREST(pulls[0], "") + "/merge-async"
 	uuid := obj(w.send("merge async", http.MethodPut, async, `{}`, http.StatusAccepted)["details"])["uuid"]

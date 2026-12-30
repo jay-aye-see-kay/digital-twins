@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/jobrunner"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const opsBuild = `name: Build
@@ -134,9 +134,9 @@ func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run,
 	git("add", "--all")
 	git("-c", "user.name=Alice", "-c", "user.email=alice@example.com", "commit", "--quiet", "--message", "Build by tag")
 	// A variable and two secrets of the repository, one of them that nobody can read.
-	f.tell(eventlog.By("alice", orgdomain.ActionsVariableCreated{Repo: "acme/ops", Name: "REGION", Value: "eu-west"}),
-		eventlog.By("alice", orgdomain.ActionsSecretSet{Repo: "acme/ops", Name: "DEPLOY_KEY", Value: "open-sesame"}),
-		eventlog.By("alice", orgdomain.ActionsSecretSet{Repo: "acme/ops", Name: "SEALED", Sealed: true}))
+	f.tell(write.By("alice", orgdomain.ActionsVariableCreated{Repo: "acme/ops", Name: "REGION", Value: "eu-west"}),
+		write.By("alice", orgdomain.ActionsSecretSet{Repo: "acme/ops", Name: "DEPLOY_KEY", Value: "open-sesame"}),
+		write.By("alice", orgdomain.ActionsSecretSet{Repo: "acme/ops", Name: "SEALED", Sealed: true}))
 	git("tag", "v1.0.0")
 	git("push", "--quiet", "origin", "main", "v1.0.0")
 

@@ -7,20 +7,20 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The toy's requests as transactions. Each ring at the API costs a coin, whatever it is
 // answered, and draws a tune.
 
-func coins() projection.Module {
-	return projection.Module{Name: "coins", Schema: []string{`CREATE TABLE coins (spent INTEGER NOT NULL) STRICT`, `INSERT INTO coins VALUES (0)`}}
+func coins() statedb.Module {
+	return statedb.Module{Name: "coins", Schema: []string{`CREATE TABLE coins (spent INTEGER NOT NULL) STRICT`, `INSERT INTO coins VALUES (0)`}}
 }
 
 func (t *toy) spend() error {
-	return t.held.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // for the test to see
+	return t.held.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // for the test to see
 		tx.Exec(`UPDATE coins SET spent = spent + 1`)
 		return nil
 	})
@@ -60,7 +60,7 @@ var errOwn = errors.New("the twin's own")
 // of the request at all, the clock's step included.
 func TestToyRequestIsOneTransaction(t *testing.T) {
 	t.Parallel()
-	ring, nowhere := eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}, eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "nowhere"}}
+	ring, nowhere := write.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}, write.Draft{Actor: "visitor", Payload: bellRung{Door: "nowhere"}}
 	for name, c := range map[string]struct {
 		request func(tw *toy) error
 		want    stands
@@ -73,14 +73,14 @@ func TestToyRequestIsOneTransaction(t *testing.T) {
 		}, stands{1, 2, 1, 2 * time.Second}, nil},
 		"one that is refused, after another that is taken with it": {func(tw *toy) error {
 			err := tw.spend()
-			if _, failed, refused := tw.held.Do(ring, nowhere); failed != 1 || !errors.Is(refused, eventlog.ErrReference) {
+			if _, failed, refused := tw.held.Do(ring, nowhere); failed != 1 || !errors.Is(refused, write.ErrReference) {
 				t.Errorf("%d, %v", failed, refused)
 			}
 			return errors.Join(err, tw.spend())
 		}, stands{2, 1, 0, time.Second}, nil},
 		"one that is refused, beside one that was taken before": {func(tw *toy) error {
 			_, _, err := tw.held.Do(ring)
-			if _, _, refused := tw.held.Do(nowhere); !errors.Is(refused, eventlog.ErrReference) {
+			if _, _, refused := tw.held.Do(nowhere); !errors.Is(refused, write.ErrReference) {
 				t.Error(refused)
 			}
 			return errors.Join(err, tw.spend())
@@ -97,14 +97,14 @@ func TestToyRequestIsOneTransaction(t *testing.T) {
 				return err //nolint:wrapcheck // for the test to see
 			}
 			panic("the twin's own")
-		}, stands{0, 1, 0, time.Second}, projection.ErrFault},
+		}, stands{0, 1, 0, time.Second}, statedb.ErrFault},
 		"a panic as it uses something up": {func(tw *toy) error {
-			return tw.held.UseUp(func(tx projection.Tx) error {
+			return tw.held.UseUp(func(tx statedb.Tx) error {
 				tx.Exec(`UPDATE coins SET spent = spent + 1`)
 				tx.Exec(`UPDATE coins SET spent = 0 WHERE spent > 9`)
 				return nil
 			})
-		}, stands{0, 1, 0, time.Second}, projection.ErrFault},
+		}, stands{0, 1, 0, time.Second}, statedb.ErrFault},
 	} {
 		tw := toyOf(t, engine.Config{Clock: stepFrom(t, start())}, coins())
 		tw.did(t, "owner", doorAdded{Door: "front"})
@@ -174,7 +174,7 @@ func TestToyDrawsGoOn(t *testing.T) {
 }
 
 // goOn is a toy with coins that goes on from an image, with nothing of its own but what cfg has.
-func goOn(t *testing.T, img *projection.Image, cfg engine.Config) *toy {
+func goOn(t *testing.T, img *statedb.Image, cfg engine.Config) *toy {
 	t.Helper()
 	var err error
 	if cfg.State, err = engine.NewState(img, doorbells(), coins()); err != nil {

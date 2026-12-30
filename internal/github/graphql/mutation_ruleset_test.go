@@ -11,17 +11,17 @@ import (
 	gqlgen "github.com/99designs/gqlgen/graphql"
 	"github.com/vektah/gqlparser/v2/ast"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 233: the ruleset mutations. That each does what REST does to the same
@@ -35,7 +35,7 @@ const (
 	onMainQL  = `conditions: {refName: {include: ["~DEFAULT_BRANCH"], exclude: []}}`
 )
 
-// TestRulesetRulesRead: each rule from an input into an event, beneath the
+// TestRulesetRulesRead: each rule from an input into a write, beneath the
 // domain's refusal of those no card has built yet, as REST's
 // TestRulesetRulesBothWays; and an update that names it as the ruleset has it.
 func TestRulesetRulesRead(t *testing.T) { //nolint:funlen // a table
@@ -49,7 +49,7 @@ func TestRulesetRulesRead(t *testing.T) { //nolint:funlen // a table
 	ctx := gqlgen.WithFieldContext(auth.WithViewer(t.Context(), auth.Viewer(world.Owner)),
 		&gqlgen.FieldContext{Object: "Mutation", Field: gqlgen.CollectedField{Field: &ast.Field{Name: updateSet}}})
 	w := rulesetWrite{r: r, field: updateSet, repo: repo}
-	w.was = prproj.Ruleset{ID: 9, RepoID: repo.ID, Says: prdomain.Ruleset{Rules: prdomain.RulesetRules{Deletion: true}}}
+	w.was = prdb.Ruleset{ID: 9, RepoID: repo.ID, Says: prdomain.Ruleset{Rules: prdomain.RulesetRules{Deletion: true}}}
 	ruleID := func(ruleset int64, typ string) *string {
 		return new(ids.InRuleset{Kind: ids.RepositoryRule, RepoID: repo.ID, RulesetID: ruleset, Key: typ}.Node())
 	}
@@ -184,14 +184,14 @@ func TestRulesetPayloads(t *testing.T) {
 	}
 	reads(set)
 	id := str(set["id"])
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		made = mutate(f.fixture, "owen", updateSet, fmt.Sprintf(`repositoryRulesetId: %q, clientMutationId: "n", name: null, target: null, enforcement: null, conditions: null, rules: null, bypassActors: null`, id), `clientMutationId `+whole)
 	})
 	if made["clientMutationId"] != "n" || jsonString(t, made["ruleset"]) != jsonString(t, set) {
 		t.Errorf("an update of nothing: %v, want %v", made, set)
 	}
 	// An actor on the list stays, by the ID it was listed with.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		made = mutate(f.fixture, "owen", updateSet, fmt.Sprintf(`repositoryRulesetId: %q, bypassActors: [{actorId: %q, bypassMode: ALWAYS}, {actorId: %q, bypassMode: ALWAYS}]`, id, f.bob, f.platform), whole)
 	}, twintest.Want{Actor: "owen", Payload: prdomain.RepositoryRulesetEdited{Repo: world.RepoAPI, ID: int64(num(set["databaseId"])), Ruleset: prdomain.Ruleset{
 		Name: "open", Target: prdomain.TargetBranch, Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"},
@@ -204,14 +204,14 @@ func TestRulesetPayloads(t *testing.T) {
 }
 
 // TestRulesetMutationRefusals: what only GraphQL can be sent, with nothing
-// appended.
+// written.
 func TestRulesetMutationRefusals(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 	f := newRuleFixture(t)
-	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "stray", Name: "Stray App", Owner: "acme", Permissions: map[string]string{"metadata": "read"}}),
-		eventlog.By("frank", orgdomain.AppRegistered{Slug: "frank-private", Name: "Private App", Owner: "frank"}),
-		eventlog.By("owen", orgdomain.OrgCreated{Login: "initech", Name: "Initech"}),
-		eventlog.By("owen", orgdomain.TeamCreated{Org: "initech", Name: "Movers", Privacy: orgdomain.TeamClosed}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "stray", Name: "Stray App", Owner: "acme", Permissions: map[string]string{"metadata": "read"}}),
+		write.By("frank", orgdomain.AppRegistered{Slug: "frank-private", Name: "Private App", Owner: "frank"}),
+		write.By("owen", orgdomain.OrgCreated{Login: "initech", Name: "Initech"}),
+		write.By("owen", orgdomain.TeamCreated{Org: "initech", Name: "Movers", Privacy: orgdomain.TeamClosed}))
 	read := obj(f.ask("owen", `{ acme: organization(login: "acme") { id team(slug: "security") { id } } initech: organization(login: "initech") { team(slug: "movers") { id } } }`).Data)
 	org, security, movers := str(lookup(read, "acme", "id")), str(lookup(read, "acme", "team", "id")), str(lookup(read, "initech", "team", "id"))
 	stray, hidden := ids.Node(ids.App, appDatabaseID(f.fixture, "stray")), ids.Node(ids.App, appDatabaseID(f.fixture, "frank-private"))
@@ -268,7 +268,7 @@ func TestRulesetMutationRefusals(t *testing.T) { //nolint:funlen // a table
 		}
 	}
 	for i := range prdomain.MaxRulesets - 1 {
-		f.append(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: fmt.Sprintf("n%d", i), Enforcement: prdomain.EnforcementActive, Include: []string{"~ALL"}}}))
+		f.tell(write.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: fmt.Sprintf("n%d", i), Enforcement: prdomain.EnforcementActive, Include: []string{"~ALL"}}}))
 	}
 	wantRefused(t, f.fixture, "owen", createSet, fmt.Sprintf(`sourceId: %q, name: "new", enforcement: ACTIVE, %s`, f.repo, onMainQL), typeUnprocessable, rulewrite.MsgTooManyRulesets)
 }
@@ -290,8 +290,8 @@ func TestWhoWritesRulesets(t *testing.T) {
 		}
 	}
 	keeper, looker := f.ruleReader("keeper", `,"administration":"write"`), f.ruleReader("looker", `,"administration":"read"`)
-	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "elsewhere", Login: "keeper[bot]", Installation: f.installationOn("keeper"), Repositories: []string{"ops"}}),
-		eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-gist", Login: "owen", Scopes: []string{"gist"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "elsewhere", Login: "keeper[bot]", Installation: f.installationOn("keeper"), Repositories: []string{"ops"}}),
+		write.By("owen", orgdomain.TokenIssued{Token: "owen-gist", Login: "owen", Scopes: []string{"gist"}}))
 	inOps := ids.NodeRuleset(repoDatabaseID(f.fixture, "ops"), 1)
 	for field, input := range all(f.repo, id) {
 		for _, viewer := range []string{"mia", "alice", "erin"} {
@@ -300,7 +300,7 @@ func TestWhoWritesRulesets(t *testing.T) {
 		for _, viewer := range []string{looker, "token:elsewhere", world.AppBot} {
 			wantRefused(t, f.fixture, viewer, field, input, typeForbidden, integrationError)
 		}
-		twintest.WantNothingAppended(t, f.tw, func() {
+		twintest.WantNoWrite(t, f.tw, func() {
 			if r := f.ask("token:owen-gist", fmt.Sprintf(`mutation { %s(input: {%s}) { clientMutationId } }`, field, input)); len(r.Errors) == 0 {
 				t.Errorf("%s without a scope: %s", field, r.Raw)
 			}
@@ -314,7 +314,7 @@ func TestWhoWritesRulesets(t *testing.T) {
 
 	// The App does all three, as its bot, and may name itself.
 	self := ids.Node(ids.App, appDatabaseID(f.fixture, "keeper"))
-	evs := twintest.Appended(t, f.tw, func() {
+	writes := twintest.Wrote(t, f.tw, func() {
 		made := mutate(f.fixture, keeper, createSet, all(f.repo, id)[createSet]+fmt.Sprintf(`, bypassActors: [{actorId: %q, bypassMode: ALWAYS}]`, self), `ruleset { id bypassActors(first: 1) { totalCount } }`)
 		set := obj(made["ruleset"])
 		if obj(set["bypassActors"])["totalCount"] != 1.0 {
@@ -324,15 +324,15 @@ func TestWhoWritesRulesets(t *testing.T) {
 		mutate(f.fixture, keeper, updateSet, named[updateSet], `ruleset { name }`)
 		mutate(f.fixture, keeper, deleteSet, named[deleteSet], `clientMutationId`)
 	})
-	if len(evs) != 3 {
-		t.Fatalf("an App appended %d events, want 3", len(evs))
+	if len(writes) != 3 {
+		t.Fatalf("an App wrote %d writes, want 3", len(writes))
 	}
-	for _, ev := range evs {
-		if ev.Actor != "keeper[bot]" {
-			t.Errorf("%s by %s", ev.Type(), ev.Actor)
+	for _, w := range writes {
+		if w.Actor != "keeper[bot]" {
+			t.Errorf("%s by %s", w.Type(), w.Actor)
 		}
 	}
-	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	for field, input := range all(f.repo, id) {
 		wantRefused(t, f.fixture, "owen", field, input, typeNotImplemented, "not implemented: Mutation."+field+" in an archived repository")
 	}
@@ -344,14 +344,14 @@ func TestWhoWritesRulesets(t *testing.T) {
 func TestRulesetNamesAHiddenTeam(t *testing.T) {
 	t.Parallel()
 	f := newRuleFixture(t)
-	f.append(eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dave", Permission: orgdomain.CreatorGrant}))
+	f.tell(write.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dave", Permission: orgdomain.CreatorGrant}))
 	open := f.makeSet("open", fmt.Sprintf(`bypassActors: [{actorId: %q, bypassMode: ALWAYS}]`, f.platform))
 	hidden := f.makeSet("held", fmt.Sprintf(`rules: [{type: PULL_REQUEST, parameters: {pullRequest: {dismissStaleReviewsOnPush: false, requireCodeOwnerReview: false, requireLastPushApproval: false,
 		requiredApprovingReviewCount: 1, requiredReviewThreadResolution: false, dismissalRestriction: {enabled: true, allowedActors: [%q]}}}}]`, f.platform))
 	if sees := f.ask("dave", fmt.Sprintf(`{ node(id: %q) { id } }`, f.platform)); len(sees.Errors) == 0 {
 		t.Fatalf("dave sees the team: %s", sees.Raw)
 	}
-	twintest.Appended(t, f.tw, func() {
+	twintest.Wrote(t, f.tw, func() {
 		mutate(f.fixture, "dave", updateSet, fmt.Sprintf(`repositoryRulesetId: %q, bypassActors: [{actorId: %q, bypassMode: PULL_REQUEST}]`, open, f.platform), `clientMutationId`)
 	})
 	wantRefused(t, f.fixture, "dave", updateSet, fmt.Sprintf(`repositoryRulesetId: %q, name: "x"`, hidden), typeNotImplemented, "not implemented: Mutation.updateRepositoryRuleset of a ruleset that names a team the viewer can't see")

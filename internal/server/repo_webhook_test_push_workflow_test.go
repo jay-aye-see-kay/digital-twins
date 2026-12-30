@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const refusedTest = "what a test push sends when the latest push is one the twin can't tell of isn't documented (open question W200): "
@@ -138,7 +138,7 @@ func TestRepositoryWebhookTestPushRefused(t *testing.T) {
 	t.Parallel()
 	h := newRepoHooks(t, newHookApp(t), `"push"`)
 	made := func(repo string, autoInit bool) {
-		h.f.tell(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: repo, Visibility: orgdomain.Private, AutoInit: autoInit}))
+		h.f.tell(write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: repo, Visibility: orgdomain.Private, AutoInit: autoInit}))
 	}
 	hook := func(repo string) int64 {
 		var made struct{ ID int64 }
@@ -174,7 +174,7 @@ func TestRepositoryWebhookTestPushRefused(t *testing.T) {
 		if r.status != http.StatusNotImplemented || !strings.Contains(r.body, c.want) || h.f.twin.Status().Seq != seq {
 			t.Errorf("%s: %d %s, want a 501 with %q", c.name, r.status, r.body, c.want)
 		}
-		h.f.tell(eventlog.By("owen", orgdomain.RepoWebhookTested{Repo: "acme/" + c.repo, ID: id}))
+		h.f.tell(write.By("owen", orgdomain.RepoWebhookTested{Repo: "acme/" + c.repo, ID: id}))
 		if got := owedAfter(t, h.f, seq); len(got) != 1 || got[0].State != "withheld" || got[0].Hook.ID != id || !strings.HasPrefix(got[0].Reason, c.want) {
 			t.Errorf("%s: the harness's owes %+v", c.name, got)
 		}
@@ -186,7 +186,7 @@ func TestRepositoryWebhookTestPushRefused(t *testing.T) {
 func TestRepositoryWebhookTestPushAfterAQueue(t *testing.T) {
 	t.Parallel()
 	h := newQueueHooks(t, world.ReviewerHookURL, `["push"]`)
-	h.f.tell(eventlog.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/api", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}, Events: []string{"push"}}))
+	h.f.tell(write.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/api", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}, Events: []string{"push"}}))
 	id := owedAfter(t, h.f, h.f.twin.Status().Seq-1)[0].Hook.ID
 	number, head := h.open("queued", "queued.txt")
 	h.report(head, "success")

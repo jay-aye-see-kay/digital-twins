@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const mainProtection = ledgerAPI + "/branches/main/protection"
@@ -24,7 +24,7 @@ type ruleHooks struct{ *pullHooks }
 func newLedgerRules(t *testing.T, hookURL string) ruleHooks {
 	t.Helper()
 	h := ruleHooks{newPullHooks(t, hookURL)}
-	h.f.tell(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
+	h.f.tell(write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
 	return h
 }
 
@@ -34,7 +34,7 @@ func newRuleHooks(t *testing.T, hookURL string) ruleHooks {
 	t.Helper()
 	h := newLedgerRules(t, hookURL)
 	covers(t, h.f, `"ledger"`, "administration")
-	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"branch_protection_rule"}}))
+	h.f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"branch_protection_rule"}}))
 	return h
 }
 
@@ -51,10 +51,10 @@ func (h ruleHooks) owner(method, path, body string) func() {
 	return func() { h.t.Helper(); h.rest(world.Owner, method, path, body) }
 }
 
-func (h ruleHooks) admin(p eventlog.Payload) func() {
+func (h ruleHooks) admin(p write.Payload) func() {
 	return func() {
 		h.t.Helper()
-		h.f.tell(eventlog.By("owen", p))
+		h.f.tell(write.By("owen", p))
 	}
 }
 
@@ -290,18 +290,18 @@ func TestProtectionRuleWebhooks(t *testing.T) { //nolint:funlen // one life, ste
 func TestProtectionRuleWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newLedgerRules(t, world.ReviewerHookURL)
-	const none, read, write = `{"metadata":"read"}`, `{"metadata":"read","administration":"read"}`, `{"metadata":"read","administration":"write"}`
+	const none, read, writes = `{"metadata":"read"}`, `{"metadata":"read","administration":"read"}`, `{"metadata":"read","administration":"write"}`
 	for _, app := range []struct{ slug, events, repo, may, granted string }{
 		{"guard", `["branch_protection_rule"]`, "ledger", read, read},
 		{"elsewhere", `["branch_protection_rule"]`, "api", read, read},
 		{"not-asking", `[]`, "ledger", read, read},
 		{"unable", `["branch_protection_rule"]`, "ledger", read, none},
-		{"keeper", `["branch_protection_rule"]`, "ledger", write, write},
+		{"keeper", `["branch_protection_rule"]`, "ledger", writes, writes},
 	} {
-		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: twintest.JSON[map[string]string](t, app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
-		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
+		h.f.tell(write.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: twintest.JSON[map[string]string](t, app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
+		h.f.tell(write.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
 	}
-	h.f.tell(eventlog.By("twin", orgdomain.TokenIssued{Token: "keeper-token", Login: "keeper[bot]"}))
+	h.f.tell(write.By("twin", orgdomain.TokenIssued{Token: "keeper-token", Login: "keeper[bot]"}))
 	got := h.told(func() {
 		const rule = `{"required_status_checks":null,"enforce_admins":true,"required_pull_request_reviews":null,"restrictions":null}`
 		if r := h.f.do(http.MethodPut, mainProtection, "keeper-token", rule); r.status != http.StatusOK {
@@ -316,10 +316,10 @@ func TestProtectionRuleWebhookAudience(t *testing.T) {
 	}
 
 	seq := h.f.twin.Status().Seq
-	for name, d := range map[string]eventlog.Draft{
-		"a new App":     eventlog.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"branch_protection_rule"}}),
-		"the reviewer":  eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"branch_protection_rule"}}),
-		"write to code": eventlog.By("owen", orgdomain.AppRegistered{Slug: "coder", Name: "coder", Owner: "acme", URL: "https://acme.test/coder", Permissions: map[string]string{"contents": "write", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/coder", ContentType: orgdomain.HookJSON}, Events: []string{"branch_protection_rule"}}),
+	for name, d := range map[string]write.Draft{
+		"a new App":     write.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"branch_protection_rule"}}),
+		"the reviewer":  write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"branch_protection_rule"}}),
+		"write to code": write.By("owen", orgdomain.AppRegistered{Slug: "coder", Name: "coder", Owner: "acme", URL: "https://acme.test/coder", Permissions: map[string]string{"contents": "write", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/coder", ContentType: orgdomain.HookJSON}, Events: []string{"branch_protection_rule"}}),
 	} {
 		if said := h.f.refusal(d); !strings.Contains(said, "branch_protection_rule") {
 			t.Errorf("%s subscribes without Administration: %s", name, said)
@@ -337,7 +337,7 @@ func TestProtectionRuleWebhooksWithheld(t *testing.T) {
 	h := newRuleHooks(t, world.ReviewerHookURL)
 	h.branch("side", "main")
 	h.branch("plain", "main")
-	h.f.tell(eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
+	h.f.tell(write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	rename := func(from, to string) func() {
 		return h.owner(http.MethodPost, ledgerAPI+"/branches/"+from+"/rename", fmt.Sprintf(`{"new_name":%q}`, to))
 	}

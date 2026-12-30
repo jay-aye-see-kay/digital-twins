@@ -20,7 +20,7 @@ The longest test package no longer decides how long `verify` takes, and a change
 
 ## Outcome
 
-The tests of `prproj` stand in four packages that run side by side, the longest at 27% of what the one took, for a third less CPU time. What is where, what they share and where a new test goes: [the tests in shards](../../docs/projection.md#the-tests-in-shards).
+The tests of `prproj` stand in four packages that run side by side, the longest at 27% of what the one took, for a third less CPU time. What is where, what they share and where a new test goes: [the tests in shards](../../docs/state.md#the-tests-in-shards).
 
 ### The table
 
@@ -68,7 +68,7 @@ It is now the longest, at 96 s, and its profile gives no reason to cut it. It ha
 
 - A new event type is told in `prtest/story.go`, where `story_test.go` was. A test of a feature goes in `prproj`, as before; its events and its times come from `prtest` (`Start`, `Story`, `CheckDomainAgreement`).
 - `prproj` itself grows with every card. When it is well past the rebuilds, move what needs no `export_test.go` to `shards`.
-- A change to the module runs all four, as each applies all of it. What runs less is a change to a test, or to the lab or the base world ([projection](../../docs/projection.md#the-tests-in-shards)).
+- A change to the module runs all four, as each applies all of it. What runs less is a change to a test, or to the lab or the base world ([projection](../../docs/state.md#the-tests-in-shards)).
 - Other packages whose tests are ticks from end to end may gain by one P: noted in [test time](../backlog/test-time-after-webhooks.md#what-is-left-after-card-339).
 
 Nothing changes in what the agreement suite selects, samples or skips.

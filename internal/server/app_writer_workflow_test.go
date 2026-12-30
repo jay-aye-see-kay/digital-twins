@@ -12,16 +12,16 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // newAppWriters is the app-writers story (docs/base-world.md#app-writers)
@@ -146,9 +146,9 @@ func TestAppWriterIdentities(t *testing.T) {
 		t.Errorf("the second App isn't its own actor: %+v, %+v", run, other)
 	}
 	actors := make([]string, 0, 4)
-	for _, ev := range f.twin.EventsAfter(0) {
-		if ev.Type() == "check_run_created" && ev.Installation != 0 {
-			actors = append(actors, ev.Actor)
+	for _, w := range f.twin.WritesAfter(0) {
+		if w.Type() == "check_run_created" && w.Installation != 0 {
+			actors = append(actors, w.Actor)
 		}
 	}
 	if want := []string{"gate[bot]", "gate[bot]", "gate[bot]", "critic[bot]"}; !reflect.DeepEqual(actors, want) {
@@ -206,7 +206,7 @@ func shopCheck(f *fixture, token, sha, name string) workflowCheckRun {
 func TestAppNarrowedToNothing(t *testing.T) {
 	t.Parallel()
 	f, apps := newMarkerWriters(t)
-	f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: "bare", Name: "Bare", Owner: "acme", URL: "https://acme.test/bare", Permissions: map[string]string{}}))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "bare", Name: "Bare", Owner: "acme", URL: "https://acme.test/bare", Permissions: map[string]string{}}))
 	asks := map[string]struct {
 		ask  apptest.Ask
 		kind string
@@ -244,14 +244,14 @@ func TestAppNarrowedToNothing(t *testing.T) {
 func TestAppWriterAttribution(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)
-	f.tell(eventlog.By("gate[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "from gate"}))
-	f.tell(eventlog.By("critic[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "from critic"}))
-	f.tell(eventlog.By(world.Bob, prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "from bob"}))
-	f.tell(eventlog.By("gate[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Body: "a review", Comments: []prdomain.InlineComment{{Path: "price.go", Line: 5, Body: "a thread"}}}))
+	f.tell(write.By("gate[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "from gate"}))
+	f.tell(write.By("critic[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "from critic"}))
+	f.tell(write.By(world.Bob, prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "from bob"}))
+	f.tell(write.By("gate[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Body: "a review", Comments: []prdomain.InlineComment{{Path: "price.go", Line: 5, Body: "a thread"}}}))
 	first := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	thread := inlineComments(f, first)
 	root := thread[len(thread)-1].ID
-	f.tell(eventlog.By("critic[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Body: "a reply", ReplyTo: root}}}))
+	f.tell(write.By("critic[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Body: "a reply", ReplyTo: root}}}))
 
 	rest, graph := restAuthors(f, first), graphAuthors(f, first)
 	if !reflect.DeepEqual(rest, graph) {

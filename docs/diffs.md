@@ -4,7 +4,7 @@
 
 Recorded in the `diffs` and `diff-lines` captures and replayed by the [fidelity replay](fidelity.md), so these rules are known, not believed: every patch GitHub showed there is the twin's, byte for byte.
 
-A changed file's counts, patch and status feed REST's `pulls/list-files`, GraphQL's `files`, the PR's `additions`, `deletions` and `changedFiles`, a review comment's `diff_hunk`, and where a thread's line moves after a push. They are all derived from the commits a push carries ([pull request events](pull-request-events.md)), so they have to be git's answers, not just plausible ones.
+A changed file's counts, patch and status feed REST's `pulls/list-files`, GraphQL's `files`, the PR's `additions`, `deletions` and `changedFiles`, a review comment's `diff_hunk`, and where a thread's line moves after a push. They are all derived from the commits a push carries ([pull request events](pull-request-writes.md)), so they have to be git's answers, not just plausible ones.
 
 ## What GitHub runs
 

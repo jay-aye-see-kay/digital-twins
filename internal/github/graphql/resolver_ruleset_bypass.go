@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Who gets past a ruleset, over GraphQL (card 231, docs/rulesets.md#graphql).
@@ -28,12 +28,12 @@ type rulesetBypassResolver struct {
 // bypassIn is one entry of a ruleset's bypass list, with the database ID of who
 // it names, 0 for nobody in particular.
 type bypassIn struct {
-	set prproj.Ruleset
+	set prdb.Ruleset
 	who prdomain.BypassActor
 	id  int64
 }
 
-func bypassesIn(rs prproj.Ruleset) []bypassIn {
+func bypassesIn(rs prdb.Ruleset) []bypassIn {
 	out := make([]bypassIn, len(rs.Says.Bypass))
 	for i, b := range rs.Says.Bypass {
 		out[i] = bypassIn{rs, b, rs.BypassIDs[i]}
@@ -101,15 +101,15 @@ func (rr rulesetResolver) BypassActors(ctx context.Context, obj *model.Repositor
 		return nil, err
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "bypassActors"), true,
-		func(p projection.PageArgs) (projection.Paged[bypassIn], error) {
-			return projection.PaginatePositions(bypassesIn(rs), p)
+		func(p statedb.PageArgs) (statedb.Paged[bypassIn], error) {
+			return statedb.PaginatePositions(bypassesIn(rs), p)
 		},
 		plainConn[model.RepositoryRulesetBypassActorEdge, model.RepositoryRulesetBypassActorConnection](bypassModel))
 }
 
 // bypassOf is the entry a node ID names, as it is now: false for one that is
 // gone.
-func bypassOf(rs prproj.Ruleset, key string) (bypassIn, bool) {
+func bypassOf(rs prdb.Ruleset, key string) (bypassIn, bool) {
 	all := bypassesIn(rs)
 	i := slices.IndexFunc(all, func(b bypassIn) bool { return b.key() == key })
 	if i < 0 {
@@ -133,14 +133,14 @@ func (b rulesetBypassResolver) Actor(ctx context.Context, obj *model.RepositoryR
 	if !ok {
 		return nil, fmt.Errorf("%w: the bypass actor %q is gone", ErrUnexpected, obj.ID)
 	}
-	var kind prproj.AllowedKind
+	var kind prdb.AllowedKind
 	switch {
 	case entry.who.Team != "":
-		kind = prproj.AllowedTeam
+		kind = prdb.AllowedTeam
 	case entry.who.App != "":
-		kind = prproj.AllowedApp
+		kind = prdb.AllowedApp
 	case entry.who.User != "":
-		kind = prproj.AllowedUser
+		kind = prdb.AllowedUser
 	default:
 		return nil, nil //nolint:nilnil // a role, the owners and deploy keys are nobody
 	}

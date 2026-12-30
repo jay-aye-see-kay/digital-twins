@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 )
 
 // jobEnv answers a job's environment, as JSON or as KEY=VALUE lines. It is what the
@@ -139,7 +139,7 @@ func variable(tag string) string {
 }
 
 // repositoryHost is the host of git@github.com:acme/api.git or of a URL.
-func repositoryHost(p pipeproj.Pipeline) string {
+func repositoryHost(p pipedomain.Pipeline) string {
 	if u, err := url.Parse(p.Repository); err == nil && u.Host != "" {
 		return u.Hostname()
 	}

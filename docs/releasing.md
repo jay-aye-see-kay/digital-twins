@@ -33,7 +33,7 @@ A release has a note in `docs/releases/<tag>.md` if it breaks something its user
 - [v0.0.9](releases/v0.0.9.md): GitHub Actions in `github-twin`, and two new twins; workflow files start runs, and a log that v0.0.8 saved needs [a repair](releases/v0.0.9.md#saved-logs-and-seeds), and perhaps [another](releases/v0.0.9-blocks.md) if somebody is blocked in it.
 - [v0.0.8](releases/v0.0.8.md): a seed that gives a member less than the base permission is refused; some answers changed, and a webhook subscribed to everything is told more.
 - [v0.0.7](releases/v0.0.7.md): nothing to repair; a merge can come out differently, and an App subscribed to everything is told more.
-- [v0.0.6](releases/v0.0.6.md): branch protection is enforced, so a seed's two old rule events become one, and a seeded push or merge is held to the rule.
+- [v0.0.6](releases/v0.0.6.md): branch protection is enforced, so a seed's two old rule writes become one, and a seeded push or merge is held to the rule.
 - [v0.0.5](releases/v0.0.5.md): a seeded App needs its grant when it writes, so v0.0.4's example world and copies of it don't load.
 
 ## The gate

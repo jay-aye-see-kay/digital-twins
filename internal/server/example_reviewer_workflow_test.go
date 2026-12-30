@@ -22,13 +22,13 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/examples/reviewer/app"
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testaddr"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // breakEnv has TestReviewerApp run an App that lacks one of its checks
@@ -390,7 +390,7 @@ func storyEvents() []string {
 	}
 }
 
-// told are the deliveries of the story's events since it was last asked, but for
+// told are the deliveries of the story's writes since it was last asked, but for
 // those of what the App did itself, which it is told of too.
 func (s *reviewerStory) told() []string {
 	var out []string
@@ -553,7 +553,7 @@ func (s *reviewerStory) runsAgain() {
 			s.does(world.Bob, http.MethodPost, fmt.Sprintf("%s/check-runs/%.0f/rerequest", ledgerAPI, asObject(latest())["id"]), "")
 		}},
 		{"check_run requested_action", func() {
-			s.f.tell(eventlog.By("bob", prdomain.CheckRunActionRequested{Repo: "acme/ledger", Run: numberOf(asObject(latest())["id"]), Identifier: "again"}))
+			s.f.tell(write.By("bob", prdomain.CheckRunActionRequested{Repo: "acme/ledger", Run: numberOf(asObject(latest())["id"]), Identifier: "again"}))
 		}},
 		{"check_suite rerequested", func() {
 			s.does(world.Bob, http.MethodPost, fmt.Sprintf("%s/check-suites/%.0f/rerequest", ledgerAPI, asObject(asObject(latest())["check_suite"])["id"]), "")
@@ -1084,7 +1084,7 @@ func TestReviewerLooksAgainAtANewBase(t *testing.T) {
 func TestReviewerPointsItsWebhook(t *testing.T) {
 	t.Parallel()
 	s := newReviewerStory(t, newReviewerHost(t), "")
-	s.f.tell(eventlog.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", URL: new("http://127.0.0.1:9/old")}))
+	s.f.tell(write.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", URL: new("http://127.0.0.1:9/old")}))
 	s.number = world.LedgerPull
 	s.startApp()
 	s.says(world.Bob, "Hello")

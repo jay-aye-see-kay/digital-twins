@@ -17,7 +17,7 @@ var (
 	ErrForbidden = errors.New("forbidden")
 	// ErrPagination is wrapped by errors in a connection's arguments.
 	ErrPagination = errors.New("invalid pagination arguments")
-	// ErrUnexpected is wrapped when the projection holds a value the twin
+	// ErrUnexpected is wrapped when the state holds a value the twin
 	// can't express in GitHub's schema: a bug, never answered with a default.
 	ErrUnexpected = errors.New("unexpected value")
 	// ErrArgument is wrapped by errors in other arguments.

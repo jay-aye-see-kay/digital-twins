@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // A ruleset's rules as GraphQL shows them (card 231, docs/rulesets.md#graphql):
-// every type the twin has a model of, whether or not the domain takes it yet.
+// every type the twin has a model of, whether or not the check takes it yet.
 
 // RepositoryRule implements exec.ResolverRoot.
 func (r *Resolver) RepositoryRule() exec.RepositoryRuleResolver { return rulesetRuleResolver{r: r} }
@@ -83,7 +83,7 @@ func (rr rulesetRuleResolver) Parameters(ctx context.Context, obj *model.Reposit
 // ruleParameters are a rule's parameters. One GitHub's request may leave out is
 // null where it was and the schema lets it be (R16), and an update's, which has
 // no other, is null whole.
-func (r *Resolver) ruleParameters(ctx context.Context, repo orgproj.Repo, rule rulewrite.Rule) (model.RuleParameters, error) {
+func (r *Resolver) ruleParameters(ctx context.Context, repo orgdb.Repo, rule rulewrite.Rule) (model.RuleParameters, error) {
 	switch rule.Type {
 	case rulewrite.RulePullRequest:
 		p := rule.PullRequest
@@ -144,7 +144,7 @@ func queueParameters(q prdomain.MergeQueueRule) (*model.MergeQueueParameters, er
 // dismisserIDs are the node IDs of who may dismiss reviews, in REST's order. An
 // App is refused by name, as REST's is (R42), and so is a team the viewer can't
 // see.
-func (r *Resolver) dismisserIDs(ctx context.Context, repo orgproj.Repo, l prdomain.ActorList) ([]string, error) {
+func (r *Resolver) dismisserIDs(ctx context.Context, repo orgdb.Repo, l prdomain.ActorList) ([]string, error) {
 	out := []string{}
 	for _, login := range l.Users {
 		u, err := r.reader.User(ctx, login)
@@ -155,7 +155,7 @@ func (r *Resolver) dismisserIDs(ctx context.Context, repo orgproj.Repo, l prdoma
 	}
 	for _, slug := range l.Teams {
 		t, err := r.reader.Team(ctx, viewerOf(ctx), repo.Owner.Login, slug)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return nil, viewerNI(ctx, "of a ruleset that names a team the viewer can't see")
 		}
 		if err != nil {

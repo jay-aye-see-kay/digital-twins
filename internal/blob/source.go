@@ -7,16 +7,16 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Source is the state that blobs are asked of, for the length of one question. A nil one
 // has none but what a ref brings.
-type Source func(ask func(db projection.DB) error) error
+type Source func(ask func(db statedb.DB) error) error
 
 // In is the state for who holds the twin.
-func In(db projection.DB) Source {
-	return func(ask func(db projection.DB) error) error { return ask(db) }
+func In(db statedb.DB) Source {
+	return func(ask func(db statedb.DB) error) error { return ask(db) }
 }
 
 // Stat is a stored blob's size, or ErrMissing.
@@ -26,7 +26,7 @@ func (s Source) Stat(d digest.Digest) (size int64, err error) {
 	}
 	there := false
 	if s != nil {
-		if err := s(func(db projection.DB) error {
+		if err := s(func(db statedb.DB) error {
 			there = db.Get(`SELECT size FROM blobs WHERE digest = ?`, []any{string(d)}, &size)
 			return nil
 		}); err != nil {
@@ -128,7 +128,7 @@ func (f *File) ReadAt(p []byte, at int64) (n int, err error) {
 // fetch reads the chunk that has the byte at.
 func (f *File) fetch(at int64) error {
 	there := false
-	err := f.from(func(db projection.DB) error {
+	err := f.from(func(db statedb.DB) error {
 		there = db.Get(`SELECT c.start, c.data FROM blobs b JOIN blob_chunks c ON c.blob = b.id WHERE `+f.where+` AND c.start <= ? ORDER BY c.start DESC LIMIT 1`,
 			[]any{f.id, at}, &f.start, &f.data)
 		return nil

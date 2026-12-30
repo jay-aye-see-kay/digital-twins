@@ -11,8 +11,8 @@
 // # Rows
 //
 //	REST read:  operationId | scopes | scopes on a 404 | App permissions
-//	REST write: operationId | scopes | scopes on a 404 | App permissions | App | events
-//	Mutation:   Mutation.name | events
+//	REST write: operationId | scopes | scopes on a 404 | App permissions | App | writes
+//	Mutation:   Mutation.name | writes
 //
 // The operationId is GitHub's; every operation in its REST API without a row
 // still routes, and answers "not implemented". Run `mise run gen` after adding
@@ -54,10 +54,10 @@
 // App is how a write treats an App: allowed, unmodelled, refused or own (the
 // [App] constants).
 //
-// Events are the types of event the write's handler may append. They are how
+// Writes are the types of write the write's handler may write. They are how
 // the replay and the lab share the work (docs/fidelity.md#writes): the replay
-// sends every recorded write, and the lab leaves out an act when all its events
-// are claimed by operations sent in the recording. A POST that appends nothing
+// sends every recorded write, and the lab leaves out an act when all its writes
+// are claimed by operations sent in the recording. A POST that writes nothing
 // says "none" there, and is then compared, or listed as unmatched, as a read is. Shared review submissions
 // additionally require the act's source operation to claim them (see
 // fidelity/lab/review_sources.go). A write that only ever refuses has no row
@@ -82,7 +82,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ErrTable means the table is malformed, or names something that doesn't
@@ -109,8 +109,8 @@ type Row struct {
 	// App is how a REST write treats an App, and empty for a read and for a
 	// mutation (graphql's mutationWrites has those).
 	App App
-	// Events are the event types a write may append; a read has none.
-	Events []eventlog.Type
+	// Writes are the write types a write may write; a read has none.
+	Writes []write.Type
 	// at is the row's file and line.
 	at string
 }
@@ -178,12 +178,12 @@ func (t Table) REST() []string {
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(t)), isMutation)
 }
 
-// Effects is a new map of each write, mutations included, to its Events.
-func (t Table) Effects() map[string][]eventlog.Type {
-	out := map[string][]eventlog.Type{}
+// Effects is a new map of each write, mutations included, to its Writes.
+func (t Table) Effects() map[string][]write.Type {
+	out := map[string][]write.Type{}
 	for id, r := range t {
-		if len(r.Events) > 0 {
-			out[id] = r.Events
+		if len(r.Writes) > 0 {
+			out[id] = r.Writes
 		}
 	}
 	return out
@@ -191,7 +191,7 @@ func (t Table) Effects() map[string][]eventlog.Type {
 
 // CheckOperations refuses a row for an operation that isn't in methods (every
 // REST operation GitHub has, to its HTTP method), a write without an App policy
-// and events, and a read with them. Mutations are fidelity.CheckWriteEffects'.
+// and writes, and a read with them. Mutations are fidelity.CheckWriteEffects'.
 func (t Table) CheckOperations(methods map[string]string) error {
 	var errs []error
 	for _, id := range t.REST() {
@@ -212,15 +212,15 @@ func (t Table) CheckOperations(methods map[string]string) error {
 	return errors.Join(errs...)
 }
 
-// CheckEvents refuses an event type that is none of the payloads'.
-func (t Table) CheckEvents(payloads []eventlog.Payload) error {
-	known := map[eventlog.Type]bool{}
+// CheckWrites refuses a write type that is none of the payloads'.
+func (t Table) CheckWrites(payloads []write.Payload) error {
+	known := map[write.Type]bool{}
 	for _, p := range payloads {
-		known[p.EventType()] = true
+		known[p.WriteType()] = true
 	}
 	var errs []error
 	for _, id := range slices.Sorted(maps.Keys(t)) {
-		for _, typ := range t[id].Events {
+		for _, typ := range t[id].Writes {
 			if !known[typ] {
 				errs = append(errs, t[id].bad("no domain has the event type %q", typ))
 			}
@@ -229,7 +229,7 @@ func (t Table) CheckEvents(payloads []eventlog.Payload) error {
 	return errors.Join(errs...)
 }
 
-// NoEvents is the events cell of a REST write that appends nothing: a POST
+// NoEvents is the events cell of a REST write that writes nothing: a POST
 // that only computes its answer (repos/generate-release-notes).
 const NoEvents = "none"
 
@@ -290,7 +290,7 @@ func parseRow(line, at string) (Row, error) {
 		if len(cols) != 2 {
 			return r, r.bad("a mutation's row is `Mutation.name | events`")
 		}
-		err := setEvents(&r, cols[1])
+		err := setWrites(&r, cols[1])
 		return r, err
 	}
 	if len(cols) != 4 && len(cols) != 6 {
@@ -304,7 +304,7 @@ func parseRow(line, at string) (Row, error) {
 	default:
 		return r, r.bad("%q isn't how a write treats an App", cols[4])
 	}
-	err := setEvents(&r, cols[5])
+	err := setWrites(&r, cols[5])
 	return r, err
 }
 
@@ -360,16 +360,16 @@ func setPermissions(r *Row, cell string) error {
 	return nil
 }
 
-func setEvents(r *Row, cell string) error {
+func setWrites(r *Row, cell string) error {
 	if cell == NoEvents && r.App != "" {
 		return nil
 	}
 	for typ := range strings.SplitSeq(cell, ",") {
-		t := eventlog.Type(strings.TrimSpace(typ))
-		if t == "" || slices.Contains(r.Events, t) {
+		t := write.Type(strings.TrimSpace(typ))
+		if t == "" || slices.Contains(r.Writes, t) {
 			return r.bad("an empty or repeated event type in %q", cell)
 		}
-		r.Events = append(r.Events, t)
+		r.Writes = append(r.Writes, t)
 	}
 	return nil
 }

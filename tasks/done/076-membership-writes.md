@@ -46,7 +46,7 @@ Done 2026-12-08, offline from `captures/` and the specs. The test org wasn't rea
   - `remove-outside-collaborator` answers 422 for a member (GitHub's message) and 204 when there's nothing to remove.
   - `convert-member-to-outside-collaborator` answers 204, or 202 when `async` is set; the conversion happens at once either way.
 - **GraphQL `removeOutsideCollaborator`** (`mutation_membership.go`) appends the same event. It needs `write:org` or `admin:org`, and a bot gets "not implemented".
-- **New events**, in [domain](../../docs/domain.md#membership) and [event log](../../docs/event-log.md):
+- **New events**, in [domain](../../docs/domain.md#membership) and [event log](../../docs/writes.md):
   - `OrgInvitationCancelled`.
   - `MemberConvertedToOutsideCollaborator`: team grants become direct ones unless a direct grant is already higher; then the member is removed.
   - `OutsideCollaboratorRemoved`: takes every grant and repository invitation on the organisation's repositories, and the stars of the private ones.

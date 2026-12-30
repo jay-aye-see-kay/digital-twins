@@ -5,10 +5,10 @@ import (
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Actions is what the control plane shows of the workflow runs that the twin starts.
@@ -25,9 +25,9 @@ type Actions struct {
 // Actions reads it.
 func (t *Twin) Actions(ctx context.Context) (out Actions, err error) {
 	err = t.Exclusive(func() error {
-		return t.state.Ask(ctx, func(db projection.DB) error {
-			out.Starts, out.Repositories = orgproj.RunSwitches(db)
-			out.NotStarted, out.Standing = prproj.NotStarted(db), prproj.StandingDismissals(db)
+		return t.state.Ask(ctx, func(db statedb.DB) error {
+			out.Starts, out.Repositories = orgdb.RunSwitches(db)
+			out.NotStarted, out.Standing = prdb.NotStarted(db), prdb.StandingDismissals(db)
 			return nil
 		})
 	})
@@ -37,5 +37,5 @@ func (t *Twin) Actions(ctx context.Context) (out Actions, err error) {
 // RunnerRules are the endpoints of control.RunnersPath: rules that run GitHub Actions' jobs
 // (docs/actions.md#rules-that-run-jobs).
 func (t *Twin) RunnerRules() map[string]http.HandlerFunc {
-	return control.Runners(t.Shell, t.state, `{"conclusion": "failure", "log": "FAIL\n"}`, prproj.RuleHeld)
+	return control.Runners(t.Shell, t.state, `{"conclusion": "failure", "log": "FAIL\n"}`, prdb.RuleHeld)
 }

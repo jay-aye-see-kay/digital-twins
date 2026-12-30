@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Ref.refUpdateRule (card 176,
@@ -46,7 +46,7 @@ func (rr refResolver) RefUpdateRule(ctx context.Context, obj *model.Ref) (*model
 
 // withoutRuleset refuses by name a branch without a protection rule that a
 // ruleset holds.
-func (r *Resolver) withoutRuleset(ctx context.Context, repo orgproj.Repo, branch string) error {
+func (r *Resolver) withoutRuleset(ctx context.Context, repo orgdb.Repo, branch string) error {
 	_, layers, err := r.pulls.LayersFor(ctx, viewerOf(ctx), repo, branch)
 	switch {
 	case err != nil:
@@ -68,7 +68,7 @@ func (r *Resolver) tagWithoutRuleset(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("twin: the rulesets on %s: %w", g.Name, err)
 	}
-	if slices.ContainsFunc(matching, func(rs prproj.Ruleset) bool { return rs.Says.Holds(repo.DefaultBranch, g.Name) }) {
+	if slices.ContainsFunc(matching, func(rs prdb.Ruleset) bool { return rs.Says.Holds(repo.DefaultBranch, g.Name) }) {
 		return notImplementedArg("Ref.refUpdateRule of a tag that a ruleset holds (R18)")
 	}
 	return nil
@@ -148,7 +148,7 @@ func (u refUpdateRuleResolver) ViewerAllowedToDismissReviews(ctx context.Context
 // rule aside: write on it, and for an App a token with contents:write that
 // covers it. Not implemented for someone the owner blocked, as their writes
 // aren't.
-func (r *Resolver) writesContents(ctx context.Context, repo orgproj.Repo) (bool, error) {
+func (r *Resolver) writesContents(ctx context.Context, repo orgdb.Repo) (bool, error) {
 	v := viewerOf(ctx)
 	if repo.Archived || !repo.Permission.AtLeast(orgdomain.Write) {
 		return false, nil

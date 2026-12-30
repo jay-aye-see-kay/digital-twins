@@ -16,7 +16,7 @@ func TestMergeQueueNodes(t *testing.T) {
 		t.Errorf("an entry's: %s, %d, %d, %v", kind, repo, n, err)
 	}
 	if repo, issue, event, err := ParseEventNode(NodeEvent(EventAddedToMergeQueue, 4, 5001, EventID(9, 1)), EventAddedToMergeQueue); err != nil || repo != 4 || issue != 5001 || event != EventID(9, 1) {
-		t.Errorf("an event's: %d, %d, %d, %v", repo, issue, event, err)
+		t.Errorf("a write's: %d, %d, %d, %v", repo, issue, event, err)
 	}
 	for id, template := range map[string]bool{
 		"ATMQE_!": false, NodeEvent(EventMerged, 4, 5, 6): false,

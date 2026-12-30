@@ -1,0 +1,140 @@
+package prdomain
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// TypeJobTokenIssued is a job of a workflow run given its token.
+const TypeJobTokenIssued write.Type = "job_token_issued"
+
+// JobTokenIssued is GitHub Actions giving a job its token, GITHUB_TOKEN, as it starts
+// (card 325, docs/actions.md#job-tokens): whoever plays the job's runner asks for it, once,
+// and has the string from then on. Its actor is Actions' bot, as of a runner's reports.
+//
+// What the token may do isn't said: it follows from the job's plan, the repository's
+// settings and where the run comes from (JobTokenPermissions), as they are now. It ends with
+// the job, or orgdomain.JobTokenLifetime after this.
+type JobTokenIssued struct {
+	Repo string `json:"repo"`
+	// Job is the job's check run.
+	Job int64 `json:"job"`
+	// Token is the string, a plain fixture as any token's.
+	Token string `json:"token"`
+}
+
+// WriteType implements write.Payload.
+func (JobTokenIssued) WriteType() write.Type { return TypeJobTokenIssued }
+
+// ErrJobNotRunning means a job isn't in progress, so it has no token to be given.
+var ErrJobNotRunning = errors.New("the job isn't in progress: it is given its token once its runner has started it")
+
+// ErrWorkflowFiles means a job pushed commits that change a workflow file: its token never
+// has the permission for that, which only another App can (believed).
+var ErrWorkflowFiles = errors.New("a job's token can't change workflow files")
+
+// ByActions says GitHub Actions itself caused a write, a runner's report included, and
+// not a job with its token.
+func ByActions(w write.Write) bool { return orgdomain.IsActions(w.Actor) && w.Job == 0 }
+
+// JobTokenPermissions are what a job's token may do (orgdomain.JobPermissions): what its
+// plan says, in a repository with the settings, and whether its run is of a fork's pull
+// request.
+func JobTokenPermissions(j PlannedJob, w orgdomain.WorkflowPermissions, fork bool) map[string]string {
+	return orgdomain.JobPermissions(j.Permissions, w.Write, fork)
+}
+
+// ForkReadOnly says a run for the event has a read-only token where its pull request is
+// from a fork: "a pull request event other than pull_request_target".
+func ForkReadOnly(event string) bool {
+	return strings.HasPrefix(event, "pull_request") && event != "pull_request_target"
+}
+
+// CheckJobRef is that for a job, 0 for none. The refs in store are where they are before it.
+func CheckJobRef(job int64, store *gitmodel.Store, ref, to string, planned ...*gitmodel.Commit) error {
+	if job == 0 {
+		return nil
+	}
+	store = WithPlanned(store, planned)
+	target, ok := store.Peel(to)
+	if !ok {
+		return nil
+	}
+	refuse := func(path, why string) error {
+		if len(planned) > 0 { // an API's, whose answer isn't known
+			return fmt.Errorf("%w: %w: a change of the workflow `%s`, by a job's token (A55)", write.ErrInvalid, ErrProtectionUnmodelled, path)
+		}
+		return fmt.Errorf("%w: %w: %s", write.ErrNotAllowed, ErrWorkflowFiles, why)
+	}
+	for _, sha := range store.Unreferenced(target.SHA) {
+		if path := workflowWritten(store, sha); path != "" {
+			return refuse(path, fmt.Sprintf("refusing to allow a GitHub App to create or update workflow `%s` without `workflows` permission", path))
+		}
+	}
+	branch, isBranch := strings.CutPrefix(ref, gitmodel.HeadsPrefix)
+	was, there := store.Tip(branch)
+	if now, ok := store.Commit(target.SHA); ok && isBranch && there {
+		if path := workflowDiffers(was, now); path != "" {
+			return refuse(path, fmt.Sprintf("the workflow `%s` would be another on %s. The commits are there already, so GitHub may allow it: that isn't known (A55)", path, branch))
+		}
+	}
+	return nil
+}
+
+// workflowWritten is the first workflow file, by path, that a commit has as none of its
+// parents does, a deletion too: "" for a commit that writes none.
+func workflowWritten(store *gitmodel.Store, sha string) string {
+	c, _ := store.Commit(sha)
+	if c == nil {
+		return ""
+	}
+	parents := make([]*gitmodel.Commit, 0, len(c.Parents))
+	for _, p := range c.Parents {
+		if parent, ok := store.Commit(p); ok {
+			parents = append(parents, parent)
+		}
+	}
+	if len(parents) == 0 {
+		return workflowDiffers(&gitmodel.Commit{}, c)
+	}
+	var out []string
+	for _, of := range append(slices.Clone(parents), c) {
+		for path := range of.Files {
+			if workflowPath.MatchString(path) && !slices.ContainsFunc(parents, func(p *gitmodel.Commit) bool { return sameFile(p, c, path) }) {
+				out = append(out, path)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return slices.Min(out)
+}
+
+func sameFile(a, b *gitmodel.Commit, path string) bool {
+	one, inA := a.Files[path]
+	two, inB := b.Files[path]
+	return inA == inB && one == two && a.ModeOf(path) == b.ModeOf(path)
+}
+
+// workflowDiffers is the first workflow file, by path, that isn't the same in two commits.
+func workflowDiffers(a, b *gitmodel.Commit) string {
+	var out []string
+	for _, c := range []*gitmodel.Commit{a, b} {
+		for path := range c.Files {
+			if workflowPath.MatchString(path) && !sameFile(a, b, path) {
+				out = append(out, path)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return slices.Min(out)
+}

@@ -10,33 +10,33 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/releaseasset"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // service is the organisation domain over REST: one method per operation in
 // the operations table (optable), on the ogen server's Handler interface (a new operation
 // there fails to compile until it is implemented here). It decides nothing
-// about who may see what: orgproj.Reader does, once, for REST and GraphQL
+// about who may see what: orgdb.Reader does, once, for REST and GraphQL
 // alike. What lives here is REST's own: statuses, GitHub's messages, the
 // shape of a body for each kind of viewer, query parameters and Link headers.
 // See docs/rest-organisation.md.
 //
 // Operations only run inside twin.Exclusive, so reading is safe.
 type service struct {
-	reader *orgproj.Reader
-	pulls  *prproj.Reader
-	// writer appends a write operation's event (write.go).
+	reader *orgdb.Reader
+	pulls  *prdb.Reader
+	// writer writes a write operation's write (write.go).
 	writer Writer
 	// deliveries are what the Apps' webhooks were sent, nil without WithDeliveries.
 	deliveries Deliveries
 	// feed is the events feed, nil without WithFeed.
 	feed Feed
 	// packages are read by service_package.go, nil without WithPackages.
-	packages *pkgproj.Reader
+	packages *pkgdb.Reader
 	// logs sign the links to jobs' logs, nil without WithLogs.
 	logs *joblog.Links
 	// artifacts sign the links to artifacts, nil without WithArtifacts.
@@ -83,38 +83,38 @@ func (x *exchange) bot() error {
 // user resolves the authenticated user of an operation that is theirs: 401
 // for an anonymous caller (with the documentation_url that operation sends)
 // and the integration 403 for an App's bot.
-func (s *service) user(ctx context.Context, x *exchange, v auth.Viewer, unauthDocs string) (orgproj.Account, error) {
+func (s *service) user(ctx context.Context, x *exchange, v auth.Viewer, unauthDocs string) (orgdb.Account, error) {
 	if err := x.requireAuth(v, unauthDocs); err != nil {
-		return orgproj.Account{}, err
+		return orgdb.Account{}, err
 	}
 	kind, err := s.reader.ViewerKind(ctx, v)
 	if err != nil {
-		return orgproj.Account{}, fmt.Errorf("viewer: %w", err)
+		return orgdb.Account{}, fmt.Errorf("viewer: %w", err)
 	}
-	if kind != orgproj.KindUser {
-		return orgproj.Account{}, x.bot()
+	if kind != orgdb.KindUser {
+		return orgdb.Account{}, x.bot()
 	}
 	a, err := s.reader.User(ctx, string(v))
 	if err != nil {
-		return orgproj.Account{}, fmt.Errorf("viewer: %w", err)
+		return orgdb.Account{}, fmt.Errorf("viewer: %w", err)
 	}
 	return a, nil
 }
 
 // org finds an organisation as the viewer sees it, or answers 404.
-func (s *service) org(ctx context.Context, x *exchange, v auth.Viewer, login string) (orgproj.Org, error) {
+func (s *service) org(ctx context.Context, x *exchange, v auth.Viewer, login string) (orgdb.Org, error) {
 	o, err := s.reader.Org(ctx, v, login)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return orgproj.Org{}, x.notFound()
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return orgdb.Org{}, x.notFound()
 	}
 	if err != nil {
-		return orgproj.Org{}, fmt.Errorf("organization: %w", err)
+		return orgdb.Org{}, fmt.Errorf("organization: %w", err)
 	}
 	return o, nil
 }
 
 // simpleUsers builds a list of accounts.
-func (x *exchange) simpleUsers(accounts []orgproj.Account) ([]oas.SimpleUser, error) {
+func (x *exchange) simpleUsers(accounts []orgdb.Account) ([]oas.SimpleUser, error) {
 	objs := make([]*obj, len(accounts))
 	for i, a := range accounts {
 		objs[i] = x.simpleUser(a.Actor)
@@ -123,13 +123,13 @@ func (x *exchange) simpleUsers(accounts []orgproj.Account) ([]oas.SimpleUser, er
 }
 
 // repo finds a repository as the viewer sees it, or answers 404.
-func (s *service) repo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
+func (s *service) repo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
 	r, err := s.reader.Repo(ctx, v, owner+"/"+name)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return orgproj.Repo{}, x.notFound()
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return orgdb.Repo{}, x.notFound()
 	}
 	if err != nil {
-		return orgproj.Repo{}, fmt.Errorf("repository: %w", err)
+		return orgdb.Repo{}, fmt.Errorf("repository: %w", err)
 	}
 	return r, nil
 }
@@ -141,7 +141,7 @@ func (s *service) repo(ctx context.Context, x *exchange, v auth.Viewer, owner, n
 // operation hides what only writers may ask about). Whether the 404 is the
 // repository being private or the role being read-only is not known: only
 // those two cases were seen, so the rule is believed.
-func (x *exchange) needsPush(r orgproj.Repo, message string) error {
+func (x *exchange) needsPush(r orgdb.Repo, message string) error {
 	if r.Private() {
 		return x.notFound()
 	}

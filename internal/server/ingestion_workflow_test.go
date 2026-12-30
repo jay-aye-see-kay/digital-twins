@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 type ingestPage struct {
@@ -335,7 +335,7 @@ func (c ingestClient) checkReviewRefresh(repoID string) {
 	// Review comment edits do not bump the PR (observed in
 	// docs/raw-captures.md). A checkpoint on PRs alone cannot detect
 	// them; refresh children independently.
-	editComment := []eventlog.Draft{eventlog.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Refreshed child"})}
+	editComment := []write.Draft{write.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Refreshed child"})}
 	f.tell(editComment...)
 	if p := c.thirdPull(repoID); p.ID != api3.ID || p.UpdatedAt != api3.UpdatedAt {
 		t.Fatalf("review edit changed parent: %+v -> %+v", api3, p)
@@ -363,8 +363,8 @@ func (c ingestClient) checkIncremental(repoID, watermark string, cache map[int]i
 	}
 	appendEdit := func(number int, body string) {
 		t.Helper()
-		event := []eventlog.Draft{eventlog.By("alice", prdomain.PREdited{Repo: "acme/sync", Number: number, Body: new(body)})}
-		f.tell(event...)
+		drafts := []write.Draft{write.By("alice", prdomain.PREdited{Repo: "acme/sync", Number: number, Body: new(body)})}
+		f.tell(drafts...)
 	}
 	// Moving an unread item ahead of a keyset cursor can hide it for
 	// this traversal. The next inclusive pass must recover it. The

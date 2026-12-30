@@ -74,6 +74,6 @@ Notes:
   proj-membership-self: a visibility rule that drops its exception: a pending invitee can't read their own membership (card 065 made the self-read the rule).
     failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/membership_role/before_the_changes; TestAgreementUnderChange/membership_role/before_the_changes.
   proj-fork-count-public: a count with an extra filter, in a read both APIs use.
-    known gap: projection code both APIs share: both are wrong the same way; killed outside agreement by orgproj's TestForksAreCountedAndKeepTheirSourcesVisibility (card 061).
+    known gap: projection code both APIs share: both are wrong the same way; killed outside agreement by orgdb's TestForksAreCountedAndKeepTheirSourcesVisibility (card 061).
   proj-shared-private-fork: a visibility rule wrong in the model both APIs render: a private fork reads as public (a control).
-    known gap: projection code both APIs share: both are wrong the same way; killed outside agreement by orgproj's TestForksAreCountedAndKeepTheirSourcesVisibility (card 061).
+    known gap: projection code both APIs share: both are wrong the same way; killed outside agreement by orgdb's TestForksAreCountedAndKeepTheirSourcesVisibility (card 061).

@@ -8,18 +8,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // everything is all that a twin with webhooks and the events feed answers from.
@@ -87,8 +87,8 @@ func TestAStoryAndItsImage(t *testing.T) {
 	}
 	first, second := with(), with()
 	made := everythingOf(t, first)
-	tell(t, first, eventlog.By("alice", prdomain.PREdited{Repo: "acme/ledger", Number: 1, Body: new("Edited after the copy")}),
-		eventlog.By("bob", orgdomain.RepoStarred{Repo: "acme/ledger"}))
+	tell(t, first, write.By("alice", prdomain.PREdited{Repo: "acme/ledger", Number: 1, Body: new("Edited after the copy")}),
+		write.By("bob", orgdomain.RepoStarred{Repo: "acme/ledger"}))
 	if now := everythingOf(t, first); len(now.Deliveries) == 0 || len(now.Items) == 0 {
 		t.Errorf("the writes owe %d deliveries and make %d items", len(now.Deliveries), len(now.Items))
 	}
@@ -105,16 +105,16 @@ func TestABusyWorldGoesOn(t *testing.T) { //nolint:funlen // one story
 	ctx := t.Context()
 	renders := Config{Feed: rest.NewFeedItems(), Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))}
 	first := stepTwin(t, start(), Config{From: people, Feed: renders.Feed, Webhooks: renders.Webhooks, RateLimits: []ratelimit.Override{{Kind: ratelimit.User, Resource: ratelimit.Core, Limit: 5}}})
-	tell(t, first, eventlog.By("twin", faultdomain.FaultScripted{Method: "GET", Path: "/zen", After: 1, Times: new(2), Effect: faultdomain.BadGateway}),
-		eventlog.By("twin", faultdomain.FaultScripted{Webhook: &faultdomain.WebhookMatch{Event: "star"}, Times: new(2), Effect: faultdomain.Reorder}),
-		eventlog.By("alice", orgdomain.OrgWebhookCreated{Org: "acme", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}, Events: []string{"star", "repository"}}))
+	tell(t, first, write.By("twin", faults.FaultScripted{Method: "GET", Path: "/zen", After: 1, Times: new(2), Effect: faults.BadGateway}),
+		write.By("twin", faults.FaultScripted{Webhook: &faults.WebhookMatch{Event: "star"}, Times: new(2), Effect: faults.Reorder}),
+		write.By("alice", orgdomain.OrgWebhookCreated{Org: "acme", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}, Events: []string{"star", "repository"}}))
 	alice := ratelimit.Subject{Kind: ratelimit.User, Key: "alice"}
 	// ask is a request: what it was answered, or refused.
 	ask := func(tw *Twin) string {
 		t.Helper()
 		var said []any
 		if err := tw.Exclusive(func() error {
-			rule, err := tw.MatchFault(ctx, faultdomain.Request{Method: "GET", Path: "/zen"})
+			rule, err := tw.MatchFault(ctx, faults.Request{Method: "GET", Path: "/zen"})
 			b, spent := tw.Limits().Spend(alice, ratelimit.Core, 1)
 			phrase, err2 := tw.Draws().IntN(1000)
 			token, err3 := tw.Draws().Token(ctx)
@@ -127,8 +127,8 @@ func TestABusyWorldGoesOn(t *testing.T) { //nolint:funlen // one story
 	}
 	write := func(tw *Twin, repo string) {
 		t.Helper()
-		tell(t, tw, eventlog.By("alice", orgdomain.RepoCreated{Owner: "acme", Name: repo, Visibility: orgdomain.Public}),
-			eventlog.By("bob", orgdomain.RepoStarred{Repo: "acme/" + repo}))
+		tell(t, tw, write.By("alice", orgdomain.RepoCreated{Owner: "acme", Name: repo, Visibility: orgdomain.Public}),
+			write.By("bob", orgdomain.RepoStarred{Repo: "acme/" + repo}))
 	}
 	ask(first)
 	ask(first)
@@ -141,7 +141,7 @@ func TestABusyWorldGoesOn(t *testing.T) { //nolint:funlen // one story
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := New(Config{From: projection.ImageOf(img.Bytes()), Feed: renders.Feed, Webhooks: renders.Webhooks, RateLimits: []ratelimit.Override{{Kind: ratelimit.User, Resource: ratelimit.Core, Limit: 5}}})
+	second, err := New(Config{From: statedb.ImageOf(img.Bytes()), Feed: renders.Feed, Webhooks: renders.Webhooks, RateLimits: []ratelimit.Override{{Kind: ratelimit.User, Resource: ratelimit.Core, Limit: 5}}})
 	if err != nil {
 		t.Fatal(err)
 	}

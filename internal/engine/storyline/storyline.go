@@ -13,9 +13,9 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ErrStory means the story can't be told: a step was refused by the twin's
@@ -32,15 +32,15 @@ const DefaultStep = time.Second
 // isn't safe for concurrent use.
 type Line struct {
 	twin   *engine.Shell
-	events []eventlog.Event
+	writes []write.Write
 	cursor time.Time
 	step   time.Duration
 	err    error
 }
 
-// New starts a story whose first event is at start: whole seconds in UTC, or the story
+// New starts a story whose first write is at start: whole seconds in UTC, or the story
 // fails. The modules are the twin's, so what it would refuse, the story does.
-func New(start time.Time, modules ...projection.Module) *Line {
+func New(start time.Time, modules ...statedb.Module) *Line {
 	l := &Line{cursor: start, step: DefaultStep}
 	if start.IsZero() {
 		l.Failf("no start time")
@@ -58,7 +58,7 @@ func On(twin *engine.Shell) *Line {
 	return &Line{twin: twin, cursor: twin.ReadClock().Now, step: DefaultStep}
 }
 
-func (l *Line) open(modules []projection.Module) error {
+func (l *Line) open(modules []statedb.Module) error {
 	clk, err := clock.NewManual(l.cursor)
 	if err != nil {
 		return err //nolint:wrapcheck // New says whose it is
@@ -90,33 +90,33 @@ func (l *Line) Failf(format string, args ...any) {
 	l.Fail(fmt.Errorf("%w: %s", ErrStory, fmt.Sprintf(format, args...)))
 }
 
-// Append does a write at the cursor, moves the cursor on, and is the write as the
-// twin has it. Once the story has failed it is the zero event.
-func (l *Line) Append(actor string, p eventlog.Payload) eventlog.Event {
-	return l.AppendDraft(eventlog.Draft{Actor: actor, Payload: p})
+// Tell does a write at the cursor, moves the cursor on, and is the write as the
+// twin has it. Once the story has failed it is the zero write.
+func (l *Line) Tell(actor string, p write.Payload) write.Write {
+	return l.TellDraft(write.Draft{Actor: actor, Payload: p})
 }
 
-// AppendDraft is Append, of a draft that says more than who and what. Its time is the
+// TellDraft is Append, of a draft that says more than who and what. Its time is the
 // cursor's.
-func (l *Line) AppendDraft(d eventlog.Draft) eventlog.Event {
+func (l *Line) TellDraft(d write.Draft) write.Write {
 	if l.err != nil {
-		return eventlog.Event{}
+		return write.Write{}
 	}
 	d.At = l.cursor
 	done, _, err := l.twin.Do(d)
 	if err != nil {
-		l.Fail(fmt.Errorf("%w: %s by %q at %s: %w", ErrStory, d.Payload.EventType(), d.Actor, l.cursor.Format(time.RFC3339), err))
-		return eventlog.Event{}
+		l.Fail(fmt.Errorf("%w: %s by %q at %s: %w", ErrStory, d.Payload.WriteType(), d.Actor, l.cursor.Format(time.RFC3339), err))
+		return write.Write{}
 	}
-	l.events = append(l.events, done...)
+	l.writes = append(l.writes, done...)
 	l.cursor = l.cursor.Add(l.step)
 	return done[0]
 }
 
-// Now is the time of the next event.
+// Now is the time of the next write.
 func (l *Line) Now() time.Time { return l.cursor }
 
-// At sets the time of the next event. That event is refused if it is before one
+// At sets the time of the next write. That write is refused if it is before one
 // already told.
 func (l *Line) At(t time.Time) {
 	if t.IsZero() {
@@ -126,7 +126,7 @@ func (l *Line) At(t time.Time) {
 	l.cursor = t
 }
 
-// Wait moves the time of the next event on.
+// Wait moves the time of the next write on.
 func (l *Line) Wait(d time.Duration) {
 	if d < 0 {
 		l.Failf("Wait(%s): the story can't go back in time", d)
@@ -135,7 +135,7 @@ func (l *Line) Wait(d time.Duration) {
 	l.At(l.cursor.Add(d))
 }
 
-// Step sets how far time moves after each event: 0 puts later ones in the same second.
+// Step sets how far time moves after each write: 0 puts later ones in the same second.
 func (l *Line) Step(d time.Duration) {
 	if d < 0 {
 		l.Failf("Step(%s): a negative step", d)
@@ -144,13 +144,13 @@ func (l *Line) Step(d time.Duration) {
 	l.step = d
 }
 
-// Events are those told so far, in a story that has failed too, without what the twin made
+// Writes are those told so far, in a story that has failed too, without what the twin made
 // of them by itself.
-func (l *Line) Events() []eventlog.Event { return slices.Clone(l.events) }
+func (l *Line) Writes() []write.Write { return slices.Clone(l.writes) }
 
 // Ask has fn ask the state that the story has come to, for a step that needs an ID of what
-// was made (projection.Projection.Ask).
-func (l *Line) Ask(fn func(db projection.DB) error) error {
+// was made (statedb.State.Ask).
+func (l *Line) Ask(fn func(db statedb.DB) error) error {
 	if l.err != nil {
 		return l.err
 	}
@@ -160,7 +160,7 @@ func (l *Line) Ask(fn func(db projection.DB) error) error {
 }
 
 // Image is the world that the story has built, for a twin to go on from.
-func (l *Line) Image() (*projection.Image, error) {
+func (l *Line) Image() (*statedb.Image, error) {
 	if l.err != nil {
 		return nil, l.err
 	}

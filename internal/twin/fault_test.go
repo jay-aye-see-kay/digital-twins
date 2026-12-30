@@ -7,12 +7,12 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestDelayedOnAWallClock: a delivery the settings delay is sent as its time
@@ -24,13 +24,13 @@ func TestDelayedOnAWallClock(t *testing.T) {
 		tw := onWall(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		kept := keeping(ctx, tw)
-		tell(t, tw, eventlog.By("twin", faultdomain.FaultScripted{Webhook: &faultdomain.WebhookMatch{Event: "ping"}, Effect: faultdomain.ConnectionFailed}),
-			eventlog.By("twin", consistdomain.ConsistencySet{WebhookDelay: new(30)}),
-			eventlog.By("alice", orgdomain.AppRegistered{Slug: "bot", Name: "Bot", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}}))
+		tell(t, tw, write.By("twin", faults.FaultScripted{Webhook: &faults.WebhookMatch{Event: "ping"}, Effect: faults.ConnectionFailed}),
+			write.By("twin", consistency.ConsistencySet{WebhookDelay: new(30)}),
+			write.By("alice", orgdomain.AppRegistered{Slug: "bot", Name: "Bot", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: orgdomain.HookJSON}}))
 		if o := <-waiting(ctx, tw, time.Hour); o.err != nil || !o.Settled || o.after != 30*time.Second {
 			t.Errorf("%+v", o)
 		}
-		if got, err := tw.Webhooks(); err != nil || len(got) != 1 || got[0].Attempt == nil || got[0].Attempt.StatusCode != hookdomain.CodeNoConnection || !got[0].Attempt.At.Equal(got[0].Due) {
+		if got, err := tw.Webhooks(); err != nil || len(got) != 1 || got[0].Attempt == nil || got[0].Attempt.StatusCode != hooks.CodeNoConnection || !got[0].Attempt.At.Equal(got[0].Due) {
 			t.Errorf("%+v, %v", got, err)
 		}
 		cancel()
@@ -49,10 +49,10 @@ func TestReorderedOnAWallClock(t *testing.T) {
 		tw := onWall(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		kept := keeping(ctx, tw)
-		tell(t, tw, eventlog.By("twin", faultdomain.FaultScripted{Webhook: &faultdomain.WebhookMatch{}, Times: new(1), Effect: faultdomain.Reorder}),
-			eventlog.By("twin", faultdomain.FaultScripted{Webhook: &faultdomain.WebhookMatch{Event: "installation"}, Effect: faultdomain.Delay, Seconds: 60}),
-			eventlog.By("alice", orgdomain.AppRegistered{Slug: "far", Name: "Far", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://203.0.113.1/", ContentType: orgdomain.HookJSON}}),
-			eventlog.By("alice", orgdomain.AppInstalled{App: "far", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}}))
+		tell(t, tw, write.By("twin", faults.FaultScripted{Webhook: &faults.WebhookMatch{}, Times: new(1), Effect: faults.Reorder}),
+			write.By("twin", faults.FaultScripted{Webhook: &faults.WebhookMatch{Event: "installation"}, Effect: faults.Delay, Seconds: 60}),
+			write.By("alice", orgdomain.AppRegistered{Slug: "far", Name: "Far", Owner: "acme", Webhook: &orgdomain.Webhook{URL: "http://203.0.113.1/", ContentType: orgdomain.HookJSON}}),
+			write.By("alice", orgdomain.AppInstalled{App: "far", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}}))
 		if o := <-waiting(ctx, tw, time.Hour); !errors.Is(o.err, ErrNeverSettles) || o.after != time.Minute {
 			t.Errorf("%+v", o)
 		}

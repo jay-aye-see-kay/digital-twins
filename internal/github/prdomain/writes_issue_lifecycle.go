@@ -1,0 +1,59 @@
+package prdomain
+
+import (
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// The causes card 091 adds to a plain issue's life (docs/domain-issues.md):
+// a closed issue's reason changed, and an issue type set or cleared. REST's
+// issues/update and the GraphQL mutations (card 092) write them.
+const (
+	TypeIssueReasonChanged write.Type = "issue_reason_changed"
+	TypeIssueTypeChanged   write.Type = "issue_type_changed"
+)
+
+func issueLifecyclePayloads() []write.Payload {
+	return []write.Payload{IssueReasonChanged{}, IssueTypeChanged{}}
+}
+
+// IssueReasonChanged is the author, or someone with triage, changing why a
+// closed plain issue is closed (captured 2026-12-03, issues-rest 063: a PATCH
+// with state closed and another state_reason on a closed issue changes the
+// reason and bumps updated_at, but leaves closed_at and closed_by). The
+// reason is one a close takes, other than the one it has; duplicate_of as
+// for IssueClosed.
+type IssueReasonChanged struct {
+	Repo        string      `json:"repo"`
+	Number      int         `json:"number"`
+	Reason      StateReason `json:"reason"`
+	DuplicateOf int         `json:"duplicate_of,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (IssueReasonChanged) WriteType() write.Type { return TypeIssueReasonChanged }
+
+// IssueTypeChanged is someone with triage giving a plain issue one of its
+// repository owner's enabled issue types, by name, or clearing it with ""
+// (captured 2026-12-03, issues-rest 259 and 263: admin set and cleared a
+// type with PATCH, each bumping updated_at; triage is believed, as for the
+// other facets, where GitHub's docs say push). A user's repository has no
+// types, and neither has a pull request (believed).
+type IssueTypeChanged struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Type   string `json:"type,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (IssueTypeChanged) WriteType() write.Type { return TypeIssueTypeChanged }
+
+// Issue implements IssueEvent.
+func (p IssueReasonChanged) Issue() (string, int) { return p.Repo, p.Number }
+
+// Issue implements IssueEvent.
+func (p IssueTypeChanged) Issue() (string, int) { return p.Repo, p.Number }
+
+var (
+	_ IssueEvent = IssueReasonChanged{}
+	_ IssueEvent = IssueTypeChanged{}
+)

@@ -8,13 +8,13 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
 // sharedCache is GitHub's shared cache of anonymous REST reads, on request
-// (consistdomain.Settings.AnonymousCache, docs/consistency.md). GitHub
+// (consistency.Settings.AnonymousCache, docs/consistency.md). GitHub
 // tags an anonymous read public, max-age=60, and was seen to answer one
 // with the answer an identical read got 7 s before, after the repository
 // had been made private: status, body, Date, ETag and Last-Modified the
@@ -72,21 +72,21 @@ func (c *sharedCache) serve(r *http.Request, buf *origin.Buffer, status int) err
 	if tr := readtrace.From(ctx); tr != nil {
 		tr.Incomplete("the shared cache depends on the requests before it")
 	}
-	return c.twin.UseUp(func(tx projection.Tx) error { //nolint:wrapcheck // it says what it is
+	return c.twin.UseUp(func(tx statedb.Tx) error { //nolint:wrapcheck // it says what it is
 		return c.share(tx, key, r.Method, buf, status, time.Duration(s.AnonymousCache)*time.Second)
 	})
 }
 
 // share answers from the cache, or has it keep the answer.
-func (c *sharedCache) share(tx projection.Tx, key, method string, buf *origin.Buffer, status int, ttl time.Duration) error {
+func (c *sharedCache) share(tx statedb.Tx, key, method string, buf *origin.Buffer, status int, ttl time.Duration) error {
 	now := c.clock.Now()
-	tx.ExecAll(`DELETE FROM shared_answers WHERE at <= ?`, projection.FormatTime(now.Add(-ttl)))
+	tx.ExecAll(`DELETE FROM shared_answers WHERE at <= ?`, statedb.FormatTime(now.Add(-ttl)))
 	var kept struct {
 		status int
 		header http.Header
 		body   []byte
 	}
-	if !refused(buf.Head, status) && tx.Get(`SELECT status, header, body FROM shared_answers WHERE key = ?`, []any{key}, &kept.status, projection.ScanJSON(&kept.header), &kept.body) {
+	if !refused(buf.Head, status) && tx.Get(`SELECT status, header, body FROM shared_answers WHERE key = ?`, []any{key}, &kept.status, statedb.ScanJSON(&kept.header), &kept.body) {
 		for k, v := range buf.Head {
 			if strings.HasPrefix(k, "X-Ratelimit-") || k == "X-Github-Request-Id" {
 				kept.header[k] = v
@@ -105,7 +105,7 @@ func (c *sharedCache) share(tx projection.Tx, key, method string, buf *origin.Bu
 	if err != nil {
 		return fmt.Errorf("shared cache: %w", err)
 	}
-	tx.Exec(`INSERT OR REPLACE INTO shared_answers (key, at, status, header, body) VALUES (?, ?, ?, ?, ?)`, key, projection.FormatTime(now), status, string(header), append([]byte{}, buf.Body...))
+	tx.Exec(`INSERT OR REPLACE INTO shared_answers (key, at, status, header, body) VALUES (?, ?, ?, ?, ?)`, key, statedb.FormatTime(now), status, string(header), append([]byte{}, buf.Body...))
 	return nil
 }
 

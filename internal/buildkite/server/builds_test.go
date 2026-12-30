@@ -14,7 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -40,7 +40,7 @@ func built(t *testing.T, tell func(w *story.World, acme *story.Organization)) pi
 	w := base().
 		Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()}).
 		Do(alice, orgdomain.APITokenIssued{Token: "reads", User: alice, Organization: "acme", Description: "Reads", Scopes: []string{"read_builds", "read_agents", "read_artifacts", "read_build_logs", "read_job_env"}}).
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(10000), RESTUser: new(10000)})
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(10000), RESTUser: new(10000)})
 	acme := w.TheOrganization("acme", alice)
 	acme.Cluster("Linux", "small", "big").Pipeline("CI", "Linux", repo, ciSteps).Pipeline("First", "Linux", repo, "steps: [{command: make}]")
 	if tell != nil {
@@ -226,7 +226,7 @@ func TestSameEvent(t *testing.T) {
 	api := built(t, nil)
 	api.tell("builds/create-build", builds, all, `{"commit":"HEAD","branch":"main","message":"Try","clean_checkout":true,"ignore_pipeline_branch_filters":false,"env":{"A":"b"},"meta_data":{}}`, http.StatusCreated)
 	told := built(t, nil)
-	if err := told.event(alice, builddomain.BuildCreated{
+	if err := told.makes(alice, builddomain.BuildCreated{
 		Organization: "acme", Pipeline: "ci", Commit: "HEAD", Branch: "main", Message: new("Try"), CleanCheckout: true, Env: map[string]string{"A": "b"},
 	}); err != nil {
 		t.Fatal(err)
@@ -282,7 +282,7 @@ func TestBadBuilds(t *testing.T) {
 		}
 	}
 	if after := h.seq(); after != before {
-		t.Errorf("refusals made %d events", after-before)
+		t.Errorf("refusals made %d writes", after-before)
 	}
 	for pipeline, body := range map[string]string{
 		"filtered": `{"commit":"a","branch":"rel/1"}`, "off": `{"commit":"a","branch":"b","message":"[ci skip]","ignore_pipeline_branch_filters":true}`,
@@ -398,7 +398,7 @@ func TestListBuilds(t *testing.T) { //nolint:funlen // a table
 			t.Errorf("deleting %s: %s", pipeline, got.raw)
 		}
 	}
-	if err := h.event(alice, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "first"}); err != nil {
+	if err := h.makes(alice, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "first"}); err != nil {
 		t.Fatal(err)
 	}
 	h.tell("pipelines/update-pipeline", ci, all, `{"name":"Checks"}`, http.StatusOK)

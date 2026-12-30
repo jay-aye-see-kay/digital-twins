@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // issueHooks is acme/ledger with the reviewer App told of its issues, labels
@@ -23,7 +23,7 @@ type issueHooks struct{ *pullHooks }
 func newIssueHooks(t *testing.T, hookURL string) issueHooks {
 	t.Helper()
 	h := issueHooks{newPullHooks(t, hookURL)}
-	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"issues", "label", "milestone"}}))
+	h.f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"issues", "label", "milestone"}}))
 	return h
 }
 
@@ -223,7 +223,7 @@ func TestIssueWebhookAudience(t *testing.T) {
 		{"milestone", none, "issues: read or pull_requests: read"},
 		{"label", `{"issues":"read"}`, "metadata: read"},
 	} {
-		if said := h.f.refusal(eventlog.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "unable", Owner: "acme", URL: "https://acme.test/unable", Permissions: twintest.JSON[map[string]string](t, tc.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/unable", ContentType: orgdomain.HookJSON}, Events: []string{tc.event}})); !strings.Contains(said, tc.event) || !strings.Contains(said, tc.needs) {
+		if said := h.f.refusal(write.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "unable", Owner: "acme", URL: "https://acme.test/unable", Permissions: twintest.JSON[map[string]string](t, tc.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/unable", ContentType: orgdomain.HookJSON}, Events: []string{tc.event}})); !strings.Contains(said, tc.event) || !strings.Contains(said, tc.needs) {
 			t.Errorf("%s with %s: %s", tc.event, tc.may, said)
 		}
 	}
@@ -234,8 +234,8 @@ func TestIssueWebhookAudience(t *testing.T) {
 		{"puller", `["label","milestone"]`, pulls, pulls, "ledger"},
 		{"not-asking", `[]`, triage, triage, "ledger"},
 	} {
-		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: twintest.JSON[map[string]string](t, app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
-		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
+		h.f.tell(write.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: twintest.JSON[map[string]string](t, app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
+		h.f.tell(write.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
 	}
 	for _, step := range []struct {
 		name, method, path, body string
@@ -263,8 +263,8 @@ func TestIssueWebhooksWithheld(t *testing.T) {
 	t.Parallel()
 	h := newIssueHooks(t, world.ReviewerHookURL)
 	covers(t, h.f, `"ledger","api"`)
-	event := func(p eventlog.Payload) func() {
-		return func() { h.t.Helper(); h.f.tell(eventlog.By("owen", p)) }
+	does := func(p write.Payload) func() {
+		return func() { h.t.Helper(); h.f.tell(write.By("owen", p)) }
 	}
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/milestones", `{"title":"One"}`)
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/milestones", `{"title":"Two"}`)
@@ -283,11 +283,11 @@ func TestIssueWebhooksWithheld(t *testing.T) {
 		{"and back", h.as(world.Alice, http.MethodPatch, "/issues/2", `{"type":"Bug"}`), []string{"issues  W81"}},
 		{"its label deleted", h.as(world.Alice, http.MethodDelete, "/labels/question", ""), []string{"issues unlabeled W25", "label deleted"}},
 		{"its milestone deleted", h.as(world.Alice, http.MethodDelete, "/milestones/2", ""), []string{"issues demilestoned W25", "milestone deleted"}},
-		{"its type deleted", event(orgdomain.IssueTypeDeleted{Org: "acme", ID: bug}), []string{"issues untyped W87"}},
-		{"its assignee no longer a collaborator", event(orgdomain.CollaboratorRemoved{Repo: "acme/ledger", User: "bob"}), []string{"issues unassigned W205", "issues status_changed W84"}},
+		{"its type deleted", does(orgdomain.IssueTypeDeleted{Org: "acme", ID: bug}), []string{"issues untyped W87"}},
+		{"its assignee no longer a collaborator", does(orgdomain.CollaboratorRemoved{Repo: "acme/ledger", User: "bob"}), []string{"issues unassigned W205", "issues status_changed W84"}},
 		{"closed", h.as(world.Alice, http.MethodPatch, "/issues/2", `{"state":"closed"}`), []string{"issues closed", "issues status_changed W84"}},
-		{"for another reason", event(prdomain.IssueReasonChanged{Repo: "acme/ledger", Number: 2, Reason: prdomain.NotPlanned}), []string{"issues status_changed W83"}},
-		{"transferred", event(prdomain.IssueTransferred{Repo: "acme/ledger", Number: 2, To: "acme/api"}), []string{"issues transferred W82", "issues opened W82"}},
+		{"for another reason", does(prdomain.IssueReasonChanged{Repo: "acme/ledger", Number: 2, Reason: prdomain.NotPlanned}), []string{"issues status_changed W83"}},
+		{"transferred", does(prdomain.IssueTransferred{Repo: "acme/ledger", Number: 2, To: "acme/api"}), []string{"issues transferred W82", "issues opened W82"}},
 		{"a label's first description", func() {
 			h.as(world.Alice, http.MethodPost, "/labels", `{"name":"bare","color":"00ff00"}`)()
 			h.as(world.Alice, http.MethodPatch, "/labels/bare", `{"description":"Now"}`)()
@@ -299,8 +299,8 @@ func TestIssueWebhooksWithheld(t *testing.T) {
 			h.as(world.Alice, http.MethodPut, "/pulls/1/merge", "")()
 		}, []string{"issues opened", "issues closed W88"}},
 		{"every repository", func() {
-			h.f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"issues": "read", "metadata": "read"}}))
-			h.f.tell(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "fresh", Visibility: orgdomain.Private}))
+			h.f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"issues": "read", "metadata": "read"}}))
+			h.f.tell(write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "fresh", Visibility: orgdomain.Private}))
 		}, []string{"label created W86"}},
 	} {
 		if got := withheldFor(h.told(step.do)); !slices.Equal(got, step.want) {

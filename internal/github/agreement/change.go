@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// with returns the env reporting to t, for a subtest that appends events or
+// with returns the env reporting to t, for a subtest that makes writes or
 // moves the clock.
 func (e *env) with(t *testing.T) *env {
 	t.Helper()
@@ -67,66 +67,66 @@ func wantForkPull(en *env) {
 func underChangeSteps() []step {
 	changes := []struct {
 		name   string
-		events []eventlog.Draft
+		drafts []write.Draft
 		then   func(en *env)
 	}{
-		{"a repository is created", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public, AutoInit: true, Description: "The website"})},
+		{"a repository is created", []write.Draft{write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public, AutoInit: true, Description: "The website"})},
 			func(en *env) {
 				wantSeen(en.t, en, "erin", "acme/web", true)
 				wantSeen(en.t, en, "", "acme/web", true)
 			}},
 		// Its protection rule needs a paid plan to come along.
-		{"a public repository becomes private", []eventlog.Draft{
-			eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}),
-			eventlog.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Private}),
+		{"a public repository becomes private", []write.Draft{
+			write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}),
+			write.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Private}),
 		},
 			func(en *env) {
 				wantSeen(en.t, en, "erin", "acme/api", false)
 				wantSeen(en.t, en, "", "acme/api", false)
 				wantSeen(en.t, en, "dana", "acme/api", true)
 			}},
-		{"a non-member is granted access", []eventlog.Draft{eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/ops", User: "frank", Permission: orgdomain.Write})},
+		{"a non-member is granted access", []write.Draft{write.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/ops", User: "frank", Permission: orgdomain.Write})},
 			func(en *env) {
 				wantSeen(en.t, en, "frank", "acme/ops", true)
 				wantSeen(en.t, en, "erin", "acme/ops", false)
 			}},
-		{"a member leaves a repository's collaborators", []eventlog.Draft{eventlog.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/ops", User: "bob"})}, nil},
-		{"the base permission drops to none", []eventlog.Draft{eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.None)})},
+		{"a member leaves a repository's collaborators", []write.Draft{write.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/ops", User: "bob"})}, nil},
+		{"the base permission drops to none", []write.Draft{write.By("owen", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.None)})},
 			func(en *env) {
 				wantSeen(en.t, en, "dana", "acme/ops", false) // dana had only base read
 				wantSeen(en.t, en, "alice", "acme/ops", true) // alice has a direct grant
 			}},
-		{"someone joins", []eventlog.Draft{
-			eventlog.By("zed", orgdomain.UserCreated{Login: "zed", Name: "Zed"}),
-			eventlog.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "zed", Role: orgdomain.RoleAdmin}),
-			eventlog.By("zed", orgdomain.InvitationAccepted{Org: "acme", Invitee: "zed"}),
-			eventlog.By("zed", orgdomain.MembershipPublicised{Org: "acme", Member: "zed"}),
+		{"someone joins", []write.Draft{
+			write.By("zed", orgdomain.UserCreated{Login: "zed", Name: "Zed"}),
+			write.By("owen", orgdomain.MemberInvited{Org: "acme", Invitee: "zed", Role: orgdomain.RoleAdmin}),
+			write.By("zed", orgdomain.InvitationAccepted{Org: "acme", Invitee: "zed"}),
+			write.By("zed", orgdomain.MembershipPublicised{Org: "acme", Member: "zed"}),
 		}, nil},
-		{"the organisation's profile changes", []eventlog.Draft{eventlog.By("owen", orgdomain.OrgProfileChanged{Org: "acme", Name: new("Acme Inc"), Description: new("Renamed"), Location: new("Hobart")})}, nil},
-		{"a repository is forked", []eventlog.Draft{eventlog.By("alice", orgdomain.RepoForked{Source: "acme/api", Owner: "alice", Name: "api"})},
+		{"the organisation's profile changes", []write.Draft{write.By("owen", orgdomain.OrgProfileChanged{Org: "acme", Name: new("Acme Inc"), Description: new("Renamed"), Location: new("Hobart")})}, nil},
+		{"a repository is forked", []write.Draft{write.By("alice", orgdomain.RepoForked{Source: "acme/api", Owner: "alice", Name: "api"})},
 			func(en *env) {
 				wantSeen(en.t, en, "alice", "alice/api", true)
 				wantSeen(en.t, en, "erin", "alice/api", false)
 			}},
-		{"a pull request is opened from the fork", []eventlog.Draft{
-			eventlog.By("alice", prdomain.CommitsPushed{Repo: "alice/api", Branch: "from-fork", From: "main", Commits: []prdomain.PushedCommit{{Message: "From the fork", Files: []prdomain.File{{Path: "fork.txt", Content: "fork\n"}}}}}),
-			eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "From the fork", Base: "main", Head: "from-fork", HeadRepo: "alice/api", MaintainerCanModify: true}),
+		{"a pull request is opened from the fork", []write.Draft{
+			write.By("alice", prdomain.CommitsPushed{Repo: "alice/api", Branch: "from-fork", From: "main", Commits: []prdomain.PushedCommit{{Message: "From the fork", Files: []prdomain.File{{Path: "fork.txt", Content: "fork\n"}}}}}),
+			write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "From the fork", Base: "main", Head: "from-fork", HeadRepo: "alice/api", MaintainerCanModify: true}),
 		},
 			wantForkPull},
-		{"a repository is archived", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/billing"})}, nil},
-		{"follows, keys and social accounts change", []eventlog.Draft{
-			eventlog.By("erin", orgdomain.UserUnfollowed{Login: "erin", Target: "alice"}),
-			eventlog.By("zed", orgdomain.UserFollowed{Login: "zed", Target: "alice"}),
-			eventlog.By("alice", orgdomain.UserFollowed{Login: "alice", Target: "zed"}),
-			eventlog.By("zed", orgdomain.SSHKeyAdded{Login: "zed", Use: orgdomain.SSHAuthentication, Title: "Zed's", Key: zedKey}),
-			eventlog.By("frank", orgdomain.SocialAccountRemoved{Login: "frank", URLs: []string{"https://bsky.app/profile/frank.bsky.social"}}),
-			eventlog.By("zed", orgdomain.SocialAccountAdded{Login: "zed", URLs: []string{"https://www.youtube.com/@zed"}}),
+		{"a repository is archived", []write.Draft{write.By("owen", orgdomain.RepoArchived{Repo: "acme/billing"})}, nil},
+		{"follows, keys and social accounts change", []write.Draft{
+			write.By("erin", orgdomain.UserUnfollowed{Login: "erin", Target: "alice"}),
+			write.By("zed", orgdomain.UserFollowed{Login: "zed", Target: "alice"}),
+			write.By("alice", orgdomain.UserFollowed{Login: "alice", Target: "zed"}),
+			write.By("zed", orgdomain.SSHKeyAdded{Login: "zed", Use: orgdomain.SSHAuthentication, Title: "Zed's", Key: zedKey}),
+			write.By("frank", orgdomain.SocialAccountRemoved{Login: "frank", URLs: []string{"https://bsky.app/profile/frank.bsky.social"}}),
+			write.By("zed", orgdomain.SocialAccountAdded{Login: "zed", URLs: []string{"https://www.youtube.com/@zed"}}),
 		}, nil},
 	}
 	steps := make([]step, 0, len(changes)+1)
 	for _, c := range changes {
 		// Each change lands on its own second, so updated_at moves.
-		steps = append(steps, step{name: c.name, events: c.events, advance: time.Hour, then: c.then})
+		steps = append(steps, step{name: c.name, drafts: c.drafts, advance: time.Hour, then: c.then})
 	}
 	return append(steps, commitCommentStep())
 }
@@ -136,21 +136,21 @@ func underChangeSteps() []step {
 func commitCommentStep() step {
 	return step{
 		name: "commits are commented on", advance: time.Hour,
-		events: []eventlog.Draft{
-			eventlog.By("owen", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiMainSHA, Body: "Does this change the default timeout?"}),
-			eventlog.By("alice", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiMainSHA, Body: "It doesn't."}),
-			eventlog.By("alice", prdomain.CommitCommentPosted{Repo: "acme/ops", SHA: opsMainSHA, Body: "Rolled out on Tuesday."}),
+		drafts: []write.Draft{
+			write.By("owen", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiMainSHA, Body: "Does this change the default timeout?"}),
+			write.By("alice", prdomain.CommitCommentPosted{Repo: "acme/api", SHA: apiMainSHA, Body: "It doesn't."}),
+			write.By("alice", prdomain.CommitCommentPosted{Repo: "acme/ops", SHA: opsMainSHA, Body: "Rolled out on Tuesday."}),
 		},
-		// Card 355: and reacted to. The comments' IDs are their events' sequences, which a
-		// step's text can't know, so these events are made once those are read.
-		late: func(en *env) []eventlog.Draft {
-			var out []eventlog.Draft
+		// Card 355: and reacted to. The comments' IDs are their writes' sequences, which a
+		// step's text can't know, so these writes are made once those are read.
+		late: func(en *env) []write.Draft {
+			var out []write.Draft
 			for i, c := range list(en.client(en.t, "", 100).get(viewerNamed("alice"), "/repos/acme/api/comments").body) {
 				id := num(obj(c)["id"])
-				out = append(out, eventlog.By("alice", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: int64(id), Content: prdomain.Eyes}))
+				out = append(out, write.By("alice", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: int64(id), Content: prdomain.Eyes}))
 				if i == 0 {
-					out = append(out, eventlog.By("owen", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: int64(id), Content: prdomain.ThumbsUp}),
-						eventlog.By("owen", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: int64(id), Content: prdomain.Eyes}))
+					out = append(out, write.By("owen", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: int64(id), Content: prdomain.ThumbsUp}),
+						write.By("owen", prdomain.CommitCommentReactionAdded{Repo: "acme/api", Comment: int64(id), Content: prdomain.Eyes}))
 				}
 			}
 			return out
@@ -166,7 +166,7 @@ func commitCommentStep() step {
 }
 
 // The tips of main in the base world's acme/api and acme/ops, which are the same in every
-// run: a step's events are text, and can't read them.
+// run: a step's writes are text, and can't read them.
 const (
 	apiMainSHA = "712d8d3f13faa4dc7587b77d59cc8f58e501e5ae"
 	opsMainSHA = "87bb88ad659d5eba6a9e2134eb96a89e51ea517f"

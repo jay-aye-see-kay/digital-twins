@@ -10,18 +10,18 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Branch protection's writes (card 167,
 // docs/domain-branch-protection.md#reading-and-writing-rules). Each works out
 // the whole rule as it is to stand, from the rule there is and the body
-// (ruleFrom, reviewsFrom), and records it as one event (writeRule). A setting
+// (ruleFrom, reviewsFrom), and records it as one write (writeRule). A setting
 // the domain doesn't build is its refusal, a 501 naming it.
 
 // protectionBody is a PUT's body. The generated decoder has checked it, so a
@@ -231,12 +231,12 @@ func (s *service) checksFrom(ctx context.Context, x *exchange, v auth.Viewer, p 
 const anyApp = -1
 
 // pinChecks are required checks given without an App, each with the one
-// GitHub picks, by the projection's one rule for it (prproj's PinChecks). The
-// event records what it settled. What it can't settle is refused by name.
+// GitHub picks, by the state's one rule for it (prdb's PinChecks). The
+// write records what it settled. What it can't settle is refused by name.
 func (s *service) pinChecks(ctx context.Context, x *exchange, v auth.Viewer, p protected, names []string) ([]prdomain.RequiredCheck, error) {
 	checks, err := s.pulls.PinChecks(ctx, v, p.repo.ID, names)
 	switch {
-	case errors.Is(err, prproj.ErrPinUnsettled):
+	case errors.Is(err, prdb.ErrPinUnsettled):
 		return nil, x.notImplemented(err.Error() + " (give its app_id in checks, or -1 for any)")
 	case err != nil:
 		return nil, fmt.Errorf("required checks: %w", err)
@@ -246,7 +246,7 @@ func (s *service) pinChecks(ctx context.Context, x *exchange, v auth.Viewer, p p
 
 // writeRule makes rule the branch's own: created where the branch has none
 // (a wildcard's stays, and the new one wins), else edited. One that changes
-// nothing appends nothing, as for the other writes that restate a resource.
+// nothing writes nothing, as for the other writes that restate a resource.
 func (s *service) writeRule(x *exchange, v auth.Viewer, p protected, rule prdomain.ProtectionRule) error {
 	repo := p.repo.FullName()
 	if !p.own() {
@@ -280,7 +280,7 @@ func (s *service) showable(ctx context.Context, x *exchange, v auth.Viewer, p pr
 	return nil
 }
 
-// ruleRefusals answer the domain refusing a rule: what it doesn't model, and
+// ruleRefusals answer the check refusing a rule: what it doesn't model, and
 // a value GitHub's answer to isn't documented. s.protected has answered who,
 // which repository and the plan.
 func (x *exchange) ruleRefusals() refusals {
@@ -289,8 +289,8 @@ func (x *exchange) ruleRefusals() refusals {
 	}
 	return refusals{cases: []refusalCase{
 		{err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection},
-		{err: eventlog.ErrReference, detail: named}, // a user, team or App that isn't there
-		{err: eventlog.ErrInvalid, detail: named},   // a context that is blank or too long
+		{err: write.ErrReference, detail: named}, // a user, team or App that isn't there
+		{err: write.ErrInvalid, detail: named},   // a context that is blank or too long
 	}}
 }
 

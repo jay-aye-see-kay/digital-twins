@@ -22,8 +22,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The toy with an outbox (internal/engine/outbox): a ring owes the chime a webhook
@@ -40,9 +40,9 @@ type phoned struct {
 	Answer string `json:"answer,omitempty"`
 }
 
-func (phoned) EventType() eventlog.Type { return "phoned" }
-func (phoned) Unstepped()               {}
-func (p phoned) AttemptOf() int64       { return p.Call }
+func (phoned) WriteType() write.Type { return "phoned" }
+func (phoned) Unstepped()            {}
+func (p phoned) AttemptOf() int64    { return p.Call }
 
 const (
 	chimeSecret = "ding"
@@ -66,7 +66,7 @@ func (c calling) json() json.RawMessage {
 // callRules are the toy's outbox.Rules: base is where everyone it calls is.
 type callRules struct {
 	base  string
-	state *projection.Projection
+	state *statedb.State
 	box   *outbox.Outbox
 	// fault is that of a numbered door's calls.
 	fault *outbox.Fault
@@ -88,14 +88,14 @@ func (r *callRules) count(query string, args ...any) (n int, err error) {
 	return n, err //nolint:wrapcheck // for the test to see
 }
 
-func (r *callRules) Owes(ev eventlog.Event) (func() ([]outbox.Call, error), error) {
-	switch p := ev.Payload.(type) {
+func (r *callRules) Owes(w write.Write) (func() ([]outbox.Call, error), error) {
+	switch p := w.Payload.(type) {
 	case bellRung:
 		if n, err := strconv.Atoi(p.Door); err == nil { // a door with a number wakes as many
-			return now(slices.Repeat([]outbox.Call{{URL: r.base + "/chime", Due: ev.At, Fault: r.fault, About: calling{Door: p.Door}.json()}}, n)...), nil
+			return now(slices.Repeat([]outbox.Call{{URL: r.base + "/chime", Due: w.At, Fault: r.fault, About: calling{Door: p.Door}.json()}}, n)...), nil
 		}
 		return now(outbox.Call{
-			URL: r.base + "/chime", Body: fmt.Appendf(nil, `{"door":%q}`, p.Door), Due: ev.At, About: calling{Door: p.Door}.json(),
+			URL: r.base + "/chime", Body: fmt.Appendf(nil, `{"door":%q}`, p.Door), Due: w.At, About: calling{Door: p.Door}.json(),
 		}), nil
 	case doorRemoved:
 		rings, err := r.count(`SELECT rings FROM doors WHERE name = ?`, p.Door)
@@ -104,12 +104,12 @@ func (r *callRules) Owes(ev eventlog.Event) (func() ([]outbox.Call, error), erro
 		}
 		return func() ([]outbox.Call, error) {
 			left, err := r.count(`SELECT count(*) FROM doors`)
-			return []outbox.Call{r.api(ev, p.Door, fmt.Sprintf(`{"state":"removed","rings":%d,"left":%d}`, rings, left))}, err
+			return []outbox.Call{r.api(w, p.Door, fmt.Sprintf(`{"state":"removed","rings":%d,"left":%d}`, rings, left))}, err
 		}, nil
 	case bellAnswered:
-		return now(r.api(ev, p.Door, `{"state":"answered"}`)), nil
+		return now(r.api(w, p.Door, `{"state":"answered"}`)), nil
 	case bellMissed:
-		return now(outbox.Call{Due: ev.At, Reason: "nobody knows what a missed bell sends", About: calling{Door: "front"}.json()}), nil
+		return now(outbox.Call{Due: w.At, Reason: "nobody knows what a missed bell sends", About: calling{Door: "front"}.json()}), nil
 	case phoned:
 		c, _, err := r.box.Find(p.Call)
 		if err != nil {
@@ -121,15 +121,15 @@ func (r *callRules) Owes(ev eventlog.Event) (func() ([]outbox.Call, error), erro
 		}
 		if p.Code >= 500 && !about.Again {
 			about.Again = true
-			return now(outbox.Call{URL: c.URL, Headers: c.Headers, Body: c.Body, Due: ev.At.Add(10 * time.Second), About: about.json()}), nil
+			return now(outbox.Call{URL: c.URL, Headers: c.Headers, Body: c.Body, Due: w.At.Add(10 * time.Second), About: about.json()}), nil
 		}
 	}
 	return nil, nil //nolint:nilnil // it owes nobody anything
 }
 
-func (r *callRules) api(ev eventlog.Event, door, body string) outbox.Call {
+func (r *callRules) api(w write.Write, door, body string) outbox.Call {
 	return outbox.Call{
-		URL: r.base + "/api/doors/" + door, Body: []byte(body), Due: ev.At, About: calling{Door: door}.json(),
+		URL: r.base + "/api/doors/" + door, Body: []byte(body), Due: w.At, About: calling{Door: door}.json(),
 		Headers: []outbox.Header{{Name: "Authorization", Value: "Bearer " + apiToken}, {Name: "Content-Type", Value: "application/json"}},
 	}
 }
@@ -169,9 +169,9 @@ func newCallingToy(t *testing.T, clk *clock.Clock, base string) *callingToy {
 }
 
 // callingToyOf is one that goes on from an image, with a clock or, if that is nil, the image's.
-func callingToyOf(t *testing.T, from *projection.Image, clk *clock.Clock, base string) *callingToy {
+func callingToyOf(t *testing.T, from *statedb.Image, clk *clock.Clock, base string) *callingToy {
 	t.Helper()
-	state, err := engine.NewState(from, doorbells(), projection.Module{Name: "phones", Payloads: []eventlog.Payload{phoned{}}}, outbox.Module())
+	state, err := engine.NewState(from, doorbells(), statedb.Module{Name: "phones", Payloads: []write.Payload{phoned{}}}, outbox.Module())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func callingToyOf(t *testing.T, from *projection.Image, clk *clock.Clock, base s
 	if rules.box, err = outbox.New(state, rules, outbox.Config{Timeout: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
-	tw := toyOf(t, engine.Config{Clock: clk, State: state, Around: []projection.Around{rules.box.Around}})
+	tw := toyOf(t, engine.Config{Clock: clk, State: state, Around: []statedb.Around{rules.box.Around}})
 	rules.box.Begin(tw.held)
 	return &callingToy{toy: tw, box: rules.box, rules: rules, h: control.New(tw.Shell, rules.box.Waiting, rules.box.Routes(func(c outbox.Call, whole bool) any {
 		shown := map[string]any{"id": c.ID, "state": c.State, "about": c.About}
@@ -259,8 +259,8 @@ func TestWhatFallsDueInBetween(t *testing.T) {
 	first.did(t, "owner", doorAdded{Door: "front"})
 	first.did(t, "visitor", bellRung{Door: "front"})
 	// Which is a dump whose clock ran on for longer than nobody answers.
-	if err := first.state.Atomically(func(tx projection.Tx) error {
-		tx.Exec(`UPDATE clock SET now = ?`, projection.FormatTime(start().Add(2*patience)))
+	if err := first.state.Atomically(func(tx statedb.Tx) error {
+		tx.Exec(`UPDATE clock SET now = ?`, statedb.FormatTime(start().Add(2*patience)))
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -326,8 +326,8 @@ func TestToyOutbox(t *testing.T) {
 	listsAPage(c)
 }
 
-// TestToyOwesTooMany: an event that owes more calls than it has IDs for breaks nothing. The
-// last of them says how many aren't sent, a load makes the same, and the next event's have
+// TestToyOwesTooMany: a write that owes more calls than it has IDs for breaks nothing. The
+// last of them says how many aren't sent, a load makes the same, and the next write's have
 // IDs of their own.
 func TestToyOwesTooMany(t *testing.T) {
 	t.Parallel()
@@ -417,7 +417,7 @@ func TestToyOwesWhatWasAndIs(t *testing.T) {
 	they := newCalled(t)
 	tw := newCallingToy(t, stepFrom(t, start()), they.url)
 	tw.did(t, "owner", doorAdded{Door: "front"}, doorAdded{Door: "back"})
-	ringAndRemove := []eventlog.Draft{{Actor: "visitor", Payload: bellRung{Door: "front"}}, {Actor: "owner", Payload: doorRemoved{Door: "front"}}}
+	ringAndRemove := []write.Draft{{Actor: "visitor", Payload: bellRung{Door: "front"}}, {Actor: "owner", Payload: doorRemoved{Door: "front"}}}
 	if _, failed, err := tw.Do(append(ringAndRemove, ringAndRemove...)...); failed != 2 {
 		t.Fatalf("a ring at a door that is gone: %d, %v", failed, err)
 	}
@@ -440,7 +440,7 @@ func TestToyOutboxOnAWallClock(t *testing.T) {
 	c := caller{t, tw.h}
 	they.answer = func(path string) (int, string) {
 		if path == "/chime" {
-			if _, _, err := tw.Do(eventlog.By("owner", bellAnswered{Door: "front"})); err != nil {
+			if _, _, err := tw.Do(write.By("owner", bellAnswered{Door: "front"})); err != nil {
 				t.Error(err)
 			}
 		}
@@ -454,7 +454,7 @@ func TestToyOutboxOnAWallClock(t *testing.T) {
 	var ringers sync.WaitGroup
 	for range rings {
 		ringers.Go(func() {
-			if _, _, err := tw.Do(eventlog.By("visitor", bellRung{Door: "front"})); err != nil {
+			if _, _, err := tw.Do(write.By("visitor", bellRung{Door: "front"})); err != nil {
 				t.Error(err)
 			}
 			if _, err := tw.box.Read(); err != nil {

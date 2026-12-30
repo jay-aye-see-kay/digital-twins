@@ -7,10 +7,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerReportsChecksOverGraphQL: a CI App reports a run through
@@ -155,7 +155,7 @@ func graphqlErrors(c lifecycleClient, query string) []graphqlError {
 
 // TestCheckWritesAreTheSameEvent (card 143): each check write, sent over
 // REST to one twin and as its GraphQL mutation to another from the same
-// seed and clock, appends the same event: the same type, actor, payload and
+// seed and clock, makes the same write: the same type, actor, payload and
 // time. Between them they turn acme-ci's automatic suites off, push, create
 // a suite, create a run with every field, update it twice, and rerequest the
 // suite.
@@ -243,22 +243,22 @@ func sameRunWrites(t *testing.T, send func(token, method, path, body string, sta
 
 }
 
-// assertSameEvents fails unless both twins appended the same n events after
+// assertSameEvents fails unless both twins wrote the same n events after
 // seq.
 func assertSameEvents(t *testing.T, a, b *twintest.Twin, seq int64, n int) {
 	t.Helper()
-	got, want := b.EventsAfter(seq), a.EventsAfter(seq)
+	got, want := b.WritesAfter(seq), a.WritesAfter(seq)
 	if len(want) != n || len(got) != len(want) {
-		t.Fatalf("REST appended %d events, GraphQL %d; want %d each", len(want), len(got), n)
+		t.Fatalf("REST wrote %d writes, GraphQL %d; want %d each", len(want), len(got), n)
 	}
 	for i := range want {
-		if d := eventDiff(want[i], got[i]); d != "" {
-			t.Errorf("event %d: %s", i+1, d)
+		if d := writeDiff(want[i], got[i]); d != "" {
+			t.Errorf("write %d: %s", i+1, d)
 		}
 	}
 }
 
-func eventDiff(rest, gql eventlog.Event) string {
+func writeDiff(rest, gql write.Write) string {
 	rp, err := json.Marshal(rest.Payload)
 	if err != nil {
 		return err.Error()

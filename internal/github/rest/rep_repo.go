@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // A repository is the same fields in three schemas (minimal-repository in an
@@ -25,7 +25,7 @@ import (
 // quirk (docs/domain.md); its watchers proper are subscribers_count, on the
 // full representation only. An App's token and JWT are their own case (in
 // the body).
-func (s *service) repoObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo) (*obj, error) {
+func (s *service) repoObj(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo) (*obj, error) {
 	forks, err := s.reader.ForkCount(ctx, r.ID)
 	if err != nil {
 		return nil, fmt.Errorf("fork count: %w", err)
@@ -71,7 +71,7 @@ func (s *service) repoObj(ctx context.Context, x *exchange, v auth.Viewer, r org
 // fields every repository representation starts with: all a repository
 // invitation shows of it (captured: org-reads), and the fields
 // minimal-repository requires.
-func (x *exchange) simpleRepoObj(r orgproj.Repo) *obj {
+func (x *exchange) simpleRepoObj(r orgdb.Repo) *obj {
 	api := x.repoAPI(r.FullName())
 	o := newObj().
 		set("id", r.ID).set("node_id", r.NodeID()).set("name", r.Name).set("full_name", r.FullName()).
@@ -97,8 +97,8 @@ func (x *exchange) simpleRepoObj(r orgproj.Repo) *obj {
 // use_squash_pr_title_as_default). Every viewer gets network_count,
 // temp_clone_token (tempCloneToken), and an organisation's repository
 // custom_properties; an admin security_and_analysis, on a public repository
-// only (orgproj.SecurityAndAnalysis).
-func (s *service) fullRepoObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo) (*obj, error) {
+// only (orgdb.SecurityAndAnalysis).
+func (s *service) fullRepoObj(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo) (*obj, error) {
 	o, err := s.repoObj(ctx, x, v, r)
 	if err != nil {
 		return nil, err
@@ -113,13 +113,13 @@ func (s *service) fullRepoObj(ctx context.Context, x *exchange, v auth.Viewer, r
 			set(fieldMergeTitle, st.MergeCommitTitle).set(fieldMergeMessage, st.MergeCommitMessage)
 	}
 	o.set("network_count", r.NetworkCount).set("temp_clone_token", tempCloneToken(v, r))
-	if r.Owner.Kind == orgproj.KindOrganization {
+	if r.Owner.Kind == orgdb.KindOrganization {
 		o.set("custom_properties", customProperties(r))
 	}
 	if r.Security != nil && !r.Private() {
 		o.set("security_and_analysis", securityAndAnalysis(*r.Security))
 	}
-	if r.Owner.Kind == orgproj.KindOrganization {
+	if r.Owner.Kind == orgdb.KindOrganization {
 		o.set("organization", x.simpleUser(r.Owner))
 	}
 	_, subscribers, err := s.reader.StarCounts(ctx, r.ID)
@@ -131,7 +131,7 @@ func (s *service) fullRepoObj(ctx context.Context, x *exchange, v auth.Viewer, r
 		return o, nil
 	}
 	parent, err := s.reader.RepoByID(ctx, v, *r.ParentID)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return o, nil
 	}
 	if err != nil {
@@ -145,7 +145,7 @@ func (s *service) fullRepoObj(ctx context.Context, x *exchange, v auth.Viewer, r
 	source := parent
 	for source.Fork && source.ParentID != nil {
 		next, err := s.reader.RepoByID(ctx, v, *source.ParentID)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return o, nil
 		}
 		if err != nil {
@@ -163,7 +163,7 @@ func (s *service) fullRepoObj(ctx context.Context, x *exchange, v auth.Viewer, r
 // tempCloneToken is GitHub's temporary credential for cloning a private
 // repository: "" for a public one, and null for an anonymous caller
 // (captured 2026-12-02 and 2026-12-03, every repos/get of the lab).
-func tempCloneToken(v auth.Viewer, r orgproj.Repo) any {
+func tempCloneToken(v auth.Viewer, r orgdb.Repo) any {
 	if v == "" {
 		return nil
 	}
@@ -171,7 +171,7 @@ func tempCloneToken(v auth.Viewer, r orgproj.Repo) any {
 }
 
 // securityAndAnalysis is REST's security_and_analysis of a repository.
-func securityAndAnalysis(sa orgproj.SecurityAndAnalysis) *obj {
+func securityAndAnalysis(sa orgdb.SecurityAndAnalysis) *obj {
 	status := func(on bool) *obj {
 		if on {
 			return newObj().set("status", "enabled")

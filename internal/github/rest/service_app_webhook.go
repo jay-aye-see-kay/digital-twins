@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"net/url"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // An App's webhook configuration (card 181, docs/webhooks.md#configuration),
@@ -29,9 +29,9 @@ const theConfiguration = "the webhook configuration"
 
 // appWebhook is the App's webhook, or for an App without one the 501 of what was
 // asked for (open question W15).
-func (s *service) appWebhook(ctx context.Context, x *exchange, a orgproj.App, what string) (orgproj.Webhook, error) {
+func (s *service) appWebhook(ctx context.Context, x *exchange, a orgdb.App, what string) (orgdb.Webhook, error) {
 	h, err := s.reader.AppWebhook(ctx, a.Slug)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return h, x.unrecorded(what + " of an App with no webhook")()
 	}
 	if err != nil {
@@ -40,7 +40,7 @@ func (s *service) appWebhook(ctx context.Context, x *exchange, a orgproj.App, wh
 	return h, nil
 }
 
-func (s *service) webhookConfig(ctx context.Context, x *exchange, a orgproj.App) (*oas.WebhookConfig, error) {
+func (s *service) webhookConfig(ctx context.Context, x *exchange, a orgdb.App) (*oas.WebhookConfig, error) {
 	h, err := s.appWebhook(ctx, x, a, theConfiguration)
 	if err != nil {
 		return nil, err
@@ -48,7 +48,7 @@ func (s *service) webhookConfig(ctx context.Context, x *exchange, a orgproj.App)
 	return webhookConfigBody(h)
 }
 
-func webhookConfigBody(h orgproj.Webhook) (*oas.WebhookConfig, error) {
+func webhookConfigBody(h orgdb.Webhook) (*oas.WebhookConfig, error) {
 	var out oas.WebhookConfig
 	if err := decodeInto(hookConfigObj(h), &out); err != nil {
 		return nil, err
@@ -58,7 +58,7 @@ func webhookConfigBody(h orgproj.Webhook) (*oas.WebhookConfig, error) {
 
 // hookConfigObj is a webhook's configuration as GitHub shows it: here, and in a
 // ping's payload.
-func hookConfigObj(h orgproj.Webhook) *obj {
+func hookConfigObj(h orgdb.Webhook) *obj {
 	o := newObj().set("url", h.URL).set("content_type", string(h.ContentType))
 	if h.Secret != nil { // optional in the schema: left out when there is none
 		o.set("secret", orgdomain.HookSecretMask)
@@ -113,7 +113,7 @@ func (s *service) AppsUpdateWebhookConfigForApp(ctx context.Context, req *oas.Ap
 		}
 		p.InsecureSSL = &insecure
 	}
-	if err := s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), p, refusals{cases: []refusalCase{x.named(eventlog.ErrInvalid)}}); err != nil {
+	if err := s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), p, refusals{cases: []refusalCase{x.named(write.ErrInvalid)}}); err != nil {
 		return nil, err
 	}
 	return s.webhookConfig(ctx, x, a)

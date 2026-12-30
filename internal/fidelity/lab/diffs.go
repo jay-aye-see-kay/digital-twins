@@ -42,7 +42,7 @@ type diffTimes struct {
 // diffChapter is a diff capture's acts: alpha makes the base and the head
 // as one commit each through the Git Data API (blobs, a tree, a commit, a
 // branch: so the commit is dated before its branch exists, and in alpha's
-// zone), opens a pull request between them, and closes it. Every event of
+// zone), opens a pull request between them, and closes it. Every write of
 // those two acts is a Git Data write's, which the replay makes itself.
 func diffChapter(scenario string, trees [2]map[string]string, number int, t diffTimes, extra ...act) []act {
 	base := "capture/" + scenario + "-base-" + t.run

@@ -8,7 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
@@ -66,7 +66,7 @@ func (l *linkServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		if rule, ok := faults.Deferred(r.Context()); ok {
-			faults.Write(buf, rule, faults.Request{Now: l.twin.Clock().Now(), RequestID: id})
+			faults.Write(buf, rule, faults.Call{Now: l.twin.Clock().Now(), RequestID: id})
 			faulted = true
 		}
 		if faulted {
@@ -136,7 +136,7 @@ func (l *logDownloads) refuse(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errLink):
 		linkRefused(w, http.StatusForbidden, err.Error())
-	case errors.Is(err, prproj.ErrNotFound), errors.Is(err, joblog.ErrNone), errors.Is(err, joblog.ErrExpired), errors.Is(err, joblog.ErrUntold):
+	case errors.Is(err, prdb.ErrNotFound), errors.Is(err, joblog.ErrNone), errors.Is(err, joblog.ErrExpired), errors.Is(err, joblog.ErrUntold):
 		linkRefused(w, http.StatusNotFound, "the log is gone since the link to it was made: "+err.Error())
 	default:
 		writeTwinError(w, err)

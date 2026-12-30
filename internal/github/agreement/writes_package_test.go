@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgimage"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgimage"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestPackageWritesReadBack (card 208): each owner's form of deleting and
@@ -24,17 +24,17 @@ func TestPackageWritesReadBack(t *testing.T) {
 		{"frank", "/user/packages/container/tool", "frank/tool"},
 	} {
 		token := strings.ReplaceAll(c.name, "/", "-")
-		event := func(p eventlog.Payload) {
+		does := func(p write.Payload) {
 			t.Helper()
-			en.appendEvents(eventlog.By(c.login, p))
+			en.tell(write.By(c.login, p))
 		}
-		event(orgdomain.TokenIssued{Token: token, Login: c.login, Scopes: []string{"write:packages", "delete:packages"}})
+		does(orgdomain.TokenIssued{Token: token, Login: c.login, Scopes: []string{"write:packages", "delete:packages"}})
 		for _, tag := range []string{"1", "2"} {
 			push, err := pkgimage.Image{Layers: [][]byte{[]byte(tag)}}.Push(c.name, tag)
 			if err != nil {
 				t.Fatal(err)
 			}
-			event(push)
+			does(push)
 		}
 		who := viewerNamed(c.login)
 		who.Token = token

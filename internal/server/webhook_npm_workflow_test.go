@@ -9,12 +9,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgnpm"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgnpm"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const abacus = "@acme/abacus" // whose repository is acme/ledger
@@ -144,8 +144,8 @@ func TestNPMWebhookAudience(t *testing.T) {
 	if got := h.told(h.toNPM(registry, put, at, pkgtest.NPMBody(npmPublish(t, abacus, "1.1.0")), http.StatusCreated)); len(got) != 1 || got[0].State != "owed" {
 		t.Errorf("a second version, of a package that is linked already: %+v", got)
 	}
-	h.f.tell(eventlog.By("owen", pkgdomain.PackageInheritanceChanged{Kind: pkgdomain.NPM, Package: abacus}))
-	h.f.tell(eventlog.By("owen", pkgdomain.PackageAccessGranted{Kind: pkgdomain.NPM, Package: abacus, User: "alice", Role: pkgdomain.RoleWrite}))
+	h.f.tell(write.By("owen", pkgdomain.PackageInheritanceChanged{Kind: pkgdomain.NPM, Package: abacus}))
+	h.f.tell(write.By("owen", pkgdomain.PackageAccessGranted{Kind: pkgdomain.NPM, Package: abacus, User: "alice", Role: pkgdomain.RoleWrite}))
 	if got := h.told(h.toNPM(registry, put, at, pkgtest.NPMBody(npmPublish(t, abacus, "1.2.0")), http.StatusCreated)); len(got) != 1 || got[0].State != "withheld" || got[0].Reason != withheldApart {
 		t.Errorf("not inheriting: %+v", got)
 	}

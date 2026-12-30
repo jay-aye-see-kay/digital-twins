@@ -12,13 +12,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -27,10 +27,10 @@ const (
 	npmGitHub = "https://npm.pkg.github.com"
 )
 
-// append adds an event of alice's.
-func (f *fixture) append(p eventlog.Payload) {
+// tell adds a write of alice's.
+func (f *fixture) tell(p write.Payload) {
 	f.t.Helper()
-	f.twin.Tell(f.t, eventlog.By("alice", p))
+	f.twin.Tell(f.t, write.By("alice", p))
 }
 
 // probed is a twin with public packages by the names of those the probe asked for,
@@ -60,19 +60,19 @@ func newProbed(t *testing.T, capture *fidelity.Capture) *probed {
 	p.hosts = map[string]string{ghcr: docker.URL, npmGitHub: node.URL}
 
 	for _, org := range []string{"homebrew", "github"} {
-		p.append(orgdomain.OrgCreated{Login: org})
+		p.tell(orgdomain.OrgCreated{Login: org})
 	}
 	const hello, throttle = "homebrew/core/hello", "@github/mini-throttle"
 	image := pkgtest.Image(hello, "", nil, []byte("a layer"))
-	p.append(image)
+	p.tell(image)
 	index := pkgtest.Index(hello, "", nil, image)
 	for _, tag := range tagsOf(t, capture) {
 		index.Tag = tag
-		p.append(index)
+		p.tell(index)
 	}
-	p.append(pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.Container, Package: hello, Visibility: pkgdomain.Public})
-	p.append(pkgtest.NPM(throttle, "1.0.0", "", "", "latest"))
-	p.append(pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.NPM, Package: throttle, Visibility: pkgdomain.Public})
+	p.tell(pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.Container, Package: hello, Visibility: pkgdomain.Public})
+	p.tell(pkgtest.NPM(throttle, "1.0.0", "", "", "latest"))
+	p.tell(pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.NPM, Package: throttle, Visibility: pkgdomain.Public})
 
 	config := image.Layers[0]
 	for step, is := range map[int]string{10: string(index.Manifest.Data), 15: string(image.Manifest.Data), 18: string(config.Data)} {

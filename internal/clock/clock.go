@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // DefaultStep is the usual step: one second for each write.
@@ -137,7 +137,7 @@ func (c *Clock) Advance() { c.now = inRange(c.now.Add(c.step)) }
 
 // inRange is t, or the last second that JSON holds if that is before it.
 func inRange(t time.Time) time.Time {
-	if eventlog.Holds(t) {
+	if write.Holds(t) {
 		return t
 	}
 	return time.Date(9999, time.December, 31, 23, 59, 59, 0, time.UTC)
@@ -178,7 +178,7 @@ func wholeSeconds(t time.Time) (time.Time, error) {
 	if t.IsZero() || t.Nanosecond() != 0 {
 		return time.Time{}, fmt.Errorf("%w: %s", ErrPrecision, t.Format(time.RFC3339Nano))
 	}
-	if !eventlog.Holds(t) {
+	if !write.Holds(t) {
 		return time.Time{}, fmt.Errorf("%w: %s", ErrRange, t.Format(time.RFC3339))
 	}
 	return t.UTC(), nil

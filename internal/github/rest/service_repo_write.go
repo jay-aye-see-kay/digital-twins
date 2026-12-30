@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 )
 
@@ -62,7 +62,7 @@ func visibilityOf(visibility string, private oas.OptBool) string {
 // applies GitHub's default itself, by name, where it needs one.
 const defHasDownloads = true
 
-// sentBool is a body's flag as the event records it: what was sent, or nil
+// sentBool is a body's flag as the write records it: what was sent, or nil
 // for not sent, which the domain reads as GitHub's default.
 func sentBool(o oas.OptBool) *bool {
 	if v, ok := o.Get(); ok {
@@ -141,7 +141,7 @@ func createSettings(autoMerge, deleteBranch, squashPRTitle oas.OptBool, squashTi
 // mergeMethodsSent is the merge methods a create body turns off
 // (allow_merge_commit, allow_squash_merge, allow_rebase_merge; card 133), as
 // a settings change of those three alone: each defaults to true, and one
-// sent true asks for nothing (the event records what differs from the
+// sent true asks for nothing (the write records what differs from the
 // default).
 func mergeMethodsSent(mergeCommit, squash, rebase oas.OptBool) orgdomain.RepoSettingsChange {
 	off := func(o oas.OptBool) *bool {

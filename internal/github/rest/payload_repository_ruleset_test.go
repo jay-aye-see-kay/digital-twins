@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -22,10 +22,10 @@ import (
 func (tr *translator) editPayload(v *webhooktest.Validator, was, is prdomain.Ruleset) string {
 	tr.t.Helper()
 	x := &exchange{version: Version20221128, api: "http://twin.test", viewer: auth.Viewer(world.Owner)}
-	p := webhook.Payload{Event: "repository_ruleset", Action: "edited", Sender: world.Owner, Installation: &orgproj.Installation{ID: 1}, Repo: tr.repo.ID}
+	p := webhook.Payload{Event: "repository_ruleset", Action: "edited", Sender: world.Owner, Installation: &orgdb.Installation{ID: 1}, Repo: tr.repo.ID}
 	var changes *obj
 	o, err := tr.s.payload(tr.t.Context(), x, p, func(ctx context.Context, s *service, x *exchange, _ webhook.Payload) (*obj, error) {
-		shown, err := s.rulesetObj(ctx, x, x.viewer, tr.repo, prproj.Ruleset{ID: 9, RepoID: tr.repo.ID, Says: is}, rulesetShown{bypassActors: true})
+		shown, err := s.rulesetObj(ctx, x, x.viewer, tr.repo, prdb.Ruleset{ID: 9, RepoID: tr.repo.ID, Says: is}, rulesetShown{bypassActors: true})
 		if err != nil {
 			return nil, err
 		}

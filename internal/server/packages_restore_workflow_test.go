@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerRestoresAVersion is a cleanup tool that deletes an image it
@@ -28,7 +28,7 @@ func TestConsumerRestoresAVersion(t *testing.T) { //nolint:funlen // one story, 
 	d := newDeployer(t) // whose token, dana's, only reads
 	const cleaner, repository = "cleaner", "acme/depot/server"
 	const versions = "/orgs/acme/packages/container/depot%2Fserver/versions"
-	d.tell(eventlog.By("owen", orgdomain.TokenIssued{Token: cleaner, Login: "owen", Scopes: []string{"read:packages", "write:packages", "delete:packages"}}))
+	d.tell(write.By("owen", orgdomain.TokenIssued{Token: cleaner, Login: "owen", Scopes: []string{"read:packages", "write:packages", "delete:packages"}}))
 	registry := httptest.NewServer(container.New(d.twin.Twin, ""))
 	defer registry.Close()
 	bearer := signInToPull(t, registry, deployer, repository)
@@ -121,7 +121,7 @@ func TestConsumerRestoresAnNPMVersion(t *testing.T) { //nolint:funlen // one sto
 	t.Parallel()
 	d := newDeployer(t)
 	const cleaner, label = "cleaner", "/orgs/acme/packages/npm/label"
-	d.tell(eventlog.By("owen", orgdomain.TokenIssued{Token: cleaner, Login: "owen", Scopes: []string{"write:packages", "delete:packages"}}))
+	d.tell(write.By("owen", orgdomain.TokenIssued{Token: cleaner, Login: "owen", Scopes: []string{"write:packages", "delete:packages"}}))
 	registry := httptest.NewServer(npm.New(d.twin.Twin, ""))
 	defer registry.Close()
 	ask := func(path string) reply {

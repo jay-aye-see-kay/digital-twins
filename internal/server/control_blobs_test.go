@@ -9,8 +9,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const maxBody = control.MaxBody
@@ -33,17 +33,17 @@ func TestEventsThatNameBlobs(t *testing.T) {
 	forged.Layers = append(forged.Layers[:0:0], forged.Layers...)
 	forged.Layers[1].Data = y
 	for _, c := range []struct {
-		all   []eventlog.Payload
+		all   []write.Payload
 		words string
 	}{
-		{[]eventlog.Payload{named}, "blob not found: " + whole.Layers[0].Digest.String()},
-		{[]eventlog.Payload{bad}, "invalid digest"},
-		{[]eventlog.Payload{forged}, "blob doesn't match"},
-		{[]eventlog.Payload{whole, bad}, "invalid digest"},
+		{[]write.Payload{named}, "blob not found: " + whole.Layers[0].Digest.String()},
+		{[]write.Payload{bad}, "invalid digest"},
+		{[]write.Payload{forged}, "blob doesn't match"},
+		{[]write.Payload{whole, bad}, "invalid digest"},
 	} {
-		drafts := make([]eventlog.Draft, len(c.all))
+		drafts := make([]write.Draft, len(c.all))
 		for i, p := range c.all {
-			drafts[i] = eventlog.By("alice", p)
+			drafts[i] = write.By("alice", p)
 		}
 		if _, failed, err := f.twin.Do(drafts...); err == nil || failed != len(drafts)-1 || !strings.Contains(err.Error(), c.words) {
 			t.Errorf("number %d: %.300v, want %s", failed, err, c.words)
@@ -52,7 +52,7 @@ func TestEventsThatNameBlobs(t *testing.T) {
 			t.Errorf("%s: %d blobs, and there were %d", c.words, n, before)
 		}
 	}
-	f.tell(eventlog.By("alice", whole), eventlog.By("alice", named))
+	f.tell(write.By("alice", whole), write.By("alice", named))
 }
 
 // TestArtifactsAreStreamedIn: a client half way through a large artifact holds nothing up, and

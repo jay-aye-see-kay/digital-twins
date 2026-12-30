@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerConfiguresActionsWithGh drives the real CLI against a local twin: `gh
@@ -81,7 +81,7 @@ func TestConsumerConfiguresActionsWithGh(t *testing.T) { //nolint:funlen // one 
 	}
 	push := func(path, text string) {
 		t.Helper()
-		alice.tell(eventlog.By("owen", prdomain.FileCommitted{Repo: world.RepoAPI, Branch: "main", Path: path, ContentBase64: base64.StdEncoding.EncodeToString([]byte(text)), Message: "Add"}))
+		alice.tell(write.By("owen", prdomain.FileCommitted{Repo: world.RepoAPI, Branch: "main", Path: path, ContentBase64: base64.StdEncoding.EncodeToString([]byte(text)), Message: "Add"}))
 	}
 	push(".github/workflows/ship.yml", file)
 	equal(alice, "the jobs with DEPLOY false", conclusions(), "ship skipped, tell queued")

@@ -9,16 +9,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Merging a pull request asynchronously over REST (milestone 4, card 121,
@@ -26,14 +26,14 @@ import (
 // /repos/{owner}/{repo}/pulls/{pull_number}/merge-async asks for a merge and
 // answers 202 with a UUID; GET .../merge-async/{uuid} is the request's
 // result. The request is the domain's pr_merged (card 031, pulls/merge's
-// event) with what was asked (prdomain.AsyncMerge), and the projection keeps
-// it under a UUID from the event's sequence (ids.MergeRequestUUID). Whether
+// write) with what was asked (prdomain.AsyncMerge), and the state keeps
+// it under a UUID from the write's sequence (ids.MergeRequestUUID). Whether
 // it is made is pullwrite.Merge's, as pulls/merge's; here are the request
 // and its answers.
 //
 // GitHub merges in the background, so a result may read "pending" for a
 // while; the twin is consistent by default and merges in the request's own
-// tick, so the result reads "merged" at once (docs/consistency.md: a lag
+// write, so the result reads "merged" at once (docs/consistency.md: a lag
 // would be a consistency setting, not modelled). The 202 still says
 // "pending", as GitHub's answer to a new request does.
 //
@@ -43,7 +43,7 @@ import (
 // "merge_method", "merge_action", "expected_head_sha"}}, with "default" for
 // a merge_method or merge_action not sent and the head at the request for a
 // sha not sent; a merged pull request's 200 {"status": "merged", "details":
-// {"message": "Pull request is already merged.", "sha"}}, appending
+// {"message": "Pull request is already merged.", "sha"}}, writing
 // nothing; a closed one's 400 {"status": "failed", "details": {"message":
 // "Pull request is closed."}}; the result's 200 {"status": "merged",
 // "details": {"message": "Pull request was merged.", "sha"}}, and its 404
@@ -129,30 +129,30 @@ func (s *service) PullsMergeAsync(ctx context.Context, req oas.OptNilPullsMergeA
 	}
 	body, _ := req.Get()
 	merge := asyncMergeSent(p, body)
-	queued, err := pullwrite.EnqueueAsync(ctx, s.pulls, v, p, merge, s.appender(x, v))
+	queued, err := pullwrite.EnqueueAsync(ctx, s.pulls, v, p, merge, s.writeAll(x, v))
 	if err != nil {
 		return nil, fmt.Errorf("asynchronous merge: %w", err)
 	}
 	switch queued.Result {
 	case pullwrite.Enqueued:
-		return nil, x.asyncAccepted(queued.Event, merge)
+		return nil, x.asyncAccepted(queued.Write, merge)
 	case pullwrite.EnqueuedAlready:
 		return nil, x.asyncJSON(http.StatusOK, asyncResult{Status: asyncEnqueued, Details: asyncDetails{Message: msgPullQueuedAlready}})
 	case pullwrite.EnqueueUnsupported:
 		return nil, x.unsupported(queued.Unsupported)
 	case pullwrite.NotForTheQueue:
 	}
-	out, err := pullwrite.Merge(ctx, s.pulls, v, p, merge, s.appender(x, v))
+	out, err := pullwrite.Merge(ctx, s.pulls, v, p, merge, s.writeAll(x, v))
 	if err != nil {
 		return nil, fmt.Errorf("asynchronous merge: %w", err)
 	}
 	return nil, x.asyncMergeAnswer(p, merge, out)
 }
 
-// asyncAccepted is the 202 for a request whose event is ev.
-func (x *exchange) asyncAccepted(ev eventlog.Event, merge prdomain.PRMerged) error {
+// asyncAccepted is the 202 for a request whose write is ev.
+func (x *exchange) asyncAccepted(w write.Write, merge prdomain.PRMerged) error {
 	return x.asyncJSON(http.StatusAccepted, asyncResult{Status: asyncPending, Details: asyncDetails{
-		Message: msgMergeEnqueued, UUID: ids.MergeRequestUUID(ev.Seq),
+		Message: msgMergeEnqueued, UUID: ids.MergeRequestUUID(w.Seq),
 		MergeMethod: merge.Async.Method, MergeAction: merge.Async.Action, ExpectedHeadSHA: merge.SHA,
 	}})
 }
@@ -161,10 +161,10 @@ func (x *exchange) asyncAccepted(ev eventlog.Event, merge prdomain.PRMerged) err
 // Where pulls/merge answers a refusal in GitHub's words, this is not
 // implemented: GitHub accepts the request with a 202 and its background run
 // fails, with words no capture shows.
-func (x *exchange) asyncMergeAnswer(p prproj.Pull, merge prdomain.PRMerged, out pullwrite.MergeOutcome) error {
+func (x *exchange) asyncMergeAnswer(p prdb.Pull, merge prdomain.PRMerged, out pullwrite.MergeOutcome) error {
 	switch out.Result {
 	case pullwrite.Merged:
-		return x.asyncAccepted(out.Event, merge)
+		return x.asyncAccepted(out.Write, merge)
 	case pullwrite.MergedAlready:
 		if p.MergeCommit == nil {
 			return x.unrecorded("an asynchronous merge of a merged pull request whose merge commit isn't read")()
@@ -199,7 +199,7 @@ func (x *exchange) asyncMergeAnswer(p prproj.Pull, merge prdomain.PRMerged, out 
 
 // asyncMergeSent is the merge a merge-async body asks for: pulls/merge's,
 // at the head now when no sha is sent, with the request's options.
-func asyncMergeSent(p prproj.Pull, body oas.PullsMergeAsyncReq) prdomain.PRMerged {
+func asyncMergeSent(p prdb.Pull, body oas.PullsMergeAsyncReq) prdomain.PRMerged {
 	merge := prdomain.PRMerged{
 		SHA:   p.HeadSHA,
 		Async: &prdomain.AsyncMerge{Method: asyncMergeDetailsUnset, Action: asyncMergeDetailsUnset, BypassRules: body.BypassRules.Or(false)},
@@ -231,7 +231,7 @@ func (s *service) PullsGetMergeAsyncResult(ctx context.Context, params oas.Pulls
 		return nil, err
 	}
 	m, err := s.pulls.MergeRequest(ctx, v, p, params.UUID)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {

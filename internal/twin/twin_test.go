@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC) }
@@ -69,12 +69,12 @@ func statusOf(t *testing.T, tw *Twin) Status {
 }
 
 // tell does writes, each now and by itself.
-func tell(t *testing.T, tw *Twin, drafts ...eventlog.Draft) (all []eventlog.Event) {
+func tell(t *testing.T, tw *Twin, drafts ...write.Draft) (all []write.Write) {
 	t.Helper()
 	for _, d := range drafts {
 		done, _, err := tw.Do(d)
 		if err != nil {
-			t.Fatalf("%s by %s: %v", d.Payload.EventType(), d.Actor, err)
+			t.Fatalf("%s by %s: %v", d.Payload.WriteType(), d.Actor, err)
 		}
 		all = append(all, done...)
 	}
@@ -100,10 +100,10 @@ func TestWritesAreStampedFromTheClock(t *testing.T) {
 	t.Parallel()
 
 	tw := newTwin(t)
-	evs := tell(t, tw, eventlog.By("bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}}),
-		eventlog.By("bob", orgdomain.TokenIssued{Token: "bob-2", Login: "bob", Scopes: []string{"repo"}}))
-	if len(evs) != 2 || evs[0].Seq != 6 || evs[1].Seq != 7 || !evs[1].At.Equal(start().Add(time.Second)) {
-		t.Errorf("appended %+v, want seq 6 and 7 a second apart", evs)
+	writes := tell(t, tw, write.By("bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}}),
+		write.By("bob", orgdomain.TokenIssued{Token: "bob-2", Login: "bob", Scopes: []string{"repo"}}))
+	if len(writes) != 2 || writes[0].Seq != 6 || writes[1].Seq != 7 || !writes[1].At.Equal(start().Add(time.Second)) {
+		t.Errorf("wrote %+v, want seq 6 and 7 a second apart", writes)
 	}
 	if got := statusOf(t, tw); got.Seq != 7 || !got.Clock.Now.Equal(start().Add(2*time.Second)) {
 		t.Errorf("status after = %+v", got)
@@ -114,18 +114,18 @@ func TestWritesTogetherAreAtomic(t *testing.T) {
 	t.Parallel()
 
 	tw := newTwin(t)
-	good := eventlog.By("bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}})
+	good := write.By("bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}})
 	for name, tc := range map[string]struct {
-		bad  eventlog.Draft
+		bad  write.Draft
 		want error
 	}{
-		"a reference": {eventlog.By("nobody", orgdomain.TokenIssued{Token: "t", Login: "bob", Scopes: []string{"repo"}}), eventlog.ErrReference},
-		"a duplicate": {good, eventlog.ErrExists},
+		"a reference": {write.By("nobody", orgdomain.TokenIssued{Token: "t", Login: "bob", Scopes: []string{"repo"}}), write.ErrReference},
+		"a duplicate": {good, write.ErrExists},
 	} {
 		before := statusOf(t, tw)
-		evs, failed, err := tw.Do(good, tc.bad, eventlog.By("bob", orgdomain.TokenIssued{Token: "other", Login: "bob", Scopes: []string{"repo"}}))
-		if failed != 1 || !errors.Is(err, tc.want) || len(evs) != 0 {
-			t.Errorf("%s: %d events, number %d refused, error %v; want none, the second and %v", name, len(evs), failed, err, tc.want)
+		writes, failed, err := tw.Do(good, tc.bad, write.By("bob", orgdomain.TokenIssued{Token: "other", Login: "bob", Scopes: []string{"repo"}}))
+		if failed != 1 || !errors.Is(err, tc.want) || len(writes) != 0 {
+			t.Errorf("%s: %d writes, number %d refused, error %v; want none, the second and %v", name, len(writes), failed, err, tc.want)
 		}
 		if after := statusOf(t, tw); after.Seq != before.Seq || !after.Clock.Now.Equal(before.Clock.Now) {
 			t.Errorf("%s: refused writes changed the twin: %+v to %+v", name, before, after)
@@ -145,7 +145,7 @@ func TestConcurrentUseIsSerialised(t *testing.T) {
 	for w := range workers {
 		wg.Go(func() {
 			for i := range rounds {
-				if _, _, err := tw.Do(eventlog.By("bob", orgdomain.TokenIssued{Token: fmt.Sprintf("bob-%d-%d", w, i), Login: "bob", Scopes: []string{"repo"}})); err != nil {
+				if _, _, err := tw.Do(write.By("bob", orgdomain.TokenIssued{Token: fmt.Sprintf("bob-%d-%d", w, i), Login: "bob", Scopes: []string{"repo"}})); err != nil {
 					t.Errorf("write: %v", err)
 					return
 				}

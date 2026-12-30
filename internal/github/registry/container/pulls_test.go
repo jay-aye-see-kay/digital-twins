@@ -22,9 +22,9 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgimage"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgimage"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -38,8 +38,8 @@ const (
 func (f *registryOf) pushed(repository, tag string) pkgdomain.ContainerManifestPushed {
 	f.t.Helper()
 	var found pkgdomain.ContainerManifestPushed
-	for _, e := range slices.Concat(twintest.Told(f.t, world.StoryPackages), f.twin.EventsAfter(0)) {
-		if p, ok := e.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == repository && p.Tag == tag {
+	for _, w := range slices.Concat(twintest.Told(f.t, world.StoryPackages), f.twin.WritesAfter(0)) {
+		if p, ok := w.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == repository && p.Tag == tag {
 			found = p
 		}
 	}
@@ -633,7 +633,7 @@ func TestAPullOutlivesItsPackage(t *testing.T) {
 	}
 }
 
-// Pulling is no event, and the same seed gives the same tickets.
+// Pulling is no write, and the same seed gives the same tickets.
 func TestPullsAreDeterministicAndNoEvent(t *testing.T) {
 	t.Parallel()
 	tickets := make([]string, 0, 2)
@@ -645,7 +645,7 @@ func TestPullsAreDeterministicAndNoEvent(t *testing.T) {
 		a := f.noRedirect(http.MethodGet, f.srv.URL+"/v2/"+world.PackageServer+"/blobs/"+latestLayer(f), bearer)
 		tickets = append(tickets, strings.TrimPrefix(a.header.Get("Location"), f.srv.URL))
 		if after := f.twin.Status().Seq; after != before {
-			t.Errorf("%d events, and %d after a pull", before, after)
+			t.Errorf("%d writes, and %d after a pull", before, after)
 		}
 	}
 	if tickets[0] == "" || tickets[0] != tickets[1] {

@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -108,13 +108,13 @@ func (s *service) feedItem(ctx context.Context, x *exchange, e feed.Entry, out *
 	who := newObj().set("id", actor.ID).set("login", actor.Login)
 	// The login without [bot], for a bot, isn't in GitHub's description: left out
 	// (open question E8).
-	who.setIf(actor.Kind == orgproj.KindUser, "display_login", actor.Login)
+	who.setIf(actor.Kind == orgdb.KindUser, "display_login", actor.Login)
 	_, av := accountPage(actor)
 	o := newObj().set("id", strconv.FormatInt(e.ID, 10)).set("type", e.Type).
 		set("actor", who.set("gravatar_id", gravatarID).set("url", x.userAPI(actor)).set("avatar_url", av)).
 		set("repo", newObj().set("id", r.ID).set("name", r.FullName()).set("url", x.repoAPI(r.FullName()))).
 		set("payload", payload).set("public", out.Public).set("created_at", timestamp(e.Cause.At))
-	if r.Owner.Kind == orgproj.KindOrganization {
+	if r.Owner.Kind == orgdb.KindOrganization {
 		out.Org = r.Owner.ID
 		// Its avatar has no version, in the description's examples.
 		o.set("org", newObj().set("id", r.Owner.ID).set("login", r.Owner.Login).set("gravatar_id", gravatarID).
@@ -125,17 +125,17 @@ func (s *service) feedItem(ctx context.Context, x *exchange, e feed.Entry, out *
 
 // feedActor is who caused the event. The harness causes some, and is nobody on
 // GitHub.
-func (s *service) feedActor(ctx context.Context, x *exchange, login string) (orgproj.Actor, error) {
+func (s *service) feedActor(ctx context.Context, x *exchange, login string) (orgdb.Actor, error) {
 	read := s.reader.User
 	if strings.HasSuffix(login, orgdomain.BotSuffix) {
 		read = s.reader.Bot
 	}
 	a, err := read(ctx, login)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return orgproj.Actor{}, x.notImplemented("an event by " + login + ", who has no account")
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return orgdb.Actor{}, x.notImplemented("an event by " + login + ", who has no account")
 	}
 	if err != nil {
-		return orgproj.Actor{}, fmt.Errorf("the item's actor: %w", err)
+		return orgdb.Actor{}, fmt.Errorf("the item's actor: %w", err)
 	}
 	return a.Actor, nil
 }
@@ -228,7 +228,7 @@ func (s *service) feedPull(ctx context.Context, x *exchange, e feed.Entry) (*obj
 	if p.HeadRepository == nil {
 		return nil, x.notImplemented("the event of a pull request whose fork is gone (open question E5)")
 	}
-	branch := func(ref, sha string, r orgproj.Repo) *obj {
+	branch := func(ref, sha string, r orgdb.Repo) *obj {
 		return newObj().set("ref", ref).set("sha", sha).
 			set("repo", newObj().set("id", r.ID).set("url", x.repoAPI(r.FullName())).set("name", r.Name))
 	}

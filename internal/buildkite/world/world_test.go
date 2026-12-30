@@ -23,7 +23,7 @@ import (
 func asker(t *testing.T) func(token, path string) (int, []byte) {
 	t.Helper()
 	w := world.Base()
-	told := w.Events()
+	told := w.Writes()
 	return askerAt(t, w, told[len(told)-1].At)
 }
 

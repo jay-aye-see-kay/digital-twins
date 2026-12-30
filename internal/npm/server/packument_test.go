@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const shortForm = "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*"
@@ -103,11 +103,11 @@ func TestWhatIsKeptIsWhatThereIs(t *testing.T) {
 	for i, change := range []func(){
 		func() { release("1.0.0", "public", map[string]string{"next": "1.0.0"}) },
 		func() { release("2.0.0-rc.1", nil, map[string]string{"next": "2.0.0-rc.1"}) },
-		func() { f.tell(eventlog.By("alice", orgdomain.OrgMemberRemoved{Org: "acme", User: "bob"})) },
+		func() { f.tell(write.By("alice", orgdomain.OrgMemberRemoved{Org: "acme", User: "bob"})) },
 		func() { release("0.9.0", nil, map[string]string{"latest": "0.9.0", "old": "0.9.0"}) },
-		func() { f.tell(eventlog.By("zed", orgdomain.UserCreated{Name: "zed", Email: "z@acme.test"})) },
+		func() { f.tell(write.By("zed", orgdomain.UserCreated{Name: "zed", Email: "z@acme.test"})) },
 		func() {
-			f.tell(eventlog.By("alice", orgdomain.OrgMemberSet{Org: "acme", User: "zed", Role: orgdomain.Owner}))
+			f.tell(write.By("alice", orgdomain.OrgMemberSet{Org: "acme", User: "zed", Role: orgdomain.Owner}))
 		},
 	} {
 		change()

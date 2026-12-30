@@ -8,16 +8,16 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types of time.
+// Write types of time.
 const (
-	TypeTimeoutsSet          eventlog.Type = "timeouts_set"
-	TypeJobTimedOut          eventlog.Type = "job_timed_out"
-	TypeJobExpired           eventlog.Type = "job_expired"
-	TypeBuildLifetimeReached eventlog.Type = "build_lifetime_reached"
+	TypeTimeoutsSet          write.Type = "timeouts_set"
+	TypeJobTimedOut          write.Type = "job_timed_out"
+	TypeJobExpired           write.Type = "job_expired"
+	TypeBuildLifetimeReached write.Type = "build_lifetime_reached"
 )
 
 // MaxWait is how long a job waits for an agent, and a build lives, in minutes: 30 days,
@@ -45,7 +45,7 @@ type Settings struct {
 // DefaultSettings are those of an organisation that has changed none.
 func DefaultSettings() Settings { return Settings{Expiry: MaxWait, Lifetime: MaxWait} }
 
-func settingsOf(db projection.DB, organization string) Settings {
+func settingsOf(db statedb.DB, organization string) Settings {
 	s := DefaultSettings()
 	db.Get(`SELECT default_timeout, maximum_timeout, expiry, lifetime FROM timeouts WHERE organization_id = (SELECT id FROM organizations WHERE slug = ?)`, []any{organization},
 		&s.Timeouts.Default, &s.Timeouts.Maximum, &s.Expiry, &s.Lifetime)
@@ -65,18 +65,18 @@ type TimeoutsSet struct {
 	Lifetime *int `json:"maximum_build_lifetime,omitempty"`
 }
 
-// EventType implements eventlog.Payload.
-func (TimeoutsSet) EventType() eventlog.Type { return TypeTimeoutsSet }
+// WriteType implements write.Payload.
+func (TimeoutsSet) WriteType() write.Type { return TypeTimeoutsSet }
 
-func (p TimeoutsSet) check(d state, ev eventlog.Event) error {
-	if ev.Actor == eventlog.HarnessActor {
+func (p TimeoutsSet) check(d state, w write.Write) error {
+	if w.Actor == write.HarnessActor {
 		if err := orgdomain.RequireOrganization(d.DB, p.Organization); err != nil {
 			return err //nolint:wrapcheck // it says what it is
 		}
-	} else if err := orgdomain.RequireAdministrator(d.DB, ev, p.Organization); err != nil {
+	} else if err := orgdomain.RequireAdministrator(d.DB, w, p.Organization); err != nil {
 		return err //nolint:wrapcheck // as above
 	} else if p.Lifetime != nil {
-		return fmt.Errorf("%w: only the harness sets a lifetime, as Buildkite's support does", eventlog.ErrNotAllowed)
+		return fmt.Errorf("%w: only the harness sets a lifetime, as Buildkite's support does", write.ErrNotAllowed)
 	}
 	set := false
 	for _, one := range []struct {
@@ -92,16 +92,16 @@ func (p TimeoutsSet) check(d state, ev eventlog.Event) error {
 		}
 		set = true
 		if *one.minutes < 1 || *one.minutes > one.most {
-			return fmt.Errorf("%w: %s is 1 to %d minutes", eventlog.ErrInvalid, one.name, one.most)
+			return fmt.Errorf("%w: %s is 1 to %d minutes", write.ErrInvalid, one.name, one.most)
 		}
 	}
 	if !set {
-		return fmt.Errorf("%w: no timeout is given", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: no timeout is given", write.ErrInvalid)
 	}
 	return nil
 }
 
-func (p TimeoutsSet) apply(tx projection.Tx, _ eventlog.Event) {
+func (p TimeoutsSet) apply(tx statedb.Tx, _ write.Write) {
 	s := p.over(settingsOf(tx.DB, p.Organization))
 	tx.Exec(`INSERT OR REPLACE INTO timeouts (organization_id, default_timeout, maximum_timeout, expiry, lifetime) SELECT id, ?, ?, ?, ? FROM organizations WHERE slug = ?`,
 		s.Timeouts.Default, s.Timeouts.Maximum, s.Expiry, s.Lifetime, p.Organization)
@@ -135,7 +135,7 @@ func (d deadline) before(o deadline) bool {
 // deadline is what time alone brings on of a job that does something by now.
 func (r jobRow) deadline(now jobs.State) (d deadline) {
 	since := func(text string) time.Time {
-		at, err := projection.ParseTime(text)
+		at, err := statedb.ParseTime(text)
 		if err != nil {
 			panic(err)
 		}
@@ -155,28 +155,28 @@ func (r jobRow) deadline(now jobs.State) (d deadline) {
 }
 
 // deadlines are what time alone brings on: each build has what comes first of it.
-func deadlines(db projection.DB, _ time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
+func deadlines(db statedb.DB, _ time.Time, offer func(time.Time, func() write.Draft) bool) {
 	for i := 0; ; i++ {
 		var (
 			build int64
 			at    time.Time
 		)
-		if !db.Get(`SELECT id, due_at FROM builds WHERE due_at IS NOT NULL ORDER BY due_at, id LIMIT 1 OFFSET ?`, []any{i}, &build, projection.ScanTime(&at)) ||
-			!offer(at, func() eventlog.Draft { return overdue(db, build) }) {
+		if !db.Get(`SELECT id, due_at FROM builds WHERE due_at IS NOT NULL ORDER BY due_at, id LIMIT 1 OFFSET ?`, []any{i}, &build, statedb.ScanTime(&at)) ||
+			!offer(at, func() write.Draft { return overdue(db, build) }) {
 			return
 		}
 	}
 }
 
 // overdue is what the build's deadline brings on.
-func overdue(db projection.DB, build int64) eventlog.Draft {
+func overdue(db statedb.DB, build int64) write.Draft {
 	var (
 		ref   JobRef
 		doing jobs.State
 	)
 	db.Get(`SELECT `+buildName+`, b.due_job, coalesce(j.state, '') FROM builds b`+ofBuild+` LEFT JOIN jobs j ON j.build_id = b.id AND j.number = b.due_job WHERE b.id = ?`,
 		[]any{build}, append(names(&ref.BuildRef), &ref.Job, &doing)...)
-	draft := eventlog.Draft{Actor: eventlog.HarnessActor}
+	draft := write.Draft{Actor: write.HarnessActor}
 	switch doing { //nolint:exhaustive // time does nothing to the others
 	case jobs.Running:
 		draft.Payload = JobTimedOut{ref}
@@ -204,22 +204,22 @@ func ages(now jobs.BuildState) bool {
 func (b build) past(at time.Time) bool { return !at.Before(b.lifetime) }
 
 // ownAlone refuses somebody who tells what only Buildkite does.
-func ownAlone(ev eventlog.Event) error {
-	if ev.Actor == eventlog.HarnessActor {
+func ownAlone(w write.Write) error {
+	if w.Actor == write.HarnessActor {
 		return nil
 	}
-	return fmt.Errorf("%w: %s is Buildkite's own doing, and so the harness's to tell", eventlog.ErrNotAllowed, ev.Type())
+	return fmt.Errorf("%w: %s is Buildkite's own doing, and so the harness's to tell", write.ErrNotAllowed, w.Type())
 }
 
 // comes refuses a deadline that isn't one, or hasn't come.
-func comes(ev eventlog.Event, from time.Time, ok bool) error {
+func comes(w write.Write, from time.Time, ok bool) error {
 	switch {
 	case !ok:
-		return fmt.Errorf("%w: there is no %s to come", eventlog.ErrInvalid, ev.Type())
-	case ev.At.Before(from):
-		return fmt.Errorf("%w: %s comes at %s, by itself", eventlog.ErrInvalid, ev.Type(), from.Format(time.RFC3339))
+		return fmt.Errorf("%w: there is no %s to come", write.ErrInvalid, w.Type())
+	case w.At.Before(from):
+		return fmt.Errorf("%w: %s comes at %s, by itself", write.ErrInvalid, w.Type(), from.Format(time.RFC3339))
 	}
-	return ownAlone(ev)
+	return ownAlone(w)
 }
 
 // JobTimedOut is a job having run for as long as it may. Its agent is told to stop it, and
@@ -227,59 +227,59 @@ func comes(ev eventlog.Event, from time.Time, ok bool) error {
 // StopGrace.
 type JobTimedOut struct{ JobRef }
 
-// EventType implements eventlog.Payload.
-func (JobTimedOut) EventType() eventlog.Type { return TypeJobTimedOut }
+// WriteType implements write.Payload.
+func (JobTimedOut) WriteType() write.Type { return TypeJobTimedOut }
 
-func (p JobTimedOut) check(d state, ev eventlog.Event) error {
+func (p JobTimedOut) check(d state, w write.Write) error {
 	_, j, err := p.find(d.DB)
 	if err != nil {
 		return err
 	}
-	return comes(ev, MinutesAfter(j.started, j.timeout), j.state == jobs.Running && j.timeout > 0)
+	return comes(w, MinutesAfter(j.started, j.timeout), j.state == jobs.Running && j.timeout > 0)
 }
 
-func (p JobTimedOut) apply(tx projection.Tx, ev eventlog.Event) {
-	p.report(tx, ev, `timed_out_at = ?`, projection.FormatTime(ev.At))
+func (p JobTimedOut) apply(tx statedb.Tx, w write.Write) {
+	p.report(tx, w, `timed_out_at = ?`, statedb.FormatTime(w.At))
 }
 
 // JobExpired is a job that nobody has taken for so long that Buildkite gives it up.
 type JobExpired struct{ JobRef }
 
-// EventType implements eventlog.Payload.
-func (JobExpired) EventType() eventlog.Type { return TypeJobExpired }
+// WriteType implements write.Payload.
+func (JobExpired) WriteType() write.Type { return TypeJobExpired }
 
-func (p JobExpired) check(d state, ev eventlog.Event) error {
+func (p JobExpired) check(d state, w write.Write) error {
 	_, j, err := p.find(d.DB)
 	if err != nil {
 		return err
 	}
-	return comes(ev, j.expires, j.state == jobs.Scheduled)
+	return comes(w, j.expires, j.state == jobs.Scheduled)
 }
 
-func (p JobExpired) apply(tx projection.Tx, ev eventlog.Event) { p.report(tx, ev, `expired = 1`) }
+func (p JobExpired) apply(tx statedb.Tx, w write.Write) { p.report(tx, w, `expired = 1`) }
 
 // BuildLifetimeReached is a build that isn't over reaching its maximum lifetime.
 type BuildLifetimeReached struct{ BuildRef }
 
-// EventType implements eventlog.Payload.
-func (BuildLifetimeReached) EventType() eventlog.Type { return TypeBuildLifetimeReached }
+// WriteType implements write.Payload.
+func (BuildLifetimeReached) WriteType() write.Type { return TypeBuildLifetimeReached }
 
-func (p BuildLifetimeReached) check(d state, ev eventlog.Event) error {
+func (p BuildLifetimeReached) check(d state, w write.Write) error {
 	b, err := p.find(d.DB)
 	if err != nil {
 		return err
 	}
-	return comes(ev, b.lifetime, ages(b.state))
+	return comes(w, b.lifetime, ages(b.state))
 }
 
-func (p BuildLifetimeReached) apply(tx projection.Tx, ev eventlog.Event) {
+func (p BuildLifetimeReached) apply(tx statedb.Tx, w write.Write) {
 	b := p.checked(tx)
 	if Closes(b.state, b.rest) {
 		tx.Exec(`UPDATE builds SET closed = 1 WHERE id = ?`, b.id)
 	} else {
-		tx.Exec(cancelBuild, projection.FormatTime(ev.At), string(ReasonLifetime), b.id)
+		tx.Exec(cancelBuild, statedb.FormatTime(w.At), string(ReasonLifetime), b.id)
 	}
-	derive(tx, ev, b.id, cause{})
+	derive(tx, w, b.id, cause{})
 }
 
 // Closes says whether a build that reaches its lifetime ends as its blocked_state has it,

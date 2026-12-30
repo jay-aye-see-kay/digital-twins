@@ -5,11 +5,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutRef is what a create or delete payload is about: a branch or a tag, by
@@ -34,7 +34,7 @@ const (
 // whatever the event, by push's comparison of the refs before it and after. Those of
 // a merge queue's groups are withheld.
 func create() Family {
-	return Family{Event: "create", Causes: refCauses(func(p eventlog.Payload, was, now prproj.PushState) []Notice {
+	return Family{Event: "create", Causes: refCauses(func(p write.Payload, was, now prdb.PushState) []Notice {
 		made := refsIn(p, now, was)
 		for i := range made {
 			if about, ok := made[i].About.(AboutRef); ok {
@@ -43,7 +43,7 @@ func create() Family {
 			}
 		}
 		return made
-	}, func(g groupMoves, _, _ prproj.PushState) []Notice { return groupRefs(len(g.made)) })}
+	}, func(g groupMoves, _, _ prdb.PushState) []Notice { return groupRefs(len(g.made)) })}
 }
 
 // groupRefs withholds the create or delete of so many groups' branches.
@@ -55,7 +55,7 @@ func groupRefs(n int) []Notice {
 // its two states and not in the other, by full name: was and then now for those
 // deleted, the other way round for those made. The docs speak of a branch
 // or a tag, so any other ref owes nothing.
-func refsIn(p eventlog.Payload, in, out prproj.PushState) []Notice {
+func refsIn(p write.Payload, in, out prdb.PushState) []Notice {
 	refs := slices.DeleteFunc(slices.Sorted(maps.Keys(in.Refs)), func(ref string) bool {
 		_, both := out.Refs[ref]
 		return both || isGroupRef(ref) || !strings.HasPrefix(ref, gitmodel.HeadsPrefix) && !strings.HasPrefix(ref, gitmodel.TagsPrefix)

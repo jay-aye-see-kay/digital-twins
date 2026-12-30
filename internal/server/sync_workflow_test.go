@@ -9,16 +9,16 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // syncQuery is deliberately shaped like a consumer's response, not a
-// projection read. GraphQL can return errors alongside data and neither is
+// read of the state. GraphQL can return errors alongside data and neither is
 // safe to silently discard during a sync.
 func syncQuery(t *testing.T, f *fixture, query string, variables any, data any) {
 	t.Helper()
@@ -79,9 +79,9 @@ func TestConsumerPullRequestSync(t *testing.T) {
 
 	// Exercise edited metadata in the list and on an existing populated review.
 	f.tell(
-		eventlog.By("alice", prdomain.PREdited{Repo: "acme/pages", Number: 100, Body: new("Edited sync body")}),
-		eventlog.By("bob", prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: 85, Body: "Edited review body"}),
-		eventlog.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Edited review comment"}))
+		write.By("alice", prdomain.PREdited{Repo: "acme/pages", Number: 100, Body: new("Edited sync body")}),
+		write.By("bob", prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: 85, Body: "Edited review body"}),
+		write.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Edited review comment"}))
 
 	checkSyncPages(t, f)
 	checkSyncNested(t, f)

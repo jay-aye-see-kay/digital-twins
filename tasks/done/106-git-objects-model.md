@@ -18,7 +18,7 @@ A repository's git data is git's objects: blobs of any bytes, trees whose entrie
 
 ## In scope
 
-- **Decide the shape and write it down** in `docs/domain-git.md`, linked from AGENTS.md and [pull-request-events](../../docs/pull-request-events.md#git). The recommended shape, which this card may change with its reasons:
+- **Decide the shape and write it down** in `docs/domain-git.md`, linked from AGENTS.md and [pull-request-events](../../docs/pull-request-writes.md#git). The recommended shape, which this card may change with its reasons:
   - **Objects.** `gitmodel` keeps an object store per repository: SHA to kind and body. Parsing and hashing are git's (`blob`, `tree` with sorted mode/name/SHA entries, `commit` and `tag` with headers in order and the message byte for byte). A tree entry is (name, mode, SHA). `Commit` keeps a parsed view (tree, parents, author, committer, extra headers, message) next to its exact bytes, and a file listing is computed from its tree, not stored with it.
   - **Two ways in, one store.** A `CommitSpec` (a story's or a merge's) is built into objects as now, with modes (a story can make an executable or a symlink). Objects a client sends (card 108's API writes, card 114's pushes) are stored as given, and their SHA is the hash of their bytes, so it is exact by construction.
   - **Events stay causes.** An API write records what the client asked for (a blob's bytes, a tree's entries and `base_tree`, a commit's fields), and the domain computes the objects, as a push computes its commits today. Bytes travel base64 in events, or the msgpack path is shown to be byte-safe. Card 108 adds those events; this card adds what they need.

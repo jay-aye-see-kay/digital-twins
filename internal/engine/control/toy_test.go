@@ -17,9 +17,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The toy is a twin of a service of doorbells, on the engine as a real one is: a module, an
@@ -71,27 +71,27 @@ type (
 	}
 )
 
-func (doorAdded) EventType() eventlog.Type    { return "door_added" }
-func (doorRemoved) EventType() eventlog.Type  { return "door_removed" }
-func (bellRung) EventType() eventlog.Type     { return "bell_rung" }
-func (bellAnswered) EventType() eventlog.Type { return "bell_answered" }
-func (bellMissed) EventType() eventlog.Type   { return "bell_missed" }
-func (doorMuted) EventType() eventlog.Type    { return "door_muted" }
-func (planPushed) EventType() eventlog.Type   { return "plan_pushed" }
-func (jamScripted) EventType() eventlog.Type  { return "jam_scripted" }
-func (jamScripted) Unstepped()                {}
-func (jamsCleared) EventType() eventlog.Type  { return "jams_cleared" }
-func (jamsCleared) Unstepped()                {}
-func (lagSet) EventType() eventlog.Type       { return "lag_set" }
-func (lagSet) Unstepped()                     {}
+func (doorAdded) WriteType() write.Type    { return "door_added" }
+func (doorRemoved) WriteType() write.Type  { return "door_removed" }
+func (bellRung) WriteType() write.Type     { return "bell_rung" }
+func (bellAnswered) WriteType() write.Type { return "bell_answered" }
+func (bellMissed) WriteType() write.Type   { return "bell_missed" }
+func (doorMuted) WriteType() write.Type    { return "door_muted" }
+func (planPushed) WriteType() write.Type   { return "plan_pushed" }
+func (jamScripted) WriteType() write.Type  { return "jam_scripted" }
+func (jamScripted) Unstepped()             {}
+func (jamsCleared) WriteType() write.Type  { return "jams_cleared" }
+func (jamsCleared) Unstepped()             {}
+func (lagSet) WriteType() write.Type       { return "lag_set" }
+func (lagSet) Unstepped()                  {}
 
 const patience = time.Minute
 
 // doorbells is the module.
-func doorbells() projection.Module {
-	return projection.Module{
+func doorbells() statedb.Module {
+	return statedb.Module{
 		Name: "doorbells",
-		Payloads: []eventlog.Payload{
+		Payloads: []write.Payload{
 			doorAdded{}, doorRemoved{}, bellRung{}, bellAnswered{}, bellMissed{}, doorMuted{}, planPushed{}, jamScripted{}, jamsCleared{}, lagSet{},
 		},
 		Schema: []string{
@@ -109,65 +109,65 @@ func doorbells() projection.Module {
 		},
 		Check:     check,
 		Apply:     apply,
-		Systems:   []projection.System{{Name: "what was heard", Run: hear}},
-		FollowUps: []projection.FollowUp{relays, mutings},
-		Deadlines: []projection.Deadline{misses},
+		Systems:   []statedb.System{{Name: "what was heard", Run: hear}},
+		FollowUps: []statedb.FollowUp{relays, mutings},
+		Deadlines: []statedb.Deadline{misses},
 	}
 }
 
-func check(db projection.DB, ev eventlog.Event) error {
-	switch p := ev.Payload.(type) {
+func check(db statedb.DB, w write.Write) error {
+	switch p := w.Payload.(type) {
 	case doorAdded:
 		if isDoor(db, p.Door) {
-			return fmt.Errorf("%w: door %q", eventlog.ErrExists, p.Door)
+			return fmt.Errorf("%w: door %q", write.ErrExists, p.Door)
 		}
 	case doorRemoved:
 		return requireDoor(db, p.Door)
 	case bellRung:
 		fallAt(p.Door, pit)
 		if db.Has(`SELECT 1 FROM doors WHERE name = ? AND muted`, p.Door) {
-			return fmt.Errorf("%w: door %q is muted", eventlog.ErrNotAllowed, p.Door)
+			return fmt.Errorf("%w: door %q is muted", write.ErrNotAllowed, p.Door)
 		}
 		return requireDoor(db, p.Door)
 	case bellMissed:
 		var since time.Time
-		if !db.Get(`SELECT since FROM ringing WHERE id = ?`, []any{p.Ring}, projection.ScanTime(&since)) {
-			return fmt.Errorf("%w: ring %d", eventlog.ErrReference, p.Ring)
+		if !db.Get(`SELECT since FROM ringing WHERE id = ?`, []any{p.Ring}, statedb.ScanTime(&since)) {
+			return fmt.Errorf("%w: ring %d", write.ErrReference, p.Ring)
 		}
-		if ev.At.Before(since.Add(patience)) {
-			return fmt.Errorf("%w: ring %d can be answered still", eventlog.ErrInvalid, p.Ring)
+		if w.At.Before(since.Add(patience)) {
+			return fmt.Errorf("%w: ring %d can be answered still", write.ErrInvalid, p.Ring)
 		}
 	case planPushed:
 		return checkPlan(db, p)
 	case jamScripted, jamsCleared, lagSet:
-		if ev.Actor != eventlog.HarnessActor {
-			return fmt.Errorf("%w: only the harness does that", eventlog.ErrNotAllowed)
+		if w.Actor != write.HarnessActor {
+			return fmt.Errorf("%w: only the harness does that", write.ErrNotAllowed)
 		}
 	}
 	return nil
 }
 
-func isDoor(db projection.DB, name string) bool {
+func isDoor(db statedb.DB, name string) bool {
 	return db.Has(`SELECT 1 FROM doors WHERE name = ?`, name)
 }
 
-func requireDoor(db projection.DB, name string) error {
+func requireDoor(db statedb.DB, name string) error {
 	if !isDoor(db, name) {
-		return fmt.Errorf("%w: door %q", eventlog.ErrReference, name)
+		return fmt.Errorf("%w: door %q", write.ErrReference, name)
 	}
 	return nil
 }
 
-func apply(tx projection.Tx, ev eventlog.Event) error {
-	switch p := ev.Payload.(type) {
+func apply(tx statedb.Tx, w write.Write) error {
+	switch p := w.Payload.(type) {
 	case doorAdded:
-		tx.Exec(`INSERT INTO doors (id, name, relay) VALUES (?, ?, ?)`, ev.Seq, p.Door, p.Relay)
+		tx.Exec(`INSERT INTO doors (id, name, relay) VALUES (?, ?, ?)`, w.Seq, p.Door, p.Relay)
 	case doorRemoved:
 		tx.ExecAll(`DELETE FROM ringing WHERE door = ?`, p.Door)
 		tx.Exec(`DELETE FROM doors WHERE name = ?`, p.Door)
 	case bellRung:
 		tx.Exec(`UPDATE doors SET rings = rings + 1 WHERE name = ?`, p.Door)
-		tx.Exec(`INSERT INTO ringing SELECT ?, name, ?, nullif(relay, '') FROM doors WHERE name = ?`, ev.Seq, projection.FormatTime(ev.At), p.Door)
+		tx.Exec(`INSERT INTO ringing SELECT ?, name, ?, nullif(relay, '') FROM doors WHERE name = ?`, w.Seq, statedb.FormatTime(w.At), p.Door)
 		if p.For != 0 {
 			tx.Exec(`UPDATE ringing SET relays = NULL WHERE id = ?`, p.For)
 		}
@@ -185,7 +185,7 @@ func apply(tx projection.Tx, ev eventlog.Event) error {
 		}
 		tx.Exec(`UPDATE doors SET plan = ? WHERE name = ?`, p.To, p.Door)
 	case jamScripted:
-		tx.Exec(`INSERT INTO jams VALUES (?, ?)`, ev.Seq, p.Door)
+		tx.Exec(`INSERT INTO jams VALUES (?, ?)`, w.Seq, p.Door)
 	case jamsCleared:
 		tx.ExecAll(`DELETE FROM jams`)
 	case lagSet:
@@ -195,9 +195,9 @@ func apply(tx projection.Tx, ev eventlog.Event) error {
 }
 
 // hear keeps what was heard at the doors, and when, as a service that shows a timeline does.
-func hear(tx projection.Tx, ev eventlog.Event) error {
-	what := string(ev.Type())
-	switch p := ev.Payload.(type) {
+func hear(tx statedb.Tx, w write.Write) error {
+	what := string(w.Type())
+	switch p := w.Payload.(type) {
 	case bellRung:
 		what += " " + p.Door
 	case bellMissed:
@@ -207,17 +207,17 @@ func hear(tx projection.Tx, ev eventlog.Event) error {
 	default:
 		return nil
 	}
-	tx.Exec(`INSERT INTO heard VALUES (?, ?, ?)`, ev.Seq, projection.FormatTime(ev.At), what)
+	tx.Exec(`INSERT INTO heard VALUES (?, ?, ?)`, w.Seq, statedb.FormatTime(w.At), what)
 	return nil
 }
 
-func twins(p eventlog.Payload) eventlog.Draft {
-	return eventlog.Draft{Actor: eventlog.HarnessActor, Payload: p}
+func twins(p write.Payload) write.Draft {
+	return write.Draft{Actor: write.HarnessActor, Payload: p}
 }
 
 // relays are the rings that others are to be relayed to. The question is the state's: a row
 // says that one is still to be made, and the write that makes it takes that away.
-func relays(db projection.DB, offer func(eventlog.Draft) bool) {
+func relays(db statedb.DB, offer func(write.Draft) bool) {
 	var p bellRung
 	for i := 0; db.Get(`SELECT id, relays FROM ringing WHERE relays IS NOT NULL ORDER BY id LIMIT 1 OFFSET ?`, []any{i}, &p.For, &p.Door) && offer(twins(p)); {
 		i++
@@ -225,7 +225,7 @@ func relays(db projection.DB, offer func(eventlog.Draft) bool) {
 }
 
 // mutings are of the doors that were missed twice.
-func mutings(db projection.DB, offer func(eventlog.Draft) bool) {
+func mutings(db statedb.DB, offer func(write.Draft) bool) {
 	var p doorMuted
 	for i := 0; db.Get(`SELECT name FROM doors WHERE missed >= 2 AND NOT muted ORDER BY id LIMIT 1 OFFSET ?`, []any{i}, &p.Door) && offer(twins(p)); {
 		i++
@@ -233,10 +233,10 @@ func mutings(db projection.DB, offer func(eventlog.Draft) bool) {
 }
 
 // misses are the rings that nobody answers.
-func misses(db projection.DB, _ time.Time, offer func(time.Time, func() eventlog.Draft) bool) {
+func misses(db statedb.DB, _ time.Time, offer func(time.Time, func() write.Draft) bool) {
 	var p bellMissed
 	var since time.Time
-	for i := 0; db.Get(`SELECT id, since FROM ringing ORDER BY since, id LIMIT 1 OFFSET ?`, []any{i}, &p.Ring, projection.ScanTime(&since)) && offer(since.Add(patience), func() eventlog.Draft { return twins(p) }); {
+	for i := 0; db.Get(`SELECT id, since FROM ringing ORDER BY since, id LIMIT 1 OFFSET ?`, []any{i}, &p.Ring, statedb.ScanTime(&since)) && offer(since.Add(patience), func() write.Draft { return twins(p) }); {
 		i++
 	}
 }
@@ -248,9 +248,9 @@ type drawer struct {
 	plans map[string]string
 }
 
-func planDrawer(db projection.DB) (all map[string]string, err error) {
-	err = projection.KeptBy(db, "plans", func() *drawer { return &drawer{plans: map[string]string{}} }, func(d *drawer) error {
-		more, err := projection.QueryAll(db.Context(), db, func(r *sql.Rows) ([2]string, error) {
+func planDrawer(db statedb.DB) (all map[string]string, err error) {
+	err = statedb.KeptBy(db, "plans", func() *drawer { return &drawer{plans: map[string]string{}} }, func(d *drawer) error {
+		more, err := statedb.QueryAll(db.Context(), db, func(r *sql.Rows) ([2]string, error) {
 			var x [2]string
 			return x, r.Scan(&d.pos, &x[0], &x[1])
 		}, `SELECT pos, id, made_from FROM plans WHERE pos > ? ORDER BY pos`, d.pos)
@@ -263,10 +263,10 @@ func planDrawer(db projection.DB) (all map[string]string, err error) {
 	return all, err //nolint:wrapcheck // as above
 }
 
-func checkPlan(db projection.DB, p planPushed) error {
+func checkPlan(db statedb.DB, p planPushed) error {
 	var now string
 	if !db.Get(`SELECT plan FROM doors WHERE name = ?`, []any{p.Door}, &now) {
-		return fmt.Errorf("%w: door %q", eventlog.ErrReference, p.Door)
+		return fmt.Errorf("%w: door %q", write.ErrReference, p.Door)
 	}
 	all, err := planDrawer(db)
 	if err != nil {
@@ -279,7 +279,7 @@ func checkPlan(db projection.DB, p planPushed) error {
 		case at == now:
 			return nil
 		case !there:
-			return fmt.Errorf("%w: plan %q doesn't come from %q", eventlog.ErrNotAllowed, p.To, now)
+			return fmt.Errorf("%w: plan %q doesn't come from %q", write.ErrNotAllowed, p.To, now)
 		}
 		at = from
 	}
@@ -290,7 +290,7 @@ type toy struct {
 	*engine.Shell
 
 	held  engine.Held
-	state *projection.Projection
+	state *statedb.State
 }
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
@@ -301,12 +301,12 @@ func newToy(t *testing.T) *toy {
 }
 
 // toyOf is a toy of a config, which needs no state and no random source.
-func toyOf(t *testing.T, cfg engine.Config, more ...projection.Module) *toy {
+func toyOf(t *testing.T, cfg engine.Config, more ...statedb.Module) *toy {
 	t.Helper()
 	tw := &toy{state: cfg.State}
 	var err error
 	if tw.state == nil {
-		if tw.state, err = engine.NewState(nil, append([]projection.Module{doorbells()}, more...)...); err != nil {
+		if tw.state, err = engine.NewState(nil, append([]statedb.Module{doorbells()}, more...)...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -364,8 +364,8 @@ func (t *toy) ring(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusServiceUnavailable
 			return nil
 		}
-		_, _, err = t.held.Do(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: door}})
-		if errors.Is(err, eventlog.ErrReference) {
+		_, _, err = t.held.Do(write.Draft{Actor: "visitor", Payload: bellRung{Door: door}})
+		if errors.Is(err, write.ErrReference) {
 			status = http.StatusNotFound
 			return nil
 		}
@@ -400,8 +400,8 @@ func (t *toy) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /doors/{door}/ring", t.ring)
 	mux.Handle("/__control/", control.New(t.Shell, nil, control.Routes{
-		"/__control/faults":      control.Rules(t.Shell, t.jams, `a jam, such as {"door": "front"}`, func(p jamScripted) (eventlog.Payload, error) { return p, nil }, jamsCleared{}),
-		"/__control/consistency": control.Settings(t.Shell, t.lag, `a lag, such as {"seconds": 2}`, func(p lagSet) (eventlog.Payload, error) { return p, nil }),
+		"/__control/faults":      control.Rules(t.Shell, t.jams, `a jam, such as {"door": "front"}`, func(p jamScripted) (write.Payload, error) { return p, nil }, jamsCleared{}),
+		"/__control/consistency": control.Settings(t.Shell, t.lag, `a lag, such as {"seconds": 2}`, func(p lagSet) (write.Payload, error) { return p, nil }),
 	}))
 	return mux
 }
@@ -427,10 +427,10 @@ func (c caller) want(status int, contains, method, path, body string) string {
 }
 
 // did has somebody do writes, which have to be taken.
-func (t *toy) did(tb testing.TB, actor string, ps ...eventlog.Payload) {
+func (t *toy) did(tb testing.TB, actor string, ps ...write.Payload) {
 	tb.Helper()
 	for _, p := range ps {
-		if _, _, err := t.Do(eventlog.Draft{Actor: actor, Payload: p}); err != nil {
+		if _, _, err := t.Do(write.Draft{Actor: actor, Payload: p}); err != nil {
 			tb.Fatalf("%+v: %v", p, err)
 		}
 	}
@@ -453,11 +453,11 @@ func (t *toy) heard(tb testing.TB) []string {
 		if err != nil {
 			return err //nolint:wrapcheck // for the test to see
 		}
-		out, err = projection.QueryAll(tb.Context(), db, func(r *sql.Rows) (string, error) {
+		out, err = statedb.QueryAll(tb.Context(), db, func(r *sql.Rows) (string, error) {
 			var seq int64
 			var at time.Time
 			var what string
-			err := r.Scan(&seq, projection.ScanTime(&at), &what)
+			err := r.Scan(&seq, statedb.ScanTime(&at), &what)
 			since := int(at.Sub(start()).Seconds())
 			return fmt.Sprintf("%d at %d:%02d %s", seq, since/60, since%60, what), err
 		}, `SELECT seq, at, what FROM heard ORDER BY seq`)
@@ -503,7 +503,7 @@ func TestToyFollowUps(t *testing.T) {
 	t.Parallel()
 	tw := toyOf(t, engine.Config{Clock: manualAt(t, start())})
 	tw.did(t, "owner", doorAdded{Door: "front", Relay: "back"}, doorAdded{Door: "back", Relay: "side"}, doorAdded{Door: "side"})
-	done, _, err := tw.Do(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}, eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "side"}})
+	done, _, err := tw.Do(write.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}, write.Draft{Actor: "visitor", Payload: bellRung{Door: "side"}})
 	if err != nil || len(done) != 2 || done[0].Seq != 4 || done[1].Seq != 7 { // each number is taken once
 		t.Fatalf("%+v, %v", done, err)
 	}
@@ -520,10 +520,10 @@ func TestToyTime(t *testing.T) {
 	t.Parallel()
 	tw := toyOf(t, engine.Config{Clock: manualAt(t, start())})
 	c := caller{t, tw.handler()}
-	at := func(seconds int, actor string, p eventlog.Payload) eventlog.Draft {
-		return eventlog.Draft{At: start().Add(time.Duration(seconds) * time.Second), Actor: actor, Payload: p}
+	at := func(seconds int, actor string, p write.Payload) write.Draft {
+		return write.Draft{At: start().Add(time.Duration(seconds) * time.Second), Actor: actor, Payload: p}
 	}
-	if _, _, err := tw.Do(eventlog.By("owner", doorAdded{Door: "front"}), eventlog.By("visitor", bellRung{Door: "front"}),
+	if _, _, err := tw.Do(write.By("owner", doorAdded{Door: "front"}), write.By("visitor", bellRung{Door: "front"}),
 		at(30, "visitor", bellRung{Door: "front"}), at(90, "owner", bellAnswered{Door: "front"})); err != nil {
 		t.Fatal(err)
 	}
@@ -532,7 +532,7 @@ func TestToyTime(t *testing.T) {
 		t.Errorf("the clock is at %s", now)
 	}
 	before := dump(t, tw)
-	if _, n, err := tw.Do(eventlog.By("owner", doorAdded{Door: "back"}), at(89, "owner", doorAdded{Door: "side"})); n != 1 || !errors.Is(err, eventlog.ErrTimestamp) || !strings.Contains(err.Error(), "2026-01-01T00:01:29Z is before the clock's now, 2026-01-01T00:01:30Z") {
+	if _, n, err := tw.Do(write.By("owner", doorAdded{Door: "back"}), at(89, "owner", doorAdded{Door: "side"})); n != 1 || !errors.Is(err, write.ErrTimestamp) || !strings.Contains(err.Error(), "2026-01-01T00:01:29Z is before the clock's now, 2026-01-01T00:01:30Z") {
 		t.Errorf("one dated back: %d, %v", n, err)
 	}
 	c.want(409, ``, "POST", "/__control/clock", `{"set":"2026-01-01T00:01:29Z"}`)
@@ -562,7 +562,7 @@ func TestToyOnAWallClock(t *testing.T) {
 		tw.did(t, "owner", doorAdded{Door: "front"})
 		tw.did(t, "visitor", bellRung{Door: "front"})
 		asked = true
-		done, _, err := tw.Do(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}, eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}})
+		done, _, err := tw.Do(write.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}, write.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}})
 		if err != nil || !done[0].At.Equal(done[1].At) || done[1].Seq != done[0].Seq+1 {
 			t.Errorf("the second turns at reading %d: %+v, %v", turn+1, done, err)
 		}
@@ -611,15 +611,15 @@ func TestToyGoesOnOnAnotherClock(t *testing.T) {
 func TestToyChecksKeptObjects(t *testing.T) {
 	t.Parallel()
 	tw := newToy(t)
-	push := func(to string, plans map[string]string) eventlog.Draft {
-		return eventlog.Draft{Actor: "owner", Payload: planPushed{Door: "front", Plans: plans, To: to}}
+	push := func(to string, plans map[string]string) write.Draft {
+		return write.Draft{Actor: "owner", Payload: planPushed{Door: "front", Plans: plans, To: to}}
 	}
 	tw.did(t, "owner", doorAdded{Door: "front"}, push("b", map[string]string{"a": "", "b": "a"}).Payload)
-	if _, failed, err := tw.Do(push("c", map[string]string{"c": "b"}), push("d", map[string]string{"d": "c"}), push("x", map[string]string{"x": "a"})); failed != 2 || !errors.Is(err, eventlog.ErrNotAllowed) {
+	if _, failed, err := tw.Do(push("c", map[string]string{"c": "b"}), push("d", map[string]string{"d": "c"}), push("x", map[string]string{"x": "a"})); failed != 2 || !errors.Is(err, write.ErrNotAllowed) {
 		t.Fatalf("a push that isn't from the door's plan: %d, %v", failed, err)
 	}
 	// The two before it are gone, from what is kept as well.
-	if _, _, err := tw.Do(push("e", map[string]string{"e": "d"})); !errors.Is(err, eventlog.ErrNotAllowed) {
+	if _, _, err := tw.Do(push("e", map[string]string{"e": "d"})); !errors.Is(err, write.ErrNotAllowed) {
 		t.Errorf("a push onto a plan that was rolled back: %v", err)
 	}
 	tw.did(t, "owner", push("c", map[string]string{"c": "b"}).Payload, push("e", map[string]string{"d": "c", "e": "d"}).Payload)
@@ -637,7 +637,7 @@ func TestToyImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err := engine.NewState(projection.ImageOf(img.Bytes()), doorbells())
+	state, err := engine.NewState(statedb.ImageOf(img.Bytes()), doorbells())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -684,7 +684,7 @@ func TestToyControl(t *testing.T) {
 		defer tw.held.Unlock()
 		return tw.held.Changes()
 	}()
-	if _, _, err := tw.Do(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "nowhere"}}); !errors.Is(err, eventlog.ErrReference) {
+	if _, _, err := tw.Do(write.Draft{Actor: "visitor", Payload: bellRung{Door: "nowhere"}}); !errors.Is(err, write.ErrReference) {
 		t.Fatal(err)
 	}
 	select {

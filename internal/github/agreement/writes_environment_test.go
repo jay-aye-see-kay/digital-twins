@@ -6,9 +6,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestEnvironmentMutationsReadBackAcrossAPIs (card 375): an environment made,
@@ -126,7 +126,7 @@ func TestDeploymentReviewsReadBack(t *testing.T) {
 	env := num(obj(w.cl.get(w.owen, repo+"/environments/gate").body)["id"])
 	main := str(obj(obj(w.cl.get(w.owen, repo+"/git/ref/heads/main").body)["object"])["sha"])
 	for i, version := range []string{"2022-11-28", "2026-03-10"} {
-		w.en.appendEvents(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: fmt.Sprintf(".github/workflows/gate%d.yml", i), Name: "Gate", Event: "workflow_dispatch", SHA: main, Branch: "main", Title: "Gate", Jobs: prdomain.Plan{{Key: "ship", Name: "ship", Labels: []string{"x"}, Environment: &prdomain.JobEnvironment{Name: "gate"}}}}))
+		w.en.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: fmt.Sprintf(".github/workflows/gate%d.yml", i), Name: "Gate", Event: "workflow_dispatch", SHA: main, Branch: "main", Title: "Gate", Jobs: prdomain.Plan{{Key: "ship", Name: "ship", Labels: []string{"x"}, Environment: &prdomain.JobEnvironment{Name: "gate"}}}}))
 		runs := list(obj(w.cl.get(w.owen, fmt.Sprintf("%s/actions/workflows/gate%d.yml/runs", repo, i)).body)["workflow_runs"])
 		if len(runs) != 1 || obj(runs[0])["status"] != "waiting" {
 			t.Fatalf("the run that waits: %v", runs)

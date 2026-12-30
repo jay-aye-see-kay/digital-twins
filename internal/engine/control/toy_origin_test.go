@@ -19,9 +19,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/signed"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The toy with an origin that streams (internal/engine/origin): a door films who rings,
@@ -33,23 +33,23 @@ type bellFilmed struct {
 	Film blob.Ref `json:"film"`
 }
 
-func (bellFilmed) EventType() eventlog.Type { return "bell_filmed" }
-func (p bellFilmed) Blobs() []blob.Ref      { return []blob.Ref{p.Film} }
+func (bellFilmed) WriteType() write.Type { return "bell_filmed" }
+func (p bellFilmed) Blobs() []blob.Ref   { return []blob.Ref{p.Film} }
 
 // films is the module, whose films the engine keeps.
-func films() projection.Module {
-	return projection.Module{
+func films() statedb.Module {
+	return statedb.Module{
 		Name:     "films",
-		Payloads: []eventlog.Payload{bellFilmed{}},
+		Payloads: []write.Payload{bellFilmed{}},
 		Schema:   []string{`CREATE TABLE films (door TEXT PRIMARY KEY, digest TEXT NOT NULL) STRICT`},
-		Check: func(_ projection.DB, ev eventlog.Event) error {
-			if p, ok := ev.Payload.(bellFilmed); ok && p.Film.Size == 0 {
-				return fmt.Errorf("%w: nothing is on the film", eventlog.ErrInvalid)
+		Check: func(_ statedb.DB, w write.Write) error {
+			if p, ok := w.Payload.(bellFilmed); ok && p.Film.Size == 0 {
+				return fmt.Errorf("%w: nothing is on the film", write.ErrInvalid)
 			}
 			return nil
 		},
-		Apply: func(tx projection.Tx, ev eventlog.Event) error {
-			if p, ok := ev.Payload.(bellFilmed); ok {
+		Apply: func(tx statedb.Tx, w write.Write) error {
+			if p, ok := w.Payload.(bellFilmed); ok {
 				tx.Exec(`INSERT OR REPLACE INTO films VALUES (?, ?)`, p.Door, string(p.Film.Digest))
 			}
 			return nil
@@ -94,7 +94,7 @@ func gone(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNot
 // sendOn answers with the address of a door's last film.
 func (tw *filmingToy) sendOn(r *http.Request, door string) (origin.Answer, error) {
 	var film string
-	err := tw.state.Ask(r.Context(), func(db projection.DB) error {
+	err := tw.state.Ask(r.Context(), func(db statedb.DB) error {
 		db.Get(`SELECT digest FROM films WHERE door = ?`, []any{door}, &film)
 		return nil
 	})
@@ -121,7 +121,7 @@ func (tw *filmingToy) film(r *http.Request) (origin.Answer, error) {
 func (tw *filmingToy) ring(w http.ResponseWriter, r *http.Request) {
 	door, err := io.ReadAll(r.Body)
 	if err == nil {
-		_, _, err = tw.held.Do(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: string(door)}})
+		_, _, err = tw.held.Do(write.Draft{Actor: "visitor", Payload: bellRung{Door: string(door)}})
 	}
 	if err != nil {
 		w.WriteHeader(http.StatusNotFound)
@@ -132,7 +132,7 @@ func (tw *filmingToy) ring(w http.ResponseWriter, r *http.Request) {
 
 // TestToyStreams: a client that has read the start of a long film, and reads no more for
 // now, holds nobody up: the server is blocked in writing to it, as a film is far more than
-// the sockets hold, and the twin answers others, takes events and moves its clock.
+// the sockets hold, and the twin answers others, takes writes and moves its clock.
 func TestToyStreams(t *testing.T) {
 	t.Parallel()
 	long := bytes.Repeat([]byte("0123456789abcdef"), 2<<20) // 32 MiB

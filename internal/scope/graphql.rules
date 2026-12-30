@@ -92,7 +92,7 @@ type 5 in StatusCheckRollup StatusCheckRollupContext Status StatusContext Requir
 type 5 in CheckRun CheckSuite CheckAnnotation CheckAnnotationPosition CheckAnnotationSpan CheckStep
 mutation 5 in createCheckRun updateCheckRun createCheckSuite rerequestCheckSuite updateCheckSuitePreferences
 # A check suite GitHub Actions made names its workflow run: gh pr checks reads
-# checkSuite { workflowRun { event workflow { name } } }. Milestone 5 models a run
+# checkSuite { workflowRun { write workflow { name } } }. Milestone 5 models a run
 # only as that suite's identity; the rest of a run is milestone 9's (Actions).
 type 5 in Workflow WorkflowRun
 type 9 in WorkflowRunConnection WorkflowRunEdge WorkflowRunFile

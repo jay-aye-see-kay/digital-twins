@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Each comparison has a twin to itself (twins lends them out). Every request
@@ -45,21 +45,21 @@ func BaseWorldAgrees(t *testing.T) {
 // for nothing more than agreement).
 type step struct {
 	name   string
-	events []eventlog.Draft
-	// late makes more events once events are appended, for those that name
+	drafts []write.Draft
+	// late makes more writes once writes are made, for those that name
 	// what the first made by its ID (nil for none).
-	late    func(en *env) []eventlog.Draft
+	late    func(en *env) []write.Draft
 	advance time.Duration
 	then    func(en *env)
 }
 
 // make makes the step on a twin.
 func (s step) make(en *env) {
-	if s.events != nil {
-		en.appendEvents(s.events...)
+	if s.drafts != nil {
+		en.tell(s.drafts...)
 	}
 	if s.late != nil {
-		en.appendEvents(s.late(en)...)
+		en.tell(s.late(en)...)
 	}
 	en.advance(s.advance)
 }
@@ -140,7 +140,7 @@ func checkThen(t *testing.T, steps []step) {
 	})
 }
 
-// AgreementUnderChange is TestAgreementUnderChange: events appended through
+// AgreementUnderChange is TestAgreementUnderChange: writes made through
 // the control plane and the clock moved, and after each change both APIs
 // must still agree on each of the shard's entities. Each step is a cause the
 // twin models (underChangeSteps).
@@ -204,7 +204,7 @@ func dropRemoved(old, next result) string {
 }
 
 // RESTVersionsAgree is TestRESTVersionsAgree: both REST versions render the
-// same projection, so every column of each of the shard's entities is the
+// same state, so every column of each of the shard's entities is the
 // same under 2022-11-28 and 2026-03-10, except those the later version
 // removes, which it must not have.
 func RESTVersionsAgree(t *testing.T) {

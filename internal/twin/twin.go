@@ -1,5 +1,5 @@
 // Package twin assembles the GitHub twin: the engine (internal/engine: the state, the
-// clock and the one lock) with GitHub's modules (internal/domains), the webhooks and the
+// clock and the one lock) with GitHub's modules (internal/github/domains), the webhooks and the
 // events feed that writes cause, and what requests use up: the rate-limit budgets, the fault
 // rules' counts and the seeded random streams.
 //
@@ -26,25 +26,25 @@ import (
 	"log/slog"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
 // The engine's own, by the names the twin's callers know them by.
 var (
 	ErrConfig = engine.ErrConfig
-	ErrImage  = projection.ErrImage
+	ErrImage  = statedb.ErrImage
 )
 
 // The engine's own, as above.
@@ -54,7 +54,7 @@ type (
 	// ClockState is a clock's mode and step.
 	ClockState = engine.ClockState
 	// Image is a twin's world as it stood.
-	Image = projection.Image
+	Image = statedb.Image
 	// Status is a snapshot of the twin.
 	Status = engine.Status
 )
@@ -93,7 +93,7 @@ type Config struct {
 	// or nil. It has the deliveries and the feed's items that its writes caused where it
 	// was made: a story's has none, and nor has that of a twin without the renderers.
 	From *Image
-	// DBFile is the file that the database is in, "" for in memory (projection.Make).
+	// DBFile is the file that the database is in, "" for in memory (statedb.Make).
 	DBFile string
 	// Logger gets the twin's own diagnostics. Nil discards them.
 	Logger *slog.Logger
@@ -101,7 +101,7 @@ type Config struct {
 	LeaveOut bool
 	// Around is the engine's, told after the twin's own, for a test that asks what a request
 	// wrote.
-	Around projection.Around
+	Around statedb.Around
 }
 
 // Twin is the assembled twin. Create one with New.
@@ -111,14 +111,14 @@ type Twin struct {
 	// held is the engine's inside, for this package alone.
 	held engine.Held
 
-	state  *projection.Projection
-	reader *orgproj.Reader
-	pulls  *prproj.Reader
+	state  *statedb.State
+	reader *orgdb.Reader
+	pulls  *prdb.Reader
 	// packages reads the packages (card 201).
-	packages *pkgproj.Reader
-	faults   *faultproj.Reader
+	packages *pkgdb.Reader
+	faults   *faults.Reader
 	// consistency reads the consistency settings (card 023).
-	consistency *consistproj.Reader
+	consistency *consistency.Reader
 	// outbox sends the webhook deliveries, nil without a renderer.
 	outbox *webhook.Outbox
 	// feed reads the events feed, nil without a renderer.
@@ -153,13 +153,13 @@ func New(cfg Config) (*Twin, error) {
 
 // around makes the readers of the state, and who is told of every write: the events feed
 // (internal/feed), the outbox (internal/webhook), and a test's own.
-func (t *Twin) around(cfg Config) (all []projection.Around, err error) {
+func (t *Twin) around(cfg Config) (all []statedb.Around, err error) {
 	p := t.state
-	t.reader = orgproj.NewReader(p)
-	t.pulls = prproj.NewReader(p, t.reader)
-	t.packages = pkgproj.NewReader(p)
-	t.faults = faultproj.NewReader(p)
-	t.consistency = consistproj.NewReader(p)
+	t.reader = orgdb.NewReader(p)
+	t.pulls = prdb.NewReader(p, t.reader)
+	t.packages = pkgdb.NewReader(p)
+	t.faults = faults.NewReader(p)
+	t.consistency = consistency.NewReader(p)
 	world := webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}
 	if cfg.Feed != nil {
 		if t.feed, err = feed.New(p, world, cfg.Feed); err != nil {
@@ -176,18 +176,18 @@ func (t *Twin) around(cfg Config) (all []projection.Around, err error) {
 	return append(all, cfg.Around), nil
 }
 
-// Reader reads the organisation projection. Only use it inside Exclusive.
-func (t *Twin) Reader() *orgproj.Reader { return t.reader }
+// Reader reads the organisation state. Only use it inside Exclusive.
+func (t *Twin) Reader() *orgdb.Reader { return t.reader }
 
-// Pulls reads the pull request projection. Only use it inside Exclusive.
-func (t *Twin) Pulls() *prproj.Reader { return t.pulls }
+// Pulls reads the pull request state. Only use it inside Exclusive.
+func (t *Twin) Pulls() *prdb.Reader { return t.pulls }
 
-// Packages reads the package projection. Only use it inside Exclusive.
-func (t *Twin) Packages() *pkgproj.Reader { return t.packages }
+// Packages reads the package state. Only use it inside Exclusive.
+func (t *Twin) Packages() *pkgdb.Reader { return t.packages }
 
 // UseUp is engine.Held.UseUp, for the container registry, whose uploads and tokens are no writes.
 // Only use it inside Exclusive.
-func (t *Twin) UseUp(fn func(tx projection.Tx) error) error {
+func (t *Twin) UseUp(fn func(tx statedb.Tx) error) error {
 	return t.held.UseUp(fn) //nolint:wrapcheck // fn's own, or it says what it is
 }
 

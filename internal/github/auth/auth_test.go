@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 )
 
 var errDatabase = errors.New("database is down")
@@ -28,7 +28,7 @@ func (tk tokens) CredentialForToken(_ context.Context, token string) (auth.Crede
 	if v, ok := tk[token]; ok {
 		return auth.Credential{Viewer: v}, nil
 	}
-	return auth.Credential{}, fmt.Errorf("%w: token", orgproj.ErrNotFound)
+	return auth.Credential{}, fmt.Errorf("%w: token", orgdb.ErrNotFound)
 }
 
 func authenticator() *auth.Authenticator {

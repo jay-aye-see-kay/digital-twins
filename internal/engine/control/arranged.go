@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What the twins' own Arranges share.
@@ -15,7 +15,7 @@ import (
 // null ones. One that is so already takes none. held says whose a token is, "" for one that
 // nobody has, and whether it is t, and change is the write that makes it t, or that takes it
 // away for nil.
-func Tokens[T any](who string, tokens map[string]*T, held func(token string, t *T) (holder string, is bool, err error), change func(token string, t *T) eventlog.Payload) (writes []eventlog.Draft, err error) {
+func Tokens[T any](who string, tokens map[string]*T, held func(token string, t *T) (holder string, is bool, err error), change func(token string, t *T) write.Payload) (writes []write.Draft, err error) {
 	for _, token := range slices.Sorted(maps.Keys(tokens)) {
 		t := tokens[token]
 		holder, is, err := held(token, t)
@@ -23,9 +23,9 @@ func Tokens[T any](who string, tokens map[string]*T, held func(token string, t *
 		case err != nil:
 			return nil, err
 		case t == nil && holder != "" && !strings.EqualFold(holder, who):
-			return nil, fmt.Errorf("%w: %s has no token %q", eventlog.ErrReference, who, token)
+			return nil, fmt.Errorf("%w: %s has no token %q", write.ErrReference, who, token)
 		case t == nil && holder != "", t != nil && !is:
-			writes = append(writes, eventlog.Draft{Actor: eventlog.HarnessActor, Payload: change(token, t)})
+			writes = append(writes, write.Draft{Actor: write.HarnessActor, Payload: change(token, t)})
 		}
 	}
 	return writes, nil
@@ -36,5 +36,5 @@ func Same[T comparable](what string, told *T, is T) error {
 	if told == nil || *told == is {
 		return nil
 	}
-	return fmt.Errorf("%w: the %s is %v since it was made, and the twin has it change no more", eventlog.ErrInvalid, what, is)
+	return fmt.Errorf("%w: the %s is %v since it was made, and the twin has it change no more", write.ErrInvalid, what, is)
 }

@@ -120,6 +120,6 @@ func TestEventsThatNameTooLittle(t *testing.T) {
 	}
 
 	if after := h.seq(); after != before {
-		t.Errorf("%d events", after-before)
+		t.Errorf("%d writes", after-before)
 	}
 }

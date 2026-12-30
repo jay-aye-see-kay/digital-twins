@@ -10,13 +10,13 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const botCI = `name: CI
@@ -68,9 +68,9 @@ func TestBotStartsCI(t *testing.T) { //nolint:funlen,cyclop // one story, step b
 	f := serveTwin(t, "", img, twin.Config{Clock: clk})
 	covers(t, f, `"ledger"`, "actions")
 	permissions := map[string]string{"actions": "write", "checks": "write", "contents": "write", "metadata": "read", "pull_requests": "write"}
-	f.tell(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: permissions}))
-	f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: permissions}))
-	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"pull_request", "workflow_dispatch", "repository_dispatch", "workflow_job", "workflow_run"}}))
+	f.tell(write.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: permissions}))
+	f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: permissions}))
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"pull_request", "workflow_dispatch", "repository_dispatch", "workflow_job", "workflow_run"}}))
 	bot := issuerOn(t, f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	runner := &aRunner{app: app, origin: f.srv.URL, token: bot, labels: []string{"self-hosted", "arm64"}}
 	deliver(t, f, "")
@@ -178,7 +178,7 @@ func TestDispatchesToOtherApps(t *testing.T) {
 	h := newActionsHook(t)
 	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/.github/workflows/a.yml", `{"message":"Add","branch":"main","content":"`+
 		base64.StdEncoding.EncodeToString([]byte("on: [workflow_dispatch, repository_dispatch]\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"))+`"}`)
-	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_dispatch", "repository_dispatch"}}))
+	h.f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_dispatch", "repository_dispatch"}}))
 	sends := func() {
 		h.rest(world.Alice, http.MethodPost, ledgerAPI+"/actions/workflows/a.yml/dispatches", `{"ref":"main","inputs":{}}`)
 		h.rest(world.Alice, http.MethodPost, ledgerAPI+"/dispatches", `{"event_type":"any thing"}`)
@@ -192,7 +192,7 @@ func TestDispatchesToOtherApps(t *testing.T) {
 			t.Errorf("%s is %v (%t)", member, v, there)
 		}
 	}
-	h.f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"actions": "read", "metadata": "read"}}))
+	h.f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"actions": "read", "metadata": "read"}}))
 	if got := ofEvents(h.told(world.Reviewer, sends), eventSet("workflow_dispatch", "repository_dispatch")); len(got) != 0 {
 		t.Errorf("without contents: read it is owed %q", shown(got))
 	}
@@ -277,6 +277,6 @@ func TestDispatchedChecksAreNotRequired(t *testing.T) { //nolint:funlen // one c
 	passes(second)
 	passes(own)
 	want("its own passed", "CLEAN", "pull_request COMPLETEDSUCCESS true", "workflow_dispatch COMPLETEDSUCCESS false", "workflow_dispatch COMPLETEDSUCCESS false")
-	j.f.tell(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: ".github/workflows/lane.yml", Name: "Lane", Event: "push", SHA: j.head(world.RepoAPI, "change"), Branch: "change", Title: "Newer", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"self-hosted"}}}}))
+	j.f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: ".github/workflows/lane.yml", Name: "Lane", Event: "push", SHA: j.head(world.RepoAPI, "change"), Branch: "change", Title: "Newer", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"self-hosted"}}}}))
 	want("a newer one is there", "BLOCKED", "pull_request COMPLETEDSUCCESS false", "push QUEUED true", "workflow_dispatch COMPLETEDSUCCESS false", "workflow_dispatch COMPLETEDSUCCESS false")
 }

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -35,7 +35,7 @@ func TestPullRequestUpdateBranch(t *testing.T) {
 	before, branch := str(t, head, "sha"), str(t, head, "ref")
 	main := f.get(world.Alice, "/repos/acme/api/git/ref/heads/main").object(t)["object"].(map[string]any)["sha"] //nolint:forcetypeassert // a ref's object
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Alice, pull7UpdateBranch, `{"expected_head_sha":"`+before+`"}`)
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.BranchesMerged{
 		Repo: "acme/api", Base: branch, Head: "main", CommitMessage: "Merge branch 'main' into " + branch,
@@ -74,7 +74,7 @@ func TestPullRequestUpdateBranch(t *testing.T) {
 // TestPullRequestUpdateBranchRefusals: an expected_head_sha that isn't the
 // head is the documented 422; 401, 404 and an archived repository's 403 as
 // the other writes; every refusal no capture shows is not implemented,
-// naming it; nothing is appended.
+// naming it; nothing is written.
 func TestPullRequestUpdateBranchRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)

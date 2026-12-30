@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerExemptFromARuleset is a merge bot, an App, on a repository whose main
@@ -30,7 +30,7 @@ func TestConsumerExemptFromARuleset(t *testing.T) {
 	host := newHookApp(t)
 	f, apps := newAppReviewer(t, host.srv.URL, WithGitDir(t.TempDir()))
 	covers(t, f, `"ledger"`, "administration", "statuses")
-	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"pull_request"}}))
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"pull_request"}}))
 	s := &ruledStory{t: t, f: f, host: host, token: apps.Token(world.Reviewer, world.Org, apptest.Ask{}).Token, dir: t.TempDir()}
 	owner, alice, bot := s.as(world.Owner), s.as(world.Alice), s.app()
 	p := ruledPull{path: ledgerAPI + "/pulls/1"}

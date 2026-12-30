@@ -14,7 +14,7 @@ Issues can be created, updated, closed (with a reason or as a duplicate), reopen
 
 - Recorded in `issues-graphql` (once: GraphQL has no API version): "createIssue: as each kind of author", "updateIssue and its bump", "closeIssue and reopenIssue", "lockLockable and unlockLockable", "issue types" (`updateIssueIssueType`), "transferIssue and deleteIssue" (transfer to a second throwaway repository), and the reads in "Repository.issues and what hangs off it". `transferIssue` has no REST operation.
 - Card 089's events and reads, card 090's types; `docs/domain-issues.md`. Pull request mutations and fields are milestone 4's, but `lockLockable` and `unlockLockable` take any `Lockable` and should work on a pull request too (the same domain events).
-- The write pattern: [event log](../../docs/event-log.md#the-pieces-every-write-uses) (`r.writeGate`, `Resolver.command`, `refusals`); GraphQL input defaults stay (the same section).
+- The write pattern: [event log](../../docs/writes.md#the-pieces-every-write-uses) (`r.writeGate`, `Resolver.command`, `refusals`); GraphQL input defaults stay (the same section).
 
 ## In scope
 

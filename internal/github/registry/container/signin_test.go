@@ -18,14 +18,14 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The bodies ghcr.io was observed to answer with (docs/packages.md#signing-in).
@@ -89,10 +89,10 @@ func newRegistry(t *testing.T) *registryOf {
 	return f
 }
 
-// do appends an event, and returns its sequence number.
-func (f *registryOf) do(actor string, p eventlog.Payload) int64 {
+// do makes a write, and returns its sequence number.
+func (f *registryOf) do(actor string, p write.Payload) int64 {
 	f.t.Helper()
-	return f.twin.Tell(f.t, eventlog.By(actor, p))[0].Seq
+	return f.twin.Tell(f.t, write.By(actor, p))[0].Seq
 }
 
 type answer struct {
@@ -511,7 +511,7 @@ func TestTokensAreDeterministicAndNoEvent(t *testing.T) {
 		t.Error("different requests got the same token")
 	}
 	if after := a.twin.Status().Seq; after != before {
-		t.Errorf("%d events, and %d after signing in", before, after)
+		t.Errorf("%d writes, and %d after signing in", before, after)
 	}
 }
 

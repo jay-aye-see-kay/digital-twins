@@ -11,7 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestControlPlane tells a story through /__control alone, on a step clock.
@@ -34,24 +34,24 @@ func TestControlPlane(t *testing.T) {
 		}
 	}
 
-	signUp := eventlog.By("a@x", orgdomain.UserCreated{Email: "a@x", Name: "A"})
-	if _, n, err := f.twin.Do(signUp, eventlog.By("b@x", orgdomain.OrganizationCreated{Slug: "x", Name: "X"})); n != 1 || !errors.Is(err, eventlog.ErrReference) || !strings.Contains(err.Error(), `the actor "b@x" is no user`) {
+	signUp := write.By("a@x", orgdomain.UserCreated{Email: "a@x", Name: "A"})
+	if _, n, err := f.twin.Do(signUp, write.By("b@x", orgdomain.OrganizationCreated{Slug: "x", Name: "X"})); n != 1 || !errors.Is(err, write.ErrReference) || !strings.Contains(err.Error(), `the actor "b@x" is no user`) {
 		t.Fatalf("by nobody: %d, %v", n, err)
 	}
 	want(200, `"seq":0`, "GET", "/__control/status", "")
-	do := func(d eventlog.Draft) {
+	do := func(d write.Draft) {
 		t.Helper()
 		if _, _, err := f.twin.Do(d); err != nil {
 			t.Fatal(err)
 		}
 	}
 	do(signUp)
-	do(eventlog.By("a@x", orgdomain.OrganizationCreated{Slug: "x", Name: "X"}))
-	do(eventlog.By("a@x", orgdomain.APITokenIssued{Token: "t", User: "a@x", Organization: "x", Description: "T", Scopes: []string{}}))
+	do(write.By("a@x", orgdomain.OrganizationCreated{Slug: "x", Name: "X"}))
+	do(write.By("a@x", orgdomain.APITokenIssued{Token: "t", User: "a@x", Organization: "x", Description: "T", Scopes: []string{}}))
 	want(200, `"seq":3,"clock":{"now":"2026-01-01T00:00:03Z","running":false,"step_seconds":1},"next_due":null,"webhooks_waiting":0,"refused_follow_ups":0}`, "GET", "/__control/status", "")
 
 	f.ask("access-token/get-current-token", "/v2/access-token", "t", http.StatusOK)
-	do(eventlog.Draft{Actor: "a@x", At: time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC), Payload: orgdomain.APITokenRevoked{Token: "t"}})
+	do(write.Draft{Actor: "a@x", At: time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC), Payload: orgdomain.APITokenRevoked{Token: "t"}})
 	want(200, `"now":"2026-01-01T01:00:00Z"`, "GET", "/__control/clock", "")
 	f.ask("access-token/get-current-token", "/v2/access-token", "t", http.StatusUnauthorized)
 

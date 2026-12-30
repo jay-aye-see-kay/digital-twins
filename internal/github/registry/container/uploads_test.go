@@ -16,9 +16,9 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -91,7 +91,7 @@ func ending(at string, d digest.Digest) string { return at + "?digest=" + d.Stri
 // kept are the digests of the blobs, and the sizes of the uploads in progress.
 func (f *registryOf) kept() (stored []string, uploading []int64) {
 	f.t.Helper()
-	if err := f.twin.Blobs().Source(func(db projection.DB) error {
+	if err := f.twin.Blobs().Source(func(db statedb.DB) error {
 		for n := 0; ; n++ {
 			var d sql.NullString
 			var size int64
@@ -114,7 +114,7 @@ func (f *registryOf) kept() (stored []string, uploading []int64) {
 func (f *registryOf) uploaded() string {
 	f.t.Helper()
 	var data []byte
-	if err := f.twin.Blobs().Source(func(db projection.DB) error {
+	if err := f.twin.Blobs().Source(func(db statedb.DB) error {
 		var id int64
 		db.Get(`SELECT blob FROM registry_uploads`, nil, &id)
 		r, err := blob.Uploaded(db, id)
@@ -128,7 +128,7 @@ func (f *registryOf) uploaded() string {
 	return string(data)
 }
 
-// unchanged is a check that since it was made nothing was appended, no blob was
+// unchanged is a check that since it was made nothing was written, no blob was
 // stored, and no upload is left.
 func (f *registryOf) unchanged() func(what string) {
 	f.t.Helper()
@@ -138,7 +138,7 @@ func (f *registryOf) unchanged() func(what string) {
 		f.t.Helper()
 		after, uploading := f.kept()
 		if now := f.twin.Status().Seq; now != seq || len(after) != len(before) || len(uploading) != 0 {
-			f.t.Errorf("%s: %d events and %d blobs became %d and %d, with %d uploads", what, seq, len(before), now, len(after), len(uploading))
+			f.t.Errorf("%s: %d writes and %d blobs became %d and %d, with %d uploads", what, seq, len(before), now, len(after), len(uploading))
 		}
 	}
 }
@@ -199,11 +199,11 @@ func TestUploadInPieces(t *testing.T) {
 		t.Errorf("the blob, in another package: %s", a)
 	}
 	if now := f.twin.Status().Seq; now != seq {
-		t.Errorf("uploading appended %d events", now-seq)
+		t.Errorf("uploading wrote %d writes", now-seq)
 	}
 }
 
-// What ends badly leaves nothing: no event, no blob and no part of one.
+// What ends badly leaves nothing: no write, no blob and no part of one.
 func TestUploadsThatFail(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)

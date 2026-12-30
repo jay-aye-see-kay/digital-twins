@@ -9,7 +9,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -30,7 +30,7 @@ func withAgents(t *testing.T) pipedFixture {
 		w.Do(alice, builddomain.AgentConnected{
 			Organization: "acme", Name: "ci-1", Cluster: "Linux", Tags: []string{"queue=small", "local=true"}, Priority: new(3),
 			Hostname: "ci-box-1", IPAddress: "144.132.19.12", Version: "2.1.0", OS: "linux", Arch: "amd64",
-		}).Do(eventlog.HarnessActor, builddomain.AgentConnected{Organization: "acme", Name: "ci-2", Cluster: "Linux", Tags: []string{"queue=big"}})
+		}).Do(write.HarnessActor, builddomain.AgentConnected{Organization: "acme", Name: "ci-2", Cluster: "Linux", Tags: []string{"queue=big"}})
 		w.At(newYear().Add(10 * time.Minute))
 		acme.Build("ci", "main", "HEAD", "Try").By("ci-1").Accept(0).Start(0).Log(0, aLog).
 			Artifact(0, "log/test.log", "text/plain", "fine\n").Artifact(0, "tmp/shot 1.png", "image/png", "png").Finish(0, 0)
@@ -50,7 +50,7 @@ func (h pipedFixture) jobs(build int) []string {
 // tellEvent does what has no request, given as JSON.
 func (h pipedFixture) tellEvent(actor, kind, text string) {
 	h.t.Helper()
-	if err := h.event(actor, payload(h.t, kind, text)); err != nil {
+	if err := h.makes(actor, payload(h.t, kind, text)); err != nil {
 		h.t.Fatalf("%s: %v", kind, err)
 	}
 }
@@ -58,7 +58,7 @@ func (h pipedFixture) tellEvent(actor, kind, text string) {
 // refusedEvent is why the twin refuses what has no request.
 func (h pipedFixture) refusedEvent(actor, kind, text string) string {
 	h.t.Helper()
-	err := h.event(actor, payload(h.t, kind, text))
+	err := h.makes(actor, payload(h.t, kind, text))
 	if err == nil {
 		h.t.Fatalf("%s: it is taken", kind)
 	}

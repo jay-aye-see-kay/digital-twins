@@ -25,7 +25,7 @@ func none(string) string { return "" }
 // TestRun: the command serves the example world where that ends, and stops when told.
 func TestRun(t *testing.T) {
 	t.Parallel()
-	told := world.Base().Events()
+	told := world.Base().Writes()
 	last := told[len(told)-1]
 	env := map[string]string{"BUILDKITE_TWIN_EXAMPLE_WORLD": "true", "BUILDKITE_TWIN_ADDR": "not an address"}
 	ctx, stop := context.WithCancel(t.Context())

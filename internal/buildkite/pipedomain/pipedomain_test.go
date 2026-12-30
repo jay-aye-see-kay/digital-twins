@@ -9,7 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -45,7 +45,7 @@ func updated(change func(*pipedomain.PipelineUpdated)) pipedomain.PipelineUpdate
 
 type refusal struct {
 	name  string
-	p     eventlog.Payload
+	p     write.Payload
 	want  error
 	words string
 }
@@ -55,38 +55,38 @@ func clusterRefusals() []refusal {
 		return pipedomain.QueueCreated{Organization: acme, Cluster: "Linux", Key: key}
 	}
 	return []refusal{
-		{"a cluster with no name", pipedomain.ClusterCreated{Organization: acme, Name: " "}, eventlog.ErrInvalid, "has a name"},
-		{"a cluster's name in use", pipedomain.ClusterCreated{Organization: acme, Name: "Linux"}, eventlog.ErrExists, "Linux"},
+		{"a cluster with no name", pipedomain.ClusterCreated{Organization: acme, Name: " "}, write.ErrInvalid, "has a name"},
+		{"a cluster's name in use", pipedomain.ClusterCreated{Organization: acme, Name: "Linux"}, write.ErrExists, "Linux"},
 		{"a color that isn't one", pipedomain.ClusterCreated{Organization: acme, Name: "C", Color: new("red")}, orgdomain.ErrNotImplemented, "color"},
-		{"a cluster there isn't", pipedomain.ClusterUpdated{Organization: acme, Cluster: "Mac", DefaultQueue: "small"}, eventlog.ErrReference, "Mac"},
-		{"a default queue there isn't", pipedomain.ClusterUpdated{Organization: acme, Cluster: "Linux", DefaultQueue: "big"}, eventlog.ErrReference, "big"},
-		{"a queue in a cluster there isn't", pipedomain.QueueCreated{Organization: acme, Cluster: "Mac", Key: "a"}, eventlog.ErrReference, "Mac"},
-		{"a queue with no key", queue(""), eventlog.ErrInvalid, "key can't be blank"},
-		{"a key of other characters", queue("a.b"), eventlog.ErrInvalid, "can only contain"},
-		{"a key too long", queue(strings.Repeat("k", 101)), eventlog.ErrInvalid, "maximum is 100"},
-		{"a key in use", queue("small"), eventlog.ErrInvalid, "taken"},
-		{"an affinity there isn't", pipedomain.QueueCreated{Organization: acme, Cluster: "Linux", Key: "a", RetryAgentAffinity: "any"}, eventlog.ErrInvalid, "affinity"},
-		{"pausing twice", pipedomain.QueueDispatchPaused{Organization: acme, Cluster: "Linux", Queue: "stopped"}, eventlog.ErrInvalid, "already paused"},
-		{"pausing what there isn't", pipedomain.QueueDispatchPaused{Organization: acme, Cluster: "Linux", Queue: "big"}, eventlog.ErrReference, "big"},
-		{"resuming what isn't paused", pipedomain.QueueDispatchResumed{Organization: acme, Cluster: "Linux", Queue: "small"}, eventlog.ErrInvalid, "not paused"},
+		{"a cluster there isn't", pipedomain.ClusterUpdated{Organization: acme, Cluster: "Mac", DefaultQueue: "small"}, write.ErrReference, "Mac"},
+		{"a default queue there isn't", pipedomain.ClusterUpdated{Organization: acme, Cluster: "Linux", DefaultQueue: "big"}, write.ErrReference, "big"},
+		{"a queue in a cluster there isn't", pipedomain.QueueCreated{Organization: acme, Cluster: "Mac", Key: "a"}, write.ErrReference, "Mac"},
+		{"a queue with no key", queue(""), write.ErrInvalid, "key can't be blank"},
+		{"a key of other characters", queue("a.b"), write.ErrInvalid, "can only contain"},
+		{"a key too long", queue(strings.Repeat("k", 101)), write.ErrInvalid, "maximum is 100"},
+		{"a key in use", queue("small"), write.ErrInvalid, "taken"},
+		{"an affinity there isn't", pipedomain.QueueCreated{Organization: acme, Cluster: "Linux", Key: "a", RetryAgentAffinity: "any"}, write.ErrInvalid, "affinity"},
+		{"pausing twice", pipedomain.QueueDispatchPaused{Organization: acme, Cluster: "Linux", Queue: "stopped"}, write.ErrInvalid, "already paused"},
+		{"pausing what there isn't", pipedomain.QueueDispatchPaused{Organization: acme, Cluster: "Linux", Queue: "big"}, write.ErrReference, "big"},
+		{"resuming what isn't paused", pipedomain.QueueDispatchResumed{Organization: acme, Cluster: "Linux", Queue: "small"}, write.ErrInvalid, "not paused"},
 	}
 }
 
 func pipelineRefusals() []refusal {
-	option := func(o pipedomain.Options) eventlog.Payload {
+	option := func(o pipedomain.Options) write.Payload {
 		return created(func(p *pipedomain.PipelineCreated) { p.Options = o })
 	}
-	setting := func(name string, value any) eventlog.Payload {
+	setting := func(name string, value any) write.Payload {
 		return option(pipedomain.Options{ProviderSettings: pipedomain.Settings{name: value}})
 	}
-	configured := func(text string) eventlog.Payload {
+	configured := func(text string) write.Payload {
 		return created(func(p *pipedomain.PipelineCreated) { p.Configuration = text })
 	}
 	tags := strings.Split(strings.Repeat("t,", 10)+"t", ",")
 	for i := range tags {
 		tags[i] += string(rune('a' + i))
 	}
-	invalid, twin, reference := eventlog.ErrInvalid, orgdomain.ErrNotImplemented, eventlog.ErrReference
+	invalid, twin, reference := write.ErrInvalid, orgdomain.ErrNotImplemented, write.ErrReference
 	return []refusal{
 		{"no name", created(func(p *pipedomain.PipelineCreated) { p.Name = "" }), invalid, "name can't be blank"},
 		{"a name in use", created(func(p *pipedomain.PipelineCreated) { p.Name = "API" }), invalid, "name has already been taken"},
@@ -150,22 +150,22 @@ func TestRefusals(t *testing.T) {
 // as Buildkite shows who did.
 func TestByAnAdministrator(t *testing.T) {
 	t.Parallel()
-	for _, p := range []eventlog.Payload{
+	for _, p := range []write.Payload{
 		pipedomain.ClusterCreated{Organization: acme, Name: "C"},
 		pipedomain.QueueDispatchPaused{Organization: acme, Cluster: "Linux", Queue: "small"},
 		created(func(*pipedomain.PipelineCreated) {}),
 		pipedomain.PipelineDeleted{Organization: acme, Pipeline: "api"},
 	} {
-		for _, actor := range []string{eve, eventlog.HarnessActor, "nobody@x"} {
-			if err := world().Do(actor, p).Err(); !errors.Is(err, eventlog.ErrNotAllowed) {
-				t.Errorf("%s by %s: %v", p.EventType(), actor, err)
+		for _, actor := range []string{eve, write.HarnessActor, "nobody@x"} {
+			if err := world().Do(actor, p).Err(); !errors.Is(err, write.ErrNotAllowed) {
+				t.Errorf("%s by %s: %v", p.WriteType(), actor, err)
 			}
 		}
 		if err := world().Do("ALICE@acme.test", p).Err(); err != nil {
 			t.Error(err)
 		}
 	}
-	if err := world().Do(alice, pipedomain.ClusterCreated{Organization: "none", Name: "C"}).Err(); !errors.Is(err, eventlog.ErrReference) {
+	if err := world().Do(alice, pipedomain.ClusterCreated{Organization: "none", Name: "C"}).Err(); !errors.Is(err, write.ErrReference) {
 		t.Errorf("in an organisation there isn't: %v", err)
 	}
 }

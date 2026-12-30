@@ -12,12 +12,12 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// TypeStepsUploaded is the event type of StepsUploaded.
-const TypeStepsUploaded eventlog.Type = "steps_uploaded"
+// TypeStepsUploaded is the write type of StepsUploaded.
+const TypeStepsUploaded write.Type = "steps_uploaded"
 
 // StepsUploaded is a job that runs adding steps to its build, as
 // `buildkite-agent pipeline upload` does. They go in right after the job's step.
@@ -32,29 +32,29 @@ type StepsUploaded struct {
 	Replace bool `json:"replace,omitempty"`
 }
 
-// EventType implements eventlog.Payload.
-func (StepsUploaded) EventType() eventlog.Type { return TypeStepsUploaded }
+// WriteType implements write.Payload.
+func (StepsUploaded) WriteType() write.Type { return TypeStepsUploaded }
 
-func (p StepsUploaded) check(d state, ev eventlog.Event) error {
-	b, j, err := d.reported(ev, p.JobRef, "uploading steps", working()...)
+func (p StepsUploaded) check(d state, w write.Write) error {
+	b, j, err := d.reported(w, p.JobRef, "uploading steps", working()...)
 	if err != nil {
 		return err
 	}
-	if b.past(ev.At) {
-		return fmt.Errorf("%w: the build has reached its maximum lifetime", eventlog.ErrInvalid)
+	if b.past(w.At) {
+		return fmt.Errorf("%w: the build has reached its maximum lifetime", write.ErrInvalid)
 	}
 	if b.canceled {
-		return fmt.Errorf("%w: You can only change the pipeline of a running build", eventlog.ErrInvalid) // its page's words
+		return fmt.Errorf("%w: You can only change the pipeline of a running build", write.ErrInvalid) // its page's words
 	}
 	if b.uploads >= MaxUploads {
-		return fmt.Errorf("%w: a build has %d uploads at most", eventlog.ErrInvalid, MaxUploads)
+		return fmt.Errorf("%w: a build has %d uploads at most", write.ErrInvalid, MaxUploads)
 	}
 	planned, refusals := PlanUpload(pipedomain.DispatchIn(d.DB, b.cluster), p.Definition, j.step, b.made)
 	if err := refusal.Because(refusals...); err != nil {
 		return err
 	}
 	if n := len(planned.Steps); n > MaxJobsOfUpload || b.made+n > MaxJobs {
-		return fmt.Errorf("%w: %d jobs: an upload makes %d at most, and a build has %d", eventlog.ErrInvalid, n, MaxJobsOfUpload, MaxJobs)
+		return fmt.Errorf("%w: %d jobs: an upload makes %d at most, and a build has %d", write.ErrInvalid, n, MaxJobsOfUpload, MaxJobs)
 	}
 	var rules []jobs.Step
 	for _, one := range jobsOf(d.DB, b.id) {
@@ -64,17 +64,17 @@ func (p StepsUploaded) check(d state, ev eventlog.Event) error {
 	}
 	for _, s := range planned.Steps {
 		if s.Key != "" && slices.ContainsFunc(rules, func(r jobs.Step) bool { return r.Key == s.Key }) {
-			return fmt.Errorf("%w: %s", eventlog.ErrInvalid, steps.KeyTakenMessage(s.Key))
+			return fmt.Errorf("%w: %s", write.ErrInvalid, steps.KeyTakenMessage(s.Key))
 		}
 	}
 	at := slices.IndexFunc(rules, func(r jobs.Step) bool { return r.Number == j.step })
 	if _, err := jobs.New(slices.Insert(rules, at+1, planned.Rules...)); err != nil {
-		return fmt.Errorf("%w: %w: %w", eventlog.ErrInvalid, orgdomain.ErrNotImplemented, err)
+		return fmt.Errorf("%w: %w: %w", write.ErrInvalid, orgdomain.ErrNotImplemented, err)
 	}
 	return nil
 }
 
-func (p StepsUploaded) apply(tx projection.Tx, ev eventlog.Event) {
+func (p StepsUploaded) apply(tx statedb.Tx, w write.Write) {
 	b, j := p.checked(tx)
 	planned, _ := PlanUpload(pipedomain.DispatchIn(tx.DB, b.cluster), p.Definition, j.step, b.made)
 	settings := settingsOf(tx.DB, p.Organization)
@@ -93,13 +93,13 @@ func (p StepsUploaded) apply(tx projection.Tx, ev eventlog.Event) {
 		}
 	}
 	var scheduledAt time.Time // "jobs inherit scheduled_at from pipeline upload jobs"
-	tx.Get(`SELECT scheduled_at FROM jobs WHERE id = ?`, []any{j.id}, projection.ScanTime(&scheduledAt))
-	planned.insert(tx, ev, b.id, origin{j.place, b.uploads, scheduledAt}, settings.Expiry)
+	tx.Get(`SELECT scheduled_at FROM jobs WHERE id = ?`, []any{j.id}, statedb.ScanTime(&scheduledAt))
+	planned.insert(tx, w, b.id, origin{j.place, b.uploads, scheduledAt}, settings.Expiry)
 	if planned.Env != nil {
 		// The variables of its top level go over those of the build's uploads before it: they are
 		// for every command that hasn't started, whoever uploaded it, and for later uploads.
 		all := map[string]json.RawMessage{}
-		tx.Get(`SELECT uploads_env FROM builds WHERE id = ?`, []any{b.id}, projection.ScanJSON(&all))
+		tx.Get(`SELECT uploads_env FROM builds WHERE id = ?`, []any{b.id}, statedb.ScanJSON(&all))
 		if err := json.Unmarshal(planned.Env, &all); err != nil {
 			panic(err)
 		}
@@ -107,5 +107,5 @@ func (p StepsUploaded) apply(tx projection.Tx, ev eventlog.Event) {
 	}
 	tx.Exec(`UPDATE builds SET uploads = uploads + 1 WHERE id = ?`, b.id)
 	j.leaves(tx, p.JobRef, p)
-	derive(tx, ev, b.id, cause{})
+	derive(tx, w, b.id, cause{})
 }

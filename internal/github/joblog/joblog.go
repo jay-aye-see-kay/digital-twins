@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // Why there is no log to give.
@@ -33,7 +33,7 @@ var (
 	ErrUntold = errors.New("the log isn't known")
 )
 
-// Retention is how long a log is kept where nobody chose otherwise (prproj.JobLog.Kept
+// Retention is how long a log is kept where nobody chose otherwise (prdb.JobLog.Kept
 // has the repository's days): "retained for 90 days before they are
 // automatically deleted".
 const Retention = 90 * 24 * time.Hour
@@ -50,13 +50,13 @@ var stamp = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{7}Z[ \r
 
 // Part is some of a log: a blob, and the time that its lines get if they have none.
 type Part struct {
-	prproj.LogBlob
+	prdb.LogBlob
 
 	At time.Time
 }
 
 // readable is why a job's log can't be had whatever its runner told, or nil.
-func readable(j prproj.JobLog, now time.Time) error {
+func readable(j prdb.JobLog, now time.Time) error {
 	switch {
 	case j.Status != prdomain.CheckCompleted:
 		return fmt.Errorf("%w: job %d isn't over", ErrNone, j.JobID)
@@ -71,12 +71,12 @@ func readable(j prproj.JobLog, now time.Time) error {
 }
 
 // expired is whether the logs of the attempt that ran the job have had their time.
-func expired(j prproj.JobLog, now time.Time) bool {
+func expired(j prdb.JobLog, now time.Time) bool {
 	return !now.Before(j.RanFor.Add(j.Kept))
 }
 
 // Job is a job's log as its parts.
-func Job(j prproj.JobLog, now time.Time) ([]Part, error) {
+func Job(j prdb.JobLog, now time.Time) ([]Part, error) {
 	if err := readable(j, now); err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func Job(j prproj.JobLog, now time.Time) ([]Part, error) {
 		return []Part{{*j.Whole, startOf(j, nil)}}, nil
 	}
 	var parts []Part
-	var without *prproj.StepLog
+	var without *prdb.StepLog
 	for i := range j.Steps {
 		s := &j.Steps[i]
 		switch {
@@ -104,11 +104,11 @@ func Job(j prproj.JobLog, now time.Time) ([]Part, error) {
 }
 
 // Step is the log of a job's step, by its number.
-func Step(j prproj.JobLog, number int, now time.Time) ([]Part, error) {
+func Step(j prdb.JobLog, number int, now time.Time) ([]Part, error) {
 	if err := readable(j, now); err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(j.Steps, func(s prproj.StepLog) bool { return s.Number == number })
+	i := slices.IndexFunc(j.Steps, func(s prdb.StepLog) bool { return s.Number == number })
 	if i < 0 || j.Steps[i].Conclusion == prdomain.ConclusionSkipped {
 		return nil, fmt.Errorf("%w: job %d has no step %d, or skipped it", ErrNone, j.JobID, number)
 	}
@@ -120,7 +120,7 @@ func Step(j prproj.JobLog, number int, now time.Time) ([]Part, error) {
 }
 
 // startOf is when a step started, or its job.
-func startOf(j prproj.JobLog, s *prproj.StepLog) time.Time {
+func startOf(j prdb.JobLog, s *prdb.StepLog) time.Time {
 	switch {
 	case s != nil && s.StartedAt != nil:
 		return *s.StartedAt

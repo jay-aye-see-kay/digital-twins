@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // The membership mutations (card 076): removeOutsideCollaborator, the
@@ -18,7 +18,7 @@ import (
 // that isn't one, is NOT_FOUND as node(id:) words it; a viewer who isn't an
 // owner is FORBIDDEN (noPermission); an active member is FORBIDDEN with
 // REST's message (captured: org-writes-graphql 033); a user with nothing to remove is the payload, with nothing
-// appended, as REST's 204.
+// written, as REST's 204.
 
 // msgOutsideIsMember is REST's 422 for a member (GitHub's
 // remove-outside-collaborator description), and GraphQL's FORBIDDEN
@@ -39,9 +39,9 @@ func (m mutationResolver) RemoveOutsideCollaborator(ctx context.Context, input m
 	}
 	member, err := m.r.reader.OwnMembership(ctx, u, o.Login)
 	switch {
-	case err == nil && member.State == orgproj.StateActive:
+	case err == nil && member.State == orgdb.StateActive:
 		return nil, forbidden(msgOutsideIsMember)
-	case err != nil && !errors.Is(err, orgproj.ErrNotFound):
+	case err != nil && !errors.Is(err, orgdb.ErrNotFound):
 		return nil, fmt.Errorf("twin: %w", err)
 	}
 	outside, err := m.r.reader.HasOrgRepoAccess(ctx, o.ID, u.ID)
@@ -63,16 +63,16 @@ func (m mutationResolver) RemoveOutsideCollaborator(ctx context.Context, input m
 
 // nodeUser is the user a mutation's user ID names, or node(id:)'s
 // NOT_FOUND.
-func (r *Resolver) nodeUser(ctx context.Context, id string) (orgproj.Account, error) {
+func (r *Resolver) nodeUser(ctx context.Context, id string) (orgdb.Account, error) {
 	kind, n, err := ids.ParseNode(id)
 	if err == nil && kind == ids.User {
-		var a orgproj.Account
-		if a, err = r.reader.AccountByID(ctx, n, orgproj.KindUser); err == nil {
+		var a orgdb.Account
+		if a, err = r.reader.AccountByID(ctx, n, orgdb.KindUser); err == nil {
 			return a, nil
 		}
-		if !errors.Is(err, orgproj.ErrNotFound) {
-			return orgproj.Account{}, fmt.Errorf("twin: %w", err)
+		if !errors.Is(err, orgdb.ErrNotFound) {
+			return orgdb.Account{}, fmt.Errorf("twin: %w", err)
 		}
 	}
-	return orgproj.Account{}, notFound("Could not resolve to a node with the global id of '%s'.", id)
+	return orgdb.Account{}, notFound("Could not resolve to a node with the global id of '%s'.", id)
 }

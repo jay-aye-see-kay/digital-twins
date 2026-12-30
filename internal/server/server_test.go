@@ -14,16 +14,16 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC) }
@@ -95,26 +95,26 @@ type reply struct {
 func (f *fixture) written() string { return f.twin.Written() }
 
 // refusal is what a write is refused for, which it has to be.
-func (f *fixture) refusal(d eventlog.Draft) string {
+func (f *fixture) refusal(d write.Draft) string {
 	f.t.Helper()
 	_, _, err := f.twin.Do(d)
 	if err == nil {
-		f.t.Fatalf("%s by %s was taken", d.Payload.EventType(), d.Actor)
+		f.t.Fatalf("%s by %s was taken", d.Payload.WriteType(), d.Actor)
 	}
 	return err.Error()
 }
 
 // refuses expects a write to be refused with the words.
-func (f *fixture) refuses(d eventlog.Draft, words string) {
+func (f *fixture) refuses(d write.Draft, words string) {
 	f.t.Helper()
 	if said := f.refusal(d); !strings.Contains(said, words) {
-		f.t.Errorf("%s by %s is refused with %q, want %q", d.Payload.EventType(), d.Actor, said, words)
+		f.t.Errorf("%s by %s is refused with %q, want %q", d.Payload.WriteType(), d.Actor, said, words)
 	}
 }
 
 // wrote are the writes since the twin was made whose type begins so.
-func (f *fixture) wrote(typed string) []eventlog.Event {
-	return slices.DeleteFunc(f.twin.EventsAfter(0), func(ev eventlog.Event) bool { return !strings.HasPrefix(string(ev.Type()), typed) })
+func (f *fixture) wrote(typed string) []write.Write {
+	return slices.DeleteFunc(f.twin.WritesAfter(0), func(w write.Write) bool { return !strings.HasPrefix(string(w.Type()), typed) })
 }
 
 // numberOf is an ID of a decoded answer.
@@ -124,7 +124,7 @@ func numberOf(id any) int64 {
 }
 
 // tell does writes, each now and by itself.
-func (f *fixture) tell(drafts ...eventlog.Draft) []eventlog.Event {
+func (f *fixture) tell(drafts ...write.Draft) []write.Write {
 	f.t.Helper()
 	return f.twin.Tell(f.t, drafts...)
 }
@@ -238,8 +238,8 @@ func TestEndToEnd(t *testing.T) {
 	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusUnauthorized {
 		t.Errorf("carol before her time: %d %s, want 401", r.status, r.body)
 	}
-	f.tell(eventlog.By("carol", orgdomain.UserCreated{Login: "carol"}),
-		eventlog.By("carol", orgdomain.TokenIssued{Token: "carol-token", Login: "carol", Scopes: []string{"repo"}}))
+	f.tell(write.By("carol", orgdomain.UserCreated{Login: "carol"}),
+		write.By("carol", orgdomain.TokenIssued{Token: "carol-token", Login: "carol", Scopes: []string{"repo"}}))
 	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusNotImplemented || r.body != notImplementedREST {
 		t.Errorf("carol after her time: %d %s, want 501", r.status, r.body)
 	}
@@ -248,7 +248,7 @@ func TestEndToEnd(t *testing.T) {
 	}
 
 	// A token issued later works at once.
-	f.tell(eventlog.By("bob", orgdomain.TokenIssued{Token: "bob-new", Login: "bob", Scopes: []string{"repo"}}))
+	f.tell(write.By("bob", orgdomain.TokenIssued{Token: "bob-new", Login: "bob", Scopes: []string{"repo"}}))
 	if r := f.do(http.MethodGet, unbuiltPath, "bob-new", ""); r.status != http.StatusNotImplemented {
 		t.Errorf("a token issued later: %d %s", r.status, r.body)
 	}
@@ -287,7 +287,7 @@ func TestHandlerSeesViewerAndReader(t *testing.T) {
 		viewer := auth.ViewerFrom(ctx)
 		repo, err := f.twin.Reader().Repo(ctx, viewer, r.URL.Query().Get("repo"))
 		switch {
-		case errors.Is(err, orgproj.ErrNotFound):
+		case errors.Is(err, orgdb.ErrNotFound):
 			w.WriteHeader(http.StatusNotFound)
 		case err != nil:
 			w.WriteHeader(http.StatusInternalServerError)
@@ -329,8 +329,8 @@ func TestHandlerSeesViewerAndReader(t *testing.T) {
 			t.Errorf("%q reading %s: %d %q, want %d %q", tc.token, tc.repo, status, body, tc.status, tc.body)
 		}
 	}
-	f.tell(eventlog.By("carol", orgdomain.UserCreated{Login: "carol"}),
-		eventlog.By("carol", orgdomain.TokenIssued{Token: "carol-token", Login: "carol", Scopes: []string{"repo"}}))
+	f.tell(write.By("carol", orgdomain.UserCreated{Login: "carol"}),
+		write.By("carol", orgdomain.TokenIssued{Token: "carol-token", Login: "carol", Scopes: []string{"repo"}}))
 	if status, _ := get("carol-token", "acme/api"); status != http.StatusNotFound {
 		t.Errorf("carol (not a member) reading the private repo: %d, want 404", status)
 	}
@@ -341,7 +341,7 @@ func TestHandlerSeesViewerAndReader(t *testing.T) {
 type failing struct{}
 
 func (failing) Traced(*readtrace.Trace, func() error) error {
-	return fmt.Errorf("%w: event 9 (token_issued): observer failed: boom", projection.ErrFault)
+	return fmt.Errorf("%w: write 9 (token_issued): observer failed: boom", statedb.ErrFault)
 }
 
 func TestBrokenTwinAnswersEveryAPIRequestWithAClearError(t *testing.T) {
@@ -368,7 +368,7 @@ func TestConcurrentRequests(t *testing.T) {
 	for c := range clients {
 		wg.Go(func() {
 			for i := range rounds {
-				line := []eventlog.Draft{eventlog.By("bob", orgdomain.TokenIssued{Token: fmt.Sprintf("bob-%d-%d", c, i), Login: "bob", Scopes: []string{"repo"}})}
+				line := []write.Draft{write.By("bob", orgdomain.TokenIssued{Token: fmt.Sprintf("bob-%d-%d", c, i), Login: "bob", Scopes: []string{"repo"}})}
 				f.tell(line...)
 				if r := f.do(http.MethodGet, unbuiltPath, "alice-token", ""); r.status != http.StatusNotImplemented {
 					t.Errorf("REST: %d %s", r.status, r.body)

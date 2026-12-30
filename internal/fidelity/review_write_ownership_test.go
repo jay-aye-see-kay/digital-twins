@@ -11,19 +11,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The review writes after submission (milestone 4): pulls/dismiss-review
-// and pulls/delete-pending-review, each claiming its own event type
-// outright (no other operation appends review_dismissed or review_deleted).
+// and pulls/delete-pending-review, each claiming its own write type
+// outright (no other operation writes review_dismissed or review_deleted).
 
 // unservedREST takes the REST operation op (method and path) away from the
 // twin, as the route table answers one it doesn't implement: 501 naming it,
-// appending nothing.
+// writing nothing.
 func unservedREST(method string, path *regexp.Regexp, op string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +41,7 @@ func unservedREST(method string, path *regexp.Regexp, op string) func(http.Handl
 }
 
 // without is the operations table's effects as it was before the twin implemented op.
-func without(op string) map[string][]eventlog.Type {
+func without(op string) map[string][]write.Type {
 	out := optable.Must().Effects()
 	delete(out, op)
 	return out
@@ -49,7 +49,7 @@ func without(op string) map[string][]eventlog.Type {
 
 // removedTypes are the types and times of the writes in full that left
 // leaves out, failing on any that it adds or moves.
-func removedTypes(t *testing.T, full, left []eventlog.Draft) []string {
+func removedTypes(t *testing.T, full, left []write.Draft) []string {
 	t.Helper()
 	var removed []string
 	for _, d := range full {
@@ -57,7 +57,7 @@ func removedTypes(t *testing.T, full, left []eventlog.Draft) []string {
 			left = left[1:]
 			continue
 		}
-		removed = append(removed, string(d.Payload.EventType())+" "+d.At.Format(time.RFC3339))
+		removed = append(removed, string(d.Payload.WriteType())+" "+d.At.Format(time.RFC3339))
 	}
 	if len(left) > 0 {
 		t.Fatalf("unexpected added or moved write %+v", left[0])
@@ -80,13 +80,13 @@ var dismissalSteps = []struct { //nolint:gochecknoglobals // a test table, never
 
 // TestReviewDismissOwnership: claiming pulls/dismiss-review moves exactly
 // each replayed chapter's one dismissal out of the lab, and nothing else
-// (the stale dismissals a push makes have no event of their own).
+// (the stale dismissals a push makes have no write of their own).
 func TestReviewDismissOwnership(t *testing.T) {
 	plan, err := lab.NewPlan()
 	if err != nil {
 		t.Fatal(err)
 	}
-	claim := claimed(map[string][]eventlog.Type{"pulls/dismiss-review": {prdomain.TypeReviewDismissed}})
+	claim := claimed(map[string][]write.Type{"pulls/dismiss-review": {prdomain.TypeReviewDismissed}})
 	for _, c := range dismissalSteps {
 		left, changed := plan.Without(c.scenario, claim)
 		if !changed {
@@ -152,7 +152,7 @@ func dismissalReplays(t *testing.T, scenario string, n int) {
 		}
 	}
 	// Told by the lab too: the twin's dismissal comes first, and the lab's,
-	// fed after it, is the domain's refusal of a review already dismissed,
+	// fed after it, is the check's refusal of a review already dismissed,
 	// failing the replay.
 	if _, err := replayScenarioWith(scenario, without("pulls/dismiss-review"), nil); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "already dismissed") {
 		t.Errorf("told and replayed: %v, want the lab's dismissal refused", err)
@@ -168,7 +168,7 @@ func TestReviewDeleteOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	left, changed := plan.Without(scReviewExtras, claimed(map[string][]eventlog.Type{"pulls/delete-pending-review": {prdomain.TypeReviewDeleted}}))
+	left, changed := plan.Without(scReviewExtras, claimed(map[string][]write.Type{"pulls/delete-pending-review": {prdomain.TypeReviewDeleted}}))
 	if !changed {
 		t.Fatal("nothing moved")
 	}
