@@ -2,7 +2,9 @@ package controltest
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"reflect"
 	"slices"
 	"strings"
@@ -19,6 +21,8 @@ import (
 type Writes struct {
 	mu  sync.Mutex
 	all []eventlog.Event
+	// failing is how many writes there are to the one that fails, 0 for none.
+	failing int
 }
 
 // Wrote is Writes that begins with some, of the image that its twin goes on from.
@@ -29,10 +33,44 @@ func (w *Writes) Around(_ projection.Tx, ev eventlog.Event) (after func() error,
 	return func() error {
 		w.mu.Lock()
 		defer w.mu.Unlock()
+		if w.failing > 0 {
+			if w.failing--; w.failing == 0 {
+				return errWrite
+			}
+		}
 		// A number is given again when the write that had it was rolled back.
 		w.all = append(slices.DeleteFunc(w.all, func(was eventlog.Event) bool { return was.Seq >= ev.Seq }), ev)
 		return nil
 	}, nil
+}
+
+var errWrite = errors.New("this write was to fail")
+
+// LeavesNothing makes a request whose nth write fails, once all that the write changes is there,
+// and wants the twin's own 500 and the twin as it was: everything is all that it has. Then the
+// same request is taken.
+func (w *Writes) LeavesNothing(t *testing.T, nth int, everything func() string, request func() (status int, body string)) {
+	t.Helper()
+	fail := func(nth int) (left int) {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		left, w.failing = w.failing, nth
+		return left
+	}
+	before := everything()
+	fail(nth)
+	status, body := request()
+	if left := fail(0); left > 0 || status != http.StatusInternalServerError {
+		t.Errorf("its write %d fails, with %d to go, and it is answered with %d %s", nth, left, status, body)
+	}
+	was, is := strings.Split(before, "\n"), strings.Split(everything(), "\n")
+	left := slices.DeleteFunc(slices.Clone(is), func(line string) bool { return slices.Contains(was, line) })
+	if !slices.Equal(is, was) {
+		t.Errorf("its write %d fails, and it leaves %d lines for %d, with %q", nth, len(is), len(was), left)
+	}
+	if status, body := request(); status/100 != 2 || strings.Contains(body, `"errors"`) {
+		t.Errorf("the same again: %d %s", status, body)
+	}
 }
 
 // Between are the writes with a number above after, and up to the twin's last, which the ones

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
@@ -196,7 +197,7 @@ func writeJWTFailure(w http.ResponseWriter, err error) {
 			return
 		}
 	}
-	writeBody(w, http.StatusInternalServerError, "twin error: "+err.Error(), "", "500")
+	writeBody(w, http.StatusInternalServerError, origin.Fault(w, err), "", "500")
 }
 
 // SignJWT makes an App's JWT, as a consumer would: RS256 over iat and exp

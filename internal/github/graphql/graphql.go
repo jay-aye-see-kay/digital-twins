@@ -26,6 +26,7 @@ import (
 	"github.com/vektah/gqlparser/v2/lexer"
 	"github.com/vektah/gqlparser/v2/validator/rules"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
@@ -109,7 +110,7 @@ func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Re
 		if meters != nil {
 			m, err := meters.For(ctx, r, cred)
 			if err != nil {
-				http.Error(w, "twin error: "+err.Error(), http.StatusInternalServerError)
+				writeFault(w, err)
 				return
 			}
 			ctx = budget.With(ctx, m)
@@ -128,7 +129,7 @@ func newHandler(resolvers exec.ResolverRoot, implemented map[string]bool) (http.
 	srv.AddTransport(postTransport{schema: es.Schema()})
 	srv.Use(extension.Introspection{})
 	r, _ := resolvers.(*Resolver) // a test's may be another
-	srv.AroundFields(gate{implemented: implemented, mu: &sync.Mutex{}, r: r}.around)
+	srv.AroundFields(gate{implemented: implemented, mu: &sync.Mutex{}, r: r}.guarded)
 	return srv, nil
 }
 
@@ -262,12 +263,23 @@ func (t postTransport) Do(w http.ResponseWriter, r *http.Request, ex gqlgen.Grap
 	ran(ctx, w, responses(ctx), oc, c.dryRun, warned)
 }
 
+// writeFault answers with a fault of the twin's own, which leaves nothing of the request: so it
+// has no data, not even of a mutation before the one that failed. Its shape is REST's.
+func writeFault(w http.ResponseWriter, err error) {
+	control.WriteJSON(w, http.StatusInternalServerError, map[string]string{"message": origin.Fault(w, err), "status": "500"})
+}
+
 // ran writes what a query that ran came to. There is none if whoever asked has gone: gqlgen then
 // runs nothing.
 func ran(ctx context.Context, w http.ResponseWriter, resp *gqlgen.Response, oc *gqlgen.OperationContext, dryRun bool, warned *legacyWarnings) {
-	switch {
-	case resp == nil:
+	if resp == nil {
 		return
+	}
+	if err := faultIn(resp.Errors); err != nil {
+		writeFault(w, err)
+		return
+	}
+	switch {
 	case dryRun:
 		resp = rateLimitOnly(resp, oc)
 	default:
@@ -301,7 +313,7 @@ func (p payer) spend(cost int) (ratelimit.Budget, bool) {
 		}
 	}
 	if err != nil {
-		http.Error(p.w, "twin error: "+err.Error(), http.StatusInternalServerError)
+		writeFault(p.w, err)
 	}
 	return ratelimit.Budget{}, false
 }
@@ -432,7 +444,7 @@ func endOfQuery(query string) (ast.Position, bool) {
 func writeJSON(w http.ResponseWriter, out response) {
 	body, err := json.Marshal(out)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeFault(w, err)
 		return
 	}
 	_, _ = w.Write(body)
