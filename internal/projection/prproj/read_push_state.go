@@ -58,7 +58,7 @@ func (r *Reader) PushState(ctx context.Context, repo string) (PushState, error) 
 		return PushState{}, err
 	}
 	out := PushState{DefaultBranch: names[0], Refs: make(map[string]RefState, len(refs))}
-	out.Seq, _ = r.p.ReadState()
+	out.Seq = r.p.Applied()
 	for _, n := range refs {
 		out.Refs[n.name] = n.RefState
 	}

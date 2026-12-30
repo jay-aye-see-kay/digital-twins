@@ -118,6 +118,9 @@ func Replay(ctx context.Context, rec *Recording, world World, topic func(Step) s
 		}
 		out = append(out, res)
 	}
+	if len(world.Faults) > 0 {
+		return out, nil // the rules have taken numbers, which moves those that the rest of the lab refers to
+	}
 	if err := r.feedRest(ctx); err != nil {
 		return nil, fmt.Errorf("%s: %w", rec.Header.Recording, err)
 	}
