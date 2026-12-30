@@ -255,16 +255,23 @@ func turnedCellsAreFound(t *testing.T, seen *prproj.Seen, told map[string][]even
 	turned := 0
 	for name, events := range told {
 		plain := modules(prproj.New())
-		for i, ev := range events {
-			plain.Replay(events[i:i+1], nil)
-			for _, cell := range at[prproj.Sight{World: name, Seq: ev.Seq}] {
-				p := modules(prproj.Turned(cell))
-				p.Replay(events[:i+1], nil)
-				if dumped(t, p.Proj, narrowed()...) == dumped(t, plain.Proj, narrowed()...) {
-					t.Errorf("%s | no %s passes event %d of %q", cell.Type, cell.Column, ev.Seq, name)
+		for i := range events {
+			// After the write itself, which the twin may have made: what follows it can hide the no.
+			plain.ReplayEach(events[i:i+1], func(ev eventlog.Event) {
+				for _, cell := range at[prproj.Sight{World: name, Seq: ev.Seq}] {
+					want, got := dumped(t, plain.Proj, narrowed()...), ""
+					p := modules(prproj.Turned(cell))
+					p.ReplayEach(events[:i+1], func(now eventlog.Event) {
+						if now.Seq == ev.Seq {
+							got = dumped(t, p.Proj, narrowed()...)
+						}
+					})
+					if got == want {
+						t.Errorf("%s | no %s passes event %d of %q", cell.Type, cell.Column, ev.Seq, name)
+					}
+					turned++
 				}
-				turned++
-			}
+			})
 		}
 	}
 	if turned != len(seen.Changed) {
