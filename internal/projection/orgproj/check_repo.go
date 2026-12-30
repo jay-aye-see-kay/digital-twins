@@ -129,8 +129,8 @@ func checkRepoSettingsChanged(db projection.DB, ev eventlog.Event, p orgdomain.R
 	if err := a.RequireLive(); err != nil {
 		return err
 	}
-	if !orgdomain.AnySet(p) {
-		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
+	if err := checkChanges(p); err != nil {
+		return err
 	}
 	if p.DefaultBranch != nil && *p.DefaultBranch == "" {
 		return fmt.Errorf("%w: empty default branch", eventlog.ErrInvalid)

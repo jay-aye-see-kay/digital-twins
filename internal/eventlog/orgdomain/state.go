@@ -26,17 +26,10 @@ type Domain struct {
 	unassign      []func(repo, user string)             // OnUnassigned
 	applied       []func(eventlog.Event)                // OnApplied
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
-	social        social                                // follows, SSH keys and social accounts (card 068)
-	primaries     map[string]string                     // a user's primary email address, folded (card 080)
 	verified      map[string]map[string]bool            // an email address, folded, to the logins that verified it (card 178)
 
-	// blocks is each blocker's blocked users, lowercase (card 078).
-	blocks     map[string]map[string]bool
 	issueTypes map[int64]*issueType // by ID (events_issue_type.go, card 090)
 
-	// inviteLifetime is the invitation lifetime the harness set, nil for
-	// GitHub's (InvitationLimitsSet, card 076).
-	inviteLifetime *time.Duration
 	// noRuns is that the harness said the twin starts no workflow runs (WorkflowRunsSet).
 	noRuns bool
 	// notStarted and dismissRuns are KnowRunsNotStarted's.
@@ -46,27 +39,21 @@ type Domain struct {
 }
 
 type user struct {
-	login   string
-	id      int64
-	flagged bool // UserFlagged
+	login string
+	id    int64
 }
 
 type member struct {
 	role    Role
 	pending bool
-	public  bool
-	// invitation is a pending member's invitation (card 076), nil once
-	// active.
-	invitation *orgInvitation
+	// teams are those a pending member joins on accepting.
+	teams []*team
 }
 
 type org struct {
 	login   string
 	id      int64
 	members map[string]*member
-	// emailInvites are the invitations to email addresses, by lowercase
-	// address (card 076).
-	emailInvites map[string]*orgInvitation
 	// plan is the plan's name, "" until the harness sets one (OrgPlanSet).
 	plan string
 	// workflows is what its workflows' token may do (events_workflow_permissions.go).
@@ -275,8 +262,6 @@ func New() *Domain {
 		installations: map[string]*installation{},
 		jobTokens:     map[int64]*jobToken{},
 		teams:         map[string]*team{},
-		blocks:        map[string]map[string]bool{},
-		primaries:     map[string]string{},
 		verified:      map[string]map[string]bool{},
 		issueTypes:    map[int64]*issueType{},
 	}
@@ -284,15 +269,8 @@ func New() *Domain {
 
 var _ eventlog.Domain = (*Domain)(nil)
 
-// payload is an organisation-domain payload: an event type that validates
-// and applies itself.
-type payload interface {
-	applies
-	check(d *Domain, ev eventlog.Event) error
-}
-
-// applies is a payload that the index is told of. One without a check here has it on the one
-// state (internal/projection/orgproj).
+// applies is a payload that the index is told of. What checks it is on the one state
+// (internal/projection/orgproj).
 type applies interface {
 	eventlog.Payload
 	apply(d *Domain, ev eventlog.Event)
@@ -327,22 +305,8 @@ func (*Domain) Payloads() []eventlog.Payload {
 	)
 }
 
-// Check implements eventlog.Domain.
-func (d *Domain) Check(ev eventlog.Event) error {
-	p, ok := ev.Payload.(payload)
-	if _, applies := ev.Payload.(applies); !ok && applies {
-		return nil // whose check is orgproj's
-	} else if !ok {
-		return fmt.Errorf("%w: %T is not an organisation event", eventlog.ErrInvalid, ev.Payload)
-	}
-	if err := d.CheckActing(ev); err != nil {
-		return err
-	}
-	if err := ReservedActorID(ev); err != nil {
-		return err
-	}
-	return p.check(d, ev)
-}
+// Check implements eventlog.Domain: orgproj has the checks.
+func (*Domain) Check(eventlog.Event) error { return nil }
 
 // CheckActing validates an event's Installation: none, or an installation of
 // the App whose bot is the actor, not suspended. Every domain whose events a bot may cause

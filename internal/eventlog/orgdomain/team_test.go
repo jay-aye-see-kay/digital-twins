@@ -75,11 +75,7 @@ func TestTeamPermissionsInherit(t *testing.T) {
 	w := base(t) // acme/api is private; bob is a member with base read
 	perm := func(login string) orgdomain.Permission {
 		t.Helper()
-		p, ok := w.org.Permission(login, "acme/api")
-		if !ok {
-			t.Fatal("no acme/api")
-		}
-		return p
+		return w.role(login, "acme/api")
 	}
 	w.do("alice", orgdomain.TeamCreated{Org: "acme", Name: "Core", Privacy: orgdomain.TeamClosed})
 	w.do("alice", orgdomain.TeamCreated{Org: "acme", Name: "Child", Parent: "core"})

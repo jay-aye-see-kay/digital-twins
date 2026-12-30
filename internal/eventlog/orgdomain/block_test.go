@@ -19,6 +19,11 @@ func refuser(t *testing.T, w *world) func(actor string, p eventlog.Payload, want
 	}
 }
 
+func (w *world) blocked(by, user string) bool {
+	w.t.Helper()
+	return len(w.log.Strings(`SELECT u.login FROM blocks b JOIN actors o ON o.id = b.blocker_id JOIN actors u ON u.id = b.user_id WHERE o.login_key = ? AND u.login_key = ?`, orgdomain.Fold(by), orgdomain.Fold(user))) == 1
+}
+
 // TestBlockRules: who may block, whom, and what an organisation's block
 // takes and refuses afterwards (card 078).
 func TestBlockRules(t *testing.T) {
@@ -40,7 +45,7 @@ func TestBlockRules(t *testing.T) {
 	w.do("alice", orgdomain.MemberInvited{Org: "acme", Invitee: "carol", Role: orgdomain.RoleMember})
 	w.do("alice", orgdomain.UserBlocked{Blocker: "acme", User: "dave"})
 	w.do("alice", orgdomain.UserBlocked{Blocker: "acme", User: "carol"})
-	if !w.org.Blocked("ACME", "Dave") {
+	if !w.blocked("ACME", "Dave") {
 		t.Error("Blocked: acme hasn't blocked dave")
 	}
 	if w.reads("dave", "acme/api") {
@@ -61,7 +66,7 @@ func TestBlockRules(t *testing.T) {
 	}
 	// Unblocked, they can be invited again; nothing comes back by itself.
 	w.do("alice", orgdomain.UserUnblocked{Blocker: "acme", User: "dave"})
-	if w.org.Blocked("acme", "dave") || w.reads("dave", "acme/api") {
+	if w.blocked("acme", "dave") || w.reads("dave", "acme/api") {
 		t.Error("unblocking restored something")
 	}
 	w.do("alice", orgdomain.CollaboratorInvited{Repo: "acme/api", User: "dave", Permission: orgdomain.Read})

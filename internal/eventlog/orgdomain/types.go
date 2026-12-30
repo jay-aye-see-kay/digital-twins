@@ -95,7 +95,13 @@ const (
 	RoleAdmin  Role = "admin"
 )
 
-func (r Role) valid() bool { return r == RoleMember || r == RoleAdmin }
+// Valid refuses any other.
+func (r Role) Valid() error {
+	if r != RoleMember && r != RoleAdmin {
+		return fmt.Errorf("%w: role %q (want member or admin)", eventlog.ErrInvalid, r)
+	}
+	return nil
+}
 
 // Visibility is a repository's visibility. Internal repositories need an
 // enterprise and are a known gap, so events can't create them.
@@ -143,7 +149,8 @@ func fold(s string) string { return strings.ToLower(s) }
 // matches them case-insensitively, so the projection's lookup keys use it too.
 func Fold(s string) string { return fold(s) }
 
-func validLogin(login string) error {
+// ValidLogin refuses a login that no account can have.
+func ValidLogin(login string) error {
 	if !loginPattern.MatchString(login) || strings.Contains(login, "--") {
 		return fmt.Errorf("%w: %q is not a valid login", eventlog.ErrInvalid, login)
 	}
@@ -210,7 +217,7 @@ func SplitRepo(fullName string) (owner, name string, err error) {
 	if !ok || strings.Contains(name, "/") {
 		return "", "", fmt.Errorf("%w: %q is not owner/name", eventlog.ErrInvalid, fullName)
 	}
-	if err := validLogin(owner); err != nil {
+	if err := ValidLogin(owner); err != nil {
 		return "", "", err
 	}
 	if err := validRepoName(name); err != nil {

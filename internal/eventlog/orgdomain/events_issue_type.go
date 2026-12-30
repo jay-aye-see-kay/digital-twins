@@ -147,20 +147,6 @@ func (p IssueTypeCreated) ColorOrDefault() IssueTypeColor {
 	return p.Color
 }
 
-func (p IssueTypeCreated) check(d *Domain, ev eventlog.Event) error {
-	o, err := d.requireOwner(p.Org, ev)
-	if err != nil {
-		return err
-	}
-	if err := d.checkIssueTypeName(o.login, p.Name, 0); err != nil {
-		return err
-	}
-	if !p.ColorOrDefault().Valid() {
-		return fmt.Errorf("%w: issue type colour %q", eventlog.ErrInvalid, p.Color)
-	}
-	return nil
-}
-
 func (p IssueTypeCreated) apply(d *Domain, ev eventlog.Event) {
 	id := IssueTypeID(ev.Seq)
 	d.issueTypes[id] = &issueType{id: id, org: fold(p.Org), name: p.Name, enabled: p.Enabled}
@@ -182,26 +168,6 @@ type IssueTypeUpdated struct {
 
 // EventType implements eventlog.Payload.
 func (IssueTypeUpdated) EventType() eventlog.Type { return TypeIssueTypeUpdated }
-
-func (p IssueTypeUpdated) check(d *Domain, ev eventlog.Event) error {
-	o, err := d.requireOwner(p.Org, ev)
-	if err != nil {
-		return err
-	}
-	t, err := d.issueTypeByID(o.login, p.ID)
-	if err != nil {
-		return err
-	}
-	if p.Name != nil {
-		if err := d.checkIssueTypeName(o.login, *p.Name, t.id); err != nil {
-			return err
-		}
-	}
-	if p.Color != nil && !p.Color.Valid() {
-		return fmt.Errorf("%w: issue type colour %q", eventlog.ErrInvalid, *p.Color)
-	}
-	return nil
-}
 
 func (p IssueTypeUpdated) apply(d *Domain, _ eventlog.Event) {
 	t, err := d.issueTypeByID(p.Org, p.ID)
@@ -227,33 +193,19 @@ type IssueTypeDeleted struct {
 // EventType implements eventlog.Payload.
 func (IssueTypeDeleted) EventType() eventlog.Type { return TypeIssueTypeDeleted }
 
-func (p IssueTypeDeleted) check(d *Domain, ev eventlog.Event) error {
-	o, err := d.requireOwner(p.Org, ev)
-	if err != nil {
-		return err
-	}
-	_, err = d.issueTypeByID(o.login, p.ID)
-	return err
-}
-
 func (p IssueTypeDeleted) apply(d *Domain, _ eventlog.Event) {
 	if t, err := d.issueTypeByID(p.Org, p.ID); err == nil {
 		delete(d.issueTypes, t.id)
 	}
 }
 
-// checkIssueTypeName is the rule for a type's new name in an organisation:
-// not empty (nor only spaces), at most MaxIssueTypeName characters, and no
-// other type's (self, the type being renamed, aside).
-func (d *Domain) checkIssueTypeName(org, name string, self int64) error {
+// ValidIssueTypeName refuses an empty name (or only spaces) and one that is too long.
+func ValidIssueTypeName(name string) error {
 	if strings.TrimSpace(name) == "" {
 		return fmt.Errorf("%w: an issue type's name is empty", eventlog.ErrInvalid)
 	}
 	if n := len([]rune(name)); n > MaxIssueTypeName {
 		return fmt.Errorf("%w: issue type name %q is %d characters (at most %d)", eventlog.ErrInvalid, name, n, MaxIssueTypeName)
-	}
-	if t, err := d.issueType(org, name); err == nil && t.id != self {
-		return fmt.Errorf("%w: %s already has an issue type %q", eventlog.ErrExists, org, t.name)
 	}
 	return nil
 }

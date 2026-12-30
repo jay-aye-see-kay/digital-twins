@@ -14,8 +14,8 @@ func blockFeature() feature {
 		Name:   "blocks",
 		Tables: blockTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			orgdomain.TypeUserBlocked:   projection.Unchecked(applyUserBlocked),
-			orgdomain.TypeUserUnblocked: projection.Unchecked(applyUserUnblocked),
+			orgdomain.TypeUserBlocked:   projection.Checked(checkUserBlocked, applyUserBlocked),
+			orgdomain.TypeUserUnblocked: projection.Checked(checkUserUnblocked, applyUserUnblocked),
 		},
 		Bumps: blockBumpRules(),
 	}
