@@ -111,6 +111,9 @@ type Draft struct {
 	Payload Payload
 }
 
+// By is a draft of what somebody does now.
+func By(actor string, p Payload) Draft { return Draft{Actor: actor, Payload: p} }
+
 // Holds says a time can be written down: its year in UTC has the four digits that JSON's
 // times have.
 func Holds(t time.Time) bool { return t.UTC().Year() >= 0 && t.UTC().Year() <= 9999 }
