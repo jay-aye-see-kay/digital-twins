@@ -130,6 +130,7 @@ github-twin --from-snapshot base.db                             # start others t
 - **Run your area's tests**, not `verify`. Red elsewhere isn't yours.
 - **Delete rather than adapt.** No bridge between old and new beyond what gets your card done, and no abstraction without a use.
 - **Run tools with `nix develop <main's worktree> -c …`** from your own: plain `nix develop` copies a dirty worktree into `/nix/store` every time, 210 MB each, and filled the disk.
-- **Watch for slow queries**: one careless one made the prototype's load 20 times slower.
+- **Speed comes later** (Jack, 2026-12-30): up to about twice as slow for a while is fine. Mend a query that scans, as one made the prototype's load 20 times slower, and tune nothing else. Add what is slow, by how much and your best idea to [408's list](../tasks/ready/408-delete-the-log.md#slow-for-now).
+- **Every wait has an end**: a loop until something answers needs a limit, or a dead server holds up the card for hours.
 - **The prototype**: `git diff main...spike/one-state-npm`. Copy what is good; it was never reviewed.
 - **Out of scope**: the mutation gate, read traces and the agreement suite's shards, but that they work at the end; the systems' tables of what runs after what; other renames; publishing on npm.
