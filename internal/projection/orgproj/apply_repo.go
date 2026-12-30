@@ -208,8 +208,8 @@ func applyRepoForked(ctx context.Context, tx projection.Tx, ev eventlog.Event, p
 // applyRepoGenerated makes a repository from a template (orgdomain's
 // RepoGenerated): a new repository, in its own network, with GitHub's
 // default settings and features, the template's default branch, and
-// content if the template has any, pushed when it was made. It isn't a
-// template itself (believed: GitHub's docs).
+// content if the template has any. Its pushed_at is when it was made, with none too, as a
+// new empty repository's is. It isn't a template itself (believed: GitHub's docs).
 func applyRepoGenerated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoGenerated) error {
 	settings, err := settingsJSON(orgdomain.DefaultRepoSettings())
 	if err != nil {
@@ -217,7 +217,7 @@ func applyRepoGenerated(ctx context.Context, tx projection.Tx, ev eventlog.Event
 	}
 	if err := execOne(ctx, tx, `INSERT INTO repos (id, owner_id, name, full_name_key, visibility, description,
 			default_branch, is_empty, settings, network_id, created_at, updated_at, pushed_at)
-		SELECT ?, `+ownerID+`, ?, ?, ?, ?, default_branch, is_empty, ?, ?, ?, ?, CASE WHEN is_empty THEN NULL ELSE ? END
+		SELECT ?, `+ownerID+`, ?, ?, ?, ?, default_branch, is_empty, ?, ?, ?, ?, ?
 		FROM repos WHERE full_name_key = ?`,
 		ev.Seq, key(p.Owner), p.Name, key(p.Owner+"/"+p.Name), string(p.Visibility), null(p.Description),
 		settings, ev.Seq, ts(ev), ts(ev), ts(ev), key(p.Template)); err != nil {
