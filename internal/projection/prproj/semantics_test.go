@@ -281,7 +281,7 @@ func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 		prdomain.LabelChanged{Repo: "acme/api", Label: "bug", Name: new("x")},
 		prdomain.ReviewCommentDeleted{Repo: "acme/api", Number: 1, Comment: 5},
 	} {
-		if _, err := named(prtest.NewOf(t, orgproj.New(), consistproj.New(), unchecked)).tell("alice", prtest.Start(), p); !errors.Is(err, projection.ErrFault) {
+		if _, err := named(prtest.NewOf(t, orgproj.New(), consistproj.New(), unchecked, prproj.RunnerRules())).tell("alice", prtest.Start(), p); !errors.Is(err, projection.ErrFault) {
 			t.Errorf("%T on an empty state: %v, want a fault", p, err)
 		}
 	}

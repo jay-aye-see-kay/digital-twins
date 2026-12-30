@@ -57,28 +57,36 @@ func (p LabelCreated) ColorOrDefault() string {
 	return fold(p.Color)
 }
 
-func (p LabelCreated) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
+func (p LabelCreated) apply(d *Domain, _ eventlog.Event) {
+	d.state(p.Repo).labels[fold(p.Name)] = &label{name: p.Name}
+}
+
+// Fits is what is wrong with the label itself, or that its name is taken.
+func (p LabelCreated) Fits(taken bool) error {
 	if err := validLabelName(p.Name); err != nil {
 		return err
 	}
-	if p.Color != "" && !colorPattern.MatchString(p.Color) {
-		return fmt.Errorf("%w: label colour %q is not six hex digits", eventlog.ErrInvalid, p.Color)
+	if err := validLabelColor(p.Color); p.Color != "" && err != nil {
+		return err
 	}
 	if err := validLabelDescription(p.Description); err != nil {
 		return err
 	}
-	if a.rs.labels[fold(p.Name)] != nil {
-		return fmt.Errorf("%w: label %q in %s", eventlog.ErrExists, p.Name, p.Repo)
+	if taken {
+		return labelTaken(p.Name, p.Repo)
 	}
 	return nil
 }
 
-func (p LabelCreated) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).labels[fold(p.Name)] = &label{name: p.Name}
+func labelTaken(name, repo string) error {
+	return fmt.Errorf("%w: label %q in %s", eventlog.ErrExists, name, repo)
+}
+
+func validLabelColor(c string) error {
+	if !ValidLabelColor(c) {
+		return fmt.Errorf("%w: label colour %q is not six hex digits", eventlog.ErrInvalid, c)
+	}
+	return nil
 }
 
 func validLabelDescription(d string) error {
@@ -109,33 +117,31 @@ type LabelChanged struct {
 // EventType implements eventlog.Payload.
 func (LabelChanged) EventType() eventlog.Type { return TypeLabelChanged }
 
-func (p LabelChanged) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
-	if a.rs.labels[fold(p.Label)] == nil {
-		return fmt.Errorf("%w: label %q in %s", eventlog.ErrReference, p.Label, p.Repo)
-	}
+// Fits is LabelCreated's, for a change; taken is that another label has the new name.
+func (p LabelChanged) Fits(taken bool) error {
 	if p.Name == nil && p.Color == nil && p.Description == nil {
-		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
+		return errChangesNothing
 	}
 	if p.Name != nil {
 		if err := validLabelName(*p.Name); err != nil {
 			return err
 		}
-		if fold(*p.Name) != fold(p.Label) && a.rs.labels[fold(*p.Name)] != nil {
-			return fmt.Errorf("%w: label %q in %s", eventlog.ErrExists, *p.Name, p.Repo)
-		}
 	}
-	if p.Color != nil && !colorPattern.MatchString(*p.Color) {
-		return fmt.Errorf("%w: label colour %q is not six hex digits", eventlog.ErrInvalid, *p.Color)
+	if taken {
+		return labelTaken(*p.Name, p.Repo)
+	}
+	if p.Color != nil {
+		if err := validLabelColor(*p.Color); err != nil {
+			return err
+		}
 	}
 	if p.Description != nil {
 		return validLabelDescription(*p.Description)
 	}
 	return nil
 }
+
+var errChangesNothing = fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
 
 func (p LabelChanged) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
@@ -165,17 +171,6 @@ type LabelDeleted struct {
 // EventType implements eventlog.Payload.
 func (LabelDeleted) EventType() eventlog.Type { return TypeLabelDeleted }
 
-func (p LabelDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
-	if a.rs.labels[fold(p.Label)] == nil {
-		return fmt.Errorf("%w: label %q in %s", eventlog.ErrReference, p.Label, p.Repo)
-	}
-	return nil
-}
-
 func (p LabelDeleted) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
 	delete(rs.labels, fold(p.Label))
@@ -196,16 +191,19 @@ type MilestoneCreated struct {
 // EventType implements eventlog.Payload.
 func (MilestoneCreated) EventType() eventlog.Type { return TypeMilestoneCreated }
 
-func (p MilestoneCreated) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
-	if p.Title == "" {
-		return fmt.Errorf("%w: milestone with no title", eventlog.ErrInvalid)
-	}
-	if a.rs.milestoneTitled(p.Title) != 0 {
-		return fmt.Errorf("%w: milestone %q in %s", eventlog.ErrExists, p.Title, p.Repo)
+var errNoMilestoneTitle = fmt.Errorf("%w: milestone with no title", eventlog.ErrInvalid)
+
+func milestoneTaken(title, repo string) error {
+	return fmt.Errorf("%w: milestone %q in %s", eventlog.ErrExists, title, repo)
+}
+
+// Fits is what is wrong with the milestone itself, or that its title is taken.
+func (p MilestoneCreated) Fits(taken bool) error {
+	switch {
+	case p.Title == "":
+		return errNoMilestoneTitle
+	case taken:
+		return milestoneTaken(p.Title, p.Repo)
 	}
 	return requireWholeSecond(p.DueOn, "milestone due date")
 }
@@ -216,7 +214,7 @@ func (p MilestoneCreated) check(d *Domain, ev eventlog.Event) error {
 func (p MilestoneCreated) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
 	rs.nextMilestone++
-	rs.milestones[rs.nextMilestone] = &milestone{title: p.Title, state: MilestoneOpen}
+	rs.milestones[rs.nextMilestone] = &milestone{title: p.Title}
 }
 
 // MilestoneChanged is someone with triage editing or closing a milestone.
@@ -232,27 +230,16 @@ type MilestoneChanged struct {
 // EventType implements eventlog.Payload.
 func (MilestoneChanged) EventType() eventlog.Type { return TypeMilestoneChanged }
 
-func (p MilestoneChanged) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
-	m := a.rs.milestones[p.Number]
-	if m == nil {
-		return fmt.Errorf("%w: milestone %d in %s", eventlog.ErrReference, p.Number, p.Repo)
-	}
-	if p.Title == nil && p.Description == nil && p.DueOn == nil && p.State == nil {
-		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
-	}
-	if p.Title != nil && *p.Title == "" {
-		return fmt.Errorf("%w: milestone with no title", eventlog.ErrInvalid)
-	}
-	if p.Title != nil {
-		if other := a.rs.milestoneTitled(*p.Title); other != 0 && other != p.Number {
-			return fmt.Errorf("%w: milestone %q in %s", eventlog.ErrExists, *p.Title, p.Repo)
-		}
-	}
-	if p.State != nil && *p.State != MilestoneOpen && *p.State != MilestoneClosed {
+// Fits is MilestoneCreated's, for a change; taken is that another has the new title.
+func (p MilestoneChanged) Fits(taken bool) error {
+	switch {
+	case p.Title == nil && p.Description == nil && p.DueOn == nil && p.State == nil:
+		return errChangesNothing
+	case p.Title != nil && *p.Title == "":
+		return errNoMilestoneTitle
+	case taken:
+		return milestoneTaken(*p.Title, p.Repo)
+	case p.State != nil && *p.State != MilestoneOpen && *p.State != MilestoneClosed:
 		return fmt.Errorf("%w: milestone state %q (want open or closed)", eventlog.ErrInvalid, *p.State)
 	}
 	return requireWholeSecond(p.DueOn, "milestone due date")
@@ -260,9 +247,6 @@ func (p MilestoneChanged) check(d *Domain, ev eventlog.Event) error {
 
 func (p MilestoneChanged) apply(d *Domain, _ eventlog.Event) {
 	m := d.state(p.Repo).milestones[p.Number]
-	if p.State != nil {
-		m.state = *p.State
-	}
 	if p.Title != nil {
 		m.title = *p.Title
 	}
@@ -279,17 +263,6 @@ type MilestoneDeleted struct {
 
 // EventType implements eventlog.Payload.
 func (MilestoneDeleted) EventType() eventlog.Type { return TypeMilestoneDeleted }
-
-func (p MilestoneDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
-	if a.rs.milestones[p.Number] == nil {
-		return fmt.Errorf("%w: milestone %d in %s", eventlog.ErrReference, p.Number, p.Repo)
-	}
-	return nil
-}
 
 func (p MilestoneDeleted) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)

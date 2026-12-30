@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // Event types for an issue (card 089, docs/domain-issues.md): a plain issue's
@@ -46,7 +45,13 @@ const (
 	Reopened   StateReason = "reopened"
 )
 
-func (r StateReason) closes() bool { return r == Completed || r == NotPlanned || r == Duplicate }
+// Closes refuses a reason that no close has.
+func (r StateReason) Closes() error {
+	if r != Completed && r != NotPlanned && r != Duplicate {
+		return fmt.Errorf("%w: close reason %q (want completed, not_planned or duplicate)", eventlog.ErrInvalid, r)
+	}
+	return nil
+}
 
 // IssueOpened is someone who can see the repository opening a plain issue.
 // It takes the repository's next number, the counter pull requests share.
@@ -71,71 +76,9 @@ type IssueOpened struct {
 // EventType implements eventlog.Payload.
 func (IssueOpened) EventType() eventlog.Type { return TypeIssueOpened }
 
-func (p IssueOpened) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Read)
-	if err != nil {
-		return err
-	}
-	if err := d.blockedFromOpening(a.info, ev.Actor); err != nil {
-		return err
-	}
-	if p.Title == "" {
-		return fmt.Errorf("%w: an issue needs a title", eventlog.ErrInvalid)
-	}
-	if (len(p.Labels) > 0 || len(p.Assignees) > 0 || p.Milestone != 0 || p.Type != "") && !a.perm.AtLeast(orgdomain.Triage) {
-		return fmt.Errorf("%w: %q doesn't have triage, so can't set labels, assignees, a milestone or a type", eventlog.ErrNotAllowed, ev.Actor)
-	}
-	seen := map[string]bool{}
-	for _, l := range p.Labels {
-		if a.rs.labels[fold(l)] == nil {
-			return fmt.Errorf("%w: label %q in %s", eventlog.ErrReference, l, p.Repo)
-		}
-		if seen[fold(l)] {
-			return fmt.Errorf("%w: label %q twice", eventlog.ErrInvalid, l)
-		}
-		seen[fold(l)] = true
-	}
-	people := map[string]bool{}
-	for _, u := range p.Assignees {
-		if err := d.checkAssignable(u, p.Repo); err != nil {
-			return err
-		}
-		if people[fold(u)] {
-			return fmt.Errorf("%w: %q assigned twice", eventlog.ErrInvalid, u)
-		}
-		people[fold(u)] = true
-	}
-	if p.Milestone != 0 && a.rs.milestones[p.Milestone] == nil {
-		return fmt.Errorf("%w: milestone %d in %s", eventlog.ErrReference, p.Milestone, p.Repo)
-	}
-	if p.Type != "" {
-		if _, err := d.issueType(p.Repo, p.Type); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// blockedFromOpening is a block's rule for opening an issue (review fixes
-// for 091; believed, from GitHub's docs on blocking a user from an
-// organisation and from a personal account: "In repositories you own,
-// blocked users also cannot: Open issues"): refused if the repository's
-// owner, an organisation or a user, has blocked the actor. It is the
-// only write a block refuses here, to a seed as well: both APIs refuse the
-// others before they append (internal/github/blocks). GraphQL's
-// viewerCanCreateIssues reads the same rule.
-func (d *Domain) blockedFromOpening(info orgdomain.RepoInfo, actor string) error {
-	owner, _, _ := orgdomain.SplitRepo(info.FullName)
-	if d.org.Blocked(owner, actor) {
-		return fmt.Errorf("%w: %w: %s has blocked %q", eventlog.ErrInvalid, orgdomain.ErrBlocked, owner, actor)
-	}
-	return nil
-}
-
 func (p IssueOpened) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	is := newIssue(rs.nextNumber, ev.Actor, p.Title, p.Body)
-	is.home = rs
 	for _, l := range p.Labels {
 		is.labels[fold(l)] = true
 	}
@@ -164,23 +107,16 @@ type IssueEdited struct {
 // EventType implements eventlog.Payload.
 func (IssueEdited) EventType() eventlog.Type { return TypeIssueEdited }
 
-func (p IssueEdited) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Read)
-	if err != nil {
-		return err
-	}
-	is, err := a.rs.plainIssue(p.Number)
-	if err != nil {
-		return err
-	}
-	if err := a.authorOrWrite(is, ev, "edit it"); err != nil {
-		return err
-	}
+// ErrNoIssueTitle is an issue opened with no title, or edited to have none.
+var ErrNoIssueTitle = fmt.Errorf("%w: an issue needs a title", eventlog.ErrInvalid)
+
+// Valid is what is wrong with the edit itself.
+func (p IssueEdited) Valid() error {
 	if p.Title == nil && p.Body == nil {
-		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
+		return errChangesNothing
 	}
 	if p.Title != nil && *p.Title == "" {
-		return fmt.Errorf("%w: an issue needs a title", eventlog.ErrInvalid)
+		return ErrNoIssueTitle
 	}
 	return nil
 }
@@ -218,30 +154,9 @@ func (p IssueClosed) ReasonOrDefault() StateReason {
 	return p.Reason
 }
 
-func (p IssueClosed) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Read)
-	if err != nil {
-		return err
-	}
-	is, err := a.rs.plainIssue(p.Number)
-	if err != nil {
-		return err
-	}
-	if err := a.authorOrTriage(is, ev, "close it"); err != nil {
-		return err
-	}
-	if is.state != Open {
-		return fmt.Errorf("%w: #%d is already %s", eventlog.ErrInvalid, p.Number, is.state)
-	}
-	if !p.ReasonOrDefault().closes() {
-		return fmt.Errorf("%w: close reason %q (want completed, not_planned or duplicate)", eventlog.ErrInvalid, p.Reason)
-	}
-	return checkDuplicate(a, p.Number, p.ReasonOrDefault(), p.DuplicateOf, p.Repo)
-}
-
 func (p IssueClosed) apply(d *Domain, _ eventlog.Event) {
 	is := d.state(p.Repo).issues[p.Number]
-	is.state, is.reason, is.duplicateOf = Closed, p.ReasonOrDefault(), p.DuplicateOf
+	is.state, is.reason = Closed, p.ReasonOrDefault()
 }
 
 // IssueReopened is the author, or someone with triage, reopening a closed
@@ -255,27 +170,9 @@ type IssueReopened struct {
 // EventType implements eventlog.Payload.
 func (IssueReopened) EventType() eventlog.Type { return TypeIssueReopened }
 
-func (p IssueReopened) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Read)
-	if err != nil {
-		return err
-	}
-	is, err := a.rs.plainIssue(p.Number)
-	if err != nil {
-		return err
-	}
-	if err := a.authorOrTriage(is, ev, "reopen it"); err != nil {
-		return err
-	}
-	if is.state != Closed {
-		return fmt.Errorf("%w: #%d is already open", eventlog.ErrInvalid, p.Number)
-	}
-	return nil
-}
-
 func (p IssueReopened) apply(d *Domain, _ eventlog.Event) {
 	is := d.state(p.Repo).issues[p.Number]
-	is.state, is.reason, is.duplicateOf = Open, Reopened, 0
+	is.state, is.reason = Open, Reopened
 }
 
 // IssueLabeled is someone with triage adding a label to an issue or a pull
@@ -288,20 +185,6 @@ type IssueLabeled struct {
 
 // EventType implements eventlog.Payload.
 func (IssueLabeled) EventType() eventlog.Type { return TypeIssueLabeled }
-
-func (p IssueLabeled) check(d *Domain, ev eventlog.Event) error {
-	a, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
-	if a.rs.labels[fold(p.Label)] == nil {
-		return fmt.Errorf("%w: label %q in %s", eventlog.ErrReference, p.Label, p.Repo)
-	}
-	if is.labels[fold(p.Label)] {
-		return fmt.Errorf("%w: #%d already has label %q", eventlog.ErrExists, p.Number, p.Label)
-	}
-	return nil
-}
 
 func (p IssueLabeled) apply(d *Domain, _ eventlog.Event) {
 	d.state(p.Repo).issues[p.Number].labels[fold(p.Label)] = true
@@ -318,17 +201,6 @@ type IssueUnlabeled struct {
 // EventType implements eventlog.Payload.
 func (IssueUnlabeled) EventType() eventlog.Type { return TypeIssueUnlabeled }
 
-func (p IssueUnlabeled) check(d *Domain, ev eventlog.Event) error {
-	_, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
-	if !is.labels[fold(p.Label)] {
-		return fmt.Errorf("%w: #%d doesn't have label %q", eventlog.ErrReference, p.Number, p.Label)
-	}
-	return nil
-}
-
 func (p IssueUnlabeled) apply(d *Domain, _ eventlog.Event) {
 	delete(d.state(p.Repo).issues[p.Number].labels, fold(p.Label))
 }
@@ -344,20 +216,6 @@ type IssueMilestoned struct {
 // EventType implements eventlog.Payload.
 func (IssueMilestoned) EventType() eventlog.Type { return TypeIssueMilestoned }
 
-func (p IssueMilestoned) check(d *Domain, ev eventlog.Event) error {
-	a, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
-	if a.rs.milestones[p.Milestone] == nil {
-		return fmt.Errorf("%w: milestone %d in %s", eventlog.ErrReference, p.Milestone, p.Repo)
-	}
-	if is.milestone == p.Milestone {
-		return fmt.Errorf("%w: #%d is already in milestone %d", eventlog.ErrExists, p.Number, p.Milestone)
-	}
-	return nil
-}
-
 func (p IssueMilestoned) apply(d *Domain, _ eventlog.Event) {
 	d.state(p.Repo).issues[p.Number].milestone = p.Milestone
 }
@@ -371,17 +229,6 @@ type IssueDemilestoned struct {
 
 // EventType implements eventlog.Payload.
 func (IssueDemilestoned) EventType() eventlog.Type { return TypeIssueDemilestoned }
-
-func (p IssueDemilestoned) check(d *Domain, ev eventlog.Event) error {
-	_, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
-	if is.milestone == 0 {
-		return fmt.Errorf("%w: #%d is in no milestone", eventlog.ErrInvalid, p.Number)
-	}
-	return nil
-}
 
 func (p IssueDemilestoned) apply(d *Domain, _ eventlog.Event) {
 	d.state(p.Repo).issues[p.Number].milestone = 0
@@ -398,20 +245,6 @@ type IssueAssigned struct {
 // EventType implements eventlog.Payload.
 func (IssueAssigned) EventType() eventlog.Type { return TypeIssueAssigned }
 
-func (p IssueAssigned) check(d *Domain, ev eventlog.Event) error {
-	_, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
-	if err := d.checkAssignable(p.User, p.Repo); err != nil {
-		return err
-	}
-	if is.assignees[fold(p.User)] {
-		return fmt.Errorf("%w: %q is already assigned to #%d", eventlog.ErrExists, p.User, p.Number)
-	}
-	return nil
-}
-
 func (p IssueAssigned) apply(d *Domain, _ eventlog.Event) {
 	d.state(p.Repo).issues[p.Number].assignees[fold(p.User)] = true
 }
@@ -425,17 +258,6 @@ type IssueUnassigned struct {
 
 // EventType implements eventlog.Payload.
 func (IssueUnassigned) EventType() eventlog.Type { return TypeIssueUnassigned }
-
-func (p IssueUnassigned) check(d *Domain, ev eventlog.Event) error {
-	_, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
-	if !is.assignees[fold(p.User)] {
-		return fmt.Errorf("%w: %q is not assigned to #%d", eventlog.ErrReference, p.User, p.Number)
-	}
-	return nil
-}
 
 func (p IssueUnassigned) apply(d *Domain, _ eventlog.Event) {
 	delete(d.state(p.Repo).issues[p.Number].assignees, fold(p.User))
@@ -453,20 +275,6 @@ type IssueLocked struct {
 // EventType implements eventlog.Payload.
 func (IssueLocked) EventType() eventlog.Type { return TypeIssueLocked }
 
-func (p IssueLocked) check(d *Domain, ev eventlog.Event) error {
-	_, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	if !p.Reason.valid() {
-		return fmt.Errorf("%w: lock reason %q (want off-topic, too heated, resolved or spam)", eventlog.ErrInvalid, p.Reason)
-	}
-	if is.locked {
-		return fmt.Errorf("%w: #%d is already locked", eventlog.ErrInvalid, p.Number)
-	}
-	return nil
-}
-
 func (p IssueLocked) apply(d *Domain, _ eventlog.Event) {
 	d.state(p.Repo).issues[p.Number].locked = true
 }
@@ -479,17 +287,6 @@ type IssueUnlocked struct {
 
 // EventType implements eventlog.Payload.
 func (IssueUnlocked) EventType() eventlog.Type { return TypeIssueUnlocked }
-
-func (p IssueUnlocked) check(d *Domain, ev eventlog.Event) error {
-	_, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	if !is.locked {
-		return fmt.Errorf("%w: #%d is not locked", eventlog.ErrInvalid, p.Number)
-	}
-	return nil
-}
 
 func (p IssueUnlocked) apply(d *Domain, _ eventlog.Event) {
 	d.state(p.Repo).issues[p.Number].locked = false

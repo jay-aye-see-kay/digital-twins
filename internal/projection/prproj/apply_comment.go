@@ -19,9 +19,9 @@ func commentFeature() feature {
 		Name:   "comments and reviews",
 		Tables: slices.Concat(conversationTables(), reviewTables(), reactionTables()),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeIssueCommentPosted:     projection.Unchecked(applyIssueCommentPosted),
-			prdomain.TypeIssueCommentEdited:     projection.Unchecked(applyIssueCommentEdited),
-			prdomain.TypeIssueCommentDeleted:    projection.Unchecked(applyIssueCommentDeleted),
+			prdomain.TypeIssueCommentPosted:     projection.Checked(checkIssueCommentPosted, applyIssueCommentPosted),
+			prdomain.TypeIssueCommentEdited:     projection.Checked(checkIssueCommentEdited, applyIssueCommentEdited),
+			prdomain.TypeIssueCommentDeleted:    projection.Checked(checkIssueCommentDeleted, applyIssueCommentDeleted),
 			prdomain.TypeReviewSubmitted:        projection.Checked(checkReviewSubmitted, applyReviewSubmitted),
 			prdomain.TypeReviewStarted:          projection.Checked(checkReviewStarted, applyReviewStarted),
 			prdomain.TypeReviewDeleted:          projection.Checked(checkReviewDeleted, applyReviewDeleted),
@@ -32,8 +32,8 @@ func commentFeature() feature {
 			prdomain.TypeReviewThreadUnresolved: projection.Checked(checkThreadUnresolved, applyThreadUnresolved),
 			prdomain.TypeReviewCommentEdited:    projection.Checked(checkReviewCommentEdited, applyReviewCommentEdited),
 			prdomain.TypeReviewCommentDeleted:   projection.Checked(checkReviewCommentDeleted, applyReviewCommentDeleted),
-			prdomain.TypeReactionAdded:          projection.Unchecked(applyReactionAdded),
-			prdomain.TypeReactionRemoved:        projection.Unchecked(applyReactionRemoved),
+			prdomain.TypeReactionAdded:          projection.Checked(checkReactionAdded, applyReactionAdded),
+			prdomain.TypeReactionRemoved:        projection.Checked(checkReactionRemoved, applyReactionRemoved),
 		},
 		Bumps: commentBumpRules(),
 	}

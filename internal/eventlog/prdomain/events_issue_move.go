@@ -1,11 +1,9 @@
 package prdomain
 
 import (
-	"fmt"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // An issue leaving its repository (card 092): deleted, or transferred to
@@ -33,18 +31,8 @@ type IssueDeleted struct {
 // EventType implements eventlog.Payload.
 func (IssueDeleted) EventType() eventlog.Type { return TypeIssueDeleted }
 
-func (p IssueDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Admin)
-	if err != nil {
-		return err
-	}
-	_, err = a.rs.plainIssue(p.Number)
-	return err
-}
-
 func (p IssueDeleted) apply(d *Domain, _ eventlog.Event) {
 	rs := d.state(p.Repo)
-	d.unlink(rs, rs.issues[p.Number])
 	delete(rs.issues, p.Number)
 }
 
@@ -70,35 +58,11 @@ type IssueTransferred struct {
 // EventType implements eventlog.Payload.
 func (IssueTransferred) EventType() eventlog.Type { return TypeIssueTransferred }
 
-func (p IssueTransferred) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	if _, err := a.rs.plainIssue(p.Number); err != nil {
-		return err
-	}
-	if _, err := d.repoAccess(ev, p.To, orgdomain.Write); err != nil {
-		return fmt.Errorf("the repository transferred to: %w", err)
-	}
-	from, _, _ := orgdomain.SplitRepo(p.Repo)
-	to, _, _ := orgdomain.SplitRepo(p.To)
-	switch {
-	case fold(p.Repo) == fold(p.To):
-		return fmt.Errorf("%w: #%d is already in %s", eventlog.ErrInvalid, p.Number, p.Repo)
-	case fold(from) != fold(to):
-		return fmt.Errorf("%w: %s and %s have different owners", eventlog.ErrInvalid, p.Repo, p.To)
-	}
-	return nil
-}
-
 func (p IssueTransferred) apply(d *Domain, _ eventlog.Event) {
 	rs, target := d.state(p.Repo), d.state(p.To)
 	is := rs.issues[p.Number]
-	d.unlink(rs, is)
 	delete(rs.issues, p.Number)
 	is.number = target.nextNumber
-	is.home = target
 	for l := range is.labels {
 		if target.labels[l] == nil {
 			delete(is.labels, l)
