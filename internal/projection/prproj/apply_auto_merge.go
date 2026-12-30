@@ -132,7 +132,7 @@ func endedAutoMerges(ctx context.Context, tx projection.Tx, ev eventlog.Event, n
 		return queryAll(ctx, tx, func(r *sql.Rows) (endedAutoMerge, error) {
 			var x endedAutoMerge
 			return x, scanErr(r.Scan(&x.pull, &x.issue, &x.enabler))
-		}, `SELECT p.id, i.id, am.enabler_id FROM auto_merges am JOIN pulls p ON p.id = am.pull_id JOIN issues i ON i.pull_id = p.id
+		}, `SELECT p.id, i.id, am.enabler_id FROM auto_merges am CROSS JOIN pulls p ON p.id = am.pull_id CROSS JOIN issues i ON i.pull_id = p.id
 			WHERE `+cond+` ORDER BY p.id`, args...)
 	}
 	if named {

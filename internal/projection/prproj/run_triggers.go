@@ -315,7 +315,7 @@ func (h happened) groups() ([]trigger, error) {
 		err = r.Scan(&g.repo, &g.base, &number, &g.commit, &g.parent)
 		g.name = prdomain.QueueBranch(g.base, number, g.parent)
 		return g, err //nolint:wrapcheck // All says what it is of
-	}, `SELECT p.repo_id, p.base_branch, p.number, e.group_sha, e.parent_sha FROM merge_queue_entries e JOIN pulls p ON p.id = e.pull_id
+	}, `SELECT p.repo_id, p.base_branch, p.number, e.group_sha, e.parent_sha FROM merge_queue_entries e CROSS JOIN pulls p ON p.id = e.pull_id
 		WHERE e.group_sha IS NOT NULL AND EXISTS (SELECT 1 FROM ref_moves m WHERE m.seq = ? AND m.repo_id = p.repo_id AND m.sha = e.group_sha)
 		ORDER BY p.repo_id, p.base_branch, e.position`, h.ev.Seq) {
 		files := workflowsAt(h.db, g.repo, g.commit)
