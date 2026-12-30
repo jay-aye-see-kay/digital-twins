@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -475,25 +474,6 @@ func (d *Domain) baseInHead(rs *repoState, pr *pull) bool {
 		return true
 	}
 	return g.IsAncestor(base.SHA, head)
-}
-
-// checksRefusal refuses a merge while a context the layer requires hasn't passed
-// on the head.
-func (d *Domain) checksRefusal(rs *repoState, pr *pull, l Layer, at time.Time) error {
-	message, blocked := ChecksBlocked(d.checksGate(rs, pr, []Layer{l}, at))
-	if !blocked {
-		return nil
-	}
-	return fmt.Errorf("%w: #%d: %w", eventlog.ErrNotAllowed, pr.number, &requiredCheckError{message: message})
-}
-
-// behindRefusal refuses a merge of a head without the base's tip where the
-// layer's checks rule is strict.
-func (d *Domain) behindRefusal(rs *repoState, pr *pull, l Layer) error {
-	if !l.strict() || d.baseInHead(rs, pr) {
-		return nil
-	}
-	return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrBehind, pr.number)
 }
 
 // GateKind is the checks gate as the projection stores it, for the test

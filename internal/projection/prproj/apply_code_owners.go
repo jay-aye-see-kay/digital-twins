@@ -1,6 +1,7 @@
 package prproj
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -141,15 +142,15 @@ func ownersToAsk(ctx context.Context, tx projection.Tx, pull int64) (ask []prdom
 	if err != nil {
 		return nil, 0, err
 	}
-	if ask, issue, err = ownersOf(ctx, tx, pull, paths); err != nil {
+	if ask, issue, err = ownersOf(ctx, tx, pull, "", paths); err != nil {
 		return nil, 0, fmt.Errorf("%w: %w", projection.ErrFault, err)
 	}
 	return ask, issue, nil
 }
 
-// ownersOf is ownersToAsk of a pull request that changes these paths, or a refusal by name
-// where who owns one isn't known.
-func ownersOf(ctx context.Context, q projection.ReadDB, pull int64, paths []string) (ask []prdomain.CodeOwner, issue int64, err error) {
+// ownersOf is ownersToAsk of a pull request that changes these paths, on a new base or "", or a
+// refusal by name where who owns one isn't known.
+func ownersOf(ctx context.Context, q projection.ReadDB, pull int64, onto string, paths []string) (ask []prdomain.CodeOwner, issue int64, err error) {
 	var (
 		repo, author int64
 		base         string
@@ -158,7 +159,7 @@ func ownersOf(ctx context.Context, q projection.ReadDB, pull int64, paths []stri
 		Scan(&repo, &base, &author, &issue); err != nil {
 		return nil, 0, fmt.Errorf("%w: code owners: %w", projection.ErrFault, err)
 	}
-	owners, err := codeOwnersOf(ctx, q, repo, base)
+	owners, err := codeOwnersOf(ctx, q, repo, cmp.Or(onto, base))
 	if err != nil || owners == nil {
 		return nil, 0, err
 	}

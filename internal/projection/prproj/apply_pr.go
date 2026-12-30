@@ -3,7 +3,6 @@ package prproj
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -26,12 +25,12 @@ func pullFeature() feature {
 			prdomain.TypePREdited:               projection.Unchecked(applyPREdited),
 			prdomain.TypePRClosed:               projection.Unchecked(applyPRClosed),
 			prdomain.TypePRReopened:             projection.Unchecked(applyPRReopened),
-			prdomain.TypePRMerged:               projection.Unchecked(applyPRMerged),
+			prdomain.TypePRMerged:               projection.Checked(checkPRMerged, applyPRMerged),
 			prdomain.TypePRReadyForReview:       projection.Unchecked(applyPRReady),
 			prdomain.TypePRConvertedToDraft:     projection.Unchecked(applyPRDraft),
 			prdomain.TypePRReviewRequested:      projection.Unchecked(applyPRReviewRequested),
 			prdomain.TypePRReviewRequestRemoved: projection.Unchecked(applyPRReviewRequestRemoved),
-			prdomain.TypeHeadRefDeleted:         projection.Unchecked(applyHeadRefDeleted),
+			prdomain.TypeHeadRefDeleted:         projection.Checked(checkHeadRefDeleted, applyHeadRefDeleted),
 		},
 		Bumps: pullBumpRules(),
 	}
@@ -210,40 +209,61 @@ func applyPRReopened(ctx context.Context, tx projection.Tx, _ eventlog.Event, p 
 		base_sha = NULL WHERE id = ?`, id) // believed: a reopen takes the base's tip again
 }
 
-// mergingPull is the pull request a merge merges, as the merge needs it.
+// mergingPull is a pull request as what is done to it needs it: a merge, its base changed, its
+// head deleted.
 type mergingPull struct {
-	id, repoID, author             int64
-	number                         int
-	title                          string
-	body                           sql.NullString
-	base, head, authorLog, headSHA string
-	// headOwner is the head repository's owner: the base's own, or the
-	// fork's (as the domain's planMerge).
-	headOwner string
-	settings  orgdomain.RepoSettings
+	id, repoID, author int64
+	number             int
+	state              prdomain.State
+	draft, queued      bool
+	title              string
+	body               sql.NullString
+	base, head         string
+	authorLog, headSHA string
+	// cross is that its head is in a fork, live that its head branch is there, and headDeleted
+	// that the pull request's was deleted, whatever is there now.
+	cross, live, headDeleted bool
+	// behind is that the head doesn't have the base's tip, and conflicting that it conflicts
+	// with that (mergeable.go).
+	behind, conflicting bool
+	// headOwner is the head repository's owner: the base's own, or the fork's.
+	headOwner  string
+	headRepoID sql.NullInt64
+	settings   orgdomain.RepoSettings
+	// auto is the merge that auto-merge waits to make, if enabler has it enabled.
+	auto    prdomain.PRMerged
+	enabler string
 }
 
-func findMergingPull(ctx context.Context, tx projection.Tx, p prdomain.PRMerged) (mergingPull, error) {
-	return mergingPullBy(ctx, tx, `r.full_name_key = ? AND p.number = ?`, key(p.Repo), p.Number)
+func findMergingPull(tx projection.Tx, p prdomain.PRMerged) (mergingPull, error) {
+	return mergingPullBy(tx, `r.full_name_key = ? AND p.number = ?`, key(p.Repo), p.Number)
 }
 
 // mergingPullBy is the one pull request, p of the repository r, that meets a
 // condition.
-func mergingPullBy(ctx context.Context, tx projection.Tx, where string, args ...any) (mergingPull, error) {
-	var (
-		pr       mergingPull
-		settings string
-	)
-	err := tx.QueryRowContext(ctx, `SELECT p.id, p.repo_id, i.author_id, p.number, i.title, i.body, p.base_branch, p.head_branch, a.login, p.head_sha, h.login, r.settings
-		FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = i.author_id JOIN actors h ON h.id = p.head_owner_id JOIN repos r ON r.id = p.repo_id
-		WHERE `+where, args...).Scan(&pr.id, &pr.repoID, &pr.author, &pr.number, &pr.title, &pr.body, &pr.base, &pr.head, &pr.authorLog, &pr.headSHA, &pr.headOwner, &settings)
-	if err != nil {
-		return pr, fmt.Errorf("%w: find the pull request: %w", projection.ErrFault, err)
+func mergingPullBy(tx projection.Tx, where string, args ...any) (mergingPull, error) {
+	all := mergingPulls(tx.DB, where, args...)
+	if len(all) != 1 {
+		return mergingPull{}, fmt.Errorf("%w: find the pull request: there are %d", projection.ErrFault, len(all))
 	}
-	if err := json.Unmarshal([]byte(settings), &pr.settings); err != nil {
-		return pr, fmt.Errorf("%w: the repository's settings: %w", projection.ErrFault, err)
-	}
-	return pr, nil
+	return all[0], nil
+}
+
+// mergingPulls are those, by number.
+func mergingPulls(db projection.DB, where string, args ...any) []mergingPull {
+	return projection.All(db, func(r *sql.Rows) (pr mergingPull, err error) {
+		var method, title sql.NullString
+		err = r.Scan(&pr.id, &pr.repoID, &pr.author, &pr.number, &pr.state, &pr.draft, &pr.queued, &pr.title, &pr.body, &pr.base, &pr.head, &pr.authorLog, &pr.headSHA,
+			&pr.cross, &pr.live, &pr.headDeleted, &pr.behind, &pr.conflicting, &pr.headOwner, &pr.headRepoID, projection.ScanJSON(&pr.settings),
+			&pr.auto.Repo, &pr.enabler, &method, &title, &pr.auto.CommitMessage)
+		pr.auto.Number, pr.auto.Method, pr.auto.CommitTitle, pr.auto.Auto = pr.number, gitmodel.MergeMethod(method.String), title.String, true
+		return pr, err //nolint:wrapcheck // All says what it is of
+	}, `SELECT p.id, p.repo_id, i.author_id, p.number, i.state, p.is_draft, EXISTS (SELECT 1 FROM merge_queue_entries q WHERE q.pull_id = p.id), i.title, i.body, p.base_branch, p.head_branch, a.login, COALESCE(p.head_sha, ''),
+			p.head_repo_id IS NOT p.repo_id, EXISTS (SELECT 1 FROM git_branches b WHERE b.repo_id = p.head_repo_id AND b.name = p.head_branch), p.head_deleted, p.base_in_head IS 0, p.conflicting IS 1, h.login, p.head_repo_id, r.settings,
+			o.login || '/' || r.name, COALESCE(e.login, ''), am.method, am.title, am.message
+		FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = i.author_id JOIN actors h ON h.id = p.head_owner_id JOIN repos r ON r.id = p.repo_id JOIN actors o ON o.id = r.owner_id
+			LEFT JOIN auto_merges am ON am.pull_id = p.id LEFT JOIN actors e ON e.id = am.enabler_id
+		WHERE `+where+` ORDER BY p.repo_id, p.number`, args...)
 }
 
 // input is what a merge of the pull request needs but for its base (as the domain's
@@ -260,7 +280,7 @@ func (pr mergingPull) input(p prdomain.PRMerged, merger gitmodel.Identity, ev ev
 // uses (prdomain.PlanMerge), and moves the base branch to what it made. The
 // pull request is frozen at the commits it spanned before the merge.
 func applyPRMerged(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.PRMerged) error {
-	pr, err := findMergingPull(ctx, tx, p)
+	pr, err := findMergingPull(tx, p)
 	if err != nil {
 		return err
 	}

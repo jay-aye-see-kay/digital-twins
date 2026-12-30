@@ -47,8 +47,9 @@ func module(blobs blob.Source, everywhere bool) projection.Module {
 		Apply:    func(tx projection.Tx, ev eventlog.Event) error { return apply(w, tx, ev) },
 		Systems:  systems(w, everywhere),
 		// What one write brings on, in this order: what it owes, which are the runs that it starts
-		// and then the head branches that a merge leaves to delete; then the jobs of runs.
-		FollowUps: []projection.FollowUp{followOwed(types), followRuns},
+		// and then the head branches that a merge leaves to delete; then the jobs of runs; then the
+		// merges that waited.
+		FollowUps: []projection.FollowUp{followOwed(types), followRuns, followAutoMerges},
 		Deadlines: []projection.Deadline{runsDue},
 	}
 }
@@ -270,6 +271,7 @@ func systems(w projection.Wiring[rule], everywhere bool) []projection.System {
 		{Name: "latest_push", Run: all(runLatestPush)},
 		{Name: "owed", Run: runOwed},
 		{Name: "run_starts", Run: runRunStarts},
+		{Name: "landed_heads", Run: runLandedHeads},
 		{Name: "run_steps", Run: runRunSteps},
 		{Name: "checks_gate", Runs: types.Runs(func(r typetable.Row) bool { return r.Gate }), Run: all(runChecksGate)},
 		{Name: "deleted_labels", Run: own(runDeletedLabels)},

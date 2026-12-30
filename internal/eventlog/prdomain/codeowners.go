@@ -21,7 +21,8 @@ import (
 // GitHub's: an API answers it as not implemented (OwnersCase).
 var ErrOwnersUnmodelled = errors.New("code owners not modelled")
 
-func unmodelledOwners(format string, args ...any) error {
+// UnmodelledOwners refuses by name what the twin has no rule for of code owners.
+func UnmodelledOwners(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrOwnersUnmodelled, fmt.Sprintf(format, args...))
 }
 
@@ -90,10 +91,10 @@ func LoadCodeOwners(info orgdomain.RepoInfo, tip *gitmodel.Commit, dir OwnerDire
 	case errors.Is(err, ErrProtectionPlan):
 		return nil, nil //nolint:nilnil // the plan gives the file no effect
 	case err != nil:
-		return nil, unmodelledOwners("%s", caseOf(err, ErrProtectionUnmodelled))
+		return nil, UnmodelledOwners("%s", caseOf(err, ErrProtectionUnmodelled))
 	}
 	if m, ok := tip.Modes[path]; ok && m != gitmodel.ModeExec {
-		return nil, unmodelledOwners("%s isn't a regular file", path)
+		return nil, UnmodelledOwners("%s isn't a regular file", path)
 	}
 	return &CodeOwners{Path: path, file: codeowners.Parse(text), dir: dir}, nil
 }
@@ -202,7 +203,7 @@ func (c *CodeOwners) ToAsk(paths []string, author int64, already func(CodeOwner)
 			switch {
 			case slices.Contains(users, o), slices.Contains(teams, o), already(o), !o.Team && o.ID == author:
 			case o.assigns:
-				return nil, unmodelledOwners("team %q owns %s and has review assignment on", o.Name, p)
+				return nil, UnmodelledOwners("team %q owns %s and has review assignment on", o.Name, p)
 			case o.Team:
 				teams = append(teams, o)
 			default:
@@ -308,7 +309,7 @@ func (d *Domain) readyOwners(rs *repoState, pr *pull) ([]CodeOwner, error) {
 		}
 		for _, o := range owners {
 			if pr.ownerAsked[o.key()] && pr.withdrawn[o.key()] && (o.Team || !pr.reviewedBy(o.Name)) {
-				return nil, unmodelledOwners("#%d of %s marked ready for review, whose request of the code owner %q was withdrawn", pr.number, rs.fullName, o.Name)
+				return nil, UnmodelledOwners("#%d of %s marked ready for review, whose request of the code owner %q was withdrawn", pr.number, rs.fullName, o.Name)
 			}
 		}
 	}

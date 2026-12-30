@@ -180,8 +180,9 @@ func (d *Domain) landing(q standingQueue) (next eventlog.Payload, from time.Time
 // queue out. known is false where the answer isn't.
 func (d *Domain) stillMet(q standingQueue, pr *pull) (met, known bool) {
 	method, unknown := q.rule.Method, false
+	m := d.merging(eventlog.Event{}, q.access, pr, q.layers, method)
 	for _, l := range q.layers {
-		for _, g := range d.mergeGates(eventlog.Event{}, q.access, pr, l, PRMerged{Repo: q.rs.fullName, Number: pr.number, Method: method}) {
+		for _, g := range m.gates(l) {
 			if g.refusal == nil || g.block == BlockMergeQueue || g.block == BlockChecks || g.block == BlockBehind {
 				continue
 			}

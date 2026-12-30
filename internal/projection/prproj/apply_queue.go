@@ -384,7 +384,7 @@ func queueRule(ctx context.Context, q projection.Querier, repo int64, branch str
 // build makes the entry's commits on a parent (prdomain.BuildGroup), and is the
 // last's SHA, "" where they can't be made there.
 func (x queuedPull) build(ctx context.Context, tx projection.Tx, ev eventlog.Event, store *gitmodel.Store, method gitmodel.MergeMethod, parent string) (string, error) {
-	pr, err := mergingPullBy(ctx, tx, `p.id = ?`, x.id)
+	pr, err := mergingPullBy(tx, `p.id = ?`, x.id)
 	if err != nil {
 		return "", err
 	}

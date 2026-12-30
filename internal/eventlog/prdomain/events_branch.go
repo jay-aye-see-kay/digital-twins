@@ -116,7 +116,7 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 		if !l.Rule.Lock {
 			continue
 		}
-		if err := d.held(ev, a, l, BlockLock, unmodelledRule("renaming a locked branch")); err != nil {
+		if err := (Merging{By: d.ruleActor(ev, a)}).held(l, BlockLock, unmodelledRule("renaming a locked branch")); err != nil {
 			return err
 		}
 	}

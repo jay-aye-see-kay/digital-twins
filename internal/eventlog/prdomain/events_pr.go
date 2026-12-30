@@ -250,7 +250,7 @@ func (d *Domain) checkNewBase(a access, pr *pull, p PREdited) error {
 	if pr.auto != nil && !a.perm.AtLeast(orgdomain.Write) {
 		// GitHub's docs say it disables auto-merge; the reason it gives isn't
 		// known.
-		return unmodelledAutoMerge("a new base, by someone without write, for a pull request with it enabled")
+		return UnmodelledAutoMerge("a new base, by someone without write, for a pull request with it enabled")
 	}
 	if pr.auto != nil {
 		if err := d.noAutoMergeInto(a.rs, *p.Base); err != nil {

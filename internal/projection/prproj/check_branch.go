@@ -149,6 +149,40 @@ func queueHolds(db projection.DB, a orgproj.RepoAccess, branch string) error {
 	return prdomain.HeadQueued(number, fork) //nolint:wrapcheck // the refusal
 }
 
+// queueHoldsDeletion is queueHolds for a branch deleted or renamed, which no source has GitHub's
+// answer to.
+func queueHoldsDeletion(db projection.DB, a orgproj.RepoAccess, branch, what string) error {
+	if err := prdomain.QueueBranchRefused(branch); err != nil {
+		return err //nolint:wrapcheck // the refusal
+	}
+	var number int
+	var head bool
+	if !db.Get(`SELECT p.number, p.head_repo_id IS ?1 AND p.head_branch = ?2 AS head FROM pulls p JOIN merge_queue_entries q ON q.pull_id = p.id
+		WHERE p.head_repo_id = ?1 AND p.head_branch = ?2 OR p.repo_id = ?1 AND p.base_branch = ?2 ORDER BY head DESC, p.repo_id <> ?1, p.repo_id, q.seq LIMIT 1`, []any{a.ID, branch}, &number, &head) {
+		return nil
+	}
+	if head {
+		return prdomain.WhileQueued(what+" its head", number) //nolint:wrapcheck // as above
+	}
+	return prdomain.WhileQueued(what+" its base", number) //nolint:wrapcheck // as above
+}
+
+// checkDeletion refuses the deletion of a branch whose layers don't allow it.
+func checkDeletion(db projection.DB, a orgproj.RepoAccess, branch string) error {
+	if err := queueHoldsDeletion(db, a, branch, "deleting"); err != nil {
+		return err
+	}
+	layers, err := layersIn(db, a, branch)
+	if err != nil {
+		return err
+	}
+	by, err := ruleActorIn(db, a)
+	if err != nil {
+		return err
+	}
+	return prdomain.RefuseChange(by, layers, prdomain.BranchChange{Kind: prdomain.BranchDeletion}, branch, a.FullName) //nolint:wrapcheck // as above
+}
+
 // checkHeadOwners refuses a move of a branch that is the head of a pull request where whom it
 // asks to review isn't known (ownersOf).
 func checkHeadOwners(db projection.DB, a orgproj.RepoAccess, store *gitmodel.Store, branch, tip string, made ...*gitmodel.Commit) error {
@@ -174,7 +208,7 @@ func checkHeadOwners(db projection.DB, a orgproj.RepoAccess, store *gitmodel.Sto
 		}
 		base, _ := in.Tip(h.base)
 		mergeBase, _ := in.MergeBase(base.SHA, tip)
-		if _, _, err := ownersOf(db.Context(), db, h.pull, prdomain.ChangedPaths(in.DiffRange(mergeBase, tip))); err != nil {
+		if _, _, err := ownersOf(db.Context(), db, h.pull, "", prdomain.ChangedPaths(in.DiffRange(mergeBase, tip))); err != nil {
 			return err
 		}
 	}
