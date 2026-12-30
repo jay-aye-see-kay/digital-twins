@@ -43,6 +43,8 @@ flowchart LR
 - **A deadline** is a question to the state: what does time alone bring on next, and when? Moving the clock makes each at its own second.
 - **A refused follow-up or deadline** is a bug of ours. In a test it fails loudly; in a command it is logged, counted in the status, and left out.
 
+**In the code** (since [394](../tasks/ready/394-engine-and-npm.md)): a domain is a `projection.Module`, a struct with its payloads, tables, `Check`, `Apply`, systems, follow-ups and deadlines; `engine.Held.Do` is the way in for a handler, and `engine.Shell.Do` for who doesn't hold the twin; `engine.Config.Around` sees each write before and after. The toy twin in `internal/engine/control` has one of everything, and npm's twin (`internal/npm`) is the pattern for a domain.
+
 ## Time
 
 - **It only moves forward**, but for restoring a snapshot, which brings its own time.

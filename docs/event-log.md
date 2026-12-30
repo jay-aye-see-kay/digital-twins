@@ -2,6 +2,8 @@
 
 > How the twin's event log works: the envelope, the one append function, the domain pattern later domains follow, JSONL, IDs, and the decisions behind them.
 
+**Being replaced** by [one state](one-state.md#the-engine): GitHub's twin is still to be ported from what this describes. How the engine is now, its own code says: `internal/engine` (package comment) and `projection.Module`, with the toy twin of `internal/engine/control` as the example.
+
 ## Shape
 
 ```mermaid
