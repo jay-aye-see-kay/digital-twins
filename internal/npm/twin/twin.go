@@ -31,6 +31,8 @@ type Config struct {
 	// (engine.Shell.Image), nil for an empty one.
 	Seed io.Reader
 	From *projection.Image
+	// DBFile is the file that the database is in, "" for in memory (projection.Make).
+	DBFile string
 	// Logger gets the twin's own diagnostics. Nil discards them.
 	Logger *slog.Logger
 	// Around is the engine's, for a test that asks what a request wrote.
@@ -58,7 +60,7 @@ func Modules(tarballs *pkgdomain.Tarballs) []projection.Module {
 func New(cfg Config) (*Twin, error) {
 	t := &Twin{tarballs: pkgdomain.NewTarballs()}
 	var err error
-	if t.state, err = engine.NewState(cfg.From, Modules(t.tarballs)...); err != nil {
+	if t.state, err = engine.NewStateIn(cfg.DBFile, cfg.From, Modules(t.tarballs)...); err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	t.who, t.packages, t.counts = orgproj.NewReader(t.state), pkgproj.NewReader(t.state), countproj.NewReader(t.state)

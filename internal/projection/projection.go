@@ -100,6 +100,7 @@ type System struct {
 // FromImage.
 type Projection struct {
 	modules []Module
+	file    string // Make
 	byType  map[eventlog.Type]*Module
 	types   eventlog.Types
 	db      *sql.DB
@@ -126,12 +127,33 @@ type Projection struct {
 
 // New returns an empty state of the given modules, in an in-memory database: the first of
 // a process makes the tables, and the ones after copy them (empty, image.go).
-func New(modules ...Module) (*Projection, error) {
+func New(modules ...Module) (*Projection, error) { return Make("", nil, modules...) }
+
+// Make returns a state of the given modules, as an image has it (image.go), or if from is nil an
+// empty one. Its database is a new file of that name, for a state that may be larger than
+// memory, or if that is "" in memory. The file is scratch: the caller removes it, with those
+// that SQLite has beside it, once the state is closed.
+func Make(file string, from *Image, modules ...Module) (*Projection, error) {
 	p, err := unopened(modules)
 	if err != nil {
 		return nil, err
 	}
-	db, err := p.empty(context.Background())
+	p.file = file
+	ctx := context.Background()
+	var db *sql.DB
+	switch {
+	case from == nil:
+		db, err = p.empty(ctx)
+	case from.reuse:
+		db, err = p.reused(ctx, from)
+	default:
+		db, err = p.restore(ctx, from)
+	}
+	if err == nil && file != "" {
+		if _, err = db.ExecContext(ctx, `PRAGMA journal_mode = WAL`); err != nil {
+			err = fmt.Errorf("%w: a write-ahead log: %w", ErrDatabase, errors.Join(err, db.Close()))
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -179,13 +201,17 @@ func (p *Projection) opened(db *sql.DB) (*Projection, error) {
 	return p, nil
 }
 
-// connect opens an empty in-memory database.
+// connect opens an empty database, in memory or in the file.
 func (p *Projection) connect() *sql.DB {
 	// One in-memory database lives in one connection, so the pool holds exactly
 	// one, which never expires. That also serialises every statement, which is
 	// the single-writer rule. Outside a write, rows must be fully read (and closed) before the
 	// next statement runs. The connection keeps the statements it runs (conn.go).
-	return oneConn(openDB("file::memory:?_pragma=foreign_keys(1)", p.slot))
+	if p.file == "" {
+		return oneConn(openDB("file::memory:?_pragma=foreign_keys(1)", p.slot))
+	}
+	// Nobody opens a file again, so nothing has to survive a crash, nor be shared.
+	return oneConn(openDB(uri(p.file, "_pragma=foreign_keys(1)&_pragma=synchronous(0)&_pragma=locking_mode(exclusive)"), p.slot))
 }
 
 // readClockSchema makes the read clock: the moment the current read is made at, set by
@@ -202,7 +228,10 @@ func (p *Projection) open(ctx context.Context) (*sql.DB, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("%w: begin: %w", ErrDatabase, err), db.Close())
 	}
-	stmts := []string{`CREATE TABLE meta (schema TEXT NOT NULL, applied_seq INTEGER NOT NULL, last_at TEXT NOT NULL) STRICT`,
+	stmts := []string{`CREATE TABLE meta (
+			schema TEXT NOT NULL, applied_seq INTEGER NOT NULL, last_at TEXT NOT NULL,
+			build TEXT NOT NULL DEFAULT '' -- who saved it (image.go)
+		) STRICT`,
 		`INSERT INTO meta (schema, applied_seq, last_at) VALUES ('` + p.schemaHash() + `', 0, '` + FormatTime(time.Time{}) + `')`}
 	for _, m := range p.modules {
 		stmts = append(stmts, m.Schema...)

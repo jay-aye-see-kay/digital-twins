@@ -189,7 +189,7 @@ func StatusFor(err error) int {
 		return http.StatusBadRequest
 	case errors.Is(err, clock.ErrBackwards):
 		return http.StatusConflict
-	case errors.Is(err, eventlog.ErrInvalid), errors.Is(err, eventlog.ErrReference), errors.Is(err, eventlog.ErrExists),
+	case errors.Is(err, projection.ErrImage), errors.Is(err, eventlog.ErrInvalid), errors.Is(err, eventlog.ErrReference), errors.Is(err, eventlog.ErrExists),
 		errors.Is(err, eventlog.ErrNotAllowed), errors.Is(err, eventlog.ErrUnknownType), errors.Is(err, eventlog.ErrTimestamp):
 		return http.StatusUnprocessableEntity
 	}

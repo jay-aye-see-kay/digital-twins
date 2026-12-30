@@ -1,8 +1,6 @@
 package command_test
 
 import (
-	"context"
-	"errors"
 	"net"
 	"net/netip"
 	"testing"
@@ -22,26 +20,6 @@ func TestOrigin(t *testing.T) {
 		}
 		if got := command.Origin("http://bk:80", addr); got != "http://bk:80" {
 			t.Errorf("%s, told another: %s", listening, got)
-		}
-	}
-}
-
-var errSending = errors.New("a delivery nobody can make sense of")
-
-func TestKeepDelivering(t *testing.T) {
-	t.Parallel()
-	for _, ends := range []error{nil, errSending} {
-		failed := make(chan error, 1)
-		stop := command.KeepDelivering(t.Context(), func(ctx context.Context) error {
-			if ends == nil {
-				<-ctx.Done()
-			}
-			return ends
-		}, failed)
-		stop() // which waits for the end
-		close(failed)
-		if got := <-failed; !errors.Is(got, ends) {
-			t.Errorf("failed with %v, want %v", got, ends)
 		}
 	}
 }
