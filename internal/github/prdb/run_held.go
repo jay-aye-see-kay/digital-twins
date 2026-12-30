@@ -66,7 +66,7 @@ func (s *starting) hold(tx statedb.Tx, t trigger, f workflowAt) (held bool) {
 	if err != nil { // whether it does is unknown, which is said as anything else that is
 		run.Listens, run.Unknown = true, err.Error()
 	}
-	var those []heldRun
+	those := []heldRun{}
 	tx.Get(`SELECT runs FROM held_runs WHERE of = ?`, []any{s.write.Seq}, statedb.ScanJSON(&those))
 	runs := statedb.Must(json.Marshal(append(those, run))) //nolint:musttag // the twin's own, read back as it was written
 	tx.Exec(`INSERT INTO held_runs (of, due, runs) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET runs = excluded.runs`,
