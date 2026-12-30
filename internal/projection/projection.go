@@ -103,7 +103,7 @@ type Projection struct {
 	byType  map[eventlog.Type]*Module
 	types   eventlog.Types
 	db      *sql.DB
-	reads   *stmtCache // every statement of a read or a rule (stmts.go)
+	reads   *reads     // every statement of a read or a rule (reads.go)
 	slot    *traceSlot // the trace of the request being read, if any (trace.go)
 
 	// applied is the number of the last write, and last its time.
@@ -164,7 +164,7 @@ func unopened(modules []Module) (*Projection, error) {
 // opened is the projection with its database, which says what the last write was. One of
 // other modules is closed, and refused.
 func (p *Projection) opened(db *sql.DB) (*Projection, error) {
-	p.db, p.reads = db, newStmtCache(db, p.slot)
+	p.db, p.reads = db, &reads{db: db, slot: p.slot, kept: &Kept{by: map[any]any{}}}
 	var schema string
 	err := db.QueryRowContext(context.Background(), `SELECT schema, applied_seq, last_at FROM meta`).Scan(&schema, &p.applied, ScanTime(&p.last))
 	switch {
@@ -266,7 +266,7 @@ func (p *Projection) Read(ctx context.Context) (ReadDB, error) {
 	// Only Read writes the read clock, so it is only written when it moves:
 	// a request reads many times at one moment (card 062).
 	if at := FormatTime(now); at != p.readClock {
-		if err := p.reads.setReadClock(ctx, at); err != nil {
+		if err := p.reads.setReadClock(at); err != nil {
 			return nil, err
 		}
 		p.readClock = at
@@ -283,7 +283,7 @@ func (p *Projection) ReadState() (state int64, readAt time.Time) { return p.stat
 
 // Close releases the database.
 func (p *Projection) Close() error {
-	if err := errors.Join(p.reads.close(), p.db.Close()); err != nil {
+	if err := p.db.Close(); err != nil {
 		return fmt.Errorf("%w: close: %w", ErrDatabase, err)
 	}
 	return nil

@@ -51,9 +51,9 @@ func Forget[K comparable](tx Tx, gone func(K) bool) {
 }
 
 func keptOf(q Querier) *Kept {
-	var c *stmtCache
+	var c *reads
 	switch q := q.(type) {
-	case *stmtCache:
+	case *reads:
 		c = q
 	case DB:
 		c = q.c
