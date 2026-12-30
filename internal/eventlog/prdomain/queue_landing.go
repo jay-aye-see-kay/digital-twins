@@ -1,8 +1,6 @@
 package prdomain
 
 import (
-	"cmp"
-	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -93,73 +91,6 @@ func TimesOut(rule MergeQueueRule, entries []PlannedEntry) (number int, at time.
 	return 0, time.Time{}, false
 }
 
-// 406: for the merge groups' runs (groupTriggers) alone, and goes with them.
-//
-// standingQueue is a merge queue with entries as it is now.
-type standingQueue struct {
-	access
-
-	base    string
-	layers  []Layer
-	rule    MergeQueueRule
-	entries []PlannedEntry
-}
-
-// standingQueue is a branch's queue; false where it has none with entries, or the
-// repository is archived, which stops it.
-func (d *Domain) standingQueue(repo, base string) (standingQueue, bool) {
-	rs := d.current(repo)
-	info, _ := d.org.Repo(repo)
-	if rs == nil || info.Archived {
-		return standingQueue{}, false
-	}
-	layers := d.layers(rs, base)
-	rule, err := QueueOf(layers)
-	if err != nil || rule == nil {
-		return standingQueue{}, false
-	}
-	q := standingQueue{rs: rs, info: info, base: base, layers: layers, rule: *rule}
-	for _, e := range d.MergeQueue(repo, base) {
-		q.entries = append(q.entries, e.PlannedEntry)
-	}
-	return q, len(q.entries) > 0
-}
-
-// standingQueues are all of them, the oldest repository's first, and in one the
-// queue whose first entry is oldest.
-func (d *Domain) standingQueues() []standingQueue {
-	var repos []*repoState
-	for _, rs := range d.repos {
-		if len(rs.queue) > 0 && d.current(rs.fullName) == rs {
-			repos = append(repos, rs)
-		}
-	}
-	slices.SortFunc(repos, func(a, b *repoState) int { return cmp.Compare(a.repoID, b.repoID) })
-	var out []standingQueue
-	for _, rs := range repos {
-		for _, base := range rs.queueBases() {
-			if q, ok := d.standingQueue(rs.fullName, base); ok {
-				out = append(out, q)
-			}
-		}
-	}
-	return out
-}
-
-var _ eventlog.Waker = (*Domain)(nil)
-
-// Wake implements eventlog.Waker: the runs that wait (wakeHeld), or a schedule's (wakeSchedules).
-func (d *Domain) Wake(skip eventlog.Skip) (at time.Time, next eventlog.Draft, ok bool) {
-	offer := func(when time.Time, d eventlog.Draft) {
-		if (!ok || when.Before(at)) && !skip(when, d) {
-			at, next, ok = when, d, true
-		}
-	}
-	d.wakeHeld(offer)
-	d.wakeSchedules(offer)
-	return at, next, ok
-}
-
 func (p MergeGroupMerged) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	g := d.git(rs)
@@ -185,10 +116,4 @@ func (p MergeGroupTimedOut) apply(d *Domain, _ eventlog.Event) {
 	g := *pr.queued.Group
 	g.TimedOut = true
 	pr.queued.Group = &g // runQueues, in this tick, makes of it what it makes of a failure
-}
-
-// allowed is an event right after the last by an actor, if it can be recorded.
-func (d *Domain) allowed(last eventlog.Event, actor string, p eventlog.Payload) (eventlog.Draft, bool) {
-	err := d.Check(eventlog.Event{Seq: last.Seq + 1, At: last.At, Actor: actor, Payload: p})
-	return eventlog.Draft{Actor: actor, Payload: p}, err == nil
 }

@@ -3,18 +3,14 @@ package prdomain
 import (
 	"errors"
 	"fmt"
-	"maps"
-	"reflect"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowfile"
-	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
@@ -49,7 +45,7 @@ func actionsEnvironmentPayloads() []eventlog.Payload {
 }
 
 func actionsPayloads() []eventlog.Payload {
-	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, WorkflowArtifactDeleted{}, JobTokenIssued{}, WorkflowDispatched{}, RepositoryDispatched{}, WorkflowScheduleDue{}, WorkflowSchedulesLeftOut{}, WorkflowRunsDue{}}
+	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, WorkflowArtifactDeleted{}, JobTokenIssued{}, WorkflowDispatched{}, RepositoryDispatched{}, WorkflowScheduleDue{}, WorkflowSchedulesLeftOut{}, WorkflowRunsDue{}, WorkflowRunsDismissed{}}
 }
 
 // Why a workflow run or a workflow can't be changed so, each wrapped with an eventlog
@@ -196,35 +192,6 @@ var workflowPath = regexp.MustCompile(`^\.github/workflows/[^/]+\.ya?ml$`)
 // eventName is the shape of a webhook event's name.
 var eventName = regexp.MustCompile(`^[a-z][a-z_]*$`)
 
-// workflow is what the domain knows of a repository's workflow, for its
-// rules: its last run's number, deleted or not, and whether it is off. It has one once a
-// run names it or somebody turns it off or on.
-type workflow struct {
-	maxRun   int
-	disabled bool
-}
-
-func (cs *checkState) workflow(path string) *workflow {
-	if cs.workflows == nil {
-		cs.workflows = map[string]*workflow{}
-	}
-	return cs.workflows[path]
-}
-
-// actionsAccess is where GitHub Actions may report: any repository, as
-// Actions runs in every repository (believed; whether Actions is turned off
-// for a repository isn't modelled), but not an archived one.
-func (d *Domain) actionsAccess(repo string) (access, error) {
-	info, ok := d.org.Repo(repo)
-	if !ok {
-		return access{}, fmt.Errorf("%w: repository %q", eventlog.ErrReference, repo)
-	}
-	if info.Archived {
-		return access{}, fmt.Errorf("%w: %s is archived", eventlog.ErrNotAllowed, repo)
-	}
-	return access{rs: d.state(repo), info: info}, nil
-}
-
 // Valid is what is wrong with the run itself, but for its jobs (ValidJobs).
 func (p WorkflowRunRequested) Valid() error {
 	switch {
@@ -267,211 +234,58 @@ func (p WorkflowRunRequested) OfNobody() bool { return isOfNobody(p.Event) }
 // organization will not prevent scheduled workflows which had that user as their actor from
 // running" (documented; of another run's end, believed).
 func isOfNobody(event string) bool {
-	return event == workflowfile.EventSchedule || event == eventWorkflowRun
+	return event == workflowfile.EventSchedule || event == "workflow_run"
 }
 
-// chainedOf is how many runs before one started each other by their workflow_run.
-func (cs *checkState) chainedOf(p WorkflowRunRequested) int {
-	if p.Event != eventWorkflowRun {
-		return 0
-	}
-	if by := cs.suite[cs.workflowRuns[p.ByRun]]; by != nil {
-		return by.chained + 1
-	}
-	return 1
-}
+// What the old domain still knows of a workflow run, as its jobs' check runs hold merges.
 
 func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	cs := rs.checks()
-	wf := cs.workflow(p.Path)
-	if wf == nil {
-		wf = &workflow{}
-		cs.workflows[p.Path] = wf
-	}
-	wf.maxRun = max(wf.maxRun+1, p.RunNumber)
+	cs := d.state(p.Repo).checks()
 	suite, run := ids.Child(ev.Seq, 1), ids.Child(ev.Seq, 2)
 	cs.suite[suite] = &checkSuite{
-		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, event: p.Event, name: p.Name, branch: p.Branch, group: p.Concurrency, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, created: ev.At, from: d.originOf(rs, p),
-		attempt: 1, requested: ev.At, jobs: map[int]int64{}, title: p.Title, number: wf.maxRun, by: ev.Actor, chained: cs.chainedOf(p),
+		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, event: p.Event, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, created: ev.At, attempt: 1, jobs: map[int]int64{},
 	}
 	cs.workflowRuns[run] = suite
-	if !d.isStarting(ev) { // which is another than one that is missing for the same event
-		rs.told(p)
-		d.toldHeld(rs, p)
-	}
-	d.running = append(d.running, runningRun{rs, suite})
-	d.runComes(rs, suite, ev.At)
 }
 
-// runComes has a workflow run come into its group, if it has one, as it or another attempt of
-// it is requested, and works out what comes next of it.
-func (d *Domain) runComes(rs *repoState, suite int64, at time.Time) {
-	if s := rs.check.suite[suite]; s.group != nil {
-		d.comes(rs, GroupMember{Suite: suite}, *s.group, at)
-	}
-	d.runChanged(rs, suite, at)
-}
-
-// actionsWriter is who may change a repository's runs and workflows: who can write to
-// it, and an App with actions at write (documented), and not where it is archived.
-func (d *Domain) actionsWriter(ev eventlog.Event, repo string) (access, error) {
-	if !d.org.IsBot(ev.Actor) {
-		return d.repoAccess(ev, repo, orgdomain.Write)
-	}
-	a, err := d.repoAccess(ev, repo, orgdomain.Read)
-	if err == nil && orgdomain.LevelRank(d.org.BotGrant(ev, repo, "actions")) < orgdomain.LevelRank("write") {
-		err = fmt.Errorf("%w: %q needs actions at write on %s", eventlog.ErrNotAllowed, ev.Actor, repo)
-	}
-	return a, err
-}
-
-// workflowRun is the suite a workflow run of the repository is, by the run's ID.
-func (rs *repoState) workflowRun(id int64) (*checkSuite, error) {
-	cs := rs.checks()
-	suite, ok := cs.workflowRuns[id]
-	if !ok {
-		return nil, fmt.Errorf("%w: workflow run %d in %s", eventlog.ErrReference, id, rs.fullName)
-	}
-	return cs.suite[suite], nil
-}
-
-// runOver says a workflow run has completed.
-func (cs *checkState) runOver(s *checkSuite) bool {
-	status, _ := s.state(cs.jobs(s))
-	return status == CheckCompleted
-}
-
-func (p WorkflowRunCancelRequested) check(d *Domain, ev eventlog.Event) error {
-	var a access
-	var err error
-	if ByActions(ev) {
-		a, err = d.actionsAccess(p.Repo)
-	} else {
-		a, err = d.actionsWriter(ev, p.Repo)
-	}
-	if err != nil {
-		return err
-	}
-	s, err := a.rs.workflowRun(p.Run)
-	if err != nil {
-		return err
-	}
-	if ByActions(ev) {
-		if !s.theTwins(a.rs.fullName, ev.At, func(next eventlog.Payload) bool { return next == eventlog.Payload(p) }) {
-			return fmt.Errorf("%w: GitHub Actions cancels workflow run %d once it is out of time, and it isn't", eventlog.ErrInvalid, p.Run)
-		}
-		return nil
-	}
-	if a.rs.check.runOver(s) {
-		return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, ErrWorkflowRunOver, p.Run)
-	}
-	return nil
-}
-
-// apply asks the run to stop. Asked again it changes nothing, unless the second asks
-// harder: a job already told to stop has the time it had.
-func (p WorkflowRunCancelRequested) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	suite := rs.checks().workflowRuns[p.Run]
-	s := rs.check.suite[suite]
-	switch {
+func (p WorkflowRunCancelRequested) apply(d *Domain, _ eventlog.Event) {
+	cs := d.state(p.Repo).checks()
+	switch s := cs.suite[cs.workflowRuns[p.Run]]; {
 	case p.Force:
 		s.stop = StopForced
 	case s.stop == StopNone:
 		s.stop = StopAsked
 	}
-	d.runChanged(rs, suite, ev.At)
 }
 
-func (p WorkflowRunDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.actionsWriter(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	s, err := a.rs.workflowRun(p.Run)
-	if err != nil {
-		return err
-	}
-	if !a.rs.check.runOver(s) && ev.At.Sub(s.created) <= WorkflowRunDeletable {
-		return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, ErrWorkflowRunYoung, p.Run)
-	}
-	return nil
-}
-
-func (p WorkflowRunDeleted) apply(d *Domain, ev eventlog.Event) {
-	rs := d.state(p.Repo)
-	cs := rs.checks()
+func (p WorkflowRunDeleted) apply(d *Domain, _ eventlog.Event) {
+	cs := d.state(p.Repo).checks()
 	suite := cs.workflowRuns[p.Run]
-	d.allLeave(rs, suite, ev.At)
 	for _, id := range cs.suite[suite].runs {
 		delete(cs.names, nameKey{suite, cs.runs[id].name})
 		delete(cs.runs, id)
 	}
-	maps.DeleteFunc(cs.artifacts, func(_ int64, a artifact) bool { return a.suite == suite })
-	maps.DeleteFunc(cs.taken, func(a artifact, _ bool) bool { return a.suite == suite })
 	delete(cs.suite, suite)
 	delete(cs.workflowRuns, p.Run)
-	d.forgetRun(rs, suite)
 }
 
-func (p WorkflowDisabled) check(d *Domain, ev eventlog.Event) error {
-	return d.checkSwitch(ev, p.Repo, p.Path, true)
-}
-
-func (p WorkflowEnabled) check(d *Domain, ev eventlog.Event) error {
-	return d.checkSwitch(ev, p.Repo, p.Path, false)
-}
-
-// checkSwitch checks turning a workflow off or on.
-func (d *Domain) checkSwitch(ev eventlog.Event, repo, path string, off bool) error {
-	a, err := d.actionsWriter(ev, repo)
-	if err != nil {
-		return err
+func (p WorkflowRunRerequested) apply(d *Domain, _ eventlog.Event) {
+	cs := d.state(p.Repo).checks()
+	s := cs.suite[cs.workflowRuns[p.Run]]
+	place := 0
+	if run := cs.runs[p.Job]; run != nil {
+		place = run.job
 	}
-	wf := a.rs.checks().workflow(path)
-	switch {
-	case wf == nil && !d.hasWorkflowFile(a, path):
-		return fmt.Errorf("%w: workflow %q in %s, whose default branch hasn't the file, and which no run has named", eventlog.ErrReference, path, repo)
-	case wf == nil && a.info.Fork:
-		return nil // what state it was in isn't known (A33), and what it is in then is
-	case off == (wf != nil && wf.disabled):
-		return fmt.Errorf("%w: %w: %s in %s", eventlog.ErrInvalid, ErrWorkflowAsIs, path, repo)
+	again := s.plan.Rerun(cs.jobs(s), p.Failed, place)
+	for _, place := range again {
+		delete(s.jobs, place)
 	}
-	return nil
-}
-
-// hasWorkflowFile says the repository's default branch has a workflow file at a path, as
-// the projection's workflow_files system finds them.
-func (d *Domain) hasWorkflowFile(a access, path string) bool {
-	tip, ok := d.git(a.rs).Tip(a.info.DefaultBranch)
-	if !ok || !workflowPath.MatchString(path) {
-		return false
+	for _, id := range s.runs {
+		if run := cs.runs[id]; run.maker != 0 && slices.Contains(again, run.maker) {
+			run.replaced = true
+		}
 	}
-	_, there := tip.Files[path]
-	mode := tip.ModeOf(path)
-	return there && (mode == gitmodel.ModeFile || mode == gitmodel.ModeExec)
-}
-
-func (p WorkflowDisabled) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).checks().switchWorkflow(p.Path, true)
-}
-
-func (p WorkflowEnabled) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).checks().switchWorkflow(p.Path, false)
-}
-
-func (cs *checkState) switchWorkflow(path string, off bool) {
-	if cs.workflow(path) == nil {
-		cs.workflows[path] = &workflow{}
-	}
-	cs.workflows[path].disabled = off
-}
-
-// runningRun is a workflow run that isn't over.
-type runningRun struct {
-	rs    *repoState
-	suite int64
+	s.attempt, s.stop = s.attempt+1, StopNone
 }
 
 // jobs are the jobs of a workflow run's latest attempt as its events left them, by their
@@ -481,34 +295,9 @@ func (cs *checkState) jobs(s *checkSuite) RunJobs {
 	out := RunJobs{}
 	for place, id := range s.jobs {
 		r := cs.runs[id]
-		out[place] = SuiteRun{Status: r.status, Conclusion: r.conclusion, Copied: r.copied || r.attempt < s.attempt, Unexpanded: r.unexpanded, Outputs: r.outputs, Ended: r.ended}
+		out[place] = SuiteRun{Status: r.status, Conclusion: r.conclusion, Copied: r.copied || r.attempt < s.attempt, Unexpanded: r.unexpanded}
 	}
 	return out
-}
-
-// runChanged works out what comes next of the workflow run a suite is, and forgets it
-// once it is over. Another App's suite is no run.
-func (d *Domain) runChanged(rs *repoState, suite int64, at time.Time) {
-	if !rs.check.suite[suite].isActions() {
-		return
-	}
-	over := rs.check.runChanged(suite, at)
-	if !over {
-		return
-	}
-	d.over = append(d.over, runningRun{rs, suite})
-	d.forgetRun(rs, suite)
-	d.leaves(rs, GroupMember{Suite: suite}, rs.check.suite[suite].group.name(), at)
-}
-
-func (d *Domain) forgetRun(rs *repoState, suite int64) {
-	d.running = slices.DeleteFunc(d.running, func(r runningRun) bool { return r.rs == rs && r.suite == suite })
-}
-
-// isTwins says the report is the one the twin itself makes now of a workflow run.
-func (p CheckRunUpdated) isTwins(s *checkSuite, repo string, at time.Time) bool {
-	p.Repo = repo
-	return s.isActions() && s.theTwins(repo, at, func(next eventlog.Payload) bool { return reflect.DeepEqual(next, eventlog.Payload(p)) })
 }
 
 // checkSteps checks a job's steps: given only by GitHub Actions, numbered
@@ -547,80 +336,3 @@ func checkSteps(actor string, steps []CheckStep) error {
 
 // isActions reports whether a suite is GitHub Actions'.
 func (s *checkSuite) isActions() bool { return s.app == orgdomain.ActionsApp }
-
-// DefaultDisplayTitle is the title GitHub shows for a workflow run with no
-// run-name (believed, GitHub's docs on run-name: "If run-name is omitted or
-// is only whitespace, then the run name is set to event-specific
-// information"): for a pull_request or pull_request_target run, the title
-// of the open pull request of the repository whose head is the commit (the
-// lowest number if several), else the commit's subject. ok is false if the
-// repository has no such commit, or a pull request run no such pull request.
-// The story builder asks it; the event records the result.
-func (d *Domain) DefaultDisplayTitle(repo, sha, event string) (string, bool) {
-	if _, there := d.org.Repo(repo); !there {
-		return "", false
-	}
-	rs := d.state(repo)
-	c, ok := d.git(rs).Commit(sha)
-	if !ok {
-		return "", false
-	}
-	if event != "pull_request" && event != "pull_request_target" {
-		subject, _, _ := strings.Cut(c.Message, "\n")
-		return subject, true
-	}
-	numbers := make([]int, 0, len(rs.prs))
-	for n := range rs.prs {
-		numbers = append(numbers, n)
-	}
-	slices.Sort(numbers)
-	for _, n := range numbers {
-		pr := rs.prs[n]
-		if pr.state != Open {
-			continue
-		}
-		if head, ok := d.liveHead(rs, pr); ok && head.SHA == sha {
-			return pr.title, true
-		}
-	}
-	return "", false
-}
-
-// WorkflowJob is the check run of a job of a workflow run's latest attempt, by the run's
-// check suite and the job's name; ok is false until GitHub Actions has made it. The story
-// builder asks it.
-func (d *Domain) WorkflowJob(repo string, suite int64, name string) (id int64, ok bool) {
-	rs := d.current(repo)
-	if rs == nil || rs.check == nil || rs.check.suite[suite] == nil {
-		return 0, false
-	}
-	for _, id := range rs.check.suite[suite].jobs {
-		if rs.check.runs[id].name == name {
-			return id, true
-		}
-	}
-	return 0, false
-}
-
-// BranchAt is the one branch of a repository whose tip is the commit; ok is false
-// if there is none, or several. The story builder asks it.
-func (d *Domain) BranchAt(repo, sha string) (branch string, ok bool) {
-	if _, there := d.org.Repo(repo); !there {
-		return "", false
-	}
-	rs := d.state(repo) // one no event of this domain has touched has its auto_init commit
-	for _, ref := range d.git(rs).Refs() {
-		name, isBranch := strings.CutPrefix(ref, gitmodel.HeadsPrefix)
-		if !isBranch {
-			continue
-		}
-		if tip, _ := d.git(rs).Tip(name); tip == nil || tip.SHA != sha {
-			continue
-		}
-		if ok {
-			return "", false
-		}
-		branch, ok = name, true
-	}
-	return branch, ok
-}

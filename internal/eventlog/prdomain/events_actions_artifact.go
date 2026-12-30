@@ -17,7 +17,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
 // The artifacts of GitHub Actions' jobs (card 331, docs/actions.md#artifacts). A runner
@@ -102,13 +101,6 @@ type WorkflowArtifactDeleted struct {
 // EventType implements eventlog.Payload.
 func (WorkflowArtifactDeleted) EventType() eventlog.Type { return TypeWorkflowArtifactDeleted }
 
-// artifact is what the domain knows of one, for its rules.
-type artifact struct {
-	suite   int64
-	attempt int
-	name    string
-}
-
 // badInName are the characters that no artifact's name has, nor a file's path in one but
 // for the slash: those some file system refuses (believed, docs/actions.md#artifacts).
 const badInName = `\":<>|*?`
@@ -163,44 +155,4 @@ func (a JobArtifact) checkZip(blobs blob.Source) error {
 		return fmt.Errorf("%w: %w: what is given as the zip of %q isn't one (docs/actions.md, open question A60): %w", kind, ErrArtifact, a.Name, err)
 	}
 	return nil
-}
-
-// applyArtifacts records them, each with the ID ids.Child(sequence, i+1).
-func (p CheckRunUpdated) applyArtifacts(cs *checkState, run *checkRun, seq int64) {
-	for i, a := range p.Artifacts {
-		is := artifact{run.suite, run.attempt, a.Name}
-		cs.artifacts[ids.Child(seq, i+1)], cs.taken[is] = is, true
-	}
-}
-
-func (p WorkflowArtifactDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.actionsWriter(ev, p.Repo)
-	if err != nil {
-		return err
-	}
-	if _, ok := a.rs.checks().artifacts[p.Artifact]; !ok {
-		return fmt.Errorf("%w: artifact %d in %s", eventlog.ErrReference, p.Artifact, p.Repo)
-	}
-	return nil
-}
-
-func (p WorkflowArtifactDeleted) apply(d *Domain, _ eventlog.Event) {
-	cs := d.state(p.Repo).checks()
-	delete(cs.taken, cs.artifacts[p.Artifact])
-	delete(cs.artifacts, p.Artifact)
-}
-
-// WorkflowArtifact is the newest artifact of a name that a workflow run left, by the run's
-// check suite, or false. The story builder asks it.
-func (d *Domain) WorkflowArtifact(repo string, suite int64, name string) (id int64, ok bool) {
-	rs := d.current(repo)
-	if rs == nil || rs.check == nil {
-		return 0, false
-	}
-	for i, a := range rs.check.artifacts {
-		if a.suite == suite && a.name == name {
-			id = max(id, i)
-		}
-	}
-	return id, id != 0
 }

@@ -268,7 +268,7 @@ func TestRunsBesideAModel(t *testing.T) {
 		a, m := playRun(t, p), newModelRun(p, conds)
 		m.settle()
 		attempt, did := 1, []string{"requested"}
-		past := map[int64]prdomain.CheckRunInfo{}
+		past := map[int64]checkRow{}
 		a.checkModel(m, attempt, did)
 		for range 60 {
 			var what string
@@ -295,7 +295,7 @@ func TestRunsBesideAModel(t *testing.T) {
 		}
 
 		for id, was := range past {
-			if now, _ := a.domain.CheckRun("acme/api", id); now != was {
+			if now, _ := a.domain.CheckRun(id); now != was {
 				t.Fatalf("check run %d of a past attempt was %+v, and is %+v", id, was, now)
 			}
 		}
@@ -359,7 +359,7 @@ func (a *actionsLog) stepBeside(m *modelRun, r *rng.Source, p prdomain.Plan) str
 func (a *actionsLog) endBeside(m *modelRun, r *rng.Source, place int, name, end string) string {
 	a.t.Helper()
 	output, said := []string{"", "true", "no"}[r.IntN(3)], r.IntN(3) > 0
-	id, _ := a.domain.WorkflowJob("acme/api", a.suite, name)
+	id, _ := a.domain.WorkflowJob(a.suite, name)
 	up := prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.CheckConclusion(end)}
 	if said {
 		up.Outputs = map[string]string{"y": output, "other": "x"}
@@ -378,11 +378,11 @@ func (a *actionsLog) endBeside(m *modelRun, r *rng.Source, place int, name, end 
 
 // rerunBeside runs a finished run again, in the domain and the model, and keeps the jobs it
 // had in past.
-func (a *actionsLog) rerunBeside(m *modelRun, r *rng.Source, past map[int64]prdomain.CheckRunInfo) string {
+func (a *actionsLog) rerunBeside(m *modelRun, r *rng.Source, past map[int64]checkRow) string {
 	a.t.Helper()
 	s := a.domain.CheckSuites("acme/api")[a.suite]
 	for _, id := range s.Runs {
-		past[id], _ = a.domain.CheckRun("acme/api", id)
+		past[id], _ = a.domain.CheckRun(id)
 	}
 	ask := prdomain.WorkflowRunRerequested{Repo: "acme/api", Run: a.suite + 1}
 	place := r.IntN(len(m.jobs))

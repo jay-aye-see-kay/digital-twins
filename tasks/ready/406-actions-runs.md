@@ -32,5 +32,38 @@ The pattern is [396](../done/396-github-thin-path.md)'s, and [395's list](../don
 
 ## Done when
 
-- [ ] The area's tests are green, over REST and GraphQL.
-- [ ] None of its state is left in Go maps.
+- [x] The area's tests are green, over REST and GraphQL, but for six that wait for 402 and 403 ([below](#for-the-later-cards)).
+- [ ] None of its state is left in Go maps: check suites with their jobs, and job tokens, are still there for the old checks of others.
+
+## Outcome
+
+Every check, follow-up and deadline of workflow runs goes by rows, in `internal/projection/prproj`. The change of `Deadline` came first, by itself: rules on Buildkite's twin take 34 to 48% less.
+
+**The shape**
+
+- **What starts runs is asked once a write, by one system** (`run_starts.go`): `happened.triggers` says what the write did, whatever its type (`run_triggers.go`, `run_triggers_other.go`), and each trigger looks at the workflow files of its commit. A run it can start is a row of `owed`, one it can't is one of `runs_not_started`.
+- **What the rows no longer say after a write is kept during it**, as one row of `was_before` (`run_before.go`): the title before an edit, a label that is deleted.
+- **What time brings on is a row with when**: `held_runs` (`run_held.go`), and `schedules` (`run_schedules.go`) with each file's next time.
+- **A run keeps the contexts it started with**, as JSON (`workflow_runs.hand`), and hands them to a runner (`JobHandOff`).
+- **Environments** (`run_environments.go`): `RunNow` has a job's environment and its reviews, and says when it may go on.
+- **Order**: `run_steps`, `run_starts`, `schedules`, `landed_heads`, as a run that ends starts those of `workflow_run` in the same write. `workflow_files` comes before them.
+- A run is planned after those owed before it, so that its number is right.
+
+**What went**: the old triggers, schedules, held runs, groups, artifacts, logs and dispatches; `standingQueue`, `OnPublished`, `OnApplied`, `RunDelay`, `Omitter`, and `Follow` and `Wake`. `WorkflowRunsDismissed` is `prdomain`'s now.
+
+**How it was checked**: beside the area's tests, the same random writes to main's binary and this one, comparing every answer, event count and what is read. It found two differences, both mended: the order in which unknown members of a dispatch's payload are named, and the number of a run planned beside another. A world was left at the first `inactive` deployment status that made the counts differ, as that is 402's.
+
+### Behaves otherwise than main
+
+- **A refused write takes back what fell due just before it**, as they are one transaction. What fell due is made by the next write or move of the clock. `TestRulesBesideAHand` moves the clock first for it.
+- `github-runner` asks for `/_twin/status` five times a second in place of waiting for an event by its type.
+
+### For the later cards
+
+- **402** makes green: TestJobDeploys, TestConsumerDeploysByAWorkflow (an earlier deployment turns `inactive`), TestActionsRerequested, TestActionsRerequest, TestActionsMakesItsOwn, TestRunsWithAJobsCheckRun (suites and re-requests), TestJobTokenBounds (`status_posted` with a job's token). The checks of a job's own deployment are done (`checkJobsDeployment`, `madeForJob`), and environments' reviews.
+- **402 can delete** what `events_actions.go` still applies to the old check suites, once suites, re-requests and the old `gate.go` ask the rows.
+- **403**: TestConsumerSeesAPullMergedAnotherWay (reopening).
+- **399**: TestJobTokenPermissions (Actions' settings). `movers`, `trackHeads` and `autoMergeEnded` stay for its `strandsAutoMerge`, and go with it.
+- **The last card with an old check of an App's or a job's access** deletes `JobTokenIssued.apply` and what `orgdomain/job_token.go` keeps of tokens.
+- **408**: what is slower than main is on its list.
+- A card that adds a write that a workflow can listen for says so in `happened.triggers`, with what is gone after the write in `was_before`.

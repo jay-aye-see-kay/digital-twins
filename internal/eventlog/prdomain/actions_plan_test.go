@@ -186,7 +186,7 @@ func TestLongChainSkipped(t *testing.T) {
 	run.Jobs = plan(jobs...)
 	x.w.Do("alice", run)
 	x.w.Check(t)
-	for _, s := range domainOf(t, x.w).CheckSuites("acme/api") {
+	for _, s := range rowsOf(t, x.w).CheckSuites("acme/api") {
 		if status, conclusion := s.Plan.State(s.Jobs, s.Stop, s.Waits); len(s.Runs) != n || status != prdomain.CheckCompleted || conclusion != prdomain.ConclusionSkipped {
 			t.Errorf("%d jobs, %s %s", len(s.Runs), status, conclusion)
 		}

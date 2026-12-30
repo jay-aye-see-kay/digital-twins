@@ -21,25 +21,6 @@ type Domain struct {
 	// waiting are the open pull requests with auto-merge enabled, in the order
 	// it was (auto_merge.go).
 	waiting []waitingPull
-	// running are the workflow runs that aren't over, in the order they were
-	// requested (events_actions.go).
-	running []runningRun
-	// starting are the workflow runs that the last event started, and that aren't requested
-	// yet (actions_starts.go), and over those whose last job it ended.
-	starting []eventlog.Draft
-	over     []runningRun
-	// handing is what the twin knows of each run that it starts, for the runner of its jobs
-	// (actions_handoff.go).
-	handing []handing
-	// later are the runs that come later, by the events they are of (actions_held.go).
-	later []heldRuns
-	// onSchedule are the repositories with schedules.
-	onSchedule map[*repoState]bool
-	// workflowsAt are the workflow files of the commits asked about, by commit, and
-	// filesRead each file that was read, by its text.
-	workflowsAt map[string][]workflowAt
-	filesRead   map[string]*readFile
-	last        time.Time // when the domain's last event was
 	// inactivating are the deployments that a successful status of a later one
 	// makes inactive, in the order they were made (events_deployment.go).
 	inactivating []inactivation
@@ -79,12 +60,6 @@ type repoState struct {
 	// queue are the pull requests in its merge queues, of every branch, in the
 	// order they were added (queue.go).
 	queue []*pull
-	// notStarted are the workflow runs that the twin couldn't start (actions_starts.go).
-	notStarted []NotStarted
-	// schedules are those of its default branch's workflow files that are on (actions_schedules.go).
-	schedules []*schedule
-	// standing are the dismissals of those to come, in the order they were told.
-	standing []StandingDismissal
 	// check is the repository's check runs and suites (card 140), nil
 	// until the first.
 	check *checkState
@@ -92,8 +67,6 @@ type repoState struct {
 	deployments []*deployment
 	// environments are its environments, in the order they were made (card 371).
 	environments []*environment
-	// releases are its releases, by ID (events_release.go), nil until the first.
-	releases map[int64]*release
 }
 
 type label struct{ name string }
@@ -215,11 +188,9 @@ type thread struct {
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
 // waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
 func New(org *orgdomain.Domain) *Domain {
-	d := (&Domain{org: org, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}, onSchedule: map[*repoState]bool{}}).WithBlobs(nil)
+	d := (&Domain{org: org, repos: map[string]*repoState{}}).WithBlobs(nil)
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
-	org.OnApplied(d.orgApplied)
-	org.KnowRunsNotStarted(d.checkRunsDismissal, d.dismissRuns)
 	org.OnUnassigned(d.unassigned)
 	org.KnowBranches(d.hasBranch)
 	org.KnowRules(func(repo string) bool {
@@ -407,12 +378,9 @@ func (d *Domain) Check(ev eventlog.Event) error {
 }
 
 // Apply implements eventlog.Domain. A push also makes check suites
-// (pushSuites), in the same tick, and the merge queues run last; which workflow runs all of it
-// starts is worked out after that (startRuns).
+// (pushSuites), in the same tick, and the merge queues run last.
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(applies); ok {
-		d.last = ev.At
-		was := d.beforeRuns(ev)
 		p.apply(d, ev)
 		d.mergeReached(ev)
 		d.trackHeads(ev)
@@ -420,8 +388,6 @@ func (d *Domain) Apply(ev eventlog.Event) {
 		d.askMovedOwners(ev)
 		d.pushSuites(ev)
 		d.runQueues(ev)
-		d.startRuns(ev, was)
-		d.schedulesMoved(ev)
 	}
 }
 

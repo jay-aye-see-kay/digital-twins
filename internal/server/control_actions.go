@@ -8,6 +8,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -37,7 +38,7 @@ const wantDismissal = `the workflow runs to dismiss, such as {"repo": "acme/api"
 
 type dismissRequest struct {
 	At *time.Time `json:"at,omitempty"`
-	orgdomain.WorkflowRunsDismissed
+	prdomain.WorkflowRunsDismissed
 }
 
 func dismissRuns(body *json.Decoder) (*time.Time, eventlog.Payload, error) {
@@ -83,8 +84,8 @@ type notStartedJSON struct {
 	Lists bool `json:"refuses_lists"`
 }
 
-func (c *ownControl) actions(context.Context) (any, error) {
-	is, err := c.twin.Actions()
+func (c *ownControl) actions(ctx context.Context) (any, error) {
+	is, err := c.twin.Actions(ctx)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
 	}

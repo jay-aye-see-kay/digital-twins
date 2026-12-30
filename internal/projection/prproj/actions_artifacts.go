@@ -42,7 +42,7 @@ func actionsArtifactsFeature() feature {
 			`CREATE INDEX workflow_artifacts_by_repo ON workflow_artifacts (repo_id, id)`,
 		},
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeWorkflowArtifactDeleted: projection.Unchecked(applyWorkflowArtifactDeleted),
+			prdomain.TypeWorkflowArtifactDeleted: projection.Checked(checkWorkflowArtifactDeleted, applyWorkflowArtifactDeleted),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeWorkflowArtifactDeleted: none(projection.Believed, "an artifact is no part of the run, its suite or a pull request"),

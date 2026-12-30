@@ -15,7 +15,7 @@ import (
 // Value is what an expression is about: null, true or false, a number, a text, a list or
 // a map. The zero Value is one the twin doesn't know: what depends on it is refused by
 // name, and it is never read as null or as an empty text.
-type Value struct {
+type Value struct { //nolint:recvcheck // only reading a kept one changes it
 	kind   workflowfile.Kind // empty for the zero Value, kindLater for one with a later
 	number float64
 	text   string

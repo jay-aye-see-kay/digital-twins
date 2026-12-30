@@ -3,6 +3,7 @@ package prdomain_test
 import (
 	"errors"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -198,8 +199,8 @@ func TestJobTokenOfAForksBranch(t *testing.T) {
 			continue
 		}
 		w.Check(t)
-		if _, perms, ok := replayed(t, w).Org.JobToken(job.ID(), w.Now()); !ok || perms["contents"] != c.level {
-			t.Errorf("%s: %v %v, want contents at %s", name, ok, perms, c.level)
+		if got := replayed(t, w).Strings(`SELECT p.level FROM installation_tokens t JOIN installation_token_permissions p ON p.token = t.token WHERE t.job_id = ? AND NOT t.ended AND p.name = 'contents'`, job.ID()); !slices.Equal(got, []string{c.level}) {
+			t.Errorf("%s: contents at %q, want %s", name, got, c.level)
 		}
 	}
 }

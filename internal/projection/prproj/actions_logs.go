@@ -38,7 +38,7 @@ func actionsLogsFeature() feature {
 	) STRICT`,
 		},
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeWorkflowRunLogsDeleted: projection.Unchecked(applyWorkflowRunLogsDeleted),
+			prdomain.TypeWorkflowRunLogsDeleted: projection.Checked(checkWorkflowRunLogsDeleted, applyWorkflowRunLogsDeleted),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeWorkflowRunLogsDeleted: none(projection.Believed, "a run's logs are no part of the run, its suite or a pull request"),

@@ -218,11 +218,7 @@ func (p DeploymentCreated) check(d *Domain, ev eventlog.Event) error {
 		}
 	}
 	if p.Job != 0 {
-		// A job's is the twin's to make, whatever who asked for the run may do themselves.
-		if !d.isJobs(d.state(p.Repo), p.Job, ev) {
-			return fmt.Errorf("%w: the deployment of job %d is GitHub Actions' to make, as the job is queued", eventlog.ErrInvalid, p.Job)
-		}
-		return nil
+		return nil // whose check is prproj's
 	}
 	a, err := d.deploymentAccess(ev, p.Repo)
 	if err != nil {
@@ -360,9 +356,6 @@ func (p DeploymentCreated) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	rs.deployments = append(rs.deployments, &deployment{id: ev.Seq, environment: p.Environment, transient: p.TransientEnvironment, production: p.Production(), job: p.Job, by: ev.Actor})
 	rs.deployedTo(p.Environment)
-	if p.Job != 0 {
-		d.deployed(rs, p.Job, ev.Seq, "", ev.At)
-	}
 }
 
 func (p DeploymentStatusCreated) check(d *Domain, ev eventlog.Event) error {
@@ -400,9 +393,6 @@ func (d *Domain) isOwnStatus(p DeploymentStatusCreated, ev eventlog.Event) bool 
 	if err != nil {
 		return false
 	}
-	if dep.job != 0 && d.isJobs(rs, dep.job, ev) {
-		return true
-	}
 	return p.State == DeploymentInactive && slices.ContainsFunc(d.inactivating, func(in inactivation) bool {
 		return in.repo == rs && in.deployment == dep.id && fold(in.actor) == fold(ev.Actor)
 	})
@@ -420,9 +410,6 @@ func (p DeploymentStatusCreated) apply(d *Domain, ev eventlog.Event) {
 		rs.deployedTo(dep.environment)
 	}
 	d.inactivating = slices.DeleteFunc(d.inactivating, func(in inactivation) bool { return in.repo == rs && in.deployment == dep.id })
-	if dep.job != 0 && d.isJobs(rs, dep.job, ev) { // the twin's own, of the job: another's changes nothing of the run
-		defer d.deployed(rs, dep.job, dep.id, p.State, ev.At)
-	}
 	if !p.AutoInactivates() {
 		return
 	}
@@ -440,26 +427,6 @@ func (p DeploymentStatusCreated) apply(d *Domain, ev eventlog.Event) {
 			d.inactivating = append(d.inactivating, inactivation{repo: rs, deployment: other.id, actor: by})
 		}
 	}
-}
-
-// followDeployments is the next inactive status that a successful one brings
-// on, oldest deployment first.
-func (d *Domain) followDeployments(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
-	for _, in := range d.inactivating {
-		if d.current(in.repo.fullName) != in.repo {
-			continue // deleted
-		}
-		// With the description a status has when its request names none.
-		st := DeploymentStatusCreated{Repo: in.repo.fullName, Deployment: in.deployment, State: DeploymentInactive, Description: new("")}
-		if dep, err := in.repo.deployment(in.deployment); err == nil && dep.job != 0 {
-			st.LogURL = in.repo.jobPageOf(dep.job)
-		}
-		next, ok := d.allowed(last, in.actor, st)
-		if ok && !skip(last.At, next) {
-			return next, true
-		}
-	}
-	return eventlog.Draft{}, false
 }
 
 func (p DeploymentDeleted) check(d *Domain, ev eventlog.Event) error {

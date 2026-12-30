@@ -34,21 +34,20 @@ func actionsFeature() feature {
 		Writes: map[eventlog.Type]projection.Write{
 			prdomain.TypeWorkflowRunRequested:       projection.Checked(checkWorkflowRunRequested, applyWorkflowRunRequested),
 			prdomain.TypeWorkflowRunCancelRequested: projection.Checked(checkWorkflowRunCancelRequested, applyWorkflowRunCancelRequested),
-			prdomain.TypeWorkflowRunRerequested:     projection.Unchecked(applyWorkflowRunRerequested),
-			prdomain.TypeWorkflowRunDeleted:         projection.Unchecked(applyWorkflowRunDeleted),
+			prdomain.TypeWorkflowRunRerequested:     projection.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested),
+			prdomain.TypeWorkflowRunDeleted:         projection.Checked(checkWorkflowRunDeleted, applyWorkflowRunDeleted),
 			prdomain.TypeJobTokenIssued:             projection.Checked(checkJobTokenIssued, applyJobTokenIssued),
-			// The run that a dispatch starts is an event of its own.
-			prdomain.TypeWorkflowDispatched:   projection.Unchecked(func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowDispatched) error { return nil }),
-			prdomain.TypeRepositoryDispatched: projection.Unchecked(func(context.Context, projection.Tx, eventlog.Event, prdomain.RepositoryDispatched) error { return nil }),
-			prdomain.TypeWorkflowScheduleDue:  projection.Unchecked(func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowScheduleDue) error { return nil }),
-			prdomain.TypeWorkflowSchedulesLeftOut: projection.Unchecked(func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowSchedulesLeftOut) error {
-				return nil
-			}),
-			prdomain.TypeWorkflowRunsDue: projection.Unchecked(func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowRunsDue) error { return nil }),
-			prdomain.TypeWorkflowDisabled: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.WorkflowDisabled) error {
+			// The runs that these start are the run_starts system's.
+			prdomain.TypeWorkflowDispatched:       projection.Checked(checkWorkflowDispatched, func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowDispatched) error { return nil }),
+			prdomain.TypeRepositoryDispatched:     projection.Checked(checkRepositoryDispatched, func(context.Context, projection.Tx, eventlog.Event, prdomain.RepositoryDispatched) error { return nil }),
+			prdomain.TypeWorkflowRunsDue:          projection.Checked(checkWorkflowRunsDue, func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowRunsDue) error { return nil }),
+			prdomain.TypeWorkflowScheduleDue:      projection.Checked(checkWorkflowScheduleDue, applyWorkflowScheduleDue),
+			prdomain.TypeWorkflowSchedulesLeftOut: projection.Checked(checkWorkflowSchedulesLeftOut, applyWorkflowSchedulesLeftOut),
+			prdomain.TypeWorkflowRunsDismissed:    projection.Checked(checkWorkflowRunsDismissed, applyWorkflowRunsDismissed),
+			prdomain.TypeWorkflowDisabled: projection.Checked(checkWorkflowDisabled, func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.WorkflowDisabled) error {
 				return switchWorkflow(ctx, tx, ev, p.Repo, p.Path, prdomain.WorkflowDisabledManually)
 			}),
-			prdomain.TypeWorkflowEnabled: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.WorkflowEnabled) error {
+			prdomain.TypeWorkflowEnabled: projection.Checked(checkWorkflowEnabled, func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.WorkflowEnabled) error {
 				return switchWorkflow(ctx, tx, ev, p.Repo, p.Path, prdomain.WorkflowActive)
 			}),
 		},
@@ -62,6 +61,7 @@ func actionsFeature() feature {
 			prdomain.TypeRepositoryDispatched:       none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeWorkflowScheduleDue:        none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeWorkflowSchedulesLeftOut:   none(projection.Believed, "the twin's own, which changes nothing that GitHub shows"),
+			prdomain.TypeWorkflowRunsDismissed:      none(projection.Believed, "the harness's word, not GitHub's"),
 			prdomain.TypeWorkflowRunsDue:            none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeWorkflowDisabled:           none(projection.Believed, "a workflow has an updated_at of its own, and is no issue's"),
 			prdomain.TypeWorkflowEnabled:            none(projection.Believed, "a workflow has an updated_at of its own, and is no issue's"),
@@ -102,7 +102,9 @@ func actionsTables() []string { //nolint:funlen // tables
 		-- the repository its branch is in, its own or a pull request's fork
 		-- (headsOfRun): NULL if that isn't known, or the fork is deleted
 		head_repo_id INTEGER REFERENCES repos (id) ON DELETE SET NULL,
-		concurrency TEXT -- its group (prdomain.Concurrency), a JSON object, or NULL
+		concurrency TEXT, -- its group (prdomain.Concurrency), a JSON object, or NULL
+		chained INTEGER NOT NULL, -- how many runs before it each started the next by its workflow_run
+		hand TEXT -- what the twin knew of it as it started it (prdomain.RunHand), a JSON object, or NULL for one that somebody told
 	) STRICT`,
 		// The attempts of a run, from 1. A job's is its check run's (check_runs.attempt).
 		`CREATE TABLE workflow_attempts (
@@ -182,8 +184,14 @@ func applyWorkflowRunRequested(ctx context.Context, tx projection.Tx, ev eventlo
 	if err != nil {
 		return err
 	}
-	if err := noteRun(tx, ev, repo, p); err != nil {
+	hand, err := noteRun(tx, ev, repo, p)
+	if err != nil {
 		return err
+	}
+	chained := 0
+	if p.Event == eventWorkflowRun {
+		tx.Get(`SELECT chained FROM workflow_runs WHERE run_id = ?`, []any{p.ByRun}, &chained)
+		chained++
 	}
 	suite := ids.Child(ev.Seq, 1)
 	if err := insertSuite(ctx, tx, ev, newSuite{id: suite, repo: repo, app: orgdomain.ActionsAppID, sha: p.SHA, branch: p.Branch}); err != nil {
@@ -211,9 +219,9 @@ func applyWorkflowRunRequested(ctx context.Context, tx projection.Tx, ev eventlo
 	if err != nil {
 		return err
 	}
-	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, workflow_name, event, display_title, head_repo_id, concurrency)
-		SELECT ?, ?, id, last_run_number, ?, ?, ?, ?, ? FROM workflows WHERE id = ?`,
-		suite, ids.Child(ev.Seq, 2), p.Name, p.Event, p.Title, headRepo, group, workflow); err != nil {
+	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, workflow_name, event, display_title, head_repo_id, concurrency, chained, hand)
+		SELECT ?, ?, id, last_run_number, ?, ?, ?, ?, ?, ?, ? FROM workflows WHERE id = ?`,
+		suite, ids.Child(ev.Seq, 2), p.Name, p.Event, p.Title, headRepo, group, chained, hand, workflow); err != nil {
 		return err
 	}
 	if err := addAttempt(ctx, tx, ev, suite); err != nil {

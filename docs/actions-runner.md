@@ -143,7 +143,7 @@ Everything it does is as [a harness that plays a runner](actions.md#where-other-
 sequenceDiagram
     participant R as github-runner
     participant T as Twin
-    R->>T: POST /_twin/webhooks/wait: a check_run_created or check_run_updated
+    R->>T: GET /_twin/status: whether anything was written
     R->>T: GET /_twin/runners: the jobs that wait
     R->>T: GET /_twin/actions/job: the file and the contexts
     R->>T: POST /_twin/events: the job starts, on this runner
@@ -152,7 +152,7 @@ sequenceDiagram
     R->>T: POST /_twin/events: the steps, their logs, the outputs, the conclusion
 ```
 
-All of it is the twin's own (twin), in place of GitHub's protocol for its runners, and each piece is [described with Actions](actions.md#where-other-things-meet-it). It waits for work without polling. One job runs at a time.
+All of it is the twin's own (twin), in place of GitHub's protocol for its runners, and each piece is [described with Actions](actions.md#where-other-things-meet-it). It looks for work five times a second. One job runs at a time.
 
 ### What a job has
 
