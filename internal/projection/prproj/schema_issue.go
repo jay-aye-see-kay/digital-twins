@@ -51,6 +51,7 @@ func issueTables() []string {
 		CHECK (state <> 'merged' OR pull_id IS NOT NULL),
 		UNIQUE (repo_id, number)
 	) STRICT`,
+		`CREATE INDEX issues_by_repo_state ON issues (repo_id, state)`, // to count them
 		`CREATE INDEX issues_by_repo_updated ON issues (repo_id, updated_at, id)`,
 
 		// seq is the event that attached it, which is the order labels,
