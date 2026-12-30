@@ -270,7 +270,7 @@ func MethodNotAllowed(method gitmodel.MergeMethod) string {
 // verdict is the bot's.
 func (d *Domain) voter(login, repo string) Voter {
 	perm, _ := d.org.Permission(login, repo)
-	contents := d.org.BotGrant(eventlog.Event{Actor: login}, repo, permContents)
+	contents := d.org.BotGrant(eventlog.Event{Actor: login}, repo, "contents")
 	return VoterOf(login, d.org.IsBot(login), perm, contents)
 }
 

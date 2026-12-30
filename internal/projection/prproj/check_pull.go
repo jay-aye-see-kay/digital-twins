@@ -73,7 +73,7 @@ func checkPROpened(db projection.DB, ev eventlog.Event, p prdomain.PROpened) err
 	}
 	pr := mergingPull{repoID: a.ID, author: a.By.ID, draft: p.Draft, base: p.Base, head: p.Head}
 	pr.headRepoID.Int64, pr.headRepoID.Valid = from.ID, true
-	mergeBase, err := pr.fetch(db, store, cmp.Or(p.HeadRepo, p.Repo))
+	pr, mergeBase, err := atHead(db, store, pr, cmp.Or(p.HeadRepo, p.Repo))
 	if err != nil {
 		return err
 	}
@@ -99,23 +99,24 @@ func forkHead(db projection.DB, ev eventlog.Event, a orgproj.RepoAccess, p prdom
 	return fork, nil
 }
 
-// fetch has the pull request at its head branch as that is now, with its commits in store, which
-// is its base's, and says from where it differs from the base (mergeBaseOf). in names the head's
+// atHead is the pull request at its head branch as that is now, whose commits it brings into store,
+// its base's, and from where it differs from the base (mergeBaseOf). in names the head's
 // repository.
-func (pr *mergingPull) fetch(db projection.DB, store *gitmodel.Store, in string) (mergeBase string, err error) {
+func atHead(db projection.DB, store *gitmodel.Store, pr mergingPull, in string) (at mergingPull, mergeBase string, err error) {
 	from := store
 	if pr.headRepoID.Int64 != pr.repoID {
 		if from, err = loadStore(db.Context(), db, pr.headRepoID.Int64); err != nil {
-			return "", err
+			return pr, "", err
 		}
 	}
 	head, ok := from.Tip(pr.head)
 	if !ok {
-		return "", fmt.Errorf("%w: head branch %q in %s", eventlog.ErrReference, pr.head, in)
+		return pr, "", fmt.Errorf("%w: head branch %q in %s", eventlog.ErrReference, pr.head, in)
 	}
 	store.Fetch(from, head.SHA)
 	pr.headSHA = head.SHA
-	return mergeBaseOf(store, *pr, pr.base)
+	mergeBase, err = mergeBaseOf(store, pr, pr.base)
+	return pr, mergeBase, err
 }
 
 // mergeBaseOf is where a pull request's commits start, on a base, or a refusal if it has none that
@@ -259,7 +260,7 @@ func checkPRReopened(db projection.DB, ev eventlog.Event, p prdomain.PRReopened)
 	}
 	// One whose commits its base took in while it was closed would be open with nothing to
 	// merge (docs/domain-pull-requests.md#merged-another-way).
-	mergeBase, err := pr.fetch(db, store, p.Repo)
+	pr, mergeBase, err := atHead(db, store, pr, p.Repo)
 	if err != nil {
 		return err
 	}
@@ -374,9 +375,10 @@ func checkTeamAsked(db projection.DB, a orgproj.RepoAccess, pr mergingPull, slug
 		return fmt.Errorf("review team: %w: team %q: %s isn't an organisation's", eventlog.ErrReference, slug, a.FullName)
 	}
 	var id int64
+	var name string
 	var seen, assigns bool
-	if !db.Get(`SELECT t.id, `+orgproj.TeamVisible+`, t.review_enabled FROM teams t WHERE t.org_id = ? AND t.slug_key = ?`,
-		[]any{key(a.By.Login), "", a.OwnerID, key(slug)}, &id, &seen, &assigns) { // "", as no App sees one here
+	if !db.Get(`SELECT t.id, t.slug, `+orgproj.TeamVisible+`, t.review_enabled FROM teams t WHERE t.org_id = ? AND t.slug_key = ?`,
+		[]any{key(a.By.Login), "", a.OwnerID, key(slug)}, &id, &name, &seen, &assigns) { // "", as no App sees one here
 		return fmt.Errorf("review team: %w: team %q of %s", eventlog.ErrReference, slug, a.Owner)
 	}
 	role, err := teamRole(db.Context(), db, id, a.ID)
@@ -386,7 +388,7 @@ func checkTeamAsked(db projection.DB, a orgproj.RepoAccess, pr mergingPull, slug
 	case !seen:
 		return fmt.Errorf("review team: %w: team %q of %s, which %q can't see", eventlog.ErrReference, slug, a.Owner, a.By.Login)
 	case !role.AtLeast(orgdomain.Read):
-		return fmt.Errorf("review team: %w: team %q has no access to %s", eventlog.ErrNotAllowed, slug, a.FullName)
+		return fmt.Errorf("review team: %w: team %q has no access to %s", eventlog.ErrNotAllowed, name, a.FullName)
 	case asksTeam(db, a, pr, slug):
 		return fmt.Errorf("%w: team %q is already asked to review #%d", eventlog.ErrExists, slug, pr.number)
 	case assigns: // GitHub asks members in the team's place, and which isn't modelled (P24).

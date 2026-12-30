@@ -141,15 +141,6 @@ func (p PRDequeued) apply(d *Domain, _ eventlog.Event) {
 	rs.leaveQueue(pr)
 }
 
-// whileQueued refuses by name something done to a pull request in a queue that no
-// source says the effect of.
-func (pr *pull) whileQueued(what string) error {
-	if pr.queued == nil {
-		return nil
-	}
-	return WhileQueued(what, pr.number)
-}
-
 // QueueBranchRefused refuses by name a client's use of a name that is the queue's:
 // GitHub lets any writer make such a branch, and what the queue does then isn't
 // known.

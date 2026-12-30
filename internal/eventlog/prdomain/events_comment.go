@@ -491,12 +491,6 @@ type ReactionAdded struct {
 // EventType implements eventlog.Payload.
 func (ReactionAdded) EventType() eventlog.Type { return TypeReactionAdded }
 
-// pendingComment says whether a review comment belongs to a pending review.
-func (pr *pull) pendingComment(id int64) bool {
-	c := pr.reviewCmts[id]
-	return c != nil && pr.reviews[c.review] != nil && pr.reviews[c.review].pending
-}
-
 // ReactionRemoved is an actor taking back their own reaction.
 type ReactionRemoved struct {
 	Repo    string  `json:"repo"`

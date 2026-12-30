@@ -28,7 +28,7 @@ func runCodeOwners(ctx context.Context, tx projection.Tx, ev eventlog.Event) err
 	}
 	asker := ownerAsker{ctx: ctx, tx: tx, ev: ev}
 	for _, pull := range pulls {
-		if err := asker.ask(pull); err != nil {
+		if err := asker.ask(pull); err != nil { //nolint:contextcheck,nolintlint // contextcheck reads it here: the DB has the context
 			return err
 		}
 	}

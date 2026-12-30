@@ -386,18 +386,6 @@ func (pr *pull) askedBySomeone(k ownerKey) {
 	delete(pr.withdrawn, k)
 }
 
-// checkReopenOwners refuses opening a pull request again where whom it asks
-// isn't known (broughtOwners). head is the commit its head branch is at now.
-func (d *Domain) checkReopenOwners(rs *repoState, pr *pull, head string) error {
-	store := d.git(rs)
-	if h, ok := d.headState(pr); ok {
-		store = store.Clone()
-		store.Fetch(d.git(h), head)
-	}
-	_, err := d.broughtOwners(rs, store, pr, pr.base, head)
-	return err
-}
-
 // ChangedPaths are the paths a diff changes, whose owners CODEOWNERS asks: each
 // file's, and a renamed one's old path too, as if it were deleted there (B17).
 func ChangedPaths(files []gitmodel.FileDiff) []string {

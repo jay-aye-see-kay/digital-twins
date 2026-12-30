@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // PRReadyForReview is the author, or someone with write, marking a draft pull
@@ -38,21 +37,6 @@ func (PRConvertedToDraft) EventType() eventlog.Type { return TypePRConvertedToDr
 
 func (p PRConvertedToDraft) apply(d *Domain, _ eventlog.Event) {
 	d.state(p.Repo).prs[p.Number].draft = true
-}
-
-// checkPerson requires login to be a user who can see the repository, which
-// is who can be assigned or asked to review (believed: GitHub's rule is read
-// on a public repository and collaborator on a private one; the twin uses
-// read on both, as an organisation member with the base permission can be
-// assigned).
-func (d *Domain) checkPerson(login, repo string) error {
-	if !d.org.ActorExists(login) || login == orgdomain.HarnessActor || d.org.IsBot(login) {
-		return fmt.Errorf("%w: user %q", eventlog.ErrReference, login)
-	}
-	if !d.org.CanRead(login, repo) {
-		return fmt.Errorf("%w: %q can't see %s", eventlog.ErrNotAllowed, login, repo)
-	}
-	return nil
 }
 
 // PRReviewRequested is someone with write asking a user, or a team of the

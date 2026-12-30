@@ -22,7 +22,7 @@ import (
 func reviewAccess(db projection.DB, ev eventlog.Event, repo string, number int, need orgdomain.Permission) (orgproj.RepoAccess, mergingPull, error) {
 	a, pr, err := pullAccess(db, ev, repo, number, need)
 	if err == nil {
-		err = a.RequireGrant(db, "pull_requests")
+		err = a.RequireGrant(db, permPulls)
 	}
 	return a, pr, err
 }

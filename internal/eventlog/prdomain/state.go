@@ -517,52 +517,8 @@ func (d *Domain) repoAccess(ev eventlog.Event, repo string, need orgdomain.Permi
 	return access{rs: d.state(repo), perm: perm, info: info}, nil
 }
 
-// pullAccess is repoAccess for an event on a pull request.
-func (d *Domain) pullAccess(ev eventlog.Event, repo string, number int, need orgdomain.Permission) (access, *pull, error) {
-	a, err := d.repoAccess(ev, repo, need)
-	if err != nil {
-		return access{}, nil, err
-	}
-	pr, err := a.rs.pull(number)
-	return a, pr, err
-}
-
-func (rs *repoState) pull(number int) (*pull, error) {
-	pr := rs.prs[number]
-	if pr == nil {
-		return nil, fmt.Errorf("%w: pull request #%d in %s", eventlog.ErrReference, number, rs.fullName)
-	}
-	return pr, nil
-}
-
 // isAuthor reports whether login wrote the issue or pull request.
 func (is *issue) isAuthor(login string) bool { return fold(is.author) == fold(login) }
-
-// authorOrWrite is the common rule for changing a pull request: its author,
-// or someone with write (docs/domain-pull-requests.md, believed).
-func (a access) authorOrWrite(is *issue, ev eventlog.Event, what string) error {
-	if a.standing(is, ev).Edit() {
-		return nil
-	}
-	return fmt.Errorf("%w: %q is neither the author of #%d nor has write, so can't %s", eventlog.ErrNotAllowed, ev.Actor, is.number, what)
-}
-
-// canComment reports whether the actor may add to the conversation: a locked
-// issue or pull request takes comments only from write (believed: the doc's
-// rule for comments, applied to reviews and their comments too).
-func (a access) canComment(is *issue, ev eventlog.Event) error {
-	if !a.standing(is, ev).Comment() {
-		return fmt.Errorf("%w: #%d is locked and %q doesn't have write", eventlog.ErrNotAllowed, is.number, ev.Actor)
-	}
-	return nil
-}
-
-// standing is the acting user's standing for a cause's check: the domain's
-// events are all by a signed-in actor (its logs have no anonymous one) on a
-// repository repoAccess has already checked isn't archived.
-func (a access) standing(is *issue, ev eventlog.Event) Standing {
-	return Standing{Perm: a.perm, Author: is.isAuthor(ev.Actor), SignedIn: true, Archived: false, Locked: is.locked}
-}
 
 // span returns the head and merge base of a pull request now. A head in a
 // fork is the one last fetched (crossHead), which the base's store has.
@@ -581,19 +537,6 @@ func (d *Domain) diff(rs *repoState, pr *pull) []gitmodel.FileDiff {
 		return nil
 	}
 	return d.git(rs).DiffRange(mb, head)
-}
-
-// diffTo is the pull request's changed files as of commit, one of its
-// commits (its head if ""): from its merge base now to that commit.
-func (d *Domain) diffTo(rs *repoState, pr *pull, commit string) []gitmodel.FileDiff {
-	if commit == "" {
-		return d.diff(rs, pr)
-	}
-	_, mb, ok := d.span(rs, pr)
-	if !ok {
-		return nil
-	}
-	return d.git(rs).DiffRange(mb, commit)
 }
 
 // freeze pins a pull request to the commits it spans now.

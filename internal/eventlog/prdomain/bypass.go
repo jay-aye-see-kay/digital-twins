@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
@@ -160,13 +159,6 @@ func skippedIf(past bool) Passage {
 		return Skipped
 	}
 	return Applies
-}
-
-// ruleActor is the event's actor, whose access is a, as a rule sees them.
-func (d *Domain) ruleActor(ev eventlog.Event, a access) RuleActor {
-	owner, _, _ := orgdomain.SplitRepo(a.info.FullName)
-	slug, _ := strings.CutSuffix(ev.Actor, orgdomain.BotSuffix)
-	return RuleActor{Login: slug, Bot: d.org.IsBot(ev.Actor), Role: a.perm, OrgOwner: d.org.IsOwner(owner, ev.Actor), Teams: d.org.TeamsOf(owner, ev.Actor)}
 }
 
 // ProtectionCase is what an ErrProtectionUnmodelled is about, in the words of
