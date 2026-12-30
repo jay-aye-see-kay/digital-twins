@@ -13,7 +13,7 @@
 | -------------------------------- | --- | ----------- |
 | 398: people and organisations    | 48  | 46          |
 | 399: repositories, Apps, tokens  | 43  | 31          |
-| 400: issues and comments         | 39  | 39          |
+| 400: issues and comments         | 7   | 7           |
 | 401: git and releases            | 4   | 4           |
 | 402: checks and deployments      | 29  | 20          |
 | 403: pull requests and reviews   | 64  | 64          |
@@ -130,45 +130,21 @@
 
 ## 400: issues and comments
 
+The card is done. What is left waits for other cards' checks:
+
 `internal/eventlog/prdomain`
 
-- `app_access_test.go`: TestAppGrants (refuses `issue_comment_posted`, `branches_merged`)
-- `domain_test.go`: TestRejections (refuses `issue_comment_posted`, `commits_pushed`, `pr_opened`, `pr_edited`, `pr_closed`, `pr_reopened`, `pr_merged`, `pr_ready_for_review`, `pr_converted_to_draft`, `issue_labeled`, `issue_unlabeled`, `label_created`, `issue_milestoned`, `issue_demilestoned`, `issue_assigned`, `pr_review_requested`, `pr_review_request_removed`, `issue_locked`, `issue_unlocked`, `review_submitted`, `head_ref_deleted`, `branch_protection_rule_created`, `review_dismissed`, `review_thread_resolved`, `issue_comment_edited`, `reaction_added`, `reaction_removed`, `pr_file_viewed`, `pr_file_unviewed`)
-- `issue_comment_test.go`: TestIssueCommentMinimizeRules (refuses `comment_minimized`, `comment_unminimized`); TestIssueCommentPinRules (refuses `issue_comment_pinned`, `issue_comment_unpinned`)
-- `issue_lifecycle_test.go`: TestIssueLifecycleRules (refuses `issue_type_changed`, `issue_assigned`, `issue_opened`, `issue_reason_changed`); TestIssueRulesAfterBlocksAndDeletedTypes (refuses `issue_type_changed`, `issue_opened`)
-- `issue_links_test.go`: TestIssueLinkRules (refuses `sub_issue_added`, `sub_issue_removed`, `sub_issue_reprioritized`, `blocked_by_added`, `blocked_by_removed`, `issue_pinned`, `issue_unpinned`); TestSubIssueDepth (refuses `sub_issue_added`)
-- `issue_move_test.go`: TestIssueMoveRules (refuses `issue_type_changed`, `issue_transferred`, `issue_opened`, `issue_closed`, `issue_deleted`)
-- `milestone_test.go`: TestLabelDescriptionLimit (refuses `label_created`); TestMilestoneNumbersRise (refuses `issue_demilestoned`); TestMilestoneRules (refuses `milestone_created`, `milestone_changed`, `milestone_deleted`, `issue_milestoned`)
-
-`internal/github/agreement`
-
-- `writes_issue_links_test.go`: TestSubIssueWritesReadBackAcrossAPIs (refuses `sub_issue_added`)
-
-`internal/github/graphql`
-
-- `app_viewer_test.go`: TestAppCommentViewerCan (refuses `issue_comment_edited`); TestAppReactions (refuses `reaction_added`)
-- `issue_comment_test.go`: TestAddCommentRefusals (refuses `issue_comment_posted`); TestIssueCommentUpdateDeleteMinimizePin (refuses `issue_comment_edited`, `issue_comment_pinned`)
-- `issue_links_test.go`: TestDependencyMutations (refuses `blocked_by_added`); TestPinnedIssues (refuses `issue_pinned`); TestSubIssueMutations (refuses `sub_issue_added`)
-- `issue_test.go`: TestIssueMutationsGraphQL (refuses `issue_closed`)
-- `pr_viewer_test.go`: TestPullViewerCanArchived (refuses `reaction_added`)
-
-`internal/github/rest`
-
-- `issue_comment_write_test.go`: TestIssueCommentPin (refuses `issue_comment_pinned`); TestIssueCommentUpdateAndDelete (refuses `issue_comment_edited`)
-- `issue_write_test.go`: TestIssueCreateRefusals (refuses `issue_opened`); TestIssueUpdateRefusals (refuses `issue_edited`)
-- `label_write_test.go`: TestLabelWrites (refuses `label_created`); TestMilestoneWrites (refuses `milestone_created`)
-- `sub_issue_test.go`: TestDependencyRefusalsAndRemoval (refuses `blocked_by_added`); TestSubIssueRefusals (refuses `sub_issue_added`); TestSubIssuesReplacedAndRemoved (refuses `sub_issue_removed`)
+- `app_access_test.go`: TestAppGrants (403: `review_submitted`)
+- `domain_test.go`: TestRejections (403: refuses `pr_opened`, `pr_edited`, `pr_closed`, `pr_reopened`, reviews, review requests, drafts, `pr_file_viewed`)
 
 `internal/server`
 
-- `actions_workflow_test.go`: TestHarnessCantActOnGitHub (refuses `issue_opened`)
-- `app_marker_workflow_test.go`: TestAppMarkerModeration (refuses `issue_comment_edited`); TestAppMarkerRefusals (refuses `issue_comment_edited`, `issue_comment_posted`)
-- `blocked_writes_test.go`: TestBlockedViewerFields (refuses `issue_closed`, `issue_edited`, `pr_closed`); TestBlockedWrites (refuses `issue_edited`, `issue_closed`, `issue_locked`, `pr_edited`, `issue_opened`, `issue_assigned`); TestBlockedWritesArchived (refuses `issue_opened`)
-- `issue_update_answers_test.go`: TestIssueUpdateAnswers (refuses `issue_type_changed`, `issue_reopened`, `issue_unlabeled`, `issue_edited`, `label_created`, `issue_reason_changed`, `issue_closed`, `issue_assigned`)
+- `actions_workflow_test.go`: TestHarnessCantActOnGitHub (399: `repo_starred`, `repo_forked`)
+- `blocked_writes_test.go`: TestBlockedViewerFields (403: refuses `pr_closed`); TestBlockedWrites (403: refuses `pr_edited`); TestBlockedWritesArchived (403)
 
 `internal/story`
 
-- `pr_test.go`: TestPullRequestStepsAreValidatedByTheLog (refuses `issue_comment_posted`, `review_submitted`, `commits_pushed`)
+- `pr_test.go`: TestPullRequestStepsAreValidatedByTheLog (403: refuses `review_submitted`)
 
 ## 401: git and releases
 
@@ -428,4 +404,4 @@ The card is done. What is left waits for other cards' checks:
 
 ## Every area
 
-`internal/fidelity`: `TestReplay` has a scenario's divergences in its report. Unexplained now: `org-writes…` (398, 399), `issues-…` (400). `pr-bumps` stops part way (403: an author's approval of its own pull request). The other 27 are as on main.
+`internal/fidelity`: `TestReplay` has a scenario's divergences in its report. Unexplained now: `org-writes…` (398, 399). `pr-bumps` stops part way (403: an author's approval of its own pull request). The other 27 are as on main.

@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
@@ -272,13 +273,15 @@ func TestPushedAtNeverGoesBack(t *testing.T) {
 func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 	t.Parallel()
 
+	unchecked := prproj.New()
+	unchecked.Check = nil
 	for _, p := range []eventlog.Payload{
 		prdomain.PRClosed{Repo: "acme/api", Number: 1},
 		prdomain.IssueCommentPosted{Repo: "acme/api", Number: 1, Body: "x"},
 		prdomain.LabelChanged{Repo: "acme/api", Label: "bug", Name: new("x")},
 		prdomain.ReviewCommentDeleted{Repo: "acme/api", Number: 1, Comment: 5},
 	} {
-		if _, err := newTwin(t).tell("alice", prtest.Start(), p); !errors.Is(err, projection.ErrFault) {
+		if _, err := named(prtest.NewOf(t, orgproj.New(), consistproj.New(), unchecked, prproj.RunnerRules())).tell("alice", prtest.Start(), p); !errors.Is(err, projection.ErrFault) {
 			t.Errorf("%T on an empty state: %v, want a fault", p, err)
 		}
 	}

@@ -23,18 +23,18 @@ func issueFeature() feature {
 		Name:   "issues",
 		Tables: issueTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeIssueOpened:       projection.Unchecked(applyIssueOpened),
-			prdomain.TypeIssueEdited:       projection.Unchecked(applyIssueEdited),
-			prdomain.TypeIssueClosed:       projection.Unchecked(applyIssueClosed),
-			prdomain.TypeIssueReopened:     projection.Unchecked(applyIssueReopened),
-			prdomain.TypeIssueLabeled:      projection.Unchecked(applyIssueLabeled),
-			prdomain.TypeIssueUnlabeled:    projection.Unchecked(applyIssueUnlabeled),
-			prdomain.TypeIssueMilestoned:   projection.Unchecked(applyIssueMilestoned),
-			prdomain.TypeIssueDemilestoned: projection.Unchecked(applyIssueDemilestoned),
-			prdomain.TypeIssueAssigned:     projection.Unchecked(applyIssueAssigned),
-			prdomain.TypeIssueUnassigned:   projection.Unchecked(applyIssueUnassigned),
-			prdomain.TypeIssueLocked:       projection.Unchecked(applyIssueLocked),
-			prdomain.TypeIssueUnlocked:     projection.Unchecked(applyIssueUnlocked),
+			prdomain.TypeIssueOpened:       projection.Checked(checkIssueOpened, applyIssueOpened),
+			prdomain.TypeIssueEdited:       projection.Checked(checkIssueEdited, applyIssueEdited),
+			prdomain.TypeIssueClosed:       projection.Checked(checkIssueClosed, applyIssueClosed),
+			prdomain.TypeIssueReopened:     projection.Checked(checkIssueReopened, applyIssueReopened),
+			prdomain.TypeIssueLabeled:      projection.Checked(checkIssueLabeled, applyIssueLabeled),
+			prdomain.TypeIssueUnlabeled:    projection.Checked(checkIssueUnlabeled, applyIssueUnlabeled),
+			prdomain.TypeIssueMilestoned:   projection.Checked(checkIssueMilestoned, applyIssueMilestoned),
+			prdomain.TypeIssueDemilestoned: projection.Checked(checkIssueDemilestoned, applyIssueDemilestoned),
+			prdomain.TypeIssueAssigned:     projection.Checked(checkIssueAssigned, applyIssueAssigned),
+			prdomain.TypeIssueUnassigned:   projection.Checked(checkIssueUnassigned, applyIssueUnassigned),
+			prdomain.TypeIssueLocked:       projection.Checked(checkIssueLocked, applyIssueLocked),
+			prdomain.TypeIssueUnlocked:     projection.Checked(checkIssueUnlocked, applyIssueUnlocked),
 		},
 		Bumps: issueBumpRules(),
 	}
@@ -115,7 +115,7 @@ func issueIDOf(ctx context.Context, tx projection.Tx, repo string, number int) (
 }
 
 // nextNumber is the number a repository's next issue or pull request takes:
-// one counter for both, as the domain's (believed to be GitHub's: numbers
+// one counter for both (believed to be GitHub's: numbers
 // are never reused, so a deleted or transferred issue's number, in
 // gone_issues, stays used; card 092).
 func nextNumber(ctx context.Context, tx projection.Tx, repoID int64) (int, error) {

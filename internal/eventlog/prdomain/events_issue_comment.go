@@ -1,12 +1,10 @@
 package prdomain
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // What can be done to an issue comment beyond posting, editing and deleting
@@ -49,6 +47,9 @@ const (
 // minimized a comment a viewer could read.
 func (c Classifier) Reason() string { return strings.ReplaceAll(string(c), "_", "-") }
 
+// Valid says whether it is one of them.
+func (c Classifier) Valid() bool { return slices.Contains(Classifiers(), c) }
+
 // Classifiers are every classifier, in GraphQL's enum order.
 func Classifiers() []Classifier {
 	return []Classifier{ClassifierSpam, ClassifierAbuse, ClassifierOffTopic, ClassifierOutdated, ClassifierDuplicate, ClassifierResolved, ClassifierLowQuality}
@@ -70,27 +71,6 @@ type IssueCommentPinned struct {
 // EventType implements eventlog.Payload.
 func (IssueCommentPinned) EventType() eventlog.Type { return TypeIssueCommentPinned }
 
-func (p IssueCommentPinned) check(d *Domain, ev eventlog.Event) error {
-	_, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	if is.issueCmts[p.Comment] == nil {
-		return fmt.Errorf("%w: comment %d on #%d", eventlog.ErrReference, p.Comment, p.Number)
-	}
-	switch is.pinned {
-	case p.Comment:
-		return fmt.Errorf("%w: comment %d is already pinned", eventlog.ErrExists, p.Comment)
-	case 0:
-		return nil
-	}
-	return fmt.Errorf("%w: #%d already has comment %d pinned", eventlog.ErrInvalid, p.Number, is.pinned)
-}
-
-func (p IssueCommentPinned) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].pinned = p.Comment
-}
-
 // Issue implements IssueEvent.
 func (p IssueCommentPinned) Issue() (string, int) { return p.Repo, p.Number }
 
@@ -105,24 +85,6 @@ type IssueCommentUnpinned struct {
 
 // EventType implements eventlog.Payload.
 func (IssueCommentUnpinned) EventType() eventlog.Type { return TypeIssueCommentUnpinned }
-
-func (p IssueCommentUnpinned) check(d *Domain, ev eventlog.Event) error {
-	_, is, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	if is.issueCmts[p.Comment] == nil {
-		return fmt.Errorf("%w: comment %d on #%d", eventlog.ErrReference, p.Comment, p.Number)
-	}
-	if is.pinned != p.Comment {
-		return fmt.Errorf("%w: comment %d isn't pinned", eventlog.ErrInvalid, p.Comment)
-	}
-	return nil
-}
-
-func (p IssueCommentUnpinned) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].pinned = 0
-}
 
 // Issue implements IssueEvent.
 func (p IssueCommentUnpinned) Issue() (string, int) { return p.Repo, p.Number }
@@ -142,24 +104,6 @@ type CommentMinimized struct {
 // EventType implements eventlog.Payload.
 func (CommentMinimized) EventType() eventlog.Type { return TypeCommentMinimized }
 
-func (p CommentMinimized) check(d *Domain, ev eventlog.Event) error {
-	c, err := d.commentVisibilityAccess(ev, p.Repo, p.Number, p.Comment)
-	if err != nil {
-		return err
-	}
-	if !slices.Contains(Classifiers(), p.Classifier) {
-		return fmt.Errorf("%w: classifier %q", eventlog.ErrInvalid, p.Classifier)
-	}
-	if c.minimized {
-		return fmt.Errorf("%w: comment %d is already minimized", eventlog.ErrExists, p.Comment)
-	}
-	return nil
-}
-
-func (p CommentMinimized) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].issueCmts[p.Comment].minimized = true
-}
-
 // Issue implements IssueEvent.
 func (p CommentMinimized) Issue() (string, int) { return p.Repo, p.Number }
 
@@ -174,37 +118,5 @@ type CommentUnminimized struct {
 // EventType implements eventlog.Payload.
 func (CommentUnminimized) EventType() eventlog.Type { return TypeCommentUnminimized }
 
-func (p CommentUnminimized) check(d *Domain, ev eventlog.Event) error {
-	c, err := d.commentVisibilityAccess(ev, p.Repo, p.Number, p.Comment)
-	if err != nil {
-		return err
-	}
-	if !c.minimized {
-		return fmt.Errorf("%w: comment %d isn't minimized", eventlog.ErrInvalid, p.Comment)
-	}
-	return nil
-}
-
-func (p CommentUnminimized) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).issues[p.Number].issueCmts[p.Comment].minimized = false
-}
-
 // Issue implements IssueEvent.
 func (p CommentUnminimized) Issue() (string, int) { return p.Repo, p.Number }
-
-// commentVisibilityAccess finds the comment a minimize or unminimize names,
-// for its author or someone with write.
-func (d *Domain) commentVisibilityAccess(ev eventlog.Event, repo string, number int, comment int64) (*issueComment, error) {
-	a, is, err := d.issueAccess(ev, repo, number, orgdomain.Read)
-	if err != nil {
-		return nil, err
-	}
-	c := is.issueCmts[comment]
-	if c == nil {
-		return nil, fmt.Errorf("%w: comment %d on #%d", eventlog.ErrReference, comment, number)
-	}
-	if fold(c.author) != fold(ev.Actor) && !a.perm.AtLeast(orgdomain.Write) {
-		return nil, fmt.Errorf("%w: %q didn't write comment %d and doesn't have write", eventlog.ErrNotAllowed, ev.Actor, comment)
-	}
-	return c, nil
-}

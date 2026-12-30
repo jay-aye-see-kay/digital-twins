@@ -35,46 +35,8 @@ type IssueReasonChanged struct {
 // EventType implements eventlog.Payload.
 func (IssueReasonChanged) EventType() eventlog.Type { return TypeIssueReasonChanged }
 
-func (p IssueReasonChanged) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Read)
-	if err != nil {
-		return err
-	}
-	is, err := a.rs.plainIssue(p.Number)
-	if err != nil {
-		return err
-	}
-	if err := a.authorOrTriage(is, ev, "change why it is closed"); err != nil {
-		return err
-	}
-	if is.state != Closed {
-		return fmt.Errorf("%w: #%d is open", eventlog.ErrInvalid, p.Number)
-	}
-	if !p.Reason.closes() {
-		return fmt.Errorf("%w: close reason %q (want completed, not_planned or duplicate)", eventlog.ErrInvalid, p.Reason)
-	}
-	if p.Reason == is.reason && p.DuplicateOf == is.duplicateOf {
-		return fmt.Errorf("%w: #%d is already closed as %s", eventlog.ErrInvalid, p.Number, p.Reason)
-	}
-	return checkDuplicate(a, p.Number, p.Reason, p.DuplicateOf, p.Repo)
-}
-
 func (p IssueReasonChanged) apply(d *Domain, _ eventlog.Event) {
-	is := d.state(p.Repo).issues[p.Number]
-	is.reason, is.duplicateOf = p.Reason, p.DuplicateOf
-}
-
-// checkDuplicate is the duplicate_of rule a close and a reason change share.
-func checkDuplicate(a access, number int, reason StateReason, duplicateOf int, repo string) error {
-	switch {
-	case duplicateOf != 0 && reason != Duplicate:
-		return fmt.Errorf("%w: duplicate_of is for a duplicate", eventlog.ErrInvalid)
-	case duplicateOf == number:
-		return fmt.Errorf("%w: #%d can't duplicate itself", eventlog.ErrInvalid, number)
-	case duplicateOf != 0 && a.rs.issues[duplicateOf] == nil:
-		return fmt.Errorf("%w: issue #%d in %s", eventlog.ErrReference, duplicateOf, repo)
-	}
-	return nil
+	d.state(p.Repo).issues[p.Number].reason = p.Reason
 }
 
 // IssueTypeChanged is someone with triage giving a plain issue one of its
@@ -92,49 +54,12 @@ type IssueTypeChanged struct {
 // EventType implements eventlog.Payload.
 func (IssueTypeChanged) EventType() eventlog.Type { return TypeIssueTypeChanged }
 
-func (p IssueTypeChanged) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Triage)
-	if err != nil {
-		return err
-	}
-	is, err := a.rs.plainIssue(p.Number)
-	if err != nil {
-		return err
-	}
-	if p.Type == "" {
-		if d.typeOf(is) == 0 {
-			return fmt.Errorf("%w: #%d has no type", eventlog.ErrInvalid, p.Number)
-		}
-		return nil
-	}
-	t, err := d.issueType(p.Repo, p.Type)
-	if err != nil {
-		return err
-	}
-	if t.ID == d.typeOf(is) {
-		return fmt.Errorf("%w: #%d is already a %s", eventlog.ErrInvalid, p.Number, t.Name)
-	}
-	return nil
-}
-
 func (p IssueTypeChanged) apply(d *Domain, _ eventlog.Event) {
 	is := d.state(p.Repo).issues[p.Number]
 	is.typeID = 0
 	if t, err := d.issueType(p.Repo, p.Type); err == nil {
 		is.typeID = t.ID
 	}
-}
-
-// typeOf is the issue's type's ID, 0 for none. A type the organisation has
-// since deleted is none (review fixes for 091): the projection clears
-// issues.type_id on issue_type_deleted, which this domain doesn't see, so
-// it reads the type's existence from the organisation domain instead of
-// keeping the deleted ID.
-func (d *Domain) typeOf(is *issue) int64 {
-	if is.typeID != 0 && !d.org.HasIssueType(is.typeID) {
-		return 0
-	}
-	return is.typeID
 }
 
 // issueType is the repository owner's enabled issue type of that name: a
@@ -153,24 +78,6 @@ func (d *Domain) issueType(repo, name string) (orgdomain.IssueTypeInfo, error) {
 		return orgdomain.IssueTypeInfo{}, fmt.Errorf("%w: issue type %q is disabled", eventlog.ErrInvalid, t.Name)
 	}
 	return t, nil
-}
-
-// checkAssignable requires login to be someone who can be assigned to the
-// repository's issues: a user who can see it (checkPerson) and has
-// orgdomain.AssignableAtLeast on it or is an active member of the
-// organisation that owns it (orgdomain.CanBeAssigned, the one rule; captured
-// 2026-12-03, issues-rest 015: charlie, a non-member with read on a public
-// repository, "cannot be assigned"; the rest of the rule is believed, from
-// GitHub's docs: collaborators with write, and organisation members).
-func (d *Domain) checkAssignable(login, repo string) error {
-	if err := d.checkPerson(login, repo); err != nil {
-		return err
-	}
-	owner, _, _ := orgdomain.SplitRepo(repo)
-	if p, _ := d.org.Permission(login, repo); orgdomain.CanBeAssigned(p, d.org.IsActiveMember(owner, login)) {
-		return nil
-	}
-	return fmt.Errorf("%w: %q can't be assigned in %s", eventlog.ErrNotAllowed, login, repo)
 }
 
 // Issue implements IssueEvent.

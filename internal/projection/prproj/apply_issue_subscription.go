@@ -60,8 +60,7 @@ func applyIssueSubscriptionSet(ctx context.Context, tx projection.Tx, ev eventlo
 		return err
 	}
 	if p.State == orgdomain.Unsubscribed {
-		// Idempotent: the domain keeps no subscriptions, so can't say the
-		// row is there (a mention may have made it).
+		// Idempotent: nothing refuses one that isn't there.
 		return exec(ctx, tx, `DELETE FROM issue_subscriptions WHERE issue_id = ? AND user_id = ?`, id, user)
 	}
 	return execOne(ctx, tx, `INSERT INTO issue_subscriptions (issue_id, user_id, state, created_at) VALUES (?, ?, ?, ?)
@@ -75,7 +74,7 @@ func subscriptionFeature() feature {
 		Name:   "thread subscriptions",
 		Tables: subscriptionTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeIssueSubscriptionSet: projection.Unchecked(applyIssueSubscriptionSet),
+			prdomain.TypeIssueSubscriptionSet: projection.Checked(checkIssueSubscriptionSet, applyIssueSubscriptionSet),
 		},
 		Bumps: subscriptionBumpRules(),
 	}

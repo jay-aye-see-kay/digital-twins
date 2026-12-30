@@ -8,9 +8,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // repoFeature is what a repository defines for its issues and pull requests:
@@ -20,12 +22,12 @@ func repoFeature() feature {
 		Name:   "labels and milestones",
 		Tables: slices.Concat(repoTables(), goneMilestoneTables()),
 		Writes: map[eventlog.Type]projection.Write{
-			prdomain.TypeLabelCreated:     projection.Unchecked(applyLabelCreated),
-			prdomain.TypeLabelChanged:     projection.Unchecked(applyLabelChanged),
-			prdomain.TypeLabelDeleted:     projection.Unchecked(applyLabelDeleted),
-			prdomain.TypeMilestoneCreated: projection.Unchecked(applyMilestoneCreated),
-			prdomain.TypeMilestoneDeleted: projection.Unchecked(applyMilestoneDeleted),
-			prdomain.TypeMilestoneChanged: projection.Unchecked(applyMilestoneChanged),
+			prdomain.TypeLabelCreated:     projection.Checked(checkLabelCreated, applyLabelCreated),
+			prdomain.TypeLabelChanged:     projection.Checked(checkLabelChanged, applyLabelChanged),
+			prdomain.TypeLabelDeleted:     projection.Checked(checkLabelDeleted, applyLabelDeleted),
+			prdomain.TypeMilestoneCreated: projection.Checked(checkMilestoneCreated, applyMilestoneCreated),
+			prdomain.TypeMilestoneDeleted: projection.Checked(checkMilestoneDeleted, applyMilestoneDeleted),
+			prdomain.TypeMilestoneChanged: projection.Checked(checkMilestoneChanged, applyMilestoneChanged),
 		},
 		Bumps: repoBumpRules(),
 	}
@@ -118,6 +120,15 @@ func milestoneDeletedRule() rule {
 	}
 }
 
+func checkLabelCreated(db projection.DB, ev eventlog.Event, p prdomain.LabelCreated) error {
+	a, err := repoAccess(db, ev, p.Repo, orgdomain.Triage)
+	if err != nil {
+		return err
+	}
+	_, none := labelIn(db, a, p.Repo, p.Name)
+	return p.Fits(none == nil)
+}
+
 func applyLabelCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.LabelCreated) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
@@ -125,6 +136,14 @@ func applyLabelCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event,
 	}
 	return execOne(ctx, tx, `INSERT INTO labels (id, repo_id, name, name_key, color, description, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, ids.Child(ev.Seq, 1), repoID, p.Name, key(p.Name), p.ColorOrDefault(), null(p.Description), ts(ev), ts(ev))
+}
+
+func checkLabelDeleted(db projection.DB, ev eventlog.Event, p prdomain.LabelDeleted) error {
+	a, err := repoAccess(db, ev, p.Repo, orgdomain.Triage)
+	if err == nil {
+		_, err = labelIn(db, a, p.Repo, p.Label)
+	}
+	return err
 }
 
 // applyLabelDeleted marks the label deleted. The updated_at system then bumps
@@ -136,6 +155,19 @@ func applyLabelDeleted(ctx context.Context, tx projection.Tx, _ eventlog.Event, 
 		return err
 	}
 	return execOne(ctx, tx, `UPDATE labels SET deleted = 1 WHERE repo_id = ? AND name_key = ?`, repoID, key(p.Label))
+}
+
+func checkLabelChanged(db projection.DB, ev eventlog.Event, p prdomain.LabelChanged) error {
+	a, err := repoAccess(db, ev, p.Repo, orgdomain.Triage)
+	if err != nil {
+		return err
+	}
+	id, err := labelIn(db, a, p.Repo, p.Label)
+	if err != nil {
+		return err
+	}
+	taken := p.Name != nil && db.Has(`SELECT 1 FROM labels WHERE repo_id = ? AND name_key = ? AND id <> ?`, a.ID, key(*p.Name), id)
+	return p.Fits(taken)
 }
 
 // applyLabelChanged changes the label; its updated_at is its bump rule's.
@@ -171,6 +203,19 @@ func dueText(t *time.Time) any {
 	return projection.FormatTime(*t)
 }
 
+// milestoneTitled says that the repository has a milestone of that title, but for one by its number.
+func milestoneTitled(db projection.DB, a orgproj.RepoAccess, title string, but int) bool {
+	return db.Has(`SELECT 1 FROM milestones WHERE repo_id = ? AND title = ? AND number <> ?`, a.ID, title, but)
+}
+
+func checkMilestoneCreated(db projection.DB, ev eventlog.Event, p prdomain.MilestoneCreated) error {
+	a, err := repoAccess(db, ev, p.Repo, orgdomain.Triage)
+	if err != nil {
+		return err
+	}
+	return p.Fits(milestoneTitled(db, a, p.Title, 0))
+}
+
 func applyMilestoneCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.MilestoneCreated) error {
 	repoID, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
@@ -185,6 +230,17 @@ func applyMilestoneCreated(ctx context.Context, tx projection.Tx, ev eventlog.Ev
 		VALUES (?1, ?2, (SELECT COALESCE(MAX(number), 0) + 1 FROM (SELECT number FROM milestones WHERE repo_id = ?2
 			UNION ALL SELECT number FROM gone_milestones WHERE repo_id = ?2)), ?3, ?4, 'open', ?5, ?6, ?7, ?7)`,
 		ev.Seq, repoID, p.Title, null(p.Description), dueText(p.DueOn), creator, ts(ev))
+}
+
+func checkMilestoneChanged(db projection.DB, ev eventlog.Event, p prdomain.MilestoneChanged) error {
+	a, err := repoAccess(db, ev, p.Repo, orgdomain.Triage)
+	if err != nil {
+		return err
+	}
+	if err := milestoneIn(db, a, p.Repo, p.Number); err != nil {
+		return err
+	}
+	return p.Fits(p.Title != nil && milestoneTitled(db, a, *p.Title, p.Number))
 }
 
 // applyMilestoneChanged changes the milestone (closed_at is the event's time
@@ -213,6 +269,14 @@ func applyMilestoneChanged(ctx context.Context, tx projection.Tx, ev eventlog.Ev
 			state = COALESCE(?, state)
 		WHERE repo_id = ? AND number = ?`,
 		title, p.Description != nil, desc, dueText(p.DueOn), state, ts(ev), state, state, repoID, p.Number)
+}
+
+func checkMilestoneDeleted(db projection.DB, ev eventlog.Event, p prdomain.MilestoneDeleted) error {
+	a, err := repoAccess(db, ev, p.Repo, orgdomain.Triage)
+	if err != nil {
+		return err
+	}
+	return milestoneIn(db, a, p.Repo, p.Number)
 }
 
 // applyMilestoneDeleted marks the milestone deleted. The updated_at system
