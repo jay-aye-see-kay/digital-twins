@@ -152,7 +152,7 @@ sequenceDiagram
     R->>T: POST /__control/runner/job: the steps, their logs, the outputs, the conclusion
 ```
 
-All of it is the twin's own (twin), in place of GitHub's protocol for its runners, and each piece is [described with Actions](actions.md#where-other-things-meet-it). It looks for work five times a second. One job runs at a time.
+All of it is the twin's own (twin), in place of GitHub's protocol for its runners, and each piece is [described with Actions](actions.md#where-other-things-meet-it). A report has `repo` and `run`, with a `status`, a `conclusion`, `steps`, `outputs`, a `log`, a `runner` and an `environment_url`, as far as the runner knows them. **`/__control/runner/` changes with the runner, and is no promise to anybody else.** It looks for work five times a second. One job runs at a time.
 
 ### What a job has
 

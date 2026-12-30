@@ -79,7 +79,7 @@ Done when: a token without `users:read` is refused in Slack's shape, with both h
 
 Depends on: S4.
 
-The tiers from the route table, for an app in a workspace, a minute of the clock at a time; the 429 with `Retry-After`; `chat.postMessage` by channel; `limits_set` and `/__control/limits`. `/__control/faults`: `ratelimited`, `error` with a code, `http` with a status, `timeout`, by method, for the nth call, the next N or from now on.
+The tiers from the route table, for an app in a workspace, a minute of the clock at a time; the 429 with `Retry-After`; `chat.postMessage` by channel; `limits_set` and `/__control/rate-limits`. `/__control/faults`: `ratelimited`, `error` with a code, `http` with a status, `timeout`, by method, for the nth call, the next N or from now on.
 
 Done when: the 51st `conversations.info` of a minute is a 429 whose `Retry-After` is what is left of the minute, and `conversations.list` is still answered; the Node SDK's client waits and goes on, on the real clock; a manual clock's test raises the limit and replays; a fault's `fatal_error` is answered once and not again.
 

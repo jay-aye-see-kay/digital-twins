@@ -42,20 +42,11 @@ Writes: map[eventlog.Type]projection.Write{
 
 ```go
 func checkWorkflowRunCancelRequested(db projection.DB, ev eventlog.Event, p prdomain.WorkflowRunCancelRequested) error {
-	a, err := actionsWriter(db, ev, p.Repo) // who may
-	if err != nil {
-		return err
+	run, _, err := writersRun(db, ev, p.Repo, p.Run) // who may, and the facts, from rows (runNow)
+	if err == nil && run.Over() {                    // the rule, which is pure
+		err = fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, prdomain.ErrWorkflowRunOver, p.Run)
 	}
-	var suite int64
-	db.Get(`SELECT r.suite_id FROM workflow_runs r JOIN workflows w ON w.id = r.workflow_id WHERE r.run_id = ? AND w.repo_id = ?`, []any{p.Run, a.ID}, &suite)
-	run, ok := runNow(db, suite) // the facts, from rows
-	switch {
-	case !ok:
-		return fmt.Errorf("%w: workflow run %d in %s", eventlog.ErrReference, p.Run, a.FullName)
-	case run.Over(): // the rule, which is pure
-		return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, prdomain.ErrWorkflowRunOver, p.Run)
-	}
-	return nil
+	return err
 }
 ```
 

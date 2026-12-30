@@ -182,7 +182,8 @@ const (
 	// ClassPastLimit is of the one that stands for those an event owes past what the twin
 	// has numbers for.
 	ClassPastLimit = "past-limit"
-	// ClassNotServed is of what the twin has no payload for, or can't represent.
+	// ClassNotServed is of what the twin has no payload for, or can't represent, and of what was
+	// blocked and let go.
 	ClassNotServed = "not-served"
 )
 
