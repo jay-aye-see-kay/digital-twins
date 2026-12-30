@@ -91,7 +91,6 @@ func (p UserBlocked) apply(d *Domain, _ eventlog.Event) {
 	}
 	d.blocks[blocker][user] = true
 	d.unfollowBlocker(blocker, user) // card 068
-	d.dropStars(blocker, user)
 	for _, r := range d.repos {
 		if fold(r.owner) == blocker {
 			d.unassigned(r.fullName(), user)
@@ -197,20 +196,6 @@ func (d *Domain) blockedFromOrg(o *org, login string) error {
 		if !m.pending && m.role == RoleAdmin && d.Blocked(owner, login) {
 			return fmt.Errorf("%w: %w: an owner of %s has blocked %q", eventlog.ErrInvalid, ErrBlocked, o.login, login)
 		}
-	}
-	return nil
-}
-
-// blockedFromRepo is the rule for a user becoming a collaborator on a
-// repository, granted or invited by actor (believed, from GitHub's docs):
-// refused if the repository's owner, an organisation or a user, has blocked
-// them, or if the actor and the user have blocked one another.
-func (d *Domain) blockedFromRepo(r *repo, login, actor string) error {
-	switch {
-	case d.Blocked(r.owner, login):
-		return fmt.Errorf("%w: %w: %s has blocked %q", eventlog.ErrInvalid, ErrBlocked, r.owner, login)
-	case d.Blocked(actor, login), d.Blocked(login, actor):
-		return fmt.Errorf("%w: %w: %q and %q have blocked one another", eventlog.ErrInvalid, ErrBlocked, actor, login)
 	}
 	return nil
 }

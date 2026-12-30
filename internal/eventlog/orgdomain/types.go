@@ -74,7 +74,13 @@ func CanBeAssigned(p Permission, activeMember bool) bool {
 	return p.AtLeast(AssignableAtLeast) || activeMember
 }
 
-func (p Permission) validCollaborator() bool { return p.Rank() >= Read.Rank() }
+// ValidCollaborator refuses one that no collaborator has.
+func (p Permission) ValidCollaborator() error {
+	if p.Rank() < Read.Rank() {
+		return fmt.Errorf("%w: permission %q (want read, triage, write, maintain or admin)", eventlog.ErrInvalid, p)
+	}
+	return nil
+}
 
 func (p Permission) validBase() bool {
 	return p == None || p == Read || p == Write || p == Admin
@@ -101,7 +107,13 @@ const (
 	Private Visibility = "private"
 )
 
-func (v Visibility) valid() bool { return v == Public || v == Private }
+// Valid refuses any other.
+func (v Visibility) Valid() error {
+	if v != Public && v != Private {
+		return fmt.Errorf("%w: visibility %q (want public or private)", eventlog.ErrInvalid, v)
+	}
+	return nil
+}
 
 // Selection says which of an organisation's repositories an installation can
 // access.
@@ -186,7 +198,7 @@ var ErrVisibilityNotModelled = errors.New("a repository visibility the twin does
 // ErrVisibilityNotModelled.
 func NewRepoVisibility(asked string) (Visibility, error) {
 	v := Visibility(fold(asked))
-	if !v.valid() {
+	if v.Valid() != nil {
 		return "", fmt.Errorf("%w: %q", ErrVisibilityNotModelled, asked)
 	}
 	return v, nil

@@ -593,8 +593,8 @@ func (p TeamRepoAdded) check(d *Domain, ev eventlog.Event) error {
 	if !o.isOwner(ev.Actor) && !d.acting(ev, r).AtLeast(Admin) {
 		return fmt.Errorf("%w: %q is not an admin of %s", eventlog.ErrNotAllowed, ev.Actor, r.fullName())
 	}
-	if !p.Permission.validCollaborator() {
-		return fmt.Errorf("%w: permission %q (want read, triage, write, maintain or admin)", eventlog.ErrInvalid, p.Permission)
+	if err := p.Permission.ValidCollaborator(); err != nil {
+		return err
 	}
 	if t.repos[r.id] == p.Permission {
 		return fmt.Errorf("%w: %s already has %s on %s", eventlog.ErrExists, t.slug, p.Permission, r.fullName())

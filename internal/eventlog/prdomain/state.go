@@ -252,10 +252,7 @@ type reactionKey struct {
 
 // New returns an empty pull request domain over org. It copies a fork's
 // branches from its source when org applies the fork (orgdomain.OnForked),
-// unassigns a removed collaborator and someone blocked (orgdomain.OnUnassigned),
-// and tells org which branches exist (orgdomain.KnowBranches) and which
-// repositories have protection rules (orgdomain.KnowRules) and pull requests
-// waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
+// and unassigns a removed collaborator and someone blocked (orgdomain.OnUnassigned).
 func New(org *orgdomain.Domain) *Domain {
 	d := (&Domain{org: org, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}, onSchedule: map[*repoState]bool{}}).WithBlobs(nil)
 	org.OnForked(d.forked)
@@ -263,39 +260,7 @@ func New(org *orgdomain.Domain) *Domain {
 	org.OnApplied(d.orgApplied)
 	org.KnowRunsNotStarted(d.checkRunsDismissal, d.dismissRuns)
 	org.OnUnassigned(d.unassigned)
-	org.KnowBranches(d.hasBranch)
-	org.KnowRules(func(repo string) bool {
-		return len(d.Rules(repo)) > 0 || d.anyRuleset(repo, func(Ruleset) bool { return true })
-	}, func(repo string) bool {
-		return slices.ContainsFunc(d.Rules(repo), func(r RuleInfo) bool { return r.Rule.LinearHistory }) ||
-			d.anyRuleset(repo, func(r Ruleset) bool { return r.Rules.LinearHistory })
-	})
-	org.KnowAutoMerges(d.strandsAutoMerge)
-	org.KnowQueues(func(repo string) bool {
-		return d.anyRuleset(repo, func(r Ruleset) bool { return r.Rules.MergeQueue != nil }) ||
-			slices.ContainsFunc(d.Rules(repo), func(r RuleInfo) bool { return r.Rule.MergeQueue != nil })
-	}, func(repo, branch string) bool {
-		rs := d.current(repo)
-		if rs == nil {
-			return false
-		}
-		if _, err := QueueOf(d.layersWith(rs, branch, branch)); err != nil {
-			return true
-		}
-		return len(rs.queue) > 0 || // or an auto-merge could come to wait beside a queue
-			slices.ContainsFunc(d.waiting, func(w waitingPull) bool { return w.rs == rs }) && d.anyRuleset(repo, func(r Ruleset) bool { return r.Rules.MergeQueue != nil })
-	})
 	return d
-}
-
-// hasBranch says whether a repository has the branch, for the organisation
-// domain's check of a new default branch (orgdomain.KnowBranches).
-func (d *Domain) hasBranch(repo, branch string) bool {
-	if _, ok := d.org.Repo(repo); !ok {
-		return false
-	}
-	_, ok := d.git(d.state(repo)).Tip(branch)
-	return ok
 }
 
 // unassigned takes a user off the assignees of the repository's issues and pull

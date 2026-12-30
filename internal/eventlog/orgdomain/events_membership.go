@@ -471,9 +471,6 @@ func (p OutsideCollaboratorRemoved) check(d *Domain, ev eventlog.Event) error {
 func (p OutsideCollaboratorRemoved) apply(d *Domain, _ eventlog.Event) {
 	u := fold(p.User)
 	for _, r := range d.orgRepos(d.orgs[fold(p.Org)]) {
-		if _, ok := r.collaborators[u]; ok {
-			delete(d.stars, starKey{r.id, u})
-		}
 		r.dropCollaborator(u)
 	}
 }

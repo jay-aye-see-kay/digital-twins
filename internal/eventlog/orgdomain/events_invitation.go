@@ -1,7 +1,6 @@
 package orgdomain
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -36,7 +35,6 @@ const InvitationLifetime = 7 * 24 * time.Hour
 // invitation is a pending repository invitation.
 type invitation struct {
 	permission Permission
-	at         time.Time
 	inviter    string // the event's actor, folded: removing them as a collaborator cancels it
 }
 
@@ -58,35 +56,12 @@ type CollaboratorInvited struct {
 // EventType implements eventlog.Payload.
 func (CollaboratorInvited) EventType() eventlog.Type { return TypeCollaboratorInvited }
 
-func (p CollaboratorInvited) check(d *Domain, ev eventlog.Event) error {
-	r, err := d.checkCollaboration(p.Repo, p.User, p.Permission, ev)
-	if err != nil {
-		return err
-	}
-	if err := d.blockedFromRepo(r, p.User, ev.Actor); err != nil { // card 078
-		return err
-	}
-	if _, ok := r.collaborators[fold(p.User)]; ok {
-		return fmt.Errorf("%w: %q is already a collaborator on %s", eventlog.ErrExists, p.User, r.fullName())
-	}
-	if _, ok := r.invitations[fold(p.User)]; ok {
-		return fmt.Errorf("%w: %q is already invited to %s", eventlog.ErrExists, p.User, r.fullName())
-	}
-	if r.ownerIsOrg {
-		if m := d.orgs[fold(r.owner)].members[fold(p.User)]; m != nil && !m.pending {
-			return fmt.Errorf("%w: %q is a member of %s, so GitHub adds them directly: tell it as collaborator_added",
-				eventlog.ErrInvalid, p.User, r.owner)
-		}
-	}
-	return nil
-}
-
 func (p CollaboratorInvited) apply(d *Domain, ev eventlog.Event) {
 	r := d.repos[fold(p.Repo)]
 	if r.invitations == nil {
 		r.invitations = map[string]invitation{}
 	}
-	r.invitations[fold(p.User)] = invitation{permission: p.Permission, at: ev.At, inviter: fold(ev.Actor)}
+	r.invitations[fold(p.User)] = invitation{p.Permission, fold(ev.Actor)}
 }
 
 // CollaboratorInvitationAccepted is the invitee accepting a repository
@@ -101,20 +76,6 @@ type CollaboratorInvitationAccepted struct {
 // EventType implements eventlog.Payload.
 func (CollaboratorInvitationAccepted) EventType() eventlog.Type {
 	return TypeCollaboratorInvitationAccepted
-}
-
-func (p CollaboratorInvitationAccepted) check(d *Domain, ev eventlog.Event) error {
-	r, in, err := d.pendingInvitation(p.Repo, p.User, ev)
-	if err != nil {
-		return err
-	}
-	if fold(ev.Actor) != fold(p.User) {
-		return fmt.Errorf("%w: only %q can accept their invitation, not %q", eventlog.ErrNotAllowed, p.User, ev.Actor)
-	}
-	if !ev.At.Before(in.at.Add(InvitationLifetime)) {
-		return fmt.Errorf("%w: %q's invitation to %s has expired", eventlog.ErrNotAllowed, p.User, r.fullName())
-	}
-	return nil
 }
 
 func (p CollaboratorInvitationAccepted) apply(d *Domain, _ eventlog.Event) {
@@ -137,17 +98,6 @@ func (CollaboratorInvitationRemoved) EventType() eventlog.Type {
 	return TypeCollaboratorInvitationRemoved
 }
 
-func (p CollaboratorInvitationRemoved) check(d *Domain, ev eventlog.Event) error {
-	r, _, err := d.pendingInvitation(p.Repo, p.User, ev)
-	if err != nil {
-		return err
-	}
-	if !d.acting(ev, r).AtLeast(Admin) {
-		return fmt.Errorf("%w: %q can't cancel %q's invitation to %s", eventlog.ErrNotAllowed, ev.Actor, p.User, r.fullName())
-	}
-	return nil
-}
-
 func (p CollaboratorInvitationRemoved) apply(d *Domain, _ eventlog.Event) {
 	delete(d.repos[fold(p.Repo)].invitations, fold(p.User))
 }
@@ -164,17 +114,6 @@ type CollaboratorInvitationDeclined struct {
 // EventType implements eventlog.Payload.
 func (CollaboratorInvitationDeclined) EventType() eventlog.Type {
 	return TypeCollaboratorInvitationDeclined
-}
-
-func (p CollaboratorInvitationDeclined) check(d *Domain, ev eventlog.Event) error {
-	r, _, err := d.pendingInvitation(p.Repo, p.User, ev)
-	if err != nil {
-		return err
-	}
-	if fold(ev.Actor) != fold(p.User) {
-		return fmt.Errorf("%w: only %q can decline their invitation to %s, not %q", eventlog.ErrNotAllowed, p.User, r.fullName(), ev.Actor)
-	}
-	return nil
 }
 
 func (p CollaboratorInvitationDeclined) apply(d *Domain, _ eventlog.Event) {
@@ -198,33 +137,7 @@ func (CollaboratorInvitationChanged) EventType() eventlog.Type {
 	return TypeCollaboratorInvitationChanged
 }
 
-func (p CollaboratorInvitationChanged) check(d *Domain, ev eventlog.Event) error {
-	if _, _, err := d.pendingInvitation(p.Repo, p.User, ev); err != nil {
-		return err
-	}
-	_, err := d.checkCollaboration(p.Repo, p.User, p.Permission, ev)
-	return err
-}
-
 func (p CollaboratorInvitationChanged) apply(d *Domain, _ eventlog.Event) {
-	r := d.repos[fold(p.Repo)]
-	in := r.invitations[fold(p.User)]
-	in.permission = p.Permission
-	r.invitations[fold(p.User)] = in
-}
-
-// pendingInvitation finds a user's invitation to a repository.
-func (d *Domain) pendingInvitation(repoName, login string, ev eventlog.Event) (*repo, invitation, error) {
-	if err := d.requireActor(ev); err != nil {
-		return nil, invitation{}, err
-	}
-	r, err := d.repo(repoName)
-	if err != nil {
-		return nil, invitation{}, err
-	}
-	in, ok := r.invitations[fold(login)]
-	if !ok {
-		return nil, invitation{}, fmt.Errorf("%w: no invitation for %q to %s", eventlog.ErrReference, login, r.fullName())
-	}
-	return r, in, nil
+	have := d.repos[fold(p.Repo)].invitations
+	have[fold(p.User)] = invitation{p.Permission, have[fold(p.User)].inviter}
 }

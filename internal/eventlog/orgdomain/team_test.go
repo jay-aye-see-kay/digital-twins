@@ -164,7 +164,7 @@ func TestTeamWriteRules(t *testing.T) {
 
 	w := base(t) // alice owns acme, bob is a member, carol and dave aren't
 	w.do("alice", orgdomain.TeamCreated{Org: "acme", Name: "Core", Privacy: orgdomain.TeamClosed, Maintainers: []string{"bob"}, Repos: []string{"acme/api"}})
-	if p, _ := w.org.Permission("bob", "acme/api"); p != orgdomain.Read {
+	if p := w.role("bob", "acme/api"); p != orgdomain.Read {
 		t.Errorf("bob through core: %s, want read", p)
 	}
 	w.do("bob", orgdomain.TeamChanged{Org: "acme", Team: "core", Description: new("bob maintains it")})
@@ -201,7 +201,7 @@ func TestTeamWriteRules(t *testing.T) {
 	w.do("alice", orgdomain.TeamRepoAdded{Org: "acme", Team: "other", Repo: "acme/api", Permission: orgdomain.Maintain})
 	// Other has maintain already and keeps it; core gets it.
 	w.do("alice", orgdomain.TeamsRepoGranted{Org: "acme", Teams: []string{"core", "other"}, Repo: "acme/api", Permission: orgdomain.Maintain})
-	if p, _ := w.org.Permission("bob", "acme/api"); p != orgdomain.Maintain {
+	if p := w.role("bob", "acme/api"); p != orgdomain.Maintain {
 		t.Errorf("bob after both teams got maintain: %s, want maintain", p)
 	}
 

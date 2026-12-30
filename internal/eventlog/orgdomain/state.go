@@ -24,25 +24,15 @@ type Domain struct {
 	forked        []func(RepoForked)                    // OnForked
 	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
 	unassign      []func(repo, user string)             // OnUnassigned
-	deleted       []func(repo string)                   // OnRepoDeleted
 	applied       []func(eventlog.Event)                // OnApplied
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
 	social        social                                // follows, SSH keys and social accounts (card 068)
 	primaries     map[string]string                     // a user's primary email address, folded (card 080)
 	verified      map[string]map[string]bool            // an email address, folded, to the logins that verified it (card 178)
-	hasBranch     func(repo, branch string) bool        // KnowBranches
-	hasRules      func(repo string) bool                // KnowRules
-	linear        func(repo string) bool                // KnowRules
-	hasQueue      func(repo string) bool                // KnowQueues
-	queueWaiting  func(repo, branch string) bool        // KnowQueues
-	// strandsAutoMerge is KnowAutoMerges'.
-	strandsAutoMerge func(repo string, s RepoSettings) bool
 
 	// blocks is each blocker's blocked users, lowercase (card 078).
-	blocks        map[string]map[string]bool
-	stars         map[starKey]bool         // events_star.go
-	subscriptions map[starKey]Subscription // events_star.go
-	issueTypes    map[int64]*issueType     // by ID (events_issue_type.go, card 090)
+	blocks     map[string]map[string]bool
+	issueTypes map[int64]*issueType // by ID (events_issue_type.go, card 090)
 
 	// inviteLifetime is the invitation lifetime the harness set, nil for
 	// GitHub's (InvitationLimitsSet, card 076).
@@ -87,8 +77,8 @@ type org struct {
 	// actionsSelected those of "selected", by ID (events_actions_permissions.go).
 	actionsRepos    string
 	actionsSelected map[int64]bool
-	// settingsHolder has its retention and fork approval (events_actions_settings.go).
-	settingsHolder
+	// forkApproval is whose pull requests from forks wait (events_actions_settings.go).
+	forkApproval string
 
 	Settings
 }
@@ -214,7 +204,6 @@ type repo struct {
 	origin        *Origin   // the initial commit's facts, nil if the repository is empty
 	setUpAt       time.Time // when GitHub finished creating it (SetSetupDelay); zero for a fork
 	settings      RepoSettings
-	isTemplate    bool  // a template repository (is_template), which RepoGenerated copies
 	startsRuns    *bool // what the harness said of it (WorkflowRunsSet), nil for nothing
 	// workflows is what its workflows' token may do, nil until somebody sets it.
 	workflows *WorkflowPermissions
@@ -222,8 +211,8 @@ type repo struct {
 	variables, secrets actionsValues
 	// actionsOff is that somebody turned Actions off here (events_actions_permissions.go).
 	actionsOff bool
-	// settingsHolder has its retention and fork approval (events_actions_settings.go).
-	settingsHolder
+	// forkApproval is whose pull requests from forks wait (events_actions_settings.go).
+	forkApproval string
 }
 
 type app struct {
@@ -287,8 +276,6 @@ func New() *Domain {
 		jobTokens:     map[int64]*jobToken{},
 		teams:         map[string]*team{},
 		blocks:        map[string]map[string]bool{},
-		stars:         map[starKey]bool{},
-		subscriptions: map[starKey]Subscription{},
 		primaries:     map[string]string{},
 		verified:      map[string]map[string]bool{},
 		issueTypes:    map[int64]*issueType{},
@@ -710,16 +697,6 @@ func (a Access) Granted() Permission {
 	return a.Permission()
 }
 
-// mayCreateRepos reports whether login can create a repository with the
-// visibility in the org.
-func (o *org) mayCreateRepos(login string, vis Visibility) bool {
-	if o.isOwner(login) {
-		return true
-	}
-	m := o.members[fold(login)]
-	return o.MembersCanCreate(vis) && m != nil && !m.pending
-}
-
 // botPermission is a bot's role on an organisation's repository from its
 // App's installation there. An event made with an installation token names
 // its installation (Event.Installation), and reaches only that
@@ -824,21 +801,6 @@ func (d *Domain) requireOwner(orgLogin string, ev eventlog.Event) (*org, error) 
 		return nil, fmt.Errorf("%w: %q is not an owner of %s", eventlog.ErrNotAllowed, ev.Actor, o.login)
 	}
 	return o, nil
-}
-
-// requireRepoAdmin returns the repository, if ev's actor has admin on it.
-func (d *Domain) requireRepoAdmin(fullName string, ev eventlog.Event) (*repo, error) {
-	if err := d.requireActor(ev); err != nil {
-		return nil, err
-	}
-	r, err := d.repo(fullName)
-	if err != nil {
-		return nil, err
-	}
-	if !d.acting(ev, r).AtLeast(Admin) {
-		return nil, fmt.Errorf("%w: %q is not an admin of %s/%s", eventlog.ErrNotAllowed, ev.Actor, r.owner, r.name)
-	}
-	return r, nil
 }
 
 func (o *org) isOwner(login string) bool {

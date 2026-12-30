@@ -15,7 +15,7 @@ func topicFeature() feature {
 		Name:   "topics",
 		Tables: topicTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			orgdomain.TypeRepoTopicsReplaced: projection.Unchecked(applyRepoTopicsReplaced),
+			orgdomain.TypeRepoTopicsReplaced: projection.Checked(checkRepoTopicsReplaced, applyRepoTopicsReplaced),
 		},
 		Bumps: topicBumpRules(),
 	}

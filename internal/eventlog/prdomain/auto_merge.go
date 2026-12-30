@@ -245,16 +245,3 @@ func (d *Domain) pushedWithoutWrite(ev eventlog.Event, w waitingPull) bool {
 	}
 	return d.voter(ev.Actor, w.rs.fullName) != VoterWriter
 }
-
-// strandsAutoMerge says a repository's new settings would turn off auto-merge, or the
-// method asked for, under a pull request that has it enabled
-// (orgdomain.KnowAutoMerges). A merge queue has its own method, so one that waits for
-// it may have asked for a method that is off already.
-func (d *Domain) strandsAutoMerge(repo string, s orgdomain.RepoSettings) bool {
-	rs := d.current(repo)
-	info, _ := d.org.Repo(repo)
-	return rs != nil && slices.ContainsFunc(d.waiting, func(w waitingPull) bool {
-		method := w.pr.auto.merge.Method
-		return w.rs == rs && (!s.AllowAutoMerge || MethodAllowed(info.Settings, nil, method) && !MethodAllowed(s, nil, method))
-	})
-}

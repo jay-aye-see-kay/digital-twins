@@ -2,11 +2,8 @@ package orgdomain
 
 import (
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // What branch protection asks of this domain (card 166,
@@ -53,81 +50,12 @@ var ErrLinearHistoryStranded = errors.New("a linear history required with neithe
 // twin's refusal, not GitHub's.
 var ErrAutoMergeStranded = errors.New("turning off auto-merge, or its merge method, under a pull request that has it enabled isn't modelled")
 
-// KnowAutoMerges registers strands, which says whether an open pull request of the
-// repository has auto-merge enabled that the settings no longer allow
-// (prdomain.New registers it).
-func (d *Domain) KnowAutoMerges(strands func(repo string, s RepoSettings) bool) {
-	d.strandsAutoMerge = strands
-}
-
 // ErrQueueStranded is another default branch for a repository with pull requests in
 // a merge queue, whose ruleset may be the default branch's, or with a queue and
 // auto-merges that could come to wait beside it; or one that the default branch's
 // ruleset would give a second queue. What becomes of them isn't known. It is wrapped with eventlog.ErrInvalid, and is the twin's refusal,
 // not GitHub's.
 var ErrQueueStranded = errors.New("another default branch while pull requests are in a merge queue, or have auto-merge enabled beside one (Q40), or that would give the branch two different queues (Q3), isn't modelled")
-
-// KnowQueues registers has, which says whether a repository has a ruleset or a
-// protection rule with a merge queue, and waiting, whether another default branch would
-// strand a pull request that is in one or could come to wait beside one, or give the
-// branch two (prdomain.New registers it).
-func (d *Domain) KnowQueues(has func(repo string) bool, waiting func(repo, branch string) bool) {
-	d.hasQueue, d.queueWaiting = has, waiting
-}
-
-// strandsQueue says a private repository on the plan has a merge queue, of a ruleset
-// or a protection rule, and couldn't.
-func (d *Domain) strandsQueue(repo, plan string) bool {
-	return d.hasQueue != nil && !PlanQueuesPrivate(plan) && d.hasQueue(repo)
-}
-
-// KnowRules registers has, which says whether a repository has protection
-// rules, and linear, whether one of them asks for a linear history, so a change
-// of plan, visibility or merge methods can refuse to strand them. The
-// rules are the pull request domain's (prdomain.New registers it); without
-// it no repository has any.
-func (d *Domain) KnowRules(has, linear func(repo string) bool) { d.hasRules, d.linear = has, linear }
-
-// checkMethodsKeepRules refuses settings under which nothing could be merged
-// into a branch whose rule asks for a linear history, or a pull request couldn't
-// be merged as its auto-merge asks.
-func (d *Domain) checkMethodsKeepRules(r *repo, s RepoSettings) error {
-	if d.strandsAutoMerge != nil && d.strandsAutoMerge(r.fullName(), s) {
-		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrAutoMergeStranded, r.fullName())
-	}
-	if s.AllowSquashMerge || s.AllowRebaseMerge || d.linear == nil || !d.linear(r.fullName()) {
-		return nil
-	}
-	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrLinearHistoryStranded, r.fullName())
-}
-
-// checkVisibilityKeepsRules refuses making a repository private over rules
-// its plan wouldn't have.
-func (d *Domain) checkVisibilityKeepsRules(r *repo, vis Visibility) error {
-	plan := ""
-	if o := d.orgs[fold(r.owner)]; o != nil && r.ownerIsOrg {
-		plan = o.plan
-	}
-	if vis != Private || !d.strandsQueue(r.fullName(), plan) && (d.hasRules == nil || PlanProtectsPrivate(plan) || !d.hasRules(r.fullName())) {
-		return nil
-	}
-	return fmt.Errorf("%w: %w: %s, on plan %q", eventlog.ErrInvalid, ErrRulesStranded, r.fullName(), plan)
-}
-
-// checkPlanKeepsRules refuses a plan that a private repository's rules
-// couldn't stay on.
-func (d *Domain) checkPlanKeepsRules(p OrgPlanSet) error {
-	strands := func(repo string) bool {
-		return d.strandsQueue(repo, p.Name) || d.hasRules != nil && !PlanProtectsPrivate(p.Name) && d.hasRules(repo)
-	}
-	for _, k := range slices.Sorted(maps.Keys(d.repos)) {
-		r := d.repos[k]
-		if r.ownerIsOrg && fold(r.owner) == fold(p.Org) && r.visibility == Private && strands(r.fullName()) {
-			return fmt.Errorf("%w: %w: %s, on plan %q", eventlog.ErrInvalid, ErrRulesStranded, r.fullName(), p.Name)
-		}
-	}
-	return nil
-}
 
 // UserID is the ID of the user with the login: not an organisation's or a
 // bot's.

@@ -42,20 +42,8 @@ type RepoTopicsReplaced struct {
 // EventType implements eventlog.Payload.
 func (RepoTopicsReplaced) EventType() eventlog.Type { return TypeRepoTopicsReplaced }
 
-func (p RepoTopicsReplaced) check(d *Domain, ev eventlog.Event) error {
-	if err := d.requireActor(ev); err != nil {
-		return err
-	}
-	r, err := d.repo(p.Repo)
-	if err != nil {
-		return err
-	}
-	if !d.acting(ev, r).AtLeast(Maintain) {
-		return fmt.Errorf("%w: %q can't manage %s's topics", eventlog.ErrNotAllowed, ev.Actor, r.fullName())
-	}
-	if r.archived {
-		return fmt.Errorf("%w: %s is archived", eventlog.ErrNotAllowed, r.fullName())
-	}
+// Valid refuses topics that no repository has.
+func (p RepoTopicsReplaced) Valid() error {
 	if bad := InvalidTopicNames(p.Names); len(bad) > 0 {
 		return fmt.Errorf("%w: topics %q (want lowercase letters, digits and hyphens, starting with a letter or digit, at most %d characters)", eventlog.ErrInvalid, bad, MaxTopicLength)
 	}

@@ -761,18 +761,15 @@ func TestPrivateForkAndUserRepoVisibility(t *testing.T) {
 }
 
 // TestApplyFailsWhenItHitsNoRow: an update or delete that finds nothing means
-// the projection and the log disagree, and must fail the tick.
+// the check and the change disagree, and is a fault. These have no check yet, and the test
+// goes with the last (398).
 func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 	t.Parallel()
 
 	for _, p := range []eventlog.Payload{
-		orgdomain.RepoArchived{Repo: "acme/api"},
-		orgdomain.RepoSettingsChanged{Repo: "acme/api", Description: new("x")},
 		orgdomain.UserProfileChanged{Login: "ghost", Name: new("x")},
 		orgdomain.OrgSettingChanged{Org: "ghost", TwoFactorRequired: new(true)},
 		orgdomain.MemberRemoved{Org: "acme", Member: "bob"},
-		orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "bob"},
-		orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"},
 	} {
 		_, err := newWorld(t, 0).Tell(eventlog.Draft{Actor: "alice", Payload: p})
 		switch {
