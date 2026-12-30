@@ -1,10 +1,8 @@
-// Package pkgproj is the package domain's part of the SQLite projection
-// (docs/packages.md): the packages, versions and tags that pkgdomain's events
-// make, and the reads REST and the registries build on (read.go).
+// Package pkgproj is GitHub Packages on the one state (docs/packages.md): the packages, versions
+// and tags as rows, what a write of them is held to and changes, and the reads that REST and the
+// registries build on (read.go).
 //
-// An image's labels and what its manifest names are read from the blobs an event
-// names, in its tick. That is still a function of the log, as a digest fixes the
-// bytes.
+// An image's labels and what its manifest names are read from the blobs that its write names.
 package pkgproj
 
 import (
