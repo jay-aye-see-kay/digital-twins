@@ -4,9 +4,8 @@
 // types to them, the systems that compute derived state, and the reads the
 // APIs build on.
 //
-// The effective-permission rule is not written here: it is
-// orgdomain.Access.Permission, which orgdomain's own index also uses, and a
-// test checks the two agree after every event of a story.
+// The effective-permission rule is orgdomain.Access.Permission, which the
+// permissions system asks of the rows.
 package orgproj
 
 import (
