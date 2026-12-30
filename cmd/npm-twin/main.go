@@ -4,7 +4,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -21,8 +20,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 )
 
 func main() {
@@ -82,17 +81,17 @@ func (o options) newTwin(stderr io.Writer, at command.Place) (*twin.Twin, error)
 }
 
 // seed has a twin start as the options say.
-func (o options) seed(cfg *twin.Config) error {
+func (o options) seed(cfg *twin.Config) (err error) {
 	cfg.Rand = rng.New(randomSeed)
-	var seed []byte
-	var err error
-	if o.SeedFile != "" {
-		if seed, err = seedfile.Read(o.SeedFile); err != nil {
-			return err //nolint:wrapcheck // it names the file
+	var end time.Time // of nothing
+	if o.ExampleWorld {
+		w := world.Base()
+		if cfg.From, err = w.Image(); err != nil {
+			return fmt.Errorf("the example world: %w", err)
 		}
-		cfg.Seed = bytes.NewReader(seed)
+		told := w.Events()
+		end = told[len(told)-1].At
 	}
-	end, _ := command.SeedEnd(seed) // the twin says of a line what is wrong with it
 	cfg.Clock, err = o.Clock(end)
 	return err //nolint:wrapcheck // ErrUsage, which says what
 }

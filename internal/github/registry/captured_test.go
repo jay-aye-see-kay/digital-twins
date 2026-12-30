@@ -30,13 +30,7 @@ const (
 // append adds an event of alice's.
 func (f *fixture) append(p eventlog.Payload) {
 	f.t.Helper()
-	line, err := json.Marshal(map[string]any{"actor": "alice", "type": p.EventType(), "payload": p})
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	if _, _, err := f.twin.Append(bytes.NewReader(line)); err != nil {
-		f.t.Fatal(err)
-	}
+	f.twin.Tell(f.t, eventlog.By("alice", p))
 }
 
 // probed is a twin with public packages by the names of those the probe asked for,

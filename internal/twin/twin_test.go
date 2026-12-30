@@ -4,30 +4,39 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC) }
 
-// seed has alice, bob and acme before the start.
-const seed = `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}
-{"at":"2026-01-01T00:00:00Z","actor":"bob","type":"user_created","payload":{"login":"bob"}}
-{"at":"2026-01-01T00:00:01Z","actor":"alice","type":"org_created","payload":{"login":"acme"}}
-{"at":"2026-01-01T00:00:02Z","actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"api","visibility":"private"}}
-{"at":"2026-01-01T00:00:03Z","actor":"alice","type":"token_issued","payload":{"token":"alice-token","login":"alice","scopes":["repo"]}}
-`
+// people is a world with alice, bob and acme. It is told before any test begins, as a story
+// can't be in a synctest bubble: Go closes its twin, from outside.
+var people = func() *Image { //nolint:gochecknoglobals // an immutable world, as above
+	begins := start().Add(-time.Minute)
+	w := story.New(begins)
+	w.Do("alice", orgdomain.UserCreated{Login: "alice"}).At(begins).Do("bob", orgdomain.UserCreated{Login: "bob"}).
+		Do("alice", orgdomain.OrgCreated{Login: "acme"}).
+		Do("alice", orgdomain.RepoCreated{Owner: "acme", Name: "api", Visibility: orgdomain.Private}).
+		Do("alice", orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}})
+	img, err := w.Image()
+	if err != nil {
+		panic(err)
+	}
+	return img
+}()
 
-// newTwin is a twin of the seed, on a clock that steps.
+// newTwin goes on from people, on a clock that steps.
 func newTwin(t *testing.T) *Twin {
 	t.Helper()
-	return stepTwin(t, start(), Config{Seed: strings.NewReader(seed)})
+	return stepTwin(t, start(), Config{From: people})
 }
 
 // stepTwin is a twin of cfg on a clock at now that steps a second a write.
@@ -59,13 +68,17 @@ func statusOf(t *testing.T, tw *Twin) Status {
 	return s
 }
 
-func appendLines(t *testing.T, tw *Twin, lines string) []eventlog.Event {
+// tell does writes, each now and by itself.
+func tell(t *testing.T, tw *Twin, drafts ...eventlog.Draft) (all []eventlog.Event) {
 	t.Helper()
-	evs, line, err := tw.Append(strings.NewReader(lines))
-	if err != nil {
-		t.Fatalf("append (line %d): %v", line, err)
+	for _, d := range drafts {
+		done, _, err := tw.Do(d)
+		if err != nil {
+			t.Fatalf("%s by %s: %v", d.Payload.EventType(), d.Actor, err)
+		}
+		all = append(all, done...)
 	}
-	return evs
+	return all
 }
 
 func TestNewRequiresClockAndRand(t *testing.T) {
@@ -83,26 +96,12 @@ func TestNewRequiresClockAndRand(t *testing.T) {
 	}
 }
 
-func TestBadSeedFailsLoudly(t *testing.T) {
-	t.Parallel()
-
-	clk, err := clock.NewManual(start())
-	if err != nil {
-		t.Fatal(err)
-	}
-	bad := `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"org_created","payload":{"login":"acme"}}` + "\n"
-	_, err = New(Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(bad)})
-	if !errors.Is(err, eventlog.ErrReference) || !strings.Contains(err.Error(), "line 1") {
-		t.Errorf("a seed with an unknown actor: error = %v, want ErrReference naming line 1", err)
-	}
-}
-
-func TestAppendStampsFromTheClock(t *testing.T) {
+func TestWritesAreStampedFromTheClock(t *testing.T) {
 	t.Parallel()
 
 	tw := newTwin(t)
-	evs := appendLines(t, tw, `{"actor":"bob","type":"token_issued","payload":{"token":"bob-token","login":"bob","scopes":["repo"]}}`+"\n\n"+
-		`{"actor":"bob","type":"token_issued","payload":{"token":"bob-2","login":"bob","scopes":["repo"]}}`)
+	evs := tell(t, tw, eventlog.By("bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}}),
+		eventlog.By("bob", orgdomain.TokenIssued{Token: "bob-2", Login: "bob", Scopes: []string{"repo"}}))
 	if len(evs) != 2 || evs[0].Seq != 6 || evs[1].Seq != 7 || !evs[1].At.Equal(start().Add(time.Second)) {
 		t.Errorf("appended %+v, want seq 6 and 7 a second apart", evs)
 	}
@@ -111,41 +110,32 @@ func TestAppendStampsFromTheClock(t *testing.T) {
 	}
 }
 
-func TestAppendBatchIsAtomic(t *testing.T) {
+func TestWritesTogetherAreAtomic(t *testing.T) {
 	t.Parallel()
 
 	tw := newTwin(t)
-	good := `{"actor":"bob","type":"token_issued","payload":{"token":"bob-token","login":"bob","scopes":["repo"]}}` + "\n"
+	good := eventlog.By("bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}})
 	for name, tc := range map[string]struct {
-		bad  string
+		bad  eventlog.Draft
 		want error
 	}{
-		"a reference":      {`{"actor":"nobody","type":"token_issued","payload":{"token":"t","login":"bob","scopes":["repo"]}}`, eventlog.ErrReference},
-		"a decode failure": {`{"actor":"bob","type":"token_issued","payload":{"tok":"t"}}`, eventlog.ErrDecode},
-		"a duplicate":      {strings.TrimSpace(good), eventlog.ErrExists}, // of line 1, in the same batch
+		"a reference": {eventlog.By("nobody", orgdomain.TokenIssued{Token: "t", Login: "bob", Scopes: []string{"repo"}}), eventlog.ErrReference},
+		"a duplicate": {good, eventlog.ErrExists},
 	} {
 		before := statusOf(t, tw)
-		// The bad line is line 3 (line 2 is blank), after a good one.
-		evs, line, err := tw.Append(strings.NewReader(good + "\n" + tc.bad + "\n" + strings.ReplaceAll(good, "bob-token", "other")))
-		if line != 3 {
-			t.Errorf("%s: line %d, want 3", name, line)
-		}
-		if !errors.Is(err, tc.want) || len(evs) != 0 {
-			t.Errorf("%s: %d events, error %v; want none and %v", name, len(evs), err, tc.want)
+		evs, failed, err := tw.Do(good, tc.bad, eventlog.By("bob", orgdomain.TokenIssued{Token: "other", Login: "bob", Scopes: []string{"repo"}}))
+		if failed != 1 || !errors.Is(err, tc.want) || len(evs) != 0 {
+			t.Errorf("%s: %d events, number %d refused, error %v; want none, the second and %v", name, len(evs), failed, err, tc.want)
 		}
 		if after := statusOf(t, tw); after.Seq != before.Seq || !after.Clock.Now.Equal(before.Clock.Now) {
-			t.Errorf("%s: a refused batch changed the twin: %+v to %+v", name, before, after)
+			t.Errorf("%s: refused writes changed the twin: %+v to %+v", name, before, after)
 		}
 	}
-	// And the good lines on their own go in.
-	evs, _, err := tw.Append(strings.NewReader(good + "\n\n"))
-	if err != nil || len(evs) != 1 {
-		t.Errorf("a good batch with trailing blank lines: %v, %v", evs, err)
-	}
+	tell(t, tw, good)
 }
 
 // Every operation is serialised: under the race detector this fails if any of
-// the log, clock, projection or random source is touched by two goroutines.
+// the state, clock or random source is touched by two goroutines.
 func TestConcurrentUseIsSerialised(t *testing.T) {
 	t.Parallel()
 
@@ -155,9 +145,8 @@ func TestConcurrentUseIsSerialised(t *testing.T) {
 	for w := range workers {
 		wg.Go(func() {
 			for i := range rounds {
-				line := fmt.Sprintf(`{"actor":"bob","type":"token_issued","payload":{"token":"bob-%d-%d","login":"bob","scopes":["repo"]}}`, w, i)
-				if _, _, err := tw.Append(strings.NewReader(line)); err != nil {
-					t.Errorf("append: %v", err)
+				if _, _, err := tw.Do(eventlog.By("bob", orgdomain.TokenIssued{Token: fmt.Sprintf("bob-%d-%d", w, i), Login: "bob", Scopes: []string{"repo"}})); err != nil {
+					t.Errorf("write: %v", err)
 					return
 				}
 				if _, err := tw.AdvanceClock(time.Second); err != nil {
@@ -180,6 +169,6 @@ func TestConcurrentUseIsSerialised(t *testing.T) {
 	}
 	wg.Wait()
 	if got, want := statusOf(t, tw).Seq, int64(5+workers*rounds); got != want {
-		t.Errorf("seq = %d, want %d: an append was lost", got, want)
+		t.Errorf("seq = %d, want %d: a write was lost", got, want)
 	}
 }

@@ -34,7 +34,7 @@ An **environment** is where deployments go, by name, and what protects it: [belo
 
 | Event | Actor | What it says |
 | --- | --- | --- |
-| `deployment_created` (`ref`, `sha`, `task`, `environment`, `description`, `payload`, `transient_environment`, `production_environment`, `required_contexts`, `auto_merge`) | A user with write, or an App with `deployments: write` | Deploy this commit there. `required_contexts` and `auto_merge` are what the request asked GitHub to check first, and are kept so that a seed is refused as an API call is |
+| `deployment_created` (`ref`, `sha`, `task`, `environment`, `description`, `payload`, `transient_environment`, `production_environment`, `required_contexts`, `auto_merge`) | A user with write, or an App with `deployments: write` | Deploy this commit there. `required_contexts` and `auto_merge` are what the request asked GitHub to check first, and are kept so that a story is refused as an API call is |
 | `deployment_status_created` (`deployment`, `state`, `description`, `environment`, `environment_url`, `log_url`, `target_url`, `auto_inactive`) | The same | How it goes |
 | the same, `state: inactive` | Who posted the success, made by the twin | [An earlier deployment made inactive](#inactive-deployments) |
 | `deployment_deleted` (`deployment`) | A user with write, or an App with `deployments: write` | Gone, with its statuses |

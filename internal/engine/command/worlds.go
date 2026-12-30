@@ -264,23 +264,31 @@ func saved(file string) (*projection.Image, error) {
 	return projection.Saved(file, build), err
 }
 
-// thisBuild tells this build of the command from any other, as its version doesn't: that is dev
-// for each that isn't a release. It reads the whole executable, so it is only asked for a snapshot.
+// thisBuild is Build of the command itself.
 var thisBuild = sync.OnceValues(func() (string, error) { //nolint:gochecknoglobals // one answer for a process
-	f, err := os.Open("/proc/self/exe") // Linux's name for it, which stays its own if it is built anew meanwhile
-	if err != nil {
-		var name string
-		if name, err = os.Executable(); err == nil {
-			f, err = os.Open(name) //nolint:gosec // G304: it is this very program
-		}
+	const self = "/proc/self/exe" // Linux's name for it, which stays its own if it is built anew meanwhile
+	if _, err := os.Stat(self); err == nil {
+		return Build(self)
 	}
+	name, err := os.Executable()
 	if err != nil {
 		return "", fmt.Errorf("which build this is: %w", err)
+	}
+	return Build(name)
+})
+
+// Build tells one build of a twin's command from any other, as its version doesn't: that is dev
+// for each that isn't a release. It reads the whole executable, so it is only asked for a
+// snapshot (engine.Shell.Save). A program that saves one for a command is of the same version.
+func Build(executable string) (string, error) {
+	f, err := os.Open(executable) //nolint:gosec // G304: the caller's own command
+	if err != nil {
+		return "", fmt.Errorf("which build it is: %w", err)
 	}
 	defer f.Close() //nolint:errcheck // it was only read
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
-		return "", fmt.Errorf("which build this is: %w", err)
+		return "", fmt.Errorf("which build it is: %w", err)
 	}
 	return fmt.Sprintf("version %s (build %.6x)", engine.Version, h.Sum(nil)), nil
-})
+}

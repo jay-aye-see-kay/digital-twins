@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -186,7 +188,7 @@ func TestProtectionUnknownBypassers(t *testing.T) {
 func TestProtectionSecretBypassers(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"collaborator_permission_changed","payload":{"repo":"acme/api","user":"alice","permission":"admin"}}`)
+	f.append(eventlog.By("owen", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "alice", Permission: orgdomain.CreatorGrant}))
 	main := protectionPath("acme/api", "main")
 	const body = `{"bypass_pull_request_allowances":{"teams":["security"]}}`
 	refused := func(method, path, body string) {

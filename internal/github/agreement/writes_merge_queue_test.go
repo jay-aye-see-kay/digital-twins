@@ -4,6 +4,11 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
 // TestMergeQueueWritesReadBackAcrossAPIs (card 257): alice queues two pull requests
@@ -16,11 +21,13 @@ import (
 func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen,gocognit // one queue, step by step
 	t.Parallel()
 	w := newIssueWriter(t)
-	push := func(branch, from string) string {
-		return fmt.Sprintf(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":%q,"from":%q,"commits":[{"message":"Add %[1]s","files":[{"path":"%[1]s.txt","content":"x\n"}]}]}}`+"\n", branch, from)
+	push := func(branch, from string) eventlog.Draft {
+		return eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: branch, From: from, Commits: []prdomain.PushedCommit{{Message: "Add " + branch, Files: []prdomain.File{{Path: branch + ".txt", Content: "x\n"}}}}})
 	}
-	opened := `{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"In line","base":"line","head":%q}}` + "\n"
-	w.en.appendEvents(push("line", "main") + push("one", "line") + push("two", "line") + fmt.Sprintf(opened, "one") + fmt.Sprintf(opened, "two"))
+	opened := func(head string) eventlog.Draft {
+		return eventlog.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "In line", Base: "line", Head: head})
+	}
+	w.en.appendEvents(push("line", "main"), push("one", "line"), push("two", "line"), opened("one"), opened("two"))
 	pulls := readCast(w.en).pulls
 	pulls = pulls[len(pulls)-2:]
 	ids := make([]string, len(pulls))
@@ -33,8 +40,7 @@ func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen,goco
 		ids[i] = str(p["node_id"])
 		report(obj(p["head"])["sha"], "success")
 	}
-	w.en.appendEvents(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"line","enforcement":"active","include":["refs/heads/line"],"rules":{` +
-		`"checks":{"required":[{"context":"ci"}]},"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":3,"max_merge":4,"check_timeout":60}}}}}` + "\n")
+	w.en.appendEvents(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: "line", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/line"}, Rules: prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "ci"}}}, MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 1, MinMergeWait: 3, MaxMerge: 4, CheckTimeout: 60}}}}))
 
 	agree := func() {
 		t.Helper()
@@ -117,7 +123,7 @@ func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen,goco
 		}
 		agree()
 	}
-	w.en.appendEvents(`{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","allow_auto_merge":true}}` + "\n")
+	w.en.appendEvents(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)}))
 	report(behind, "pending") // the clock stands still, so its new group is this very commit
 	async := pullREST(pulls[0], "") + "/merge-async"
 	uuid := obj(w.send("merge async", http.MethodPut, async, `{}`, http.StatusAccepted)["details"])["uuid"]

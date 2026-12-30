@@ -83,7 +83,7 @@ func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull req
 	t.Parallel()
 	gittest.Require(t)
 	hookURL := "http://" + testaddr.Free(t) + "/webhook"
-	addr, _, stopTwin := runInBackground(t, "--seed-file", reviewerSeed(t, hookURL), "--clock-run")
+	addr, _, stopTwin := runInBackground(t, reviewerWorld(t, hookURL, true)...)
 	api := "http://" + addr
 	ledger := api + "/repos/" + world.RepoLedger
 	alice, bob, owen := world.Token(world.Alice), world.Token(world.Bob), world.Token(world.Owner)
@@ -196,7 +196,6 @@ func checkReviewerHeard(t *testing.T, api string) {
 	var own []string
 	for _, d := range all.Deliveries {
 		switch {
-		case d.State == "past":
 		case d.State == "withheld" && d.Event+" "+d.Action == "pull_request_review dismissed" && strings.Contains(d.Reason, "W5"):
 		case d.State != "attempted" || d.Attempt.StatusCode != http.StatusAccepted:
 			t.Errorf("%s %s is %s: %d %s", d.Event, d.Action, d.State, d.Attempt.StatusCode, d.Reason)

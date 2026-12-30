@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -9,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -57,9 +58,9 @@ func by(who, event string) step {
 	}
 }
 
-// happens is events told to the twin.
-func happens(jsonl string) step {
-	return func(t *testing.T, w *verdictWorld) { t.Helper(); tell(t, w.f, jsonl) }
+// happens is writes told to the twin.
+func happens(all ...eventlog.Draft) step {
+	return func(t *testing.T, w *verdictWorld) { t.Helper(); w.f.tell(all...) }
 }
 
 // ruled has main's rule require so many approvals, whatever else it asks.
@@ -73,16 +74,13 @@ func ruled(approvals int) step {
 // protect changes main's rule, which the case's first change makes.
 func (w *verdictWorld) protect(t *testing.T, change func(*prdomain.ProtectionRule)) {
 	t.Helper()
-	typ := prdomain.TypeBranchProtectionRuleEdited
-	if w.rule == (prdomain.ProtectionRule{}) {
-		typ = prdomain.TypeBranchProtectionRuleCreated
-	}
+	isNew := w.rule == (prdomain.ProtectionRule{})
 	change(&w.rule)
-	rule, err := json.Marshal(w.rule)
-	if err != nil {
-		t.Fatal(err)
+	if isNew {
+		w.f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: w.rule}))
+		return
 	}
-	tell(t, w.f, fmt.Sprintf(`{"actor":"owen","type":%q,"payload":{"repo":"acme/shop","pattern":"main","rule":%s}}`, typ, rule))
+	w.f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/shop", Pattern: "main", Rule: w.rule}))
 }
 
 // onto moves the pull request to another base branch.
@@ -98,18 +96,17 @@ func onto(branch string) step {
 // granted changes what an App's installation holds: its contents, on the
 // repository named.
 func granted(app, org, contents, repo string) step {
-	perms := fmt.Sprintf(`{"checks":"write","contents":%q,"metadata":"read","pull_requests":"write"}`, contents)
+	perms := map[string]string{"checks": "write", "contents": contents, "metadata": "read", "pull_requests": "write"}
 	owner := world.Owner
 	if org == world.OtherOrg {
 		owner = world.Frank
 	}
-	return happens(fmt.Sprintf(`{"actor":"owen","type":"app_permissions_changed","payload":{"app":%q,"permissions":%s}}
-{"actor":%q,"type":"app_installation_changed","payload":{"app":%q,"org":%q,"repository_selection":"selected","repositories":[%q],"permissions":%s}}`,
-		app, perms, owner, app, org, repo, perms))
+	return happens(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: app, Permissions: perms}),
+		eventlog.By(owner, orgdomain.AppInstallationChanged{App: app, Org: org, Selection: orgdomain.SelectionSelected, Repos: []string{repo}, Permissions: perms}))
 }
 
 func uninstalled(app string) step {
-	return happens(fmt.Sprintf(`{"actor":"owen","type":"app_uninstalled","payload":{"app":%q,"org":"acme"}}`, app))
+	return happens(eventlog.By("owen", orgdomain.AppUninstalled{App: app, Org: "acme"}))
 }
 
 // dismissed is bob dismissing the last review.
@@ -335,8 +332,8 @@ func runVerdicts(t *testing.T, cases []verdictCase, how string) {
 // TestReviewDecisionUnderARule's and its neighbours'.
 func TestAppVerdictCounts(t *testing.T) {
 	t.Parallel()
-	stale := happens(reviewRule("main", 1, true))
-	push := happens(pushShop)
+	stale := happens(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}}))
+	push := happens(pushShop("round")...)
 	menders, gates := []string{"mender APPROVED"}, []string{"gate APPROVED"}
 	objects := []string{"mender CHANGES_REQUESTED"}
 	shared := []verdictCase{
@@ -399,8 +396,8 @@ func TestAppVerdictLaterChanges(t *testing.T) {
 	split := []string{"mender CHANGES_REQUESTED", "owen APPROVED"}
 	owens := []string{"owen APPROVED"}
 	reduced, raised := granted(world.Mender, world.Org, "read", "shop"), granted(world.Mender, world.Org, "write", "shop")
-	releaseRule := happens(reviewRule("release", 1, false))
-	reinstalled := happens(`{"actor":"owen","type":"app_installed","payload":{"app":"mender","org":"acme","repository_selection":"all","permissions":{"metadata":"read","contents":"write","pull_requests":"write"}}}`)
+	releaseRule := happens(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "release", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}}))
+	reinstalled := happens(eventlog.By("owen", orgdomain.AppInstalled{App: "mender", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}))
 	mixed := func(then ...step) []step {
 		return append([]step{ruled(1), by(world.Mender, requestChanges), by(world.Owner, approve)}, then...)
 	}
@@ -473,7 +470,7 @@ func TestAppVerdictUnclearMerge(t *testing.T) {
 func TestAppVerdictOneBot(t *testing.T) {
 	t.Parallel()
 	eachReviewAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api reviewAPI) { //nolint:thelper // the test itself, run per API
-		tell(t, f, reviewRule("main", 1, false))
+		f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}}))
 		first := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 		narrow := apps.Token(world.Mender, world.Org, apptest.Ask{Repositories: []string{"shop"}}).Token
 		nodes := make([]string, 0, 2)
@@ -488,14 +485,9 @@ func TestAppVerdictOneBot(t *testing.T) {
 		if got.Decision != stateApproved || !slices.Equal(got.Opinions, []string{"mender APPROVED"}) || nodes[0] == nodes[1] {
 			t.Errorf("%+v after %v", got, nodes)
 		}
-		var events []json.RawMessage
-		for line := range strings.Lines(f.written()) {
-			if strings.Contains(line, `"type":"review_submitted"`) && strings.Contains(line, `"mender[bot]"`) {
-				events = append(events, json.RawMessage(line))
-			}
-		}
+		events := slices.DeleteFunc(f.wrote("review_submitted"), func(ev eventlog.Event) bool { return ev.Actor != "mender[bot]" })
 		if len(events) != 2 {
-			t.Errorf("mender's events: %s", events)
+			t.Errorf("mender's writes: %+v", events)
 		}
 	})
 }

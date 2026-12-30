@@ -70,7 +70,7 @@ func ValidEmail(s string) error {
 }
 
 // InvitationAccepted is the invitee accepting, making the membership active.
-// The twin seeds this directly.
+// A story tells this directly.
 type InvitationAccepted struct {
 	Org     string `json:"org"`
 	Invitee string `json:"invitee"`

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
@@ -269,9 +270,9 @@ func TestAppWritesWithItsPermissions(t *testing.T) {
 		r = f.send(http.MethodPatch, world.AppBot, "/repos/acme/api", `{"description":"by the bot"}`)
 	})
 	wantStatus(t, r, http.StatusForbidden, "Resource not accessible by integration")
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"builder","name":"Builder","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"builder","org":"acme","repository_selection":"all","permissions":{"administration":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"builder-token","login":"builder[bot]"}}`)
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "builder", Name: "Builder", Owner: "acme"}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "builder", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}))
 	evs := twintest.Appended(t, f.tw, func() {
 		r = f.send(http.MethodPatch, "token:builder-token", "/repos/acme/api", `{"description":"by the bot"}`)
 	})

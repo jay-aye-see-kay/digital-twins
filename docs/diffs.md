@@ -42,7 +42,7 @@ Similarity is git's estimate: the content is cut into spans at each newline or e
 - **Too large**: GitHub shows a patch only under two caps: **fewer than 3000 changes** (additions plus deletions) and **fewer than 102,400 bytes** (100 KiB). Past either, the file keeps its counts and has no patch. Both were recorded at the edge: 2999 changes and 102,399 bytes shown, 3000 changes (added or rewritten) and 102,400 bytes not. On cli/cli, too, a 3133-line file and patches from 105,175 bytes had none.
 - **Empty**: an empty added file has no `patch` (observed).
 - **Modes**: a file's mode is part of the diff, as git shows it ([git domain](domain-git.md#diffs-of-modes)). A mode change alone is a modified file with 0 additions, 0 deletions and no hunks; a symlink's content is its target (with no newline); a submodule's is `Subproject commit <sha>`. Only regular files are renamed by similarity, and an exact rename keeps the type. What REST's `status` says for a mode or type change (the spec lists `changed`) isn't observed, so the twin says `modified`.
-- **Content**: a seed carries file content as text (`content`, which must be UTF-8 so JSON keeps the exact bytes) or as base64 (`content_base64`, for any bytes). The story builder's `Binary` picks the right one.
+- **Content**: a write carries file content as text (`content`, which must be UTF-8 so JSON keeps the exact bytes) or as base64 (`content_base64`, for any bytes). The story builder's `Binary` picks the right one.
 
 ## The whole diff and patch
 

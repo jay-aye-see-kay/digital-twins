@@ -5,15 +5,28 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // variablesApps are an App with the variables' permissions, installed on acme, and an
 // owner's token for the organisation's own.
-const variablesApps = actionsApps + `
-{"actor":"alice","type":"app_registered","payload":{"slug":"keeper","name":"keeper","owner":"acme","url":"https://acme.test/","permissions":{"actions_variables":"write","organization_actions_variables":"write","secrets":"write","organization_secrets":"write","metadata":"read"}}}
-{"actor":"alice","type":"app_installed","payload":{"app":"keeper","org":"acme","repository_selection":"all","permissions":{"actions_variables":"write","organization_actions_variables":"write","secrets":"write","organization_secrets":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"keeper-token","login":"keeper[bot]"}}
-{"actor":"alice","type":"token_issued","payload":{"token":"alice-org","login":"alice","scopes":["admin:org","repo"]}}`
+func variablesApps() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By("alice", orgdomain.AppRegistered{Slug: "writer", Name: "writer", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
+		eventlog.By("alice", orgdomain.AppInstalled{App: "writer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "writer-token", Login: "writer[bot]"}),
+		eventlog.By("alice", orgdomain.AppRegistered{Slug: "watcher", Name: "watcher", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
+		eventlog.By("alice", orgdomain.AppInstalled{App: "watcher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "watcher-token", Login: "watcher[bot]"}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "alice-public", Login: "alice", Scopes: []string{"public_repo"}}),
+		eventlog.By("alice", orgdomain.AppRegistered{Slug: "keeper", Name: "keeper", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions_variables": "write", "metadata": "read", "organization_actions_variables": "write", "organization_secrets": "write", "secrets": "write"}}),
+		eventlog.By("alice", orgdomain.AppInstalled{App: "keeper", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions_variables": "write", "metadata": "read", "organization_actions_variables": "write", "organization_secrets": "write", "secrets": "write"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "keeper-token", Login: "keeper[bot]"}),
+		eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-org", Login: "alice", Scopes: []string{"admin:org", "repo"}}),
+	}
+}
 
 // TestRepoVariables (card 379): a repository's configuration variables, in both versions.
 // The bodies, the statuses of a success and the names' conventions are documented; the
@@ -27,7 +40,7 @@ func TestRepoVariables(t *testing.T) { //nolint:gocognit,funlen // one repositor
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(variablesApps)
+			f.append(variablesApps()...)
 			send := func(method, viewer, path, body string, status int, message string) reply {
 				t.Helper()
 				r := f.send(method, viewer, path, body, "X-GitHub-Api-Version", version)
@@ -133,7 +146,7 @@ func TestOrgVariables(t *testing.T) { //nolint:gocognit,funlen // one organisati
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(variablesApps)
+			f.append(variablesApps()...)
 			send := func(method, viewer, path, body string, status int, message string) reply {
 				t.Helper()
 				r := f.send(method, viewer, path, body, "X-GitHub-Api-Version", version)
@@ -219,7 +232,7 @@ func TestOrgVariables(t *testing.T) { //nolint:gocognit,funlen // one organisati
 				t.Errorf("shared with the public repository %q, with the private one %q", public, private)
 			}
 			// On the Free plan a private repository reads none.
-			f.append(`{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"free","space":1,"private_repos":1,"seats":5}}`)
+			f.append(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "free", Space: 1, PrivateRepos: 1, Seats: 5}))
 			if public, private := shared("api"), shared("vault"); public != "CHOSEN EVERYWHERE" || private != "" {
 				t.Errorf("on the Free plan: shared with the public repository %q, with the private one %q", public, private)
 			}

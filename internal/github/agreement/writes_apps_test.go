@@ -8,9 +8,10 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -102,8 +103,7 @@ func TestAppWebhookReadsBack(t *testing.T) {
 	en := newEnv(t)
 	cl := en.client(t, "", 100)
 	const slug = "acme-hooked"
-	en.appendEvents(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":"Acme Hooked","owner":"acme","client_id":%q,"public_key":%q,"permissions":{"metadata":"read"},"webhook":{"url":"http://localhost:8181/hook","content_type":"json"}}}`,
-		slug, world.WriterClientID(slug), appkey.PublicPEM(appkey.For(slug))))
+	en.appendEvents(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: "Acme Hooked", Owner: "acme", ClientID: world.WriterClientID(slug), PublicKey: appkey.PublicPEM(appkey.For(slug)), Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookJSON}}))
 	jwt := hookedJWT(t, slug)
 	const path = "/app/hook/config"
 	wrote := cl.send(http.MethodPatch, path, jwt, "", `{"url":"http://localhost:8182/hook","secret":"fake-secret"}`)
@@ -135,8 +135,7 @@ func TestAppRedeliveryReadsBack(t *testing.T) {
 	en := newEnvFor(t, t, withWebhooks(webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))))
 	cl := en.client(t, "", 100)
 	const slug = "acme-down"
-	en.appendEvents(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":"Acme Down","owner":"acme","client_id":%q,"public_key":%q,"permissions":{"metadata":"read"},"webhook":{"url":"http://127.0.0.1:1/hook","content_type":"json"}}}`,
-		slug, world.WriterClientID(slug), appkey.PublicPEM(appkey.For(slug))))
+	en.appendEvents(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: "Acme Down", Owner: "acme", ClientID: world.WriterClientID(slug), PublicKey: appkey.PublicPEM(appkey.For(slug)), Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/hook", ContentType: orgdomain.HookJSON}}))
 	jwt := hookedJWT(t, slug)
 	type item struct {
 		ID         int64  `json:"id"`
@@ -146,7 +145,7 @@ func TestAppRedeliveryReadsBack(t *testing.T) {
 	}
 	list := func() []item {
 		t.Helper()
-		if _, err := en.tw.Deliver(t.Context(), twin.DeliverOptions{}); err != nil {
+		if _, err := en.tw.Deliver(t.Context(), 0); err != nil {
 			t.Fatal(err)
 		}
 		var out []item
@@ -175,10 +174,9 @@ func TestInstallationSuspensionReadsBack(t *testing.T) {
 	en := newEnv(t)
 	cl := en.client(t, "", 100)
 	const slug, token = "acme-paused", "paused-token"
-	en.appendEvents(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":"Acme Paused","owner":"acme","client_id":%[2]q,"public_key":%[3]q,"permissions":{"metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"all","permissions":{"metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":%[4]q,"login":"%[1]s[bot]"}}`,
-		slug, world.WriterClientID(slug), appkey.PublicPEM(appkey.For(slug)), token))
+	en.appendEvents(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: "Acme Paused", Owner: "acme", ClientID: world.WriterClientID(slug), PublicKey: appkey.PublicPEM(appkey.For(slug)), Permissions: map[string]string{"metadata": "read"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: token, Login: slug + "[bot]"}))
 	jwt := hookedJWT(t, slug)
 	type installation struct {
 		ID          int64   `json:"id"`

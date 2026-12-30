@@ -165,7 +165,6 @@ func TestConsumerRehearsesACapture(t *testing.T) {
 	cmd := command(t, "dry-run.sh", "10-rulesets-read")
 	const module = "github.com/jay-aye-see-kay/digital-twins/"
 	testinput.Built(t, module+"cmd/github-twin", module+"cmd/app-key")
-	testinput.Files(t, "../../../internal/world/base.jsonl")
 	cmd.Env = append(cmd.Env, "DRY_RUN_DIR="+work)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("dry-run.sh: %v\n%s", err, out)

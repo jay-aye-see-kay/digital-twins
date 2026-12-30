@@ -77,7 +77,6 @@ func (bellRung) EventType() eventlog.Type     { return "bell_rung" }
 func (bellAnswered) EventType() eventlog.Type { return "bell_answered" }
 func (bellMissed) EventType() eventlog.Type   { return "bell_missed" }
 func (doorMuted) EventType() eventlog.Type    { return "door_muted" }
-func (doorMuted) SelfRecorded()               {}
 func (planPushed) EventType() eventlog.Type   { return "plan_pushed" }
 func (jamScripted) EventType() eventlog.Type  { return "jam_scripted" }
 func (jamScripted) Unstepped()                {}
@@ -296,9 +295,9 @@ type toy struct {
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
-func newToy(t *testing.T, seed string) *toy {
+func newToy(t *testing.T) *toy {
 	t.Helper()
-	return toyOf(t, engine.Config{Clock: stepFrom(t, start()), Seed: strings.NewReader(seed)})
+	return toyOf(t, engine.Config{Clock: stepFrom(t, start())})
 }
 
 // toyOf is a toy of a config, which needs no state and no random source.
@@ -480,14 +479,11 @@ func (t *toy) wantHeard(tb testing.TB, want ...string) {
 // by the control plane and by its API, one way in, on one clock.
 func TestToyTwin(t *testing.T) {
 	t.Parallel()
-	tw := newToy(t, "")
+	tw := newToy(t)
 	c := caller{t, tw.handler()}
 
 	c.want(200, `{"version":"dev","seq":0,"clock":{"now":"2026-01-01T00:00:00Z",`, "GET", "/__control/status", "")
-	c.want(200, `{"appended":[{"seq":1,"at":"2026-01-01T00:00:00Z","actor":"owner","type":"door_added","payload":{"door":"front"}},{"seq":2,"at":"2026-01-01T00:00:01Z"`,
-		"POST", "/__control/events", `{"actor":"owner","type":"door_added","payload":{"door":"front"}}
-
-{"actor":"owner","type":"door_added","payload":{"door":"back"}}`)
+	tw.did(t, "owner", doorAdded{Door: "front"}, doorAdded{Door: "back"})
 
 	// The API writes the same way, and its refusal is the module's.
 	c.want(404, "", "POST", "/doors/side/ring", "")
@@ -524,18 +520,21 @@ func TestToyTime(t *testing.T) {
 	t.Parallel()
 	tw := toyOf(t, engine.Config{Clock: manualAt(t, start())})
 	c := caller{t, tw.handler()}
-	c.want(200, ``, "POST", "/__control/events", `{"actor":"owner","type":"door_added","payload":{"door":"front"}}
-{"actor":"visitor","type":"bell_rung","payload":{"door":"front"}}
-{"at":"2026-01-01T00:00:30Z","actor":"visitor","type":"bell_rung","payload":{"door":"front"}}
-{"at":"2026-01-01T00:01:30Z","actor":"owner","type":"bell_answered","payload":{"door":"front"}}`)
+	at := func(seconds int, actor string, p eventlog.Payload) eventlog.Draft {
+		return eventlog.Draft{At: start().Add(time.Duration(seconds) * time.Second), Actor: actor, Payload: p}
+	}
+	if _, _, err := tw.Do(eventlog.By("owner", doorAdded{Door: "front"}), eventlog.By("visitor", bellRung{Door: "front"}),
+		at(30, "visitor", bellRung{Door: "front"}), at(90, "owner", bellAnswered{Door: "front"})); err != nil {
+		t.Fatal(err)
+	}
 	tw.wantHeard(t, "2 at 0:00 bell_rung front", "3 at 0:30 bell_rung front", "4 at 1:00 bell_missed 2")
-	if at := tw.ReadClock().Now; !at.Equal(start().Add(90 * time.Second)) {
-		t.Errorf("the clock is at %s", at)
+	if now := tw.ReadClock().Now; !now.Equal(start().Add(90 * time.Second)) {
+		t.Errorf("the clock is at %s", now)
 	}
 	before := dump(t, tw)
-	c.want(422, `line 2: invalid timestamp: 2026-01-01T00:01:29Z is before the clock's now, 2026-01-01T00:01:30Z`, "POST", "/__control/events",
-		`{"actor":"owner","type":"door_added","payload":{"door":"back"}}
-{"at":"2026-01-01T00:01:29Z","actor":"owner","type":"door_added","payload":{"door":"side"}}`)
+	if _, n, err := tw.Do(eventlog.By("owner", doorAdded{Door: "back"}), at(89, "owner", doorAdded{Door: "side"})); n != 1 || !errors.Is(err, eventlog.ErrTimestamp) || !strings.Contains(err.Error(), "2026-01-01T00:01:29Z is before the clock's now, 2026-01-01T00:01:30Z") {
+		t.Errorf("one dated back: %d, %v", n, err)
+	}
 	c.want(409, ``, "POST", "/__control/clock", `{"set":"2026-01-01T00:01:29Z"}`)
 	c.want(400, `0 to 9999`, "POST", "/__control/clock", `{"set":"9999-12-31T23:59:59-12:00"}`)
 	if after := dump(t, tw); after != before {
@@ -559,8 +558,8 @@ func TestToyOnAWallClock(t *testing.T) {
 				}
 				return start()
 			}),
-			Seed: strings.NewReader(`{"at":"2025-12-01T00:00:00Z","actor":"owner","type":"door_added","payload":{"door":"front"}}`),
 		})
+		tw.did(t, "owner", doorAdded{Door: "front"})
 		tw.did(t, "visitor", bellRung{Door: "front"})
 		asked = true
 		done, _, err := tw.Do(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}}, eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: "front"}})
@@ -573,21 +572,30 @@ func TestToyOnAWallClock(t *testing.T) {
 	}
 }
 
-// TestToySeed: a seed is told on a clock of its own, whatever the twin's, which goes on from
-// there: what time brought on while it was told, and until then, is made.
-func TestToySeed(t *testing.T) {
+// TestToyGoesOnOnAnotherClock: a twin of a world that was told on a clock of its own goes on
+// from there, whatever its own: what time brought on until then is made.
+func TestToyGoesOnOnAnotherClock(t *testing.T) {
 	t.Parallel()
-	const seed = `{"seq":1,"at":"2026-01-01T00:00:00Z","actor":"owner","type":"door_added","payload":{"door":"front"}}
-{"seq":2,"at":"2026-01-01T00:00:00Z","actor":"visitor","type":"bell_rung","payload":{"door":"front"}}
-{"seq":4,"at":"2026-01-01T00:02:00Z","actor":"visitor","type":"bell_rung","payload":{"door":"front"}}
-`
+	told := toyOf(t, engine.Config{Clock: manualAt(t, start())})
+	told.did(t, "owner", doorAdded{Door: "front"})
+	told.did(t, "visitor", bellRung{Door: "front"})
+	told.advance(t, 2*time.Minute)
+	told.did(t, "visitor", bellRung{Door: "front"})
+	world, err := told.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, clk := range map[string]*clock.Clock{
 		"later":   manualAt(t, start().Add(time.Hour)),
 		"earlier": manualAt(t, start()),
 		"real":    clock.NewWallFrom(func() time.Time { return start().Add(time.Hour) }),
-		"behind":  clock.NewWallFrom(start), // which runs from the seed's end
+		"behind":  clock.NewWallFrom(start), // which runs from the world's end
 	} {
-		tw := toyOf(t, engine.Config{Clock: clk, Seed: strings.NewReader(seed)})
+		state, err := engine.NewState(world, doorbells())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw := toyOf(t, engine.Config{Clock: clk, State: state})
 		want := []string{"2 at 0:00 bell_rung front", "3 at 1:00 bell_missed 2", "4 at 2:00 bell_rung front"}
 		if name == "later" || name == "real" {
 			want = append(want, "5 at 3:00 bell_missed 4", "6 at 3:00 door_muted front")
@@ -596,26 +604,13 @@ func TestToySeed(t *testing.T) {
 		}
 		tw.wantHeard(t, want...)
 	}
-	for bad, says := range map[string]string{
-		strings.Replace(seed, `"seq":4`, `"seq":3`, 1):                                                              "line 3: cannot decode event: it says seq 3, and is event 4",
-		strings.Replace(seed, `"at":"2026-01-01T00:02:00Z",`, "", 1):                                                "line 3: invalid timestamp: no time",
-		seed + "\n" + `{"at":"2026-01-01T00:00:00Z","actor":"owner","type":"door_added","payload":{"door":"back"}}`: "line 5: invalid timestamp: 2026-01-01T00:00:00Z is before",
-	} {
-		state, err := engine.NewState(nil, doorbells())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err := engine.New(engine.Config{Clock: manualAt(t, start()), Rand: rng.New(7), State: state, Seed: strings.NewReader(bad)}); err == nil || !strings.Contains(err.Error(), says) {
-			t.Errorf("%v\nwant %s", err, says)
-		}
-	}
 }
 
 // TestToyChecksKeptObjects: a check reads what a module keeps in memory of rows that never
 // change, with what it is asked to add; and what is rolled back isn't kept.
 func TestToyChecksKeptObjects(t *testing.T) {
 	t.Parallel()
-	tw := newToy(t, "")
+	tw := newToy(t)
 	push := func(to string, plans map[string]string) eventlog.Draft {
 		return eventlog.Draft{Actor: "owner", Payload: planPushed{Door: "front", Plans: plans, To: to}}
 	}
@@ -634,7 +629,7 @@ func TestToyChecksKeptObjects(t *testing.T) {
 // due, the numbers, and the answers.
 func TestToyImage(t *testing.T) {
 	t.Parallel()
-	tw := newToy(t, "")
+	tw := newToy(t)
 	tw.did(t, "owner", doorAdded{Door: "front", Relay: "back"}, doorAdded{Door: "back"})
 	tw.did(t, "visitor", bellRung{Door: "front"})
 	tw.advance(t, 30*time.Second)
@@ -663,7 +658,8 @@ func TestToyImage(t *testing.T) {
 // the engine refuses it refuses for any twin.
 func TestToyControl(t *testing.T) {
 	t.Parallel()
-	tw := newToy(t, `{"seq":1,"at":"2026-01-01T00:00:00Z","actor":"owner","type":"door_added","payload":{"door":"front"}}`)
+	tw := newToy(t)
+	tw.did(t, "owner", doorAdded{Door: "front"})
 	c := caller{t, tw.handler()}
 
 	c.want(200, `{"rules":0}`, "GET", "/__control/faults", "")
@@ -677,11 +673,9 @@ func TestToyControl(t *testing.T) {
 	c.want(200, `{"seconds":2}`, "PUT", "/__control/consistency", `{"seconds":2}`)
 	c.want(200, `{"seconds":2}`, "GET", "/__control/consistency", "")
 
-	c.want(422, `line 1: not allowed: only the twin records this event`, "POST", "/__control/events", `{"actor":"twin","type":"door_muted","payload":{"door":"front"}}`)
-	c.want(400, `line 2: cannot decode event: seq 3 given`, "POST", "/__control/events", "\n"+`{"seq":3,"actor":"owner","type":"door_added","payload":{"door":"back"}}`)
-	c.want(422, `unknown event type`, "POST", "/__control/events", `{"actor":"twin","type":"user_created","payload":{"login":"alice"}}`)
 	c.want(409, ``, "POST", "/__control/clock", `{"set":"2025-01-01T00:00:00Z"}`)
 	c.want(404, `no such control endpoint`, "GET", "/__control/webhooks", "")
+	c.want(404, `no such control endpoint`, "POST", "/__control/events", `{"actor":"owner","type":"door_added","payload":{"door":"back"}}`)
 	c.want(405, `use DELETE or GET or POST`, "PUT", "/__control/faults", "")
 
 	// Whoever waits for a change hears of a write, and of none that is refused.

@@ -4,9 +4,7 @@
 package storyline
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"runtime"
@@ -34,7 +32,6 @@ const DefaultStep = time.Second
 // isn't safe for concurrent use.
 type Line struct {
 	twin   *engine.Shell
-	state  *projection.Projection
 	events []eventlog.Event
 	cursor time.Time
 	step   time.Duration
@@ -55,15 +52,22 @@ func New(start time.Time, modules ...projection.Module) *Line {
 	return l
 }
 
+// On starts a story that is told to a twin there is, from its clock's now. Nobody else asks
+// the twin anything until it is told.
+func On(twin *engine.Shell) *Line {
+	return &Line{twin: twin, cursor: twin.ReadClock().Now, step: DefaultStep}
+}
+
 func (l *Line) open(modules []projection.Module) error {
 	clk, err := clock.NewManual(l.cursor)
 	if err != nil {
 		return err //nolint:wrapcheck // New says whose it is
 	}
-	if l.state, err = engine.NewState(nil, modules...); err != nil {
+	state, err := engine.NewState(nil, modules...)
+	if err != nil {
 		return err //nolint:wrapcheck // as above
 	}
-	if l.twin, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(0), State: l.state}); err != nil {
+	if l.twin, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(0), State: state}); err != nil {
 		return err //nolint:wrapcheck // as above
 	}
 	// Whoever tells a story closes nothing, and SQLite's memory isn't Go's.
@@ -150,7 +154,9 @@ func (l *Line) Ask(fn func(db projection.DB) error) error {
 	if l.err != nil {
 		return l.err
 	}
-	return l.state.Ask(context.Background(), fn) //nolint:wrapcheck // fn's own, or it says what it is
+	// With no Exclusive, which would first make what falls due at this very second: a story's own
+	// writes of the second come before that.
+	return l.twin.Ask(context.Background(), fn) //nolint:wrapcheck // fn's own, or it says what it is
 }
 
 // Image is the world that the story has built, for a twin to go on from.
@@ -159,20 +165,4 @@ func (l *Line) Image() (*projection.Image, error) {
 		return nil, l.err
 	}
 	return l.twin.Image() //nolint:wrapcheck // it says what it is
-}
-
-// JSONL is the story as a seed, one event a line. The same story always gives the same
-// bytes.
-func (l *Line) JSONL() ([]byte, error) {
-	if l.err != nil {
-		return nil, l.err
-	}
-	var out bytes.Buffer
-	enc := json.NewEncoder(&out)
-	for _, ev := range l.events {
-		if err := enc.Encode(ev); err != nil {
-			return nil, fmt.Errorf("a story's event %d: %w", ev.Seq, err)
-		}
-	}
-	return out.Bytes(), nil
 }

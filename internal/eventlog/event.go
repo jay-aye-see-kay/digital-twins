@@ -43,13 +43,6 @@ type Unstepped interface {
 	Unstepped()
 }
 
-// SelfRecorded is a Payload that only the twin writes, as it does what that says (it calls
-// a webhook): nobody can post one (engine.Shell.Append).
-type SelfRecorded interface {
-	Payload
-	SelfRecorded()
-}
-
 // HarnessActor is the actor of what no person of the service caused: the
 // harness's instructions to the twin (a fault rule), and the service's own doings.
 // It is the same in every twin, and a twin lets nobody else have the name.
@@ -82,6 +75,11 @@ type Event struct {
 // Type is the payload's.
 func (e Event) Type() Type { return e.Payload.EventType() }
 
+// Draft is the write as it was given, with its time, to be done again elsewhere.
+func (e Event) Draft() Draft {
+	return Draft{Actor: e.Actor, Installation: e.Installation, Job: e.Job, At: e.At, Payload: e.Payload}
+}
+
 // Valid is why no state would take the write, for what of that needs none.
 func (e Event) Valid() error {
 	switch {
@@ -110,6 +108,9 @@ type Draft struct {
 	// Payload is required, and its type must be a module's.
 	Payload Payload
 }
+
+// By is a draft of what somebody does now.
+func By(actor string, p Payload) Draft { return Draft{Actor: actor, Payload: p} }
 
 // Holds says a time can be written down: its year in UTC has the four digits that JSON's
 // times have.

@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -31,8 +34,8 @@ func newOrgHooks(t *testing.T, app *hookApp, events string) *orgHooks {
 	t.Helper()
 	h := &orgHooks{repoHooks: newRepoHooks(t, app, `"push"`), all: newHookApp(t)}
 	h.all.secret = "the organisation's own"
-	tell(t, h.f, ownerEvent("token_issued", fmt.Sprintf(`{"token":%q,"login":"owen","scopes":["admin:org_hook"]}`, orgHooksToken)))
-	tell(t, h.f, fmt.Sprintf(`{"actor":"alice","type":"token_issued","payload":{"token":%q,"login":"alice","scopes":["admin:org_hook"]}}`, memberHooksToken))
+	h.f.tell(eventlog.By("owen", orgdomain.TokenIssued{Token: orgHooksToken, Login: "owen", Scopes: []string{"admin:org_hook"}}))
+	h.f.tell(eventlog.By("alice", orgdomain.TokenIssued{Token: memberHooksToken, Login: "alice", Scopes: []string{"admin:org_hook"}}))
 	deliver(t, h.f, "")
 	app.received()
 	h.ci.received()
@@ -82,7 +85,7 @@ func TestOrganisationWebhook(t *testing.T) { //nolint:funlen // one life, step b
 	h.git("push", "--quiet", "origin", "HEAD:refs/heads/ci")
 	deliver(t, h.f, "")
 	h.three("push", owedAfter(t, h.f, before))
-	tell(t, h.f, `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"ci","from":"main","commits":[{"message":"One","files":[{"path":"a.txt","content":"a"}]}]}}`)
+	h.f.tell(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "ci", From: "main", Commits: []prdomain.PushedCommit{{Message: "One", Files: []prdomain.File{{Path: "a.txt", Content: "a"}}}}}))
 	h.rest(world.Alice, http.MethodPost, "/repos/acme/api/issues", `{"title":"Red"}`)
 	deliver(t, h.f, "")
 	if got, want := h.all.received(), []string{"push", "push", "issues opened"}; !slices.Equal(got, want) {
@@ -210,29 +213,29 @@ func TestOrganisationWebhookAudience(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newOrgHooks(t, app, `"*"`)
-	repo := func(typ, payload string) func() {
-		return func() { tell(t, h.f, ownerEvent(typ, payload)) }
+	repo := func(p eventlog.Payload) func() {
+		return func() { h.f.tell(eventlog.By("owen", p)) }
 	}
 	steps := []struct {
 		name string
 		step func()
 		want []string
 	}{
-		{"a repository made", repo("repo_created", `{"owner":"acme","name":"fresh","visibility":"private"}`), []string{"label created withheld", "repository created owed"}},
+		{"a repository made", repo(orgdomain.RepoCreated{Owner: "acme", Name: "fresh", Visibility: orgdomain.Private}), []string{"label created withheld", "repository created owed"}},
 		// "GitHub Apps and repository webhooks will not receive this event."
-		{"and deleted", repo("repo_deleted", `{"repo":"acme/fresh"}`), []string{"repository deleted owed"}},
+		{"and deleted", repo(orgdomain.RepoDeleted{Repo: "acme/fresh"}), []string{"repository deleted owed"}},
 		{"a user's repository", func() {
-			tell(t, h.f, `{"actor":"frank","type":"repo_created","payload":{"owner":"frank","name":"own","visibility":"public"}}`)
+			h.f.tell(eventlog.By("frank", orgdomain.RepoCreated{Owner: "frank", Name: "own", Visibility: orgdomain.Public}))
 		}, []string{}},
 		// Told to the App whose check it is alone (documented).
 		{"a check asked for again", func() {
-			tell(t, h.f, fmt.Sprintf(`{"actor":"reviewer[bot]","type":"check_run_created","payload":{"repo":"acme/ledger","head_sha":%q,"name":"lint","status":"completed","conclusion":"failure"}}`, h.tip("main")))
+			h.f.tell(eventlog.By("reviewer[bot]", prdomain.CheckRunCreated{Repo: "acme/ledger", HeadSHA: h.tip("main"), Name: "lint", Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionFailure}))
 			seq := h.f.twin.Status().Seq
-			tell(t, h.f, ownerEvent("check_run_rerequested", fmt.Sprintf(`{"repo":"acme/ledger","run":%d}`, seq)))
+			h.f.tell(eventlog.By("owen", prdomain.CheckRunRerequested{Repo: "acme/ledger", Run: seq}))
 		}, []string{"check_run created owed", "check_run completed owed", "check_suite completed owed"}},
 		// The organisation's own events, which no repository's webhook gets.
-		{"a user blocked", repo("user_blocked", `{"blocker":"acme","user":"frank"}`), []string{"star deleted withheld", "org_block blocked owed"}},
-		{"a team given a repository", repo("team_repo_added", `{"org":"acme","team":"platform","repo":"acme/ledger","permission":"read"}`), []string{"team added_to_repository owed", "team_add owed"}},
+		{"a user blocked", repo(orgdomain.UserBlocked{Blocker: "acme", User: "frank"}), []string{"star deleted withheld", "org_block blocked owed"}},
+		{"a team given a repository", repo(orgdomain.TeamRepoAdded{Org: "acme", Team: "platform", Repo: "acme/ledger", Permission: orgdomain.Read}), []string{"team added_to_repository owed", "team_add owed"}},
 		{"made inactive", func() { h.org(http.MethodPatch, h.one(""), `{"active":false}`, http.StatusOK, nil) }, []string{}},
 		{"made active", func() { h.org(http.MethodPatch, h.one(""), `{"active":true}`, http.StatusOK, nil) }, []string{"ping withheld"}},
 		{"pinged", func() { h.org(http.MethodPost, h.one("/pings"), "", http.StatusNoContent, nil) }, []string{"ping owed"}},

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -211,7 +213,7 @@ func (c lifecycleClient) requestEvents(repo string, number any) []string {
 func TestCodeOwnerWebhooks(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/CODEOWNERS", fmt.Sprintf(`{"message":"Owners","content":%q,"branch":"main"}`,
 		base64.StdEncoding.EncodeToString([]byte("*.go @bob @acme/engineering\n"))))
 	open := func(branch, more string) func() {
@@ -259,7 +261,7 @@ func TestCodeOwnersAskedByAPush(t *testing.T) { //nolint:funlen // one workflow,
 	t.Parallel()
 	gittest.Require(t)
 	h := newPullHooks(t, world.ReviewerHookURL, WithGitDir(t.TempDir()))
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	covers(t, h.f, `"ledger"`, "members")
 	h.branch("bare", "main") // without the file
 	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/CODEOWNERS", fmt.Sprintf(`{"message":"Owners","content":%q,"branch":"main"}`,
@@ -370,7 +372,7 @@ func TestCodeOwnersNotImplemented(t *testing.T) {
 		h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/"+path, body)
 	}
 	const errors = ledgerAPI + "/codeowners/errors"
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	write("main", "docs/CODEOWNERS", "*.go @acme/engineering\n")
 	for _, b := range []string{"plain", "stacked"} {
 		h.branch(b, "main")
@@ -380,7 +382,7 @@ func TestCodeOwnersNotImplemented(t *testing.T) {
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/pulls", `{"title":"Plain","head":"plain","base":"main"}`)    // 2
 	h.rest(world.Bob, http.MethodPost, ledgerAPI+"/pulls", `{"title":"Stacked","head":"stacked","base":"plain"}`) // 3
 	// From now GitHub asks some of the team's members in its place.
-	tell(t, h.f, ownerEvent("team_review_assignment_changed", `{"org":"acme","team":"engineering","enabled":true}`))
+	h.f.tell(eventlog.By("owen", orgdomain.TeamReviewAssignmentChanged{Org: "acme", Team: "engineering", Enabled: true}))
 
 	token, tip, seq := world.Token(world.Alice), h.tip("plain"), h.f.twin.Status().Seq
 	for name, c := range map[string]struct {
@@ -399,7 +401,7 @@ func TestCodeOwnersNotImplemented(t *testing.T) {
 	}
 
 	// On the Free plan a private repository's file asks nobody.
-	tell(t, h.f, `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"free","space":976562499,"private_repos":10000,"seats":10}}`)
+	h.f.tell(eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "free", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
 	if r := h.f.do(http.MethodGet, errors, token, ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "a file that has no effect") {
 		t.Errorf("on Free: %d %s", r.status, r.body)
 	}
@@ -476,7 +478,7 @@ func TestOwnersOfAMovedFile(t *testing.T) {
 func TestAppWithoutMembersReadsATeamsRequest(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/CODEOWNERS", fmt.Sprintf(`{"message":"Owners","content":%q,"branch":"main"}`,
 		base64.StdEncoding.EncodeToString([]byte("*.go @bob @acme/engineering\n"))))
 	h.branch("owned", "main")

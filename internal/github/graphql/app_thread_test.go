@@ -7,9 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -27,7 +29,7 @@ func TestAppResolvedBy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.append(fmt.Sprintf(`{"actor":"mender[bot]","type":"review_thread_resolved","payload":{"repo":"acme/shop","number":1,"thread":%d}}`, id))
+	f.append(eventlog.By("mender[bot]", prdomain.ReviewThreadResolved{Repo: "acme/shop", Number: 1, Thread: id}))
 	bot := obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "shop") { pullRequest(number: 1) { title } }
 		app: node(id: "`+f.threadAuthorID(world.Mender)+`") { ... on Bot { id databaseId login avatarUrl createdAt updatedAt } } }`).Data)["app"])
 	if bot["login"] != world.Mender || !strings.HasPrefix(str(bot["id"]), "BOT_") {
@@ -50,8 +52,8 @@ func TestAppResolvedBy(t *testing.T) {
 		}
 	}
 	// A person who resolves it after is as they were.
-	f.append(fmt.Sprintf(`{"actor":"bob","type":"review_thread_unresolved","payload":{"repo":"acme/shop","number":1,"thread":%[1]d}}
-{"actor":"bob","type":"review_thread_resolved","payload":{"repo":"acme/shop","number":1,"thread":%[1]d}}`, id))
+	f.append(eventlog.By("bob", prdomain.ReviewThreadUnresolved{Repo: "acme/shop", Number: 1, Thread: id}),
+		eventlog.By("bob", prdomain.ReviewThreadResolved{Repo: "acme/shop", Number: 1, Thread: id}))
 	f.ask(world.Alice, fmt.Sprintf(`{ node(id: %q) { ... on PullRequestReviewThread { resolvedBy { login url isViewer viewerCanFollow } } } }`, thread)).
 		want(t, `{"node":{"resolvedBy":{"login":"bob","url":"https://github.com/bob","isViewer":false,"viewerCanFollow":true}}}`)
 }
@@ -62,7 +64,7 @@ func TestAppResolvedBy(t *testing.T) {
 func TestAppParticipant(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppWriters(t)
-	f.append(`{"actor":"mender[bot]","type":"issue_comment_posted","payload":{"repo":"acme/shop","number":1,"body":"x"}}`)
+	f.append(eventlog.By("mender[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "x"}))
 	const fields = `__typename id databaseId login url resourcePath avatarUrl name email isViewer viewerCanFollow isEmployee who: login called: name ...More`
 	for _, pull := range []string{
 		`repository(owner: "acme", name: "shop") { pullRequest(number: 1) { %s } }`,
@@ -92,7 +94,7 @@ func TestAppParticipant(t *testing.T) {
 // acme/api#3.
 func (f *fixture) threadAuthorID(slug string) string {
 	f.t.Helper()
-	f.append(fmt.Sprintf(`{"actor":"%s[bot]","type":"review_submitted","payload":{"repo":"acme/api","number":3,"state":"commented","body":"x"}}`, slug))
+	f.append(eventlog.By(slug+"[bot]", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Body: "x"}))
 	r := f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { reviews(last: 1) { nodes { author { ... on Bot { id } } } } } } }`)
 	nodes := arr(obj(obj(obj(obj(r.Data)["repository"])["pullRequest"])["reviews"])["nodes"])
 	if len(nodes) != 1 {
@@ -112,13 +114,29 @@ const (
 	onReplied         = "deleting a thread's first comment while it has replies"
 	onUnresolved      = "that isn't resolved"
 	onEarlierHead     = "an earlier commit than the head"
-	lockShop          = `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`
-	archiveShop       = `{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/shop"}}`
-	askTeamOnShop     = `{"actor":"owen","type":"team_repo_added","payload":{"org":"acme","team":"engineering","repo":"acme/shop","permission":"read"}}
-{"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/shop","number":1,"team":"engineering"}}`
-	startThenPush = `{"actor":"mender[bot]","type":"review_started","payload":{"repo":"acme/shop","number":1,"body":"x"}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/shop","branch":"bulk-discount","commits":[{"message":"More","files":[{"path":"more.go","content":"package shop\n"}]}]}}`
 )
+
+func lockShop() []eventlog.Draft {
+	return []eventlog.Draft{eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1})}
+}
+
+func archiveShop() []eventlog.Draft {
+	return []eventlog.Draft{eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/shop"})}
+}
+
+func askTeamOnShop() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/shop", Permission: orgdomain.Read}),
+		eventlog.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "engineering"}),
+	}
+}
+
+func startThenPush() []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By("mender[bot]", prdomain.ReviewStarted{Repo: "acme/shop", Number: 1, Body: "x"}),
+		eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/shop", Branch: "bulk-discount", Commits: []prdomain.PushedCommit{{Message: "More", Files: []prdomain.File{{Path: "more.go", Content: "package shop\n"}}}}}),
+	}
+}
 
 // TestAppThreadViewerCan: a review comment's and a thread's viewerCan* say to
 // an App what the writes they speak for then do, or the write's own
@@ -133,14 +151,20 @@ func TestAppThreadViewerCan(t *testing.T) {
 		name, app, author string
 		typ               string // review_submitted unless it says
 		ask               apptest.Ask
-		repo, then        string // acme/shop, and nothing, unless they say
+		repo              string
+		about             func(root int64) eventlog.Draft // the comment, by its ID
+		then              []eventlog.Draft                // acme/shop, and nothing, unless they say
 		// What each field says: yes, no, or words of the mutation's
 		// NOT_IMPLEMENTED.
 		update, remove, reply, resolve, unresolve string
 	}{
 		{name: "its own", app: world.Mender, author: "mender[bot]", update: yes, remove: yes, reply: yes, resolve: yes, unresolve: onUnresolved},
-		{name: "its own, resolved", app: world.Mender, author: "mender[bot]", then: `{"actor":"bob","type":"review_thread_resolved","payload":{"repo":"acme/shop","number":1,"thread":%d}}`, update: yes, remove: yes, reply: yes, resolve: "already resolved", unresolve: yes},
-		{name: "its own, answered", app: world.Mender, author: "mender[bot]", then: `{"actor":"bob","type":"review_submitted","payload":{"repo":"acme/shop","number":1,"state":"commented","comments":[{"reply_to":%d,"body":"y"}]}}`, update: yes, remove: onReplied, reply: yes, resolve: yes, unresolve: onUnresolved},
+		{name: "its own, resolved", app: world.Mender, author: "mender[bot]", about: func(root int64) eventlog.Draft {
+			return eventlog.By("bob", prdomain.ReviewThreadResolved{Repo: world.RepoShop, Number: 1, Thread: root})
+		}, update: yes, remove: yes, reply: yes, resolve: "already resolved", unresolve: yes},
+		{name: "its own, answered", app: world.Mender, author: "mender[bot]", about: func(root int64) eventlog.Draft {
+			return eventlog.By("bob", prdomain.ReviewSubmitted{Repo: world.RepoShop, Number: 1, State: prdomain.Commented, Comments: []prdomain.InlineComment{{ReplyTo: root, Body: "y"}}})
+		}, update: yes, remove: onReplied, reply: yes, resolve: yes, unresolve: onUnresolved},
 		{name: "its own, contents:read", app: world.Gate, author: "gate[bot]", update: yes, remove: yes, reply: yes, resolve: no, unresolve: no},
 		{name: "its own, contents narrowed", app: world.Mender, author: "mender[bot]", ask: apptest.Ask{Permissions: push}, update: yes, remove: yes, reply: yes, resolve: no, unresolve: no},
 		{name: "its own, narrowed to read", app: world.Mender, author: "mender[bot]", ask: apptest.Ask{Permissions: map[string]string{"pull_requests": "read", "contents": "write"}}, update: no, remove: no, reply: no, resolve: no, unresolve: no},
@@ -148,15 +172,15 @@ func TestAppThreadViewerCan(t *testing.T) {
 		{name: "another App's", app: world.Mender, author: "critic[bot]", update: onAnothersComment, remove: onAnothersComment, reply: yes, resolve: onAnothersThread, unresolve: onAnothersThread},
 		{name: "public, narrowed away", app: world.Mender, author: "mender[bot]", ask: apptest.Ask{Repositories: []string{"shop"}}, repo: world.RepoAPI, update: no, remove: no, reply: no, resolve: no, unresolve: no},
 		{name: "its own, pending", app: world.Mender, author: "mender[bot]", typ: "review_started", update: onPendingComment, remove: onPendingComment, reply: onPendingComment, resolve: onPendingThread, unresolve: onPendingThread},
-		{name: "locked", app: world.Mender, author: "mender[bot]", then: lockShop, update: onLocked, remove: onLocked, reply: onLocked, resolve: onLocked, unresolve: onLocked},
-		{name: "archived", app: world.Mender, author: "mender[bot]", then: archiveShop, update: no, remove: no, reply: no, resolve: no, unresolve: no},
-		{name: "a team asked", app: world.Mender, author: "mender[bot]", then: askTeamOnShop, update: yes, remove: yes, reply: yes, resolve: yes, unresolve: onUnresolved},
-		{name: "a pending review of an earlier head", app: world.Mender, author: "mender[bot]", then: startThenPush, update: yes, remove: yes, reply: onEarlierHead, resolve: yes, unresolve: onUnresolved},
+		{name: "locked", app: world.Mender, author: "mender[bot]", then: lockShop(), update: onLocked, remove: onLocked, reply: onLocked, resolve: onLocked, unresolve: onLocked},
+		{name: "archived", app: world.Mender, author: "mender[bot]", then: archiveShop(), update: no, remove: no, reply: no, resolve: no, unresolve: no},
+		{name: "a team asked", app: world.Mender, author: "mender[bot]", then: askTeamOnShop(), update: yes, remove: yes, reply: yes, resolve: yes, unresolve: onUnresolved},
+		{name: "a pending review of an earlier head", app: world.Mender, author: "mender[bot]", then: startThenPush(), update: yes, remove: yes, reply: onEarlierHead, resolve: yes, unresolve: onUnresolved},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newAppWriters(t)
-			comment, thread := f.toldInline(c.author, cmp.Or(c.typ, "review_submitted"), cmp.Or(c.repo, world.RepoShop), c.then)
+			comment, thread := f.toldInline(c.author, c.typ == "review_started", cmp.Or(c.repo, world.RepoShop), c.about, c.then...)
 			token := "token:" + apps.Token(c.app, world.Org, c.ask).Token
 			f.checkCannotUpdate(token, comment, c.update, c.name == "archived")
 			// In an order where no accepted write changes a later answer, but
@@ -181,32 +205,28 @@ func TestAppThreadViewerCan(t *testing.T) {
 }
 
 // toldInline tells a review by the actor with one inline comment, then the
-// events then, which may name the comment as %d. It returns the comment's node
+// events then, the first of them about the comment. It returns the comment's node
 // ID and its thread's.
-func (f *fixture) toldInline(author, typ, repo, then string) (comment, thread string) {
+func (f *fixture) toldInline(author string, started bool, repo string, about func(root int64) eventlog.Draft, then ...eventlog.Draft) (comment, thread string) {
 	f.t.Helper()
-	number, at := 1, `{"path":"price.go","line":5,"body":"x"}`
+	number, at := 1, prdomain.InlineComment{Path: "price.go", Line: 5, Body: "x"}
 	if repo == world.RepoAPI {
-		number, at = 3, `{"path":"config.go","line":17,"body":"x"}`
+		number, at = 3, prdomain.InlineComment{Path: "config.go", Line: 17, Body: "x"}
 	}
-	state := ""
-	if typ == "review_submitted" {
-		state = `"state":"commented",`
+	var told eventlog.Payload = prdomain.ReviewSubmitted{Repo: repo, Number: number, State: prdomain.Commented, Comments: []prdomain.InlineComment{at}}
+	if started {
+		told = prdomain.ReviewStarted{Repo: repo, Number: number, Comments: []prdomain.InlineComment{at}}
 	}
-	evs := twintest.Appended(f.t, f.tw, func() {
-		f.append(fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":%q,"number":%d,%s"comments":[%s]}}`, author, typ, repo, number, state, at))
-	})
+	evs := f.append(eventlog.By(author, told))
 	_, repoID, _, err := ids.ParseRepoNode(f.subjectID(world.Owner, repo, 1))
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	root := ids.Child(evs[0].Seq, 1)
-	if strings.Contains(then, "%d") {
-		then = fmt.Sprintf(then, root)
+	if about != nil {
+		f.append(about(root))
 	}
-	if then != "" {
-		f.append(then)
-	}
+	f.append(then...)
 	return ids.NodeInRepo(ids.ReviewComment, repoID, root), ids.NodeInRepo(ids.ReviewThread, repoID, root)
 }
 

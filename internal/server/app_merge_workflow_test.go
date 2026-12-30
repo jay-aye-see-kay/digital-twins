@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -65,7 +67,7 @@ func TestAppMergesPull(t *testing.T) {
 			gate, mender := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token, apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 			readOnly := apps.Token(world.Mender, world.Org, apptest.Ask{Permissions: map[string]string{"contents": "read", "pull_requests": "write"}}).Token
 			// Before the rule, which holds everyone to a pull request.
-			tell(t, f, `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/shop","branch":"main","commits":[{"message":"Move on","files":[{"path":"NEWS.md","content":"news\n"}]}]}}`)
+			f.tell(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/shop", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Move on", Files: []prdomain.File{{Path: "NEWS.md", Content: "news\n"}}}}}))
 			if r := f.do(http.MethodPut, "/repos/acme/shop/branches/main/protection", world.Token(world.Owner),
 				`{"required_status_checks":{"strict":true,"contexts":["ci"]},"enforce_admins":true,"required_pull_request_reviews":{"required_approving_review_count":1},"restrictions":null}`); r.status != http.StatusOK {
 				t.Fatalf("main's rule: %d %s", r.status, r.body)

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -69,7 +71,7 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	const ops = "/repos/" + world.RepoOps
 	alice := world.Token(world.Alice)
 	dir := t.TempDir()
@@ -178,10 +180,7 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 	}
 
 	// The builds end, one with an output and one that nobody tells of its own.
-	bot := func(job int64, more string) {
-		t.Helper()
-		tell(t, f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%d,%s}}`, world.RepoOps, job, more))
-	}
+	bot := func(job int64, more string) { t.Helper(); f.report(world.RepoOps, job, more) }
 	runner := `"runner":{"id":1,"name":"r-1","group_id":1,"group_name":"Default"}`
 	bot(ids["build (linux)"], `"status":"in_progress",`+runner)
 	bot(ids["build (linux)"], `"conclusion":"success","outputs":{"file":"ops-linux.tgz"}`)
@@ -220,7 +219,7 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 	})
 
 	// A run that somebody told, with its plan: nobody worked its contexts out.
-	tell(t, f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/told.yml","name":"Told","event":"push","sha":%q,"branch":"main","title":"Told","jobs":[{"key":"a","name":"a","labels":["x"]}]}}`, world.RepoOps, sha))
+	f.tell(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoOps, Path: ".github/workflows/told.yml", Name: "Told", Event: "push", SHA: sha, Branch: "main", Title: "Told", Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
 	readerDecode(t, f.do(http.MethodGet, ops+"/actions/runs", alice, ""), http.StatusOK, &runs)
 	run = runs.WorkflowRuns[0].ID
 	twintest.WantNothingAppended(t, f.twin, func() {

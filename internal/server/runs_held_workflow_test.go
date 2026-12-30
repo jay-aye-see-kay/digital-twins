@@ -9,6 +9,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -24,7 +25,7 @@ func TestConsumerWaitsForChecksToAppear(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk})
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk})
 	j := jobTokens{t, f}
 	alice := world.Token(world.Alice)
 	const api = "/repos/" + world.RepoOps

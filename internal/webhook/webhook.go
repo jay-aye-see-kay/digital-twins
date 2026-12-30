@@ -3,8 +3,8 @@
 //
 // A delivery is an effect, so it isn't an event. The Outbox works each one out
 // in the transaction of the event that causes it, payload included, and has it as a row,
-// frozen: a pure function of the writes, the origin the payloads' URLs have, and
-// where the load of a seed ended. What the consumer answered comes from outside, so
+// frozen: a pure function of the writes and of the origin the payloads' URLs
+// have. What the consumer answered comes from outside, so
 // that is an event (internal/eventlog/hookdomain).
 //
 // How a delivery is kept, sent, recorded and waited for is any twin's
@@ -118,7 +118,6 @@ type State = outbox.State
 // The states (docs/webhooks.md#driving-it).
 const (
 	Owed      = outbox.Owed
-	Past      = outbox.Past
 	Withheld  = outbox.Withheld
 	InFlight  = outbox.InFlight
 	Attempted = outbox.Attempted
@@ -216,9 +215,9 @@ func (d Delivery) Class() string {
 func DeliveryOf(c outbox.Call) Delivery {
 	d := Delivery{Call: c, Details: detailsOf(c)}
 	if c.Recorded != nil {
-		if p, ok := c.Recorded.Payload.(hookdomain.DeliveryAttempted); ok {
-			d.Attempt, d.Reason = &Attempt{Seq: c.Recorded.Seq, At: c.Recorded.At, DeliveryAttempted: p}, unsettled(p)
-		}
+		d.Attempt = &Attempt{Seq: c.Recorded.Seq, At: c.Recorded.At}
+		c.Recorded.Is(&d.Attempt.DeliveryAttempted)
+		d.Reason = unsettled(d.Attempt.DeliveryAttempted)
 	}
 	return d
 }

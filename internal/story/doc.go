@@ -1,18 +1,17 @@
 // Package story is a fluent builder for event stories: the small, readable
-// worlds that tests and the seed file are made of.
+// worlds that tests and the example world are made of.
 //
 //	w := story.New(t0)
 //	w.User("alice")
 //	acme := w.Org("acme", "alice")
 //	acme.Member("bob").Public()
 //	acme.Repo("api").Private().Collaborator("bob", orgdomain.Write)
-//	jsonl, err := w.JSONL()
+//	img, err := w.Image()
 //
 // # One validation
 //
-// The builder has no rules of its own. Every step appends an event to a real
-// eventlog.Log with the organisation domain's validation, exactly as the seed
-// loader and the control plane do. A story that GitHub would refuse (a
+// The builder has no rules of its own. Every step is a write to an engine with the twin's
+// modules, as an API's and the control plane's are. A story that GitHub would refuse (a
 // collaborator who doesn't exist, a member who isn't invited, a timestamp that
 // goes backwards) fails, and the error wraps the check's own sentinel, so errors.Is(err,
 // eventlog.ErrReference) works.
@@ -22,7 +21,7 @@
 // A fluent chain has no place to return an error, so the first failure is
 // remembered and every later step does nothing (one mistake isn't buried
 // under the errors it causes). Err reports it, and so does everything that
-// reads the story out: Events, Log, Save and JSONL. Tests can call Check to
+// reads the story out: Events and Image. Tests can call Check to
 // fail at once.
 //
 // # Handles, and creation that waits

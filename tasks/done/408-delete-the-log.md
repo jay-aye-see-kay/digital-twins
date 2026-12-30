@@ -29,7 +29,7 @@ Until here red was allowed. This card ends that.
 
 ## Done when
 
-- [ ] `mise run verify` passes: all but `TestBaseHasNoBuildForEver`, which is [413](../ready/413-no-more-events.md)'s.
+- [ ] `mise run verify` passes: all but `TestBaseHasNoBuildForEver`, which is [413](413-no-more-events.md)'s.
 - [x] `mise run fidelity` has no divergence that main didn't.
 - [ ] `mise run mutants`, by the main session.
 
@@ -75,5 +75,5 @@ Do it in one commit once nobody works beside it (415), by a script: import paths
 
 ### For later cards
 
-- **413**: what goes with seeds is in [its list](../ready/413-no-more-events.md#in-scope).
+- **413**: what goes with seeds is in [its list](413-no-more-events.md#in-scope).
 - **415**: dead on main too, and left: `prproj.Reader`'s `ReleaseAnywhere` and `EnvironmentReviewerAccount`, `prproj.ListState`, `scope.InScopeFields`, and the columns `reviews.dismissed_by_id` and `gone_issues.to_repo_id`, which nothing reads. `execOne`, `exec` and `one` of `prproj` and `orgproj` are `Tx.Exec`, `ExecAll` and `Get` with an error that nobody can answer: 433 calls.

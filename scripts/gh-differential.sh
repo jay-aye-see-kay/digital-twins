@@ -15,8 +15,6 @@
 # pull requests of sandbox-a to view (default "1 11": a plain one and one from
 # a fork). Card 147 uses GH_DIFF_CHECKS_ONLY=1 for just pr status, pr view and
 # pr checks, and GH_DIFF_PERSONAS='alpha bravo charlie' to omit flagged admin.
-# On the twin side, GH_DIFF_SEED_FILE may point to a snapshot taken before
-# fixture cleanup so pr status sees the same open pull request as on GitHub.
 #
 # Only the github side talks to GitHub, and only read-only, with the persona
 # tokens docs/test-org.md sets up (GH_CONFIG_DIR=~/.config/gh-ghtwin/<persona>,
@@ -58,17 +56,11 @@ OUT=$(cd "$OUT" && pwd)
 
 if [ "$SIDE" = twin ]; then
   HOST=github.localhost
-  # The twin, serving the lab world (or an explicit pre-cleanup snapshot).
-  SEED=${GH_DIFF_SEED_FILE:-$WORK/lab.jsonl}
-  if [ -z "${GH_DIFF_SEED_FILE:-}" ]; then
-    (cd "$root" && go run ./cmd/fidelity lab-seed "$SEED")
-  elif [ ! -f "$SEED" ] || [ ! -r "$SEED" ]; then
-    echo "cannot read GH_DIFF_SEED_FILE: $SEED" >&2
-    exit 2
-  fi
+  # The twin, serving the lab world.
   (cd "$root" && go build -o "$WORK/github-twin" ./cmd/github-twin)
+  (cd "$root" && go run ./cmd/fidelity lab-snapshot "$WORK/github-twin" "$WORK/lab.db")
   : >"$WORK/twin.log" # or the loop may read it before the background shell makes it
-  "$WORK/github-twin" --addr 127.0.0.1:0 --seed-file "$SEED" --clock-step 0 2>"$WORK/twin.log" &
+  "$WORK/github-twin" --addr 127.0.0.1:0 --from-snapshot "$WORK/lab.db" 2>"$WORK/twin.log" &
   TWIN_PID=$!
   for _ in $(seq 1 100); do
     ADDR=$(sed -n 's|^github-twin: listening on http://\([^ ]*\) .*|\1|p' "$WORK/twin.log")
@@ -84,8 +76,8 @@ if [ "$SIDE" = twin ]; then
   for p in $PERSONAS; do
     scopes='["gist","read:org","repo"]'
     [ "$p" != admin ] || scopes='["admin:org","delete_repo","gist","repo"]'
-    printf '{"actor":"twin","type":"token_issued","payload":{"token":"gho_twin_%s","login":"ghtwin-%s","scopes":%s,"oauth_client_id":"178c6fc778ccc68e1d6a"}}\n' "$p" "$p" "$scopes"
-  done | curl -sf -o /dev/null --data-binary @- "http://$ADDR/__control/events"
+    curl -sSf -o /dev/null -X PUT -d "{\"tokens\":{\"gho_twin_$p\":{\"scopes\":$scopes}}}" "http://$ADDR/__control/users/ghtwin-$p"
+  done
   token() { echo "gho_twin_$1"; }
   net_env() { echo "HTTP_PROXY=http://$ADDR" "http_proxy=http://$ADDR" "HTTPS_PROXY=http://127.0.0.1:9" "https_proxy=http://127.0.0.1:9"; }
   protocol=http

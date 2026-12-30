@@ -6,8 +6,8 @@ import "net"
 
 // Origin is where a twin is reached with no request to tell, for the addresses in its
 // webhooks: told, if the command was, or the address it listens on, over loopback when that
-// is every address. The twin is made once that is known, as it derives webhooks while it
-// loads its seed.
+// is every address. The twin is made once that is known, as each webhook is
+// frozen when it is caused.
 func Origin(told string, addr net.Addr) string {
 	if told != "" {
 		return told

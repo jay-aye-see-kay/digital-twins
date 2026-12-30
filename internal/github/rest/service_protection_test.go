@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -18,20 +20,24 @@ import (
 // is an owner, bob has write on both, dana sees only acme/api.
 
 const (
-	noProtection   = `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null}`
-	oneApproval    = `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":{"required_approving_review_count":1},"restrictions":null}`
-	reviewsPart    = "/required_pull_request_reviews"
-	checksPart     = "/required_status_checks"
-	contextsPart   = checksPart + "/contexts"
-	enforcePart    = "/enforce_admins"
-	signedPart     = "/required_signatures"
-	pushersPart    = "/restrictions"
-	unimplemented  = "not implemented: "
-	noAppGrant     = "Resource not accessible by integration"
-	onTeam         = `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}`
+	noProtection  = `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null}`
+	oneApproval   = `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":{"required_approving_review_count":1},"restrictions":null}`
+	reviewsPart   = "/required_pull_request_reviews"
+	checksPart    = "/required_status_checks"
+	contextsPart  = checksPart + "/contexts"
+	enforcePart   = "/enforce_admins"
+	signedPart    = "/required_signatures"
+	pushersPart   = "/restrictions"
+	unimplemented = "not implemented: "
+	noAppGrant    = "Resource not accessible by integration"
+
 	needsAdmin     = "Must have admin rights to Repository."
 	msgPlainAbsent = "Not Found"
 )
+
+func onTeam() []eventlog.Draft {
+	return []eventlog.Draft{eventlog.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10})}
+}
 
 func protectionPath(repo, branch string) string {
 	return "/repos/" + repo + "/branches/" + branch + "/protection"
@@ -104,7 +110,7 @@ type answer struct {
 func TestProtectionWho(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(onTeam)
+	f.append(onTeam()...)
 	wantStatus(t, f.send(http.MethodPut, world.Owner, protectionPath("acme/ops", "main"), oneApproval), http.StatusOK, "")
 	absent, forbidden := answer{http.StatusNotFound, msgPlainAbsent}, answer{http.StatusForbidden, needsAdmin}
 	anonymous := answer{http.StatusUnauthorized, "Requires authentication"}
@@ -142,9 +148,9 @@ func TestProtectionApps(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppWriters(t)
 	for slug, grant := range map[string]string{"ruler": "write", "looker": "read"} {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme","permissions":{"administration":%[2]q,"contents":"read","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"selected","repositories":["shop","api"],"permissions":{"administration":%[2]q,"contents":"read","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"%[1]s-token","login":"%[1]s[bot]"}}`, slug, grant))
+		f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", Permissions: map[string]string{"administration": grant, "contents": "read", "metadata": "read"}}),
+			eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop", "api"}, Permissions: map[string]string{"administration": grant, "contents": "read", "metadata": "read"}}),
+			eventlog.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}))
 	}
 	const ruler, looker = "token:ruler-token", "token:looker-token"
 	noGrant, absent := answer{http.StatusForbidden, noAppGrant}, answer{http.StatusNotFound, msgPlainAbsent}
@@ -190,7 +196,7 @@ func TestProtectionPlan(t *testing.T) {
 	f.refusedOnAll(world.Bob, "acme/ops", "main", answer{http.StatusNotFound, msgPlainAbsent}, answer{http.StatusForbidden, needsAdmin})
 	wantStatus(t, f.get(world.Owner, protectionPath("acme/api", "main")), http.StatusOK, "")
 
-	f.append(onTeam)
+	f.append(onTeam()...)
 	unprotected, noReviews := answer{http.StatusNotFound, "Branch not protected"}, "Required pull request reviews not enabled"
 	ops := protectionPath("acme/ops", "main")
 	wantStatus(t, f.get(world.Owner, ops), unprotected.status, unprotected.message)
@@ -209,10 +215,10 @@ func TestProtectionPlan(t *testing.T) {
 func TestProtectionWithoutARule(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(onTeam)
+	f.append(onTeam()...)
 	noBranch := answer{http.StatusNotFound, "Branch not found"}
 	for _, repo := range []string{"acme/api", "acme/ops"} {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":%q,"pattern":"gone/*","rule":{"reviews":{"approvals":1}}}}`, repo))
+		f.append(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: repo, Pattern: "gone/*", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}))
 		f.refusedOnAll(world.Owner, repo, "no-such-branch", noBranch, noBranch)
 		f.refusedOnAll(world.Owner, repo, "gone%2F%2A", noBranch, noBranch)
 
@@ -228,7 +234,7 @@ func TestProtectionWithoutARule(t *testing.T) {
 			}
 		}
 	}
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	twintest.WantNothingAppended(t, f.tw, func() {
 		wantStatus(t, f.send(http.MethodPut, world.Owner, protectionPath("acme/api", "main"), oneApproval), http.StatusForbidden, msgArchived)
 	})
@@ -441,7 +447,7 @@ func TestProtectionUnderAWildcard(t *testing.T) {
 	const fix = "fix-typo"
 	path := protectionPath("acme/api", fix)
 	wantStatus(t, f.get(world.Owner, path), http.StatusNotFound, "Branch not protected")
-	f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"fix-*","rule":{"reviews":{"approvals":3}}}}`)
+	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "fix-*", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 3}}}))
 	wild := f.get(world.Owner, path)
 	wantStatus(t, wild, http.StatusOK, "")
 	if o := wild.object(t); o["url"] != "http://twin.test"+path || sub(t, o, "required_pull_request_reviews")["required_approving_review_count"] != 3.0 {

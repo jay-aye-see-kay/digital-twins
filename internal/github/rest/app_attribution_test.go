@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -15,15 +17,10 @@ import (
 
 const viaApp = "performed_via_github_app"
 
-// appended appends events and returns the first's sequence, which is the ID
-// of the comment or review it makes.
-func (f *fixture) appended(jsonl string) int64 {
+// appended does a write and returns its number, which is the ID of the comment or review it makes.
+func (f *fixture) appended(d eventlog.Draft) int64 {
 	f.t.Helper()
-	evs := twintest.Appended(f.t, f.tw, func() { f.append(jsonl) })
-	if len(evs) == 0 {
-		f.t.Fatalf("nothing appended: %s", jsonl)
-	}
-	return evs[0].Seq
+	return f.append(d)[0].Seq
 }
 
 // TestAppAttribution: what a bot and a person wrote, as every kind of reader
@@ -34,7 +31,7 @@ func (f *fixture) appended(jsonl string) int64 {
 func TestAppAttribution(t *testing.T) {
 	f, apps := newAppWriters(t)
 	post := func(actor, repo string) int64 {
-		return f.appended(fmt.Sprintf(`{"actor":%q,"type":"issue_comment_posted","payload":{"repo":%q,"number":1,"body":"x"}}`, actor, repo))
+		return f.appended(eventlog.By(actor, prdomain.IssueCommentPosted{Repo: repo, Number: 1, Body: "x"}))
 	}
 	shop, api := map[int64]string{}, map[int64]string{} // comment to its App, "" for a person's
 	for _, slug := range []string{world.Gate, world.Critic} {
@@ -43,9 +40,9 @@ func TestAppAttribution(t *testing.T) {
 	shop[post(world.Bob, world.RepoShop)] = ""
 	api[post("critic[bot]", world.RepoAPI)] = world.Critic
 	api[post(orgdomain.ActionsBot, world.RepoAPI)] = orgdomain.ActionsApp
-	review := f.appended(`{"actor":"gate[bot]","type":"review_submitted","payload":{"repo":"acme/shop","number":1,"state":"commented","body":"x","comments":[{"path":"price.go","line":5,"body":"x"}]}}`)
-	approval := f.appended(`{"actor":"bob","type":"review_submitted","payload":{"repo":"acme/shop","number":1,"state":"approved"}}`)
-	f.append(fmt.Sprintf(`{"actor":"mender[bot]","type":"review_dismissed","payload":{"repo":"acme/shop","number":1,"review":%d,"message":"Out of date"}}`, approval))
+	review := f.appended(eventlog.By("gate[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Body: "x", Comments: []prdomain.InlineComment{{Path: "price.go", Line: 5, Body: "x"}}}))
+	approval := f.appended(eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Approved}))
+	f.append(eventlog.By("mender[bot]", prdomain.ReviewDismissed{Repo: "acme/shop", Number: 1, Review: approval, Message: "Out of date"}))
 
 	token := func(slug string) string { return "token:" + apps.Token(slug, world.Org, apptest.Ask{}).Token }
 	type reader struct{ name, login string }
@@ -241,14 +238,15 @@ func TestAppWriteReadsBack(t *testing.T) {
 // appended. A repository out of reach and a missing issue are answered first.
 func TestAppUnrenderable(t *testing.T) {
 	const refusal = "not implemented: an App registered without its homepage or permissions"
-	for name, told := range map[string]string{
-		"neither": "", "no homepage": `,"permissions":{"pull_requests":"write","metadata":"read"}`, "no permissions": `,"url":"https://acme.test/blank"`,
+	for name, app := range map[string]orgdomain.AppRegistered{
+		"neither": {}, "no homepage": {Permissions: map[string]string{"pull_requests": "write", "metadata": "read"}}, "no permissions": {URL: "https://acme.test/blank"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, _ := newAppWriters(t)
-			f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"blank","name":"Blank","owner":"acme"` + told + `}}
-{"actor":"owen","type":"app_installed","payload":{"app":"blank","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"pull_requests":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"blank-token","login":"blank[bot]"}}`)
+			app.Slug, app.Name, app.Owner = "blank", "Blank", "acme"
+			f.append(eventlog.By("owen", app),
+				eventlog.By("owen", orgdomain.AppInstalled{App: "blank", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"pull_requests": "write", "metadata": "read"}}),
+				eventlog.By("twin", orgdomain.TokenIssued{Token: "blank-token", Login: "blank[bot]"}))
 			for _, c := range []struct {
 				path, body, message string
 				status              int
@@ -263,9 +261,9 @@ func TestAppUnrenderable(t *testing.T) {
 				twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, "token:blank-token", "/repos/acme/"+c.path, c.body) })
 				wantStatus(t, r, c.status, c.message)
 			}
-			// A seed can still tell one: its readers get the same refusal, not a
+			// A story can still tell one: its readers get the same refusal, not a
 			// null that says no App.
-			f.append(`{"actor":"blank[bot]","type":"issue_comment_posted","payload":{"repo":"acme/shop","number":1,"body":"x"}}`)
+			f.append(eventlog.By("blank[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "x"}))
 			wantStatus(t, f.get(world.Owner, "/repos/acme/shop/issues/1/comments"), http.StatusNotImplemented, refusal)
 		})
 	}

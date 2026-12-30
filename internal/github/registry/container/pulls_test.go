@@ -25,6 +25,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgimage"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -37,7 +38,7 @@ const (
 func (f *registryOf) pushed(repository, tag string) pkgdomain.ContainerManifestPushed {
 	f.t.Helper()
 	var found pkgdomain.ContainerManifestPushed
-	for _, e := range f.twin.EventsAfter(0) {
+	for _, e := range slices.Concat(twintest.Told(f.t, world.StoryPackages), f.twin.EventsAfter(0)) {
 		if p, ok := e.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == repository && p.Tag == tag {
 			found = p
 		}

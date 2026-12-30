@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -40,7 +41,7 @@ func TestCreateRepository(t *testing.T) {
 	r.want(t, `{"createRepository":{"repository":{"nameWithOwner":"frank/blog"}}}`)
 
 	// A member who creates one is its admin, even with no base permission.
-	f.append(`{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","default_repository_permission":"none","members_can_create_private_repositories":true}}`)
+	f.append(eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.None), MembersCanCreatePrivateRepositories: new(true)}))
 	r = f.ask("dana", fmt.Sprintf(`mutation { createRepository(input: {name: "site", ownerId: %q, visibility: PRIVATE}) { repository { nameWithOwner viewerPermission } } }`, acme))
 	r.want(t, `{"createRepository":{"repository":{"nameWithOwner":"acme/site","viewerPermission":"ADMIN"}}}`)
 	f.ask("dana", `{ repository(owner: "acme", name: "site") { viewerPermission } }`).want(t, `{"repository":{"viewerPermission":"ADMIN"}}`)
@@ -51,8 +52,8 @@ func TestCreateRepository(t *testing.T) {
 func TestCreateRepositoryRefusals(t *testing.T) {
 	f := newBase(t)
 	acme := str(obj(obj(f.ask(world.Owner, `{ organization(login: "acme") { id } }`).Data)["organization"])["id"])
-	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-gist","login":"alice","scopes":["gist"]}}
-{"actor":"owen","type":"token_issued","payload":{"token":"owen-public","login":"owen","scopes":["public_repo"]}}`)
+	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-gist", Login: "alice", Scopes: []string{"gist"}}),
+		eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-public", Login: "owen", Scopes: []string{"public_repo"}}))
 	nobody := ids.Node(ids.Organization, 999999)
 	cases := []struct {
 		name, login, input, typ, message string

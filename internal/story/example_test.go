@@ -25,7 +25,7 @@ func show(w *story.World) {
 }
 
 // A story is told with handles. Each step is an event, appended through the
-// same validation as the seed loader, so only a world GitHub could have is
+// same validation as an API, so only a world GitHub could have is
 // built. The actor of each event defaults to the right person: a user acts as
 // themselves, an organisation as its owner, and a member accepts their own
 // invitation.

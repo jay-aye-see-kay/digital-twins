@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -171,8 +173,8 @@ func TestReactionInLockedConversation(t *testing.T) {
 			`{"reactors":{"totalCount":0,"nodes":[],"edges":[]}},{"reactors":{"totalCount":0,"nodes":[],"edges":[]}}]}}}`)
 	pull := firstID(f.ask("bob", `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { id } } }`).Data)
 	comment := firstID(f.ask("bob", `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { comments(first: 1) { nodes { id } } } } }`).Data)
-	f.append(`{"actor":"` + world.Owner + `","type":"issue_locked","payload":{"repo":"acme/api","number":14}}
-{"actor":"` + world.Owner + `","type":"issue_locked","payload":{"repo":"acme/api","number":3}}`)
+	f.append(eventlog.By(world.Owner, prdomain.IssueLocked{Repo: "acme/api", Number: 14}),
+		eventlog.By(world.Owner, prdomain.IssueLocked{Repo: "acme/api", Number: 3}))
 	twintest.WantNothingAppended(t, f.tw, func() {
 		for _, who := range []string{"erin", "alice", world.Owner} {
 			for _, id := range []string{issue, pull, comment} {

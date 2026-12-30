@@ -31,12 +31,12 @@ func TestReviewCommentOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	claim := claimed(map[string][]eventlog.Type{"pulls/create-review-comment": {prdomain.TypeReviewSubmitted}})
-	seed, changed := plan.Without(scReviewExtras, claim)
+	left, changed := plan.Without(scReviewExtras, claim)
 	if !changed {
 		t.Fatal("nothing moved")
 	}
 	want := []string{"review_submitted 2026-12-02T04:09:25Z", "review_submitted 2026-12-02T04:09:38Z"}
-	if removed := removedTypes(t, plan.Seed(), seed); !slices.Equal(removed, want) {
+	if removed := removedTypes(t, plan.Writes(), left); !slices.Equal(removed, want) {
 		t.Errorf("removed %v, want %v", removed, want)
 	}
 	if _, changed := plan.Without(scPRBumps, claim); changed {
@@ -112,11 +112,11 @@ func TestReviewReplyOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	claim := claimed(map[string][]eventlog.Type{"pulls/create-reply-for-review-comment": {prdomain.TypeReviewSubmitted}})
-	seed, changed := plan.Without(scPRBumps, claim)
+	left, changed := plan.Without(scPRBumps, claim)
 	if !changed {
 		t.Fatal("nothing moved")
 	}
-	if removed := removedTypes(t, plan.Seed(), seed); !slices.Equal(removed, []string{"review_submitted 2026-11-29T03:51:35Z"}) {
+	if removed := removedTypes(t, plan.Writes(), left); !slices.Equal(removed, []string{"review_submitted 2026-11-29T03:51:35Z"}) {
 		t.Errorf("removed %v, want only the reply at 03:51:35", removed)
 	}
 	if _, changed := plan.Without(scReviewExtras, claim); changed {
@@ -210,7 +210,7 @@ func TestReviewEditOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	claim := claimed(reviewEditOps())
-	seed, changed := plan.Without(scPRBumps, claim)
+	left, changed := plan.Without(scPRBumps, claim)
 	if !changed {
 		t.Fatal("nothing moved")
 	}
@@ -219,7 +219,7 @@ func TestReviewEditOwnership(t *testing.T) {
 		"review_comment_edited 2026-11-29T03:51:57Z",
 		"review_edited 2026-11-29T03:52:04Z",
 	}
-	removed := removedTypes(t, plan.Seed(), seed)
+	removed := removedTypes(t, plan.Writes(), left)
 	slices.Sort(removed)
 	if !slices.Equal(removed, want) {
 		t.Errorf("removed %v, want %v", removed, want)

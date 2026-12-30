@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -41,15 +43,12 @@ func newDispatchWorld(t *testing.T) filesWorld {
 	for _, name := range []string{"acme/api", "acme/vault"} {
 		w.Repo(name).By("alice").Branch("main").Push(story.Commit("Deploy by hand").File(".github/workflows/deploy.yml", deployFile))
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := filesWorld{newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed), t}
-	f.append(actionsApps)
-	f.append(`{"actor":"alice","type":"app_registered","payload":{"slug":"pusher","name":"pusher","owner":"acme","url":"https://acme.test/","permissions":{"contents":"write","metadata":"read"}}}
-{"actor":"alice","type":"app_installed","payload":{"app":"pusher","org":"acme","repository_selection":"all","permissions":{"contents":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"pusher-token","login":"pusher[bot]"}}`)
+	img := twintest.Of(t, w)
+	f := filesWorld{newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img), t}
+	f.append(actionsApps()...)
+	f.append(eventlog.By("alice", orgdomain.AppRegistered{Slug: "pusher", Name: "pusher", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
+		eventlog.By("alice", orgdomain.AppInstalled{App: "pusher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "pusher-token", Login: "pusher[bot]"}))
 	return f
 }
 
@@ -69,7 +68,7 @@ func TestWorkflowDispatch(t *testing.T) { //nolint:gocognit // a table, in each 
 			t.Parallel()
 			f := newDispatchWorld(t)
 			main := str(t, f.object(t, "/repos/acme/api/commits/main"), "sha")
-			f.append(`{"actor":"alice","type":"ref_created","payload":{"repo":"acme/api","ref":"refs/tags/v1","sha":"` + main + `"}}`)
+			f.append(eventlog.By("alice", prdomain.RefCreated{Repo: "acme/api", Ref: "refs/tags/v1", SHA: main}))
 			byID := fmt.Sprintf("/repos/acme/api/actions/workflows/%d/dispatches", num(t, f.object(t, "/repos/acme/api/actions/workflows/deploy.yml"), "id"))
 			for i, c := range []struct{ viewer, path, body, title, branch, actor string }{
 				{"alice", dispatches, mainTag, "v1 false 3", "main", "alice"},
@@ -122,13 +121,13 @@ func TestWorkflowDispatchRefused(t *testing.T) {
 	f.puts("main", "off.yml", "on: workflow_dispatch\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n")
 	f.puts("main", "gone.yml", "on: workflow_dispatch\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n")
 	f.puts("main", "env.yml", "on: workflow_dispatch\njobs: {a: {runs-on: {group: g}, steps: [{run: a}]}}\n")
-	f.append(`{"actor":"alice","type":"workflow_disabled","payload":{"repo":"acme/api","path":".github/workflows/off.yml"}}`)
-	f.append(`{"actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"old","visibility":"public","auto_init":true}}`)
+	f.append(eventlog.By("alice", prdomain.WorkflowDisabled{Repo: "acme/api", Path: ".github/workflows/off.yml"}))
+	f.append(eventlog.By("alice", orgdomain.RepoCreated{Owner: "acme", Name: "old", Visibility: orgdomain.Public, AutoInit: true}))
 	if _, err := f.tw.AdvanceClock(orgdomain.SetupTime); err != nil {
 		t.Fatal(err)
 	}
-	f.append(`{"actor":"alice","type":"file_committed","payload":{"repo":"acme/old","branch":"main","path":".github/workflows/deploy.yml","message":"m","content_base64":"` + base64.StdEncoding.EncodeToString([]byte(deployFile)) + `"}}`)
-	f.append(`{"actor":"alice","type":"repo_archived","payload":{"repo":"acme/old"}}`)
+	f.append(eventlog.By("alice", prdomain.FileCommitted{Repo: "acme/old", Branch: "main", Path: ".github/workflows/deploy.yml", ContentBase64: base64.StdEncoding.EncodeToString([]byte(deployFile)), Message: "m"}))
+	f.append(eventlog.By("alice", orgdomain.RepoArchived{Repo: "acme/old"}))
 	f.removes("main", "gone.yml")
 	at := func(file string) string { return strings.Replace(dispatches, "deploy.yml", file, 1) }
 	for _, c := range []struct {

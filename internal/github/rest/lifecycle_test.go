@@ -6,6 +6,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
 // A repository's lifecycle (card 033): its default labels, a label deleted,
@@ -53,8 +57,8 @@ func TestRepositoryLabels(t *testing.T) {
 
 	// Deleted, it is gone from the list, its own read and every pull
 	// request that carried it.
-	f.append(`{"actor":"alice","type":"issue_labeled","payload":{"repo":"acme/api","number":3,"label":"wip"}}
-{"actor":"alice","type":"label_deleted","payload":{"repo":"acme/api","label":"wip"}}`)
+	f.append(eventlog.By("alice", prdomain.IssueLabeled{Repo: "acme/api", Number: 3, Label: "wip"}),
+		eventlog.By("alice", prdomain.LabelDeleted{Repo: "acme/api", Label: "wip"}))
 	if got := f.get(alice, "/repos/acme/api/labels/wip"); got.Status != http.StatusNotFound {
 		t.Errorf("a deleted label: %d %s", got.Status, got.Raw)
 	}
@@ -73,7 +77,7 @@ func TestRepositoryLabels(t *testing.T) {
 func TestEmptyRepository(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"empty","visibility":"public"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "empty", Visibility: orgdomain.Public}))
 	f.setUp()
 	r := f.get("owen", "/repos/acme/empty")
 	if r.Status != http.StatusOK {
@@ -102,13 +106,13 @@ func TestRepositoryDeleted(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	before := num(t, f.get("owen", "/orgs/acme").object(t), "public_repos")
-	f.append(`{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"gone","visibility":"public","auto_init":true}}
-{"actor":"owen","type":"label_created","payload":{"repo":"acme/gone","name":"temporary"}}
-{"actor":"owen","type":"collaborator_added","payload":{"repo":"acme/gone","user":"erin","permission":"write"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "gone", Visibility: orgdomain.Public, AutoInit: true}),
+		eventlog.By("owen", prdomain.LabelCreated{Repo: "acme/gone", Name: "temporary"}),
+		eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/gone", User: "erin", Permission: orgdomain.Write}))
 	if got := num(t, f.get("owen", "/orgs/acme").object(t), "public_repos"); got != before+1 {
 		t.Fatalf("public_repos %d after creating, want %d", got, before+1)
 	}
-	f.append(`{"actor":"owen","type":"repo_deleted","payload":{"repo":"acme/gone"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoDeleted{Repo: "acme/gone"}))
 	for _, p := range []string{"/repos/acme/gone", "/repos/acme/gone/labels", "/repos/acme/gone/labels/temporary"} {
 		if got := f.get("owen", p); got.Status != http.StatusNotFound {
 			t.Errorf("%s after the delete: %d %s", p, got.Status, got.Raw)
@@ -123,7 +127,7 @@ func TestRepositoryDeleted(t *testing.T) {
 		}
 	}
 	// The name is free again, and the new repository starts afresh.
-	f.append(`{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"gone","visibility":"public"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "gone", Visibility: orgdomain.Public}))
 	if got := f.get("owen", "/repos/acme/gone/labels/temporary"); got.Status != http.StatusNotFound {
 		t.Errorf("the old repository's label in the new one: %d %s", got.Status, got.Raw)
 	}

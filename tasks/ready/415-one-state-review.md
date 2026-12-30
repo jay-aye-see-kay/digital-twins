@@ -24,6 +24,8 @@ Jack, 2026-12-30: once all cards are done, one agent on Fable (`claude-fable-5-2
   - `owed` finds a write by its content (396).
   - `members` of `PUT orgs/{login}` in GitHub's twin, as Buildkite's and npm's have: to join takes two calls of the API, an invitation and its acceptance (411). Jack to say.
   - Buildkite's `create-cluster` and `update-cluster` over REST take some 45 lines, and then `clusters` can leave `PUT orgs` (412).
+  - `--example-world` listens after 0.46 s for main's 0.25: a snapshot in the binary, or nothing (413).
+  - The tests' time: `go test ./...` against main's 343 s, `prdomain` first (416, 413).
   - Whether `--db-in-memory` is worth keeping, and whether `reuse.go`, some 300 lines for tests alone, still pays (410).
   - What the packages and names should be, now that a domain is `internal/eventlog/<x>domain` and `internal/projection/<x>proj` (408 proposes).
 

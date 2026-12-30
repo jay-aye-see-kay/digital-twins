@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -353,9 +355,9 @@ func TestDeploymentStatusesAndDelete(t *testing.T) { //nolint:funlen // the life
 func TestAppDeploys(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"shipit","name":"Ship it","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"shipit","org":"acme","repository_selection":"all","permissions":{"metadata":"read","deployments":"write"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"ship-token","login":"shipit[bot]"}}`)
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "shipit", Name: "Ship it", Owner: "acme"}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "shipit", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"deployments": "write", "metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "ship-token", Login: "shipit[bot]"}))
 	r := f.send(http.MethodPost, "token:ship-token", "/repos/acme/ops/deployments", `{"ref":"main","environment":"qa"}`)
 	wantStatus(t, r, http.StatusCreated, "")
 	d := r.object(t)

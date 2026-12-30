@@ -174,12 +174,9 @@ func TestToyStreams(t *testing.T) {
 // and for no other.
 func TestToyFilmAddress(t *testing.T) {
 	t.Parallel()
-	c := caller{t, newFilmingToy(t).handler()}
-	filmed := func(door, text string) string {
-		return fmt.Sprintf(`{"actor":"owner","type":"bell_filmed","payload":{"door":%q,"film":{"digest":%q,"size":%d,"data":%q}}}`,
-			door, digest.FromString(text), len(text), base64.StdEncoding.EncodeToString([]byte(text)))
-	}
-	c.want(200, `bell_filmed`, "POST", "/__control/events", frontDoor+"\n"+filmed("front", "a cat")+"\n"+filmed("back", "a dog"))
+	tw := newFilmingToy(t)
+	c := caller{t, tw.handler()}
+	tw.did(t, "owner", doorAdded{Door: "front"}, bellFilmed{Door: "front", Film: blob.NewRef([]byte("a cat"))}, bellFilmed{Door: "back", Film: blob.NewRef([]byte("a dog"))})
 	address := func(door string) string {
 		w := httptest.NewRecorder()
 		c.h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/films/"+door, nil))

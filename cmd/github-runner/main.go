@@ -4,7 +4,7 @@
 // twin never does (docs/actions-runner.md). It is no runner of GitHub's: it speaks to the
 // twin's control plane, and to nothing else.
 //
-//	github-twin --clock-run --seed-file world.jsonl
+//	github-twin --clock-run --example-world
 //	github-runner --twin http://127.0.0.1:8080 --labels ubuntu-latest
 //
 // A push then has its workflow's steps really run: the README has an example, a release

@@ -176,7 +176,7 @@ func (d Draws) IntN(n int) (drawn int, err error) {
 	return drawn, err
 }
 
-// Seed is 32 bytes for a name, of the twin's seed and the name alone, and not from the
+// Seed is 32 bytes for a name, of the twin's random seed and the name alone, and not from the
 // stream: the same whenever it is asked, so a request that reads it can be verified. The
 // key that a repository's secrets are sealed for is made of it
 // (docs/actions-config.md#secrets).
@@ -190,9 +190,9 @@ func (d Draws) Seed(name string) [32]byte {
 }
 
 // Token draws the string of an installation token that no token has or had. It is drawn for
-// the number of the event that will issue it, and not from the stream, so a twin whose
-// seed has another's tokens goes on with others than those. A seed whose events have moved
-// can hold the number's: the next is drawn then.
+// the number of the event that will issue it, and not from the stream, so one
+// twin's differ from each other. A story or the harness may have told that very one: the next is
+// drawn then.
 func (d Draws) Token(ctx context.Context) (string, error) {
 	if tr := d.t.held.Trace(); tr != nil {
 		tr.Incomplete("the response is a random draw")

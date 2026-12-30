@@ -1,7 +1,6 @@
 package prdomain_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -377,11 +377,7 @@ func TestDeadlinesInOneJump(t *testing.T) {
 		}
 		a.want("at the end", "completed cancelled: a=cancelled b=cancelled m/1=cancelled m/2=cancelled c=cancelled d=cancelled")
 		for _, ev := range a.Events() {
-			line, err := json.Marshal(ev)
-			if err != nil {
-				t.Fatal(err)
-			}
-			logs[i] = append(logs[i], string(line))
+			logs[i] = append(logs[i], controltest.Lines(ev))
 		}
 	}
 	if !slices.Equal(logs[0], logs[1]) {

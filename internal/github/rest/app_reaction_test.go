@@ -6,16 +6,22 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// reactor is an App with issues:write and pull_requests:write, on acme/shop
-// and acme/vault of acme's repositories.
-const reactor = `{"actor":"owen","type":"app_registered","payload":{"slug":"reactor","name":"Reactor","owner":"acme","url":"https://acme.test/reactor","permissions":{"issues":"write","pull_requests":"write","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"reactor","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","pull_requests":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"reactor-token","login":"reactor[bot]"}}`
+// reactor is an App with issues:write and pull_requests:write, on some of acme's repositories.
+func reactor(repos ...string) []eventlog.Draft {
+	return []eventlog.Draft{
+		eventlog.By("owen", orgdomain.AppRegistered{Slug: "reactor", Name: "Reactor", Owner: "acme", URL: "https://acme.test/reactor", Permissions: map[string]string{"issues": "write", "metadata": "read", "pull_requests": "write"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "reactor", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: repos, Permissions: map[string]string{"issues": "write", "metadata": "read", "pull_requests": "write"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "reactor-token", Login: "reactor[bot]"}),
+	}
+}
 
 // TestAppReactions (card 353): which tokens may react to what on a pull
 // request, and take it back (docs/app-writers.md#reactions; the grants
@@ -25,8 +31,8 @@ const reactor = `{"actor":"owen","type":"app_registered","payload":{"slug":"reac
 // back as it was written.
 func TestAppReactions(t *testing.T) {
 	f, apps := newAppWriters(t)
-	f.append(filer)
-	f.append(reactor)
+	f.append(filer()...)
+	f.append(reactor("shop")...)
 	gate := "token:" + apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	watcher := "token:" + apps.Token(world.Watcher, world.Org, apptest.Ask{}).Token
 	const both, issues = "token:reactor-token", "token:filer-token"
@@ -108,7 +114,7 @@ func wantBotReacts(t *testing.T, f *fixture, token, path, actor string) {
 // App, in an App's own words.
 func TestAppReactionRefusals(t *testing.T) {
 	f, _ := newAppWriters(t)
-	f.append(reactor)
+	f.append(reactor("shop")...)
 	const both = "token:reactor-token"
 	daves := num(t, f.get(world.Owner, "/repos/acme/shop/issues/1/comments").list(t)[0], "id")
 	danas := num(t, f.get(world.Owner, "/repos/acme/shop/pulls/1/comments").list(t)[0], "id")
@@ -120,7 +126,7 @@ func TestAppReactionRefusals(t *testing.T) {
 	})
 	wantStatus(t, r, http.StatusForbidden, "Must have admin rights to Repository.")
 
-	f.append(`{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
+	f.append(eventlog.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
 	for _, path := range []string{pull, comment, reviewComment} {
 		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, both, "/repos/acme/shop"+path, `{"content":"eyes"}`) })
 		wantStatus(t, r, http.StatusNotImplemented, "not implemented: an App's installation token on a locked conversation")
@@ -133,7 +139,7 @@ func TestAppReactionRefusals(t *testing.T) {
 // with the permissions it takes.
 func TestAppReactionReach(t *testing.T) {
 	f, _ := newAppWriters(t)
-	f.append(strings.ReplaceAll(reactor, `"repositories":["shop"]`, `"repositories":["shop","api"]`))
+	f.append(reactor("shop", "api")...)
 	path := strings.NewReplacer("{owner}/{repo}", world.RepoSite, "{issue_number}", "1", "{comment_id}", "1", "{reaction_id}", "1")
 	if len(reactionOps()) != 6 {
 		t.Fatalf("the reaction writes: %v", opIDs(reactionOps()))

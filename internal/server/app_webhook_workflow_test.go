@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -10,7 +9,10 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -25,17 +27,11 @@ func newAppReviewer(t *testing.T, hookURL string, opts ...Option) (*fixture, app
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := serveEvents(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), opts...)
+	img := twintest.Of(t, w)
+	f := serveEvents(t, img, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), opts...)
 	// Someone else's App, which has no webhook.
-	other := fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":"Critic","owner":"acme","client_id":%q,"public_key":%q}}`,
-		world.Critic, world.WriterClientID(world.Critic), appkey.PublicPEM(appkey.For(world.Critic)))
-	if r := f.do(http.MethodPost, "/__control/events", "", other); r.status >= http.StatusBadRequest {
-		t.Fatalf("another App: %d %s", r.status, r.body)
-	}
+	other := []eventlog.Draft{eventlog.By("owen", orgdomain.AppRegistered{Slug: world.Critic, Name: "Critic", Owner: "acme", ClientID: world.WriterClientID(world.Critic), PublicKey: appkey.PublicPEM(appkey.For(world.Critic))})}
+	f.tell(other...)
 	return f, issuerOn(t, f)
 }
 

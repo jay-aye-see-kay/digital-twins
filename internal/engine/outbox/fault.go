@@ -50,15 +50,10 @@ func (c Call) has(e Effect) bool { return c.Fault != nil && c.Fault.Effect == e 
 // it. A duplicate comes right after it, with the next ID and no fault: a rule that
 // repeats everything would never end. Nor does a call that can't be made have
 // one, as nothing is sent that could go wrong.
-func (o *Outbox) first(c Call) ([]Call, error) {
+func first(c Call) ([]Call, error) {
 	c.State = Owed
-	if !o.begun {
-		c.State = Past
-	}
 	if c.Reason != "" {
-		if c.Fault = nil; o.begun {
-			c.State = Withheld
-		}
+		c.State, c.Fault = Withheld, nil
 		return []Call{c}, nil
 	}
 	if c.Fault == nil {

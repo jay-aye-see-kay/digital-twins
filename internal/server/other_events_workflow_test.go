@@ -11,6 +11,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -31,7 +32,7 @@ func TestConsumerRunsWorkflowsOnAnything(t *testing.T) { //nolint:funlen // one 
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk})
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk})
 	j := jobTokens{t, f}
 	alice, owner := world.Token(world.Alice), world.Token(world.Owner)
 	const api = "/repos/" + world.RepoOps

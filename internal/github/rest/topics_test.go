@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -27,8 +28,8 @@ func names(t *testing.T, r reply) []any {
 // repository body carries them.
 func TestTopicsRead(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"mia","type":"repo_topics_replaced","payload":{"repo":"acme/api","names":["api","go"]}}
-{"actor":"owen","type":"repo_topics_replaced","payload":{"repo":"acme/ops","names":["operations"]}}`)
+	f.append(eventlog.By("mia", orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{"api", "go"}}),
+		eventlog.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/ops", Names: []string{"operations"}}))
 	for _, c := range []struct {
 		login, repo string
 		status      int
@@ -91,8 +92,8 @@ func TestTopicsReplace(t *testing.T) {
 // topic list, and what each is told.
 func TestTopicsReplaceRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/billing"}}
-{"actor":"frank","type":"token_issued","payload":{"token":"gist-only","login":"frank","scopes":["gist"]}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/billing"}),
+		eventlog.By("frank", orgdomain.TokenIssued{Token: "gist-only", Login: "frank", Scopes: []string{"gist"}}))
 	quoted := make([]string, orgdomain.MaxTopics+1)
 	for i := range quoted {
 		quoted[i] = `"t` + strconv.Itoa(i) + `"`

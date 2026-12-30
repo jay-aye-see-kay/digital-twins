@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -265,7 +266,7 @@ func TestTeamMembershipWrites(t *testing.T) { // PUT, DELETE /orgs/{org}/teams/{
 	}
 	// Under GitHub's lifetime carol's invitation (April 2025) has expired,
 	// so she is invited afresh, with the team.
-	f.append(`{"actor":"twin","type":"invitation_limits_set","payload":{"lifetime":604800}}`)
+	f.append(eventlog.By("twin", orgdomain.InvitationLimitsSet{Lifetime: new(604800)}))
 	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+world.Carol, "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberInvited{Org: world.Org, Invitee: world.Carol, Role: orgdomain.RoleMember, Teams: []string{"engineering"}}})
 	wantStatus(t, r, http.StatusOK, "")

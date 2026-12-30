@@ -15,7 +15,7 @@ import (
 
 // Opening a pull request over REST (milestone 4,
 // docs/rest-pull-requests.md#writes): POST /repos/{owner}/{repo}/pulls as a
-// command handler (write.go) on the domain's pr_opened, the event a seed
+// command handler (write.go) on the domain's pr_opened, the event a story
 // tells. Captured: every 201 of the lab (pr-bumps 008, review-decision 007,
 // bump-timing 006, ties 005, 008 and 011, edges 005, diffs 052, diff-lines
 // 035, merge-gate 007, push-lag 005, merge-ok 007, 039 and 062,

@@ -1,7 +1,6 @@
 package agreement
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -27,11 +26,7 @@ func TestPackageWritesReadBack(t *testing.T) {
 		token := strings.ReplaceAll(c.name, "/", "-")
 		event := func(p eventlog.Payload) {
 			t.Helper()
-			line, err := json.Marshal(map[string]any{"actor": c.login, "type": p.EventType(), "payload": p})
-			if err != nil {
-				t.Fatal(err)
-			}
-			en.appendEvents(string(line))
+			en.appendEvents(eventlog.By(c.login, p))
 		}
 		event(orgdomain.TokenIssued{Token: token, Login: c.login, Scopes: []string{"write:packages", "delete:packages"}})
 		for _, tag := range []string{"1", "2"} {

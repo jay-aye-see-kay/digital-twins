@@ -4,7 +4,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -20,11 +19,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 )
 
 func main() {
@@ -95,19 +94,24 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, at command.Place) (*tw
 }
 
 // seed has a twin start as the options say.
-func (o options) seed(cfg *twin.Config) error {
+func (o options) seed(cfg *twin.Config) (err error) {
 	cfg.Rand = rng.New(randomSeed)
-	var seed []byte
-	var err error
-	if o.SeedFile != "" {
-		if seed, err = seedfile.Read(o.SeedFile); err != nil {
-			return err //nolint:wrapcheck // it names the file
-		}
-		cfg.Seed = bytes.NewReader(seed)
+	if !o.ExampleWorld {
+		cfg.Clock, err = o.Clock(time.Time{})
+		return err //nolint:wrapcheck // ErrUsage, which says what
 	}
-	end, _ := command.SeedEnd(seed) // the twin says of a line what is wrong with it
-	cfg.Clock, err = o.Clock(end)
-	return err //nolint:wrapcheck // ErrUsage, which says what
+	w := world.Base()
+	told := w.Events()
+	if cfg.Clock, err = o.Clock(told[len(told)-1].At); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	if cfg.Clock.Now().After(world.Over()) {
+		world.End(w)
+	}
+	if cfg.From, err = w.Image(); err != nil {
+		return fmt.Errorf("the example world: %w", err)
+	}
+	return nil
 }
 
 // run starts the twin and serves until ctx is cancelled. ready, if not nil, is called
@@ -121,8 +125,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		_, _ = fmt.Fprintf(stderr, "buildkite-twin %s\n", engine.Version)
 		return nil
 	}
-	// Listen before the twin is built: the webhooks it derives as it loads its seed have
-	// the address in them. Nothing is accepted until it serves.
+	// Listen before the twin is built: its webhooks have the address in them. Nothing is accepted until it serves.
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", o.addr)
 	if err != nil {

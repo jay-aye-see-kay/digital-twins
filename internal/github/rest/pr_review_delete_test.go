@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -95,8 +96,7 @@ func TestPullRequestDeletePendingReviewBelieved(t *testing.T) {
 	wantStatus(t, f.send(http.MethodDelete, world.Dana, reviews7+"/"+jsonNumber(danas["id"]), ""), http.StatusOK, "")
 	wantStatus(t, f.send(http.MethodDelete, world.Alice, "/repos/acme/api/issues/7/lock", ""), http.StatusNoContent, "")
 	head, _ := f.get(world.Alice, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"` + fmt.Sprint(head["ref"]) +
-		`","commits":[{"message":"More","files":[{"path":"more.txt","content":"more\n"}]}]}}`)
+	f.append(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: fmt.Sprint(head["ref"]), Commits: []prdomain.PushedCommit{{Message: "More", Files: []prdomain.File{{Path: "more.txt", Content: "more\n"}}}}}))
 	r := f.send(http.MethodDelete, world.Bob, reviews7+"/"+jsonNumber(bobs["id"]), "")
 	wantStatus(t, r, http.StatusOK, "")
 	if got := r.object(t); got["commit_id"] != bobs["commit_id"] {

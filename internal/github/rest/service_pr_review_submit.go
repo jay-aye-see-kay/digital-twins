@@ -15,7 +15,7 @@ import (
 // /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/events as a
 // command handler (write.go) on the review every API shares
 // (pullwrite.Review), which appends the domain's review_submitted naming the
-// pending review (prdomain.ReviewSubmitted with Review), the event a seed
+// pending review (prdomain.ReviewSubmitted with Review), the event a story
 // tells. The review keeps its ID, its node ID, its creation time and its
 // comments; it takes the verdict, the submission time and the body, if one
 // is sent; until now only its author could see it, and from now on everyone

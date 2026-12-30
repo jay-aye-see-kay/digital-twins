@@ -54,8 +54,6 @@ So the nth call is `{"after": n-1, "times": 1}`, the next N calls `{"times": N}`
 | `GET /__control/faults` | `{"rules": [...]}`: the rules in force, oldest first, each with `id`, `at`, its fields, `matched` (calls or deliveries it matched) and `fired` (those it faulted). |
 | `DELETE /__control/faults` | Clear them all |
 
-`POST /__control/events` with a `fault_scripted` or `faults_cleared` line does the same as the first and last; only the harness (`twin`) may cause them.
-
 ## Matching and counting
 
 Which calls a window holds, and which rule wins, is `internal/engine/rules`, shared with [runner rules](runners.md).
@@ -191,13 +189,13 @@ The next clone of `acme/api` stops after 2,000 bytes of the answer that has its 
 
 ## Rules are events
 
-A rule is a write by the harness (`fault_scripted`, `faults_cleared`), whose content is in `internal/eventlog/faultdomain` and whose table in `internal/projection/faultproj`. So a seed can carry faults.
+A rule is a write by the harness (`fault_scripted`, `faults_cleared`), whose content is in `internal/eventlog/faultdomain` and whose table in `internal/projection/faultproj`.
 
 - "From a point onward" is `after`, in calls. For a point in time, move the clock there and then script the rule.
 - Its ID is its sequence number, and a clear is ordered against rules by sequence, like every other cause.
-- A rule doesn't step the clock: `fault_scripted` and `faults_cleared` are `eventlog.Unstepped`, because they aren't GitHub writes, so the world's timestamps are the same with or without faults. They do take a sequence number, as every write does (`token_issued` too), so the IDs of everything created after a rule are one higher per rule than in a run without it. Script rules in the seed before the world, or compare runs by relation rather than by ID, where that matters.
+- A rule doesn't step the clock: `fault_scripted` and `faults_cleared` are `eventlog.Unstepped`, because they aren't GitHub writes, so the world's timestamps are the same with or without faults. They do take a sequence number, as every write does (`token_issued` too), so the IDs of everything created after a rule are one higher per rule than in a run without it. Script rules before the world is made, or compare runs by relation rather than by ID, where that matters.
 
-**How often a rule fired is no write**, but for a [webhook rule's](webhooks.md#faults-and-disorder), which follows from writes. It depends on the requests that the twin receives, which count in the table `fault_hits` (`internal/twin/faults.go`), so an image has it. The same seed, clock moves and requests in the same order give the same answers, faults included, because calls are counted in the order the twin serialises them.
+**How often a rule fired is no write**, but for a [webhook rule's](webhooks.md#faults-and-disorder), which follows from writes. It depends on the requests that the twin receives, which count in the table `fault_hits` (`internal/twin/faults.go`), so an image has it. The same world, clock moves and requests in the same order give the same answers, faults included, because calls are counted in the order the twin serialises them.
 
 ## Fidelity
 

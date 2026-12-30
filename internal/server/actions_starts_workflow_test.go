@@ -14,9 +14,13 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -58,17 +62,14 @@ func TestRunnerRunsAPushedWorkflow(t *testing.T) { //nolint:funlen // one story,
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	img := twintest.Of(t, w)
 	clk, err := clock.NewStep(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", seed, twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", img, twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	covers(t, f, `"ledger"`, "actions")
-	tell(t, f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_job","workflow_run"]}`))
+	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job", "workflow_run"}}))
 	runner := &aRunner{app: app, origin: f.srv.URL, token: issuerOn(t, f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token, labels: []string{"self-hosted", "arm64"}}
 	deliver(t, f, "")
 	app.on(runner.hears)
@@ -236,10 +237,10 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 		ask(http.MethodGet, repo+"/actions"+strings.ReplaceAll(path, "<", "%3C"), "", http.StatusOK)
 	}
 
-	tellEvent(alice, world.Alice, "workflow_run_requested", map[string]any{
-		"repo": world.RepoAPI, "path": ".github/workflows/deploy.yml", "name": "Deploy", "event": "push", "sha": sha, "branch": "rework-routes", "title": "Deploy",
-		"jobs": []any{map[string]any{"key": "ship", "name": "ship", "labels": []string{"x"}}},
-	})
+	alice.tell(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{
+		Repo: world.RepoAPI, Path: ".github/workflows/deploy.yml", Name: "Deploy", Event: "push", SHA: sha, Branch: "rework-routes", Title: "Deploy",
+		Jobs: prdomain.Plan{{Key: "ship", Name: "ship", Labels: []string{"x"}}},
+	}))
 	ask(http.MethodGet, repo+"/actions/runs", "", http.StatusOK)
 	if is := actions(); len(is.NotStarted) != 0 {
 		t.Errorf("told, and still there: %+v", is.NotStarted)
@@ -354,9 +355,7 @@ func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read 
 
 	// A check that the missing run would have holds the merge state of both APIs, though a
 	// status of its name passed.
-	if r := alice.do(http.MethodPost, "/__control/events", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"checks":{"required":[{"context":"build"}]}}}}`); r.status != http.StatusOK {
-		t.Fatal(r.body)
-	}
+	alice.tell(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "build"}}}}}))
 	put("last.txt", "x")
 	merge := func(rest, graphql string) {
 		t.Helper()
@@ -391,7 +390,7 @@ func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read 
 func TestPushedPermissionsReachTheToken(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart(), WithGitDir(t.TempDir()))
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart(), WithGitDir(t.TempDir()))
 	const repo = "/repos/" + world.RepoAPI
 	alice := world.Token(world.Alice)
 	text := "on: push\npermissions: {issues: write}\njobs:\n  bot:\n    runs-on: x\n    permissions: {contents: write, pull-requests: read}\n    steps: [{run: a}]\n  other: {runs-on: x, steps: [{run: a}]}\n"

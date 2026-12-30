@@ -1,9 +1,7 @@
 // Package world is the example world of Buildkite's twin: a small organisation with a
-// build in each state there is, told with the story builder and committed as a seed,
-// base.jsonl. It is in the container image, and the README's commands are run on it.
+// build in each state there is, told with the story builder. buildkite-twin starts with it for
+// --example-world, as its container image does, and the README's commands are run on it.
 // Who is who is in docs/buildkite.md, "The example world".
-//
-// The seed is generated from Base and never edited by hand: run `mise run gen`.
 package world
 
 import (
@@ -17,8 +15,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 )
-
-//go:generate go run ./gen base.jsonl
 
 // The cast and the places. The people and the organisation have the names that they
 // have in the GitHub twin's base world.
@@ -143,7 +139,7 @@ const shopSteps = `steps:
 // It is a list of chapters. Add one at the end, on a day of its own: what is there
 // keeps its IDs, which are made from a write's number and its time. Begin and
 // end it before July: a build ends 30 days after it was made, and those of underWay are to
-// stay as they are.
+// stay as they are. End is what comes then.
 func Base() *story.World {
 	w := story.New(at(time.April, 7, 9, 0))
 	for _, chapter := range []func(*story.World){
@@ -344,4 +340,18 @@ func e2e(build *story.Build, job int, failed []string) {
 	build.Log(job, log.String()).
 		Artifact(job, "reports/junit.xml", "text/xml", `<testsuite name="e2e">`+cases.String()+"</testsuite>").
 		Finish(job, exit)
+}
+
+// Over is the day before the first build of underWay is too old.
+func Over() time.Time { return at(time.July, 1, 9, 0) }
+
+// End has what underWay left running be cancelled, and the agents say that it stopped, for a
+// twin whose clock starts after Over. On that twin those builds would otherwise wait for ever for
+// an agent to say so.
+func End(w *story.World) {
+	acme := w.At(Over()).TheOrganization(Org, Alice)
+	const terminated = 128 + 15 // by SIGTERM
+	acme.TheBuild(API, 4).Cancel().Finish(1, terminated)
+	acme.TheBuild(API, 5).Finish(0, terminated)
+	acme.TheBuild(API, 6).Cancel().Finish(0, terminated)
 }

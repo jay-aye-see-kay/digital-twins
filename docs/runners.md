@@ -24,14 +24,12 @@ curl localhost:8080/__control/runners -d '{"start_after": 5, "run_for": 90, "out
 
 One job in ten that is called `test` fails after a minute, and every other job, of any name, starts after 5 seconds and passes 90 seconds later. This is GitHub's twin. For Buildkite's the outcomes are `{"exit_status": 1, …}` and `{"exit_status": 0, …}`.
 
-A seed has the same as an event a rule, `{"at": "…", "actor": "twin", "type": "runner_scripted", "payload": {…}}`, and a story `w.Do(eventlog.HarnessActor, runners.Scripted[prdomain.JobOutcome]{…})`.
-
 | Field | Meaning |
 | --- | --- |
 | `name` | One of the names the twin gives the job: its own, or one it shares, as a matrix's jobs share a key. Exact, but that `*` stands for any text: `test (*, 1.26)`. Left out, any |
 | `labels` | Labels the job must have, all of them, ignoring case, `*` being any text. It may have others. Which it has is the twin's to say: what it asks of a runner (`ubuntu-latest`, `queue=default`), and whatever else jobs should be told apart by (`branch=main`) |
 | `after`, `times` | Which of the jobs it matches, as [a fault rule's](faults.md#scripting-a-rule): the nth is `{"after": n-1, "times": 1}`, the next N `{"times": N}`, and all with neither |
-| `share`, `seed` | Of those in the window, a part of 1: with 0.1 each is drawn by itself, one time in ten, and the next rule has the rest. Which are drawn is the same in every run: it hangs on what this rule says and how many jobs it matched before, and on no other rule nor the twin's `-seed`. `seed`, a number, draws others |
+| `share`, `seed` | Of those in the window, a part of 1: with 0.1 each is drawn by itself, one time in ten, and the next rule has the rest. Which are drawn is the same in every run: it hangs on what this rule says and how many jobs it matched before, and on no other rule nor the twin's `--random-seed`. `seed`, a number, draws others |
 | `runner` | The runner that takes them, by its name, with `*` for any text: [each twin's to say](#what-differs-between-the-twins) |
 | `start_after` | Seconds from when the rule and the job met to the job's start (default 0) |
 | `run_for`, `outcome` | Seconds from its start to its end, and how it ends, in the twin's words ([GitHub's](actions.md#how-a-job-ends), [Buildkite's](buildkite.md#rules-that-run-jobs)). Given together, or both left out: the job then starts and nobody says another word of it, as when a runner is lost, which is how to test a timeout |
@@ -51,7 +49,7 @@ A seed has the same as an event a rule, `{"at": "…", "actor": "twin", "type": 
 - **A rule cleared while its job runs** still ends it: that runner has the job. A job the rule had taken and not started waits again, for a rule set later.
 - **A job cancelled before its start** never starts. It was one of those the rule took, and its place isn't given to another.
 - **A job cancelled as it runs** is over at once where the service ends it itself. Where it asks the runner to stop and waits, the rule's runner stops that second, or once it has done what it does even so, and the twin says so in its own words. One that a rule without an `outcome` started never answers, so the service's own limit ends it.
-- **Somebody else starts a job a rule has taken**, or ends one it runs, by `POST /__control/events`: from then on it is theirs. A start reported at the very second the rule's is due can't be told from it, and is the rule's.
+- **Somebody else starts a job a rule has taken**, or ends one it runs, by `POST /__control/actions/job`: from then on it is theirs. A start reported at the very second the rule's is due can't be told from it, and is the rule's.
 - **The clock jumps past a start and an end.** Each happens at its own second, and so does what it brings on: the job that needed it is queued, met, started and ended in the same move. They are [deadlines](one-state.md#the-engine).
 - **What the service wouldn't do now** (start a job on a paused queue, report in an archived repository) isn't due until it would. It then happens at once, and `run_for` counts from the real start. Of several held up so, the order is [the runner's](#which-job-first), not that of their seconds.
 - **What an outcome names by digest** has to be [in the blob store](packages.md#the-blob-store) as the rule is scripted. What it brings, the job's own report brings.
@@ -92,7 +90,7 @@ By the priority the twin gives the job, then by an order of the service's own if
 
 ## Decisions
 
-- **Rules are writes**, by the harness (`twin`) alone, for [faults' reasons](faults.md#rules-are-events): a seed can have them.
+- **Rules are writes**, by the harness (`twin`) alone, for [faults' reasons](faults.md#rules-are-events).
 - **Rules and the jobs they have are rows**, `runner_rules` and `runner_jobs`, so what a rule did, and what it is still to do, are in a snapshot. A rule that is cleared keeps its row, for the jobs it still runs.
 - **Names and labels are enough**, with no callback for matching. A twin gives a job several names, and labels of its own beside those the service has: a repository, a workflow, a pipeline.
 - **A share is drawn from the rule itself**, not from the twin's seeded source.

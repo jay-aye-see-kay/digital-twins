@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -40,7 +41,6 @@ type phoned struct {
 }
 
 func (phoned) EventType() eventlog.Type { return "phoned" }
-func (phoned) SelfRecorded()            {}
 func (phoned) Unstepped()               {}
 func (p phoned) AttemptOf() int64       { return p.Call }
 
@@ -244,14 +244,15 @@ func (c *called) received() []string {
 	return slices.Clone(c.got)
 }
 
-const (
-	frontDoor = `{"actor":"owner","type":"door_added","payload":{"door":"front"}}`
-	ringFront = `{"actor":"visitor","type":"bell_rung","payload":{"door":"front"}}`
-	openFront = `{"actor":"owner","type":"bell_answered","payload":{"door":"front"}}`
-)
+// rings and opens are what somebody does at the front door.
+func (t *callingToy) rings(tb testing.TB) { tb.Helper(); t.did(tb, "visitor", bellRung{Door: "front"}) }
+func (t *callingToy) opens(tb testing.TB) {
+	tb.Helper()
+	t.did(tb, "owner", bellAnswered{Door: "front"})
+}
 
 // TestWhatFallsDueInBetween: what a clock that runs passes between a dump and what goes on from
-// it owes its calls like any other. It isn't past, as what a seed brings on is.
+// it owes its calls like any other.
 func TestWhatFallsDueInBetween(t *testing.T) {
 	t.Parallel()
 	first := newCallingToy(t, manualAt(t, start()), "http://127.0.0.1:1")
@@ -290,7 +291,9 @@ func TestToyOutbox(t *testing.T) {
 	}
 	tw := newCallingToy(t, stepFrom(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), they.url)
 	c := caller{t, tw.h}
-	c.want(200, `bell_answered`, "POST", "/__control/events", frontDoor+"\n"+ringFront+"\n"+openFront)
+	tw.did(t, "owner", doorAdded{Door: "front"})
+	tw.rings(t)
+	tw.opens(t)
 	c.want(200, `{"settled":false,"next_due":"2026-01-01T00:00:01Z","deliveries":[{"about":{"door":"front"},"body":"{\"door\":\"front\"}","id":2001,"reason":"","state":"owed"},{"about":{"door":"front"},"body":"{\"state\":\"answered\"}","id":3001,`,
 		"GET", "/__control/webhooks", "")
 
@@ -311,13 +314,15 @@ func TestToyOutbox(t *testing.T) {
 	}
 
 	// One that the toy can't make is listed and not sent.
-	c.want(200, ``, "POST", "/__control/events", ringFront)
+	tw.rings(t)
 	c.want(200, ``, "POST", "/__control/webhooks/deliver", "")
 	c.want(200, ``, "POST", "/__control/clock", `{"advance":"2m"}`)
 	c.want(200, `"withheld":[{`, "POST", "/__control/webhooks/wait", `{"timeout":1}`)
-	c.want(422, `only the twin records this event`, "POST", "/__control/events", `{"actor":"twin","type":"phoned","payload":{"call":2001,"ended":"answered"}}`)
+	if _, _, err := tw.Do(twins(phoned{Call: 2001, Ended: "answered"})); !errors.Is(err, outbox.ErrAttempt) {
+		t.Errorf("one that isn't in flight: %v", err)
+	}
 
-	c.want(200, ``, "POST", "/__control/events", ringFront) // left owed
+	tw.rings(t) // left owed
 	listsAPage(c)
 }
 
@@ -338,10 +343,8 @@ func TestToyOwesTooMany(t *testing.T) {
 		if c.twice {
 			tw.rules.fault = &outbox.Fault{ID: 1, Effect: outbox.Duplicate}
 		}
-		numbered := func(s string) string { return strings.ReplaceAll(s, "front", c.doors) }
-		if _, _, err := tw.Append(strings.NewReader(numbered(frontDoor + "\n" + ringFront + "\n" + ringFront))); err != nil {
-			t.Fatalf("%+v: %v", c, err)
-		}
+		tw.did(t, "owner", doorAdded{Door: c.doors})
+		tw.did(t, "visitor", bellRung{Door: c.doors}, bellRung{Door: c.doors})
 		calls, err := tw.box.Read()
 		if err != nil || len(calls) != 2*c.made {
 			t.Fatalf("%+v: %d calls, %v", c, len(calls), err)
@@ -437,7 +440,7 @@ func TestToyOutboxOnAWallClock(t *testing.T) {
 	c := caller{t, tw.h}
 	they.answer = func(path string) (int, string) {
 		if path == "/chime" {
-			if _, _, err := tw.Append(strings.NewReader(openFront)); err != nil {
+			if _, _, err := tw.Do(eventlog.By("owner", bellAnswered{Door: "front"})); err != nil {
 				t.Error(err)
 			}
 		}
@@ -446,12 +449,12 @@ func TestToyOutboxOnAWallClock(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	ended := make(chan error, 1)
 	go func() { ended <- tw.box.KeepDelivering(ctx) }()
-	c.want(200, ``, "POST", "/__control/events", frontDoor)
+	tw.did(t, "owner", doorAdded{Door: "front"})
 	const rings = 5
 	var ringers sync.WaitGroup
 	for range rings {
 		ringers.Go(func() {
-			if _, _, err := tw.Append(strings.NewReader(ringFront)); err != nil {
+			if _, _, err := tw.Do(eventlog.By("visitor", bellRung{Door: "front"})); err != nil {
 				t.Error(err)
 			}
 			if _, err := tw.box.Read(); err != nil {
@@ -482,11 +485,12 @@ func TestToyIsLetRun(t *testing.T) {
 	ended := make(chan error, 1)
 	go func() { ended <- tw.box.KeepDelivering(ctx) }()
 
-	c.want(200, ``, "POST", "/__control/events", frontDoor+"\n"+ringFront)
+	tw.did(t, "owner", doorAdded{Door: "front"})
+	tw.rings(t)
 	c.want(408, `unless the clock runs, only POST`, "POST", "/__control/webhooks/wait", `{"timeout":1}`)
 	c.want(200, `"webhooks_waiting":1`, "GET", "/__control/status", "")
 	c.want(200, ``, "POST", "/__control/webhooks/deliver", "")
-	c.want(200, ``, "POST", "/__control/events", ringFront)
+	tw.rings(t)
 	c.want(200, `{"now":"2026-01-31T00:00:03Z","running":false,"step_seconds":1}`, "POST", "/__control/clock", `{"advance":"720h"}`)
 	for _, bad := range []string{`{}`, `{"run":false}`, `{"run":true,"advance":"1s"}`, `{"run":"yes"}`} {
 		c.want(400, `want exactly one of`, "POST", "/__control/clock", bad)
@@ -496,7 +500,7 @@ func TestToyIsLetRun(t *testing.T) {
 	c.want(200, `"webhooks_waiting":0`, "GET", "/__control/status", "")
 	c.want(409, `the clock runs, so the twin sends webhook deliveries by itself`, "POST", "/__control/webhooks/deliver", "")
 	c.want(200, `"now":"2026-02-01T`, "POST", "/__control/clock", `{"set":"2026-02-01T00:00:00Z"}`) // it can still be moved
-	c.want(200, ``, "POST", "/__control/events", openFront)
+	tw.opens(t)
 	c.want(200, `"settled":true`, "POST", "/__control/webhooks/wait", "")
 	want := []string{`POST /chime {"door":"front"}`, `POST /chime {"door":"front"}`, `POST /api/doors/front {"state":"answered"}`}
 	if got := they.received(); !slices.Equal(got, want) {

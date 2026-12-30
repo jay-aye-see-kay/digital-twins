@@ -1,7 +1,6 @@
 package prdomain
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,8 +81,7 @@ type RulesetRules struct {
 	// MergeQueue has pull requests merged by a queue (ruleset_queue.go).
 	MergeQueue *MergeQueueRule `json:"merge_queue,omitempty"`
 	// Unmodelled are the types of the other rules it has, as GitHub's API
-	// names them (UnmodelledRuleTypes). A seed gives one its own key, like the
-	// rest. A ruleset with any is refused, so no log holds one.
+	// names them. A ruleset with any is refused.
 	Unmodelled []string `json:"-"`
 }
 
@@ -142,46 +140,6 @@ const (
 	BypassExempt      BypassMode = "exempt"
 )
 
-// UnmodelledRuleTypes are the types of GitHub's rules that the twin has no
-// model of, as its API names them.
-func UnmodelledRuleTypes() []string {
-	return []string{
-		"branch_name_pattern", "tag_name_pattern", "commit_message_pattern", "commit_author_email_pattern", "committer_email_pattern",
-		"workflows", "required_deployments", "code_scanning", "code_quality", "code_coverage", "copilot_code_review",
-		"license_compliance_scanning", "file_path_restriction", "max_file_path_length", "file_extension_restriction", "max_file_size",
-	}
-}
-
-// UnmarshalJSON takes a rule the twin has no model of as Unmodelled, so that it
-// is refused by name, and any other unknown key as the mistake it is.
-func (r *RulesetRules) UnmarshalJSON(data []byte) error {
-	var given map[string]json.RawMessage
-	if err := json.Unmarshal(data, &given); err != nil {
-		return fmt.Errorf("rules: %w", err)
-	}
-	var unmodelled []string
-	for _, typ := range UnmodelledRuleTypes() {
-		if _, ok := given[typ]; ok {
-			unmodelled = append(unmodelled, typ)
-			delete(given, typ)
-		}
-	}
-	rest, err := json.Marshal(given)
-	if err != nil {
-		return fmt.Errorf("rules: %w", err)
-	}
-	type plain RulesetRules // without this method
-	var out plain
-	dec := json.NewDecoder(bytes.NewReader(rest))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&out); err != nil {
-		return fmt.Errorf("rules: %w", err)
-	}
-	out.Unmodelled = unmodelled
-	*r = RulesetRules(out)
-	return nil
-}
-
 // Kept is the ruleset as it is kept once written: with its target.
 // Everything that stores or compares one asks it.
 func (r Ruleset) Kept() Ruleset {
@@ -197,7 +155,7 @@ type refusedPart struct {
 	in   func(Ruleset) bool
 }
 
-// refusedParts is ErrRulesetUnmodelled's one list, beside UnmodelledRuleTypes:
+// refusedParts is ErrRulesetUnmodelled's one list, beside RulesetRules.Unmodelled:
 // what a ruleset may say that no card has built yet. A card that builds one takes
 // its line off, and nothing else. (A value no document settles is refused where it
 // is checked, by its open question.)

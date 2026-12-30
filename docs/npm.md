@@ -82,7 +82,7 @@ The owner accepted the direction. These are taken as recommended, but for the [t
 **A CI job publishes a version with a granular token, moves a dist-tag and deprecates an old version; a backend reads the packument, the versions, the tags and the maintainers; and a dashboard draws a year of downloads and last week's by version.** In slice 1:
 
 - **Served**: the rows marked 1 above, on both origins, and `/__control`.
-- **Tokens** are told by a seed or [`/__control`](#setting-a-world-up): granular ones of each kind, and sessions. One that would need a code gets npm's 401 for it, which nothing in this slice can answer.
+- **Tokens** are made at [`/__control`](#setting-a-world-up): granular ones of each kind, and sessions. One that would need a code gets npm's 401 for it, which nothing in this slice can answer.
 - **Everybody has a package** as npm has it: users, organisations, teams and their access are events from the start, since who may publish depends on them. Changing them over the API is slice 2.
 - **Checked with** the real `npm` (`publish`, `view`, `dist-tag`, `deprecate`, `owner ls`, `whoami`, `access list`), a client in a test, and the public evidence file by file.
 
@@ -94,22 +94,15 @@ Slice 2 is what publishing from CI is becoming (staging, trusted publishing, pro
 
 ### Running it
 
-    go run ./cmd/npm-twin --seed-file internal/npm/world/base.jsonl
+    go run ./cmd/npm-twin --example-world
 
-That is [the example world](#the-example-world). A seed of your own is a line for each event, and `POST /__control/events` takes the same lines, with `at` left out for now:
-
-```jsonl
-{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"name":"alice","email":"alice@acme.test"}}
-{"at":"2026-01-01T00:00:01Z","actor":"alice","type":"org_created","payload":{"name":"acme"}}
-{"at":"2026-01-01T00:00:02Z","actor":"alice","type":"token_issued","payload":{"token":"alice-ci","user":"alice","kind":"granular","name":"CI","packages":["*"],"packages_and_scopes_permission":"read-write","bypass_2fa":true}}
-{"at":"2026-01-01T00:00:03Z","actor":"alice","type":"token_issued","payload":{"token":"alice-session","user":"alice","kind":"session"}}
-```
+That is [the example world](#the-example-world); without the flag there is nothing, for [a world of your own](#setting-a-world-up).
 
 npm's client finds the twin and the token in an `.npmrc` ([and what may beat it](#pointing-npm-at-it)):
 
 ```ini
 registry=http://127.0.0.1:8084/
-//127.0.0.1:8084/:_authToken=alice-ci
+//127.0.0.1:8084/:_authToken=fake-token-ci
 ```
 
     npm whoami
@@ -124,9 +117,9 @@ and a dashboard finds the counts on the other origin, once [the harness has told
 
 `npm install` reads the twin as any registry; a package that nobody published to it isn't there. A `bypass_2fa` of `true` is what lets a job publish [with no code](#who-may-do-what), and a `paid` organisation is what has [restricted packages](#what-a-publish-is-refused-with), which is what npm makes a new scoped package unless it is told `--access=public`.
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `--addr` (the registry and `/__control`, default `127.0.0.1:8084`), `--seed-file`, `--clock-start`, `--clock-step`, `--clock-run`, `--from-snapshot`, `--db-in-memory`, `--db-dir` and `--version`; `--downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `--registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there. `/__control` is [the engine's](server.md#the-engine): status and the clock, with [accounts and downloads](#setting-a-world-up). Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands).
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `--addr` (the registry and `/__control`, default `127.0.0.1:8084`), `--example-world`, `--clock-start`, `--clock-step`, `--clock-run`, `--from-snapshot`, `--db-in-memory`, `--db-dir` and `--version`; `--downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `--registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there. `/__control` is [the engine's](server.md#the-engine): status and the clock, with [accounts and downloads](#setting-a-world-up). Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands).
 
-**At the machine's time** (`--clock-run`) a granular token of an old seed [has ended](#tokens): issue one [by `/__control`](#setting-a-world-up), or use a session.
+**At the machine's time** (`--clock-run`) a granular token of an old world [has ended](#tokens): issue one [by `/__control`](#setting-a-world-up), or use a session.
 
 | Package | Has |
 | --- | --- |
@@ -138,7 +131,7 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 | `internal/npm/downloads` | The downloads API: `period.go` has which days a period is of |
 | `internal/npm/route`, `spec`, `seen` | [The route table](#the-route-table), [the description](#the-description), the evidence |
 | `internal/npm/server`, `cmd/npm-twin` | HTTP on two origins, flags |
-| `internal/npm/story` | The story builder, for tests and seeds |
+| `internal/npm/story` | The story builder, for tests and the example world |
 | `internal/npm/world` | [The example world](#the-example-world) |
 
 ### Setting a world up
@@ -184,7 +177,7 @@ These work as [every twin's](server.md#setting-a-world-up) do, and answer a 204,
 
 ### The example world
 
-`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/npm/world`](../internal/npm/world/world.go) with the story builder and committed as a seed, which `mise run gen` writes. It is in the container image.
+`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/npm/world`](../internal/npm/world/world.go) with the story builder. `--example-world` starts with it, as the container image does.
 
 | Who | Token | Can |
 | --- | --- | --- |
@@ -203,9 +196,9 @@ These work as [every twin's](server.md#setting-a-world-up) do, and answer a 204,
 | `acme-cli` | `alice`'s own, with no scope, and a `bin` |
 | `@acme/billing` | Restricted: a 404 to a stranger, and to the downloads API for everybody |
 
-- **The clock starts where the seed ends**, on 2026-01-01 at 08:00, so npm's `last-year` is 2025, whole. The seed has the downloads of January 2026 too, which are ahead: with each day that the clock is moved there is [one day more](#when-a-day-lands).
+- **The clock starts where that world ends**, on 2026-01-01 at 08:00, so npm's `last-year` is 2025, whole. It has the downloads of January 2026 too, which are ahead: with each day that the clock is moved there is [one day more](#when-a-day-lands).
 - **The image has the command's own clock**: a second for each write, and none for a read. So every run draws the same charts, the tokens are good, and what a job publishes has a time of its own. Buildkite's twin, on such a clock, [stops at its limit of requests](buildkite.md#rate-limits); this one has no limit, and so no switch for it. What it costs is that no day ends until somebody moves the clock.
-- **At the machine's time** (`--clock-run`) `fake-token-ci` has ended, and `last-week` has downloads of nothing but what the twin served itself. Take a seed of your own, or tell the tokens and the days anew.
+- **At the machine's time** (`--clock-run`) `fake-token-ci` has ended, and `last-week` has downloads of nothing but what the twin served itself. Make a world of your own, or tell the tokens and the days anew.
 - **To add to it**, write a chapter in `Base`. A tarball's address and hashes are its version's own, so what is there keeps them.
 
 ### Pointing npm at it
@@ -411,7 +404,7 @@ curl localhost:8084/__control/downloads -d '{"package": "@acme/web", "from": "20
 - **They add up.** The event is a cause, "these downloads happened", so two for one day are both counted, and a correction is a new world.
 - **A day may be ahead of the clock.** No answer has it until the clock has passed it, so one event can also tell the year to come.
 - **Refused**: a package or a version that isn't there; downloads on a day before one of the versions was published, though a day of none may be; a negative number; a day before 2015-01-10, which npm never counted. So a year with a dozen releases in it is a dozen runs, or one shared among the versions that were there throughout. Once a version can be unpublished, one that is keeps what was told up to that day.
-- **The story builder makes the numbers**, for a test or a seed. The seed has only what came out, so nothing is drawn as it is done:
+- **The story builder makes the numbers**, for a test or the example world. The write has only what came out, so nothing is drawn as it is done:
 
 ```go
 w.Downloads("@acme/web", "2025-01-01", 365,
@@ -487,8 +480,8 @@ It is `npm_` and 36 letters and digits, and a list shows the first eight charact
 
 **As an event**, `token_issued` has the `token`, its `user` and its `kind`, `granular` or `session`. A granular one also has a `name`, perhaps a `description`, `bypass_2fa` and `cidr`, and says what it may do under the names above. `expires_at` is a time.
 
-- **The token is any word** of up to 255 letters, digits, `_`, `.` and `-`, kept as it is written: a fixture, never a real one, as [GitHub's](server.md#tokens) are. One that npm made is taken too, and an older one, which is a UUID. **Write none of either shape in this repository**, in a seed, a test or a page (the copy of npm's own description, `specs/npm/npm.json`, has npm's examples, and stays as npm has it): GitHub's push protection takes it for somebody's and refuses the push. `alice-ci` reads better anyway, and a test of the real shape puts it together as it runs.
-- **What isn't said is npm's default** [A]: `read-only` for packages and scopes, or for organisations, if any is named, and `no-access` if not; an end after 7 days with write, and 30 without. So a token of a seed ends on the simulated clock, as npm's would. It lasts a day at least [D1] and 90 at most with write [A]. A permission over organisations counts as write too (believed).
+- **The token is any word** of up to 255 letters, digits, `_`, `.` and `-`, kept as it is written: a fixture, never a real one, as [GitHub's](server.md#tokens) are. One that npm made is taken too, and an older one, which is a UUID. **Write none of either shape in this repository**, in a test or a page (the copy of npm's own description, `specs/npm/npm.json`, has npm's examples, and stays as npm has it): GitHub's push protection takes it for somebody's and refuses the push. `alice-ci` reads better anyway, and a test of the real shape puts it together as it runs.
+- **What isn't said is npm's default** [A]: `read-only` for packages and scopes, or for organisations, if any is named, and `no-access` if not; an end after 7 days with write, and 30 without. So a token ends on the simulated clock, as npm's would. It lasts a day at least [D1] and 90 at most with write [A]. A permission over organisations counts as write too (believed).
 - **Refused as npm's API refuses it** [A]: no name, no access to anything, a permission over nothing, over 90 days. And more than 50 of a kind [D1].
 - **`packages` of `["*"]`** is all that the user has [A]. A scope may have its `@` or not [C], and has to be somebody's; an organisation has to be one the user is in (believed: npm's website offers those). A package need not be there (believed).
 - **`cidr` is IPv4 ranges**, as npm's client refuses others [C].
@@ -551,7 +544,7 @@ In this order, which is believed, but that what the body says by itself (not JSO
 | A manifest or a tarball that doesn't fit | 400, in the twin's words | (twin) |
 | A tarball of 200 MiB or more, a manifest of 4 MiB | 413 `Payload Too Large` | reported, 2022, for a tarball of 229.9 MB [I6]; the limits (twin) (Q16) |
 
-**One place judges**: `pkgdomain`'s `Check` says each with an error of its own, for a line of a seed too, and `registry/publish.go` has one table from those to a status and words. What it says before the token's part is a function that `Check` calls first (`MayPublish`), so that the handler can ask it with no body yet.
+**One place judges**: `pkgdomain`'s `Check` says each with an error of its own, for a story too, and `registry/publish.go` has one table from those to a status and words. What it says before the token's part is a function that `Check` calls first (`MayPublish`), so that the handler can ask it with no body yet.
 
 ### Dist-tags
 
@@ -745,7 +738,7 @@ Built. The GitHub and Buildkite twins stand on each but for `control.Beside`, wh
 | An answer held in memory | `origin.Origin.Holding`, `origin.Buffer` | Everything small, on both origins |
 | `/__control` beside an API | `control.Beside` | The registry's origin. `control.ReadBody` holds 32 MB at most and reads all of it first, so it can't be around a publish |
 | Signed addresses | `signed.Key` | None planned: a tarball needs no redirect |
-| Flags of the seed and the clock, and the stop | `command.Seeded`, `command.Serve` ([a twin's command](server.md#a-twins-command)) | Two `Server`s, one for each origin |
+| Flags of the world and the clock, and the stop | `command.Seeded`, `command.Serve` ([a twin's command](server.md#a-twins-command)) | Two `Server`s, one for each origin |
 | A statement that has to change one row, a stored time read | `projection.ExecOne`, `ScanTime` | Its projections. Buildkite's use them too, and GitHub's has its own |
 | A story's log and cursor | `storyline.Line` | Under its builder |
 | A description, and bodies held against it | `internal/restdesc` | Both files: npm's, and [ours](#the-description). For npm's it also takes a value of one shape or another, and holds a text to its form |

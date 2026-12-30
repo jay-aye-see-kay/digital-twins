@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -194,7 +196,7 @@ func TestHeadRootLength(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, []byte(seed))
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: people(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,9 +241,7 @@ func TestHeadSharedCache(t *testing.T) {
 	f.do(http.MethodPut, "/__control/consistency", "", `{"anonymous_cache":60}`)
 	turn := func(visibility string) {
 		t.Helper()
-		if r := f.do(http.MethodPost, "/__control/events", "", `{"actor":"alice","type":"repo_visibility_changed","payload":{"repo":"acme/web","visibility":"`+visibility+`"}}`); r.status != http.StatusOK {
-			t.Fatalf("%s: %d %s", visibility, r.status, r.body)
-		}
+		f.tell(eventlog.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Visibility(visibility)}))
 	}
 	if r := f.ask(http.MethodHead, path, ""); r.status != http.StatusOK {
 		t.Fatalf("HEAD: %d, want 200", r.status)

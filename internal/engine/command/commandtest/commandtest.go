@@ -14,11 +14,79 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // SnapshotPath is where a snapshot is had, and put back.
 const SnapshotPath = "/__control/snapshot"
+
+// Saved is a file of the world that a twin has come to, for a command to start from with
+// --from-snapshot. It closes the twin.
+func Saved(t *testing.T, twin *engine.Shell) (file string) {
+	t.Helper()
+	defer twin.Close() //nolint:errcheck // a failure costs memory
+	file = filepath.Join(t.TempDir(), "world.db")
+	if err := twin.Save(file, build(t)); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// build is this test's, whose command is part of it.
+func build(t *testing.T) string {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	is, err := command.Build(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return is
+}
+
+// Tell has a running command's twin go on with writes that it has no request for: they are done to
+// a twin that open makes of a snapshot, and the outcome is put back. api is the origin that has
+// SnapshotPath.
+func Tell(t *testing.T, api string, open func(from *projection.Image) (*engine.Shell, error), drafts ...eventlog.Draft) {
+	t.Helper()
+	ask := func(method, body string) string {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, api+SnapshotPath, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close() //nolint:errcheck // it is read whole
+		raw, err := io.ReadAll(res.Body)
+		if err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("%s %s: %d %v", method, SnapshotPath, res.StatusCode, err)
+		}
+		return string(raw)
+	}
+	file := filepath.Join(t.TempDir(), "world.db")
+	if err := os.WriteFile(file, []byte(ask(http.MethodGet, "")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	twin, err := open(projection.Saved(file, build(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, n, err := twin.Do(drafts...); err != nil {
+		t.Fatalf("%s: %v", drafts[n].Payload.EventType(), err)
+	}
+	told, err := os.ReadFile(Saved(t, twin))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask(http.MethodPut, string(told))
+}
 
 // Consumer uses a twin, one request after another, and hears its webhooks. What it is told is
 // its whole transcript.

@@ -36,7 +36,6 @@ func having(t *testing.T, now time.Time, calls []Call) *Outbox {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.begun = true
 	if err := state.Atomically(func(tx projection.Tx) error {
 		for i, c := range calls {
 			c.ID = int64(i + 1)
@@ -91,8 +90,8 @@ func TestReorderedTurns(t *testing.T) {
 		"another App's next": {[]Call{{About: app, Fault: reorder}, {About: other}, {About: app}, {About: other}}, []int64{2, 3, 1, 4}},
 		"next of its rule":   {[]Call{{About: pull, Fault: pulls}, {About: check}, {About: pull}, {About: check}}, []int64{2, 3, 1, 4}},
 		"none of its rule":   {[]Call{{About: pull, Fault: pulls}, {About: check}, {About: check}}, []int64{2, 3, 1}},
-		"next never sent": {[]Call{{About: app, Fault: reorder}, {About: app, State: Dropped}, {About: app, State: Withheld, Reason: "W0"}, {About: app, State: Past, Reason: "W0"}, {About: app}, {About: app}},
-			[]int64{5, 1, 6}},
+		"next never sent": {[]Call{{About: app, Fault: reorder}, {About: app, State: Dropped}, {About: app, State: Withheld, Reason: "W0"}, {About: app}, {About: app}},
+			[]int64{4, 1, 5}},
 		"next due later":     {[]Call{{About: app, Fault: reorder}, {About: app, Due: now.Add(time.Minute)}, {About: app}}, []int64{3, 0, 2, 1}},
 		"itself due later":   {[]Call{{About: app, Fault: reorder, Due: now.Add(time.Minute)}, {About: app}, {About: app}}, []int64{2, 3, 0, 1}},
 		"next has been":      {[]Call{{About: app, Fault: reorder}, {About: app, State: Attempted}, {About: app}}, []int64{1, 3}},
@@ -135,7 +134,6 @@ type tried struct {
 }
 
 func (tried) EventType() eventlog.Type { return "tried" }
-func (tried) SelfRecorded()            {}
 func (tried) Unstepped()               {}
 func (p tried) AttemptOf() int64       { return p.Call }
 
@@ -169,7 +167,7 @@ func TestInFlight(t *testing.T) {
 	if n := countOf(t, o, `SELECT count(*) FROM calls WHERE state = 'owed'`); n != 2 {
 		t.Errorf("%d are owed in the rows, want 2", n)
 	}
-	for call, says := range map[int64]string{2: "which is owed", 3: "can't be made", 4: "event 9 (tried) names delivery 4"} {
+	for call, says := range map[int64]string{2: "which is owed", 3: "which is withheld", 4: "event 9 (tried) names delivery 4"} {
 		if err := attempt(call); !errors.Is(err, ErrAttempt) || !strings.Contains(err.Error(), says) {
 			t.Errorf("an attempt at %d: %v", call, err)
 		}

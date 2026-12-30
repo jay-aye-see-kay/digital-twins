@@ -17,11 +17,8 @@ import (
 // f.send("token:"+tok.Token, ...).
 func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryAppWriters)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Stories(t, world.StoryAppWriters)
+	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 	return f, apptest.New(t, f.tw.Twin, func(method, path, bearer, body string) (int, string) {
 		r := f.send(method, "token:"+bearer, path, body)
 		return r.Status, r.Raw

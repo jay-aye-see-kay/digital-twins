@@ -116,16 +116,11 @@ type Feed struct {
 	world    webhook.World
 	renderer Renderer
 	settings *consistproj.Reader
-	// floor is the feeds' window as the feed was made: an event before it can
-	// never be read, as the clock only moves forward, so no item is made of it.
-	floor time.Time
 }
 
-// New is the feed of a state that has its Module, of a twin whose clock begins at now: what a
-// seed then has from before the window is left out unrendered,
-// which is most of what loading an old one would otherwise render.
-func New(proj *projection.Projection, world webhook.World, r Renderer, now time.Time) (*Feed, error) {
-	f := &Feed{state: proj, world: world, renderer: r, settings: consistproj.NewReader(proj), floor: now.Add(-Window)}
+// New is the feed of a state that has its Module.
+func New(proj *projection.Projection, world webhook.World, r Renderer) (*Feed, error) {
+	f := &Feed{state: proj, world: world, renderer: r, settings: consistproj.NewReader(proj)}
 	var err error
 	if f.stream, err = webhook.NewStream(proj, world, sources()); err != nil {
 		return nil, fmt.Errorf("events feed: %w", err)
@@ -135,9 +130,6 @@ func New(proj *projection.Projection, world webhook.World, r Renderer, now time.
 
 // Around is engine.Config.Around: it makes the items that a write causes.
 func (f *Feed) Around(tx projection.Tx, ev eventlog.Event) (after func() error, err error) {
-	if ev.At.Before(f.floor) {
-		return nil, nil //nolint:nilnil // nobody will see it
-	}
 	var made []Item
 	rest, err := f.stream.Announce(ev, func(ctx context.Context, a webhook.Announced) error {
 		i, ok, err := f.item(ctx, a, len(made)+1)

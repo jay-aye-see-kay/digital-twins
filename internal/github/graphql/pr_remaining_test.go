@@ -4,9 +4,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
 // Card 130: the rest of milestone 4's GraphQL fields. Believed throughout
@@ -40,7 +43,7 @@ func TestPullRemainingFields(t *testing.T) {
 		"reviewThreads":{"nodes":[{"resolutionReason":null,"repository":{"nameWithOwner":"acme/api"}}]}}}}`)
 
 	// A review that isn't a comment makes its reviewer a participant.
-	f.append(`{"actor":"owen","type":"review_submitted","payload":{"repo":"acme/api","number":5,"state":"approved"}}`)
+	f.append(eventlog.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 5, State: prdomain.Approved}))
 	r = f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequest(number: 5) { participants(first: 10) { nodes { login } } } } }`)
 	found := false
 	for _, n := range arr(lookup(r.Data, "repository", "pullRequest", "participants", "nodes")) {
@@ -59,9 +62,9 @@ func TestPullRemainingFields(t *testing.T) {
 func TestPullEditHistory(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"pr_edited","payload":{"repo":"acme/api","number":3,"body":"Plain words"}}
-{"actor":"bob","type":"review_edited","payload":{"repo":"acme/api","number":3,"review":85,"body":"Changed review"}}
-{"actor":"bob","type":"review_comment_edited","payload":{"repo":"acme/api","number":3,"comment":85001,"body":"Changed comment"}}`)
+	f.append(eventlog.By("owen", prdomain.PREdited{Repo: "acme/api", Number: 3, Body: new("Plain words")}),
+		eventlog.By("bob", prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: 85, Body: "Changed review"}),
+		eventlog.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Changed comment"}))
 	r := f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) {
 		bodyHTML bodyText userContentEdits(first: 5) { totalCount nodes { editor { login } } }
 		reviews(first: 20) { nodes { databaseId bodyText userContentEdits(first: 5) { totalCount nodes { editor { login } } }
@@ -132,11 +135,8 @@ func TestPullForkRefusals(t *testing.T) {
 	w.User("dave").Token("dave-token", "repo")
 	w.Org("acme", "alice").Repo("api").AutoInit()
 	w.Do("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Of(t, w)
+	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 	r := f.ask("token:dave-token", `{ repository(owner: "dave", name: "api") { ref(qualifiedName: "refs/heads/main") { associatedPullRequests(first: 1) { totalCount } } } }`)
 	r.wantError(t, typeNotImplemented, `["repository","ref","associatedPullRequests"]`, "not implemented: Ref.associatedPullRequests of a fork's branch (which may head a pull request on its parent)")
 	r = f.ask("token:dave-token", `{ repository(owner: "dave", name: "api") { defaultBranchRef { target { ... on Commit { associatedPullRequests(first: 1) { totalCount } } } } } }`)

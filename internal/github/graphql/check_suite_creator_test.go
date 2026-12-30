@@ -3,6 +3,9 @@ package graphql
 import (
 	"fmt"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
 // The pinned CheckSuite.creator docs describe the User who triggered the
@@ -11,7 +14,7 @@ import (
 func TestCheckSuiteCreatorForUserPush(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"bob","type":"commits_pushed","payload":{"repo":"acme/api","branch":"creator","from":"main","commits":[{"message":"Push Alice's commit","author":{"name":"Alice","email":"alice@example.test"},"files":[{"path":"creator.txt","content":"1\n"}]}]}}`)
+	f.append(eventlog.By("bob", prdomain.CommitsPushed{Repo: "acme/api", Branch: "creator", From: "main", Commits: []prdomain.PushedCommit{{Message: "Push Alice's commit", Author: &prdomain.Person{Name: "Alice", Email: "alice@example.test"}, Files: []prdomain.File{{Path: "creator.txt", Content: "1\n"}}}}}))
 	before := f.ask("dana", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "creator") { target { oid ... on Commit {
 		checkSuites(first: 1) { nodes { id databaseId creator { __typename login } app { slug } } }
 	} } } } }`)
@@ -30,7 +33,7 @@ func TestCheckSuiteCreatorForUserPush(t *testing.T) {
 	}
 
 	checkRun(f, "acme/api", str(target["oid"]), "build", `,"conclusion":"success"`)
-	f.append(fmt.Sprintf(`{"actor":"alice","type":"check_suite_rerequested","payload":{"repo":"acme/api","suite":%d}}`, int64(num(suite["databaseId"]))))
+	f.append(eventlog.By("alice", prdomain.CheckSuiteRerequested{Repo: "acme/api", Suite: int64(num(suite["databaseId"]))}))
 	f.ask("dana", fmt.Sprintf(`{ node(id: %q) { ... on CheckSuite { status creator { login } } } }`, str(suite["id"]))).
 		want(t, `{"node":{"status":"QUEUED","creator":{"login":"bob"}}}`)
 }
@@ -45,7 +48,7 @@ func TestCheckSuiteCreatorRefusesAppTrigger(t *testing.T) {
 			f := newBase(t)
 			sha := shaOf(f, "head") // Has a historical push but no suite yet.
 			if create == "explicit" {
-				f.append(fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_suite_created","payload":{"repo":"acme/api","head_sha":%q}}`, sha))
+				f.append(eventlog.By("acme-ci[bot]", prdomain.CheckSuiteCreated{Repo: "acme/api", HeadSHA: sha}))
 			} else {
 				checkRun(f, "acme/api", sha, "build", `,"status":"queued"`)
 			}

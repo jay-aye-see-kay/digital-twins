@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -251,7 +253,7 @@ func TestRepositoryWebhookAudience(t *testing.T) { //nolint:funlen // a table
 			h.owner(http.MethodPatch, fmt.Sprintf("%s/%d", ledgerHooks, inactive), `{"active":true}`, http.StatusOK, nil)
 		}, []string{"inactive ping W9)"}},
 		{"another repository", func() {
-			tell(t, h.f, ownerEvent("repo_created", `{"owner":"acme","name":"elsewhere","visibility":"private","auto_init":true}`))
+			h.f.tell(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "elsewhere", Visibility: orgdomain.Private, AutoInit: true}))
 		}, nil},
 	}
 	for _, c := range steps {

@@ -58,17 +58,13 @@ func TestNoReadIsLater(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			lines, err := w.JSONL()
-			if err != nil {
-				t.Fatal(err)
-			}
 			r := newLaterReads(t, events[0].At, c.token)
-			for i, line := range bytes.Split(bytes.TrimSpace(lines), []byte("\n")) {
-				until := events[i].At.Add(5 * time.Second)
+			for i, ev := range events {
+				until := ev.At.Add(5 * time.Second)
 				if i+1 < len(events) && events[i+1].At.Before(until) {
 					until = events[i+1].At
 				}
-				r.tell(events[i], line, until)
+				r.tell(ev, until)
 			}
 			if r.times < 10_000 {
 				t.Errorf("only %d times read", r.times)
@@ -76,9 +72,6 @@ func TestNoReadIsLater(t *testing.T) {
 		})
 	}
 }
-
-// saidSeq is the sequence number that a line of a seed begins with, which the twin gives again.
-var saidSeq = regexp.MustCompile(`^{"seq":\d+,`)
 
 // finishedLate is whether something of the event is dated after it.
 func finishedLate(p eventlog.Payload) bool {
@@ -122,14 +115,12 @@ func newLaterReads(t *testing.T, start time.Time, token func(string) string) *la
 	return &laterReads{t: t, tw: tw, api: h, now: start, token: token, updated: map[string]string{}}
 }
 
-// tell appends an event, given as its line of a seed, and looks at it then, and each second until
+// tell does a write again, and looks at it then, and each second until
 // the time given if it is one that GitHub finishes late.
-func (r *laterReads) tell(ev eventlog.Event, line []byte, until time.Time) {
+func (r *laterReads) tell(ev eventlog.Event, until time.Time) {
 	r.t.Helper()
 	r.moveTo(ev.At)
-	if _, _, err := r.tw.Append(bytes.NewReader(saidSeq.ReplaceAll(line, []byte("{")))); err != nil {
-		r.t.Fatalf("event %d: %v", ev.Seq, err)
-	}
+	r.tw.Tell(r.t, ev.Draft())
 	r.look(ev)
 	if !finishedLate(ev.Payload) {
 		return

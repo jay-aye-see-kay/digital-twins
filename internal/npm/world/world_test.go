@@ -1,7 +1,6 @@
 package world_test
 
 import (
-	"bytes"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
@@ -9,11 +8,9 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
@@ -22,27 +19,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
-func committed(t *testing.T) []byte {
-	t.Helper()
-	seed, err := os.ReadFile("base.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return seed
-}
-
-func TestBaseSeedIsCurrent(t *testing.T) {
-	t.Parallel()
-	want, err := world.Base().JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(committed(t), want) {
-		t.Error("internal/npm/world/base.jsonl is stale: run `mise run gen` and commit the result")
-	}
-}
-
-// served is a twin of the committed seed at the seed's end, by its two origins.
+// served is a twin of the world where that ends, by its two origins.
 type served struct {
 	t                   *testing.T
 	registry, downloads string
@@ -50,19 +27,17 @@ type served struct {
 
 func serve(t *testing.T) served {
 	t.Helper()
-	seed := committed(t)
-	lines := bytes.Split(bytes.TrimSpace(seed), []byte("\n"))
-	var last struct {
-		At time.Time `json:"at"`
-	}
-	if err := json.Unmarshal(lines[len(lines)-1], &last); err != nil {
-		t.Fatal(err)
-	}
-	clk, err := clock.NewManual(last.At)
+	w := world.Base()
+	img, err := w.Image()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return serveTwin(t, twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	told := w.Events()
+	clk, err := clock.NewManual(told[len(told)-1].At)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return serveTwin(t, twin.Config{Clock: clk, Rand: rng.New(1), From: img})
 }
 
 func serveTwin(t *testing.T, cfg twin.Config) served {

@@ -87,7 +87,7 @@ func (o *Outbox) redeliverableAt(ctx context.Context, a Asking, now time.Time) e
 }
 
 // redeliverable is the delivery, if it is of the webhook asked about and was
-// sent, or would have been before the load.
+// sent.
 func (o *Outbox) redeliverable(a Asking) (*Delivery, error) {
 	id := a.delivery
 	c, ok, err := o.Find(id)
@@ -108,7 +108,7 @@ func (o *Outbox) redeliverable(a Asking) (*Delivery, error) {
 		return nil, fmt.Errorf("%w: delivery %d is a repository's or an organisation's webhook's, not %s's: %w", ErrRedelivery, id, a.bot, eventlog.ErrNotAllowed)
 	case a.webhook == 0 && !strings.EqualFold(a.bot, d.AppSlug+orgdomain.BotSuffix):
 		return nil, fmt.Errorf("%w: delivery %d is %s's, not %s's: %w", ErrRedelivery, id, d.AppSlug, a.bot, eventlog.ErrNotAllowed)
-	case d.State == Attempted, d.State == Past && d.Reason == "":
+	case d.State == Attempted:
 		return &d, nil
 	case d.Reason != "":
 		return nil, undocumented(id, "it is "+string(d.State)+": "+d.Reason)

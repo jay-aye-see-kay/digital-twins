@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -14,8 +15,8 @@ import (
 // paged by position, each a node that resolves, and Query.topic by name.
 func TestRepositoryTopics(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"mia","type":"repo_topics_replaced","payload":{"repo":"acme/api","names":["api","go"]}}
-{"actor":"owen","type":"repo_topics_replaced","payload":{"repo":"acme/ops","names":["operations"]}}`)
+	f.append(eventlog.By("mia", orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{"api", "go"}}),
+		eventlog.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/ops", Names: []string{"operations"}}))
 	r := f.ask("erin", `{ repository(owner: "acme", name: "api") { viewerCanUpdateTopics repositoryTopics(first: 1) { totalCount pageInfo { hasNextPage endCursor } nodes { id url resourcePath topic { id name } } } } }`)
 	conn := obj(obj(obj(r.Data)["repository"])["repositoryTopics"])
 	nodes, _ := conn["nodes"].([]any)
@@ -92,7 +93,7 @@ func TestUpdateTopicsRefusals(t *testing.T) {
 		return str(obj(obj(f.ask(world.Owner, fmt.Sprintf(`{ repository(owner: %q, name: %q) { id } }`, owner, name)).Data)["repository"])["id"])
 	}
 	api, ops, billing := id("acme/api"), id("acme/ops"), id("acme/billing")
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/billing"}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoArchived{Repo: "acme/billing"}))
 	quoted := make([]string, orgdomain.MaxTopics+1)
 	for i := range quoted {
 		quoted[i] = fmt.Sprintf(`"t%d"`, i)

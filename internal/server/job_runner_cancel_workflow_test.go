@@ -13,9 +13,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/jobrunner"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -79,7 +81,7 @@ func TestRunnerStopsACancelledJob(t *testing.T) { //nolint:funlen // two runs, s
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	const ops = "/repos/" + world.RepoOps
 	alice := world.Token(world.Alice)
 	dir := t.TempDir()
@@ -152,8 +154,13 @@ func TestRunnerStopsACancelledJob(t *testing.T) { //nolint:funlen // two runs, s
 	}
 
 	// Each step was told as it started: the log has a report for each.
-	events := f.written()
-	if n := strings.Count(events, `"status":"in_progress"}]`); n != 7 {
+	n := 0
+	for _, ev := range f.wrote("check_run_updated") {
+		if p, ok := ev.Payload.(prdomain.CheckRunUpdated); ok && len(p.Steps) > 0 && p.Steps[len(p.Steps)-1].Status == prdomain.CheckInProgress {
+			n++
+		}
+	}
+	if n != 7 {
 		t.Errorf("%d reports have a step in progress, want one for each step that was begun, 7", n)
 	}
 }

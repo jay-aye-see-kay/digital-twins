@@ -23,7 +23,7 @@ const (
 
 	LedgerPull = 1 // acme/ledger's open pull request, alice's
 
-	// ReviewerHookURL is where the committed seed's webhook points: loopback,
+	// ReviewerHookURL is where the story's webhook points: loopback,
 	// so nothing leaves the machine. AppReviewer takes another.
 	ReviewerHookURL = "http://127.0.0.1:8181/webhook"
 	// ReviewerHookSecret is its webhook's secret, which signs its deliveries.
@@ -37,7 +37,7 @@ func ReviewerPermissions() map[string]string {
 
 // AppReviewer is the base world and the app-reviewer story, its webhook
 // pointing at hookURL: a test's own listener, whose port it learns as it
-// starts. World.JSONL is its seed.
+// starts.
 func AppReviewer(hookURL string) (*story.World, error) {
 	w := Base()
 	tellAppReviewerTo(w, hookURL)

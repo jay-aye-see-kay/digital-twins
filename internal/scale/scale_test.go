@@ -68,10 +68,7 @@ func timeWorld(t *testing.T, events, calls int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	from := twintest.Of(t, w)
 	told := cpu(t) - before
 	clk, err := clock.NewStep(w.Now(), time.Second)
 	if err != nil {
@@ -79,7 +76,7 @@ func timeWorld(t *testing.T, events, calls int) {
 	}
 	before = cpu(t)
 	tw, err := twintest.New(twin.Config{
-		Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), RateLimits: ratelimit.Raised(1 << 30),
+		Clock: clk, Rand: rng.New(1), From: from, RateLimits: ratelimit.Raised(1 << 30),
 		Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test")), Feed: rest.NewFeedItems(),
 	})
 	if err != nil {
@@ -92,7 +89,7 @@ func timeWorld(t *testing.T, events, calls int) {
 		t.Fatal(err)
 	}
 	t.Logf("%d events, %d pull requests open: told in %.1f s, started in %.1f s of CPU",
-		bytes.Count(seed, []byte("\n")), pulls, told.Seconds(), started.Seconds())
+		tw.Status().Seq, pulls, told.Seconds(), started.Seconds())
 	c := &client{t: t, h: h}
 	for _, s := range steps(c, pulls) {
 		s.call(0) // what is kept from one call to the next is warm

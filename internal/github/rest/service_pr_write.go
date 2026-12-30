@@ -13,7 +13,7 @@ import (
 // A pull request's own writes (milestone 4, docs/rest-pull-requests.md#writes):
 // PATCH /repos/{owner}/{repo}/pulls/{pull_number} edits its title and body,
 // and closes and reopens it, as a command handler (write.go) on the domain's
-// pr_edited, pr_closed and pr_reopened (the same events a seed tells and
+// pr_edited, pr_closed and pr_reopened (the same events a story tells and
 // issues/update makes for a pull request's issue facet). Captured: every
 // 200 in pr-bumps (021 title, 029 body, 367 close, 375 reopen) and the
 // cleanup closes of ten other scenarios, all by the pull request's author or

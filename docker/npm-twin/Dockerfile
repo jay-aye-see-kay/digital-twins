@@ -1,11 +1,10 @@
 FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 RUN adduser -D -u 10001 twin
 COPY npm-twin /usr/local/bin/npm-twin
-COPY base.jsonl /opt/npm-twin/base.jsonl
 USER twin
-# The clock is the command's own, which starts where the seed ends (docs/npm.md,
+# The clock is the command's own, which starts where the example world ends (docs/npm.md,
 # "The example world"): at the machine's time its year of downloads is over and its CI's token has ended.
-ENV NPM_TWIN_ADDR=0.0.0.0:8084 NPM_TWIN_DOWNLOADS_ADDR=0.0.0.0:8085 NPM_TWIN_SEED_FILE=/opt/npm-twin/base.jsonl
+ENV NPM_TWIN_ADDR=0.0.0.0:8084 NPM_TWIN_DOWNLOADS_ADDR=0.0.0.0:8085 NPM_TWIN_EXAMPLE_WORLD=true
 EXPOSE 8084 8085
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s CMD wget -q -O /dev/null http://127.0.0.1:8084/__control/status || exit 1
 ENTRYPOINT ["/usr/local/bin/npm-twin"]

@@ -101,7 +101,7 @@ func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
 			})
 			return []string{"http://" + at.api, "http://" + at.container}
 		},
-		Seed:    func(c *commandtest.Consumer) []string { return []string{"--seed-file", reviewerSeed(t, c.Hook)} },
+		Seed:    func(c *commandtest.Consumer) []string { return reviewerWorld(t, c.Hook, false) },
 		Modules: domains.Modules(),
 		SetUp: func(c *commandtest.Consumer) {
 			control(c, "faults", `{"method":"GET","path":"/zen","after":1,"times":2,"effect":"bad_gateway"}`)
@@ -121,7 +121,7 @@ func busy(t *testing.T) commandtest.Story { //nolint:funlen // one story
 				t.Fatal(err)
 			}
 			installation = installed.ID
-			control(c, "events", `{"actor":"alice","type":"token_issued","payload":{"token":"packager","login":"alice","scopes":["repo","write:packages"]}}`)
+			c.Must(api, http.MethodPut, "/__control/users/alice", "", `{"tokens":{"packager":{"scopes":["repo","write:packages"]}}}`)
 			var signedIn struct {
 				Token string `json:"token"`
 			}
@@ -243,7 +243,7 @@ func process(t *testing.T, limit int, args ...string) (api, images string) {
 // each goes on by itself.
 func TestProcessesOfOneSnapshot(t *testing.T) {
 	t.Parallel()
-	first, _ := process(t, 0, "--seed-file", "../../internal/world/base.jsonl")
+	first, _ := process(t, 0, "--example-world")
 	_, base := get(t, first+commandtest.SnapshotPath)
 	file := filepath.Join(t.TempDir(), "base.db")
 	if err := os.WriteFile(file, []byte(base), 0o400); err != nil {
@@ -277,13 +277,8 @@ func TestABlobLargerThanMemory(t *testing.T) {
 		t.Skip("only Linux limits what a process may map, and it takes seconds")
 	}
 	const limit, size = 480 << 10, 640 << 20 // in KiB, and in bytes
-	seed := filepath.Join(t.TempDir(), "seed.jsonl")
-	if err := os.WriteFile(seed, []byte(`{"seq":1,"at":"2026-12-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}
-{"seq":2,"at":"2026-12-01T00:00:00Z","actor":"alice","type":"token_issued","payload":{"token":"packager","login":"alice","scopes":["write:packages"]}}
-`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, images := process(t, limit, "--seed-file", seed, "--db-in-memory=false", "--db-dir", t.TempDir())
+	api, images := process(t, limit, "--db-in-memory=false", "--db-dir", t.TempDir())
+	request(t, http.MethodPut, api+"/__control/users/alice", "", `{"tokens":{"packager":{"scopes":["write:packages"]}}}`, http.StatusOK, nil)
 	send := func(method, url, auth string, body io.Reader, into io.Writer) http.Header {
 		t.Helper()
 		req, err := http.NewRequestWithContext(t.Context(), method, url, body)
@@ -337,7 +332,7 @@ func TestADeliveryOnItsWay(t *testing.T) {
 		}
 	}))
 	defer app.Close()
-	addr, _, stop := runInBackground(t, "--seed-file", reviewerSeed(t, app.URL), "--clock-run")
+	addr, _, stop := runInBackground(t, reviewerWorld(t, app.URL, true)...)
 	api := "http://" + addr
 	request(t, http.MethodPost, api+"/repos/"+world.RepoLedger+"/issues/1/comments", world.Token(world.Alice), `{"body":"Ready?"}`, http.StatusCreated, nil)
 	first := <-guids

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -22,9 +24,9 @@ const ciTok = "token:" + world.CIAppToken
 // permission, and issues it the token "token:<slug>-token".
 func addGraphQLCheckApp(f *fixture, slug, permission string) string {
 	f.t.Helper()
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":%q,"owner":"acme","url":"https://checks.example.test/","permissions":{"checks":%q,"metadata":"read","contents":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":%q,"org":"acme","repository_selection":"all","permissions":{"checks":%q,"metadata":"read","contents":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":%q,"login":%q}}`, slug, slug, permission, slug, permission, slug+"-token", slug+"[bot]"))
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://checks.example.test/", Permissions: map[string]string{"checks": permission, "contents": "read", "metadata": "read"}}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": permission, "contents": "read", "metadata": "read"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}))
 	return "token:" + slug + "-token"
 }
 
@@ -268,7 +270,7 @@ func TestUpdateCheckSuitePreferencesGraphQL(t *testing.T) {
 	}
 	push := func(file string) int {
 		t.Helper()
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add %s","files":[{"path":%q,"content":"x"}]}]}}`, file, file))
+		f.append(eventlog.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Add " + file, Files: []prdomain.File{{Path: file, Content: "x"}}}}}))
 		r := f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "main") { target { ... on Commit { checkSuites(first: 5) { totalCount } } } } } }`)
 		return int(num(lookup(r.Data, "repository", "ref", "target", "checkSuites", "totalCount")))
 	}

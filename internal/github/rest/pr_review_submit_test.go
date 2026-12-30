@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -203,8 +204,7 @@ func TestPullRequestSubmitReviewUnmodelled(t *testing.T) {
 
 	// The head moved since the review was started.
 	head, _ := f.get(world.Alice, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"` + fmt.Sprint(head["ref"]) +
-		`","commits":[{"message":"More","files":[{"path":"more.txt","content":"more\n"}]}]}}`)
+	f.append(eventlog.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: fmt.Sprint(head["ref"]), Commits: []prdomain.PushedCommit{{Message: "More", Files: []prdomain.File{{Path: "more.txt", Content: "more\n"}}}}}))
 	r = f.refused(t, http.MethodPost, world.Bob, events, comment, http.StatusNotImplemented)
 	if msg := str(t, r.object(t), "message"); !strings.Contains(msg, "earlier commit than the head") {
 		t.Errorf("after a push: %q", msg)

@@ -2,6 +2,8 @@
 
 > A design, not yet accepted by the owner, and nothing of it is built: what a twin of Slack on this engine is to be, headless, with a person as an actor like any other. The decisions for the owner, the surfaces, a workspace as causes and derived state, what the twin does by itself, what it sends to an app, how a person is played, a first slice, refusals, where the API's shape comes from, and what evidence needs.
 
+It was written before [one state](one-state.md): what it has a seed or an event say is for a call of `/__control` to say, when this twin is built.
+
 It is the fourth service, after the exploration in [more twins](../tasks/ideas/more-twins.md#slack), and follows [Buildkite's](buildkite.md) and [npm's](npm.md) designs in form. The cards are [Slack cards](../tasks/backlog/slack-cards.md).
 
 [How sure each rule is](labels.md) is a label beside it: **[D*n*]** is a page of Slack's documentation, **[A]** its archived descriptions, **[J]**, **[N]**, **[B]** and **[Y]** the source of its own SDKs, all in [Sources](#sources), which says when each was read and how much of it. **Remembered** is from memory with nothing read: a card reads it up before it relies on it.
@@ -26,7 +28,7 @@ None is accepted yet. Each has what is recommended, and why. [The five that most
 - _One listener_, where npm's twin has two: Slack has four hosts (`slack.com`, `hooks.slack.com`, `files.slack.com`, a websocket's), but a client is told only the first. Every other address reaches it inside an answer or a payload (`response_url`, `upload_url`, `url_private`, a websocket's `url`, an incoming webhook's `url`), so the twin writes its own origin there (twin). The SDKs take the first as one setting (`slackApiUrl`, `base_url`) [N] [Y].
 - _To change later_: a listener for each host is flags, and changes no event.
 
-**4. The twin plays Slack's half, and a person is an event.** Slack decides what a message's `ts` is, who is told of it, when a trigger has expired. An app is the consumer, and is never played. A person (posting, clicking a button, submitting a modal, running a command, opening the App Home) is an actor of the log like any other: the seed, the story builder or `POST /__control/events` says what Alice did. There is no UI.
+**4. The twin plays Slack's half, and a person is an event.** Slack decides what a message's `ts` is, who is told of it, when a trigger has expired. An app is the consumer, and is never played. A person (posting, clicking a button, submitting a modal, running a command, opening the App Home) is an actor of the log like any other: a call of `/__control`, or our own tests' story builder, says what Alice did. There is no UI.
 
 - _Why_: as [Buildkite's fifth](buildkite.md#decisions-to-make), and [more twins](../tasks/ideas/more-twins.md#slack) had it already. A click is a cause: nothing derives it.
 - _Cost_: what a person sees is nobody's to check. An ephemeral message, a modal on a screen and the Home tab are state that only [`/__control`](#a-person-headless) shows, in the twin's own words.
@@ -392,18 +394,20 @@ Slice 2. A person's act, an event of the log, owes the app a request; the app's 
 
 ## A person, headless
 
-A person's acts are lines of the seed, calls of the story builder, or bodies of `POST /__control/events`, with the person as `actor`:
+No call of Slack's API is a person at a client, so each act is a call of `/__control`, with the person as `actor`. Which paths it has is for its first card, by [the rules for one](server.md#control-plane). It must be able to say:
 
-    {"actor":"alice","type":"message_posted","payload":{"channel":"deploys","text":"<@deploybot> ship api","key":"ask"}}
-    {"actor":"bob","type":"reaction_added","payload":{"channel":"deploys","message":"ask","name":"eyes"}}
-    {"actor":"alice","type":"action_taken","payload":{"channel":"deploys","message":"plan","action_id":"approve"}}
-    {"actor":"alice","type":"command_run","payload":{"channel":"deploys","command":"/deploy","text":"api"}}
-    {"actor":"alice","type":"view_submitted","payload":{"view":"V000000002K","values":{"reason":{"text":{"value":"hotfix"}}}}}
-    {"actor":"alice","type":"home_opened","payload":{"app":"deploybot"}}
+| An act              | What it says                       |
+| ------------------- | ---------------------------------- |
+| A message           | The channel, the text, the thread  |
+| A reaction          | The message, the name              |
+| A click             | The message, the `action_id`       |
+| A command           | The channel, the command, its text |
+| A modal submitted   | The view, its values               |
+| The App Home opened | The app                            |
 
-A seed names people, channels and apps by their names, as the other twins' do; the API has IDs.
+People, channels and apps go by their names there; the API has IDs.
 
-In Go, `w.Team("acme").Channel("deploys").By("alice").Post("…").React("bob", "eyes")`, serialised to the same lines.
+In Go, `w.Team("acme").Channel("deploys").By("alice").Post("…").React("bob", "eyes")`, for our own tests.
 
 What a person would look at, and no API of Slack's gives an app, is on the control plane, in the twin's words:
 
@@ -421,7 +425,7 @@ A person may also act through the Web API, with a user's token: that is an app a
 
 ## A first slice
 
-**A Bolt app, over HTTP, in a workspace with people: it hears a message or a mention in a channel it is in, answers in a thread, reacts, edits and deletes what it posted, and reads what it needs to do so. The people are played by the seed and by `/__control/events`.**
+**A Bolt app, over HTTP, in a workspace with people: it hears a message or a mention in a channel it is in, answers in a thread, reacts, edits and deletes what it posted, and reads what it needs to do so. The people are played by `/__control`.**
 
 - **Served**, 21 methods: `api.test`, `auth.test`, `team.info`; `users.list`, `users.info`, `bots.info`; `conversations.list`, `.info`, `.members`, `.history`, `.replies`, `.create`, `.join`, `.invite`, and `users.conversations`; `chat.postMessage` (text, `thread_ts`, `reply_broadcast`), `chat.update`, `chat.delete`; `reactions.add`, `.remove`, `.get`. Every other method is routed and answers [`twin_not_implemented`](#not-implemented), as does every argument of these that isn't modelled (`blocks`, `attachments`, `metadata`, `as_user` and so on).
 - **Sent**, over HTTP: URL verification; `message` (the four subscriptions, with `message_changed`, `message_deleted` and `thread_broadcast`), `app_mention`, `reaction_added`, `reaction_removed`, `member_joined_channel`, `member_left_channel`; signed, retried, with the retry's headers.

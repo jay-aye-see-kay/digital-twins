@@ -1,7 +1,6 @@
 package gitserve_test
 
 import (
-	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -9,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -28,10 +30,7 @@ func ruled(branch, escaped string, words ...string) []string {
 
 func (g *gitTwin) ruleset(name, include, rules string) {
 	g.t.Helper()
-	body := fmt.Sprintf(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":%q,"enforcement":"active","include":[%q],"rules":%s}}}`, name, include, rules)
-	if status, v := g.do(http.MethodPost, "/__control/events", "", []byte(body)); status != http.StatusOK {
-		g.t.Fatalf("the ruleset %s: %d %v", name, status, v)
-	}
+	g.tell(eventlog.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: twintest.JSON[prdomain.Ruleset](g.t, `{"name":"`+name+`","enforcement":"active","include":["`+include+`"],"rules":`+rules+`}`)}))
 }
 
 // TestPushUnderRulesets: a real push that a ruleset refuses, alone, beside a

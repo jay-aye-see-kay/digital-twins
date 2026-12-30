@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -96,35 +98,16 @@ func ghPath() (path, from string) {
 // or ghp_ (card 040).
 func ghToken(login string) string { return "gho_twin_" + login }
 
-// issueGhTokens issues each user's gho_ token through the control plane.
+// issueGhTokens issues each user's gho_ token, as gh's own OAuth App has them authorise it.
 func issueGhTokens(t *testing.T, addr string) {
 	t.Helper()
-	var lines bytes.Buffer
+	var tokens []eventlog.Draft
 	for _, v := range world.Viewers() {
-		if v.Login == "" || v.Login == world.AppBot {
-			continue
+		if v.Login != "" && v.Login != world.AppBot {
+			tokens = append(tokens, eventlog.By(orgdomain.HarnessActor, orgdomain.TokenIssued{Token: ghToken(v.Login), Login: v.Login, Scopes: world.Scopes(v.Login), OAuthClientID: "178c6fc778ccc68e1d6a"}))
 		}
-		line, err := json.Marshal(map[string]any{"actor": "twin", "type": "token_issued", "payload": map[string]any{
-			"token": ghToken(v.Login), "login": v.Login, "scopes": world.Scopes(v.Login), "oauth_client_id": "178c6fc778ccc68e1d6a",
-		}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		lines.Write(append(line, '\n'))
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr+"/__control/events", &lines)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close() //nolint:errcheck // a test's response body
-	if res.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(res.Body)
-		t.Fatalf("issue tokens: %d %s", res.StatusCode, b)
-	}
+	tell(t, "http://"+addr, tokens...)
 }
 
 // ghViewer runs gh and git as one viewer, in a directory of its own.
@@ -712,7 +695,7 @@ func checkPull9(g *ghViewer, out string) {
 func TestGhCLI(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "--seed-file", "../../internal/world/base.jsonl", "--clock-step", "0")
+	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)

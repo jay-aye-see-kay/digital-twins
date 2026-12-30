@@ -1,8 +1,11 @@
 package graphql
 
 import (
-	"fmt"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
 func checkMetadataComments(t *testing.T, rv map[string]any) bool {
@@ -35,12 +38,12 @@ func TestPullReviewMetadata(t *testing.T) {
 	const q = `{ ` + api3 + `{ createdViaEmail editor { login } includesCreatedEdit isInMergeQueue publishedAt createdAt
 		reviews(first: 20) { nodes { databaseId fullDatabaseId author { login } authorCanPushToRepository editor { login } includesCreatedEdit createdViaEmail isMinimized minimizedReason
 			comments(first: 10) { nodes { databaseId fullDatabaseId author { login } editor { login } includesCreatedEdit createdViaEmail isMinimized minimizedReason state subjectType } } } } } } }`
-	f.append(`{"actor":"owen","type":"pr_edited","payload":{"repo":"acme/api","number":3,"title":"Changed title"}}`)
+	f.append(eventlog.By("owen", prdomain.PREdited{Repo: "acme/api", Number: 3, Title: new("Changed title")}))
 	f.ask("alice", `{ `+api3+`{ editor { login } includesCreatedEdit } } }`).want(t, `{"repository":{"pullRequest":{"editor":null,"includesCreatedEdit":false}}}`)
-	f.append(`{"actor":"owen","type":"pr_edited","payload":{"repo":"acme/api","number":3,"body":"Changed by an administrator"}}
-{"actor":"bob","type":"review_edited","payload":{"repo":"acme/api","number":3,"review":85,"body":"Changed review"}}
-{"actor":"bob","type":"review_comment_edited","payload":{"repo":"acme/api","number":3,"comment":85001,"body":"Changed comment"}}
-{"actor":"dana","type":"review_started","payload":{"repo":"acme/api","number":3,"comments":[{"path":"config.go","subject_type":"file","body":"File comment"}]}}`)
+	f.append(eventlog.By("owen", prdomain.PREdited{Repo: "acme/api", Number: 3, Body: new("Changed by an administrator")}),
+		eventlog.By("bob", prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: 85, Body: "Changed review"}),
+		eventlog.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Changed comment"}),
+		eventlog.By("dana", prdomain.ReviewStarted{Repo: "acme/api", Number: 3, Comments: []prdomain.InlineComment{{Path: "config.go", SubjectType: prdomain.OnFile, Body: "File comment"}}}))
 	r := f.ask("dana", q)
 	if len(r.Errors) != 0 {
 		t.Fatal(r.Raw)
@@ -63,7 +66,7 @@ func TestPullReviewMetadata(t *testing.T) {
 		}
 		if checkMetadataComments(t, rv) {
 			pending = true
-			f.append(fmt.Sprintf(`{"actor":"dana","type":"review_submitted","payload":{"repo":"acme/api","number":3,"review":%v,"state":"commented"}}`, int64(num(rv["databaseId"]))))
+			f.append(eventlog.By("dana", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, Review: int64(num(rv["databaseId"])), State: prdomain.Commented}))
 		}
 	}
 	if !reviewed || !pending || !readOnly {
@@ -91,8 +94,8 @@ func TestReviewAuthorPushTracksPermission(t *testing.T) {
 	f := newBase(t)
 	const q = `{ ` + api3 + `{ reviews(first: 1, author: "dana") { nodes { author { login } authorCanPushToRepository } } } } }`
 	f.ask("alice", q).want(t, `{"repository":{"pullRequest":{"reviews":{"nodes":[{"author":{"login":"dana"},"authorCanPushToRepository":false}]}}}}`)
-	f.append(`{"actor":"owen","type":"collaborator_added","payload":{"repo":"acme/api","user":"dana","permission":"write"}}`)
+	f.append(eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dana", Permission: orgdomain.Write}))
 	f.ask("alice", q).want(t, `{"repository":{"pullRequest":{"reviews":{"nodes":[{"author":{"login":"dana"},"authorCanPushToRepository":true}]}}}}`)
-	f.append(`{"actor":"owen","type":"collaborator_permission_changed","payload":{"repo":"acme/api","user":"dana","permission":"read"}}`)
+	f.append(eventlog.By("owen", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "dana", Permission: orgdomain.Read}))
 	f.ask("alice", q).want(t, `{"repository":{"pullRequest":{"reviews":{"nodes":[{"author":{"login":"dana"},"authorCanPushToRepository":false}]}}}}`)
 }

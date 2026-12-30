@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -81,7 +82,7 @@ func newLifecycleTwin(t *testing.T, opts ...Option) (lifecycleClient, *twintest.
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, world.BaseJSONL())
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: twintest.Base(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,11 +104,26 @@ type lifecycleClient struct {
 	t     *testing.T
 	srv   *httptest.Server
 	token string
-	twin  *twintest.Twin // of newLifecycleTwin's alone
+	twin  *twintest.Twin
 }
 
-// written is fixture's.
+// written and wrote are fixture's.
 func (c lifecycleClient) written() string { return c.twin.Written() }
+func (c lifecycleClient) wrote(typed string) []eventlog.Event {
+	return (&fixture{twin: c.twin}).wrote(typed)
+}
+
+// refuses is fixture's.
+func (c lifecycleClient) refuses(d eventlog.Draft, words string) {
+	c.t.Helper()
+	(&fixture{t: c.t, twin: c.twin}).refuses(d, words)
+}
+
+// tell is fixture's.
+func (c lifecycleClient) tell(drafts ...eventlog.Draft) []eventlog.Event {
+	c.t.Helper()
+	return c.twin.Tell(c.t, drafts...)
+}
 
 func (c lifecycleClient) do(method, path, body string, headers ...string) reply {
 	c.t.Helper()

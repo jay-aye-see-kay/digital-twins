@@ -19,8 +19,6 @@ var (
 
 // The outbox's own, as above.
 type (
-	// DeliverOptions say what Deliver sends.
-	DeliverOptions = outbox.DeliverOptions
 	// Delivered is what Deliver did.
 	Delivered = outbox.Delivered
 	// Standing is how the deliveries stand.
@@ -42,11 +40,11 @@ func (t *Twin) Webhooks() ([]webhook.Delivery, error) {
 
 // Deliver sends the webhook deliveries that are due (outbox.Outbox.Deliver).
 // Never call it inside Exclusive.
-func (t *Twin) Deliver(ctx context.Context, opts DeliverOptions) (Delivered, error) {
+func (t *Twin) Deliver(ctx context.Context, limit int) (Delivered, error) {
 	if t.outbox == nil {
 		return Delivered{}, ErrNoWebhooks
 	}
-	return t.outbox.Deliver(ctx, opts) //nolint:wrapcheck // it is what this is
+	return t.outbox.Deliver(ctx, limit) //nolint:wrapcheck // it is what this is
 }
 
 // KeepDelivering sends the webhook deliveries as they fall due while the clock runs, until ctx ends (outbox.Outbox.KeepDelivering). It is the twin's only

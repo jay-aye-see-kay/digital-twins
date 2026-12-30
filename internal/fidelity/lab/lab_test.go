@@ -1,8 +1,8 @@
 package lab_test
 
 import (
-	"bytes"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -14,15 +14,11 @@ import (
 // The lab tells without error, and the same way twice.
 func TestTell(t *testing.T) {
 	t.Parallel()
-	a, err := lab.JSONL()
+	a, err := lab.NewPlan()
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := lab.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(a, b) {
+	if b, err := lab.NewPlan(); err != nil || !reflect.DeepEqual(a, b) {
 		t.Fatal("the lab story told differently twice")
 	}
 }
@@ -44,7 +40,7 @@ func TestDiffPatchSizes(t *testing.T) {
 }
 
 // A plan leaves out exactly the acts of one chapter whose events are all
-// claimed, and nothing else; with nothing claimed it is the whole seed.
+// claimed, and nothing else; with nothing claimed it is all of them.
 func TestPlanWithout(t *testing.T) {
 	t.Parallel()
 	p, err := lab.NewPlan()
@@ -54,30 +50,24 @@ func TestPlanWithout(t *testing.T) {
 	locks := func(typ eventlog.Type, _ string) bool {
 		return typ == prdomain.TypeIssueLocked || typ == prdomain.TypeIssueUnlocked
 	}
-	if seed, changed := p.Without("pr-bumps", nil); changed || !bytes.Equal(seed, p.Seed()) {
-		t.Error("nothing claimed, yet the seed changed")
+	if left, changed := p.Without("pr-bumps", nil); changed || !reflect.DeepEqual(left, p.Writes()) {
+		t.Error("nothing claimed, yet the writes changed")
 	}
-	seed, changed := p.Without("pr-bumps", locks)
+	left, changed := p.Without("pr-bumps", locks)
 	if !changed {
 		t.Fatal("pr-bumps locks and unlocks a pull request, yet nothing was left out")
 	}
-	count := func(b []byte, typ eventlog.Type) int {
-		return bytes.Count(b, []byte(`"type":"`+string(typ)+`"`))
-	}
-	for _, typ := range []eventlog.Type{prdomain.TypeIssueLocked, prdomain.TypeIssueUnlocked} {
-		if got := count(seed, typ); got != 0 {
-			t.Errorf("%d %s events left in pr-bumps' seed", got, typ)
+	for _, d := range left {
+		if locks(d.Payload.EventType(), "") {
+			t.Errorf("a %s left in what pr-bumps replays against", d.Payload.EventType())
 		}
-	}
-	if bytes.Contains(seed, []byte(`"seq"`)) {
-		t.Error("the seed without acts keeps its seq numbers, which no longer match the lines")
 	}
 	// Another chapter's acts all stay: their writes aren't sent in this
 	// replay (pr-bumps' locks are the only ones in the lab).
 	if _, changed := p.Without("ties", locks); changed {
-		t.Error("ties' seed changed for events only pr-bumps tells")
+		t.Error("ties' writes changed for events only pr-bumps tells")
 	}
 	if _, changed := p.Without(lab.Setup, locks); changed {
-		t.Error("the setup's seed changed")
+		t.Error("the setup's writes changed")
 	}
 }

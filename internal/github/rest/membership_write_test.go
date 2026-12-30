@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -156,7 +157,7 @@ func TestCancelInvitation(t *testing.T) { // DELETE /orgs/{org}/invitations/{inv
 // invitation is the captured 422 and set-membership the captured 403.
 func TestInvitationRateLimit(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"twin","type":"invitation_limits_set","payload":{"rate_limit":1}}`)
+	f.append(eventlog.By("twin", orgdomain.InvitationLimitsSet{RateLimit: new(1)}))
 	r := f.send(http.MethodPost, world.Owner, "/orgs/acme/invitations", fmt.Sprintf(`{"invitee_id":%d}`, f.userID(world.Erin)))
 	wantStatus(t, r, http.StatusCreated, "")
 	twintest.WantNothingAppended(t, f.tw, func() {
@@ -176,7 +177,7 @@ func TestInvitationRateLimit(t *testing.T) {
 // GitHub's 422 (captured: org-lifecycle 003), and she stays pending.
 func TestFlaggedCantAccept(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"twin","type":"user_flagged","payload":{"login":"carol"}}`)
+	f.append(eventlog.By("twin", orgdomain.UserFlagged{Login: "carol"}))
 	var r reply
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Carol, "/user/memberships/orgs/acme", `{"state":"active"}`) })
 	wantStatus(t, r, http.StatusUnprocessableEntity, "You cannot accept this invitation because your account has been flagged. If you believe this is a mistake, please contact support.")
@@ -190,7 +191,7 @@ func TestFlaggedCantAccept(t *testing.T) {
 // membership to accept, and inviting her again renews it.
 func TestOrgInvitationExpiry(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"twin","type":"invitation_limits_set","payload":{"lifetime":60}}`)
+	f.append(eventlog.By("twin", orgdomain.InvitationLimitsSet{Lifetime: new(60)}))
 	failed := f.get(world.Owner, "/orgs/acme/failed_invitations").list(t)
 	if len(failed) != 1 || failed[0]["login"] != world.Carol || failed[0]["failed_reason"] != msgInvitationExpired || failed[0]["failed_at"] == nil {
 		t.Fatalf("failed invitations: %v", failed)
@@ -278,7 +279,7 @@ func TestRemoveMembership(t *testing.T) { // DELETE /orgs/{org}/memberships/{use
 // TestPublicMembership: a member publicises and conceals only their own.
 func TestPublicMembership(t *testing.T) { // PUT, DELETE /orgs/{org}/public_members/{username}
 	f := newBase(t)
-	f.append(`{"actor":"twin","type":"token_issued","payload":{"token":"bob-org","login":"bob","scopes":["write:org"]}}`)
+	f.append(eventlog.By("twin", orgdomain.TokenIssued{Token: "bob-org", Login: "bob", Scopes: []string{"write:org"}}))
 	bob := "token:bob-org"
 	var r reply
 	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, bob, "/orgs/acme/public_members/bob", "") },

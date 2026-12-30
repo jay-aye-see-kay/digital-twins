@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -54,8 +56,8 @@ func TestTeamMemberStatuses(t *testing.T) {
 func TestTopicFields(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"repo_topics_replaced","payload":{"repo":"acme/api","names":["shared"]}}
-{"actor":"owen","type":"repo_topics_replaced","payload":{"repo":"acme/ops","names":["shared"]}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{"shared"}}),
+		eventlog.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/ops", Names: []string{"shared"}}))
 	const q = `{ topic(name: "shared") { stargazerCount viewerHasStarred relatedTopics { name } more: relatedTopics(first: 10) { name }
 		stargazers(first: 5) { totalCount nodes { login } }
 		repositories(first: 10) { totalCount nodes { nameWithOwner } } } }`

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -74,7 +76,7 @@ func TestIssueMutationsGraphQL(t *testing.T) {
 
 	// Once acme blocks erin, erin can't open an issue in its repositories
 	// (review fixes for 091; believed, GitHub's answer not recorded).
-	f.append(`{"actor":"` + world.Owner + `","type":"user_blocked","payload":{"blocker":"acme","user":"erin"}}`)
+	f.append(eventlog.By(world.Owner, orgdomain.UserBlocked{Blocker: "acme", User: "erin"}))
 	twintest.WantNothingAppended(t, f.tw, func() {
 		r = f.ask(world.Erin, fmt.Sprintf(`mutation { createIssue(input: {repositoryId: %q, title: "Again"}) { issue { number } } }`, apiID))
 	})

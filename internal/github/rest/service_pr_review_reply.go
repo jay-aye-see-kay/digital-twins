@@ -12,7 +12,7 @@ import (
 // docs/rest-pull-requests.md#writes): POST
 // /repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies
 // as a command handler (write.go) on the domain's review_submitted with one
-// comment answering comment_id and no body, the event a seed tells: GitHub
+// comment answering comment_id and no body, the event a story tells: GitHub
 // makes a reply a one-comment COMMENTED review (captured: its
 // pull_request_review_id is its own). The reply joins the comment's thread
 // and takes its place (path, line, side, commit) from it. Who may is the

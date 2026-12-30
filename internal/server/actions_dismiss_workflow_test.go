@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -18,7 +19,7 @@ import (
 // way.
 func TestStandingDismissal(t *testing.T) { //nolint:funlen // one repository, step by step
 	t.Parallel()
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	const api = "/repos/" + world.RepoAPI
 	alice := world.Token(world.Alice)
 	pushes := 0

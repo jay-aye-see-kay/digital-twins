@@ -6,19 +6,21 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
 // TestSubmittedReviewProjectionAcrossAPIs is a projection baseline, not a
-// create-review workflow (TestConsumerCreatesReview is): the control plane
-// appends the same domain event pulls/create-review appends. REST and
+// create-review workflow (TestConsumerCreatesReview is): the write is the one that
+// pulls/create-review makes. REST and
 // GraphQL must expose the same review and inline comment, including their
 // identifiers.
 func TestSubmittedReviewProjectionAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	c := newLifecycleClient(t)
 	const pull = "/repos/acme/api/pulls/7"
-	const event = `{"actor":"bob","type":"review_submitted","payload":{"repo":"acme/api","number":7,"state":"commented","body":"Review body","comments":[{"path":"middleware.go","line":14,"body":"Inline body"}]}}`
-	c.object(c.do(http.MethodPost, "/__control/events", event), http.StatusOK)
+	c.tell(eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 7, State: prdomain.Commented, Body: "Review body", Comments: []prdomain.InlineComment{{Path: "middleware.go", Line: 14, Body: "Inline body"}}}))
 
 	var review map[string]any
 	for _, r := range c.list(c.do(http.MethodGet, pull+"/reviews", "")) {

@@ -13,8 +13,11 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -70,19 +73,13 @@ type deployClient struct{ *fixture }
 
 func newDeployer(t *testing.T) deployClient {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
+	img := twintest.Stories(t, world.StoryPackages)
 	clk, err := clock.NewManual(start())
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", seed, twin.Config{Clock: clk})
-	issued := f.do(http.MethodPost, "/__control/events", "", `{"actor":"dana","type":"token_issued","payload":{"token":"`+deployer+`","login":"dana","scopes":["read:packages"]}}`)
-	if issued.status >= http.StatusMultipleChoices {
-		t.Fatalf("a token: %d %s", issued.status, issued.body)
-	}
+	f := serveTwin(t, "", img, twin.Config{Clock: clk})
+	f.tell(eventlog.By("dana", orgdomain.TokenIssued{Token: deployer, Login: "dana", Scopes: []string{"read:packages"}}))
 	return deployClient{f}
 }
 

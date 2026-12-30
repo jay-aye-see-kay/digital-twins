@@ -19,6 +19,9 @@ import (
 
 	"github.com/buildkite/go-buildkite/v5"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/world"
 )
 
@@ -29,9 +32,9 @@ import (
 // the twin, run it with TWIN_GO_BUILDKITE_UPDATE=1 and read what changed.
 func TestGoBuildkite(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false")
+	s := serveCommand(t, "--example-world", "--clock-run=false")
 	s.unlimited()
-	s.tell("owen@acme.test", "agent_connected", `{"organization":"acme","name":"ci-1","cluster":"Default cluster","tags":["os=linux"],"version":"3.1.0","hostname":"ci-1.test"}`)
+	s.tell("owen@acme.test", builddomain.AgentConnected{Organization: "acme", Name: "ci-1", Cluster: "Default cluster", Tags: []string{"os=linux"}, Hostname: "ci-1.test", Version: "3.1.0"})
 	c := newCalls(t, s)
 	c.served()
 	c.theRest()
@@ -328,10 +331,10 @@ func (c *calls) builds() { //nolint:funlen // a list
 		return bk.Builds.Create(ctx, org, world.Web, buildkite.CreateBuild{Commit: "HEAD", Branch: "main", Message: "By the client", Env: map[string]string{"A": "1"}, MetaData: map[string]string{"ticket": "WEB-7"}})
 	})
 	number := strconv.Itoa(created.Number)
-	c.s.tell("agent:acme/ci-1", "job_accepted", `{"organization":"acme","pipeline":"web","build":`+number+`,"job":0}`)
-	c.s.tell("agent:acme/ci-1", "job_started", `{"organization":"acme","pipeline":"web","build":`+number+`,"job":0}`)
-	c.s.tell("agent:acme/ci-1", "artifact_uploaded", `{"organization":"acme","pipeline":"web","build":`+number+`,"job":0,"path":"logs/junit.xml","mime_type":"text/xml","content":"<testsuite/>"}`)
-	c.s.tell("agent:acme/ci-1", "job_finished", `{"organization":"acme","pipeline":"web","build":`+number+`,"job":0,"exit_status":0,"log":"--- Tests\nok\n"}`)
+	c.s.tell("agent:acme/ci-1", builddomain.JobAccepted{Organization: "acme", Pipeline: "web", Build: created.Number, Job: new(0)})
+	c.s.tell("agent:acme/ci-1", builddomain.JobStarted{Organization: "acme", Pipeline: "web", Build: created.Number, Job: new(0)})
+	c.s.tell("agent:acme/ci-1", builddomain.ArtifactUploaded{Organization: "acme", Pipeline: "web", Build: created.Number, Job: new(0), Path: "logs/junit.xml", MimeType: "text/xml", Content: new(blob.Text("<testsuite/>"))})
+	c.s.tell("agent:acme/ci-1", builddomain.JobFinished{Organization: "acme", Pipeline: "web", Build: created.Number, Job: new(0), ExitStatus: new(0), Log: new(blob.Text("--- Tests\nok\n"))})
 
 	month := &buildkite.BuildsListOptions{CreatedFrom: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC), CreatedTo: time.Date(2025, 7, 1, 0, 0, 0, 0, time.UTC), Branch: []string{"main"}, IncludeRetriedJobs: true, MetaData: buildkite.MetaDataFilters{MetaData: map[string]string{"ticket": "WEB-7"}}}
 	for name, call := range map[string]func() ([]buildkite.Build, *buildkite.Response, error){
@@ -471,8 +474,8 @@ func (c *calls) services() {
 // it would try again until it gives up.
 func TestGoBuildkiteWaitsOutALimit(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false", "--clock-step", "0", "--clock-start", "2025-07-01T09:00:59Z") // a second of the minute is left
-	s.tell("twin", "rate_limits_set", `{"organization":"acme","rest":2}`)
+	s := serveCommand(t, "--example-world", "--clock-run=false", "--clock-step", "0", "--clock-start", "2025-07-01T09:00:59Z") // a second of the minute is left
+	s.tell("twin", orgdomain.RateLimitsSet{Organization: "acme", REST: new(2)})
 	var waits []time.Duration
 	bk, err := buildkite.NewClient(buildkite.WithBaseURL(s.url), buildkite.WithTokenAuth(world.OwenToken), buildkite.WithRateLimitNotify(func(_ int, wait time.Duration) {
 		waits = append(waits, wait)
@@ -515,7 +518,7 @@ func TestGoBuildkiteReadsWebhooks(t *testing.T) {
 		}
 	}))
 	defer hook.Close()
-	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false")
+	s := serveCommand(t, "--example-world", "--clock-run=false")
 	c := newCalls(t, s)
 	want := []string{
 		"agent.connected", "agent.disconnected", "agent.lost", "agent.stopped", "agent.stopping", "build.failing", "build.finished", "build.running", "build.scheduled",
@@ -527,23 +530,22 @@ func TestGoBuildkiteReadsWebhooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"gone", "lost", "told"} {
-		s.tell(world.Owen, "agent_connected", `{"organization":"acme","name":"`+name+`","cluster":"Default cluster","tags":["os=linux"],"priority":3}`)
+		s.tell(world.Owen, builddomain.AgentConnected{Organization: "acme", Name: name, Cluster: "Default cluster", Tags: []string{"os=linux"}, Priority: new(3)})
 	}
-	s.tell("agent:acme/gone", "agent_disconnected", `{"organization":"acme","agent":"gone"}`)
-	s.tell("twin", "agent_lost", `{"organization":"acme","agent":"lost"}`)
-	const web, api = `{"organization":"acme","pipeline":"web","build":4,"job":`, `{"organization":"acme","pipeline":"api","build":8,"job":`
-	s.tell(world.Alice, "build_created", `{"organization":"acme","pipeline":"web","branch":"main","commit":"HEAD"}`)
-	s.tell("agent:acme/told", "job_accepted", web+`0}`)
-	s.tell("agent:acme/told", "job_started", web+`0}`)
-	s.tell(world.Owen, "agent_stopping", `{"organization":"acme","agent":"told"}`)
-	s.tell("agent:acme/told", "job_finished", web+`0,"exit_status":0}`)
-	s.tell("agent:acme/told", "agent_disconnected", `{"organization":"acme","agent":"told"}`)
-	s.tell(world.Bob, "job_unblocked", web+`1,"fields":{"version":"2.0.0"}}`)
-	s.tell(world.Alice, "build_created", `{"organization":"acme","pipeline":"api","branch":"main","commit":"HEAD"}`)
-	s.tell("twin", "job_accepted", api+`1}`) // another of its jobs is with an agent, so it is failing and not failed
-	s.tell("twin", "job_accepted", api+`0}`)
-	s.tell("twin", "job_started", api+`0}`)
-	s.tell("twin", "job_finished", api+`0,"exit_status":1,"signal":"SIGKILL"}`)
+	s.tell("agent:acme/gone", builddomain.AgentDisconnected{Organization: "acme", Agent: "gone"})
+	s.tell("twin", builddomain.AgentLost{Organization: "acme", Agent: "lost"})
+	s.tell(world.Alice, builddomain.BuildCreated{Organization: "acme", Pipeline: "web", Commit: "HEAD", Branch: "main"})
+	s.tell("agent:acme/told", builddomain.JobAccepted{Organization: "acme", Pipeline: "web", Build: 4, Job: new(0)})
+	s.tell("agent:acme/told", builddomain.JobStarted{Organization: "acme", Pipeline: "web", Build: 4, Job: new(0)})
+	s.tell(world.Owen, builddomain.AgentStopping{Organization: "acme", Agent: "told"})
+	s.tell("agent:acme/told", builddomain.JobFinished{Organization: "acme", Pipeline: "web", Build: 4, Job: new(0), ExitStatus: new(0)})
+	s.tell("agent:acme/told", builddomain.AgentDisconnected{Organization: "acme", Agent: "told"})
+	s.tell(world.Bob, builddomain.JobUnblocked{Organization: "acme", Pipeline: "web", Build: 4, Job: new(1), Fields: map[string]string{"version": "2.0.0"}})
+	s.tell(world.Alice, builddomain.BuildCreated{Organization: "acme", Pipeline: "api", Commit: "HEAD", Branch: "main"})
+	s.tell("twin", builddomain.JobAccepted{Organization: "acme", Pipeline: "api", Build: 8, Job: new(1)}) // another of its jobs is with an agent, so it is failing and not failed
+	s.tell("twin", builddomain.JobAccepted{Organization: "acme", Pipeline: "api", Build: 8, Job: new(0)})
+	s.tell("twin", builddomain.JobStarted{Organization: "acme", Pipeline: "api", Build: 8, Job: new(0)})
+	s.tell("twin", builddomain.JobFinished{Organization: "acme", Pipeline: "api", Build: 8, Job: new(0), ExitStatus: new(1), Signal: "SIGKILL"})
 	s.harness(http.MethodPost, "webhooks/deliver", "")
 	slices.Sort(heard)
 	if got := slices.Compact(heard); !slices.Equal(got, want) {

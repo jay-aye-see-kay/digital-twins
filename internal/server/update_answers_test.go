@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -39,7 +41,7 @@ var notSent = updateAsk{} //nolint:gochecknoglobals // a constant
 // for each way, in order.
 type updateRung struct {
 	name   string
-	mend   string // events
+	mend   []eventlog.Draft // writes
 	as     string
 	number int
 	asks   []updateAsk
@@ -49,11 +51,11 @@ type updateRung struct {
 // all that has been mended so far: so what one way appends is never what the next
 // starts from. One write is one request: whatever it appends, a step clock steps once,
 // and not at all for nothing.
-func climb(t *testing.T, seed string, ways []updateWay, rungs []updateRung) {
+func climb(t *testing.T, seed []eventlog.Draft, ways []updateWay, rungs []updateRung) {
 	t.Helper()
 	for _, r := range rungs {
-		if r.mend != "" {
-			seed += "\n" + r.mend
+		if r.mend != nil {
+			seed = slices.Concat(seed, r.mend)
 		}
 		told := seed
 		if len(r.asks) != len(ways) {
@@ -67,7 +69,7 @@ func climb(t *testing.T, seed string, ways []updateWay, rungs []updateRung) {
 			t.Run(r.name+"/"+way.name, func(t *testing.T) {
 				t.Parallel()
 				c, tw := newLifecycleTwin(t)
-				appendTo(t, tw, told)
+				c.tell(told...)
 				before := tw.Status()
 				as := c
 				as.token = tokenOf(r.as)

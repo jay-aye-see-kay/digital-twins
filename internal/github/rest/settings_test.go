@@ -3,6 +3,9 @@ package rest
 import (
 	"regexp"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // Card 066: an organisation's settings, in GitHub's three tiers, and what is
@@ -98,10 +101,9 @@ func TestRepoSettingsFields(t *testing.T) {
 		t.Error("security_and_analysis on a private repository's page")
 	}
 
-	no, policy := "false", `"collaborators_only"`
-	f.append(`{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","delete_branch_on_merge":true,"pull_request_creation_policy":` + policy + `}}
-{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","web_commit_signoff_required":true,"members_can_fork_private_repositories":true}}
-{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/ops","allow_forking":` + no + `}}`)
+	f.append(eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/api", DeleteBranchOnMerge: new(true), PullRequestCreationPolicy: new(orgdomain.PullRequestsByCollaborators)}),
+		eventlog.By("owen", orgdomain.OrgSettingChanged{Org: "acme", WebCommitSignoffRequired: new(true), MembersCanForkPrivateRepos: new(true)}),
+		eventlog.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/ops", AllowForking: new(false)}))
 	r = f.get(owen, "/repos/acme/api").object(t)
 	if r["delete_branch_on_merge"] != true || r["pull_request_creation_policy"] != "collaborators_only" || r["web_commit_signoff_required"] != true {
 		t.Errorf("after the changes: %v %v %v", r["delete_branch_on_merge"], r["pull_request_creation_policy"], r["web_commit_signoff_required"])
@@ -116,7 +118,7 @@ func TestRepoSettingsFields(t *testing.T) {
 func TestForkNetworkFields(t *testing.T) {
 	f := newBase(t)
 	// A fork joins the network, which both count.
-	f.append(`{"actor":"erin","type":"repo_forked","payload":{"source":"acme/api","owner":"erin","name":"api"}}`)
+	f.append(eventlog.By("erin", orgdomain.RepoForked{Source: "acme/api", Owner: "erin", Name: "api"}))
 	fork := f.get(erin, "/repos/erin/api").object(t)
 	for _, repo := range []map[string]any{f.get(erin, "/repos/acme/api").object(t), fork} {
 		if repo["network_count"] != 1.0 {

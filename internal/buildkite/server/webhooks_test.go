@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -20,14 +19,10 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 )
 
 const services = "/v2/organizations/acme/services"
@@ -114,11 +109,6 @@ func (f *fixture) deliver() map[string]any {
 	return got.object(f.t)
 }
 
-func (f *fixture) event(actor, kind, payload string) answer {
-	f.t.Helper()
-	return f.send(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload))
-}
-
 // hook makes a webhook over the API, with settings and what else its body has, and gives
 // its UUID.
 func (h pipedFixture) hook(settings, more string) string {
@@ -173,8 +163,8 @@ func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
 	h.tell("builds/create-build", gated, all, `{"commit":"HEAD","branch":"main","message":"<Ship> it"}`, http.StatusCreated)
 	do := func(kind string, job int, more, want string) {
 		t.Helper()
-		if got := h.event("twin", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"gated","build":1,"job":%d%s}`, job, more)); got.status != http.StatusOK {
-			t.Fatalf("%s: %d %s", kind, got.status, got.raw)
+		if err := h.event("twin", payload(t, kind, fmt.Sprintf(`{"organization":"acme","pipeline":"gated","build":1,"job":%d%s}`, job, more))); err != nil {
+			t.Fatalf("%s: %v", kind, err)
 		}
 		done := h.deliver()
 		if done["settled"] != true || len(done["withheld"].([]any)) > 0 { //nolint:forcetypeassert // or it fails
@@ -208,8 +198,8 @@ func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
 // unblocks opens a block of a pipeline's first build.
 func (h pipedFixture) unblocks(pipeline string, job int) {
 	h.t.Helper()
-	if got := h.event(alice, "job_unblocked", fmt.Sprintf(`{"organization":"acme","pipeline":%q,"build":1,"job":%d}`, pipeline, job)); got.status != http.StatusOK {
-		h.t.Fatalf("opening job %d of %s: %d %s", job, pipeline, got.status, got.raw)
+	if err := h.event(alice, builddomain.JobUnblocked{Organization: "acme", Pipeline: pipeline, Build: 1, Job: new(job)}); err != nil {
+		h.t.Fatalf("opening job %d of %s: %v", job, pipeline, err)
 	}
 }
 
@@ -344,7 +334,7 @@ func TestFailures(t *testing.T) {
 	if got := events(bot.heard()); got != "ping" {
 		t.Errorf("heard %s", got)
 	}
-	log := mustJSON(t, h.wrote(0))
+	log := controltest.Lines(h.wrote(0)...)
 	for _, want := range []string{
 		`"ended":"answered","status":500,"headers":[{"name":"Content-Length","value":"13"},{"name":"Content-Type","value":"text/plain; charset=utf-8"},{"name":"X-Content-Type-Options","value":"nosniff"},{"name":"X-Why","value":"tired"}],"body":"out of order\n","duration":0}`,
 		`"ended":"refused","duration":0}`,
@@ -358,23 +348,14 @@ func TestFailures(t *testing.T) {
 		t.Errorf("listed as %s", listed)
 	}
 	// Only the twin records what came of one, and only of one there is.
-	if got := h.event("twin", "webhook_delivery_attempted", `{"delivery":1001,"ended":"timed_out","duration":0}`); got.status != http.StatusUnprocessableEntity {
-		t.Errorf("told of an attempt: %d %s", got.status, got.raw)
+	if err := h.event("twin", hookdomain.DeliveryAttempted{Delivery: 1001, Ended: hookdomain.TimedOut}); err == nil {
+		t.Error("told of an attempt")
 	}
 
 	h.hook(`{"url":"http://192.0.2.1/","token":"t","events":["ping"]}`, "")
 	if blocked := h.deliver(); blocked["settled"] != false || !strings.Contains(fmt.Sprint(blocked["blocked"]), "--webhook-allow 192.0.2.1:80") {
 		t.Errorf("one that isn't allowed: %v", blocked)
 	}
-}
-
-func manualAt(t *testing.T, at time.Time) *clock.Clock {
-	t.Helper()
-	clk, err := clock.NewManual(at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return clk
 }
 
 // TestTimeout: on a wall clock the twin sends by itself, and hangs up on who takes longer
@@ -388,11 +369,7 @@ func TestTimeout(t *testing.T) {
 		<-r.Context().Done()
 	}
 	limits := make(chan time.Duration, 8)
-	seed, err := base().JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := loadConfig(t, twin.Config{Clock: clock.NewWall(), Seed: bytes.NewReader(seed), Timers: func(d time.Duration, fire func()) (stop func()) {
+	f := loadConfig(t, twin.Config{Clock: clock.NewWall(), From: imageOf(t, base()), Timers: func(d time.Duration, fire func()) (stop func()) {
 		if d > time.Minute { // the test's own wait
 			return clock.RealTimers(d, fire)
 		}
@@ -409,7 +386,9 @@ func TestTimeout(t *testing.T) {
 	}})
 	ended := make(chan error, 1)
 	go func() { ended <- f.twin.Outbox().KeepDelivering(t.Context()) }()
-	f.event(alice, "notification_service_created", `{"organization":"acme","provider":"webhook","url":"`+bot.url+`","token":"t","events":["ping"]}`)
+	if err := f.event(alice, hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", URL: new(bot.url), Token: new("t"), Events: []string{"ping"}}); err != nil {
+		t.Fatal(err)
+	}
 	<-hung
 	if d := <-limits; d != 10*time.Second {
 		t.Errorf("there is %s to answer", d)
@@ -418,7 +397,7 @@ func TestTimeout(t *testing.T) {
 	if got := f.send(http.MethodPost, "/__control/webhooks/wait", "", `{"timeout":120}`); got.status != http.StatusOK {
 		t.Errorf("%d %s", got.status, got.raw)
 	}
-	if got := mustJSON(t, f.wrote(0)); strings.Count(got, `"type":"webhook_delivery_attempted"`) != 1 || !strings.Contains(got, `"ended":"timed_out"`) {
+	if got := controltest.Lines(f.wrote(0)...); strings.Count(got, " webhook_delivery_attempted ") != 1 || !strings.Contains(got, `"ended":"timed_out"`) {
 		t.Errorf("it wrote %s", got)
 	}
 	if got := events(bot.heard()); got != "ping" {
@@ -447,8 +426,8 @@ func TestAgentEvents(t *testing.T) {
 		{"agent:acme/ci-1", "job_started", `"pipeline":"first","build":1,"job":0`, "job.started(<nil>) build.running(running)"},
 		{"twin", "agent_lost", `"agent":"ci-1"`, "agent.lost job.finished(<nil>) build.finished(failed)"},
 	} {
-		if got := h.event(c.actor, c.kind, `{"organization":"acme",`+c.payload+`}`); got.status != http.StatusOK {
-			t.Fatalf("%s: %d %s", c.kind, got.status, got.raw)
+		if err := h.event(c.actor, payload(t, c.kind, `{"organization":"acme",`+c.payload+`}`)); err != nil {
+			t.Fatalf("%s: %v", c.kind, err)
 		}
 		h.deliver()
 		heard := bot.heard()
@@ -519,8 +498,11 @@ func TestWhoHears(t *testing.T) { //nolint:funlen // a table
 	for _, b := range [][2]string{{"first", "main"}, {"first", "dev"}, {"phone", "main"}} {
 		h.tell("builds/create-build", pipelines+"/"+b[0]+"/builds", all, `{"commit":"HEAD","branch":"`+b[1]+`"}`, http.StatusCreated)
 	}
-	h.event(alice, "agent_connected", `{"organization":"acme","name":"ci-1","cluster":"Linux"}`)
-	h.event(alice, "agent_connected", `{"organization":"acme","name":"mac-1","cluster":"Mac"}`)
+	for _, a := range [][2]string{{"ci-1", "Linux"}, {"mac-1", "Mac"}} {
+		if err := h.event(alice, builddomain.AgentConnected{Organization: "acme", Name: a[0], Cluster: a[1]}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	done := h.deliver()
 	// A webhook of some pipelines may or may not hear of agents: no page says.
 	if withheld, _ := done["withheld"].([]any); len(withheld) != 2 || !strings.Contains(fmt.Sprint(withheld[0]), "K66") {
@@ -663,44 +645,19 @@ func TestBadServices(t *testing.T) {
 		t.Errorf("refusals made %d events", after-before)
 	}
 	// An event is held to the same.
-	for payload, want := range map[string]string{
+	for said, want := range map[string]string{
 		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["build.started"]}`:                                      "settings.events[0] is not included in the list",
-		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"scope":"some_projects","pipelines":["nope"]}`:  `no pipeline \"nope\"`,
-		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"scope":"some_clusters","clusters":["nope"]}`:   `no cluster \"nope\"`,
-		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"queues":[{"cluster":"Linux","queue":"nope"}]}`: `no queue \"nope\"`,
+		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"scope":"some_projects","pipelines":["nope"]}`:  `no pipeline "nope"`,
+		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"scope":"some_clusters","clusters":["nope"]}`:   `no cluster "nope"`,
+		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"queues":[{"cluster":"Linux","queue":"nope"}]}`: `no queue "nope"`,
 		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"clusters":["Linux"]}`:                          "scope_uuids must be of what the scope is about",
 	} {
-		if got := h.event(alice, "notification_service_created", payload); got.status != http.StatusUnprocessableEntity || !strings.Contains(got.raw, want) {
-			t.Errorf("%s: %d %s", payload, got.status, got.raw)
+		if err := h.event(alice, payload(t, "notification_service_created", said)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", said, err)
 		}
 	}
-	if got := h.event("twin", "notification_service_created", `{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"]}`); got.status == http.StatusOK {
+	if err := h.event("twin", hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", URL: new("http://x/"), Token: new("t"), Events: []string{"ping"}}); err == nil {
 		t.Error("the harness made one, and a webhook always says who did")
-	}
-}
-
-// TestPastWebhooks: what a seed tells of is announced to nobody, unless it is asked for.
-func TestPastWebhooks(t *testing.T) {
-	t.Parallel()
-	bot := receive(t)
-	h := built(t, func(w *story.World, acme *story.Organization) {
-		acme.Webhook(bot.url, "t", hookdomain.EventBuildFinished, hookdomain.EventJobFinished)
-		acme.Pipeline("Waits", "Linux", repo, "steps: [{command: a, key: a}, wait, {command: b, key: b, skip: true}]")
-		acme.Build("waits", "main", "HEAD", "Past").Run(0, 0)
-		w.Do(alice, pipedomain.PipelineUpdated{Organization: "acme", Pipeline: "waits", Name: new("Later")})
-	})
-	if done := h.deliver(); done["settled"] != true || len(bot.heard()) > 0 {
-		t.Errorf("a seed's: %v", done)
-	}
-	got := h.send(http.MethodPost, "/__control/webhooks/deliver", "", `{"from_sequence":1}`).object(t)
-	heard := bot.heard()
-	// As they were when it happened: the pipeline had its first name. That a wait is over is told
-	// or not, as no page says.
-	if events(heard) != "job.finished(b) job.finished(a) build.finished(passed)" || heard[0].body["pipeline"].(map[string]any)["slug"] != "waits" { //nolint:forcetypeassert // or it fails
-		t.Errorf("asked for: %s, %v", events(heard), got)
-	}
-	if listed := h.send(http.MethodGet, "/__control/webhooks", "", "").raw; strings.Count(listed, "(K62)") != 1 {
-		t.Errorf("the wait: %s", listed)
 	}
 }
 
@@ -719,8 +676,8 @@ func TestRetriesAndTimeouts(t *testing.T) {
 		if kind == "job_retried" {
 			actor = alice
 		}
-		if got := h.event(actor, kind, fmt.Sprintf(`{"organization":"acme","pipeline":"flaky","build":1,"job":%d%s}`, job, more)); got.status != http.StatusOK {
-			t.Fatalf("%s: %d %s", kind, got.status, got.raw)
+		if err := h.event(actor, payload(t, kind, fmt.Sprintf(`{"organization":"acme","pipeline":"flaky","build":1,"job":%d%s}`, job, more))); err != nil {
+			t.Fatalf("%s: %v", kind, err)
 		}
 		h.deliver()
 		heard := bot.heard()
@@ -803,69 +760,12 @@ func TestScheduledOnce(t *testing.T) {
 			Pipeline("Up", "Linux", repo, "steps: [{command: up, key: up}, {command: late, key: late}]")
 	})
 	h.tell("builds/create-build", pipelines+"/up/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
-	for _, event := range []string{
-		`"type":"job_accepted","payload":{`, `"type":"job_started","payload":{`,
-		`"type":"steps_uploaded","payload":{"definition":"steps: [wait]",`, `"type":"job_finished","payload":{"exit_status":0,`,
-	} {
-		if got := h.send(http.MethodPost, "/__control/events", "", `{"actor":"twin",`+event+`"organization":"acme","pipeline":"up","build":1,"job":0}}`); got.status != http.StatusOK {
-			t.Fatalf("%s: %d %s", event, got.status, got.raw)
-		}
+	for _, step := range [][2]string{{"job_accepted"}, {"job_started"}, {"steps_uploaded", `,"definition":"steps: [wait]"`}, {"job_finished", `,"exit_status":0`}} {
+		h.tellEvent("twin", step[0], `{"organization":"acme","pipeline":"up","build":1,"job":0`+step[1]+`}`)
 	}
 	done := h.deliver()
 	if got := events(bot.heard()); got != "job.scheduled(up) job.scheduled(late)" || strings.Count(fmt.Sprint(done["withheld"]), "K68") != 1 {
 		t.Errorf("heard %s, withheld %v", got, done["withheld"])
-	}
-}
-
-// TestBodiesMadeLater: the body of a webhook that is past as a seed is loaded is made as it is
-// listed, and is what it is when the same event comes later and it is made at once.
-func TestBodiesMadeLater(t *testing.T) {
-	t.Parallel()
-	w := base().Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()})
-	acme := w.TheOrganization("acme", alice)
-	acme.Cluster("Linux", "small", "big").Webhook("http://127.0.0.1:1/", "t", hookdomain.Events()...).
-		Pipeline("CI", "Linux", repo, ciSteps).Agent("ci-1", "Linux")
-	acme.Build("ci", "main", "HEAD", "<One> & é").By("ci-1").Accept(0).Start(0)
-	acme.TheBuild("ci", 1).By("ci-1").Finish(0, 0)
-	w.Do(alice, pipedomain.PipelineUpdated{Organization: "acme", Pipeline: "ci", Name: new("Checks"), Configuration: new("steps: [{command: other}]")})
-	acme.Build("checks", "dev", "HEAD", "Two")
-	acme.TheBuild("checks", 2).By("ci-1").Accept(0).Start(0)
-	w.Do("twin", builddomain.AgentLost{Organization: "acme", Agent: "ci-1"})
-	w.Do(alice, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "checks"})
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	listed := func(seed []byte, then ...eventlog.Event) []map[string]any {
-		t.Helper()
-		tw, err := twin.New(twin.Config{Clock: manualAt(t, newYear()), Rand: rng.New(1), Seed: bytes.NewReader(seed), Webhooks: rest.NewWebhookBodies("http://bk.test")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer tw.Close() //nolint:errcheck // a test's
-		for _, ev := range then {
-			if _, _, err := tw.Do(eventlog.Draft{At: ev.At, Actor: ev.Actor, Payload: ev.Payload}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		calls, err := tw.Outbox().Read()
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := make([]map[string]any, len(calls))
-		for i, c := range calls {
-			out[i] = map[string]any{"id": c.ID, "headers": c.Headers, "body": string(c.Body), "reason": c.Reason}
-		}
-		return out
-	}
-	later, atOnce := listed(seed), listed(nil, w.Events()...)
-	if len(later) < 15 || !reflect.DeepEqual(later, atOnce) {
-		t.Errorf("%d made later:\n%v\n%d made at once:\n%v", len(later), later, len(atOnce), atOnce)
-	}
-	for _, one := range later {
-		if one["body"] == "" == (one["reason"] == "") {
-			t.Errorf("no body, or one for nothing: %v", one)
-		}
 	}
 }
 

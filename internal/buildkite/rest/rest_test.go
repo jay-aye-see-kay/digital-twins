@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -44,7 +43,7 @@ func everything(t *testing.T) http.Handler {
 	w.User("ann@x.test", "Ann")
 	w.Organization("x", "X", "ann@x.test").Token("ann@x.test", "all", orgdomain.Scopes()...)
 	w.Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "x", REST: new(1000), RESTUser: new(1000)})
-	seed, err := w.JSONL()
+	world, err := w.Image()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +51,7 @@ func everything(t *testing.T) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), From: world})
 	if err != nil {
 		t.Fatal(err)
 	}

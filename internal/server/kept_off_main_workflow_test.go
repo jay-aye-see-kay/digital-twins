@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -25,9 +27,9 @@ func TestConsumerIsKeptOffMain(t *testing.T) { //nolint:funlen // one change, st
 	t.Parallel()
 	f, _ := newMarkerWriters(t)
 	const bot = "fake-token-shipbot"
-	tell(t, f, `{"actor":"shipbot","type":"user_created","payload":{"login":"shipbot"}}`)
-	tell(t, f, `{"actor":"owen","type":"collaborator_added","payload":{"repo":"acme/shop","user":"shipbot","permission":"write"}}`)
-	tell(t, f, `{"actor":"shipbot","type":"token_issued","payload":{"login":"shipbot","token":"`+bot+`","scopes":["repo"]}}`)
+	f.tell(eventlog.By("shipbot", orgdomain.UserCreated{Login: "shipbot"}))
+	f.tell(eventlog.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/shop", User: "shipbot", Permission: orgdomain.Write}))
+	f.tell(eventlog.By("shipbot", orgdomain.TokenIssued{Token: bot, Login: "shipbot", Scopes: []string{"repo"}}))
 	const repo = "/repos/acme/shop"
 	owner := world.Token(world.Owner)
 	const rule = `{"required_status_checks":null,"enforce_admins":true,"required_pull_request_reviews":{"required_approving_review_count":1},"restrictions":null}`

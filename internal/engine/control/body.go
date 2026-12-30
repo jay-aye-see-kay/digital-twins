@@ -8,8 +8,7 @@ import (
 	"slices"
 )
 
-// MaxBody caps the body of a request to a twin: its API's, or the JSONL of POST
-// /__control/events. It is far above anything a consumer sends.
+// MaxBody caps the body of a request to a twin. It is far above anything a consumer sends.
 const MaxBody = 32 << 20
 
 // ReadBody reads every request's body, up to MaxBody, before next runs: next holds

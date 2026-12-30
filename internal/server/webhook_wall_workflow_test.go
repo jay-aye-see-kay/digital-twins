@@ -42,18 +42,15 @@ func newWallTwin(t *testing.T, hookURL string) *wallTwin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return newWallTwinFrom(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
+	img := twintest.Of(t, w)
+	return newWallTwinFrom(t, img, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 }
 
-// newWallTwinFrom is newWallTwin with a seed of its own, at a moment that stands still.
-func newWallTwinFrom(t *testing.T, seed []byte, now time.Time) *wallTwin {
+// newWallTwinFrom is newWallTwin with a world of its own, at a moment that stands still.
+func newWallTwinFrom(t *testing.T, from *twin.Image, now time.Time) *wallTwin {
 	t.Helper()
 	timers := make(chan timer, 1000) // more than any test asks for
-	f := serveTwin(t, "", seed, twin.Config{
+	f := serveTwin(t, "", from, twin.Config{
 		Clock: clock.NewWallFrom(func() time.Time { return now }),
 		Timers: func(d time.Duration, fire func()) func() {
 			if d != waitTimeout {

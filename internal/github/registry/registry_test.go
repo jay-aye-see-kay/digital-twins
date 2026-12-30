@@ -17,19 +17,18 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
-
-const seed = `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}
-{"at":"2026-01-01T00:00:01Z","actor":"alice","type":"token_issued","payload":{"token":"alice-token","login":"alice","scopes":["repo"]}}
-`
 
 // fixture is a twin, its API's origin and a registry's, whose
 // handler is the test's.
@@ -46,7 +45,9 @@ func newFixture(t *testing.T, handler func(f *fixture) http.HandlerFunc) *fixtur
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(seed)})
+	w := story.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	w.User("alice").Token("alice-token", "repo")
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: twintest.Of(t, w)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,10 +118,7 @@ func (f *fixture) apiAnswers(when string) {
 	if a := f.do(http.MethodGet, f.api.URL+"/users/alice", "alice-token", ""); a.status != http.StatusOK {
 		f.t.Errorf("%s: a read is %d %s", when, a.status, a.body)
 	}
-	event := `{"actor":"alice","type":"token_issued","payload":{"token":"` + strings.ReplaceAll(when, " ", "-") + `","login":"alice","scopes":[]}}`
-	if a := f.do(http.MethodPost, f.api.URL+"/__control/events", "", event); a.status != http.StatusOK {
-		f.t.Errorf("%s: a write is %d %s", when, a.status, a.body)
-	}
+	f.twin.Tell(f.t, eventlog.By("alice", orgdomain.TokenIssued{Token: strings.ReplaceAll(when, " ", "-"), Login: "alice", Scopes: []string{}}))
 }
 
 // A client that has read the start of a long answer, and reads no more for now,

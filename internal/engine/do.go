@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -309,7 +310,7 @@ func (s *Shell) isLeft(d eventlog.Draft) bool {
 
 // keyOf tells one offer from another.
 func keyOf(d eventlog.Draft) string {
-	raw, err := eventlog.Event{Actor: d.Actor, Installation: d.Installation, Job: d.Job, Payload: d.Payload}.MarshalJSON()
+	raw, err := json.Marshal([]any{d.Payload.EventType(), d.Actor, d.Installation, d.Job, d.Payload})
 	if err != nil {
 		return fmt.Sprintf("%#v", d)
 	}

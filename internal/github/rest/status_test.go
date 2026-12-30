@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -125,9 +128,9 @@ func TestAppPostsCommitStatus(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	head := statusHead(t, f)
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"ci","name":"CI","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"ci","org":"acme","repository_selection":"all","permissions":{"metadata":"read","statuses":"write"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"ci-token","login":"ci[bot]"}}`)
+	f.append(eventlog.By("owen", orgdomain.AppRegistered{Slug: "ci", Name: "CI", Owner: "acme"}),
+		eventlog.By("owen", orgdomain.AppInstalled{App: "ci", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read", "statuses": "write"}}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "ci-token", Login: "ci[bot]"}))
 	r := f.send(http.MethodPost, "token:ci-token", "/repos/acme/api/statuses/"+head, `{"state":"failure","context":"ci/test","description":"3 failed"}`)
 	wantStatus(t, r, http.StatusCreated, "")
 	o := r.object(t)
@@ -142,7 +145,7 @@ func TestAppPostsCommitStatus(t *testing.T) {
 func TestCombinedStatusRequired(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"CI/Build"}]}}}}`)
+	f.append(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "CI/Build"}}}}}))
 	main := str(t, f.get(alice, "/repos/acme/api/commits/main").object(t), "sha")
 	for _, c := range []string{"ci/build", "ci/lint"} {
 		wantStatus(t, f.send(http.MethodPost, alice, "/repos/acme/api/statuses/"+main, `{"state":"success","context":"`+c+`"}`), http.StatusCreated, "")

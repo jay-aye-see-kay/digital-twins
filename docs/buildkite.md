@@ -18,7 +18,7 @@ Each was accepted as recommended on 2026-12-26.
 - _Why_: the engine is still moving, and a change to it and to both twins is then one commit. AGENTS.md, the cards, the determinism lint and the "not implemented" rule apply unchanged. A consumer of Buildkite alone shouldn't have to start a GitHub.
 - _To change later_: splitting a repository out is a mechanical move once the engine stops changing. Cheap.
 
-**2. Two worlds on one clock.** Each twin has its own state, seed file and sequence. Linked, they share the simulated clock, and the process releases what is due in both in time order, GitHub's first at one second.
+**2. Two worlds on one clock.** Each twin has its own state and sequence. Linked, they share the simulated clock, and the process releases what is due in both in time order, GitHub's first at one second.
 
 - _Options_: one log with namespaced types, which gives a total order for nothing.
 - _Why_: GitHub's IDs are sequence numbers, so Buildkite's events in the same world would move every GitHub ID, and a GitHub story would read differently with a Buildkite beside it. Every GitHub domain would be asked about every Buildkite event, and the reverse. With two each twin stands alone.
@@ -42,7 +42,7 @@ Each was accepted as recommended on 2026-12-26.
 
 | Way | Who reports | Slice |
 | --- | --- | --- |
-| The story | Events with the agent as actor, from the seed or `/__control/events` | 1 |
+| The story | Events with the agent as actor, from a story | 1 |
 | A runner rule | [`/__control/runners`](#rules-that-run-jobs): "jobs matching this start after 5 s and exit 0 after 30 s". The twin makes the same events on the clock | 1 |
 | A real `buildkite-agent` | The agent itself, over the Agent API | [later](#later), a milestone of its own |
 
@@ -86,23 +86,17 @@ Each was accepted as recommended on 2026-12-26.
 
 ### Running it
 
-    go run ./cmd/buildkite-twin --seed-file internal/buildkite/world/base.jsonl
+    go run ./cmd/buildkite-twin --example-world
 
-That is [the example world](#the-example-world). [Binaries and images](releasing.md) are released beside the GitHub twin's, and the [README](../README.md#running-the-buildkite-twin) has commands to try. A seed of your own is a line for each event, and `POST /__control/events` takes the same lines, with `at` left out for now, and in order of time:
+That is [the example world](#the-example-world); without the flag there is nothing, for [a world of your own](#setting-a-world-up). [Binaries and images](releasing.md) are released beside the GitHub twin's, and the [README](../README.md#running-the-buildkite-twin) has commands to try.
 
-```jsonl
-{"at":"2026-01-01T00:00:00Z","actor":"alice@acme.test","type":"user_created","payload":{"email":"alice@acme.test","name":"Alice"}}
-{"at":"2026-01-01T00:00:01Z","actor":"alice@acme.test","type":"organization_created","payload":{"slug":"acme","name":"Acme"}}
-{"at":"2026-01-01T00:00:02Z","actor":"alice@acme.test","type":"api_token_issued","payload":{"token":"alice-token","user":"alice@acme.test","organization":"acme","description":"Alice's","scopes":["read_user","read_organizations"]}}
-```
-
-    curl -H "Authorization: Bearer alice-token" http://127.0.0.1:8081/v2/user
+    curl -H "Authorization: Bearer fake-token-alice" http://127.0.0.1:8081/v2/user
 
 A build's jobs are run by [a rule](#rules-that-run-jobs), here all of them, each for 30 seconds:
 
     curl -X POST http://127.0.0.1:8081/__control/runners -d '{"run_for":30,"outcome":{"exit_status":0,"log":"--- Tests\nok\n"}}'
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `--addr` (default `127.0.0.1:8081`, so that both can run), `--seed-file`, `--clock-start`, `--clock-step`, `--clock-run` (here `true` by default: [the real time](#rate-limits)), `--from-snapshot`, `--db-in-memory`, `--db-dir`, `--api-url`, `--webhook-allow` and `--version`. `/__control` is [the engine's](server.md#the-engine): status, the clock and [the switch of the rate limits](#rate-limits), and [people, organisations and agents](#setting-a-world-up). The bytes of logs and artifacts are in the engine's [blob store](packages.md#the-blob-store). [Webhooks](#webhooks) are sent, listed and waited for at `/__control/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `--addr` (default `127.0.0.1:8081`, so that both can run), `--example-world`, `--clock-start`, `--clock-step`, `--clock-run` (here `true` by default: [the real time](#rate-limits)), `--from-snapshot`, `--db-in-memory`, `--db-dir`, `--api-url`, `--webhook-allow` and `--version`. `/__control` is [the engine's](server.md#the-engine): status, the clock and [the switch of the rate limits](#rate-limits), and [people, organisations and agents](#setting-a-world-up). The bytes of logs and artifacts are in the engine's [blob store](packages.md#the-blob-store). [Webhooks](#webhooks) are sent, listed and waited for at `/__control/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
 
 | Package | Has |
 | --- | --- |
@@ -119,7 +113,7 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 | `internal/buildkite/steps` | [Reading steps](#reading-steps), of a pipeline's configuration and of an upload |
 | `internal/buildkite/ids`, `ratelimit` | [IDs](#derived-state), [rate limits](#rate-limits) |
 | `internal/buildkite/server`, `cmd/buildkite-twin` | HTTP, flags |
-| `internal/buildkite/story` | The story builder, for tests and seeds |
+| `internal/buildkite/story` | The story builder, for tests and the example world |
 | `internal/buildkite/world` | [The example world](#the-example-world) |
 
 ### Setting a world up
@@ -177,7 +171,7 @@ These work as [every twin's](server.md#setting-a-world-up) do, and each answers 
 
 ### The example world
 
-`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/buildkite/world`](../internal/buildkite/world/world.go) with the story builder and committed as a seed, which `mise run gen` writes. It is in the container image. **The builds below are as `--clock-run=false` shows them**, where the clock starts on 2025-06-27 at 09:41, the time of the seed's last event. On the command's own clock, the real time, that is long past, and those that were open have ended [as they would](#time): 4 to 6 were cancelled at their 30 days, and stay `canceling`, as nobody says that their jobs stopped.
+`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/buildkite/world`](../internal/buildkite/world/world.go) with the story builder. `--example-world` starts with it, as the container image does. **The builds below are as `--clock-run=false` shows them**, where the clock starts on 2025-06-27 at 09:41, the time of its last event. On the command's own clock, the real time, that is long past, and those that were open have ended [as they would](#time): 4 to 6 were cancelled at their 30 days, and stay `canceling`, as nobody says that their jobs stopped.
 
 | Who | Token | Can |
 | --- | --- | --- |
@@ -245,7 +239,7 @@ Each has the `organization` too, and names a pipeline by the slug it has by then
 
 #### What a pipeline has
 
-- **`configuration` is kept as it was given**, to the byte, and **a write reads it** with [`steps.Read`](#reading-steps), an event from a seed too. A blank one is the page's own 422 [B4]. Of the other reasons, Buildkite's are a 422 whose words are the twin's, and the twin's a 501 that names the place. The page says no more than that it has to be "a string that Buildkite parses as valid YAML", so that Buildkite refuses the others when a pipeline is saved, and not when it is built, is believed (K29). The twin has to read it then, as what it shows is partly read from it: **a build is never made of one that can't be read**.
+- **`configuration` is kept as it was given**, to the byte, and **a write reads it** with [`steps.Read`](#reading-steps), a story's too. A blank one is the page's own 422 [B4]. Of the other reasons, Buildkite's are a 422 whose words are the twin's, and the twin's a 501 that names the place. The page says no more than that it has to be "a string that Buildkite parses as valid YAML", so that Buildkite refuses the others when a pipeline is saved, and not when it is built, is believed (K29). The twin has to read it then, as what it shows is partly read from it: **a build is never made of one that can't be read**.
 - **`env` and `steps` are read from it** [B4], `env` with its keys in the order of the alphabet. A command step is a `script`, a wait a `waiter` and a block a `manual`, in the fields of the page's examples; an input as a block, several commands with a new line between and several artifact paths with a semicolon are believed. A step's key, its plugins and the rest aren't shown, as no page shows them ([K1](#open-questions)), and the top level's `agents` aren't put into a step's.
 - **Accepted and not shown**, as no answer on the page has them: `emoji`, `color` and the two [timeouts](#time), which are up to 2,147,483,647 minutes, as a step's is (twin).
 - **The repository is on github.com**, and `provider.id` is `github`. No page gives another provider's ID, so any other address is a 501.
@@ -336,7 +330,7 @@ A job that waits is `blocked` if a block it waits for isn't opened, or an input 
 | `job_timed_out`, `job_expired`, `build_lifetime_reached` | `job`, or none | [Time](#time), made by the twin at their second. Told before it, they are refused |
 
 - **A retry is a new job** of the same step, listed after the one before it, with its command, queue, timeout and `scheduled_at`. The one before it stays as it was [B31], and only the latest counts in the function.
-- **The twin's own events** are the harness's, as Buildkite's have no actor: a follow-up for a retry, in the transaction that ended the job, and deadlines ([the engine](one-state.md#the-engine)). A seed leaves them out, as the twin makes them itself.
+- **The twin's own events** are the harness's, as Buildkite's have no actor: a follow-up for a retry, in the transaction that ended the job, and deadlines ([the engine](one-state.md#the-engine)).
 
 #### Unblocking
 
@@ -440,7 +434,7 @@ flowchart LR
 | `artifact_uploaded` | `job`, `path`, `mime_type`, `content`, or `state`, `file_size` and `sha1sum` | By a job that runs. [Below](#artifacts) |
 | `artifact_deleted` | `job`, `artifact` | By an administrator. The artifact is its number among the job's, from 0 (twin) |
 
-**A `log` and a `content`** are the text itself, or `{"digest", "size", "data"}` as [any blob](packages.md#the-blob-store) is told. It is written as a text if it is UTF-8, so a seed can be written and read by hand. One with a digest alone names a blob that is there: an event whose bytes aren't is refused, naming them.
+**A `log` and a `content`** are the text itself, or `{"digest", "size", "data"}` as [any blob](packages.md#the-blob-store) is told. It is written as a text if it is UTF-8. One with a digest alone names a blob that is there: an event whose bytes aren't is refused, naming them.
 
 #### Agents
 
@@ -617,7 +611,6 @@ A POST of JSON, with `X-Buildkite-Event`, and one of:
 | An agent's | `agent`, with the job it has [B21] |
 
 - **A pipeline's `provider.webhook_url` is empty**, as REST has it for whoever may not change the pipeline [B4]: its receiver holds no token, and the address is a secret (believed).
-- **Of what a seed tells of** the body is made as somebody lists it or has it sent, from what was read when it happened, and is the same to the byte.
 - **Addresses of the API** are at `--api-url`, or at the address the twin listens on.
 
 #### What comes of it
@@ -627,7 +620,7 @@ A POST of JSON, with `X-Buildkite-Event`, and one of:
 - **A service is never turned off by failures**, though the page has "any previous disabled or broken state" to clear [B80], and no word of how one breaks (K7).
 - **Redirects aren't followed**, and a target that isn't loopback has to be [allowed](webhooks.md#outbound-access) with `--webhook-allow` (twin).
 
-**Driving it** is as [on GitHub's twin](webhooks.md#driving-it): while the clock runs the twin sends what is due by itself, and else `POST /__control/webhooks/deliver` does, `POST /__control/webhooks/wait` waits for quiet, and `GET /__control/webhooks` lists each webhook with its request and what came of it. A token is shown as `********` there. What a seed tells of is `past`, and announced to nobody unless [asked for](webhooks.md#replay). There are no fault rules for them yet.
+**Driving it** is as [on GitHub's twin](webhooks.md#driving-it): while the clock runs the twin sends what is due by itself, and else `POST /__control/webhooks/deliver` does, `POST /__control/webhooks/wait` waits for quiet, and `GET /__control/webhooks` lists each webhook with its request and what came of it. A token is shown as `********` there. There are no fault rules for them yet.
 
 ```sh
 curl -H 'Authorization: Bearer fake-token-owen' http://127.0.0.1:8081/v2/organizations/acme/services \
@@ -672,7 +665,7 @@ To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/ser
 - **An answer that isn't one JSON body** is served by hand: ` by hand` after its name in `served.txt`, and its function in `rest.go`'s `hands`. It decides holding the twin, and leaves in `x.after` what writes the answer once the twin is let go, for as long as the client takes ([`origin.Later`](server.md#answering)).
 - **A query is read as sent** (`x.query`), once it is known to be one: what can't be read, such as `branch=100%`, and a name that no page has for the operation are a 501 before a method runs (twin, K39). The names are the description's, and `x.page` and `x.link` do the lists that have pages.
 - **A path is taken as asked**: an empty segment is a 404, not a redirect to the path without it (believed).
-- **A write reads its body with `x.body`** ([below](#a-requests-body)) and does one write as the token's user, with `s.append`. The domain alone judges it, by the rules a seed is held to, and `write.go` answers [its refusal](server.md#refusals): a kind of the domain's by its row in `answers`, or in `answersOf` where one operation's differs, and what is wrong with fields as the body's faults are. `s.appendUnless` tells what only the request says together with it, and `s.stands` asks before the body is read, as unblocking does.
+- **A write reads its body with `x.body`** ([below](#a-requests-body)) and does one write as the token's user, with `s.append`. The domain alone judges it, by the rules a story is held to, and `write.go` answers [its refusal](server.md#refusals): a kind of the domain's by its row in `answers`, or in `answersOf` where one operation's differs, and what is wrong with fields as the body's faults are. `s.appendUnless` tells what only the request says together with it, and `s.stands` asks before the body is read, as unblocking does.
 - **Addresses** of the API are at the origin the request reached, or `--api-url`, so that a client that follows one comes back. Those of Buildkite's own pages stay `https://buildkite.com`: `TestAddressesStayOnTheTwin`, which `github-twin` and `npm-twin` have too, says which may lead out.
 - **Dates** have milliseconds, always `.000`, but in the access token's body, whose example has none (P).
 - **CORS**: the two headers the overview gives are on every answer. It writes the first as `Access-Controller-Allow-Origin`, taken as a slip for `Access-Control-` (believed).
@@ -1071,7 +1064,7 @@ sequenceDiagram
 | Need | State |
 | --- | --- |
 | A repository's own webhook, sending `push`, `pull_request` and `merge_group` | Built ([webhooks](webhooks.md#a-repositorys-own-webhooks)) |
-| A subscription to `deployment`, which Buildkite's setup asks for | Refused: only [events the twin sends](webhooks.md#who-gets-a-delivery) can be subscribed to. The link's seed leaves it out |
+| A subscription to `deployment`, which Buildkite's setup asks for | Refused: only [events the twin sends](webhooks.md#who-gets-a-delivery) can be subscribed to. The link's world leaves it out |
 | An App's bot posting a commit status and a check run | Built (`repos/create-commit-status`, `checks/create`) |
 | An App registered with Buildkite's permissions, installed, and a token for it | Built, as events. The Deployments permission is to be checked |
 | Required checks, the merge queue and auto-merge acting on what was posted | Built |

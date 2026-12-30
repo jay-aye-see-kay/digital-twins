@@ -230,7 +230,7 @@ func TestDeletedVersions(t *testing.T) { //nolint:funlen // one story, each step
 
 	// Published again meanwhile, its place is taken; deleted again, there are two
 	// of the digest, and each has its ID.
-	for _, ev := range f.tw.EventsAfter(0) {
+	for _, ev := range twintest.Told(t, world.StoryPackages) {
 		if p, ok := ev.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Manifest.Digest.String() == name(1) {
 			f.event(world.Owner, p)
 			break
@@ -258,7 +258,7 @@ func TestDeletedVersions(t *testing.T) { //nolint:funlen // one story, each step
 	was := listed(server + "/versions")
 	first := fmt.Sprintf("%s/versions/%.0f", server, was[2]["id"])
 	done(http.MethodDelete, first)
-	for _, ev := range f.tw.EventsAfter(0) {
+	for _, ev := range twintest.Told(t, world.StoryPackages) {
 		if p, ok := ev.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == world.PackageServer && p.Tag == "1.1" {
 			p.Tag = "1.0"
 			f.event(world.Owner, p)

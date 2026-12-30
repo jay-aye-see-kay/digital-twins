@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
@@ -36,11 +37,8 @@ func openWorld(t *testing.T) *fixture {
 	api.Branch("draft").From("main").By("alice").Push(story.Commit("Sketch").File("sketch.txt", "sketch\n"))
 	w.Do("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
 	w.Repo("dave/api").Branch("fix").From("main").By("dave").Push(story.Commit("Fix").File("fix.txt", "fix\n"))
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Of(t, w)
+	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 }
 
 const createPR = `mutation { createPullRequest(input: {repositoryId: %q, baseRefName: "main", headRefName: %q, title: %q%s, clientMutationId: "c"}) {
@@ -241,7 +239,7 @@ func TestRequestReviewsGraphQL(t *testing.T) {
 		wantNI(t, f, world.Alice, c.query, c.field, c.why)
 	}
 	// A member's review ends the team's request, so it can be asked again.
-	f.append(`{"actor":"bob","type":"review_submitted","payload":{"repo":"acme/api","number":3,"state":"commented","body":"x"}}`)
+	f.append(eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Body: "x"}))
 	twintest.WantAppended(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(rerequest, pr3, `, teamIds: ["`+team+`"]`)) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReviewRequested{Repo: "acme/api", Number: 3, Team: "engineering"}})
 	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(world.Dana, fmt.Sprintf(requestByID, pr3, `, userIds: ["`+owen+`"], union: true`)) })

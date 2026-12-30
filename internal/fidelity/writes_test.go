@@ -100,9 +100,9 @@ func replayScenarioWith(name string, claims map[string][]eventlog.Type, wrap fun
 	if err != nil {
 		return nil, err
 	}
-	seed, _ := plan.Without(name, claimed(sent(rec, claims, scope.NewMatcher(sf.ops))))
+	writes, _ := plan.Without(name, claimed(sent(rec, claims, scope.NewMatcher(sf.ops))))
 	world := World{
-		Seed: seed, Tokens: personas(rec), JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap,
+		Writes: writes, Tokens: personas(rec), JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap,
 		Implements: func(op string) bool { _, ok := claims[op]; return ok },
 	}
 	return Replay(context.Background(), rec, world, Area)
@@ -116,7 +116,7 @@ var replays = struct { //nolint:gochecknoglobals // a cache of a pure function's
 
 // replayed is the named scenario replayed against the twin as it is: the
 // operations table's effects and no wrapper. The replay is the same every
-// time (seed and replay), so the tests that read it share one, made by the
+// time (the lab and its replay), so the tests that read it share one, made by the
 // first to ask. Its results are shared: read them, never change them.
 func replayed(name string) ([]StepResult, error) {
 	replays.Lock()

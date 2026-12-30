@@ -15,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
@@ -26,7 +27,7 @@ import (
 
 const pullsOfAPI = "/repos/acme/api/pulls"
 
-func openWorld(t *testing.T) []byte {
+func openWorld(t *testing.T) *twin.Image {
 	t.Helper()
 	w := story.New(time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC))
 	for _, u := range []string{"alice", "rita", "dave", "erin"} {
@@ -41,11 +42,7 @@ func openWorld(t *testing.T) []byte {
 	api.By("alice").CreateRef(gitmodel.HeadsPrefix+"level", "main")
 	w.Do("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
 	w.Repo("dave/api").Branch("fix").From("main").By("dave").Push(story.Commit("Fix").File("fix.txt", "fix\n"))
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return seed
+	return twintest.Of(t, w)
 }
 
 func newOpenFixture(t *testing.T) *fixture {

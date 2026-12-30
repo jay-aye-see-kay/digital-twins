@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"bytes"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -23,9 +22,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
-// thousand is a thousand builds of ten jobs, all ended, as a seed. Each of the hooks is
+// thousand is a thousand builds of ten jobs, all ended. Each of the hooks is
 // where a webhook hears of all of it.
-func thousand(b *testing.B, hooks ...string) []byte {
+func thousand(b *testing.B, hooks ...string) []eventlog.Draft {
 	b.Helper()
 	w := story.New(newYear()).User(alice, "Alice")
 	o := w.Organization("acme", "Acme", alice).Token(alice, all, orgdomain.Scopes()...).Cluster("Linux", "small").
@@ -40,24 +39,44 @@ func thousand(b *testing.B, hooks ...string) []byte {
 			build.Run(job, (n+job)%7/6)
 		}
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		b.Fatal(err)
-	}
-	return seed
+	return draftsOf(b, w)
 }
 
-func big(b *testing.B, seed []byte) http.Handler {
+func draftsOf(b *testing.B, w *story.World) (writes []eventlog.Draft) {
 	b.Helper()
-	clk, err := clock.NewManual(newYear().AddDate(1, 0, 0))
+	if err := w.Err(); err != nil {
+		b.Fatal(err)
+	}
+	for _, ev := range w.Events() {
+		writes = append(writes, ev.Draft())
+	}
+	return writes
+}
+
+// told is a twin that does the writes, and then has its clock at a time.
+func told(b *testing.B, writes []eventlog.Draft, then time.Time) *twin.Twin {
+	b.Helper()
+	clk, err := clock.NewManual(newYear())
 	if err != nil {
 		b.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Webhooks: rest.NewWebhookBodies("http://bk.test")})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Webhooks: rest.NewWebhookBodies("http://bk.test")})
 	if err != nil {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { _ = tw.Close() })
+	if _, _, err := tw.Do(writes...); err != nil {
+		b.Fatal(err)
+	}
+	if _, err := tw.SetClock(then); err != nil {
+		b.Fatal(err)
+	}
+	return tw
+}
+
+func big(b *testing.B, writes []eventlog.Draft) http.Handler {
+	b.Helper()
+	tw := told(b, writes, newYear().AddDate(1, 0, 0))
 	h, err := server.New(tw, "")
 	if err != nil {
 		b.Fatal(err)
@@ -65,20 +84,20 @@ func big(b *testing.B, seed []byte) http.Handler {
 	return h
 }
 
-// BenchmarkLoadBuilds loads a thousand builds of ten jobs.
+// BenchmarkLoadBuilds tells a thousand builds of ten jobs.
 func BenchmarkLoadBuilds(b *testing.B) {
-	seed := thousand(b)
+	writes := thousand(b)
 	for b.Loop() {
-		big(b, seed)
+		big(b, writes)
 	}
 }
 
-// BenchmarkLoadWebhooks loads them with a webhook that is told of all of it, some
+// BenchmarkLoadWebhooks tells them with a webhook that is told of all of it, some
 // 34,000 times.
 func BenchmarkLoadWebhooks(b *testing.B) {
-	seed := thousand(b, "http://127.0.0.1:1/")
+	writes := thousand(b, "http://127.0.0.1:1/")
 	for b.Loop() {
-		big(b, seed)
+		big(b, writes)
 	}
 }
 
@@ -138,12 +157,9 @@ func BenchmarkArtifacts(b *testing.B) {
 	for n := range 5000 {
 		build.Artifact(0, fmt.Sprintf("log/%d/%d.txt", n%10, n), "text/plain", "fine")
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		b.Fatal(err)
-	}
+	writes := draftsOf(b, w)
 	const list = pipelines + "/api/builds/1/artifacts?per_page=100"
-	benchmarkReads(b, big(b, seed), map[string]string{"first": list, "last": list + "&page=50", "filtered": list + "&state=expired&path=log/7/*&page=5"})
+	benchmarkReads(b, big(b, writes), map[string]string{"first": list, "last": list + "&page=50", "filtered": list + "&state=expired&path=log/7/*&page=5"})
 }
 
 // BenchmarkLargeBuild tells the progress of a build of 4,000 jobs, the most there can be.
@@ -154,12 +170,9 @@ func BenchmarkLargeBuild(b *testing.B) {
 	for job := range 100 {
 		build.Run(job, 0)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		b.Fatal(err)
-	}
+	writes := draftsOf(b, w)
 	for b.Loop() {
-		big(b, seed)
+		big(b, writes)
 	}
 	b.ReportMetric(float64(b.Elapsed().Milliseconds())/float64(b.N)/300, "ms/event")
 }
@@ -184,19 +197,9 @@ func BenchmarkRuledBuilds(b *testing.B) {
 			for range 1000 {
 				o.Build("api", "main", "HEAD", "Try")
 			}
-			seed, err := w.JSONL()
-			if err != nil {
-				b.Fatal(err)
-			}
+			writes := draftsOf(b, w)
 			for b.Loop() {
-				clk, err := clock.NewManual(newYear().Add(30 * time.Minute))
-				if err != nil {
-					b.Fatal(err)
-				}
-				tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
-				if err != nil {
-					b.Fatal(err)
-				}
+				tw := told(b, writes, newYear().Add(30*time.Minute))
 				if _, err := tw.AdvanceClock(7 * 24 * time.Hour); err != nil {
 					b.Fatal(err)
 				}

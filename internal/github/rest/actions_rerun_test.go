@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -79,7 +80,7 @@ func TestActionsRerunsMatchPublic(t *testing.T) { //nolint:gocognit,funlen // on
 	w := newRerunWorld(t)
 	was := w.asPublic(t, w.again)
 	wantStatus(t, w.send(http.MethodPost, "token:dave-token", w.again+"/rerun-failed-jobs", ""), http.StatusForbidden, "")
-	w.append(`{"actor":"alice","type":"collaborator_added","payload":{"repo":"acme/api","user":"erin","permission":"write"}}`)
+	w.append(eventlog.By("alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "erin", Permission: orgdomain.Write}))
 	wantStatus(t, w.send(http.MethodPost, "token:erin-token", w.again+"/rerun-failed-jobs", ""), http.StatusCreated, "")
 	arm := prdomain.JobRunner{ID: 10, Name: "arm-10", GroupID: 1, GroupName: "Default"}
 	w.ran(t, "build", prdomain.ConclusionSuccess, arm)
@@ -189,7 +190,7 @@ func TestActionsRerun(t *testing.T) { //nolint:gocognit,funlen // the three oper
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			w := newRerunWorld(t)
-			w.append(actionsApps)
+			w.append(actionsApps()...)
 			post := func(viewer, path, body string) reply {
 				return w.send(http.MethodPost, viewer, path, body, "X-GitHub-Api-Version", version)
 			}
@@ -354,7 +355,7 @@ func TestActionsAttempts(t *testing.T) { //nolint:gocognit,funlen // one run, re
 			t.Errorf("%s: %d %s", path, r.Status, r.Raw)
 		}
 	}
-	w.append(actionsApps)
+	w.append(actionsApps()...)
 	vault := "/repos/acme/vault/actions/runs/" + strconv.FormatInt(w.run["vault"], 10) + "/attempts/1"
 	for viewer, status := range map[string]int{"": 404, "token:erin-token": 404, "token:rita-token": 200, "token:watcher-token": 200, "token:alice-public": 404} {
 		for _, path := range []string{vault, vault + "/jobs"} {
@@ -377,10 +378,10 @@ func TestActionsAttempts(t *testing.T) { //nolint:gocognit,funlen // one run, re
 func TestActionsRerequested(t *testing.T) {
 	t.Parallel()
 	w := newRerunWorld(t)
-	perms := `{"actions":"write","checks":"write","metadata":"read"}`
-	w.append(fmt.Sprintf(`{"actor":"alice","type":"app_registered","payload":{"slug":"both","name":"both","owner":"acme","url":"https://acme.test/","permissions":%[1]s}}
-{"actor":"alice","type":"app_installed","payload":{"app":"both","org":"acme","repository_selection":"all","permissions":%[1]s}}
-{"actor":"twin","type":"token_issued","payload":{"token":"both-token","login":"both[bot]"}}`, perms))
+	perms := map[string]string{"actions": "write", "checks": "write", "metadata": "read"}
+	w.append(eventlog.By("alice", orgdomain.AppRegistered{Slug: "both", Name: "both", Owner: "acme", URL: "https://acme.test/", Permissions: perms}),
+		eventlog.By("alice", orgdomain.AppInstalled{App: "both", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: perms}),
+		eventlog.By("twin", orgdomain.TokenIssued{Token: "both-token", Login: "both[bot]"}))
 	run := w.read(t, w.again)
 	suite := checkPath(t, run, "check_suite_url") + "/rerequest"
 	job := checkPath(t, w.jobs(t, w.again+"/jobs")["build"], "check_run_url") + "/rerequest"

@@ -4,7 +4,6 @@ package twin
 
 import (
 	"context"
-	"io"
 	"log/slog"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
@@ -27,9 +26,7 @@ type Config struct {
 	// drawn from Rand yet.
 	Clock *clock.Clock
 	Rand  *rng.Source
-	// Seed is JSONL events to do at startup, or nil, and From the world to go on from
-	// (engine.Shell.Image), nil for an empty one.
-	Seed io.Reader
+	// From is the world to go on from (engine.Shell.Image), nil for an empty one.
 	From *projection.Image
 	// DBFile is the file that the database is in, "" for in memory (projection.Make).
 	DBFile string
@@ -64,7 +61,7 @@ func New(cfg Config) (*Twin, error) {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	t.who, t.packages, t.counts = orgproj.NewReader(t.state), pkgproj.NewReader(t.state), countproj.NewReader(t.state)
-	t.Shell, t.held, err = engine.New(engine.Config{Clock: cfg.Clock, Rand: cfg.Rand, State: t.state, Seed: cfg.Seed, Logger: cfg.Logger, Around: []projection.Around{cfg.Around}})
+	t.Shell, t.held, err = engine.New(engine.Config{Clock: cfg.Clock, Rand: cfg.Rand, State: t.state, Logger: cfg.Logger, Around: []projection.Around{cfg.Around}})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}

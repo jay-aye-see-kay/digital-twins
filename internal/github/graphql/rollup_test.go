@@ -5,7 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -17,20 +20,21 @@ import (
 // more of the payload (`,"conclusion":"success"`).
 func checkRun(f *fixture, repo, sha, name, extra string) {
 	f.t.Helper()
-	extra = strings.Join(strings.Fields(extra), " ") // one line of JSONL
-	f.append(fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_created","payload":{"repo":%q,"head_sha":%q,"name":%q%s}}`, repo, sha, name, extra))
+	run := twintest.JSON[prdomain.CheckRunCreated](f.t, `{"name":"`+name+`"`+extra+`}`)
+	run.Repo, run.HeadSHA = repo, sha
+	f.append(eventlog.By(world.CIAppBot, run))
 }
 
 // checkRunDone completes acme-ci's run with the database ID.
 func checkRunDone(f *fixture, id int64, conclusion string) {
 	f.t.Helper()
-	f.append(fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,"conclusion":%q}}`, id, conclusion))
+	f.append(eventlog.By("acme-ci[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.CheckConclusion(conclusion)}))
 }
 
 // postStatus appends Bob's status on a commit of acme/api.
 func postStatus(f *fixture, sha, context, state string) {
 	f.t.Helper()
-	f.append(fmt.Sprintf(`{"actor":"bob","type":"status_posted","payload":{"repo":"acme/api","sha":%q,"state":%q,"context":%q}}`, sha, state, context))
+	f.append(eventlog.By("bob", prdomain.StatusPosted{Repo: "acme/api", SHA: sha, State: prdomain.StatusState(state), Context: context}))
 }
 
 // shaOf is the head of acme/api#3, or main's.

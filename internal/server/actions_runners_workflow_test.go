@@ -11,7 +11,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -57,17 +61,14 @@ func TestConsumerIsServedByRules(t *testing.T) { //nolint:funlen,gocognit // one
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	img := twintest.Of(t, w)
 	clk, err := clock.NewStep(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", seed, twin.Config{Clock: clk})
+	f := serveTwin(t, "", img, twin.Config{Clock: clk})
 	covers(t, f, `"ledger"`, "actions")
-	tell(t, f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_job","workflow_run"]}`))
+	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job", "workflow_run"}}))
 	deliver(t, f, "")
 	var heard []string
 	app.on(func(_ http.ResponseWriter, _ *http.Request, name string, p hookPayload) {
@@ -242,10 +243,10 @@ func TestRulesOverTheControlPlane(t *testing.T) {
 	send(http.MethodPost, `{"run_for":1,"outcome":{"conclusion":"success","log":{"digest":"sha256:`+strings.Repeat("0", 64)+`","size":70000}}}`, http.StatusUnprocessableEntity, "blob not found")
 	send(http.MethodPost, `{"name":"build","start_after":3600,"run_for":1,"outcome":{"conclusion":"success"}}`, http.StatusOK, `"rules":[{"id":`)
 	sha := headOf(t, f, "main")
-	tellEvent(f, world.Alice, "workflow_run_requested", map[string]any{
-		"repo": world.RepoAPI, "path": ".github/workflows/x.yml", "name": "X", "event": "push", "sha": sha, "branch": "main", "title": "X",
-		"jobs": []any{map[string]any{"key": "build", "name": "build", "labels": []string{"x"}}, map[string]any{"key": "lint", "name": "lint", "labels": []string{"x"}}},
-	})
+	f.tell(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{
+		Repo: world.RepoAPI, Path: ".github/workflows/x.yml", Name: "X", Event: "push", SHA: sha, Branch: "main", Title: "X",
+		Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"x"}}, {Key: "lint", Name: "lint", Labels: []string{"x"}}},
+	}))
 	send(http.MethodGet, "", http.StatusOK, `"names":["lint"],"labels":["x","repo=acme/api","workflow=.github/workflows/x.yml","workflow=x.yml","event=push","branch=main","attempt=1","workflow=X"],"state":"waiting"}`)
 	send(http.MethodGet, "", http.StatusOK, `"state":"taken","rule":`)
 	send(http.MethodDelete, "", http.StatusOK, `"rules":[]`)

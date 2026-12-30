@@ -12,9 +12,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
-)
 
-const exampleWorld = "../../internal/npm/world/base.jsonl"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command/commandtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+)
 
 // errOutside is what whoever asks anybody but the twin gets.
 var errOutside = errors.New("not the twin")
@@ -66,6 +70,18 @@ func (s serving) confined(others ...string) *http.Client {
 	return &http.Client{Transport: transport}
 }
 
+// tell has somebody do what there is no request for.
+func (s serving) tell(actor string, p eventlog.Payload) {
+	s.t.Helper()
+	commandtest.Tell(s.t, s.registry, func(from *projection.Image) (*engine.Shell, error) {
+		tw, err := twin.New(twin.Config{From: from})
+		if err != nil {
+			return nil, err //nolint:wrapcheck // for the test to see
+		}
+		return tw.Shell, nil
+	}, eventlog.By(actor, p))
+}
+
 // harness asks the control plane something, which it has to take, and is its answer.
 func (s serving) harness(method, path, body string) string {
 	s.t.Helper()
@@ -79,7 +95,7 @@ func (s serving) harness(method, path, body string) string {
 	}
 	defer resp.Body.Close() //nolint:errcheck // a test's
 	answer, err := io.ReadAll(resp.Body)
-	if err != nil || resp.StatusCode != http.StatusOK {
+	if err != nil || resp.StatusCode/100 != 2 {
 		s.t.Fatalf("/__control/%s: %d %s, %v", path, resp.StatusCode, answer, err)
 	}
 	return string(answer)

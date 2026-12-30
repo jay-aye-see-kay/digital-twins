@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -70,8 +71,8 @@ func TestOrgBlocks(t *testing.T) {
 // TestOrgBlockRefusals: every refusal appends nothing and leaves the clock.
 func TestOrgBlockRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-repo","login":"owen","scopes":["repo"]}}
-{"actor":"owen","type":"user_blocked","payload":{"blocker":"acme","user":"erin"}}`)
+	f.append(eventlog.By("owen", orgdomain.TokenIssued{Token: "owen-repo", Login: "owen", Scopes: []string{"repo"}}),
+		eventlog.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"}))
 	cases := []struct {
 		name, method, login, path string
 		status                    int
@@ -132,7 +133,7 @@ func TestUserBlocks(t *testing.T) {
 	// Someone else's blocks are their own.
 	wantStatus(t, f.get("bob", "/user/blocks/alice"), http.StatusNotFound, "Not Found")
 
-	f.append(`{"actor":"frank","type":"token_issued","payload":{"token":"frank-repo","login":"frank","scopes":["repo"]}}`)
+	f.append(eventlog.By("frank", orgdomain.TokenIssued{Token: "frank-repo", Login: "frank", Scopes: []string{"repo"}}))
 	cases := []struct {
 		name, method, login, path string
 		status                    int

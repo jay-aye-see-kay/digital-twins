@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -63,7 +64,7 @@ func TestSettingsMutations(t *testing.T) {
 // appends nothing.
 func TestSettingsMutationRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-admin-org","login":"alice","scopes":["repo","admin:org"]}}`)
+	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: "alice-admin-org", Login: "alice", Scopes: []string{"repo", "admin:org"}}))
 	api := str(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "api") { id } }`).Data)["repository"])["id"])
 	ops := str(obj(obj(f.ask(world.Owner, `{ repository(owner: "acme", name: "ops") { id } }`).Data)["repository"])["id"])
 	acme := str(obj(obj(f.ask(world.Owner, `{ organization(login: "acme") { id } }`).Data)["organization"])["id"])

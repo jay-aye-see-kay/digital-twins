@@ -18,6 +18,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
 )
@@ -156,9 +157,9 @@ var uuid = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 // upgrade, or an operation more, and read what changed.
 func TestBK(t *testing.T) { //nolint:funlen // a list
 	t.Parallel()
-	s := serveCommand(t, "--seed-file", exampleWorld, "--clock-run=false")
+	s := serveCommand(t, "--example-world", "--clock-run=false")
 	s.unlimited()
-	s.tell("owen@acme.test", "agent_connected", `{"organization":"acme","name":"ci-1","cluster":"Default cluster","tags":["os=linux"]}`)
+	s.tell("owen@acme.test", builddomain.AgentConnected{Organization: "acme", Name: "ci-1", Cluster: "Default cluster", Tags: []string{"os=linux"}})
 	s.harness(http.MethodPost, "runners", `{"name":":book: Docs","run_for":0,"outcome":{"exit_status":0,"log":"--- Docs\nok\n","artifacts":[{"path":"site/index.html","mime_type":"text/html","content":"<h1>Docs</h1>"}]}}`)
 	b := newBK(t, s, world.OwenToken)
 	type named struct {

@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"bytes"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -225,7 +224,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 	last := h.seq()
 	agent := func(name, more string) {
 		t.Helper()
-		h.tellEvent("twin", "agent_connected", `{"organization":"acme","cluster":"Linux","name":"`+name+`"`+more+`}`, http.StatusOK)
+		h.tellEvent("twin", "agent_connected", `{"organization":"acme","cluster":"Linux","name":"`+name+`"`+more+`}`)
 	}
 	does := func(want string) {
 		t.Helper()
@@ -293,7 +292,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 	agent("ci-4", "")
 	make1()
 	h.advance(time.Second)
-	h.tellEvent("twin", "agent_lost", `{"organization":"acme","agent":"ci-4"}`, http.StatusOK)
+	h.tellEvent("twin", "agent_lost", `{"organization":"acme","agent":"ci-4"}`)
 	h.advance(time.Minute)
 	does("0 accepted by ci-4 at 3735, 0 started by ci-4 at 3735")
 	h.sameAgain(time.Hour)
@@ -462,23 +461,19 @@ func TestARulesLargeLog(t *testing.T) {
 	h.sameAgain(time.Hour)
 }
 
-// withP is a seed with a pipeline called P.
-func withP(t *testing.T) []byte {
+// withP is a world with a pipeline called P.
+func withP(t *testing.T) *projection.Image {
 	t.Helper()
 	w := base().Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()})
 	w.TheOrganization("acme", alice).Cluster("Linux", "small").Pipeline("P", "Linux", repo, "steps: [{command: a}]")
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return seed
+	return imageOf(t, w)
 }
 
-// served is a twin of a seed, on a clock, with no connection between it and who asks
+// served is a twin of a world, on a clock, with no connection between it and who asks
 // (through).
-func served(t *testing.T, seed []byte, clk *clock.Clock) http.Handler {
+func served(t *testing.T, world *projection.Image, clk *clock.Clock) http.Handler {
 	t.Helper()
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), From: world})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -529,10 +524,10 @@ func TestRulesOnOtherClocks(t *testing.T) {
 	})
 	t.Run("wall", func(t *testing.T) {
 		t.Parallel()
-		seed := withP(t) // whose story lets go of its database when it likes, so not in the bubble
+		world := withP(t) // whose story lets go of its database when it likes, so not in the bubble
 		synctest.Test(t, func(t *testing.T) {
 			began := time.Now() //nolint:forbidigo // the bubble's
-			h := served(t, seed, clock.NewWallFrom(func() time.Time {
+			h := served(t, world, clock.NewWallFrom(func() time.Time {
 				return madeAt().Add(time.Since(began)) //nolint:forbidigo // the bubble's
 			}))
 			through(t, h, http.MethodPost, control.RunnersPath, one)

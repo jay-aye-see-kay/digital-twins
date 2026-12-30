@@ -25,7 +25,7 @@ curl localhost:8080/__control/consistency   # {"updated_at_delay":10,"mergeable_
 | `workflow_run_delay` | the runs of workflow files take to come after a push, or whatever else starts them, with their checks: until then there are none ([below](#workflow-runs)) | That there are seconds without a check on a new head: from memory, not captured, nor how many |
 | `issue_lists_exclude_pulls` (a boolean) | leaves pull requests out of REST's four issue lists ([below](#issue-lists-and-pull-requests)) | GitHub never does: its lists always have them (every recording) |
 
-A field that a `PUT` leaves out keeps its value, and the delays run from 0 to 3600 seconds, `events_delay` to 21600. Either answers the settings in force. Only the harness (`twin`) may cause the event, so a seed line works too: `{"actor":"twin","type":"consistency_set","payload":{"updated_at_delay":10}}`. A story sets them with `w.Delays(consistdomain.Settings{...})`, and `repo_setup_delay` with `w.SetupDelay(seconds)`.
+A field that a `PUT` leaves out keeps its value, and the delays run from 0 to 3600 seconds, `events_delay` to 21600. Either answers the settings in force. A story sets them with `w.Delays(consistdomain.Settings{...})`, and `repo_setup_delay` with `w.SetupDelay(seconds)`.
 
 ## How they behave
 

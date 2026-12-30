@@ -1,7 +1,6 @@
 package graphql
 
 import (
-	"encoding/json"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -9,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -25,12 +26,8 @@ func ghProjectVars(number int) map[string]any {
 // (read:project or project), and returns it as ask's viewer.
 func projectReader(f *fixture, scope string) string {
 	f.t.Helper()
-	scopes, err := json.Marshal(append(world.Scopes(world.Alice), scope))
-	if err != nil {
-		f.t.Fatal(err)
-	}
 	tok := "alice-" + strings.ReplaceAll(scope, ":", "-")
-	f.append(fmt.Sprintf(`{"actor":"alice","type":"token_issued","payload":{"token":%q,"login":"alice","scopes":%s}}`, tok, scopes))
+	f.append(eventlog.By("alice", orgdomain.TokenIssued{Token: tok, Login: "alice", Scopes: append(world.Scopes(world.Alice), scope)}))
 	return "token:" + tok
 }
 
