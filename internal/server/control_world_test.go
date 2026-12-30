@@ -369,9 +369,9 @@ func TestButtonByRequest(t *testing.T) {
 	s.refused(400, "the check run's ID", http.MethodPost, "repos/initech/web/check-runs/first/request-action", `{}`)
 }
 
-// TestPackagesByRequest: what a package's settings page changes, and how often it was downloaded.
-func TestPackagesByRequest(t *testing.T) {
-	t.Parallel()
+// newPackages is the packages story, whose bob, dana and owen have a token each.
+func newPackages(t *testing.T) teller {
+	t.Helper()
 	seed, err := world.StoryJSONL(world.StoryPackages)
 	if err != nil {
 		t.Fatal(err)
@@ -380,7 +380,15 @@ func TestPackagesByRequest(t *testing.T) {
 	for _, name := range []string{"bob", "dana", "owen"} {
 		s.put("users/"+name, fmt.Sprintf(`{"tokens":{"packages-%s":{"scopes":["read:packages","delete:packages","repo"]}}}`, name))
 	}
-	const signer, label = "container/acme/signer", "npm/acme/label"
+	return s
+}
+
+const signer = "container/acme/signer" // which owen published
+
+// TestPackagesByRequest: what a package's settings page changes.
+func TestPackagesByRequest(t *testing.T) {
+	t.Parallel()
+	s := newPackages(t)
 	reads := func(who string, want bool) {
 		t.Helper()
 		if r := s.do(http.MethodGet, "/orgs/acme/packages/container/signer", "packages-"+who, ""); (r.status == http.StatusOK) != want {
@@ -397,6 +405,12 @@ func TestPackagesByRequest(t *testing.T) {
 	}
 	reads("dana", false)
 	reads("bob", true)
+	s.put("packages/"+signer, `{"users":{"bob":null}}`)
+	reads("bob", false)
+	s.put("packages/"+signer, `{"teams":{"engineering":"read"}}`) // his
+	reads("bob", true)
+	s.put("packages/"+signer, `{"teams":{"engineering":null}}`)
+	reads("bob", false)
 	s.put("packages/"+signer, `{"repository":"acme/depot","inherit_access":true}`)
 	reads("bob", s.do(http.MethodGet, "/repos/acme/depot", "packages-bob", "").status == http.StatusOK)
 	s.refused(422, "inherits its access", http.MethodPut, "packages/"+signer, `{"users":{"bob":"read"}}`)
@@ -408,7 +422,13 @@ func TestPackagesByRequest(t *testing.T) {
 	// A name with a slash is one as GitHub's API has it, or as it is written.
 	s.put("packages/container/acme/depot%2Fserver", `{"repository":null}`)
 	s.put("packages/container/acme/depot/server", `{"repository":"acme/depot"}`)
+}
 
+// TestDownloadsByRequest: how often a package was downloaded, and what a package doesn't take.
+func TestDownloadsByRequest(t *testing.T) {
+	t.Parallel()
+	s := newPackages(t)
+	const label = "npm/acme/label"
 	s.put("packages/"+label, `{"downloads":{"1.0.0":6000}}`)
 	if r := s.do(http.MethodDelete, "/orgs/acme/packages/npm/label", "packages-owen", ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "5000 downloads") {
 		t.Errorf("a public package that many use is deleted: %d %s", r.status, r.body)

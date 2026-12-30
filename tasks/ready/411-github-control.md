@@ -56,7 +56,7 @@ A script with only an HTTP client can set up any world that the GitHub twin can 
 | `invitation_limits_set`, `workflow_runs_set`, `workflow_runs_dismissed`, `job_token_issued`, faults, consistency, runners | As they were |
 | `workflow_run_requested`, `workflow_runs_due`, `workflow_schedule_due`, `workflow_schedules_left_out`, a merge group's three, `webhook_delivery_attempted`, `release_asset_downloaded` | Not wanted: the twin makes them, of a push, the clock, a delivery or a download |
 | `merge_queue` in a branch protection rule | Not wanted: a ruleset gives the same queue over REST |
-| An organisation that nobody owns, an App's own `client_id` or key, `oauth_client_id`, `no_workflow_runs` | Not wanted: the lab's, or said otherwise (`PUT actions`) |
+| An organisation that nobody owns, an App's own `client_id` or key, `oauth_client_id`, `no_workflow_runs`, whether members create internal repositories | Not wanted: the lab's, said otherwise (`PUT actions`), or Enterprise Cloud's |
 
 ### What changed in the domain
 
@@ -66,7 +66,7 @@ A script with only an HTTP client can set up any world that the GitHub twin can 
 
 - **412**: write a function for `control.Arranges`, as `putUser` is. Buildkite's `tokens` can be the same map, by the token's string.
 - **413**: `github-runner` needs no `events` any more. In tests, `client_id` and the key are in the answer of `PUT apps`, where they are told now.
-- **416**: nothing here is slow.
+- **416**: an App's first `PUT` makes its key, holding the twin: 0.6 s on a busy machine (load 16), once for each slug and process. All else took milliseconds.
 
 ### Least sure of
 
