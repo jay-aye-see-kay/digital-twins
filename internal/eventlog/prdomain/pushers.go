@@ -2,7 +2,6 @@ package prdomain
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -65,14 +64,4 @@ func (d *Domain) checkWriters(info orgdomain.RepoInfo, list string, who ActorLis
 		}
 	}
 	return nil
-}
-
-// restrictedRefusal refuses a merge into a branch whose rule says who may push:
-// a merge pushes to the base. It says nothing of the pull request, so it moves no
-// merge state (B6).
-func restrictedRefusal(pr *pull, l Layer) error {
-	if l.Rule.Pushers == nil {
-		return nil
-	}
-	return fmt.Errorf("%w: %w: #%d into %q", eventlog.ErrNotAllowed, ErrMergeRestricted, pr.number, pr.base)
 }

@@ -18,7 +18,7 @@ import (
 type Block string
 
 // The blocks. The first eleven, with BlockUpdate after the lock, are in the order
-// a layer refuses a merge for them (mergeGates).
+// a layer refuses a merge for them (Merging.gates).
 const (
 	BlockLock Block = "lock"
 	// BlockRestricted is a push, or the creation of a branch, by someone not
@@ -175,28 +175,6 @@ func (d *Domain) RuleActor(repo, login string) RuleActor {
 	info, _ := d.org.Repo(repo)
 	perm, _ := d.org.Permission(login, repo)
 	return d.ruleActor(eventlog.Event{Actor: login}, access{info: info, perm: perm})
-}
-
-// held is what a block of a layer does to a merge by the event's actor. refusal
-// is what the block refuses it with, nil where it doesn't hold. The answer is
-// that refusal, nil for one who gets past the layer, or
-// ErrProtectionUnmodelled where that isn't known.
-//
-// Auto-merge gets its enabler past nothing but the list of who may push: it
-// waits for every requirement ("when all merge requirements are met", GitHub's
-// docs).
-func (d *Domain) held(ev eventlog.Event, a access, l Layer, b Block, refusal error) error {
-	if m, ok := ev.Payload.(PRMerged); refusal == nil || ok && m.Auto && b != BlockRestricted {
-		return refusal
-	}
-	switch p := WhoPasses(d.ruleActor(ev, a), l, b, true); p {
-	case Skipped:
-		return nil
-	case AdminApp, EnforcedBypasser, HigherRole, RoleApp:
-		return p.unknown(b)
-	case Applies:
-	}
-	return refusal
 }
 
 // ProtectionCase is what an ErrProtectionUnmodelled is about, in the words of

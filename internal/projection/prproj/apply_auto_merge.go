@@ -42,14 +42,15 @@ func autoMergeFeature() feature {
 		pull_id INTEGER PRIMARY KEY REFERENCES pulls (id) ON DELETE CASCADE,
 		enabler_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION,
 		enabled_at TEXT NOT NULL,
+		enabled_seq INTEGER NOT NULL, -- by which they are merged in turn
 		method TEXT NOT NULL,
 		title TEXT NOT NULL,
 		message TEXT
 	) STRICT`,
 		},
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeAutoMergeEnabled: handle(applyAutoMergeEnabled),
-			prdomain.TypeAutoMergeDisabled: handle(func(context.Context, projection.Tx, eventlog.Event, prdomain.AutoMergeDisabled) error {
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeAutoMergeEnabled: projection.Checked(checkAutoMergeEnabled, applyAutoMergeEnabled),
+			prdomain.TypeAutoMergeDisabled: projection.Checked(checkAutoMergeDisabled, func(context.Context, projection.Tx, eventlog.Event, prdomain.AutoMergeDisabled) error {
 				return nil // runAutoMerge
 			}),
 		},
@@ -69,8 +70,8 @@ func applyAutoMergeEnabled(ctx context.Context, tx projection.Tx, ev eventlog.Ev
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `INSERT INTO auto_merges (pull_id, enabler_id, enabled_at, method, title, message) VALUES (?, ?, ?, ?, ?, ?)`,
-		id, enabler, ts(ev), string(p.Method), p.CommitTitle, p.CommitMessage)
+	return execOne(ctx, tx, `INSERT INTO auto_merges (pull_id, enabler_id, enabled_at, enabled_seq, method, title, message) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		id, enabler, ts(ev), ev.Seq, string(p.Method), p.CommitTitle, p.CommitMessage)
 }
 
 // autoMergeEnabledKind is the event enabling makes on the timeline.

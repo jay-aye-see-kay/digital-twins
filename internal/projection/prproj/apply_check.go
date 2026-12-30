@@ -3,12 +3,14 @@ package prproj
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -64,9 +66,17 @@ func checkTables() []string { //nolint:funlen // tables
 		maker INTEGER,
 		replaced INTEGER NOT NULL DEFAULT 0 CHECK (replaced IN (0, 1)),
 		unexpanded INTEGER NOT NULL DEFAULT 0 CHECK (unexpanded IN (0, 1)),
-		-- the outputs a job was told to have, a JSON object, NULL if nobody did. No API
-		-- reads them, and what they decide the domain does
+		-- the outputs a job was told to have, a JSON object, NULL if nobody did; whether it
+		-- set none then, as no runner ended it; and the event that did (prdomain.SuiteRun)
 		outputs TEXT,
+		no_outputs INTEGER NOT NULL DEFAULT 0,
+		ended_seq INTEGER,
+		-- when a job was queued, when a runner took it, and when it was told to stop; and
+		-- whether another in its concurrency group is to end it (prdomain.JobNow)
+		queued_at TEXT,
+		began_at TEXT,
+		told_at TEXT,
+		evicted INTEGER NOT NULL DEFAULT 0,
 		-- as the events left it; completed exactly when it has a conclusion
 		status TEXT NOT NULL CHECK (status IN ('queued', 'in_progress', 'completed', 'pending', 'waiting')), -- pending and waiting are a job's alone
 		-- waiting_since is when a job began to wait for its environment, NULL once it doesn't
@@ -163,20 +173,22 @@ func applyCheckRunCreated(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 	var job any
 	var unexpanded bool
 	var stale any = projection.FormatTime(ev.At.Add(prdomain.CheckRunStaleAfter))
+	var queued, ended any
 	if p.Job != 0 {
-		job, stale = p.Job, nil
+		job, stale, queued = p.Job, nil, ts(ev)
 		if conclusion != "" {
+			ended = ev.Seq
 			if unexpanded, err = standsForMatrix(ctx, tx, suite, p.Job); err != nil {
 				return err
 			}
 		}
 	}
 	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, unexpanded, status, conclusion,
-		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at, maker, waiting_since)
+		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at, maker, waiting_since, queued_at, no_outputs, ended_seq)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3 AND ?7 IS NOT NULL), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, (SELECT job FROM check_runs WHERE id = ?20),
-			CASE WHEN ?9 = 'waiting' THEN ?18 END)`,
+			CASE WHEN ?9 = 'waiting' THEN ?18 END, ?21, ?22 IS NOT NULL, ?22)`,
 		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, job, b2i(unexpanded), string(status), null(string(conclusion)),
-		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale, ev.Job); err != nil {
+		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale, ev.Job, queued, ended); err != nil {
 		return err
 	}
 	if err := annotate(ctx, tx, ev.Seq, ev.Seq, p.Output); err != nil || p.Job == 0 {
@@ -237,14 +249,43 @@ func annotate(ctx context.Context, tx projection.Tx, seq, run int64, out *prdoma
 	return execOne(ctx, tx, `UPDATE check_runs SET annotations_count = ? WHERE id = ?`, n+len(out.Annotations), run)
 }
 
-// waitingSince sets when a job began to wait for its environment, as an update says it
-// waits, and clears it as one says it no longer does.
-func waitingSince(set map[string]any, was string, p prdomain.CheckRunUpdated, ev eventlog.Event) {
+// jobTimes sets since when a job waits for its environment, when it is queued after it waited,
+// when a runner takes it and what ends it. One that ended without a runner, or that the twin
+// ended itself, set no outputs.
+func jobTimes(db projection.DB, set map[string]any, was string, p prdomain.CheckRunUpdated, ev eventlog.Event) error {
 	if p.Status == prdomain.CheckWaiting {
 		set["waiting_since"] = ts(ev)
 	} else if was == string(prdomain.CheckWaiting) && (p.Status != "" || p.Conclusion != "") {
 		set["waiting_since"] = nil
 	}
+	if p.Status == prdomain.CheckQueued && (was == string(prdomain.CheckPending) || was == string(prdomain.CheckWaiting)) {
+		set["queued_at"] = ts(ev)
+	}
+	if p.Runner != nil {
+		set["began_at"] = ts(ev)
+	}
+	if p.Conclusion == "" {
+		return nil
+	}
+	set["ended_seq"] = ev.Seq
+	switch {
+	case was != string(prdomain.CheckInProgress) && p.Runner == nil:
+		set["no_outputs"] = 1
+	case p.Outputs != nil:
+		outputs, err := json.Marshal(p.Outputs)
+		if err != nil {
+			return fmt.Errorf("%w: job %d's outputs: %w", projection.ErrFault, p.Run, err)
+		}
+		set["outputs"] = string(outputs)
+	default:
+		var suite int64
+		if db.Get(`SELECT suite_id FROM check_runs WHERE id = ? AND job IS NOT NULL`, []any{p.Run}, &suite) {
+			if r, ok := runNow(db, suite); ok && ownStep(r, ev.At, p) {
+				set["no_outputs"] = 1
+			}
+		}
+	}
+	return nil
 }
 
 // applyCheckRunUpdated changes the fields an update gives. A conclusion
@@ -263,7 +304,9 @@ func applyCheckRunUpdated(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 	if p.Status != "" {
 		set["status"] = string(p.Status)
 	}
-	waitingSince(set, status, p, ev)
+	if err := jobTimes(tx.DB, set, status, p, ev); err != nil { //nolint:contextcheck // the Tx has it
+		return err
+	}
 	if p.Conclusion != "" {
 		set["status"], set["conclusion"] = string(prdomain.CheckCompleted), string(p.Conclusion)
 		if status != string(prdomain.CheckCompleted) {
@@ -321,14 +364,14 @@ func applyCheckRunActionRequested(context.Context, projection.Tx, eventlog.Event
 
 // checkFeature is card 140's: check runs, their suites' rows and their
 // annotations.
-func checkFeature() feature {
+func checkFeature(blobs blob.Source) feature {
 	return feature{
 		Name:   "check runs",
 		Tables: slices.Concat(checkTables(), checkRunIndexes(), checkAnnotationTables()),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeCheckRunCreated:         handle(applyCheckRunCreated),
-			prdomain.TypeCheckRunUpdated:         handle(applyCheckRunUpdated),
-			prdomain.TypeCheckRunActionRequested: handle(applyCheckRunActionRequested),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeCheckRunCreated:         projection.Checked(checkCheckRunCreated, applyCheckRunCreated),
+			prdomain.TypeCheckRunUpdated:         projection.Checked(checkCheckRunUpdated(blobs), applyCheckRunUpdated),
+			prdomain.TypeCheckRunActionRequested: projection.Unchecked(applyCheckRunActionRequested),
 		},
 		Bumps: checkBumpRules(),
 	}

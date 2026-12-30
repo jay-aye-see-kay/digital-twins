@@ -162,14 +162,14 @@ func applyCommitReverted(ctx context.Context, tx projection.Tx, ev eventlog.Even
 func branchFeature() feature {
 	return feature{
 		Name: "branches",
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeBranchRenamed:   handle(applyBranchRenamed),
-			prdomain.TypeCommitReverted:  handle(applyCommitReverted),
-			prdomain.TypeBranchesMerged:  handle(applyBranchesMerged),
-			prdomain.TypeForkSynced:      handle(applyForkSynced),
-			prdomain.TypeFileCommitted:   handle(applyFileWrite[prdomain.FileCommitted]),
-			prdomain.TypeFileDeleted:     handle(applyFileWrite[prdomain.FileDeleted]),
-			prdomain.TypeBranchCommitted: handle(applyFileWrite[prdomain.BranchCommitted]),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeBranchRenamed:   projection.Unchecked(applyBranchRenamed),
+			prdomain.TypeCommitReverted:  projection.Unchecked(applyCommitReverted),
+			prdomain.TypeBranchesMerged:  projection.Unchecked(applyBranchesMerged),
+			prdomain.TypeForkSynced:      projection.Unchecked(applyForkSynced),
+			prdomain.TypeFileCommitted:   projection.Unchecked(applyFileWrite[prdomain.FileCommitted]),
+			prdomain.TypeFileDeleted:     projection.Unchecked(applyFileWrite[prdomain.FileDeleted]),
+			prdomain.TypeBranchCommitted: projection.Unchecked(applyFileWrite[prdomain.BranchCommitted]),
 		},
 		Bumps: branchBumpRules(),
 	}

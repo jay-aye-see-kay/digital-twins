@@ -44,7 +44,7 @@ func TestReleaseCreated(t *testing.T) {
 		{"a draft", "bob", prdomain.ReleaseCreated{TagName: "v1", Draft: true, MakeLatest: prdomain.LatestTrue}, nil},
 		{"at a branch", "bob", prdomain.ReleaseCreated{TagName: "v1", TargetCommitish: "next"}, nil},
 		{"an App with contents", "packer[bot]", prdomain.ReleaseCreated{TagName: "v1"}, nil},
-		{"an App without", "reporter[bot]", prdomain.ReleaseCreated{TagName: "v1"}, prdomain.ErrAppPermission},
+		{"an App without", "reporter[bot]", prdomain.ReleaseCreated{TagName: "v1"}, orgdomain.ErrAppPermission},
 		{"a reader", "carol", prdomain.ReleaseCreated{TagName: "v1"}, eventlog.ErrNotAllowed},
 		{"no tag", "bob", prdomain.ReleaseCreated{}, prdomain.ErrReleaseTag},
 		{"a name git won't take", "bob", prdomain.ReleaseCreated{TagName: "v 1"}, prdomain.ErrReleaseTag},

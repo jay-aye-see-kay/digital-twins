@@ -155,16 +155,34 @@ func (e *env) queueEntry(ctx context.Context, x QueueEntry) (_ QueueEntry, err e
 		e.r.NoteMissing(ctx, e.repos[x.RepoID], x.Group.Commit)
 	}
 	if x.State == prdomain.QueueMergeable && x.Group != nil {
-		g, missing, err := e.missingGate(ctx, x.RepoID, x.Branch, x.Group.Commit)
+		waits, err := e.groupWaits(ctx, x)
 		if err != nil {
 			return x, err
 		}
-		if missing && prdomain.QueueVerdict(g) == prdomain.GatePending {
+		if waits {
 			x.State = prdomain.QueueAwaiting
 		}
 	}
 	x.Enqueuer, err = e.account(ctx, x.EnqueuerID)
 	return x, err
+}
+
+// groupWaits says that an entry which is ready waits for a workflow run after all, one that
+// couldn't be started on its group.
+//
+// 405: the merge_queue system runs before run_starts, whose runs are those of the groups it
+// builds. An entry's state then has to be worked out once more after it, and this goes.
+func (e *env) groupWaits(ctx context.Context, x QueueEntry) (bool, error) {
+	missing, err := runsNotStarted(ctx, e.db, x.RepoID, x.Group.Commit)
+	if err != nil || len(missing) == 0 {
+		return false, err
+	}
+	now, err := one[string](ctx, e.db, `SELECT `+projection.ReadNow)
+	if err != nil {
+		return false, err
+	}
+	g, err := gateOf(ctx, e.db, x.RepoID, x.Branch, x.Group.Commit, now)
+	return prdomain.QueueVerdict(g) == prdomain.GatePending, err
 }
 
 // queueEntries are the entries the condition selects, all of a repository that the

@@ -51,12 +51,12 @@ func mergeQueueFeature() feature {
 		CHECK ((group_sha IS NULL) = (parent_sha IS NULL) AND (group_sha IS NULL) = (built_at IS NULL))
 	) STRICT`,
 		},
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypePREnqueued:         handle(applyPREnqueued),
-			prdomain.TypePRDequeued:         handle(applyPRDequeued),
-			prdomain.TypeMergeGroupMerged:   handle(applyMergeGroupMerged),
-			prdomain.TypeMergeGroupRefused:  handle(applyMergeGroupRefused),
-			prdomain.TypeMergeGroupTimedOut: handle(applyMergeGroupTimedOut),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypePREnqueued:         projection.Unchecked(applyPREnqueued),
+			prdomain.TypePRDequeued:         projection.Unchecked(applyPRDequeued),
+			prdomain.TypeMergeGroupMerged:   projection.Unchecked(applyMergeGroupMerged),
+			prdomain.TypeMergeGroupRefused:  projection.Unchecked(applyMergeGroupRefused),
+			prdomain.TypeMergeGroupTimedOut: projection.Unchecked(applyMergeGroupTimedOut),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypePREnqueued:         none(projection.Believed, source),
@@ -384,7 +384,7 @@ func queueRule(ctx context.Context, q projection.Querier, repo int64, branch str
 // build makes the entry's commits on a parent (prdomain.BuildGroup), and is the
 // last's SHA, "" where they can't be made there.
 func (x queuedPull) build(ctx context.Context, tx projection.Tx, ev eventlog.Event, store *gitmodel.Store, method gitmodel.MergeMethod, parent string) (string, error) {
-	pr, err := mergingPullBy(ctx, tx, `p.id = ?`, x.id)
+	pr, err := mergingPullBy(tx, `p.id = ?`, x.id)
 	if err != nil {
 		return "", err
 	}
@@ -392,7 +392,7 @@ func (x queuedPull) build(ctx context.Context, tx projection.Tx, ev eventlog.Eve
 	in.Base = parent
 	commits, err := prdomain.BuildGroup(store, in)
 	if err != nil || len(commits) == 0 {
-		return "", err //nolint:wrapcheck // runMergeQueue wraps it
+		return "", err
 	}
 	for _, c := range commits {
 		if err := insertCommit(ctx, tx, x.repo, c); err != nil {

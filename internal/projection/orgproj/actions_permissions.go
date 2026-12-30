@@ -34,12 +34,12 @@ func actionsPermissionsFeature() feature {
 			PRIMARY KEY (org_id, repo_id)
 		) STRICT, WITHOUT ROWID`,
 		},
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeActionsPermissionsSet: handle(applyActionsPermissionsSet),
-			orgdomain.TypeActionsRepositoryEnabled: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsRepositoryEnabled) error {
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeActionsPermissionsSet: projection.Unchecked(applyActionsPermissionsSet),
+			orgdomain.TypeActionsRepositoryEnabled: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsRepositoryEnabled) error {
 				return execOne(ctx, tx, `INSERT INTO org_actions_repos (org_id, repo_id) SELECT `+orgIDOf+`, id FROM repos WHERE full_name_key = ?`, key(p.Org), key(p.Repo))
 			}),
-			orgdomain.TypeActionsRepositoryDisabled: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsRepositoryDisabled) error {
+			orgdomain.TypeActionsRepositoryDisabled: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsRepositoryDisabled) error {
 				return execOne(ctx, tx, `DELETE FROM org_actions_repos WHERE org_id = `+orgIDOf+` AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, key(p.Org), key(p.Repo))
 			}),
 		},
@@ -91,8 +91,12 @@ func (r *Reader) ActionsPermissions(ctx context.Context, repo int64) (ActionsPer
 	if err != nil {
 		return ActionsPermissions{}, fmt.Errorf("read actions permissions: %w", err)
 	}
+	return actionsPermissionsOf(ctx, db, repo)
+}
+
+func actionsPermissionsOf(ctx context.Context, db projection.ReadDB, repo int64) (ActionsPermissions, error) {
 	var off, held bool
-	err = db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM repo_actions_off x WHERE x.repo_id = r.id),
+	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM repo_actions_off x WHERE x.repo_id = r.id),
 		COALESCE(p.enabled_repositories, 'all') = 'none'
 			OR COALESCE(p.enabled_repositories, 'all') = 'selected' AND NOT EXISTS (SELECT 1 FROM org_actions_repos s WHERE s.org_id = p.org_id AND s.repo_id = r.id)
 		FROM repos r LEFT JOIN org_actions_policy p ON p.org_id = r.owner_id WHERE r.id = ?`, repo).Scan(&off, &held)

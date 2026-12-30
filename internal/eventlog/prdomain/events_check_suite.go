@@ -315,7 +315,7 @@ func (d *Domain) rerequestAccess(ev eventlog.Event, repo string) (access, error)
 // don't settle which other states GitHub accepts.
 func rerequestable(status CheckStatus, what string, id int64) error {
 	if status != CheckCompleted {
-		return unmodelled("rerequesting %s %d, which is %s", what, id, status)
+		return Unmodelled("rerequesting %s %d, which is %s", what, id, status)
 	}
 	return nil
 }
@@ -359,9 +359,9 @@ func (p CheckRunRerequested) check(d *Domain, ev eventlog.Event) error {
 	switch {
 	case !cs.suite[run.suite].isActions():
 	case run.job == 0:
-		return unmodelled("rerequesting check run %d, which a job of GitHub Actions' made with its token: it would reset its check suite, which is the job's workflow run, and what becomes of that isn't known (A53)", p.Run)
+		return Unmodelled("rerequesting check run %d, which a job of GitHub Actions' made with its token: it would reset its check suite, which is the job's workflow run, and what becomes of that isn't known (A53)", p.Run)
 	default:
-		return unmodelled("rerequesting check run %d, a job of GitHub Actions': its suite says runs_rerequestable is false, and with which answer GitHub refuses isn't known (A4). Re-run the job", p.Run)
+		return Unmodelled("rerequesting check run %d, a job of GitHub Actions': its suite says runs_rerequestable is false, and with which answer GitHub refuses isn't known (A4). Re-run the job", p.Run)
 	}
 	if err := rerequestable(run.runNow(ev.At).Status, "run", p.Run); err != nil {
 		return err
@@ -374,7 +374,7 @@ func (p CheckRunRerequested) check(d *Domain, ev eventlog.Event) error {
 			break
 		}
 		if cs.runs[id].name == run.name {
-			return unmodelled("rerequesting run %d, which is superseded by run %d", p.Run, id)
+			return Unmodelled("rerequesting run %d, which is superseded by run %d", p.Run, id)
 		}
 	}
 	return rerequestable(cs.suiteStatus(run.suite, ev.At), "suite", run.suite)
@@ -395,7 +395,7 @@ func (p CheckSuitePreferencesSet) check(d *Domain, ev eventlog.Event) error {
 			return fmt.Errorf("%w: App %d", eventlog.ErrReference, t.AppID)
 		}
 		if seen[t.AppID] {
-			return unmodelled("App %d named twice in auto_trigger_checks", t.AppID)
+			return Unmodelled("App %d named twice in auto_trigger_checks", t.AppID)
 		}
 		seen[t.AppID] = true
 	}

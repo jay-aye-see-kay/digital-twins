@@ -28,7 +28,7 @@ import (
 func packageSays(ctx context.Context, tw *twintest.Twin, owner orgproj.Viewer, name string) (string, error) {
 	n, err := pkgdomain.ParseName(pkgdomain.Container, name)
 	if err != nil {
-		return "", err //nolint:wrapcheck // for the test to report
+		return "", err
 	}
 	p, err := tw.Packages().Package(ctx, owner, n)
 	if err != nil {
@@ -54,7 +54,7 @@ func packageSays(ctx context.Context, tw *twintest.Twin, owner orgproj.Viewer, n
 func readers(ctx context.Context, tw *twintest.Twin, kind pkgdomain.Kind, name string) (string, error) {
 	n, err := pkgdomain.ParseName(kind, name)
 	if err != nil {
-		return "", err //nolint:wrapcheck // for the test to report
+		return "", err
 	}
 	var out []string
 	for _, v := range world.Viewers() {

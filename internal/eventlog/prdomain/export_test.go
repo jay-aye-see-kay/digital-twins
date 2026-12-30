@@ -24,7 +24,9 @@ func (d *Domain) GatesUnder(ev eventlog.Event, layers []Layer) error {
 	if err != nil {
 		return err
 	}
-	return d.mergeRules(ev, a, pr, layers, p)
+	m := d.merging(ev, a, pr, layers, p.Method)
+	m.Auto = p.Auto
+	return m.LayersRefuse(layers)
 }
 
 // CheckQueueRule checks what a merge queue's rule in a ruleset for main says.

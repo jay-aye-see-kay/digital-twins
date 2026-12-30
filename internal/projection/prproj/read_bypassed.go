@@ -23,12 +23,12 @@ type PushedRef struct{ Ref, Old, New string }
 // moved, that one too. repo is as the viewer sees it. It reads the rulesets
 // themselves, not branch_layers, which has no row for a branch that is gone.
 func (r *Reader) Bypassed(ctx context.Context, v Viewer, repo orgproj.Repo, p PushedRef, all []PushedRef) ([]prdomain.Violation, error) {
-	layers, err := r.rulesetLayers(ctx, v, repo, p.Ref)
-	if err != nil || len(layers) == 0 {
-		return nil, err
-	}
 	e, err := r.env(ctx, v)
 	if err != nil {
+		return nil, err
+	}
+	layers, err := rulesetLayers(ctx, e.db, repo.ID, repo.DefaultBranch, p.Ref)
+	if err != nil || len(layers) == 0 {
 		return nil, err
 	}
 	a, err := e.ruleActor(ctx, v, repo)
@@ -40,7 +40,7 @@ func (r *Reader) Bypassed(ctx context.Context, v Viewer, repo orgproj.Repo, p Pu
 		if err != nil {
 			return nil, err
 		}
-		return prdomain.Bypassed(a, layers, prdomain.TagChange(store, p.Old, p.New, tipsBefore(store, all))) //nolint:wrapcheck // as below
+		return prdomain.Bypassed(a, layers, prdomain.TagChange(store, p.Old, p.New, tipsBefore(store, all)))
 	}
 	c := prdomain.BranchChange{Kind: prdomain.BranchDeletion}
 	if p.New != "" {
@@ -61,7 +61,7 @@ func (r *Reader) Bypassed(ctx context.Context, v Viewer, repo orgproj.Repo, p Pu
 			c = c.Starts(store, p.New, tipsBefore(store, all))
 		}
 	}
-	return prdomain.Bypassed(a, layers, c) //nolint:wrapcheck // the domain's own sentinel, for the caller
+	return prdomain.Bypassed(a, layers, c)
 }
 
 // tipsBefore are the tips of a repository's branches before a push of these, as the
@@ -81,19 +81,6 @@ func tipsBefore(store *gitmodel.Store, pushed []PushedRef) []string {
 	return out
 }
 
-// rulesetLayers are the layers that rulesets make of a branch or a tag, named in
-// full, there or not.
-func (r *Reader) rulesetLayers(ctx context.Context, v Viewer, repo orgproj.Repo, ref string) ([]prdomain.Layer, error) {
-	matching, err := r.MatchingRulesets(ctx, v, repo.ID, ref)
-	var out []prdomain.Layer
-	for _, x := range matching {
-		if x.Says.Holds(repo.DefaultBranch, ref) {
-			out = append(out, prdomain.RulesetLayer(x.ID, x.Says))
-		}
-	}
-	return out, err
-}
-
 // RenameLeavesRuleset says whether a branch the viewer may rename under its
 // rulesets would be held by a ruleset and no protection rule by its new name: the
 // answer to a rename says whether the branch is protected, which isn't known then
@@ -108,22 +95,16 @@ func (r *Reader) RenameLeavesRuleset(ctx context.Context, v Viewer, repo orgproj
 	if err != nil {
 		return false, err
 	}
-	was, err := r.rulesetLayers(ctx, v, repo, gitmodel.HeadsPrefix+from)
+	was, err := rulesetLayers(ctx, e.db, repo.ID, repo.DefaultBranch, gitmodel.HeadsPrefix+from)
 	if err != nil {
 		return false, err
 	}
 	if repo.DefaultBranch == from {
 		repo.DefaultBranch = to
 	}
-	all, err := r.Rulesets(ctx, v, repo.ID)
+	now, err := rulesetLayers(ctx, e.db, repo.ID, repo.DefaultBranch, gitmodel.HeadsPrefix+to)
 	if err != nil {
 		return false, err
-	}
-	var now []prdomain.Layer
-	for _, x := range all {
-		if x.Says.Holds(repo.DefaultBranch, gitmodel.HeadsPrefix+to) {
-			now = append(now, prdomain.RulesetLayer(x.ID, x.Says))
-		}
 	}
 	held := func(l prdomain.Layer) bool {
 		return prdomain.WhoPasses(a, l, prdomain.BlockUpdate, false) != prdomain.Skipped

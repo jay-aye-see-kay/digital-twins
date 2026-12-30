@@ -193,7 +193,7 @@ func (s *service) commandEvent(x *exchange, v auth.Viewer, p eventlog.Payload, r
 	if err == nil {
 		return ev, nil
 	}
-	if errors.Is(err, prdomain.ErrAppPermission) {
+	if errors.Is(err, orgdomain.ErrAppPermission) {
 		return eventlog.Event{}, x.bot() // whatever the operation says of a person
 	}
 	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {
@@ -270,7 +270,7 @@ func (s *service) appender(x *exchange, v auth.Viewer) pullwrite.AppendAll {
 			// Part of the batch was appended after its rehearsal passed (review
 			// fixes for 091): not a refusal, which would say nothing happened.
 			return evs, -1, fmt.Errorf("write: %d of %d causes appended: %w", len(evs), len(ps), err)
-		case errors.Is(err, prdomain.ErrAppPermission):
+		case errors.Is(err, orgdomain.ErrAppPermission):
 			return nil, -1, x.bot()
 		case errors.Is(err, prdomain.ErrOwnersUnmodelled):
 			return nil, -1, x.notImplemented(prdomain.OwnersCase(err)) // as commandEvent

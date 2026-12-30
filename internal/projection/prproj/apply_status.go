@@ -56,8 +56,8 @@ func statusFeature() feature {
 	return feature{
 		Name:   "commit statuses",
 		Tables: statusTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeStatusPosted: handle(applyStatusPosted),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeStatusPosted: projection.Unchecked(applyStatusPosted),
 		},
 		Bumps: statusBumpRules(),
 	}

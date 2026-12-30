@@ -92,10 +92,29 @@ func TestSeededOnABase(t *testing.T) {
 			}
 		}
 	}
-	if tw, err := twintest.SeededOn(at(t, now), base, world.BaseJSONL()); err != nil || tw.Written() != string(world.BaseJSONL()) {
-		t.Errorf("a seed that doesn't begin with the base: %v", err)
-	} else if err := tw.Close(); err != nil {
-		t.Error(err)
+}
+
+// TestSeededOnAnother: a seed that doesn't begin with the base is a base of its own.
+func TestSeededOnAnother(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+	tw, err := twintest.SeededOn(at(t, now), []byte(user("seeded-other")), world.BaseJSONL())
+	if err != nil {
+		t.Fatalf("a seed that doesn't begin with the base: %v", err)
+	}
+	cfg := at(t, now)
+	cfg.Seed = bytes.NewReader(world.BaseJSONL())
+	fresh, err := twintest.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tw.Written() != fresh.Written() {
+		t.Error("a seed that doesn't begin with the base isn't the fresh load's")
+	}
+	for _, tw := range []*twintest.Twin{tw, fresh} {
+		if err := tw.Close(); err != nil {
+			t.Error(err)
+		}
 	}
 }
 

@@ -21,8 +21,8 @@ func containerFeature(blobs blob.Source) projection.Feature[rule] {
 	return projection.Feature[rule]{
 		Name:   "containers",
 		Tables: slices.Concat(packageTables(), containerTables()),
-		Handlers: map[eventlog.Type]projection.Handler{
-			pkgdomain.TypeContainerManifestPushed: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.ContainerManifestPushed) error {
+		Writes: map[eventlog.Type]projection.Write{
+			pkgdomain.TypeContainerManifestPushed: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.ContainerManifestPushed) error {
 				return applyManifestPushed(ctx, tx, ev, p, blobs)
 			}),
 		},

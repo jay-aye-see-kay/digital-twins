@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -28,13 +29,13 @@ func TestMatchingTagRulesets(t *testing.T) {
 	r.Ruleset("tags", onTags(prdomain.RulesetRules{}, prdomain.RefAll)).
 		Ruleset("versions", onTags(prdomain.RulesetRules{}, "refs/tags/v*")).
 		Ruleset("branches", onEvery(prdomain.RulesetRules{}))
-	d := domainOf(t, w)
+	d := replayed(t, w)
 	for ref, want := range map[string][]string{
 		"refs/tags/v1": {"tags", "versions"}, "refs/tags/v1/rc": {"tags"}, "refs/tags/main": {"tags"},
 		"refs/heads/v1": {"branches"}, "refs/heads/main": {"branches"}, "refs/notes/v1": nil,
 	} {
 		var got []string
-		for _, x := range d.MatchingRulesets(rulesetRepo, ref) {
+		for _, x := range d.PR.MatchingRulesets(rulesetRepo, ref) {
 			got = append(got, x.Ruleset.Name)
 		}
 		if !slices.Equal(got, want) {
@@ -100,15 +101,15 @@ func TestTagsUnderRulesets(t *testing.T) { //nolint:funlen,gocognit // a table, 
 		name  string
 		rules rules
 	}{{"creation", rules{Creation: true}}, {"update", rules{Update: update}}, {"deletion", rules{Deletion: true}}, {"force", rules{NonFastForward: true}}, {"signatures", signedRules()}}
-	under := map[string]*prdomain.Domain{}
+	under := map[string]*domainstest.Old{}
 	for _, s := range sets {
 		r.Ruleset("tags", onTags(s.rules, prdomain.RefAll))
-		under[s.name] = domainOf(t, w)
+		under[s.name] = replayed(t, w)
 	}
 	r.Ruleset("tags", onTags(rules{Update: update, NonFastForward: true, Signatures: true}, prdomain.RefAll))
-	under["three"] = domainOf(t, w)
+	under["three"] = replayed(t, w)
 	r.Ruleset("tags", onEvery(rules{Creation: true, Update: update, Deletion: true, NonFastForward: true, Signatures: true}))
-	under["branches"] = domainOf(t, w)
+	under["branches"] = replayed(t, w)
 
 	for _, c := range []struct {
 		name string
@@ -201,11 +202,11 @@ func TestTagRulesetEdited(t *testing.T) {
 	r := w.Repo(rulesetRepo).By("alice")
 	set := onEvery(prdomain.RulesetRules{Creation: true})
 	r.Ruleset("r", set)
-	was := domainOf(t, w).Rulesets(rulesetRepo)[0].ID
+	was := replayed(t, w).PR.Rulesets(rulesetRepo)[0].ID
 	set.Target, set.Bypass = prdomain.TargetTag, []prdomain.BypassActor{{Role: orgdomain.Admin, Mode: prdomain.BypassAlways}}
 	r.Ruleset("r", set)
-	d := domainOf(t, w)
-	if got := d.Rulesets(rulesetRepo)[0]; got.ID != was || got.Ruleset.Target != prdomain.TargetTag {
+	d := replayed(t, w)
+	if got := d.PR.Rulesets(rulesetRepo)[0]; got.ID != was || got.Ruleset.Target != prdomain.TargetTag {
 		t.Errorf("edited: %+v, was %d", got, was)
 	}
 	main := r.RefSHA("main")

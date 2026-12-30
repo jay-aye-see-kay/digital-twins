@@ -129,13 +129,13 @@ func (e *env) stateUnder(ctx context.Context, p Pull, g gatedPull, layers, revie
 	if err != nil {
 		return "", err
 	}
-	reports, err := e.gateReports(ctx, p.RepoID, p.HeadSHA, now)
+	reports, err := gateReports(ctx, e.db, p.RepoID, p.HeadSHA, now)
 	if err != nil {
 		return "", err
 	}
 	var required []prdomain.GateRequirement
 	for _, l := range layers {
-		of, err := e.layerRequires(ctx, l)
+		of, err := layerRequires(ctx, e.db, l)
 		if err != nil {
 			return "", err
 		}

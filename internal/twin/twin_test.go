@@ -168,7 +168,7 @@ func TestConcurrentUseIsSerialised(t *testing.T) {
 					_ = tw.Rand().IntN(10)
 					_ = tw.Clock().Now()
 					_, err := tw.Reader().ViewerForToken(context.Background(), "alice-token")
-					return err //nolint:wrapcheck // a test
+					return err
 				})
 				if err != nil {
 					t.Errorf("read: %v", err)

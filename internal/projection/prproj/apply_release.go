@@ -57,11 +57,11 @@ func releaseFeature() feature {
 	return feature{
 		Name:   "releases",
 		Tables: releaseTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeReleaseCreated:   handle(applyReleaseCreated),
-			prdomain.TypeReleaseEdited:    handle(applyReleaseEdited),
-			prdomain.TypeReleasePublished: handle(applyReleasePublished),
-			prdomain.TypeReleaseDeleted:   handle(applyReleaseDeleted),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeReleaseCreated:   projection.Unchecked(applyReleaseCreated),
+			prdomain.TypeReleaseEdited:    projection.Unchecked(applyReleaseEdited),
+			prdomain.TypeReleasePublished: projection.Unchecked(applyReleasePublished),
+			prdomain.TypeReleaseDeleted:   projection.Unchecked(applyReleaseDeleted),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeReleaseCreated:   none(projection.Believed, releaseBumps),

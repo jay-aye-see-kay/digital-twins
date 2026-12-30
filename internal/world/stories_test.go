@@ -93,8 +93,8 @@ func TestAStoryFileFollowsTheBaseWorldOrSaysItCant(t *testing.T) {
 		}
 		seed, err := seedfile.Join(file, committed, func(string) ([]byte, error) { return base, nil })
 		if bound[s.Name] {
-			if h.After != baseEvents {
-				t.Errorf("%s: after %d, want the base world's %d events", file, h.After, baseEvents)
+			if want := seedfile.Last(world.BaseJSONL()); h.After != want { // the twin's own among them
+				t.Errorf("%s: after %d, want the base world's %d events", file, h.After, want)
 			}
 			if !errors.Is(err, seedfile.ErrStale) || !strings.Contains(err.Error(), file) {
 				t.Errorf("%s on a base world one event longer: %v, want ErrStale naming the file", file, err)

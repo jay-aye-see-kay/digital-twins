@@ -44,24 +44,6 @@ func (e *JobEnvironment) check(job string) error {
 	return nil
 }
 
-// checkEnvironments refuses, by name, a run for a pull request with a job whose
-// environment has a policy of refs: such a run's ref is its pull request's merge ref,
-// refs/pull/N/merge, which the twin's runs don't name.
-func (p Plan) checkEnvironments(rs *repoState, event string) error {
-	if !strings.HasPrefix(event, "pull_request") {
-		return nil
-	}
-	for _, j := range p {
-		if j.Environment == nil || j.When == WhenNever {
-			continue
-		}
-		if env := rs.environment(j.Environment.Name); env != nil && env.policy != BranchPolicyAll {
-			return unmodelledEnvironment("job %q of a run for %s deploys to %q, which has a policy of refs: whether a pull request's merge ref may deploy isn't built", j.Name, event, env.name)
-		}
-	}
-	return nil
-}
-
 func (e *environment) protected() bool {
 	return e.waitTimer > 0 || len(e.reviewers) > 0 || e.policy != BranchPolicyAll
 }

@@ -19,18 +19,18 @@ func accessFeature() projection.Feature[rule] {
 	f := projection.Feature[rule]{
 		Name:   "access",
 		Tables: accessTables(),
-		Handlers: map[eventlog.Type]projection.Handler{
-			pkgdomain.TypePackageVisibilityChanged: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageVisibilityChanged) error {
+		Writes: map[eventlog.Type]projection.Write{
+			pkgdomain.TypePackageVisibilityChanged: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageVisibilityChanged) error {
 				return updatePackage(ctx, tx, p.Kind, p.Package, `visibility = ?`, string(p.Visibility))
 			}),
-			pkgdomain.TypePackageInheritanceChanged: handle(applyInheritance),
-			pkgdomain.TypePackageAccessGranted:      handle(applyGranted),
-			pkgdomain.TypePackageAccessRemoved:      handle(applyRemoved),
-			pkgdomain.TypeOrgPackageSettingsChanged: handle(applyOrgSettings),
+			pkgdomain.TypePackageInheritanceChanged: projection.Unchecked(applyInheritance),
+			pkgdomain.TypePackageAccessGranted:      projection.Unchecked(applyGranted),
+			pkgdomain.TypePackageAccessRemoved:      projection.Unchecked(applyRemoved),
+			pkgdomain.TypeOrgPackageSettingsChanged: projection.Unchecked(applyOrgSettings),
 		},
 		Bumps: map[eventlog.Type]rule{},
 	}
-	for typ := range f.Handlers {
+	for typ := range f.Writes {
 		f.Bumps[typ] = bumpsNothing()
 	}
 	return f

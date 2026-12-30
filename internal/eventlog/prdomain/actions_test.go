@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -321,15 +322,15 @@ func TestActionsBuilder(t *testing.T) {
 // only the harness tells.
 func TestHarnessIsNoActor(t *testing.T) {
 	t.Parallel()
-	d := prdomain.New(orgdomain.New())
-	for _, p := range d.Payloads() {
+	d := domainstest.OldDomains(t, nil)
+	for _, p := range d.PR.Payloads() {
 		if _, download := p.(prdomain.ReleaseAssetDownloaded); download {
-			if err := d.Check(eventlog.Event{Seq: 1, At: t0(), Actor: "alice", Payload: p}); !errors.Is(err, eventlog.ErrNotAllowed) {
+			if err := d.Refusal(eventlog.Event{Seq: 1, At: t0(), Actor: "alice", Payload: p}); !errors.Is(err, eventlog.ErrNotAllowed) {
 				t.Errorf("%s by somebody: %v", p.EventType(), err)
 			}
 			continue
 		}
-		if err := d.Check(eventlog.Event{Seq: 1, At: t0(), Actor: orgdomain.HarnessActor, Payload: p}); !errors.Is(err, eventlog.ErrNotAllowed) || !strings.Contains(err.Error(), "harness") {
+		if err := d.Refusal(eventlog.Event{Seq: 1, At: t0(), Actor: orgdomain.HarnessActor, Payload: p}); !errors.Is(err, eventlog.ErrNotAllowed) || !strings.Contains(err.Error(), "harness") {
 			t.Errorf("%s by the harness: %v", p.EventType(), err)
 		}
 	}

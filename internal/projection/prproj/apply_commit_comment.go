@@ -50,11 +50,11 @@ func commitCommentFeature() feature {
 	return feature{
 		Name:   "commit comments",
 		Tables: commitCommentTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeCommitCommentPosted:  handle(applyCommitCommentPosted),
-			prdomain.TypeCommitCommentEdited:  handle(applyCommitCommentEdited),
-			prdomain.TypeCommitCommentDeleted: handle(applyCommitCommentDeleted),
-			prdomain.TypeCommitCommentReactionAdded: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionAdded) error {
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeCommitCommentPosted:  projection.Unchecked(applyCommitCommentPosted),
+			prdomain.TypeCommitCommentEdited:  projection.Unchecked(applyCommitCommentEdited),
+			prdomain.TypeCommitCommentDeleted: projection.Unchecked(applyCommitCommentDeleted),
+			prdomain.TypeCommitCommentReactionAdded: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionAdded) error {
 				user, err := actorIDOf(ctx, tx, ev.Actor)
 				if err != nil {
 					return err
@@ -62,7 +62,7 @@ func commitCommentFeature() feature {
 				return execOne(ctx, tx, `INSERT INTO commit_comment_reactions (id, comment_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)`,
 					ev.Seq, p.Comment, user, string(p.Content), ts(ev))
 			}),
-			prdomain.TypeCommitCommentReactionRemoved: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionRemoved) error {
+			prdomain.TypeCommitCommentReactionRemoved: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CommitCommentReactionRemoved) error {
 				user, err := actorIDOf(ctx, tx, ev.Actor)
 				if err != nil {
 					return err

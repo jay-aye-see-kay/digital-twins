@@ -14,20 +14,20 @@ import (
 func deleteFeature() projection.Feature[rule] {
 	f := projection.Feature[rule]{
 		Name: "deletes",
-		Handlers: map[eventlog.Type]projection.Handler{
-			pkgdomain.TypePackageDeleted: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.PackageDeleted) error {
+		Writes: map[eventlog.Type]projection.Write{
+			pkgdomain.TypePackageDeleted: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.PackageDeleted) error {
 				return updatePackage(ctx, tx, p.Kind, p.Package, `deleted_at = ?, restorable_until = ?`, ts(ev), until(ev))
 			}),
-			pkgdomain.TypePackageRestored:        handle(applyRestored),
-			pkgdomain.TypePackageVersionDeleted:  handle(applyVersionDeleted),
-			pkgdomain.TypePackageVersionRestored: handle(applyVersionRestored),
-			pkgdomain.TypePackageDownloadsRecorded: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageDownloadsRecorded) error {
+			pkgdomain.TypePackageRestored:        projection.Unchecked(applyRestored),
+			pkgdomain.TypePackageVersionDeleted:  projection.Unchecked(applyVersionDeleted),
+			pkgdomain.TypePackageVersionRestored: projection.Unchecked(applyVersionRestored),
+			pkgdomain.TypePackageDownloadsRecorded: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.PackageDownloadsRecorded) error {
 				return updateVersion(ctx, tx, p.Kind, p.Package, p.Version, `downloads = ?`, p.Downloads)
 			}),
 		},
 		Bumps: map[eventlog.Type]rule{},
 	}
-	for typ := range f.Handlers {
+	for typ := range f.Writes {
 		f.Bumps[typ] = bumpsNothing()
 	}
 	return f

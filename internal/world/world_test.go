@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -82,7 +83,7 @@ func TestBaseLoadsIntoTheTwin(t *testing.T) {
 
 	tw := newTwin(t)
 	s := tw.Status()
-	if want := int64(baseEvents(t)); s.Seq != want {
+	if want := int64(seedfile.Last(world.BaseJSONL())); s.Seq != want { // the twin's own among them
 		t.Errorf("status = %+v, want %d events", s, want)
 	}
 }

@@ -116,11 +116,11 @@ func checkSuiteFeature() feature {
 	return feature{
 		Name:   "check suites",
 		Tables: checkSuiteTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeCheckSuiteCreated:        handle(applyCheckSuiteCreated),
-			prdomain.TypeCheckSuiteRerequested:    handle(applyCheckSuiteRerequested),
-			prdomain.TypeCheckRunRerequested:      handle(applyCheckRunRerequested),
-			prdomain.TypeCheckSuitePreferencesSet: handle(applyCheckSuitePreferencesSet),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeCheckSuiteCreated:        projection.Unchecked(applyCheckSuiteCreated),
+			prdomain.TypeCheckSuiteRerequested:    projection.Unchecked(applyCheckSuiteRerequested),
+			prdomain.TypeCheckRunRerequested:      projection.Unchecked(applyCheckRunRerequested),
+			prdomain.TypeCheckSuitePreferencesSet: projection.Unchecked(applyCheckSuitePreferencesSet),
 		},
 		Bumps: checkSuiteBumpRules(),
 	}

@@ -29,7 +29,7 @@ func workflowPermissionsFeature() feature {
 			approves INTEGER NOT NULL CHECK (approves IN (0, 1))
 		) STRICT`,
 		},
-		Handlers: map[eventlog.Type]handler{orgdomain.TypeWorkflowPermissionsSet: handle(applyWorkflowPermissionsSet)},
+		Writes: map[eventlog.Type]projection.Write{orgdomain.TypeWorkflowPermissionsSet: projection.Unchecked(applyWorkflowPermissionsSet)},
 		Bumps: map[eventlog.Type]rule{
 			orgdomain.TypeWorkflowPermissionsSet: none("a setting of Actions', which no read of the repository or the organisation shows (believed)"),
 		},

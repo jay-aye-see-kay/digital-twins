@@ -15,10 +15,6 @@ import (
 // event's payload as the rules here have. What is left out isn't known, and a file whose
 // outcome depends on it is refused by name.
 
-// maxCommitsKnown is how many commits a push may bring for `github.event.commits` to be
-// known: the twin's own number.
-const maxCommitsKnown = 250
-
 // Names that several contexts and payloads have.
 const (
 	ctxSHA              = "sha"
@@ -179,39 +175,6 @@ func milestoneValue(rs *repoState, number int) workflowplan.Value {
 		return workflowplan.Null()
 	}
 	return workflowplan.Part(field("number", workflowplan.Number(float64(number))), field("title", workflowplan.Text(m.title)))
-}
-
-// known is a push's context.
-func (p pushed) known() map[string]workflowplan.Value {
-	text, zeros := workflowplan.Text, strings.Repeat("0", 40)
-	branch, isBranch := strings.CutPrefix(p.ref, gitmodel.HeadsPrefix)
-	g := p.d.git(p.rs)
-	payload := []workflowplan.Field{
-		field("ref", text(p.ref)), field("created", workflowplan.Bool(p.before == "")), field("deleted", workflowplan.Bool(false)),
-		field("head_commit", commitValue(p.commit)), field("pusher", workflowplan.Part(field("name", text(p.actor)))),
-	}
-	known := map[string]workflowplan.Value{ctxSHA: text(p.commit.SHA), ctxRefType: text("tag")}
-	if p.after == p.commit.SHA { // not an annotated tag (W52)
-		before := p.before
-		if before == "" {
-			before = zeros
-		}
-		payload = append(payload, field("before", text(before)), field("after", text(p.after)),
-			field("forced", workflowplan.Bool(p.before != "" && !g.IsAncestor(p.before, p.after))))
-	}
-	if isBranch {
-		known[ctxRefType] = text("branch")
-		known["ref_protected"] = workflowplan.Bool(len(p.d.layers(p.rs, branch)) > 0)
-		if p.before != "" && len(p.brought()) <= maxCommitsKnown {
-			between := g.Between(p.before, p.after)
-			commits := make([]workflowplan.Value, 0, len(between))
-			for _, sha := range between {
-				commits = append(commits, commitValue(mustCommit(g, sha)))
-			}
-			payload = append(payload, field("commits", workflowplan.List(commits...)))
-		}
-	}
-	return p.d.withEvent(p.rs, workflowfile.EventPush, p.actor, known, "", payload...)
 }
 
 // pullValue is the pull request of an event's payload.

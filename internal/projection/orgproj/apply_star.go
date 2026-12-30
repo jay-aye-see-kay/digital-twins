@@ -20,10 +20,10 @@ func starFeature() feature {
 	return feature{
 		Name:   "stars",
 		Tables: starTables(),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeRepoStarred:         handle(applyRepoStarred),
-			orgdomain.TypeRepoUnstarred:       handle(applyRepoUnstarred),
-			orgdomain.TypeRepoSubscriptionSet: handle(applyRepoSubscriptionSet),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeRepoStarred:         projection.Unchecked(applyRepoStarred),
+			orgdomain.TypeRepoUnstarred:       projection.Unchecked(applyRepoUnstarred),
+			orgdomain.TypeRepoSubscriptionSet: projection.Unchecked(applyRepoSubscriptionSet),
 		},
 		Bumps: starBumpRules(),
 	}

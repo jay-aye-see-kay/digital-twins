@@ -18,11 +18,11 @@ func issueCommentFeature() feature {
 	return feature{
 		Name:   "comment pins and edits",
 		Tables: issueCommentTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeIssueCommentPinned:   handle(applyIssueCommentPinned),
-			prdomain.TypeIssueCommentUnpinned: handle(applyIssueCommentUnpinned),
-			prdomain.TypeCommentMinimized:     handle(applyCommentMinimized),
-			prdomain.TypeCommentUnminimized:   handle(applyCommentUnminimized),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeIssueCommentPinned:   projection.Unchecked(applyIssueCommentPinned),
+			prdomain.TypeIssueCommentUnpinned: projection.Unchecked(applyIssueCommentUnpinned),
+			prdomain.TypeCommentMinimized:     projection.Unchecked(applyCommentMinimized),
+			prdomain.TypeCommentUnminimized:   projection.Unchecked(applyCommentUnminimized),
 		},
 		Bumps: issueCommentBumpRules(),
 	}

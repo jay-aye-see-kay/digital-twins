@@ -103,13 +103,13 @@ func PlanSync(fork, upstream *gitmodel.Store, branch string) (string, error) {
 	return "", fmt.Errorf("%w: %w: %q and its upstream have both moved, which takes a merge commit", eventlog.ErrInvalid, ErrSyncUnmodelled, branch)
 }
 
-// syncedLayers are a branch's layers as a sync from upstream meets them: a lock
+// SyncedLayers are a branch's layers as a sync from upstream meets them: a lock
 // that allows fork syncing doesn't hold it ("Whether users can pull changes from
 // upstream when the branch is locked"), nor a ruleset's update rule that allows
 // it ("Branch can pull changes from its upstream repository"). Every other rule
 // does, as for any update.
-func syncedLayers(ev eventlog.Event, layers []Layer) []Layer {
-	if _, ok := ev.Payload.(ForkSynced); !ok {
+func SyncedLayers(p eventlog.Payload, layers []Layer) []Layer {
+	if _, ok := p.(ForkSynced); !ok {
 		return layers
 	}
 	out := make([]Layer, len(layers))

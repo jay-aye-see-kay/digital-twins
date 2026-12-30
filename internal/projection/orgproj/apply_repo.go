@@ -17,24 +17,18 @@ func repoFeature() feature {
 	return feature{
 		Name:   "repositories",
 		Tables: repoTables(),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeWorkflowRunsDismissed: handle(func(context.Context, projection.Tx, eventlog.Event, orgdomain.WorkflowRunsDismissed) error {
-				return nil // as the next
-			}),
-			orgdomain.TypeWorkflowRunsSet: handle(func(context.Context, projection.Tx, eventlog.Event, orgdomain.WorkflowRunsSet) error {
-				return nil // the domain's alone: no table holds it
-			}),
-			orgdomain.TypeRepoCreated:                   handle(applyRepoCreated),
-			orgdomain.TypeRepoForked:                    handle(applyRepoForked),
-			orgdomain.TypeRepoGenerated:                 handle(applyRepoGenerated),
-			orgdomain.TypeRepoDeleted:                   handle(applyRepoDeleted),
-			orgdomain.TypeRepoSettingsChanged:           handle(applyRepoSettingsChanged),
-			orgdomain.TypeRepoVisibilityChanged:         handle(applyRepoVisibilityChanged),
-			orgdomain.TypeRepoArchived:                  handle(applyRepoArchived),
-			orgdomain.TypeRepoUnarchived:                handle(applyRepoUnarchived),
-			orgdomain.TypeCollaboratorAdded:             handle(applyCollaboratorAdded),
-			orgdomain.TypeCollaboratorPermissionChanged: handle(applyCollaboratorPermissionChanged),
-			orgdomain.TypeCollaboratorRemoved:           handle(applyCollaboratorRemoved),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeRepoCreated:                   projection.Unchecked(applyRepoCreated),
+			orgdomain.TypeRepoForked:                    projection.Unchecked(applyRepoForked),
+			orgdomain.TypeRepoGenerated:                 projection.Unchecked(applyRepoGenerated),
+			orgdomain.TypeRepoDeleted:                   projection.Unchecked(applyRepoDeleted),
+			orgdomain.TypeRepoSettingsChanged:           projection.Unchecked(applyRepoSettingsChanged),
+			orgdomain.TypeRepoVisibilityChanged:         projection.Unchecked(applyRepoVisibilityChanged),
+			orgdomain.TypeRepoArchived:                  projection.Unchecked(applyRepoArchived),
+			orgdomain.TypeRepoUnarchived:                projection.Unchecked(applyRepoUnarchived),
+			orgdomain.TypeCollaboratorAdded:             projection.Unchecked(applyCollaboratorAdded),
+			orgdomain.TypeCollaboratorPermissionChanged: projection.Unchecked(applyCollaboratorPermissionChanged),
+			orgdomain.TypeCollaboratorRemoved:           projection.Unchecked(applyCollaboratorRemoved),
 		},
 		Bumps: repoBumpRules(),
 	}
@@ -42,12 +36,10 @@ func repoFeature() feature {
 
 func repoBumpRules() map[eventlog.Type]rule {
 	return map[eventlog.Type]rule{
-		orgdomain.TypeWorkflowRunsSet:       none("the harness's setting, not GitHub's"),
-		orgdomain.TypeWorkflowRunsDismissed: none("the harness's word, not GitHub's"),
-		orgdomain.TypeRepoCreated:           none("creation sets it; whether it bumps the owner is open (domain.md question 8)"),
-		orgdomain.TypeRepoForked:            none("creation sets it"),
-		orgdomain.TypeRepoGenerated:         none("creation sets it"),
-		orgdomain.TypeRepoDeleted:           none("the repository is gone; whether it bumps the owner is open (domain.md question 8)"),
+		orgdomain.TypeRepoCreated:   none("creation sets it; whether it bumps the owner is open (domain.md question 8)"),
+		orgdomain.TypeRepoForked:    none("creation sets it"),
+		orgdomain.TypeRepoGenerated: none("creation sets it"),
+		orgdomain.TypeRepoDeleted:   none("the repository is gone; whether it bumps the owner is open (domain.md question 8)"),
 		orgdomain.TypeRepoSettingsChanged: on("the repository", "domain.md Repository: settings changed",
 			func(p orgdomain.RepoSettingsChanged) bump { return repoBump(p.Repo) }),
 		// A guess: visibility and archiving are settings in GitHub's UI.
@@ -109,6 +101,9 @@ func applyRepoCreated(ctx context.Context, tx projection.Tx, ev eventlog.Event, 
 	}
 	if err := exec(ctx, tx, `UPDATE repos AS r SET has_wiki = 0 WHERE r.id = ? AND `+noWiki, ev.Seq); err != nil {
 		return err
+	}
+	if p.NoWorkflowRuns {
+		switchRuns(tx, p.Owner+"/"+p.Name, false)
 	}
 	return grantCreator(ctx, tx, ev, p)
 }
@@ -235,6 +230,9 @@ func applyRepoGenerated(ctx context.Context, tx projection.Tx, ev eventlog.Event
 	}
 	if err := exec(ctx, tx, `UPDATE repos AS r SET has_wiki = 0 WHERE r.id = ? AND `+noWiki, ev.Seq); err != nil {
 		return err
+	}
+	if p.NoWorkflowRuns {
+		switchRuns(tx, p.Owner+"/"+p.Name, false)
 	}
 	return exec(ctx, tx, `INSERT INTO collaborations (repo_id, user_id, permission)
 		SELECT ?, u.id, ? FROM actors u JOIN orgs o ON o.actor_id = `+ownerID+`

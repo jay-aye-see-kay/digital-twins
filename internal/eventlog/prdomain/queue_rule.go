@@ -198,7 +198,7 @@ func (d *Domain) awaitsAutoMerge(rs *repoState, branch string) bool {
 // (Domain.Follow); whether one enabled before is too isn't known.
 func (d *Domain) noAutoMergeInto(rs *repoState, branch string) error {
 	if q, err := QueueOf(d.layers(rs, branch)); err != nil || q != nil {
-		return unmodelledAutoMerge("moving a pull request that has it enabled onto a branch with a merge queue (Q52)")
+		return UnmodelledAutoMerge("moving a pull request that has it enabled onto a branch with a merge queue (Q52)")
 	}
 	return nil
 }

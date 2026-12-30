@@ -44,7 +44,7 @@ func (j PlannedJob) checkIf() error {
 	}
 	for i, need := range j.Needs {
 		if slices.ContainsFunc(j.Needs[:i], func(other string) bool { return other != need && fold(other) == fold(need) }) {
-			return unmodelled("job %q with an if, needing jobs that differ only in their case: an expression can't tell them apart", j.Name)
+			return Unmodelled("job %q with an if, needing jobs that differ only in their case: an expression can't tell them apart", j.Name)
 		}
 	}
 	return nil
@@ -132,7 +132,7 @@ func (pj *planJobs) facts(j PlannedJob, needed keyResult, asked bool) workflowpl
 func (pj *planJobs) runs(j PlannedJob, needed keyResult, asked bool) (bool, error) {
 	holds, why := j.condition().Holds(pj.facts(j, needed, asked))
 	if len(why) > 0 {
-		return false, unmodelled("the if of job %q can't be worked out then: %s", j.Name, why[0])
+		return false, Unmodelled("the if of job %q can't be worked out then: %s", j.Name, why[0])
 	}
 	return holds, nil
 }
@@ -185,31 +185,7 @@ func (pj *planJobs) checkTold(j PlannedJob) error {
 		return nil
 	}
 	if why := j.condition().Untold(pj.facts(j, pj.needed(j), true)); len(why) > 0 {
-		return unmodelled("the if of job %q reads what no report said: %s: say its outputs in the report that ends it, {} if it set none", j.Name, why[0].Detail)
-	}
-	return nil
-}
-
-// checkOutputs checks the outputs a report has of a job.
-func (p CheckRunUpdated) checkOutputs(cs *checkState, run *checkRun) error {
-	if p.Outputs == nil {
-		return nil
-	}
-	switch {
-	case p.Conclusion == "":
-		return fmt.Errorf("%w: job %d has outputs in a report that doesn't end it: they are worked out at its end", eventlog.ErrInvalid, p.Run)
-	case p.unstarted(run):
-		return fmt.Errorf("%w: job %d has outputs, and no runner took it", eventlog.ErrInvalid, p.Run)
-	}
-	size, err := p.checkOutputNames()
-	if err != nil {
-		return err
-	}
-	for _, job := range cs.jobs(cs.suite[run.suite]) {
-		size += outputsSize(job.Outputs)
-	}
-	if size > MaxRunOutputs {
-		return unmodelled("a workflow run with more than 50 MB of outputs, with those of job %d", p.Run)
+		return Unmodelled("the if of job %q reads what no report said: %s: say its outputs in the report that ends it, {} if it set none", j.Name, why[0].Detail)
 	}
 	return nil
 }
@@ -224,7 +200,7 @@ func (p CheckRunUpdated) checkOutputNames() (size int, err error) {
 		names[fold(name)] = true
 	}
 	if size = outputsSize(p.Outputs); size > MaxJobOutputs {
-		return 0, unmodelled("job %d with more than 1 MB of outputs", p.Run)
+		return 0, Unmodelled("job %d with more than 1 MB of outputs", p.Run)
 	}
 	return size, nil
 }
@@ -242,13 +218,13 @@ func outputsSize(outputs map[string]string) int {
 }
 
 // unstarted says the report ends a job that no runner took, which has no outputs.
-func (p CheckRunUpdated) unstarted(run *checkRun) bool {
-	return (run.status == CheckQueued || run.status == CheckPending || run.status == CheckWaiting) && p.Runner == nil
+func (p CheckRunUpdated) unstarted(run ReportedRun) bool {
+	return (run.Status == CheckQueued || run.Status == CheckPending || run.Status == CheckWaiting) && p.Runner == nil
 }
 
 // outputsOf are the outputs a job has once the report ends it, nil if it doesn't say. "If an
 // output evaluates to an empty string, the output is not set" (documented).
-func (p CheckRunUpdated) outputsOf(run *checkRun) map[string]string {
+func (p CheckRunUpdated) outputsOf(run ReportedRun) map[string]string {
 	if p.unstarted(run) {
 		return map[string]string{}
 	}

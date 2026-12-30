@@ -22,6 +22,8 @@ type State struct {
 	Proj  *projection.Projection
 	tb    testing.TB
 	wrote *controltest.Writes
+	// each is ReplayEach's.
+	each func(ev eventlog.Event)
 }
 
 // New is an empty one on a clock, which it takes over.
@@ -32,7 +34,7 @@ func New(tb testing.TB, clk *clock.Clock, modules ...projection.Module) *State {
 		tb.Fatal(err)
 	}
 	s := &State{Proj: p, tb: tb, wrote: &controltest.Writes{}}
-	if s.Shell, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(1), State: p, Around: s.wrote.Around}); err != nil {
+	if s.Shell, _, err = engine.New(engine.Config{Clock: clk, Rand: rng.New(1), State: p, Around: s.around}); err != nil {
 		tb.Fatal(err)
 	}
 	tb.Cleanup(func() {
@@ -41,6 +43,16 @@ func New(tb testing.TB, clk *clock.Clock, modules ...projection.Module) *State {
 		}
 	})
 	return s
+}
+
+func (s *State) around(tx projection.Tx, ev eventlog.Event) (func() error, error) {
+	keep, err := s.wrote.Around(tx, ev)
+	return func() error {
+		if s.each != nil {
+			s.each(ev)
+		}
+		return keep()
+	}, err //nolint:wrapcheck // a test
 }
 
 // Events are all that was written.
@@ -58,7 +70,8 @@ func (s *State) Tell(d eventlog.Draft) (eventlog.Event, error) {
 	return done[0], nil
 }
 
-// Replay does events (a story's) again one by one, each at its time, calling after for each.
+// Replay does events (a story's) again one by one, each at its time, calling after for each,
+// once what it brought on is done too.
 func (s *State) Replay(events []eventlog.Event, after func(i int, ev eventlog.Event)) {
 	s.tb.Helper()
 	for i, ev := range events {
@@ -73,6 +86,15 @@ func (s *State) Replay(events []eventlog.Event, after func(i int, ev eventlog.Ev
 			after(i, ev)
 		}
 	}
+}
+
+// ReplayEach is Replay, but calls each for every write, those that the twin makes by itself
+// too, with the state as that one leaves it.
+func (s *State) ReplayEach(events []eventlog.Event, each func(ev eventlog.Event)) {
+	s.tb.Helper()
+	s.each = each
+	defer func() { s.each = nil }()
+	s.Replay(events, nil)
 }
 
 // Dump is all that the state holds.

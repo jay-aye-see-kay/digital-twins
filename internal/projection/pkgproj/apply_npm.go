@@ -12,7 +12,7 @@ import (
 
 // npmFeature is what is published to npm's registry, and its dist-tags.
 func npmFeature() projection.Feature[rule] {
-	believed := func(bumps string, bump projection.Handler) rule {
+	believed := func(bumps string, bump func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error) rule {
 		return rule{
 			Bumps: bumps, Status: projection.Believed, Source: "docs/packages.md, npm's model",
 			bump: bump,
@@ -21,16 +21,16 @@ func npmFeature() projection.Feature[rule] {
 	return projection.Feature[rule]{
 		Name:   "npm",
 		Tables: npmTables(),
-		Handlers: map[eventlog.Type]projection.Handler{
-			pkgdomain.TypeNPMVersionPublished: handle(applyNPMPublished),
-			pkgdomain.TypeNPMTagSet: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.NPMTagSet) error {
+		Writes: map[eventlog.Type]projection.Write{
+			pkgdomain.TypeNPMVersionPublished: projection.Unchecked(applyNPMPublished),
+			pkgdomain.TypeNPMTagSet: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.NPMTagSet) error {
 				n, err := parseName(pkgdomain.NPM, p.Package)
 				if err != nil {
 					return err
 				}
 				return setTag(ctx, tx, ev, n, p.Tag, p.Version)
 			}),
-			pkgdomain.TypeNPMTagRemoved: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.NPMTagRemoved) error {
+			pkgdomain.TypeNPMTagRemoved: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p pkgdomain.NPMTagRemoved) error {
 				n, err := parseName(pkgdomain.NPM, p.Package)
 				if err != nil {
 					return err
@@ -41,9 +41,10 @@ func npmFeature() projection.Feature[rule] {
 		Bumps: map[eventlog.Type]rule{
 			pkgdomain.TypeNPMVersionPublished: believed("the package and the version", bumpPublished),
 			pkgdomain.TypeNPMTagSet:           believed("the package and the version, if the tag moved; nothing if it was there (K6)", bumpPublished),
-			pkgdomain.TypeNPMTagRemoved: believed("the package", handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p pkgdomain.NPMTagRemoved) error {
+			pkgdomain.TypeNPMTagRemoved: believed("the package", func(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
+				p := ev.Payload.(pkgdomain.NPMTagRemoved) //nolint:forcetypeassert // it is the type's rule
 				return updatePackage(ctx, tx, pkgdomain.NPM, p.Package, `updated_at = ?`, ts(ev))
-			})),
+			}),
 		},
 	}
 }

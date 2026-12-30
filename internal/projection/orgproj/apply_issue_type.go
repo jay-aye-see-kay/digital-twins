@@ -14,10 +14,10 @@ func issueTypeFeature() feature {
 	return feature{
 		Name:   "issue types",
 		Tables: issueTypeTables(),
-		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeIssueTypeCreated: handle(applyIssueTypeCreated),
-			orgdomain.TypeIssueTypeUpdated: handle(applyIssueTypeUpdated),
-			orgdomain.TypeIssueTypeDeleted: handle(applyIssueTypeDeleted),
+		Writes: map[eventlog.Type]projection.Write{
+			orgdomain.TypeIssueTypeCreated: projection.Unchecked(applyIssueTypeCreated),
+			orgdomain.TypeIssueTypeUpdated: projection.Unchecked(applyIssueTypeUpdated),
+			orgdomain.TypeIssueTypeDeleted: projection.Unchecked(applyIssueTypeDeleted),
 		},
 		Bumps: issueTypeBumpRules(),
 	}

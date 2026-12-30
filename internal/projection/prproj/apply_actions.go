@@ -31,24 +31,24 @@ func actionsFeature() feature {
 	return feature{
 		Name:   "Actions",
 		Tables: slices.Concat(actionsTables(), actionsJobTables(), concurrencyTables()),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeWorkflowRunRequested:       handle(applyWorkflowRunRequested),
-			prdomain.TypeWorkflowRunCancelRequested: handle(applyWorkflowRunCancelRequested),
-			prdomain.TypeWorkflowRunRerequested:     handle(applyWorkflowRunRerequested),
-			prdomain.TypeWorkflowRunDeleted:         handle(applyWorkflowRunDeleted),
-			prdomain.TypeJobTokenIssued:             handle(applyJobTokenIssued),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeWorkflowRunRequested:       projection.Checked(checkWorkflowRunRequested, applyWorkflowRunRequested),
+			prdomain.TypeWorkflowRunCancelRequested: projection.Checked(checkWorkflowRunCancelRequested, applyWorkflowRunCancelRequested),
+			prdomain.TypeWorkflowRunRerequested:     projection.Unchecked(applyWorkflowRunRerequested),
+			prdomain.TypeWorkflowRunDeleted:         projection.Unchecked(applyWorkflowRunDeleted),
+			prdomain.TypeJobTokenIssued:             projection.Checked(checkJobTokenIssued, applyJobTokenIssued),
 			// The run that a dispatch starts is an event of its own.
-			prdomain.TypeWorkflowDispatched:   handle(func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowDispatched) error { return nil }),
-			prdomain.TypeRepositoryDispatched: handle(func(context.Context, projection.Tx, eventlog.Event, prdomain.RepositoryDispatched) error { return nil }),
-			prdomain.TypeWorkflowScheduleDue:  handle(func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowScheduleDue) error { return nil }),
-			prdomain.TypeWorkflowSchedulesLeftOut: handle(func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowSchedulesLeftOut) error {
+			prdomain.TypeWorkflowDispatched:   projection.Unchecked(func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowDispatched) error { return nil }),
+			prdomain.TypeRepositoryDispatched: projection.Unchecked(func(context.Context, projection.Tx, eventlog.Event, prdomain.RepositoryDispatched) error { return nil }),
+			prdomain.TypeWorkflowScheduleDue:  projection.Unchecked(func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowScheduleDue) error { return nil }),
+			prdomain.TypeWorkflowSchedulesLeftOut: projection.Unchecked(func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowSchedulesLeftOut) error {
 				return nil
 			}),
-			prdomain.TypeWorkflowRunsDue: handle(func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowRunsDue) error { return nil }),
-			prdomain.TypeWorkflowDisabled: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.WorkflowDisabled) error {
+			prdomain.TypeWorkflowRunsDue: projection.Unchecked(func(context.Context, projection.Tx, eventlog.Event, prdomain.WorkflowRunsDue) error { return nil }),
+			prdomain.TypeWorkflowDisabled: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.WorkflowDisabled) error {
 				return switchWorkflow(ctx, tx, ev, p.Repo, p.Path, prdomain.WorkflowDisabledManually)
 			}),
-			prdomain.TypeWorkflowEnabled: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.WorkflowEnabled) error {
+			prdomain.TypeWorkflowEnabled: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.WorkflowEnabled) error {
 				return switchWorkflow(ctx, tx, ev, p.Repo, p.Path, prdomain.WorkflowActive)
 			}),
 		},
@@ -100,7 +100,7 @@ func actionsTables() []string { //nolint:funlen // tables
 		event TEXT NOT NULL,
 		display_title TEXT NOT NULL,
 		-- the repository its branch is in, its own or a pull request's fork
-		-- (headRepoOfRun): NULL if that isn't known, or the fork is deleted
+		-- (headsOfRun): NULL if that isn't known, or the fork is deleted
 		head_repo_id INTEGER REFERENCES repos (id) ON DELETE SET NULL,
 		concurrency TEXT -- its group (prdomain.Concurrency), a JSON object, or NULL
 	) STRICT`,
@@ -113,6 +113,8 @@ func actionsTables() []string { //nolint:funlen // tables
 		stop TEXT NOT NULL DEFAULT '' CHECK (stop IN ('', 'cancel', 'force')),
 		-- whether its concurrency group is taken, or was when it was asked to stop
 		waits INTEGER NOT NULL DEFAULT 0 CHECK (waits IN (0, 1)),
+		-- whether what came into the group is to end it
+		evicted INTEGER NOT NULL DEFAULT 0 CHECK (evicted IN (0, 1)),
 		started_at TEXT NOT NULL,
 		-- the run's updated_at as the next was asked for, NULL for the latest: its suite's
 		last_updated_at TEXT,
@@ -138,6 +140,8 @@ func actionsTables() []string { //nolint:funlen // tables
 		max_parallel INTEGER NOT NULL,
 		concurrency TEXT, -- its group (prdomain.Concurrency), a JSON object, or NULL
 		environment TEXT NOT NULL, -- the name of the environment it deploys to, or ''
+		environment_says TEXT, -- all that the plan says of that (prdomain.JobEnvironment), a JSON object, or NULL
+		matrix TEXT NOT NULL, -- the values of its matrix that are its own, a JSON object, or null
 		PRIMARY KEY (suite_id, pos),
 		UNIQUE (suite_id, name)
 	) STRICT, WITHOUT ROWID`,
@@ -178,6 +182,9 @@ func applyWorkflowRunRequested(ctx context.Context, tx projection.Tx, ev eventlo
 	if err != nil {
 		return err
 	}
+	if err := noteRun(tx, ev, repo, p); err != nil {
+		return err
+	}
 	suite := ids.Child(ev.Seq, 1)
 	if err := insertSuite(ctx, tx, ev, newSuite{id: suite, repo: repo, app: orgdomain.ActionsAppID, sha: p.SHA, branch: p.Branch}); err != nil {
 		return err
@@ -192,9 +199,9 @@ func applyWorkflowRunRequested(ctx context.Context, tx projection.Tx, ev eventlo
 	if err != nil {
 		return err
 	}
-	headRepo, err := headRepoOfRun(ctx, tx, repo, p)
-	if err != nil {
-		return err
+	var headRepo sql.NullInt64
+	if heads := headsOfRun(tx.DB, repo, p); len(heads) == 1 {
+		headRepo = heads[0]
 	}
 	// A run number is one more than the workflow's last, or the greater one told.
 	if err := execOne(ctx, tx, `UPDATE workflows SET last_run_number = max(?, last_run_number + 1) WHERE id = ?`, p.RunNumber, workflow); err != nil {
@@ -249,13 +256,21 @@ func planJob(ctx context.Context, tx projection.Tx, suite int64, pos int, j prdo
 	if err != nil {
 		return err
 	}
-	environment := ""
-	if j.Environment != nil {
-		environment = j.Environment.Name
+	matrix, err := json.Marshal(j.Matrix)
+	if err != nil {
+		return fmt.Errorf("%w: job %q's matrix: %w", projection.ErrFault, j.Name, err)
 	}
-	return exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, matrix_labels, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency, environment)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, pos, j.Key, j.Name, j.MatrixName, string(raw), string(labels), string(needs), string(j.When), j.If, b2i(j.ContinueOnError),
-		j.FailFast, j.TimeoutMinutes, permissions, j.MaxParallel, group, environment)
+	environment, says := "", any(nil)
+	if j.Environment != nil {
+		all, err := json.Marshal(j.Environment)
+		if err != nil {
+			return fmt.Errorf("%w: job %q's environment: %w", projection.ErrFault, j.Name, err)
+		}
+		environment, says = j.Environment.Name, string(all)
+	}
+	return exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, matrix_labels, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency, environment, environment_says, matrix)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, pos, j.Key, j.Name, j.MatrixName, string(raw), string(labels), string(needs), string(j.When), j.If, b2i(j.ContinueOnError),
+		j.FailFast, j.TimeoutMinutes, permissions, j.MaxParallel, group, environment, says, string(matrix))
 }
 
 // applyWorkflowRunCancelRequested marks a run as asked to stop. Its jobs end by events of
@@ -369,9 +384,9 @@ func standsForMatrix(ctx context.Context, tx projection.Tx, suite int64, place i
 // last with another ID, made now (observed, docs/public-ci.md). One no runner took has no
 // start of its own: it starts, as any such job, as it is made, and keeps its end.
 func copyJob(ctx context.Context, tx projection.Tx, ev eventlog.Event, of int64) error {
-	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, copy_of, unexpanded, outputs, status, conclusion,
+	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, copy_of, unexpanded, outputs, no_outputs, ended_seq, status, conclusion,
 			started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, annotations_count, created_at, stale_at)
-		SELECT ?1, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.name, c.job, wr.run_attempt, c.id, c.unexpanded, c.outputs, c.status, c.conclusion,
+		SELECT ?1, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.name, c.job, wr.run_attempt, c.id, c.unexpanded, c.outputs, c.no_outputs, c.ended_seq, c.status, c.conclusion,
 			IIF(EXISTS (SELECT 1 FROM job_runners r WHERE r.run_id = c.id), c.started_at, ?2), c.completed_at,
 			c.details_url, c.external_id, c.output_title, c.output_summary, c.output_text, c.annotations_count, ?2, c.stale_at
 		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE c.id = ?3`, ev.Seq, ts(ev), of); err != nil {
@@ -418,51 +433,33 @@ func switchWorkflow(ctx context.Context, tx projection.Tx, ev eventlog.Event, na
 	return execOne(ctx, tx, `UPDATE workflows SET state = ?, switched_at = ? WHERE repo_id = ? AND path = ?`, string(to), ts(ev), repo, path)
 }
 
-// headRepoOfRun is the repository a run's branch is in: its own, or for a pull
+// headsOfRun are the repositories that a run's branch may be in: its own, or for a pull
 // request's run the one the pull request comes from, which is the fork (observed,
-// docs/public-ci.md). The event names only the branch, so the pull request is the
+// docs/public-ci.md). The write names only the branch, so the pull request is the
 // one whose head is that branch at the run's commit, or, once it moved on, the one
-// from that branch. NULL if they are of several repositories.
-func headRepoOfRun(ctx context.Context, tx projection.Tx, repo int64, p prdomain.WorkflowRunRequested) (sql.NullInt64, error) {
-	own := sql.NullInt64{Int64: repo, Valid: true}
-	refs, err := one[int](ctx, tx, `SELECT (SELECT count(*) FROM git_branches WHERE repo_id = ?1 AND name = ?2)
-		+ (SELECT count(*) FROM git_refs WHERE repo_id = ?1 AND name = ?3)`, repo, p.Branch, gitmodel.TagsPrefix+p.Branch)
-	if err != nil {
-		return own, err
-	}
-	if refs > 0 && !strings.HasPrefix(p.Event, "pull_request") {
-		return own, nil
+// from that branch, and there may be several. NULL is one that is gone.
+func headsOfRun(db projection.DB, repo int64, p prdomain.WorkflowRunRequested) []sql.NullInt64 {
+	own := []sql.NullInt64{{Int64: repo, Valid: true}}
+	if !strings.HasPrefix(p.Event, "pull_request") && db.Has(`SELECT 1 FROM git_branches WHERE repo_id = ?1 AND name = ?2 UNION ALL SELECT 1 FROM git_refs WHERE repo_id = ?1 AND name = ?3`,
+		repo, p.Branch, gitmodel.TagsPrefix+p.Branch) {
+		return own
 	}
 	const from = `SELECT DISTINCT head_repo_id FROM pulls WHERE repo_id = ? AND head_branch = ?`
-	heads, err := queryAll(ctx, tx, scanOne[sql.NullInt64], from+` AND head_sha = ?`, repo, p.Branch, p.SHA)
-	if err == nil && len(heads) == 0 {
-		heads, err = queryAll(ctx, tx, scanOne[sql.NullInt64], from, repo, p.Branch)
+	heads := projection.All(db, scanOne[sql.NullInt64], from+` AND head_sha = ?`, repo, p.Branch, p.SHA)
+	if len(heads) == 0 {
+		heads = projection.All(db, scanOne[sql.NullInt64], from, repo, p.Branch)
 	}
-	switch {
-	case err != nil:
-		return own, err
-	case len(heads) == 0:
-		return own, nil
-	case len(heads) == 1:
-		return heads[0], nil
+	if len(heads) == 0 {
+		return own
 	}
-	return sql.NullInt64{}, nil
+	return heads
 }
 
 // reportJob records what a report on an Actions job has that no other App's run
-// does: its steps, its log, its artifacts, its outputs, and the runner it was given, when it also started
+// does: its steps, its log, its artifacts, and the runner it was given, when it also started
 // unless the report says when.
 func reportJob(ctx context.Context, tx projection.Tx, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
 	r := p.Runner
-	if p.Outputs != nil {
-		outputs, err := json.Marshal(p.Outputs)
-		if err != nil {
-			return fmt.Errorf("%w: job %d's outputs: %w", projection.ErrFault, p.Run, err)
-		}
-		if err := execOne(ctx, tx, `UPDATE check_runs SET outputs = ? WHERE id = ?`, string(outputs), p.Run); err != nil {
-			return err
-		}
-	}
 	if p.Conclusion != "" {
 		if err := orgproj.EndJobToken(ctx, tx, ev, p.Run); err != nil {
 			return fmt.Errorf("end the job's token: %w", err)

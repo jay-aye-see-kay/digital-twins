@@ -2,9 +2,6 @@ package prdomain
 
 import (
 	"errors"
-	"fmt"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // The conversations block (card 170,
@@ -55,12 +52,4 @@ func (*repoState) conversationsOpen(pr *pull, layers []Layer) bool {
 		threads = append(threads, GateThread{Resolved: t.resolved, Pending: pr.pendingComment(id)})
 	}
 	return ConversationsOpen(AsksOf(layers).Conversations, threads)
-}
-
-// conversationsRefusal refuses a merge the conversations block holds.
-func (rs *repoState) conversationsRefusal(pr *pull, l Layer) error {
-	if !rs.conversationsOpen(pr, []Layer{l}) {
-		return nil
-	}
-	return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrConversationsOpen, pr.number)
 }

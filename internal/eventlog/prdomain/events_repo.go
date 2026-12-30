@@ -433,14 +433,8 @@ func (p CommitsPushed) Specs(actor gitmodel.Identity, at time.Time) []gitmodel.C
 	return out
 }
 
-func (p CommitsPushed) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
-	if errors.Is(err, eventlog.ErrNotAllowed) && d.maintainerMayPush(ev.Actor, p.Repo, p.Branch) {
-		a, err = d.repoAccess(ev, p.Repo, orgdomain.Read)
-	}
-	if err != nil {
-		return err
-	}
+// Valid is what is wrong with the push itself, whatever it is pushed to.
+func (p CommitsPushed) Valid() error {
 	if err := validBranch(p.Branch); err != nil {
 		return err
 	}
@@ -448,10 +442,10 @@ func (p CommitsPushed) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	if p.SHA != "" {
-		if err := p.checkPushed(d, ev, a); err != nil {
-			return err
+		if p.From != "" || len(p.Commits) > 0 {
+			return fmt.Errorf("%w: a push of objects names its tip (sha), not commits or a from branch", eventlog.ErrInvalid)
 		}
-		return checkPushTime(ev, a, d.git(a.rs).Empty(), p.Repo, p.Branch)
+		return nil
 	}
 	if p.From != "" {
 		if err := validBranch(p.From); err != nil {
@@ -461,42 +455,34 @@ func (p CommitsPushed) check(d *Domain, ev eventlog.Event) error {
 	if len(p.Commits) == 0 {
 		return fmt.Errorf("%w: a push of no commits", eventlog.ErrInvalid)
 	}
-	id, ok := d.org.AccountID(ev.Actor)
-	if !ok {
-		return fmt.Errorf("%w: %q has no account to push as", eventlog.ErrNotAllowed, ev.Actor)
-	}
-	if err := checkCommits(p.Commits); err != nil {
-		return err
-	}
-	if err := d.checkPush(ev, a, p, id); err != nil {
-		return err
-	}
-	return checkPushTime(ev, a, d.git(a.rs).Empty(), p.Repo, p.Branch)
+	return checkCommits(p.Commits)
 }
 
-// checkPush checks that a push of commits, by the account with the ID, can be
-// made on its branch, then that the branch's rule lets it.
-func (d *Domain) checkPush(ev eventlog.Event, a access, p CommitsPushed, id int64) error {
-	store := d.git(a.rs)
-	commits, err := store.PlanPush(p.Branch, p.From, p.Force, p.Specs(ActorIdentity(ev.Actor, id), ev.At))
+// Lands is the commit that the push puts on its branch, and those that the twin makes for it,
+// none for a push that brings its own (events_push.go), whose objects are then in store. The
+// error is why git wouldn't.
+func (p CommitsPushed) Lands(store *gitmodel.Store, by gitmodel.Identity, at time.Time) (tip string, made []*gitmodel.Commit, err error) {
+	if p.SHA != "" {
+		return p.SHA, nil, p.landsObjects(store)
+	}
+	made, err = store.PlanPush(p.Branch, p.From, p.Force, p.Specs(by, at))
 	if err != nil {
-		return planError(err)
+		return "", nil, planError(err)
 	}
-	return d.checkMove(ev, a, store, p.Branch, commits[len(commits)-1].SHA, commits...)
+	return made[len(made)-1].SHA, made, nil
 }
 
-// checkPushTime is what any push to a repository must meet: not before GitHub
-// set it up, and an empty one's first push to its default branch.
-func checkPushTime(ev eventlog.Event, a access, empty bool, repo, branch string) error {
-	if ev.At.Before(a.info.SetUpAt) {
+// CheckPushTime is that for a push to a repository, which has no commit if it is empty.
+func CheckPushTime(info orgdomain.RepoInfo, repo, branch string, at time.Time, empty bool) error {
+	if at.Before(info.SetUpAt) {
 		// GitHub answers the creation only once it has set the repository up
 		// (captured 2026-12-02, new-repos: the response's Date is after its
 		// pushed_at), so no push can come before; and one would be dated
 		// before an auto_init repository's initial commit.
-		return notSetUp("a push to", repo, ev, a)
+		return NotSetUp("a push to", repo, at, info)
 	}
-	if a.info.Origin == nil && empty && branch != a.info.DefaultBranch {
-		return fmt.Errorf("%w: the first push to empty %s must be to its default branch %q", eventlog.ErrInvalid, repo, a.info.DefaultBranch)
+	if empty && branch != info.DefaultBranch {
+		return fmt.Errorf("%w: the first push to empty %s must be to its default branch %q", eventlog.ErrInvalid, repo, info.DefaultBranch)
 	}
 	return nil
 }
@@ -505,9 +491,10 @@ func checkPushTime(ev eventlog.Event, a access, empty bool, repo, branch string)
 // nobody can: the creation is answered later. Here it is a clock that stands still.
 var ErrNotSetUp = errors.New("the repository isn't set up yet")
 
-func notSetUp(what, repo string, ev eventlog.Event, a access) error {
+// NotSetUp refuses what is asked of a repository at a time before then.
+func NotSetUp(what, repo string, at time.Time, info orgdomain.RepoInfo) error {
 	return fmt.Errorf("%w: %w: %s %s at %s, before GitHub finishes creating it at %s: move the clock there (POST /_twin/clock), or have no set-up (POST /_twin/consistency with repo_setup_delay 0) before it is created",
-		eventlog.ErrInvalid, ErrNotSetUp, what, repo, ev.At.UTC().Format(time.RFC3339), a.info.SetUpAt.UTC().Format(time.RFC3339))
+		eventlog.ErrInvalid, ErrNotSetUp, what, repo, at.UTC().Format(time.RFC3339), info.SetUpAt.UTC().Format(time.RFC3339))
 }
 
 // NotSetUpCase is what an ErrNotSetUp is about, for an API to name in its refusal.
@@ -611,19 +598,6 @@ func (d *Domain) branchPulls(repo, branch string) iter.Seq2[*repoState, *pull] {
 			}
 		}
 	}
-}
-
-// maintainerMayPush reports whether actor may push to a branch of a fork as a
-// maintainer: an open pull request has it as its head, allows maintainers to
-// modify it, and actor has write on its base (believed, from GitHub's docs on
-// allowing changes to a pull request branch created from a fork).
-func (d *Domain) maintainerMayPush(actor, fork, branch string) bool {
-	for base, pr := range d.headPulls(fork, branch) {
-		if perm, _ := d.org.Permission(actor, base.fullName); pr.cross() && pr.maintainerCanModify && perm.AtLeast(orgdomain.Write) {
-			return true
-		}
-	}
-	return false
 }
 
 // planError sorts a git model error into the log's classes.

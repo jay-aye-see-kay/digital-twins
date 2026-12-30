@@ -55,35 +55,35 @@ func actionsValuesFeature() feature {
 			PRIMARY KEY (value_id, repo_id)
 		) STRICT, WITHOUT ROWID`,
 		},
-		Handlers: actionsValueHandlers(),
-		Bumps:    actionsValueBumps(),
+		Writes: actionsValueWrites(),
+		Bumps:  actionsValueBumps(),
 	}
 }
 
-func actionsValueHandlers() map[eventlog.Type]handler {
-	return map[eventlog.Type]handler{
-		orgdomain.TypeActionsVariableCreated: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableCreated) error {
+func actionsValueWrites() map[eventlog.Type]projection.Write {
+	return map[eventlog.Type]projection.Write{
+		orgdomain.TypeActionsVariableCreated: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableCreated) error {
 			return insertActionsValue(ctx, tx, ev, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name, p.Value, false, p.Visibility, p.SelectedRepositories)
 		}),
-		orgdomain.TypeActionsVariableUpdated: handle(applyActionsVariableUpdated),
-		orgdomain.TypeActionsVariableDeleted: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsVariableDeleted) error {
+		orgdomain.TypeActionsVariableUpdated: projection.Unchecked(applyActionsVariableUpdated),
+		orgdomain.TypeActionsVariableDeleted: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsVariableDeleted) error {
 			return deleteActionsValue(ctx, tx, ActionsVariables, actionsOf{p.Repo, p.Org}, p.Name)
 		}),
-		orgdomain.TypeActionsVariableRepositoryAdded: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryAdded) error {
+		orgdomain.TypeActionsVariableRepositoryAdded: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryAdded) error {
 			return selectForActionsValue(ctx, tx, ev, ActionsVariables, p.Org, p.Name, p.Repo, true)
 		}),
-		orgdomain.TypeActionsVariableRepositoryRemoved: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryRemoved) error {
+		orgdomain.TypeActionsVariableRepositoryRemoved: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsVariableRepositoryRemoved) error {
 			return selectForActionsValue(ctx, tx, ev, ActionsVariables, p.Org, p.Name, p.Repo, false)
 		}),
-		orgdomain.TypeActionsSecretSet: handle(applyActionsSecretSet),
-		orgdomain.TypeActionsSecretDeleted: handle(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsSecretDeleted) error {
+		orgdomain.TypeActionsSecretSet: projection.Unchecked(applyActionsSecretSet),
+		orgdomain.TypeActionsSecretDeleted: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.ActionsSecretDeleted) error {
 			return deleteActionsValue(ctx, tx, ActionsSecrets, actionsOf{p.Repo, p.Org}, p.Name)
 		}),
-		orgdomain.TypeActionsSecretRepositoriesSet: handle(applyActionsSecretRepositoriesSet),
-		orgdomain.TypeActionsSecretRepositoryAdded: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryAdded) error {
+		orgdomain.TypeActionsSecretRepositoriesSet: projection.Unchecked(applyActionsSecretRepositoriesSet),
+		orgdomain.TypeActionsSecretRepositoryAdded: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryAdded) error {
 			return selectForActionsValue(ctx, tx, ev, ActionsSecrets, p.Org, p.Name, p.Repo, true)
 		}),
-		orgdomain.TypeActionsSecretRepositoryRemoved: handle(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryRemoved) error {
+		orgdomain.TypeActionsSecretRepositoryRemoved: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.ActionsSecretRepositoryRemoved) error {
 			return selectForActionsValue(ctx, tx, ev, ActionsSecrets, p.Org, p.Name, p.Repo, false)
 		}),
 	}
@@ -268,6 +268,10 @@ func (r *Reader) actionsEntries(ctx context.Context, q string, args ...any) ([]A
 	if err != nil {
 		return nil, fmt.Errorf("read actions values: %w", err)
 	}
+	return actionsEntriesOf(ctx, db, q, args...)
+}
+
+func actionsEntriesOf(ctx context.Context, db projection.Querier, q string, args ...any) ([]ActionsEntry, error) {
 	rows, err := queryAll(ctx, db, scanActionsEntry, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read actions values: %w", err)
@@ -280,8 +284,10 @@ func (r *Reader) actionsEntries(ctx context.Context, q string, args ...any) ([]A
 
 // RepoActionsValues are a repository's own, by name (believed: V4).
 func (r *Reader) RepoActionsValues(ctx context.Context, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
-	return r.actionsEntries(ctx, `SELECT `+actionsColumns+` FROM actions_values av WHERE av.kind = ? AND av.repo_id = ? ORDER BY av.name`, string(kind), repoID)
+	return r.actionsEntries(ctx, ownActionsValues, string(kind), repoID)
 }
+
+const ownActionsValues = `SELECT ` + actionsColumns + ` FROM actions_values av WHERE av.kind = ? AND av.repo_id = ? ORDER BY av.name`
 
 // OrgActionsValues are an organisation's own, by name.
 func (r *Reader) OrgActionsValues(ctx context.Context, kind ActionsKind, orgID int64) ([]ActionsEntry, error) {
@@ -331,23 +337,34 @@ func (r *Reader) ActionsSelectedRepos(ctx context.Context, valueID int64) ([]int
 // plan (orgdomain's actionsFor has the rule and its sources). A person's repository has
 // none.
 func (r *Reader) OrgActionsValuesFor(ctx context.Context, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
-	return r.actionsEntries(ctx, `SELECT `+actionsColumns+` FROM repos r JOIN orgs o ON o.actor_id = r.owner_id
+	return r.actionsEntries(ctx, heldActionsValues, string(kind), repoID, orgdomain.PlanFree)
+}
+
+const heldActionsValues = `SELECT ` + actionsColumns + ` FROM repos r JOIN orgs o ON o.actor_id = r.owner_id
 		JOIN actions_values av ON av.org_id = o.actor_id AND av.kind = ?1
 		WHERE r.id = ?2 AND (r.visibility = 'public' OR COALESCE(o.plan_name, '') <> ?3)
 		AND (av.visibility = 'all' OR av.visibility = 'private' AND r.visibility <> 'public'
 			OR av.visibility = 'selected' AND EXISTS (SELECT 1 FROM actions_value_repos s WHERE s.value_id = av.id AND s.repo_id = r.id))
-		ORDER BY av.name`, string(kind), repoID, orgdomain.PlanFree)
-}
+		ORDER BY av.name`
 
 // ActionsFor is what a repository's workflows have: its organisation's that it may read,
 // under its own, by name. For ActionsVariables it is the `vars` context, and for
 // ActionsSecrets `secrets`, without GITHUB_TOKEN.
 func (r *Reader) ActionsFor(ctx context.Context, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
-	held, err := r.OrgActionsValuesFor(ctx, kind, repoID)
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read actions values: %w", err)
+	}
+	return ActionsFor(ctx, db, kind, repoID)
+}
+
+// ActionsFor is that for a check, or a run that starts.
+func ActionsFor(ctx context.Context, db projection.Querier, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
+	held, err := actionsEntriesOf(ctx, db, heldActionsValues, string(kind), repoID, orgdomain.PlanFree)
 	if err != nil {
 		return nil, err
 	}
-	own, err := r.RepoActionsValues(ctx, kind, repoID)
+	own, err := actionsEntriesOf(ctx, db, ownActionsValues, string(kind), repoID)
 	if err != nil {
 		return nil, err
 	}

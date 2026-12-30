@@ -1,7 +1,6 @@
 package prdomain
 
 import (
-	"errors"
 	"fmt"
 	"hash/crc32"
 	"maps"
@@ -19,9 +18,8 @@ import (
 )
 
 // Runner rules that run GitHub Actions' jobs (card 343, docs/actions.md#rules-that-run-jobs):
-// which jobs wait, run and are over is told to the engine's domain of them (tellRunners), and
-// what a rule has due is the report a runner would make (CheckRunUpdated), made as time comes
-// to it (wakeRules). A saved log has those reports as it has anybody's.
+// how the job goes that a rule has, and the reports that a runner would make of it
+// (CheckRunUpdated). Which jobs there are to run, and when, is prproj's (run_rules.go).
 
 // JobOutcome is how a runner rule has a job end, and what it leaves. Its fields are those of the
 // report that ends the job, but for the steps, whose times follow from their lengths.
@@ -249,9 +247,9 @@ func withWords(log *blob.Content, words string) *blob.Content {
 	return new(blob.Text(words))
 }
 
-// checkRunnerRule refuses a rule for what no job can come to, as it is scripted. What depends on the
+// CheckRunnerRule refuses a rule for what no job can come to, as it is scripted. What depends on the
 // run, such as whether an artifact's name is free, is only known as the job ends (failure).
-func (d *Domain) checkRunnerRule(r runners.Rule[JobOutcome]) error {
+func CheckRunnerRule(blobs blob.Source, r runners.Rule[JobOutcome]) error {
 	if r.Outcome == nil {
 		return nil
 	}
@@ -283,11 +281,11 @@ func (d *Domain) checkRunnerRule(r runners.Rule[JobOutcome]) error {
 	if o.Conclusion == ConclusionFailure && len(ends) > 0 && !slices.Contains(ends, ConclusionFailure) {
 		return invalid(`the job fails, and none of its steps does: say "conclusion": "failure" of one`)
 	}
-	return o.report(time.Unix(0, 0).UTC(), "job", o.plays(*r.RunFor, never())).checkAlone(d)
+	return o.report(time.Unix(0, 0).UTC(), "job", o.plays(*r.RunFor, never())).checkAlone(blobs)
 }
 
 // checkAlone checks a report that ends a job that runs, but for what depends on the run.
-func (p CheckRunUpdated) checkAlone(d *Domain) error {
+func (p CheckRunUpdated) checkAlone(blobs blob.Source) error {
 	if err := checkRequest(p.Status, p.Conclusion, nil, nil, p.Output, nil, false, true); err != nil {
 		return err
 	}
@@ -297,66 +295,25 @@ func (p CheckRunUpdated) checkAlone(d *Domain) error {
 	if _, err := p.checkOutputNames(); err != nil {
 		return err
 	}
-	running := &checkRun{status: CheckInProgress}
-	return errors.Join(p.checkLogs(d, orgdomain.ActionsBot, running, false), p.checkArtifacts(d, &checkState{}, running))
+	return p.Leaves(blobs, orgdomain.ActionsBot, ReportedRun{Status: CheckInProgress})
 }
 
-// Runners is the domain of the runner rules, which the log needs beside this one.
-func (d *Domain) Runners() *runners.Domain[JobOutcome] { return d.runners }
-
-// tellRunners has the runner rules know of a workflow run's jobs that could be run, that run,
-// that are to stop and that are over.
-func (d *Domain) tellRunners(rs *repoState, suite int64, at time.Time) {
-	cs := rs.check
-	s := cs.suite[suite]
-	for i := range s.plan {
-		id := s.jobs[i+1]
-		switch run := cs.runs[id]; {
-		case run == nil:
-		case run.status == CheckQueued:
-			if _, told := d.offered[id]; !told {
-				d.offered[id] = runningRun{rs, suite}
-				d.runners.Wait(at, offer(rs.fullName, s, id, run))
-			}
-		case run.status == CheckInProgress:
-			d.runners.Start(at, jobID(id))
-			d.stopsRule(s, id, run)
-		case run.status == CheckCompleted:
-			d.withdraw(id)
-		}
-	}
+// WorkflowRunNames are what a runner rule can call a workflow run by.
+type WorkflowRunNames struct {
+	Repo, Path, Name, Event, Branch string
+	Attempt                         int
 }
 
-func (d *Domain) withdraw(job int64) {
-	if _, told := d.offered[job]; told {
-		delete(d.offered, job)
-		d.runners.Over(jobID(job))
-	}
-}
-
-// repoDeleted has no rule say any more of a repository's jobs.
-func (d *Domain) repoDeleted(repo string) {
-	rs := d.current(repo)
-	for id, of := range d.offered {
-		if of.rs == rs {
-			d.withdraw(id)
-		}
-	}
-}
-
-func jobID(id int64) string { return strconv.FormatInt(id, 10) }
-
-// offer is a job as a rule matches it.
-func offer(repo string, s *checkSuite, id int64, run *checkRun) runners.Job {
-	j := s.plan[run.job-1]
-	out := runners.Job{ID: jobID(id), Names: []string{j.Name}, Labels: slices.Clone(j.Labels)}
+// Offered is a job of the run as a rule matches it.
+func (n WorkflowRunNames) Offered(id string, j PlannedJob) runners.Job {
+	out := runners.Job{ID: id, Names: []string{j.Name}, Labels: slices.Clone(j.Labels), Lane: n.Repo} // an archived one holds up all of its
 	if j.Key != j.Name {
 		out.Names = append(out.Names, j.Key)
 	}
 	out.Labels = append(out.Labels,
-		"repo="+repo, "workflow="+s.workflow, "workflow="+path.Base(s.workflow), "event="+s.event, "branch="+s.branch, "attempt="+strconv.Itoa(s.attempt))
-	if s.name != s.workflow {
-		out.Labels = append(out.Labels, "workflow="+s.name)
+		"repo="+n.Repo, "workflow="+n.Path, "workflow="+path.Base(n.Path), "event="+n.Event, "branch="+n.Branch, "attempt="+strconv.Itoa(n.Attempt))
+	if n.Name != n.Path {
+		out.Labels = append(out.Labels, "workflow="+n.Name)
 	}
 	for _, name := range slices.Sorted(maps.Keys(j.Matrix)) {
 		out.Labels = append(out.Labels, "matrix."+name+"="+j.Matrix[name])
@@ -366,24 +323,50 @@ func offer(repo string, s *checkSuite, id int64, run *checkRun) runners.Job {
 
 // stops is when a job that runs is told to stop, and when GitHub ends it itself: a job that is
 // out of its own time has none left.
-func (r *checkRun) stops(j PlannedJob) stopping {
-	limit := int64(j.timeout() / time.Second)
-	if told := int64(r.stopping.Sub(r.started) / time.Second); !r.stopping.IsZero() && told < limit {
+func (j JobNow) stops(planned PlannedJob) stopping {
+	limit := int64(planned.timeout() / time.Second)
+	if told := int64(j.Told.Sub(j.Began) / time.Second); !j.Told.IsZero() && told < limit {
 		return stopping{told, min(told+int64(CancelTimeout/time.Second), limit)}
 	}
 	return stopping{limit, limit}
 }
 
-// stopsRule has the rule that runs a job end it as soon as its runner would, if that is told
-// to stop, or if the job's time is up before its outcome.
-func (d *Domain) stopsRule(s *checkSuite, id int64, run *checkRun) {
-	due, ok := d.runners.Of(jobID(id))
-	if !ok || due.Outcome == nil {
-		return
+// Ruled is a job that a runner rule has, and what that has its runner do next.
+type Ruled struct {
+	JobNow
+
+	Planned PlannedJob
+	Name    string // its check run's
+	Due     runners.Due[JobOutcome]
+}
+
+func (r Ruled) plays() played { return r.Due.Outcome.plays(r.Due.RunFor, r.stops(r.Planned)) }
+
+// StopsAt is when its runner is done with a job that is told to stop, or whose time is up, before
+// it would have ended.
+func (r Ruled) StopsAt() (at time.Time, ok bool) {
+	if r.Due.Outcome == nil {
+		return at, false
 	}
-	if p := due.Outcome.plays(due.RunFor, run.stops(s.plan[run.job-1])); p.stopped {
-		d.runners.Stop(run.started.Add(time.Duration(p.ends)*time.Second), jobID(id))
+	p := r.plays()
+	return r.Began.Add(time.Duration(p.ends) * time.Second), p.stopped
+}
+
+// Reports is what the runner says next of it: that it starts, or how it ends.
+func (r Ruled) Reports() CheckRunUpdated {
+	if r.Due.Ends {
+		return r.Due.Outcome.report(r.Began, r.Name, r.plays())
 	}
+	up := CheckRunUpdated{Status: CheckInProgress, Runner: runnerOf(r.Due.Runner, r.Planned, r.ID)}
+	if r.Due.Outcome != nil {
+		up.Steps = r.Due.Outcome.beginning(r.Due.At)
+	}
+	return up
+}
+
+// Fails is what it says of one that can't end so, and why.
+func (r Ruled) Fails(why error) CheckRunUpdated {
+	return r.Due.Outcome.failure(r.Began, r.plays(), why)
 }
 
 // The runner that a rule's job is on where the rule doesn't say, as GitHub names its own: "GitHub
@@ -399,69 +382,13 @@ const (
 func runnerOf(named string, j PlannedJob, job int64) *JobRunner {
 	switch {
 	case named == "" && j.hosted():
-		return &JobRunner{ID: job, Name: hostedGroup + " " + jobID(job), GroupName: hostedGroup}
+		return &JobRunner{ID: job, Name: hostedGroup + " " + strconv.FormatInt(job, 10), GroupName: hostedGroup}
 	case named == "":
 		named = "runner-*"
 	}
 	if strings.Contains(named, "*") {
-		return &JobRunner{ID: job, Name: strings.ReplaceAll(named, "*", jobID(job)), GroupID: 1, GroupName: defaultGroup}
+		return &JobRunner{ID: job, Name: strings.ReplaceAll(named, "*", strconv.FormatInt(job, 10)), GroupID: 1, GroupName: defaultGroup}
 	}
 	const ids = 1_000_000 // one of a name has one ID, wherever it runs
 	return &JobRunner{ID: 1 + int64(crc32.ChecksumIEEE([]byte(named))%ids), Name: named, GroupID: 1, GroupName: defaultGroup}
-}
-
-// ruled is the report that a rule has a runner make next of a job, and why GitHub wouldn't have
-// it.
-func (d *Domain) ruled(due runners.Due[JobOutcome]) (CheckRunUpdated, error) {
-	id, _ := strconv.ParseInt(due.Job, 10, 64) // as offer has it
-	of := d.offered[id]
-	if !d.reportable(of.rs) {
-		return CheckRunUpdated{}, fmt.Errorf("%w: %s is archived", eventlog.ErrNotAllowed, of.rs.fullName)
-	}
-	s, run := of.rs.check.suite[of.suite], of.rs.check.runs[id]
-	j := s.plan[run.job-1]
-	refused := func(p CheckRunUpdated) (CheckRunUpdated, error) {
-		p.Repo, p.Run = of.rs.fullName, id
-		return p, d.Check(eventlog.Event{At: due.At, Actor: orgdomain.ActionsBot, Payload: p})
-	}
-	if !due.Ends {
-		up := CheckRunUpdated{Status: CheckInProgress, Runner: runnerOf(due.Runner, j, id)}
-		if due.Outcome != nil {
-			up.Steps = due.Outcome.beginning(due.At)
-		}
-		return refused(up)
-	}
-	p := due.Outcome.plays(due.RunFor, run.stops(j))
-	up, err := refused(due.Outcome.report(run.started, run.name, p))
-	if err == nil {
-		return up, nil
-	}
-	up, still := refused(due.Outcome.failure(run.started, p, err))
-	return up, still
-}
-
-// wakeRules offers what a runner rule has a job do next.
-func (d *Domain) wakeRules(offer func(time.Time, eventlog.Draft), skip eventlog.Skip) {
-	could := map[string]eventlog.Draft{}
-	now := d.org.Last()
-	if d.last.After(now) {
-		now = d.last
-	}
-	due, ok := d.runners.Next(now, func(due runners.Due[JobOutcome]) (time.Time, bool) {
-		up, err := d.ruled(due)
-		draft := eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: up}
-		could[due.Job] = draft
-		return due.At, err == nil && !skip(due.At, draft)
-	})
-	if ok {
-		offer(due.At, could[due.Job])
-	}
-}
-
-// whyNot says why GitHub wouldn't have what a rule has due (runners.Domain.Why).
-func (d *Domain) whyNot(due runners.Due[JobOutcome]) string {
-	if _, err := d.ruled(due); err != nil {
-		return err.Error()
-	}
-	return ""
 }

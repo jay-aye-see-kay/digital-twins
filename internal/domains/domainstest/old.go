@@ -1,6 +1,7 @@
 package domainstest
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Old is a State of all of the twin's modules, and beside it the domains as they were, in Go
@@ -47,14 +49,27 @@ func NewOld(tb testing.TB, blobs blob.Source, events []eventlog.Event) *Old {
 	return o
 }
 
-// OldDomains are the domains alone, which were told of the events.
+// OldDomains is NewOld of a story that names no blob by its digest alone.
 func OldDomains(tb testing.TB, events []eventlog.Event) *Old {
 	tb.Helper()
-	o := old(blob.InlineOnly{})
-	for _, ev := range events {
-		o.apply(ev)
+	return NewOld(tb, blob.InlineOnly{}, events)
+}
+
+// Refusal is why a write isn't taken, nil if it is: what the rows say, and of a type whose check
+// isn't asked of them yet what the domain does. It changes nothing.
+func (o *Old) Refusal(ev eventlog.Event) error {
+	o.tb.Helper()
+	if err := o.Proj.Ask(context.Background(), func(db projection.DB) error { return o.Proj.Check(db, ev) }); err != nil {
+		return err //nolint:wrapcheck // the refusal
 	}
-	return o
+	for _, d := range []eventlog.Domain{o.Org, o.PR, o.Pkg} {
+		for _, p := range d.Payloads() {
+			if p.EventType() == ev.Type() {
+				return d.Check(ev) //nolint:wrapcheck // as above
+			}
+		}
+	}
+	return nil
 }
 
 func old(blobs blob.Source) *Old {

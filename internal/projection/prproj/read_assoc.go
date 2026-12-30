@@ -162,7 +162,7 @@ func (e *env) owner(ctx context.Context, repoID int64) (id int64, isUser bool, e
 	if len(rows) == 0 {
 		return 0, false, fmt.Errorf("%w: repository %d", ErrInconsistent, repoID)
 	}
-	return rows[0].id, rows[0].kind == "User", nil
+	return rows[0].id, rows[0].kind == kindUser, nil
 }
 
 func (e *env) idSet(ctx context.Context, query string, args ...any) (map[int64]bool, error) {

@@ -151,7 +151,7 @@ func (u userResolver) PublicKeys(ctx context.Context, obj *model.User, after, be
 func (r *Resolver) publicKeyNode(ctx context.Context, id int64) (model.Node, error) {
 	k, err := r.reader.SSHKeyByID(ctx, id, orgdomain.SSHAuthentication)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // node turns ErrNotFound into GitHub's error
+		return nil, err
 	}
 	return publicKeyModel(k, viewerOf(ctx)), nil
 }

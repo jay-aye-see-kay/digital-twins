@@ -10,5 +10,5 @@ import (
 
 // HandledTypes are those with a feature's handler, sorted.
 func HandledTypes() []eventlog.Type {
-	return slices.Sorted(maps.Keys(wiring(blob.InlineOnly{}).Handlers))
+	return slices.Sorted(maps.Keys(wiring(blob.InlineOnly{}).Writes))
 }

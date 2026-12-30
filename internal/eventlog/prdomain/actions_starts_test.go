@@ -1,6 +1,7 @@
 package prdomain_test
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"regexp"
@@ -9,10 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -60,6 +63,17 @@ func (s *started) events() []eventlog.Event {
 	return eventsOf(s.t, s.World)
 }
 
+// notStarted are the runs that a state has as such, each repository's the oldest first.
+func notStarted(t *testing.T, s *domainstest.State) []prdomain.NotStarted {
+	t.Helper()
+	out, err := projection.QueryAll(t.Context(), s.DB(), func(r *sql.Rows) (n prdomain.NotStarted, err error) { return n, r.Scan(projection.ScanJSON(&n)) },
+		`SELECT told FROM runs_not_started ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 func (s *started) mark() { s.from = len(s.events()) }
 
 // want compares the runs started since the mark, as `file event actor branch: title`, and
@@ -67,13 +81,13 @@ func (s *started) mark() { s.from = len(s.events()) }
 func (s *started) want(what string, want ...string) {
 	s.t.Helper()
 	got := []string{}
-	events := s.events()
-	for _, ev := range events[s.from:] {
+	now := replayed(s.t, s.World)
+	for _, ev := range now.Events()[s.from:] {
 		if p, ok := ev.Payload.(prdomain.WorkflowRunRequested); ok {
 			got = append(got, fmt.Sprintf("%s %s %s %s: %s", strings.TrimPrefix(p.Path, ".github/workflows/"), p.Event, ev.Actor, p.Branch, p.Title))
 		}
 	}
-	for _, n := range domainOf(s.t, s.World).AllNotStarted() {
+	for _, n := range notStarted(s.t, now.State) {
 		if n.Seq > int64(s.from) {
 			reason := ""
 			for part := range strings.SplitSeq(n.Why[0], ": ") {
@@ -345,7 +359,7 @@ func TestToldRuns(t *testing.T) {
 	other := told
 	other.Event = "workflow_dispatch"
 	s.Do("alice", other)
-	missing := func() int { return len(domainOf(t, s.World).NotStarted("acme/api")) }
+	missing := func() int { return len(notStarted(t, replayed(t, s.World).State)) }
 	if missing() != 1 {
 		t.Fatalf("%d", missing())
 	}
@@ -447,7 +461,7 @@ func TestTooManyRuns(t *testing.T) {
 			runs++
 		}
 	}
-	missing := domainOf(t, s.World).NotStarted("acme/api")
+	missing := notStarted(t, replayed(t, s.World).State)
 	if runs != 500 || len(missing) != 1 || !missing[0].None || missing[0].Path != ".github/workflows/0500.yml" || missing[0].Whose != "GitHub" {
 		t.Errorf("%d runs, and %+v", runs, missing)
 	}
@@ -535,7 +549,7 @@ jobs:
 			pr := s.pull()
 			s.mark()
 			s.from-- // the opening
-			missing := domainOf(t, s.World).NotStarted("acme/api")
+			missing := notStarted(t, replayed(t, s.World).State)
 			if want := []string{"build", "test 1", "test 2"}; len(missing) != 1 || !slices.Equal(missing[0].Checks, want) {
 				t.Fatalf("%+v, want %q", missing, want)
 			}
@@ -565,11 +579,7 @@ jobs:
 
 func pullGate(t *testing.T, w *story.World) string {
 	t.Helper()
-	pr, ok := domainOf(t, w).Pull("acme/api", 1)
-	if !ok {
-		t.Fatal("no pull request")
-	}
-	return pr.ChecksGate
+	return replayed(t, w).Strings(`SELECT COALESCE(checks_gate, '') FROM pulls WHERE number = 1`)[0]
 }
 
 // TestMissingInTheGate: which of a commit's reports count beside a run that is missing.

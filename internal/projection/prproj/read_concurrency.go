@@ -43,7 +43,7 @@ func (r *Reader) ConcurrencyGroups(ctx context.Context, v Viewer, repoID int64, 
 	if err != nil {
 		return none, err
 	}
-	if err := e.checkNoneMissing(ctx, r, repoID, WorkflowRunFilter{}); err != nil {
+	if err := e.checkNoneMissing(ctx, repoID, WorkflowRunFilter{}); err != nil {
 		return none, err
 	}
 	out, err := projection.Paginate(ctx, e.db, projection.Spec[ConcurrencyGroup]{
@@ -72,7 +72,7 @@ func (r *Reader) ConcurrencyGroup(ctx context.Context, v Viewer, repoID int64, n
 	if err != nil {
 		return ConcurrencyGroup{}, err
 	}
-	if err := e.checkNoneMissing(ctx, r, repoID, WorkflowRunFilter{}); err != nil {
+	if err := e.checkNoneMissing(ctx, repoID, WorkflowRunFilter{}); err != nil {
 		return ConcurrencyGroup{}, err
 	}
 	g, err := e.concurrencyGroup(ctx, repoID, name)

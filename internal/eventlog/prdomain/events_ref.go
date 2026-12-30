@@ -239,41 +239,29 @@ func refTarget(store *gitmodel.Store, ref, sha string, refusal error) error {
 	return nil
 }
 
-func (p RefCreated) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
-	if err != nil {
-		return err
-	}
+// Lands refuses the making of a ref that git or GitHub wouldn't take, whoever makes it. The store it
+// gives is the one given with the objects that come with it.
+func (p RefCreated) Lands(store *gitmodel.Store) (*gitmodel.Store, error) {
 	if err := checkRefName(p.Ref); err != nil {
-		return err
+		return nil, err
 	}
 	if err := p.Together.check(p.Ref); err != nil {
-		return err
+		return nil, err
 	}
-	store, err := withPushed(d.git(a.rs), p.Objects)
+	store, err := withPushed(store, p.Objects)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if _, ok := store.Ref(p.Ref); ok {
-		return fmt.Errorf("%w: %s in %s", eventlog.ErrExists, p.Ref, p.Repo)
+		return nil, fmt.Errorf("%w: %s in %s", eventlog.ErrExists, p.Ref, p.Repo)
 	}
 	if err := refTarget(store, p.Ref, p.SHA, ErrRefConflict); err != nil {
-		return err
+		return nil, err
 	}
 	if other, ok := store.RefConflict(p.Ref); ok {
-		return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, p.Ref, other)
+		return nil, fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, p.Ref, other)
 	}
-	if err := d.checkJobRef(ev, a, store, p.Ref, p.SHA); err != nil {
-		return err
-	}
-	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
-		// Before what making it would do to a pull request, as for a deletion.
-		if err := d.checkCreation(ev, a, store, b, p.SHA); err != nil {
-			return err
-		}
-		return d.unmodelledBranch(a, b)
-	}
-	return d.checkTag(ev, a, store, p.Ref, "", p.SHA)
+	return store, nil
 }
 
 func (p RefCreated) apply(d *Domain, ev eventlog.Event) {
@@ -286,42 +274,32 @@ func (p RefCreated) apply(d *Domain, ev eventlog.Event) {
 	}
 }
 
-func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	store, err := withPushed(d.git(a.rs), p.Objects)
-	if err != nil {
-		return err
+// Lands is RefCreated's for a move of a ref, which is at old before it.
+func (p RefUpdated) Lands(store *gitmodel.Store) (with *gitmodel.Store, old string, err error) {
+	if store, err = withPushed(store, p.Objects); err != nil {
+		return nil, "", err
 	}
 	old, ok := store.Ref(p.Ref)
 	if !ok {
-		return fmt.Errorf("%w: %s in %s", eventlog.ErrReference, p.Ref, p.Repo)
+		return nil, "", fmt.Errorf("%w: %s in %s", eventlog.ErrReference, p.Ref, p.Repo)
 	}
 	if err := p.Together.check(p.Ref); err != nil {
-		return err
+		return nil, "", err
 	}
 	if err := refTarget(store, p.Ref, p.SHA, ErrNotCommit); err != nil {
-		return err
+		return nil, "", err
 	}
 	if p.SHA == old {
-		return fmt.Errorf("%w: %s already points at %s", eventlog.ErrInvalid, p.Ref, p.SHA)
+		return nil, "", fmt.Errorf("%w: %s already points at %s", eventlog.ErrInvalid, p.Ref, p.SHA)
 	}
 	if !p.Force {
 		_, oldIsCommit := store.Commit(old)
 		_, newIsCommit := store.Commit(p.SHA)
 		if !oldIsCommit || !newIsCommit || !store.IsAncestor(old, p.SHA) {
-			return fmt.Errorf("%w: %w: %s from %s to %s", eventlog.ErrNotAllowed, ErrNotFastForward, p.Ref, old, p.SHA)
+			return nil, "", fmt.Errorf("%w: %w: %s from %s to %s", eventlog.ErrNotAllowed, ErrNotFastForward, p.Ref, old, p.SHA)
 		}
 	}
-	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
-		return d.checkMove(ev, a, store, b, p.SHA)
-	}
-	if err := d.checkJobRef(ev, a, store, p.Ref, p.SHA); err != nil {
-		return err
-	}
-	return d.checkTag(ev, a, store, p.Ref, old, p.SHA)
+	return store, old, nil
 }
 
 func (p RefUpdated) apply(d *Domain, ev eventlog.Event) {
@@ -333,33 +311,13 @@ func (p RefUpdated) apply(d *Domain, ev eventlog.Event) {
 	}
 }
 
-func (p RefDeleted) check(d *Domain, ev eventlog.Event) error {
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Write)
-	if err != nil {
-		return err
-	}
-	old, ok := d.git(a.rs).Ref(p.Ref)
+// Goes refuses the deletion of a ref that isn't there, which was at old.
+func (p RefDeleted) Goes(store *gitmodel.Store) (old string, err error) {
+	old, ok := store.Ref(p.Ref)
 	if !ok {
-		return fmt.Errorf("%w: %s in %s", eventlog.ErrReference, p.Ref, p.Repo)
+		return "", fmt.Errorf("%w: %s in %s", eventlog.ErrReference, p.Ref, p.Repo)
 	}
-	if err := p.Together.check(p.Ref); err != nil {
-		return err
-	}
-	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
-		if b == a.info.DefaultBranch {
-			return fmt.Errorf("%w: %w: deleting the default branch %q", eventlog.ErrInvalid, ErrRefUnmodelled, b)
-		}
-		// Before what a deletion would do to a pull request: a branch that
-		// can't be deleted does nothing to one.
-		if err := d.checkDeletion(ev, a, b); err != nil {
-			return err
-		}
-		return d.unmodelledBranch(a, b)
-	}
-	if err := a.rs.releasedTag(p.Ref); err != nil {
-		return err
-	}
-	return d.checkTag(ev, a, d.git(a.rs), p.Ref, old, "")
+	return old, p.Together.check(p.Ref)
 }
 
 func (p RefDeleted) apply(d *Domain, _ eventlog.Event) {

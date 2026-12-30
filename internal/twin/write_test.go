@@ -74,7 +74,7 @@ func TestARepositoryTakesTime(t *testing.T) {
 		if err == nil && (r.SetUpAt == nil || tw.Clock().Before(*r.SetUpAt)) {
 			t.Errorf("answered at %s, and set up at %v", tw.Clock().Now(), r.SetUpAt)
 		}
-		return err //nolint:wrapcheck // a test
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains/domainstest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -87,11 +88,11 @@ func TestChangesUnderSignedRulesets(t *testing.T) { //nolint:funlen // a table
 		return prdomain.RefUpdated{Repo: ship, Ref: shipMain, SHA: c.SHA, Objects: c.Objects}
 	}
 	r.By("alice").Ruleset("signed", onEvery(signedRules()))
-	alone := domainOf(t, w)
+	alone := replayed(t, w)
 	w.Do("alice", protect(ship, "*", prdomain.ProtectionRule{Signatures: true}))
-	beside := domainOf(t, w)
+	beside := replayed(t, w)
 	r.By("alice").DeleteRuleset("signed")
-	protected := domainOf(t, w)
+	protected := replayed(t, w)
 	for _, c := range []struct {
 		name             string
 		p                eventlog.Payload
@@ -119,7 +120,7 @@ func TestChangesUnderSignedRulesets(t *testing.T) { //nolint:funlen // a table
 		}
 		for _, x := range []struct {
 			under, actor string
-			d            *prdomain.Domain
+			d            *domainstest.Old
 			want         string
 		}{
 			{"the ruleset", "bob", alone, c.ruleset}, {"the ruleset", "alice", alone, c.ruleset},

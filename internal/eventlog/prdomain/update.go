@@ -401,11 +401,17 @@ func CreationRefused(err error) bool {
 // refuseChange refuses the event's change of a branch, or of a tag, if its layers
 // do.
 func (d *Domain) refuseChange(ev eventlog.Event, a access, ref string, layers []Layer, c BranchChange) error {
-	vs, err := Violations(d.ruleActor(ev, a), layers, c)
+	return RefuseChange(d.ruleActor(ev, a), layers, c, ref, a.rs.fullName)
+}
+
+// RefuseChange refuses somebody's change of a branch, or of a tag, of a repository if its layers
+// do.
+func RefuseChange(by RuleActor, layers []Layer, c BranchChange, ref, repo string) error {
+	vs, err := Violations(by, layers, c)
 	if err != nil || len(vs) == 0 {
 		return err
 	}
-	return fmt.Errorf("%w: %s of %q in %s: %w", eventlog.ErrNotAllowed, c.Kind, ref, a.rs.fullName, &protectedError{kind: c.Kind, violations: vs})
+	return fmt.Errorf("%w: %s of %q in %s: %w", eventlog.ErrNotAllowed, c.Kind, ref, repo, &protectedError{kind: c.Kind, violations: vs})
 }
 
 // checkUpdate refuses a move of a branch to a commit its layers don't let the
@@ -415,7 +421,7 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 	if err := d.queueHolds(a, branch); err != nil {
 		return err
 	}
-	layers := syncedLayers(ev, d.layers(a.rs, branch))
+	layers := SyncedLayers(ev.Payload, d.layers(a.rs, branch))
 	if len(layers) == 0 {
 		return nil
 	}
@@ -423,7 +429,7 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 	if !ok {
 		return d.checkCreation(ev, a, store, branch, tip, planned...)
 	}
-	store = withPlanned(store, planned)
+	store = WithPlanned(store, planned)
 	c := BranchChange{
 		Kind: BranchUpdate, Checks: d.layerChecks(layers, a.rs.gateReports(tip, ev.At)), Pulls: map[string]int{},
 	}.Brings(store, old.SHA, tip)
@@ -442,19 +448,19 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 // ref, a revert's branch or a branch renamed to it. store and planned are
 // checkUpdate's. A commit the event itself makes has no reports.
 func (d *Domain) checkCreation(ev eventlog.Event, a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
-	if err := queueBranchRefused(branch); err != nil {
+	if err := QueueBranchRefused(branch); err != nil {
 		return err
 	}
 	layers := d.layers(a.rs, branch)
 	c := BranchChange{Kind: BranchCreation, Checks: d.layerChecks(layers, a.rs.gateReports(tip, ev.At))}
 	if AsksOf(layers).Signatures {
-		c = c.Starts(withPlanned(store, planned), tip, a.rs.tipsBefore(ev, store))
+		c = c.Starts(WithPlanned(store, planned), tip, a.rs.tipsBefore(ev, store))
 	}
 	return d.refuseChange(ev, a, branch, layers, c)
 }
 
-// withPlanned is the store, or a clone of it with the commits an event would make.
-func withPlanned(store *gitmodel.Store, planned []*gitmodel.Commit) *gitmodel.Store {
+// WithPlanned is the store, or a clone of it with the commits an event would make.
+func WithPlanned(store *gitmodel.Store, planned []*gitmodel.Commit) *gitmodel.Store {
 	if len(planned) == 0 {
 		return store
 	}
@@ -463,12 +469,4 @@ func withPlanned(store *gitmodel.Store, planned []*gitmodel.Commit) *gitmodel.St
 		store.Add(c)
 	}
 	return store
-}
-
-// checkDeletion refuses the deletion of a branch whose layers don't allow it.
-func (d *Domain) checkDeletion(ev eventlog.Event, a access, branch string) error {
-	if err := d.queueHoldsDeletion(a, branch, "deleting"); err != nil {
-		return err
-	}
-	return d.refuseChange(ev, a, branch, d.layers(a.rs, branch), BranchChange{Kind: BranchDeletion})
 }

@@ -5,7 +5,7 @@
 //	{"at":"2025-09-01T07:00:00Z","actor":"owen","type":"repo_created","payload":{...}}
 //
 // Join puts the two together as one flat seed, the base's lines and then the
-// delta's, each numbered ("seq") as the line it now is, which is what a log
+// delta's, each numbered ("seq") on from the base's last (Last), which is what a story
 // told in one piece saves. So a change to the base rewrites the base's file
 // and no delta, and every reader still loads the same log. A seed with no
 // header is flat already, and is returned as it is.
@@ -15,7 +15,7 @@
 //   - "extends" is the base's file, relative to the delta's own. A delta read
 //     without it isn't a seed: the header is no event, so the log refuses it.
 //   - "after", when there, is how many events the base had when the delta was
-//     written. IDs are made from sequence numbers, so a delta whose events
+//     written, those that the twin made of it by itself counted. IDs are made from sequence numbers, so a delta whose events
 //     name something by ID (a reply's "reply_to") is right only after exactly
 //     that many events: on a base of another length it is refused, ErrStale,
 //     where it would otherwise load and reply to the wrong comment. A delta
@@ -98,13 +98,8 @@ func Join(name string, seed []byte, open func(extends string) ([]byte, error)) (
 		return nil, fmt.Errorf("%s extends %s: %w: it has a header of its own", name, h.Extends, ErrBase)
 	}
 	out := make([]byte, 0, len(base)+len(events)+len(events)/8)
-	n := 0
-	for line := range bytes.Lines(base) {
-		out = append(out, line...)
-		if len(bytes.TrimSpace(line)) > 0 {
-			n++
-		}
-	}
+	n := Last(base)
+	out = append(out, base...)
 	if len(out) > 0 && out[len(out)-1] != '\n' {
 		out = append(out, '\n')
 	}
@@ -133,6 +128,25 @@ func Join(name string, seed []byte, open func(extends string) ([]byte, error)) (
 
 const seqKey = `{"seq":`
 
+// Last is the number of a flat seed's last line, which has it as "seq" or else is one more
+// than the line before. It is more than there are lines if the twin made events of its own
+// between them, which a seed doesn't have.
+func Last(seed []byte) (n int) {
+	for line := range bytes.Lines(seed) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		n++
+		if said, ok := bytes.CutPrefix(line, []byte(seqKey)); ok {
+			digits, _, _ := bytes.Cut(said, []byte(","))
+			if seq, err := strconv.Atoi(string(digits)); err == nil {
+				n = seq
+			}
+		}
+	}
+	return n
+}
+
 // Read is the flat seed of the file at path: Join, with a delta's base found
 // beside it.
 func Read(path string) ([]byte, error) {
@@ -159,12 +173,12 @@ func Delta(extends string, after int, base, whole []byte) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %w", ErrHeader, err)
 	}
 	out = append(out, '\n')
-	n := bytes.Count(base, []byte("\n"))
+	n := Last(base)
 	for line := range bytes.Lines(rest) {
 		n++
 		body, ok := bytes.CutPrefix(line, append(strconv.AppendInt([]byte(seqKey), int64(n), 10), ','))
 		if !ok {
-			return nil, fmt.Errorf("%w: line %d isn't numbered %d", ErrNotDelta, n, n)
+			return nil, fmt.Errorf("%w: a line isn't numbered %d, one after the last: %.80s", ErrNotDelta, n, line)
 		}
 		out = append(append(out, '{'), body...)
 	}

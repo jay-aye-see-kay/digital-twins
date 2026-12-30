@@ -41,7 +41,14 @@ func plannedFrom(t *testing.T, text []byte) (plan prdomain.Plan, ok bool) {
 	return plan, len(refusals) == 0
 }
 
+// eventsOf are all the events of a story, those that the twin made by itself too.
 func eventsOf(t *testing.T, w *story.World) []eventlog.Event {
+	t.Helper()
+	return replayed(t, w).Events()
+}
+
+// toldOf are those that it told.
+func toldOf(t *testing.T, w *story.World) []eventlog.Event {
 	t.Helper()
 	events, err := w.Events()
 	if err != nil {

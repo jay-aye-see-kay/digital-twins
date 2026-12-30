@@ -282,7 +282,7 @@ func (r *Reader) mayCreate(ctx context.Context, c orgproj.Credential, n pkgdomai
 		return err
 	}
 	if err := creator.Check(n); errors.Is(err, pkgdomain.ErrDeclined) {
-		return err //nolint:wrapcheck // the domain's refusal, whole
+		return err
 	} else if err != nil {
 		return notFound(n)
 	}

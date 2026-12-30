@@ -191,13 +191,13 @@ func environmentFeature() feature {
 	return feature{
 		Name:   "environments",
 		Tables: environmentTables(),
-		Handlers: map[eventlog.Type]handler{
-			prdomain.TypeEnvironmentConfigured:         handle(applyEnvironmentConfigured),
-			prdomain.TypeEnvironmentDeleted:            handle(applyEnvironmentDeleted),
-			prdomain.TypeDeploymentBranchPolicyCreated: handle(applyBranchPolicyCreated),
-			prdomain.TypeDeploymentBranchPolicyUpdated: handle(applyBranchPolicyUpdated),
-			prdomain.TypeDeploymentBranchPolicyDeleted: handle(applyBranchPolicyDeleted),
-			prdomain.TypeDeploymentsReviewed:           handle(applyDeploymentsReviewed),
+		Writes: map[eventlog.Type]projection.Write{
+			prdomain.TypeEnvironmentConfigured:         projection.Unchecked(applyEnvironmentConfigured),
+			prdomain.TypeEnvironmentDeleted:            projection.Unchecked(applyEnvironmentDeleted),
+			prdomain.TypeDeploymentBranchPolicyCreated: projection.Unchecked(applyBranchPolicyCreated),
+			prdomain.TypeDeploymentBranchPolicyUpdated: projection.Unchecked(applyBranchPolicyUpdated),
+			prdomain.TypeDeploymentBranchPolicyDeleted: projection.Unchecked(applyBranchPolicyDeleted),
+			prdomain.TypeDeploymentsReviewed:           projection.Unchecked(applyDeploymentsReviewed),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeEnvironmentConfigured:         moves,

@@ -3,13 +3,10 @@ package prdomain
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // The logs of GitHub Actions' jobs (card 317, docs/actions.md#logs). A runner tells a
@@ -40,10 +37,9 @@ type WorkflowRunLogsDeleted struct {
 func (WorkflowRunLogsDeleted) EventType() eventlog.Type { return TypeWorkflowRunLogsDeleted }
 
 // WithBlobs has the domain ask a store, and not only the events themselves, for the logs
-// and artifacts they name. It is for a new one, before Runners.
+// and artifacts they name. It is for a new one.
 func (d *Domain) WithBlobs(blobs blob.Source) *Domain {
-	d.blobs, d.runners = blobs, runners.New(d.checkRunnerRule, blobs)
-	d.runners.Why(d.whyNot)
+	d.blobs = blobs
 	return d
 }
 
@@ -94,72 +90,6 @@ type jobLogs struct {
 	last []CheckStep
 	// deleted is that they were, and that there will be none.
 	deleted bool
-}
-
-// checkLogs checks the logs in a report of a job, whose other parts are checked. The
-// twin's own reports have none, and nobody to refuse.
-func (p CheckRunUpdated) checkLogs(d *Domain, actor string, run *checkRun, twins bool) error {
-	blobs, inSteps := p.logBlobs(), len(run.logs.steps) > 0
-	for _, s := range p.Steps {
-		if s.Log == nil {
-			continue
-		}
-		inSteps = true
-		if s.Status == CheckQueued || s.Conclusion == ConclusionSkipped {
-			return fmt.Errorf("%w: step %d has a log, and didn't run", eventlog.ErrInvalid, s.Number)
-		}
-	}
-	switch {
-	case len(blobs) == 0 && !inSteps || twins:
-		return nil
-	case !orgdomain.IsActions(actor):
-		return fmt.Errorf("%w: only GitHub Actions' jobs have logs", eventlog.ErrInvalid)
-	case run.status == CheckQueued && p.Runner == nil && len(blobs) > 0:
-		return fmt.Errorf("%w: job %d has a log, and no runner has started it", eventlog.ErrInvalid, p.Run)
-	case (p.Log != nil || run.logs.whole) && inSteps:
-		return fmt.Errorf("%w: the log of job %d is told whole and by its steps: tell it one way", eventlog.ErrInvalid, p.Run)
-	}
-	for _, r := range blobs {
-		switch err := d.blobs.Check(r); {
-		case errors.Is(err, blob.ErrMissing):
-			return fmt.Errorf("%w: a log of job %d: %w. One of more than %d bytes is put at /_twin/blobs/{digest} first", eventlog.ErrReference, p.Run, err, blob.InlineMax)
-		case err != nil:
-			return fmt.Errorf("%w: a log of job %d: %w", eventlog.ErrInvalid, p.Run, err)
-		}
-	}
-	if !inSteps {
-		return nil
-	}
-	return p.checkStepLogs(run)
-}
-
-// checkStepLogs checks that no step's log is lost, told in this report or before it, and
-// once the job is over that each step that ran has one: a gap beside other steps' would be
-// seen by nobody who reads them.
-func (p CheckRunUpdated) checkStepLogs(run *checkRun) error {
-	steps := p.Steps
-	if len(steps) == 0 {
-		steps = run.logs.last
-	}
-	for _, n := range slices.Sorted(maps.Keys(run.logs.steps)) {
-		// Steps are numbered from 1, in order (checkSteps).
-		if n > len(steps) || steps[n-1].Status == CheckQueued || steps[n-1].Conclusion == ConclusionSkipped {
-			return fmt.Errorf("%w: step %d of job %d has told a log, and this report leaves the step out or says that it didn't run", eventlog.ErrInvalid, n, p.Run)
-		}
-	}
-	if p.Conclusion == "" {
-		return nil
-	}
-	for _, s := range steps {
-		switch {
-		case s.Conclusion == ConclusionSkipped || s.Log != nil || run.logs.steps[s.Number]:
-		case s.Status != CheckQueued:
-			return fmt.Errorf("%w: job %d is over and other steps have logs, but step %d, %q, has none: say \"\" if it wrote nothing", eventlog.ErrInvalid, p.Run, s.Number, s.Name)
-		case len(p.Steps) > 0 || p.Conclusion != ConclusionCancelled: // else the cancel skips it (reportJob, in prproj)
-			return fmt.Errorf("%w: job %d is over and other steps have logs, but step %d, %q, is still queued: say how it ended, such as %q", eventlog.ErrInvalid, p.Run, s.Number, s.Name, ConclusionSkipped)
-		}
-	}
-	return nil
 }
 
 func (p CheckRunUpdated) applyLogs(run *checkRun) {

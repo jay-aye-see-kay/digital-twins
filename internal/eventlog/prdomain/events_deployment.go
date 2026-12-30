@@ -195,7 +195,7 @@ type inactivation struct {
 // documented), or an App with the deployments permission at write, whatever
 // its role (believed, as a status's).
 func (d *Domain) deploymentAccess(ev eventlog.Event, repo string) (access, error) {
-	if !d.org.IsBot(ev.Actor) || byActions(ev) {
+	if !d.org.IsBot(ev.Actor) || ByActions(ev) {
 		return d.repoAccess(ev, repo, orgdomain.Write)
 	}
 	a, err := d.repoAccess(ev, repo, orgdomain.Read)
@@ -203,7 +203,7 @@ func (d *Domain) deploymentAccess(ev eventlog.Event, repo string) (access, error
 		return access{}, err
 	}
 	if orgdomain.LevelRank(d.org.BotGrant(ev, repo, permDeployments)) < orgdomain.LevelRank("write") {
-		return access{}, fmt.Errorf("%w: %q needs write on %s on %s", ErrAppPermission, ev.Actor, permDeployments, repo)
+		return access{}, fmt.Errorf("%w: %q needs write on %s on %s", orgdomain.ErrAppPermission, ev.Actor, permDeployments, repo)
 	}
 	return a, nil
 }

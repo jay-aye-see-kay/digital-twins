@@ -30,7 +30,7 @@ func actionsSettingsFeature() feature {
 			fork_approval TEXT
 		) STRICT`,
 		},
-		Handlers: map[eventlog.Type]handler{orgdomain.TypeActionsSettingsChanged: handle(applyActionsSettingsChanged)},
+		Writes: map[eventlog.Type]projection.Write{orgdomain.TypeActionsSettingsChanged: projection.Unchecked(applyActionsSettingsChanged)},
 		Bumps: map[eventlog.Type]rule{
 			orgdomain.TypeActionsSettingsChanged: none("a setting of Actions', which no read of the repository or the organisation shows (believed)"),
 		},
