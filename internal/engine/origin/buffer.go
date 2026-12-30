@@ -62,6 +62,16 @@ func Later(w http.ResponseWriter, r *http.Request, answer Answer) {
 	answer(w, r)
 }
 
+// Failed is ErrAnswered if the handler said that the twin failed (Fault), for whoever holds
+// the twin to end the request with. It takes the mark away.
+func (b *Buffer) Failed() error {
+	if b.Head.Get(faultHeader) == "" {
+		return nil
+	}
+	b.Head.Del(faultHeader)
+	return ErrAnswered
+}
+
 // Send answers the request with what the Buffer has, or what it was told to have Later.
 func (b *Buffer) Send(w http.ResponseWriter, r *http.Request) {
 	maps.Copy(w.Header(), b.Head)

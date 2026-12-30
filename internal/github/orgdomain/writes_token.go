@@ -103,8 +103,8 @@ func (p TokenIssued) CheckClientID() error {
 	return nil
 }
 
-// TokenRevoked is a token being revoked: it never works again, and its
-// string is never reused. A bot revokes its own installation token (DELETE
+// TokenRevoked is a token being revoked: it works no more, and only the harness
+// can issue one by its string again. A bot revokes its own installation token (DELETE
 // /installation/token); the harness may revoke any token.
 type TokenRevoked struct {
 	Token string `json:"token"`

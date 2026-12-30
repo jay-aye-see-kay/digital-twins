@@ -40,7 +40,7 @@ func (h Held) CatchUp() error { return h.s.catchUp() }
 // incomplete.
 func (h Held) Do(drafts ...write.Draft) (done []write.Write, failed int, err error) {
 	h.incomplete("the request wrote")
-	return h.s.do(drafts, true)
+	return h.s.do(drafts)
 }
 
 // Judge is what Do would refuse a write for now: nil, or its error. It changes nothing. It is
@@ -82,7 +82,7 @@ func (h Held) Clock() *clock.Clock { return h.s.clock }
 func (h Held) Seq() int64 { return h.s.state.Applied() }
 
 // NextDue is when time alone brings on something next, if anything.
-func (h Held) NextDue() (at time.Time, ok bool, err error) { return h.s.nextDue(time.Time{}) }
+func (h Held) NextDue() (at time.Time, ok bool, err error) { return h.s.nextDue() }
 
 // Changes is closed at the next change that something may be waiting for: a
 // write, or what Wake was called for. Ask

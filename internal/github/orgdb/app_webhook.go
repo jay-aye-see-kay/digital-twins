@@ -85,6 +85,12 @@ func subscribe(ctx context.Context, tx statedb.Tx, app string, events []string) 
 	return nil
 }
 
+// Subscriptions are the events that an App subscribes to, without the automatic ones.
+func Subscriptions(db statedb.DB, app int64) []string {
+	return statedb.All(db, func(r *sql.Rows) (name string, err error) { return name, scanErr(r.Scan(&name)) },
+		`SELECT name FROM app_webhook_events WHERE app_id = ? ORDER BY name`, app)
+}
+
 // dropSubscriptions removes the subscriptions an App's new permissions no
 // longer allow (orgdomain.KeptSubscriptions).
 func dropSubscriptions(ctx context.Context, tx statedb.Tx, p orgdomain.AppPermissionsChanged) error {

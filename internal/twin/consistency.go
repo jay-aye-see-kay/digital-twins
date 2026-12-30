@@ -7,24 +7,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
 )
 
-// Consistency reports the consistency settings in force at the clock's now
-// (card 023).
-func (t *Twin) Consistency(ctx context.Context) (consistency.Settings, error) {
-	t.held.Lock()
-	defer t.held.Unlock()
-	if err := t.held.CatchUp(); err != nil {
-		return consistency.Settings{}, err //nolint:wrapcheck // the twin says what is wrong with it
-	}
-	s, err := t.consistency.Settings(ctx)
-	if err != nil {
-		return consistency.Settings{}, fmt.Errorf("consistency: %w", err)
-	}
-	return s, nil
-}
-
 // Settings are the consistency settings in force, as an API request reads
-// them: only call it inside Exclusive, which holds the lock Consistency
-// takes.
+// them (card 023). Only use it inside Exclusive.
 func (t *Twin) Settings(ctx context.Context) (consistency.Settings, error) {
 	s, err := t.consistency.Settings(ctx)
 	if err != nil {
@@ -35,13 +19,8 @@ func (t *Twin) Settings(ctx context.Context) (consistency.Settings, error) {
 
 // InvitationLimits are the invitation rate limit the harness set, nil for
 // none, and the lifetime (seconds, 0 for never) in force at the clock's now (orgdomain.InvitationLimitsSet,
-// card 076).
+// card 076). Only use it inside Exclusive.
 func (t *Twin) InvitationLimits(ctx context.Context) (rateLimit *int, lifetimeSeconds int, err error) {
-	t.held.Lock()
-	defer t.held.Unlock()
-	if err := t.held.CatchUp(); err != nil {
-		return nil, 0, err //nolint:wrapcheck // the twin says what is wrong with it
-	}
 	rateLimit, lifetimeSeconds, err = t.reader.InvitationLimits(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("invitation limits: %w", err)

@@ -46,7 +46,7 @@ It is no visibility rule, as `mergeable`'s delay or a stale check run is: what i
 
 ## One that is refused
 
-A follow-up, a deadline or what a runner rule has a job do can be refused by its own check. That is a fault of the twin's, and never of whoever wrote last. By default, so in a test, it fails the request that it happens in, and all of that is rolled back. The twins' commands go on without it (`engine.Config.LeaveOut`), and say so: an error in the twin's own output, and `refused_follow_ups` in `GET /__control/status` (a count, 0 in a sound twin). It is offered again after the next write, as the state may take it by then.
+A follow-up, a deadline or what a runner rule has a job do can be refused by its own check. That is a fault of the twin's, and never of whoever wrote last. By default, so in a test, it fails the request that it happens in, and all of that is rolled back. The twins' commands go on without it (`engine.Config.LeaveOut`), and say so: an error in the twin's own output, and `refused_follow_ups` in `GET /__control/status` (a count, 0 in a sound twin). It is offered again after the next write, as the state may take it by then. A follow-up or a deadline that fails as it is asked, by a panic or by SQL that does, is left out in the same way.
 
 ## Clock and randomness
 

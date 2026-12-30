@@ -426,7 +426,7 @@ func (r *aRunner) hears(_ http.ResponseWriter, _ *http.Request, name string, p h
 }
 
 func (r *aRunner) report(job int64, members string) {
-	r.app.call(http.MethodPost, r.origin+"/__control/actions/job", "", fmt.Sprintf(`{"repo":"acme/ledger","run":%d,%s}`, job, members), http.StatusNoContent, nil)
+	r.app.call(http.MethodPost, r.origin+"/__control/runner/job", "", fmt.Sprintf(`{"repo":"acme/ledger","run":%d,%s}`, job, members), http.StatusNoContent, nil)
 }
 
 // TestRunnerRunsARequiredCheck is GitHub Actions end to end, with a runner that is a

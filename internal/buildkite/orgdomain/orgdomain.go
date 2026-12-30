@@ -87,7 +87,7 @@ func schema() []string {
 			scopes TEXT NOT NULL, -- a JSON list
 			created_at TEXT NOT NULL,
 			expires_at TEXT,
-			revoked INTEGER NOT NULL DEFAULT 0 -- it stays, as no other can have its text
+			revoked INTEGER NOT NULL DEFAULT 0 -- it stays, as only the harness gives its text again
 		) STRICT`,
 	}
 }

@@ -59,7 +59,7 @@ func appAuthTables() []string {
 		PRIMARY KEY (token, repo_id)
 	) STRICT, WITHOUT ROWID`,
 
-		// Revoked tokens (token_revoked): never a credential again.
+		// Revoked tokens (token_revoked): no credential, unless the harness issues one again.
 		`CREATE TABLE revoked_tokens (
 		token TEXT PRIMARY KEY REFERENCES tokens (token) ON DELETE NO ACTION,
 		revoked_at TEXT NOT NULL

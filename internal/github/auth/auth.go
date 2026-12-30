@@ -32,6 +32,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
@@ -204,7 +205,7 @@ func writeFailure(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrSuspended):
 		writeBody(w, http.StatusNotImplemented, SuspendedMessage(), "", "501")
 	default:
-		writeBody(w, http.StatusInternalServerError, "twin error: "+err.Error(), "", "500")
+		writeBody(w, http.StatusInternalServerError, origin.Fault(w, err), "", "500")
 	}
 }
 

@@ -379,21 +379,13 @@ func (t *toy) ring(w http.ResponseWriter, r *http.Request) {
 }
 
 func (t *toy) jams(ctx context.Context) (any, error) {
-	n := 0
-	err := t.Exclusive(func() (err error) {
-		n, err = t.one(ctx, `SELECT count(*) FROM jams`)
-		return err
-	})
-	return map[string]int{"rules": n}, err //nolint:wrapcheck // for the test to see
+	n, err := t.one(ctx, `SELECT count(*) FROM jams`)
+	return map[string]int{"rules": n}, err
 }
 
 func (t *toy) lag(ctx context.Context) (any, error) {
-	n := 0
-	err := t.Exclusive(func() (err error) {
-		n, err = t.one(ctx, `SELECT seconds FROM lag`)
-		return err
-	})
-	return lagSet{Seconds: n}, err //nolint:wrapcheck // for the test to see
+	n, err := t.one(ctx, `SELECT seconds FROM lag`)
+	return lagSet{Seconds: n}, err
 }
 
 func (t *toy) handler() http.Handler {
@@ -669,7 +661,7 @@ func TestToyControl(t *testing.T) {
 	c.want(200, `{"rules":0}`, "DELETE", "/__control/faults", "")
 	c.want(201, "", "POST", "/doors/front/ring", "")
 	c.want(200, `{"rules":1}`, "POST", "/__control/faults", `{"door":"front"}`)
-	c.want(400, `bad request: want a jam, such as {\"door\": \"front\"}: json: unknown field`, "POST", "/__control/faults", `{"gate":"front"}`)
+	c.want(400, `unknown field \"gate\"; want a jam, such as {\"door\": \"front\"}`, "POST", "/__control/faults", `{"gate":"front"}`)
 	c.want(200, `{"seconds":2}`, "PUT", "/__control/consistency", `{"seconds":2}`)
 	c.want(200, `{"seconds":2}`, "GET", "/__control/consistency", "")
 

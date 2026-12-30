@@ -59,7 +59,7 @@ func (p UserCreated) Valid() error {
 
 func validTimeZone(name string) error {
 	if _, err := time.LoadLocation(name); err != nil || name == "Local" {
-		return fmt.Errorf("%w: time zone %q", write.ErrInvalid, name)
+		return fmt.Errorf("%w: the time_zone %q is none of the tz database's", write.ErrInvalid, name)
 	}
 	return nil
 }
@@ -118,7 +118,7 @@ func (m TwoFactor) Valid() error {
 	case TwoFactorOff, TwoFactorSMS, TwoFactorSecure:
 		return nil
 	}
-	return fmt.Errorf("%w: two-factor method %q", write.ErrInvalid, m)
+	return fmt.Errorf("%w: %q is neither off, sms nor secure", write.ErrInvalid, m)
 }
 
 // UserTwoFactorSet is a user turning two-factor authentication on or off, or

@@ -76,7 +76,7 @@ func TestClockErrors(t *testing.T) {
 		{"both", `{"set":"2027-01-01T00:00:00Z","advance":"1s"}`, 400, "exactly one"},
 		{"neither", `{}`, 400, "exactly one"},
 		{"an unknown field", `{"to":"2027-01-01T00:00:00Z"}`, 400, "unknown field"},
-		{"not JSON", `nope`, 400, "bad request"},
+		{"not JSON", `nope`, 400, "it isn't JSON"},
 		{"a bad time", `{"set":"tomorrow"}`, 400, "tomorrow"},
 		{"a bad duration", `{"advance":"soon"}`, 400, "soon"},
 	}

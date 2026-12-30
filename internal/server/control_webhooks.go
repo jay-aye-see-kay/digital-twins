@@ -23,7 +23,7 @@ func (c *ownControl) webhooks() control.Routes {
 		control.FailWith(w, statusFor(twin.ErrNoWebhooks), twin.ErrNoWebhooks)
 	}
 	return control.Routes{
-		"/__control/webhooks": {http.MethodGet: off}, "/__control/webhooks/deliver": {http.MethodPost: off}, "/__control/webhooks/wait": {http.MethodPost: off},
+		"/__control/webhooks": {http.MethodGet: off, http.MethodDelete: off}, "/__control/webhooks/deliver": {http.MethodPost: off}, "/__control/webhooks/wait": {http.MethodPost: off},
 	}
 }
 

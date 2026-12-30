@@ -27,7 +27,7 @@
 // The state and the clock are guarded by ONE mutex, held for the whole of every
 // operation that touches either:
 //
-//   - each method of Shell takes it itself, but Clock, Ask, Rand and Blobs;
+//   - each method of Shell takes it itself, but Clock, Ask, StatusHeld, Rand and Blobs;
 //   - an API request runs inside Exclusive, so a handler sees one consistent
 //     state for the whole request, and all it does is one transaction (Requests, below);
 //   - a twin that needs the mutex for less, to call a consumer between two holds
@@ -91,16 +91,16 @@ type Config struct {
 	// of it beside the modules, such as the webhooks it owes. A nil one is passed over.
 	Around []statedb.Around
 	// LeaveOut has the twin go on without a write of its own that is refused, a follow-up
-	// or a deadline, and say so in its log and its Status. It is a fault of the twin's, so
-	// without LeaveOut it fails what it happens in, for a test to see. A command says
-	// command.LeaveOut.
+	// or a deadline, or a question for them that fails, and say so in its log and its Status. It
+	// is a fault of the twin's, so without LeaveOut it fails what it happens in, for a test to
+	// see. A command says command.LeaveOut.
 	LeaveOut bool
 	// Logger gets the twin's own diagnostics. Nil discards them.
 	Logger *slog.Logger
 }
 
 // Shell is the state and the clock behind the one lock, which
-// each of its methods takes but Clock, Ask, Rand and Blobs. A twin embeds it, so that whoever
+// each of its methods takes but Clock, Ask, StatusHeld, Rand and Blobs. A twin embeds it, so that whoever
 // has the twin has them.
 type Shell struct {
 	mu        sync.Mutex
@@ -108,8 +108,8 @@ type Shell struct {
 	random    *rng.Source
 	stood     standing // as the clock's row has it, zero if that is yet to be written
 	state     *statedb.State
-	followUps []statedb.FollowUp
-	deadlines []statedb.Deadline
+	followUps []question[statedb.FollowUp]
+	deadlines []question[statedb.Deadline]
 	around    []statedb.Around
 	own       own
 	// quiet is a time that nothing is due before while the state stays (due), as most
@@ -140,8 +140,12 @@ func New(cfg Config) (*Shell, Held, error) {
 		own: own{leaveOut: cfg.LeaveOut, logger: logger},
 	}
 	for _, m := range s.state.Modules() {
-		s.followUps = append(s.followUps, m.FollowUps...)
-		s.deadlines = append(s.deadlines, m.Deadlines...)
+		for i, asks := range m.FollowUps {
+			s.followUps = append(s.followUps, question[statedb.FollowUp]{fmt.Sprintf("follow-up %d of %s", i+1, m.Name), asks})
+		}
+		for i, asks := range m.Deadlines {
+			s.deadlines = append(s.deadlines, question[statedb.Deadline]{fmt.Sprintf("deadline %d of %s", i+1, m.Name), asks})
+		}
 	}
 	s.state.Bind(func() time.Time { return s.clock.Now() })
 	err := s.stand(cfg.Clock, cfg.Rand)
@@ -215,8 +219,8 @@ type Status struct {
 	Clock ClockState
 	// NextDue is when time alone brings on something next, nil for never.
 	NextDue *time.Time
-	// RefusedOwn is how many writes the twin offered itself and refused: more than 0 is a
-	// fault of the twin's (Config.LeaveOut).
+	// RefusedOwn is how many writes the twin offered itself and refused, and how many of its
+	// questions failed: more than 0 is a fault of the twin's (Config.LeaveOut).
 	RefusedOwn int
 	RandomSeed uint64
 }
@@ -228,8 +232,13 @@ func (s *Shell) Status() (Status, error) {
 	if err := s.catchUp(); err != nil {
 		return Status{}, err
 	}
+	return s.StatusHeld()
+}
+
+// StatusHeld is Status for who holds the twin. Only use it inside Exclusive.
+func (s *Shell) StatusHeld() (Status, error) {
+	at, ok, err := s.nextDue() // which may refuse one more
 	out := Status{RandomSeed: s.random.Seed(), Seq: s.state.Applied(), Clock: s.clockState(), RefusedOwn: len(s.own.refused)}
-	at, ok, err := s.nextDue(time.Time{})
 	if ok {
 		out.NextDue = &at
 	}
@@ -281,10 +290,11 @@ func (s *Shell) ReadClock() ClockState {
 // Image is the twin's world as it is, for another to go on from (NewState): all that its
 // answers come from, its clock and what requests used up included.
 func (s *Shell) Image() (img *statedb.Image, err error) {
-	return img, s.asItIs(func() error {
+	err = s.asItIs(func() error {
 		img, err = s.state.Image(context.Background())
 		return err //nolint:wrapcheck // it says what it is
 	})
+	return img, err //nolint:wrapcheck // as above
 }
 
 // Save is Image to a file, for the build given alone (statedb.Saved).

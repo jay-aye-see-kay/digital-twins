@@ -3,8 +3,11 @@ package graphql
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/vektah/gqlparser/v2/gqlerror"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Sentinel errors, wrapped by the errors a resolver returns so a test can
@@ -56,6 +59,28 @@ func newError(cause error, typ, format string, args ...any) *gqlerror.Error {
 		e.Extensions = map[string]any{extType: typ}
 	}
 	return e
+}
+
+// ownFault is an error as it is if it is one of GitHub's (newError), and else a fault of the
+// twin's own, which fails the whole request (faultIn).
+func ownFault(err error) error {
+	if _, github := errors.AsType[*gqlerror.Error](err); err == nil || github {
+		return err
+	}
+	if !errors.Is(err, statedb.ErrFault) {
+		err = fmt.Errorf("%w: %w", statedb.ErrFault, err)
+	}
+	return &gqlerror.Error{Err: err, Message: err.Error()}
+}
+
+// faultIn is the first fault of the twin's own in an answer, as the query has its fields, or nil.
+func faultIn(errs gqlerror.List) error {
+	for _, e := range slices.SortedStableFunc(slices.Values(errs), compareErrors) {
+		if errors.Is(e, statedb.ErrFault) {
+			return e.Err
+		}
+	}
+	return nil
 }
 
 func notFound(format string, args ...any) *gqlerror.Error {

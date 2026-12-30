@@ -23,7 +23,7 @@ None is accepted yet. Each has what is recommended, and why. [The five that most
 
 **2. A method that isn't served answers HTTP 200 and `{"ok": false, "error": "twin_not_implemented"}`.** Not a 501: Slack's own Node client tries one again for half an hour. [Why, and what is against it](#not-implemented).
 
-**3. In this repository, a binary of its own, a log of its own, one listener.** `slack-twin` beside the other three, its packages under `internal/slack`, on [the engine](server.md#the-engine), as [Buildkite's first two decisions](buildkite.md#decisions-to-make). The lint rule that keeps twins apart has a fourth.
+**3. In this repository, a binary of its own, a world of its own, one listener.** `slack-twin` beside the other three, its packages under `internal/slack`, on [the engine](server.md#the-engine), as [Buildkite's first two decisions](buildkite.md#decisions-to-make). The lint rule that keeps twins apart has a fourth.
 
 - _One listener_, where npm's twin has two: Slack has four hosts (`slack.com`, `hooks.slack.com`, `files.slack.com`, a websocket's), but a client is told only the first. Every other address reaches it inside an answer or a payload (`response_url`, `upload_url`, `url_private`, a websocket's `url`, an incoming webhook's `url`), so the twin writes its own origin there (twin). The SDKs take the first as one setting (`slackApiUrl`, `base_url`) [N] [Y].
 - _To change later_: a listener for each host is flags, and changes no event.
@@ -138,7 +138,7 @@ All [D1] unless said.
 - **An app that isn't on the Marketplace** and is installed outside its own organisation has Tier 1 and at most 15 messages for `conversations.history` and `conversations.replies`, if it was made after 2025-05-29 [D22]. An app has a `distribution` (`internal`, `unlisted`, `marketplace`), `internal` unless its `app_created` says otherwise (twin).
 - **Events sent**: 30,000 an hour for an app in a workspace, and past them `app_rate_limited` each minute [D4]. With [the events](#what-is-sent).
 - **Incoming webhooks**: one a second, as messages are.
-- **The counts aren't in the log**, as [the other twins'](rate-limits.md) aren't. `PUT /__control/limits` raises or lowers a tier or a method for an app, as an event, so a seed can have it.
+- **The counts are no writes**, as [the other twins'](rate-limits.md) aren't. `PUT /__control/rate-limits`, which turns the limits off and on in every twin, raises or lowers a tier or a method for an app too.
 
 ### Faults
 
@@ -419,7 +419,7 @@ What a person would look at, and no API of Slack's gives an app, is on the contr
 | `ephemeral?user=&channel=` | The ephemeral messages a user was sent |
 | `authorizations` | OAuth requests waiting for a person |
 | `unserved` | Every [`twin_not_implemented`](#not-implemented) answered |
-| `limits`, `faults` | [Above](#rate-limits) |
+| `rate-limits`, `faults` | [Above](#rate-limits) |
 
 A person may also act through the Web API, with a user's token: that is an app acting for them, and a different path of Slack's (it needs scopes; a person in a client needs none).
 

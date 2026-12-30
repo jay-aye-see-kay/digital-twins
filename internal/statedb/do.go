@@ -183,7 +183,7 @@ const (
 // attempt runs fn and commits it, or if either fails has all be as it was.
 func (p *State) attempt(tx Tx, fn func(tx Tx) error, commit, rollback func() error) error {
 	applied, last, wrote, at := p.applied, p.last, p.wrote, p.at
-	err := caught(func() error { return fn(tx) })
+	err := Caught(func() error { return fn(tx) })
 	p.at = at
 	if err == nil {
 		if err = commit(); err == nil {
@@ -208,7 +208,7 @@ func (p *State) Ask(ctx context.Context, fn func(db DB) error) error {
 	if _, err := p.Read(ctx); err != nil {
 		return err
 	}
-	return caught(func() error { return fn(DB{ctx, p.reads}) })
+	return Caught(func() error { return fn(DB{ctx, p.reads}) })
 }
 
 // Do does one write, which has its time and its number, inside Atomically: its module
@@ -284,8 +284,8 @@ func (p *State) check(db DB, m *Module, w write.Write) error {
 	return nil
 }
 
-// caught runs fn, and makes a panic an error that says where it was.
-func caught(fn func() error) (err error) {
+// Caught runs fn, and makes a panic ErrFault, which says where it was.
+func Caught(fn func() error) (err error) {
 	defer func() {
 		if thrown := recover(); thrown != nil {
 			err = fmt.Errorf("%w: %v (%s)", ErrFault, thrown, strings.Join(thrownAt(), " < "))

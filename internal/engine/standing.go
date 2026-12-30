@@ -21,7 +21,7 @@ func module() statedb.Module {
 	return statedb.Module{Name: "engine", Schema: append([]string{
 		`CREATE TABLE clock (one INTEGER PRIMARY KEY, now TEXT NOT NULL, runs INTEGER NOT NULL, step INTEGER NOT NULL, seed TEXT NOT NULL) STRICT`,
 		`CREATE TABLE streams (name TEXT PRIMARY KEY, position BLOB NOT NULL) STRICT`,
-		// By what was offered (keyOf). left_out is own.refused's value.
+		// By what was offered (keyOf), or the question. left_out is own.refused's value.
 		`CREATE TABLE refused_own (offer TEXT PRIMARY KEY, left_out INTEGER NOT NULL) STRICT`,
 	}, blob.Tables()...)}
 }

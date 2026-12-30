@@ -58,7 +58,7 @@ func TestMemoAnswersAsTheServerDoes(t *testing.T) {
 		{http.MethodPost, "/graphql", `{"query":"{ rateLimit { used } }"}`, false, false},
 		{http.MethodGet, "/rate_limit", "", false, false},
 		{http.MethodGet, "/__control/status", "", false, false},
-		{http.MethodPost, "/__control/actions/job", "{}", false, true},
+		{http.MethodPost, "/__control/runner/job", "{}", false, true},
 		{http.MethodPost, "/__control/clock", "{}", false, true},
 		{http.MethodPatch, "/repos/acme/api", "{}", false, true},
 	} {

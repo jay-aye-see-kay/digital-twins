@@ -225,7 +225,7 @@ func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, 
 	viewer := cred.Viewer
 	m, err := h.meters.For(r.Context(), r, cred)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: op.id, Status: "500"})
+		writeFault(w, op.id, err)
 		return
 	}
 	// The second hop models a content host, not another API call. An
@@ -240,7 +240,7 @@ func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, 
 	if !free {
 		if refused, err := m.RefuseExhausted(w, resource, 1); refused || err != nil {
 			if err != nil {
-				writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: op.id, Status: "500"})
+				writeFault(w, op.id, err)
 			}
 			return
 		}
@@ -258,7 +258,7 @@ func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, 
 	}
 	b, err := m.Spend(resource, cost)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: op.id, Status: "500"})
+		writeFault(w, op.id, err)
 		return
 	}
 	if op.id == octocatOp {
@@ -415,7 +415,7 @@ func (h *Handler) apiError(ctx context.Context, w http.ResponseWriter, _ *http.R
 		_ = x.notFound()
 		x.problem.write(w, x)
 	default:
-		writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: x.op.id, Status: "500"})
+		writeFault(w, x.op.id, err)
 	}
 }
 
@@ -430,10 +430,7 @@ func badPathParam(err error) bool {
 // doesn't know. Tests route every generated operation, so this shouldn't
 // happen.
 func (h *Handler) routingBug(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusInternalServerError, errorBody{
-		Message: fmt.Sprintf("twin error: %v: %s %s", ErrRouting, r.Method, r.URL.EscapedPath()),
-		Status:  "500",
-	})
+	writeFault(w, "", fmt.Errorf("%w: %s %s", ErrRouting, r.Method, r.URL.EscapedPath()))
 }
 
 // restDocs is the documentation_url GitHub puts on its generic errors.
@@ -461,6 +458,11 @@ func writeNotImplemented(w http.ResponseWriter, op operation) {
 		Operation:        op.id,
 		Status:           "501",
 	})
+}
+
+// writeFault is the twin's answer to a fault of its own, of the operation, if it is known.
+func writeFault(w http.ResponseWriter, operation string, err error) {
+	writeJSON(w, http.StatusInternalServerError, errorBody{Message: origin.Fault(w, err), Operation: operation, Status: "500"})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body errorBody) {

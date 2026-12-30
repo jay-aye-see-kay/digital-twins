@@ -100,6 +100,8 @@ func (p ClusterUpdated) apply(tx statedb.Tx, _ write.Write) {
 func ClusterWith(db statedb.DB, organization, name, defaultQueue string) (all []write.Payload) {
 	if _, err := ClusterID(db, organization, name); err != nil {
 		all = append(all, ClusterCreated{Organization: organization, Name: name})
+	} else if defaultQueue == "" { // nothing is said of it
+		return nil
 	}
 	if _, _, err := queue(db, organization, name, defaultQueue); err != nil {
 		all = append(all, QueueCreated{Organization: organization, Cluster: name, Key: defaultQueue})

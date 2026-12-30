@@ -1,15 +1,15 @@
 package server
 
 import (
+	"cmp"
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
 	"slices"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
@@ -41,8 +41,8 @@ func (c ownControl) consistency(ctx context.Context) (any, error) {
 
 const wantDownloads = `a run of days, such as {"package": "@initech/web", "from": "2026-01-01", "days": [120, 95], "versions": "1.0.0"}`
 
-func countDownloads(_ *http.Request, _ statedb.DB, do engine.Doer, body countdomain.DownloadsCounted) (any, error) {
-	_, err := do(write.Draft{Actor: write.HarnessActor, Payload: body})
+func countDownloads(_ *http.Request, _ statedb.DB, do control.Doer, body countdomain.DownloadsCounted) (any, error) {
+	_, err := do(control.By(write.HarnessActor, "", body))
 	return nil, err
 }
 
@@ -50,14 +50,14 @@ const wantUser = `a user, such as {"email": "ada@initech.test", "tokens": {"ada-
 
 // userJSON is what a PUT of a user changes. All but the tokens is said once, as they sign up.
 type userJSON struct {
-	Email     *string               `json:"email"`
-	TwoFactor *orgdomain.TwoFactor  `json:"two_factor"`
-	Paid      *bool                 `json:"paid"`
-	Tokens    map[string]*tokenJSON `json:"tokens"`
+	Email     *string                    `json:"email"`
+	TwoFactor *orgdomain.TwoFactor       `json:"two_factor"`
+	Paid      *bool                      `json:"paid"`
+	Tokens    map[string]json.RawMessage `json:"tokens"`
 }
 
 // tokenJSON is a token to be, in the words of POST /-/npm/v1/tokens. One that says no more than
-// when it ends is a session, as npm login makes. A null one is to be no longer.
+// when it ends is a session, as npm login makes.
 type tokenJSON struct {
 	Name        string               `json:"name"`
 	Description string               `json:"description"`
@@ -72,8 +72,12 @@ type tokenJSON struct {
 }
 
 func (t tokenJSON) issued(token, user string) orgdomain.TokenIssued {
+	scopes := make([]string, len(t.Scopes))
+	for i, s := range t.Scopes {
+		scopes[i] = orgdomain.ScopeName(s)
+	}
 	p := orgdomain.TokenIssued{
-		Token: token, User: user, Kind: orgdomain.Session, Name: t.Name, Description: t.Description, Packages: t.Packages, Scopes: t.Scopes, Access: t.Access,
+		Token: token, User: user, Kind: orgdomain.Session, Name: t.Name, Description: t.Description, Packages: t.Packages, Scopes: scopes, Access: t.Access,
 		Orgs: t.Orgs, OrgAccess: t.OrgAccess, Bypass2FA: t.Bypass2FA, CIDR: t.CIDR, ExpiresAt: t.ExpiresAt,
 	}
 	if p.Limited() {
@@ -82,28 +86,21 @@ func (t tokenJSON) issued(token, user string) orgdomain.TokenIssued {
 	return p
 }
 
-func (c ownControl) putUser(r *http.Request, db statedb.DB, do engine.Doer, body userJSON) (any, error) {
+func (c ownControl) putUser(r *http.Request, db statedb.DB, do control.Doer, body userJSON) (any, error) {
 	name := r.PathValue("name")
-	var writes []write.Draft
+	var writes []control.Write
 	if is, there := orgdomain.User(db, name); there {
-		if err := errors.Join(control.Same("email of "+name, body.Email, is.Email), control.Same("two_factor of "+name, body.TwoFactor, is.TwoFactor), control.Same("paid of "+name, body.Paid, is.Paid)); err != nil {
-			return nil, err
+		if err := cmp.Or(control.Same("email", body.Email, is.Email), control.Same("two_factor", body.TwoFactor, is.TwoFactor), control.Same("paid", body.Paid, is.Paid)); err != nil {
+			return nil, err //nolint:wrapcheck // it is control's
 		}
 	} else {
-		writes = append(writes, write.Draft{Actor: name, Payload: orgdomain.UserCreated{Name: name, Email: valueOf(body.Email), TwoFactor: valueOf(body.TwoFactor), Paid: valueOf(body.Paid)}})
+		writes = append(writes, control.By(name, "", orgdomain.UserCreated{Name: name, Email: valueOf(body.Email), TwoFactor: valueOf(body.TwoFactor), Paid: valueOf(body.Paid)}))
 	}
-	tokens, err := control.Tokens(name, body.Tokens, func(token string, t *tokenJSON) (string, bool, error) {
-		is, err := c.twin.Who().Token(r.Context(), token)
-		if errors.Is(err, orgdomain.ErrNotFound) {
-			return "", false, nil
-		}
-		return is.User, err == nil && t != nil && t.issued(token, name).There(db), err //nolint:wrapcheck // as above
-	}, func(token string, t *tokenJSON) write.Payload {
-		if t == nil {
-			return orgdomain.TokenRevoked{Token: token}
-		}
-		return t.issued(token, name)
-	})
+	tokens, err := control.Tokens(name, body.Tokens, func(token string) (holder string, t tokenJSON, err error) {
+		is := orgdomain.TokenNow(db, token)
+		return is.User, tokenJSON{is.Name, is.Description, is.Packages, is.Scopes, is.Access, is.Orgs, is.OrgAccess, is.Bypass2FA, is.CIDR, is.ExpiresAt}, nil
+	}, func(token string, t tokenJSON) write.Payload { return t.issued(token, name) },
+		func(token string) write.Payload { return orgdomain.TokenRevoked{Token: token} })
 	if err == nil {
 		_, err = do(append(writes, tokens...)...)
 	}
@@ -125,43 +122,40 @@ type orgJSON struct {
 	Owner string `json:"owner"`
 	Paid  *bool  `json:"paid"`
 	// Members are who has which role, null for who leaves.
-	Members map[string]orgdomain.Role `json:"members"`
-	Teams   map[string]*teamJSON      `json:"teams"` // null for one that goes
+	Members map[string]*orgdomain.Role `json:"members"`
+	Teams   map[string]*teamJSON       `json:"teams"` // null for one that goes
 }
 
 type teamJSON struct {
-	Members  []string                        `json:"members"`  // all of them
-	Packages map[string]orgdomain.Permission `json:"packages"` // null for one that it has no longer
+	Members  []string                         `json:"members"`  // all of them
+	Packages map[string]*orgdomain.Permission `json:"packages"` // null for one that it has no longer
 }
 
-func putOrg(r *http.Request, db statedb.DB, do engine.Doer, body orgJSON) (any, error) {
+func putOrg(r *http.Request, db statedb.DB, do control.Doer, body orgJSON) (any, error) {
 	name := r.PathValue("name")
 	var pays bool
 	switch there := db.Get(`SELECT paid FROM orgs WHERE name = ?`, []any{name}, &pays); {
 	case !there && body.Owner == "":
-		return nil, fmt.Errorf("%w: there is no organization %q, and a new one has an owner", write.ErrInvalid, name)
+		return nil, control.Of("owner", fmt.Errorf("%w: there is no organization %q, and a new one has an owner", write.ErrInvalid, name))
 	case !there:
-		if _, err := do(write.Draft{Actor: body.Owner, Payload: orgdomain.OrgCreated{Name: name, Paid: valueOf(body.Paid)}}); err != nil {
-			return nil, err
+		if _, err := do(control.By(body.Owner, "", orgdomain.OrgCreated{Name: name, Paid: valueOf(body.Paid)})); err != nil {
+			return nil, control.OfReference("owner", err)
 		}
 	case body.Owner != "" && orgdomain.RoleOf(db, name, body.Owner) != orgdomain.Owner:
-		return nil, fmt.Errorf("%w: %s is there and %s doesn't own it", write.ErrInvalid, name, body.Owner)
+		return nil, control.Of("owner", fmt.Errorf("%w: %s is there and %s doesn't own it", write.ErrInvalid, name, body.Owner))
 	default:
-		if err := control.Same("paid of "+name, body.Paid, pays); err != nil {
+		if err := control.Same("paid", body.Paid, pays); err != nil {
 			return nil, err
 		}
 	}
-	var writes []write.Draft
-	harness := func(p write.Payload) {
-		writes = append(writes, write.Draft{Actor: write.HarnessActor, Payload: p})
-	}
+	var writes []control.Write
 	for _, user := range slices.Sorted(maps.Keys(body.Members)) {
-		switch role := body.Members[user]; role { //nolint:exhaustive // the others are a change
-		case orgdomain.RoleOf(db, name, user):
-		case "":
-			harness(orgdomain.OrgMemberRemoved{Org: name, User: user})
-		default:
-			harness(orgdomain.OrgMemberSet{Org: name, User: user, Role: role})
+		is, member := orgdomain.RoleOf(db, name, user), "members."+user
+		switch role := body.Members[user]; {
+		case role != nil && *role != is:
+			writes = append(writes, control.By(write.HarnessActor, member, orgdomain.OrgMemberSet{Org: name, User: user, Role: *role}))
+		case role == nil && is != "":
+			writes = append(writes, control.By(write.HarnessActor, member, orgdomain.OrgMemberRemoved{Org: name, User: user}))
 		}
 	}
 	if _, err := do(writes...); err != nil { // who is in which team by then is asked next
@@ -170,7 +164,7 @@ func putOrg(r *http.Request, db statedb.DB, do engine.Doer, body orgJSON) (any, 
 	writes = nil
 	for _, team := range slices.Sorted(maps.Keys(body.Teams)) {
 		for _, p := range body.Teams[team].changes(db, name, team) {
-			harness(p)
+			writes = append(writes, control.By(write.HarnessActor, "teams."+team, p))
 		}
 	}
 	_, err := do(writes...)
@@ -200,12 +194,12 @@ func (t *teamJSON) changes(db statedb.DB, org, team string) (all []write.Payload
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(t.Packages)) {
-		switch may := t.Packages[name]; may { //nolint:exhaustive // as above
-		case orgdomain.TeamAccess(db, org, team, name):
-		case "":
+		is := orgdomain.TeamAccess(db, org, team, name)
+		switch may := t.Packages[name]; {
+		case may != nil && *may != is:
+			all = append(all, orgdomain.TeamAccessSet{Org: org, Team: team, Package: name, Permission: *may})
+		case may == nil && is != "":
 			all = append(all, orgdomain.TeamAccessRemoved{Org: org, Team: team, Package: name})
-		default:
-			all = append(all, orgdomain.TeamAccessSet{Org: org, Team: team, Package: name, Permission: may})
 		}
 	}
 	return all

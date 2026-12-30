@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -83,6 +85,7 @@ func arranged(t *testing.T) (f *fixture, put func(path, body string) string, ref
 		if got.status != status || !strings.Contains(got.raw, says) || f.seq() != before {
 			t.Errorf("PUT %s %s: %d %s, want %d with %s, and nothing written", path, body, got.status, got.raw, status, says)
 		}
+		controltest.Plain(t, got.raw)
 	}
 	return f, put, refused
 }
@@ -110,13 +113,7 @@ func TestUsersAndOrganizationsByRequest(t *testing.T) {
 	if me["name"] != "A" || user != `{"id":"`+me["id"].(string)+`"}` { //nolint:forcetypeassert // a UUID
 		t.Errorf("%s is %v", user, me)
 	}
-	refused(422, `b@x has no token`, "users/b@x", `{"tokens":{"t":null}}`)
-	refused(422, "already exists", "users/b@x", `{"tokens":{"t":{`+reads+`}}}`)
-	refused(422, "already exists", "users/a@x", `{"tokens":{"t":{"organization":"x","description":"Other","scopes":[]}}}`)
-	put("users/a@x", `{"tokens":{"t":null,"never":null}}`)
-	f.ask("user/get-current-user", "/v2/user", "t", http.StatusUnauthorized)
-	refused(422, "already exists", "users/a@x", `{"tokens":{"t":{`+reads+`}}}`) // gone for good
-	refused(422, "the name of a@x is A", "users/a@x", `{"name":"Z"}`)
+	refused(422, "name: it was made with A", "users/a@x", `{"name":"Z"}`)
 	refused(422, "a user has a name", "users/c@x", `{}`)
 	refused(422, "organization", "users/c@x", `{"name":"C","tokens":{"c":{"organization":"y","description":"C","scopes":[]}}}`)
 	refused(400, "want a user, such as", "users/c@x", `{"email":"c@x"}`)
@@ -124,15 +121,44 @@ func TestUsersAndOrganizationsByRequest(t *testing.T) {
 	refused(422, "a new one has an owner", "orgs/y", `{"name":"Y"}`)
 	refused(422, `\"c@x\"`, "orgs/y", `{"owner":"c@x","name":"Y"}`)
 	refused(422, `\"c@x\"`, "orgs/x", `{"owner":"c@x"}`)
-	refused(422, "the name of x is X", "orgs/x", `{"name":"Z"}`)
+	refused(422, "name: it was made with X", "orgs/x", `{"name":"Z"}`)
 	refused(422, "who isn't an administrator", "orgs/x", `{"members":{"a@x":"member"}}`)
-	refused(422, "neither admin nor member", "orgs/x", `{"members":{"b@x":null}}`)
+	refused(422, "members.b@x: the twin has nobody leave", "orgs/x", `{"members":{"b@x":null}}`)
 	refused(422, "maximum_build_lifetime is 1 to", "orgs/x", `{"maximum_build_lifetime":0}`)
 	put("orgs/x", `{"default_command_step_timeout":5,"maximum_build_lifetime":60,"rate_limits":{"rest_user":7}}`)
 	limits := f.send(http.MethodGet, "/v2/user", "Bearer ends", "").header
 	if got := limits.Get("Ratelimit-User-Limit"); got != "7" {
 		t.Errorf("a user may ask %q times a minute: %v", got, limits)
 	}
+}
+
+// TestTokensByRequest: a token is what a PUT last said of it, whether it was revoked or not, and
+// only its holder's to change.
+func TestTokensByRequest(t *testing.T) {
+	t.Parallel()
+	f, put, refused := arranged(t)
+	put("users/a@x", `{"name":"A"}`)
+	put("users/b@x", `{"name":"B"}`)
+	put("orgs/x", theOrg)
+	put("users/a@x", `{"tokens":{"t":{`+reads+`}}}`)
+	refused(422, `tokens.t: not allowed: it is the token of a@x`, "users/b@x", `{"tokens":{"t":null}}`)
+	refused(422, "it is the token of a@x", "users/b@x", `{"tokens":{"t":{`+reads+`}}}`)
+	uuid := func() any {
+		return f.ask("access-token/get-current-token", "/v2/access-token", "t", http.StatusOK).object(t)["uuid"]
+	}
+	was := uuid()
+	put("users/a@x", `{"tokens":{"t":{"scopes":["read_user","read_builds"]}}}`)
+	if token := f.ask("access-token/get-current-token", "/v2/access-token", "t", http.StatusOK).object(t); token["uuid"] != was || token["description"] != "Reads" || fmt.Sprint(token["scopes"]) != "[read_user read_builds]" {
+		t.Errorf("changed, the token of %v is %v", was, token)
+	}
+	put("users/a@x", `{"tokens":{"t":null,"never":null}}`)
+	f.ask("user/get-current-user", "/v2/user", "t", http.StatusUnauthorized)
+	put("users/b@x", `{"tokens":{"t":{`+reads+`}}}`) // which is nobody's by now
+	if me := f.ask("user/get-current-user", "/v2/user", "t", http.StatusOK).object(t); me["name"] != "B" {
+		t.Errorf("a token that is over, given to another: %v", me)
+	}
+	put("users/b@x", `{"tokens":{"t":null}}`)
+	put("users/a@x", `{"tokens":{"t":{`+reads+`}}}`)
 }
 
 // TestAgentsByRequest: one connects as its organisation's first administrator starts it, goes,
@@ -147,7 +173,10 @@ func TestAgentsByRequest(t *testing.T) {
 	if put("orgs/x", clusters); f.seq() != before {
 		t.Error("a cluster that is there was made again")
 	}
-	refused(422, "key can't be blank", "orgs/x", `{"clusters":{"D":{}}}`)
+	refused(422, "clusters.D: ", "orgs/x", `{"clusters":{"D":{}}}`)
+	if put("orgs/x", `{"clusters":{"C":{}}}`); f.seq() != before {
+		t.Error("nothing is said of a cluster, and it changed")
+	}
 	put("orgs/x", `{"clusters":{"C":{"default_queue":"other"}}}`)
 	put("users/a@x", `{"tokens":{"t":{`+strings.Replace(reads, "read_user", "read_clusters", 1)+`}}}`)
 	if c := f.ask("clusters/list-clusters", "/v2/organizations/x/clusters", "t", http.StatusOK).list(t)[0]; c["name"] != "C" || c["default_queue_id"] == nil {
@@ -177,11 +206,21 @@ func TestAgentsByRequest(t *testing.T) {
 	refused(422, "connected, disconnected or lost", "orgs/x/agents/ci-1", `{"connection_state":"stopped"}`)
 	put("orgs/x/agents/ci-1", `{"connection_state":"disconnected"}`)
 	list(0)
-	refused(422, "no agent", "orgs/x/agents/ci-1", `{"connection_state":"disconnected"}`)
+	refused(404, "no agent", "orgs/x/agents/ci-1", `{"connection_state":"disconnected"}`)
 	if next := put("orgs/x/agents/ci-1", one); next == first {
 		t.Error("it is the agent that went")
 	}
 	put("orgs/x/agents/ci-1", `{"connection_state":"lost"}`)
 	list(0)
-	refused(422, "no cluster", "orgs/y/agents/ci-1", `{"cluster":"C"}`)
+	refused(404, "organization", "orgs/y/agents/ci-1", `{"cluster":"C"}`)
+}
+
+// TestControlEndpoints: Buildkite's twin lists its endpoints, and each takes one JSON value.
+func TestControlEndpoints(t *testing.T) {
+	t.Parallel()
+	f, _, _ := arranged(t)
+	controltest.Endpoints(t, func(method, path, body string) (int, string) {
+		got := f.send(method, path, "", body)
+		return got.status, got.raw
+	}, "/__control/runners", "/__control/orgs/{slug}/agents/{agent}")
 }

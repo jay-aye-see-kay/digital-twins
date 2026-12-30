@@ -77,6 +77,19 @@ func (o *Outbox) block(reason string) error {
 	})
 }
 
+// LetGo has the calls that are blocked be withheld, for who doesn't hold the twin: they are never
+// sent, and nobody waits for them.
+func (o *Outbox) LetGo() error {
+	o.held.Lock()
+	defer o.held.Unlock()
+	err := o.held.UseUp(func(tx statedb.Tx) error {
+		tx.ExecAll(`UPDATE calls SET state = 'withheld' WHERE state = 'blocked'`)
+		return nil
+	})
+	o.held.Wake() // no write says so
+	return err    //nolint:wrapcheck // it says what it is
+}
+
 // attempted puts an attempt with its call, or refuses one at a call that isn't the one in
 // flight.
 func (o *Outbox) attempted(tx statedb.Tx, w write.Write, id int64) error {

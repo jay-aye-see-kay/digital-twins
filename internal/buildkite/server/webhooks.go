@@ -27,7 +27,7 @@ func webhooks(box *webhook.Outbox) control.Routes {
 		control.FailWith(w, http.StatusNotImplemented, errNoWebhooks)
 	}
 	return control.Routes{
-		"/__control/webhooks": {http.MethodGet: off}, "/__control/webhooks/deliver": {http.MethodPost: off}, "/__control/webhooks/wait": {http.MethodPost: off},
+		"/__control/webhooks": {http.MethodGet: off, http.MethodDelete: off}, "/__control/webhooks/deliver": {http.MethodPost: off}, "/__control/webhooks/wait": {http.MethodPost: off},
 	}
 }
 
@@ -56,12 +56,13 @@ type delivery struct {
 
 // attempt is what came of sending it. Its answer is with the request alone.
 type attempt struct {
-	Seq      int64            `json:"seq"`
-	SentAt   string           `json:"sent_at"`
-	Ended    hookdomain.Ended `json:"ended"`
-	Status   int              `json:"status,omitempty"`
-	Duration int64            `json:"duration"`
-	Response *response        `json:"response,omitempty"`
+	// Seq and At are of the write that recorded it, as the attempt ended.
+	Seq        int64            `json:"seq"`
+	At         string           `json:"at"`
+	Ended      hookdomain.Ended `json:"ended"`
+	StatusCode int              `json:"status_code,omitempty"`
+	Duration   int64            `json:"duration"`
+	Response   *response        `json:"response,omitempty"`
 }
 
 type response struct {
@@ -82,7 +83,7 @@ func deliveryOf(box *webhook.Outbox, c outbox.Call, whole bool) delivery {
 	}
 	headers := c.Headers
 	if p, sent, ok := attemptAt(c); ok {
-		out.Attempt = &attempt{Seq: c.Recorded.Seq, SentAt: statedb.FormatTime(sent), Ended: p.Ended, Status: p.Status, Duration: p.Duration}
+		out.Attempt = &attempt{Seq: c.Recorded.Seq, At: statedb.FormatTime(c.Recorded.At), Ended: p.Ended, StatusCode: p.Status, Duration: p.Duration}
 		if whole && p.Ended == hookdomain.Answered {
 			out.Attempt.Response = &response{p.Headers, p.Body, p.BodyBase64, p.Cut}
 		}

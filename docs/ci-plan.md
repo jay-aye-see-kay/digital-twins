@@ -86,7 +86,7 @@ One list. **A*n*** is [Actions' decision](actions.md#decisions-to-make) _n_, **B
 | 12 | REST first for Buildkite; GraphQL when the schema is pinned (B7) | Yes | The order after slice 1 | Can wait |
 | 13 | Workflow files are read from Actions' third slice, by default (A4) | Yes | Actions cards 9 to 14 | Can wait |
 | 14 | An Actions re-run is a new attempt in the same check suite (A6) | Build it on belief; correct it after sitting C | Actions card 7 | Can wait |
-| 15 | An Actions runner finds work through GitHub's API and reports through `/__control/actions/job` (A5) | Yes | Actions card 5 | Can wait |
+| 15 | An Actions runner finds work through GitHub's API and reports through `/__control/runner/job` (A5) | Yes | Actions card 5 | Can wait |
 | 16 | A real executor: a `buildkite-agent` against the twin, from its source at one version (B9); a program that runs workflows (Actions' third question) | The agent: yes, as a late milestone. Workflows: not now | Nothing before the last slices | Can wait |
 | 17 | One process for a linked story, and twins that talk only over HTTP (B1, B3) | Yes | The link's slice | Can wait |
 | 18 | Statuses before check runs from Buildkite to GitHub | Yes | The link's slice | Can wait |

@@ -200,3 +200,22 @@ func (f *fixture) everything() string {
 	}
 	return all
 }
+
+// TestAFaultLeavesNothing: a publish whose write fails, and a request to /__control whose second
+// does, is the twin's own 500, and leaves nothing.
+func TestAFaultLeavesNothing(t *testing.T) {
+	t.Parallel()
+	f := at(t)
+	for _, c := range []struct {
+		nth                       int
+		method, path, token, body string
+	}{
+		{2, http.MethodPut, "/__control/orgs/umbrella", "", `{"owner":"alice","members":{"bob":"developer"}}`},
+		{1, http.MethodPut, path("@acme/web"), "Bearer bob-ci", document(t, pack("@acme/web", "1.0.0"), pkgdomain.Public)},
+	} {
+		f.writes.LeavesNothing(t, c.nth, f.everything, func() (int, string) {
+			got := f.send(c.method, c.path, c.token, c.body)
+			return got.status, got.raw
+		})
+	}
+}
