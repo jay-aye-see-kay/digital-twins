@@ -45,7 +45,7 @@ func applyServiceEnabled(tx statedb.Tx, w write.Write, p ServiceEnabled)
 - **`orgdb` and `prdb` say the `updatedAt` rule in the same entry** (their own `change`), so the compiler sees that no type forgets one. `pkgdb` had four bumps, which are parts of its changes now, and no system.
 - **Nothing in a change or a system has a `ctx` or an error.** `exec`, `execOne` and `scanErr` went. `statedb.One` and `Tx.Row` read a row that is there, `statedb.Column` scans one column. What is shared with readers keeps both, and a change asks it through `statedb.Must`: 98 times in all three twins.
 - **What `everywhere` was carried in** is a parameter of the six systems that read it.
-- **(3)** A new state of GitHub's took 4.8 ms, 3.1 with this point, and takes 2.8 with the rest. **(7)** The column went, with `TestConstantsNameTheirLimit`: `TestEveryWriteTypeHasItsRow` says the same.
+- **(3)** A new state of GitHub's took 4.9 ms, 3.1 with this point, and takes 3.0 with the rest. **(7)** The column went, with `TestConstantsNameTheirLimit`: `TestEveryWriteTypeHasItsRow` says the same.
 - **(5)** 831 directives went: `wrapcheck` 389, `funlen` 241 and `gosec` 118 in tests, `nilnil` 83 in GraphQL.
 - **Dead**: `scope.InScopeFields`, `reviews.dismissed_by_id`, `gone_issues.to_repo_id`.
 
