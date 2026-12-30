@@ -35,7 +35,7 @@ func queues() *story.World {
 // refusedIn is what the world's log says to an event it must refuse.
 func refusedIn(t *testing.T, w *story.World, actor string, p eventlog.Payload) error {
 	t.Helper()
-	l := replayed(t, w)
+	l := copied(t, w)
 	_, err := l.Tell(eventlog.Draft{Actor: actor, At: w.Now(), Payload: p})
 	if err == nil {
 		t.Fatalf("%s by %s is taken: %+v", p.EventType(), actor, p)
@@ -47,7 +47,7 @@ func refusedIn(t *testing.T, w *story.World, actor string, p eventlog.Payload) e
 func TestQueueRuleChecked(t *testing.T) {
 	t.Parallel()
 	w := forked()
-	d := replayed(t, w)
+	d := copied(t, w)
 	refusal := func(actor, repo string, r prdomain.Ruleset) error {
 		r.Name = "queue"
 		return d.Refusal(eventlog.Event{Seq: 1 << 30, At: w.Now(), Actor: actor, Payload: prdomain.RepositoryRulesetCreated{Repo: repo, Ruleset: r}})

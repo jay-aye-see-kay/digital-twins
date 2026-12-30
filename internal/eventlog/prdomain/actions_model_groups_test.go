@@ -372,6 +372,7 @@ func TestGroupsBesideAModel(t *testing.T) {
 				}
 			}
 		}
+		l.Done()
 	}
 	for _, what := range []string{"request", "start", "success", "failure", "cancel", "force", "rerun", "failed", "wait", "pending: ", "a pending", "m/2 pending"} {
 		if seen[what] < 50 {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // Cancelling a workflow run, and what time does to one (card 308,
@@ -31,24 +33,39 @@ type actionsLog struct {
 	*domainstest.State
 	t      *testing.T
 	domain rows
-	from   int // the events before the run
 	suite  int64
 }
 
+// beforeRuns is newSuiteWorld as it is told, which each of hundreds of runs goes on from.
+var beforeRuns = sync.OnceValues(func() (x struct { //nolint:gochecknoglobals // an image, which nobody changes
+	img *projection.Image
+	now time.Time
+	sha string
+}, err error) {
+	told := newSuiteWorld()
+	x.now, x.sha = told.w.Now(), told.sha
+	img, err := told.w.Image()
+	if err == nil {
+		x.img = img.Reusing()
+	}
+	return x, err //nolint:wrapcheck // a test
+})
+
 func playRun(t *testing.T, jobs prdomain.Plan) *actionsLog {
 	t.Helper()
-	x := newSuiteWorld()
-	x.w.Check(t)
-	a := &actionsLog{t: t, State: replayed(t, x.w)}
+	x, err := beforeRuns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &actionsLog{t: t, State: domainstest.From(t, x.img)}
 	a.domain = rows{t, a.State}
-	if _, err := a.SetClock(x.w.Now()); err != nil {
+	if _, err := a.SetClock(x.now); err != nil {
 		t.Fatal(err)
 	}
 	run := actionsRun(x.sha, 0)
 	run.Jobs = jobs
-	a.from = len(a.Events())
+	a.suite = ids.Child(a.Proj.Applied()+1, 1)
 	a.do("alice", run)
-	a.suite = ids.Child(int64(a.from+1), 1)
 	return a
 }
 
@@ -95,7 +112,7 @@ func (a *actionsLog) state() string {
 	out := append(make([]string, 0, 1+len(s.Runs)), strings.TrimSpace(string(status)+" "+string(conclusion))+":")
 	for _, id := range s.Runs {
 		name, state := "", ""
-		for _, ev := range a.Events()[a.from:] {
+		for _, ev := range a.Events() {
 			switch p := ev.Payload.(type) {
 			case prdomain.CheckRunCreated:
 				if ev.Seq == id {
@@ -359,7 +376,7 @@ func TestDeadlinesInOneJump(t *testing.T) {
 			a.wait(min(step, left))
 		}
 		a.want("at the end", "completed cancelled: a=cancelled b=cancelled m/1=cancelled m/2=cancelled c=cancelled d=cancelled")
-		for _, ev := range a.Events()[a.from:] {
+		for _, ev := range a.Events() {
 			line, err := json.Marshal(ev)
 			if err != nil {
 				t.Fatal(err)

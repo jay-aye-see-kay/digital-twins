@@ -29,7 +29,7 @@ func TestMatchingTagRulesets(t *testing.T) {
 	r.Ruleset("tags", onTags(prdomain.RulesetRules{}, prdomain.RefAll)).
 		Ruleset("versions", onTags(prdomain.RulesetRules{}, "refs/tags/v*")).
 		Ruleset("branches", onEvery(prdomain.RulesetRules{}))
-	rows := readsOf(t, replayed(t, w))
+	rows := readsOf(t, copied(t, w))
 	for ref, want := range map[string][]string{
 		"refs/tags/v1": {"tags", "versions"}, "refs/tags/v1/rc": {"tags"}, "refs/tags/main": {"tags"},
 		"refs/heads/v1": {"branches"}, "refs/heads/main": {"branches"}, "refs/notes/v1": nil,
@@ -100,12 +100,12 @@ func TestTagsUnderRulesets(t *testing.T) { //nolint:funlen,gocognit // a table, 
 	under := map[string]*domainstest.State{}
 	for _, s := range sets {
 		r.Ruleset("tags", onTags(s.rules, prdomain.RefAll))
-		under[s.name] = replayed(t, w)
+		under[s.name] = copied(t, w)
 	}
 	r.Ruleset("tags", onTags(rules{Update: update, NonFastForward: true, Signatures: true}, prdomain.RefAll))
-	under["three"] = replayed(t, w)
+	under["three"] = copied(t, w)
 	r.Ruleset("tags", onEvery(rules{Creation: true, Update: update, Deletion: true, NonFastForward: true, Signatures: true}))
-	under["branches"] = replayed(t, w)
+	under["branches"] = copied(t, w)
 
 	for _, c := range []struct {
 		name string
@@ -174,7 +174,7 @@ func TestTagsMadeTogether(t *testing.T) {
 		{"before the branch", [][]eventlog.Payload{{held, branch}}, true},
 		{"by the next write", [][]eventlog.Payload{{branch, free}, {at("refs/heads/more"), held}}, false},
 	} {
-		l := replayed(t, w)
+		l := copied(t, w)
 		var err error
 		for _, ps := range c.writes {
 			prdomain.WriteTogether(ps, false)
@@ -198,10 +198,10 @@ func TestTagRulesetEdited(t *testing.T) {
 	r := w.Repo(rulesetRepo).By("alice")
 	set := onEvery(prdomain.RulesetRules{Creation: true})
 	r.Ruleset("r", set)
-	was := readsOf(t, replayed(t, w)).rulesets()[0].ID
+	was := readsOf(t, copied(t, w)).rulesets()[0].ID
 	set.Target, set.Bypass = prdomain.TargetTag, []prdomain.BypassActor{{Role: orgdomain.Admin, Mode: prdomain.BypassAlways}}
 	r.Ruleset("r", set)
-	d := replayed(t, w)
+	d := copied(t, w)
 	if got := readsOf(t, d).rulesets()[0]; got.ID != was || got.Says.Target != prdomain.TargetTag {
 		t.Errorf("edited: %+v, was %d", got, was)
 	}
