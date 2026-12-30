@@ -25,7 +25,7 @@ The pattern is [396](396-github-thin-path.md)'s, and [395's list](395-red-tests.
 
 ## Done when
 
-- [x] The area's tests are green, over REST and GraphQL, but for six that wait for 399, 403 and 405 ([which](395-red-tests.md#401-git-and-releases)).
+- [x] The area's tests are green, over REST and GraphQL, but for six that wait for 399, 403 and 405 ([which](395-red-tests.md)).
 - [x] None of its state is left in Go maps, but what others' old code still asks (below).
 
 ## Outcome
