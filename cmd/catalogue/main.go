@@ -58,7 +58,7 @@ func render(root string) (map[string][]byte, error) {
 			Twin:    catalogue.Twin{Name: "buildkite-twin", Intro: "Every type of event that a seed of `buildkite-twin`, or a harness at `/_twin/events`, may say, generated from the payloads."},
 			titles:  []string{"People, organisations and tokens", "Clusters, queues and pipelines", "Builds, jobs and agents", "Runner rules", "Webhooks"},
 			seeds:   []string{"internal/buildkite/world/base.jsonl"},
-			modules: bktwin.Modules(), // card 397's
+			modules: bktwin.Modules(blob.InlineOnly{}),
 		},
 		"docs/events-npm.md": {
 			Twin: catalogue.Twin{Name: "npm-twin", Intro: "Every type of event that a seed of `npm-twin`, or a harness at `/_twin/events`, may say, generated from the payloads.", Words: map[reflect.Type]string{

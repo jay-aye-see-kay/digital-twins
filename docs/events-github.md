@@ -1472,10 +1472,6 @@ An App creating a check run on a commit of a repository. ([source](../internal/e
 
 Has `repo`, `head_sha`, `name`. May have `status` (`"queued"` or `"in_progress"` or `"completed"` or `"waiting"` or `"requested"` or `"pending"`), `conclusion` (`"action_required"` or `"cancelled"` or `"failure"` or `"neutral"` or `"success"` or `"skipped"` or `"stale"` or `"timed_out"` or `"startup_failure"`), `started_at` (a time), `completed_at` (a time), `details_url`, `external_id`, `output` ([CheckOutput](#checkoutput)), `actions` (a list of [CheckAction](#checkaction)), `check_suite_id` (a number), `job` (a number), `copy_of` (a number), `concurrency`.
 
-```json
-{"actor":"github-actions[bot]","type":"check_run_created","payload":{"repo":"acme/api","head_sha":"81f247fffe28f6494c643e17bcad14d14fc88a81","name":"lint","status":"queued","check_suite_id":289001,"job":2}}
-```
-
 ### `check_run_updated`
 
 The App that made a check run changing it. ([source](../internal/eventlog/prdomain/events_check.go))
