@@ -213,17 +213,17 @@ func TestOrganisationWebhookAudience(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newOrgHooks(t, app, `"*"`)
-	repo := func(typ, payload string) func() {
-		return func() { h.f.tell(ownerEvent(typ, payload)) }
+	repo := func(p eventlog.Payload) func() {
+		return func() { h.f.tell(eventlog.By("owen", p)) }
 	}
 	steps := []struct {
 		name string
 		step func()
 		want []string
 	}{
-		{"a repository made", repo("repo_created", `{"owner":"acme","name":"fresh","visibility":"private"}`), []string{"label created withheld", "repository created owed"}},
+		{"a repository made", repo(orgdomain.RepoCreated{Owner: "acme", Name: "fresh", Visibility: orgdomain.Private}), []string{"label created withheld", "repository created owed"}},
 		// "GitHub Apps and repository webhooks will not receive this event."
-		{"and deleted", repo("repo_deleted", `{"repo":"acme/fresh"}`), []string{"repository deleted owed"}},
+		{"and deleted", repo(orgdomain.RepoDeleted{Repo: "acme/fresh"}), []string{"repository deleted owed"}},
 		{"a user's repository", func() {
 			h.f.tell(eventlog.By("frank", orgdomain.RepoCreated{Owner: "frank", Name: "own", Visibility: orgdomain.Public}))
 		}, []string{}},
@@ -234,8 +234,8 @@ func TestOrganisationWebhookAudience(t *testing.T) {
 			h.f.tell(eventlog.By("owen", prdomain.CheckRunRerequested{Repo: "acme/ledger", Run: seq}))
 		}, []string{"check_run created owed", "check_run completed owed", "check_suite completed owed"}},
 		// The organisation's own events, which no repository's webhook gets.
-		{"a user blocked", repo("user_blocked", `{"blocker":"acme","user":"frank"}`), []string{"star deleted withheld", "org_block blocked owed"}},
-		{"a team given a repository", repo("team_repo_added", `{"org":"acme","team":"platform","repo":"acme/ledger","permission":"read"}`), []string{"team added_to_repository owed", "team_add owed"}},
+		{"a user blocked", repo(orgdomain.UserBlocked{Blocker: "acme", User: "frank"}), []string{"star deleted withheld", "org_block blocked owed"}},
+		{"a team given a repository", repo(orgdomain.TeamRepoAdded{Org: "acme", Team: "platform", Repo: "acme/ledger", Permission: orgdomain.Read}), []string{"team added_to_repository owed", "team_add owed"}},
 		{"made inactive", func() { h.org(http.MethodPatch, h.one(""), `{"active":false}`, http.StatusOK, nil) }, []string{}},
 		{"made active", func() { h.org(http.MethodPatch, h.one(""), `{"active":true}`, http.StatusOK, nil) }, []string{"ping withheld"}},
 		{"pinged", func() { h.org(http.MethodPost, h.one("/pings"), "", http.StatusNoContent, nil) }, []string{"ping owed"}},

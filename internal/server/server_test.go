@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,26 +21,27 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC) }
 
-// seed: alice owns acme, bob is a member, acme/api is private and acme/web
+// people is a world where alice owns acme, bob is a member, acme/api is private and acme/web
 // public. Alice and bob have tokens.
-func seed() []eventlog.Draft {
-	return []eventlog.Draft{
-		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Login: "alice"}},
-		eventlog.Draft{Actor: "bob", At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Payload: orgdomain.UserCreated{Login: "bob"}},
-		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 1, 0, time.UTC), Payload: orgdomain.OrgCreated{Login: "acme"}},
-		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 2, 0, time.UTC), Payload: orgdomain.MemberInvited{Org: "acme", Invitee: "bob", Role: orgdomain.RoleMember}},
-		eventlog.Draft{Actor: "bob", At: time.Date(2026, 1, 1, 0, 0, 3, 0, time.UTC), Payload: orgdomain.InvitationAccepted{Org: "acme", Invitee: "bob"}},
-		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 4, 0, time.UTC), Payload: orgdomain.RepoCreated{Owner: "acme", Name: "api", Visibility: orgdomain.Private}},
-		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC), Payload: orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public}},
-		eventlog.Draft{Actor: "alice", At: time.Date(2026, 1, 1, 0, 0, 6, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
-		eventlog.Draft{Actor: "bob", At: time.Date(2026, 1, 1, 0, 0, 6, 0, time.UTC), Payload: orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}}},
-	}
+func people(t *testing.T) *twin.Image {
+	t.Helper()
+	begins := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	w := story.New(begins)
+	w.Do("alice", orgdomain.UserCreated{Login: "alice"}).At(begins).Do("bob", orgdomain.UserCreated{Login: "bob"})
+	w.Org("acme", "alice").Member("bob")
+	w.Do("alice", orgdomain.RepoCreated{Owner: "acme", Name: "api", Visibility: orgdomain.Private})
+	w.Do("alice", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public})
+	last := w.Now()
+	w.Do("alice", orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}).At(last).
+		Do("bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}})
+	return twintest.Of(t, w)
 }
 
 // fixture is a twin served over real HTTP.
@@ -51,12 +53,12 @@ type fixture struct {
 
 func newFixture(t *testing.T, clk *clock.Clock) *fixture {
 	t.Helper()
-	return newFixtureOf(t, clk, []byte(seed()))
+	return newFixtureOf(t, clk, people(t))
 }
 
-func newFixtureOf(t *testing.T, clk *clock.Clock, seed []byte) *fixture {
+func newFixtureOf(t *testing.T, clk *clock.Clock, from *twin.Image) *fixture {
 	t.Helper()
-	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, seed)
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: from})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,8 +91,43 @@ type reply struct {
 	body   string
 }
 
-// written is every write of the twin, a line of JSON each.
+// written is all that was written since the twin was made, to compare.
 func (f *fixture) written() string { return f.twin.Written() }
+
+// refusal is what a write is refused for, which it has to be.
+func (f *fixture) refusal(d eventlog.Draft) string {
+	f.t.Helper()
+	_, _, err := f.twin.Do(d)
+	if err == nil {
+		f.t.Fatalf("%s by %s was taken", d.Payload.EventType(), d.Actor)
+	}
+	return err.Error()
+}
+
+// refuses expects a write to be refused with the words.
+func (f *fixture) refuses(d eventlog.Draft, words string) {
+	f.t.Helper()
+	if said := f.refusal(d); !strings.Contains(said, words) {
+		f.t.Errorf("%s by %s is refused with %q, want %q", d.Payload.EventType(), d.Actor, said, words)
+	}
+}
+
+// wrote are the writes since the twin was made whose type begins so.
+func (f *fixture) wrote(typed string) []eventlog.Event {
+	return slices.DeleteFunc(f.twin.EventsAfter(0), func(ev eventlog.Event) bool { return !strings.HasPrefix(string(ev.Type()), typed) })
+}
+
+// numberOf is an ID of a decoded answer.
+func numberOf(id any) int64 {
+	n, _ := id.(float64)
+	return int64(n)
+}
+
+// tell does writes, each now and by itself.
+func (f *fixture) tell(drafts ...eventlog.Draft) []eventlog.Event {
+	f.t.Helper()
+	return f.twin.Tell(f.t, drafts...)
+}
 
 // do sends a request. token is "" for anonymous.
 func (f *fixture) do(method, path, token, body string) reply {
@@ -210,13 +247,10 @@ func TestEndToEnd(t *testing.T) {
 		t.Errorf("carol on GraphQL: %d %s", r.status, r.body)
 	}
 
-	// A token issued through the control plane works at once.
-	r := f.tell(eventlog.By("bob", orgdomain.TokenIssued{Token: "bob-new", Login: "bob", Scopes: []string{"repo"}}))
-	if r.status != http.StatusOK {
-		t.Fatalf("issue a token: %d %s", r.status, r.body)
-	}
+	// A token issued later works at once.
+	f.tell(eventlog.By("bob", orgdomain.TokenIssued{Token: "bob-new", Login: "bob", Scopes: []string{"repo"}}))
 	if r := f.do(http.MethodGet, unbuiltPath, "bob-new", ""); r.status != http.StatusNotImplemented {
-		t.Errorf("a token issued over the control plane: %d %s", r.status, r.body)
+		t.Errorf("a token issued later: %d %s", r.status, r.body)
 	}
 }
 

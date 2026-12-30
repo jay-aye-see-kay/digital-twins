@@ -15,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -66,9 +67,9 @@ func TestBotStartsCI(t *testing.T) { //nolint:funlen,cyclop // one story, step b
 	}
 	f := serveTwin(t, "", seed, twin.Config{Clock: clk})
 	covers(t, f, `"ledger"`, "actions")
-	permissions := `{"actions":"write","checks":"write","contents":"write","metadata":"read","pull_requests":"write"}`
-	f.tell(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: RAW(permissions)}))
-	f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: RAW(permissions)}))
+	permissions := map[string]string{"actions": "write", "checks": "write", "contents": "write", "metadata": "read", "pull_requests": "write"}
+	f.tell(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: permissions}))
+	f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: permissions}))
 	f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"pull_request", "workflow_dispatch", "repository_dispatch", "workflow_job", "workflow_run"}}))
 	bot := issuerOn(t, f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	runner := &aRunner{app: app, origin: f.srv.URL, token: bot, labels: []string{"self-hosted", "arm64"}}

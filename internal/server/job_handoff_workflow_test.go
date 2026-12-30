@@ -180,10 +180,7 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 	}
 
 	// The builds end, one with an output and one that nobody tells of its own.
-	bot := func(job int64, more string) {
-		t.Helper()
-		f.tell(fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%d,%s}}`, world.RepoOps, job, more))
-	}
+	bot := func(job int64, more string) { t.Helper(); f.report(world.RepoOps, job, more) }
 	runner := `"runner":{"id":1,"name":"r-1","group_id":1,"group_name":"Default"}`
 	bot(ids["build (linux)"], `"status":"in_progress",`+runner)
 	bot(ids["build (linux)"], `"conclusion":"success","outputs":{"file":"ops-linux.tgz"}`)

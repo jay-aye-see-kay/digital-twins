@@ -489,18 +489,10 @@ func checkMarkerTokens(t *testing.T, f *fixture, tokens []string) {
 			t.Fatalf("revoke: %d %s", r.status, r.body)
 		}
 	}
-	for line := range strings.Lines(f.written()) {
-		if strings.Contains(line, `"type":"issue_comment_`) && strings.Contains(line, "ghs_") {
-			t.Errorf("a comment's event holds a token: %s", line)
+	for _, ev := range f.wrote("issue_comment_") {
+		if said := fmt.Sprintf("%+v", ev); strings.Contains(said, "ghs_") {
+			t.Errorf("a comment's write holds a token: %s", said)
 		}
-	}
-}
-
-// tell appends events by the control plane.
-func tell(t *testing.T, f *fixture, jsonl string) {
-	t.Helper()
-	if r := f.do(http.MethodPost, "/__control/events", "", jsonl); r.status != http.StatusOK && r.status != http.StatusCreated {
-		t.Fatalf("append: %d %s", r.status, r.body)
 	}
 }
 

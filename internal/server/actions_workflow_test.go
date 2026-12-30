@@ -3,14 +3,16 @@ package server
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net/http"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -37,18 +39,19 @@ func TestConsumerSeesActionsChecks(t *testing.T) { //nolint:tparallel // All con
 	// The harness says what Actions did: the CI workflow's third run, for
 	// the pull request, with a build job running and a test job failed.
 	suiteID := startActionsSuite(alice, head)
-	step := func(n int, name, status, conclusion string) map[string]any {
-		s := map[string]any{"number": n, "name": name, "status": status, "started_at": "2026-11-29T00:01:00Z"}
+	step := func(n int, name string, status prdomain.CheckStatus, conclusion prdomain.CheckConclusion) prdomain.CheckStep {
+		at := time.Date(2026, 11, 29, 0, 1, 0, 0, time.UTC)
+		s := prdomain.CheckStep{Number: n, Name: name, Status: status, Conclusion: conclusion, StartedAt: &at}
 		if conclusion != "" {
-			s["conclusion"], s["completed_at"] = conclusion, "2026-11-29T00:01:30Z"
+			s.CompletedAt = new(at.Add(30 * time.Second))
 		}
 		return s
 	}
-	runner := map[string]any{"id": 7, "name": "GitHub Actions 7", "group_id": 0, "group_name": "GitHub Actions"}
-	playActions(alice, map[string]any{"repo": world.RepoAPI, "run": actionsJobID(alice, head, "build"), "status": "in_progress", "runner": runner,
-		"steps": []any{step(1, "Set up job", "completed", "success"), step(2, "Run go build", "in_progress", "")}})
-	playActions(alice, map[string]any{"repo": world.RepoAPI, "run": actionsJobID(alice, head, "test"), "conclusion": "failure", "runner": runner,
-		"steps": []any{step(1, "Set up job", "completed", "success"), step(2, "Run go test ./...", "completed", "failure")}})
+	runner := &prdomain.JobRunner{ID: 7, Name: "GitHub Actions 7", GroupName: "GitHub Actions"}
+	alice.tell(eventlog.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: actionsJobID(alice, head, "build"), Status: "in_progress", Runner: runner,
+		Steps: []prdomain.CheckStep{step(1, "Set up job", "completed", "success"), step(2, "Run go build", "in_progress", "")}}))
+	alice.tell(eventlog.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: actionsJobID(alice, head, "test"), Conclusion: "failure", Runner: runner,
+		Steps: []prdomain.CheckStep{step(1, "Set up job", "completed", "success"), step(2, "Run go test ./...", "completed", "failure")}}))
 
 	runID := actionsWorkflowRunID(alice, head)
 	t.Run("rest", func(t *testing.T) { seeActionsOverREST(t, alice, head, runID, suiteID) })
@@ -57,8 +60,8 @@ func TestConsumerSeesActionsChecks(t *testing.T) { //nolint:tparallel // All con
 
 	// Actions finishes the build: the suite completes with the test's
 	// failure, read over REST.
-	playActions(alice, map[string]any{"repo": world.RepoAPI, "run": actionsJobID(alice, head, "build"), "conclusion": "success",
-		"steps": []any{step(1, "Set up job", "completed", "success"), step(2, "Run go build", "completed", "success")}})
+	alice.tell(eventlog.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: actionsJobID(alice, head, "build"), Conclusion: "success",
+		Steps: []prdomain.CheckStep{step(1, "Set up job", "completed", "success"), step(2, "Run go build", "completed", "success")}}))
 	var done struct {
 		Status     string
 		Conclusion string
@@ -72,13 +75,13 @@ func TestConsumerSeesActionsChecks(t *testing.T) { //nolint:tparallel // All con
 // startActionsSuite requests the workflow run, as alice's push does, and reads back its queued suite.
 func startActionsSuite(c lifecycleClient, head string) int64 {
 	c.t.Helper()
-	job := func(name string) map[string]any {
-		return map[string]any{"key": name, "name": name, "labels": []string{"ubuntu-latest"}}
+	job := func(name string) prdomain.PlannedJob {
+		return prdomain.PlannedJob{Key: name, Name: name, Labels: []string{"ubuntu-latest"}}
 	}
-	tellEvent(c, world.Alice, "workflow_run_requested", map[string]any{
-		"repo": world.RepoAPI, "path": world.CIWorkflow, "name": "CI", "event": "pull_request", "sha": head, "branch": "rework-routes",
-		"title": "Serve /metrics from the router", "jobs": []any{job("build"), job("test")},
-	})
+	c.tell(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{
+		Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "pull_request", SHA: head, Branch: "rework-routes",
+		Title: "Serve /metrics from the router", Jobs: prdomain.Plan{job("build"), job("test")},
+	}))
 	var suites struct {
 		TotalCount  int `json:"total_count"`
 		CheckSuites []struct {
@@ -194,25 +197,6 @@ func seeActionsAsGhPrChecks(t *testing.T, c lifecycleClient, nodeID string) {
 	decodeJSON(t, data, &got)
 	if jobs := got.Node.StatusCheckRollup.jobs(true); jobs != "CI/build (pull_request) IN_PROGRESS CI/test (pull_request) FAILURE" {
 		t.Errorf("gh pr checks: %s\n%s", jobs, data)
-	}
-}
-
-// playActions appends a report on a job by GitHub Actions' bot through the control
-// plane, as a harness playing CI does.
-func playActions(c lifecycleClient, payload map[string]any) {
-	c.t.Helper()
-	tellEvent(c, orgdomain.ActionsBot, "check_run_updated", payload)
-}
-
-// tellEvent appends one event by an actor through the control plane.
-func tellEvent(c lifecycleClient, actor, typ string, payload map[string]any) {
-	c.t.Helper()
-	line, err := json.Marshal(map[string]any{"actor": actor, "type": typ, "payload": payload})
-	if err != nil {
-		c.t.Fatal(err)
-	}
-	if r := c.do(http.MethodPost, "/__control/events", string(line)); r.status != http.StatusOK {
-		c.t.Fatalf("/__control/events %s: %d %s", typ, r.status, r.body)
 	}
 }
 
@@ -370,28 +354,24 @@ func TestActionsRunGatesAutoMerge(t *testing.T) { //nolint:funlen // one workflo
 	bob, owen := alice, alice
 	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
 	owen.object(owen.do(http.MethodPatch, "/repos/acme/api", `{"allow_auto_merge":true}`), http.StatusOK)
-	tellEvent(owen, world.Owner, "branch_protection_rule_edited", map[string]any{
-		"repo": world.RepoAPI, "pattern": "main", "rule": map[string]any{"checks": map[string]any{"required": []any{map[string]any{"context": "deploy"}}}},
-	})
+	owen.tell(eventlog.By(world.Owner, prdomain.BranchProtectionRuleEdited{
+		Repo: world.RepoAPI, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "deploy"}}}},
+	}))
 	open := func(branch string) checksMergeGate {
 		id, number, head := openApproved(alice, bob, branch)
 		alice.autoMerge(fmt.Sprintf(`mutation { answer: enablePullRequestAutoMerge(input: {pullRequestId: %q}) { pullRequest { ...auto } } }`, id))
-		job := func(name string, more map[string]any) map[string]any {
-			j := map[string]any{"key": name, "name": name, "labels": []string{"self-hosted"}}
-			maps.Copy(j, more)
-			return j
-		}
-		tellEvent(alice, world.Alice, "workflow_run_requested", map[string]any{
-			"repo": world.RepoAPI, "path": world.CIWorkflow, "name": "CI", "event": "pull_request", "sha": head, "branch": branch, "title": "Add gh.txt",
-			"jobs": []any{job("build", nil), job("deploy", map[string]any{"needs": []string{"build"}}), job("report", map[string]any{"needs": []string{"deploy"}, "when": "always"})},
-		})
+		labels := []string{"self-hosted"}
+		alice.tell(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{
+			Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "pull_request", SHA: head, Branch: branch, Title: "Add gh.txt",
+			Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: labels}, {Key: "deploy", Name: "deploy", Labels: labels, Needs: []string{"build"}}, {Key: "report", Name: "report", Labels: labels, Needs: []string{"deploy"}, When: "always"}},
+		}))
 		return checksMergeGate{client: alice, id: id, number: number, head: head}
 	}
-	report := func(g checksMergeGate, job, conclusion string) {
-		playActions(alice, map[string]any{
-			"repo": world.RepoAPI, "run": actionsJobID(alice, g.head, job), "conclusion": conclusion,
-			"runner": map[string]any{"id": 1, "name": "runner-1", "group_id": 1, "group_name": "Default"},
-		})
+	report := func(g checksMergeGate, job string, conclusion prdomain.CheckConclusion) {
+		alice.tell(eventlog.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
+			Repo: world.RepoAPI, Run: actionsJobID(alice, g.head, job), Conclusion: conclusion,
+			Runner: &prdomain.JobRunner{ID: 1, Name: "runner-1", GroupID: 1, GroupName: "Default"},
+		}))
 	}
 	suite := func(g checksMergeGate) string {
 		var out struct {
@@ -444,23 +424,21 @@ func TestHarnessCantActOnGitHub(t *testing.T) {
 		return alice.object(alice.do(http.MethodGet, "/__control/status", ""), http.StatusOK)["seq"]
 	}
 	before := seq()
-	for typ, payload := range map[string]string{
-		"workflow_run_requested": fmt.Sprintf(`{"repo":"acme/api","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":"rework-routes","title":"CI","jobs":[{"key":"a","name":"a","labels":["x"]}]}`, head),
-		"issue_opened":           `{"repo":"acme/api","title":"Hello"}`,
-		"issue_comment_posted":   `{"repo":"acme/api","number":11,"body":"Hello"}`,
-		"review_submitted":       `{"repo":"acme/api","number":11,"state":"commented","body":"Hello"}`,
-		"reaction_added":         `{"repo":"acme/api","number":11,"content":"+1"}`,
-		"repo_starred":           `{"repo":"acme/api"}`,
-		"repo_forked":            `{"source":"acme/api","owner":"twin","name":"api"}`,
-		"commits_pushed":         `{"repo":"acme/api","branch":"x","from":"main","commits":[{"message":"m","files":[{"path":"x","content":"x"}]}]}`,
+	for _, p := range []eventlog.Payload{
+		prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: fmt.Sprint(head), Branch: "rework-routes", Title: "CI", Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}}},
+		prdomain.IssueOpened{Repo: "acme/api", Title: "Hello"},
+		prdomain.IssueCommentPosted{Repo: "acme/api", Number: 11, Body: "Hello"},
+		prdomain.ReviewSubmitted{Repo: "acme/api", Number: 11, State: prdomain.Commented, Body: "Hello"},
+		prdomain.ReactionAdded{Repo: "acme/api", Number: 11, Subject: prdomain.OnIssue, Content: prdomain.ThumbsUp},
+		orgdomain.RepoStarred{Repo: "acme/api"},
+		orgdomain.RepoForked{Source: "acme/api", Owner: "twin", Name: "api"},
+		prdomain.CommitsPushed{Repo: "acme/api", Branch: "x", From: "main", Commits: []prdomain.PushedCommit{{Message: "m", Files: []prdomain.File{{Path: "x", Content: "x"}}}}},
 	} {
-		if r := alice.do(http.MethodPost, "/__control/events", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":%s}`, typ, payload)); r.status != http.StatusUnprocessableEntity {
-			t.Errorf("%s by the harness: %d %s", typ, r.status, r.body)
-		}
+		alice.refuses(eventlog.By("twin", p), "")
 	}
 	if now := seq(); now != before {
 		t.Errorf("events recorded: %v, was %v", now, before)
 	}
 	alice.object(alice.do(http.MethodGet, "/repos/acme/api/pulls/11", ""), http.StatusOK)
-	tellEvent(alice, world.Alice, "issue_opened", map[string]any{"repo": world.RepoAPI, "title": "Still here"})
+	alice.tell(eventlog.By(world.Alice, prdomain.IssueOpened{Repo: world.RepoAPI, Title: "Still here"}))
 }

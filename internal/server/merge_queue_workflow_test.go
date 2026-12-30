@@ -41,9 +41,8 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		t.Helper()
 		bob.object(bob.do(http.MethodPost, fmt.Sprintf("/repos/acme/api/statuses/%v", sha), `{"context":"ci/build","state":"success"}`), http.StatusCreated)
 	}
-	queued := func(number any) reply {
-		t.Helper()
-		return alice.tell(eventlog.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: RAW(number)}))
+	queued := func(number any) eventlog.Draft {
+		return eventlog.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: int(numberOf(number))})
 	}
 	// groups are the commits of the queue's branches, by pull request.
 	groups := func() map[string]string {
@@ -70,8 +69,8 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		pulls[i] = alice.object(alice.do(http.MethodPost, "/repos/acme/api/pulls", `{"title":"Add `+branch+`","base":"main","head":"`+branch+`"}`), http.StatusCreated)
 		bob.object(bob.do(http.MethodPost, fmt.Sprintf("/repos/acme/api/pulls/%v/reviews", pulls[i]["number"]), `{"event":"APPROVE"}`), http.StatusOK)
 	}
-	if r := queued(pulls[0]["number"]); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "ci/build") {
-		t.Errorf("queued before its own check: %d %s", r.status, r.body)
+	if _, _, err := alice.twin.Do(queued(pulls[0]["number"])); err == nil || !strings.Contains(err.Error(), "ci/build") {
+		t.Errorf("queued before its own check: %v", err)
 	}
 	for _, p := range pulls {
 		report(asObject(p["head"])["sha"])
@@ -101,7 +100,7 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 	}
 
 	for i := range 2 {
-		alice.object(queued(pulls[i]["number"]), http.StatusOK)
+		alice.tell(queued(pulls[i]["number"]))
 	}
 	if r := alice.do(http.MethodPut, path(0)+"/merge", ""); alice.object(r, http.StatusMethodNotAllowed)["message"] != "Pull Request is in the merge queue." {
 		t.Errorf("a merge by hand of one queued: %d %s", r.status, r.body)
@@ -140,7 +139,7 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		}
 	}
 
-	alice.object(queued(pulls[2]["number"]), http.StatusOK)
+	alice.tell(queued(pulls[2]["number"]))
 	advance := func(d string) {
 		t.Helper()
 		alice.object(alice.do(http.MethodPost, "/__control/clock", `{"advance":"`+d+`"}`), http.StatusOK)
@@ -154,8 +153,8 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		t.Errorf("after its hour: %v, groups %v", p["state"], groups())
 	}
 
-	saved := alice.written()
-	if n := strings.Count(saved, `"actor":"github-merge-queue[bot]"`); n != 2 || strings.Count(saved, `"type":"merge_group_merged"`) != 1 {
+	byQueue := slices.DeleteFunc(alice.wrote(""), func(ev eventlog.Event) bool { return ev.Actor != "github-merge-queue[bot]" })
+	if n := len(byQueue); n != 2 || len(alice.wrote("merge_group_merged")) != 1 {
 		t.Errorf("%d events by the queue, want a landing and a timeout", n)
 	}
 }
@@ -261,8 +260,7 @@ func TestConsumerJumpsAMergeQueue(t *testing.T) { //nolint:funlen // one workflo
 		}
 	}
 
-	saved := alice.written()
-	if n := strings.Count(saved, `"type":"merge_group_merged"`); n != 2 {
+	if n := len(alice.wrote("merge_group_merged")); n != 2 {
 		t.Errorf("%d landings, want two", n)
 	}
 }

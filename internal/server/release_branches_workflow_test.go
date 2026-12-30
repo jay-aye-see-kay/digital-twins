@@ -254,9 +254,7 @@ func TestBranchesMadeUnderARestriction(t *testing.T) {
 	d.owner.object(d.owner.do(http.MethodPut, d.pull+"/merge", `{}`), http.StatusOK)
 	restrictName := func(branch string) { // it isn't there, so REST can't
 		t.Helper()
-		if _, line, err := d.tw.Append(strings.NewReader(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: branch, Rule: prdomain.ProtectionRule{Pushers: &prdomain.ActorList{Users: []string{"bob"}}, BlockCreations: true}}))); err != nil {
-			t.Fatalf("the rule (line %d): %v", line, err)
-		}
+		d.owner.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: branch, Rule: prdomain.ProtectionRule{Pushers: &prdomain.ActorList{Users: []string{"bob"}}, BlockCreations: true}}))
 	}
 	const refuses = " its rule refuses (" + mayNotPush + ")"
 	for i, door := range []struct {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -237,11 +238,9 @@ func TestPushRestricted(t *testing.T) {
 	alice, bob, owen := world.Token(world.Alice), world.Token(world.Bob), world.Token(world.Owner)
 	p := g.pusher()
 	const mayNot = "remote: error: You're not authorized to push to this branch."
-	const rule = `"rule":{"pushers":{"users":["bob"]},"block_creations":true,"enforce_admins":true}}`
-	if status, v := g.do(http.MethodPost, "/__control/events", "", []byte(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main",`+rule+`}
-{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"cut/*",`+rule+`}`)); status != http.StatusOK {
-		t.Fatalf("the rules: %d %v", status, v)
-	}
+	rule := prdomain.ProtectionRule{Pushers: &prdomain.ActorList{Users: []string{"bob"}}, BlockCreations: true, EnforceAdmins: true}
+	g.tell(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: rule}),
+		eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "cut/*", Rule: rule}))
 	first := p.commit("one.txt")
 	p.refused(alice, []string{gh006 + "main.", mayNot, rejected("main -> main", declined)}, "main")
 	tellPusher(g)

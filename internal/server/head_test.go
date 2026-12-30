@@ -196,7 +196,7 @@ func TestHeadRootLength(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, []byte(seed()))
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: people(t)})
 	if err != nil {
 		t.Fatal(err)
 	}

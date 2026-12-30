@@ -25,6 +25,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -345,9 +346,6 @@ func TestPackageWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newPackageHooks(t, world.ReviewerHookURL)
 	const none, read, write = `{"metadata":"read"}`, `{"metadata":"read","packages":"read"}`, `{"metadata":"read","packages":"write"}`
-	registered := func(slug, events, may string) string {
-		return eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: RAW(may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: RAW(events)})
-	}
 	const asks = `["registry_package"]`
 	for _, app := range []struct{ slug, events, repo, may, granted string }{
 		{"scanner", asks, "ledger", read, read},
@@ -356,8 +354,8 @@ func TestPackageWebhookAudience(t *testing.T) {
 		{"unable", asks, "ledger", read, none},
 		{"builder", asks, "ledger", write, write},
 	} {
-		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: RAW(app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: RAW(app.events)}))
-		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: RAW(app.granted)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: twintest.JSON[map[string]string](t, app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
 	}
 	h.f.tell(eventlog.By("twin", orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}))
 
@@ -390,6 +388,5 @@ func TestPackageWebhookAudience(t *testing.T) {
 	h.f.tell(eventlog.By("owen", pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.Container, Package: ledgerImage, Visibility: pkgdomain.Public}))
 	check("public", h.told(h.push(packager, ledgerImage+":4", ofLedger(t, "4"))), "owed", "", over...)
 
-	line := []eventlog.Draft{eventlog.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"registry_package"}})}
-	h.f.tell(line...)
+	h.f.refuses(eventlog.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"registry_package"}}), "registry_package")
 }

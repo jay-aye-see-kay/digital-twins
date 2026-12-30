@@ -32,7 +32,7 @@ func TestConsumerGatesMergeOnChecks(t *testing.T) {
 
 	g.poll("before the rule", checkGateView{"CLEAN", "pending", "", ""})
 	rule := []eventlog.Draft{eventlog.By(world.Owner, prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "integration"}}}}})}
-	admin.object(admin.tell(rule...), http.StatusOK)
+	admin.tell(rule...)
 	g.poll("nothing reported", checkGateView{"BLOCKED", "pending", "", ""})
 
 	g.postStatus("ci/build", "success")
@@ -78,7 +78,7 @@ func TestStaleRequiredRunRefusesMerge(t *testing.T) {
 	id, number, head := openApproved(alice, bob, "stale-required-run")
 	g := checksMergeGate{client: alice, ci: checkRunWriter(alice), id: id, number: number, head: head}
 	rule := []eventlog.Draft{eventlog.By(world.Owner, prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "integration"}}}}})}
-	admin.object(admin.tell(rule...), http.StatusOK)
+	admin.tell(rule...)
 	g.createRun(`"status":"queued"`)
 	g.refusesMerge(`Required status check "integration" is in progress.`)
 

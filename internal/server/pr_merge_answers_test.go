@@ -82,7 +82,7 @@ type mergeAsk struct {
 // mergeLadder is every rung, each mending what the one before was refused
 // for: the order the checks are made in.
 var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
-	{"archived", "", world.Dana, mergeAsk{method: "rebase"},
+	{"archived", nil, world.Dana, mergeAsk{method: "rebase"},
 		`403 Repository was archived so is read-only.`,
 		`NOT_IMPLEMENTED not implemented: Mutation.mergePullRequest in an archived repository`,
 		`403 Repository was archived so is read-only.`},
@@ -90,7 +90,7 @@ var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
 		unrecorded + `merging without write`,
 		graphUnrecorded + `merging without write`,
 		unrecorded + `an asynchronous merge without write`},
-	{"closed", "", world.Alice, mergeAsk{method: "rebase"},
+	{"closed", nil, world.Alice, mergeAsk{method: "rebase"},
 		unrecorded + `merging a closed pull request`,
 		graphUnrecorded + `merging a closed pull request`,
 		`400 {"status":"failed","details":{"message":"Pull request is closed."}}`},
@@ -110,7 +110,7 @@ var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
 		`409 Head branch was modified. Review and try the merge again.`,
 		`UNPROCESSABLE Head branch was modified. Review and try the merge again.`,
 		wouldFail},
-	{"a conflict", "", world.Alice, mergeAsk{method: "rebase", atHead: true},
+	{"a conflict", nil, world.Alice, mergeAsk{method: "rebase", atHead: true},
 		`405 Pull Request has merge conflicts`,
 		`UNPROCESSABLE Pull Request is not mergeable`,
 		wouldFail},
@@ -118,11 +118,11 @@ var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
 		`405 This branch can't be rebased`,
 		`UNPROCESSABLE This branch can't be rebased`,
 		wouldFail},
-	{"reviews missing", "", world.Alice, mergeAsk{method: "merge", atHead: true},
+	{"reviews missing", nil, world.Alice, mergeAsk{method: "merge", atHead: true},
 		`405 At least 2 approving reviews are required by reviewers with write access.` + aboutProtected,
 		`UNPROCESSABLE At least 2 approving reviews are required by reviewers with write access.`,
 		wouldFail},
-	{"nothing said", "", world.Alice, mergeAsk{},
+	{"nothing said", nil, world.Alice, mergeAsk{},
 		`405 At least 2 approving reviews are required by reviewers with write access.` + aboutProtected,
 		`UNPROCESSABLE At least 2 approving reviews are required by reviewers with write access.`,
 		wouldFail},
@@ -133,7 +133,7 @@ var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
 		`405 Required status check "ci/build" is expected.` + aboutProtected,
 		`UNPROCESSABLE Required status check "ci/build" is expected.`,
 		wouldFail},
-	{"behind", []eventlog.Draft{eventlog.By("alice", prdomain.StatusPosted{Repo: "acme/api", SHA: "HEAD", State: prdomain.StatusSuccess, Context: "ci/build"})}, world.Alice, mergeAsk{method: "merge", atHead: true},
+	{"behind", []eventlog.Draft{eventlog.By("alice", prdomain.StatusPosted{Repo: "acme/api", State: prdomain.StatusSuccess, Context: "ci/build"})}, world.Alice, mergeAsk{method: "merge", atHead: true},
 		`405 Head branch is not up to date with the base branch` + aboutProtected,
 		`UNPROCESSABLE Head branch is not up to date with the base branch`,
 		wouldFail},
@@ -156,11 +156,11 @@ var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
 		`200 {"sha":"MERGED","merged":true,"message":"Pull Request successfully merged"}`,
 		graphUnrecorded + `merging a merged pull request`,
 		`200 {"status":"merged","details":{"message":"Pull request is already merged.","sha":"MERGED"}}`},
-	{"merged already, at its head", "", world.Alice, mergeAsk{method: "merge", atHead: true},
+	{"merged already, at its head", nil, world.Alice, mergeAsk{method: "merge", atHead: true},
 		unrecorded + `merging a merged pull request again with a sha or a merge_method`,
 		graphUnrecorded + `merging a merged pull request`,
 		`200 {"status":"merged","details":{"message":"Pull request is already merged.","sha":"MERGED"}}`},
-	{"merged already, without write", "", world.Dana, mergeAsk{},
+	{"merged already, without write", nil, world.Dana, mergeAsk{},
 		unrecorded + `merging without write`,
 		graphUnrecorded + `merging without write`,
 		unrecorded + `an asynchronous merge without write`},
@@ -170,7 +170,7 @@ var mergeLadder = []mergeAnswers{ //nolint:gochecknoglobals // a constant table
 func TestMergeAnswers(t *testing.T) {
 	t.Parallel()
 	c, tw := newLifecycleTwin(t)
-	appendTo(t, tw, laddered())
+	c.tell(laddered()...)
 	for _, r := range mergeLadder {
 		sha := func() string {
 			pull := c.object(c.do(http.MethodGet, "/repos/acme/api/pulls/15", ""), http.StatusOK)
@@ -184,7 +184,13 @@ func TestMergeAnswers(t *testing.T) {
 			return "not merged"
 		}
 		if r.mend != nil {
-			appendTo(t, tw, strings.ReplaceAll(r.mend, `"HEAD"`, `"`+sha()+`"`))
+			for _, d := range r.mend {
+				if p, ok := d.Payload.(prdomain.StatusPosted); ok {
+					p.SHA = sha() // of the head, by then
+					d.Payload = p
+				}
+				c.tell(d)
+			}
 		}
 		as := c
 		as.token = world.Token(r.as)
@@ -209,13 +215,6 @@ func TestMergeAnswers(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func appendTo(t *testing.T, tw *twintest.Twin, jsonl []eventlog.Draft) {
-	t.Helper()
-	if _, line, err := tw.Append(strings.NewReader(jsonl)); err != nil {
-		t.Fatalf("append (line %d): %v", line, err)
 	}
 }
 

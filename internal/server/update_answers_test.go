@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +41,7 @@ var notSent = updateAsk{} //nolint:gochecknoglobals // a constant
 // for each way, in order.
 type updateRung struct {
 	name   string
-	mend   []eventlog.Draft // events
+	mend   []eventlog.Draft // writes
 	as     string
 	number int
 	asks   []updateAsk
@@ -54,7 +55,7 @@ func climb(t *testing.T, seed []eventlog.Draft, ways []updateWay, rungs []update
 	t.Helper()
 	for _, r := range rungs {
 		if r.mend != nil {
-			seed += "\n" + r.mend
+			seed = slices.Concat(seed, r.mend)
 		}
 		told := seed
 		if len(r.asks) != len(ways) {
@@ -68,7 +69,7 @@ func climb(t *testing.T, seed []eventlog.Draft, ways []updateWay, rungs []update
 			t.Run(r.name+"/"+way.name, func(t *testing.T) {
 				t.Parallel()
 				c, tw := newLifecycleTwin(t)
-				appendTo(t, tw, told)
+				c.tell(told...)
 				before := tw.Status()
 				as := c
 				as.token = tokenOf(r.as)

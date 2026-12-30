@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -50,8 +51,7 @@ func (h *actionsHook) settle() {
 // plan has alice trigger a run of a workflow on a branch of a repository.
 func (h *actionsHook) plan(repo, event, sha, branch, jobs string) {
 	h.t.Helper()
-	h.f.tell(fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/ci.yml","name":"CI","event":%q,"sha":%q,"branch":%q,"title":"CI","jobs":[%s]}}`,
-		repo, event, sha, branch, jobs))
+	h.f.tell(eventlog.By("alice", prdomain.WorkflowRunRequested{Repo: repo, Path: ".github/workflows/ci.yml", Name: "CI", Event: event, SHA: sha, Branch: branch, Title: "CI", Jobs: twintest.JSON[prdomain.Plan](h.t, "["+jobs+"]")}))
 }
 
 // job is a planned job on a runner, with more of its members.
@@ -69,7 +69,7 @@ func (h *actionsHook) report(sha, name, members string) {
 	if len(runs) != 1 {
 		h.t.Fatalf("%d jobs named %s", len(runs), name)
 	}
-	h.f.tell(fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/ledger","run":%s,%s}}`, idOf(asObject(runs[0])), members))
+	h.f.report("acme/ledger", numberOf(asObject(runs[0])["id"]), members)
 }
 
 // told runs a step and is what it owes a webhook, by the App's slug or "" for the
@@ -330,9 +330,8 @@ func TestActionsWebhooksOfOtherChecks(t *testing.T) {
 	}
 
 	f, _ := newAppReviewer(t, "http://127.0.0.1:1/hook")
-	r := f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job"}}))
-	if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, `needs actions: read`) {
-		t.Errorf("subscribing without actions: %d %s", r.status, r.body)
+	if words := f.refusal(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job"}})); !strings.Contains(words, `needs actions: read`) {
+		t.Errorf("subscribing without actions: %s", words)
 	}
 }
 
@@ -429,11 +428,7 @@ func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen 
 func TestActionsWebhookPermission(t *testing.T) {
 	t.Parallel()
 	h := newActionsHook(t)
-	permissions, err := json.Marshal(world.ReviewerPermissions())
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: RAW(string(permissions))}))
+	h.f.tell(eventlog.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: world.ReviewerPermissions()}))
 	got := h.told(world.Reviewer, func() {
 		h.plan(world.RepoLedger, "push", h.tip("skip-voided"), "skip-voided", job("a", ""))
 	})

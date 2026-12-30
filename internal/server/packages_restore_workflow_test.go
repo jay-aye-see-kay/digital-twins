@@ -28,10 +28,7 @@ func TestConsumerRestoresAVersion(t *testing.T) { //nolint:funlen // one story, 
 	d := newDeployer(t) // whose token, dana's, only reads
 	const cleaner, repository = "cleaner", "acme/depot/server"
 	const versions = "/orgs/acme/packages/container/depot%2Fserver/versions"
-	issued := d.tell(eventlog.By("owen", orgdomain.TokenIssued{Token: cleaner, Login: "owen", Scopes: []string{"read:packages", "write:packages", "delete:packages"}}))
-	if issued.status >= http.StatusMultipleChoices {
-		t.Fatalf("a token: %d %s", issued.status, issued.body)
-	}
+	d.tell(eventlog.By("owen", orgdomain.TokenIssued{Token: cleaner, Login: "owen", Scopes: []string{"read:packages", "write:packages", "delete:packages"}}))
 	registry := httptest.NewServer(container.New(d.twin.Twin, ""))
 	defer registry.Close()
 	bearer := signInToPull(t, registry, deployer, repository)

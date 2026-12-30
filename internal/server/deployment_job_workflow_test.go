@@ -10,6 +10,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -48,7 +49,7 @@ func TestConsumerDeploysByAWorkflow(t *testing.T) { //nolint:funlen // one workf
 	}
 	report := func(job float64, what string) {
 		t.Helper()
-		f.tell(fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%.0f,%s}}`, job, what))
+		f.report(world.RepoAPI, int64(job), what)
 	}
 	statuses := func(deployment any) string {
 		t.Helper()
@@ -230,7 +231,7 @@ func TestConsumerApprovesADeployment(t *testing.T) { //nolint:funlen // one work
 	if r := f.do(http.MethodPost, pending, world.Token(world.Alice), review); r.status != http.StatusNotImplemented {
 		t.Errorf("a review by who may not: %d %s", r.status, r.body)
 	}
-	f.tell(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: int64(job["id"]), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}))
+	f.refuses(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: numberOf(job["id"]), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}), "is waiting")
 	var approved []map[string]any
 	if got := heard(func() {
 		readerDecode(t, f.do(http.MethodPost, pending, world.Token(world.Bob), review), http.StatusOK, &approved)
@@ -250,8 +251,8 @@ func TestConsumerApprovesADeployment(t *testing.T) { //nolint:funlen // one work
 	if len(none) != 0 || len(reviews) != 1 || reviews[0]["state"] != "approved" || reviews[0]["comment"] != "Ship it" || asObject(reviews[0]["user"])["login"] != world.Bob {
 		t.Errorf("after the review: pending %v, reviews %v", none, reviews)
 	}
-	f.tell(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: int64(job["id"]), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}))
-	f.tell(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: int64(job["id"]), Conclusion: prdomain.ConclusionSuccess}))
+	f.tell(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: numberOf(job["id"]), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}))
+	f.tell(eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: numberOf(job["id"]), Conclusion: prdomain.ConclusionSuccess}))
 	if got := states(); got != "success in_progress queued waiting" {
 		t.Errorf("once it is over: %s", got)
 	}

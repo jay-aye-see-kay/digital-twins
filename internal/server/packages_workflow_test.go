@@ -17,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -78,10 +79,7 @@ func newDeployer(t *testing.T) deployClient {
 		t.Fatal(err)
 	}
 	f := serveTwin(t, "", seed, twin.Config{Clock: clk})
-	issued := f.tell(eventlog.By("dana", orgdomain.TokenIssued{Token: deployer, Login: "dana", Scopes: []string{"read:packages"}}))
-	if issued.status >= http.StatusMultipleChoices {
-		t.Fatalf("a token: %d %s", issued.status, issued.body)
-	}
+	f.tell(eventlog.By("dana", orgdomain.TokenIssued{Token: deployer, Login: "dana", Scopes: []string{"read:packages"}}))
 	return deployClient{f}
 }
 

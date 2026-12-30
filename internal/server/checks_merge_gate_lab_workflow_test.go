@@ -1,8 +1,6 @@
 package server
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -41,7 +39,7 @@ func TestConsumerGatesMergeOnChecksLab(t *testing.T) {
 	// The same head would be mergeable without the local checks rule.
 	assertLabGatePoll(alpha, pr, "before rule", "CLEAN", "")
 	rule := []eventlog.Draft{eventlog.By(lab.Admin, prdomain.BranchProtectionRuleCreated{Repo: lab.SandboxA, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: labGateContext}}}}})}
-	alpha.object(alpha.tell(rule...), http.StatusOK)
+	alpha.tell(rule...)
 
 	for _, phase := range []struct{ status, refusal string }{
 		{"", "is expected"}, {"pending", "is in progress"}, {"failure", "has failed"}, {"success", ""},
@@ -68,22 +66,17 @@ func TestConsumerGatesMergeOnChecksLab(t *testing.T) {
 
 func newLabGateClient(t *testing.T) lifecycleClient {
 	t.Helper()
-	seed := twintest.Of(t, lab)
-	// Like the twin CLI, start at the seed's end. Keep the lab's consistency
-	// settings; the step lets push and mergeability delays elapse after writes.
-	lines := bytes.TrimSpace(seed)
-	last := lines[bytes.LastIndexByte(lines, '\n')+1:]
-	var end struct {
-		At time.Time `json:"at"`
-	}
-	if err := json.Unmarshal(last, &end); err != nil {
-		t.Fatal(err)
-	}
-	clk, err := clock.NewStep(end.At, 10*time.Second)
+	w, err := lab.Tell()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	// Start at the lab's end. Keep its consistency settings; the step lets push and
+	// mergeability delays elapse after writes.
+	clk, err := clock.NewStep(w.Now(), 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: twintest.Of(t, w)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +91,7 @@ func newLabGateClient(t *testing.T) lifecycleClient {
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return lifecycleClient{t: t, srv: srv, token: lab.RefreshedToken(lab.Alpha)}
+	return lifecycleClient{t: t, srv: srv, token: lab.RefreshedToken(lab.Alpha), twin: tw}
 }
 
 type labGatePull struct {

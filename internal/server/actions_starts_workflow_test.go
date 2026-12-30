@@ -20,6 +20,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -236,10 +237,10 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 		ask(http.MethodGet, repo+"/actions"+strings.ReplaceAll(path, "<", "%3C"), "", http.StatusOK)
 	}
 
-	tellEvent(alice, world.Alice, "workflow_run_requested", map[string]any{
-		"repo": world.RepoAPI, "path": ".github/workflows/deploy.yml", "name": "Deploy", "event": "push", "sha": sha, "branch": "rework-routes", "title": "Deploy",
-		"jobs": []any{map[string]any{"key": "ship", "name": "ship", "labels": []string{"x"}}},
-	})
+	alice.tell(eventlog.By(world.Alice, prdomain.WorkflowRunRequested{
+		Repo: world.RepoAPI, Path: ".github/workflows/deploy.yml", Name: "Deploy", Event: "push", SHA: sha, Branch: "rework-routes", Title: "Deploy",
+		Jobs: prdomain.Plan{{Key: "ship", Name: "ship", Labels: []string{"x"}}},
+	}))
 	ask(http.MethodGet, repo+"/actions/runs", "", http.StatusOK)
 	if is := actions(); len(is.NotStarted) != 0 {
 		t.Errorf("told, and still there: %+v", is.NotStarted)

@@ -191,14 +191,6 @@ func deliver(t *testing.T, f *fixture, body string) deliverJSON {
 	return out
 }
 
-func installedOn(repos string) string {
-	return fmt.Sprintf(`{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":[%s],"permissions":{"metadata":"read"}}`, repos)
-}
-
-func ownerEvent(typ, payload string) string {
-	return fmt.Sprintf(`{"actor":"owen","type":%q,"payload":%s}`, typ, payload)
-}
-
 // reinstall uninstalls the reviewer App and installs it again: two deliveries.
 func reinstall(t *testing.T, f *fixture) {
 	t.Helper()
@@ -283,7 +275,7 @@ func TestDeliveriesCauseDeliveries(t *testing.T) {
 	app := newHookApp(t)
 	f, _ := newAppReviewer(t, app.srv.URL)
 	cause := func(repos string) {
-		app.call(http.MethodPost, f.srv.URL+"/__control/events", "", ownerEvent("app_installation_changed", installedOn(repos)), http.StatusOK, nil)
+		app.call(http.MethodPut, f.srv.URL+"/__control/apps/reviewer/installations/acme", "", `{"repositories":[`+repos+`]}`, http.StatusOK, nil)
 	}
 	reinstall(t, f)
 	app.on(func(_ http.ResponseWriter, _ *http.Request, name string, _ hookPayload) {
@@ -437,8 +429,7 @@ func TestDeliverRefusals(t *testing.T) {
 		}
 	}
 	owed := owedAfter(t, f, 0)
-	forged := []eventlog.Draft{eventlog.By("twin", hookdomain.DeliveryAttempted{Delivery: owed[len(owed)-1].ID})}
-	f.tell(forged...)
+	f.refusal(eventlog.By("twin", hookdomain.DeliveryAttempted{Delivery: owed[len(owed)-1].ID}))
 	if now := f.written(); now != log {
 		t.Error("a refusal is written")
 	}

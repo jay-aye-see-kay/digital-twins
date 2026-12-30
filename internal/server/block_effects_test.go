@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -74,9 +75,9 @@ func newBlockScene(t *testing.T) blockScene {
 	return s
 }
 
-func (s blockScene) say(actor, typ, payload string, args ...any) {
+func (s blockScene) say(actor string, p eventlog.Payload) {
 	s.t.Helper()
-	s.f.tell(fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{%s}}`, actor, typ, fmt.Sprintf(payload, args...)))
+	s.f.tell(eventlog.By(actor, p))
 }
 
 // hook gives the repository a webhook of what a block may change there.
@@ -246,8 +247,7 @@ func TestBlockEffects(t *testing.T) {
 				t.Errorf("told %q, want %q", told, k.told)
 			}
 			if k.takes != "" { // the domain has unassigned her too
-				line := []eventlog.Draft{eventlog.By(k.actor, prdomain.IssueUnassigned{Repo: k.takes + "/shared", Number: 1, User: "erin"})}
-				s.f.tell(line...)
+				s.f.refuses(eventlog.By(k.actor, prdomain.IssueUnassigned{Repo: k.takes + "/shared", Number: 1, User: "erin"}), "")
 			}
 			s.forks(k.takes)
 
@@ -295,8 +295,7 @@ func (s blockScene) forks(refused string) {
 				s.t.Errorf("fork %s with %s: %s", repo, body, got)
 			}
 		}
-		line := []eventlog.Draft{eventlog.By("erin", orgdomain.RepoForked{Source: repo, Owner: "erin", Name: "told"})}
-		s.f.tell(line...)
+		s.f.refuses(eventlog.By("erin", orgdomain.RepoForked{Source: repo, Owner: "erin", Name: "told"}), orgdomain.ErrBlocked.Error())
 	}
 }
 

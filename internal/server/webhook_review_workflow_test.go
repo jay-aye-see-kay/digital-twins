@@ -479,8 +479,8 @@ func TestLongThreadWebhook(t *testing.T) {
 	h.rest(world.Bob, http.MethodPost, ledgerAPI+"/pulls/1/reviews", `{"event":"COMMENT","comments":[{"path":"balance.go","line":7,"body":"Why?"}]}`)
 	const replies = 101
 	for root, node := range h.threads(1) {
-		answers := strings.TrimSuffix(strings.Repeat(fmt.Sprintf(`{"reply_to":%d,"body":"Because."},`, root), replies), ",")
-		h.f.tell(`{"actor":"bob","type":"review_submitted","payload":{"repo":"acme/ledger","number":1,"state":"commented","comments":[`+answers+`]}}`)
+		answers := slices.Repeat([]prdomain.InlineComment{{ReplyTo: root, Body: "Because."}}, replies)
+		h.f.tell(eventlog.By("bob", prdomain.ReviewSubmitted{Repo: "acme/ledger", Number: 1, State: prdomain.Commented, Comments: answers}))
 		seq := h.f.twin.Status().Seq
 		h.mutate(fmt.Sprintf(`resolveReviewThread(input: {threadId: %q})`, node))
 		var p hookPayload
@@ -504,24 +504,22 @@ func TestLongThreadWebhook(t *testing.T) {
 func TestConversationWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	register := func(slug, permission, events string) reply {
-		return h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: map[string]string{"metadata": "read", permission: "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: RAW(events)}))
+	register := func(slug, permission string, events ...string) eventlog.Draft {
+		return eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: map[string]string{"metadata": "read", permission: "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: events})
 	}
 	for event, permission := range map[string]string{
 		"issue_comment": "pull_requests", "pull_request_review": "issues", "pull_request_review_comment": "issues", "pull_request_review_thread": "issues",
 	} {
-		if r := register("unable", permission, `["`+event+`"]`); r.status < http.StatusBadRequest || !strings.Contains(r.body, event) {
-			t.Errorf("%s with %s alone: %d %s", event, permission, r.status, r.body)
+		if said := h.f.refusal(register("unable", permission, event)); !strings.Contains(said, event) {
+			t.Errorf("%s with %s alone: %s", event, permission, said)
 		}
 	}
 	for slug, permission := range map[string]string{"commented": "issues", "reviewed": "pull_requests"} {
-		events := `["issue_comment"]`
+		events := []string{"issue_comment"}
 		if slug == "reviewed" {
-			events = `["pull_request_review","pull_request_review_comment"]`
+			events = []string{"pull_request_review", "pull_request_review_comment"}
 		}
-		if r := register(slug, permission, events); r.status >= http.StatusBadRequest {
-			t.Fatalf("%s: %s", slug, r.body)
-		}
+		h.f.tell(register(slug, permission, events...))
 		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"metadata": "read", permission: "read"}}))
 	}
 	seq := h.f.twin.Status().Seq

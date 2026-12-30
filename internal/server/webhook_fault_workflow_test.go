@@ -148,7 +148,9 @@ func (h *commentHooks) dropped() {
 	if r := redeliver(h.f, h.jwt, two.ID); r.status != http.StatusNotFound {
 		h.t.Errorf("it can be redelivered: %d %s", r.status, r.body)
 	}
-	refusedLines(h.t, h.f, "to redeliver it", []eventlog.Draft{eventlog.By("reviewer[bot]", hookdomain.RedeliveryRequested{Delivery: two.ID})}, "dropped it")
+	if said := h.f.refusal(eventlog.By("reviewer[bot]", hookdomain.RedeliveryRequested{Delivery: two.ID})); !strings.Contains(said, "dropped it") {
+		h.t.Errorf("told to redeliver it: %s", said)
+	}
 }
 
 // delayed: the second comment comes late, once the clock is there.

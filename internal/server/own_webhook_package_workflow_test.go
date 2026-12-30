@@ -158,7 +158,7 @@ func TestOwnWebhooksWithheldPackages(t *testing.T) {
 	if got, _ := h.owed(h.push(packager, ledgerImage+":2", ofLedger(t, "2"))); !slices.Equal(got, []string{"reviewer registry_package published withheld", "repo package published owed", "org package published owed"}) {
 		t.Errorf("not inheriting: %q", got)
 	}
-	h.f.tell(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"package"}}))
+	h.f.refuses(eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"package"}}), `an App can't subscribe to the webhook event "package"`)
 }
 
 // TestWebhookOfEveryEventToldOfPackagesTwice: a webhook subscribed to all events is

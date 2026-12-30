@@ -141,15 +141,15 @@ func reviewBlock() []eventlog.Draft {
 // reviewCreateLadder is every refusal of a new review, in the order they are checked: a
 // rung asks for what the next ones are refused for too, where one ask can.
 var reviewCreateLadder = []updateRung{ //nolint:gochecknoglobals // a constant table
-	{"a plain issue", "", world.Mia, 13, []updateAsk{
+	{"a plain issue", nil, world.Mia, 13, []updateAsk{
 		{`{"commit_id":"` + strangeCommit + `","event":"REQUEST_CHANGES","comments":[{"path":"why.txt","body":"x"}]}`, `404 Not Found`},
 		{`commitOID: "` + strangeCommit + `", event: REQUEST_CHANGES, threads: [{path: "why.txt", body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview of a node that isn't a pull request`},
 	}},
-	{"archived", "", world.Mia, 7, []updateAsk{
+	{"archived", nil, world.Mia, 7, []updateAsk{
 		{`{"commit_id":"` + strangeCommit + `","event":"REQUEST_CHANGES","comments":[{"path":"why.txt","body":"x"}]}`, `403 Repository was archived so is read-only.`},
 		{`commitOID: "` + strangeCommit + `", event: DISMISS, comments: [{path: "why.txt", position: 0, body: "x"}], threads: [{path: "why.txt", body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview in an archived repository`},
 	}},
-	{"archived and locked, by an App", "", world.AppBot, 7, []updateAsk{
+	{"archived and locked, by an App", nil, world.AppBot, 7, []updateAsk{
 		{`{"commit_id":"` + strangeCommit + `","event":"APPROVE"}`, `403 Repository was archived so is read-only.`},
 		{`commitOID: "` + strangeCommit + `", event: APPROVE`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview with an App's installation token on a locked conversation`},
 	}},
@@ -161,39 +161,39 @@ var reviewCreateLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`{"commit_id":"` + strangeCommit + `","event":"REQUEST_CHANGES","comments":[{"path":"why.txt","body":"x"}]}`, `501 not implemented: a write by a viewer blocked by the repository owner`},
 		{`commitOID: "` + strangeCommit + `", event: DISMISS, comments: [{path: "why.txt", position: 0, body: "x"}], threads: [{path: "why.txt", body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview by a viewer blocked by the repository owner`},
 	}},
-	{"comments and threads", "", world.Mia, 7, []updateAsk{
+	{"comments and threads", nil, world.Mia, 7, []updateAsk{
 		notSent,
 		{`commitOID: "` + strangeCommit + `", event: DISMISS, comments: [{path: "why.txt", position: 0, body: "x"}], threads: [{path: "why.txt", body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview with both comments and threads (the order GitHub makes them in isn't known)`},
 	}},
-	{"a commit that isn't its", "", world.Mia, 7, []updateAsk{
+	{"a commit that isn't its", nil, world.Mia, 7, []updateAsk{
 		{`{"commit_id":"` + strangeCommit + `","event":"REQUEST_CHANGES","comments":[{"path":"why.txt","body":"x"}]}`, `501 not implemented: GitHub's answer to a review of a commit that is not one of the pull request's commits`},
 		{`commitOID: "` + strangeCommit + `", event: DISMISS, threads: [{body: "x"}, {path: "why.txt", body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review of a commit that is not one of the pull request's commits`},
 	}},
-	{"a comment nowhere, then one below 1", "", world.Mia, 7, []updateAsk{
+	{"a comment nowhere, then one below 1", nil, world.Mia, 7, []updateAsk{
 		{`{"event":"REQUEST_CHANGES","comments":[{"path":"why.txt","body":"x"},{"path":"why.txt","position":0,"body":"x"}]}`, `501 not implemented: GitHub's answer to a review comment with neither line nor position`},
 		{`event: DISMISS, threads: [{path: "why.txt", body: "x"}, {path: "why.txt", line: 1, startLine: 0, body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review comment with neither line nor position`},
 	}},
-	{"a comment at a position below 1, then one nowhere", "", world.Mia, 7, []updateAsk{
+	{"a comment at a position below 1, then one nowhere", nil, world.Mia, 7, []updateAsk{
 		{`{"event":"REQUEST_CHANGES","comments":[{"path":"why.txt","position":0,"body":"x"},{"path":"why.txt","body":"x"}]}`, `501 not implemented: GitHub's answer to a review comment at a position below 1`},
 		{`event: DISMISS, comments: [{path: "why.txt", position: 0, body: "x"}, null]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review comment at a position below 1`},
 	}},
-	{"a comment nowhere, then one unread", "", world.Mia, 7, []updateAsk{
+	{"a comment nowhere, then one unread", nil, world.Mia, 7, []updateAsk{
 		notSent,
 		{`event: DISMISS, threads: [{path: "why.txt", body: "x"}, {body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review comment with neither line nor position`},
 	}},
-	{"a thread without a path, then one nowhere", "", world.Mia, 7, []updateAsk{
+	{"a thread without a path, then one nowhere", nil, world.Mia, 7, []updateAsk{
 		notSent,
 		{`event: DISMISS, threads: [{body: "x"}, {path: "why.txt", body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview with a thread without a path`},
 	}},
-	{"a null comment, then one below 1", "", world.Mia, 7, []updateAsk{
+	{"a null comment, then one below 1", nil, world.Mia, 7, []updateAsk{
 		notSent,
 		{`event: DISMISS, comments: [null, {path: "why.txt", position: 0, body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview with a null comment`},
 	}},
-	{"a position past the diff", "", world.Mia, 7, []updateAsk{
+	{"a position past the diff", nil, world.Mia, 7, []updateAsk{
 		{`{"event":"REQUEST_CHANGES","comments":[{"path":"why.txt","position":9,"body":"x"}]}`, `501 not implemented: GitHub's answer to a review comment at a position that names no line of the file's diff (a later hunk's header, a "No newline" line, past the diff, or a file not in it)`},
 		{`event: DISMISS, comments: [{path: "why.txt", position: 9, body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review comment at a position that names no line of the file's diff (a later hunk's header, a "No newline" line, past the diff, or a file not in it)`},
 	}},
-	{"dismissed", "", world.Mia, 7, []updateAsk{
+	{"dismissed", nil, world.Mia, 7, []updateAsk{
 		{`{"event":"DISMISS"}`, `501 not implemented: GitHub's answer to this body (validate: invalid: event (invalid value: DISMISS))`},
 		{`event: DISMISS`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview with event DISMISS`},
 	}},
@@ -201,11 +201,11 @@ var reviewCreateLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`{"event":"REQUEST_CHANGES"}`, `501 not implemented: a request for changes by an App's installation token without contents:write`},
 		{`event: REQUEST_CHANGES`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview with a request for changes by an App's installation token without contents:write`},
 	}},
-	{"changes by an App that can't push, with a comment nowhere", "", world.AppBot, 7, []updateAsk{
+	{"changes by an App that can't push, with a comment nowhere", nil, world.AppBot, 7, []updateAsk{
 		{`{"event":"REQUEST_CHANGES","comments":[{"path":"why.txt","body":"x"}]}`, `501 not implemented: GitHub's answer to a review comment with neither line nor position`},
 		{`event: REQUEST_CHANGES, threads: [{path: "why.txt", body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review comment with neither line nor position`},
 	}},
-	{"an approval by an App that can't push, which counts for nothing", "", world.AppBot, 7, []updateAsk{
+	{"an approval by an App that can't push, which counts for nothing", nil, world.AppBot, 7, []updateAsk{
 		{`{"event":"APPROVE"}`, `501 not implemented: GitHub's answer to a review by someone with a pending review on the pull request`},
 		{`event: APPROVE`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review by someone with a pending review on the pull request`},
 	}},
@@ -213,23 +213,23 @@ var reviewCreateLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`{"event":"REQUEST_CHANGES","comments":[{"path":"why.txt","line":9,"body":"x"}]}`, `501 not implemented: GitHub's answer to a request for changes without a body`},
 		{`event: REQUEST_CHANGES, threads: [{path: "why.txt", line: 9, body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a request for changes without a body`},
 	}},
-	{"in a team under the one asked", "", world.Mia, 7, []updateAsk{
+	{"in a team under the one asked", nil, world.Mia, 7, []updateAsk{
 		{`{"event":"COMMENT"}`, `501 not implemented: a review while a team is asked to review, by a member of a team under it (whether it ends the team's request isn't modelled)`},
 		{`event: COMMENT`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview with a review while a team is asked to review, by a member of a team under it (whether it ends the team's request isn't modelled)`},
 	}},
-	{"pending, in a team under the one asked", "", world.Mia, 7, []updateAsk{
+	{"pending, in a team under the one asked", nil, world.Mia, 7, []updateAsk{
 		{`{}`, `501 not implemented: GitHub's answer to a review by someone with a pending review on the pull request`},
 		{`body: null`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review by someone with a pending review on the pull request`},
 	}},
-	{"the author, in the team asked", "", world.Alice, 7, []updateAsk{
+	{"the author, in the team asked", nil, world.Alice, 7, []updateAsk{
 		{`{"event":"APPROVE"}`, `501 not implemented: a review while a team is asked to review, by the pull request's author, a member of the team (whether it ends the team's request isn't modelled)`},
 		{`event: APPROVE`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview with a review while a team is asked to review, by the pull request's author, a member of the team (whether it ends the team's request isn't modelled)`},
 	}},
-	{"locked, without write", "", world.Dana, 7, []updateAsk{
+	{"locked, without write", nil, world.Dana, 7, []updateAsk{
 		{`{"event":"COMMENT"}`, `501 not implemented: GitHub's answer to a review of a locked pull request without write`},
 		{`event: COMMENT`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review write the domain refuses the viewer (a locked pull request without write, or someone else's review)`},
 	}},
-	{"pending, locked, without write", "", world.Dana, 7, []updateAsk{
+	{"pending, locked, without write", nil, world.Dana, 7, []updateAsk{
 		{`{"comments":[{"path":"why.txt","line":9,"body":"x"}]}`, `501 not implemented: GitHub's answer to a review of a locked pull request without write`},
 		{`threads: [{path: "why.txt", line: 9, body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review write the domain refuses the viewer (a locked pull request without write, or someone else's review)`},
 	}},
@@ -237,35 +237,35 @@ var reviewCreateLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`{"event":"APPROVE","comments":[{"path":"why.txt","line":9,"body":"x"}]}`, `422 Unprocessable Entity ["Review Can not approve your own pull request"]`},
 		{`event: APPROVE, threads: [{path: "why.txt", line: 9, body: "x"}]`, `UNPROCESSABLE Review Can not approve your own pull request`},
 	}},
-	{"changes to one's own", "", world.Alice, 7, []updateAsk{
+	{"changes to one's own", nil, world.Alice, 7, []updateAsk{
 		{`{"event":"REQUEST_CHANGES","body":"x","comments":[{"path":"why.txt","line":9,"body":"x"}]}`, `501 not implemented: GitHub's answer to the author requesting changes on their own pull request`},
 		{`event: REQUEST_CHANGES, body: "x", threads: [{path: "why.txt", line: 9, body: "x"}]`, `UNPROCESSABLE Review Can not request changes on your own pull request`},
 	}},
-	{"one pending", "", world.Alice, 7, []updateAsk{
+	{"one pending", nil, world.Alice, 7, []updateAsk{
 		{`{"event":"COMMENT"}`, `501 not implemented: GitHub's answer to a review by someone with a pending review on the pull request`},
 		{`event: COMMENT`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review by someone with a pending review on the pull request`},
 	}},
-	{"one pending, and another", "", world.Alice, 7, []updateAsk{
+	{"one pending, and another", nil, world.Alice, 7, []updateAsk{
 		{`{"comments":[{"path":"why.txt","line":9,"body":"x"}]}`, `501 not implemented: GitHub's answer to a review by someone with a pending review on the pull request`},
 		{`threads: [{path: "why.txt", line: 9, body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review by someone with a pending review on the pull request`},
 	}},
-	{"nothing in it", "", world.Owner, 7, []updateAsk{
+	{"nothing in it", nil, world.Owner, 7, []updateAsk{
 		{`{"event":"COMMENT","body":""}`, `501 not implemented: GitHub's answer to a review it refuses (nothing in it, or a comment off the diff, without a body or with a bad side or range)`},
 		{`event: COMMENT, body: "", threads: []`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review write the domain refuses (nothing in it, a comment off the diff, or a bad side or range)`},
 	}},
-	{"a comment off the diff", "", world.Owner, 7, []updateAsk{
+	{"a comment off the diff", nil, world.Owner, 7, []updateAsk{
 		{`{"event":"APPROVE","comments":[{"path":"why.txt","line":1,"body":"x"},{"path":"why.txt","line":9,"body":"x"}]}`, `501 not implemented: GitHub's answer to a review it refuses (nothing in it, or a comment off the diff, without a body or with a bad side or range)`},
 		{`event: APPROVE, threads: [{path: "why.txt", line: 1, body: "x"}, {path: "why.txt", line: 9, body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review write the domain refuses (nothing in it, a comment off the diff, or a bad side or range)`},
 	}},
-	{"pending, with a comment off the diff", "", world.Owner, 7, []updateAsk{
+	{"pending, with a comment off the diff", nil, world.Owner, 7, []updateAsk{
 		{`{"comments":[{"path":"why.txt","line":9,"body":"x"}]}`, `501 not implemented: GitHub's answer to a review it refuses (nothing in it, or a comment off the diff, without a body or with a bad side or range)`},
 		{`threads: [{path: "why.txt", line: 9, body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review write the domain refuses (nothing in it, a comment off the diff, or a bad side or range)`},
 	}},
-	{"a comment on a file the commit hasn't got", "", world.Owner, 7, []updateAsk{
+	{"a comment on a file the commit hasn't got", nil, world.Owner, 7, []updateAsk{
 		{`{"event":"COMMENT","commit_id":"` + reviewFirst + `","comments":[{"path":"why.txt","line":1,"body":"x"}]}`, `501 not implemented: GitHub's answer to a review it refuses (nothing in it, or a comment off the diff, without a body or with a bad side or range)`},
 		{`event: COMMENT, commitOID: "` + reviewFirst + `", threads: [{path: "why.txt", line: 1, body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review write the domain refuses (nothing in it, a comment off the diff, or a bad side or range)`},
 	}},
-	{"a position in a file the commit hasn't got", "", world.Owner, 7, []updateAsk{
+	{"a position in a file the commit hasn't got", nil, world.Owner, 7, []updateAsk{
 		{`{"event":"COMMENT","commit_id":"` + reviewFirst + `","comments":[{"path":"why.txt","position":1,"body":"x"}]}`, `501 not implemented: GitHub's answer to a review comment at a position that names no line of the file's diff (a later hunk's header, a "No newline" line, past the diff, or a file not in it)`},
 		{`event: COMMENT, commitOID: "` + reviewFirst + `", comments: [{path: "why.txt", position: 1, body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review comment at a position that names no line of the file's diff (a later hunk's header, a "No newline" line, past the diff, or a file not in it)`},
 	}},
@@ -282,12 +282,12 @@ var reviewCreateLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 // reviewSubmitLadder is every refusal of a pending review's submission, as
 // reviewCreateLadder.
 var reviewSubmitLadder = []updateRung{ //nolint:gochecknoglobals // a constant table
-	{"archived, one that isn't there", "", world.Mia, 7, []updateAsk{
+	{"archived, one that isn't there", nil, world.Mia, 7, []updateAsk{
 		{`nobody! {"event":"REQUEST_CHANGES"}`, `403 Repository was archived so is read-only.`},
 		{`nobody! event: DISMISS`, `NOT_FOUND Could not resolve to a node with the global id of 'REVIEW'`},
 		{`event: DISMISS`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview in an archived repository`},
 	}},
-	{"archived and locked, by an App", "", world.AppBot, 7, []updateAsk{
+	{"archived and locked, by an App", nil, world.AppBot, 7, []updateAsk{
 		{`acme-reader[bot]! {"event":"APPROVE"}`, `403 Repository was archived so is read-only.`},
 		{`acme-reader[bot]! event: APPROVE`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with an App's installation token on a locked conversation`},
 		{`event: APPROVE`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with an App's installation token on a locked conversation`},
@@ -297,27 +297,27 @@ var reviewSubmitLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`nobody! event: APPROVE`, `NOT_FOUND Could not resolve to a node with the global id of 'REVIEW'`},
 		notSent,
 	}},
-	{"another's pending", "", world.AppBot, 7, []updateAsk{
+	{"another's pending", nil, world.AppBot, 7, []updateAsk{
 		{`alice! {"event":"APPROVE"}`, `404 Not Found [{"type":"NOT_FOUND","path":["review"],"locations":[{"line":2,"column":7}],"message":"Could not resolve to a node with the global id of 'PRR_kwAdzQE2'.","normalizedPath":["data","review"]}]`},
 		{`alice! event: APPROVE`, `NOT_FOUND Could not resolve to a node with the global id of 'REVIEW'.`},
 		notSent,
 	}},
-	{"locked, by an App", "", world.AppBot, 7, []updateAsk{
+	{"locked, by an App", nil, world.AppBot, 7, []updateAsk{
 		{`acme-reader[bot]! {"event":"APPROVE"}`, `501 not implemented: an App's installation token on a locked conversation`},
 		{`acme-reader[bot]! event: APPROVE`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with an App's installation token on a locked conversation`},
 		{`event: APPROVE`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with an App's installation token on a locked conversation`},
 	}},
-	{"none pending", "", world.Tom, 7, []updateAsk{
+	{"none pending", nil, world.Tom, 7, []updateAsk{
 		notSent,
 		notSent,
 		{`event: DISMISS`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to a pull request the viewer has no pending review of`},
 	}},
-	{"another pull request named", "", world.Bob, 7, []updateAsk{
+	{"another pull request named", nil, world.Bob, 7, []updateAsk{
 		notSent,
 		{`bob! pullRequestId: "PR_none", event: DISMISS`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with a pullRequestId other than the review's pull request`},
 		notSent,
 	}},
-	{"dismissed", "", world.Bob, 7, []updateAsk{
+	{"dismissed", nil, world.Bob, 7, []updateAsk{
 		{`bob! {"event":"DISMISS","body":""}`, `501 not implemented: GitHub's answer to this body (validate: invalid: event (invalid value: DISMISS))`},
 		{`bob! event: DISMISS, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with event DISMISS`},
 		{`event: DISMISS, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with event DISMISS`},
@@ -332,37 +332,37 @@ var reviewSubmitLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`tom! event: REQUEST_CHANGES, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to submitting a review that is already submitted`},
 		{`event: REQUEST_CHANGES, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to a pull request the viewer has no pending review of`},
 	}},
-	{"of an earlier commit", "", world.Bob, 7, []updateAsk{
+	{"of an earlier commit", nil, world.Bob, 7, []updateAsk{
 		{`bob! {"event":"REQUEST_CHANGES","body":""}`, `501 not implemented: submitting a pending review of an earlier commit than the head, started before a push or on an earlier commit (whether its commit_id moves to the head isn't modelled)`},
 		{`bob! event: REQUEST_CHANGES, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with submitting a pending review of an earlier commit than the head, started before a push or on an earlier commit (whether its commit_id moves to the head isn't modelled)`},
 		{`event: REQUEST_CHANGES, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with submitting a pending review of an earlier commit than the head, started before a push or on an earlier commit (whether its commit_id moves to the head isn't modelled)`},
 	}},
-	{"an empty body for one with a body", "", world.Mia, 7, []updateAsk{
+	{"an empty body for one with a body", nil, world.Mia, 7, []updateAsk{
 		{`mia! {"event":"REQUEST_CHANGES","body":""}`, `501 not implemented: an empty body for a pending review with a body (whether it clears the body isn't modelled; leave body out to keep it)`},
 		{`mia! event: REQUEST_CHANGES, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with an empty body for a pending review with a body (whether it clears the body isn't modelled; leave body out to keep it)`},
 		{`event: REQUEST_CHANGES, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with an empty body for a pending review with a body (whether it clears the body isn't modelled; leave body out to keep it)`},
 	}},
-	{"changes without a body, by the author in the team asked", "", world.Alice, 7, []updateAsk{
+	{"changes without a body, by the author in the team asked", nil, world.Alice, 7, []updateAsk{
 		{`alice! {"event":"REQUEST_CHANGES"}`, `501 not implemented: GitHub's answer to a request for changes without a body`},
 		{`alice! event: REQUEST_CHANGES`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to a request for changes without a body`},
 		{`event: REQUEST_CHANGES`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to a request for changes without a body`},
 	}},
-	{"changes with an empty body, locked without write", "", world.Dana, 7, []updateAsk{
+	{"changes with an empty body, locked without write", nil, world.Dana, 7, []updateAsk{
 		{`dana! {"event":"REQUEST_CHANGES","body":""}`, `501 not implemented: GitHub's answer to a request for changes without a body`},
 		{`dana! event: REQUEST_CHANGES, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to a request for changes without a body`},
 		{`event: REQUEST_CHANGES, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to a request for changes without a body`},
 	}},
-	{"in a team under the one asked", "", world.Mia, 7, []updateAsk{
+	{"in a team under the one asked", nil, world.Mia, 7, []updateAsk{
 		{`mia! {"event":"COMMENT"}`, `501 not implemented: a review while a team is asked to review, by a member of a team under it (whether it ends the team's request isn't modelled)`},
 		{`mia! event: COMMENT`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with a review while a team is asked to review, by a member of a team under it (whether it ends the team's request isn't modelled)`},
 		{`event: COMMENT`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with a review while a team is asked to review, by a member of a team under it (whether it ends the team's request isn't modelled)`},
 	}},
-	{"the author, in the team asked", "", world.Alice, 7, []updateAsk{
+	{"the author, in the team asked", nil, world.Alice, 7, []updateAsk{
 		{`alice! {"event":"APPROVE"}`, `501 not implemented: a review while a team is asked to review, by the pull request's author, a member of the team (whether it ends the team's request isn't modelled)`},
 		{`alice! event: APPROVE`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with a review while a team is asked to review, by the pull request's author, a member of the team (whether it ends the team's request isn't modelled)`},
 		{`event: APPROVE`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview with a review while a team is asked to review, by the pull request's author, a member of the team (whether it ends the team's request isn't modelled)`},
 	}},
-	{"locked, without write, with nothing in it", "", world.Dana, 7, []updateAsk{
+	{"locked, without write, with nothing in it", nil, world.Dana, 7, []updateAsk{
 		{`dana! {"event":"COMMENT"}`, `501 not implemented: GitHub's answer to submitting a review of a locked pull request without write`},
 		{`dana! event: COMMENT`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to a review write the domain refuses the viewer (a locked pull request without write, or someone else's review)`},
 		{`event: COMMENT`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to a review write the domain refuses the viewer (a locked pull request without write, or someone else's review)`},
@@ -372,7 +372,7 @@ var reviewSubmitLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`alice! event: APPROVE`, `UNPROCESSABLE Review Can not approve your own pull request`},
 		{`event: APPROVE`, `UNPROCESSABLE Review Can not approve your own pull request`},
 	}},
-	{"changes to one's own", "", world.Alice, 7, []updateAsk{
+	{"changes to one's own", nil, world.Alice, 7, []updateAsk{
 		{`alice! {"event":"REQUEST_CHANGES","body":"x"}`, `501 not implemented: GitHub's answer to the author submitting a verdict on their own pull request`},
 		{`alice! event: REQUEST_CHANGES, body: "x"`, `UNPROCESSABLE Review Can not request changes on your own pull request`},
 		{`event: REQUEST_CHANGES, body: "x"`, `UNPROCESSABLE Review Can not request changes on your own pull request`},
@@ -408,61 +408,61 @@ var reviewCreateChoices = []updateRung{ //nolint:gochecknoglobals // a constant 
 		{`event: APPROVE`, `ok
 +0 review_submitted {"state":"approved"}`},
 	}},
-	{"an approval with an empty body and no comments", "", world.Owner, 7, []updateAsk{
+	{"an approval with an empty body and no comments", nil, world.Owner, 7, []updateAsk{
 		{`{"event":"APPROVE","body":"","comments":[]}`, `ok
 +0 review_submitted {"state":"approved"}`},
 		{`event: APPROVE, body: "", threads: [], comments: []`, `ok
 +0 review_submitted {"state":"approved"}`},
 	}},
-	{"changes with a body", "", world.Owner, 7, []updateAsk{
+	{"changes with a body", nil, world.Owner, 7, []updateAsk{
 		{`{"event":"REQUEST_CHANGES","body":"No."}`, `ok
 +0 review_submitted {"state":"changes_requested","body":"No."}`},
 		{`event: REQUEST_CHANGES, body: "No."`, `ok
 +0 review_submitted {"state":"changes_requested","body":"No."}`},
 	}},
-	{"a comment", "", world.Frank, 7, []updateAsk{
+	{"a comment", nil, world.Frank, 7, []updateAsk{
 		{`{"event":"COMMENT","body":"Hm."}`, `ok
 +0 review_submitted {"state":"commented","body":"Hm."}`},
 		{`event: COMMENT, body: "Hm."`, `ok
 +0 review_submitted {"state":"commented","body":"Hm."}`},
 	}},
-	{"comments alone, in order", "", world.Owner, 7, []updateAsk{
+	{"comments alone, in order", nil, world.Owner, 7, []updateAsk{
 		{`{"event":"COMMENT","comments":[{"path":"middleware.go","start_line":11,"line":13,"side":"RIGHT","start_side":"RIGHT","body":"One."},{"path":"why.txt","line":1,"body":"Two."}]}`, `ok
 +0 review_submitted {"state":"commented","comments":[{"path":"middleware.go","line":13,"start_line":11,"side":"RIGHT","body":"One."},{"path":"why.txt","line":1,"body":"Two."}]}`},
 		{`event: COMMENT, threads: [{path: "middleware.go", startLine: 11, line: 13, body: "One."}, {path: "why.txt", line: 1, body: "Two."}]`, `ok
 +0 review_submitted {"state":"commented","comments":[{"path":"middleware.go","line":13,"start_line":11,"side":"RIGHT","body":"One."},{"path":"why.txt","line":1,"side":"RIGHT","body":"Two."}]}`},
 	}},
-	{"by position", "", world.Owner, 7, []updateAsk{
+	{"by position", nil, world.Owner, 7, []updateAsk{
 		{`{"event":"COMMENT","comments":[{"path":"why.txt","position":1,"body":"One."},{"path":"middleware.go","position":14,"body":"Two."}]}`, `ok
 +0 review_submitted {"state":"commented","comments":[{"path":"why.txt","line":1,"side":"RIGHT","body":"One."},{"path":"middleware.go","line":14,"side":"RIGHT","body":"Two."}]}`},
 		{`event: COMMENT, comments: [{path: "why.txt", position: 1, body: "One."}, {path: "middleware.go", position: 14, body: "Two."}]`, `ok
 +0 review_submitted {"state":"commented","comments":[{"path":"why.txt","line":1,"side":"RIGHT","body":"One."},{"path":"middleware.go","line":14,"side":"RIGHT","body":"Two."}]}`},
 	}},
-	{"everything, at the head", "", world.Owner, 7, []updateAsk{
+	{"everything, at the head", nil, world.Owner, 7, []updateAsk{
 		{`{"commit_id":"` + reviewHead + `","event":"APPROVE","body":"Yes.","comments":[{"path":"middleware.go","start_line":11,"line":13,"side":"RIGHT","start_side":"RIGHT","body":"One."},{"path":"why.txt","line":1,"body":"Two."}]}`, `ok
 +0 review_submitted {"state":"approved","body":"Yes.","comments":[{"path":"middleware.go","line":13,"start_line":11,"side":"RIGHT","body":"One."},{"path":"why.txt","line":1,"body":"Two."}]}`},
 		{`commitOID: "` + reviewHead + `", event: APPROVE, body: "Yes.", threads: [{path: "middleware.go", startLine: 11, line: 13, body: "One."}, {path: "why.txt", line: 1, body: "Two."}]`, `ok
 +0 review_submitted {"state":"approved","body":"Yes.","comments":[{"path":"middleware.go","line":13,"start_line":11,"side":"RIGHT","body":"One."},{"path":"why.txt","line":1,"side":"RIGHT","body":"Two."}]}`},
 	}},
-	{"at an earlier commit", "", world.Owner, 7, []updateAsk{
+	{"at an earlier commit", nil, world.Owner, 7, []updateAsk{
 		{`{"commit_id":"` + reviewFirst + `","event":"COMMENT","comments":[{"path":"middleware.go","position":14,"body":"One."}]}`, `ok
 +0 review_submitted {"state":"commented","commit":"1415e10fb690ccb7217c2abc67af12eda7ef434c","comments":[{"path":"middleware.go","line":14,"side":"RIGHT","body":"One."}]}`},
 		{`commitOID: "` + reviewFirst + `", event: COMMENT, comments: [{path: "middleware.go", position: 14, body: "One."}]`, `ok
 +0 review_submitted {"state":"commented","commit":"1415e10fb690ccb7217c2abc67af12eda7ef434c","comments":[{"path":"middleware.go","line":14,"side":"RIGHT","body":"One."}]}`},
 	}},
-	{"pending, with nothing in it", "", world.Owner, 7, []updateAsk{
+	{"pending, with nothing in it", nil, world.Owner, 7, []updateAsk{
 		{`{}`, `ok
 +0 review_started {}`},
 		{`clientMutationId: "x"`, `ok
 +0 review_started {}`},
 	}},
-	{"pending, with everything, at an earlier commit", "", world.Owner, 7, []updateAsk{
+	{"pending, with everything, at an earlier commit", nil, world.Owner, 7, []updateAsk{
 		{`{"commit_id":"` + reviewFirst + `","body":"Draft.","comments":[{"path":"middleware.go","line":14,"body":"One."}]}`, `ok
 +0 review_started {"body":"Draft.","commit":"1415e10fb690ccb7217c2abc67af12eda7ef434c","comments":[{"path":"middleware.go","line":14,"body":"One."}]}`},
 		{`commitOID: "` + reviewFirst + `", body: "Draft.", threads: [{path: "middleware.go", line: 14, body: "One."}]`, `ok
 +0 review_started {"body":"Draft.","commit":"1415e10fb690ccb7217c2abc67af12eda7ef434c","comments":[{"path":"middleware.go","line":14,"side":"RIGHT","body":"One."}]}`},
 	}},
-	{"one's own commented on", "", world.Alice, 11, []updateAsk{
+	{"one's own commented on", nil, world.Alice, 11, []updateAsk{
 		{`{"event":"COMMENT","body":"Mine."}`, `ok
 +0 review_submitted {"state":"commented","body":"Mine."}`},
 		{`event: COMMENT, body: "Mine."`, `ok
@@ -474,13 +474,13 @@ var reviewCreateChoices = []updateRung{ //nolint:gochecknoglobals // a constant 
 		{`body: null`, `ok
 +0 review_started {}`},
 	}},
-	{"in the team asked", "", world.Bob, 11, []updateAsk{
+	{"in the team asked", nil, world.Bob, 11, []updateAsk{
 		{`{"event":"APPROVE"}`, `ok
 +0 review_submitted {"state":"approved"}`},
 		{`event: APPROVE`, `ok
 +0 review_submitted {"state":"approved"}`},
 	}},
-	{"a merged one", "", world.Dana, 1, []updateAsk{
+	{"a merged one", nil, world.Dana, 1, []updateAsk{
 		{`{"event":"APPROVE"}`, `ok
 +0 review_submitted {"state":"approved"}`},
 		{`event: APPROVE`, `ok
@@ -492,13 +492,13 @@ var reviewCreateChoices = []updateRung{ //nolint:gochecknoglobals // a constant 
 		{`event: APPROVE`, `ok
 +0 review_submitted {"state":"approved"}`},
 	}},
-	{"a comment by an App", "", world.AppBot, 10, []updateAsk{
+	{"a comment by an App", nil, world.AppBot, 10, []updateAsk{
 		{`{"event":"COMMENT","body":"Hm."}`, `ok
 +0 review_submitted {"state":"commented","body":"Hm."}`},
 		{`event: COMMENT, body: "Hm."`, `ok
 +0 review_submitted {"state":"commented","body":"Hm."}`},
 	}},
-	{"one pending by an App", "", world.AppBot, 10, []updateAsk{
+	{"one pending by an App", nil, world.AppBot, 10, []updateAsk{
 		{`{"comments":[]}`, `ok
 +0 review_started {}`},
 		{`comments: []`, `ok
@@ -522,7 +522,7 @@ var reviewSubmitChoices = []updateRung{ //nolint:gochecknoglobals // a constant 
 		{`event: APPROVE`, `ok
 +0 review_submitted {"review":309,"state":"approved"}`},
 	}},
-	{"an approval, with an empty body for none", "", world.Dana, 7, []updateAsk{
+	{"an approval, with an empty body for none", nil, world.Dana, 7, []updateAsk{
 		{`dana! {"event":"APPROVE","body":""}`, `ok
 +0 review_submitted {"review":309,"state":"approved"}`},
 		{`dana! event: APPROVE, body: ""`, `ok
@@ -530,7 +530,7 @@ var reviewSubmitChoices = []updateRung{ //nolint:gochecknoglobals // a constant 
 		{`event: APPROVE, body: ""`, `ok
 +0 review_submitted {"review":309,"state":"approved"}`},
 	}},
-	{"changes, with a body", "", world.Dana, 7, []updateAsk{
+	{"changes, with a body", nil, world.Dana, 7, []updateAsk{
 		{`dana! {"event":"REQUEST_CHANGES","body":"No."}`, `ok
 +0 review_submitted {"review":309,"state":"changes_requested","body":"No."}`},
 		{`dana! event: REQUEST_CHANGES, body: "No."`, `ok
@@ -546,7 +546,7 @@ var reviewSubmitChoices = []updateRung{ //nolint:gochecknoglobals // a constant 
 		{`event: COMMENT`, `ok
 +0 review_submitted {"review":310,"state":"commented"}`},
 	}},
-	{"changes, with the body it has", "", world.Mia, 7, []updateAsk{
+	{"changes, with the body it has", nil, world.Mia, 7, []updateAsk{
 		{`mia! {"event":"REQUEST_CHANGES"}`, `ok
 +0 review_submitted {"review":308,"state":"changes_requested"}`},
 		{`mia! event: REQUEST_CHANGES`, `ok
@@ -554,7 +554,7 @@ var reviewSubmitChoices = []updateRung{ //nolint:gochecknoglobals // a constant 
 		{`event: REQUEST_CHANGES`, `ok
 +0 review_submitted {"review":308,"state":"changes_requested"}`},
 	}},
-	{"a comment, with a new body", "", world.Mia, 7, []updateAsk{
+	{"a comment, with a new body", nil, world.Mia, 7, []updateAsk{
 		{`mia! {"event":"COMMENT","body":"Hm."}`, `ok
 +0 review_submitted {"review":308,"state":"commented","body":"Hm."}`},
 		{`mia! event: COMMENT, body: "Hm."`, `ok
@@ -562,7 +562,7 @@ var reviewSubmitChoices = []updateRung{ //nolint:gochecknoglobals // a constant 
 		{`event: COMMENT, body: "Hm."`, `ok
 +0 review_submitted {"review":308,"state":"commented","body":"Hm."}`},
 	}},
-	{"a comment by an App", "", world.AppBot, 7, []updateAsk{
+	{"a comment by an App", nil, world.AppBot, 7, []updateAsk{
 		{`acme-reader[bot]! {"event":"COMMENT"}`, `ok
 +0 review_submitted {"review":311,"state":"commented"}`},
 		{`acme-reader[bot]! event: COMMENT`, `ok

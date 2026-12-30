@@ -78,16 +78,10 @@ func TestConsumerPullRequestSync(t *testing.T) {
 	f := &fixture{t: t, twin: tw, srv: srv}
 
 	// Exercise edited metadata in the list and on an existing populated review.
-	edits := []eventlog.Draft{
-eventlog.By("alice", prdomain.PREdited{Repo: "acme/pages", Number: 100, Body: new("Edited sync body")}),
-eventlog.By("bob", prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: 85, Body: "Edited review body"}),
-eventlog.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Edited review comment"}),
-}
-	if r := f.tell(edits...)acme/pages", Number: 100, Body: new("Edited sync body")}),
-eventlog.By("bob", prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: 85, Body: "Edited review body"}),
-eventlog.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Edited review comment"})); r.status != http.StatusOK {
-		t.Fatalf("append edits: %d %s", r.status, r.body)
-	}
+	f.tell(
+		eventlog.By("alice", prdomain.PREdited{Repo: "acme/pages", Number: 100, Body: new("Edited sync body")}),
+		eventlog.By("bob", prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: 85, Body: "Edited review body"}),
+		eventlog.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Edited review comment"}))
 
 	checkSyncPages(t, f)
 	checkSyncNested(t, f)

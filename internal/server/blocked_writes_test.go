@@ -322,7 +322,7 @@ type blockedScene struct {
 func newBlockedScene(t *testing.T, owner, admin string, shared bool, blockers ...string) *blockedScene {
 	t.Helper()
 	c, tw := newLifecycleTwin(t)
-	appendTo(t, tw, []eventlog.Draft{eventlog.By("erin", orgdomain.TokenIssued{Token: "erin-all", Login: "erin", Scopes: []string{"repo", "notifications"}})})
+	c.tell(eventlog.By("erin", orgdomain.TokenIssued{Token: "erin-all", Login: "erin", Scopes: []string{"repo", "notifications"}}))
 	c.token = "erin-all"
 	repo := owner + "/blocks"
 	s := &blockedScene{c: c, tw: tw, repo: repo, node: map[string]string{}, rest: map[string]string{"repo": repo}}
@@ -379,14 +379,14 @@ func (s *blockedScene) tellAssigned(admin string) {
 // tellPulls are bob's pull requests: one that admin and erin have reviewed, and one with a
 // review of erin's pending, a file of which she has viewed.
 func (s *blockedScene) tellPulls(admin string) {
-	one := s.pull(world.Bob, "pull", "Bob's pull", `"base":"main","head":"one"`)
+	one := s.pull(world.Bob, "pull", prdomain.PROpened{Title: "Bob's pull", Base: "main", Head: "one"})
 	thread := ids.Child(s.say(admin, prdomain.ReviewSubmitted{Repo: s.repo, Number: one, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Path: "one.txt", Line: 3, Body: "Why?"}}}), 1)
 	s.named(ids.ReviewThread, "thread", thread)
 	s.named(ids.ReviewComment, "thread-comment", thread)
 	review := s.say(world.Erin, prdomain.ReviewSubmitted{Repo: s.repo, Number: one, State: prdomain.Commented, Body: "Hm.", Comments: []prdomain.InlineComment{{Path: "one.txt", Line: 2, Body: "This."}}})
 	s.named(ids.PullRequestReview, "her-review", review)
 	s.named(ids.ReviewComment, "her-line", ids.Child(review, 1))
-	two := s.pull(world.Bob, "drafted-pull", "Bob's other pull", `"base":"main","head":"two"`)
+	two := s.pull(world.Bob, "drafted-pull", prdomain.PROpened{Title: "Bob's other pull", Base: "main", Head: "two"})
 	s.named(ids.PullRequestReview, "her-pending", s.say(world.Erin, prdomain.ReviewStarted{Repo: s.repo, Number: two, Body: "Drafted."}))
 	s.say(world.Erin, prdomain.PRFileViewed{Repo: s.repo, Number: two, Path: "two.txt"})
 	got := s.c.object(s.c.do(http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d", s.repo, one), ""), http.StatusOK)
@@ -396,30 +396,30 @@ func (s *blockedScene) tellPulls(admin string) {
 // tellHerPulls are erin's pull requests from her fork: one bob has reviewed, one closed, one
 // a draft, and one auto-merge waits for; and a branch with none.
 func (s *blockedScene) tellHerPulls(admin string) {
-	fork := func(branch, name, title, more string) int {
-		s.push(world.Erin, "erin/blocks", branch, branch+".txt")
-		return s.pull(world.Erin, name, title, fmt.Sprintf(`"head":%q,"head_repo":"erin/blocks","maintainer_can_modify":true,%s`, branch, more))
+	fork := func(name string, p prdomain.PROpened) int {
+		s.push(world.Erin, "erin/blocks", p.Head, p.Head+".txt")
+		p.HeadRepo, p.MaintainerCanModify = "erin/blocks", true
+		return s.pull(world.Erin, name, p)
 	}
-	hers := fork("hers", "her-pull", "Her pull", `"base":"main"`)
+	hers := fork("her-pull", prdomain.PROpened{Head: "hers", Title: "Her pull", Base: "main"})
 	review := s.say(world.Bob, prdomain.ReviewSubmitted{Repo: s.repo, Number: hers, State: prdomain.Commented, Body: "Hm.", Comments: []prdomain.InlineComment{{Path: "hers.txt", Line: 1, Body: "Why?"}, {Path: "hers.txt", Line: 2, Body: "Fine."}}})
 	s.named(ids.PullRequestReview, "review", review)
 	s.named(ids.ReviewThread, "open-thread", ids.Child(review, 1))
 	s.named(ids.ReviewComment, "open-comment", ids.Child(review, 1))
 	s.named(ids.ReviewThread, "resolved-thread", ids.Child(review, 2))
 	s.say(world.Bob, prdomain.ReviewThreadResolved{Repo: s.repo, Number: hers, Thread: ids.Child(review, 2)})
-	s.say(world.Erin, prdomain.PRClosed{Repo: s.repo, Number: fork("closed", "her-closed-pull", "Closed", `"base":"main"`)})
-	fork("draft", "her-draft", "Draft", `"base":"main","draft":true`)
-	waiting := fork("waiting", "her-waiting", "Waiting", `"base":"release"`)
+	s.say(world.Erin, prdomain.PRClosed{Repo: s.repo, Number: fork("her-closed-pull", prdomain.PROpened{Head: "closed", Title: "Closed", Base: "main"})})
+	fork("her-draft", prdomain.PROpened{Head: "draft", Title: "Draft", Base: "main", Draft: true})
+	waiting := fork("her-waiting", prdomain.PROpened{Head: "waiting", Title: "Waiting", Base: "release"})
 	s.say(admin, prdomain.BranchProtectionRuleCreated{Repo: s.repo, Pattern: "release", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}})
 	s.say(world.Bob, prdomain.AutoMergeEnabled{Repo: s.repo, Number: waiting, Method: gitmodel.MergeCommit})
 	s.push(world.Erin, "erin/blocks", "next", "next.txt")
 }
 
-// say appends an event, and is its sequence number.
-func (s *blockedScene) say(actor, typ, payload string, args ...any) int64 {
+// say does a write, and is its number.
+func (s *blockedScene) say(actor string, p eventlog.Payload) int64 {
 	s.c.t.Helper()
-	appendTo(s.c.t, s.tw, fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{%s}}`, actor, typ, fmt.Sprintf(payload, args...)))
-	return s.tw.Status().Seq
+	return s.c.tell(eventlog.By(actor, p))[0].Seq
 }
 
 // named names a thing by its IDs.
@@ -440,9 +440,10 @@ func (s *blockedScene) comment(author, name string, number int) int64 {
 	return id
 }
 
-func (s *blockedScene) pull(author, name, title, more string) int {
+func (s *blockedScene) pull(author, name string, p prdomain.PROpened) int {
 	s.c.t.Helper()
-	s.named(ids.PullRequest, name, s.say(author, "pr_opened", `"repo":%q,"title":%q,%s`, s.repo, title, more))
+	p.Repo = s.repo
+	s.named(ids.PullRequest, name, s.say(author, p))
 	return s.numbered(name)
 }
 

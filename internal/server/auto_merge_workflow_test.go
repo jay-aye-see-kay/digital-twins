@@ -96,7 +96,7 @@ func TestConsumerAutoMerges(t *testing.T) { //nolint:funlen // one workflow, ste
 	}
 
 	forkedPullLosesAutoMerge(t, bob, dana, status)
-	if n := strings.Count(alice.written(), `"type":"pr_merged"`) - strings.Count(string(twintest.Base(t)), `"type":"pr_merged"`); n != 1 {
+	if n := len(alice.wrote("pr_merged")); n != 1 {
 		t.Errorf("%d merges, want 1", n)
 	}
 }

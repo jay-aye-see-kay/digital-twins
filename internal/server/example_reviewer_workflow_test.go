@@ -27,6 +27,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testaddr"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -552,7 +553,7 @@ func (s *reviewerStory) runsAgain() {
 			s.does(world.Bob, http.MethodPost, fmt.Sprintf("%s/check-runs/%.0f/rerequest", ledgerAPI, asObject(latest())["id"]), "")
 		}},
 		{"check_run requested_action", func() {
-			s.f.tell(eventlog.By("bob", prdomain.CheckRunActionRequested{Repo: "acme/ledger", Run: int64(asObject(latest())["id"]), Identifier: "again"}))
+			s.f.tell(eventlog.By("bob", prdomain.CheckRunActionRequested{Repo: "acme/ledger", Run: numberOf(asObject(latest())["id"]), Identifier: "again"}))
 		}},
 		{"check_suite rerequested", func() {
 			s.does(world.Bob, http.MethodPost, fmt.Sprintf("%s/check-suites/%.0f/rerequest", ledgerAPI, asObject(asObject(latest())["check_suite"])["id"]), "")

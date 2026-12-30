@@ -43,7 +43,7 @@ func pullUpdateSeed() []eventlog.Draft {
 
 // pullUpdateLadder is every refusal, each rung mending what the one before was refused for.
 var pullUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant table
-	{"archived", "", world.Dana, 1, []updateAsk{
+	{"archived", nil, world.Dana, 1, []updateAsk{
 		{`{"base":"frank:main","maintainer_can_modify":true,"title":"","state":"open"}`, `403 Repository was archived so is read-only.`},
 		{`{"title":"","state":"open","milestone":9}`, `403 Repository was archived so is read-only.`},
 		{`baseRefName: "frank:main", maintainerCanModify: true, title: "", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest in an archived repository`},
@@ -58,55 +58,55 @@ var pullUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant tab
 		{`baseRefName: "frank:main", maintainerCanModify: true, title: "", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest by a viewer blocked by the repository owner`},
 		{`reopenPullRequest! `, `NOT_IMPLEMENTED not implemented: Mutation.reopenPullRequest by a viewer blocked by the repository owner`},
 	}},
-	{"a base for a merged one", "", world.Dana, 1, []updateAsk{
+	{"a base for a merged one", nil, world.Dana, 1, []updateAsk{
 		{`{"base":"frank:main","maintainer_can_modify":true,"title":"","state":"open"}`, `501 not implemented: GitHub's answer to a change of base branch of a merged pull request`},
 		notSent,
 		{`baseRefName: "frank:main", maintainerCanModify: true, title: "", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a change of base branch of a merged pull request`},
 		notSent,
 	}},
-	{"a base for a closed one", "", world.Dana, 5, []updateAsk{
+	{"a base for a closed one", nil, world.Dana, 5, []updateAsk{
 		{`{"base":"frank:main","maintainer_can_modify":true,"title":"","state":"open"}`, `501 not implemented: GitHub's answer to a change of base branch of a closed pull request`},
 		notSent,
 		{`baseRefName: "frank:main", maintainerCanModify: true, title: "", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a change of base branch of a closed pull request`},
 		notSent,
 	}},
-	{"a base in another repository", "", world.Dana, 15, []updateAsk{
+	{"a base in another repository", nil, world.Dana, 15, []updateAsk{
 		{`{"base":"frank:main","maintainer_can_modify":true,"title":"","state":"open"}`, `501 not implemented: GitHub's answer to a base branch in another repository`},
 		notSent,
 		{`baseRefName: "frank:main", maintainerCanModify: true, title: "", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a base branch in another repository`},
 		notSent,
 	}},
-	{"a base that is the head", "", world.Dana, 15, []updateAsk{
+	{"a base that is the head", nil, world.Dana, 15, []updateAsk{
 		{`{"base":"danas","maintainer_can_modify":true,"title":"","state":"open"}`, `501 not implemented: GitHub's answer to a base branch that is the head branch`},
 		notSent,
 		{`baseRefName: "danas", maintainerCanModify: true, title: "", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a base branch that is the head branch`},
 		notSent,
 	}},
-	{"a base, without write, under auto-merge", "", world.Dana, 15, []updateAsk{
+	{"a base, without write, under auto-merge", nil, world.Dana, 15, []updateAsk{
 		{`{"base":"release","maintainer_can_modify":true,"title":"","state":"open"}`, `501 not implemented: a change of base branch, by someone without write, of a pull request with auto-merge enabled`},
 		notSent,
 		{`baseRefName: "release", maintainerCanModify: true, title: "", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest with a change of base branch, by someone without write, of a pull request with auto-merge enabled`},
 		notSent,
 	}},
-	{"maintainers let in", "", world.Dana, 1, []updateAsk{
+	{"maintainers let in", nil, world.Dana, 1, []updateAsk{
 		{`{"maintainer_can_modify":true,"title":"","state":"open"}`, `501 not implemented: a change of maintainer_can_modify`},
 		notSent,
 		{`maintainerCanModify: true, title: "", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest with a change of maintainerCanModify`},
 		notSent,
 	}},
-	{"an empty title, on another's", "", world.Dana, 1, []updateAsk{
+	{"an empty title, on another's", nil, world.Dana, 1, []updateAsk{
 		{`{"title":"","state":"open"}`, `501 not implemented: GitHub's answer to a pull request edit by someone who may not edit it`},
 		{`{"title":"","state":"open","milestone":9}`, `422 Validation Failed [{"resource":"Issue","field":"title","code":"missing_field"}]`},
 		{`title: "", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a blank title`},
 		notSent,
 	}},
-	{"an empty title", "", world.Alice, 1, []updateAsk{
+	{"an empty title", nil, world.Alice, 1, []updateAsk{
 		{`{"title":"","state":"open"}`, `501 not implemented: GitHub's answer to a pull request title it refuses`},
 		{`{"title":"","state":"open","milestone":9}`, `422 Validation Failed [{"resource":"Issue","field":"title","code":"missing_field"}]`},
 		{`title: "", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a blank title`},
 		notSent,
 	}},
-	{"a blank title", "", world.Alice, 11, []updateAsk{
+	{"a blank title", nil, world.Alice, 11, []updateAsk{
 		{`{"title":" "}`, `ok
 +0 pr_edited {"title":" "}`},
 		{`{"title":" "}`, `ok
@@ -114,80 +114,80 @@ var pullUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant tab
 		{`title: " "`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a blank title`},
 		notSent,
 	}},
-	{"a merged one reopened, on another's", "", world.Dana, 1, []updateAsk{
+	{"a merged one reopened, on another's", nil, world.Dana, 1, []updateAsk{
 		{`{"title":"Mine","state":"open"}`, `501 not implemented: GitHub's answer to a pull request edit by someone who may not edit it`},
 		{`{"title":"Mine","state":"open","milestone":9}`, `403 Must have admin rights to Repository.`},
 		{`title: "Mine", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest reopening a merged pull request`},
 		notSent,
 	}},
-	{"a merged one reopened", "", world.Alice, 1, []updateAsk{
+	{"a merged one reopened", nil, world.Alice, 1, []updateAsk{
 		{`{"title":"Mine","state":"open"}`, `501 not implemented: GitHub's answer to reopening a pull request it can't reopen (merged, its head or base branch gone, or by someone who may not)`},
 		{`{"title":"Mine","state":"open"}`, `501 not implemented: GitHub's answer to reopening a pull request it can't reopen`},
 		{`title: "Mine", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest reopening a merged pull request`},
 		{`reopenPullRequest! `, `NOT_IMPLEMENTED not implemented: Mutation.reopenPullRequest of a merged pull request`},
 	}},
-	{"a facet that isn't there", "", world.Alice, 11, []updateAsk{
+	{"a facet that isn't there", nil, world.Alice, 11, []updateAsk{
 		notSent,
 		{`{"title":"Mine","milestone":9,"state":"closed"}`, `422 Validation Failed [{"value":9,"resource":"Issue","field":"milestone","code":"invalid"}]`},
 		{`title: "Mine", labelIds: ["LA_none"], state: CLOSED`, `NOT_FOUND Could not resolve to a node with the global id of 'LA_none'`},
 		notSent,
 	}},
-	{"a type", "", world.Alice, 11, []updateAsk{
+	{"a type", nil, world.Alice, 11, []updateAsk{
 		notSent,
 		{`{"title":"Mine","type":"Bug","milestone":9,"state":"closed"}`, `501 not implemented: an issue type on a pull request`},
 		notSent,
 		notSent,
 	}},
-	{"an assignee who can't be", "", world.Alice, 11, []updateAsk{
+	{"an assignee who can't be", nil, world.Alice, 11, []updateAsk{
 		notSent,
 		{`{"title":"Mine","assignees":["erin"],"state":"closed"}`, `422 Validation Failed [{"value":"erin","resource":"Issue","field":"assignees","code":"invalid"}]`},
 		{`title: "Mine", assigneeIds: [<user erin>], state: CLOSED`, "FORBIDDEN alice does not have the correct permissions to execute `UpdatePullRequest`"},
 		notSent,
 	}},
-	{"an edit of another's", "", world.Dana, 11, []updateAsk{
+	{"an edit of another's", nil, world.Dana, 11, []updateAsk{
 		{`{"title":"Mine","state":"closed"}`, `501 not implemented: GitHub's answer to a pull request edit by someone who may not edit it`},
 		{`{"title":"Mine","state":"closed"}`, `403 Must have admin rights to Repository.`},
 		{`title: "Mine", state: CLOSED`, "FORBIDDEN dana does not have the correct permissions to execute `UpdatePullRequest`"},
 		notSent,
 	}},
-	{"a base for another's", "", world.Dana, 11, []updateAsk{
+	{"a base for another's", nil, world.Dana, 11, []updateAsk{
 		{`{"base":"release","state":"closed"}`, `501 not implemented: GitHub's answer to a change of base branch by someone who may not edit the pull request`},
 		notSent,
 		{`baseRefName: "release", state: CLOSED`, "FORBIDDEN dana does not have the correct permissions to execute `UpdatePullRequest`"},
 		notSent,
 	}},
-	{"a facet of another's", "", world.Dana, 11, []updateAsk{
+	{"a facet of another's", nil, world.Dana, 11, []updateAsk{
 		notSent,
 		{`{"labels":["docs"],"milestone":1,"assignees":["alice"]}`, `ok`},
 		{`labelIds: [<label docs>]`, "FORBIDDEN dana does not have the correct permissions to execute `UpdatePullRequest`"},
 		notSent,
 	}},
-	{"a facet of one's own, without triage", "", world.Dana, 15, []updateAsk{
+	{"a facet of one's own, without triage", nil, world.Dana, 15, []updateAsk{
 		notSent,
 		{`{"body":"Mine","labels":["docs"],"milestone":1,"assignees":["alice"]}`, `ok
 +0 pr_edited {"body":"Mine"}`},
 		{`body: "Mine", labelIds: [<label docs>]`, "FORBIDDEN dana does not have the correct permissions to execute `UpdatePullRequest`"},
 		notSent,
 	}},
-	{"another's closed", "", world.Dana, 11, []updateAsk{
+	{"another's closed", nil, world.Dana, 11, []updateAsk{
 		{`{"state":"closed"}`, `501 not implemented: GitHub's answer to closing a pull request by someone who may not close it`},
 		{`{"state":"closed"}`, `403 Must have admin rights to Repository.`},
 		{`state: CLOSED`, "FORBIDDEN dana does not have the correct permissions to execute `UpdatePullRequest`"},
 		{`closePullRequest! `, "FORBIDDEN dana does not have the correct permissions to execute `ClosePullRequest`"},
 	}},
-	{"another's reopened", "", world.Dana, 5, []updateAsk{
+	{"another's reopened", nil, world.Dana, 5, []updateAsk{
 		{`{"state":"open"}`, `501 not implemented: GitHub's answer to reopening a pull request it can't reopen (merged, its head or base branch gone, or by someone who may not)`},
 		{`{"state":"open"}`, `501 not implemented: GitHub's answer to reopening a pull request it can't reopen`},
 		{`state: OPEN`, "FORBIDDEN dana does not have the correct permissions to execute `UpdatePullRequest`"},
 		{`reopenPullRequest! `, "FORBIDDEN dana does not have the correct permissions to execute `ReopenPullRequest`"},
 	}},
-	{"a base that isn't there", "", world.Alice, 11, []updateAsk{
+	{"a base that isn't there", nil, world.Alice, 11, []updateAsk{
 		{`{"base":"nowhere","state":"closed"}`, `501 not implemented: GitHub's answer to a base branch that isn't there`},
 		notSent,
 		{`baseRefName: "nowhere", state: CLOSED`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a base branch that isn't there`},
 		notSent,
 	}},
-	{"a base with a bad name", "", world.Alice, 11, []updateAsk{
+	{"a base with a bad name", nil, world.Alice, 11, []updateAsk{
 		{`{"base":"no..where","state":"closed"}`, `501 not implemented: GitHub's answer to a pull request title or a base branch it refuses (a bad name, or one that has every commit of the head)`},
 		notSent,
 		{`baseRefName: "no..where", state: CLOSED`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a pull request title or a base branch it refuses (a bad name, or one that has every commit of the head)`},
@@ -199,7 +199,7 @@ var pullUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant tab
 		{`baseRefName: "above", state: CLOSED`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a pull request title or a base branch it refuses (a bad name, or one that has every commit of the head)`},
 		notSent,
 	}},
-	{"a base another from the head has", "", world.Alice, 11, []updateAsk{
+	{"a base another from the head has", nil, world.Alice, 11, []updateAsk{
 		{`{"base":"release","state":"closed"}`, `501 not implemented: GitHub's answer to a base an open pull request from the same head already has`},
 		notSent,
 		{`baseRefName: "release", state: CLOSED`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a base an open pull request from the same head already has`},
@@ -242,7 +242,7 @@ var pullUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant tab
 		{`title: "Mine", state: CLOSED`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: merge queue: closing it while it is in a merge queue: #18 (Q13)`},
 		{`closePullRequest! `, `NOT_IMPLEMENTED not implemented: Mutation.closePullRequest: merge queue: closing it while it is in a merge queue: #18 (Q13)`},
 	}},
-	{"a base in a merge queue", "", world.Alice, 18, []updateAsk{
+	{"a base in a merge queue", nil, world.Alice, 18, []updateAsk{
 		{`{"title":"Mine","base":"release"}`, `501 not implemented: merge queue: a new base while it is in a merge queue: #18 (Q13)`},
 		notSent,
 		{`title: "Mine", baseRefName: "release"`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: merge queue: a new base while it is in a merge queue: #18 (Q13)`},
@@ -259,19 +259,19 @@ var pullUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant ta
 		{`title: "Serve /metrics from the router", body: "", baseRefName: "main", maintainerCanModify: false, labelIds: [], assigneeIds: [], milestoneId: null, state: OPEN`, `ok`},
 		{`reopenPullRequest! `, `ok`},
 	}},
-	{"nothing said, by anyone", "", world.Dana, 11, []updateAsk{
+	{"nothing said, by anyone", nil, world.Dana, 11, []updateAsk{
 		{`{}`, `ok`},
 		{`{}`, `ok`},
 		{`clientMutationId: "x"`, `ok`},
 		notSent,
 	}},
-	{"as it is, by anyone", "", world.Dana, 11, []updateAsk{
+	{"as it is, by anyone", nil, world.Dana, 11, []updateAsk{
 		{`{"title":"Serve /metrics from the router","state":"open"}`, `ok`},
 		{`{"title":"Serve /metrics from the router","state":"open"}`, `ok`},
 		{`title: "Serve /metrics from the router", state: OPEN`, `ok`},
 		{`reopenPullRequest! `, `ok`},
 	}},
-	{"a title", "", world.Alice, 11, []updateAsk{
+	{"a title", nil, world.Alice, 11, []updateAsk{
 		{`{"title":"Mine"}`, `ok
 +0 pr_edited {"title":"Mine"}`},
 		{`{"title":"Mine"}`, `ok
@@ -280,7 +280,7 @@ var pullUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant ta
 +0 pr_edited {"title":"Mine"}`},
 		notSent,
 	}},
-	{"a body, and the title as it is", "", world.Alice, 11, []updateAsk{
+	{"a body, and the title as it is", nil, world.Alice, 11, []updateAsk{
 		{`{"title":"Serve /metrics from the router","body":"Now said"}`, `ok
 +0 pr_edited {"body":"Now said"}`},
 		{`{"title":"Serve /metrics from the router","body":"Now said"}`, `ok
@@ -289,7 +289,7 @@ var pullUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant ta
 +0 pr_edited {"body":"Now said"}`},
 		notSent,
 	}},
-	{"a body taken out", "", world.Alice, 3, []updateAsk{
+	{"a body taken out", nil, world.Alice, 3, []updateAsk{
 		{`{"body":""}`, `ok
 +0 pr_edited {"body":""}`},
 		{`{"body":""}`, `ok
@@ -298,14 +298,14 @@ var pullUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant ta
 +0 pr_edited {"body":""}`},
 		notSent,
 	}},
-	{"a null body", "", world.Alice, 3, []updateAsk{
+	{"a null body", nil, world.Alice, 3, []updateAsk{
 		{`{"body":null}`, `501 not implemented: GitHub's answer to this body (decode application/json: decode PullsUpdateReq: callback: decode field "body": unexpected byte 110 'n' at 8)`},
 		{`{"body":null}`, `ok
 +0 pr_edited {"body":""}`},
 		{`body: null`, `ok`},
 		notSent,
 	}},
-	{"a base", "", world.Alice, 16, []updateAsk{
+	{"a base", nil, world.Alice, 16, []updateAsk{
 		{`{"base":"danas"}`, `ok
 +0 pr_edited {"base":"danas"}`},
 		notSent,
@@ -313,7 +313,7 @@ var pullUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant ta
 +0 pr_edited {"base":"danas"}`},
 		notSent,
 	}},
-	{"everything of its own", "", world.Alice, 16, []updateAsk{
+	{"everything of its own", nil, world.Alice, 16, []updateAsk{
 		{`{"state":"closed","base":"danas","body":"Now said","title":"Mine"}`, `ok
 +0 pr_edited {"title":"Mine","body":"Now said","base":"danas"}
 +0 pr_closed {}`},
@@ -325,7 +325,7 @@ var pullUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant ta
 +0 pr_closed {}`},
 		notSent,
 	}},
-	{"closed", "", world.Alice, 11, []updateAsk{
+	{"closed", nil, world.Alice, 11, []updateAsk{
 		{`{"state":"closed"}`, `ok
 +0 pr_closed {}`},
 		{`{"state":"closed"}`, `ok
@@ -335,26 +335,26 @@ var pullUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant ta
 		{`closePullRequest! `, `ok
 +0 pr_closed {}`},
 	}},
-	{"closed with a reason", "", world.Alice, 11, []updateAsk{
+	{"closed with a reason", nil, world.Alice, 11, []updateAsk{
 		notSent,
 		{`{"state":"closed","state_reason":"not_planned"}`, `ok
 +0 pr_closed {}`},
 		notSent,
 		notSent,
 	}},
-	{"closed again", "", world.Alice, 5, []updateAsk{
+	{"closed again", nil, world.Alice, 5, []updateAsk{
 		{`{"state":"closed"}`, `ok`},
 		{`{"state":"closed"}`, `ok`},
 		{`state: CLOSED`, `ok`},
 		{`closePullRequest! `, `ok`},
 	}},
-	{"closed when merged", "", world.Alice, 1, []updateAsk{
+	{"closed when merged", nil, world.Alice, 1, []updateAsk{
 		{`{"state":"closed"}`, `ok`},
 		{`{"state":"closed"}`, `ok`},
 		{`state: CLOSED`, `ok`},
 		{`closePullRequest! `, `NOT_IMPLEMENTED not implemented: Mutation.closePullRequest of a merged pull request`},
 	}},
-	{"reopened, retitled", "", world.Alice, 5, []updateAsk{
+	{"reopened, retitled", nil, world.Alice, 5, []updateAsk{
 		{`{"state":"open","title":"Mine"}`, `ok
 +0 pr_edited {"title":"Mine"}
 +0 pr_reopened {}`},
@@ -366,7 +366,7 @@ var pullUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant ta
 +0 pr_reopened {}`},
 		notSent,
 	}},
-	{"reopened", "", world.Alice, 5, []updateAsk{
+	{"reopened", nil, world.Alice, 5, []updateAsk{
 		{`{"state":"open"}`, `ok
 +0 pr_reopened {}`},
 		{`{"state":"open"}`, `ok
@@ -376,7 +376,7 @@ var pullUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant ta
 		{`reopenPullRequest! `, `ok
 +0 pr_reopened {}`},
 	}},
-	{"with its facets", "", world.Bob, 3, []updateAsk{
+	{"with its facets", nil, world.Bob, 3, []updateAsk{
 		notSent,
 		{`{"title":"Mine","state":"closed","labels":["docs","Feature","fresh"],"assignees":["bob"],"milestone":1}`, `ok
 +0 pr_edited {"title":"Mine"}
@@ -396,7 +396,7 @@ var pullUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant ta
 +0 pr_closed {}`},
 		notSent,
 	}},
-	{"its facets taken out", "", world.Bob, 3, []updateAsk{
+	{"its facets taken out", nil, world.Bob, 3, []updateAsk{
 		notSent,
 		{`{"labels":[],"assignees":[],"milestone":null}`, `ok
 +0 issue_demilestoned {}

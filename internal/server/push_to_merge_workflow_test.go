@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -113,20 +115,16 @@ func TestPushToMerge(t *testing.T) { //nolint:funlen,gocognit // one change, ste
 	if err := json.Unmarshal([]byte(r.body), &runs); err != nil || len(runs.CheckRuns) != 1 {
 		t.Fatalf("the push's jobs: %s", r.body)
 	}
-	report := func(as, members string) reply {
-		t.Helper()
-		return h.f.do(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":%q,"type":"check_run_updated","payload":{"repo":"acme/ledger","run":%d,%s}}`, as, runs.CheckRuns[0].ID, members))
+	report := func(as string, conclusion prdomain.CheckConclusion, status prdomain.CheckStatus, runner *prdomain.JobRunner) eventlog.Draft {
+		return eventlog.By(as, prdomain.CheckRunUpdated{Repo: world.RepoLedger, Run: runs.CheckRuns[0].ID, Conclusion: conclusion, Status: status, Runner: runner})
 	}
+	runner := &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}
 	const actions = "github-actions[bot]"
-	refused("a report by a person", http.StatusUnprocessableEntity, "is not an App", report(world.Alice, `"conclusion":"success"`))
-	refused("a job that ends before it starts", http.StatusUnprocessableEntity, "started without saying on which runner", report(actions, `"conclusion":"success"`))
-	refused("a job that ends as none does", http.StatusUnprocessableEntity, "conclusion", report(actions, `"conclusion":"neutral",`+jobRunner))
-	for _, step := range []string{`"status":"in_progress",` + jobRunner, `"conclusion":"success"`} {
-		if r := report(actions, step); r.status != http.StatusOK {
-			t.Fatalf("%s: %d %s", step, r.status, r.body)
-		}
-	}
-	refused("a second end", http.StatusUnprocessableEntity, "which has finished", report(actions, `"conclusion":"failure"`))
+	h.f.refuses(report(world.Alice, "success", "", nil), "is not an App")
+	h.f.refuses(report(actions, "success", "", nil), "started without saying on which runner")
+	h.f.refuses(report(actions, "neutral", "", runner), "conclusion")
+	h.f.tell(report(actions, "", prdomain.CheckInProgress, runner), report(actions, "success", "", nil))
+	h.f.refuses(report(actions, "failure", "", nil), "which has finished")
 
 	var after struct {
 		Merged   bool `json:"merged"`

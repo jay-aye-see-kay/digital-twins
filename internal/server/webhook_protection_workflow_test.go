@@ -11,6 +11,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -49,10 +51,10 @@ func (h ruleHooks) owner(method, path, body string) func() {
 	return func() { h.t.Helper(); h.rest(world.Owner, method, path, body) }
 }
 
-func (h ruleHooks) admin(action, payload string) func() {
+func (h ruleHooks) admin(p eventlog.Payload) func() {
 	return func() {
 		h.t.Helper()
-		h.f.tell(ownerEvent("branch_protection_rule_"+action, `{"repo":"acme/ledger",`+payload+`}`))
+		h.f.tell(eventlog.By("owen", p))
 	}
 }
 
@@ -238,9 +240,9 @@ func TestProtectionRuleWebhooks(t *testing.T) { //nolint:funlen // one life, ste
 			"authorized_actor_names": []any{"alice"},
 		}},
 		{"removed", h.owner(http.MethodDelete, mainProtection, ""), "deleted", "main", nil},
-		{"a wildcard", h.admin("created", `"pattern":"release/*","rule":{"signatures":true,"enforce_admins":true}`), "created", "release/*", nil},
-		{"another pattern", h.admin("edited", `"pattern":"release/*","new_pattern":"rel/*","rule":{"signatures":true,"enforce_admins":true}`), "edited", "rel/*", nil},
-		{"the wildcard removed", h.admin("deleted", `"pattern":"rel/*"`), "deleted", "rel/*", nil},
+		{"a wildcard", h.admin(prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "release/*", Rule: prdomain.ProtectionRule{Signatures: true, EnforceAdmins: true}}), "created", "release/*", nil},
+		{"another pattern", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "release/*", NewPattern: "rel/*", Rule: prdomain.ProtectionRule{Signatures: true, EnforceAdmins: true}}), "edited", "rel/*", nil},
+		{"the wildcard removed", h.admin(prdomain.BranchProtectionRuleDeleted{Repo: "acme/ledger", Pattern: "rel/*"}), "deleted", "rel/*", nil},
 	} {
 		graph, rest := h.ruleReadings(), h.restReading()
 		got := h.told(step.do)
@@ -289,9 +291,6 @@ func TestProtectionRuleWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newLedgerRules(t, world.ReviewerHookURL)
 	const none, read, write = `{"metadata":"read"}`, `{"metadata":"read","administration":"read"}`, `{"metadata":"read","administration":"write"}`
-	registered := func(slug, events, may string) string {
-		return eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: RAW(may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: RAW(events)})
-	}
 	for _, app := range []struct{ slug, events, repo, may, granted string }{
 		{"guard", `["branch_protection_rule"]`, "ledger", read, read},
 		{"elsewhere", `["branch_protection_rule"]`, "api", read, read},
@@ -299,8 +298,8 @@ func TestProtectionRuleWebhookAudience(t *testing.T) {
 		{"unable", `["branch_protection_rule"]`, "ledger", read, none},
 		{"keeper", `["branch_protection_rule"]`, "ledger", write, write},
 	} {
-		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: RAW(app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: RAW(app.events)}))
-		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: RAW(app.granted)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: twintest.JSON[map[string]string](t, app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
 	}
 	h.f.tell(eventlog.By("twin", orgdomain.TokenIssued{Token: "keeper-token", Login: "keeper[bot]"}))
 	got := h.told(func() {
@@ -317,13 +316,13 @@ func TestProtectionRuleWebhookAudience(t *testing.T) {
 	}
 
 	seq := h.f.twin.Status().Seq
-	for name, line := range map[string]string{
-		"a new App":     []eventlog.Draft{eventlog.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"branch_protection_rule"}})},
+	for name, d := range map[string]eventlog.Draft{
+		"a new App":     eventlog.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"branch_protection_rule"}}),
 		"the reviewer":  eventlog.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"branch_protection_rule"}}),
-		"write to code": []eventlog.Draft{eventlog.By("owen", orgdomain.AppRegistered{Slug: "coder", Name: "coder", Owner: "acme", URL: "https://acme.test/coder", Permissions: map[string]string{"contents": "write", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/coder", ContentType: orgdomain.HookJSON}, Events: []string{"branch_protection_rule"}})},
+		"write to code": eventlog.By("owen", orgdomain.AppRegistered{Slug: "coder", Name: "coder", Owner: "acme", URL: "https://acme.test/coder", Permissions: map[string]string{"contents": "write", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/coder", ContentType: orgdomain.HookJSON}, Events: []string{"branch_protection_rule"}}),
 	} {
-		if r := h.f.do(http.MethodPost, "/__control/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "branch_protection_rule") {
-			t.Errorf("%s subscribes without Administration: %d %s", name, r.status, r.body)
+		if said := h.f.refusal(d); !strings.Contains(said, "branch_protection_rule") {
+			t.Errorf("%s subscribes without Administration: %s", name, said)
 		}
 	}
 	if now := h.f.twin.Status().Seq; now != seq {
@@ -348,16 +347,16 @@ func TestProtectionRuleWebhooksWithheld(t *testing.T) {
 		do   func()
 		want string // the action, and the open question of a withheld one
 	}{
-		{"only bob force pushes", h.admin("created", `"pattern":"side","rule":{"force_pushers":{"users":["bob"]}}`), "created W64"},
-		{"bob no more", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1}}`), "edited"},
-		{"the same again", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1}}`), "edited W62"},
-		{"bob skips the review", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1,"bypassers":{"users":["bob"]}}}`), "edited W62"},
-		{"a team may push", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1},"pushers":{"teams":["engineering"]}}`), "edited W65"},
-		{"bob alone may push", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1},"pushers":{"users":["bob"]}}`), "edited W65"}, // the old names
-		{"anyone may push", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1}}`), "edited"},
+		{"only bob force pushes", h.admin(prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{ForcePushers: &prdomain.ActorList{Users: []string{"bob"}}}}), "created W64"},
+		{"bob no more", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}), "edited"},
+		{"the same again", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}), "edited W62"},
+		{"bob skips the review", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, Bypassers: &prdomain.ActorList{Users: []string{"bob"}}}}}), "edited W62"},
+		{"a team may push", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, Pushers: &prdomain.ActorList{Teams: []string{"engineering"}}}}), "edited W65"},
+		{"bob alone may push", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, Pushers: &prdomain.ActorList{Users: []string{"bob"}}}}), "edited W65"}, // the old names
+		{"anyone may push", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}), "edited"},
 		{"its branch renamed", rename("side", "aside"), "edited W63"},
 		{"a branch without a rule renamed", rename("plain", "plainer"), ""},
-		{"removed under its new name", h.admin("deleted", `"pattern":"aside"`), "deleted"},
+		{"removed under its new name", h.admin(prdomain.BranchProtectionRuleDeleted{Repo: "acme/ledger", Pattern: "aside"}), "deleted"},
 	} {
 		var got []string
 		owed := h.told(step.do)

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -59,9 +58,9 @@ func by(who, event string) step {
 	}
 }
 
-// happens is events told to the twin.
-func happens(jsonl string) step {
-	return func(t *testing.T, w *verdictWorld) { t.Helper(); w.f.tell(jsonl) }
+// happens is writes told to the twin.
+func happens(all ...eventlog.Draft) step {
+	return func(t *testing.T, w *verdictWorld) { t.Helper(); w.f.tell(all...) }
 }
 
 // ruled has main's rule require so many approvals, whatever else it asks.
@@ -75,16 +74,13 @@ func ruled(approvals int) step {
 // protect changes main's rule, which the case's first change makes.
 func (w *verdictWorld) protect(t *testing.T, change func(*prdomain.ProtectionRule)) {
 	t.Helper()
-	typ := prdomain.TypeBranchProtectionRuleEdited
-	if w.rule == (prdomain.ProtectionRule{}) {
-		typ = prdomain.TypeBranchProtectionRuleCreated
-	}
+	isNew := w.rule == (prdomain.ProtectionRule{})
 	change(&w.rule)
-	rule, err := json.Marshal(w.rule)
-	if err != nil {
-		t.Fatal(err)
+	if isNew {
+		w.f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: w.rule}))
+		return
 	}
-	w.f.tell(fmt.Sprintf(`{"actor":"owen","type":%q,"payload":{"repo":"acme/shop","pattern":"main","rule":%s}}`, typ, rule))
+	w.f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/shop", Pattern: "main", Rule: w.rule}))
 }
 
 // onto moves the pull request to another base branch.
@@ -100,13 +96,13 @@ func onto(branch string) step {
 // granted changes what an App's installation holds: its contents, on the
 // repository named.
 func granted(app, org, contents, repo string) step {
-	perms := fmt.Sprintf(`{"checks":"write","contents":%q,"metadata":"read","pull_requests":"write"}`, contents)
+	perms := map[string]string{"checks": "write", "contents": contents, "metadata": "read", "pull_requests": "write"}
 	owner := world.Owner
 	if org == world.OtherOrg {
 		owner = world.Frank
 	}
-	return happens(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: app, Permissions: RAW(perms)}),
-		eventlog.By(owner, orgdomain.AppInstallationChanged{App: app, Org: org, Selection: orgdomain.SelectionSelected, Repos: []string{repo}, Permissions: RAW(perms)}))
+	return happens(eventlog.By("owen", orgdomain.AppPermissionsChanged{App: app, Permissions: perms}),
+		eventlog.By(owner, orgdomain.AppInstallationChanged{App: app, Org: org, Selection: orgdomain.SelectionSelected, Repos: []string{repo}, Permissions: perms}))
 }
 
 func uninstalled(app string) step {
@@ -336,8 +332,8 @@ func runVerdicts(t *testing.T, cases []verdictCase, how string) {
 // TestReviewDecisionUnderARule's and its neighbours'.
 func TestAppVerdictCounts(t *testing.T) {
 	t.Parallel()
-	stale := happens(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}})...)
-	push := happens(pushShop()...)
+	stale := happens(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}}))
+	push := happens(pushShop("round")...)
 	menders, gates := []string{"mender APPROVED"}, []string{"gate APPROVED"}
 	objects := []string{"mender CHANGES_REQUESTED"}
 	shared := []verdictCase{
@@ -400,7 +396,7 @@ func TestAppVerdictLaterChanges(t *testing.T) {
 	split := []string{"mender CHANGES_REQUESTED", "owen APPROVED"}
 	owens := []string{"owen APPROVED"}
 	reduced, raised := granted(world.Mender, world.Org, "read", "shop"), granted(world.Mender, world.Org, "write", "shop")
-	releaseRule := happens(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "release", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}})...)
+	releaseRule := happens(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "release", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}}))
 	reinstalled := happens(eventlog.By("owen", orgdomain.AppInstalled{App: "mender", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}))
 	mixed := func(then ...step) []step {
 		return append([]step{ruled(1), by(world.Mender, requestChanges), by(world.Owner, approve)}, then...)
@@ -474,7 +470,7 @@ func TestAppVerdictUnclearMerge(t *testing.T) {
 func TestAppVerdictOneBot(t *testing.T) {
 	t.Parallel()
 	eachReviewAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api reviewAPI) { //nolint:thelper // the test itself, run per API
-		f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}})...)
+		f.tell(eventlog.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}}))
 		first := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 		narrow := apps.Token(world.Mender, world.Org, apptest.Ask{Repositories: []string{"shop"}}).Token
 		nodes := make([]string, 0, 2)
@@ -489,14 +485,9 @@ func TestAppVerdictOneBot(t *testing.T) {
 		if got.Decision != stateApproved || !slices.Equal(got.Opinions, []string{"mender APPROVED"}) || nodes[0] == nodes[1] {
 			t.Errorf("%+v after %v", got, nodes)
 		}
-		var events []json.RawMessage
-		for line := range strings.Lines(f.written()) {
-			if strings.Contains(line, `"type":"review_submitted"`) && strings.Contains(line, `"mender[bot]"`) {
-				events = append(events, json.RawMessage(line))
-			}
-		}
+		events := slices.DeleteFunc(f.wrote("review_submitted"), func(ev eventlog.Event) bool { return ev.Actor != "mender[bot]" })
 		if len(events) != 2 {
-			t.Errorf("mender's events: %s", events)
+			t.Errorf("mender's writes: %+v", events)
 		}
 	})
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -183,39 +184,38 @@ func TestRepositoryEventWebhooks(t *testing.T) { //nolint:funlen // one life, st
 func TestRepositoryEventWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	register := func(slug, events, may string) string {
-		return eventlog.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: RAW(may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: RAW(events)})
-	}
 	const both, metadata, contents = `{"metadata":"read","contents":"read"}`, `{"metadata":"read"}`, `{"contents":"read"}`
 	for event, tc := range map[string]struct{ may, needs string }{
 		"create": {metadata, "contents: read"}, "delete": {metadata, "contents: read"}, "fork": {metadata, "contents: read"},
 		"repository": {contents, "metadata: read"}, "public": {contents, "metadata: read"},
 		"star": {contents, "metadata: read"}, "watch": {contents, "metadata: read"},
 	} {
-		r := h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "unable", Owner: "acme", URL: "https://acme.test/unable", Permissions: RAW(tc.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/unable", ContentType: orgdomain.HookJSON}, Events: []string{event}}))
-		if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, event) || !strings.Contains(r.body, tc.needs) {
-			t.Errorf("%s with %s: %d %s", event, tc.may, r.status, r.body)
+		if said := h.f.refusal(eventlog.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "unable", Owner: "acme", URL: "https://acme.test/unable", Permissions: twintest.JSON[map[string]string](t, tc.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/unable", ContentType: orgdomain.HookJSON}, Events: []string{event}})); !strings.Contains(said, event) || !strings.Contains(said, tc.needs) {
+			t.Errorf("%s with %s: %s", event, tc.may, said)
 		}
 	}
-	for _, app := range []struct{ slug, events, granted, on string }{
-		{"everywhere", repoEvents, both, `"repository_selection":"all"`},
-		{"elsewhere", repoEvents, both, `"repository_selection":"selected","repositories":["api"]`},
-		{"held-back", repoEvents, metadata, `"repository_selection":"all"`},
-		{"not-asking", `[]`, both, `"repository_selection":"all"`},
+	for _, app := range []struct {
+		slug, events, granted string
+		repos                 []string
+	}{
+		{"everywhere", repoEvents, both, nil},
+		{"elsewhere", repoEvents, both, []string{"api"}},
+		{"held-back", repoEvents, metadata, nil},
+		{"not-asking", `[]`, both, nil},
 	} {
-		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: map[string]string{"contents": "read", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: RAW(app.events)}))
-		h.f.tell(ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme",%s,"permissions":%s}`, app.slug, app.on, app.granted)))
+		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: map[string]string{"contents": "read", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: selectionOf(app.repos), Repos: app.repos, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
 	}
 	watched := listedEvents(t, repoEvents)
 	watched["ping"] = true // the repository's own webhook, made
 	for _, step := range []struct {
 		name string
-		line []eventlog.Draft
+		do   []eventlog.Draft
 		want []string
 	}{
-		{"made", eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "fresh", Visibility: orgdomain.Public}), []string{"everywhere repository created owed", "held-back repository created owed"}},
-		{"its first branch", eventlog.By("owen", prdomain.CommitsPushed{Repo: "acme/fresh", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "One", Files: []prdomain.File{{Path: "a.txt", Content: "a"}}}}}), []string{"everywhere create owed"}},
-		{"with a webhook of its own", eventlog.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/fresh", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:9/own", ContentType: orgdomain.HookJSON}, Events: []string{"fork", "star"}}), []string{"ping owed"}},
+		{"made", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "fresh", Visibility: orgdomain.Public})}, []string{"everywhere repository created owed", "held-back repository created owed"}},
+		{"its first branch", []eventlog.Draft{eventlog.By("owen", prdomain.CommitsPushed{Repo: "acme/fresh", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "One", Files: []prdomain.File{{Path: "a.txt", Content: "a"}}}}})}, []string{"everywhere create owed"}},
+		{"with a webhook of its own", []eventlog.Draft{eventlog.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/fresh", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:9/own", ContentType: orgdomain.HookJSON}, Events: []string{"fork", "star"}})}, []string{"ping owed"}},
 		{"forked", []eventlog.Draft{eventlog.By("bob", orgdomain.RepoForked{Source: "acme/fresh", Owner: "bob", Name: "fresh"})}, []string{"everywhere fork owed", "fork owed"}},
 		{"starred", []eventlog.Draft{eventlog.By("bob", orgdomain.RepoStarred{Repo: "acme/fresh"})}, []string{
 			"everywhere star created owed", "everywhere watch started owed", "held-back star created owed", "held-back watch started owed", "star created owed",
@@ -223,7 +223,7 @@ func TestRepositoryEventWebhookAudience(t *testing.T) {
 	} {
 		seq := h.f.twin.Status().Seq
 		h.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"5s"}`) // a new repository is set up by then
-		h.f.tell(step.line...)
+		h.f.tell(step.do...)
 		got := slices.DeleteFunc(names(ofEvents(owedAfter(t, h.f, seq), watched)), func(name string) bool { return strings.HasPrefix(name, "reviewer ") })
 		slices.Sort(got)
 		if !slices.Equal(got, step.want) {
@@ -237,38 +237,37 @@ func TestRepositoryEventWebhookAudience(t *testing.T) {
 func TestRepositoryEventWebhooksWithheld(t *testing.T) {
 	t.Parallel()
 	h := newRepoLife(t, world.ReviewerHookURL)
-	event := func(typ, payload string) func() {
-		return func() { t.Helper(); h.f.tell(ownerEvent(typ, payload)) }
+	event := func(p eventlog.Payload) func() {
+		return func() { t.Helper(); h.f.tell(eventlog.By("owen", p)) }
 	}
-	by := func(login, typ, payload string) func() {
+	by := func(login string, p eventlog.Payload) func() {
 		return func() {
 			t.Helper()
-			h.f.tell(fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, login, typ, payload))
+			h.f.tell(eventlog.By(login, p))
 		}
 	}
-	const star = `{"repo":"acme/ledger"}`
-	event("org_setting_changed", `{"org":"acme","members_can_fork_private_repositories":true}`)()
-	event("repo_settings_changed", `{"repo":"acme/ledger","allow_forking":true}`)()
+	event(orgdomain.OrgSettingChanged{Org: "acme", MembersCanForkPrivateRepos: new(true)})()
+	event(orgdomain.RepoSettingsChanged{Repo: "acme/ledger", RepoSettingsChange: orgdomain.RepoSettingsChange{AllowForking: new(true)}})()
 	for _, step := range []struct {
 		name string
 		do   func()
 		want []string
 	}{
-		{"made with a commit", event("repo_created", `{"owner":"acme","name":"fresh","visibility":"private","auto_init":true,"is_template":true}`), []string{"repository created", "create  W111"}},
-		{"made from a template", event("repo_generated", `{"template":"acme/fresh","owner":"acme","name":"copy","visibility":"private"}`), []string{"repository created", "create  W111"}},
-		{"a fork in the organisation", event("repo_forked", `{"source":"frank/dotfiles","owner":"acme","name":"dotfiles"}`), []string{"repository created W113", "create  W111"}},
-		{"its default branch renamed", event("branch_renamed", `{"repo":"acme/ledger","branch":"main","new_name":"trunk"}`), []string{"repository edited W115", "create  W110", "delete  W110"}},
-		{"another renamed", event("branch_renamed", `{"repo":"acme/ledger","branch":"skip-voided","new_name":"voided"}`), []string{"create  W110", "delete  W110"}},
-		{"a private fork", by(world.Bob, "repo_forked", `{"source":"acme/ledger","owner":"bob","name":"ledger"}`), []string{"fork  W116"}},
-		{"watched", by(world.Bob, "repo_subscription_set", `{"repo":"acme/ledger","state":"subscribed"}`), []string{"watch started W119"}},
-		{"ignored", by(world.Bob, "repo_subscription_set", `{"repo":"acme/ledger","state":"ignored"}`), []string{}},
-		{"starred", by(world.Bob, "repo_starred", star), []string{"star created", "watch started"}},
-		{"its user removed", event("collaborator_removed", `{"repo":"acme/ledger","user":"bob"}`), []string{"star deleted W118"}},
-		{"a stargazer blocked", event("user_blocked", `{"blocker":"acme","user":"frank"}`), []string{"star deleted W118"}},
-		{"starred again", by(world.Alice, "repo_starred", star), []string{"star created", "watch started"}},
-		{"made public", event("repo_visibility_changed", `{"repo":"acme/ledger","visibility":"public"}`), []string{"repository publicized", "public "}},
-		{"made private, which takes its stars", event("repo_visibility_changed", `{"repo":"acme/ledger","visibility":"private"}`), []string{"repository privatized", "star deleted W118"}},
-		{"removed with no star", event("collaborator_removed", `{"repo":"acme/ledger","user":"alice"}`), []string{}},
+		{"made with a commit", event(orgdomain.RepoCreated{Owner: "acme", Name: "fresh", Visibility: orgdomain.Private, AutoInit: true, IsTemplate: true}), []string{"repository created", "create  W111"}},
+		{"made from a template", event(orgdomain.RepoGenerated{Template: "acme/fresh", Owner: "acme", Name: "copy", Visibility: orgdomain.Private}), []string{"repository created", "create  W111"}},
+		{"a fork in the organisation", event(orgdomain.RepoForked{Source: "frank/dotfiles", Owner: "acme", Name: "dotfiles"}), []string{"repository created W113", "create  W111"}},
+		{"its default branch renamed", event(prdomain.BranchRenamed{Repo: "acme/ledger", Branch: "main", NewName: "trunk"}), []string{"repository edited W115", "create  W110", "delete  W110"}},
+		{"another renamed", event(prdomain.BranchRenamed{Repo: "acme/ledger", Branch: "skip-voided", NewName: "voided"}), []string{"create  W110", "delete  W110"}},
+		{"a private fork", by(world.Bob, orgdomain.RepoForked{Source: "acme/ledger", Owner: "bob", Name: "ledger"}), []string{"fork  W116"}},
+		{"watched", by(world.Bob, orgdomain.RepoSubscriptionSet{Repo: "acme/ledger", State: orgdomain.Subscribed}), []string{"watch started W119"}},
+		{"ignored", by(world.Bob, orgdomain.RepoSubscriptionSet{Repo: "acme/ledger", State: orgdomain.Ignored}), []string{}},
+		{"starred", by(world.Bob, orgdomain.RepoStarred{Repo: "acme/ledger"}), []string{"star created", "watch started"}},
+		{"its user removed", event(orgdomain.CollaboratorRemoved{Repo: "acme/ledger", User: "bob"}), []string{"star deleted W118"}},
+		{"a stargazer blocked", event(orgdomain.UserBlocked{Blocker: "acme", User: "frank"}), []string{"star deleted W118"}},
+		{"starred again", by(world.Alice, orgdomain.RepoStarred{Repo: "acme/ledger"}), []string{"star created", "watch started"}},
+		{"made public", event(orgdomain.RepoVisibilityChanged{Repo: "acme/ledger", Visibility: orgdomain.Public}), []string{"repository publicized", "public "}},
+		{"made private, which takes its stars", event(orgdomain.RepoVisibilityChanged{Repo: "acme/ledger", Visibility: orgdomain.Private}), []string{"repository privatized", "star deleted W118"}},
+		{"removed with no star", event(orgdomain.CollaboratorRemoved{Repo: "acme/ledger", User: "alice"}), []string{}},
 	} {
 		if got := withheldFor(h.told(step.do)); !slices.Equal(got, step.want) {
 			t.Errorf("%s: owed %q, want %q", step.name, got, step.want)

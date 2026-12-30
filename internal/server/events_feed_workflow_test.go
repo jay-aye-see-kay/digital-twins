@@ -13,6 +13,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -186,9 +187,7 @@ func newFeeds(t *testing.T) *fixture {
 // the star back, first, is none.
 func star(t *testing.T, f *fixture, user, repo string) {
 	t.Helper()
-	for _, typ := range []string{"repo_unstarred", "repo_starred"} {
-		f.tell(fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":%q}}`, user, typ, repo))
-	}
+	f.tell(eventlog.By(user, orgdomain.RepoUnstarred{Repo: repo}), eventlog.By(user, orgdomain.RepoStarred{Repo: repo}))
 }
 
 func openIssue(t *testing.T, f *fixture, user, repo string) (number any) {
@@ -282,13 +281,9 @@ func TestEventsFeedLimits(t *testing.T) {
 	t.Parallel()
 	f := newFeeds(t)
 	const rounds = 160
-	lines := make([]string, 0, 4*rounds)
-	for range rounds {
-		for _, typ := range []string{"repo_unstarred", "repo_starred", "repo_unstarred", "repo_starred"} {
-			lines = append(lines, fmt.Sprintf(`{"actor":"erin","type":%q,"payload":{"repo":"frank/dotfiles"}}`, typ))
-		}
+	for range 2 * rounds {
+		star(t, f, "erin", "frank/dotfiles")
 	}
-	f.tell(strings.Join(lines, "\n"))
 	for path, want := range map[string]int{
 		"/events": 15, "/events?per_page=40": 40, "/events?per_page=abc": 15,
 		"/users/erin/events": 30, "/users/erin/events?per_page=500": 100, "/users/erin/events?per_page=40&page=8": 20, "/users/erin/events?page=10": 30,

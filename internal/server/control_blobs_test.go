@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -11,25 +10,10 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
 )
 
 const maxBody = control.MaxBody
-
-// pushLine is a push as a line for /__control/events.
-func pushLine(t *testing.T, p pkgdomain.ContainerManifestPushed) string {
-	t.Helper()
-	line, err := json.Marshal(struct {
-		Actor   string                            `json:"actor"`
-		Type    eventlog.Type                     `json:"type"`
-		Payload pkgdomain.ContainerManifestPushed `json:"payload"`
-	}{"alice", p.EventType(), p})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(line) + "\n"
-}
 
 // TestEventsThatNameBlobs: a write brings its blobs or names ones that are there, and one that
 // is refused leaves none.
@@ -48,22 +32,27 @@ func TestEventsThatNameBlobs(t *testing.T) {
 	bad.Manifest.Digest = "sha512:00"
 	forged.Layers = append(forged.Layers[:0:0], forged.Layers...)
 	forged.Layers[1].Data = y
-	for _, c := range [][2]string{
-		{pushLine(t, named), "blob not found: " + whole.Layers[0].Digest.String()},
-		{pushLine(t, bad), "invalid digest"},
-		{pushLine(t, forged), "blob doesn't match"},
-		{pushLine(t, whole) + pushLine(t, bad), "line 2: "},
+	for _, c := range []struct {
+		all   []eventlog.Payload
+		words string
+	}{
+		{[]eventlog.Payload{named}, "blob not found: " + whole.Layers[0].Digest.String()},
+		{[]eventlog.Payload{bad}, "invalid digest"},
+		{[]eventlog.Payload{forged}, "blob doesn't match"},
+		{[]eventlog.Payload{whole, bad}, "invalid digest"},
 	} {
-		if r := f.do(http.MethodPost, "/__control/events", "", c[0]); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, c[1]) {
-			t.Errorf("%d %.300s, want %s", r.status, r.body, c[1])
+		drafts := make([]eventlog.Draft, len(c.all))
+		for i, p := range c.all {
+			drafts[i] = eventlog.By("alice", p)
+		}
+		if _, failed, err := f.twin.Do(drafts...); err == nil || failed != len(drafts)-1 || !strings.Contains(err.Error(), c.words) {
+			t.Errorf("number %d: %.300v, want %s", failed, err, c.words)
 		}
 		if n := f.twin.Stored(t); n != before {
-			t.Errorf("%s: %d blobs, and there were %d", c[1], n, before)
+			t.Errorf("%s: %d blobs, and there were %d", c.words, n, before)
 		}
 	}
-	if r := f.do(http.MethodPost, "/__control/events", "", pushLine(t, whole)+pushLine(t, named)); r.status != http.StatusOK {
-		t.Errorf("one, and then one that names its blobs: %d %.300s", r.status, r.body)
-	}
+	f.tell(eventlog.By("alice", whole), eventlog.By("alice", named))
 }
 
 // TestArtifactsAreStreamedIn: a client half way through a large artifact holds nothing up, and

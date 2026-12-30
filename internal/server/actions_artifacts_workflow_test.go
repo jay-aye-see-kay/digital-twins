@@ -3,7 +3,6 @@ package server
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/base64"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -17,9 +16,11 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -163,12 +164,12 @@ func TestConsumerReadsTestReports(t *testing.T) { //nolint:funlen // one story, 
 		noise[i] = fmt.Sprintf(`<property name="%s"/>`, digest.FromString(strconv.Itoa(i)).Encoded())
 	}
 	large := zipOf(t, "lint.xml", "<testsuites><!--"+strings.ReplaceAll(strings.Join(noise, ""), "--", "")+`--><testsuite name="s"><testcase name="TestLint"/></testsuite></testsuites>`)
-	named := fmt.Sprintf(`"conclusion":"success","artifacts":[{"name":"junit-lint","zip":{"digest":%q,"size":%d}}]`, digest.FromString(large), len(large))
-	if r := l.f.do(http.MethodPost, "/__control/events", "", fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,%s,%s}}`, jobs["lint"], jobRunner, named)); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "blob not found") {
-		t.Errorf("one that isn't there: %d %s", r.status, r.body)
+	lint := func(zip blob.Ref) eventlog.Draft {
+		return eventlog.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: jobs["lint"], Conclusion: "success", Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}, Artifacts: []prdomain.JobArtifact{{Name: "junit-lint", Zip: &zip}}})
 	}
-	named = fmt.Sprintf(`"conclusion":"success","artifacts":[{"name":"junit-lint","zip":{"digest":%q,"size":%d,"data":%q}}]`, digest.FromString(large), len(large), base64.StdEncoding.EncodeToString([]byte(large)))
-	l.report(jobs["lint"], named)
+	whole := blob.NewRef([]byte(large))
+	l.f.refuses(lint(blob.Ref{Digest: whole.Digest, Size: whole.Size}), "blob not found")
+	l.f.tell(lint(whole))
 
 	const first = "TestAdd passed, TestLint passed, TestLogin failed, TestSub passed"
 	if got := l.outcomes(run); got != first {

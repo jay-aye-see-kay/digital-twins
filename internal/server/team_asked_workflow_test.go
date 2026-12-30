@@ -84,7 +84,7 @@ func TestReviewsWhileATeamIsAsked(t *testing.T) {
 			t.Parallel()
 			eachThreadAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api threadAPI) { //nolint:thelper // the test itself, run per API
 				w := teamAsked{t: t, f: f, api: api, team: c.team, users: []string{world.Bob}}
-				w.thread = inlineTold(t, f, world.Dana, world.RepoShop, 1, `"path":"price.go","line":5`)
+				w.thread = inlineTold(t, f, world.Dana, world.RepoShop, 1, prdomain.InlineComment{Path: "price.go", Line: 5})
 				f.tell(c.tell...)
 				w.stillAsked()
 				for _, who := range []struct {

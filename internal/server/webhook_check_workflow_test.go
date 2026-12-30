@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -39,8 +40,8 @@ func newCheckHooks(t *testing.T, hookURL string) *checkHooks {
 		{builderApp, `{"checks":"write","metadata":"read"}`, `[]`},
 		{watcherApp, `{"checks":"read","metadata":"read"}`, `["check_run","check_suite"]`},
 	} {
-		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", ClientID: world.WriterClientID(app.slug), URL: "https://acme.test/" + app.slug, PublicKey: appkey.PublicPEM(appkey.For(app.slug)), Permissions: RAW(app.permissions), Webhook: &orgdomain.Webhook{URL: hookURL, ContentType: orgdomain.HookJSON, Secret: world.ReviewerHookSecret}, Events: RAW(app.events)}))
-		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: RAW(app.permissions)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", ClientID: world.WriterClientID(app.slug), URL: "https://acme.test/" + app.slug, PublicKey: appkey.PublicPEM(appkey.For(app.slug)), Permissions: twintest.JSON[map[string]string](t, app.permissions), Webhook: &orgdomain.Webhook{URL: hookURL, ContentType: orgdomain.HookJSON, Secret: world.ReviewerHookSecret}, Events: twintest.JSON[[]string](t, app.events)}))
+		h.f.tell(eventlog.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: twintest.JSON[map[string]string](t, app.permissions)}))
 	}
 	return &checkHooks{pullHooks: h, builder: issuerOn(t, h.f).Token(builderApp, world.Org, apptest.Ask{}).Token}
 }
@@ -66,7 +67,7 @@ func (h *checkHooks) run(token, body string) string {
 // press has bob press a run's button, which only github.com has.
 func (h *checkHooks) press(run, identifier string) {
 	h.t.Helper()
-	h.f.tell(eventlog.By("bob", prdomain.CheckRunActionRequested{Repo: "acme/ledger", Run: RAW(run), Identifier: identifier}))
+	h.f.tell(eventlog.By("bob", prdomain.CheckRunActionRequested{Repo: "acme/ledger", Run: twintest.JSON[int64](h.t, run), Identifier: identifier}))
 }
 
 // told runs a step and is the check_run and check_suite deliveries it owes.
@@ -330,7 +331,7 @@ func TestAppChecksAHead(t *testing.T) {
 		}, slices.Concat([]string{"check_run rerequested"}, checked), "failure"},
 		{"its button", func() {
 			id, _ := latest()
-			h.f.tell(eventlog.By("bob", prdomain.CheckRunActionRequested{Repo: "acme/ledger", Run: RAW(id), Identifier: "fix"}))
+			h.f.tell(eventlog.By("bob", prdomain.CheckRunActionRequested{Repo: "acme/ledger", Run: twintest.JSON[int64](t, id), Identifier: "fix"}))
 		}, slices.Concat([]string{"check_run requested_action"}, checked), "success"},
 	} {
 		step.do()

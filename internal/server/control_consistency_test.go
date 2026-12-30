@@ -45,8 +45,5 @@ func TestConsistency(t *testing.T) {
 		}
 	}
 	// Only the harness sets consistency.
-	r = f.tell(eventlog.By("bob", consistdomain.ConsistencySet{UpdatedAtDelay: new(1)}))
-	if r.status != http.StatusUnprocessableEntity {
-		t.Errorf("bob setting consistency: %d %s", r.status, r.body)
-	}
+	f.refusal(eventlog.By("bob", consistdomain.ConsistencySet{UpdatedAtDelay: new(1)}))
 }

@@ -17,14 +17,14 @@ func TestAnonymousCache(t *testing.T) {
 
 	f := newManual(t)
 	const path = "/repos/acme/web"
-	private := []eventlog.Draft{eventlog.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Private})}
+	private := eventlog.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Private})
 
 	// Off by default: a read after the change sees it.
 	first := f.do(http.MethodGet, path, "", "")
 	if first.status != http.StatusOK || first.header.Get("Cache-Control") != "public, max-age=60, s-maxage=60" {
 		t.Fatalf("first read: %d %s", first.status, first.header.Get("Cache-Control"))
 	}
-	f.tell(private...)
+	f.tell(private)
 	if r := f.do(http.MethodGet, path, "", ""); r.status != http.StatusNotFound {
 		t.Fatalf("with the cache off: %d, want 404", r.status)
 	}
@@ -38,7 +38,7 @@ func TestAnonymousCache(t *testing.T) {
 		moved.header.Get("Date") != "Thu, 01 Jan 2026 00:01:07 GMT" {
 		t.Fatalf("Date: %q, and once the clock has moved %q", cached.header.Get("Date"), moved.header.Get("Date"))
 	}
-	f.tell(private...)
+	f.tell(private)
 	again := f.do(http.MethodGet, path, "", "")
 	if again.status != http.StatusOK || again.body != cached.body {
 		t.Fatalf("7 s later: %d, want the cached 200 %s", again.status, again.body)

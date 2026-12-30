@@ -132,19 +132,15 @@ func TestConsumerPushesAgain(t *testing.T) { //nolint:funlen,gocognit // one sto
 			t.Errorf("%s: missing %s", when, got)
 		}
 	}
-	tell := func(typ, payload string) {
-		t.Helper()
-		ask(http.MethodPost, "/__control/events", fmt.Sprintf(`{"actor":"github-actions[bot]","type":%q,"payload":%s}`, typ, payload), http.StatusOK, nil)
-	}
-	const starts = `"status":"in_progress","runner":{"id":1,"name":"r-1","group_id":1,"group_name":"Default"}`
+	tell := func(p eventlog.Payload) { t.Helper(); alice.tell(eventlog.By("github-actions[bot]", p)) }
 
-	ask(http.MethodPost, "/__control/events", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"checks":{"required":[{"context":"lint"}]}}}}`, http.StatusOK, nil)
+	alice.tell(eventlog.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "lint"}}}}}))
 	push(".github/workflows/lint.yml", "name: Lint\non: pull_request\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true\njobs: {lint: {runs-on: self-hosted, steps: [{run: make lint}]}}\n")
 	first, _ := runs()
 	if len(first) == 0 {
 		t.Fatal("the push started no run")
 	}
-	tell("check_run_updated", fmt.Sprintf(`{"repo":"acme/api","run":%d,%s}`, job(first[0]).ID, starts))
+	tell(prdomain.CheckRunUpdated{Repo: "acme/api", Run: job(first[0]).ID, Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 1, Name: "r-1", GroupID: 1, GroupName: "Default"}})
 	commit("the first runs", "in_progress", "PENDING", "blocked", "BLOCKED")
 	push("again.txt", "x")
 	if _, got := runs(); got != "1 in_progress, 2 pending" {
@@ -186,8 +182,8 @@ func TestConsumerPushesAgain(t *testing.T) { //nolint:funlen,gocognit // one sto
 	}
 	commit("its turn", "queued", "PENDING", "blocked", "BLOCKED")
 	id := job(newest).ID
-	tell("check_run_updated", fmt.Sprintf(`{"repo":"acme/api","run":%d,%s}`, id, starts))
-	tell("check_run_updated", fmt.Sprintf(`{"repo":"acme/api","run":%d,"conclusion":"success"}`, id))
+	tell(prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 1, Name: "r-1", GroupID: 1, GroupName: "Default"}})
+	tell(prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.ConclusionSuccess})
 	commit("run", "success", "SUCCESS", "clean", "CLEAN")
 	ask(http.MethodPut, repo+"/pulls/11/merge", "", http.StatusOK, nil)
 

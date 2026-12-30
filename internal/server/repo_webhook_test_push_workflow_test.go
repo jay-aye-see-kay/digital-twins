@@ -137,8 +137,8 @@ func TestRepositoryWebhookTestPushLater(t *testing.T) {
 func TestRepositoryWebhookTestPushRefused(t *testing.T) {
 	t.Parallel()
 	h := newRepoHooks(t, newHookApp(t), `"push"`)
-	made := func(repo, more string) {
-		h.f.tell(ownerEvent("repo_created", fmt.Sprintf(`{"owner":"acme","name":%q,"visibility":"private"%s}`, repo, more)))
+	made := func(repo string, autoInit bool) {
+		h.f.tell(eventlog.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: repo, Visibility: orgdomain.Private, AutoInit: autoInit}))
 	}
 	hook := func(repo string) int64 {
 		var made struct{ ID int64 }
@@ -151,8 +151,8 @@ func TestRepositoryWebhookTestPushRefused(t *testing.T) {
 		do         func()
 		want       string
 	}{
-		{"nothing pushed", "empty", func() { made("empty", "") }, "what a test push sends in a repository nobody has pushed to isn't documented (open question W200)"},
-		{"a first commit", "fresh", func() { made("fresh", `,"auto_init":true`) }, refusedTest + "whether a new repository's first branches"},
+		{"nothing pushed", "empty", func() { made("empty", false) }, "what a test push sends in a repository nobody has pushed to isn't documented (open question W200)"},
+		{"a first commit", "fresh", func() { made("fresh", true) }, refusedTest + "whether a new repository's first branches"},
 		{"two branches in one push", "ledger", func() {
 			h.git("push", "--quiet", "origin", "main:refs/heads/one", "main:refs/heads/two")
 		}, several},
