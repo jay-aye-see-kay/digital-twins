@@ -179,8 +179,9 @@ func TestRunServesAStoryFromItsFile(t *testing.T) {
 			t.Fatal(err)
 		}
 		addr, _, stop := runInBackground(t, "-seed-file", "../../internal/world/stories/"+name+".jsonl", "-clock", "manual")
-		if _, body := get(t, "http://"+addr+"/_twin/status"); !strings.HasPrefix(body, fmt.Sprintf(`{"seq":%d,`, len(events))) {
-			t.Errorf("%s: status = %s, want the story's %d events", name, body, len(events))
+		last := events[len(events)-1].Seq // with the twin's own before it
+		if _, body := get(t, "http://"+addr+"/_twin/status"); !strings.HasPrefix(body, fmt.Sprintf(`{"seq":%d,`, last)) {
+			t.Errorf("%s: status = %s, want the story's %d events", name, body, last)
 		}
 		if err := stop(); err != nil {
 			t.Errorf("%s: run returned %v on shutdown", name, err)
@@ -250,11 +251,12 @@ func TestRunServesTheBaseWorld(t *testing.T) {
 	}
 	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
 	defer func() { _ = stop() }()
-	want := `"seq":` + strconv.Itoa(len(events)) + `,`
+	last := strconv.FormatInt(events[len(events)-1].Seq, 10) // with the twin's own before it
+	want := `"seq":` + last + `,`
 	if _, body := get(t, "http://"+addr+"/_twin/status"); !strings.Contains(body, want) {
 		t.Errorf("status = %s, want %s", body, want)
 	}
-	if out := stderr.String(); !strings.Contains(out, strconv.Itoa(len(events))+" events") {
+	if out := stderr.String(); !strings.Contains(out, last+" events") {
 		t.Errorf("startup line:\n%s", out)
 	}
 }
