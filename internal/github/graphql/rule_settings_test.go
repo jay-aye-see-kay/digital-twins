@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
@@ -171,19 +172,23 @@ func TestRuleAllowanceOfAHiddenTeam(t *testing.T) {
 	r.wantData(t, `{"repository":{"ref":{"branchProtectionRule":{"bypassPullRequestAllowances":{"totalCount":2,"nodes":[{"actor":{"login":"bob"}},{"actor":null}]}}}}}`)
 }
 
-// TestRuleSettingsNoRuleHasYet reads a rule with everything the domain still
-// refuses (card 179): its settings and
-// lists are shown the day the domain takes them.
+// TestRuleSettingsNoRuleHasYet reads a rule with the settings and the lists that no other test's
+// has.
 func TestRuleSettingsNoRuleHasYet(t *testing.T) {
 	t.Parallel()
 	base := newBase(t)
 	who := prdomain.ActorList{Users: []string{"bob"}, Teams: []string{"platform"}, Apps: []string{"acme-ci"}}
-	if _, _, err := base.tw.Do(eventlog.Draft{Actor: "owen", Payload: prdomain.BranchProtectionRuleEdited{
-		Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{
-			Reviews: &prdomain.ReviewRule{Approvals: 1, CodeOwners: true, LastPush: true, Dismissers: &who},
-			Pushers: &who, BlockCreations: true,
-		},
-	}}); err != nil {
+	writes := map[string]string{"contents": "write", "checks": "write", "metadata": "read"}
+	if _, _, err := base.tw.Do(
+		eventlog.Draft{Actor: "owen", Payload: orgdomain.TeamRepoAdded{Org: "acme", Team: "platform", Repo: "acme/api", Permission: orgdomain.Write}},
+		eventlog.Draft{Actor: "owen", Payload: orgdomain.AppPermissionsChanged{App: "acme-ci", Permissions: writes}},
+		eventlog.Draft{Actor: "owen", Payload: orgdomain.AppInstallationChanged{App: "acme-ci", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: writes}},
+		eventlog.Draft{Actor: "owen", Payload: prdomain.BranchProtectionRuleEdited{
+			Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{
+				Reviews: &prdomain.ReviewRule{Approvals: 1, CodeOwners: true, LastPush: true, Dismissers: &who},
+				Pushers: &who, BlockCreations: true,
+			},
+		}}); err != nil {
 		t.Fatal(err)
 	}
 	f := base
