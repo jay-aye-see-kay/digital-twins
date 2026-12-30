@@ -117,11 +117,11 @@ github-twin --from-snapshot base.db                             # start others t
 
 ## Who does it
 
-**One orchestrator, which is also the tech lead, and up to three subagents at once, on Opus 5.6. Never Sonnet.** (Jack, 2026-12-30.)
+**One orchestrator, which is also the tech lead, and up to four subagents at once, on Opus 5.6. Never Sonnet.** (Jack, 2026-12-30.)
 
 - **A subagent has one card, a branch and a worktree of its own**, made from `one-state`. The orchestrator reads its diff, merges it into `one-state` and moves the card to `done/` with its Outcome.
 - **The orchestrator keeps the design whole**: it reviews for simplicity first, settles questions between areas, and changes the cards that a finding makes wrong. It asks Jack only what this file can't answer: an expected answer that would change, or 396's stop.
-- **Three big cards at once can fill the machine** (8 cores, 31 GB): run an area's tests, not everything.
+- **Four big cards at once can fill the machine** (8 cores, 31 GB): run an area's tests, not everything.
 
 ## Working on a card
 
