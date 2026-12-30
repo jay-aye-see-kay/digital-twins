@@ -79,9 +79,7 @@ func setBranch(ctx context.Context, tx projection.Tx, repoID int64, name, sha st
 
 // runInitialCommits gives a repository that starts with content its history:
 // a repository created with auto_init its initial commit and default branch,
-// and a fork its source's branches. The initial commit is built with the same
-// function and identity as the domain's index (gitmodel.RootCommit,
-// prdomain.ActorIdentity), so both report one SHA.
+// and a fork its source's branches.
 func runInitialCommits(ctx context.Context, tx projection.Tx, ev eventlog.Event) error {
 	switch p := ev.Payload.(type) {
 	case orgdomain.RepoCreated:
@@ -103,8 +101,8 @@ func runInitialCommits(ctx context.Context, tx projection.Tx, ev eventlog.Event)
 	return nil
 }
 
-// generatedHistory gives a repository made from a template its new history,
-// built as the domain's index builds it (prdomain.GeneratedHistory).
+// generatedHistory gives a repository made from a template its new history
+// (prdomain.GeneratedHistory).
 func generatedHistory(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoGenerated) error {
 	template, err := repoIDOf(ctx, tx, p.Template)
 	if err != nil {
@@ -164,8 +162,7 @@ func initialCommit(ctx context.Context, tx projection.Tx, ev eventlog.Event, ful
 }
 
 // forkHistory gives a fork its source's branches as they are now, or the
-// default branch alone, with their commits (as the domain's index does,
-// prdomain's forked): GitHub's fork is a copy of the source at that moment
+// default branch alone, with their commits: GitHub's fork is a copy of the source at that moment
 // (captured 2026-12-02, forks: its main was the source's tip).
 func forkHistory(ctx context.Context, tx projection.Tx, p orgdomain.RepoForked) error {
 	source, err := repoIDOf(ctx, tx, p.Source)

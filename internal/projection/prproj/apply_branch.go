@@ -53,6 +53,15 @@ func checkBranchRenamed(db projection.DB, ev eventlog.Event, p prdomain.BranchRe
 	if !admin && slices.ContainsFunc(from, func(l prdomain.Layer) bool { return isProtection(l.Source) }) {
 		return fmt.Errorf("%w: %w: %q has %s on %s", eventlog.ErrNotAllowed, prdomain.ErrProtectedBranchNeedsAdmin, ev.Actor, a.Role, p.Repo)
 	}
+	if err := checkRenameUnderRules(db, a, store, p, from, to); err != nil {
+		return err
+	}
+	return checkCreation(db, ev, a, store, p.NewName, tip)
+}
+
+// checkRenameUnderRules is what the layers of the branch and of the name it is to have say of its
+// renaming, and what GitHub does with the rule that names it.
+func checkRenameUnderRules(db projection.DB, a orgproj.RepoAccess, store *gitmodel.Store, p prdomain.BranchRenamed, from, to []prdomain.Layer) error {
 	by, err := ruleActorIn(db, a)
 	if err != nil {
 		return err
@@ -81,10 +90,7 @@ func checkBranchRenamed(db projection.DB, ev eventlog.Event, p prdomain.BranchRe
 	if err := p.UnruledFor(by, p.Branch, from); err != nil {
 		return err
 	}
-	if err := p.UnruledFor(by, p.NewName, to); err != nil {
-		return err
-	}
-	return checkCreation(db, ev, a, store, p.NewName, tip)
+	return p.UnruledFor(by, p.NewName, to)
 }
 
 // applyBranchRenamed moves the branch to its new name and leaves the old
@@ -92,7 +98,7 @@ func checkBranchRenamed(db projection.DB, ev eventlog.Event, p prdomain.BranchRe
 // redirect to the old name now leads to the new one, so a chain of renames
 // is one hop.
 //
-// What names the branch moves with it, as the domain's apply does (card 135,
+// What names the branch moves with it (card 135,
 // believed from GitHub's docs "Renaming a branch"): the default branch, its
 // exact-name protection rule, the base of each open pull request (a retarget,
 // apply_retarget.go) and the head of each open pull request from it, a

@@ -250,9 +250,6 @@ func (rs *repoState) effectiveRule(branch string) *protection {
 	return nil
 }
 
-// protected says whether a branch has a rule (GitHub's protected branch).
-func (rs *repoState) protected(branch string) bool { return rs.effectiveRule(branch) != nil }
-
 // RuleInfo is a rule as the index has it, its actors as they are called now:
 // what a command that changes part of a rule starts from, and what tests
 // compare with the projection.
