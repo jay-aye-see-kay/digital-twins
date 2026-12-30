@@ -15,7 +15,7 @@ func TestABodyThatNoPageHas(t *testing.T) {
 	h := listed(t)
 	job := fmt.Sprint(jobsOf(t, h.build(builds+"/3"))[1]["id"])
 	hook := services + "/" + h.hook(`{"url":"http://127.0.0.1:1/","token":"t","events":["ping"]}`, "")
-	before := h.twin.Status().Seq
+	before := h.seq()
 	for _, c := range [][3]string{
 		{http.MethodPut, "builds/rebuild-build", builds + "/2/rebuild"},
 		{http.MethodPut, "builds/cancel-build", builds + "/3/cancel"},
@@ -36,7 +36,7 @@ func TestABodyThatNoPageHas(t *testing.T) {
 			}
 		}
 	}
-	if after := h.twin.Status().Seq; after != before {
+	if after := h.seq(); after != before {
 		t.Errorf("%d events", after-before)
 	}
 	if got := h.send(http.MethodDelete, hook, "Bearer "+all, "{"); got.status != http.StatusNoContent { // which has no meaning in HTTP

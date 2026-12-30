@@ -83,13 +83,6 @@ func askerAt(t *testing.T, now time.Time) func(token, path string) (int, []byte)
 	}
 }
 
-func TestBaseSavesToTheSameBytes(t *testing.T) {
-	t.Parallel()
-	if status, saved := asker(t)("", "/_twin/events"); status != http.StatusOK || !bytes.Equal(saved, committed(t)) {
-		t.Errorf("%d, and other bytes than the seed's", status)
-	}
-}
-
 // TestBaseHasABuildInEachState as the REST API shows them. A state that the twin gains
 // is one to add here and to the world.
 func TestBaseHasABuildInEachState(t *testing.T) {

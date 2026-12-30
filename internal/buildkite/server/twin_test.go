@@ -65,28 +65,6 @@ func TestPathsAreTakenAsAsked(t *testing.T) {
 	}
 }
 
-// TestBrokenTwin: once the projection can't follow the log, no request gets an answer
-// from what it held.
-func TestBrokenTwin(t *testing.T) {
-	t.Parallel()
-	f := at(t)
-	if err := f.twin.Close(); err != nil { // the next event finds no database
-		t.Fatal(err)
-	}
-	if got := f.send(http.MethodPost, "/_twin/limits", "", `{"organization":"acme","rest":1}`); got.status != http.StatusInternalServerError {
-		t.Fatalf("the event: %d %s", got.status, got.raw)
-	}
-	for _, path := range []string{"/v2/user", "/v2/nothing"} {
-		got := f.send(http.MethodGet, path, "Bearer alice-token", "")
-		if got.status != http.StatusInternalServerError || !strings.HasPrefix(got.raw, `{"message":"twin broken: `) {
-			t.Errorf("%s: %d %s", path, got.status, got.raw)
-		}
-	}
-	if got := f.send(http.MethodGet, "/_twin/status", "", ""); got.status != http.StatusOK || strings.Contains(got.raw, `"broken":null`) {
-		t.Errorf("its status: %d %s", got.status, got.raw)
-	}
-}
-
 func TestAddressesFollowAProxy(t *testing.T) {
 	t.Parallel()
 	f := at(t)

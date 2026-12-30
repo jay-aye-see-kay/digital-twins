@@ -2,7 +2,6 @@ package server_test
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -22,7 +21,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
@@ -42,12 +41,12 @@ func (h pipedFixture) held(why string, jobs int) {
 	}
 }
 
-// ran is what the log says that runners did since an event, each a job's number, what, and
+// ran is what runners did since a write, each a job's number, what, and
 // when: seconds after madeAt.
 func (h pipedFixture) ran(after int64) string {
 	h.t.Helper()
-	h.twin.Status()
-	events := h.twin.EventsAfter(after)
+	h.seq()
+	events := h.writes.After(after)
 	out := make([]string, 0, len(events))
 	for _, ev := range events {
 		var (
@@ -75,18 +74,15 @@ func (h pipedFixture) ran(after int64) string {
 	return strings.Join(out, ", ")
 }
 
-// sameAgain loads the saved log into another twin, which has to go on as this one does.
+// sameAgain has a twin go on from an image of this one, as this one does.
 func (h pipedFixture) sameAgain(later time.Duration) {
 	h.t.Helper()
-	save := func(f *fixture) string {
+	is := func(f *fixture) string {
 		h.t.Helper()
-		return f.send(http.MethodGet, "/_twin/events", "", "").raw + f.send(http.MethodGet, control.RunnersPath, "", "").raw + f.send(http.MethodGet, "/_twin/status", "", "").raw
+		return f.send(http.MethodGet, control.RunnersPath, "", "").raw + f.send(http.MethodGet, "/_twin/status", "", "").raw +
+			strings.ReplaceAll(f.send(http.MethodGet, "/v2/builds?per_page=100", "Bearer "+all, "").raw, f.url, "")
 	}
-	var log bytes.Buffer
-	if err := h.twin.Save(&log); err != nil {
-		h.t.Fatal(err)
-	}
-	clk, err := clock.NewManual(h.twin.ReadClock().Now)
+	img, err := h.twin.Image()
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -94,9 +90,9 @@ func (h pipedFixture) sameAgain(later time.Duration) {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	again := pipedFixture{fixture: loadWith(h.t, log.Bytes(), clk, blobs)}
-	for _, when := range []string{"loaded", "and later"} {
-		if was, is := save(h.fixture), save(again.fixture); is != was {
+	again := pipedFixture{fixture: loadConfig(h.t, twin.Config{Clock: manual(h.t), From: projection.ImageOf(img.Bytes()), Blobs: blobs})}
+	for _, when := range []string{"at first", "and later"} {
+		if was, is := is(h.fixture), is(again.fixture); is != was {
 			h.t.Errorf("%s:\n%s\nwant\n%s", when, is, was)
 		}
 		h.advance(later)
@@ -188,7 +184,7 @@ func TestRulesStopTheirJobs(t *testing.T) {
 	t.Parallel()
 	const stopping = "steps: [{command: a, key: a}, {command: b, key: b, timeout_in_minutes: 1, retry: {automatic: {signal_reason: cancel, limit: 1}}}, {command: c, key: c}, {command: d, key: d, timeout_in_minutes: 1}, {command: e, key: e}]"
 	h, at := builtOf(t, stopping)
-	last := h.twin.Status().Seq
+	last := h.seq()
 	h.rule(`{"name":"b","labels":["retry=0"],"start_after":1,"run_for":3600,"outcome":{"exit_status":0,"log":"never"}}`)
 	h.rule(`{"name":"b","start_after":1,"run_for":60,"outcome":{"exit_status":0}}`) // as long as it may
 	h.rule(`{"name":"d","start_after":1}`)
@@ -231,7 +227,7 @@ func TestRulesStopTheirJobs(t *testing.T) {
 func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
 	h, at := builtOf(t, "steps: [{command: a}, {command: b, priority: 2}, {command: c, agents: {queue: big}}, {command: d, priority: -1}, {command: e, agents: {os: mac}}]")
-	last := h.twin.Status().Seq
+	last := h.seq()
 	agent := func(name, more string) {
 		t.Helper()
 		h.tellEvent("twin", "agent_connected", `{"organization":"acme","cluster":"Linux","name":"`+name+`"`+more+`}`, http.StatusOK)
@@ -241,7 +237,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 		if got := h.ran(last); got != want {
 			t.Errorf("the log has\n%s\nwant\n%s", got, want)
 		}
-		last = h.twin.Status().Seq
+		last = h.seq()
 	}
 	h.rule(`{"runner":"ci-*","run_for":10,"outcome":{"exit_status":0}}`)
 	agent("other", "")
@@ -276,7 +272,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 
 	// A paused agent takes nothing until its pause is over, and then at once. One that is told to
 	// stop finishes what it has.
-	last = h.twin.Status().Seq
+	last = h.seq()
 	ids := map[string]string{}
 	for _, a := range h.ask("agents/list-agents", agents, "reads", http.StatusOK).list(t) {
 		ids[fmt.Sprint(a["name"])] = fmt.Sprint(a["id"])
@@ -314,7 +310,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 func TestRulesAndAPausedQueue(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, "steps: [{command: a}, {command: b, priority: 1, depends_on: []}, wait, {command: c}, {command: d, priority: 1}]")
-	last := h.twin.Status().Seq
+	last := h.seq()
 	h.rule(`{"run_for":10,"outcome":{"exit_status":0}}`)
 	h.advance(5 * time.Second)
 	job := jobsOf(t, h.build(at))[0]
@@ -343,13 +339,13 @@ func TestRetriesGoToAnAgent(t *testing.T) {
 				Pipeline("P", "Linux", repo, "steps: [{command: a, agents: {queue: own}, retry: {automatic: {limit: 2}}}]")
 			acme.Build("p", "main", "HEAD", "ci-2 did well").By("ci-2").Run(0, 0)
 		})
-		last := h.twin.Status().Seq
+		last := h.seq()
 		h.rule(`{"runner":"*","run_for":10,"outcome":{"exit_status":1}}`)
 		h.tell("builds/create-build", pipelines+"/p/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
 		h.advance(time.Minute)
-		h.twin.Status()
+		h.seq()
 		var by []string
-		for _, ev := range h.twin.EventsAfter(last) {
+		for _, ev := range h.writes.After(last) {
 			if ev.Type() == builddomain.TypeJobAccepted {
 				by = append(by, builddomain.AgentName("acme", ev.Actor))
 			}
@@ -364,7 +360,7 @@ func TestRetriesGoToAnAgent(t *testing.T) {
 func TestJobsThatNeverRan(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, "steps: [{command: a, retry: {automatic: {signal_reason: agent_refused, exit_status: -1, limit: 1}}}]")
-	last := h.twin.Status().Seq
+	last := h.seq()
 	h.rule(`{"times":1,"run_for":5,"outcome":{"exit_status":-1,"signal_reason":"agent_refused"}}`)
 	h.rule(`{"run_for":5,"outcome":{"exit_status":0}}`)
 	h.advance(time.Minute)
@@ -453,7 +449,7 @@ func TestRulesThatCantBe(t *testing.T) {
 }
 
 // TestARulesLargeLog is named by its digest, once put in the store, for every job of the
-// rule. A load without it says so of the rule too.
+// rule.
 func TestARulesLargeLog(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, "steps: [{command: a}, {command: b}]")
@@ -467,13 +463,6 @@ func TestARulesLargeLog(t *testing.T) {
 		t.Fatalf("%d %s", got.status, got.raw)
 	}
 	h.rule(rule)
-	var saved bytes.Buffer
-	if err := h.twin.Save(&saved); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := twin.New(twin.Config{Clock: manual(t), Rand: rng.New(1), Seed: &saved, Blobs: store(t)}); !errors.Is(err, eventlog.ErrReference) || !strings.Contains(err.Error(), string(sum)) {
-		t.Errorf("loaded without it: %v", err)
-	}
 	h.advance(time.Minute)
 	for _, j := range jobsOf(t, h.build(at)) {
 		if got := h.accepting("text/plain", orgJobs+fmt.Sprint(j["id"])+"/log", ""); got.raw != text {
@@ -483,9 +472,8 @@ func TestARulesLargeLog(t *testing.T) {
 	h.sameAgain(time.Hour)
 }
 
-// served is a twin with a pipeline called P, on a clock, with no connection between it and
-// who asks (through).
-func served(t *testing.T, clk *clock.Clock) http.Handler {
+// withP is a seed with a pipeline called P.
+func withP(t *testing.T) []byte {
 	t.Helper()
 	w := base().Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()})
 	w.TheOrganization("acme", alice).Cluster("Linux", "small").Pipeline("P", "Linux", repo, "steps: [{command: a}]")
@@ -493,6 +481,13 @@ func served(t *testing.T, clk *clock.Clock) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return seed
+}
+
+// served is a twin of a seed, on a clock, with no connection between it and who asks
+// (through).
+func served(t *testing.T, seed []byte, clk *clock.Clock) http.Handler {
+	t.Helper()
 	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store(t)})
 	if err != nil {
 		t.Fatal(err)
@@ -532,7 +527,7 @@ func TestRulesOnOtherClocks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		h := served(t, clk)
+		h := served(t, withP(t), clk)
 		through(t, h, http.MethodPost, control.RunnersPath, one)
 		b := through(t, h, http.MethodPost, pipelines+"/p/builds", `{"commit":"HEAD","branch":"main"}`)
 		if got := states(t, b); got != "scheduled scheduled" {
@@ -544,9 +539,10 @@ func TestRulesOnOtherClocks(t *testing.T) {
 	})
 	t.Run("wall", func(t *testing.T) {
 		t.Parallel()
+		seed := withP(t) // whose story lets go of its database when it likes, so not in the bubble
 		synctest.Test(t, func(t *testing.T) {
 			began := time.Now() //nolint:forbidigo // the bubble's
-			h := served(t, clock.NewWallFrom(func() time.Time {
+			h := served(t, seed, clock.NewWallFrom(func() time.Time {
 				return madeAt().Add(time.Since(began)) //nolint:forbidigo // the bubble's
 			}))
 			through(t, h, http.MethodPost, control.RunnersPath, one)
