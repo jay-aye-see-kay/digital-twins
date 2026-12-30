@@ -54,7 +54,7 @@ type Twin struct {
 // New is a twin with nothing told to it yet.
 func New(t *testing.T) *Twin {
 	t.Helper()
-	return NewOf(t, orgproj.New(), consistproj.New(), prproj.New(blob.InlineOnly{}), faultproj.New())
+	return NewOf(t, orgproj.New(), consistproj.New(), prproj.New(blob.InlineOnly{}), faultproj.New(), prproj.RunnerRules(blob.InlineOnly{}))
 }
 
 // NewOf is New with other modules.

@@ -102,10 +102,16 @@ func runNow(db projection.DB, suite int64) (r prdomain.RunNow, ok bool) {
 	return r, true
 }
 
-// runRunSteps is the run_steps system: it looks at the runs that the write changed.
+// runRunSteps is the run_steps system: it looks at the runs that the write changed, and tells the
+// runner rules of their jobs.
 func runRunSteps(tx projection.Tx, ev eventlog.Event) error {
+	switch ev.Payload.(type) {
+	case prdomain.WorkflowRunDeleted, orgdomain.RepoDeleted:
+		forgetGoneJobs(tx)
+	}
 	for _, suite := range projection.All(tx.DB, scanOne[int64], `SELECT suite_id FROM running WHERE changed ORDER BY id`) {
 		r, ok := runNow(tx.DB, suite)
+		tellRunners(tx, ev, r)
 		if !ok || r.Over() {
 			tx.Exec(`DELETE FROM running WHERE suite_id = ?`, suite)
 			continue
@@ -115,6 +121,7 @@ func runRunSteps(tx projection.Tx, ev eventlog.Event) error {
 				tx.Exec(`UPDATE check_runs SET told_at = ? WHERE id = ?`, ts(ev), j.ID)
 				j.Told = ev.At
 				r.Jobs[place] = j
+				stopRuled(tx, r, place)
 			}
 		}
 		at, _, _ := r.Due()

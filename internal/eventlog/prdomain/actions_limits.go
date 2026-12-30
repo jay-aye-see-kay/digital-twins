@@ -224,13 +224,6 @@ func (r *checkRun) ends(j PlannedJob) (at time.Time, ok bool) {
 	return at, true
 }
 
-// reportable says GitHub Actions may write to the repository (actionsAccess): not once
-// it is deleted, nor while it is archived. Its deadlines then wait until it no longer is.
-func (d *Domain) reportable(rs *repoState) bool {
-	info, ok := d.org.Repo(rs.fullName)
-	return ok && !info.Archived && d.current(rs.fullName) == rs
-}
-
 // theTwins says an event by GitHub Actions' bot is the one the twin itself makes now of
 // a workflow run: what comes next, or what its time brought on.
 func (s *checkSuite) theTwins(repo string, at time.Time, is func(eventlog.Payload) bool) bool {

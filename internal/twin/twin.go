@@ -130,8 +130,10 @@ type Twin struct {
 	clock *clock.Clock
 	rand  *rng.Source
 	// draws is rand's fork for the API's random answers (Draws).
-	draws  *rng.Source
-	state  *projection.Projection
+	draws *rng.Source
+	state *projection.Projection
+	// bytes are what the writes name by digest, of a store or none.
+	bytes  blob.Source
 	reader *orgproj.Reader
 	pulls  *prproj.Reader
 	// packages reads the packages (card 201).
@@ -173,7 +175,7 @@ func New(cfg Config) (*Twin, error) {
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
-	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), hits: faultproj.Counts{}, limits: ratelimit.New(cfg.RateLimits...), state: state}
+	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), hits: faultproj.Counts{}, limits: ratelimit.New(cfg.RateLimits...), state: state, bytes: blobs}
 	around, err := t.around(cfg)
 	if err != nil {
 		return nil, errors.Join(err, state.Close())

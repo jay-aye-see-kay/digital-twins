@@ -43,7 +43,7 @@ func twoLayers() projection.Module {
 
 func newTwoLayerTwin(t *testing.T) *twin {
 	t.Helper()
-	return named(prtest.NewOf(t, orgproj.New(), consistproj.New(), twoLayers(), faultproj.New()))
+	return named(prtest.NewOf(t, orgproj.New(), consistproj.New(), twoLayers(), faultproj.New(), prproj.RunnerRules(blob.InlineOnly{})))
 }
 
 // TestTwoLayersHoldAPull is what a pull request reads under two layers: the

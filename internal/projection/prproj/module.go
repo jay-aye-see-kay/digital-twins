@@ -46,7 +46,9 @@ func module(blobs blob.Source, everywhere bool) projection.Module {
 		// and then the head branches that a merge leaves to delete; then the jobs of runs; then the
 		// merges that waited.
 		FollowUps: []projection.FollowUp{followOwed, followRuns, followAutoMerges},
-		Deadlines: []projection.Deadline{runsDue},
+		// And what time does at one second: a report by a rule's runner, which is in time, and then
+		// the end of a run or a job.
+		Deadlines: []projection.Deadline{rulesDue(blobs), runsDue},
 	}
 }
 

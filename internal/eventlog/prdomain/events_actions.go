@@ -405,7 +405,6 @@ func (p WorkflowRunDeleted) apply(d *Domain, ev eventlog.Event) {
 	suite := cs.workflowRuns[p.Run]
 	d.allLeave(rs, suite, ev.At)
 	for _, id := range cs.suite[suite].runs {
-		d.withdraw(id)
 		delete(cs.names, nameKey{suite, cs.runs[id].name})
 		delete(cs.runs, id)
 	}
@@ -494,7 +493,6 @@ func (d *Domain) runChanged(rs *repoState, suite int64, at time.Time) {
 		return
 	}
 	over := rs.check.runChanged(suite, at)
-	d.tellRunners(rs, suite, at)
 	if !over {
 		return
 	}

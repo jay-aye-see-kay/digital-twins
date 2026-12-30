@@ -5,9 +5,7 @@ package domains
 
 import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
@@ -25,7 +23,7 @@ import (
 func Modules(blobs blob.Source) []projection.Module {
 	return []projection.Module{
 		orgproj.New(), consistproj.New(), prproj.New(blobs), faultproj.New(), hookproj.New(), pkgproj.New(blobs),
-		{Name: "runners", Payloads: []eventlog.Payload{runners.Scripted[prdomain.JobOutcome]{}, runners.Cleared{}}},
+		prproj.RunnerRules(blobs),
 	}
 }
 

@@ -10,10 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Runner rules that run GitHub Actions' jobs (card 343, docs/actions.md#rules-that-run-jobs).
@@ -91,12 +94,30 @@ func (a *actionsLog) tells(what string, want ...string) {
 // held is why the jobs that a rule has can't go on, by their names.
 func (a *actionsLog) held() map[string]string {
 	out := map[string]string{}
-	for _, j := range a.domain.Runners().Jobs() {
-		if j.Held != "" {
-			out[j.Names[0]] = j.Held
+	a.asks(func(db projection.DB) {
+		for _, j := range runners.Jobs[prdomain.JobOutcome](db) {
+			if j.Next == nil {
+				continue
+			}
+			if why := prproj.RuleHeld(blob.InlineOnly{})(db, *j.Next); why != "" {
+				out[j.Names[0]] = why
+			}
 		}
-	}
+	})
 	return out
+}
+
+// left are the jobs that aren't over.
+func (a *actionsLog) left() (jobs []runners.Waiting[prdomain.JobOutcome]) {
+	a.asks(func(db projection.DB) { jobs = runners.Jobs[prdomain.JobOutcome](db) })
+	return jobs
+}
+
+func (a *actionsLog) asks(what func(projection.DB)) {
+	a.t.Helper()
+	if err := a.Proj.Ask(a.t.Context(), func(db projection.DB) error { what(db); return nil }); err != nil {
+		a.t.Fatal(err)
+	}
 }
 
 // TestRulesRunAPlan: a matrix, a job that fails, one that needs them all, one that an if asks,
@@ -125,7 +146,7 @@ func TestRulesRunAPlan(t *testing.T) {
 		"31 tell in_progress on GitHub Actions N", "32 tell success",
 	)
 	a.want("at the end", "completed failure: test (18)=success lint=failure pack=success test (20)=success deploy=skipped tell=success")
-	if left := a.domain.Runners().Jobs(); len(left) != 0 {
+	if left := a.left(); len(left) != 0 {
 		t.Errorf("left: %+v", left)
 	}
 }
@@ -251,9 +272,11 @@ func TestRulesAndReruns(t *testing.T) {
 		"0 test"+on, "0 lint"+on, "5 test failure", "5 lint success",
 		"60 test"+on, "65 test timed_out", "120 test"+on, "125 test success", "125 ship"+on, "130 ship success")
 	fired := make([]int64, 0, 3)
-	for _, r := range a.domain.Runners().Rules() {
-		fired = append(fired, r.Fired)
-	}
+	a.asks(func(db projection.DB) {
+		for _, r := range runners.Rules[prdomain.JobOutcome](db) {
+			fired = append(fired, r.Fired)
+		}
+	})
 	if !slices.Equal(fired, []int64{1, 1, 3}) {
 		t.Errorf("the rules took %v", fired)
 	}
@@ -304,7 +327,7 @@ func TestRulesHeldUp(t *testing.T) {
 	a.wait(7 * time.Second)
 	a.tells("archived meanwhile", "5 a"+on, "67 a success", "72 b"+on)
 	a.do("alice", orgdomain.RepoDeleted{Repo: "acme/api"})
-	if left := a.domain.Runners().Jobs(); len(left) != 0 {
+	if left := a.left(); len(left) != 0 {
 		t.Errorf("of a deleted repository: %+v", left)
 	}
 	a.wait(time.Hour)

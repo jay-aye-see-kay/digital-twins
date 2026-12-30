@@ -237,7 +237,6 @@ func (d *Domain) Wake(skip eventlog.Skip) (at time.Time, next eventlog.Draft, ok
 			offer(from, queueDraft(p))
 		}
 	}
-	d.wakeRules(offer, skip)
 	for _, q := range queues {
 		if number, when, waits := TimesOut(q.rule, q.entries); waits {
 			offer(when, queueDraft(MergeGroupTimedOut{Repo: q.rs.fullName, Number: number}))

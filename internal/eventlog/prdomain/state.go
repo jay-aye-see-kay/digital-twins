@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -40,11 +39,7 @@ type Domain struct {
 	// filesRead each file that was read, by its text.
 	workflowsAt map[string][]workflowAt
 	filesRead   map[string]*readFile
-	// runners are the runner rules, which are told of the jobs in offered until they are over
-	// (actions_runners.go), and last when the domain's last event was.
-	runners *runners.Domain[JobOutcome]
-	offered map[int64]runningRun
-	last    time.Time
+	last        time.Time // when the domain's last event was
 	// inactivating are the deployments that a successful status of a later one
 	// makes inactive, in the order they were made (events_deployment.go).
 	inactivating []inactivation
@@ -262,8 +257,7 @@ type reactionKey struct {
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
 // waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
 func New(org *orgdomain.Domain) *Domain {
-	d := (&Domain{org: org, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}, onSchedule: map[*repoState]bool{}, offered: map[int64]runningRun{}}).WithBlobs(blob.InlineOnly{})
-	org.OnRepoDeleted(d.repoDeleted)
+	d := (&Domain{org: org, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}, onSchedule: map[*repoState]bool{}}).WithBlobs(blob.InlineOnly{})
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
 	org.OnApplied(d.orgApplied)

@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -38,10 +37,9 @@ type WorkflowRunLogsDeleted struct {
 func (WorkflowRunLogsDeleted) EventType() eventlog.Type { return TypeWorkflowRunLogsDeleted }
 
 // WithBlobs has the domain ask a store, and not only the events themselves, for the logs
-// and artifacts they name. It is for a new one, before Runners.
+// and artifacts they name. It is for a new one.
 func (d *Domain) WithBlobs(blobs blob.Source) *Domain {
-	d.blobs, d.runners = blobs, runners.New(d.checkRunnerRule, blobs)
-	d.runners.Why(d.whyNot)
+	d.blobs = blobs
 	return d
 }
 
