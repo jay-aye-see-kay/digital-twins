@@ -72,6 +72,23 @@ func WriterOf(db projection.DB, ev eventlog.Event) (Writer, error) {
 	return a, fmt.Errorf("%w: actor %q", eventlog.ErrReference, ev.Actor)
 }
 
+// UserOf is WriterOf for what only a person does: not an App's bot, nor the harness.
+func UserOf(db projection.DB, ev eventlog.Event) (Writer, error) {
+	a, err := WriterOf(db, ev)
+	if err != nil || a.Bot || a.ID == 0 {
+		return a, fmt.Errorf("%w: user actor %q", eventlog.ErrReference, ev.Actor)
+	}
+	return a, nil
+}
+
+// userNamed is the user that a write names, or a refusal if there is none.
+func userNamed(db projection.DB, name string) (id int64, login string, err error) {
+	if !db.Get(`SELECT id, login FROM actors WHERE login_key = ? AND kind = 'User'`, []any{key(name)}, &id, &login) {
+		return 0, "", fmt.Errorf("%w: user %q", eventlog.ErrReference, name)
+	}
+	return id, login, nil
+}
+
 // RepoAccess is somebody at a repository.
 type RepoAccess struct {
 	orgdomain.RepoInfo // but for its Origin
@@ -178,6 +195,19 @@ func (a RepoAccess) RequireGrant(db projection.DB, anyOf ...string) error {
 	return fmt.Errorf("%w: %q needs write on %v on %s", orgdomain.ErrAppPermission, a.By.Login, anyOf, a.named)
 }
 
+// holds refuses an App that doesn't hold the permission of a setting at write: RequireGrant is
+// for what lies in the repository.
+func (a RepoAccess) holds(db projection.DB, permission string) error {
+	return atWrite(a.By, a.Grant(db, permission), permission, a.FullName)
+}
+
+func atWrite(by Writer, level, permission, on string) error {
+	if orgdomain.LevelRank(level) < orgdomain.LevelRank("write") {
+		return fmt.Errorf("%w: %q has no %s: write on %s", eventlog.ErrNotAllowed, by.Login, permission, on)
+	}
+	return nil
+}
+
 // OrgAccess is somebody at an organisation.
 type OrgAccess struct {
 	ID          int64
@@ -201,6 +231,28 @@ func InOrg(db projection.DB, ev eventlog.Event, login string) (OrgAccess, error)
 		return a, fmt.Errorf("%w: organisation %q", eventlog.ErrReference, login)
 	}
 	return a, nil
+}
+
+// ownedOrg is InOrg for an owner.
+func ownedOrg(db projection.DB, ev eventlog.Event, login string) (OrgAccess, error) {
+	a, err := InOrg(db, ev, login)
+	if err == nil {
+		err = a.RequireOwner()
+	}
+	return a, err
+}
+
+// orgSetting is InOrg for a change to a setting of the organisation's: by an owner, or an App
+// that holds the setting's permission there at write.
+func orgSetting(db projection.DB, ev eventlog.Event, login, permission string) (OrgAccess, error) {
+	a, err := InOrg(db, ev, login)
+	if err != nil {
+		return a, err
+	}
+	if a.By.Bot {
+		return a, atWrite(a.By, a.Grant(db, permission), permission, a.Login)
+	}
+	return a, a.RequireOwner()
 }
 
 // RequireOwner refuses an actor who doesn't own the organisation.

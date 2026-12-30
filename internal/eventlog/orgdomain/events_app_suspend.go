@@ -2,7 +2,6 @@ package orgdomain
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
@@ -46,17 +45,6 @@ type AppInstallationSuspended struct {
 // EventType implements eventlog.Payload.
 func (AppInstallationSuspended) EventType() eventlog.Type { return TypeAppInstallationSuspended }
 
-func (p AppInstallationSuspended) check(d *Domain, ev eventlog.Event) error {
-	in, _, err := d.suspendable(p.App, p.Org, ev)
-	if err != nil {
-		return err
-	}
-	if in.suspended != nobody {
-		return fmt.Errorf("%w: %s on %s: %w", ErrAlreadySuspended, p.App, p.Org, eventlog.ErrInvalid)
-	}
-	return nil
-}
-
 func (p AppInstallationSuspended) apply(d *Domain, ev eventlog.Event) {
 	d.installations[installKey(p.Org, p.App)].suspended = sideOf(p.App, ev)
 }
@@ -71,19 +59,6 @@ type AppInstallationUnsuspended struct {
 // EventType implements eventlog.Payload.
 func (AppInstallationUnsuspended) EventType() eventlog.Type { return TypeAppInstallationUnsuspended }
 
-func (p AppInstallationUnsuspended) check(d *Domain, ev eventlog.Event) error {
-	in, by, err := d.suspendable(p.App, p.Org, ev)
-	switch {
-	case err != nil:
-		return err
-	case in.suspended == nobody:
-		return fmt.Errorf("%w: %s on %s: %w", ErrNotSuspended, p.App, p.Org, eventlog.ErrInvalid)
-	case in.suspended != by:
-		return fmt.Errorf("%w: %s on %s: %w", ErrOthersSuspension, p.App, p.Org, eventlog.ErrInvalid)
-	}
-	return nil
-}
-
 func (p AppInstallationUnsuspended) apply(d *Domain, _ eventlog.Event) {
 	d.installations[installKey(p.Org, p.App)].suspended = nobody
 }
@@ -94,22 +69,4 @@ func sideOf(app string, ev eventlog.Event) suspender {
 		return theApp
 	}
 	return theOrganisation
-}
-
-// suspendable is the App's installation on the organisation, when the event's
-// actor may suspend or unsuspend it, and the side they are on.
-func (d *Domain) suspendable(app, orgLogin string, ev eventlog.Event) (*installation, suspender, error) {
-	by := sideOf(app, ev)
-	if by == theOrganisation {
-		if _, err := d.requireOwner(orgLogin, ev); err != nil {
-			return nil, by, err
-		}
-	} else if ev.Installation != 0 {
-		return nil, by, fmt.Errorf("%w: an App suspends its installation as itself, not through one", eventlog.ErrNotAllowed)
-	}
-	in := d.installations[installKey(orgLogin, app)]
-	if in == nil {
-		return nil, by, fmt.Errorf("%w: %s is not installed on %s", eventlog.ErrReference, app, orgLogin)
-	}
-	return in, by, nil
 }

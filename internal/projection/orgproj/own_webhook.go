@@ -17,56 +17,138 @@ const tblOwnWebhooks table = "own_webhooks"
 // ownWebhookFeature is the webhooks a repository or an organisation has of its own
 // (cards 251 and 263, docs/webhooks.md#a-repositorys-own-webhooks).
 func ownWebhookFeature() feature {
-	const means = "what updated_at means"
 	return feature{
 		Name:   "own webhooks",
 		Tables: ownWebhookTables(),
 		Writes: map[eventlog.Type]projection.Write{
-			orgdomain.TypeRepoWebhookCreated: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoWebhookCreated) error {
+			orgdomain.TypeRepoWebhookCreated: projection.Checked(checkHook(func(p orgdomain.RepoWebhookCreated) hookWrite {
+				return hookWrite{repo: p.Repo, to: &orgdomain.OwnWebhook{Webhook: p.Webhook, Events: p.Events}}
+			}), func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.RepoWebhookCreated) error {
 				return insertOwnWebhook(ctx, tx, ev, orgdomain.RepoWebhookID(ev.Seq), p.Webhook, p.Events,
 					`id, NULL FROM repos WHERE full_name_key = ?`, p.Repo)
 			}),
-			orgdomain.TypeRepoWebhookEdited: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoWebhookEdited) error {
+			orgdomain.TypeRepoWebhookEdited: projection.Checked(checkHook(func(p orgdomain.RepoWebhookEdited) hookWrite {
+				return hookWrite{repo: p.Repo, id: &p.ID, to: &orgdomain.OwnWebhook{Webhook: p.Webhook, Events: p.Events}}
+			}), func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoWebhookEdited) error {
 				return updateOwnWebhook(ctx, tx, p.ID, p.Webhook, p.Events)
 			}),
-			orgdomain.TypeRepoWebhookDeleted: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoWebhookDeleted) error {
+			orgdomain.TypeRepoWebhookDeleted: projection.Checked(checkHook(func(p orgdomain.RepoWebhookDeleted) hookWrite { return hookWrite{repo: p.Repo, id: &p.ID} }), func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.RepoWebhookDeleted) error {
 				return deleteOwnWebhook(ctx, tx, p.ID)
 			}),
-			orgdomain.TypeOrgWebhookCreated: projection.Unchecked(func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.OrgWebhookCreated) error {
+			orgdomain.TypeOrgWebhookCreated: projection.Checked(checkHook(func(p orgdomain.OrgWebhookCreated) hookWrite {
+				return hookWrite{org: p.Org, to: &orgdomain.OwnWebhook{Webhook: p.Webhook, Events: p.Events}}
+			}), func(ctx context.Context, tx projection.Tx, ev eventlog.Event, p orgdomain.OrgWebhookCreated) error {
 				return insertOwnWebhook(ctx, tx, ev, orgdomain.OrgWebhookID(ev.Seq), p.Webhook, p.Events,
 					`NULL, id FROM actors WHERE login_key = ?`, p.Org)
 			}),
-			orgdomain.TypeOrgWebhookEdited: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgWebhookEdited) error {
+			orgdomain.TypeOrgWebhookEdited: projection.Checked(checkHook(func(p orgdomain.OrgWebhookEdited) hookWrite {
+				return hookWrite{org: p.Org, id: &p.ID, to: &orgdomain.OwnWebhook{Webhook: p.Webhook, Events: p.Events}}
+			}), func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgWebhookEdited) error {
 				return updateOwnWebhook(ctx, tx, p.ID, p.Webhook, p.Events)
 			}),
-			orgdomain.TypeOrgWebhookDeleted: projection.Unchecked(func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgWebhookDeleted) error {
+			orgdomain.TypeOrgWebhookDeleted: projection.Checked(checkHook(func(p orgdomain.OrgWebhookDeleted) hookWrite { return hookWrite{org: p.Org, id: &p.ID} }), func(ctx context.Context, tx projection.Tx, _ eventlog.Event, p orgdomain.OrgWebhookDeleted) error {
 				return deleteOwnWebhook(ctx, tx, p.ID)
 			}),
 			// The deliveries these cause are the webhook outbox's.
-			orgdomain.TypeRepoWebhookPinged:              projection.Unchecked(changesNothing[orgdomain.RepoWebhookPinged]),
-			orgdomain.TypeRepoWebhookTested:              projection.Unchecked(changesNothing[orgdomain.RepoWebhookTested]),
-			orgdomain.TypeRepoWebhookRedeliveryRequested: projection.Unchecked(changesNothing[orgdomain.RepoWebhookRedeliveryRequested]),
-			orgdomain.TypeOrgWebhookPinged:               projection.Unchecked(changesNothing[orgdomain.OrgWebhookPinged]),
-			orgdomain.TypeOrgWebhookRedeliveryRequested:  projection.Unchecked(changesNothing[orgdomain.OrgWebhookRedeliveryRequested]),
+			orgdomain.TypeRepoWebhookPinged: projection.Checked(checkHook(func(p orgdomain.RepoWebhookPinged) hookWrite { return hookWrite{repo: p.Repo, id: &p.ID} }), changesNothing[orgdomain.RepoWebhookPinged]),
+			orgdomain.TypeRepoWebhookTested: projection.Checked(checkHook(func(p orgdomain.RepoWebhookTested) hookWrite { return hookWrite{repo: p.Repo, id: &p.ID} }), changesNothing[orgdomain.RepoWebhookTested]),
+			orgdomain.TypeRepoWebhookRedeliveryRequested: projection.Checked(checkHook(func(p orgdomain.RepoWebhookRedeliveryRequested) hookWrite {
+				return hookWrite{repo: p.Repo, id: &p.ID, delivery: &p.Delivery}
+			}), changesNothing[orgdomain.RepoWebhookRedeliveryRequested]),
+			orgdomain.TypeOrgWebhookPinged: projection.Checked(checkHook(func(p orgdomain.OrgWebhookPinged) hookWrite { return hookWrite{org: p.Org, id: &p.ID} }), changesNothing[orgdomain.OrgWebhookPinged]),
+			orgdomain.TypeOrgWebhookRedeliveryRequested: projection.Checked(checkHook(func(p orgdomain.OrgWebhookRedeliveryRequested) hookWrite {
+				return hookWrite{org: p.Org, id: &p.ID, delivery: &p.Delivery}
+			}), changesNothing[orgdomain.OrgWebhookRedeliveryRequested]),
 		},
-		Bumps: map[eventlog.Type]rule{
-			orgdomain.TypeRepoWebhookCreated: none("no document says a webhook moves its repository's updated_at"),
-			orgdomain.TypeRepoWebhookEdited: on("the webhook", means, func(p orgdomain.RepoWebhookEdited) bump {
-				return bump{tblOwnWebhooks, idColumn, p.ID}
-			}),
-			orgdomain.TypeRepoWebhookDeleted:             none("the webhook is gone"),
-			orgdomain.TypeRepoWebhookPinged:              none("a ping changes nothing"),
-			orgdomain.TypeRepoWebhookTested:              none("a test changes nothing"),
-			orgdomain.TypeRepoWebhookRedeliveryRequested: none("a redelivery changes nothing"),
-			orgdomain.TypeOrgWebhookCreated:              none("no document says a webhook moves its organisation's updated_at"),
-			orgdomain.TypeOrgWebhookEdited: on("the webhook", means, func(p orgdomain.OrgWebhookEdited) bump {
-				return bump{tblOwnWebhooks, idColumn, p.ID}
-			}),
-			orgdomain.TypeOrgWebhookDeleted:             none("the webhook is gone"),
-			orgdomain.TypeOrgWebhookPinged:              none("a ping changes nothing"),
-			orgdomain.TypeOrgWebhookRedeliveryRequested: none("a redelivery changes nothing"),
-		},
+		Bumps: ownWebhookBumps(),
 	}
+}
+
+func ownWebhookBumps() map[eventlog.Type]rule {
+	const means = "what updated_at means"
+	return map[eventlog.Type]rule{
+		orgdomain.TypeRepoWebhookCreated: none("no document says a webhook moves its repository's updated_at"),
+		orgdomain.TypeRepoWebhookEdited: on("the webhook", means, func(p orgdomain.RepoWebhookEdited) bump {
+			return bump{tblOwnWebhooks, idColumn, p.ID}
+		}),
+		orgdomain.TypeRepoWebhookDeleted:             none("the webhook is gone"),
+		orgdomain.TypeRepoWebhookPinged:              none("a ping changes nothing"),
+		orgdomain.TypeRepoWebhookTested:              none("a test changes nothing"),
+		orgdomain.TypeRepoWebhookRedeliveryRequested: none("a redelivery changes nothing"),
+		orgdomain.TypeOrgWebhookCreated:              none("no document says a webhook moves its organisation's updated_at"),
+		orgdomain.TypeOrgWebhookEdited: on("the webhook", means, func(p orgdomain.OrgWebhookEdited) bump {
+			return bump{tblOwnWebhooks, idColumn, p.ID}
+		}),
+		orgdomain.TypeOrgWebhookDeleted:             none("the webhook is gone"),
+		orgdomain.TypeOrgWebhookPinged:              none("a ping changes nothing"),
+		orgdomain.TypeOrgWebhookRedeliveryRequested: none("a redelivery changes nothing"),
+	}
+}
+
+// hookWrite is what a write about a repository's or an organisation's own webhooks says.
+type hookWrite struct {
+	// repo or org is whose they are, and id which, nil for a new one.
+	repo, org string
+	id        *int64
+	// to is what it is to be, and delivery the one of its to send again, nil for a write that
+	// says nothing of it.
+	to       *orgdomain.OwnWebhook
+	delivery *int64
+}
+
+// checkHook refuses a write about own webhooks, by what its type says of them.
+func checkHook[P eventlog.Payload](says func(p P) hookWrite) func(projection.DB, eventlog.Event, P) error {
+	return func(db projection.DB, ev eventlog.Event, p P) error { return says(p).check(db, ev) }
+}
+
+func (w hookWrite) check(db projection.DB, ev eventlog.Event) error {
+	where, owner, name, err := w.writable(db, ev)
+	if err != nil {
+		return err
+	}
+	all, err := ownWebhooks(db.Context(), db, where, owner)
+	if err != nil {
+		return err
+	}
+	if w.id != nil && !slices.ContainsFunc(all, func(h OwnWebhook) bool { return h.ID == *w.id }) {
+		return fmt.Errorf("%w: webhook %d of %s", eventlog.ErrReference, *w.id, name)
+	}
+	if w.delivery != nil {
+		return orgdomain.CausedBefore(*w.delivery, ev)
+	}
+	if w.to == nil {
+		return nil
+	}
+	var others []orgdomain.OwnWebhook
+	for _, h := range all {
+		if w.id == nil || h.ID != *w.id {
+			others = append(others, h.told())
+		}
+	}
+	return w.to.Check(w.org != "", others)
+}
+
+// writable refuses who may not write whoever's webhooks: a repository's are for a person who
+// administers it, and for an App with repository_hooks: write there (believed), and an
+// organisation's for an owner (documented) and organization_hooks: write (believed). where and
+// owner are the condition of its webhooks.
+func (w hookWrite) writable(db projection.DB, ev eventlog.Event) (where string, owner int64, name string, err error) {
+	if w.org != "" {
+		o, err := orgSetting(db, ev, w.org, "organization_hooks")
+		return `org_id = ?`, o.ID, o.Login, err
+	}
+	a, err := InRepo(db, ev, w.repo)
+	switch {
+	case err != nil:
+	case a.By.Bot:
+		err = a.holds(db, "repository_hooks")
+	default:
+		err = a.RequireAdmin()
+	}
+	if err == nil && a.Archived {
+		err = fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, orgdomain.ErrWebhookArchived, a.FullName)
+	}
+	return `repo_id = ?`, a.ID, a.FullName, err
 }
 
 func changesNothing[P eventlog.Payload](context.Context, projection.Tx, eventlog.Event, P) error {
@@ -147,6 +229,15 @@ type OwnWebhook struct {
 	CreatedAt, UpdatedAt time.Time
 }
 
+// told is the webhook as somebody told it.
+func (h OwnWebhook) told() orgdomain.OwnWebhook {
+	to := orgdomain.OwnWebhook{URL: h.URL, ContentType: h.ContentType, InsecureSSL: h.InsecureSSL, Events: h.Events}
+	if h.Secret != nil {
+		to.Secret = *h.Secret
+	}
+	return to
+}
+
 // RepoWebhooks are the repository's own webhooks, active or not, by ID. They are
 // whoever's asking: only someone who administers the repository may be shown
 // them.
@@ -177,6 +268,10 @@ func (r *Reader) ownWebhooks(ctx context.Context, where string, arg any) ([]OwnW
 	if err != nil {
 		return nil, fmt.Errorf("read own webhooks: %w", err)
 	}
+	return ownWebhooks(ctx, db, where, arg)
+}
+
+func ownWebhooks(ctx context.Context, db projection.Querier, where string, arg any) ([]OwnWebhook, error) {
 	out, err := queryAll(ctx, db, func(rows *sql.Rows) (OwnWebhook, error) {
 		var h OwnWebhook
 		var repo, org sql.NullInt64
