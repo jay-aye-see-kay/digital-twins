@@ -2,7 +2,7 @@
 
 > What is red in GitHub's packages, by the card that makes each green, and what each is waiting for. Made by card 395, and made again after 396. It goes with 408.
 
-`go test` of every package but Buildkite's, npm's and `cmd/catalogue`: 2,871 tests, 501 red. Card 395 left 749, of which 396 made 249 green. How each was attributed:
+`go test` of every package but Buildkite's, npm's and `cmd/catalogue`: 2,871 tests, 451 red. Card 395 left 749, of which 396 made 249 green and 405 50. How each was attributed:
 
 - **What it waits for.** What every twin and story of a red test wrote was told to main's log, and the line has the first thing that main did otherwise: **refuses** an event that was taken here, or **makes** one that nobody made here. There may be more behind the first. No divergence is unexplained.
 - **After 396.** The first section was 396's and 406's. What was left of it is sorted by what stops each test now, seen in its failure: under 406 by the kind of write, and in the other sections as "since 396".
@@ -14,11 +14,11 @@
 | 398: people and organisations    | 48  | 46          |
 | 399: repositories, Apps, tokens  | 73  | 60          |
 | 400: issues and comments         | 40  | 39          |
-| 401: git and releases            | 65  | 64          |
+| 401: git and releases            | 63  | 62          |
 | 402: checks and deployments      | 29  | 20          |
 | 403: pull requests and reviews   | 65  | 64          |
 | 404: packages and the harness    | 33  | 29          |
-| 405: rules, merges and the queue | 63  | 36          |
+| 405: rules, merges and the queue | 15  | 9           |
 | 406: Actions' runs               | 84  | 3           |
 | Every area                       | 1   | 1           |
 
@@ -205,8 +205,7 @@
 - `commit_comment_test.go`: TestCommitCommentReactions (refuses `commit_comment_reaction_added`, `commit_comment_reaction_removed`); TestCommitComments (refuses `commit_comment_deleted`, `commit_comment_posted`, `commit_comment_edited`); TestCommitCommentsOnce (refuses `commit_comment_reaction_added`, `commit_comment_deleted`)
 - `contents_protection_test.go`: TestProtectedContentsWrites (refuses `file_committed`)
 - `fork_test.go`: TestPullRequestFromAFork (refuses `commits_pushed`, `pr_reopened`)
-- `pushers_test.go`: TestAPusherWhoLostWrite (refuses `commits_pushed`, `branch_protection_rule_edited`); TestBranchesMadeAskTheRule (refuses `ref_updated`, `commit_reverted`, `commits_pushed`, `branch_renamed`, `ref_created`)
-- `queue_protection_test.go`: TestProtectionsQueueMadeUnder **+** (refuses `ref_created`)
+- `pushers_test.go`: TestBranchesMadeAskTheRule (refuses `ref_updated`, `commit_reverted`, `commits_pushed`, `branch_renamed`, `ref_created`)
 - `queue_test.go`: TestWhileQueued (refuses `commits_pushed`)
 - `release_reaction_test.go`: TestReleaseReactions (refuses `release_reaction_added`, `release_reaction_removed`)
 - `release_test.go`: TestReleaseAssets (refuses `release_asset_uploaded`, `release_asset_edited`, `release_asset_downloaded`, `release_asset_deleted`); TestReleaseCreated (refuses `release_created`); TestReleaseMakesItsTag (refuses `release_published`, `release_edited`, `release_deleted`, `ref_deleted`)
@@ -411,61 +410,29 @@
 
 ## 405: rules, merges and the queue
 
-`cmd/github-twin`
-
-- `gh_merge_queue_test.go`: TestConsumerMergesIntoAQueueWithGh **+** (refuses `pr_merged`)
+The card is done. What is left waits for other cards' checks:
 
 `internal/eventlog/prdomain`
 
-- `actions_starts_test.go`: TestNothingMergesPastAMissingRun **+** (refuses `pr_merged`, `workflow_runs_dismissed`)
-- `auto_merge_test.go`: TestAutoMergeRefusals (refuses `pr_merged`, `auto_merge_enabled`, `pr_edited`, `auto_merge_disabled`, `repo_settings_changed`)
-- `job_token_test.go`: TestJobTokenEnqueues **+** (since 396: the merge queue)
-- `pushers_test.go`: TestWhomARuleLetsPush (refuses `branch_protection_rule_created`)
-- `queue_landing_test.go`: TestEnqueueWhatCantLand (refuses `pr_enqueued`); TestQueueStandsStill **+** (makes `merge_group_merged`); TestQueuesOwnEvents (refuses `merge_group_timed_out`)
-- `queue_protection_test.go`: TestProtectionQueueBesideOthers (refuses `repository_ruleset_created`); TestProtectionQueueChecked (refuses `branch_protection_rule_created`)
-- `queue_test.go`: TestAsyncEnqueueChecks (refuses `pr_enqueued`); TestAutoMergeBesideAQueueRefused (refuses `pr_enqueued`); TestAutoMergeEnqueues **+** (refuses `pr_enqueued`); TestEnqueueRefused (refuses `pr_enqueued`); TestQueueNeedsItsPlan (refuses `repository_ruleset_created`); TestSecondQueue (refuses `repository_ruleset_created`)
-- `rule_test.go`: TestBranchProtectionRuleEvents (refuses `branch_protection_rule_created`, `branch_protection_rule_edited`, `branch_protection_rule_deleted`); TestProtectionPlan (refuses `branch_protection_rule_created`, `repo_visibility_changed`, `org_plan_set`); TestWholeProtectionRule (refuses `branch_protection_rule_created`)
-- `ruleset_test.go`: TestRepositoryRulesetEvents (refuses `repository_ruleset_created`, `org_plan_set`, `repository_ruleset_edited`, `repository_ruleset_deleted`); TestRulesetBypassActors (refuses `repository_ruleset_created`); TestRulesetIdentity (refuses `repository_ruleset_edited`); TestRulesetRefusedByNameFromASeed (refuses `repository_ruleset_created`)
-- `signatures_test.go`: TestLinearHistoryNeedsAMethod (refuses `branch_protection_rule_created`, `repo_settings_changed`)
-- `strict_test.go`: TestWhomARuleLetsDismiss (refuses `branch_protection_rule_edited`)
-
-`internal/github/agreement`
-
-- `bump_test.go`: TestBumpRulesThroughTheAPIs **+** (since 396: the merge queue)
-- `writes_merge_queue_test.go`: TestMergeQueueWritesReadBackAcrossAPIs **+** (makes `merge_group_merged`)
-
-`internal/github/graphql`
-
-- `merge_queue_test.go`: TestAutoMergeIntoAQueueGraphQL **+** (refuses `pr_enqueued`); TestMergeQueueJumpLandsGraphQL **+** (makes `merge_group_merged`); TestMergeQueueRefusalsGraphQL (refuses `pr_enqueued`); TestMergeQueueTimelineGraphQL **+** (makes `merge_group_merged`); TestMergeQueueWithoutChecksGraphQL **+** (makes `merge_group_merged`)
-- `mutation_protection_test.go`: TestRuleRefusals (refuses `branch_protection_rule_created`); TestWhoWritesRules (refuses `branch_protection_rule_created`)
-- `mutation_ruleset_test.go`: TestRulesetMutationRefusals (refuses `repository_ruleset_edited`, `repository_ruleset_created`)
-
-`internal/github/rest`
-
-- `service_protection_admins_test.go`: TestProtectionDismissers (refuses `branch_protection_rule_edited`)
-- `service_protection_checks_test.go`: TestChecksPartBodies (refuses `branch_protection_rule_edited`); TestContextsRefused (refuses `branch_protection_rule_edited`)
-- `service_protection_pushers_test.go`: TestRestrictionListsRefused (refuses `branch_protection_rule_edited`); TestTooManyPushers (refuses `branch_protection_rule_edited`)
-- `service_protection_test.go`: TestProtectionBodies (refuses `branch_protection_rule_edited`)
-- `service_ruleset_test.go`: TestRulesetPlan (refuses `repository_ruleset_created`); TestRulesetRefusals (refuses `repository_ruleset_created`)
+- `actions_starts_test.go`: TestNothingMergesPastAMissingRun **+** (406: pull requests' runs, `workflow_runs_dismissed`)
+- `auto_merge_test.go`: TestAutoMergeRefusals (399: refuses `repo_settings_changed`)
+- `queue_protection_test.go`: TestProtectionQueueBesideOthers (401: refuses `branch_renamed`; 399: `repo_settings_changed`); TestProtectionQueueChecked (399: refuses `repo_visibility_changed`; 398: `org_plan_set`)
+- `queue_test.go`: TestAutoMergeBesideAQueueRefused (403: refuses `pr_edited`); TestQueueNeedsItsPlan (399: refuses `repo_visibility_changed`; 398: `org_plan_set`)
+- `rule_test.go`: TestProtectionPlan (399: refuses `repo_visibility_changed`; 398: `org_plan_set`)
+- `ruleset_test.go`: TestRepositoryRulesetEvents (398: refuses `org_plan_set`)
+- `signatures_test.go`: TestLinearHistoryNeedsAMethod (399: refuses `repo_settings_changed`)
 
 `internal/projection/prproj`
 
-- `prproj_test.go`: TestStoryCoversEveryEventType **+** (since 396: the merge queue)
-- `queue_test.go`: TestMergeQueueLands **+** (makes `merge_group_merged`, `merge_group_refused`, `merge_group_timed_out`, `pr_enqueued`)
-- `reached_test.go`: TestQueueLandsWhatIsMergedWithIt **+** (makes `merge_group_merged`)
-- `scope_test.go`: TestNarrowSystemsMissNothing **+** (since 396: the merge queue)
+- `prproj_test.go`: TestStoryCoversEveryEventType **+** (406: dispatches)
+- `scope_test.go`: TestNarrowSystemsMissNothing **+** (406: dispatches; 403: refuses `review_submitted`)
 
 `internal/server`
 
-- `actions_starts_workflow_test.go`: TestMissingRunsAreSaid **+** (refuses `pr_merged`)
-- `merge_queue_apps_workflow_test.go`: TestAppsRunAMergeQueue **+** (since 396: the merge queue)
-- `merge_queue_workflow_test.go`: TestConsumerEnqueuesOverREST **+** (refuses `pr_merged`); TestConsumerJumpsAMergeQueue **+** (refuses `pr_enqueued`); TestConsumerLandsThroughAMergeQueue **+** (refuses `pr_enqueued`); TestConsumerQueuesOverGraphQL **+** (refuses `pr_enqueued`)
-- `protection_merge_queue_workflow_test.go`: TestConsumerLandsThroughProtectionsQueue **+** (refuses `pr_merged`)
-- `ruleset_mutation_workflow_test.go`: TestConsumerWritesRulesetsOverGraphQL (refuses `repository_ruleset_created`); TestRulesetWritesAreTheSameEvent (refuses `repository_ruleset_created`)
-- `ruleset_workflow_test.go`: TestHarnessSeedsARuleset (refuses `repository_ruleset_created`)
-- `strict_reviews_workflow_test.go`: TestConsumerNeedsAnOwner (refuses `pr_merged`)
-- `webhook_merge_queue_order_workflow_test.go`: TestAutoMergeEnqueuesWebhooks **+** (since 396: the merge queue); TestMergeQueueJumpWebhooks **+** (since 396: the merge queue)
-- `webhook_merge_queue_workflow_test.go`: TestAppLandsAMergeQueue **+** (since 396: the merge queue); TestMergeQueueWebhookMethods **+** (since 396: the merge queue); TestMergeQueueWebhooks **+** (since 396: the merge queue)
+- `actions_starts_workflow_test.go`: TestMissingRunsAreSaid **+** (406: pull requests' runs)
+- `merge_queue_workflow_test.go`: TestConsumerLandsThroughAMergeQueue **+** (401: refuses `branches_merged`)
+- `protection_merge_queue_workflow_test.go`: TestConsumerLandsThroughProtectionsQueue **+** (401: refuses `file_committed`)
+- `strict_reviews_workflow_test.go`: TestConsumerNeedsAnOwner (403: refuses `review_dismissed`)
 
 ## 406: Actions' runs
 
