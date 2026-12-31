@@ -329,9 +329,9 @@ func first[O any](db statedb.DB, where string, args ...any) (g given[O], ok bool
 // for ever: it is for a statedb.Deadline of the twin's, which makes a write of its own of a
 // Due. could says of one whether the service would have it now, and
 // from when, the zero time for always. It is asked once for all that are of one Lane, whose
-// rules name one Runner, and that all wait or all don't. What the service wouldn't have
-// now, as in an archived repository or on a paused queue, is passed over, and is still due
-// once it would.
+// rules name one Runner, and that all wait or all don't: as one of them comes first of all that
+// is due, as it can be dear to say. What the service wouldn't have now, as in an archived
+// repository or on a paused queue, is passed over, and is still due once it would.
 //
 // Nothing happens before the last write, so jobs that were held up until then go in the
 // order a runner takes them, and not in that of their seconds.
@@ -340,36 +340,35 @@ func Next[O any](db statedb.DB, until time.Time, could func(Due[O]) (from time.T
 		last  time.Time
 		lines []*line[O]
 	)
-	later := func(l *line[O]) bool { return !until.IsZero() && !l.next.due.At.Before(until) }
 	for at := ""; db.Get(`SELECT line FROM runner_jobs WHERE line > ? ORDER BY line LIMIT 1`, []any{at}, &at); {
-		if lines == nil {
-			db.Get(`SELECT last_at FROM meta`, nil, statedb.ScanTime(&last))
+		if last.IsZero() {
+			_, last = db.LastWrite()
 		}
-		l := &line[O]{name: at, from: last}
-		if l.find(db); later(l) {
-			continue
+		if l := (&line[O]{name: at, from: last}); l.find(db, until) {
+			lines = append(lines, l)
 		}
-		from, ok := could(l.next.due)
-		if !ok {
-			continue
-		}
-		if from.After(last) {
-			l.from = from
-			if l.find(db); later(l) {
-				continue
-			}
-		}
-		lines = append(lines, l)
 	}
 	for len(lines) > 0 {
-		soonest := slices.MinFunc(lines, func(a, b *line[O]) int {
+		l := slices.MinFunc(lines, func(a, b *line[O]) int {
 			return cmp.Or(a.next.due.At.Compare(b.next.due.At), rank(a.next.known, b.next.known))
 		})
-		if !offer(soonest.next.due) {
-			return
+		var stays bool
+		if l.asked {
+			if !offer(l.next.due) {
+				return
+			}
+			l.passed++
+			stays = l.find(db, until)
+		} else {
+			l.asked = true
+			var from time.Time
+			if from, stays = could(l.next.due); stays && from.After(last) {
+				l.from = from
+				stays = l.find(db, until)
+			}
 		}
-		if soonest.passed++; !soonest.find(db) || later(soonest) {
-			lines = slices.DeleteFunc(lines, func(l *line[O]) bool { return l == soonest })
+		if !stays {
+			lines = slices.DeleteFunc(lines, func(other *line[O]) bool { return other == l })
 		}
 	}
 }
@@ -378,14 +377,15 @@ func Next[O any](db statedb.DB, until time.Time, could func(Due[O]) (from time.T
 type line[O any] struct {
 	name   string
 	from   time.Time
+	asked  bool // the service would have them
 	next   given[O]
 	passed int // how many before next aren't to be offered
 }
 
-// find is the next job of the line. Many can be held up, which are due by now, and many can
-// be due later: an index finds the first of either. Neither does for both, which is for when
-// one was passed over.
-func (l *line[O]) find(db statedb.DB) (ok bool) {
+// find is the next job of the line, and whether there is one before until. Many can be held up,
+// which are due by now, and many can be due later: an index finds the first of either. Neither
+// does for both, which is for when one was passed over.
+func (l *line[O]) find(db statedb.DB, until time.Time) (ok bool) {
 	const (
 		byRank = `priority DESC, place, told LIMIT 1`
 		oneOf  = `WHERE j.told = (SELECT told FROM runner_jobs `
@@ -399,7 +399,7 @@ func (l *line[O]) find(db statedb.DB) (ok bool) {
 	if l.next.due.At.Before(l.from) {
 		l.next.due.At = l.from
 	}
-	return ok
+	return ok && (until.IsZero() || l.next.due.At.Before(until))
 }
 
 // InForce is a rule in force and what it has done.

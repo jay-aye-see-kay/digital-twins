@@ -1,7 +1,6 @@
 package builddomain
 
 import (
-	"database/sql"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -182,60 +181,26 @@ func WhyNot(db statedb.DB, due runners.Due[Outcome]) string {
 	return fmt.Sprintf("no agent %q that could take it is connected and free", due.Runner)
 }
 
-// idle is an agent with no job, and what of it decides which of several gets one.
-type idle struct {
-	id                  int64
-	name                string
-	tags                []string
-	priority            *int
-	finished, succeeded int64 // the numbers of the writes by which jobs of its ended last
-	from                time.Time
-}
-
 // pick is the connected agent that a job is given to, of those whose name the rule has: the
-// one that is free first, and of several the best.
+// one that is free first, and of several the best: "Agent priority is the primary factor", none
+// is last, and then come those "that have most recently completed jobs successfully". A retry
+// goes to "the agent that has most recently finished a job", or first of all to another than had
+// it last, if its queue says so. How these three go together is believed.
 func (j job) pick(db statedb.DB, due runners.Due[Outcome]) (agent string, from time.Time, ok bool) {
 	var before *int64 // who had the last attempt, where its queue has a retry go to another
 	retry := db.Get(`SELECT iif(q.retry_agent_affinity = ?, s.agent_id, NULL) FROM jobs j JOIN jobs s ON s.id = j.retry_of LEFT JOIN queues q ON q.id = j.queue_id WHERE j.id = ?`,
 		[]any{string(pipedomain.PreferDifferent), j.id}, &before)
-	var best *idle
-	for _, a := range statedb.All(db, func(row *sql.Rows) (a idle, err error) {
-		var paused *string
-		err = row.Scan(&a.id, &a.name, statedb.ScanJSON(&a.tags), &a.priority, &a.finished, &a.succeeded, &paused)
-		if a.from = maybeTime(paused); a.from.Before(due.At) {
-			a.from = due.At
+	for i := 0; ; i++ {
+		var tags []string
+		if !db.Get(`SELECT a.name, a.tags, max(coalesce(a.paused_until, ''), ?1) AS free FROM agents a WHERE a.queue_id = ?2 AND `+here+` AND a.stopping_at IS NULL AND NOT `+busy+`
+			ORDER BY free, a.id IS ?3, a.priority DESC, iif(?4, a.last_finished, a.last_succeeded) DESC, a.id LIMIT 1 OFFSET ?5`,
+			[]any{statedb.FormatTime(due.At), j.queue, before, retry, i}, &agent, statedb.ScanJSON(&tags), statedb.ScanTime(&from)) {
+			return "", from, false
 		}
-		return a, err
-	}, `SELECT a.id, a.name, a.tags, a.priority, a.last_finished, a.last_succeeded, a.paused_until FROM agents a WHERE a.queue_id = ? AND `+here+` AND a.stopping_at IS NULL AND NOT `+busy+` ORDER BY a.id`, j.queue) {
-		if runners.Like(due.Runner, a.name) && unmatched(a.tags, j.agents) == "" && (best == nil || a.from.Before(best.from) || a.from.Equal(best.from) && a.before(*best, retry, before)) {
-			best = &a
+		if runners.Like(due.Runner, agent) && unmatched(tags, j.agents) == "" {
+			return agent, from, true
 		}
 	}
-	if best == nil {
-		return "", from, false
-	}
-	return best.name, best.from, true
-}
-
-// before is that an agent gets a job rather than another that could have it too. "Agent
-// priority is the primary factor", none is last, and then come those "that have most recently
-// completed jobs successfully". A retry goes to "the agent that has most recently finished a
-// job", or first of all to another than had it last, if that is given. How these three go
-// together is believed.
-func (a idle) before(b idle, retry bool, had *int64) bool {
-	if had != nil && (a.id == *had) != (b.id == *had) {
-		return b.id == *had
-	}
-	if (a.priority != nil) != (b.priority != nil) {
-		return a.priority != nil
-	}
-	if a.priority != nil && *a.priority != *b.priority {
-		return *a.priority > *b.priority
-	}
-	if retry {
-		return a.finished > b.finished
-	}
-	return a.succeeded > b.succeeded
 }
 
 // ruled offers what the runner rules have jobs do, each a write of whoever would report it.
