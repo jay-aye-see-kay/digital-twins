@@ -27,8 +27,8 @@ import (
 // (reported; rest.msgDeploymentActive).
 const msgDeploymentActive = "We cannot delete an active deployment unless it is the only deployment in a given environment."
 
-func deploymentRefusals(ctx context.Context, mutation string, cases ...refusalCase) refusals {
-	field := "Mutation." + lowerFirst(mutation)
+func deploymentRefusals(ctx context.Context, cases ...refusalCase) refusals {
+	field := "Mutation." + fieldName(ctx)
 	return refusals{
 		cases: append(cases,
 			refusalCase{err: prdomain.ErrDeploymentUnmodelled, detail: func(err error) error {
@@ -38,13 +38,13 @@ func deploymentRefusals(ctx context.Context, mutation string, cases ...refusalCa
 				return notImplementedArg(field + " of a commit whose required contexts aren't all successful: GitHub's answer over GraphQL isn't known")
 			}},
 		),
-		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
+		notAllowed: func() error { return noPermission(ctx) },
 	}
 }
 
 // writableDeployment is the deployment a mutation names by ID, once the
 // viewer may write it.
-func (r *Resolver) writableDeployment(ctx context.Context, id, mutation string) (orgdb.Repo, prdb.Deployment, error) {
+func (r *Resolver) writableDeployment(ctx context.Context, id string) (orgdb.Repo, prdb.Deployment, error) {
 	kind, repoID, n, err := ids.ParseRepoNode(id)
 	if err != nil || kind != ids.Deployment {
 		return orgdb.Repo{}, prdb.Deployment{}, nodeMissing(id)
@@ -58,14 +58,13 @@ func (r *Resolver) writableDeployment(ctx context.Context, id, mutation string) 
 	if err != nil {
 		return repo, d, fail(err, missing)
 	}
-	return repo, d, r.mayWriteRepo(ctx, mutation, repo, id, orgdomain.Write)
+	return repo, d, r.mayWriteRepo(ctx, repo, id, orgdomain.Write)
 }
 
 // CreateDeployment is REST's repos/create-deployment, of a ref named by its
 // ID: the deployment's ref is the branch's or the tag's short name
 // (believed). The payload is JSON text of an object, "{}" unless told.
 func (m mutationResolver) CreateDeployment(ctx context.Context, input model.CreateDeploymentInput) (*model.CreateDeploymentPayload, error) {
-	const mutation = "CreateDeployment"
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
@@ -80,7 +79,7 @@ func (m mutationResolver) CreateDeployment(ctx context.Context, input model.Crea
 	if refRepo.ID != repo.ID {
 		return nil, notImplementedArg("Mutation.createDeployment with a ref of another repository")
 	}
-	if err := m.r.mayWriteRepo(ctx, mutation, repo, input.RepositoryID, orgdomain.Write); err != nil {
+	if err := m.r.mayWriteRepo(ctx, repo, input.RepositoryID, orgdomain.Write); err != nil {
 		return nil, err
 	}
 	prefix, name := refSplit(g.Name)
@@ -99,7 +98,7 @@ func (m mutationResolver) CreateDeployment(ctx context.Context, input model.Crea
 	if err != nil {
 		return nil, err
 	}
-	w, err := m.r.commandWrite(ctx, "Mutation.createDeployment", p, deploymentRefusals(ctx, mutation))
+	w, err := m.r.commandWrite(ctx, p, deploymentRefusals(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -148,8 +147,7 @@ func createDeploymentEvent(input model.CreateDeploymentInput, repo, ref, sha str
 // a state of an Actions job that waits for its environment, which no caller
 // may give (REST's enum hasn't got it).
 func (m mutationResolver) CreateDeploymentStatus(ctx context.Context, input model.CreateDeploymentStatusInput) (*model.CreateDeploymentStatusPayload, error) {
-	const mutation = "CreateDeploymentStatus"
-	repo, d, err := m.r.writableDeployment(ctx, input.DeploymentID, mutation)
+	repo, d, err := m.r.writableDeployment(ctx, input.DeploymentID)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +173,7 @@ func (m mutationResolver) CreateDeploymentStatus(ctx context.Context, input mode
 	if input.LogURL != nil && *input.LogURL != "" {
 		p.LogURL = input.LogURL
 	}
-	w, err := m.r.commandWrite(ctx, "Mutation.createDeploymentStatus", p, deploymentRefusals(ctx, mutation))
+	w, err := m.r.commandWrite(ctx, p, deploymentRefusals(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -200,13 +198,12 @@ func (m mutationResolver) CreateDeploymentStatus(ctx context.Context, input mode
 
 // DeleteDeployment is REST's repos/delete-deployment.
 func (m mutationResolver) DeleteDeployment(ctx context.Context, input model.DeleteDeploymentInput) (*model.DeleteDeploymentPayload, error) {
-	const mutation = "DeleteDeployment"
-	repo, d, err := m.r.writableDeployment(ctx, input.ID, mutation)
+	repo, d, err := m.r.writableDeployment(ctx, input.ID)
 	if err != nil {
 		return nil, err
 	}
-	err = m.r.command(ctx, "Mutation.deleteDeployment", prdomain.DeploymentDeleted{Repo: repo.FullName(), Deployment: d.ID},
-		deploymentRefusals(ctx, mutation, refusalCase{err: prdomain.ErrDeploymentActive, answer: func() error { return unprocessable("%s", msgDeploymentActive) }}))
+	err = m.r.command(ctx, prdomain.DeploymentDeleted{Repo: repo.FullName(), Deployment: d.ID},
+		deploymentRefusals(ctx, refusalCase{err: prdomain.ErrDeploymentActive, answer: func() error { return unprocessable("%s", msgDeploymentActive) }}))
 	if err != nil {
 		return nil, err
 	}

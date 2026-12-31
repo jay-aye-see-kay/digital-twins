@@ -285,10 +285,10 @@ func isOn(b *bool) bool { return b != nil && *b }
 
 // refusals are what a mutation answers the check refusing its rule, or its
 // pattern.
-func (w ruleWrite) refusals(ctx context.Context, mutation, pattern string) refusals {
+func (w ruleWrite) refusals(ctx context.Context, pattern string) refusals {
 	named := func(err error) error { return w.refuse("with this rule: %s", err) }
 	return refusals{
-		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
+		notAllowed: func() error { return noPermission(ctx) },
 		exists:     func() error { return unprocessable("Name already protected: %s", pattern) }, // T (B2)
 		cases: []refusalCase{
 			{err: prdomain.ErrProtectionPlan, answer: func() error { return forbidden(msgProtectionPlan) }},
@@ -314,8 +314,8 @@ func (w ruleWrite) writtenRule(ctx context.Context, id int64) (*model.BranchProt
 // ruleToWrite is the rule an update or a deletion names and its database ID,
 // once the viewer may write it: NOT_FOUND for one that is gone or that they
 // can't see, then what createBranchProtectionRule answers of the repository.
-func (r *Resolver) ruleToWrite(ctx context.Context, mutation, id string) (ruleWrite, prdb.Protection, int64, error) {
-	w := ruleWrite{r: r, field: lowerFirst(mutation)}
+func (r *Resolver) ruleToWrite(ctx context.Context, id string) (ruleWrite, prdb.Protection, int64, error) {
+	w := ruleWrite{r: r, field: fieldName(ctx)}
 	none := func(err error) (ruleWrite, prdb.Protection, int64, error) { return w, prdb.Protection{}, 0, err }
 	kind, repoID, n, err := ids.ParseRepoNode(id)
 	if err != nil || kind != ids.BranchProtectionRule {
@@ -332,7 +332,7 @@ func (r *Resolver) ruleToWrite(ctx context.Context, mutation, id string) (ruleWr
 	if !ok {
 		return none(nodeMissing(id))
 	}
-	if err := r.mayWriteRepo(ctx, mutation, w.repo, id, orgdomain.Admin); err != nil {
+	if err := r.mayWriteRepo(ctx, w.repo, id, orgdomain.Admin); err != nil {
 		return none(err)
 	}
 	return w, was, n, nil
@@ -341,18 +341,17 @@ func (r *Resolver) ruleToWrite(ctx context.Context, mutation, id string) (ruleWr
 // CreateBranchProtectionRule makes a rule for the branches a pattern matches,
 // there or not yet, with the settings sent on and the rest off.
 func (m mutationResolver) CreateBranchProtectionRule(ctx context.Context, input model.CreateBranchProtectionRuleInput) (*model.CreateBranchProtectionRulePayload, error) {
-	const mutation = "CreateBranchProtectionRule"
-	repo, err := m.r.checkMutationRepo(ctx, mutation, input.RepositoryID, orgdomain.Admin)
+	repo, err := m.r.checkMutationRepo(ctx, input.RepositoryID, orgdomain.Admin)
 	if err != nil {
 		return nil, err
 	}
-	w := ruleWrite{r: m.r, field: lowerFirst(mutation), repo: repo}
+	w := ruleWrite{r: m.r, field: fieldName(ctx), repo: repo}
 	rule, err := w.ruleWith(ctx, prdomain.ProtectionRule{}, settingsOf(input))
 	if err != nil {
 		return nil, err
 	}
 	p := prdomain.BranchProtectionRuleCreated{Repo: repo.FullName(), Pattern: input.Pattern, Rule: rule}
-	wr, err := m.r.commandWrite(ctx, "Mutation."+w.field, p, w.refusals(ctx, mutation, input.Pattern))
+	wr, err := m.r.commandWrite(ctx, p, w.refusals(ctx, input.Pattern))
 	if err != nil {
 		return nil, err
 	}
@@ -367,8 +366,7 @@ func (m mutationResolver) CreateBranchProtectionRule(ctx context.Context, input 
 // the rule keeps its ID, and so its place among the wildcards. One that leaves
 // the rule as it is writes nothing.
 func (m mutationResolver) UpdateBranchProtectionRule(ctx context.Context, input model.UpdateBranchProtectionRuleInput) (*model.UpdateBranchProtectionRulePayload, error) {
-	const mutation = "UpdateBranchProtectionRule"
-	w, was, id, err := m.r.ruleToWrite(ctx, mutation, input.BranchProtectionRuleID)
+	w, was, id, err := m.r.ruleToWrite(ctx, input.BranchProtectionRuleID)
 	if err != nil {
 		return nil, err
 	}
@@ -389,7 +387,7 @@ func (m mutationResolver) UpdateBranchProtectionRule(ctx context.Context, input 
 		return nil, fmt.Errorf("twin: %w", err)
 	}
 	if edit != nil {
-		if err := m.r.command(ctx, "Mutation."+w.field, edit, w.refusals(ctx, mutation, pattern)); err != nil {
+		if err := m.r.command(ctx, edit, w.refusals(ctx, pattern)); err != nil {
 			return nil, err
 		}
 	}
@@ -403,13 +401,12 @@ func (m mutationResolver) UpdateBranchProtectionRule(ctx context.Context, input 
 // DeleteBranchProtectionRule removes a rule. Its branches get the next rule
 // that matches them, or none.
 func (m mutationResolver) DeleteBranchProtectionRule(ctx context.Context, input model.DeleteBranchProtectionRuleInput) (*model.DeleteBranchProtectionRulePayload, error) {
-	const mutation = "DeleteBranchProtectionRule"
-	w, was, _, err := m.r.ruleToWrite(ctx, mutation, input.BranchProtectionRuleID)
+	w, was, _, err := m.r.ruleToWrite(ctx, input.BranchProtectionRuleID)
 	if err != nil {
 		return nil, err
 	}
 	p := prdomain.BranchProtectionRuleDeleted{Repo: w.repo.FullName(), Pattern: was.Pattern}
-	if err := m.r.command(ctx, "Mutation."+w.field, p, w.refusals(ctx, mutation, was.Pattern)); err != nil {
+	if err := m.r.command(ctx, p, w.refusals(ctx, was.Pattern)); err != nil {
 		return nil, err
 	}
 	return &model.DeleteBranchProtectionRulePayload{ClientMutationID: input.ClientMutationID}, nil

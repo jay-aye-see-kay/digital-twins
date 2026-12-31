@@ -54,8 +54,8 @@ func (r *Resolver) draftSubject(ctx context.Context, field, id string) (prdb.Pul
 // draftToggle checks the pull request can be toggled to draft (true) or ready
 // (false) in a case a capture or the docs support, makes the write and
 // reads the pull request back.
-func (r *Resolver) draftToggle(ctx context.Context, mutation, id string, draft bool) (*model.PullRequest, error) {
-	field := lowerFirst(mutation)
+func (r *Resolver) draftToggle(ctx context.Context, id string, draft bool) (*model.PullRequest, error) {
+	field := fieldName(ctx)
 	p, err := r.draftSubject(ctx, field, id)
 	if err != nil {
 		return nil, err
@@ -76,7 +76,7 @@ func (r *Resolver) draftToggle(ctx context.Context, mutation, id string, draft b
 	if draft {
 		payload = prdomain.PRConvertedToDraft{Repo: p.Repo, Number: p.Number}
 	}
-	if err := r.command(ctx, "Mutation."+field, payload, issueRefusals(ctx, mutation, id)); err != nil {
+	if err := r.command(ctx, payload, issueRefusals(ctx, id)); err != nil {
 		return nil, err
 	}
 	return r.pullByID(ctx, p.ID)
@@ -85,7 +85,7 @@ func (r *Resolver) draftToggle(ctx context.Context, mutation, id string, draft b
 // ConvertPullRequestToDraft makes an open pull request a draft (captured,
 // pr-bumps 117).
 func (m mutationResolver) ConvertPullRequestToDraft(ctx context.Context, input model.ConvertPullRequestToDraftInput) (*model.ConvertPullRequestToDraftPayload, error) {
-	pr, err := m.r.draftToggle(ctx, "ConvertPullRequestToDraft", input.PullRequestID, true)
+	pr, err := m.r.draftToggle(ctx, input.PullRequestID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +95,7 @@ func (m mutationResolver) ConvertPullRequestToDraft(ctx context.Context, input m
 // MarkPullRequestReadyForReview marks an open draft ready (captured,
 // pr-bumps 125).
 func (m mutationResolver) MarkPullRequestReadyForReview(ctx context.Context, input model.MarkPullRequestReadyForReviewInput) (*model.MarkPullRequestReadyForReviewPayload, error) {
-	pr, err := m.r.draftToggle(ctx, "MarkPullRequestReadyForReview", input.PullRequestID, false)
+	pr, err := m.r.draftToggle(ctx, input.PullRequestID, false)
 	if err != nil {
 		return nil, err
 	}

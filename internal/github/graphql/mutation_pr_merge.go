@@ -71,7 +71,7 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 	if input.MergeMethod != nil {
 		ask.Method = mergeMethods[*input.MergeMethod]
 	}
-	out, err := pullwrite.Merge(ctx, m.r.pulls, viewerOf(ctx), p, ask, m.r.writeAll(ctx, "Mutation."+field))
+	out, err := pullwrite.Merge(ctx, m.r.pulls, viewerOf(ctx), p, ask, m.r.writeAll(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)
 	}
@@ -143,7 +143,7 @@ func (r *Resolver) pullAndActor(ctx context.Context, id int64) (*model.PullReque
 // (pullwrite.UpdateBranch, and the check's refusals: up to date, a
 // conflict, a review rule on the head, a branch that is gone).
 func (m mutationResolver) UpdatePullRequestBranch(ctx context.Context, input model.UpdatePullRequestBranchInput) (*model.UpdatePullRequestBranchPayload, error) {
-	const mutation, field = "UpdatePullRequestBranch", opUpdatePullRequestBranch
+	const field = opUpdatePullRequestBranch
 	p, err := m.r.lifecyclePull(ctx, field, input.PullRequestID)
 	if err != nil {
 		return nil, err
@@ -166,7 +166,7 @@ func (m mutationResolver) UpdatePullRequestBranch(ctx context.Context, input mod
 	ni := func(what string) func() error {
 		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
 	}
-	rf := pullRefusals(ctx, mutation, input.PullRequestID)
+	rf := pullRefusals(ctx, input.PullRequestID)
 	rf.notAllowed = ni("an update of a pull request's branch the domain refuses")
 	rf.invalid = ni("an update of a pull request's branch the domain refuses as invalid")
 	rf.reference = ni("updating a pull request whose head or base branch is gone")
@@ -180,7 +180,7 @@ func (m mutationResolver) UpdatePullRequestBranch(ctx context.Context, input mod
 			return notImplementedArg("Mutation." + field + ": " + prdomain.ProtectionCase(err))
 		}},
 	}
-	if err := m.r.command(ctx, "Mutation."+field, pullwrite.UpdateBranchMerge(p), rf); err != nil {
+	if err := m.r.command(ctx, pullwrite.UpdateBranchMerge(p), rf); err != nil {
 		return nil, err
 	}
 	pr, err := m.r.pullByID(ctx, p.ID)
@@ -202,7 +202,7 @@ func (m mutationResolver) UpdatePullRequestBranch(ctx context.Context, input mod
 // without write, a revert branch already there, a revert that conflicts
 // with the base or changes nothing, and a base branch that is gone.
 func (m mutationResolver) RevertPullRequest(ctx context.Context, input model.RevertPullRequestInput) (*model.RevertPullRequestPayload, error) {
-	const mutation, field = "RevertPullRequest", "revertPullRequest"
+	const field = "revertPullRequest"
 	p, err := m.r.lifecyclePull(ctx, field, input.PullRequestID)
 	if err != nil {
 		return nil, err
@@ -226,7 +226,7 @@ func (m mutationResolver) RevertPullRequest(ctx context.Context, input model.Rev
 	ni := func(what string) func() error {
 		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
 	}
-	rf := pullRefusals(ctx, mutation, input.PullRequestID)
+	rf := pullRefusals(ctx, input.PullRequestID)
 	rf.exists = ni("a revert whose branch " + branch + " is there already")
 	rf.reference = ni("reverting a pull request whose base branch is gone")
 	rf.invalid = ni("a revert the domain refuses as invalid (a branch name, a root commit)")
@@ -242,7 +242,7 @@ func (m mutationResolver) RevertPullRequest(ctx context.Context, input model.Rev
 			return ni("a revert whose branch a rule refuses (" + prdomain.ProtectionWords(err) + ")")()
 		}},
 	}
-	writes, err := m.r.commandAllWrites(ctx, "Mutation."+field, payloads, []refusals{rf, pullRefusals(ctx, mutation, input.PullRequestID)})
+	writes, err := m.r.commandAll(ctx, payloads, []refusals{rf, pullRefusals(ctx, input.PullRequestID)})
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +284,7 @@ func revertable(p prdb.Pull) string {
 // merge sends this for either). Also not implemented: authorEmail,
 // includeStack, and an expectedHeadOid that isn't the head.
 func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input model.EnablePullRequestAutoMergeInput) (*model.EnablePullRequestAutoMergePayload, error) {
-	const mutation, field = "EnablePullRequestAutoMerge", "enablePullRequestAutoMerge"
+	const field = "enablePullRequestAutoMerge"
 	switch {
 	case input.AuthorEmail != nil:
 		return nil, notImplementedArg("Mutation." + field + " with an authorEmail")
@@ -315,11 +315,11 @@ func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input 
 	}
 	switch {
 	case answer.Enqueue:
-		if err := m.r.command(ctx, "Mutation."+field, prdomain.PREnqueued{Repo: payload.Repo, Number: payload.Number, SHA: deref(input.ExpectedHeadOid)}, queueRefusals(ctx, mutation, input.PullRequestID)); err != nil {
+		if err := m.r.command(ctx, prdomain.PREnqueued{Repo: payload.Repo, Number: payload.Number, SHA: deref(input.ExpectedHeadOid)}, queueRefusals(ctx, input.PullRequestID)); err != nil {
 			return nil, err
 		}
 	case !answer.On:
-		if err := m.r.command(ctx, "Mutation."+field, payload, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
+		if err := m.r.command(ctx, payload, autoMergeRefusals(ctx, input.PullRequestID)); err != nil {
 			return nil, err
 		}
 	}
@@ -331,9 +331,9 @@ func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input 
 }
 
 // autoMergeRefusals answers what only the domain can tell, by name.
-func autoMergeRefusals(ctx context.Context, mutation, id string) refusals {
-	rf := pullRefusals(ctx, mutation, id)
-	field := lowerFirst(mutation)
+func autoMergeRefusals(ctx context.Context, id string) refusals {
+	rf := pullRefusals(ctx, id)
+	field := fieldName(ctx)
 	named := func(err error) error {
 		return notImplementedArg("Mutation." + field + ": " + prdomain.AutoMergeCase(err))
 	}
@@ -356,7 +356,7 @@ func autoMergeRefusals(ctx context.Context, mutation, id string) refusals {
 // pull request's author or anyone with write; pullwrite.DisableAutoMerge names
 // what isn't implemented, as is includeStack.
 func (m mutationResolver) DisablePullRequestAutoMerge(ctx context.Context, input model.DisablePullRequestAutoMergeInput) (*model.DisablePullRequestAutoMergePayload, error) {
-	const mutation, field = "DisablePullRequestAutoMerge", "disablePullRequestAutoMerge"
+	const field = "disablePullRequestAutoMerge"
 	if input.IncludeStack != nil && *input.IncludeStack {
 		return nil, notImplementedArg("Mutation." + field + " with includeStack")
 	}
@@ -368,7 +368,7 @@ func (m mutationResolver) DisablePullRequestAutoMerge(ctx context.Context, input
 		return nil, unsupportedArg(field, u)
 	}
 	payload := prdomain.AutoMergeDisabled{Repo: p.Repository.FullName(), Number: p.Number}
-	if err := m.r.command(ctx, "Mutation."+field, payload, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
+	if err := m.r.command(ctx, payload, autoMergeRefusals(ctx, input.PullRequestID)); err != nil {
 		return nil, err
 	}
 	pr, actor, err := m.r.pullAndActor(ctx, p.ID)

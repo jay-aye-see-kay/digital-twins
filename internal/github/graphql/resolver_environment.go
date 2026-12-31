@@ -209,8 +209,8 @@ func (r *Resolver) environmentNode(ctx context.Context, id string) (model.Node, 
 // FORBIDDEN as for the other mutations, and what the check refuses is not
 // implemented, as REST's 422s are.
 
-func environmentRefusals(ctx context.Context, mutation string) refusals {
-	field := "Mutation." + lowerFirst(mutation)
+func environmentRefusals(ctx context.Context) refusals {
+	field := "Mutation." + fieldName(ctx)
 	unknown := func() error {
 		return notImplementedArg(field + " that the environment's rules refuse: GitHub's answer isn't known")
 	}
@@ -218,7 +218,7 @@ func environmentRefusals(ctx context.Context, mutation string) refusals {
 		cases: []refusalCase{{err: prdomain.ErrEnvironmentUnmodelled, detail: func(err error) error {
 			return notImplementedArg(field + ": " + prdomain.EnvironmentCase(err))
 		}}},
-		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
+		notAllowed: func() error { return noPermission(ctx) },
 		invalid:    unknown, reference: unknown,
 	}
 }
@@ -263,17 +263,16 @@ func (r *Resolver) writtenEnvironment(ctx context.Context, repo orgdb.Repo, name
 // one of that name there is ("The new or existing environment"), writing
 // nothing.
 func (m mutationResolver) CreateEnvironment(ctx context.Context, input model.CreateEnvironmentInput) (*model.CreateEnvironmentPayload, error) {
-	const mutation = "CreateEnvironment"
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.mayWriteRepo(ctx, mutation, repo, input.RepositoryID, orgdomain.Admin); err != nil {
+	if err := m.r.mayWriteRepo(ctx, repo, input.RepositoryID, orgdomain.Admin); err != nil {
 		return nil, err
 	}
 	if _, err := m.r.pulls.Environment(ctx, viewerOf(ctx), repo.ID, input.Name); errors.Is(err, prdb.ErrNotFound) {
 		p := prdomain.EnvironmentConfigured{Repo: repo.FullName(), Name: input.Name}
-		if err := m.r.command(ctx, "Mutation.createEnvironment", p, environmentRefusals(ctx, mutation)); err != nil {
+		if err := m.r.command(ctx, p, environmentRefusals(ctx)); err != nil {
 			return nil, err
 		}
 	} else if err != nil {
@@ -288,7 +287,7 @@ func (m mutationResolver) CreateEnvironment(ctx context.Context, input model.Cre
 
 // writableEnvironment is the environment a mutation names by ID, once the
 // viewer may write it.
-func (r *Resolver) writableEnvironment(ctx context.Context, id, mutation string) (orgdb.Repo, prdb.Environment, error) {
+func (r *Resolver) writableEnvironment(ctx context.Context, id string) (orgdb.Repo, prdb.Environment, error) {
 	kind, repoID, n, err := ids.ParseRepoNode(id)
 	if err != nil || kind != ids.Environment {
 		return orgdb.Repo{}, prdb.Environment{}, nodeMissing(id)
@@ -302,15 +301,14 @@ func (r *Resolver) writableEnvironment(ctx context.Context, id, mutation string)
 	if err != nil {
 		return repo, e, fail(err, missing)
 	}
-	return repo, e, r.mayWriteRepo(ctx, mutation, repo, id, orgdomain.Admin)
+	return repo, e, r.mayWriteRepo(ctx, repo, id, orgdomain.Admin)
 }
 
 // UpdateEnvironment changes what its input names of an environment's wait
 // timer, reviewers and self-review, and keeps the rest, its branch policy
 // too: a mutation's null is "not sent" (docs/writes.md#writes).
 func (m mutationResolver) UpdateEnvironment(ctx context.Context, input model.UpdateEnvironmentInput) (*model.UpdateEnvironmentPayload, error) {
-	const mutation = "UpdateEnvironment"
-	repo, e, err := m.r.writableEnvironment(ctx, input.EnvironmentID, mutation)
+	repo, e, err := m.r.writableEnvironment(ctx, input.EnvironmentID)
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +340,7 @@ func (m mutationResolver) UpdateEnvironment(ctx context.Context, input model.Upd
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.command(ctx, "Mutation.updateEnvironment", p, environmentRefusals(ctx, mutation)); err != nil {
+	if err := m.r.command(ctx, p, environmentRefusals(ctx)); err != nil {
 		return nil, err
 	}
 	out, err := m.r.writtenEnvironment(ctx, repo, e.Name)
@@ -354,12 +352,11 @@ func (m mutationResolver) UpdateEnvironment(ctx context.Context, input model.Upd
 
 // DeleteEnvironment is REST's repos/delete-an-environment.
 func (m mutationResolver) DeleteEnvironment(ctx context.Context, input model.DeleteEnvironmentInput) (*model.DeleteEnvironmentPayload, error) {
-	const mutation = "DeleteEnvironment"
-	repo, e, err := m.r.writableEnvironment(ctx, input.ID, mutation)
+	repo, e, err := m.r.writableEnvironment(ctx, input.ID)
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.command(ctx, "Mutation.deleteEnvironment", prdomain.EnvironmentDeleted{Repo: repo.FullName(), Name: e.Name}, environmentRefusals(ctx, mutation)); err != nil {
+	if err := m.r.command(ctx, prdomain.EnvironmentDeleted{Repo: repo.FullName(), Name: e.Name}, environmentRefusals(ctx)); err != nil {
 		return nil, err
 	}
 	return &model.DeleteEnvironmentPayload{ClientMutationID: input.ClientMutationID}, nil

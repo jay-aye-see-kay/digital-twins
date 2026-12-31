@@ -19,16 +19,15 @@ import (
 // path or a deletion of a file that isn't there isn't known, so each is not
 // implemented rather than a guessed message.
 func (m mutationResolver) CreateCommitOnBranch(ctx context.Context, input model.CreateCommitOnBranchInput) (*model.CreateCommitOnBranchPayload, error) {
-	const mutation = "CreateCommitOnBranch"
 	unknown := func(what string) error { return notImplementedArg("Mutation.createCommitOnBranch " + what) }
 	repo, branch, err := m.r.committableBranch(ctx, input.Branch)
 	if err != nil {
 		return nil, err
 	}
-	if err := refWriteRepo(ctx, repo, mutation); err != nil {
+	if err := refWriteRepo(ctx, repo); err != nil {
 		return nil, err
 	}
-	if err := checkOid(mutation, input.ExpectedHeadOid); err != nil {
+	if err := checkOid(ctx, input.ExpectedHeadOid); err != nil {
 		return nil, err
 	}
 	p := prdomain.BranchCommitted{Repo: repo.FullName(), Branch: branch, ExpectedHeadID: input.ExpectedHeadOid, Headline: input.Message.Headline}
@@ -43,8 +42,8 @@ func (m mutationResolver) CreateCommitOnBranch(ctx context.Context, input model.
 			p.Deletions = append(p.Deletions, d.Path)
 		}
 	}
-	err = m.r.command(ctx, "Mutation.createCommitOnBranch", p, refusals{
-		cases: append(protectedChange("Mutation.createCommitOnBranch"), []refusalCase{
+	err = m.r.command(ctx, p, refusals{
+		cases: append(protectedChange(ctx), []refusalCase{
 			{err: prdomain.ErrHeadMoved, answer: func() error { return unknown("whose expectedHeadOid isn't the branch's head") }},
 			{err: prdomain.ErrBranchMissing, answer: func() error { return unknown("on a branch that isn't there") }},
 			{err: prdomain.ErrNotSetUp, detail: func(err error) error {
@@ -52,7 +51,7 @@ func (m mutationResolver) CreateCommitOnBranch(ctx context.Context, input model.
 			}},
 			{err: prdomain.ErrContentsUnmodelled, answer: func() error { return unknown("that the twin doesn't model (docs/domain-git.md#contents)") }},
 		}...),
-		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
+		notAllowed: func() error { return noPermission(ctx) },
 		invalid:    func() error { return unknown("that the domain refuses") },
 		reference:  func() error { return unknown("naming what the repository doesn't have") },
 	})

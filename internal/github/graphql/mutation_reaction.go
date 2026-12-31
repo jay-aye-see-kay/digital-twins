@@ -53,8 +53,8 @@ func (r *Resolver) reactionOf(ctx context.Context, t reactTarget, content prdoma
 // reactionRefusals are what a reaction mutation answers the check's
 // refusals: NOT_FOUND for a subject that can't be seen or is gone, and not
 // implemented for what the check refuses beyond.
-func reactionRefusals(ctx context.Context, mutation, id string) refusals {
-	return commentRefusals(ctx, mutation, id, "with a reaction it refuses")
+func reactionRefusals(ctx context.Context, id string) refusals {
+	return commentRefusals(ctx, id, "with a reaction it refuses")
 }
 
 // reactionResult is what both reaction mutations' payloads hold: the
@@ -144,7 +144,7 @@ func (r *Resolver) appCanReact(ctx context.Context, id string, repo orgdb.Repo, 
 // owner or by author (notBlocked), and in a locked conversation, where GitHub's docs say
 // reactions are disabled for all users and nothing shows its answer (card 352, REST's
 // lockedReaction): NOT_IMPLEMENTED.
-func (r *Resolver) mayReact(ctx context.Context, mutation, id string, t reactTarget, author blocks.Blocker) error {
+func (r *Resolver) mayReact(ctx context.Context, id string, t reactTarget, author blocks.Blocker) error {
 	v := viewerOf(ctx)
 	repo, err := r.reader.RepoByID(ctx, v, t.repoID)
 	if err != nil {
@@ -159,24 +159,23 @@ func (r *Resolver) mayReact(ctx context.Context, mutation, id string, t reactTar
 		}
 		plain, locked = is.Pull == nil, is.Locked
 	}
-	if err := r.appMayReact(ctx, lowerFirst(mutation), id, repo, t.kind, plain, locked); err != nil {
+	if err := r.appMayReact(ctx, fieldName(ctx), id, repo, t.kind, plain, locked); err != nil {
 		return err
 	}
 	if repo.Archived {
 		return nil // the check refuses it
 	}
-	if err := r.notBlocked(ctx, lowerFirst(mutation), repo, author); err != nil {
+	if err := r.notBlocked(ctx, fieldName(ctx), repo, author); err != nil {
 		return err
 	}
 	if locked {
-		return notImplementedArg("Mutation." + lowerFirst(mutation) + ": GitHub's answer to a reaction made or taken back in a locked conversation (its docs: reactions are disabled there for all users)")
+		return notImplementedArg("Mutation." + fieldName(ctx) + ": GitHub's answer to a reaction made or taken back in a locked conversation (its docs: reactions are disabled there for all users)")
 	}
 	return nil
 }
 
 // AddReaction adds the viewer's reaction (captured: 091 to 095).
 func (m mutationResolver) AddReaction(ctx context.Context, input model.AddReactionInput) (*model.AddReactionPayload, error) {
-	const mutation = "AddReaction"
 	t, err := m.r.reactTargetOfNode(ctx, input.SubjectID)
 	if err != nil {
 		return nil, err
@@ -185,7 +184,7 @@ func (m mutationResolver) AddReaction(ctx context.Context, input model.AddReacti
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.mayReact(ctx, mutation, input.SubjectID, t, t.author); err != nil {
+	if err := m.r.mayReact(ctx, input.SubjectID, t, t.author); err != nil {
 		return nil, err
 	}
 	rc, had, err := m.r.reactionOf(ctx, t, content)
@@ -197,7 +196,7 @@ func (m mutationResolver) AddReaction(ctx context.Context, input model.AddReacti
 		if t.kind == prdomain.OnCommitComment {
 			added = prdomain.CommitCommentReactionAdded{Repo: t.repo, Comment: t.id, Content: content}
 		}
-		w, err := m.r.commandWrite(ctx, "Mutation.addReaction", added, reactionRefusals(ctx, mutation, input.SubjectID))
+		w, err := m.r.commandWrite(ctx, added, reactionRefusals(ctx, input.SubjectID))
 		if err != nil {
 			return nil, err
 		}
@@ -215,7 +214,6 @@ func (m mutationResolver) AddReaction(ctx context.Context, input model.AddReacti
 // RemoveReaction takes the viewer's reaction back (captured: 096, 098); one
 // they don't have is FORBIDDEN (097).
 func (m mutationResolver) RemoveReaction(ctx context.Context, input model.RemoveReactionInput) (*model.RemoveReactionPayload, error) {
-	const mutation = "RemoveReaction"
 	t, err := m.r.reactTargetOfNode(ctx, input.SubjectID)
 	if err != nil {
 		return nil, err
@@ -229,16 +227,16 @@ func (m mutationResolver) RemoveReaction(ctx context.Context, input model.Remove
 		return nil, err
 	}
 	if !had {
-		return nil, noPermission(viewerOf(ctx), mutation)
+		return nil, noPermission(ctx)
 	}
-	if err := m.r.mayReact(ctx, mutation, input.SubjectID, t, blocks.Blocker{}); err != nil {
+	if err := m.r.mayReact(ctx, input.SubjectID, t, blocks.Blocker{}); err != nil {
 		return nil, err
 	}
 	var removed write.Payload = prdomain.ReactionRemoved{Repo: t.repo, Number: t.number, Subject: t.kind, ID: t.id, Content: content}
 	if t.kind == prdomain.OnCommitComment {
 		removed = prdomain.CommitCommentReactionRemoved{Repo: t.repo, Comment: t.id, Content: content}
 	}
-	err = m.r.command(ctx, "Mutation.removeReaction", removed, reactionRefusals(ctx, mutation, input.SubjectID))
+	err = m.r.command(ctx, removed, reactionRefusals(ctx, input.SubjectID))
 	if err != nil {
 		return nil, err
 	}

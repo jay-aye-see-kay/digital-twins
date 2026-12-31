@@ -17,12 +17,11 @@ import (
 // conflict or an authorEmail (one of the viewer's verified addresses) isn't
 // known, so each is not implemented rather than a guessed message.
 func (m mutationResolver) MergeBranch(ctx context.Context, input model.MergeBranchInput) (*model.MergeBranchPayload, error) {
-	const mutation = "MergeBranch"
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
 	}
-	if err := refWriteRepo(ctx, repo, mutation); err != nil {
+	if err := refWriteRepo(ctx, repo); err != nil {
 		return nil, err
 	}
 	if input.AuthorEmail != nil {
@@ -35,14 +34,14 @@ func (m mutationResolver) MergeBranch(ctx context.Context, input model.MergeBran
 	if input.CommitMessage != nil {
 		p.CommitMessage = *input.CommitMessage
 	}
-	err = m.r.command(ctx, "Mutation.mergeBranch", p, refusals{
-		cases: append(protectedChange("Mutation.mergeBranch"), []refusalCase{
+	err = m.r.command(ctx, p, refusals{
+		cases: append(protectedChange(ctx), []refusalCase{
 			{err: prdomain.ErrNothingToMerge, answer: unknown("with nothing to merge")},
 			{err: prdomain.ErrBaseMissing, answer: unknown("into a base that isn't there")},
 			{err: prdomain.ErrHeadMissing, answer: unknown("of a head that isn't there")},
 			{err: prdomain.ErrBranchConflict, answer: unknown("that conflicts")},
 		}...),
-		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
+		notAllowed: func() error { return noPermission(ctx) },
 		invalid:    unknown("that the domain refuses"),
 		reference:  unknown("naming what the repository doesn't have"),
 	})

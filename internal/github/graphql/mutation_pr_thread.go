@@ -40,13 +40,13 @@ import (
 // domain's refusals: FORBIDDEN for a viewer it refuses, NOT_FOUND for what
 // isn't there (a thread of someone else's pending review), NOT_IMPLEMENTED
 // naming anything else.
-func threadRefusals(ctx context.Context, mutation, id string) refusals {
-	field := lowerFirst(mutation)
+func threadRefusals(ctx context.Context, id string) refusals {
+	field := fieldName(ctx)
 	ni := func(what string) func() error {
 		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
 	}
 	return refusals{
-		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
+		notAllowed: func() error { return noPermission(ctx) },
 		reference:  func() error { return nodeMissing(id) },
 		invalid:    ni("a write the domain refuses as invalid"),
 		exists:     ni("a write of what is already so"),
@@ -94,8 +94,8 @@ func appResolution(ctx context.Context, field string, root prdb.ReviewComment) e
 }
 
 // resolution resolves (true) or unresolves a thread and reads it back.
-func (r *Resolver) resolution(ctx context.Context, mutation, id string, resolve bool) (*model.PullRequestReviewThread, error) {
-	field := lowerFirst(mutation)
+func (r *Resolver) resolution(ctx context.Context, id string, resolve bool) (*model.PullRequestReviewThread, error) {
+	field := fieldName(ctx)
 	t, root, p, err := r.threadSubject(ctx, field, id)
 	if err != nil {
 		return nil, err
@@ -110,7 +110,7 @@ func (r *Resolver) resolution(ctx context.Context, mutation, id string, resolve 
 	if resolve {
 		payload = prdomain.ReviewThreadResolved{Repo: p.Repo, Number: p.Number, Thread: t.ID}
 	}
-	if err := r.command(ctx, "Mutation."+field, payload, threadRefusals(ctx, mutation, id)); err != nil {
+	if err := r.command(ctx, payload, threadRefusals(ctx, id)); err != nil {
 		return nil, err
 	}
 	t, err = r.pulls.ThreadByID(ctx, viewerOf(ctx), t.ID)
@@ -132,7 +132,7 @@ func (m mutationResolver) ResolveReviewThread(ctx context.Context, input model.R
 	if input.ResolutionReason != nil {
 		return nil, notImplementedArg("Mutation.resolveReviewThread with a resolutionReason")
 	}
-	t, err := m.r.resolution(ctx, "ResolveReviewThread", input.ThreadID, true)
+	t, err := m.r.resolution(ctx, input.ThreadID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +142,7 @@ func (m mutationResolver) ResolveReviewThread(ctx context.Context, input model.R
 // UnresolveReviewThread marks a resolved thread unresolved (captured,
 // pr-bumps 295).
 func (m mutationResolver) UnresolveReviewThread(ctx context.Context, input model.UnresolveReviewThreadInput) (*model.UnresolveReviewThreadPayload, error) {
-	t, err := m.r.resolution(ctx, "UnresolveReviewThread", input.ThreadID, false)
+	t, err := m.r.resolution(ctx, input.ThreadID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +166,7 @@ func (r *Resolver) reviewCommentSubject(ctx context.Context, field, id string) (
 // reviewwrite.CommentEdit). The pull request's updatedAt doesn't move
 // (captured over REST, pr-bumps).
 func (m mutationResolver) UpdatePullRequestReviewComment(ctx context.Context, input model.UpdatePullRequestReviewCommentInput) (*model.UpdatePullRequestReviewCommentPayload, error) {
-	const mutation, field = "UpdatePullRequestReviewComment", "updatePullRequestReviewComment"
+	const field = "updatePullRequestReviewComment"
 	id := input.PullRequestReviewCommentID
 	c, p, err := m.r.reviewCommentSubject(ctx, field, id)
 	if err != nil {
@@ -177,7 +177,7 @@ func (m mutationResolver) UpdatePullRequestReviewComment(ctx context.Context, in
 		return nil, unsupportedArg(field, u)
 	}
 	payload := prdomain.ReviewCommentEdited{Repo: p.Repo, Number: p.Number, Comment: c.ID, Body: input.Body}
-	if err := m.r.command(ctx, "Mutation."+field, payload, threadRefusals(ctx, mutation, id)); err != nil {
+	if err := m.r.command(ctx, payload, threadRefusals(ctx, id)); err != nil {
 		return nil, err
 	}
 	c, err = m.r.pulls.ReviewCommentByID(ctx, v, c.ID)
@@ -202,7 +202,7 @@ func (r *Resolver) hasReplies(ctx context.Context, c prdb.ReviewComment) (bool, 
 // was when deleting its last comment removed it (believed). A thread's first
 // comment while it has replies isn't modelled (reviewwrite.CommentDeletion).
 func (m mutationResolver) DeletePullRequestReviewComment(ctx context.Context, input model.DeletePullRequestReviewCommentInput) (*model.DeletePullRequestReviewCommentPayload, error) {
-	const mutation, field = "DeletePullRequestReviewComment", "deletePullRequestReviewComment"
+	const field = "deletePullRequestReviewComment"
 	c, p, err := m.r.reviewCommentSubject(ctx, field, input.ID)
 	if err != nil {
 		return nil, err
@@ -220,11 +220,11 @@ func (m mutationResolver) DeletePullRequestReviewComment(ctx context.Context, in
 		return nil, fmt.Errorf("twin: the comment's review: %w", err)
 	}
 	payload := prdomain.ReviewCommentDeleted{Repo: p.Repo, Number: p.Number, Comment: c.ID}
-	refused := threadRefusals(ctx, mutation, input.ID)
+	refused := threadRefusals(ctx, input.ID)
 	// A reply the viewer can't see (another actor's pending one) is refused as
 	// one it can.
 	refused.cases = []refusalCase{{err: prdomain.ErrThreadReplied, answer: func() error { return unsupportedArg(field, reviewwrite.CommentDeletion(c, true)) }}}
-	if err := m.r.command(ctx, "Mutation."+field, payload, refused); err != nil {
+	if err := m.r.command(ctx, payload, refused); err != nil {
 		return nil, err
 	}
 	rv, err := m.r.pulls.ReviewByID(ctx, v, c.ReviewID)
@@ -247,8 +247,8 @@ func (m mutationResolver) DeletePullRequestReviewComment(ctx context.Context, in
 // reads the pull request back. Anyone who can read the pull request may
 // (believed: it is the reader's own state); a path that isn't a changed file,
 // and a file already as asked, are NOT_IMPLEMENTED (unrecorded).
-func (r *Resolver) fileView(ctx context.Context, mutation, pullID, path string, viewed bool) (*model.PullRequest, error) {
-	field := lowerFirst(mutation)
+func (r *Resolver) fileView(ctx context.Context, pullID, path string, viewed bool) (*model.PullRequest, error) {
+	field := fieldName(ctx)
 	p, err := r.draftSubject(ctx, field, pullID)
 	if err != nil {
 		return nil, err
@@ -273,7 +273,7 @@ func (r *Resolver) fileView(ctx context.Context, mutation, pullID, path string, 
 	if viewed {
 		payload = prdomain.PRFileViewed{Repo: p.Repo, Number: p.Number, Path: path}
 	}
-	if err := r.command(ctx, "Mutation."+field, payload, threadRefusals(ctx, mutation, pullID)); err != nil {
+	if err := r.command(ctx, payload, threadRefusals(ctx, pullID)); err != nil {
 		return nil, err
 	}
 	return r.pullByID(ctx, p.ID)
@@ -283,7 +283,7 @@ func (r *Resolver) fileView(ctx context.Context, mutation, pullID, path string, 
 // now: its viewerViewedState reads VIEWED, then DISMISSED once a push
 // changes the file (believed, from FileViewedState's descriptions).
 func (m mutationResolver) MarkFileAsViewed(ctx context.Context, input model.MarkFileAsViewedInput) (*model.MarkFileAsViewedPayload, error) {
-	pr, err := m.r.fileView(ctx, "MarkFileAsViewed", input.PullRequestID, input.Path, true)
+	pr, err := m.r.fileView(ctx, input.PullRequestID, input.Path, true)
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +293,7 @@ func (m mutationResolver) MarkFileAsViewed(ctx context.Context, input model.Mark
 // UnmarkFileAsViewed takes back the viewer's mark on a changed file, VIEWED
 // or DISMISSED: it reads UNVIEWED.
 func (m mutationResolver) UnmarkFileAsViewed(ctx context.Context, input model.UnmarkFileAsViewedInput) (*model.UnmarkFileAsViewedPayload, error) {
-	pr, err := m.r.fileView(ctx, "UnmarkFileAsViewed", input.PullRequestID, input.Path, false)
+	pr, err := m.r.fileView(ctx, input.PullRequestID, input.Path, false)
 	if err != nil {
 		return nil, err
 	}
@@ -308,25 +308,25 @@ func (m mutationResolver) UnmarkFileAsViewed(ctx context.Context, input model.Un
 // ARCHIVED_EVENT and UNARCHIVED_EVENT item types, which have no object type),
 // and whether it locks, hides or is listed as closed isn't recorded
 // (backlog: archived-pull-requests.md).
-func (r *Resolver) archiveRefusal(ctx context.Context, mutation, id string) error {
-	field := lowerFirst(mutation)
+func (r *Resolver) archiveRefusal(ctx context.Context, id string) error {
+	field := fieldName(ctx)
 	p, err := r.lifecyclePull(ctx, field, id)
 	if err != nil {
 		return err
 	}
 	if !p.Repository.Permission.AtLeast(orgdomain.Triage) {
-		return noPermission(viewerOf(ctx), mutation)
+		return noPermission(ctx)
 	}
 	return notImplementedArg("Mutation." + field + " (archiving a pull request isn't modelled: no field reads it, and what it changes isn't recorded)")
 }
 
 // ArchivePullRequest refuses every case (archiveRefusal).
 func (m mutationResolver) ArchivePullRequest(ctx context.Context, input model.ArchivePullRequestInput) (*model.ArchivePullRequestPayload, error) {
-	return nil, m.r.archiveRefusal(ctx, "ArchivePullRequest", input.PullRequestID)
+	return nil, m.r.archiveRefusal(ctx, input.PullRequestID)
 }
 
 // UnarchivePullRequest refuses every case (archiveRefusal): no pull request
 // is ever archived in the twin.
 func (m mutationResolver) UnarchivePullRequest(ctx context.Context, input model.UnarchivePullRequestInput) (*model.UnarchivePullRequestPayload, error) {
-	return nil, m.r.archiveRefusal(ctx, "UnarchivePullRequest", input.PullRequestID)
+	return nil, m.r.archiveRefusal(ctx, input.PullRequestID)
 }

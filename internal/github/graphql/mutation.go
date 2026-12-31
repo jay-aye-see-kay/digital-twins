@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
@@ -37,7 +38,6 @@ import (
 
 // Writer is the one write function as a mutation reaches it (twin.Writer).
 type Writer interface {
-	Write(c orgdb.Credential, p write.Payload) (write.Write, error)
 	// WriteAll writes several, all or nothing, at the same second, and
 	// says which payload a refusal was of (card 091; updateRefs, card 107).
 	WriteAll(c orgdb.Credential, ps ...write.Payload) ([]write.Write, int, error)
@@ -396,50 +396,88 @@ var (
 	pullsAndContentsWrite = auth.Permissions{{permPulls: levelWrite, "contents": levelWrite}} //nolint:gochecknoglobals // a constant set
 )
 
+// fieldName is the mutation that ctx runs, as a query names it, and mutationName as GitHub's
+// messages do ("UpdateIssue"). So a helper that a viewerCan* field uses too, for the mutation it
+// speaks for, is told the name.
+func fieldName(ctx context.Context) string { return gqlgen.GetFieldContext(ctx).Field.Name }
+
+func mutationName(ctx context.Context) string { return capitalise(fieldName(ctx)) }
+
 // command writes a mutation's one write, caused by the viewer and stamped
 // with the clock's now. The state has applied it when command returns.
-func (r *Resolver) command(ctx context.Context, field string, p write.Payload, rf refusals) error {
-	_, err := r.commandWrite(ctx, field, p, rf)
+func (r *Resolver) command(ctx context.Context, p write.Payload, rf refusals) error {
+	_, err := r.commandWrite(ctx, p, rf)
 	return err
 }
 
 // commandWrite is command, returning the write made (a create reads
-// what it made by the write's sequence).
-func (r *Resolver) commandWrite(ctx context.Context, field string, p write.Payload, rf refusals) (write.Write, error) {
-	if r.writer == nil {
-		return write.Write{}, fmt.Errorf("%w: %s", errNoWriter, field)
-	}
-	if err := requireReach(ctx, p); err != nil {
+// what it made by the write's sequence): the zero one where the answer to a refusal is no
+// error, as to a star given twice.
+func (r *Resolver) commandWrite(ctx context.Context, p write.Payload, rf refusals) (write.Write, error) {
+	writes, err := r.commandAll(ctx, []write.Payload{p}, []refusals{rf})
+	if err != nil || len(writes) == 0 {
 		return write.Write{}, err
 	}
-	w, err := r.writer.Write(auth.CredentialFrom(ctx), p)
-	if err == nil {
-		return w, nil
+	return writes[0], nil
+}
+
+// commandAll is command for several causes, written all or none
+// (Writer.WriteAll) and returned in order; a refusal is answered by the refused cause's
+// refusals.
+func (r *Resolver) commandAll(ctx context.Context, ps []write.Payload, rfs []refusals) ([]write.Write, error) {
+	if len(ps) == 0 {
+		return nil, nil
 	}
-	if errors.Is(err, orgdomain.ErrAppPermission) {
-		return write.Write{}, integrationForbidden() // whatever the mutation says of a person
+	writes, failed, err := r.writeAll(ctx)(ps...)
+	if err == nil || failed < 0 {
+		return writes, err
 	}
-	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {
-		return write.Write{}, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // whatever the mutation
+	return nil, rfs[failed].refused(ctx, err)
+}
+
+// refused is the mutation's answer to err, the check's refusal of a write of a
+// batch (commandAll's, or a shared command's).
+func (rf refusals) refused(ctx context.Context, err error) error {
+	if answer := rf.answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
+		return answer()
 	}
-	if errors.Is(err, prdomain.ErrQueueUnmodelled) {
-		return write.Write{}, notImplementedArg(field + ": " + prdomain.QueueCase(err))
+	return fmt.Errorf("%w: %s: %w", errUnmapped, fieldName(ctx), err)
+}
+
+// writeAll is the one write function for the mutation, all or none
+// (Writer.WriteAll): commandAll's, and a shared command's
+// (pullwrite.WriteAll says what failed and err are).
+func (r *Resolver) writeAll(ctx context.Context) pullwrite.WriteAll {
+	return func(ps ...write.Payload) ([]write.Write, int, error) {
+		field := "Mutation." + fieldName(ctx)
+		if r.writer == nil {
+			return nil, -1, fmt.Errorf("%w: %s", errNoWriter, field)
+		}
+		if err := requireReach(ctx, ps...); err != nil {
+			return nil, -1, err
+		}
+		writes, failed, err := r.writer.WriteAll(auth.CredentialFrom(ctx), ps...)
+		switch {
+		case err == nil:
+			return writes, -1, nil
+		case errors.Is(err, orgdomain.ErrAppPermission):
+			return nil, -1, integrationForbidden() // whatever the mutation says of a person
+		case errors.Is(err, prdomain.ErrOwnersUnmodelled):
+			return nil, -1, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // whatever the mutation
+		case errors.Is(err, prdomain.ErrQueueUnmodelled):
+			return nil, -1, notImplementedArg(field + ": " + prdomain.QueueCase(err))
+		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
+			return nil, -1, fmt.Errorf("twin: %w", err)
+		}
+		return nil, failed, err
 	}
-	k := orgdomain.RefusalOf(err)
-	if k == orgdomain.NotRefused {
-		return write.Write{}, fmt.Errorf("twin: %w", err)
-	}
-	if answer := rf.answerTo(err, k); answer != nil {
-		return write.Write{}, answer()
-	}
-	return write.Write{}, fmt.Errorf("%w: %s: %w", errUnmapped, field, err)
 }
 
 // noPermission is GitHub's FORBIDDEN for a user who may not run a mutation
 // (believed: GitHub's wording for other mutations' refusals; org-writes.sh's
 // GraphQL block records createRepository's).
-func noPermission(login orgdb.Viewer, mutation string) error {
-	return forbidden("%s does not have the correct permissions to execute `%s`", login, mutation)
+func noPermission(ctx context.Context) error {
+	return forbidden("%s does not have the correct permissions to execute `%s`", viewerOf(ctx), mutationName(ctx))
 }
 
 // integrationForbidden is GitHub's FORBIDDEN for an App's installation

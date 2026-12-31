@@ -27,21 +27,20 @@ func issueTypeColor(c model.IssueTypeColor) orgdomain.IssueTypeColor {
 }
 
 // issueTypeMutationRefusals are the check's refusals of a type's name.
-func issueTypeMutationRefusals(ctx context.Context, mutation string) refusals {
+func issueTypeMutationRefusals(ctx context.Context) refusals {
 	return refusals{
-		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
-		exists:     func() error { return notImplementedArg(mutation + " with an issue type name already taken") },
-		invalid:    func() error { return notImplementedArg(mutation + " with an issue type name GitHub refuses") },
+		notAllowed: func() error { return noPermission(ctx) },
+		exists:     func() error { return notImplementedArg(mutationName(ctx) + " with an issue type name already taken") },
+		invalid:    func() error { return notImplementedArg(mutationName(ctx) + " with an issue type name GitHub refuses") },
 	}
 }
 
 // CreateIssueType creates a type in an organisation the viewer owns.
 func (m mutationResolver) CreateIssueType(ctx context.Context, input model.CreateIssueTypeInput) (*model.CreateIssueTypePayload, error) {
-	const mutation = "CreateIssueType"
 	if kind, _, err := ids.ParseNode(input.OwnerID); err == nil && kind == ids.User {
 		return nil, notImplementedArg("Mutation.createIssueType for a user")
 	}
-	org, err := m.r.ownedOrg(ctx, input.OwnerID, mutation)
+	org, err := m.r.ownedOrg(ctx, input.OwnerID)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +51,7 @@ func (m mutationResolver) CreateIssueType(ctx context.Context, input model.Creat
 	if input.Color != nil {
 		p.Color = issueTypeColor(*input.Color)
 	}
-	if err := m.r.command(ctx, "Mutation.createIssueType", p, issueTypeMutationRefusals(ctx, mutation)); err != nil {
+	if err := m.r.command(ctx, p, issueTypeMutationRefusals(ctx)); err != nil {
 		return nil, err
 	}
 	t, err := m.r.reader.IssueTypeByName(ctx, org.ID, input.Name)
@@ -64,8 +63,7 @@ func (m mutationResolver) CreateIssueType(ctx context.Context, input model.Creat
 
 // UpdateIssueType changes the fields the input sets.
 func (m mutationResolver) UpdateIssueType(ctx context.Context, input model.UpdateIssueTypeInput) (*model.UpdateIssueTypePayload, error) {
-	const mutation = "UpdateIssueType"
-	t, org, err := m.r.ownedIssueType(ctx, input.IssueTypeID, mutation)
+	t, org, err := m.r.ownedIssueType(ctx, input.IssueTypeID)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +72,7 @@ func (m mutationResolver) UpdateIssueType(ctx context.Context, input model.Updat
 		c := issueTypeColor(*input.Color)
 		p.Color = &c
 	}
-	if err := m.r.command(ctx, "Mutation.updateIssueType", p, issueTypeMutationRefusals(ctx, mutation)); err != nil {
+	if err := m.r.command(ctx, p, issueTypeMutationRefusals(ctx)); err != nil {
 		return nil, err
 	}
 	return &model.UpdateIssueTypePayload{ClientMutationID: input.ClientMutationID, IssueType: m.r.issueTypeRead(ctx, org, t.ID)}, nil
@@ -93,13 +91,12 @@ func (r *Resolver) issueTypeRead(ctx context.Context, org orgdb.Org, id int64) *
 // 091). deletedIssueTypeId is the type's ID (believed: the capture asked
 // only for clientMutationId, null).
 func (m mutationResolver) DeleteIssueType(ctx context.Context, input model.DeleteIssueTypeInput) (*model.DeleteIssueTypePayload, error) {
-	const mutation = "DeleteIssueType"
-	t, org, err := m.r.ownedIssueType(ctx, input.IssueTypeID, mutation)
+	t, org, err := m.r.ownedIssueType(ctx, input.IssueTypeID)
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.command(ctx, "Mutation.deleteIssueType", orgdomain.IssueTypeDeleted{Org: org.Login, ID: t.ID}, refusals{
-		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
+	if err := m.r.command(ctx, orgdomain.IssueTypeDeleted{Org: org.Login, ID: t.ID}, refusals{
+		notAllowed: func() error { return noPermission(ctx) },
 		reference: func() error {
 			return notFound("Could not resolve to a node with the global id of '%s'.", input.IssueTypeID)
 		},

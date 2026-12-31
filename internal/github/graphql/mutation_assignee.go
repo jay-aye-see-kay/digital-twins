@@ -35,13 +35,13 @@ import (
 
 // assignable is the issue or pull request an assignableId names, for a
 // viewer with triage (FORBIDDEN otherwise, captured: charlie, 089).
-func (r *Resolver) assignableOfNode(ctx context.Context, id, mutation string) (commentSubject, error) {
+func (r *Resolver) assignableOfNode(ctx context.Context, id string) (commentSubject, error) {
 	s, err := r.commentSubjectOfNode(ctx, id)
 	if err != nil {
 		return commentSubject{}, err
 	}
 	if !s.in.Permission.AtLeast(orgdomain.Triage) {
-		return commentSubject{}, noPermission(viewerOf(ctx), mutation)
+		return commentSubject{}, noPermission(ctx)
 	}
 	return s, nil
 }
@@ -115,9 +115,9 @@ func assignableAnswer(s commentSubject) (model.Assignable, error) {
 }
 
 // notImplementedAssignees is the answer to inputs the twin doesn't model.
-func notImplementedAssignees(mutation string, assignees []*model.AssigneeUpdateInput, agent *model.AgentAssignmentInput) error {
+func notImplementedAssignees(ctx context.Context, assignees []*model.AssigneeUpdateInput, agent *model.AgentAssignmentInput) error {
 	if len(assignees) > 0 || agent != nil {
-		return notImplementedArg("Mutation." + lowerFirst(mutation) + " with assignees or an agent assignment")
+		return notImplementedArg("Mutation." + fieldName(ctx) + " with assignees or an agent assignment")
 	}
 	return nil
 }
@@ -165,11 +165,10 @@ const maxAssigneesMutation = 10
 
 // AddAssigneesToAssignable assigns users (captured: 085).
 func (m mutationResolver) AddAssigneesToAssignable(ctx context.Context, input model.AddAssigneesToAssignableInput) (*model.AddAssigneesToAssignablePayload, error) {
-	const mutation = "AddAssigneesToAssignable"
-	if err := notImplementedAssignees(mutation, input.Assignees, input.AgentAssignment); err != nil {
+	if err := notImplementedAssignees(ctx, input.Assignees, input.AgentAssignment); err != nil {
 		return nil, err
 	}
-	s, err := m.r.assignableOfNode(ctx, input.AssignableID, mutation)
+	s, err := m.r.assignableOfNode(ctx, input.AssignableID)
 	if err != nil {
 		return nil, err
 	}
@@ -190,10 +189,10 @@ func (m mutationResolver) AddAssigneesToAssignable(ctx context.Context, input mo
 	if len(have)+len(payloads) > maxAssigneesMutation {
 		return nil, notImplementedArg("Mutation.addAssigneesToAssignable with more than 10 assignees")
 	}
-	if err := m.r.mayAssign(ctx, lowerFirst(mutation), s.in, payloads); err != nil {
+	if err := m.r.mayAssign(ctx, fieldName(ctx), s.in, payloads); err != nil {
 		return nil, err
 	}
-	if err := m.r.issueWrites(ctx, "Mutation.addAssigneesToAssignable", commentRefusals(ctx, mutation, input.AssignableID, "with assignees it refuses"), payloads); err != nil {
+	if err := m.r.issueWrites(ctx, commentRefusals(ctx, input.AssignableID, "with assignees it refuses"), payloads); err != nil {
 		return nil, err
 	}
 	out, err := assignableAnswer(s)
@@ -205,8 +204,7 @@ func (m mutationResolver) AddAssigneesToAssignable(ctx context.Context, input mo
 
 // RemoveAssigneesFromAssignable takes users off (captured: 086).
 func (m mutationResolver) RemoveAssigneesFromAssignable(ctx context.Context, input model.RemoveAssigneesFromAssignableInput) (*model.RemoveAssigneesFromAssignablePayload, error) {
-	const mutation = "RemoveAssigneesFromAssignable"
-	s, err := m.r.assignableOfNode(ctx, input.AssignableID, mutation)
+	s, err := m.r.assignableOfNode(ctx, input.AssignableID)
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +222,7 @@ func (m mutationResolver) RemoveAssigneesFromAssignable(ctx context.Context, inp
 			payloads = append(payloads, prdomain.IssueUnassigned{Repo: s.repo, Number: s.number, User: u.login})
 		}
 	}
-	if err := m.r.issueWrites(ctx, "Mutation.removeAssigneesFromAssignable", commentRefusals(ctx, mutation, input.AssignableID, "with assignees it refuses"), payloads); err != nil {
+	if err := m.r.issueWrites(ctx, commentRefusals(ctx, input.AssignableID, "with assignees it refuses"), payloads); err != nil {
 		return nil, err
 	}
 	out, err := assignableAnswer(s)
@@ -263,11 +261,10 @@ func (r *Resolver) actorsOf(ctx context.Context, repoID int64, input model.Repla
 // (captured: 087; actorLogins as actorIds, believed). Those assigned and not
 // named come off first, then those named and not assigned go on.
 func (m mutationResolver) ReplaceActorsForAssignable(ctx context.Context, input model.ReplaceActorsForAssignableInput) (*model.ReplaceActorsForAssignablePayload, error) {
-	const mutation = "ReplaceActorsForAssignable"
-	if err := notImplementedAssignees(mutation, input.Assignees, input.AgentAssignment); err != nil {
+	if err := notImplementedAssignees(ctx, input.Assignees, input.AgentAssignment); err != nil {
 		return nil, err
 	}
-	s, err := m.r.assignableOfNode(ctx, input.AssignableID, mutation)
+	s, err := m.r.assignableOfNode(ctx, input.AssignableID)
 	if err != nil {
 		return nil, err
 	}
@@ -297,10 +294,10 @@ func (m mutationResolver) ReplaceActorsForAssignable(ctx context.Context, input 
 			payloads = append(payloads, prdomain.IssueAssigned{Repo: s.repo, Number: s.number, User: u.login})
 		}
 	}
-	if err := m.r.mayAssign(ctx, lowerFirst(mutation), s.in, payloads); err != nil {
+	if err := m.r.mayAssign(ctx, fieldName(ctx), s.in, payloads); err != nil {
 		return nil, err
 	}
-	if err := m.r.issueWrites(ctx, "Mutation.replaceActorsForAssignable", commentRefusals(ctx, mutation, input.AssignableID, "with actors it refuses"), payloads); err != nil {
+	if err := m.r.issueWrites(ctx, commentRefusals(ctx, input.AssignableID, "with actors it refuses"), payloads); err != nil {
 		return nil, err
 	}
 	out, err := assignableAnswer(s)

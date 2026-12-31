@@ -28,8 +28,7 @@ const msgOutsideIsMember = "You cannot specify an organization member to remove 
 // RemoveOutsideCollaborator removes a user who isn't a member from every
 // repository of the organisation.
 func (m mutationResolver) RemoveOutsideCollaborator(ctx context.Context, input model.RemoveOutsideCollaboratorInput) (*model.RemoveOutsideCollaboratorPayload, error) {
-	const mutation = "RemoveOutsideCollaborator"
-	o, err := m.r.ownedOrg(ctx, input.OrganizationID, mutation)
+	o, err := m.r.ownedOrg(ctx, input.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +53,7 @@ func (m mutationResolver) RemoveOutsideCollaborator(ctx context.Context, input m
 		} else if fork {
 			return nil, notImplementedArg("removing a user who has forks of the organization's private repositories (GitHub deletes them)")
 		}
-		if err := m.r.command(ctx, "Mutation.removeOutsideCollaborator", orgdomain.OutsideCollaboratorRemoved{Org: o.Login, User: u.Login}, refusals{}); err != nil {
+		if err := m.r.command(ctx, orgdomain.OutsideCollaboratorRemoved{Org: o.Login, User: u.Login}, refusals{}); err != nil {
 			return nil, err
 		}
 	}

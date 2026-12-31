@@ -2,17 +2,14 @@ package graphql
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
@@ -36,21 +33,21 @@ const zeroOid = "0000000000000000000000000000000000000000"
 
 // refWriteRepo is the repository a ref mutation writes to, once the viewer
 // may: write permission, else FORBIDDEN.
-func refWriteRepo(ctx context.Context, repo orgdb.Repo, mutation string) error {
+func refWriteRepo(ctx context.Context, repo orgdb.Repo) error {
 	if !repo.Permission.AtLeast(orgdomain.Write) {
-		return noPermission(viewerOf(ctx), mutation)
+		return noPermission(ctx)
 	}
 	if repo.Archived {
-		return notImplementedArg("Mutation." + lowerFirst(mutation) + " on an archived repository")
+		return notImplementedArg("Mutation." + fieldName(ctx) + " on an archived repository")
 	}
 	return nil
 }
 
 // checkOid refuses an object ID the twin doesn't model: a SHA-1's 40 hex
 // digits only.
-func checkOid(mutation, oid string) error {
+func checkOid(ctx context.Context, oid string) error {
 	if len(oid) != len(zeroOid) || strings.Trim(oid, "0123456789abcdef") != "" {
-		return notImplementedArg("Mutation." + lowerFirst(mutation) + " with an oid that isn't 40 lower-case hex digits")
+		return notImplementedArg("Mutation." + fieldName(ctx) + " with an oid that isn't 40 lower-case hex digits")
 	}
 	return nil
 }
@@ -60,7 +57,8 @@ func checkOid(mutation, oid string) error {
 // captured), and to one GitHub's answer to isn't known: a branch it may not
 // make is one (B15). A ruleset's have REST's words for it, a creation's too
 // (docs/rulesets.md#the-words).
-func protectedChange(field string) []refusalCase {
+func protectedChange(ctx context.Context) []refusalCase {
+	field := "Mutation." + fieldName(ctx)
 	return []refusalCase{
 		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
 			switch {
@@ -76,17 +74,17 @@ func protectedChange(field string) []refusalCase {
 }
 
 // refRefusals are what a ref mutation answers the check's refusals.
-func refRefusals(ctx context.Context, mutation, full string) refusals {
+func refRefusals(ctx context.Context, full string) refusals {
 	unknown := func(what string) func() error {
-		return func() error { return notImplementedArg("Mutation." + lowerFirst(mutation) + " " + what) }
+		return func() error { return notImplementedArg("Mutation." + fieldName(ctx) + " " + what) }
 	}
 	return refusals{
-		cases: append(protectedChange("Mutation."+lowerFirst(mutation)), []refusalCase{
+		cases: append(protectedChange(ctx), []refusalCase{
 			{err: prdomain.ErrRefUnmodelled, answer: unknown("on a pull request's branch, the default branch or refs/pull/")},
 			{err: prdomain.ErrNotFastForward, answer: unknown("that isn't a fast-forward, without force")},
 			{err: prdomain.ErrNotCommit, answer: unknown("to an object that isn't a commit")},
 		}...),
-		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
+		notAllowed: func() error { return noPermission(ctx) },
 		exists: func() error {
 			return unprocessable("A ref named \"%s\" already exists in the repository.", full)
 		},
@@ -112,22 +110,21 @@ func (r *Resolver) readRef(ctx context.Context, repo orgdb.Repo, full string) (*
 // CreateRef makes a ref at a commit. The name is the full one
 // (refs/heads/...).
 func (m mutationResolver) CreateRef(ctx context.Context, input model.CreateRefInput) (*model.CreateRefPayload, error) {
-	const mutation = "CreateRef"
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
 	}
-	if err := refWriteRepo(ctx, repo, mutation); err != nil {
+	if err := refWriteRepo(ctx, repo); err != nil {
 		return nil, err
 	}
-	if err := checkOid(mutation, input.Oid); err != nil {
+	if err := checkOid(ctx, input.Oid); err != nil {
 		return nil, err
 	}
 	if !strings.HasPrefix(input.Name, "refs/") || gitmodel.CheckRefName(input.Name) != nil {
 		return nil, notImplementedArg("Mutation.createRef with a name that isn't a valid full ref name")
 	}
 	p := prdomain.RefCreated{Repo: repo.FullName(), Ref: input.Name, SHA: input.Oid}
-	if err := m.r.command(ctx, "Mutation.createRef", p, refRefusals(ctx, mutation, input.Name)); err != nil {
+	if err := m.r.command(ctx, p, refRefusals(ctx, input.Name)); err != nil {
 		return nil, err
 	}
 	ref, err := m.r.readRef(ctx, repo, input.Name)
@@ -139,7 +136,7 @@ func (m mutationResolver) CreateRef(ctx context.Context, input model.CreateRefIn
 
 // writableRef is the ref a mutation names by ID, once the viewer may write
 // it: NOT_FOUND for one that is gone.
-func (r *Resolver) writableRef(ctx context.Context, id, mutation string) (orgdb.Repo, prdb.GitRef, error) {
+func (r *Resolver) writableRef(ctx context.Context, id string) (orgdb.Repo, prdb.GitRef, error) {
 	repo, g, ok, err := r.refOfNode(ctx, id)
 	if err != nil {
 		return orgdb.Repo{}, prdb.GitRef{}, err
@@ -147,7 +144,7 @@ func (r *Resolver) writableRef(ctx context.Context, id, mutation string) (orgdb.
 	if !ok {
 		return orgdb.Repo{}, prdb.GitRef{}, nodeMissing(id)
 	}
-	if err := refWriteRepo(ctx, repo, mutation); err != nil {
+	if err := refWriteRepo(ctx, repo); err != nil {
 		return orgdb.Repo{}, prdb.GitRef{}, err
 	}
 	return repo, g, nil
@@ -156,17 +153,16 @@ func (r *Resolver) writableRef(ctx context.Context, id, mutation string) (orgdb.
 // UpdateRef moves a ref; without force only a fast-forward. Moving it where
 // it is writes nothing.
 func (m mutationResolver) UpdateRef(ctx context.Context, input model.UpdateRefInput) (*model.UpdateRefPayload, error) {
-	const mutation = "UpdateRef"
-	repo, g, err := m.r.writableRef(ctx, input.RefID, mutation)
+	repo, g, err := m.r.writableRef(ctx, input.RefID)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkOid(mutation, input.Oid); err != nil {
+	if err := checkOid(ctx, input.Oid); err != nil {
 		return nil, err
 	}
 	if g.SHA != input.Oid {
 		p := prdomain.RefUpdated{Repo: repo.FullName(), Ref: g.Name, SHA: input.Oid, Force: input.Force != nil && *input.Force}
-		if err := m.r.command(ctx, "Mutation.updateRef", p, refRefusals(ctx, mutation, g.Name)); err != nil {
+		if err := m.r.command(ctx, p, refRefusals(ctx, g.Name)); err != nil {
 			return nil, err
 		}
 	}
@@ -179,8 +175,7 @@ func (m mutationResolver) UpdateRef(ctx context.Context, input model.UpdateRefIn
 
 // DeleteRef deletes a ref; what it pointed at stays.
 func (m mutationResolver) DeleteRef(ctx context.Context, input model.DeleteRefInput) (*model.DeleteRefPayload, error) {
-	const mutation = "DeleteRef"
-	repo, g, err := m.r.writableRef(ctx, input.RefID, mutation)
+	repo, g, err := m.r.writableRef(ctx, input.RefID)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +183,7 @@ func (m mutationResolver) DeleteRef(ctx context.Context, input model.DeleteRefIn
 	if err != nil {
 		return nil, fmt.Errorf("twin: deleting %s: %w", g.Name, err)
 	}
-	if err := m.r.command(ctx, "Mutation.deleteRef", p, refRefusals(ctx, mutation, g.Name)); err != nil {
+	if err := m.r.command(ctx, p, refRefusals(ctx, g.Name)); err != nil {
 		return nil, err
 	}
 	return &model.DeleteRefPayload{ClientMutationID: input.ClientMutationID}, nil
@@ -200,12 +195,11 @@ func (m mutationResolver) DeleteRef(ctx context.Context, input model.DeleteRefIn
 // (zeros: that it isn't there). A beforeOid that doesn't match, and a name
 // listed twice, are not implemented (what GitHub answers isn't known).
 func (m mutationResolver) UpdateRefs(ctx context.Context, input model.UpdateRefsInput) (*model.UpdateRefsPayload, error) {
-	const mutation = "UpdateRefs"
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
 	}
-	if err := refWriteRepo(ctx, repo, mutation); err != nil {
+	if err := refWriteRepo(ctx, repo); err != nil {
 		return nil, err
 	}
 	refs, err := m.r.pulls.GitRefs(ctx, viewerOf(ctx), repo.FullName())
@@ -220,17 +214,17 @@ func (m mutationResolver) UpdateRefs(ctx context.Context, input model.UpdateRefs
 	var rfs []refusals
 	seen := map[string]bool{}
 	for _, u := range input.RefUpdates {
-		p, err := refUpdateCause(repo.FullName(), u, at, seen)
+		p, err := refUpdateCause(ctx, repo.FullName(), u, at, seen)
 		if err != nil {
 			return nil, err
 		}
 		if p != nil {
 			ps = append(ps, p)
-			rfs = append(rfs, refRefusals(ctx, mutation, u.Name))
+			rfs = append(rfs, refRefusals(ctx, u.Name))
 		}
 	}
 	prdomain.WriteTogether(ps, true)
-	if err := m.r.commandAll(ctx, "Mutation.updateRefs", ps, rfs); err != nil {
+	if _, err := m.r.commandAll(ctx, ps, rfs); err != nil {
 		return nil, err
 	}
 	return &model.UpdateRefsPayload{ClientMutationID: input.ClientMutationID}, nil
@@ -238,13 +232,12 @@ func (m mutationResolver) UpdateRefs(ctx context.Context, input model.UpdateRefs
 
 // refUpdateCause is the write one RefUpdate makes, nil for none (a ref moved
 // where it is).
-func refUpdateCause(repo string, u *model.RefUpdate, at map[string]string, seen map[string]bool) (write.Payload, error) {
-	const mutation = "UpdateRefs"
+func refUpdateCause(ctx context.Context, repo string, u *model.RefUpdate, at map[string]string, seen map[string]bool) (write.Payload, error) {
 	if seen[u.Name] {
 		return nil, notImplementedArg("Mutation.updateRefs naming a ref twice")
 	}
 	seen[u.Name] = true
-	if err := checkOid(mutation, u.AfterOid); err != nil {
+	if err := checkOid(ctx, u.AfterOid); err != nil {
 		return nil, err
 	}
 	if !strings.HasPrefix(u.Name, "refs/") || gitmodel.CheckRefName(u.Name) != nil {
@@ -252,7 +245,7 @@ func refUpdateCause(repo string, u *model.RefUpdate, at map[string]string, seen 
 	}
 	cur, exists := at[u.Name]
 	if u.BeforeOid != nil {
-		if err := checkOid(mutation, *u.BeforeOid); err != nil {
+		if err := checkOid(ctx, *u.BeforeOid); err != nil {
 			return nil, err
 		}
 		if (*u.BeforeOid == zeroOid && exists) || (*u.BeforeOid != zeroOid && *u.BeforeOid != cur) {
@@ -270,61 +263,4 @@ func refUpdateCause(repo string, u *model.RefUpdate, at map[string]string, seen 
 		return nil, nil
 	}
 	return prdomain.RefUpdated{Repo: repo, Ref: u.Name, SHA: u.AfterOid, Force: u.Force != nil && *u.Force}, nil
-}
-
-// commandAll is command for several causes, written all or none
-// (Writer.WriteAll), a refusal answered by the refused cause's refusals.
-func (r *Resolver) commandAll(ctx context.Context, field string, ps []write.Payload, rfs []refusals) error {
-	_, err := r.commandAllWrites(ctx, field, ps, rfs)
-	return err
-}
-
-// commandAllWrites is commandAll that returns the writes made, in
-// order.
-func (r *Resolver) commandAllWrites(ctx context.Context, field string, ps []write.Payload, rfs []refusals) ([]write.Write, error) {
-	if len(ps) == 0 {
-		return nil, nil
-	}
-	writes, failed, err := r.writeAll(ctx, field)(ps...)
-	if err == nil || failed < 0 {
-		return writes, err
-	}
-	return nil, rfs[failed].refused(field, err)
-}
-
-// refused is the mutation field's answer to err, the check's refusal of a write of a
-// batch (commandAllWrites', or a shared command's).
-func (rf refusals) refused(field string, err error) error {
-	if answer := rf.answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
-		return answer()
-	}
-	return fmt.Errorf("%w: %s: %w", errUnmapped, field, err)
-}
-
-// writeAll is the one write function for the mutation field, all or none
-// (Writer.WriteAll): commandAllWrites', and a shared command's
-// (pullwrite.WriteAll says what failed and err are).
-func (r *Resolver) writeAll(ctx context.Context, field string) pullwrite.WriteAll {
-	return func(ps ...write.Payload) ([]write.Write, int, error) {
-		if r.writer == nil {
-			return nil, -1, fmt.Errorf("%w: %s", errNoWriter, field)
-		}
-		if err := requireReach(ctx, ps...); err != nil {
-			return nil, -1, err
-		}
-		writes, failed, err := r.writer.WriteAll(auth.CredentialFrom(ctx), ps...)
-		switch {
-		case err == nil:
-			return writes, -1, nil
-		case errors.Is(err, orgdomain.ErrAppPermission):
-			return nil, -1, integrationForbidden() // as commandWrite
-		case errors.Is(err, prdomain.ErrOwnersUnmodelled):
-			return nil, -1, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // as commandWrite
-		case errors.Is(err, prdomain.ErrQueueUnmodelled):
-			return nil, -1, notImplementedArg(field + ": " + prdomain.QueueCase(err))
-		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
-			return nil, -1, fmt.Errorf("twin: %w", err)
-		}
-		return nil, failed, err
-	}
 }

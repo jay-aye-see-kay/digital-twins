@@ -323,7 +323,7 @@ func (m mutationResolver) AddPullRequestReview(ctx context.Context, input model.
 // review makes the review asked for (pullwrite.Review, as REST's operations do), and is
 // its ID, or the mutation field's answer to why it wasn't made.
 func (r *Resolver) review(ctx context.Context, field string, p prdb.Pull, ask pullwrite.ReviewAsk) (int64, error) {
-	out, err := pullwrite.Review(ctx, r.pulls, auth.CredentialFrom(ctx).Installation, viewerOf(ctx), p, ask, r.writeAll(ctx, "Mutation."+field))
+	out, err := pullwrite.Review(ctx, r.pulls, auth.CredentialFrom(ctx).Installation, viewerOf(ctx), p, ask, r.writeAll(ctx))
 	if err != nil {
 		return 0, fmt.Errorf("twin: %w", err)
 	}
@@ -336,7 +336,7 @@ func (r *Resolver) review(ctx context.Context, field string, p prdb.Pull, ask pu
 		return 0, notImplementedArg("Mutation." + field + " with event DISMISS")
 	case pullwrite.ReviewRefused:
 	}
-	return 0, reviewRefusals(field, out.State).refused("Mutation."+field, out.Refusal)
+	return 0, reviewRefusals(field, out.State).refused(ctx, out.Refusal)
 }
 
 // reviewThreads are addPullRequestReview's threads as the comments of the
@@ -485,7 +485,7 @@ func (m mutationResolver) DeletePullRequestReview(ctx context.Context, input mod
 		return nil, err
 	}
 	payload := prdomain.ReviewDeleted{Repo: p.Repo, Number: p.Number, Review: rv.ID}
-	if err := m.r.command(ctx, "Mutation."+field, payload, reviewRefusals(field, "")); err != nil {
+	if err := m.r.command(ctx, payload, reviewRefusals(field, "")); err != nil {
 		return nil, err
 	}
 	return &model.DeletePullRequestReviewPayload{ClientMutationID: input.ClientMutationID, PullRequestReview: was}, nil
@@ -510,7 +510,7 @@ func (m mutationResolver) DismissPullRequestReview(ctx context.Context, input mo
 	rf.cases = []refusalCase{{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
 		return notImplementedArg("Mutation." + field + ": " + prdomain.ProtectionCase(err))
 	}}}
-	if err := m.r.command(ctx, "Mutation."+field, payload, rf); err != nil {
+	if err := m.r.command(ctx, payload, rf); err != nil {
 		return nil, err
 	}
 	got, err := m.r.reviewRead(ctx, rv.ID)
@@ -532,7 +532,7 @@ func (m mutationResolver) UpdatePullRequestReview(ctx context.Context, input mod
 		return nil, unsupportedArg(field, u)
 	}
 	payload := prdomain.ReviewEdited{Repo: p.Repo, Number: p.Number, Review: rv.ID, Body: input.Body}
-	if err := m.r.command(ctx, "Mutation."+field, payload, reviewRefusals(field, "")); err != nil {
+	if err := m.r.command(ctx, payload, reviewRefusals(field, "")); err != nil {
 		return nil, err
 	}
 	got, err := m.r.reviewRead(ctx, rv.ID)
@@ -575,7 +575,7 @@ func (m mutationResolver) AddPullRequestReviewThread(ctx context.Context, input 
 	if ok {
 		payload = prdomain.ReviewCommentDrafted{Repo: p.Repo, Number: p.Number, Review: pending.ID, Comment: c}
 	}
-	w, err := m.r.commandWrite(ctx, "Mutation."+field, payload, reviewRefusals(field, ""))
+	w, err := m.r.commandWrite(ctx, payload, reviewRefusals(field, ""))
 	if err != nil {
 		return nil, err
 	}
@@ -701,7 +701,7 @@ func (r *Resolver) reply(ctx context.Context, field string, rootID int64, body s
 		}
 		payload, state = prdomain.ReviewSubmitted{Repo: p.Repo, Number: p.Number, State: prdomain.Commented, Comments: []prdomain.InlineComment{reply}}, prdomain.Commented
 	}
-	w, err := r.commandWrite(ctx, "Mutation."+field, payload, reviewRefusals(field, state))
+	w, err := r.commandWrite(ctx, payload, reviewRefusals(field, state))
 	if err != nil {
 		return prdb.ReviewComment{}, err
 	}
@@ -809,7 +809,7 @@ func (m mutationResolver) positionComment(ctx context.Context, field string, inp
 		return nil, err
 	}
 	payload := prdomain.ReviewCommentDrafted{Repo: p.Repo, Number: p.Number, Review: pending.ID, Commit: commit, Comment: c}
-	w, err := m.r.commandWrite(ctx, "Mutation."+field, payload, reviewRefusals(field, ""))
+	w, err := m.r.commandWrite(ctx, payload, reviewRefusals(field, ""))
 	if err != nil {
 		return nil, err
 	}
