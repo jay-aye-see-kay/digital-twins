@@ -62,12 +62,22 @@ type omission struct {
 	// pattern is whether schema is a pattern of path.Match, not a name:
 	// listed compares a name without matching it.
 	pattern bool
+	// ending is what the path of a field at any depth ends with, ".user.email", and object
+	// what that of each member of an object begins with, ".app.permissions.", both of a
+	// path with a "." before it; or "".
+	ending, object string
 }
 
 // named sets the schema and path a line's field names.
 func (o *omission) named(field string) {
 	o.schema, o.path, _ = strings.Cut(field, ".")
 	o.pattern = strings.ContainsAny(o.schema, `*?[\`)
+	if rest, ok := strings.CutPrefix(o.path, "*."); ok {
+		o.ending = "." + rest
+	}
+	if object, ok := strings.CutSuffix("."+o.path, "*"); ok && strings.HasSuffix(object, ".") {
+		o.object = object
+	}
 }
 
 func newValidator(schemas []byte, omitted, corrected string) (*Validator, error) {
@@ -445,11 +455,8 @@ func listed(list []omission, p place) (omission, bool) {
 		if !o.pattern && o.schema != p.schema {
 			continue
 		}
-		anywhere, deep := strings.CutPrefix(o.path, "*.")
-		// "*" is every field of the schema itself, and "a.b.*" of the object at a.b.
-		parent, every := strings.CutSuffix("."+o.path, ".*")
-		member, inside := strings.CutPrefix(at, parent+".")
-		if o.path == p.path || deep && strings.HasSuffix(at, "."+anywhere) || every && inside && !strings.Contains(member, ".") {
+		member, inside := strings.CutPrefix(at, o.object)
+		if o.path == p.path || o.ending != "" && strings.HasSuffix(at, o.ending) || o.object != "" && inside && !strings.Contains(member, ".") {
 			// Last, as it costs the most and most lines are of another path.
 			if ok, _ := path.Match(o.schema, p.schema); ok || !o.pattern {
 				return o, true
