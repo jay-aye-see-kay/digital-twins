@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vektah/gqlparser/v2/ast"
+
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
@@ -148,10 +150,7 @@ func TestErrorColumnOnTheLastLineCountsAsTheParser(t *testing.T) {
 // answers the same way.
 func TestBackstopResolverIsNotImplemented(t *testing.T) {
 	t.Parallel()
-	h, err := newHandler(Unimplemented{}, map[string]bool{"Query.codeOfConduct": true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := newHandler(Unimplemented{}, map[string]bool{"Query.codeOfConduct": true})
 	assertResponse(t, h, `{ codeOfConduct(key: "x") { name } }`,
 		`{"data":{"codeOfConduct":null},"errors":[{"type":"NOT_IMPLEMENTED","path":["codeOfConduct"],"locations":[{"line":1,"column":3}],"message":"not implemented: Query.codeOfConduct"}]}`)
 }
@@ -183,11 +182,19 @@ func TestUnknownFieldFailsValidation(t *testing.T) {
 	}
 }
 
+// TestImplementedFieldsMustBeInSchema: a typo in fields.txt, or a refresh of the schema, would
+// leave a line that no field asks for.
 func TestImplementedFieldsMustBeInSchema(t *testing.T) {
 	t.Parallel()
-	_, err := newHandler(Unimplemented{}, map[string]bool{"Organization.login": true, "Organization.nope": true, "Actor.login": true})
-	if !errors.Is(err, ErrBadImplementedField) || !strings.HasSuffix(err.Error(), ": Actor.login, Organization.nope") {
-		t.Errorf("got %v", err)
+	schema, implemented, err := Served()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for coord := range implemented {
+		typeName, field, ok := strings.Cut(coord, ".")
+		if def := schema.Types[typeName]; !ok || def == nil || def.Kind != ast.Object || def.Fields.ForName(field) == nil {
+			t.Errorf("fields.txt lists %q, which is no field of an object type in GitHub's schema", coord)
+		}
 	}
 }
 
@@ -220,10 +227,7 @@ func (orgQuery) Organization(_ context.Context, login string) (*model.Organizati
 // "not implemented", never the struct's value.
 func TestGateCoversModelFields(t *testing.T) {
 	t.Parallel()
-	h, err := newHandler(orgRoot{}, map[string]bool{"Query.organization": true, "Organization.login": true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := newHandler(orgRoot{}, map[string]bool{"Query.organization": true, "Organization.login": true})
 	assertResponse(t, h, `{ organization(login: "acme") { login name } }`,
 		`{"data":{"organization":{"login":"acme","name":null}},"errors":[{"type":"NOT_IMPLEMENTED","path":["organization","name"],"locations":[{"line":1,"column":39}],"message":"not implemented: Organization.name"}]}`)
 }

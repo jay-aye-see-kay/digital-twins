@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 	"sync"
 
@@ -49,24 +48,6 @@ func parseFields(txt string) (map[string]bool, error) {
 		return nil, fmt.Errorf("%w: %s", ErrDuplicateField, strings.Join(dup, ", "))
 	}
 	return implemented, nil
-}
-
-// checkFields fails if an implemented field isn't an object type's field in
-// the schema, so a typo or a schema refresh can't leave a field ungated.
-func checkFields(schema *ast.Schema, implemented map[string]bool) error {
-	var bad []string
-	for coord := range implemented {
-		typeName, field, ok := strings.Cut(coord, ".")
-		def := schema.Types[typeName]
-		if !ok || def == nil || def.Kind != ast.Object || def.Fields.ForName(field) == nil {
-			bad = append(bad, coord)
-		}
-	}
-	if len(bad) > 0 {
-		slices.Sort(bad)
-		return fmt.Errorf("%w: %s", ErrBadImplementedField, strings.Join(bad, ", "))
-	}
-	return nil
 }
 
 // gate answers "not implemented" for any field not in fields.txt. gqlgen runs

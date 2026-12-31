@@ -45,6 +45,12 @@ GitHub declares `type Query implements Node`. gqlgen can't use the root query ty
 
 The visible difference: introspection doesn't list `Node` among `Query`'s interfaces, and `... on Node` inside `relay` doesn't match. `Query.id` is still there. No consumer is known to rely on this.
 
+## The edits of the server
+
+`gen` also edits what gqlgen wrote (`serverPatches`), and fails if a line that it edits isn't there exactly once.
+
+- **The schema is parsed when it is first asked for**, and not as every program and test with the package starts: 1.6 MB of text takes some 25 ms, and 10 MB of heap.
+
 ## Not implemented
 
 ```json
@@ -131,7 +137,7 @@ gqlgen resolves the fields of a selection in goroutines. The twin is single-thre
 
 ## Implementing a field
 
-1. Add its coordinate to `fields.txt`, on the concrete type (`Organization.login`, not `Actor.login`). `New` fails if a listed field isn't in the schema.
+1. Add its coordinate to `fields.txt`, on the concrete type (`Organization.login`, not `Actor.login`). `TestImplementedFieldsMustBeInSchema` fails if a listed field isn't in the schema.
 2. If it's a field of `Query` or `Mutation`, override the method on a type that embeds `UnimplementedQuery` (the organisation domain's are in `resolver.go`).
 3. Otherwise gqlgen reads it from the model struct, so the code that builds the model sets it (`convert.go`). A field with arguments (connections such as `Organization.repositories(first:, after:, orderBy:)`), or one that reads the state or depends on the viewer, is also read from the struct by default, ignoring the arguments, so mark it `resolver: true` in the `models:` section of `gqlgen.yml`, regenerate, and implement the generated method on a type that embeds its `Unimplemented...`. A type without an ID has nothing for such a resolver to look up, so give its model what it needs as `extraFields` there (`RefUpdateRule`). Forcing a resolver on a handful of fields is fine; forcing it on every field doesn't build (above).
 
@@ -140,7 +146,7 @@ gqlgen resolves the fields of a selection in goroutines. The twin is single-thre
     mise run gen      # refresh.sh (verify the pinned specs), then each generator whose inputs changed
     mise run -f gen   # every generator, changed or not (mise's flags go before the task name)
 
-- `mise run gen:graphql` runs `go generate ./internal/github/graphql/...`: `gen` (patch the schema into `schema.graphql`, remove the old resolvers), then gqlgen, then `gen -mark` (gqlgen writes its notice after the `package` clause, where Go doesn't see a file as generated, so `-mark` puts the standard header above it and formats the file). `mise run gen` runs it along with the REST, world and recording generators.
+- `mise run gen:graphql` runs `go generate ./internal/github/graphql/...`: `gen` (patch the schema into `schema.graphql`, remove the old resolvers), then gqlgen, then `gen -mark` (gqlgen writes its notice after the `package` clause, where Go doesn't see a file as generated, so `-mark` puts the standard header above it and formats the file) and the [edits of its server](#the-edits-of-the-server). `mise run gen` runs it along with the REST, world and recording generators.
 - To move the schema pin: `specs/github/refresh.sh update`, then `mise run gen`, and review the diff of `schema.graphql` and the generated code.
 - `mise run verify` runs `gen` first, so the generated files can't drift from the pin. The output is byte-stable.
 - gqlgen is pinned in `go.mod` as a `tool`. Generated Go files carry the `DO NOT EDIT` header, so lint skips them. `schema.graphql` is excluded from oxfmt.
@@ -152,7 +158,7 @@ mise skips `gen:graphql` while none of its `sources` in `mise.toml` has changed 
 | Input | Why |
 | --- | --- |
 | `specs/github/schema.docs.graphql` | GitHub's schema, patched by `gen` |
-| `internal/github/graphql/gen/*.go`, `internal/genfile/*.go` | the patch and `-mark` |
+| `internal/github/graphql/gen/*.go`, `internal/genfile/*.go` | the patch, `-mark` and the edits of the server |
 | `internal/github/graphql/generate.go` | the `go:generate` lines and their flags |
 | `internal/github/graphql/gqlgen.yml`, `unimplemented.gotpl` | gqlgen's configuration (the `resolver: true` fields) and the resolver template |
 | `go.mod` | gqlgen's version, and Go's |
