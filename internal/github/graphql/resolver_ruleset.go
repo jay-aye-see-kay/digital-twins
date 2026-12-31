@@ -78,11 +78,7 @@ func (r *Resolver) writesRulesets(ctx context.Context, repo orgdb.Repo) (bool, e
 		if !adminWrite.Permits(g.Permissions) {
 			return false, nil
 		}
-		covers, err := r.reader.GrantCovers(ctx, g, repo)
-		if err != nil {
-			return false, fmt.Errorf("twin: %w", err)
-		}
-		return covers, nil
+		return r.reader.GrantCovers(ctx, g, repo), nil
 	}
 	need := repoScopes
 	if repo.Private() {

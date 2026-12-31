@@ -61,26 +61,26 @@ func AppWrite(bot, author string, locked bool) *Unsupported {
 // known. A comment decides nothing, and the App's own pull request takes no
 // verdict from it whatever it may do: the check's refusal
 // (prdomain.ErrOwnPull).
-func AppVerdict(ctx context.Context, pulls *prdb.Reader, g *orgdb.Grant, v prdb.Viewer, p prdb.Pull, state prdomain.ReviewState) (*Unsupported, error) {
+func AppVerdict(ctx context.Context, pulls *prdb.Reader, g *orgdb.Grant, v prdb.Viewer, p prdb.Pull, state prdomain.ReviewState) *Unsupported {
 	if g == nil || state == prdomain.Commented || strings.EqualFold(p.Author.Login, string(v)) {
-		return nil, nil //nolint:nilnil // nothing to refuse
+		return nil // nothing to refuse
 	}
 	if g.Job != 0 {
-		return notModelled("a verdict by GitHub Actions, with a job's token: what it counts for isn't known, nor GitHub's answer where the repository's settings don't let it approve (A54)"), nil
+		return notModelled("a verdict by GitHub Actions, with a job's token: what it counts for isn't known, nor GitHub's answer where the repository's settings don't let it approve (A54)")
 	}
 	contents := g.Installed[permContents]
 	if g.Permissions[permContents] != contents {
-		return notModelled("a verdict by an App's installation token whose contents permission is narrowed below its installation's"), nil
+		return notModelled("a verdict by an App's installation token whose contents permission is narrowed below its installation's")
 	}
 	required := pulls.RequiredApprovals(ctx, v, p)
 	voter := prdomain.VoterOf(string(v), true, orgdomain.BotLevel(g.Installed), contents)
 	if _, known := voter.Counts(state, required); known {
-		return nil, nil //nolint:nilnil // nothing to refuse
+		return nil // nothing to refuse
 	}
 	if state == prdomain.Approved {
-		return notModelled("an approval by an App's installation token without contents:write, unless the base branch requires approvals and the App has no administration:write"), nil
+		return notModelled("an approval by an App's installation token without contents:write, unless the base branch requires approvals and the App has no administration:write")
 	}
-	return notModelled("a request for changes by an App's installation token without contents:write"), nil
+	return notModelled("a request for changes by an App's installation token without contents:write")
 }
 
 // AppDismissal refuses an App's installation token (g, nil for a person's) a

@@ -3,7 +3,6 @@ package orgdb
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -95,21 +94,15 @@ func (g *Grant) Reaches(owner string, repoID int64) bool {
 // GrantCovers reports whether the token may write to the repository: one it
 // reaches (Grant.Reaches), and one its installation covers now, which for a
 // selected installation is only the repositories selected.
-func (r *Reader) GrantCovers(ctx context.Context, g *Grant, repo Repo) (bool, error) {
+func (r *Reader) GrantCovers(ctx context.Context, g *Grant, repo Repo) bool {
 	if !g.Reaches(repo.Owner.Login, repo.ID) {
-		return false, nil
+		return false
 	}
 	if g == nil || g.Job != 0 || g.Selection != string(orgdomain.SelectionSelected) {
-		return true, nil
+		return true
 	}
 	in, err := r.AppInstallationFor(ctx, g.App, repo.FullName())
-	if errors.Is(err, ErrNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("the token's installation: %w", err)
-	}
-	return in.ID == g.Installation, nil
+	return err == nil && in.ID == g.Installation // or its App has none there
 }
 
 type credentialKey struct{}

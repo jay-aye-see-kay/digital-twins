@@ -119,11 +119,7 @@ func (u refUpdateRuleResolver) ViewerAllowedToDismissReviews(ctx context.Context
 		return false, err
 	}
 	if g := auth.CredentialFrom(ctx).Installation; g != nil {
-		covers, err := u.r.reader.GrantCovers(ctx, g, repo)
-		if err != nil {
-			return false, fmt.Errorf("twin: %w", err)
-		}
-		if repo.Archived || !covers || !pullsWrite.Permits(g.Permissions) {
+		if repo.Archived || !u.r.reader.GrantCovers(ctx, g, repo) || !pullsWrite.Permits(g.Permissions) {
 			return false, nil
 		}
 		if no := reviewwrite.AppDismissal(g); no != nil {
@@ -157,11 +153,7 @@ func (r *Resolver) writesContents(ctx context.Context, repo orgdb.Repo) (bool, e
 		if !contentsWrite.Permits(g.Permissions) {
 			return false, nil
 		}
-		covers, err := r.reader.GrantCovers(ctx, g, repo)
-		if err != nil {
-			return false, fmt.Errorf("twin: %w", err)
-		}
-		return covers, nil
+		return r.reader.GrantCovers(ctx, g, repo), nil
 	}
 	if r.reader.IsBlocked(ctx, repo.Owner.ID, string(v)) {
 		return false, viewerNI(ctx, "for a viewer the repository's owner blocked")

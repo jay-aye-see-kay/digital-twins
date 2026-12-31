@@ -148,10 +148,7 @@ func (m mutationResolver) UpdatePullRequestBranch(ctx context.Context, input mod
 	if err != nil {
 		return nil, err
 	}
-	switch may, err := pullwrite.AppPushesHead(ctx, m.r.reader, auth.CredentialFrom(ctx).Installation, p); {
-	case err != nil:
-		return nil, fmt.Errorf("twin: %w", err)
-	case !may:
+	if !pullwrite.AppPushesHead(ctx, m.r.reader, auth.CredentialFrom(ctx).Installation, p) {
 		return nil, integrationForbidden()
 	}
 	if input.UpdateMethod != nil && *input.UpdateMethod == model.PullRequestBranchUpdateMethodRebase {

@@ -158,10 +158,7 @@ func (ask ReviewAsk) placed(ctx context.Context, reader *prdb.Reader, v prdb.Vie
 
 // unsupported is what of a review with a verdict the twin refuses before writing.
 func (ask ReviewAsk) unsupported(ctx context.Context, reader *prdb.Reader, g *orgdb.Grant, v prdb.Viewer, p prdb.Pull, state prdomain.ReviewState, body string) (*reviewwrite.Unsupported, error) {
-	u, err := reviewwrite.AppVerdict(ctx, reader, g, v, p, state)
-	if err != nil {
-		return nil, fmt.Errorf("an App's review: %w", err)
-	}
+	u := reviewwrite.AppVerdict(ctx, reader, g, v, p, state)
 	if u != nil {
 		return u, nil
 	}

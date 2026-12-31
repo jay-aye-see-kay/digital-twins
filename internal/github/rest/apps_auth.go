@@ -102,10 +102,7 @@ func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *ex
 	}
 	reaches := err == nil && g.Reaches(repo.Owner.Login, repo.ID)
 	if reaches && (conversationWrite(x.op.id) || mergeWrite(x.op.id) || releaseWrite(x.op.id)) {
-		if reaches, err = h.reader.GrantCovers(r.Context(), g, repo); err != nil {
-			writeFault(w, x.op.id, err)
-			return true
-		}
+		reaches = h.reader.GrantCovers(r.Context(), g, repo)
 		app, err := h.reader.AppBySlug(r.Context(), g.App)
 		if err != nil {
 			writeFault(w, x.op.id, err)
