@@ -389,7 +389,7 @@ func TestConditionsKept(t *testing.T) {
 	if got := tw.strings(`SELECT name || ' ' || COALESCE(outputs, '-') FROM check_runs WHERE job IS NOT NULL ORDER BY id`); !slices.Equal(got, want) {
 		t.Errorf("outputs %q, want %q", got, want)
 	}
-	if got := tw.strings(`SELECT runs_when || '/' || runs_if FROM workflow_plan_jobs ORDER BY pos`); !slices.Equal(got, []string{"/", "/", "/cancelled() && !needs.a.outputs.x", "/cancelled() && !needs.a.outputs.x", "/cancelled() && !needs.a.outputs.x"}) {
+	if got := tw.strings(`SELECT COALESCE(says ->> 'when', '') || '/' || COALESCE(says ->> 'if', '') FROM workflow_plan_jobs ORDER BY pos`); !slices.Equal(got, []string{"/", "/", "/cancelled() && !needs.a.outputs.x", "/cancelled() && !needs.a.outputs.x", "/cancelled() && !needs.a.outputs.x"}) {
 		t.Errorf("conditions %q", got)
 	}
 	if suite := mustSuite(t, r, "bob", repoID(t, tw, "acme/api"), run.SuiteID()); suite.Conclusion != prdomain.ConclusionSuccess {

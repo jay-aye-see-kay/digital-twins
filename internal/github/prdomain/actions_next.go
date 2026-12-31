@@ -71,8 +71,13 @@ func (r RunNow) jobs() RunJobs {
 // Over says that the run has completed, and that nothing is left to say of its deployments.
 func (r RunNow) Over() bool { return r.completed() && r.deploying() == nil }
 
+// State is the run's status and conclusion (Plan.State).
+func (r RunNow) State() (CheckStatus, CheckConclusion) {
+	return r.Plan.State(r.jobs(), r.Stop, r.Waits)
+}
+
 func (r RunNow) completed() bool {
-	status, _ := r.Plan.State(r.jobs(), r.Stop, r.Waits)
+	status, _ := r.State()
 	return status == CheckCompleted
 }
 
@@ -192,7 +197,7 @@ func (r RunNow) making(place int, conclusion CheckConclusion) write.Payload {
 // group it comes into with it, "" for none. It is pending while its run is, while as many jobs
 // of its matrix as may run at once do (max-parallel), and while its own group is taken.
 func (r RunNow) queueing(place int) (CheckStatus, string) {
-	name := r.Plan[place-1].Concurrency.name()
+	name := groupName(r.Plan[place-1].Concurrency)
 	if r.Waits || !r.hasSlot(place) {
 		return CheckPending, ""
 	}
@@ -229,7 +234,7 @@ func (r RunNow) letting() write.Payload {
 		}
 		let := CheckRunUpdated{Repo: r.Repo, Run: j.ID}
 		switch {
-		case j.Entered && r.Holds[fold(planned.Concurrency.name())] == GroupMember{Suite: r.Suite, Job: j.ID}:
+		case j.Entered && r.Holds[fold(groupName(planned.Concurrency))] == GroupMember{Suite: r.Suite, Job: j.ID}:
 			let.Status = r.gated(i + 1)
 		case !j.Entered && !r.Waits && r.hasSlot(i+1):
 			let.Status, let.Concurrency = r.queueing(i + 1)

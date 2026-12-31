@@ -2,8 +2,6 @@ package prdb
 
 import (
 	"database/sql"
-	"encoding/json"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -31,26 +29,6 @@ func concurrencyTables() []string {
 		`CREATE INDEX concurrency_members_by_suite ON concurrency_members (suite_id, run_id)`,
 		`CREATE INDEX concurrency_members_by_run ON concurrency_members (run_id)`,
 	}
-}
-
-// concurrencyColumn is a group as a column has it, nil for none.
-func concurrencyColumn(c *prdomain.Concurrency) (*string, error) {
-	if c == nil {
-		return nil, nil //nolint:nilnil // no group is no error
-	}
-	data, err := json.Marshal(c)
-	if err != nil {
-		return nil, fmt.Errorf("%w: the concurrency group %q: %w", statedb.ErrFault, c.Group, err)
-	}
-	return new(string(data)), nil
-}
-
-func scanConcurrency(column sql.NullString) (*prdomain.Concurrency, error) {
-	if !column.Valid {
-		return nil, nil //nolint:nilnil // no group is no error
-	}
-	out := &prdomain.Concurrency{}
-	return out, unmarshalList(column.String, out)
 }
 
 // comeInto has a workflow run, or a job of it if that isn't 0, come into a group.
@@ -96,9 +74,9 @@ func evict(tx statedb.Tx, m prdomain.GroupMember) {
 // jobInGroup has a job come into its group, if the write names one, and leave it, if it is over.
 func jobInGroup(tx statedb.Tx, w write.Write, suite, job int64, group string) {
 	if group != "" {
-		column := statedb.One[sql.NullString](tx.DB, `SELECT p.concurrency FROM check_runs c JOIN workflow_plan_jobs p ON p.suite_id = c.suite_id AND p.pos = c.job WHERE c.id = ?`, job)
-		how := statedb.Must(scanConcurrency(column))
-		comeInto(tx, w, prdomain.GroupMember{Suite: suite, Job: job}, *how)
+		var how prdomain.Concurrency
+		tx.Row(`SELECT p.says -> 'concurrency' FROM check_runs c JOIN workflow_plan_jobs p ON p.suite_id = c.suite_id AND p.pos = c.job WHERE c.id = ?`, []any{job}, statedb.ScanJSON(&how))
+		comeInto(tx, w, prdomain.GroupMember{Suite: suite, Job: job}, how)
 	}
 	if tx.ExecAll(`DELETE FROM concurrency_members WHERE run_id = ? AND (SELECT status FROM check_runs WHERE id = run_id) = 'completed'`, job) == 0 {
 		return

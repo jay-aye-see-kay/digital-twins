@@ -46,7 +46,9 @@ type happened struct {
 // whatHappened takes what the rows say of the write alone, until the next.
 func whatHappened(tx statedb.Tx, w write.Write) happened {
 	h := happened{db: tx.DB, write: w, was: takeBefore(tx)}
-	h.over = statedb.All(tx.DB, statedb.Column[int64], `DELETE FROM running WHERE over RETURNING suite_id`)
+	if tx.Has(`SELECT 1 FROM running WHERE over`) { // as nearly never
+		h.over = statedb.All(tx.DB, statedb.Column[int64], `DELETE FROM running WHERE over RETURNING suite_id`)
+	}
 	slices.Sort(h.over)
 	return h
 }
@@ -57,29 +59,13 @@ func whatHappened(tx statedb.Tx, w write.Write) happened {
 func (h happened) byAJob() bool { return orgdomain.IsActions(h.write.Actor) }
 
 // triggers are all of the write's, in the order in which their runs are started.
-func (h happened) triggers() ([]trigger, error) {
-	var out []trigger
+func (h happened) triggers() []trigger {
 	pulls := h.pullActivities()
-	for _, of := range []func() ([]trigger, error){
-		h.pushes, func() ([]trigger, error) { return h.pullTriggers(pulls) }, h.groups, h.dispatches, h.schedules, func() ([]trigger, error) { return h.runs(), nil },
-	} {
-		some, err := of()
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, some...)
-	}
+	out := slices.Concat(h.pushes(), h.pullTriggers(pulls), h.groups(), h.dispatches(), h.schedules(), h.runs())
 	if h.byAJob() {
-		return out, nil
+		return out
 	}
-	for _, of := range []func() ([]trigger, error){h.others, h.reviews, h.releases, h.refs, func() ([]trigger, error) { return h.targets(pulls) }} {
-		some, err := of()
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, some...)
-	}
-	return out, nil
+	return slices.Concat(out, h.others(), h.reviews(), h.releases(), h.refs(), h.targets(pulls))
 }
 
 // refMove is a ref that the write made, moved or deleted.
@@ -146,12 +132,12 @@ type pushed struct {
 // pushes are the branches and tags that the write pushed, those that a merge queue made after
 // each repository's rest: a push, a merge, a write of contents, a ref made or moved, whichever
 // way. One that is deleted starts nothing (believed, A47).
-func (h happened) pushes() ([]trigger, error) {
+func (h happened) pushes() []trigger {
 	if h.byAJob() {
-		return nil, nil
+		return nil
 	}
 	if _, fork := h.write.Payload.(orgdomain.RepoForked); fork {
-		return nil, nil
+		return nil
 	}
 	var (
 		out, groups []trigger
@@ -165,10 +151,7 @@ func (h happened) pushes() ([]trigger, error) {
 		if m.repo != repo.ID {
 			out, groups = append(out, groups...), nil
 			repo, _ = orgdb.RepoAt(h.db, m.repo)
-			var err error
-			if store, err = loadStore(h.db.Context(), h.db, m.repo); err != nil {
-				return nil, err
-			}
+			store = statedb.Must(loadStore(h.db.Context(), h.db, m.repo))
 		}
 		commit, ok := commitAt(store, m.after)
 		if !ok || !orgdb.StartsRuns(h.db, m.repo) {
@@ -198,7 +181,7 @@ func (h happened) pushes() ([]trigger, error) {
 			out = append(out, t)
 		}
 	}
-	return append(out, groups...), nil
+	return append(out, groups...)
 }
 
 func subjectOf(c *gitmodel.Commit) string {
@@ -291,7 +274,7 @@ func changedAdmits(t workflowfile.Trigger, files []gitmodel.FileDiff) (bool, err
 
 // groups are the merge groups that the write had a queue build, by the queue's bot: those
 // whose branch it made.
-func (h happened) groups() ([]trigger, error) {
+func (h happened) groups() []trigger {
 	type group struct {
 		repo                       int64
 		base, commit, parent, name string
@@ -311,10 +294,7 @@ func (h happened) groups() ([]trigger, error) {
 			continue
 		}
 		repo, _ := orgdb.RepoAt(h.db, g.repo)
-		store, err := loadStore(h.db.Context(), h.db, g.repo)
-		if err != nil {
-			return nil, err
-		}
+		store := statedb.Must(loadStore(h.db.Context(), h.db, g.repo))
 		c, ok := store.Commit(g.commit)
 		if !ok {
 			continue
@@ -334,7 +314,7 @@ func (h happened) groups() ([]trigger, error) {
 		}
 		out = append(out, t)
 	}
-	return out, nil
+	return out
 }
 
 // pullActivity is what the write did to a pull request.
@@ -541,7 +521,7 @@ func (h happened) runsOf(pull int64) (pr pullNow, repo orgdb.RepoAccess, ok bool
 }
 
 // pullTriggers are the write's activities of pull requests whose workflows run.
-func (h happened) pullTriggers(activities []pullActivity) ([]trigger, error) {
+func (h happened) pullTriggers(activities []pullActivity) []trigger {
 	var out []trigger
 	for _, a := range activities {
 		pr, repo, ok := h.runsOf(a.pull)
@@ -549,10 +529,7 @@ func (h happened) pullTriggers(activities []pullActivity) ([]trigger, error) {
 			continue
 		}
 		actor := h.actorOf(a)
-		t, ok, err := h.pullTrigger(pr, repo, a, workflowfile.EventPull, actor)
-		if err != nil {
-			return nil, err
-		}
+		t, ok := h.pullTrigger(pr, repo, a, workflowfile.EventPull, actor)
 		if !ok {
 			continue
 		}
@@ -563,33 +540,28 @@ func (h happened) pullTriggers(activities []pullActivity) ([]trigger, error) {
 			t.unknown = unknownApproval + "a job did it with its own token"
 		}
 		if t.unknown == "" {
-			if t.unknown, err = h.needsApproval(pr, repo, actor); err != nil {
-				return nil, err
-			}
+			t.unknown = h.needsApproval(pr, repo, actor)
 		}
 		out = append(out, t)
 	}
-	return out, nil
+	return out
 }
 
 // pullTrigger is an activity as something workflows run for. ok is false where none does:
 // no workflow file is there, or "the pull request has a merge conflict".
-func (h happened) pullTrigger(pr pullNow, repo orgdb.RepoAccess, a pullActivity, event, actor string) (t trigger, ok bool, err error) {
+func (h happened) pullTrigger(pr pullNow, repo orgdb.RepoAccess, a pullActivity, event, actor string) (t trigger, ok bool) {
 	var base string
 	if !h.db.Get(`SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, []any{pr.repo, pr.base}, &base) {
-		return t, false, nil
+		return t, false
 	}
 	files := workflowsAt(h.db, pr.repo, base)
 	if len(files) == 0 && len(workflowsAt(h.db, pr.repo, pr.headSHA)) == 0 {
-		return t, false, nil
+		return t, false
 	}
-	store, err := loadStore(h.db.Context(), h.db, pr.repo)
-	if err != nil {
-		return t, false, err
-	}
+	store := statedb.Must(loadStore(h.db.Context(), h.db, pr.repo))
 	head, isCommit := store.Commit(pr.headSHA)
 	if !isCommit {
-		return t, false, nil
+		return t, false
 	}
 	merged := pr.state == prdomain.Merged
 	from, ref := base, gitmodel.HeadsPrefix+pr.base // "the fully qualified ref of the branch it was merged into"
@@ -597,7 +569,7 @@ func (h happened) pullTrigger(pr pullNow, repo orgdb.RepoAccess, a pullActivity,
 		// The files of the test merge.
 		test, conflicts, err := store.TestMergeCommit(base, head.SHA, prdomain.GitHubIdentity(), prdomain.GitHubIdentity(), head.Committer.When)
 		if err != nil || len(conflicts) > 0 {
-			return t, false, nil //nolint:nilerr // two that have no merge have no runs
+			return t, false // two that have no merge have no runs
 		}
 		files, from, ref = workflowsOf(h.db, test), test.SHA, fmt.Sprintf("refs/pull/%d/merge", pr.number)
 	}
@@ -612,7 +584,7 @@ func (h happened) pullTrigger(pr pullNow, repo orgdb.RepoAccess, a pullActivity,
 		}
 		return h.pullKnown(pr, repo, a, event, actor, known, base)
 	}
-	return t, true, nil
+	return t, true
 }
 
 // pullKnown adds to what is known what every event of a pull request has.
@@ -642,7 +614,7 @@ func (h happened) pullAdmits(pr pullNow) func(workflowfile.Trigger) (bool, error
 // rather than in the context of the merge commit", with a conflict too, and whoever
 // contributes ("Workflows triggered by pull_request_target events are run in the context of
 // the base branch and will always run, regardless of approval settings").
-func (h happened) targets(activities []pullActivity) ([]trigger, error) {
+func (h happened) targets(activities []pullActivity) []trigger {
 	var out []trigger
 	for _, a := range activities {
 		pr, repo, ok := h.runsOf(a.pull)
@@ -662,7 +634,7 @@ func (h happened) targets(activities []pullActivity) ([]trigger, error) {
 		t.admits, t.sha, t.branch = h.pullAdmits(pr), pr.headSHA, pr.head // observed
 		out = append(out, t)
 	}
-	return out, nil
+	return out
 }
 
 // needsApproval says why a pull request from a fork of a public repository waits for
@@ -671,34 +643,28 @@ func (h happened) targets(activities []pullActivity) ([]trigger, error) {
 // into this repository", and "Both the pull request author and the actor of the pull request
 // event triggering the workflow will be checked". Members and those who can write aren't
 // "outside contributors" (believed).
-func (h happened) needsApproval(pr pullNow, repo orgdb.RepoAccess, actor string) (string, error) {
+func (h happened) needsApproval(pr pullNow, repo orgdb.RepoAccess, actor string) string {
 	if !pr.cross {
-		return "", nil
+		return ""
 	}
 	// The repository's policy (docs/actions-config.md#fork-pull-requests-that-wait-for-approval):
 	// with all_external_contributors, "all users that are not a member or owner of this
 	// repository".
-	settings, err := orgdb.ActionsSettingsOf(h.db.Context(), h.db, repo.ID)
-	if err != nil {
-		return "", err
-	}
+	settings := statedb.Must(orgdb.ActionsSettingsOf(h.db.Context(), h.db, repo.ID))
 	all := settings.ForkApproval == orgdomain.ApproveAllExternal
 	for _, login := range []string{pr.login, actor} {
-		as, err := orgdb.InRepo(h.db, write.Write{Actor: login}, repo.FullName)
-		if err != nil {
-			return "", err
-		}
+		as := statedb.Must(orgdb.InRepo(h.db, write.Write{Actor: login}, repo.FullName))
 		inside := as.Role.AtLeast(orgdomain.Write) || orgdomain.IsMergeQueue(login) ||
 			h.db.Has(`SELECT 1 FROM memberships WHERE org_id = ? AND user_id = ? AND state = 'active'`, repo.OwnerID, as.By.ID)
 		switch {
 		case inside:
 		case all:
-			return unknownApproval + fmt.Sprintf("%s is no member or collaborator of %s, whose policy has all external contributors wait, and the pull request is from a fork", login, repo.FullName), nil
+			return unknownApproval + fmt.Sprintf("%s is no member or collaborator of %s, whose policy has all external contributors wait, and the pull request is from a fork", login, repo.FullName)
 		case !h.contributed(repo, as.By):
-			return unknownApproval + fmt.Sprintf("%s has never had a commit or a pull request merged into %s, and the pull request is from a fork", login, repo.FullName), nil
+			return unknownApproval + fmt.Sprintf("%s has never had a commit or a pull request merged into %s, and the pull request is from a fork", login, repo.FullName)
 		}
 	}
-	return "", nil
+	return ""
 }
 
 // contributed says that somebody has a commit on the default branch, by their address, or a merged

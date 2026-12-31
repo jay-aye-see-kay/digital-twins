@@ -8,8 +8,10 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
@@ -27,6 +29,39 @@ func Everywhere() Narrowed {
 		}
 	}
 	return n
+}
+
+var errJobs = errors.New("the kept jobs of a run aren't what a load gives")
+
+// CheckKeptJobs compares the jobs that are kept of every run that isn't over with its rows.
+func CheckKeptJobs(db statedb.DB) error {
+	for _, suite := range statedb.All(db, statedb.Column[int64], `SELECT suite_id FROM running`) {
+		run, _ := runNow(db, suite, time.Time{})
+		if kept, read := run.Jobs, readJobs(db, suite); !reflect.DeepEqual(kept, read) {
+			return fmt.Errorf("%w: %d: %+v, want %+v", errJobs, suite, kept, read)
+		}
+	}
+	return nil
+}
+
+var errGate = errors.New("a gate that leaves out what can't matter isn't that of all reports")
+
+// CheckGates compares the gate of every open pull request's head with that of all that is reported on it.
+func CheckGates(db statedb.DB) (required int, err error) {
+	type head struct {
+		repo      int64
+		base, sha string
+	}
+	for _, h := range statedb.All(db, func(r *sql.Rows) (h head, err error) { return h, r.Scan(&h.repo, &h.base, &h.sha) }, `SELECT repo_id, base_branch, head_sha FROM pulls WHERE `+pullIsOpen) {
+		_, at := db.LastWrite()
+		now := statedb.FormatTime(at)
+		all := prdomain.Gate(gateRequired(db, h.repo, h.base), statedb.Must(gateReports(db.Context(), db, h.repo, h.sha, now, nil)))
+		if got := gateOf(db, h.repo, h.base, h.sha, now); !reflect.DeepEqual(got, all) {
+			return required, fmt.Errorf("%w: %s: %+v, want %+v", errGate, h.sha, got, all)
+		}
+		required += len(all.Required)
+	}
+	return required, nil
 }
 
 var errStores = errors.New("a kept store isn't what a load gives")

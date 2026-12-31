@@ -335,6 +335,7 @@ func (j JobNow) stops(planned PlannedJob) stopping {
 type Ruled struct {
 	JobNow
 
+	Repo    string
 	Planned PlannedJob
 	Name    string // its check run's
 	Due     runners.Due[JobOutcome]
@@ -355,18 +356,23 @@ func (r Ruled) StopsAt() (at time.Time, ok bool) {
 // Reports is what the runner says next of it: that it starts, or how it ends.
 func (r Ruled) Reports() CheckRunUpdated {
 	if r.Due.Ends {
-		return r.Due.Outcome.report(r.Began, r.Name, r.plays())
+		return r.says(r.Due.Outcome.report(r.Began, r.Name, r.plays()))
 	}
 	up := CheckRunUpdated{Status: CheckInProgress, Runner: runnerOf(r.Due.Runner, r.Planned, r.ID)}
 	if r.Due.Outcome != nil {
 		up.Steps = r.Due.Outcome.beginning(r.Due.At)
 	}
+	return r.says(up)
+}
+
+func (r Ruled) says(up CheckRunUpdated) CheckRunUpdated {
+	up.Repo, up.Run = r.Repo, r.ID
 	return up
 }
 
 // Fails is what it says of one that can't end so, and why.
 func (r Ruled) Fails(why error) CheckRunUpdated {
-	return r.Due.Outcome.failure(r.Began, r.plays(), why)
+	return r.says(r.Due.Outcome.failure(r.Began, r.plays(), why))
 }
 
 // The runner that a rule's job is on where the rule doesn't say, as GitHub names its own: "GitHub

@@ -134,7 +134,7 @@ func (h happened) one(name, event, done string, payload ...workflowplan.Field) [
 
 // others are what the write did to the repository that it names, but for refs, releases, pull
 // requests and their reviews.
-func (h happened) others() ([]trigger, error) { //nolint:cyclop,funlen // a case a write
+func (h happened) others() []trigger { //nolint:cyclop,funlen // a case a write
 	text := workflowplan.Text
 	rule := func(repo, done, pattern string) []trigger {
 		return h.one(repo, eventRule, done, field("rule", workflowplan.Part(field("name", text(pattern)))))
@@ -147,75 +147,75 @@ func (h happened) others() ([]trigger, error) { //nolint:cyclop,funlen // a case
 	}
 	switch p := h.write.Payload.(type) {
 	case prdomain.LabelCreated:
-		return label(p.Repo, doneCreated, p.Name), nil
+		return label(p.Repo, doneCreated, p.Name)
 	case prdomain.LabelChanged:
 		name := p.Label
 		if p.Name != nil {
 			name = *p.Name
 		}
-		return h.one(p.Repo, eventLabel, doneEdited, field("label", labelValue(h.db, p.Repo, name))), nil
+		return h.one(p.Repo, eventLabel, doneEdited, field("label", labelValue(h.db, p.Repo, name)))
 	case prdomain.LabelDeleted:
-		return label(p.Repo, doneDeleted, p.Label), nil
+		return label(p.Repo, doneDeleted, p.Label)
 	case prdomain.MilestoneCreated:
 		return h.allOf(p.Repo, func(repo orgdb.RepoAccess) []otherActivity {
 			var number int
 			h.db.Get(`SELECT max(number) FROM milestones WHERE repo_id = ?`, []any{repo.ID}, &number)
 			return []otherActivity{{event: eventMilestone, activity: doneCreated, payload: []workflowplan.Field{field("milestone", milestoneValue(h.db, p.Repo, number))}}}
-		}, eventMilestone), nil
+		}, eventMilestone)
 	case prdomain.MilestoneChanged:
-		return h.allOf(p.Repo, func(orgdb.RepoAccess) []otherActivity { return h.onMilestone(p) }, eventMilestone), nil
+		return h.allOf(p.Repo, func(orgdb.RepoAccess) []otherActivity { return h.onMilestone(p) }, eventMilestone)
 	case prdomain.MilestoneDeleted:
-		return h.one(p.Repo, eventMilestone, doneDeleted, field("milestone", workflowplan.Part(field("number", workflowplan.Number(float64(p.Number)))))), nil
+		return h.one(p.Repo, eventMilestone, doneDeleted, field("milestone", workflowplan.Part(field("number", workflowplan.Number(float64(p.Number))))))
 	case prdomain.StatusPosted:
-		return h.one(p.Repo, eventStatus, "", statusFields(p)...), nil
+		return h.one(p.Repo, eventStatus, "", statusFields(p)...)
 	case prdomain.BranchProtectionRuleCreated:
-		return rule(p.Repo, doneCreated, p.Pattern), nil
+		return rule(p.Repo, doneCreated, p.Pattern)
 	case prdomain.BranchProtectionRuleEdited:
-		return rule(p.Repo, doneEdited, cmp.Or(p.NewPattern, p.Pattern)), nil
+		return rule(p.Repo, doneEdited, cmp.Or(p.NewPattern, p.Pattern))
 	case prdomain.BranchProtectionRuleDeleted:
-		return rule(p.Repo, doneDeleted, p.Pattern), nil
+		return rule(p.Repo, doneDeleted, p.Pattern)
 	case prdomain.CheckRunCreated:
-		return checks(p.Repo, h.write.Seq), nil
+		return checks(p.Repo, h.write.Seq)
 	case prdomain.CheckRunUpdated:
-		return checks(p.Repo, p.Run), nil
+		return checks(p.Repo, p.Run)
 	case prdomain.CheckRunRerequested:
-		return checks(p.Repo, p.Run), nil
+		return checks(p.Repo, p.Run)
 	case prdomain.CheckRunActionRequested:
-		return checks(p.Repo, p.Run), nil
+		return checks(p.Repo, p.Run)
 	case prdomain.IssueCommentPosted:
-		return h.commented(p.Repo, p.Number, doneCreated, h.write.Seq, &p.Body), nil
+		return h.commented(p.Repo, p.Number, doneCreated, h.write.Seq, &p.Body)
 	case prdomain.IssueCommentEdited:
-		return h.commented(p.Repo, p.Number, doneEdited, p.Comment, &p.Body), nil
+		return h.commented(p.Repo, p.Number, doneEdited, p.Comment, &p.Body)
 	case prdomain.IssueCommentDeleted:
-		return h.commented(p.Repo, p.Number, doneDeleted, p.Comment, nil), nil
+		return h.commented(p.Repo, p.Number, doneDeleted, p.Comment, nil)
 	case prdomain.IssueOpened:
-		return h.allOf(p.Repo, func(orgdb.RepoAccess) []otherActivity { return h.onIssue(`i.id = ?`, ids.Child(h.write.Seq, 1)) }, eventIssues), nil
+		return h.allOf(p.Repo, func(orgdb.RepoAccess) []otherActivity { return h.onIssue(`i.id = ?`, ids.Child(h.write.Seq, 1)) }, eventIssues)
 	case prdomain.IssueTransferred:
 		return append(
 			h.allOf(p.Repo, func(orgdb.RepoAccess) []otherActivity { return h.onIssue(``) }, eventIssues),
 			h.allOf(p.To, func(orgdb.RepoAccess) []otherActivity {
 				return []otherActivity{{event: eventIssues, activity: doneOpened, unknown: unknownMoved}}
-			}, eventIssues)...), nil
+			}, eventIssues)...)
 	case prdomain.IssueEvent:
 		repo, number := p.Issue()
 		return h.allOf(repo, func(a orgdb.RepoAccess) []otherActivity {
 			return h.onIssue(`i.repo_id = ? AND i.number = ?`, a.ID, number)
-		}, eventIssues), nil
+		}, eventIssues)
 	case orgdomain.RepoStarred: // "when the workflow's repository is starred"
-		return h.one(p.Repo, eventWatch, "started"), nil
+		return h.one(p.Repo, eventWatch, "started")
 	case orgdomain.RepoForked:
 		return h.allOf(p.Source, func(orgdb.RepoAccess) []otherActivity {
 			forkee, _ := orgdb.InRepo(h.db, write.Write{Actor: orgdomain.HarnessActor}, p.Owner+"/"+p.Name)
 			return []otherActivity{{event: eventFork, payload: []workflowplan.Field{field("forkee", repoValue(forkee))}}}
-		}, eventFork), nil
+		}, eventFork)
 	case orgdomain.RepoVisibilityChanged:
 		if p.Visibility == orgdomain.Public {
-			return h.one(p.Repo, eventPublic, ""), nil
+			return h.one(p.Repo, eventPublic, "")
 		}
 	case pkgdomain.ContainerManifestPushed, pkgdomain.NPMVersionPublished:
-		return h.published(), nil
+		return h.published()
 	}
-	return nil, nil
+	return nil
 }
 
 // published lists by name the runs for a package's new version, if a repository is linked to it.
@@ -461,24 +461,21 @@ func (h happened) onReview() (named prdomain.IssueEvent, activities []otherActiv
 
 // reviews are the reviews of a pull request, and their comments, which run the files
 // of its test merge: "Last merge commit on the GITHUB_REF branch".
-func (h happened) reviews() ([]trigger, error) {
+func (h happened) reviews() []trigger {
 	named, activities := h.onReview()
 	if named == nil {
-		return nil, nil
+		return nil
 	}
 	name, number := named.Issue()
 	var pull int64
 	h.db.Get(`SELECT p.id FROM pulls p JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ? AND p.number = ?`, []any{key(name), number}, &pull)
 	pr, repo, ok := h.runsOf(pull)
 	if !ok {
-		return nil, nil
+		return nil
 	}
 	var out []trigger
 	for _, a := range activities {
-		t, ok, err := h.pullTrigger(pr, repo, pullActivity{pull: pull, activity: a.activity, more: a.payload}, a.event, h.write.Actor)
-		if err != nil {
-			return nil, err
-		}
+		t, ok := h.pullTrigger(pr, repo, pullActivity{pull: pull, activity: a.activity, more: a.payload}, a.event, h.write.Actor)
 		if !ok {
 			if t, ok = h.other(repo, otherActivity{event: a.event, activity: a.activity, unknown: unknownConflict}, h.write.Actor); ok {
 				t.sha, t.branch = pr.headSHA, pr.head
@@ -487,20 +484,18 @@ func (h happened) reviews() ([]trigger, error) {
 			continue
 		}
 		t.admits, t.message = nil, ""
-		if t.unknown, err = h.needsApproval(pr, repo, h.write.Actor); err != nil {
-			return nil, err
-		}
+		t.unknown = h.needsApproval(pr, repo, h.write.Actor)
 		out = append(out, t)
 	}
-	return out, nil
+	return out
 }
 
 // refs are the branches and tags made, each with its own files, and those deleted, by
 // repository and name.
-func (h happened) refs() ([]trigger, error) {
+func (h happened) refs() []trigger {
 	switch h.write.Payload.(type) {
 	case orgdomain.RepoCreated, orgdomain.RepoForked, orgdomain.RepoGenerated:
-		return nil, nil
+		return nil
 	}
 	var out []trigger
 	for _, m := range h.moves() {
@@ -522,27 +517,21 @@ func (h happened) refs() ([]trigger, error) {
 			if !m.tag && len(workflowsAt(h.db, m.repo, m.after)) == 0 {
 				continue
 			}
-			var err error
-			if t, ok, err = h.at(repo, a, m.after, m.name, short, kind); err != nil {
-				return nil, err
-			}
+			t, ok = h.at(repo, a, m.after, m.name, short, kind)
 		}
 		if ok {
 			out = append(out, t)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // at is an activity as something the files of a branch's or a tag's own commit are for.
-func (h happened) at(repo orgdb.RepoAccess, a otherActivity, sha, ref, short, kind string) (t trigger, ok bool, err error) {
-	store, err := loadStore(h.db.Context(), h.db, repo.ID)
-	if err != nil {
-		return t, false, err
-	}
+func (h happened) at(repo orgdb.RepoAccess, a otherActivity, sha, ref, short, kind string) (t trigger, ok bool) {
+	store := statedb.Must(loadStore(h.db.Context(), h.db, repo.ID))
 	c, there := commitAt(store, sha)
 	if !there || !orgdb.StartsRuns(h.db, repo.ID) || !h.db.Has(`SELECT 1 FROM git_branches WHERE repo_id = ? AND name = ?`, repo.ID, repo.DefaultBranch) {
-		return t, false, nil
+		return t, false
 	}
 	t = trigger{
 		repo: repo, event: a.event, activity: a.activity, actor: h.write.Actor, sha: c.SHA, branch: short, ref: ref,
@@ -551,7 +540,7 @@ func (h happened) at(repo orgdb.RepoAccess, a otherActivity, sha, ref, short, ki
 	t.known = func() map[string]workflowplan.Value {
 		return withEvent(h.db, repo, a.event, h.write.Actor, refKnown(h.db, repo, c.SHA, short, kind), a.activity, a.payload...)
 	}
-	return t, len(t.files) > 0, nil
+	return t, len(t.files) > 0
 }
 
 // releaseNow is a release, for the runs of its events.
@@ -625,10 +614,10 @@ func (h happened) onRelease() (is *releaseNow, done []otherActivity) {
 // releases are the runs that a write about a release starts: of the workflow files of
 // the release's commit, with "Last commit in the tagged release" as their commit and "Tag
 // ref of release refs/tags/<tag_name>" as their ref (documented).
-func (h happened) releases() ([]trigger, error) {
+func (h happened) releases() []trigger {
 	is, done := h.onRelease()
 	if is == nil || len(done) == 0 {
-		return nil, nil
+		return nil
 	}
 	repo, _ := orgdb.RepoAt(h.db, is.Repo)
 	var out []trigger
@@ -638,15 +627,11 @@ func (h happened) releases() ([]trigger, error) {
 			field("id", workflowplan.Number(float64(is.ID))), field("tag_name", workflowplan.Text(is.Tag)),
 			field("draft", workflowplan.Bool(is.Draft)), field("prerelease", workflowplan.Bool(is.Prerelease)),
 		))}
-		t, ok, err := h.at(repo, a, is.Commit, gitmodel.TagsPrefix+is.Tag, is.Tag, refTag)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
+		if t, ok := h.at(repo, a, is.Commit, gitmodel.TagsPrefix+is.Tag, is.Tag, refTag); ok {
 			out = append(out, t)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // runs are a workflow run's own, for the workflows that name it: requested, which "does
@@ -696,31 +681,23 @@ type ranNow struct {
 	first                  string // who triggered it
 	number, attempt        int
 	chained                int
-	stop                   prdomain.Stop
-	waits                  bool
+	status, conclusion     string
 }
 
 func runAt(db statedb.DB, suite int64) (r ranNow, ok bool) {
 	r.suite = suite
-	return r, db.Get(`SELECT wr.run_id, s.repo_id, wr.workflow_name, w.path, wr.event, COALESCE(s.head_branch, ''), s.head_sha, wr.display_title, b.login, f.login, wr.run_number, wr.run_attempt, wr.chained, a.stop, a.waits
+	return r, db.Get(`SELECT wr.run_id, s.repo_id, wr.workflow_name, w.path, wr.event, COALESCE(s.head_branch, ''), s.head_sha, wr.display_title, b.login, f.login, wr.run_number, wr.run_attempt, wr.chained, a.status, a.conclusion
 		FROM workflow_runs wr JOIN check_suites s ON s.id = wr.suite_id JOIN workflows w ON w.id = wr.workflow_id JOIN workflow_attempts a ON a.suite_id = wr.suite_id AND a.attempt = wr.run_attempt
 			JOIN actors b ON b.id = a.actor_id JOIN actors f ON f.id = s.trigger_actor_id WHERE wr.suite_id = ?`, []any{suite},
-		&r.id, &r.repo, &r.name, &r.path, &r.event, &r.branch, &r.sha, &r.title, &r.by, &r.first, &r.number, &r.attempt, &r.chained, &r.stop, &r.waits)
+		&r.id, &r.repo, &r.name, &r.path, &r.event, &r.branch, &r.sha, &r.title, &r.by, &r.first, &r.number, &r.attempt, &r.chained, &r.status, &r.conclusion)
 }
 
 // runFields are the workflow run of a workflow_run, and its workflow.
 func runFields(db statedb.DB, repo orgdb.RepoAccess, r ranNow) []workflowplan.Field {
 	text, number := workflowplan.Text, func(n int64) workflowplan.Value { return workflowplan.Number(float64(n)) }
-	jobs := statedb.Must(runJobs(db.Context(), db, r.suite))
-	plan := statedb.Must(workflowPlan(db.Context(), db, r.suite))
-	status, end := plan.State(jobs, r.stop, r.waits)
-	conclusion := workflowplan.Null()
-	if end != "" {
-		conclusion = text(string(end))
-	}
 	run := []workflowplan.Field{
 		field("id", number(r.id)), field("check_suite_id", number(r.suite)), field("name", text(r.name)), field("path", text(r.path)),
-		field("event", text(r.event)), field("status", text(string(status))), field("conclusion", conclusion),
+		field("event", text(r.event)), field("status", text(r.status)), field("conclusion", textOrNull(r.conclusion)),
 		field("head_branch", text(r.branch)), field("head_sha", text(r.sha)), field("run_attempt", number(int64(r.attempt))), field("run_number", number(int64(r.number))),
 		field("display_title", text(r.title)), field("html_url", text(webURL(repo, "actions/runs", r.id))),
 		field("actor", accountValue(db, r.first)), field("triggering_actor", accountValue(db, r.by)), field("repository", repoValue(repo)),

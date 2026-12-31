@@ -248,7 +248,7 @@ func TestWorkflowJobRead(t *testing.T) {
 		t.Error("another App's run is a job")
 	}
 	suite := mustSuite(t, r, "bob", id, run.SuiteID())
-	if deref(suite.HeadBranch) != "feature" || deref(suite.After) != sha || suite.WorkflowRun.RunNumber != 1 || len(suite.WorkflowRun.Plan) != 2 {
+	if deref(suite.HeadBranch) != "feature" || deref(suite.After) != sha || suite.WorkflowRun.RunNumber != 1 {
 		t.Errorf("the run: %+v %+v", suite, suite.WorkflowRun)
 	}
 	if n := mustSuite(t, r, "bob", id, next.SuiteID()).WorkflowRun.RunNumber; n != 8 {

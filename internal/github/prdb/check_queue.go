@@ -258,8 +258,8 @@ func queueDraft(p write.Payload) write.Draft {
 // followQueues offers what the merge queues do now. A wait that ends at this very second isn't
 // over: more may come in it (landingsDue).
 func followQueues(db statedb.DB, offer func(write.Draft) (goOn bool)) {
-	_, now := db.LastWrite()
 	for _, q := range queuesNow(db, `TRUE`) {
+		_, now := db.LastWrite()
 		if next, from, ok := q.landing(db); ok && now.After(from) && !offer(queueDraft(next)) {
 			return
 		}

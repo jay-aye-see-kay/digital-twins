@@ -84,12 +84,13 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 	}
 	type row struct {
 		CheckSuiteState
-		rerequested bool
+		rerequested, isRun bool
 	}
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, rows.Scan(&x.ID, &x.RepoID, &x.AppID, &x.rerequested)
-	}, `SELECT s.id, s.repo_id, s.app_id, s.rerequested FROM check_suites s WHERE `+cond+` ORDER BY s.id`, args...)
+		return x, rows.Scan(&x.ID, &x.RepoID, &x.AppID, &x.rerequested, &x.isRun, &x.Status)
+	}, `SELECT s.id, s.repo_id, s.app_id, s.rerequested, wa.status IS NOT NULL, COALESCE(wa.status, '')
+		FROM check_suites s LEFT JOIN workflow_runs wr ON wr.suite_id = s.id LEFT JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt WHERE `+cond+` ORDER BY s.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -99,38 +100,14 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 	}
 	out := make([]CheckSuiteState, 0, len(rows))
 	for _, x := range rows {
-		plan, err := workflowPlan(ctx, db, x.ID)
-		if err != nil {
-			return nil, err
-		}
-		if plan != nil {
-			if x.Status, err = planStateNow(ctx, db, x.ID, plan); err != nil {
+		if !x.isRun {
+			if x.Status, err = suiteStatus(ctx, db, x.ID, x.rerequested, now); err != nil {
 				return nil, err
 			}
-			out = append(out, x.CheckSuiteState)
-			continue
-		}
-		if x.Status, err = suiteStatus(ctx, db, x.ID, x.rerequested, now); err != nil {
-			return nil, err
 		}
 		out = append(out, x.CheckSuiteState)
 	}
 	return out, nil
-}
-
-func planStateNow(ctx context.Context, q statedb.Querier, suite int64, plan prdomain.Plan) (prdomain.CheckStatus, error) {
-	jobs, err := runJobs(ctx, q, suite)
-	if err != nil {
-		return "", err
-	}
-	var stop prdomain.Stop
-	var waits bool
-	if _, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) { return struct{}{}, rows.Scan(&stop, &waits) },
-		`SELECT wa.stop, wa.waits FROM workflow_runs wr JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt WHERE wr.suite_id = ?`, suite); err != nil {
-		return "", err
-	}
-	status, _ := plan.State(jobs, stop, waits)
-	return status, nil
 }
 
 // WorkflowRunState is a workflow run in its latest attempt: whose it is, its status as

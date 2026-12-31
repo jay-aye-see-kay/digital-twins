@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -26,16 +27,9 @@ const (
 )
 
 // Concurrency is a file's `concurrency`, of a run or of a job, worked out.
-type Concurrency struct {
-	// Group is the name, told apart without its case in the repository.
-	Group string `json:"group"`
-	// CancelInProgress is that what holds the group is to end, and not only what waits in it.
-	CancelInProgress bool `json:"cancel_in_progress,omitempty"`
-	// Queue is QueueMax for one that waits behind those that wait already.
-	Queue string `json:"queue,omitempty"`
-}
+type Concurrency = workflowplan.Concurrency
 
-func (c *Concurrency) check(of string) error {
+func checkGroup(c *Concurrency, of string) error {
 	switch {
 	case c == nil:
 	case strings.TrimSpace(c.Group) == "":
@@ -48,8 +42,8 @@ func (c *Concurrency) check(of string) error {
 	return nil
 }
 
-// name is the group's, "" for none.
-func (c *Concurrency) name() string {
+// groupName is the group's, "" for none.
+func groupName(c *Concurrency) string {
 	if c == nil {
 		return ""
 	}

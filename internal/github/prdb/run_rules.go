@@ -83,21 +83,27 @@ func forgetGoneJobs(tx statedb.Tx) {
 	}
 }
 
-// ruledReport is the report that a rule has a runner make next of a job, or why GitHub wouldn't
-// have it. A job that can't end as its rule says fails, and its log says why.
-func ruledReport(db statedb.DB, due runners.Due[prdomain.JobOutcome]) (prdomain.CheckRunUpdated, error) {
+// ruledJob is a job that a rule has something due of, and its run.
+func ruledJob(db statedb.DB, due runners.Due[prdomain.JobOutcome]) (r prdomain.Ruled, run prdomain.RunNow) {
 	var suite int64
-	r := prdomain.Ruled{Due: due}
+	r.Due = due
 	db.Get(`SELECT suite_id, name FROM check_runs WHERE id = ?`, []any{due.Job}, &suite, &r.Name)
-	run, _ := runNow(db, suite, due.At)
+	run, _ = runNow(db, suite, due.At)
+	r.Repo = run.Repo
 	for place, j := range run.Jobs {
 		if ruleJob(j.ID) == due.Job {
 			r.JobNow, r.Planned = j, run.Plan[place-1]
 		}
 	}
+	return r, run
+}
+
+// ruledReport is the report that a rule has a runner make next of a job, or why GitHub wouldn't
+// have it. A job that can't end as its rule says fails, and its log says why.
+func ruledReport(db statedb.DB, due runners.Due[prdomain.JobOutcome]) (prdomain.CheckRunUpdated, error) {
+	r, run := ruledJob(db, due)
 	taken := func(p prdomain.CheckRunUpdated) (prdomain.CheckRunUpdated, error) {
-		p.Repo, p.Run = run.Repo, r.ID
-		return p, checkCheckRunUpdated(db, write.Write{At: due.At, Actor: orgdomain.ActionsBot, Payload: p}, p)
+		return p, checkReport(db, write.Write{At: due.At, Actor: orgdomain.ActionsBot, Payload: p}, p, &run)
 	}
 	up, err := taken(r.Reports())
 	if err != nil && due.Ends {
@@ -106,14 +112,24 @@ func ruledReport(db statedb.DB, due runners.Due[prdomain.JobOutcome]) (prdomain.
 	return up, err
 }
 
-// rulesDue offers what the runner rules have due.
+// rulesDue offers what the runner rules have due. A start in a repository that isn't archived is
+// always taken. An end may not be, or not as the rule has it.
 func rulesDue(db statedb.DB, until time.Time, offer func(time.Time, func() write.Draft) (goOn bool)) {
 	live := func(due runners.Due[prdomain.JobOutcome]) (from time.Time, ok bool) {
 		return from, !db.Has(`SELECT 1 FROM check_runs c JOIN repos r ON r.id = c.repo_id WHERE c.id = ? AND r.archived`, due.Job)
 	}
+	by := func(up prdomain.CheckRunUpdated) write.Draft {
+		return write.Draft{Actor: orgdomain.ActionsBot, Payload: up}
+	}
 	runners.Next(db, until, live, func(due runners.Due[prdomain.JobOutcome]) (goOn bool) {
+		if !due.Ends {
+			return offer(due.At, func() write.Draft {
+				job, _ := ruledJob(db, due)
+				return by(job.Reports())
+			})
+		}
 		up, err := ruledReport(db, due)
-		return err != nil || offer(due.At, func() write.Draft { return write.Draft{Actor: orgdomain.ActionsBot, Payload: up} })
+		return err != nil || offer(due.At, func() write.Draft { return by(up) })
 	})
 }
 

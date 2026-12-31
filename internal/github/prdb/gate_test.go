@@ -116,6 +116,34 @@ func TestMergeStateFromChecks(t *testing.T) {
 		{"the status passes, the run still failed", func(*story.World) { api.Status(head(), "build").By("bob").Success() }, prdb.MergeStateBlocked},
 		{"build rerun and passing", func(*story.World) { ci.CheckRun(head(), "build").Completes("success", nil) }, prdb.MergeStateClean},
 		{"the rule cleared", func(*story.World) { api.By("alice").RequireChecks("main", false) }, prdb.MergeStateClean},
+		{"an optional run fails", func(*story.World) { ci.CheckRun(head(), "size").Completes("failure", nil) }, prdb.MergeStateUnstable},
+		{"another of its name passes", func(*story.World) { ci.CheckRun(head(), "size").Completes("success", nil) }, prdb.MergeStateClean},
+	})
+}
+
+// TestMissingRunBesideALaterOne: a run that couldn't be started holds nothing once a later one of its
+// workflow is there, though all of that one's jobs passed and nobody requires them.
+func TestMissingRunBesideALaterOne(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	const file = `name: CI
+on: [push, pull_request]
+jobs:
+  a: {name: "a-${{ github.event_name }}", runs-on: x, steps: [{run: a}]}
+  b: {name: "b-${{ github.event.compare }}", runs-on: x, steps: [{run: b}]}
+`
+	checkGateSteps(t, w, []gateStep{
+		{"the push's run can't be planned", func(*story.World) { api.Branch("feature").By("bob").Push(story.Commit("CI").File(ciFile, file)) }, prdb.MergeStateUnstable},
+		{"the pull request's passes", func(*story.World) {
+			run := api.Workflow(ciFile, "CI").Started(api.RefSHA("feature"), "pull_request")
+			run.Job("a-pull_request").Starts().Succeeds()
+			run.Job("b-").Starts().Succeeds()
+		}, prdb.MergeStateClean},
+		{"a job of the push's is required", func(*story.World) {
+			api.By("alice").RequireChecks("main", false, prdomain.RequiredCheck{Context: "a-push"})
+		}, prdb.MergeStateBlocked},
+		{"a status says it passed", func(*story.World) { api.Status(api.RefSHA("feature"), "a-push").By("bob").Success() }, prdb.MergeStateClean},
 	})
 }
 

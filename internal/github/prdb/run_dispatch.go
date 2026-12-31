@@ -36,10 +36,8 @@ func checkWorkflowDispatched(db statedb.DB, w write.Write, p prdomain.WorkflowDi
 		return err
 	}
 	// Whether the run can be made is asked of what will make it.
-	is, err := (&starting{db: db, write: w}).plan(t, f)
+	is := (&starting{db: db, write: w}).plan(t, f)
 	switch {
-	case err != nil:
-		panic(err) // as DB's own do
 	case is.missing == nil:
 		return nil
 	case is.missing.Whose == workflowfile.GitHub:
@@ -152,15 +150,12 @@ func checkRepositoryDispatched(db statedb.DB, w write.Write, p prdomain.Reposito
 
 // dispatches are what a dispatch starts: a repository_dispatch, the files of the "Last commit on
 // default branch".
-func (h happened) dispatches() ([]trigger, error) {
+func (h happened) dispatches() []trigger {
 	switch p := h.write.Payload.(type) {
 	case prdomain.WorkflowDispatched:
-		a, err := orgdb.InRepo(h.db, h.write, p.Repo)
-		if err != nil {
-			return nil, err
-		}
+		a := statedb.Must(orgdb.InRepo(h.db, h.write, p.Repo))
 		if t, _, err := dispatched(h.db, a, h.write, p); err == nil && orgdb.StartsRuns(h.db, a.ID) { // where the harness tells of the runs, it does
-			return []trigger{t}, nil
+			return []trigger{t}
 		}
 	case prdomain.RepositoryDispatched:
 		return h.allOf(p.Repo, func(a orgdb.RepoAccess) []otherActivity {
@@ -171,7 +166,7 @@ func (h happened) dispatches() ([]trigger, error) {
 			return []otherActivity{{event: workflowfile.EventRepoDispatch, activity: p.Type, title: p.Type, payload: []workflowplan.Field{
 				field("branch", workflowplan.Text(a.DefaultBranch)), field("client_payload", sent),
 			}}}
-		}, workflowfile.EventRepoDispatch), nil
+		}, workflowfile.EventRepoDispatch)
 	}
-	return nil, nil
+	return nil
 }

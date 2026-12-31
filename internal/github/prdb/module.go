@@ -11,6 +11,7 @@ package prdb
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -185,8 +186,8 @@ func seen(c statedb.Change) statedb.Change {
 //     workflow_files: which workflow files each default branch has
 //     (apply_workflow_files.go, card 310), after a write that can move it or
 //     choose another.
-//     owed: a write that was owed is made (owed.go). run_steps: what comes next
-//     of the workflow runs that the write changed (run_steps.go). run_starts:
+//     owed: a write that was owed is made (owed.go). run_steps: the state
+//     of the workflow runs that the write changed, and what comes next (run_steps.go). run_starts:
 //     the workflow runs that the write starts, one that is over with it
 //     included, owed next, and those that can't be started, which the gate
 //     counts (run_starts.go). schedules: those of the default branches that
@@ -310,6 +311,9 @@ func null(s string) any {
 	}
 	return s
 }
+
+// inJSON is what a column has as JSON, which statedb.ScanJSON reads.
+func inJSON(v any) string { return string(statedb.Must(json.Marshal(v))) }
 
 func b2i(b bool) int {
 	if b {

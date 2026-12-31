@@ -109,8 +109,12 @@ func (r *Reader) ConcurrencyGroupsOfRun(ctx context.Context, v Viewer, repoID, r
 	if err != nil {
 		return nil, err
 	}
+	plan, err := workflowPlan(ctx, e.db, s.ID)
+	if err != nil {
+		return nil, err
+	}
 	says := []*prdomain.Concurrency{s.WorkflowRun.Concurrency}
-	for _, j := range s.WorkflowRun.Plan {
+	for _, j := range plan {
 		says = append(says, j.Concurrency)
 	}
 	out := []ConcurrencyGroup{}
