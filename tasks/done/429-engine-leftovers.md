@@ -30,7 +30,7 @@ Each only if it proves right and simpler or faster; what doesn't is dropped, wit
 ## Done when
 
 - [x] What was done, its lines and its times before and after are in the Outcome, and so is what was dropped and why.
-- [ ] `mise run verify` passes on `follow-ups`.
+- [x] `mise run verify` passes on `follow-ups`.
 
 ## Outcome
 
