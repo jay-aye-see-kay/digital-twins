@@ -1,6 +1,7 @@
 package prdb_test
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/writetypes"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -327,6 +329,37 @@ func TestSizeIsTheContents(t *testing.T) {
 		})
 		if sizes := tw.strings(`SELECT max(size) > 1 FROM repos`); sizes[0] != "1" {
 			t.Errorf("%s: no repository has more than 1 KB", name)
+		}
+	}
+}
+
+// TestFilesAreTheTrees: the files that a commit has in the rows, which are written by what differs
+// from its parent's, are those of its tree, each with its mode.
+func TestFilesAreTheTrees(t *testing.T) {
+	t.Parallel()
+	for name, tell := range map[string]func() *story.World{"heads": headsThatMove, "git's pushes": gitsPushes} {
+		w := tell()
+		writes, err := w.Writes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw := newTwin(t)
+		tw.redo(writes, nil)
+		store, modes := tw.Git("acme/api"), map[string]bool{}
+		for _, sha := range store.Commits() {
+			c, _ := store.Commit(sha)
+			var want []string
+			for _, path := range slices.Sorted(maps.Keys(c.Files)) {
+				want = append(want, fmt.Sprintf("%s %s %s", c.ModeOf(path), gitmodel.BlobSHA(c.Files[path]), path))
+				modes[string(c.ModeOf(path))] = true
+			}
+			got := tw.strings(`SELECT DISTINCT mode || ' ' || blob_sha || ' ' || path FROM git_files WHERE sha = ? ORDER BY path`, sha)
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: commit %s has %v, want %v", name, sha, got, want)
+			}
+		}
+		if len(store.Commits()) < 4 || name == "git's pushes" && len(modes) < 2 {
+			t.Errorf("%s: %d commits, with the modes %v", name, len(store.Commits()), modes)
 		}
 	}
 }

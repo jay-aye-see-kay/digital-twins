@@ -151,6 +151,10 @@ func checkCounts(t *testing.T, writes []write.Write) {
 		if len(bad) != 0 {
 			t.Fatalf("write %d (%s): open_issues is wrong for %v", wr.Seq, wr.Type(), bad)
 		}
+		// And a pull request's open is its issue's state.
+		if bad := w.strings(`SELECT p.id FROM pulls p JOIN issues i ON i.pull_id = p.id WHERE p.open <> (i.state = 'open')`); len(bad) != 0 {
+			t.Fatalf("write %d (%s): open is wrong for %v", wr.Seq, wr.Type(), bad)
+		}
 	})
 }
 

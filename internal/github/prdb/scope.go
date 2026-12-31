@@ -6,10 +6,10 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// A system may work everything out again after every write, and most do. Those that a
-// large repository made slow do less. After which types one runs at all is a column of the
-// write type table (writetypes), which a new type has to fill. Of what one then looks at,
-// what it skips is named here, so that a write nobody thought of costs time, and not an
+// A system may work everything out again after every write, and some do. Those that a
+// large repository made slow look at what the write can have changed, and so cost the same
+// in one. After which types one runs at all is a column of the write type table (writetypes),
+// which a new type has to fill. What one then skips is named here, so that a write nobody thought of costs time, and not an
 // answer. TestNarrowSystemsMissNothing compares each database with one whose systems skip
 // nothing, by either (everywhere), after each write of every story and of random worlds, and
 // has each cell of the table seen to be right.
@@ -39,8 +39,10 @@ type scope struct {
 	args  []any
 }
 
-// everyPull is all there are.
-func everyPull() scope { return scope{where: `TRUE`} }
+// everyPull is all there are, onePull one by its ID, and pullsIn those of a repository.
+func everyPull() scope         { return scope{where: `TRUE`} }
+func onePull(id int64) scope   { return scope{`id = ?1`, []any{id}} }
+func pullsIn(repo int64) scope { return scope{`repo_id = ?1`, []any{repo}} }
 
 // landedOn is the branch that a push, or what lands as one, moved (prdomain.LandedOn).
 func landedOn(tx statedb.Tx, w write.Write) (repo int64, branch string, ok bool) {
@@ -65,7 +67,7 @@ func gitScope(tx statedb.Tx, w write.Write) (scope, bool) {
 	}
 	switch p := w.Payload.(type) {
 	case prdomain.PROpened:
-		return scope{`id = ?1`, []any{w.Seq}}, true
+		return onePull(w.Seq), true
 	case prdomain.PRReopened:
 		return pullOf(tx, p), true
 	case prdomain.PREdited:
@@ -93,7 +95,7 @@ func gatePullsOf(tx statedb.Tx, w write.Write, repo int64) scope {
 	}
 	switch p := w.Payload.(type) {
 	case prdomain.PROpened:
-		return scope{`id = ?1`, []any{w.Seq}}
+		return onePull(w.Seq)
 	case prdomain.HeadRefDeleted:
 		return scope{retargetedWhere, []any{w.Seq}}
 	case prdomain.PRReopened, prdomain.PREdited, prdomain.ReviewSubmitted, prdomain.ReviewCommentDeleted, prdomain.ReviewThreadResolved, prdomain.ReviewThreadUnresolved:
@@ -127,7 +129,7 @@ func decidedPulls(tx statedb.Tx, w write.Write) scope {
 	var repo string
 	switch p := w.Payload.(type) {
 	case prdomain.PROpened:
-		return scope{`id = ?1`, []any{w.Seq}}
+		return onePull(w.Seq)
 	case prdomain.PREdited, prdomain.PRReopened, prdomain.ReviewSubmitted, prdomain.ReviewDismissed:
 		return pullOf(tx, p.(prdomain.IssueEvent)) //nolint:forcetypeassert // each case is one (issue_event.go)
 	case prdomain.RefCreated, prdomain.RefDeleted, prdomain.CommitReverted: // of a branch that no pull request names (checkNoPullOf)
@@ -143,5 +145,5 @@ func decidedPulls(tx statedb.Tx, w write.Write) scope {
 			return everyPull() // whom the organisation lets write, or whom a team has
 		}
 	}
-	return scope{`repo_id = ?1`, []any{repoIDOf(tx, repo)}}
+	return pullsIn(repoIDOf(tx, repo))
 }

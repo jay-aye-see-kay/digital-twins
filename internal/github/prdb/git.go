@@ -52,6 +52,7 @@ func insertCommit(tx statedb.Tx, w write.Write, repoID int64, in *gitmodel.Store
 		parent, _ = in.Commit(c.Parents[0])
 	}
 	insertFiles(tx, repoID, c, parent)
+	keepCommit(tx, repoID, c)
 }
 
 // insertFiles records a commit's whole tree, which is its parent's but for a few files, and the

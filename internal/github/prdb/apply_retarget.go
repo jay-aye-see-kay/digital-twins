@@ -20,10 +20,9 @@ import (
 // retargeted, not what their timelines show).
 //
 // A pull request moved takes the new base's tip as its base_sha, as an
-// edit's base change does (applyPREdited); pull_git and threads recompute it
-// (gitScope covers the merged pull request's base), mergeable makes its test
-// merge again (mergeMoves) and the updated_at system bumps it (bump.go), all
-// read from the events the move wrote (retargetedWhere). A rename moves no
+// edit's base change does (applyPREdited); pull_git and threads recompute it,
+// mergeable makes its test merge again (gitScope) and the updated_at system bumps it (movedBump), all
+// read from the events the move wrote. A rename moves no
 // commit, so its pull requests keep their base_sha and only the name
 // changes. All believed: no capture has a retarget.
 

@@ -157,8 +157,8 @@ After the change, every module's systems run in the order listed in `module.go`,
 
 One that a large repository made slow does less, in two ways:
 
-1. **`System.Runs`** lists every type with whether it runs after it. `statedb.New` refuses a type that isn't there. GitHub's come from the [write type table](writes.md#adding-a-write-type) (`gate`, `size`, `rules`).
-2. **[`scope.go`](../internal/github/prdb/scope.go)** says what it needn't look at. A write that it doesn't know has it look at everything. `merge_queue` goes by `prdomain.MovesQueues`, as the webhooks do.
+1. **`System.Runs`** lists every type with whether it runs after it. `statedb.New` refuses a type that isn't there. GitHub's come from the [write type table](writes.md#adding-a-write-type) (`gate`, `rules`).
+2. **[`scope.go`](../internal/github/prdb/scope.go)** says of which pull requests a write can have changed something. A write that it doesn't know has a system look at everything. Which branch one moved is `landedOn`, and which refs it touched at all, whatever wrote them, is rows: `touched_refs`, by triggers, by which a branch gets its layers anew. `merge_queue` goes by `prdomain.MovesQueues`, as the webhooks do.
 
 `TestNarrowSystemsMissNothing` runs a second twin that skips nothing beside the first, and compares. Tell a new type in `scope_stories_test.go`, and what a system newly reads or writes in `watch_test.go`.
 
@@ -185,13 +185,13 @@ There is no index. A search reads every row that the viewer can see, and `intern
 
 ### What is kept in memory
 
-`statedb.KeptBy` keeps a value for one database, dropped if a write rolls back. Keep only what no later write changes: a repository's commits and objects (`store.go`), workflow files by their text, a workflow run's plan, and who has a commit in the history of a commit (`read_assoc.go`). `TestKeptStoresAreAsLoaded` checks the first.
+`statedb.KeptBy` keeps a value for one database, dropped if a write rolls back. Keep what no later write changes, or what the rows say has changed since: a repository's git store, whose commits and objects stay and whose refs are read again where `ref_moves` has them (`store.go`), workflow files by their text, a workflow run's plan, and who has a commit in the history of a commit (`read_assoc.go`). `TestKeptStoresAreAsLoaded` checks the first.
 
 ## Deleting a repository
 
 `repo_deleted` deletes the `repos` row, and the database does the rest: a table that references a repository, or anything under one, declares `ON DELETE CASCADE`, or `SET NULL` for an optional reference.
 
-`orgdb` owns `repos`. `prdb` writes the columns that follow from its own tables: `pushed_at` and `is_empty` (`orgdb.RecordPush`), `open_issues`, `size`, and `default_branch` as that branch is renamed.
+`orgdb` owns `repos`. `prdb` writes the columns that follow from its own tables: `pushed_at` and `is_empty` (`orgdb.RecordPush`), `open_issues` (by triggers on `issues`), `size` (as a commit brings new contents), and `default_branch` as that branch is renamed.
 
 ## Testing a write
 

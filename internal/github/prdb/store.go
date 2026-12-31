@@ -102,8 +102,8 @@ func (k *keptStore) catchUp(ctx context.Context, q statedb.Querier, repoID int64
 	return k.addRefs(ctx, q, repoID)
 }
 
-// addRefs has the refs be where the writes since the last time left them, of which it may have seen
-// the last in the middle, and this one, if one is being made, has touched them.
+// addRefs has the refs be where the writes since the last time left them, and where this one, if one
+// is being made, has touched them.
 func (k *keptStore) addRefs(ctx context.Context, q statedb.Querier, repoID int64) error {
 	_, err := queryAll(ctx, q, func(r *sql.Rows) (none struct{}, err error) {
 		var name string
@@ -118,9 +118,22 @@ func (k *keptStore) addRefs(ctx context.Context, q statedb.Querier, repoID int64
 			k.store.DeleteRef(name)
 		}
 		return none, nil
-	}, `SELECT name, sha, seq FROM ref_moves WHERE repo_id = ?1 AND seq >= ?2 AND name NOT IN (SELECT name FROM touched_refs WHERE repo_id = ?1)
+	}, `SELECT name, sha, seq FROM ref_moves WHERE repo_id = ?1 AND seq > ?2 AND name NOT IN (SELECT name FROM touched_refs WHERE repo_id = ?1)
 		UNION ALL SELECT name, sha, 0 FROM touched WHERE repo_id = ?1`, repoID, k.moved)
 	return err
+}
+
+// keepCommit gives the store that is kept of a repository a commit that a write has just made, so
+// that nobody reads its whole tree back.
+func keepCommit(tx statedb.Tx, repoID int64, c *gitmodel.Commit) {
+	if err := statedb.KeptBy(tx, storeKey(repoID), newKeptStore, func(k *keptStore) error {
+		if !k.has(c.SHA) {
+			k.store.Add(c)
+		}
+		return nil
+	}); err != nil {
+		panic(err)
+	}
 }
 
 func (k *keptStore) has(sha string) bool {

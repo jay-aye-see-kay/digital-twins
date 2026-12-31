@@ -120,7 +120,7 @@ type Layer struct {
 
 The number in a merge's refusal (`At least 2 approving reviews…`) is the highest of the layers that hold the merger, so one they get past doesn't raise it. `Reader.RequiredApprovals` is the highest of all the layers, whoever looks.
 
-**In SQL** ([apply_layers.go](../internal/github/prdb/apply_layers.go)) `branch_layers` is a system's table, one row per branch and source (`rule_id` or `ruleset_id`), kept after every write, since a new default branch changes what `~DEFAULT_BRANCH` matches, and the view `branch_asks` its strictest, `AsksOf` as `MAX` of each column. The view `branch_layer_checks` has every context they require. The decision and gate systems read those; `branch_protection` stays protection's own.
+**In SQL** ([apply_layers.go](../internal/github/prdb/apply_layers.go)) `branch_layers` is a system's table, one row per branch and source (`rule_id` or `ruleset_id`), written for the branches that a write touches, and for all where a rule, a ruleset or the default branch changes, and the view `branch_asks` its strictest, `AsksOf` as `MAX` of each column. The view `branch_layer_checks` has every context they require. The decision and gate systems read those; `branch_protection` stays protection's own.
 
 ## Who gets past
 

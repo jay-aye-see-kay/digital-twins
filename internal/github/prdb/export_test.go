@@ -161,7 +161,11 @@ func leafOf(c *gitmodel.Commit) string {
 // plain is a commit by what anybody can read of it.
 func plain(c *gitmodel.Commit) []any {
 	raw, objects := c.Raw()
-	return []any{c.SHA, c.Tree, c.Parents, c.Author, c.Committer, c.Message, c.Files, c.Modes, raw, objects}
+	modes := map[string]gitmodel.Mode{} // of every file, as a plain one's needn't be in c.Modes
+	for path := range c.Files {
+		modes[path] = c.ModeOf(path)
+	}
+	return []any{c.SHA, c.Tree, c.Parents, c.Author, c.Committer, c.Message, modes, fmt.Sprint(c.Files), raw, objects}
 }
 
 // PayloadUnknown are the members of `github.event` that nobody here knows, for an event.

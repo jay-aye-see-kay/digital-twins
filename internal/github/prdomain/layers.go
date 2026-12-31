@@ -107,13 +107,12 @@ func (l Layer) AsksOfMerge() bool {
 type Asks struct {
 	Approvals                          int
 	DismissStale, CodeOwners, LastPush bool
-	// Checks says a layer has a checks rule, and Strict that one asks for the
-	// head to have the base's tip.
-	Checks, Strict bool
-	Conversations  bool
-	Signatures     bool
-	LinearHistory  bool
-	Lock           bool
+	// Strict says a layer asks for the head to have the base's tip.
+	Strict        bool
+	Conversations bool
+	Signatures    bool
+	LinearHistory bool
+	Lock          bool
 	// Update says a layer lets nobody move the branch.
 	Update bool
 	// Restricted says a layer says who may push.
@@ -130,7 +129,6 @@ func AsksOf(layers []Layer) Asks {
 			DismissStale:  out.DismissStale || rv.DismissStale,
 			CodeOwners:    out.CodeOwners || rv.CodeOwners,
 			LastPush:      out.LastPush || rv.LastPush,
-			Checks:        out.Checks || r.Checks != nil,
 			Strict:        out.Strict || l.strict(),
 			Conversations: out.Conversations || r.Conversations,
 			Signatures:    out.Signatures || r.Signatures,

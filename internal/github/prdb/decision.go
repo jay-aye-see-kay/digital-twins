@@ -183,7 +183,7 @@ func (r *Reader) LayerDecision(ctx context.Context, v Viewer, p Pull, l prdomain
 // decisionUnder is what the reviews of a pull request are to these layers of its
 // base.
 func (e *env) decisionUnder(ctx context.Context, p Pull, layers []prdomain.Layer) (prdomain.Decision, error) {
-	votes, err := votesOf(ctx, e.db, scope{`id = ?1`, []any{p.ID}})
+	votes, err := votesOf(ctx, e.db, onePull(p.ID))
 	if err != nil {
 		return prdomain.Decision{}, err
 	}

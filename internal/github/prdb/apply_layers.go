@@ -82,11 +82,13 @@ const (
 // says. The rows of a branch that is gone go with it, or, where a pull request names it still,
 // stay: nobody asks for the layers of a name that nothing has.
 func runBranchLayers(tx statedb.Tx, w write.Write, everywhere bool) {
-	branches, repos := touchedBranches+` EXCEPT `+goneBranches, `repo_id IN (SELECT repo_id FROM touched_refs)`
-	if _, ok := layerScope(w); ok || everywhere {
-		branches, repos = layeredBranches, `TRUE`
+	branches := touchedBranches + ` EXCEPT ` + goneBranches
+	_, all := layerScope(w)
+	if all = all || everywhere; all {
+		branches = layeredBranches
 	}
-	for _, repo := range statedb.All(tx.DB, statedb.Column[int64], `SELECT repo_id FROM branch_rules WHERE `+repos+` UNION SELECT repo_id FROM rulesets WHERE `+repos+` ORDER BY repo_id`) {
+	for _, repo := range statedb.All(tx.DB, statedb.Column[int64], `SELECT repo_id FROM (SELECT repo_id FROM branch_rules UNION SELECT repo_id FROM rulesets)
+		WHERE ? OR repo_id IN (SELECT repo_id FROM touched_refs) ORDER BY repo_id`, all) {
 		rules := statedb.All(tx.DB, func(r *sql.Rows) (x ruled, err error) { return x, r.Scan(&x.id, &x.pattern) }, `SELECT id, pattern FROM branch_rules WHERE repo_id = ? ORDER BY id`, repo)
 		rulesets := layerRulesets(tx, repo)
 		main := statedb.One[string](tx.DB, `SELECT default_branch FROM repos WHERE id = ?`, repo)

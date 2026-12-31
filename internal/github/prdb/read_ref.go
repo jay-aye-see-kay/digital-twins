@@ -36,7 +36,7 @@ func (r *Reader) GitRefs(ctx context.Context, v Viewer, repo string) (GitRefs, e
 	return r.GitRefsUnder(ctx, v, repo, "")
 }
 
-// GitRefsUnder are those of them whose names begin with a prefix.
+// GitRefsUnder are GitRefs whose names begin with a prefix.
 func (r *Reader) GitRefsUnder(ctx context.Context, v Viewer, repo, prefix string) (GitRefs, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
@@ -49,19 +49,19 @@ func (r *Reader) GitRefsUnder(ctx context.Context, v Viewer, repo, prefix string
 	branches, err := queryAll(ctx, e.db, func(rows *sql.Rows) (GitRef, error) {
 		g := GitRef{Kind: KindCommit}
 		return g, rows.Scan(&g.Name, &g.SHA)
-	}, `SELECT 'refs/heads/' || name, tip_sha FROM git_branches WHERE repo_id = ?1 AND substr('refs/heads/' || name, 1, length(?2)) = ?2`, repoID, prefix)
+	}, `SELECT 'refs/heads/' || name, tip_sha FROM git_branches WHERE repo_id = ?1 AND instr('refs/heads/' || name, ?2) = 1`, repoID, prefix)
 	if err != nil {
 		return GitRefs{}, err
 	}
 	direct, err := queryAll(ctx, e.db, func(rows *sql.Rows) (GitRef, error) {
 		var g GitRef
 		return g, rows.Scan(&g.Name, &g.SHA, &g.Kind)
-	}, `SELECT name, sha, kind FROM git_refs WHERE repo_id = ?1 AND substr(name, 1, length(?2)) = ?2`, repoID, prefix)
+	}, `SELECT name, sha, kind FROM git_refs WHERE repo_id = ?1 AND instr(name, ?2) = 1`, repoID, prefix)
 	if err != nil {
 		return GitRefs{}, err
 	}
 	refs := slices.Concat(branches, direct)
-	if strings.HasPrefix(gitmodel.PullsPrefix, prefix) || strings.HasPrefix(prefix, gitmodel.PullsPrefix) {
+	if n := min(len(prefix), len(gitmodel.PullsPrefix)); prefix[:n] == gitmodel.PullsPrefix[:n] { // it can be of one
 		pulls, err := pullRefs(ctx, e.db, repoID)
 		if err != nil {
 			return GitRefs{}, err

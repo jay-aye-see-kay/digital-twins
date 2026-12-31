@@ -404,20 +404,23 @@ func actionsConfiguration(do func(string, write.Payload), repo string) {
 	do("alice", orgdomain.ActionsSettingsChanged{Org: "acme", RetentionDays: new(60)})
 }
 
-// gitsPushes has git bring files with a branch it makes, and with one that it moves.
+// gitsPushes has git bring files with a branch it makes, and with one that it moves, and then make a
+// file executable.
 func gitsPushes() *story.World {
 	w, api, _ := askedWorld(prdomain.ProtectionRule{})
 	by := gitmodel.Signature{Name: "Bob", Email: "bob@example.com", When: w.Now()}
-	pushed := func(kb int, parent string) (sha string, objects []prdomain.PushedObject) {
+	pushed := func(kb int, mode, parent string) (sha string, objects []prdomain.PushedObject) {
 		blob := gitmodel.NewObject("blob", bytes.Repeat([]byte("x"), kb<<10))
 		id := statedb.Must(hex.DecodeString(blob.SHA))
-		tree := gitmodel.NewObject("tree", append([]byte("100644 big.txt\x00"), id...))
+		tree := gitmodel.NewObject("tree", append([]byte(mode+" big.txt\x00"), id...))
 		c := gitmodel.NewObject("commit", gitmodel.CommitObject{Tree: tree.SHA, Parents: []string{parent}, Author: by, Committer: by, Message: "Big\n"}.Encode())
 		return c.SHA, []prdomain.PushedObject{prdomain.NewPushedObject(blob), prdomain.NewPushedObject(tree), prdomain.NewPushedObject(c)}
 	}
-	first, objects := pushed(10, api.RefSHA("main"))
+	first, objects := pushed(10, "100644", api.RefSHA("main"))
 	w.Do("bob", prdomain.RefCreated{Repo: "acme/api", Ref: gitmodel.HeadsPrefix + "big", SHA: first, Objects: objects})
-	second, objects := pushed(20, first)
+	second, objects := pushed(20, "100644", first)
 	w.Do("bob", prdomain.RefUpdated{Repo: "acme/api", Ref: gitmodel.HeadsPrefix + "big", SHA: second, Objects: objects})
+	third, objects := pushed(20, "100755", second)
+	w.Do("bob", prdomain.RefUpdated{Repo: "acme/api", Ref: gitmodel.HeadsPrefix + "big", SHA: third, Objects: objects})
 	return w
 }

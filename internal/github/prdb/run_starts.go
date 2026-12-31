@@ -97,7 +97,7 @@ func runRunStarts(tx statedb.Tx, w write.Write) {
 		return
 	}
 	if p, ok := w.Payload.(prdomain.WorkflowRunsDismissed); ok { // which its change forgot
-		missingChanged(tx, w, scope{`repo_id = ?1`, []any{repoIDOf(tx, p.Repo)}})
+		missingChanged(tx, w, pullsIn(repoIDOf(tx, p.Repo)))
 		return
 	}
 	if p, ok := w.Payload.(prdomain.WorkflowRunsDue); ok {
@@ -126,16 +126,14 @@ func forgetNotStarted(tx statedb.Tx, w write.Write) {
 			continue
 		}
 		tx.ExecAll(`DELETE FROM runs_not_started WHERE repo_id = ?`, repo)
-		missingChanged(tx, w, scope{`repo_id = ?1`, []any{repo}})
+		missingChanged(tx, w, pullsIn(repo))
 	}
 }
 
 // missingChanged has what the missing runs hold worked out again: the gate of these pull requests,
-// and what the entries of the merge queues wait for, whose groups may be what a run is missing on,
-// and may go.
+// and what the entries of the merge queues wait for, whose groups may be what a run is missing on.
 func missingChanged(tx statedb.Tx, w write.Write, in scope) {
 	planQueues(tx, w, false)
-	runLatestPush(tx, w, false)
 	gateAgain(tx, w, in)
 }
 

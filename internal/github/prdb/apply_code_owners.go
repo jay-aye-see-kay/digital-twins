@@ -23,7 +23,7 @@ import (
 // runCodeOwners is the code_owners system.
 func runCodeOwners(tx statedb.Tx, w write.Write) {
 	pulls := pullsAskingOwners(tx, w)
-	asker := ownerAsker{eventWriter: eventWriter{tx: tx, write: w}}
+	asker := ownerAsker{tx: tx, write: w}
 	for _, pull := range pulls {
 		asker.ask(pull)
 	}

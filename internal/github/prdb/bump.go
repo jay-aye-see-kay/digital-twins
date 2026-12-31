@@ -10,8 +10,8 @@ import (
 )
 
 // bump moves updated_at to the write's time on the rows of a table that a condition holds for: a
-// fixed one (never built from a write) and its arguments. A bump of issues, which pull requests are
-// too, can wait: for the rule's delay, or, a push's (pushed), with the push while the push lag is on
+// fixed one (never built from a write) and its arguments. Without a table it is of issues, which
+// pull requests are too, and can wait: for the rule's delay, or, a push's (pushed), with the push while the push lag is on
 // (lag.go).
 type bump struct {
 	table, where string
@@ -40,13 +40,13 @@ const (
 )
 
 func pullBump(repo string, number int) bump {
-	return bump{table: "issues", where: `number = ? AND ` + inRepo, args: []any{number, key(repo)}}
+	return bump{where: `number = ? AND ` + inRepo, args: []any{number, key(repo)}}
 }
 
 // headPullsBump is every open pull request whose head is the branch: what a
 // push to it bumps, a fork's pull requests into their bases included.
 func headPullsBump(repo, branch string) bump {
-	return bump{table: "issues", where: `state = 'open' AND pull_id IN (SELECT id FROM pulls WHERE head_branch = ? AND head_` + inRepo + `)`, args: []any{branch, key(repo)}}
+	return bump{where: `state = 'open' AND pull_id IN (SELECT id FROM pulls WHERE head_branch = ? AND head_` + inRepo + `)`, args: []any{branch, key(repo)}}
 }
 
 // pushedPullsBump is a push's bump of the open pull requests whose head is
@@ -60,7 +60,7 @@ func pushedPullsBump(repo, branch string) bump {
 // movedBump is the pull requests that the write merged another way than by naming them, or moved to
 // another base (apply_reached.go, apply_retarget.go), as their timelines say.
 func movedBump(seq int64) bump {
-	return bump{table: "issues", where: `id IN (SELECT issue_id FROM issue_events WHERE seq = ? AND kind IN ('` + evMerged + `', '` + evAutoBaseChanged + `', '` + evBaseRefChanged + `'))`, args: []any{seq}}
+	return bump{where: `id IN (SELECT issue_id FROM issue_events WHERE seq = ? AND kind IN ('` + evMerged + `', '` + evAutoBaseChanged + `', '` + evBaseRefChanged + `'))`, args: []any{seq}}
 }
 
 // rowBump is one row of a table by its ID.
@@ -162,7 +162,7 @@ func runBumps(table map[write.Type]rule) func(statedb.Tx, write.Write) {
 // by lag if that isn't 0.
 func (b bump) apply(tx statedb.Tx, w write.Write, delay, lag time.Duration) {
 	switch at := ts(w); {
-	case b.table != "issues":
+	case b.table != "":
 		tx.ExecAll(`UPDATE `+b.table+` SET updated_at = ? WHERE `+b.where, append([]any{at}, b.args...)...)
 	case delay > 0:
 		tx.ExecAll(bumpLater+b.where, append([]any{at, statedb.FormatTime(w.At.Add(delay))}, b.args...)...)
