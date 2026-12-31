@@ -285,14 +285,14 @@ func (s *starting) leftOut(tx statedb.Tx, p prdomain.WorkflowSchedulesLeftOut) {
 
 // schedules are what a schedule that is due starts: that one workflow, at the default
 // branch's last commit.
-func (h happened) schedules() ([]trigger, error) {
+func (h happened) schedules() []trigger {
 	p, ok := h.write.Payload.(prdomain.WorkflowScheduleDue)
 	if !ok {
-		return nil, nil
+		return nil
 	}
 	s, ok := scheduleOf(h.db, p)
 	if !ok {
-		return nil, nil
+		return nil
 	}
 	repo, _ := orgdb.RepoAt(h.db, s.repo)
 	_, unknown, _ := s.timetable()
@@ -301,8 +301,8 @@ func (h happened) schedules() ([]trigger, error) {
 		field("schedule", workflowplan.Text(p.Cron)), {Name: "repository"}, {Name: "sender"}, {Name: "organization"},
 	}}, s.actor)
 	if !ok {
-		return nil, nil
+		return nil
 	}
 	t.path = p.Path
-	return []trigger{t}, nil
+	return []trigger{t}
 }

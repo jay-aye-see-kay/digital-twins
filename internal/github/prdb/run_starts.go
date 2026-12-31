@@ -104,8 +104,7 @@ func runRunStarts(tx statedb.Tx, w write.Write) {
 		s.release(tx, p)
 	}
 	happened := whatHappened(tx, w)
-	triggers := statedb.Must(happened.triggers())
-	for _, t := range triggers {
+	for _, t := range happened.triggers() {
 		s.start(tx, t)
 	}
 	if p, ok := w.Payload.(prdomain.WorkflowSchedulesLeftOut); ok {
@@ -174,10 +173,8 @@ func workflowOff(db statedb.DB, repo int64, path string) bool {
 
 // startFile owes a workflow's run if its file listens for the trigger, or notes why it can't.
 func (s *starting) startFile(tx statedb.Tx, t trigger, f workflowAt) {
-	is, err := s.plan(t, f)
+	is := s.plan(t, f)
 	switch {
-	case err != nil:
-		panic(err)
 	case is.missing != nil:
 		if is.missing.None && tx.Has(`SELECT 1 FROM runs_not_started WHERE seq = ? AND none`, s.write.Seq) {
 			return // that there are too many is said once
@@ -199,43 +196,36 @@ type planned struct {
 	missing *prdomain.NotStarted
 }
 
-func (s *starting) plan(t trigger, f workflowAt) (is planned, err error) {
+func (s *starting) plan(t trigger, f workflowAt) planned {
 	seq := s.write.Seq + int64(len(s.runs)) + 1 // those before it come first, right after the write
 	name := cmp.Or(f.workflow.Name, f.path)
-	none := func(whose workflowfile.Party, why ...string) (planned, error) {
+	none := func(whose workflowfile.Party, why ...string) planned {
 		n := t.missing(s.write, f.path, whose, why...)
 		n.Place = seq
 		if len(f.unread) == 0 && slices.Contains(prdomain.EventsOfChecks(), t.event) {
-			known, err := s.context(t, f.path, name, seq)
-			if err != nil {
-				return planned{}, err
-			}
-			n.Checks = workflowplan.Names(f.workflow, known)
+			n.Checks = workflowplan.Names(f.workflow, s.context(t, f.path, name, seq))
 		}
-		return planned{missing: &n}, nil
+		return planned{missing: &n}
 	}
 	if len(f.unread) > 0 {
 		if whose := f.unread[0].Reason.Whose(); t.mayBeFor(f, whose) {
 			return none(whose, texts(f.unread)...)
 		}
-		return is, nil
+		return planned{}
 	}
 	switch listens, err := t.listens(f.workflow.On); {
 	case err != nil:
 		return none(workflowfile.Twin, err.Error())
 	case !listens:
-		return is, nil
+		return planned{}
 	case t.unknown != "":
 		return none(workflowfile.Twin, t.unknown)
 	case len(s.runs) == maxRunsStarted:
 		n := t.missing(s.write, f.path, workflowfile.GitHub, fmt.Sprintf("runs-too-many: GitHub starts %d runs in 10 seconds at most, and this one and those after it are blocked", maxRunsStarted))
 		n.None = true
-		return planned{missing: &n}, nil
+		return planned{missing: &n}
 	}
-	known, err := s.context(t, f.path, name, seq)
-	if err != nil {
-		return is, err
-	}
+	known := s.context(t, f.path, name, seq)
 	plan, unplanned := workflowplan.Of(f.workflow, known)
 	if len(unplanned) > 0 {
 		return none(unplanned[0].Reason.Whose(), texts(unplanned)...)
@@ -247,7 +237,7 @@ func (s *starting) plan(t trigger, f workflowAt) (is planned, err error) {
 	if err := mayRun(s.db, write.Write{Seq: seq, At: s.write.At, Actor: t.actor, Payload: run}, run); err != nil {
 		return none(workflowfile.Twin, "run-refused: "+err.Error())
 	}
-	return planned{run: &run, hand: prdomain.RunHand{GitHub: known.GitHub, Inputs: known.Inputs, Vars: known.Vars, File: f.text, From: t.from}}, nil
+	return planned{run: &run, hand: prdomain.RunHand{GitHub: known.GitHub, Inputs: known.Inputs, Vars: known.Vars, File: f.text, From: t.from}}
 }
 
 // note keeps a run that isn't started, unless a standing dismissal is of it.
@@ -273,7 +263,7 @@ func (t trigger) missing(w write.Write, path string, whose workflowfile.Party, w
 
 // context is what an expression in a workflow file can ask of the run it is planned for, whose
 // request will have this sequence.
-func (s *starting) context(t trigger, path, name string, seq int64) (workflowplan.Context, error) {
+func (s *starting) context(t trigger, path, name string, seq int64) workflowplan.Context {
 	number := 1
 	s.db.Get(`SELECT last_run_number + 1 FROM workflows WHERE repo_id = ? AND path = ?`, []any{t.repo.ID, path}, &number)
 	for _, run := range s.runs {
@@ -281,10 +271,7 @@ func (s *starting) context(t trigger, path, name string, seq int64) (workflowpla
 			number++
 		}
 	}
-	vars, err := orgdb.ActionsFor(s.db.Context(), s.db, orgdb.ActionsVariables, t.repo.ID)
-	if err != nil {
-		return workflowplan.Context{}, err
-	}
+	vars := statedb.Must(orgdb.ActionsFor(s.db.Context(), s.db, orgdb.ActionsVariables, t.repo.ID))
 	have := make([]workflowplan.Field, len(vars))
 	for i, v := range vars {
 		have[i] = workflowplan.Field{Name: v.Name, Value: workflowplan.Text(v.Value)}
@@ -306,7 +293,7 @@ func (s *starting) context(t trigger, path, name string, seq int64) (workflowpla
 	if t.inputs != nil {
 		inputs = *t.inputs
 	}
-	return workflowplan.Context{GitHub: github, Inputs: inputs, Vars: workflowplan.Vars(have...)}, nil
+	return workflowplan.Context{GitHub: github, Inputs: inputs, Vars: workflowplan.Vars(have...)}
 }
 
 // listens says that one of a file's triggers is for this one.
