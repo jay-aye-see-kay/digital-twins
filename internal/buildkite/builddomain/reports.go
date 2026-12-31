@@ -57,7 +57,7 @@ func working() []jobs.State { return []jobs.State{jobs.Running, jobs.Canceling, 
 func (r JobRef) report(tx statedb.Tx, w write.Write, set string, args ...any) {
 	b, j := r.checked(tx)
 	tx.Exec(`UPDATE jobs SET `+set+` WHERE id = ?`, append(args, j.id)...)
-	derive(tx, w, b.id, cause{})
+	derive(tx, w, b.id, cause{jobs: []int64{j.id}})
 }
 
 // JobAccepted is an agent taking a job that is scheduled. By the harness, it says
@@ -90,7 +90,7 @@ func applyJobAccepted(tx statedb.Tx, w write.Write, p JobAccepted) {
 	if due, ok := runners.Of[Outcome](tx.DB, id); ok && due.Outcome != nil && due.Outcome.ending().neverRan() {
 		runners.Start(tx, w.At, id) // nobody will say that it did
 	}
-	derive(tx, w, b.id, cause{})
+	derive(tx, w, b.id, cause{jobs: []int64{j.id}})
 }
 
 // JobStarted is an agent beginning a job that it took.

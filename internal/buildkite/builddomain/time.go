@@ -133,21 +133,14 @@ func (d deadline) before(o deadline) bool {
 }
 
 // deadline is what time alone brings on of a job that does something by now.
-func (r jobRow) deadline(now jobs.State) (d deadline) {
-	since := func(text string) time.Time {
-		at, err := statedb.ParseTime(text)
-		if err != nil {
-			panic(err)
-		}
-		return at
-	}
+func (r *jobRow) deadline(now jobs.State) (d deadline) {
 	switch d = (deadline{comes: true, job: &r.number}); {
 	case now == jobs.TimingOut:
-		d.at = since(*r.timedOutAt).Add(StopGrace)
+		d.at = r.timedOutAt.Add(StopGrace)
 	case now == jobs.Running && r.timeout > 0:
-		d.at, d.order = MinutesAfter(since(*r.startedAt), r.timeout), 1
+		d.at, d.order = MinutesAfter(*r.startedAt, r.timeout), 1
 	case now == jobs.Scheduled:
-		d.at, d.order = MinutesAfter(since(r.created), r.expiry), 2
+		d.at, d.order = MinutesAfter(r.created, r.expiry), 2
 	default:
 		return deadline{}
 	}

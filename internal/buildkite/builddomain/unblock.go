@@ -69,7 +69,7 @@ func applyJobUnblocked(tx statedb.Tx, w write.Write, p JobUnblocked) {
 	maps.Copy(metaData, filled) // "the build retains whichever value was written last"
 	tx.Exec(`UPDATE builds SET meta_data = ?, unblocker_id = (SELECT id FROM users WHERE email_key = ?) WHERE id = ?`, encoded(metaData), orgdomain.Fold(by), b.id)
 	tx.Exec(`UPDATE jobs SET unblocked_at = ?, unblocked_by = (SELECT id FROM users WHERE email_key = ?) WHERE id = ?`, statedb.FormatTime(w.At), orgdomain.Fold(by), j.id)
-	derive(tx, w, b.id, cause{unblocked: true})
+	derive(tx, w, b.id, cause{unblocked: true, jobs: []int64{j.id}})
 }
 
 // fields are those of a block or an input.

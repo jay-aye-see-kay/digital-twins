@@ -185,7 +185,7 @@ There is no index. A search reads every row that the viewer can see, and `intern
 
 ### What is kept in memory
 
-`statedb.KeptBy` keeps a value for one database, dropped if a write rolls back. Keep only what no later write changes: a repository's commits and objects (`store.go`), workflow files by their text, a workflow run's plan, and who has a commit in the history of a commit (`read_assoc.go`). `TestKeptStoresAreAsLoaded` checks the first.
+`statedb.KeptBy` keeps a value for one database, dropped if a write rolls back. Keep what no later write changes: a repository's commits and objects (`store.go`), workflow files by their text, a workflow run's plan, and who has a commit in the history of a commit (`read_assoc.go`). `TestKeptStoresAreAsLoaded` checks the first. What later writes do change is kept only if one function makes all of those changes, and a test compares it with the rows after each: a build's jobs (`derive` of [Buildkite's](../internal/buildkite/builddomain/derive.go)), as most writes are a report of one job of thousands.
 
 ## Deleting a repository
 

@@ -311,7 +311,8 @@ func about(p write.Payload) builddomain.BuildRef {
 
 // TestKeptStatesAreTheFunctions: whatever happens to some builds at once, each row has
 // what jobs.Plan.Derive says of that build's own reports, after every write, and so
-// does a twin of its image.
+// does a twin of its image. What is kept in memory of builds is their rows, also after writes
+// that were rolled back.
 func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one story
 	t.Parallel()
 	r := rng.New(1)
@@ -342,7 +343,7 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one stor
 	}
 	defer tw.Close() //nolint:errcheck // a test's
 	open, order := map[builddomain.BuildRef]*told{}, []*told{}
-	seen, kinds := map[jobs.BuildState]int{}, map[write.Type]int{}
+	seen, kinds, mostKept := map[jobs.BuildState]int{}, map[write.Type]int{}, 0
 	last := statusOf(t, tw).Seq
 	// follow gives each write since the last time to its build, and checks what is kept of
 	// those that had any.
@@ -371,7 +372,11 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one stor
 			for _, b := range changed {
 				b.check(t, tw.Builds())
 			}
-			return nil
+			return tw.Ask(t.Context(), func(db statedb.DB) error {
+				kept, err := builddomain.CheckLately(db)
+				mostKept = max(mostKept, kept)
+				return err
+			})
 		})
 	}
 	do := func(actor string, p write.Payload) error {
@@ -390,7 +395,12 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one stor
 				err = follow()
 			}
 		default:
-			if actor, p := order[r.IntN(len(order))].next(r); p != nil {
+			if actor, p := order[r.IntN(len(order))].next(r); p != nil && r.IntN(20) == 0 { // and one that goes with what is refused after it
+				if _, _, err := tw.Do(write.Draft{Actor: actor, Payload: p}, write.Draft{Actor: "nobody", Payload: p}); err == nil {
+					t.Fatalf("nobody did %+v", p)
+				}
+				err = follow()
+			} else if p != nil {
 				err = do(actor, p)
 			}
 		}
@@ -418,6 +428,10 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one stor
 		if kinds[kind] < least {
 			t.Errorf("%d of %s: %v", kinds[kind], kind, kinds)
 		}
+	}
+
+	if mostKept < 2 {
+		t.Errorf("%d builds were kept", mostKept)
 	}
 
 	// And an image of it has them all as they are.

@@ -285,7 +285,7 @@ func (b build) end(tx statedb.Tx, w write.Write, j job, e Ending) {
 	}
 	tx.Exec(`UPDATE jobs SET exit_status = ?, signal = nullif(?, ''), signal_reason = nullif(?, ''), late = ?, retrying = ? WHERE id = ?`,
 		e.Exit, e.Signal, e.Reason, b.canceled, retrying, j.id)
-	derive(tx, w, b.id, cause{})
+	derive(tx, w, b.id, cause{jobs: []int64{j.id}})
 }
 
 // retries offers the automatic retries of the jobs that ended.
