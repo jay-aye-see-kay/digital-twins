@@ -269,11 +269,8 @@ func (p *State) WriteTypes() []write.Type { return slices.Sorted(maps.Keys(p.byT
 func (p *State) Applied() int64  { return p.applied }
 func (p *State) Last() time.Time { return p.last }
 
-// ReadDB is the read-only face of the database that reads get.
-type ReadDB interface {
-	Querier
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
+// ReadDB goes with the last who says it (429).
+type ReadDB = DB
 
 // Bind says what time it is, to every read made outside a write.
 func (p *State) Bind(now func() time.Time) { p.now = now }
@@ -286,17 +283,17 @@ func (p *State) Bind(now func() time.Time) { p.now = now }
 // the write's time.
 const ReadNow = `(SELECT now FROM temp.read_clock)`
 
-// Read returns the database for one read, made at the clock's now, or inside a write at
+// Read is the state for one read, made at the clock's now, or inside a write at
 // the write's own time: whoever reads there (a webhook's rule) sees the state as the write
 // has it so far. Callers must not keep it past the next write.
-func (p *State) Read(ctx context.Context) (ReadDB, error) {
+func (p *State) Read(ctx context.Context) (DB, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("read: %w", err)
+		return DB{}, fmt.Errorf("read: %w", err)
 	}
 	now := p.at
 	if now.IsZero() {
 		if p.now == nil {
-			return nil, ErrUnbound
+			return DB{}, ErrUnbound
 		}
 		now = p.now()
 	}
@@ -304,12 +301,12 @@ func (p *State) Read(ctx context.Context) (ReadDB, error) {
 	// a request reads many times at one moment (card 062).
 	if at := FormatTime(now); at != p.readClock {
 		if err := p.reads.setReadClock(ctx, at); err != nil {
-			return nil, err
+			return DB{}, err
 		}
 		p.readClock = at
 	}
 	p.readAt = now
-	return p.reads, nil
+	return DB{ctx, p.reads}, nil
 }
 
 // ReadState says what the last Read read: which state, a number that no other of this

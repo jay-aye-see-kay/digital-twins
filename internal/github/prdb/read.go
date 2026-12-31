@@ -431,7 +431,7 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 type env struct {
 	r  *Reader
 	v  Viewer
-	db statedb.ReadDB
+	db statedb.DB
 
 	accounts      map[int64]orgdb.Account
 	repos         map[int64]orgdb.Repo

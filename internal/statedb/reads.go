@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-// reads is the ReadDB that Read returns: the database, whose one connection keeps the
+// reads is what a DB asks: the database, whose one connection keeps the
 // statements that it has run (conn.go), and inside a write the write's transaction.
 //
 // A query runs to its end, whoever gives up on the request that it is for: it is short, and
@@ -23,10 +23,9 @@ type reads struct {
 	watch func(query string, args []any)
 }
 
-var _ ReadDB = (*reads)(nil)
-
 func (r *reads) on() interface {
-	ReadDB
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 } {
 	if r.conn != nil {

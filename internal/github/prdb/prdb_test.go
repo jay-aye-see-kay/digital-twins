@@ -48,7 +48,7 @@ func (w *twin) tell(actor string, at time.Time, p write.Payload) (write.Write, e
 // last is when the last write was.
 func (w *twin) last() time.Time { return w.ReadClock().Now }
 
-func (w *twin) db() statedb.ReadDB { w.t.Helper(); return w.DB() }
+func (w *twin) db() statedb.DB { w.t.Helper(); return w.DB() }
 
 func TestMain(m *testing.M) { prtest.Main(m) }
 

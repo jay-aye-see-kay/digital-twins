@@ -59,7 +59,7 @@ func newState(t *testing.T, modules ...statedb.Module) *statedb.State {
 	return p
 }
 
-func readDB(t *testing.T, p *statedb.State) statedb.ReadDB {
+func readDB(t *testing.T, p *statedb.State) statedb.DB {
 	t.Helper()
 	db, err := p.Read(context.Background())
 	if err != nil {

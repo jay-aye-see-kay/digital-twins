@@ -108,7 +108,7 @@ func (s *State) Dump() string {
 }
 
 // DB is the state, to read.
-func (s *State) DB() statedb.ReadDB {
+func (s *State) DB() statedb.DB {
 	s.tb.Helper()
 	db, err := s.Rows.Read(context.Background())
 	if err != nil {

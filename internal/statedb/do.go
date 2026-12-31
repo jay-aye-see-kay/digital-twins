@@ -40,7 +40,7 @@ func (db DB) QueryContext(ctx context.Context, query string, args ...any) (*sql.
 	return db.c.QueryContext(ctx, query, args...)
 }
 
-// QueryRowContext implements ReadDB.
+// QueryRowContext is QueryContext for one row.
 func (db DB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
 	return db.c.QueryRowContext(ctx, query, args...)
 }
@@ -214,10 +214,11 @@ func (p *State) attempt(tx Tx, fn func(tx Tx) error, commit, rollback func() err
 
 // Ask has fn ask the state as a rule does, at the moment that a Read would.
 func (p *State) Ask(ctx context.Context, fn func(db DB) error) error {
-	if _, err := p.Read(ctx); err != nil {
+	db, err := p.Read(ctx)
+	if err != nil {
 		return err
 	}
-	return Caught(func() error { return fn(DB{ctx, p.reads}) })
+	return Caught(func() error { return fn(db) })
 }
 
 // Do does one write, which has its time and its number, inside Atomically: it is checked, the

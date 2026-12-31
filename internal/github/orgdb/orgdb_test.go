@@ -646,7 +646,7 @@ func str(r *sql.Rows) (string, error) {
 	return s, r.Scan(&s)
 }
 
-func (w *world) checkCounts(ctx context.Context, db statedb.ReadDB, step int, p write.Payload) {
+func (w *world) checkCounts(ctx context.Context, db statedb.DB, step int, p write.Payload) {
 	w.t.Helper()
 	// org counts, from the base rows, grouped in Go.
 	type count struct{ pub, priv, seats int }
