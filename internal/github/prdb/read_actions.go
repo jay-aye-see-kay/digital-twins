@@ -85,50 +85,39 @@ const workflowRunColumns = `wr.suite_id, wr.run_id, wr.run_number, wa.attempt, w
 const workflowRunFrom = ` FROM workflow_runs wr JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = COALESCE(NULLIF(?, 0), wr.run_attempt)
 	JOIN workflows w ON w.id = wr.workflow_id` + workflowFileJoin
 
-// workflowColumns are of a workflow w with workflowFileJoin, for workflowRow.
+// workflowColumns are of a workflow w with workflowFileJoin, for intoWorkflow.
 const (
 	workflowColumns = `w.id, w.repo_id, w.path, w.name, w.state, w.created_at, COALESCE(wf.blob_sha, ''), max(COALESCE(wf.changed_at, w.created_at), COALESCE(w.switched_at, w.created_at)), wf.gone_at,
 	EXISTS (SELECT 1 FROM repos f WHERE f.id = w.repo_id AND f.fork = 1) AND w.last_run_number = 0 AND w.switched_at IS NULL`
 	workflowFileJoin = ` LEFT JOIN workflow_files wf ON wf.workflow_id = w.id`
 )
 
-type workflowRow struct {
-	Workflow
-
-	created, updated string
-	gone             sql.NullString
+// intoWorkflow is where workflowColumns go.
+func intoWorkflow(w *Workflow) []any {
+	return []any{&w.ID, &w.RepoID, &w.Path, &w.RunName, &w.State, statedb.ScanTime(&w.CreatedAt), &w.BlobSHA, statedb.ScanTime(&w.UpdatedAt), statedb.ScanTimeOrNil(&w.DeletedAt), &w.Idle}
 }
 
-func (x *workflowRow) into() []any {
-	return []any{&x.ID, &x.RepoID, &x.Path, &x.RunName, &x.State, &x.created, &x.BlobSHA, &x.updated, &x.gone, &x.Idle}
-}
-
-func (x *workflowRow) finish() (Workflow, error) {
-	var err [3]error
-	x.CreatedAt, err[0] = parseTime(x.created, "workflow created_at", x.ID)
-	x.UpdatedAt, err[1] = parseTime(x.updated, "workflow updated_at", x.ID)
-	x.DeletedAt, err[2] = parseOptionalTime(x.gone, "workflow deleted_at", x.ID)
-	if x.DeletedAt != nil {
-		x.State, x.Idle = prdomain.WorkflowDeleted, false
+// orDeleted is a workflow as its row says, but where its file is gone.
+func (w Workflow) orDeleted() Workflow {
+	if w.DeletedAt != nil {
+		w.State, w.Idle = prdomain.WorkflowDeleted, false
 	}
-	return x.Workflow, errors.Join(err[:]...)
+	return w
 }
 
 func scanWorkflowRun(rows *sql.Rows) (WorkflowRun, error) {
 	var x WorkflowRun
-	var w workflowRow
-	var started string
-	var updated, group sql.NullString
-	if err := rows.Scan(append([]any{&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &x.Waits, &group, &started, &updated, &x.TriggeringActorID, &x.Name, &x.Event, &x.DisplayTitle, &x.headRepoID}, w.into()...)...); err != nil {
+	var group sql.NullString
+	if err := rows.Scan(append([]any{
+		&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &x.Waits, &group, statedb.ScanTime(&x.StartedAt), statedb.ScanTimeOrNil(&x.updatedAt),
+		&x.TriggeringActorID, &x.Name, &x.Event, &x.DisplayTitle, &x.headRepoID,
+	}, intoWorkflow(&x.Workflow)...)...); err != nil {
 		return x, err
 	}
-	x.RepoID = w.RepoID
-	var err [4]error
-	x.Concurrency, err[3] = scanConcurrency(group)
-	x.Workflow, err[0] = w.finish()
-	x.StartedAt, err[1] = parseTime(started, "workflow run attempt started_at", x.ID)
-	x.updatedAt, err[2] = parseOptionalTime(updated, "workflow run attempt updated_at", x.ID)
-	return x, errors.Join(err[:]...)
+	x.RepoID, x.Workflow = x.Workflow.RepoID, x.Workflow.orDeleted()
+	var err error
+	x.Concurrency, err = scanConcurrency(group)
+	return x, err
 }
 
 // workflowRuns are the workflow runs that suites are, in one attempt, by suite: none for a
@@ -417,11 +406,11 @@ func (r *Reader) oneWorkflow(ctx context.Context, v Viewer, repoID int64, what, 
 }
 
 func scanWorkflow(rows *sql.Rows) (Workflow, error) {
-	var x workflowRow
-	if err := rows.Scan(x.into()...); err != nil {
-		return x.Workflow, err
+	var w Workflow
+	if err := rows.Scan(intoWorkflow(&w)...); err != nil {
+		return w, err
 	}
-	return x.finish()
+	return w.orDeleted(), nil
 }
 
 // CheckStep is a step of a GitHub Actions job, as its latest report gave it.
@@ -454,20 +443,10 @@ func checkSteps(ctx context.Context, q statedb.Querier, runs []int64) (map[int64
 	_, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) {
 		var run int64
 		var s CheckStep
-		var status string
-		var conclusion, started, completed, external sql.NullString
-		if err := rows.Scan(&run, &s.Name, &s.Number, &status, &conclusion, &started, &completed, &external); err != nil {
-			return struct{}{}, err
-		}
-		s.Status, s.Conclusion, s.ExternalID = prdomain.CheckStatus(status), prdomain.CheckConclusion(conclusion.String), optional(external)
-		var err error
-		if s.StartedAt, err = parseOptionalTime(started, "check step started_at", run); err != nil {
-			return struct{}{}, err
-		}
-		s.CompletedAt, err = parseOptionalTime(completed, "check step completed_at", run)
+		err := rows.Scan(&run, &s.Name, &s.Number, &s.Status, &s.Conclusion, statedb.ScanTimeOrNil(&s.StartedAt), statedb.ScanTimeOrNil(&s.CompletedAt), &s.ExternalID)
 		out[run] = append(out[run], s)
 		return struct{}{}, err
-	}, `SELECT run_id, name, number, status, conclusion, started_at, completed_at, external_id FROM check_steps
+	}, `SELECT run_id, name, number, status, COALESCE(conclusion, ''), started_at, completed_at, external_id FROM check_steps
 		WHERE run_id IN `+inList+` ORDER BY run_id, number`, idList(runs))
 	return out, err
 }

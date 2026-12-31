@@ -91,21 +91,15 @@ const statusAt = `CASE WHEN c.status != 'completed' AND c.stale_at <= ? THEN 'co
 // checkRunColumns are a run's columns as read now, in scanCheckRun's order.
 const checkRunColumns = `c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.name,
 	CASE WHEN ` + staleNow + ` THEN 'completed' ELSE c.status END,
-	CASE WHEN ` + staleNow + ` THEN 'stale' ELSE c.conclusion END,
+	CASE WHEN ` + staleNow + ` THEN 'stale' ELSE COALESCE(c.conclusion, '') END,
 	c.started_at,
 	CASE WHEN ` + staleNow + ` THEN c.stale_at ELSE c.completed_at END,
 	c.details_url, c.external_id, c.output_title, c.output_summary, c.output_text, c.annotations_count, c.created_at,
 	COALESCE((SELECT wr.run_id FROM workflow_runs wr WHERE wr.suite_id = c.suite_id AND c.job IS NOT NULL), 0)`
 
 type checkRunRow struct {
-	run                  CheckRun
-	appID                int64
-	status               string
-	conclusion           sql.NullString
-	started, completed   sql.NullString
-	details, external    sql.NullString
-	title, summary, text sql.NullString
-	created              string
+	run   CheckRun
+	appID int64
 }
 
 func scanCheckRun(rows *sql.Rows) (checkRunRow, error) { return scanCheckRunRow(rows.Scan) }
@@ -113,8 +107,13 @@ func scanCheckRun(rows *sql.Rows) (checkRunRow, error) { return scanCheckRunRow(
 func scanCheckRunRow(scan func(dest ...any) error) (checkRunRow, error) {
 	var x checkRunRow
 	r := &x.run
-	err := scan(&r.ID, &r.RepoID, &r.SuiteID, &x.appID, &r.HeadSHA, &r.Name, &x.status, &x.conclusion,
-		&x.started, &x.completed, &x.details, &x.external, &x.title, &x.summary, &x.text, &r.Output.AnnotationsCount, &x.created, &r.WorkflowRunID)
+	err := scan(&r.ID, &r.RepoID, &r.SuiteID, &x.appID, &r.HeadSHA, &r.Name,
+		&r.Status,
+		&r.Conclusion,
+		statedb.ScanTimeOrNil(&r.StartedAt),
+		statedb.ScanTimeOrNil(&r.CompletedAt),
+		&r.DetailsURL, &r.ExternalID, &r.Output.Title, &r.Output.Summary, &r.Output.Text, &r.Output.AnnotationsCount, statedb.ScanTime(&r.CreatedAt),
+		&r.WorkflowRunID)
 	return x, err
 }
 
@@ -153,7 +152,7 @@ func (e *env) checkRuns(ctx context.Context, f CheckRunFilter, cond string, args
 			}
 			seen[k] = true
 		}
-		if (f.Name != "" && x.run.Name != f.Name) || (f.Status != "" && x.status != string(f.Status)) || (f.AppID != 0 && x.appID != f.AppID) {
+		if (f.Name != "" && x.run.Name != f.Name) || (f.Status != "" && x.run.Status != f.Status) || (f.AppID != 0 && x.appID != f.AppID) {
 			continue
 		}
 		run, err := x.finish(ctx, e)
@@ -168,22 +167,8 @@ func (e *env) checkRuns(ctx context.Context, f CheckRunFilter, cond string, args
 func (x checkRunRow) finish(ctx context.Context, e *env) (CheckRun, error) {
 	r := x.run
 	var err error
-	if r.App, err = e.app(ctx, x.appID); err != nil {
-		return CheckRun{}, err
-	}
-	r.Status, r.Conclusion = prdomain.CheckStatus(x.status), prdomain.CheckConclusion(x.conclusion.String)
-	if r.StartedAt, err = parseOptionalTime(x.started, "check run started_at", r.ID); err != nil {
-		return CheckRun{}, err
-	}
-	if r.CompletedAt, err = parseOptionalTime(x.completed, "check run completed_at", r.ID); err != nil {
-		return CheckRun{}, err
-	}
-	if r.CreatedAt, err = parseTime(x.created, "check run created_at", r.ID); err != nil {
-		return CheckRun{}, err
-	}
-	r.DetailsURL, r.ExternalID = optional(x.details), optional(x.external)
-	r.Output.Title, r.Output.Summary, r.Output.Text = optional(x.title), optional(x.summary), optional(x.text)
-	return r, nil
+	r.App, err = e.app(ctx, x.appID)
+	return r, err
 }
 
 // checkEnv is a read of a repository the viewer must see.
@@ -266,23 +251,9 @@ func (r *Reader) CheckRunAnnotations(ctx context.Context, v Viewer, repoID, runI
 	}
 	return queryAll(ctx, e.db, func(rows *sql.Rows) (CheckAnnotation, error) {
 		var a CheckAnnotation
-		var sc, ec sql.NullInt64
-		var level string
-		var title, raw sql.NullString
-		err := rows.Scan(&a.ID, &a.Path, &a.StartLine, &a.EndLine, &sc, &ec, &level, &a.Message, &title, &raw)
-		a.StartColumn, a.EndColumn = optionalInt(sc), optionalInt(ec)
-		a.Level, a.Title, a.RawDetails = prdomain.AnnotationLevel(level), optional(title), optional(raw)
-		return a, err
+		return a, rows.Scan(&a.ID, &a.Path, &a.StartLine, &a.EndLine, &a.StartColumn, &a.EndColumn, &a.Level, &a.Message, &a.Title, &a.RawDetails)
 	}, `SELECT id, path, start_line, end_line, start_column, end_column, level, message, title, raw_details
 		FROM check_annotations WHERE run_id = ? ORDER BY pos`, runID)
-}
-
-func optionalInt(n sql.NullInt64) *int {
-	if !n.Valid {
-		return nil
-	}
-	i := int(n.Int64)
-	return &i
 }
 
 // CheckRunPulls are a run's pull_requests: the open pull requests of its

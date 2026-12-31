@@ -114,7 +114,6 @@ func rulesetsOf(ctx context.Context, q statedb.Querier, where string, args ...an
 func scanRuleset(rows *sql.Rows) (Ruleset, error) {
 	var (
 		x                                Ruleset
-		created, updated                 string
 		isPull, isChecks, isUpdate, only bool
 		pull                             prdomain.PullRequestRule
 		checks                           prdomain.RulesetChecks
@@ -123,7 +122,7 @@ func scanRuleset(rows *sql.Rows) (Ruleset, error) {
 		queue                            prdomain.MergeQueueRule
 	)
 	s, rv := &x.Says, &pull.Reviews
-	if err := rows.Scan(&x.ID, &x.RepoID, &s.Name, &s.Target, &s.Enforcement, &created, &updated,
+	if err := rows.Scan(&x.ID, &x.RepoID, &s.Name, &s.Target, &s.Enforcement, statedb.ScanTime(&x.CreatedAt), statedb.ScanTime(&x.UpdatedAt),
 		&isPull, &rv.Approvals, &rv.DismissStale, &rv.CodeOwners, &rv.LastPush, &only, &pull.Conversations, &methods, &pull.ExtraApproval,
 		&isChecks, &checks.Strict, &checks.NotOnCreate, &s.Rules.Deletion, &s.Rules.NonFastForward, &s.Rules.LinearHistory, &s.Rules.Signatures, &s.Rules.Creation,
 		&isUpdate, &update.FetchAndMerge,
@@ -151,12 +150,7 @@ func scanRuleset(rows *sql.Rows) (Ruleset, error) {
 		queue.Method = gitmodel.MergeMethod(queueMethod.String)
 		s.Rules.MergeQueue = &queue
 	}
-	var err error
-	if x.CreatedAt, err = parseTime(created, "ruleset created_at", x.ID); err != nil {
-		return x, err
-	}
-	x.UpdatedAt, err = parseTime(updated, "ruleset updated_at", x.ID)
-	return x, err
+	return x, nil
 }
 
 // rulesetLists reads what a ruleset's row doesn't hold.

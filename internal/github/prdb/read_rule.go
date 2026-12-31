@@ -3,7 +3,6 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -84,24 +83,11 @@ func (r *Reader) RuleState(ctx context.Context, repo, pattern string) (BranchRul
 // require, in the order they were made.
 func (e *env) rules(ctx context.Context, where string, args ...any) ([]BranchRule, error) {
 	rules, err := queryAll(ctx, e.db, func(rows *sql.Rows) (BranchRule, error) {
-		var (
-			b                BranchRule
-			created, updated string
-		)
-		if err := rows.Scan(&b.ID, &b.RepoID, &b.Pattern, &b.Creator.ID, &created, &updated,
+		var b BranchRule
+		return b, rows.Scan(&b.ID, &b.RepoID, &b.Pattern, &b.Creator.ID, statedb.ScanTime(&b.CreatedAt), statedb.ScanTime(&b.UpdatedAt),
 			&b.Reviews, &b.RequiredApprovals, &b.DismissStale, &b.CodeOwners, &b.LastPush, &b.RestrictDismissals,
 			&b.Checks, &b.Strict, &b.EnforceAdmins, &b.Conversations, &b.Signatures, &b.LinearHistory, &b.Lock, &b.ForkSyncing,
-			&b.RestrictPushes, &b.BlockCreations, &b.ForcePushes, &b.Deletions, &b.MergeQueue); err != nil {
-			return b, err
-		}
-		var err error
-		if b.CreatedAt, err = statedb.ParseTime(created); err != nil {
-			return b, fmt.Errorf("branch rule: %w", err)
-		}
-		if b.UpdatedAt, err = statedb.ParseTime(updated); err != nil {
-			return b, fmt.Errorf("branch rule: %w", err)
-		}
-		return b, nil
+			&b.RestrictPushes, &b.BlockCreations, &b.ForcePushes, &b.Deletions, &b.MergeQueue)
 	}, `SELECT id, repo_id, pattern, creator_id, created_at, updated_at, reviews, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals,
 			checks, strict, enforce_admins, conversations, signatures, linear_history, lock, fork_syncing,
 			restrict_pushes, block_creations, force_pushes, deletions, queue_method IS NOT NULL

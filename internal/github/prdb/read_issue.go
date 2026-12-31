@@ -137,22 +137,16 @@ const issueFrom = `FROM issues i JOIN repos r ON r.id = i.repo_id JOIN actors o 
 // issueRow is an issues row before its relations are read.
 type issueRow struct {
 	Issue
-	authorID, closedID sql.NullInt64
-	editorID           sql.NullInt64
-	milestoneID        sql.NullInt64
-	created, updated   string
-	closed, edited     sql.NullString
-	body, lockReason   sql.NullString
-	state, reason      string
-	locked             int
+
+	authorID                        int64
+	closedID, editorID, milestoneID sql.NullInt64
 }
 
 func scanIssue(scan func(dest ...any) error) (issueRow, error) {
 	var x issueRow
-	err := scan(&x.ID, &x.RepoID, &x.Repo, &x.Number, &x.PullID, &x.authorID, &x.Title, &x.body,
-		&x.state, &x.reason, &x.DuplicateOf, &x.locked, &x.lockReason, &x.milestoneID, &x.TypeID,
-		&x.created, &x.updated, &x.closed, &x.closedID, &x.edited, &x.Comments, &x.TotalComments, &x.editorID)
-	return x, err
+	return x, scan(&x.ID, &x.RepoID, &x.Repo, &x.Number, &x.PullID, &x.authorID, &x.Title, &x.Body,
+		&x.State, &x.StateReason, &x.DuplicateOf, &x.Locked, &x.LockReason, &x.milestoneID, &x.TypeID,
+		statedb.ScanTime(&x.CreatedAt), statedb.ScanTime(&x.UpdatedAt), statedb.ScanTimeOrNil(&x.ClosedAt), &x.closedID, statedb.ScanTimeOrNil(&x.LastEditedAt), &x.Comments, &x.TotalComments, &x.editorID)
 }
 
 // issue turns a row into an Issue: a pull request's is read whole as the
@@ -167,27 +161,10 @@ func (e *env) issue(ctx context.Context, x issueRow) (Issue, error) {
 	}
 	is := x.Issue
 	var err error
-	if is.CreatedAt, err = parseTime(x.created, "created_at", is.ID); err != nil {
-		return Issue{}, err
-	}
-	if is.UpdatedAt, err = parseTime(x.updated, "updated_at", is.ID); err != nil {
-		return Issue{}, err
-	}
-	if is.ClosedAt, err = parseOptionalTime(x.closed, "closed_at", is.ID); err != nil {
-		return Issue{}, err
-	}
-	if is.LastEditedAt, err = parseOptionalTime(x.edited, "last_edited_at", is.ID); err != nil {
-		return Issue{}, err
-	}
-	is.State, is.StateReason, is.Locked = prdomain.State(x.state), prdomain.StateReason(x.reason), x.locked != 0
-	is.Body, is.LockReason = optional(x.body), optional(x.lockReason)
 	if is.Repository, err = e.repo(ctx, is.RepoID); err != nil {
 		return Issue{}, err
 	}
-	if !x.authorID.Valid {
-		return Issue{}, fmt.Errorf("%w: issue %d has no author", ErrInconsistent, is.ID)
-	}
-	if is.Author, err = e.account(ctx, x.authorID.Int64); err != nil {
+	if is.Author, err = e.account(ctx, x.authorID); err != nil {
 		return Issue{}, err
 	}
 	if is.ClosedBy, err = e.optionalAccount(ctx, x.closedID); err != nil {
@@ -203,11 +180,11 @@ func (e *env) issue(ctx context.Context, x issueRow) (Issue, error) {
 		}
 		is.Milestone = &m
 	}
-	assoc, err := e.associations(ctx, is.RepoID, []int64{x.authorID.Int64})
+	assoc, err := e.associations(ctx, is.RepoID, []int64{x.authorID})
 	if err != nil {
 		return Issue{}, err
 	}
-	is.AuthorAssociation = assoc[x.authorID.Int64]
+	is.AuthorAssociation = assoc[x.authorID]
 	return is, nil
 }
 
@@ -342,9 +319,9 @@ func (s PullSort) key() (string, func(string) bool, error) {
 		return pullUpdatedAt, isTimestamp, nil
 	case SortComments:
 		// Zero-padded, so the count sorts as text as it does as a number.
-		return `printf('%010d', i.total_comment_count)`, isCount, nil
+		return statedb.CountKeySQL("i.total_comment_count"), isCount, nil
 	case SortIssueComments:
-		return `printf('%010d', i.comment_count)`, isCount, nil
+		return statedb.CountKeySQL("i.comment_count"), isCount, nil
 	case SortState:
 		return stateKey, isStateKey, nil
 	}

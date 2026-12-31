@@ -51,12 +51,7 @@ func (r *Reader) ConcurrencyGroups(ctx context.Context, v Viewer, repoID int64, 
 		Key: `m.acquired_at`, ID: `m.seq`, CheckKey: isTimestamp, Descending: true, Page: page,
 		Scan: func(scan func(dest ...any) error) (ConcurrencyGroup, error) {
 			var g ConcurrencyGroup
-			var at string
-			if err := scan(&g.Name, &at); err != nil {
-				return g, err
-			}
-			g.AcquiredAt, err = parseTime(at, "concurrency group acquired_at", repoID)
-			return g, err
+			return g, scan(&g.Name, statedb.ScanTime(&g.AcquiredAt))
 		},
 	})
 	if err != nil {
@@ -87,18 +82,15 @@ func (e *env) concurrencyGroup(ctx context.Context, repoID int64, name string) (
 	_, err := queryAll(ctx, e.db, func(rows *sql.Rows) (struct{}, error) {
 		m := ConcurrencyMember{Position: len(g.Members)}
 		var spelled string
-		var since sql.NullString
-		if err := rows.Scan(&spelled, &since, &m.RunID, &m.RunName, &m.JobID, &m.JobName); err != nil {
+		var since *time.Time
+		if err := rows.Scan(&spelled, statedb.ScanTimeOrNil(&since), &m.RunID, &m.RunName, &m.JobID, &m.JobName); err != nil {
 			return struct{}{}, err
 		}
 		g.Members = append(g.Members, m)
-		if !since.Valid {
-			return struct{}{}, nil
+		if since != nil {
+			g.Name, g.AcquiredAt = spelled, *since
 		}
-		g.Name = spelled
-		var err error
-		g.AcquiredAt, err = parseTime(since.String, "concurrency group acquired_at", repoID)
-		return struct{}{}, err
+		return struct{}{}, nil
 	}, `SELECT m.name, m.acquired_at, wr.run_id, wr.workflow_name, COALESCE(c.id, 0), COALESCE(c.name, '')
 		FROM concurrency_members m JOIN workflow_runs wr ON wr.suite_id = m.suite_id LEFT JOIN check_runs c ON c.id = m.run_id
 		WHERE m.repo_id = ? AND m.group_key = ? ORDER BY m.seq`, repoID, key(name))

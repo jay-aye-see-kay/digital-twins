@@ -401,43 +401,28 @@ const pullFrom = `FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON
 // pullRow is a pulls row before its relations are read.
 type pullRow struct {
 	Pull
-	authorID                int64
-	mergedByID, milestoneID sql.NullInt64
-	closedByID, editorID    sql.NullInt64
-	mergeSHA                sql.NullString
-	created, updated        string
-	closed, merged          sql.NullString
-	lastEdited              sql.NullString
-	headSHA, baseSHA        sql.NullString
-	body, lockReason        sql.NullString
-	state                   string
-	draft, locked           int
-	conflictKnown           sql.NullInt64
-	testMergeSHA            sql.NullString
-	rebaseable              sql.NullInt64
-	headRepoID              sql.NullInt64
-	headOwnerID             int64
-	cross, maintainer       int
-	headDeleted             int
-	autoMerge               sql.NullString
+
+	authorID, headOwnerID             int64
+	mergedByID, closedByID, editorID  sql.NullInt64
+	milestoneID, headRepoID           sql.NullInt64
+	mergeSHA, testMergeSHA, autoMerge sql.NullString
+	maintainer                        bool
 }
 
 func scanPull(scan func(dest ...any) error) (pullRow, error) {
-	var (
-		x       pullRow
-		require int
-	)
-	if err := scan(&x.ID, &x.RepoID, &x.Repo, &x.Number, &x.authorID, &x.Title, &x.body, &x.state,
-		&x.draft, &x.locked, &x.lockReason, &x.BaseBranch, &x.HeadBranch, &x.headSHA, &x.baseSHA,
-		&x.mergeSHA, &x.mergedByID, &x.milestoneID, &x.created, &x.updated, &x.closed, &x.merged,
+	var x pullRow
+	return x, scan(&x.ID, &x.RepoID, &x.Repo, &x.Number, &x.authorID, &x.Title, &x.Body, &x.State,
+		&x.IsDraft, &x.Locked, &x.LockReason, &x.BaseBranch, &x.HeadBranch, &x.HeadSHA, &x.BaseSHA,
+		&x.mergeSHA, &x.mergedByID, &x.milestoneID, statedb.ScanTime(&x.CreatedAt), statedb.ScanTime(&x.UpdatedAt), statedb.ScanTimeOrNil(&x.ClosedAt), statedb.ScanTimeOrNil(&x.MergedAt),
 		&x.Additions, &x.Deletions, &x.ChangedFiles, &x.Commits, &x.Comments, &x.Reviews, &x.ReviewComments,
-		&x.TotalComments, &x.closedByID, &x.lastEdited, &x.Decision, &x.conflictKnown, &x.testMergeSHA, &x.rebaseable, &require, &x.DecisionTurnsOn,
-		&x.headRepoID, &x.headOwnerID, &x.cross, &x.maintainer, &x.editorID, &x.MergeMethod, &x.headDeleted,
-		&x.checksGate, &x.behind, &x.conversationsOpen, &x.baseLocked, &x.signatures, &x.autoMerge, &x.HasMergeQueue, &x.Queued); err != nil {
-		return pullRow{}, err
-	}
-	x.RequiresReview, x.HeadDeleted = require != 0, x.headDeleted != 0
-	return x, nil
+		&x.TotalComments, &x.closedByID, statedb.ScanTimeOrNil(&x.LastEditedAt), &x.Decision,
+		&x.conflicting,
+		&x.testMergeSHA, &x.rebaseable,
+		&x.RequiresReview, &x.DecisionTurnsOn,
+		&x.headRepoID, &x.headOwnerID, &x.IsCrossRepository, &x.maintainer, &x.editorID,
+		&x.MergeMethod, &x.HeadDeleted,
+		&x.checksGate, &x.behind, &x.conversationsOpen,
+		&x.baseLocked, &x.signatures, &x.autoMerge, &x.HasMergeQueue, &x.Queued)
 }
 
 // env is what a viewer's reads of one state go by: the viewer, the database, and what they
@@ -529,25 +514,6 @@ func optional(s sql.NullString) *string {
 	return &s.String
 }
 
-// times parses the row's timestamps into p.
-func (x pullRow) times(p *Pull) error {
-	var err error
-	if p.CreatedAt, err = parseTime(x.created, "created_at", p.ID); err != nil {
-		return err
-	}
-	if p.UpdatedAt, err = parseTime(x.updated, "updated_at", p.ID); err != nil {
-		return err
-	}
-	if p.ClosedAt, err = parseOptionalTime(x.closed, "closed_at", p.ID); err != nil {
-		return err
-	}
-	if p.MergedAt, err = parseOptionalTime(x.merged, "merged_at", p.ID); err != nil {
-		return err
-	}
-	p.LastEditedAt, err = parseOptionalTime(x.lastEdited, "last_edited_at", p.ID)
-	return err
-}
-
 // pull turns a row into a Pull: the author, merger, milestone, merge commit,
 // repository and authorAssociation it needs.
 func (e *env) pull(ctx context.Context, x pullRow) (Pull, error) {
@@ -567,28 +533,9 @@ func (e *env) shown(ctx context.Context, p Pull) Pull {
 	return p
 }
 
-func (e *env) pullOf(ctx context.Context, x pullRow) (Pull, error) { //nolint:funlen // one step for each thing a row refers to
+func (e *env) pullOf(ctx context.Context, x pullRow) (Pull, error) {
 	p := x.Pull
-	err := x.times(&p)
-	if err != nil {
-		return Pull{}, err
-	}
-	// pull_git sets the head and base in the write that opens the pull request,
-	// so a NULL here is a bug, not a pull request without one.
-	if !x.headSHA.Valid || !x.baseSHA.Valid {
-		return Pull{}, fmt.Errorf("%w: pull request %d has no head or base commit", ErrInconsistent, p.ID)
-	}
-	p.HeadSHA, p.BaseSHA = x.headSHA.String, x.baseSHA.String
-	p.State, p.IsDraft, p.Locked = prdomain.State(x.state), x.draft != 0, x.locked != 0
-	p.Body, p.LockReason = optional(x.body), optional(x.lockReason)
-	if x.conflictKnown.Valid {
-		c := x.conflictKnown.Int64 != 0
-		p.conflicting = &c
-	}
-	if x.rebaseable.Valid {
-		r := x.rebaseable.Int64 != 0
-		p.rebaseable = &r
-	}
+	var err error
 	if p.Repository, err = e.repo(ctx, p.RepoID); err != nil {
 		return Pull{}, err
 	}
@@ -639,7 +586,6 @@ func (e *env) pullOf(ctx context.Context, x pullRow) (Pull, error) { //nolint:fu
 // sees it (nil once a fork is deleted or if the viewer can't see it), its
 // owner, and what that means for maintainer_can_modify.
 func (e *env) head(ctx context.Context, p *Pull, x pullRow) error {
-	p.IsCrossRepository = x.cross != 0
 	if !p.IsCrossRepository {
 		p.HeadRepository, p.HeadOwner = &p.Repository, p.Repository.Owner
 		return nil
@@ -659,7 +605,7 @@ func (e *env) head(ctx context.Context, p *Pull, x pullRow) error {
 	case err != nil:
 		return err
 	}
-	p.HeadRepository, p.MaintainerCanModify = &rp, x.maintainer != 0 && p.State == prdomain.Open
+	p.HeadRepository, p.MaintainerCanModify = &rp, x.maintainer && p.State == prdomain.Open
 	return nil
 }
 
@@ -902,21 +848,9 @@ func (e *env) pulls(ctx context.Context, q PullQuery, scope []string, scopeArgs 
 		Select: pullColumns, From: pullFrom, Where: conds, Args: args, ID: "p.id",
 		Descending: q.Descending, Page: q.Page, Scan: scanPull,
 	}
-	switch q.Sort {
-	case SortID:
-	case SortCreated:
-		spec.Key, spec.CheckKey = "i.created_at", isTimestamp
-	case SortUpdated:
-		spec.Key, spec.CheckKey = pullUpdatedAt, isTimestamp
-	case SortComments:
-		// Zero-padded, so the count sorts as text as it does as a number.
-		spec.Key, spec.CheckKey = `printf('%010d', i.total_comment_count)`, isCount
-	case SortIssueComments:
-		spec.Key, spec.CheckKey = `printf('%010d', i.comment_count)`, isCount
-	case SortState:
-		spec.Key, spec.CheckKey = stateKey, isStateKey
-	default:
-		return statedb.Paged[Pull]{}, fmt.Errorf("%w: %q", orgdb.ErrSort, q.Sort)
+	var err error
+	if spec.Key, spec.CheckKey, err = q.Sort.key(); err != nil {
+		return statedb.Paged[Pull]{}, err
 	}
 	page, err := statedb.Paginate(ctx, e.db, spec)
 	if err != nil {
