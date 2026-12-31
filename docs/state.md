@@ -157,10 +157,10 @@ After the change, every module's systems run in the order listed in `module.go`,
 
 One that a large repository made slow does less, in two ways:
 
-1. **`System.Runs`** lists every type with whether it runs after it. `statedb.New` refuses a type that isn't there. GitHub's come from the [write type table](writes.md#adding-a-write-type) (`gate`, `size`, `rules`).
+1. **`System.Runs`** lists every type with whether it runs after it. `statedb.New` refuses a type that isn't there. GitHub's come from the [write type table](writes.md#adding-a-write-type) (`gate`, `size`, `rules`, `access`).
 2. **[`scope.go`](../internal/github/prdb/scope.go)** says what it needn't look at. A write that it doesn't know has it look at everything. `merge_queue` goes by `prdomain.MovesQueues`, as the webhooks do.
 
-`TestNarrowSystemsMissNothing` runs a second twin that skips nothing beside the first, and compares. Tell a new type in `scope_stories_test.go`, and what a system newly reads or writes in `watch_test.go`.
+`TestNarrowSystemsMissNothing` runs a second twin that skips nothing beside the first, and compares. Tell a new type in `scope_stories_test.go`, and what a system newly reads or writes in `watch_test.go`. `TestNobodyKeepsWhatWasTaken` does the same for who may do what, in random worlds of people, teams, Apps and packages. **A token's access is no system's**: its rows are written with it and dropped with it (`addTokenAccess`), so a job that starts and ends costs no more in a large organisation.
 
 ### updatedAt bump rules
 

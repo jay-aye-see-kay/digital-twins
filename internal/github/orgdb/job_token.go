@@ -37,12 +37,12 @@ func AddJobToken(tx statedb.Tx, w write.Write, token string, job, repo int64, pe
 		tx.ExecAll(`INSERT INTO installation_token_permissions (token, name, level) VALUES (?, ?, ?)`, token, name, permissions[name])
 	}
 	tx.Exec(`INSERT INTO installation_token_repos (token, repo_id) VALUES (?, ?)`, token, repo)
-	runPermissions(tx, w)
+	addTokenAccess(tx, w.Seq)
 }
 
 // EndJobToken ends the token of a job that is over, if it was given one.
-func EndJobToken(tx statedb.Tx, w write.Write, job int64) {
+func EndJobToken(tx statedb.Tx, job int64) {
 	if tx.ExecAll(`UPDATE installation_tokens SET ended = 1 WHERE job_id = ? AND ended = 0`, job) > 0 {
-		runPermissions(tx, w)
+		dropTokenAccess(tx, `it.job_id = ?`, job)
 	}
 }

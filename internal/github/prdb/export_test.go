@@ -7,17 +7,24 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
-// Everywhere is New with systems that skip nothing (scope.go).
-func Everywhere() statedb.Module {
-	m := module(true)
-	for i := range m.Systems {
-		m.Systems[i].Runs = nil
+// Narrowed are the modules that have systems which look narrowly: the organisations' and this
+// one.
+type Narrowed struct{ Orgs, Pulls statedb.Module }
+
+// Everywhere are the two with systems that skip nothing (scope.go).
+func Everywhere() Narrowed {
+	n := Narrowed{orgdb.Module(), module(true)}
+	for _, m := range []statedb.Module{n.Orgs, n.Pulls} {
+		for i := range m.Systems {
+			m.Systems[i].Runs = nil
+		}
 	}
-	return m
+	return n
 }
 
 var errStores = errors.New("a kept store isn't what a load gives")
