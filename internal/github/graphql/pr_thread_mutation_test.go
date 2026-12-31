@@ -2,6 +2,8 @@ package graphql
 
 import (
 	"fmt"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -115,6 +117,33 @@ func TestReviewCommentMutationsGraphQL(t *testing.T) {
 		ids.NodeInRepo(ids.PullRequestReview, repoIDOfNode(t, root), writes[0].Seq), reply))
 	twintest.WantNoWrite(t, f.tw, func() { del(world.Bob, reply) })
 	r.wantError(t, typeNotFound, `["deletePullRequestReviewComment"]`, "Could not resolve to a node with the global id of '"+reply+"'.")
+}
+
+// TestDeletedInItsPayload: what is asked of a comment, and of the review that went with it, in the
+// payload of the deletion is GitHub's to refuse, and no fault of the twin's.
+func TestDeletedInItsPayload(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	thread, _ := danaThread(t, f)
+	both := []string{"author { login }", "authorAssociation", "comments(first: 1) { totalCount }", "commit { oid }", "editor { login }", "onBehalfOf(first: 1) { totalCount }",
+		"originalCommit { oid }", "pullRequest { id }", "pullRequestReview { id }", "reactionGroups { content }", "reactions(first: 1) { totalCount }", "replyTo { id }",
+		"repository { id }", "userContentEdits(first: 1) { totalCount }", "viewerCanDelete", "viewerCanMinimize", "viewerCanReact", "viewerCanUnminimize", "viewerCanUpdate",
+		"viewerCannotUpdateReasons", "viewerDidAuthor", "isMinimized", "url", "bodyHTML", "authorCanPushToRepository"}
+	for typ, no := range map[string][]string{
+		"pullRequestReview":        {"originalCommit { oid }", "pullRequestReview { id }", "replyTo { id }"},
+		"pullRequestReviewComment": {"comments(first: 1) { totalCount }", "onBehalfOf(first: 1) { totalCount }", "authorCanPushToRepository"},
+	} {
+		for _, ask := range both {
+			if slices.Contains(no, ask) {
+				continue
+			}
+			r := f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: %q, body: "Agreed."}) { comment { id } } }`, thread))
+			r = f.ask(world.Bob, fmt.Sprintf(`mutation { deletePullRequestReviewComment(input: {id: %q}) { %s { %s } } }`, str(field(r, "addPullRequestReviewThreadReply", "comment")["id"]), typ, ask))
+			if r.Status != http.StatusOK || r.Data == nil {
+				t.Errorf("%s { %s }: %d %s", typ, ask, r.Status, r.Raw)
+			}
+		}
+	}
 }
 
 // repoIDOfNode is the repository a repository-scoped node ID names.

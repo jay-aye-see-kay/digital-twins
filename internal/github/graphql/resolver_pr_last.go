@@ -78,11 +78,11 @@ func (rr reviewResolver) OnBehalfOf(ctx context.Context, obj *model.PullRequestR
 	if err != nil {
 		return nil, err
 	}
-	id, err := entityIDOf(obj.ID, ids.PullRequestReview)
+	rv, err := rr.review(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
-	page, err := rr.r.pulls.ReviewTeams(ctx, viewerOf(ctx), id, p)
+	page, err := rr.r.pulls.ReviewTeams(ctx, viewerOf(ctx), rv.ID, p)
 	if err != nil {
 		return nil, cursorError(err, p)
 	}

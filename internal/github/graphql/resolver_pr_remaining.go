@@ -175,14 +175,14 @@ func (reviewResolver) BodyText(_ context.Context, obj *model.PullRequestReview) 
 // UserContentEdits is the history of edits of the review's body, newest
 // first: each updatePullRequestReview.
 func (rr reviewResolver) UserContentEdits(ctx context.Context, obj *model.PullRequestReview, after, before *string, first, last *int) (*model.UserContentEditConnection, error) {
-	id, err := entityIDOf(obj.ID, ids.PullRequestReview)
+	on, err := rr.review(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "userContentEdits"), false,
 		func(p statedb.PageArgs) (statedb.Paged[prdb.ContentEdit], error) {
-			return rr.r.pulls.ReviewContentEdits(ctx, v, id, p)
+			return rr.r.pulls.ReviewContentEdits(ctx, v, on.ID, p)
 		},
 		plainConn[model.UserContentEditEdge, model.UserContentEditConnection](infallible(contentEditModel)))
 }
@@ -219,14 +219,14 @@ func (reviewCommentResolver) BodyText(_ context.Context, obj *model.PullRequestR
 // UserContentEdits is the history of edits of the comment's body, newest
 // first: each updatePullRequestReviewComment.
 func (cr reviewCommentResolver) UserContentEdits(ctx context.Context, obj *model.PullRequestReviewComment, after, before *string, first, last *int) (*model.UserContentEditConnection, error) {
-	id, err := entityIDOf(obj.ID, ids.ReviewComment)
+	on, err := cr.comment(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "userContentEdits"), false,
 		func(p statedb.PageArgs) (statedb.Paged[prdb.ContentEdit], error) {
-			return cr.r.pulls.ReviewCommentContentEdits(ctx, v, id, p)
+			return cr.r.pulls.ReviewCommentContentEdits(ctx, v, on.ID, p)
 		},
 		plainConn[model.UserContentEditEdge, model.UserContentEditConnection](infallible(contentEditModel)))
 }
