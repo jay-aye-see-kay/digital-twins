@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
@@ -39,6 +40,26 @@ func CheckKeptJobs(db statedb.DB) error {
 		}
 	}
 	return nil
+}
+
+var errGate = errors.New("a gate that leaves out what can't matter isn't that of all reports")
+
+// CheckGates compares the gate of every open pull request's head with that of all that is reported on it.
+func CheckGates(db statedb.DB) (required int, err error) {
+	type head struct {
+		repo      int64
+		base, sha string
+	}
+	for _, h := range statedb.All(db, func(r *sql.Rows) (h head, err error) { return h, r.Scan(&h.repo, &h.base, &h.sha) }, `SELECT repo_id, base_branch, head_sha FROM pulls WHERE `+pullIsOpen) {
+		_, at := db.LastWrite()
+		now := statedb.FormatTime(at)
+		all := prdomain.Gate(gateRequired(db, h.repo, h.base), statedb.Must(gateReports(db.Context(), db, h.repo, h.sha, now, nil)))
+		if got := gateOf(db, h.repo, h.base, h.sha, now); !reflect.DeepEqual(got, all) {
+			return required, fmt.Errorf("%w: %s: %+v, want %+v", errGate, h.sha, got, all)
+		}
+		required += len(all.Required)
+	}
+	return required, nil
 }
 
 var errStores = errors.New("a kept store isn't what a load gives")

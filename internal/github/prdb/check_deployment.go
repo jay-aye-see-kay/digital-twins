@@ -73,7 +73,7 @@ func deploymentContexts(db statedb.DB, repo int64, sha, now string) ([]prdomain.
 	if err != nil {
 		return nil, err
 	}
-	runs, err := gateRuns(db.Context(), db, repo, sha, now)
+	runs, err := gateRuns(db.Context(), db, repo, sha, now, nil)
 	if err != nil {
 		return nil, err
 	}

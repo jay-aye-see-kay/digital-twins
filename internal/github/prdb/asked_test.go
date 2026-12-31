@@ -102,3 +102,23 @@ func deploymentOf(t *testing.T, w *story.World) (id int64) {
 	}
 	return id
 }
+
+// TestGatesLeaveOutWhatCannotMatter: a gate that doesn't read the jobs that passed and that nobody requires
+// is that of all that is reported.
+func TestGatesLeaveOutWhatCannotMatter(t *testing.T) {
+	t.Parallel()
+	required := 0
+	w := prtest.New(t)
+	w.RedoEach(mustWrites(t, prtest.Story(time.Second)), func(wr write.Write) {
+		if err := w.Rows.Ask(context.Background(), func(db statedb.DB) error {
+			n, err := prdb.CheckGates(db)
+			required += n
+			return err
+		}); err != nil {
+			t.Fatalf("after event %d (%s): %v", wr.Seq, wr.Type(), err)
+		}
+	})
+	if required < 500 {
+		t.Errorf("only %d required checks were asked for", required)
+	}
+}
