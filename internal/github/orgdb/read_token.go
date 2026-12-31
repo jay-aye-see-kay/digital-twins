@@ -228,7 +228,7 @@ func scanToken(scan scanFunc) (tokenRow, error) {
 	var x tokenRow
 	var scopes *string
 	err := scan(&x.c.Viewer, &x.kind, &scopes, &x.c.ClientID,
-		&x.g.Installation, statedb.ScanTimeOrNil(&x.g.ExpiresAt), &x.permissions, &x.repos, &x.g.Org,
+		&x.g.Installation, statedb.ScanMaybeTime(&x.g.ExpiresAt), &x.permissions, &x.repos, &x.g.Org,
 		&x.g.App, &x.g.Selection, &x.g.Suspended, &x.g.Job, &x.ended)
 	if scopes != nil {
 		x.c.OAuth, x.c.Scopes = true, []string{}

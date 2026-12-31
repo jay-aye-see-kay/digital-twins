@@ -2,7 +2,6 @@ package rest
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
@@ -14,18 +13,13 @@ import (
 func (s *service) AgentsListAgents(ctx context.Context, _ oas.AgentsListAgentsParams) ([]oas.Agent, error) {
 	x := exchangeFrom(ctx)
 	p := x.page()
-	got, err := s.Read.Builds.Agents(ctx, x.token.Organization.ID, builddomain.AgentFilter{
+	got := builddomain.Agents(x.db, x.token.Organization.ID, builddomain.AgentFilter{
 		Name: x.query.Get("name"), Hostname: x.query.Get("hostname"), Version: x.query.Get("version"), Queue: x.query.Get("cluster_queue_id"),
 	}, p.args())
-	if err != nil {
-		return nil, fmt.Errorf("list: %w", err)
-	}
 	x.link(p, got.Total)
 	all := make([]object, len(got.Items))
 	for i, a := range got.Items {
-		if all[i], err = s.agentWithJob(ctx, a); err != nil {
-			return nil, err
-		}
+		all[i] = x.agent(a, x.jobOf(a))
 	}
 	return representAll[oas.Agent](all)
 }
@@ -35,17 +29,14 @@ func (s *service) AgentsGetAgent(ctx context.Context, params oas.AgentsGetAgentP
 	if err != nil {
 		return nil, err
 	}
-	o, err := s.agentWithJob(ctx, a)
-	if err != nil {
-		return nil, err
-	}
-	return represent[oas.Agent](o)
+	x := exchangeFrom(ctx)
+	return represent[oas.Agent](x.agent(a, x.jobOf(a)))
 }
 
 func (s *service) agent(ctx context.Context, id string) (builddomain.Agent, error) {
 	x := exchangeFrom(ctx)
-	a, err := s.Read.Builds.Agent(ctx, x.token.Organization.ID, id)
-	return a, x.found(err, msgNoAgent)
+	a, there := builddomain.AgentByUUID(x.db, x.token.Organization.ID, id)
+	return a, x.found(there, msgNoAgent)
 }
 
 // agentOfJob is an agent as a job shows it, in the fields of the pages' example of one.
@@ -70,31 +61,15 @@ func (x *exchange) agentOfJob(a builddomain.Agent) object {
 	return o
 }
 
-// agentWithJob is an agent whole, with the job it has.
-func (s *service) agentWithJob(ctx context.Context, a builddomain.Agent) (object, error) {
-	has, err := s.jobOf(ctx, a)
-	if err != nil {
-		return nil, err
-	}
-	return exchangeFrom(ctx).agent(a, has), nil
-}
-
 // jobOf is the job that an agent has, with what it is of, or nil.
-func (s *service) jobOf(ctx context.Context, a builddomain.Agent) (*located, error) {
+func (x *exchange) jobOf(a builddomain.Agent) *located {
 	if a.Job == nil {
-		return nil, nil //nolint:nilnil // most have none
+		return nil
 	}
-	j, err := s.Read.Builds.JobByID(ctx, *a.Job)
-	if err != nil {
-		return nil, fmt.Errorf("an agent's job: %w", err)
-	}
-	p, b, err := s.whole(ctx, j.BuildID)
-	if err != nil {
-		return nil, err
-	}
-	return &located{address: exchangeFrom(ctx).buildAddress(p, b), pipeline: p, build: b, job: j}, nil
+	return new(x.locate(builddomain.JobByID(x.db, *a.Job)))
 }
 
+// agent is an agent whole, with the job it has.
 func (x *exchange) agent(a builddomain.Agent, has *located) object {
 	o := x.agentOfJob(a)
 	for name, value := range map[string]*string{"version": a.Version, "os_id": a.OS, "arch": a.Arch} {

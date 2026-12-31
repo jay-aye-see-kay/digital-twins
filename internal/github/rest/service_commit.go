@@ -205,11 +205,7 @@ func (s *service) ReposGetCommit(ctx context.Context, params oas.ReposGetCommitP
 	}
 	o.set("stats", newObj().set("additions", additions).set("deletions", deletions).set("total", additions+deletions)).
 		set("files", objs)
-	var out oas.Commit
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Commit](o)
 }
 
 // commitText is a commit's sha, diff or patch.
@@ -335,11 +331,7 @@ func (s *service) ReposCompareCommits(ctx context.Context, params oas.ReposCompa
 		set("status", cmp.Status()).
 		set("ahead_by", len(ahead)).set("behind_by", len(cmp.Behind)).set("total_commits", len(ahead)).
 		set("commits", commits).set("files", fileObjs)
-	var out oas.CommitComparison
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.CommitComparison](o)
 }
 
 // comparison is the comparison basehead names ("base...head"), with the

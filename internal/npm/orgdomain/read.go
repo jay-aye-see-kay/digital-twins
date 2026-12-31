@@ -1,11 +1,6 @@
 package orgdomain
 
 import (
-	"context"
-	"database/sql"
-	"encoding/json"
-	"errors"
-	"fmt"
 	"net/netip"
 	"slices"
 	"time"
@@ -13,9 +8,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
-
-// ErrNotFound means there is no such thing.
-var ErrNotFound = errors.New("not found")
 
 // Token is a token that wasn't revoked: whose it is, and what it may do.
 type Token struct {
@@ -55,45 +47,16 @@ func (t Token) Over(name npmdoc.Name) Permission {
 	return NoAccess
 }
 
-// Reader reads the state. Every read is of the state at the clock's now.
-type Reader struct{ p *statedb.State }
-
-// NewReader reads p.
-func NewReader(p *statedb.State) *Reader { return &Reader{p: p} }
-
-// Token is what a token is, or ErrNotFound for one that nobody made or that was revoked.
+// TokenOf is what a token is, and false for one that nobody made or that was revoked.
 // One that has expired is found: the clock is the caller's to ask.
-func (r *Reader) Token(ctx context.Context, value string) (Token, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Token{}, fmt.Errorf("token: %w", err)
+func TokenOf(db statedb.DB, value string) (t Token, there bool) {
+	var expires *string
+	there = db.Get(`SELECT t.id, u.name, u.two_factor, t.kind, t.packages, t.scopes, t.orgs, t.packages_permission, t.orgs_permission, t.bypass_2fa, t.cidr, t.expires_at
+		FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ? AND t.revoked_at IS NULL`, []any{value},
+		&t.ID, &t.User, &t.TwoFactor, &t.Kind, statedb.ScanJSON(&t.Packages), statedb.ScanJSON(&t.Scopes), statedb.ScanJSON(&t.Orgs), &t.Access, &t.OrgAccess, &t.Bypass2FA,
+		statedb.ScanJSON(&t.CIDR), &expires)
+	if expires != nil {
+		t.ExpiresAt = new(statedb.Must(statedb.ParseTime(*expires)))
 	}
-	var (
-		t                            Token
-		packages, scopes, orgs, cidr string
-		expires                      sql.NullString
-	)
-	err = db.QueryRowContext(ctx, `SELECT t.id, u.name, u.two_factor, t.kind, t.packages, t.scopes, t.orgs, t.packages_permission, t.orgs_permission, t.bypass_2fa, t.cidr, t.expires_at
-		FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ? AND t.revoked_at IS NULL`, value).
-		Scan(&t.ID, &t.User, &t.TwoFactor, &t.Kind, &packages, &scopes, &orgs, &t.Access, &t.OrgAccess, &t.Bypass2FA, &cidr, &expires)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Token{}, fmt.Errorf("token: %w", ErrNotFound)
-	}
-	if err != nil {
-		return Token{}, fmt.Errorf("%w: token: %w", statedb.ErrDatabase, err)
-	}
-	if err := errors.Join(
-		json.Unmarshal([]byte(packages), &t.Packages), json.Unmarshal([]byte(scopes), &t.Scopes),
-		json.Unmarshal([]byte(orgs), &t.Orgs), json.Unmarshal([]byte(cidr), &t.CIDR),
-	); err != nil {
-		return Token{}, fmt.Errorf("%w: a token's lists: %w", statedb.ErrDatabase, err)
-	}
-	if expires.Valid {
-		at, err := statedb.ParseTime(expires.String)
-		if err != nil {
-			return Token{}, err
-		}
-		t.ExpiresAt = &at
-	}
-	return t, nil
+	return t, there
 }

@@ -66,13 +66,10 @@ func (s *service) AccessTokenRevokeCurrentToken(ctx context.Context) error {
 	return nil
 }
 
-func (s *service) OrganizationsListOrganizations(ctx context.Context) ([]oas.Organization, error) {
+func (*service) OrganizationsListOrganizations(ctx context.Context) ([]oas.Organization, error) {
 	x := exchangeFrom(ctx)
 	p := x.page()
-	got, err := s.Read.Who.TokenOrganizations(ctx, x.token, p.args())
-	if err != nil {
-		return nil, fmt.Errorf("list: %w", err)
-	}
+	got := orgdomain.TokenOrganizations(x.db, x.token, p.args())
 	x.link(p, got.Total)
 	all := make([]object, len(got.Items))
 	for i, o := range got.Items {

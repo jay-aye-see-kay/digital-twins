@@ -56,7 +56,7 @@ func (s *service) JobsListJobs(ctx context.Context, params oas.JobsListJobsParam
 	}
 	var got statedb.Paged[builddomain.Job]
 	if x.query.Get("group_key") == "" { // "If the key does not match any group step … an empty list", and there are no groups
-		got, err = s.Read.Builds.Jobs(ctx, b.ID, f, window)
+		got, err = builddomain.Jobs(x.db, b.ID, f, window)
 	}
 	switch {
 	case errors.Is(err, statedb.ErrCursor):
@@ -64,11 +64,7 @@ func (s *service) JobsListJobs(ctx context.Context, params oas.JobsListJobsParam
 	case err != nil:
 		return nil, fmt.Errorf("list: %w", err)
 	}
-	agents, err := s.agentsOf(ctx, got.Items)
-	if err != nil {
-		return nil, err
-	}
-	at, items := x.buildAddress(p, b), make([]object, len(got.Items))
+	agents, at, items := x.agentsOf(got.Items), x.buildAddress(p, b), make([]object, len(got.Items))
 	for i, j := range got.Items {
 		items[i] = x.job(at, j, agents)
 	}
@@ -108,15 +104,11 @@ func (s *service) answerJob(ctx context.Context) (*oas.Job, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.showJob(ctx, at)
+	return exchangeFrom(ctx).showJob(at)
 }
 
-func (s *service) showJob(ctx context.Context, at located) (*oas.Job, error) {
-	agents, err := s.agentsOf(ctx, []builddomain.Job{at.job})
-	if err != nil {
-		return nil, err
-	}
-	return represent[oas.Job](exchangeFrom(ctx).job(at.address, at.job, agents))
+func (x *exchange) showJob(at located) (*oas.Job, error) {
+	return represent[oas.Job](x.job(at.address, at.job, x.agentsOf([]builddomain.Job{at.job})))
 }
 
 // located is a job with what it is of.
@@ -138,32 +130,23 @@ func (l located) ref(organization string) builddomain.JobRef {
 func (s *service) job(ctx context.Context) (located, error) {
 	x := exchangeFrom(ctx)
 	id, _ := x.op.param("job.id", x.path)
-	var (
-		l   located
-		err error
-	)
 	slug, ofBuild := x.op.param("pipeline.slug", x.path)
+	var of builddomain.Build
 	if ofBuild {
 		number, _ := x.op.param("build.number", x.path)
-		if l, ok, err := s.jobOfBuildID(ctx, slug, number, id); ok || err != nil {
-			return l, err
+		if l, ok := x.jobOfBuildID(slug, number, id); ok {
+			return l, nil
 		}
-		if l.pipeline, l.build, err = s.build(ctx, slug, number); err != nil {
-			return l, err
+		var err error
+		if _, of, err = s.build(ctx, slug, number); err != nil {
+			return located{}, err
 		}
 	}
-	if l.job, err = s.Read.Builds.Job(ctx, x.token.Organization.ID, id); err != nil {
-		return l, x.found(err, msgNoJob)
+	j, there := builddomain.JobByUUID(x.db, x.token.Organization.ID, id)
+	if err := x.found(there && (!ofBuild || j.BuildID == of.ID), msgNoJob); err != nil {
+		return located{}, err
 	}
-	if ofBuild {
-		if l.job.BuildID != l.build.ID {
-			return l, x.fail(http.StatusNotFound, msgNoJob)
-		}
-	} else if l.pipeline, l.build, err = s.whole(ctx, l.job.BuildID); err != nil {
-		return l, err
-	}
-	l.address = x.buildAddress(l.pipeline, l.build)
-	return l, nil
+	return x.locate(j), nil
 }
 
 // jobOfBuildID is the job of a log's address whose build is named by its ID and not by its
@@ -171,22 +154,23 @@ func (s *service) job(ctx context.Context) (located, error) {
 // (3.78.0), so Buildkite has to be answering it, though the pages have the number alone
 // (believed; K70). No other address is known to take one: the pages of builds and of
 // artifacts say that theirs need the number.
-func (s *service) jobOfBuildID(ctx context.Context, slug, build, job string) (l located, ok bool, err error) {
-	x := exchangeFrom(ctx)
+func (x *exchange) jobOfBuildID(slug, build, job string) (l located, ok bool) {
 	if _, err := strconv.Atoi(build); err == nil || !strings.HasPrefix(x.op.id, "jobs/get-job-log") {
-		return l, false, nil
+		return l, false
 	}
-	if l.job, err = s.Read.Builds.Job(ctx, x.token.Organization.ID, job); err != nil {
-		if errors.Is(err, orgdomain.ErrNotFound) { // whether for the build or the job is said by who looks further
-			err = nil
-		}
-		return located{}, false, err
+	j, there := builddomain.JobByUUID(x.db, x.token.Organization.ID, job)
+	if !there { // whether for the build or the job is said by who looks further
+		return l, false
 	}
-	if l.pipeline, l.build, err = s.whole(ctx, l.job.BuildID); err != nil {
-		return located{}, false, err
-	}
-	l.address = x.buildAddress(l.pipeline, l.build)
-	return l, l.build.UUID == build && l.pipeline.Slug == slug, nil
+	l = x.locate(j)
+	return l, l.build.UUID == build && l.pipeline.Slug == slug
+}
+
+// locate is a job with what it is of.
+func (x *exchange) locate(j builddomain.Job) located {
+	b := builddomain.BuildByID(x.db, j.BuildID)
+	p := pipedomain.PipelinesByID(x.db, b.PipelineID)[b.PipelineID]
+	return located{address: x.buildAddress(p, b), pipeline: p, build: b, job: j}
 }
 
 // change does something to the job of the path, and answers with the job as it then is or,
@@ -204,13 +188,10 @@ func (s *service) change(ctx context.Context, makes func(located, builddomain.Jo
 	if _, err := s.write(ctx, p); err != nil {
 		return nil, err
 	}
-	if l.job, err = s.Read.Builds.JobByID(ctx, l.job.ID); err == nil && p.WriteType() == builddomain.TypeJobRetried {
-		l.job, err = s.Read.Builds.Job(ctx, x.token.Organization.ID, *l.job.RetriedIn)
+	if l.job = builddomain.JobByID(x.db, l.job.ID); p.WriteType() == builddomain.TypeJobRetried {
+		l.job, _ = builddomain.JobByUUID(x.db, x.token.Organization.ID, *l.job.RetriedIn)
 	}
-	if err != nil {
-		return nil, fmt.Errorf("read it back: %w", err)
-	}
-	return s.showJob(ctx, l)
+	return x.showJob(l)
 }
 
 func (s *service) JobsRetryJob(ctx context.Context, _ oas.JobsRetryJobParams) (*oas.Job, error) {
@@ -264,12 +245,9 @@ func (s *service) unblock(ctx context.Context) (*oas.Job, error) {
 			return nil, err
 		}
 		if in.Unblocker != "" {
-			who, err := s.Read.Who.MemberByID(ctx, x.token.Organization.ID, in.Unblocker)
-			if err != nil {
-				if errors.Is(err, orgdomain.ErrNotFound) {
-					return nil, x.fail(http.StatusUnprocessableEntity, "Unblocker is not a valid user id for this organization")
-				}
-				return nil, fmt.Errorf("an unblocker: %w", err)
+			who, there := orgdomain.MemberByUUID(x.db, x.token.Organization.ID, in.Unblocker)
+			if !there {
+				return nil, x.fail(http.StatusUnprocessableEntity, "Unblocker is not a valid user id for this organization")
 			}
 			if who.ID != x.token.User.ID { // "Default value: the user making the API request"
 				p.Unblocker = who.Email
@@ -298,19 +276,6 @@ func (k kept) chosen(fields []steps.Field) kept {
 		}
 	}
 	return out
-}
-
-// whole is a build by its ID, and its pipeline.
-func (s *service) whole(ctx context.Context, id int64) (pipedomain.Pipeline, builddomain.Build, error) {
-	b, err := s.Read.Builds.ByID(ctx, id)
-	if err != nil {
-		return pipedomain.Pipeline{}, b, fmt.Errorf("a job's build: %w", err)
-	}
-	all, err := s.Read.Pipelines.ByID(ctx, []int64{b.PipelineID})
-	if err != nil {
-		return pipedomain.Pipeline{}, b, fmt.Errorf("a job's pipeline: %w", err)
-	}
-	return all[b.PipelineID], b, nil
 }
 
 // command is the job of the path if it is a command's, which alone has a log, artifacts

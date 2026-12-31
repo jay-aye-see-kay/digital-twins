@@ -11,6 +11,7 @@ No write of a pull request, a push, a comment or a star costs what the repositor
 ## Context
 
 Ten reviews looked for what one state ([394](../done/394-engine-and-npm.md) to [422](../done/422-read-traces.md)) makes possible now, by area and by profile. Jack, 2026-12-31: all that is good goes to main.
+
 - GitHub's own description says of a repository's `size` that it is "calculated hourly", and captures show storage on disk. So nothing ties it to a merge group's landing, and it may move as the group's commits are made (Jack: what real GitHub does decides).
 
 ## In scope

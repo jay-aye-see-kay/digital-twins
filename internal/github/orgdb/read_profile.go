@@ -37,7 +37,7 @@ const (
 func scanStatus(scan scanFunc) (UserStatus, error) {
 	var s UserStatus
 	of := Actor{Kind: KindOrganization}
-	user, err := scanAccountAnd(scan, &s.ID, &s.Emoji, &s.Message, &s.LimitedAvailability, statedb.ScanTimeOrNil(&s.ExpiresAt), &of.ID, &of.Login,
+	user, err := scanAccountAnd(scan, &s.ID, &s.Emoji, &s.Message, &s.LimitedAvailability, statedb.ScanMaybeTime(&s.ExpiresAt), &of.ID, &of.Login,
 		statedb.ScanTime(&s.CreatedAt), statedb.ScanTime(&s.UpdatedAt))
 	s.User = user
 	if of.ID != 0 {

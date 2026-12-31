@@ -1,7 +1,6 @@
 package registry
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -109,13 +108,8 @@ func (h *Handler) look(r *request) (orgdomain.Token, standing, error) {
 	case !strings.EqualFold(scheme, "Bearer") || value == "":
 		return orgdomain.Token{}, none, nil
 	}
-	token, err := h.twin.Who().Token(r.Context(), value)
-	switch {
-	case errors.Is(err, orgdomain.ErrNotFound):
-		return orgdomain.Token{}, stranger, nil
-	case err != nil:
-		return orgdomain.Token{}, stranger, fmt.Errorf("identify: %w", err)
-	case token.Expired(h.twin.Clock().Now()):
+	token, there := orgdomain.TokenOf(r.db, value)
+	if !there || token.Expired(h.twin.Clock().Now()) {
 		return orgdomain.Token{}, stranger, nil
 	}
 	from, err := netip.ParseAddrPort(r.RemoteAddr)

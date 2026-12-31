@@ -94,7 +94,7 @@ const (
 
 // intoWorkflow is where workflowColumns go.
 func intoWorkflow(w *Workflow) []any {
-	return []any{&w.ID, &w.RepoID, &w.Path, &w.RunName, &w.State, statedb.ScanTime(&w.CreatedAt), &w.BlobSHA, statedb.ScanTime(&w.UpdatedAt), statedb.ScanTimeOrNil(&w.DeletedAt), &w.Idle}
+	return []any{&w.ID, &w.RepoID, &w.Path, &w.RunName, &w.State, statedb.ScanTime(&w.CreatedAt), &w.BlobSHA, statedb.ScanTime(&w.UpdatedAt), statedb.ScanMaybeTime(&w.DeletedAt), &w.Idle}
 }
 
 // orDeleted is a workflow as its row says, but where its file is gone.
@@ -109,7 +109,7 @@ func scanWorkflowRun(rows *sql.Rows) (WorkflowRun, error) {
 	var x WorkflowRun
 	var group sql.NullString
 	if err := rows.Scan(append([]any{
-		&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &x.Waits, &group, statedb.ScanTime(&x.StartedAt), statedb.ScanTimeOrNil(&x.updatedAt),
+		&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &x.Waits, &group, statedb.ScanTime(&x.StartedAt), statedb.ScanMaybeTime(&x.updatedAt),
 		&x.TriggeringActorID, &x.Name, &x.Event, &x.DisplayTitle, &x.headRepoID,
 	}, intoWorkflow(&x.Workflow)...)...); err != nil {
 		return x, err
@@ -443,7 +443,7 @@ func checkSteps(ctx context.Context, q statedb.Querier, runs []int64) (map[int64
 	_, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) {
 		var run int64
 		var s CheckStep
-		err := rows.Scan(&run, &s.Name, &s.Number, &s.Status, &s.Conclusion, statedb.ScanTimeOrNil(&s.StartedAt), statedb.ScanTimeOrNil(&s.CompletedAt), &s.ExternalID)
+		err := rows.Scan(&run, &s.Name, &s.Number, &s.Status, &s.Conclusion, statedb.ScanMaybeTime(&s.StartedAt), statedb.ScanMaybeTime(&s.CompletedAt), &s.ExternalID)
 		out[run] = append(out[run], s)
 		return struct{}{}, err
 	}, `SELECT run_id, name, number, status, COALESCE(conclusion, ''), started_at, completed_at, external_id FROM check_steps

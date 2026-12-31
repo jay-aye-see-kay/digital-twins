@@ -69,7 +69,7 @@ A follow-up or a deadline that its own check refuses is a fault of the twin's, n
 | **The feature**: its tables, and for each type its check, its change and its `updatedAt` rule | `prdb/apply_<thing>.go`, with a line in `features()` |
 | **Checks** | Beside the change if short. If long, or if several types ask it, in `check_<subject>.go` |
 | **What a write brings on** | A `followX` or `xDue` function beside its rule, with a line in `module.go` |
-| **Reads** for the APIs | `prdb/read_<thing>.go`, methods of `Reader` |
+| **Reads** for the APIs | `prdb/read_<thing>.go`, methods of `Reader`. Buildkite's and npm's are [functions of a `DB`](#reads-as-a-rule-asks) |
 
 The packages are in `internal/github`, and `orgdomain` goes with `orgdb`, `pkgdomain` with `pkgdb` as `prdomain` does with `prdb`: **a `domain` is what can be said without the rows, and a `db` its rows.** A small domain, as each of Buildkite's and npm's, is one package of both.
 
@@ -83,7 +83,7 @@ writes: []change{
 	{statedb.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested), none(statedb.Believed, "domain-checks.md …")},
 ```
 
-The type is that of the functions' payload. Beside them is [what moves `updated_at`](#updatedat-bump-rules), which only GitHub's have: npm's and Buildkite's modules list the `statedb.Checked` alone.
+The type is that of the functions' payload. Beside them is [what moves `updated_at`](#updatedat-bump-rules), which only GitHub's have: npm's and Buildkite's modules list the `statedb.Checked`, or `statedb.Found`, alone.
 
 **The check** asks who writes, then what there is, then the rule, in the order in which GitHub refuses ([`check_runs.go`](../internal/github/prdb/check_runs.go), shortened):
 
@@ -115,6 +115,7 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 ## Writing a change
 
 - **It trusts the check.** It refuses nothing, and so it has no error, nor has a system: if it finds the world otherwise it panics, which is a fault (`statedb.ErrFault`). All of the write is rolled back.
+- **It needn't find again what the check found.** `statedb.Found` is `statedb.Checked` whose check returns that beside its error, and whose change has it as its last argument. Nothing changes a row between the two. Buildkite's changes have their job, build or plan of steps so ([`reports.go`](../internal/buildkite/builddomain/reports.go)).
 - **`tx.Exec` must change one row**, and `tx.ExecAll` may change any number, and says how many.
 - **`statedb.One` and `tx.Row`** read a row that is there. That it isn't is a fault.
 - **`statedb.Must(f(tx.Context(), tx, …))`** is for a function that it shares with who looks at its error, as the readers and the checks do.
@@ -170,10 +171,14 @@ Each type of `orgdb` and `prdb` has a rule beside its check and its change: what
 
 ### Reads see only what is visible
 
-The database is reached only through `State.Read`, at the clock's now. A value that GitHub shows late ([consistency](consistency.md)) is written with the time from which it shows, and SQL compares it with `statedb.ReadNow`. Only reads use that. A check, a change and a system use the write's own time, `w.At`.
+The database is reached only through `State.Read`, which `State.Ask` has too, at the clock's now. A value that GitHub shows late ([consistency](consistency.md)) is written with the time from which it shows, and SQL compares it with `statedb.ReadNow`. Only reads use that. A check, a change and a system use the write's own time, `w.At`.
 
 - **Who reads** is a key bound in SQL (`orgdb.AccessKey`): a login, or a token's own. A repository is visible if it is public or the key has a `repo_permissions` row. Hidden and missing are the same `ErrNotFound`.
 - **Lists** go through one engine, `statedb.Paginate`: keyset cursors in GitHub's own format (`cursor:v2:` and a MessagePack `[key, id]`), and REST's `page` as an offset over the same order. Files, commits and labels page by position (`PaginatePositions`).
+
+### Reads as a rule asks
+
+In Buildkite's and npm's twins a read is a function of a `statedb.DB`, as a check's questions are: `pkgdomain.Tags(db, p)`. The handler of an API asks for the `DB` once for a request (`Shell.Ask`) and has it with what else it knows of the request. A read then says what there is, or that there is nothing, and has no error: one that fails is a fault, which ends the request with the twin's own 500 and all of it rolled back. A list whose cursor a client sends has the error of that alone.
 
 ### Pinned reads
 
@@ -185,7 +190,7 @@ There is no index. A search reads every row that the viewer can see, and `intern
 
 ### What is kept in memory
 
-`statedb.KeptBy` keeps a value for one database, dropped if a write rolls back. Keep only what no later write changes: a repository's commits and objects (`store.go`), workflow files by their text, a workflow run's plan, and who has a commit in the history of a commit (`read_assoc.go`). `TestKeptStoresAreAsLoaded` checks the first.
+`statedb.KeptBy` keeps a value for one database, dropped if a write rolls back. Keep what no later write changes: a repository's commits and objects (`store.go`), workflow files by their text, a workflow run's plan, and who has a commit in the history of a commit (`read_assoc.go`). `TestKeptStoresAreAsLoaded` checks the first. What later writes do change is kept only if one function makes all of those changes, and a test compares it with the rows after each: a build's jobs (`derive` of [Buildkite's](../internal/buildkite/builddomain/derive.go)), as most writes are a report of one job of thousands.
 
 **What one request has read** is kept for the rest of it (`prdb.Memo`), by viewer, and only while no write and no move of the clock comes between: pull requests, repositories, accounts, commits. What a reader gives is so shared by all that ask, and nobody changes what its slices and pointers lead to. `TestMemoAnswersAsAFreshRead` checks it.
 

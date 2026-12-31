@@ -51,13 +51,5 @@ func (s *service) checkSuiteObj(ctx context.Context, x *exchange, v auth.Viewer,
 }
 
 func (s *service) checkSuiteResponse(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, c prdb.Commit, suite prdb.CheckSuite) (*oas.CheckSuite, error) {
-	o, err := s.checkSuiteObj(ctx, x, v, r, c, suite)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.CheckSuite
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.CheckSuite](s.checkSuiteObj(ctx, x, v, r, c, suite))
 }

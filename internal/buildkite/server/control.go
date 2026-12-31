@@ -27,7 +27,7 @@ type ownControl struct{ twin *twin.Twin }
 func (c ownControl) routes() control.Routes {
 	s := c.twin.Shell
 	return control.Routes{
-		"/__control/users/{email}":              {http.MethodPut: control.Arranges(s, wantUser, c.putUser)},
+		"/__control/users/{email}":              {http.MethodPut: control.Arranges(s, wantUser, putUser)},
 		"/__control/orgs/{slug}":                {http.MethodPut: control.Arranges(s, wantOrg, putOrg)},
 		"/__control/orgs/{slug}/agents/{agent}": {http.MethodPut: control.Arranges(s, wantAgent, putAgent)},
 	}
@@ -54,7 +54,7 @@ type tokenJSON struct {
 	ExpiresAt    *time.Time `json:"expires_at"`
 }
 
-func (c ownControl) putUser(r *http.Request, db statedb.DB, do control.Doer, body userJSON) (any, error) {
+func putUser(r *http.Request, db statedb.DB, do control.Doer, body userJSON) (any, error) {
 	email := r.PathValue("email")
 	var writes []control.Write
 	if _, name, there := orgdomain.UserByEmail(db, email); !there {
@@ -67,11 +67,8 @@ func (c ownControl) putUser(r *http.Request, db statedb.DB, do control.Doer, bod
 		return nil, err
 	}
 	tokens, err := control.Tokens(email, body.Tokens, func(token string) (string, tokenJSON, error) {
-		is, err := c.twin.Reader().Token(r.Context(), token)
-		if errors.Is(err, orgdomain.ErrNotFound) {
-			return "", tokenJSON{}, nil
-		}
-		return is.User.Email, tokenJSON{is.Organization.Slug, is.Description, is.Scopes, is.ExpiresAt}, err
+		is, _ := orgdomain.TokenOf(db, token)
+		return is.User.Email, tokenJSON{is.Organization.Slug, is.Description, is.Scopes, is.ExpiresAt}, nil
 	}, func(token string, t tokenJSON) write.Payload {
 		return orgdomain.APITokenIssued{Token: token, User: email, Organization: t.Organization, Description: t.Description, Scopes: t.Scopes, ExpiresAt: t.ExpiresAt}
 	}, func(token string) write.Payload { return orgdomain.APITokenRevoked{Token: token} })

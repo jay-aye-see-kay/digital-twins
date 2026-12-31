@@ -682,7 +682,8 @@
                                 "description": "The custom properties that were defined for the repository. The keys are the custom property names, and the values are the corresponding custom property values. Present for org repos only.",
                                 "additionalProperties": true
                               }
-                            }
+                            },
+                            "additionalProperties": false
                           }
                         ]
                       }
@@ -691,7 +692,8 @@
                       "type": "string",
                       "example": "selected"
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -1541,7 +1543,8 @@
                         "$ref": "#/components/schemas/repository"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -1789,7 +1792,8 @@
                         "$ref": "#/components/schemas/organization-actions-secret"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -2045,7 +2049,8 @@
                         "$ref": "#/components/schemas/minimal-repository"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -2242,7 +2247,8 @@
                         "$ref": "#/components/schemas/organization-actions-variable"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -2522,7 +2528,8 @@
                         "$ref": "#/components/schemas/minimal-repository"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -3630,7 +3637,8 @@
                         "$ref": "#/components/schemas/installation"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -4511,7 +4519,8 @@
                         "$ref": "#/components/schemas/organization-role"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -6993,7 +7002,8 @@
                         "$ref": "#/components/schemas/artifact"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -7508,7 +7518,8 @@
                         "$ref": "#/components/schemas/actions-secret"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -7574,7 +7585,8 @@
                         "$ref": "#/components/schemas/actions-variable"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -8019,7 +8031,8 @@
                         "$ref": "#/components/schemas/workflow-run"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -8223,7 +8236,8 @@
                         "$ref": "#/components/schemas/artifact"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -8344,7 +8358,8 @@
                         "$ref": "#/components/schemas/job"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -8626,7 +8641,8 @@
                         "$ref": "#/components/schemas/job"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -9024,7 +9040,8 @@
                         "$ref": "#/components/schemas/actions-secret"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -9275,7 +9292,8 @@
                         "$ref": "#/components/schemas/actions-variable"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -9534,7 +9552,8 @@
                         "$ref": "#/components/schemas/workflow"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -9796,7 +9815,8 @@
                         "$ref": "#/components/schemas/workflow-run"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -12857,7 +12877,8 @@
                         "$ref": "#/components/schemas/check-run"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -14162,7 +14183,8 @@
                         "$ref": "#/components/schemas/check-run"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -14243,7 +14265,8 @@
                         "$ref": "#/components/schemas/check-suite"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -15048,7 +15071,8 @@
                     "message": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -15680,7 +15704,8 @@
                   "required": [
                     "total_count",
                     "branch_policies"
-                  ]
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -19354,7 +19379,8 @@
                                       "issue_already_closed"
                                     ]
                                   }
-                                }
+                                },
+                                "additionalProperties": false
                               }
                             },
                             "issue_field_values": {
@@ -19405,7 +19431,8 @@
                                       "issue_already_closed"
                                     ]
                                   }
-                                }
+                                },
+                                "additionalProperties": false
                               }
                             },
                             "labels": {
@@ -19440,7 +19467,8 @@
                                       "issue_already_closed"
                                     ]
                                   }
-                                }
+                                },
+                                "additionalProperties": false
                               }
                             },
                             "assignees": {
@@ -19475,7 +19503,8 @@
                                       "issue_already_closed"
                                     ]
                                   }
-                                }
+                                },
+                                "additionalProperties": false
                               }
                             },
                             "state": {
@@ -19516,12 +19545,15 @@
                                       "issue_already_closed"
                                     ]
                                   }
-                                }
+                                },
+                                "additionalProperties": false
                               }
                             }
-                          }
+                          },
+                          "additionalProperties": false
                         }
-                      }
+                      },
+                      "additionalProperties": false
                     }
                   ]
                 }
@@ -24503,7 +24535,8 @@
                     "url": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -26188,7 +26221,8 @@
                       "minimum": 0,
                       "example": 42
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -27048,7 +27082,8 @@
                         "$ref": "#/components/schemas/commit-search-result-item"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -27162,7 +27197,8 @@
                         ]
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -27263,7 +27299,8 @@
                         "$ref": "#/components/schemas/label-search-result-item"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -27353,7 +27390,8 @@
                         "$ref": "#/components/schemas/repo-search-result-item"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -27440,7 +27478,8 @@
                         "$ref": "#/components/schemas/user-search-result-item"
                       }
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               }
             }
@@ -31693,7 +31732,6 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "format": "date",
                     "example": "2021-01-01"
                   }
                 }
@@ -32689,7 +32727,8 @@
         "required": [
           "days",
           "maximum_allowed_days"
-        ]
+        ],
+        "additionalProperties": false
       },
       "actions-can-approve-pull-request-reviews": {
         "type": "boolean",
@@ -32722,7 +32761,8 @@
         },
         "required": [
           "approval_policy"
-        ]
+        ],
+        "additionalProperties": true
       },
       "actions-get-default-workflow-permissions": {
         "type": "object",
@@ -32737,7 +32777,8 @@
         "required": [
           "default_workflow_permissions",
           "can_approve_pull_request_reviews"
-        ]
+        ],
+        "additionalProperties": false
       },
       "actions-organization-permissions": {
         "type": "object",
@@ -32758,7 +32799,8 @@
         },
         "required": [
           "enabled_repositories"
-        ]
+        ],
+        "additionalProperties": false
       },
       "actions-public-key": {
         "title": "ActionsPublicKey",
@@ -32779,7 +32821,8 @@
         "required": [
           "key_id",
           "key"
-        ]
+        ],
+        "additionalProperties": false
       },
       "actions-repository-permissions": {
         "type": "object",
@@ -32796,7 +32839,8 @@
         },
         "required": [
           "enabled"
-        ]
+        ],
+        "additionalProperties": false
       },
       "actions-secret": {
         "title": "Actions Secret",
@@ -32809,19 +32853,18 @@
             "type": "string"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           }
         },
         "required": [
           "name",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "actions-set-default-workflow-permissions": {
         "type": "object",
@@ -32851,13 +32894,11 @@
           "created_at": {
             "description": "The date and time at which the variable was created, in ISO 8601 format':' YYYY-MM-DDTHH:MM:SSZ.",
             "type": "string",
-            "format": "date-time",
             "example": "2019-01-24T22:45:36.000Z"
           },
           "updated_at": {
             "description": "The date and time at which the variable was last updated, in ISO 8601 format':' YYYY-MM-DDTHH:MM:SSZ.",
             "type": "string",
-            "format": "date-time",
             "example": "2019-01-24T22:45:36.000Z"
           }
         },
@@ -32866,7 +32907,8 @@
           "value",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "allowed-actions": {
         "type": "string",
@@ -32898,7 +32940,8 @@
               "SHA256_ED25519": {
                 "type": "string"
               }
-            }
+            },
+            "additionalProperties": false
           },
           "ssh_keys": {
             "type": "array",
@@ -33105,7 +33148,8 @@
                       ]
                     }
                   }
-                }
+                },
+                "additionalProperties": false
               },
               "artifact_attestations": {
                 "type": "object",
@@ -33125,14 +33169,17 @@
                       ]
                     }
                   }
-                }
+                },
+                "additionalProperties": false
               }
-            }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
           "verifiable_password_authentication"
-        ]
+        ],
+        "additionalProperties": false
       },
       "app-permissions": {
         "title": "App Permissions",
@@ -33905,7 +33952,8 @@
           "issues": "read",
           "deployments": "write",
           "single_file": "read"
-        }
+        },
+        "additionalProperties": true
       },
       "artifact": {
         "title": "Artifact",
@@ -33944,17 +33992,14 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "nullable": true
           },
           "expires_at": {
             "type": "string",
-            "format": "date-time",
             "nullable": true
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "nullable": true
           },
           "digest": {
@@ -33987,7 +34032,8 @@
                 "example": "009b8a3a9ccbb128af87f9b1c0f4c62e8a304f6d",
                 "type": "string"
               }
-            }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -34001,7 +34047,8 @@
           "created_at",
           "expires_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "author-association": {
         "title": "author_association",
@@ -34053,7 +34100,8 @@
           "commit_title",
           "commit_message"
         ],
-        "nullable": true
+        "nullable": true,
+        "additionalProperties": false
       },
       "basic-error": {
         "title": "Basic Error",
@@ -34106,7 +34154,8 @@
           "size",
           "content",
           "encoding"
-        ]
+        ],
+        "additionalProperties": false
       },
       "branch-protection": {
         "title": "Branch Protection",
@@ -34119,7 +34168,8 @@
           "required_status_checks": {
             "$ref": "#/components/schemas/protected-branch-required-status-check"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "branch-short": {
         "title": "Branch Short",
@@ -34142,7 +34192,8 @@
             "required": [
               "sha",
               "url"
-            ]
+            ],
+            "additionalProperties": false
           },
           "protected": {
             "type": "boolean"
@@ -34152,7 +34203,8 @@
           "name",
           "commit",
           "protected"
-        ]
+        ],
+        "additionalProperties": false
       },
       "branch-with-protection": {
         "title": "Branch With Protection",
@@ -34178,7 +34230,8 @@
             "required": [
               "html",
               "self"
-            ]
+            ],
+            "additionalProperties": false
           },
           "protected": {
             "type": "boolean"
@@ -34197,7 +34250,8 @@
           "protection",
           "protected",
           "protection_url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "check-annotation": {
         "title": "Check Annotation",
@@ -34261,7 +34315,8 @@
           "title",
           "message",
           "raw_details"
-        ]
+        ],
+        "additionalProperties": false
       },
       "check-run": {
         "title": "CheckRun",
@@ -34332,13 +34387,11 @@
           },
           "started_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2018-05-04T01:14:52Z",
             "nullable": true
           },
           "completed_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2018-05-04T01:14:52Z",
             "nullable": true
           },
@@ -34370,7 +34423,8 @@
               "text",
               "annotations_count",
               "annotations_url"
-            ]
+            ],
+            "additionalProperties": false
           },
           "name": {
             "description": "The name of the check.",
@@ -34387,7 +34441,8 @@
             "required": [
               "id"
             ],
-            "nullable": true
+            "nullable": true,
+            "additionalProperties": false
           },
           "app": {
             "$ref": "#/components/schemas/nullable-integration"
@@ -34417,7 +34472,8 @@
           "output",
           "app",
           "pull_requests"
-        ]
+        ],
+        "additionalProperties": false
       },
       "check-suite": {
         "title": "CheckSuite",
@@ -34504,12 +34560,10 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "nullable": true
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "nullable": true
           },
           "head_commit": {
@@ -34540,7 +34594,8 @@
           "latest_check_runs_count",
           "check_runs_url",
           "pull_requests"
-        ]
+        ],
+        "additionalProperties": false
       },
       "check-suite-preference": {
         "title": "Check Suite Preference",
@@ -34569,15 +34624,18 @@
                   "required": [
                     "app_id",
                     "setting"
-                  ]
+                  ],
+                  "additionalProperties": false
                 }
               }
-            }
+            },
+            "additionalProperties": false
           },
           "repository": {
             "$ref": "#/components/schemas/minimal-repository"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "codeowners-errors": {
         "title": "CODEOWNERS errors",
@@ -34632,13 +34690,15 @@
                 "kind",
                 "message",
                 "path"
-              ]
+              ],
+              "additionalProperties": false
             }
           }
         },
         "required": [
           "errors"
-        ]
+        ],
+        "additionalProperties": false
       },
       "collaborator": {
         "title": "Collaborator",
@@ -34741,7 +34801,8 @@
               "pull",
               "push",
               "admin"
-            ]
+            ],
+            "additionalProperties": false
           },
           "role_name": {
             "type": "string",
@@ -34772,7 +34833,8 @@
           "type",
           "url",
           "role_name"
-        ]
+        ],
+        "additionalProperties": false
       },
       "combined-commit-status": {
         "title": "Combined Commit Status",
@@ -34812,7 +34874,8 @@
           "repository",
           "commit_url",
           "url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "commit": {
         "title": "Commit",
@@ -34875,7 +34938,8 @@
                 "required": [
                   "sha",
                   "url"
-                ]
+                ],
+                "additionalProperties": false
               },
               "verification": {
                 "$ref": "#/components/schemas/verification"
@@ -34888,7 +34952,8 @@
               "message",
               "tree",
               "url"
-            ]
+            ],
+            "additionalProperties": false
           },
           "author": {
             "nullable": true,
@@ -34933,7 +34998,8 @@
               "required": [
                 "sha",
                 "url"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "stats": {
@@ -34948,7 +35014,8 @@
               "total": {
                 "type": "integer"
               }
-            }
+            },
+            "additionalProperties": false
           },
           "files": {
             "type": "array",
@@ -34967,7 +35034,8 @@
           "author",
           "committer",
           "parents"
-        ]
+        ],
+        "additionalProperties": false
       },
       "commit-comment": {
         "title": "Commit Comment",
@@ -35008,12 +35076,10 @@
             "$ref": "#/components/schemas/nullable-simple-user"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "author_association": {
             "$ref": "#/components/schemas/author-association"
@@ -35036,7 +35102,8 @@
           "author_association",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "commit-comparison": {
         "title": "Commit Comparison",
@@ -35117,7 +35184,8 @@
           "behind_by",
           "total_commits",
           "commits"
-        ]
+        ],
+        "additionalProperties": false
       },
       "commit-search-result-item": {
         "title": "Commit Search Result Item",
@@ -35149,15 +35217,15 @@
                     "type": "string"
                   },
                   "date": {
-                    "type": "string",
-                    "format": "date-time"
+                    "type": "string"
                   }
                 },
                 "required": [
                   "name",
                   "email",
                   "date"
-                ]
+                ],
+                "additionalProperties": false
               },
               "committer": {
                 "$ref": "#/components/schemas/nullable-git-user"
@@ -35181,7 +35249,8 @@
                 "required": [
                   "sha",
                   "url"
-                ]
+                ],
+                "additionalProperties": false
               },
               "url": {
                 "type": "string"
@@ -35197,7 +35266,8 @@
               "message",
               "tree",
               "url"
-            ]
+            ],
+            "additionalProperties": false
           },
           "author": {
             "$ref": "#/components/schemas/nullable-simple-user"
@@ -35219,7 +35289,8 @@
                 "sha": {
                   "type": "string"
                 }
-              }
+              },
+              "additionalProperties": false
             }
           },
           "repository": {
@@ -35244,7 +35315,8 @@
           "commit",
           "repository",
           "score"
-        ]
+        ],
+        "additionalProperties": false
       },
       "concurrency-group": {
         "title": "Concurrency Group",
@@ -35323,10 +35395,12 @@
                     "pending"
                   ]
                 }
-              }
+              },
+              "additionalProperties": false
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "concurrency-group-list": {
         "title": "Concurrency Group List",
@@ -35360,13 +35434,14 @@
                 },
                 "last_acquired_at": {
                   "type": "string",
-                  "format": "date-time",
                   "nullable": true
                 }
-              }
+              },
+              "additionalProperties": false
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "concurrency-group-run-list": {
         "title": "Concurrency Group Run List",
@@ -35467,13 +35542,16 @@
                           "pending"
                         ]
                       }
-                    }
+                    },
+                    "additionalProperties": false
                   }
                 }
-              }
+              },
+              "additionalProperties": false
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "content-file": {
         "title": "Content File",
@@ -35538,7 +35616,8 @@
               "git",
               "html",
               "self"
-            ]
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -35554,7 +35633,8 @@
           "url",
           "content",
           "encoding"
-        ]
+        ],
+        "additionalProperties": false
       },
       "contributor": {
         "title": "Contributor",
@@ -35632,7 +35712,8 @@
         "required": [
           "contributions",
           "type"
-        ]
+        ],
+        "additionalProperties": false
       },
       "deployment": {
         "title": "Deployment",
@@ -35697,12 +35778,10 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2012-07-20T01:19:13Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2012-07-20T01:19:13Z"
           },
           "statuses_url": {
@@ -35739,7 +35818,8 @@
           "url",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "deployment-branch-policy": {
         "title": "Deployment branch policy",
@@ -35769,7 +35849,8 @@
               "tag"
             ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "deployment-branch-policy-name-pattern": {
         "title": "Deployment branch policy name pattern",
@@ -35889,12 +35970,10 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2012-07-20T01:19:13Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2012-07-20T01:19:13Z"
           },
           "deployment_url": {
@@ -35928,7 +36007,8 @@
           "url",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "diff-entry": {
         "title": "Diff Entry",
@@ -36000,7 +36080,8 @@
           "raw_url",
           "sha",
           "status"
-        ]
+        ],
+        "additionalProperties": false
       },
       "email": {
         "title": "Email",
@@ -36009,7 +36090,6 @@
         "properties": {
           "email": {
             "type": "string",
-            "format": "email",
             "example": "octocat@github.com"
           },
           "primary": {
@@ -36031,7 +36111,8 @@
           "primary",
           "verified",
           "visibility"
-        ]
+        ],
+        "additionalProperties": false
       },
       "empty-object": {
         "title": "Empty Object",
@@ -36085,16 +36166,15 @@
                 "created_at": {
                   "description": "The time that the environment was created, in ISO 8601 format.",
                   "example": "2020-11-23T22:00:40Z",
-                  "format": "date-time",
                   "type": "string"
                 },
                 "updated_at": {
                   "description": "The time that the environment was last updated, in ISO 8601 format.",
                   "example": "2020-11-23T22:00:40Z",
-                  "format": "date-time",
                   "type": "string"
                 }
-              }
+              },
+              "additionalProperties": false
             }
           },
           "state": {
@@ -36121,7 +36201,8 @@
           "state",
           "user",
           "comment"
-        ]
+        ],
+        "additionalProperties": false
       },
       "file-commit": {
         "title": "File Commit",
@@ -36174,10 +36255,12 @@
                   "html": {
                     "type": "string"
                   }
-                }
+                },
+                "additionalProperties": false
               }
             },
-            "nullable": true
+            "nullable": true,
+            "additionalProperties": false
           },
           "commit": {
             "type": "object",
@@ -36206,7 +36289,8 @@
                   "email": {
                     "type": "string"
                   }
-                }
+                },
+                "additionalProperties": false
               },
               "committer": {
                 "type": "object",
@@ -36220,7 +36304,8 @@
                   "email": {
                     "type": "string"
                   }
-                }
+                },
+                "additionalProperties": false
               },
               "message": {
                 "type": "string"
@@ -36234,7 +36319,8 @@
                   "sha": {
                     "type": "string"
                   }
-                }
+                },
+                "additionalProperties": false
               },
               "parents": {
                 "type": "array",
@@ -36250,7 +36336,8 @@
                     "sha": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 }
               },
               "verification": {
@@ -36274,11 +36361,14 @@
                     "type": "string",
                     "nullable": true
                   }
-                }
+                },
+                "additionalProperties": false
               }
-            }
+            },
+            "additionalProperties": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "full-repository": {
         "title": "Full Repository",
@@ -36589,17 +36679,14 @@
           },
           "pushed_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:06:43Z"
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:01:12Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:14:43Z"
           },
           "permissions": {
@@ -36625,7 +36712,8 @@
               "admin",
               "pull",
               "push"
-            ]
+            ],
+            "additionalProperties": false
           },
           "allow_rebase_merge": {
             "type": "boolean",
@@ -36820,7 +36908,8 @@
           "updated_at",
           "network_count",
           "subscribers_count"
-        ]
+        ],
+        "additionalProperties": false
       },
       "git-commit": {
         "title": "Git Commit",
@@ -36845,7 +36934,6 @@
               "date": {
                 "description": "Timestamp of the commit",
                 "example": "2014-08-09T08:02:04+12:00",
-                "format": "date-time",
                 "type": "string"
               },
               "email": {
@@ -36863,7 +36951,8 @@
               "email",
               "name",
               "date"
-            ]
+            ],
+            "additionalProperties": false
           },
           "committer": {
             "description": "Identifying information for the git-user",
@@ -36872,7 +36961,6 @@
               "date": {
                 "description": "Timestamp of the commit",
                 "example": "2014-08-09T08:02:04+12:00",
-                "format": "date-time",
                 "type": "string"
               },
               "email": {
@@ -36890,7 +36978,8 @@
               "email",
               "name",
               "date"
-            ]
+            ],
+            "additionalProperties": false
           },
           "message": {
             "description": "Message describing the purpose of the commit",
@@ -36912,7 +37001,8 @@
             "required": [
               "sha",
               "url"
-            ]
+            ],
+            "additionalProperties": false
           },
           "parents": {
             "type": "array",
@@ -36935,7 +37025,8 @@
                 "sha",
                 "url",
                 "html_url"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "verification": {
@@ -36966,7 +37057,8 @@
               "signature",
               "payload",
               "verified_at"
-            ]
+            ],
+            "additionalProperties": false
           },
           "html_url": {
             "type": "string"
@@ -36983,7 +37075,8 @@
           "message",
           "parents",
           "verification"
-        ]
+        ],
+        "additionalProperties": false
       },
       "git-ref": {
         "title": "Git Reference",
@@ -37020,7 +37113,8 @@
               "type",
               "sha",
               "url"
-            ]
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -37028,7 +37122,8 @@
           "node_id",
           "url",
           "object"
-        ]
+        ],
+        "additionalProperties": false
       },
       "git-tag": {
         "title": "Git Tag",
@@ -37075,7 +37170,8 @@
               "date",
               "email",
               "name"
-            ]
+            ],
+            "additionalProperties": false
           },
           "object": {
             "type": "object",
@@ -37094,7 +37190,8 @@
               "sha",
               "type",
               "url"
-            ]
+            ],
+            "additionalProperties": false
           },
           "verification": {
             "$ref": "#/components/schemas/verification"
@@ -37108,7 +37205,8 @@
           "object",
           "tag",
           "message"
-        ]
+        ],
+        "additionalProperties": false
       },
       "git-tree": {
         "title": "Git Tree",
@@ -37160,7 +37258,8 @@
                   "type": "string",
                   "example": "https://api.github.com/repos/owner-482f3203ecf01f67e9deb18e/BBB_Private_Repo/git/blobs/23f6827669e43831def8a7ad935069c8bd418261"
                 }
-              }
+              },
+              "additionalProperties": false
             },
             "example": [
               {
@@ -37178,7 +37277,8 @@
           "sha",
           "tree",
           "truncated"
-        ]
+        ],
+        "additionalProperties": false
       },
       "hook": {
         "title": "Webhook",
@@ -37219,12 +37319,10 @@
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-09-06T20:39:23Z"
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-09-06T17:26:27Z"
           },
           "url": {
@@ -37256,7 +37354,8 @@
           "created_at",
           "updated_at",
           "test_url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "hook-delivery": {
         "title": "Webhook delivery",
@@ -37276,7 +37375,6 @@
           "delivered_at": {
             "description": "Time when the delivery was delivered.",
             "type": "string",
-            "format": "date-time",
             "example": "2021-05-12T20:33:44Z"
           },
           "redelivery": {
@@ -37325,7 +37423,6 @@
           "throttled_at": {
             "description": "Time when the webhook delivery was throttled.",
             "type": "string",
-            "format": "date-time",
             "example": "2021-05-12T20:33:44Z",
             "nullable": true
           },
@@ -37353,7 +37450,8 @@
             "required": [
               "headers",
               "payload"
-            ]
+            ],
+            "additionalProperties": false
           },
           "response": {
             "type": "object",
@@ -37374,7 +37472,8 @@
             "required": [
               "headers",
               "payload"
-            ]
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -37391,7 +37490,8 @@
           "repository_id",
           "request",
           "response"
-        ]
+        ],
+        "additionalProperties": false
       },
       "hook-delivery-item": {
         "title": "Simple webhook delivery",
@@ -37412,7 +37512,6 @@
           "delivered_at": {
             "description": "Time when the webhook delivery occurred.",
             "type": "string",
-            "format": "date-time",
             "example": "2021-05-12T20:33:44Z"
           },
           "redelivery": {
@@ -37463,7 +37562,6 @@
           "throttled_at": {
             "description": "Time when the webhook delivery was throttled.",
             "type": "string",
-            "format": "date-time",
             "example": "2021-05-12T20:33:44Z",
             "nullable": true
           }
@@ -37480,7 +37578,8 @@
           "action",
           "installation_id",
           "repository_id"
-        ]
+        ],
+        "additionalProperties": false
       },
       "hovercard": {
         "title": "Hovercard",
@@ -37502,13 +37601,15 @@
               "required": [
                 "message",
                 "octicon"
-              ]
+              ],
+              "additionalProperties": false
             }
           }
         },
         "required": [
           "contexts"
-        ]
+        ],
+        "additionalProperties": false
       },
       "installation": {
         "title": "Installation",
@@ -37628,7 +37729,8 @@
           "updated_at",
           "suspended_by",
           "suspended_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "installation-token": {
         "title": "Installation Token",
@@ -37661,7 +37763,8 @@
         "required": [
           "token",
           "expires_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "integration": {
         "title": "GitHub app",
@@ -37710,12 +37813,10 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2017-07-08T16:18:44-04:00"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2017-07-08T16:18:44-04:00"
           },
           "permissions": {
@@ -37775,7 +37876,8 @@
           "updated_at",
           "permissions",
           "events"
-        ]
+        ],
+        "additionalProperties": false
       },
       "issue": {
         "title": "Issue",
@@ -37845,7 +37947,8 @@
               "id",
               "name",
               "category"
-            ]
+            ],
+            "additionalProperties": false
           },
           "state_reason": {
             "description": "The reason for the current state",
@@ -37909,7 +38012,6 @@
                 },
                 "archived_at": {
                   "type": "string",
-                  "format": "date-time",
                   "nullable": true,
                   "description": "When the label was archived, or null (overlay: not in GitHub's description)."
                 },
@@ -37922,7 +38024,8 @@
                     }
                   ]
                 }
-              }
+              },
+              "additionalProperties": false
             }
           },
           "assignee": {
@@ -37952,7 +38055,6 @@
             "properties": {
               "merged_at": {
                 "type": "string",
-                "format": "date-time",
                 "nullable": true
               },
               "diff_url": {
@@ -37977,20 +38079,18 @@
               "html_url",
               "patch_url",
               "url"
-            ]
+            ],
+            "additionalProperties": false
           },
           "closed_at": {
             "type": "string",
-            "format": "date-time",
             "nullable": true
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "draft": {
             "type": "boolean"
@@ -38063,7 +38163,8 @@
           "user",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "issue-comment": {
         "title": "Issue Comment",
@@ -38103,12 +38204,10 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-04-14T16:00:49Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-04-14T16:00:49Z"
           },
           "issue_url": {
@@ -38139,7 +38238,8 @@
           "url",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "issue-dependencies-summary": {
         "title": "Issue Dependencies Summary",
@@ -38163,7 +38263,8 @@
           "blocking",
           "total_blocked_by",
           "total_blocking"
-        ]
+        ],
+        "additionalProperties": false
       },
       "issue-field-value": {
         "title": "Issue Field Value",
@@ -38216,7 +38317,8 @@
           "node_id",
           "data_type",
           "value"
-        ]
+        ],
+        "additionalProperties": false
       },
       "issue-search-result-item": {
         "title": "Issue Search Result Item",
@@ -38249,7 +38351,8 @@
               "id",
               "name",
               "category"
-            ]
+            ],
+            "additionalProperties": false
           },
           "url": {
             "type": "string"
@@ -38330,8 +38433,7 @@
                 "archived_at": {
                   "description": "Timestamp indicating when the label was archived, or `null` if it has not been archived.",
                   "type": "string",
-                  "nullable": true,
-                  "format": "date-time"
+                  "nullable": true
                 },
                 "archived_by": {
                   "description": "The user who archived the label, or `null` if it has not been archived.",
@@ -38342,7 +38444,8 @@
                     }
                   ]
                 }
-              }
+              },
+              "additionalProperties": false
             }
           },
           "sub_issues_summary": {
@@ -38374,16 +38477,13 @@
             "type": "integer"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "closed_at": {
             "type": "string",
-            "format": "date-time",
             "nullable": true
           },
           "pull_request": {
@@ -38391,7 +38491,6 @@
             "properties": {
               "merged_at": {
                 "type": "string",
-                "format": "date-time",
                 "nullable": true
               },
               "diff_url": {
@@ -38416,7 +38515,8 @@
               "html_url",
               "patch_url",
               "url"
-            ]
+            ],
+            "additionalProperties": false
           },
           "body": {
             "type": "string",
@@ -38469,7 +38569,8 @@
           "created_at",
           "updated_at",
           "score"
-        ]
+        ],
+        "additionalProperties": false
       },
       "issue-type": {
         "title": "Issue Type",
@@ -38511,13 +38612,11 @@
           },
           "created_at": {
             "type": "string",
-            "description": "The time the issue type created.",
-            "format": "date-time"
+            "description": "The time the issue type created."
           },
           "updated_at": {
             "type": "string",
-            "description": "The time the issue type last updated.",
-            "format": "date-time"
+            "description": "The time the issue type last updated."
           },
           "is_enabled": {
             "type": "boolean",
@@ -38529,7 +38628,8 @@
           "node_id",
           "name",
           "description"
-        ]
+        ],
+        "additionalProperties": false
       },
       "issue-type-request": {
         "type": "object",
@@ -38643,19 +38743,16 @@
           "created_at": {
             "description": "The time that the job created, in ISO 8601 format.",
             "example": "2019-08-08T08:00:00-07:00",
-            "format": "date-time",
             "type": "string"
           },
           "started_at": {
             "description": "The time that the job started, in ISO 8601 format.",
             "example": "2019-08-08T08:00:00-07:00",
-            "format": "date-time",
             "type": "string"
           },
           "completed_at": {
             "description": "The time that the job finished, in ISO 8601 format.",
             "example": "2019-08-08T08:00:00-07:00",
-            "format": "date-time",
             "type": "string",
             "nullable": true
           },
@@ -38704,18 +38801,17 @@
                 "started_at": {
                   "description": "The time that the step started, in ISO 8601 format.",
                   "example": "2019-08-08T08:00:00-07:00",
-                  "format": "date-time",
                   "type": "string",
                   "nullable": true
                 },
                 "completed_at": {
                   "description": "The time that the job finished, in ISO 8601 format.",
                   "example": "2019-08-08T08:00:00-07:00",
-                  "format": "date-time",
                   "type": "string",
                   "nullable": true
                 }
-              }
+              },
+              "additionalProperties": false
             }
           },
           "check_run_url": {
@@ -38793,7 +38889,8 @@
           "runner_group_id",
           "runner_group_name",
           "created_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "key": {
         "title": "Key",
@@ -38814,8 +38911,7 @@
             "type": "string"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "verified": {
             "type": "boolean"
@@ -38825,8 +38921,7 @@
           },
           "last_used": {
             "nullable": true,
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           }
         },
         "required": [
@@ -38837,7 +38932,8 @@
           "created_at",
           "verified",
           "read_only"
-        ]
+        ],
+        "additionalProperties": false
       },
       "key-simple": {
         "title": "Key Simple",
@@ -38851,19 +38947,18 @@
             "type": "string"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "last_used": {
             "nullable": true,
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           }
         },
         "required": [
           "key",
           "id"
-        ]
+        ],
+        "additionalProperties": false
       },
       "label": {
         "title": "Label",
@@ -38910,7 +39005,6 @@
             "description": "Timestamp indicating when the label was archived, or `null` if it has not been archived.",
             "type": "string",
             "nullable": true,
-            "format": "date-time",
             "example": "2023-01-01T12:00:00Z"
           },
           "archived_by": {
@@ -38933,7 +39027,8 @@
           "default",
           "archived_at",
           "archived_by"
-        ]
+        ],
+        "additionalProperties": false
       },
       "label-search-result-item": {
         "title": "Label Search Result Item",
@@ -38965,7 +39060,6 @@
           "archived_at": {
             "description": "Timestamp indicating when the label was archived, or `null` if it has not been archived.",
             "type": "string",
-            "format": "date-time",
             "nullable": true
           },
           "archived_by": {
@@ -38992,7 +39086,8 @@
           "archived_at",
           "archived_by",
           "score"
-        ]
+        ],
+        "additionalProperties": false
       },
       "link": {
         "title": "Link",
@@ -39005,7 +39100,8 @@
         },
         "required": [
           "href"
-        ]
+        ],
+        "additionalProperties": false
       },
       "merged-upstream": {
         "title": "Merged upstream",
@@ -39026,7 +39122,8 @@
           "base_branch": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "milestone": {
         "title": "Milestone",
@@ -39090,23 +39187,19 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-04-10T20:09:31Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2014-03-03T18:58:10Z"
           },
           "closed_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2013-02-12T13:22:01Z",
             "nullable": true
           },
           "due_on": {
             "type": "string",
-            "format": "date-time",
             "example": "2012-10-09T23:39:01Z",
             "nullable": true
           }
@@ -39128,7 +39221,8 @@
           "url",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "minimal-repository": {
         "title": "Minimal Repository",
@@ -39410,19 +39504,16 @@
           },
           "pushed_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:06:43Z",
             "nullable": true
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:01:12Z",
             "nullable": true
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:14:43Z",
             "nullable": true
           },
@@ -39444,7 +39535,8 @@
               "pull": {
                 "type": "boolean"
               }
-            }
+            },
+            "additionalProperties": false
           },
           "role_name": {
             "type": "string",
@@ -39470,7 +39562,8 @@
                 "type": "string"
               }
             },
-            "nullable": true
+            "nullable": true,
+            "additionalProperties": false
           },
           "forks": {
             "type": "integer",
@@ -39547,7 +39640,8 @@
           "teams_url",
           "trees_url",
           "url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "nullable-collaborator": {
         "title": "Collaborator",
@@ -39650,7 +39744,8 @@
               "pull",
               "push",
               "admin"
-            ]
+            ],
+            "additionalProperties": false
           },
           "role_name": {
             "type": "string",
@@ -39682,7 +39777,8 @@
           "url",
           "role_name"
         ],
-        "nullable": true
+        "nullable": true,
+        "additionalProperties": false
       },
       "nullable-git-user": {
         "title": "Git User",
@@ -39699,11 +39795,11 @@
           },
           "date": {
             "type": "string",
-            "format": "date-time",
             "example": "\"2007-10-29T02:42:39.000-07:00\""
           }
         },
-        "nullable": true
+        "nullable": true,
+        "additionalProperties": false
       },
       "nullable-integration": {
         "title": "GitHub app",
@@ -39752,12 +39848,10 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2017-07-08T16:18:44-04:00"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2017-07-08T16:18:44-04:00"
           },
           "permissions": {
@@ -39812,7 +39906,8 @@
           "updated_at",
           "permissions",
           "events"
-        ]
+        ],
+        "additionalProperties": false
       },
       "nullable-issue-comment": {
         "title": "Issue Comment",
@@ -39852,12 +39947,10 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-04-14T16:00:49Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-04-14T16:00:49Z"
           },
           "issue_url": {
@@ -39889,7 +39982,8 @@
           "created_at",
           "updated_at"
         ],
-        "nullable": true
+        "nullable": true,
+        "additionalProperties": false
       },
       "nullable-issue-comment-minimized": {
         "title": "Minimized Issue Comment",
@@ -39906,7 +40000,8 @@
         "required": [
           "reason"
         ],
-        "nullable": true
+        "nullable": true,
+        "additionalProperties": false
       },
       "nullable-license-simple": {
         "title": "License Simple",
@@ -39943,7 +40038,8 @@
           "spdx_id",
           "node_id"
         ],
-        "nullable": true
+        "nullable": true,
+        "additionalProperties": false
       },
       "nullable-milestone": {
         "title": "Milestone",
@@ -40007,23 +40103,19 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-04-10T20:09:31Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2014-03-03T18:58:10Z"
           },
           "closed_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2013-02-12T13:22:01Z",
             "nullable": true
           },
           "due_on": {
             "type": "string",
-            "format": "date-time",
             "example": "2012-10-09T23:39:01Z",
             "nullable": true
           }
@@ -40046,7 +40138,8 @@
           "created_at",
           "updated_at"
         ],
-        "nullable": true
+        "nullable": true,
+        "additionalProperties": false
       },
       "nullable-minimal-repository": {
         "title": "Minimal Repository",
@@ -40285,7 +40378,8 @@
           "trees_url",
           "url"
         ],
-        "nullable": true
+        "nullable": true,
+        "additionalProperties": false
       },
       "nullable-pinned-issue-comment": {
         "title": "Pinned Issue Comment",
@@ -40294,7 +40388,6 @@
         "properties": {
           "pinned_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-04-14T16:00:49Z"
           },
           "pinned_by": {
@@ -40305,7 +40398,8 @@
           "pinned_at",
           "pinned_by"
         ],
-        "nullable": true
+        "nullable": true,
+        "additionalProperties": false
       },
       "nullable-simple-commit": {
         "title": "Simple Commit",
@@ -40329,7 +40423,6 @@
           "timestamp": {
             "description": "Timestamp of the commit",
             "example": "2014-08-09T08:02:04+12:00",
-            "format": "date-time",
             "type": "string"
           },
           "author": {
@@ -40344,15 +40437,15 @@
               "email": {
                 "description": "Git email address of the commit's author",
                 "example": "monalisa.octocat@example.com",
-                "type": "string",
-                "format": "email"
+                "type": "string"
               }
             },
             "required": [
               "name",
               "email"
             ],
-            "nullable": true
+            "nullable": true,
+            "additionalProperties": false
           },
           "committer": {
             "type": "object",
@@ -40366,15 +40459,15 @@
               "email": {
                 "description": "Git email address of the commit's committer",
                 "example": "monalisa.octocat@example.com",
-                "type": "string",
-                "format": "email"
+                "type": "string"
               }
             },
             "required": [
               "name",
               "email"
             ],
-            "nullable": true
+            "nullable": true,
+            "additionalProperties": false
           }
         },
         "required": [
@@ -40385,7 +40478,8 @@
           "author",
           "committer"
         ],
-        "nullable": true
+        "nullable": true,
+        "additionalProperties": false
       },
       "nullable-simple-user": {
         "title": "Simple User",
@@ -40490,7 +40584,8 @@
           "type",
           "url"
         ],
-        "nullable": true
+        "nullable": true,
+        "additionalProperties": false
       },
       "nullable-team-simple": {
         "title": "Team Simple",
@@ -40580,7 +40675,8 @@
           "slug",
           "type"
         ],
-        "nullable": true
+        "nullable": true,
+        "additionalProperties": false
       },
       "org-hook": {
         "title": "Org Hook",
@@ -40640,16 +40736,15 @@
                 "type": "string",
                 "example": "\"********\""
               }
-            }
+            },
+            "additionalProperties": false
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-09-06T20:39:23Z"
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-09-06T17:26:27Z"
           },
           "type": {
@@ -40667,7 +40762,8 @@
           "ping_url",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "org-membership": {
         "title": "Org Membership",
@@ -40732,7 +40828,8 @@
           "url",
           "organization",
           "user"
-        ]
+        ],
+        "additionalProperties": false
       },
       "organization-actions-secret": {
         "title": "Actions Secret for an Organization",
@@ -40745,12 +40842,10 @@
             "type": "string"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "visibility": {
             "description": "Visibility of a secret",
@@ -40771,7 +40866,8 @@
           "created_at",
           "updated_at",
           "visibility"
-        ]
+        ],
+        "additionalProperties": false
       },
       "organization-actions-variable": {
         "title": "Actions Variable for an Organization",
@@ -40791,14 +40887,12 @@
           "created_at": {
             "description": "The date and time at which the variable was created, in ISO 8601 format':' YYYY-MM-DDTHH:MM:SSZ.",
             "example": "2019-01-24T22:45:36.000Z",
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
             "description": "The date and time at which the variable was last updated, in ISO 8601 format':' YYYY-MM-DDTHH:MM:SSZ.",
             "example": "2019-01-24T22:45:36.000Z",
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "visibility": {
             "description": "Visibility of a variable",
@@ -40820,7 +40914,8 @@
           "created_at",
           "updated_at",
           "visibility"
-        ]
+        ],
+        "additionalProperties": false
       },
       "organization-full": {
         "title": "Organization Full",
@@ -40897,7 +40992,6 @@
           },
           "email": {
             "type": "string",
-            "format": "email",
             "example": "octocat@github.com",
             "nullable": true
           },
@@ -40968,7 +41062,6 @@
           },
           "billing_email": {
             "type": "string",
-            "format": "email",
             "example": "org@example.com",
             "nullable": true
           },
@@ -40995,7 +41088,8 @@
               "name",
               "space",
               "private_repos"
-            ]
+            ],
+            "additionalProperties": false
           },
           "default_repository_permission": {
             "type": "string",
@@ -41139,16 +41233,13 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2008-01-14T04:33:35Z"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "archived_at": {
             "type": "string",
-            "format": "date-time",
             "nullable": true
           },
           "deploy_keys_enabled_for_repositories": {
@@ -41181,7 +41272,8 @@
           "created_at",
           "updated_at",
           "archived_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "organization-invitation": {
         "title": "Organization Invitation",
@@ -41243,7 +41335,8 @@
           "team_count",
           "invitation_teams_url",
           "node_id"
-        ]
+        ],
+        "additionalProperties": false
       },
       "organization-role": {
         "title": "Organization Role",
@@ -41299,13 +41392,11 @@
           },
           "created_at": {
             "description": "The date and time the role was created.",
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
             "description": "The date and time the role was last updated.",
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           }
         },
         "required": [
@@ -41315,7 +41406,8 @@
           "organization",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "organization-simple": {
         "title": "Organization Simple",
@@ -41385,7 +41477,8 @@
           "public_members_url",
           "avatar_url",
           "description"
-        ]
+        ],
+        "additionalProperties": false
       },
       "package": {
         "title": "Package",
@@ -41442,12 +41535,10 @@
             "$ref": "#/components/schemas/nullable-minimal-repository"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           }
         },
         "required": [
@@ -41460,7 +41551,8 @@
           "version_count",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "package-version": {
         "title": "Package Version",
@@ -41498,17 +41590,14 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-04-10T20:09:31Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2014-03-03T18:58:10Z"
           },
           "deleted_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2014-03-03T18:58:10Z"
           },
           "metadata": {
@@ -41540,12 +41629,14 @@
                 },
                 "required": [
                   "tags"
-                ]
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
               "package_type"
-            ]
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -41555,7 +41646,8 @@
           "package_html_url",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "prevent-self-review": {
         "type": "boolean",
@@ -41665,13 +41757,11 @@
           },
           "email": {
             "type": "string",
-            "format": "email",
             "example": "octocat@github.com",
             "nullable": true
           },
           "notification_email": {
             "type": "string",
-            "format": "email",
             "example": "octocat@github.com",
             "nullable": true
           },
@@ -41707,12 +41797,10 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2008-01-14T04:33:35Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2008-01-14T04:33:35Z"
           },
           "private_gists": {
@@ -41760,7 +41848,8 @@
               "name",
               "space",
               "private_repos"
-            ]
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -41801,7 +41890,8 @@
           "private_gists",
           "total_private_repos",
           "two_factor_authentication"
-        ]
+        ],
+        "additionalProperties": false
       },
       "protected-branch-admin-enforced": {
         "title": "Protected Branch Admin Enforced",
@@ -41820,7 +41910,8 @@
         "required": [
           "url",
           "enabled"
-        ]
+        ],
+        "additionalProperties": false
       },
       "protected-branch-required-status-check": {
         "title": "Protected Branch Required Status Check",
@@ -41852,14 +41943,16 @@
               "required": [
                 "context",
                 "app_id"
-              ]
+              ],
+              "additionalProperties": false
             }
           }
         },
         "required": [
           "contexts",
           "checks"
-        ]
+        ],
+        "additionalProperties": false
       },
       "public-user": {
         "title": "Public User",
@@ -41943,12 +42036,10 @@
           },
           "email": {
             "type": "string",
-            "format": "email",
             "nullable": true
           },
           "notification_email": {
             "type": "string",
-            "format": "email",
             "nullable": true
           },
           "hireable": {
@@ -41976,12 +42067,10 @@
             "type": "integer"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           }
         },
         "required": [
@@ -42142,7 +42231,6 @@
                 },
                 "archived_at": {
                   "type": "string",
-                  "format": "date-time",
                   "nullable": true,
                   "description": "When the label was archived, or null (overlay: not in GitHub's description)."
                 },
@@ -42166,7 +42254,8 @@
                 "default",
                 "archived_at",
                 "archived_by"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "milestone": {
@@ -42179,23 +42268,19 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:01:12Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:01:12Z"
           },
           "closed_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:01:12Z",
             "nullable": true
           },
           "merged_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:01:12Z",
             "nullable": true
           },
@@ -42255,7 +42340,8 @@
               "repo",
               "sha",
               "user"
-            ]
+            ],
+            "additionalProperties": false
           },
           "base": {
             "type": "object",
@@ -42282,7 +42368,8 @@
               "repo",
               "sha",
               "user"
-            ]
+            ],
+            "additionalProperties": false
           },
           "_links": {
             "type": "object",
@@ -42321,7 +42408,8 @@
               "review_comments",
               "review_comment",
               "self"
-            ]
+            ],
+            "additionalProperties": false
           },
           "author_association": {
             "$ref": "#/components/schemas/author-association"
@@ -42425,7 +42513,8 @@
           "maintainer_can_modify",
           "merged_by",
           "review_comments"
-        ]
+        ],
+        "additionalProperties": false
       },
       "pull-request-merge-result": {
         "title": "Pull Request Merge Result",
@@ -42446,7 +42535,8 @@
           "merged",
           "message",
           "sha"
-        ]
+        ],
+        "additionalProperties": false
       },
       "pull-request-minimal": {
         "title": "Pull Request Minimal",
@@ -42489,14 +42579,16 @@
                   "id",
                   "url",
                   "name"
-                ]
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
               "ref",
               "sha",
               "repo"
-            ]
+            ],
+            "additionalProperties": false
           },
           "base": {
             "type": "object",
@@ -42525,14 +42617,16 @@
                   "id",
                   "url",
                   "name"
-                ]
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
               "ref",
               "sha",
               "repo"
-            ]
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -42541,7 +42635,8 @@
           "url",
           "head",
           "base"
-        ]
+        ],
+        "additionalProperties": false
       },
       "pull-request-review": {
         "title": "Pull Request Review",
@@ -42601,7 +42696,8 @@
                 },
                 "required": [
                   "href"
-                ]
+                ],
+                "additionalProperties": false
               },
               "pull_request": {
                 "type": "object",
@@ -42612,17 +42708,18 @@
                 },
                 "required": [
                   "href"
-                ]
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
               "html",
               "pull_request"
-            ]
+            ],
+            "additionalProperties": false
           },
           "submitted_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "commit_id": {
             "description": "A commit SHA for the review. If the commit object was garbage collected or forcibly deleted, then it no longer exists in Git and this value will be `null`.",
@@ -42645,7 +42742,8 @@
           "pull_request_url",
           "_links",
           "author_association"
-        ]
+        ],
+        "additionalProperties": false
       },
       "pull-request-review-comment": {
         "title": "Pull Request Review Comment",
@@ -42697,7 +42795,8 @@
               "required": [
                 "kind",
                 "name"
-              ]
+              ],
+              "additionalProperties": false
             },
             "example": [
               {
@@ -42784,12 +42883,10 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-04-14T16:00:49Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-04-14T16:00:49Z"
           },
           "html_url": {
@@ -42818,7 +42915,8 @@
                 },
                 "required": [
                   "href"
-                ]
+                ],
+                "additionalProperties": false
               },
               "html": {
                 "type": "object",
@@ -42830,7 +42928,8 @@
                 },
                 "required": [
                   "href"
-                ]
+                ],
+                "additionalProperties": false
               },
               "pull_request": {
                 "type": "object",
@@ -42842,14 +42941,16 @@
                 },
                 "required": [
                   "href"
-                ]
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
               "self",
               "html",
               "pull_request"
-            ]
+            ],
+            "additionalProperties": false
           },
           "start_line": {
             "type": "integer",
@@ -42920,7 +43021,8 @@
           "pull_request_url",
           "author_association",
           "_links"
-        ]
+        ],
+        "additionalProperties": false
       },
       "pull-request-review-request": {
         "title": "Pull Request Review Request",
@@ -42943,7 +43045,8 @@
         "required": [
           "users",
           "teams"
-        ]
+        ],
+        "additionalProperties": false
       },
       "pull-request-simple": {
         "title": "Pull Request Simple",
@@ -43061,7 +43164,6 @@
                 },
                 "archived_at": {
                   "type": "string",
-                  "format": "date-time",
                   "nullable": true,
                   "description": "When the label was archived, or null (overlay: not in GitHub's description)."
                 },
@@ -43085,7 +43187,8 @@
                 "default",
                 "archived_at",
                 "archived_by"
-              ]
+              ],
+              "additionalProperties": false
             }
           },
           "milestone": {
@@ -43098,23 +43201,19 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:01:12Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:01:12Z"
           },
           "closed_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:01:12Z",
             "nullable": true
           },
           "merged_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:01:12Z",
             "nullable": true
           },
@@ -43174,7 +43273,8 @@
               "repo",
               "sha",
               "user"
-            ]
+            ],
+            "additionalProperties": false
           },
           "base": {
             "type": "object",
@@ -43201,7 +43301,8 @@
               "repo",
               "sha",
               "user"
-            ]
+            ],
+            "additionalProperties": false
           },
           "_links": {
             "type": "object",
@@ -43240,7 +43341,8 @@
               "review_comments",
               "review_comment",
               "self"
-            ]
+            ],
+            "additionalProperties": false
           },
           "author_association": {
             "$ref": "#/components/schemas/author-association"
@@ -43284,7 +43386,8 @@
           "user",
           "author_association",
           "auto_merge"
-        ]
+        ],
+        "additionalProperties": false
       },
       "rate-limit": {
         "title": "Rate Limit",
@@ -43308,7 +43411,8 @@
           "remaining",
           "reset",
           "used"
-        ]
+        ],
+        "additionalProperties": false
       },
       "rate-limit-overview": {
         "title": "Rate Limit Overview",
@@ -43358,7 +43462,8 @@
             "required": [
               "core",
               "search"
-            ]
+            ],
+            "additionalProperties": false
           },
           "rate": {
             "$ref": "#/components/schemas/rate-limit"
@@ -43366,7 +43471,8 @@
         },
         "required": [
           "resources"
-        ]
+        ],
+        "additionalProperties": false
       },
       "reaction": {
         "title": "Reaction",
@@ -43401,7 +43507,6 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2016-05-20T20:09:31Z"
           }
         },
@@ -43411,7 +43516,8 @@
           "user",
           "content",
           "created_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "reaction-rollup": {
         "title": "Reaction Rollup",
@@ -43459,7 +43565,8 @@
           "hooray",
           "eyes",
           "rocket"
-        ]
+        ],
+        "additionalProperties": false
       },
       "referenced-workflow": {
         "title": "Referenced workflow",
@@ -43479,7 +43586,8 @@
         "required": [
           "path",
           "sha"
-        ]
+        ],
+        "additionalProperties": false
       },
       "release": {
         "title": "Release",
@@ -43546,18 +43654,15 @@
             "type": "boolean"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "published_at": {
             "type": "string",
-            "format": "date-time",
             "nullable": true
           },
           "updated_at": {
             "type": "string",
-            "nullable": true,
-            "format": "date-time"
+            "nullable": true
           },
           "author": {
             "$ref": "#/components/schemas/simple-user"
@@ -43590,7 +43695,8 @@
           "target_commitish",
           "assets",
           "url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "release-asset": {
         "title": "Release Asset",
@@ -43640,12 +43746,10 @@
             "type": "integer"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "uploader": {
             "$ref": "#/components/schemas/nullable-simple-user"
@@ -43666,7 +43770,8 @@
           "browser_download_url",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "release-notes-content": {
         "title": "Generated Release Notes Content",
@@ -43686,7 +43791,8 @@
         "required": [
           "name",
           "body"
-        ]
+        ],
+        "additionalProperties": false
       },
       "repo-search-result-item": {
         "title": "Repo Search Result Item",
@@ -43725,16 +43831,13 @@
             "type": "string"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "pushed_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "homepage": {
             "type": "string",
@@ -43970,7 +44073,8 @@
               "admin",
               "pull",
               "push"
-            ]
+            ],
+            "additionalProperties": false
           },
           "allow_forking": {
             "type": "boolean"
@@ -44057,7 +44161,8 @@
           "created_at",
           "updated_at",
           "score"
-        ]
+        ],
+        "additionalProperties": false
       },
       "repository": {
         "title": "Repository",
@@ -44112,7 +44217,8 @@
               "admin",
               "pull",
               "push"
-            ]
+            ],
+            "additionalProperties": false
           },
           "owner": {
             "$ref": "#/components/schemas/simple-user"
@@ -44405,19 +44511,16 @@
           },
           "pushed_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:06:43Z",
             "nullable": true
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:01:12Z",
             "nullable": true
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-01-26T19:14:43Z",
             "nullable": true
           },
@@ -44509,7 +44612,8 @@
           "watchers_count",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "repository-collaborator-permission": {
         "title": "Repository Collaborator Permission",
@@ -44531,7 +44635,8 @@
           "permission",
           "role_name",
           "user"
-        ]
+        ],
+        "additionalProperties": false
       },
       "repository-hash-algorithm": {
         "title": "Repository hash algorithm",
@@ -44550,7 +44655,8 @@
         },
         "required": [
           "hash_algorithm"
-        ]
+        ],
+        "additionalProperties": false
       },
       "repository-invitation": {
         "title": "Repository Invitation",
@@ -44587,7 +44693,6 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2016-06-13T14:52:50-05:00"
           },
           "expired": {
@@ -44617,7 +44722,8 @@
           "url",
           "html_url",
           "created_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "repository-subscription": {
         "title": "Repository Invitation",
@@ -44639,7 +44745,6 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2012-10-06T21:34:12Z"
           },
           "url": {
@@ -44658,7 +44763,8 @@
           "subscribed",
           "url",
           "repository_url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "review-comment": {
         "title": "Legacy Review Comment",
@@ -44710,7 +44816,8 @@
               "required": [
                 "kind",
                 "name"
-              ]
+              ],
+              "additionalProperties": false
             },
             "example": [
               {
@@ -44786,12 +44893,10 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-04-14T16:00:49Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2011-04-14T16:00:49Z"
           },
           "html_url": {
@@ -44822,7 +44927,8 @@
               "self",
               "html",
               "pull_request"
-            ]
+            ],
+            "additionalProperties": false
           },
           "reactions": {
             "$ref": "#/components/schemas/reaction-rollup"
@@ -44847,143 +44953,111 @@
           "author_association",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "root": {
         "type": "object",
         "properties": {
           "current_user_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "current_user_authorizations_html_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "authorizations_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "code_search_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "commit_search_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "emails_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "emojis_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "events_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "feeds_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "followers_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "following_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "gists_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "hub_url": {
             "type": "string",
-            "format": "uri-template",
             "deprecated": true
           },
           "issue_search_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "issues_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "keys_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "label_search_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "notifications_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "organization_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "organization_repositories_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "organization_teams_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "public_gists_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "rate_limit_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "repository_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "repository_search_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "current_user_repositories_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "starred_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "starred_gists_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "topic_search_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "user_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "user_organizations_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "user_repositories_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           },
           "user_search_url": {
-            "type": "string",
-            "format": "uri-template"
+            "type": "string"
           }
         },
         "required": [
@@ -45017,7 +45091,8 @@
           "user_organizations_url",
           "user_repositories_url",
           "user_search_url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "scim-error": {
         "title": "Scim Error",
@@ -45067,7 +45142,8 @@
                   "disabled"
                 ]
               }
-            }
+            },
+            "additionalProperties": false
           },
           "secret_scanning": {
             "type": "object",
@@ -45079,7 +45155,8 @@
                   "disabled"
                 ]
               }
-            }
+            },
+            "additionalProperties": false
           },
           "secret_scanning_push_protection": {
             "type": "object",
@@ -45091,7 +45168,8 @@
                   "disabled"
                 ]
               }
-            }
+            },
+            "additionalProperties": false
           },
           "secret_scanning_non_provider_patterns": {
             "type": "object",
@@ -45103,7 +45181,8 @@
                   "disabled"
                 ]
               }
-            }
+            },
+            "additionalProperties": false
           },
           "secret_scanning_validity_checks": {
             "type": "object",
@@ -45116,9 +45195,11 @@
                 ]
               }
             },
-            "description": "Whether secret scanning automatic validity checks are enabled (overlay: not in GitHub's description)."
+            "description": "Whether secret scanning automatic validity checks are enabled (overlay: not in GitHub's description).",
+            "additionalProperties": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "sha-pinning-required": {
         "type": "boolean",
@@ -45139,7 +45220,8 @@
         "required": [
           "url",
           "sha"
-        ]
+        ],
+        "additionalProperties": false
       },
       "short-branch": {
         "title": "Short Branch",
@@ -45162,7 +45244,8 @@
             "required": [
               "sha",
               "url"
-            ]
+            ],
+            "additionalProperties": false
           },
           "protected": {
             "type": "boolean"
@@ -45178,7 +45261,8 @@
           "name",
           "commit",
           "protected"
-        ]
+        ],
+        "additionalProperties": false
       },
       "simple-commit": {
         "title": "Simple Commit",
@@ -45202,7 +45286,6 @@
           "timestamp": {
             "description": "Timestamp of the commit",
             "example": "2014-08-09T08:02:04+12:00",
-            "format": "date-time",
             "type": "string"
           },
           "author": {
@@ -45217,15 +45300,15 @@
               "email": {
                 "description": "Git email address of the commit's author",
                 "example": "monalisa.octocat@example.com",
-                "type": "string",
-                "format": "email"
+                "type": "string"
               }
             },
             "required": [
               "name",
               "email"
             ],
-            "nullable": true
+            "nullable": true,
+            "additionalProperties": false
           },
           "committer": {
             "type": "object",
@@ -45239,15 +45322,15 @@
               "email": {
                 "description": "Git email address of the commit's committer",
                 "example": "monalisa.octocat@example.com",
-                "type": "string",
-                "format": "email"
+                "type": "string"
               }
             },
             "required": [
               "name",
               "email"
             ],
-            "nullable": true
+            "nullable": true,
+            "additionalProperties": false
           }
         },
         "required": [
@@ -45257,7 +45340,8 @@
           "timestamp",
           "author",
           "committer"
-        ]
+        ],
+        "additionalProperties": false
       },
       "simple-commit-status": {
         "title": "Simple Commit Status",
@@ -45295,12 +45379,10 @@
             "type": "string"
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           }
         },
         "required": [
@@ -45314,7 +45396,8 @@
           "url",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "simple-user": {
         "title": "Simple User",
@@ -45418,7 +45501,8 @@
           "subscriptions_url",
           "type",
           "url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "social-account": {
         "title": "Social account",
@@ -45437,7 +45521,8 @@
         "required": [
           "provider",
           "url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "ssh-signing-key": {
         "title": "SSH Signing Key",
@@ -45462,7 +45547,8 @@
           "id",
           "title",
           "created_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "stargazer-history": {
         "title": "Stargazer History",
@@ -45500,7 +45586,8 @@
           "days",
           "total",
           "week"
-        ]
+        ],
+        "additionalProperties": false
       },
       "status": {
         "title": "Status",
@@ -45556,7 +45643,8 @@
           "created_at",
           "updated_at",
           "creator"
-        ]
+        ],
+        "additionalProperties": false
       },
       "sub-issues-summary": {
         "title": "Sub-issues Summary",
@@ -45576,7 +45664,8 @@
           "total",
           "completed",
           "percent_completed"
-        ]
+        ],
+        "additionalProperties": false
       },
       "tag": {
         "title": "Tag",
@@ -45600,7 +45689,8 @@
             "required": [
               "sha",
               "url"
-            ]
+            ],
+            "additionalProperties": false
           },
           "zipball_url": {
             "type": "string",
@@ -45620,7 +45710,8 @@
           "commit",
           "zipball_url",
           "tarball_url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "team": {
         "title": "Team",
@@ -45677,7 +45768,8 @@
               "push",
               "maintain",
               "admin"
-            ]
+            ],
+            "additionalProperties": false
           },
           "url": {
             "type": "string"
@@ -45732,7 +45824,8 @@
           "slug",
           "parent",
           "type"
-        ]
+        ],
+        "additionalProperties": false
       },
       "team-full": {
         "title": "Full Team",
@@ -45815,12 +45908,10 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2017-07-14T16:53:42Z"
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2017-08-17T12:37:15Z"
           },
           "organization": {
@@ -45857,7 +45948,8 @@
           "members_count",
           "repos_count",
           "organization"
-        ]
+        ],
+        "additionalProperties": false
       },
       "team-member": {
         "title": "Team Member",
@@ -45975,7 +46067,8 @@
           "subscriptions_url",
           "type",
           "url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "team-membership": {
         "title": "Team Membership",
@@ -46007,7 +46100,8 @@
           "role",
           "state",
           "url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "team-organization": {
         "title": "Team Organization",
@@ -46084,7 +46178,6 @@
           },
           "email": {
             "type": "string",
-            "format": "email",
             "example": "octocat@github.com",
             "nullable": true
           },
@@ -46127,7 +46220,6 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time",
             "example": "2008-01-14T04:33:35Z"
           },
           "type": {
@@ -46135,12 +46227,10 @@
             "example": "Organization"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "archived_at": {
             "type": "string",
-            "format": "date-time",
             "nullable": true
           }
         },
@@ -46168,7 +46258,8 @@
           "created_at",
           "updated_at",
           "archived_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "team-repository": {
         "title": "Team Repository",
@@ -46199,7 +46290,8 @@
           "id",
           "node_id",
           "name"
-        ]
+        ],
+        "additionalProperties": false
       },
       "team-simple": {
         "title": "Team Simple",
@@ -46291,7 +46383,8 @@
           "repositories_url",
           "slug",
           "type"
-        ]
+        ],
+        "additionalProperties": false
       },
       "topic": {
         "title": "Topic",
@@ -46307,7 +46400,8 @@
         },
         "required": [
           "names"
-        ]
+        ],
+        "additionalProperties": false
       },
       "user-search-result-item": {
         "title": "User Search Result Item",
@@ -46397,7 +46491,8 @@
           "type",
           "url",
           "score"
-        ]
+        ],
+        "additionalProperties": false
       },
       "validation-error": {
         "title": "Validation Error",
@@ -46513,7 +46608,8 @@
           "payload",
           "signature",
           "verified_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "wait-timer": {
         "type": "integer",
@@ -46537,7 +46633,8 @@
           "insecure_ssl": {
             "$ref": "#/components/schemas/webhook-config-insecure-ssl"
           }
-        }
+        },
+        "additionalProperties": true
       },
       "webhook-config-content-type": {
         "type": "string",
@@ -46635,7 +46732,8 @@
           "badge_url",
           "created_at",
           "updated_at"
-        ]
+        ],
+        "additionalProperties": false
       },
       "workflow-dispatch-response": {
         "title": "Workflow Dispatch Response",
@@ -46657,7 +46755,8 @@
           "workflow_run_id",
           "run_url",
           "html_url"
-        ]
+        ],
+        "additionalProperties": false
       },
       "workflow-run": {
         "title": "Workflow Run",
@@ -46760,12 +46859,10 @@
             }
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           },
           "actor": {
             "$ref": "#/components/schemas/simple-user"
@@ -46775,7 +46872,6 @@
           },
           "run_started_at": {
             "type": "string",
-            "format": "date-time",
             "description": "The start time of the latest run. Resets on re-run."
           },
           "jobs_url": {
@@ -46861,7 +46957,8 @@
           "artifacts_url",
           "workflow_url",
           "pull_requests"
-        ]
+        ],
+        "additionalProperties": false
       },
       "workflow-run-id": {
         "title": "Workflow Run ID",

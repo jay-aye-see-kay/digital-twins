@@ -83,7 +83,7 @@ func (e *env) concurrencyGroup(ctx context.Context, repoID int64, name string) (
 		m := ConcurrencyMember{Position: len(g.Members)}
 		var spelled string
 		var since *time.Time
-		if err := rows.Scan(&spelled, statedb.ScanTimeOrNil(&since), &m.RunID, &m.RunName, &m.JobID, &m.JobName); err != nil {
+		if err := rows.Scan(&spelled, statedb.ScanMaybeTime(&since), &m.RunID, &m.RunName, &m.JobID, &m.JobName); err != nil {
 			return struct{}{}, err
 		}
 		g.Members = append(g.Members, m)

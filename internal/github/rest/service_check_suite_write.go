@@ -130,17 +130,10 @@ func (s *service) ChecksSetSuitesPreferences(ctx context.Context, req *oas.Check
 		items = append(items, newObj().set("app_id", pref.AppID).set("setting", pref.Setting))
 	}
 	o := newObj().set("preferences", newObj().set("auto_trigger_checks", items)).set("repository", x.simpleRepoObj(r))
-	var out oas.CheckSuitePreference
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.CheckSuitePreference](o)
 }
 
 func (s *service) suiteWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, role orgdomain.Permission) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
 		return r, err

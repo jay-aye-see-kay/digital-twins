@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -119,5 +121,100 @@ func TestProtectionBody(t *testing.T) {
 			reviews.Nullable || reviews.Properties["count"].Nullable {
 			t.Errorf("%s: loosened too much: %s", opID, b)
 		}
+	}
+}
+
+// Clients may send what the description doesn't have, and the twin may not answer it: so a schema
+// that only an answer reaches refuses other properties, one that a body reaches too keeps them,
+// and one that says it for itself is left alone.
+func TestBodiesAndAnswers(t *testing.T) {
+	t.Parallel()
+	spec, err := decodeObject(strings.NewReader(`{"paths": {"/x": {"post": {
+		"requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {
+			"at": {"type": "string", "format": "date-time", "default": "now"}, "config": {"$ref": "#/components/schemas/both"}}}}}},
+		"responses": {
+			"200": {"content": {"application/json": {"schema": {"type": "object", "properties": {
+				"items": {"type": "array", "items": {"$ref": "#/components/schemas/answer"}}, "config": {"$ref": "#/components/schemas/both"}}}}}},
+			"422": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/error"}}}}}}}},
+		"components": {"schemas": {
+			"answer": {"type": "object", "properties": {"at": {"type": "string", "format": "date-time"}, "id": {"type": "integer", "format": "int64"},
+				"map": {"type": "object", "properties": {"a": {}}, "additionalProperties": {"type": "string"}}}},
+			"both": {"type": "object", "properties": {"on": {"type": "string", "format": "date-time", "pattern": "x"}}},
+			"error": {"type": "object", "properties": {"message": {"type": "string"}}}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bodiesAndAnswers(spec); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"paths":{"/x":{"post":{` +
+		`"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{` +
+		`"at":{"type":"string","format":"date-time"},"config":{"$ref":"#/components/schemas/both"}}}}}},` +
+		`"responses":{` +
+		`"200":{"content":{"application/json":{"schema":{"type":"object","properties":{` +
+		`"items":{"type":"array","items":{"$ref":"#/components/schemas/answer"}},"config":{"$ref":"#/components/schemas/both"}},"additionalProperties":false}}}},` +
+		`"422":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/error"}}}}}}}},` +
+		`"components":{"schemas":{` +
+		`"answer":{"type":"object","properties":{"at":{"type":"string"},"id":{"type":"integer","format":"int64"},` +
+		`"map":{"type":"object","properties":{"a":{}},"additionalProperties":{"type":"string"}}},"additionalProperties":false},` +
+		`"both":{"type":"object","properties":{"on":{"type":"string","format":"date-time"}},"additionalProperties":true},` +
+		`"error":{"type":"object","properties":{"message":{"type":"string"}}}}}}`
+	if string(b) != want {
+		t.Errorf("got  %s\nwant %s", b, want)
+	}
+}
+
+// Of the description that is served, only the request bodies that GitHub's own closes refuse a
+// property they don't have.
+func TestRequestsAreOpen(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("../openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := decodeObject(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths, err := spec.child("paths")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var closed []string
+	for _, path := range paths.keys {
+		item, err := paths.child(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, method := range item.keys {
+			op, err := item.child(method)
+			if err != nil {
+				continue // the path's parameters
+			}
+			body, err := op.child("requestBody")
+			if err != nil {
+				continue
+			}
+			schemas, err := schemasOf(spec, []*object{body})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for s := range schemas {
+				if v, ok := s.get("additionalProperties"); ok && v == false {
+					closed = append(closed, op.str("operationId"))
+				}
+			}
+		}
+	}
+	slices.Sort(closed)
+	if want := []string{
+		"issues/create", "issues/update", // an item of issue_field_values
+		"repos/create-or-update-environment", "repos/create-webhook", "repos/update-webhook-config-for-repo",
+	}; !slices.Equal(closed, want) {
+		t.Errorf("closed: %q, want %q", closed, want)
 	}
 }

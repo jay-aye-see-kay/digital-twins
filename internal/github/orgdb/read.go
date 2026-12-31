@@ -433,11 +433,11 @@ func scanRepo(scan scanFunc) (Repo, error) {
 	if err := scan(&r.ID, &r.Owner.ID, &r.Owner.Kind, &r.Owner.Login, &r.Owner.Legacy, &r.Name, &r.Visibility, &r.Description, &r.Homepage, &r.DefaultBranch,
 		&r.IsEmpty, &r.Archived, &r.Disabled, &r.Fork, &r.ParentID, &r.IsTemplate,
 		&r.HasIssues, &r.HasWiki, &r.HasProjects, &r.HasDiscussions, &r.HasPullRequests,
-		statedb.ScanTime(&r.CreatedAt), statedb.ScanTime(&r.UpdatedAt), statedb.ScanTimeOrNil(&r.PushedAt), statedb.ScanTimeOrNil(&r.SetUpAt), &r.OpenIssues,
+		statedb.ScanTime(&r.CreatedAt), statedb.ScanTime(&r.UpdatedAt), statedb.ScanMaybeTime(&r.PushedAt), statedb.ScanMaybeTime(&r.SetUpAt), &r.OpenIssues,
 		&r.Permission,
 		statedb.ScanJSON(&r.Settings), statedb.ScanJSON(&org), &r.Size,
 		&r.NetworkCount, &topics,
-		statedb.ScanTimeOrNil(&r.ArchivedAt), &r.InOrganization); err != nil {
+		statedb.ScanMaybeTime(&r.ArchivedAt), &r.InOrganization); err != nil {
 		return Repo{}, err
 	}
 	if err := scanTopics(topics, &r); err != nil {

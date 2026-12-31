@@ -56,7 +56,7 @@ func everything(t *testing.T) http.Handler {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tw.Close() })
-	h, err := New(Config{Clock: tw.Clock(), Read: Readers{tw.Reader(), tw.Pipelines(), tw.Builds(), tw.Hooks()}, Limits: tw.Limits(), Writer: tw.Writer(), Links: tw.Links()})
+	h, err := New(Config{Clock: tw.Clock(), Ask: tw.Ask, Limits: tw.Limits(), Writer: tw.Writer(), Links: tw.Links()})
 	if err != nil {
 		t.Fatal(err)
 	}

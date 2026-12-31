@@ -52,7 +52,7 @@ func (FeedItems) RenderItem(ctx context.Context, w webhook.World, e feed.Entry) 
 	if err != nil {
 		return feed.Rendered{}, false, fmt.Errorf("the repository's owner: %w", err)
 	}
-	out := feed.Rendered{Bodies: map[string]json.RawMessage{}}
+	var out feed.Rendered
 	x := &exchange{op: operation{id: "feed " + e.Type}, version: Version20221128, api: feedOrigin, viewer: cred.Viewer, cred: cred}
 	ctx = context.WithValue(auth.WithCredential(ctx, cred), exchangeKey{}, x)
 	// As for a webhook's payload, no writer and no random source.
@@ -67,27 +67,19 @@ func (FeedItems) RenderItem(ctx context.Context, w webhook.World, e feed.Entry) 
 	if err != nil {
 		return feed.Rendered{}, false, err
 	}
-	for _, version := range []Version{Version20221128, Version20260310} {
-		if version == Version20260310 {
-			toLatest(o)
-		}
-		body, err := json.Marshal(o)
-		if err != nil {
-			return feed.Rendered{}, false, fmt.Errorf("%w: %w", ErrRepresentation, err)
-		}
-		out.Bodies[string(version)] = body
+	if out.Body, err = o.MarshalJSON(); err != nil {
+		return feed.Rendered{}, false, err
 	}
 	return out, true, nil
 }
 
-// toLatest makes an item of the first version one of the latest, as making it is most of what a
-// write costs: of all that an item has, only an issue's assignee went.
-func toLatest(o *obj) {
-	if payload, ok := o.vals["payload"].(*obj); ok {
-		if issue, ok := payload.vals["issue"].(*obj); ok {
-			issue.without("assignee")
-		}
+// feedLacks is the JSON path of what an item doesn't have in a version, beside the first, which it
+// is made in: of all that there is in one, only an issue's assignee went.
+func feedLacks(v Version) string {
+	if v == Version20221128 {
+		return ""
 	}
+	return "$.payload.issue.assignee"
 }
 
 // feedItem is the whole item, and notes in out whose and what it is.

@@ -66,13 +66,10 @@ type Random interface {
 }
 
 // Writer is the one write function as a write operation reaches it
-// (twin.Writer): one write caused by the actor, stamped with the clock's now,
+// (twin.Writer): writes caused by the actor, all or nothing, stamped with the clock's now,
 // checked by the domains and applied to the state before it returns, or
-// the check's refusal. write.go is how an operation uses it.
+// the check's refusal and which payload it was of. write.go is how an operation uses it.
 type Writer interface {
-	Write(c orgdb.Credential, p write.Payload) (write.Write, error)
-	// WriteAll writes several, all or nothing, at the same second, and
-	// says which payload a refusal was of (card 091).
 	WriteAll(c orgdb.Credential, ps ...write.Payload) ([]write.Write, int, error)
 }
 
@@ -87,7 +84,7 @@ type Deliveries interface {
 // Feed is the twin's events feed (feed.Feed).
 type Feed interface {
 	Seen(ctx context.Context, of feed.Of, before int64) ([]feed.Item, error)
-	Bodies(ctx context.Context, items []feed.Item, version string) ([]json.RawMessage, error)
+	Bodies(ctx context.Context, items []feed.Item, without string) ([]json.RawMessage, error)
 }
 
 // Option is what a handler may be given besides what every one needs.
@@ -159,6 +156,7 @@ func newAPI(clock Clock, random Random, authn *auth.Authenticator, meters *budge
 	}
 	api, err := oas.NewServer(s,
 		oas.WithErrorHandler(h.apiError),
+		oas.WithMiddleware(s.writeGate),
 		oas.WithNotFound(h.routingBug),
 		oas.WithMethodNotAllowed(func(w http.ResponseWriter, r *http.Request, _ string) { h.routingBug(w, r) }),
 	)

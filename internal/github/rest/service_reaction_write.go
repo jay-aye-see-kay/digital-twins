@@ -1,12 +1,10 @@
 package rest
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -60,14 +58,11 @@ func reactionCreateOp(id string) bool {
 // the schema check's words (captured: issues-rest 189). It reads the raw
 // body (rest.go's serve), and reports whether it answered.
 func reactionBodyRule(x *exchange, r *http.Request) bool {
-	if r.Body == nil || !reactionCreateOp(x.op.id) {
+	if !reactionCreateOp(x.op.id) {
 		return false
 	}
-	raw, err := io.ReadAll(r.Body)
-	_ = r.Body.Close()
-	r.Body = io.NopCloser(bytes.NewReader(raw))
-	var fields map[string]json.RawMessage
-	if err != nil || json.Unmarshal(raw, &fields) != nil {
+	fields, ok := bodyFields(r)
+	if !ok {
 		return false // the decoder's own answer (badBody)
 	}
 	var content string
@@ -155,9 +150,6 @@ func (s *service) ReactionsCreateForIssue(ctx context.Context, req *oas.Reaction
 // reactionIssue is the issue a reaction write on it names, after the write
 // gate and the checks (reactable).
 func (s *service) reactionIssue(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Issue, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return prdb.Issue{}, err
-	}
 	is, err := s.issue(ctx, x, v, owner, repo, number)
 	if err != nil {
 		return prdb.Issue{}, err
@@ -201,9 +193,6 @@ func (x *exchange) reactable(ctx context.Context, is prdb.Issue) error {
 // issue comment, or with review a review comment) names, and the comment's
 // ID and author: 404 for one the viewer can't see.
 func (s *service) reactionComment(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64, review bool) (is prdb.Issue, commentID int64, by blocks.Blocker, err error) {
-	if err := s.writeGate(x, v); err != nil {
-		return prdb.Issue{}, 0, by, err
-	}
 	var number int
 	if review {
 		c, err := s.reviewCommentIn(ctx, x, v, owner, repo, id)

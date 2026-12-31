@@ -221,7 +221,7 @@ func (e *env) pin(ctx context.Context, repoID int64, name string) (*int64, error
 			latest *time.Time
 			now    time.Time
 		)
-		err := rows.Scan(&x.app, statedb.ScanTimeOrNil(&latest), statedb.ScanTime(&now))
+		err := rows.Scan(&x.app, statedb.ScanMaybeTime(&latest), statedb.ScanTime(&now))
 		if latest != nil {
 			x.ran, x.age = true, now.Sub(*latest)
 		}

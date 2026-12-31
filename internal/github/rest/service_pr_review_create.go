@@ -75,9 +75,6 @@ func (x *exchange) unsupported(u *reviewwrite.Unsupported) error {
 // pulls/get-review shows it.
 func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateReviewReq, params oas.PullsCreateReviewParams) (oas.PullsCreateReviewRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err
@@ -144,11 +141,7 @@ func (s *service) reviewAnswer(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return nil, fmt.Errorf("the review just written: %w", err)
 	}
-	var out oas.PullRequestReview
-	if err := decodeInto(x.review(r), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.PullRequestReview](x.review(r))
 }
 
 // appDismissal is reviewwrite's refusal of an App's token. A person's write

@@ -33,9 +33,6 @@ import (
 // writesRuleset finds the repository for a write, or answers why it can't, in
 // branch protection's order.
 func (s *service) writesRuleset(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
 		return orgdb.Repo{}, err

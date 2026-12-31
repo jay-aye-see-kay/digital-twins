@@ -3,9 +3,7 @@ package rest
 import (
 	"context"
 	_ "embed"
-	"fmt"
 	"strings"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
@@ -19,11 +17,7 @@ import (
 // (card 040): no capture of GET / exists yet (scripts/capture/root.sh).
 func (s *service) MetaRoot(ctx context.Context) (*oas.Root, error) {
 	x := exchangeFrom(ctx)
-	var out oas.Root
-	if err := decodeInto(x.root(), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Root](x.root())
 }
 
 // metaJSON is GET /meta's body: GitHub-wide constants (its SSH keys and
@@ -56,13 +50,10 @@ const jsonContentType = "application/json; charset=utf-8"
 // simulated now, newest first (captured: org-users, ["2026-03-10",
 // "2022-11-28"] for every viewer).
 func (s *service) MetaGetAllVersions(context.Context) (oas.MetaGetAllVersionsRes, error) {
-	var out oas.MetaGetAllVersionsOKApplicationJSON
-	for _, v := range supportedVersions(s.clock.Now()) {
-		t, err := time.Parse(time.DateOnly, string(v))
-		if err != nil {
-			return nil, fmt.Errorf("%w: version %s: %w", ErrRepresentation, v, err)
-		}
-		out = append(out, t)
+	versions := supportedVersions(s.clock.Now())
+	out := make(oas.MetaGetAllVersionsOKApplicationJSON, 0, len(versions))
+	for _, v := range versions {
+		out = append(out, string(v))
 	}
 	return &out, nil
 }

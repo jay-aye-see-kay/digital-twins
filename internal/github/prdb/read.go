@@ -413,9 +413,9 @@ func scanPull(scan func(dest ...any) error) (pullRow, error) {
 	var x pullRow
 	return x, scan(&x.ID, &x.RepoID, &x.Repo, &x.Number, &x.authorID, &x.Title, &x.Body, &x.State,
 		&x.IsDraft, &x.Locked, &x.LockReason, &x.BaseBranch, &x.HeadBranch, &x.HeadSHA, &x.BaseSHA,
-		&x.mergeSHA, &x.mergedByID, &x.milestoneID, statedb.ScanTime(&x.CreatedAt), statedb.ScanTime(&x.UpdatedAt), statedb.ScanTimeOrNil(&x.ClosedAt), statedb.ScanTimeOrNil(&x.MergedAt),
+		&x.mergeSHA, &x.mergedByID, &x.milestoneID, statedb.ScanTime(&x.CreatedAt), statedb.ScanTime(&x.UpdatedAt), statedb.ScanMaybeTime(&x.ClosedAt), statedb.ScanMaybeTime(&x.MergedAt),
 		&x.Additions, &x.Deletions, &x.ChangedFiles, &x.Commits, &x.Comments, &x.Reviews, &x.ReviewComments,
-		&x.TotalComments, &x.closedByID, statedb.ScanTimeOrNil(&x.LastEditedAt), &x.Decision,
+		&x.TotalComments, &x.closedByID, statedb.ScanMaybeTime(&x.LastEditedAt), &x.Decision,
 		&x.conflicting,
 		&x.testMergeSHA, &x.rebaseable,
 		&x.RequiresReview, &x.DecisionTurnsOn,

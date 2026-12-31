@@ -110,8 +110,8 @@ func scanCheckRunRow(scan func(dest ...any) error) (checkRunRow, error) {
 	err := scan(&r.ID, &r.RepoID, &r.SuiteID, &x.appID, &r.HeadSHA, &r.Name,
 		&r.Status,
 		&r.Conclusion,
-		statedb.ScanTimeOrNil(&r.StartedAt),
-		statedb.ScanTimeOrNil(&r.CompletedAt),
+		statedb.ScanMaybeTime(&r.StartedAt),
+		statedb.ScanMaybeTime(&r.CompletedAt),
 		&r.DetailsURL, &r.ExternalID, &r.Output.Title, &r.Output.Summary, &r.Output.Text, &r.Output.AnnotationsCount, statedb.ScanTime(&r.CreatedAt),
 		&r.WorkflowRunID)
 	return x, err

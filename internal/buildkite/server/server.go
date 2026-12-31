@@ -20,7 +20,7 @@ import (
 // API's own addresses are rooted at, in place of the one each request reached.
 func New(t *twin.Twin, apiURL string) (http.Handler, error) {
 	api, err := rest.New(rest.Config{
-		Clock: t.Clock(), Read: rest.Readers{Who: t.Reader(), Pipelines: t.Pipelines(), Builds: t.Builds(), Hooks: t.Hooks()}, Limits: t.Limits(), Writer: t.Writer(),
+		Clock: t.Clock(), Ask: t.Ask, Limits: t.Limits(), Writer: t.Writer(),
 		Blobs: t.Blobs(), Links: t.Links(), URL: apiURL,
 	})
 	if err != nil {

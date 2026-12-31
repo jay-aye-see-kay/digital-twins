@@ -1,13 +1,10 @@
 package rest
 
 import (
-	"bytes"
 	"encoding/json"
-	"encoding/json/jsontext"
 	"fmt"
-	"reflect"
 	"slices"
-	"strings"
+	"strconv"
 
 	"github.com/go-faster/jx"
 )
@@ -56,53 +53,51 @@ func (o *obj) without(keys ...string) {
 	}
 }
 
-// MarshalJSON writes the keys in order.
-//
-// Nested objs, and lists of them, are written straight into one buffer
-// (appendJSON). Through encoding/json each level's output was checked and
-// compacted again by every level above it, which was a sixth of building a
-// REST body (card 062). The bytes are the same: every value still goes
-// through json.Marshal, which writes compact, escaped JSON. If any value fails
-// to encode, marshalEach makes the error encoding/json always gave.
-func (o *obj) MarshalJSON() ([]byte, error) {
-	if b, ok := o.appendJSON(nil); ok {
-		return b, nil
-	}
-	return o.marshalEach()
-}
+// MarshalJSON writes the keys in order, as encoding/json writes each key and value. Nested objs,
+// and lists of them, go straight into one buffer: encoding/json would check and compact each
+// level's output again at every level above it.
+func (o *obj) MarshalJSON() ([]byte, error) { return o.appendJSON(nil) }
 
-// appendJSON appends o's encoding to b, or reports false if a value doesn't
-// encode.
-func (o *obj) appendJSON(b []byte) ([]byte, bool) {
+// appendJSON appends o's encoding to b.
+func (o *obj) appendJSON(b []byte) (_ []byte, err error) {
 	b = append(b, '{')
 	for i, k := range o.keys {
 		if i > 0 {
 			b = append(b, ',')
 		}
-		kb, err := json.Marshal(k)
-		if err != nil {
-			return nil, false
+		if b, err = appendValue(b, k); err != nil {
+			return nil, err
 		}
-		b = append(append(b, kb...), ':')
-		var ok bool
-		if b, ok = appendValue(b, o.vals[k]); !ok {
-			return nil, false
+		if b, err = appendValue(append(b, ':'), o.vals[k]); err != nil {
+			return nil, fmt.Errorf("encode %q: %w", k, err)
 		}
 	}
-	return append(b, '}'), true
+	return append(b, '}'), nil
 }
 
-// appendValue appends a value's encoding to b: an obj or a list of them as
-// appendJSON writes it, anything else as json.Marshal does.
-func appendValue(b []byte, v any) ([]byte, bool) {
+// appendValue appends a value's encoding to b, which json.Marshal is only asked for where it
+// isn't plain what that is: asking for every scalar would be a quarter of a body's time.
+func appendValue(b []byte, v any) (_ []byte, err error) {
 	switch v := v.(type) {
+	case nil:
+		return append(b, "null"...), nil
+	case bool:
+		return strconv.AppendBool(b, v), nil
+	case int:
+		return strconv.AppendInt(b, int64(v), 10), nil
+	case int64:
+		return strconv.AppendInt(b, v, 10), nil
+	case string:
+		if plain(v) {
+			return append(append(append(b, '"'), v...), '"'), nil
+		}
 	case *obj:
 		if v != nil {
 			return v.appendJSON(b)
 		}
 	case json.RawMessage: // JSON already, and json.Marshal would escape its HTML
 		if v != nil {
-			return append(b, v...), true
+			return append(b, v...), nil
 		}
 	case []*obj:
 		if v != nil {
@@ -111,70 +106,83 @@ func appendValue(b []byte, v any) ([]byte, bool) {
 				if i > 0 {
 					b = append(b, ',')
 				}
-				var ok bool
-				if b, ok = appendValue(b, e); !ok {
-					return nil, false
+				if b, err = appendValue(b, e); err != nil {
+					return nil, err
 				}
 			}
-			return append(b, ']'), true
+			return append(b, ']'), nil
 		}
 	}
-	vb, err := json.Marshal(v)
+	raw, err := json.Marshal(v)
 	if err != nil {
-		return nil, false
+		return nil, fmt.Errorf("%w: %w", ErrRepresentation, err)
 	}
-	return append(b, vb...), true
+	return append(b, raw...), nil
 }
 
-// marshalEach is MarshalJSON through json.Marshal for each key and value.
-func (o *obj) marshalEach() ([]byte, error) {
-	var b bytes.Buffer
-	b.WriteByte('{')
-	for i, k := range o.keys {
-		if i > 0 {
-			b.WriteByte(',')
+// plain says that a string's JSON is itself between quotes: ASCII with nothing that json.Marshal
+// escapes.
+func plain(s string) bool {
+	for i := range len(s) {
+		if c := s[i]; c < ' ' || c > '~' || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
+			return false
 		}
-		kb, err := json.Marshal(k)
-		if err != nil {
-			return nil, fmt.Errorf("encode key: %w", err)
-		}
-		b.Write(kb)
-		b.WriteByte(':')
-		vb, err := json.Marshal(o.vals[k])
-		if err != nil {
-			return nil, fmt.Errorf("encode %q: %w", k, err)
-		}
-		b.Write(vb)
 	}
-	b.WriteByte('}')
-	return b.Bytes(), nil
+	return true
 }
 
 // coder is what ogen generates on every type.
 type coder interface {
-	Decode(*jx.Decoder) error
-	Encode(*jx.Encoder)
+	Decode(d *jx.Decoder) error
 }
 
-// decodeInto decodes o into v, a pointer to a generated type, and fails
-// (ErrRepresentation) if encoding v gives back anything different: a key the
-// generated type dropped, a number or string it changed. So the body ogen
-// sends is exactly the one built.
-func decodeInto(o any, v coder) error {
-	data, err := json.Marshal(o)
+// decodeInto decodes o into v, a pointer to a generated type, and fails (ErrRepresentation) if it
+// doesn't fit: a required key is missing, or there is one that the type doesn't have. The type
+// changes no value either (gen's bodiesAndAnswers), so the body ogen sends is the one built.
+func decodeInto(o *obj, v coder) error {
+	data, err := o.MarshalJSON()
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrRepresentation, err)
+		return err
 	}
 	if err := v.Decode(jx.DecodeBytes(data)); err != nil {
 		return fmt.Errorf("%w: %T: %w", ErrRepresentation, v, err)
 	}
-	e := jx.GetEncoder()
-	defer jx.PutEncoder(e)
-	v.Encode(e)
-	if diff := diffJSON(data, e.Bytes()); diff != "" {
-		return fmt.Errorf("%w: %T: %s", ErrRepresentation, v, diff)
-	}
 	return nil
+}
+
+// bodyOf is o as a generated type (decodeInto).
+func bodyOf[T any, P interface {
+	*T
+	coder
+}](o *obj) (P, error) {
+	out := P(new(T))
+	if err := decodeInto(o, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// represented is bodyOf an object that may not have been made, for why it wasn't.
+func represented[T any, P interface {
+	*T
+	coder
+}](o *obj, err error) (P, error) {
+	if err != nil {
+		return nil, err
+	}
+	return bodyOf[T, P](o)
+}
+
+// decodeEach is bodyOf each of a list, as object makes them.
+func decodeEach[T any, P interface {
+	*T
+	coder
+}, E any](list []E, object func(E) *obj) ([]T, error) {
+	objs := make([]*obj, len(list))
+	for i, e := range list {
+		objs[i] = object(e)
+	}
+	return decodeAll[T, P](objs)
 }
 
 // decodeAll is decodeInto for each of a list.
@@ -189,93 +197,4 @@ func decodeAll[T any, P interface {
 		}
 	}
 	return out, nil
-}
-
-// diffJSON describes how two JSON documents differ, or "" if they don't:
-// if json.Unmarshal reads them to values that aren't reflect.DeepEqual.
-func diffJSON(want, got []byte) string {
-	if sameJSON(want, got) {
-		return ""
-	}
-	var w, g any
-	if err := json.Unmarshal(want, &w); err != nil {
-		return err.Error()
-	}
-	if err := json.Unmarshal(got, &g); err != nil {
-		return err.Error()
-	}
-	if reflect.DeepEqual(w, g) {
-		return ""
-	}
-	return strings.Join(diffPaths("", w, g), "; ")
-}
-
-// sameJSON reports that two documents are the same by their canonical forms
-// (RFC 8785: members sorted, strings and numbers written one way), which is
-// about twice as fast as reading both into Go values and an eighth of the
-// allocations (card 062). It answers true only when json.Unmarshal would read
-// both to values that are reflect.DeepEqual, and false whenever it isn't sure,
-// leaving diffJSON to decide as it always has:
-//
-//   - The canonical form fails on what Unmarshal reads differently: invalid
-//     UTF-8 (which Unmarshal replaces) and a duplicate member (the last wins).
-//   - Numbers are canonical as float64, which is what Unmarshal reads them
-//     as, so two are equal in one exactly when they are in the other, except
-//     past float64's range: canonicalisation clamps those to the largest
-//     float64, where Unmarshal fails, so a document holding the largest
-//     float64 isn't decided here.
-func sameJSON(a, b []byte) bool {
-	ca, cb := jsontext.Value(bytes.Clone(a)), jsontext.Value(bytes.Clone(b))
-	if ca.Canonicalize() != nil || cb.Canonicalize() != nil {
-		return false
-	}
-	return bytes.Equal(ca, cb) && !bytes.Contains(ca, []byte(maxFloat))
-}
-
-// maxFloat is how the canonical form writes the largest float64, and any
-// number past it.
-const maxFloat = "1.7976931348623157e+308"
-
-func diffPaths(path string, want, got any) []string {
-	wm, wok := want.(map[string]any)
-	gm, gok := got.(map[string]any)
-	if wok && gok {
-		keys := make([]string, 0, len(wm)+len(gm))
-		for k := range wm {
-			keys = append(keys, k)
-		}
-		for k := range gm {
-			if _, ok := wm[k]; !ok {
-				keys = append(keys, k)
-			}
-		}
-		slices.Sort(keys)
-		var out []string
-		for _, k := range keys {
-			wv, inWant := wm[k]
-			gv, inGot := gm[k]
-			switch {
-			case !inGot:
-				out = append(out, path+k+" was dropped (not in the schema)")
-			case !inWant:
-				out = append(out, path+k+" appeared")
-			default:
-				out = append(out, diffPaths(path+k+".", wv, gv)...)
-			}
-		}
-		return out
-	}
-	ws, wok := want.([]any)
-	gs, gok := got.([]any)
-	if wok && gok && len(ws) == len(gs) {
-		var out []string
-		for i := range ws {
-			out = append(out, diffPaths(fmt.Sprintf("%s%d.", path, i), ws[i], gs[i])...)
-		}
-		return out
-	}
-	if reflect.DeepEqual(want, got) {
-		return nil
-	}
-	return []string{fmt.Sprintf("%s changed from %v to %v", strings.TrimSuffix(path, "."), want, got)}
 }

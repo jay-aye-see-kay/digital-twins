@@ -384,7 +384,7 @@ func TestEventsFeedLeavesOut(t *testing.T) {
 	items, _ = poller.poll()
 	wantFeed(t, "refs", items, "DeleteEvent tag light", "CreateEvent tag v1", "CreateEvent tag light")
 	issue := h.rest(world.Bob, http.MethodPost, repo+"/issues", `{"title":"Entries","assignees":["alice"]}`)
-	h.rest(world.Alice, http.MethodPost, fmt.Sprintf("%s/issues/%v/comments", repo, issue["number"]), `{"body":"Mine"}`)
+	h.rest(world.Alice, http.MethodPost, fmt.Sprintf("%s/issues/%v/comments", repo, issue["number"]), `{"body":"Mine \u003cb\u003e \u0026 \u2028 \u0000 é 😀 \"\\\" 1e400"}`)
 	h.git("checkout", "--quiet", "-b", "later")
 	h.commit("alice@example.com", "later.txt")
 	h.git("push", "--quiet", "origin", "later")
@@ -392,7 +392,53 @@ func TestEventsFeedLeavesOut(t *testing.T) {
 	h.f.tell(write.By("bob", orgdomain.RepoStarred{Repo: "acme/ledger"}))
 	wantFeed(t, "a repository made", readFeed(t, h.f, "/repos/acme/fresh/events", world.Token(world.Owner)))
 
+	checkFeedVersions(t, poller)
 	checkFeedSchemas(t, poller)
+}
+
+// inVersion are the feed's events in a version of the API.
+func (p *feedPoller) inVersion(version string) (items []json.RawMessage) {
+	readerDecode(p.f.t, p.f.doWith(http.MethodGet, p.path, "", func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+p.token)
+		r.Header.Set("X-Github-Api-Version", version)
+	}), http.StatusOK, &items)
+	return items
+}
+
+// checkFeedVersions checks that an event is the same to the byte in both versions, but for its
+// issue's assignee, which the latest hasn't got.
+func checkFeedVersions(t *testing.T, poller *feedPoller) {
+	t.Helper()
+	latest, assigned := poller.inVersion("2026-03-10"), 0
+	for n, raw := range poller.inVersion("2022-11-28") {
+		var i struct {
+			Payload struct {
+				Issue json.RawMessage `json:"issue"`
+			} `json:"payload"`
+		}
+		var issue struct {
+			Assignee json.RawMessage `json:"assignee"`
+		}
+		if err := json.Unmarshal(raw, &i); err != nil {
+			t.Fatal(err)
+		}
+		want := string(raw)
+		if i.Payload.Issue != nil {
+			if err := json.Unmarshal(i.Payload.Issue, &issue); err != nil {
+				t.Fatal(err)
+			}
+			less := strings.Replace(string(i.Payload.Issue), `"assignee":`+string(issue.Assignee)+`,`, "", 1)
+			if want = strings.Replace(want, string(i.Payload.Issue), less, 1); len(issue.Assignee) > len("null") {
+				assigned++
+			}
+		}
+		if string(latest[n]) != want {
+			t.Errorf("in the latest version:\n got %s\nwant %s", latest[n], want)
+		}
+	}
+	if assigned == 0 {
+		t.Error("no event of an issue with an assignee")
+	}
 }
 
 // checkFeedSchemas checks every event of the feed, of seven types, against both
@@ -405,13 +451,8 @@ func checkFeedSchemas(t *testing.T, poller *feedPoller) {
 			t.Skipf("the pinned description isn't here (run specs/github/refresh.sh): %v", err)
 		}
 		v := webhooktest.FromDescription(t, data, feedOmitted)
-		var items []json.RawMessage
-		readerDecode(t, poller.f.doWith(http.MethodGet, poller.path, "", func(r *http.Request) {
-			r.Header.Set("Authorization", "Bearer "+poller.token)
-			r.Header.Set("X-Github-Api-Version", version)
-		}), http.StatusOK, &items)
 		seen := map[string]bool{}
-		for _, raw := range items {
+		for _, raw := range poller.inVersion(version) {
 			var i struct {
 				Type    string          `json:"type"`
 				Payload json.RawMessage `json:"payload"`

@@ -123,10 +123,10 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 
 | Package | Has |
 | --- | --- |
-| `internal/npm/orgdomain`, `orgdomain` | Who there is: a module of the [one state](one-state.md) with its tables and its writes, each with its rules (`check`) and what it changes (`apply`), and in `orgdomain` the reads. A later domain is a pair like it, listed in `twin.Modules` |
-| `internal/npm/pkgdomain`, `pkgdomain` | Packages: a publish and what changes later (`changes.go`), what is in a tarball, and each version as the registry shows it (`manifest.go`); and the reads |
-| `internal/npm/countdomain`, `countdomain` | Download counts: the writes, how a day is shared out, which days there are; and the reads |
-| `internal/npm/twin` | The engine with the modules and the readers |
+| `internal/npm/orgdomain` | Who there is: a module of the [one state](one-state.md) with its tables, its writes, each with its rules (`check`) and what it changes (`apply`), and [the reads](state.md#reads) (`read.go`). The other domains are packages like it, all listed in `twin.Modules` |
+| `internal/npm/pkgdomain` | Packages: a publish and what changes later (`changes.go`), what is in a tarball, and each version as the registry shows it (`manifest.go`); and the reads |
+| `internal/npm/countdomain` | Download counts: the writes, how a day is shared out, which days there are; and the reads |
+| `internal/npm/twin` | The engine with the modules |
 | `internal/npm/registry` | The registry's API: an operation is served by its ID (`serves`), once its caller is known (`accounts.go`). A publish is `publish.go`, where who may change a package is asked (`enter`) and what a domain refuses is said in one table (`refusal`). `tags.go`, and `deprecate.go` for the packument that is sent back |
 | `internal/npm/downloads` | The downloads API: `period.go` has which days a period is of |
 | `internal/npm/route`, `spec`, `seen` | [The route table](#the-route-table), [the description](#the-description), the evidence |

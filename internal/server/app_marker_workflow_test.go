@@ -513,7 +513,7 @@ func posted(t *testing.T, f *fixture, actor, repo string, number int, body strin
 }
 
 // wantRefusal asserts a write was refused, of the kind and with words in its
-// message, and written nothing.
+// message, and that it wrote nothing.
 func wantRefusal(t *testing.T, f *fixture, api commentAPI, kind, words string, write func() answer) {
 	t.Helper()
 	var got answer

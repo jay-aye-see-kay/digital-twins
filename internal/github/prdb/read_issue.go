@@ -146,7 +146,7 @@ func scanIssue(scan func(dest ...any) error) (issueRow, error) {
 	var x issueRow
 	return x, scan(&x.ID, &x.RepoID, &x.Repo, &x.Number, &x.PullID, &x.authorID, &x.Title, &x.Body,
 		&x.State, &x.StateReason, &x.DuplicateOf, &x.Locked, &x.LockReason, &x.milestoneID, &x.TypeID,
-		statedb.ScanTime(&x.CreatedAt), statedb.ScanTime(&x.UpdatedAt), statedb.ScanTimeOrNil(&x.ClosedAt), &x.closedID, statedb.ScanTimeOrNil(&x.LastEditedAt), &x.Comments, &x.TotalComments, &x.editorID)
+		statedb.ScanTime(&x.CreatedAt), statedb.ScanTime(&x.UpdatedAt), statedb.ScanMaybeTime(&x.ClosedAt), &x.closedID, statedb.ScanMaybeTime(&x.LastEditedAt), &x.Comments, &x.TotalComments, &x.editorID)
 }
 
 // issue turns a row into an Issue: a pull request's is read whole as the

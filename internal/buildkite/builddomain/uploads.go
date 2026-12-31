@@ -35,26 +35,33 @@ type StepsUploaded struct {
 // WriteType implements write.Payload.
 func (StepsUploaded) WriteType() write.Type { return TypeStepsUploaded }
 
-func checkStepsUploaded(db statedb.DB, w write.Write, p StepsUploaded) error {
-	b, j, err := reported(db, w, p.JobRef, "uploading steps", working()...)
-	if err != nil {
-		return err
+// upload is what a job adds to its build.
+type upload struct {
+	job     job
+	planned Planned
+}
+
+func checkStepsUploaded(db statedb.DB, w write.Write, p StepsUploaded) (u upload, err error) {
+	if u.job, err = reported(db, w, p.JobRef, "uploading steps", working()...); err != nil {
+		return u, err
 	}
+	j, b := u.job, u.job.build
 	if b.past(w.At) {
-		return fmt.Errorf("%w: the build has reached its maximum lifetime", write.ErrInvalid)
+		return u, fmt.Errorf("%w: the build has reached its maximum lifetime", write.ErrInvalid)
 	}
 	if b.canceled {
-		return fmt.Errorf("%w: You can only change the pipeline of a running build", write.ErrInvalid) // its page's words
+		return u, fmt.Errorf("%w: You can only change the pipeline of a running build", write.ErrInvalid) // its page's words
 	}
 	if b.uploads >= MaxUploads {
-		return fmt.Errorf("%w: a build has %d uploads at most", write.ErrInvalid, MaxUploads)
+		return u, fmt.Errorf("%w: a build has %d uploads at most", write.ErrInvalid, MaxUploads)
 	}
 	planned, refusals := PlanUpload(pipedomain.DispatchIn(db, b.cluster), p.Definition, j.step, b.made)
+	u.planned = planned
 	if err := refusal.Because(refusals...); err != nil {
-		return err
+		return u, err
 	}
 	if n := len(planned.Steps); n > MaxJobsOfUpload || b.made+n > MaxJobs {
-		return fmt.Errorf("%w: %d jobs: an upload makes %d at most, and a build has %d", write.ErrInvalid, n, MaxJobsOfUpload, MaxJobs)
+		return u, fmt.Errorf("%w: %d jobs: an upload makes %d at most, and a build has %d", write.ErrInvalid, n, MaxJobsOfUpload, MaxJobs)
 	}
 	var rules []jobs.Step
 	for _, one := range jobsOf(db, b.id) {
@@ -64,19 +71,18 @@ func checkStepsUploaded(db statedb.DB, w write.Write, p StepsUploaded) error {
 	}
 	for _, s := range planned.Steps {
 		if s.Key != "" && slices.ContainsFunc(rules, func(r jobs.Step) bool { return r.Key == s.Key }) {
-			return fmt.Errorf("%w: %s", write.ErrInvalid, steps.KeyTakenMessage(s.Key))
+			return u, fmt.Errorf("%w: %s", write.ErrInvalid, steps.KeyTakenMessage(s.Key))
 		}
 	}
 	at := slices.IndexFunc(rules, func(r jobs.Step) bool { return r.Number == j.step })
 	if _, err := jobs.New(slices.Insert(rules, at+1, planned.Rules...)); err != nil {
-		return fmt.Errorf("%w: %w: %w", write.ErrInvalid, orgdomain.ErrNotImplemented, err)
+		return u, fmt.Errorf("%w: %w: %w", write.ErrInvalid, orgdomain.ErrNotImplemented, err)
 	}
-	return nil
+	return u, nil
 }
 
-func applyStepsUploaded(tx statedb.Tx, w write.Write, p StepsUploaded) {
-	b, j := p.checked(tx)
-	planned, _ := PlanUpload(pipedomain.DispatchIn(tx.DB, b.cluster), p.Definition, j.step, b.made)
+func applyStepsUploaded(tx statedb.Tx, w write.Write, p StepsUploaded, u upload) {
+	j, b, planned := u.job, u.job.build, u.planned
 	settings := settingsOf(tx.DB, p.Organization)
 	planned.Limit(pipedomain.BuildableOf(tx.DB, b.pipeline).Timeouts.Over(settings.Timeouts)) // as it is by now (believed)
 	// The step of a retry that is pending goes as any other's, and its earlier attempts are

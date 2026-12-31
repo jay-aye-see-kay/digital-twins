@@ -11,7 +11,7 @@ The feed is another view of the causes [webhooks](webhooks.md) are made from (`i
 - **Made with its cause and frozen.** An item is rendered as its cause is applied, and is a row of `feed_items`. An edited comment, a renamed repository or a new title doesn't change it.
 - **Kept while a feed can show it.** An item goes once it is 30 days old, or once 300 newer ones can be seen of the same repository, actor and visibility. No feed can have it from then on, so the table follows the world's size and not its writes: about 18 KB an item (a comment's).
 - **Its ID comes from the event's sequence** (`ids.Child`), so newest first by ID is newest first by cause, in the same second too.
-- **`payload` is the feed's own**, from the description's `push-event`, `issues-event` and so on, not a webhook's. The issue and the comment inside are REST's, read as the repository's owner, in the version asked for.
+- **`payload` is the feed's own**, from the description's `push-event`, `issues-event` and so on, not a webhook's. The issue and the comment inside are REST's, read as the repository's owner, in the version asked for: an item is kept in the first, and what the latest lacks, an issue's `assignee`, is taken out as it is read.
 - **`actor`** has no `display_login` for a bot (E8). The harness (`twin`) is nobody on GitHub, so what it causes is left out.
 - **`public`** is whether the repository was public then.
 - **API URLs** are put in as it is read, at the request's own origin.

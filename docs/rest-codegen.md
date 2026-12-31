@@ -54,13 +54,19 @@ Key order is kept from GitHub's description, so the generated types list fields 
 
 **Fields the twin doesn't model** are left out of responses, never zero-filled (see [domain.md](domain.md#unimplemented-fields-and-operations)). ogen makes required fields non-optional, so its encoder would write zeros. [`fields.txt`](../internal/github/rest/fields.txt) lists, per schema, the properties the twin serves, and `gen` cuts each listed schema down to them (and its `required` list to match), so the others aren't in the generated type at all. Besides that, for the properties it keeps:
 
-- `format: uri` is dropped, because GitHub's `*_url` fields are URI templates (`…/keys{/key_id}`) that Go's `url.URL` would re-escape;
 - `default` is dropped, because ogen's decoder would fill a field the twin left out (`has_downloads: true`);
 - a property that `2026-03-10` no longer has is made optional (`has_downloads`), so a handler can leave it out for that version.
 
 **A body can be loosened by hand** where clients send more than the description allows: `checkRunBody`, and `protectionBody` (a branch protection `PUT`'s `contexts` optional, its switches nullable), each with its reason in `trim.go`.
 
-**Request bodies lose their defaults too** (`stripBodyDefaults`): every schema a served operation's request body reaches, inline or through a `$ref`, has `default` dropped. ogen's decoder would otherwise fill a property the body left out, so a handler couldn't tell "sent the default" from "not sent", and a PATCH (`repos/update`) would set every defaulted property it didn't mention. A handler applies GitHub's default itself where it needs one ([writes](writes.md#the-pieces-every-write-uses)). Query parameters are already plain strings, so theirs are gone.
+**ogen sends what a handler built, or fails** (`bodiesAndAnswers`). A handler makes a body as a JSON object, `obj`, and has it decoded into the generated type (`decodeInto` in `rep.go`), which ogen encodes. So in every schema that only 2xx answers reach:
+
+- `additionalProperties` is `false` unless GitHub's description says something of it. The decoder then refuses a key that isn't in the type, which would else be lost, and the request is a 500.
+- A string has no `format`, as Go would write some values another way: `url.URL` escapes a URI template (`…/keys{/key_id}`), and `time.Time` drops the milliseconds and the offset that a few of GitHub's times have.
+
+A client may send more than the description has. So a schema that a request body reaches refuses nothing, unless GitHub's own does, and one that answers have too (`app-permissions`, `webhook-config`) keeps what else it is given, in the type's `AdditionalProps`.
+
+**Request bodies lose their defaults too** (also `bodiesAndAnswers`): every schema a served operation's request body reaches, inline or through a `$ref`, has `default` dropped. ogen's decoder would otherwise fill a property the body left out, so a handler couldn't tell "sent the default" from "not sent", and a PATCH (`repos/update`) would set every defaulted property it didn't mention. A handler applies GitHub's default itself where it needs one ([writes](writes.md#the-pieces-every-write-uses)). Query parameters are already plain strings, so theirs are gone.
 
 `gen` fails if a listed property isn't in the schema, or if a schema that a 2xx response of a served operation reaches has properties but isn't listed. Two more forms: a dotted name (`pull-request.head`, `commit.commit.tree`, stepping into an array's items) cuts an inline object inside a schema the same way, and `gen` fails on a kept inline object that isn't listed; and a property ending in `?` is made nullable, for a field GitHub sends as `null` where its description says it can't be (a review comment's `line` once outdated, observed). A `$ref` to a component becomes an `allOf` of that one component with `nullable` (a pull request's `head.repo` once its fork is deleted, captured), so the component stays non-null everywhere else and ogen gives the property a `Nil<Type>`. An object schema without properties (`empty-object`) needs no listing. Adding a field is adding its name to `fields.txt` and setting it in the handler; a test pins each representation's keys.
 

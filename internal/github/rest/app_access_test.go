@@ -319,7 +319,7 @@ func TestCommandAllRefusesUnrenderableApp(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	s := &service{writer: f.tw.Writer()}
-	x := &exchange{writeGated: true, appUnrenderable: true}
+	x := &exchange{appUnrenderable: true}
 	post := cause{payload: prdomain.IssueCommentPosted{Repo: world.RepoAPI, Number: 1, Body: "x"}}
 	twintest.WantNoWrite(t, f.tw, func() {
 		if _, err := s.commandAll(x, auth.Viewer(world.Owner), []cause{post, post}); !errors.Is(err, ErrProblem) {

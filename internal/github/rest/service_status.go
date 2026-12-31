@@ -88,9 +88,6 @@ func (s *service) statusesOf(ctx context.Context, v auth.Viewer, g prdb.GitObjec
 // resolves it.
 func (s *service) ReposCreateCommitStatus(ctx context.Context, req *oas.ReposCreateCommitStatusReq, params oas.ReposCreateCommitStatusParams) (*oas.StatusHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	if err := x.requireAccepted(x.notFound); err != nil {
 		return nil, err
 	}
@@ -249,11 +246,7 @@ func (s *service) ReposGetCombinedStatusForRef(ctx context.Context, params oas.R
 	o := newObj().set("state", string(combined.State)).set("statuses", objs).set("sha", c.SHA).
 		set("total_count", len(combined.Latest)).set("repository", repo).
 		set("commit_url", commitURL).set("url", commitURL+"/status")
-	var out oas.CombinedCommitStatus
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.CombinedCommitStatus](o)
 }
 
 // refRequired is what the layers of the branch a combined status's ref names

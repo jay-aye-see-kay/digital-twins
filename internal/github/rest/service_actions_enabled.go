@@ -56,9 +56,6 @@ func (s *service) ActionsGetGithubActionsPermissionsRepository(ctx context.Conte
 // isn't documented (V15).
 func (s *service) ActionsSetGithubActionsPermissionsRepository(ctx context.Context, req *oas.ActionsSetGithubActionsPermissionsRepositoryReq, p oas.ActionsSetGithubActionsPermissionsRepositoryParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return err
-	}
 	r, err := s.actionsSettings(ctx, x, p.Owner, p.Repo, x.requireAccepted)
 	if err != nil {
 		return err

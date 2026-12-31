@@ -57,10 +57,6 @@ type Twin struct {
 
 	held   engine.Held
 	state  *statedb.State
-	reader *orgdomain.Reader
-	pipes  *pipedomain.Reader
-	builds *builddomain.Reader
-	hooks  *hookdomain.Reader
 	outbox *webhook.Outbox
 }
 
@@ -77,11 +73,9 @@ func New(cfg Config) (*Twin, error) {
 	if t.state, err = engine.NewStateIn(cfg.DBFile, cfg.From, Modules()...); err != nil {
 		return nil, err
 	}
-	t.reader, t.pipes, t.builds, t.hooks = orgdomain.NewReader(t.state), pipedomain.NewReader(t.state), builddomain.NewReader(t.state), hookdomain.NewReader(t.state)
 	around := []statedb.Around{cfg.Around}
 	if cfg.Webhooks != nil {
-		world := webhook.World{Who: t.reader, Pipelines: t.pipes, Builds: t.builds, Hooks: t.hooks}
-		if t.outbox, err = webhook.New(t.state, world, cfg.Webhooks, outbox.Config{Timers: cfg.Timers, Allow: cfg.WebhookAllow}); err != nil {
+		if t.outbox, err = webhook.New(t.state, cfg.Webhooks, outbox.Config{Timers: cfg.Timers, Allow: cfg.WebhookAllow}); err != nil {
 			return nil, errors.Join(err, t.state.Close())
 		}
 		around = append(around, t.outbox.Around)
@@ -97,18 +91,6 @@ func New(cfg Config) (*Twin, error) {
 	}
 	return t, nil
 }
-
-// Reader reads who there is. Only use it inside Exclusive.
-func (t *Twin) Reader() *orgdomain.Reader { return t.reader }
-
-// Pipelines reads clusters, queues and pipelines. Only use it inside Exclusive.
-func (t *Twin) Pipelines() *pipedomain.Reader { return t.pipes }
-
-// Builds reads builds and their jobs. Only use it inside Exclusive.
-func (t *Twin) Builds() *builddomain.Reader { return t.builds }
-
-// Hooks reads notification services. Only use it inside Exclusive.
-func (t *Twin) Hooks() *hookdomain.Reader { return t.hooks }
 
 // Outbox is the webhooks and what sends them, nil if the twin was made without
 // Config.Webhooks. It takes the twin itself: never use it inside Exclusive.

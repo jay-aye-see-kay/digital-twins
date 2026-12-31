@@ -52,8 +52,8 @@ func (e *env) readMilestone(ctx context.Context, id int64) (Milestone, error) {
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, rows.Scan(&x.m.ID, &x.m.RepoID, &x.m.Repo, &x.m.Number, &x.m.Title, &x.m.Description, &x.m.Closed, statedb.ScanTimeOrNil(&x.m.DueOn), &x.creator,
-			statedb.ScanTime(&x.m.CreatedAt), statedb.ScanTime(&x.m.UpdatedAt), statedb.ScanTimeOrNil(&x.m.ClosedAt), &x.m.OpenIssues, &x.m.ClosedIssues)
+		return x, rows.Scan(&x.m.ID, &x.m.RepoID, &x.m.Repo, &x.m.Number, &x.m.Title, &x.m.Description, &x.m.Closed, statedb.ScanMaybeTime(&x.m.DueOn), &x.creator,
+			statedb.ScanTime(&x.m.CreatedAt), statedb.ScanTime(&x.m.UpdatedAt), statedb.ScanMaybeTime(&x.m.ClosedAt), &x.m.OpenIssues, &x.m.ClosedIssues)
 	}, `SELECT m.id, m.repo_id, o.login || '/' || r.name, m.number, m.title, m.description, m.state = 'closed', m.due_on, m.creator_id, m.created_at, m.updated_at, m.closed_at,
 		(SELECT COUNT(*) FROM issues i WHERE i.milestone_id = m.id AND i.state = 'open'),
 		(SELECT COUNT(*) FROM issues i WHERE i.milestone_id = m.id AND i.state != 'open')
@@ -875,8 +875,8 @@ func (e *env) issueCommentsIn(ctx context.Context, sc commentScope, ref func(iss
 		ID: commentIDColumn, Descending: q.Descending, Page: q.Page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			var x row
-			return x, scan(&x.c.ID, &x.issue, &x.author, &x.c.Body, statedb.ScanTime(&x.c.CreatedAt), statedb.ScanTime(&x.c.UpdatedAt), statedb.ScanTimeOrNil(&x.c.LastEditedAt), &x.editor,
-				statedb.ScanTimeOrNil(&x.pinnedAt), &x.pinnedBy, &x.c.Minimized)
+			return x, scan(&x.c.ID, &x.issue, &x.author, &x.c.Body, statedb.ScanTime(&x.c.CreatedAt), statedb.ScanTime(&x.c.UpdatedAt), statedb.ScanMaybeTime(&x.c.LastEditedAt), &x.editor,
+				statedb.ScanMaybeTime(&x.pinnedAt), &x.pinnedBy, &x.c.Minimized)
 		},
 	}
 	if err := q.key(&spec.Key, &spec.CheckKey, `c.created_at`, `c.updated_at`); err != nil {
@@ -1175,8 +1175,8 @@ func (e *env) reviews(ctx context.Context, ref PullRef, conds []string, args []a
 		Key: `coalesce(r.submitted_at, r.created_at)`, Key2: `r.created_at`, ID: `r.id`, CheckKey: isTimestamp, Page: page, Descending: desc,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			x := row{rv: Review{PullRef: ref}}
-			return x, scan(&x.rv.ID, &x.author, &x.rv.State, &x.rv.Body, &x.rv.CommitSHA, statedb.ScanTime(&x.rv.CreatedAt), statedb.ScanTimeOrNil(&x.rv.SubmittedAt), statedb.ScanTime(&x.rv.UpdatedAt),
-				&x.rv.Comments, statedb.ScanTimeOrNil(&x.rv.LastEditedAt), &x.editor, &x.authorRank)
+			return x, scan(&x.rv.ID, &x.author, &x.rv.State, &x.rv.Body, &x.rv.CommitSHA, statedb.ScanTime(&x.rv.CreatedAt), statedb.ScanMaybeTime(&x.rv.SubmittedAt), statedb.ScanTime(&x.rv.UpdatedAt),
+				&x.rv.Comments, statedb.ScanMaybeTime(&x.rv.LastEditedAt), &x.editor, &x.authorRank)
 		},
 	})
 	if err != nil {
@@ -1394,7 +1394,7 @@ func (e *env) reviewCommentsIn(ctx context.Context, sc commentScope, q CommentQu
 			// the range's start, if any.
 			return x, scan(&x.c.ID, &x.pull, &x.c.ThreadID, &x.c.ReviewID, &x.author, &x.c.ReplyToID, &x.c.Body, statedb.ScanTime(&x.c.CreatedAt), statedb.ScanTime(&x.c.UpdatedAt),
 				&x.c.Path, &x.c.SubjectType, &x.c.Side, &x.c.OriginalLine, &x.c.OriginalStartLine, &x.c.StartSide, &x.c.OriginalCommitSHA, &x.c.Outdated, &x.c.Line, &x.c.StartLine,
-				&x.mergeBase, &x.head, statedb.ScanTimeOrNil(&x.c.LastEditedAt), statedb.ScanTimeOrNil(&x.c.PublishedAt), &x.editor, &x.originalMergeBase)
+				&x.mergeBase, &x.head, statedb.ScanMaybeTime(&x.c.LastEditedAt), statedb.ScanMaybeTime(&x.c.PublishedAt), &x.editor, &x.originalMergeBase)
 		},
 	}
 	// GraphQL's order and cursors are [createdAt, databaseId] (observed).
@@ -1556,7 +1556,7 @@ func (r *Reader) ReactionGroups(ctx context.Context, v Viewer, issueID int64, su
 	byContent := map[prdomain.Content]ReactionGroup{}
 	if _, err := queryAll(ctx, e.db, func(rows *sql.Rows) (any, error) {
 		var g ReactionGroup
-		err := rows.Scan(&g.Content, &g.Count, statedb.ScanTimeOrNil(&g.CreatedAt), &g.ViewerHasReacted)
+		err := rows.Scan(&g.Content, &g.Count, statedb.ScanMaybeTime(&g.CreatedAt), &g.ViewerHasReacted)
 		byContent[g.Content] = g
 		return nil, err
 	}, `SELECT content, COUNT(*), MIN(created_at), COALESCE(MAX(user_id = (SELECT id FROM actors WHERE login_key = ?)), 0)

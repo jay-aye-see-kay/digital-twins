@@ -179,9 +179,6 @@ func userCreate(login string, req *oas.ReposCreateForAuthenticatedUserReq) creat
 // issues-rest and issues-graphql, admin creating; the refusals are believed).
 func (s *service) ReposCreateInOrg(ctx context.Context, req *oas.ReposCreateInOrgReq, params oas.ReposCreateInOrgParams) (oas.ReposCreateInOrgRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.org(ctx, x, v, params.Org)
 	if err != nil {
 		return nil, err
@@ -197,9 +194,6 @@ func (s *service) ReposCreateInOrg(ctx context.Context, req *oas.ReposCreateInOr
 // the viewer's own account (believed: not captured; org-writes.sh has it).
 func (s *service) ReposCreateForAuthenticatedUser(ctx context.Context, req *oas.ReposCreateForAuthenticatedUserReq) (oas.ReposCreateForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	a, err := s.user(ctx, x, v, genericDocs)
 	if err != nil {
 		return nil, err
@@ -287,9 +281,6 @@ func (x *exchange) checkRepoName(name string) error {
 // (captured: new-repos 079 on).
 func (s *service) ReposDelete(ctx context.Context, params oas.ReposDeleteParams) (oas.ReposDeleteRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err

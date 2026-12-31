@@ -1,10 +1,8 @@
 package builddomain
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -117,12 +115,6 @@ type Filter struct {
 	AtWork bool
 }
 
-// Reader reads the state. Every read is of the state at the clock's now.
-type Reader struct{ p *statedb.State }
-
-// NewReader reads p.
-func NewReader(p *statedb.State) *Reader { return &Reader{p: p} }
-
 // conditions are a statement's, and what they are asked with.
 type conditions struct {
 	where []string
@@ -161,7 +153,7 @@ func whole(t time.Time) time.Time {
 }
 
 // Builds are an organisation's, the newest first.
-func (r *Reader) Builds(ctx context.Context, organization int64, f Filter, page statedb.PageArgs) (statedb.Paged[Build], error) {
+func Builds(db statedb.DB, organization int64, f Filter, page statedb.PageArgs) statedb.Paged[Build] {
 	c := conditions{[]string{`b.organization_id = ?`}, []any{organization}}
 	if f.Pipeline != 0 {
 		c.and(`b.pipeline_id = ?`, f.Pipeline)
@@ -187,43 +179,39 @@ func (r *Reader) Builds(ctx context.Context, organization int64, f Filter, page 
 		c.and(`NOT EXISTS (SELECT 1 FROM jobs j WHERE j.build_id = b.id AND j.kind = 'command')
 			OR EXISTS (SELECT 1 FROM jobs j LEFT JOIN queues q ON q.id = j.queue_id WHERE j.build_id = b.id AND j.kind = 'command' AND q.paused_at IS NULL)`)
 	}
-	return r.builds(ctx, c, page)
+	return orgdomain.Page(db, buildsWhere(c), page)
 }
 
-// Build is a pipeline's build with a number, or orgdomain.ErrNotFound.
-func (r *Reader) Build(ctx context.Context, pipeline int64, number int) (Build, error) {
-	return only(r.builds(ctx, conditions{[]string{`b.pipeline_id = ?`, `b.number = ?`}, []any{pipeline, number}}, statedb.PageArgs{Size: 1}))
+// BuildNumbered is a pipeline's build with a number.
+func BuildNumbered(db statedb.DB, pipeline int64, number int) (Build, bool) {
+	return orgdomain.First(db, buildsWhere(conditions{[]string{`b.pipeline_id = ?`, `b.number = ?`}, []any{pipeline, number}}))
 }
 
-// ByID is the build with an ID, which is the number of the write that made it.
-func (r *Reader) ByID(ctx context.Context, id int64) (Build, error) {
-	return only(r.builds(ctx, conditions{[]string{`b.id = ?`}, []any{id}}, statedb.PageArgs{Size: 1}))
+// BuildByID is the build with an ID, which is the number of the write that made it. It is there.
+func BuildByID(db statedb.DB, id int64) Build {
+	return orgdomain.The(db, buildsWhere(conditions{[]string{`b.id = ?`}, []any{id}}))
 }
 
-func (r *Reader) builds(ctx context.Context, c conditions, page statedb.PageArgs) (statedb.Paged[Build], error) {
-	return list(ctx, r, statedb.Spec[Build]{
+func buildsWhere(c conditions) statedb.Spec[Build] {
+	return statedb.Spec[Build]{
 		Select: `b.id, b.uuid, b.pipeline_id, b.number, b.sha, b.branch, b.message, b.source, b.env, b.meta_data, b.canceled_at IS NOT NULL, b.closed, b.cancel_reason,
 			b.lifetime, o.uuid, o.number, b.finishes, b.state, b.rest_state,
 			b.created_at, b.started_at, b.failing_at, b.finished_at, ` + orgdomain.UserColumns,
 		From:  `FROM builds b JOIN users u ON u.id = b.creator_id LEFT JOIN builds o ON o.id = b.rebuilt_from`,
-		Where: c.where, Args: c.args, ID: `b.id`, Descending: true, Page: page,
+		Where: c.where, Args: c.args, ID: `b.id`, Descending: true,
 		Scan: func(scan func(dest ...any) error) (Build, error) {
 			var (
-				b             Build
-				env, metaData string
-				lifetime      int
-				from          *string
-				number        *int
+				b        Build
+				lifetime int
+				from     *string
+				number   *int
 			)
 			if err := scan(slices.Concat([]any{
-				&b.ID, &b.UUID, &b.PipelineID, &b.Number, &b.Commit, &b.Branch, &b.Message, &b.Source, &env, &metaData, &b.Canceled, &b.Closed, &b.CancelReason,
+				&b.ID, &b.UUID, &b.PipelineID, &b.Number, &b.Commit, &b.Branch, &b.Message, &b.Source, statedb.ScanJSON(&b.Env), statedb.ScanJSON(&b.MetaData), &b.Canceled, &b.Closed, &b.CancelReason,
 				&lifetime, &from, &number, &b.Finishes, &b.State, &b.REST,
-				orgdomain.Time(&b.CreatedAt), pipedomain.MaybeTime(&b.StartedAt), pipedomain.MaybeTime(&b.FailingAt), pipedomain.MaybeTime(&b.FinishedAt),
-			}, orgdomain.UserScan(&b.Creator))...); err != nil {
+				statedb.ScanTime(&b.CreatedAt), statedb.ScanMaybeTime(&b.StartedAt), statedb.ScanMaybeTime(&b.FailingAt), statedb.ScanMaybeTime(&b.FinishedAt),
+			}, b.Creator.Columns())...); err != nil {
 				return b, err
-			}
-			if err := errors.Join(json.Unmarshal([]byte(env), &b.Env), json.Unmarshal([]byte(metaData), &b.MetaData)); err != nil {
-				return b, fmt.Errorf("%w: a build: %w", statedb.ErrDatabase, err)
 			}
 			b.MaxLifetimeAt = MinutesAfter(b.CreatedAt, lifetime)
 			if from != nil && number != nil {
@@ -231,11 +219,10 @@ func (r *Reader) builds(ctx context.Context, c conditions, page statedb.PageArgs
 			}
 			return b, nil
 		},
-	})
+	}
 }
 
 const (
-	jobKey     = `j.id`
 	jobColumns = `j.id, j.uuid, j.build_id, j.number, j.step_uuid, j.kind, j.step_key, j.label, j.command, j.agents, j.artifact_paths, j.priority, j.skip_reason,
 		c.uuid, q.uuid, j.state, j.rest_state, j.soft_failed, j.unblockable, j.accepted_at IS NOT NULL, j.agent_id, j.exit_status, j.signal, j.signal_reason,
 		j.timeout, j.fields, j.unblocked_at, ` + userOf + `j.unblocked_by),
@@ -264,23 +251,14 @@ func (s maybeUser) Scan(v any) error {
 func scanJob(scan func(dest ...any) error) (Job, error) {
 	var (
 		j           Job
-		agents      string
-		fields      []byte
 		source, how *string
 		by          *orgdomain.User
 	)
-	if err := scan(&j.ID, &j.UUID, &j.BuildID, &j.Number, &j.StepUUID, &j.Kind, &j.Key, &j.Label, &j.Command, &agents, &j.ArtifactPaths, &j.Priority, &j.SkipReason,
+	if err := scan(&j.ID, &j.UUID, &j.BuildID, &j.Number, &j.StepUUID, &j.Kind, &j.Key, &j.Label, &j.Command, statedb.ScanJSON(&j.Agents), &j.ArtifactPaths, &j.Priority, &j.SkipReason,
 		&j.Cluster, &j.Queue, &j.State, &j.REST, &j.SoftFailed, &j.Unblockable, &j.Taken, &j.Agent, &j.ExitStatus, &j.Signal, &j.SignalReason,
-		&j.Timeout, &fields, pipedomain.MaybeTime(&j.UnblockedAt), maybeUser{&j.UnblockedBy}, maybeUser{&j.Unblocker}, &j.Attempt, &source, &how, maybeUser{&by},
-		&j.RetriedIn, &j.RetryType, maybeUser{&j.RetriedBy}, orgdomain.Time(&j.CreatedAt), orgdomain.Time(&j.ScheduledAt), pipedomain.MaybeTime(&j.RunnableAt), pipedomain.MaybeTime(&j.StartedAt), pipedomain.MaybeTime(&j.FinishedAt)); err != nil {
+		&j.Timeout, statedb.ScanJSON(&j.Fields), statedb.ScanMaybeTime(&j.UnblockedAt), maybeUser{&j.UnblockedBy}, maybeUser{&j.Unblocker}, &j.Attempt, &source, &how, maybeUser{&by},
+		&j.RetriedIn, &j.RetryType, maybeUser{&j.RetriedBy}, statedb.ScanTime(&j.CreatedAt), statedb.ScanTime(&j.ScheduledAt), statedb.ScanMaybeTime(&j.RunnableAt), statedb.ScanMaybeTime(&j.StartedAt), statedb.ScanMaybeTime(&j.FinishedAt)); err != nil {
 		return j, err
-	}
-	err := json.Unmarshal([]byte(agents), &j.Agents)
-	if fields != nil {
-		err = errors.Join(err, json.Unmarshal(fields, &j.Fields)) //nolint:musttag // as it was written
-	}
-	if err != nil {
-		return j, fmt.Errorf("%w: a job: %w", statedb.ErrDatabase, err)
 	}
 	if source != nil && how != nil {
 		j.Source = &RetrySource{UUID: *source, Type: *how, By: by}
@@ -291,11 +269,7 @@ func scanJob(scan func(dest ...any) error) (Job, error) {
 // JobsOf are the jobs of some builds, by the build's ID, each build's in its order.
 // With atWork, those for a queue that is paused are left out, and without retried, those
 // that were.
-func (r *Reader) JobsOf(ctx context.Context, builds []int64, atWork, retried bool) (map[int64][]Job, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("jobs: %w", err)
-	}
+func JobsOf(db statedb.DB, builds []int64, atWork, retried bool) map[int64][]Job {
 	paused := ``
 	if atWork {
 		paused = ` AND q.paused_at IS NULL`
@@ -303,30 +277,18 @@ func (r *Reader) JobsOf(ctx context.Context, builds []int64, atWork, retried boo
 	if !retried {
 		paused += notRetried
 	}
-	all, err := statedb.QueryAll(ctx, db, func(r *sql.Rows) (Job, error) { return scanJob(r.Scan) },
-		`SELECT `+jobColumns+` `+fromJobs+` WHERE j.build_id IN (SELECT value FROM json_each(?))`+paused+` ORDER BY j.build_id, j.place, j.number`, pipedomain.IDs(builds))
-	if err != nil {
-		return nil, fmt.Errorf("jobs: %w", err)
-	}
 	out := make(map[int64][]Job, len(builds))
-	for _, j := range all {
+	for _, j := range statedb.All(db, func(row *sql.Rows) (Job, error) { return scanJob(row.Scan) },
+		`SELECT `+jobColumns+` `+fromJobs+` WHERE j.build_id IN (SELECT value FROM json_each(?))`+paused+` ORDER BY j.build_id, j.place, j.number`, pipedomain.IDs(builds)) {
 		out[j.BuildID] = append(out[j.BuildID], j)
 	}
-	return out, nil
+	return out
 }
 
 // UnderWay are the numbers of a pipeline's builds that aren't over (jobs.BuildState.Over), the
 // first first.
-func (r *Reader) UnderWay(ctx context.Context, pipeline int64) ([]int, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("builds under way: %w", err)
-	}
-	out, err := statedb.QueryAll(ctx, db, statedb.Column[int], `SELECT number FROM builds WHERE pipeline_id = ? AND state IN (?, ?, ?, ?) ORDER BY number`, pipeline, jobs.BuildScheduled, jobs.BuildRunning, jobs.BuildFailing, jobs.BuildCanceling)
-	if err != nil {
-		return nil, fmt.Errorf("builds under way: %w", err)
-	}
-	return out, nil
+func UnderWay(db statedb.DB, pipeline int64) []int {
+	return statedb.All(db, statedb.Column[int], `SELECT number FROM builds WHERE pipeline_id = ? AND state IN (?, ?, ?, ?) ORDER BY number`, pipeline, jobs.BuildScheduled, jobs.BuildRunning, jobs.BuildFailing, jobs.BuildCanceling)
 }
 
 // JobFilter is what a list of jobs is narrowed by. What is empty asks for nothing.
@@ -339,8 +301,8 @@ type JobFilter struct {
 const notRetried = ` AND j.retried_in IS NULL`
 
 // Jobs are a build's in the order that they were made in, and not in its own: an upload puts
-// jobs among those there are, where a walk by cursor may have passed.
-func (r *Reader) Jobs(ctx context.Context, build int64, f JobFilter, page statedb.PageArgs) (statedb.Paged[Job], error) {
+// jobs among those there are, where a walk by cursor may have passed. The error is of a cursor.
+func Jobs(db statedb.DB, build int64, f JobFilter, page statedb.PageArgs) (statedb.Paged[Job], error) {
 	c := conditions{[]string{`j.build_id = ?`}, []any{build}}
 	c.either(`j.rest_state`, f.States, false)
 	if f.Key != "" {
@@ -349,12 +311,23 @@ func (r *Reader) Jobs(ctx context.Context, build int64, f JobFilter, page stated
 	if f.Latest {
 		c.and(`j.retried_in IS NULL`)
 	}
-	return list(ctx, r, statedb.Spec[Job]{Select: jobColumns, From: fromJobs, Where: c.where, Args: c.args, Key: `j.number`, NumberKey: true, ID: jobKey, Page: page, Scan: scanJob})
+	s := jobsWhere(c)
+	s.Key, s.NumberKey, s.Page = `j.number`, true, page
+	return statedb.Paginate(db.Context(), db, s)
 }
 
-// JobByID is the job with an ID, or orgdomain.ErrNotFound.
-func (r *Reader) JobByID(ctx context.Context, id int64) (Job, error) {
-	return only(list(ctx, r, statedb.Spec[Job]{Select: jobColumns, From: fromJobs, Where: []string{`j.id = ?`}, Args: []any{id}, ID: jobKey, Page: statedb.PageArgs{Size: 1}, Scan: scanJob}))
+// JobByID is the job with an ID. It is there.
+func JobByID(db statedb.DB, id int64) Job {
+	return orgdomain.The(db, jobsWhere(conditions{[]string{`j.id = ?`}, []any{id}}))
+}
+
+// JobByUUID is an organisation's job with a UUID.
+func JobByUUID(db statedb.DB, organization int64, uuid string) (Job, bool) {
+	return orgdomain.First(db, jobsWhere(conditions{[]string{`j.uuid = ?`, `(SELECT organization_id FROM builds WHERE id = j.build_id) = ?`}, []any{uuid, organization}}))
+}
+
+func jobsWhere(c conditions) statedb.Spec[Job] {
+	return statedb.Spec[Job]{Select: jobColumns, From: fromJobs, Where: c.where, Args: c.args, ID: `j.id`, Scan: scanJob}
 }
 
 // LogPart is a piece of a job's log, as one write told it.
@@ -364,93 +337,35 @@ type LogPart struct {
 	WrittenAt time.Time
 }
 
-// Log is the pieces of a job's log so far, in order: none for one that is empty.
-func (r *Reader) Log(ctx context.Context, job int64) ([]LogPart, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("a log: %w", err)
-	}
-	out, err := statedb.QueryAll(ctx, db, func(r *sql.Rows) (LogPart, error) {
-		var p LogPart
-		return p, r.Scan(&p.Digest, &p.Size, orgdomain.Time(&p.WrittenAt))
-	}, `SELECT digest, size, written_at FROM log_parts WHERE job_id = ? ORDER BY id`, job)
-	if err != nil {
-		return nil, fmt.Errorf("a log: %w", err)
-	}
-	return out, nil
+// LogOf is the pieces of a job's log so far, in order: none for one that is empty.
+func LogOf(db statedb.DB, job int64) []LogPart {
+	return statedb.All(db, func(row *sql.Rows) (p LogPart, err error) {
+		return p, row.Scan(&p.Digest, &p.Size, statedb.ScanTime(&p.WrittenAt))
+	},
+		`SELECT digest, size, written_at FROM log_parts WHERE job_id = ? ORDER BY id`, job)
 }
 
-// Env is the variables of a job that somebody wrote, as JSON objects and each over those
+// EnvOf is the variables of a job that somebody wrote, as JSON objects and each over those
 // before it: its pipeline's configuration's, its build's, its build's uploads' and its
 // step's. One that there is none of is nil.
-func (r *Reader) Env(ctx context.Context, job int64) ([]json.RawMessage, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("an environment: %w", err)
-	}
-	out := make([]json.RawMessage, 4)
-	_, err = statedb.QueryAll(ctx, db, func(r *sql.Rows) (any, error) {
-		return nil, r.Scan((*[]byte)(&out[0]), (*[]byte)(&out[1]), (*[]byte)(&out[2]), (*[]byte)(&out[3]))
-	}, `SELECT b.pipeline_env, b.env, iif(j.started_at IS NULL, b.uploads_env, j.uploads_env), j.env FROM jobs j JOIN builds b ON b.id = j.build_id WHERE j.id = ?`, job)
-	if err != nil {
-		return nil, fmt.Errorf("an environment: %w", err)
-	}
-	return out, nil
-}
-
-// Job is an organisation's job with a UUID, or orgdomain.ErrNotFound.
-func (r *Reader) Job(ctx context.Context, organization int64, uuid string) (Job, error) {
-	return only(list(ctx, r, statedb.Spec[Job]{
-		Select: jobColumns, From: fromJobs + ` JOIN builds b ON b.id = j.build_id`, Where: []string{`b.organization_id = ?`, `j.uuid = ?`}, Args: []any{organization, uuid},
-		ID: jobKey, Page: statedb.PageArgs{Size: 1}, Scan: scanJob,
-	}))
+func EnvOf(db statedb.DB, job int64) (all [4]json.RawMessage) {
+	db.Row(`SELECT b.pipeline_env, b.env, iif(j.started_at IS NULL, b.uploads_env, j.uploads_env), j.env FROM jobs j JOIN builds b ON b.id = j.build_id WHERE j.id = ?`, []any{job},
+		(*[]byte)(&all[0]), (*[]byte)(&all[1]), (*[]byte)(&all[2]), (*[]byte)(&all[3]))
+	return all
 }
 
 // Counts are how much a pipeline has to do.
 type Counts struct{ ScheduledBuilds, RunningBuilds, ScheduledJobs, RunningJobs int }
 
-// Counts are those of some pipelines, by their IDs. One with nothing to do isn't there.
-func (r *Reader) Counts(ctx context.Context, pipelines []int64) (map[int64]Counts, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("counts: %w", err)
-	}
+// CountsOf are those of some pipelines, by their IDs. One with nothing to do isn't there.
+func CountsOf(db statedb.DB, pipelines ...int64) map[int64]Counts {
 	out := map[int64]Counts{}
-	_, err = statedb.QueryAll(ctx, db, func(r *sql.Rows) (int64, error) {
-		var (
-			id int64
-			c  Counts
-		)
-		err := r.Scan(&id, &c.ScheduledBuilds, &c.RunningBuilds, &c.ScheduledJobs, &c.RunningJobs)
+	statedb.All(db, func(row *sql.Rows) (id int64, err error) {
+		var c Counts
+		err = row.Scan(&id, &c.ScheduledBuilds, &c.RunningBuilds, &c.ScheduledJobs, &c.RunningJobs)
 		out[id] = c
 		return id, err
 	}, `SELECT pipeline_id, sum(state = 'scheduled'), sum(state IN ('running', 'failing')), sum(scheduled_jobs), sum(running_jobs) FROM builds
 		WHERE pipeline_id IN (SELECT value FROM json_each(?)) AND state IN ('scheduled', 'running', 'failing') GROUP BY pipeline_id`, pipedomain.IDs(pipelines))
-	if err != nil {
-		return nil, fmt.Errorf("counts: %w", err)
-	}
-	return out, nil
-}
-
-func list[T any](ctx context.Context, r *Reader, s statedb.Spec[T]) (statedb.Paged[T], error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[T]{}, fmt.Errorf("list: %w", err)
-	}
-	got, err := statedb.Paginate(ctx, db, s)
-	if err != nil {
-		return got, fmt.Errorf("list: %w", err)
-	}
-	return got, nil
-}
-
-func only[T any](got statedb.Paged[T], err error) (T, error) {
-	var none T
-	if err != nil {
-		return none, err
-	}
-	if len(got.Items) == 0 {
-		return none, orgdomain.ErrNotFound
-	}
-	return got.Items[0], nil
+	return out
 }

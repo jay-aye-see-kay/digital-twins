@@ -94,7 +94,7 @@ func (t *Twin) Status() twin.Status {
 	return s
 }
 
-// Wrote runs write and returns the writes it written, in order.
+// Wrote runs write and returns the writes it made, in order.
 func Wrote(tb testing.TB, tw *Twin, write func()) []write.Write {
 	tb.Helper()
 	before := tw.Status().Seq
@@ -102,14 +102,14 @@ func Wrote(tb testing.TB, tw *Twin, write func()) []write.Write {
 	return tw.WritesAfter(before)
 }
 
-// Want is a write a write must write: its actor and payload. Its time is
-// the clock's now, which WantWrites checks separately.
+// Want is a write that a request must make: its actor and payload. Its time
+// is the clock's now, which WantWrites checks separately.
 type Want struct {
 	Actor   string
 	Payload write.Payload
 }
 
-// WantWrites runs write and fails unless it written exactly want, in
+// WantWrites runs write and fails unless it made exactly want, in
 // order, each stamped with the clock's now as it was when the write began.
 // It returns the writes, for a test that goes on to read what they made.
 func WantWrites(tb testing.TB, tw *Twin, write func(), want ...Want) []write.Write {
@@ -117,15 +117,15 @@ func WantWrites(tb testing.TB, tw *Twin, write func(), want ...Want) []write.Wri
 	now := tw.Status().Clock.Now
 	got := Wrote(tb, tw, write)
 	if len(got) != len(want) {
-		tb.Fatalf("the write appended %d events, want %d: %v", len(got), len(want), describe(got))
+		tb.Fatalf("it made %d writes, want %d: %v", len(got), len(want), describe(got))
 	}
 	for i, w := range got {
 		if w.Actor != want[i].Actor || !reflect.DeepEqual(w.Payload, want[i].Payload) {
-			tb.Errorf("event %d: %s by %q %+v, want %s by %q %+v", i+1, w.Type(), w.Actor, w.Payload,
+			tb.Errorf("write %d: %s by %q %+v, want %s by %q %+v", i+1, w.Type(), w.Actor, w.Payload,
 				want[i].Payload.WriteType(), want[i].Actor, want[i].Payload)
 		}
 		if !w.At.Equal(now) {
-			tb.Errorf("event %d (%s) is stamped %s, want the clock's now %s", i+1, w.Type(), w.At.Format(time.RFC3339), now.Format(time.RFC3339))
+			tb.Errorf("write %d (%s) is stamped %s, want the clock's now %s", i+1, w.Type(), w.At.Format(time.RFC3339), now.Format(time.RFC3339))
 		}
 	}
 	return got
@@ -137,7 +137,7 @@ func WantNoWrite(tb testing.TB, tw *Twin, write func()) {
 	tb.Helper()
 	before := tw.Status().Clock.Now
 	if got := Wrote(tb, tw, write); len(got) > 0 {
-		tb.Errorf("a refused write appended %v", describe(got))
+		tb.Errorf("a refused write made %v", describe(got))
 	}
 	if after := tw.Status().Clock.Now; !after.Equal(before) {
 		tb.Errorf("a refused write moved the clock from %s to %s", before.Format(time.RFC3339), after.Format(time.RFC3339))

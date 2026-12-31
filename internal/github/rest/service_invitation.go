@@ -66,11 +66,7 @@ func (x *exchange) repoInvitation(in orgdb.RepoInvitation) *obj {
 }
 
 func (x *exchange) repoInvitations(items []orgdb.RepoInvitation) ([]oas.RepositoryInvitation, error) {
-	objs := make([]*obj, len(items))
-	for i, in := range items {
-		objs[i] = x.repoInvitation(in)
-	}
-	return decodeAll[oas.RepositoryInvitation](objs)
+	return decodeEach[oas.RepositoryInvitation](items, x.repoInvitation)
 }
 
 // ReposListInvitations is GET /repos/{owner}/{repo}/invitations: the pending

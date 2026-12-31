@@ -50,9 +50,6 @@ import (
 // it.
 func (s *service) PullsSubmitReview(ctx context.Context, req *oas.PullsSubmitReviewReq, params oas.PullsSubmitReviewParams) (oas.PullsSubmitReviewRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err

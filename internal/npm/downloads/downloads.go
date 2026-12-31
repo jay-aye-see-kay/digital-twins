@@ -10,7 +10,6 @@ package downloads
 import (
 	"context"
 	"crypto/md5" //nolint:gosec // G501: the form of an ID, and nothing rests on it
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -25,14 +24,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Twin is the twin that the API is of: npm's (internal/npm/twin).
 type Twin interface {
 	origin.Holder
 	Clock() Clock
-	Packages() *pkgdomain.Reader
-	Counts() *countdomain.Reader
+	Ask(ctx context.Context, fn func(db statedb.DB) error) error
 	// DownloadsAsked counts one more request, and is how many there were with it.
 	DownloadsAsked() (int64, error)
 }
@@ -52,10 +51,10 @@ type Handler struct {
 
 // request is one request as its operation sees it, holding the twin.
 type request struct {
-	context.Context //nolint:containedctx // of one request, for as long as it is read
-
 	route.Match
 	moment
+
+	db statedb.DB
 }
 
 // answer is what a request is answered with, whose body is written once the twin is let go.
@@ -92,12 +91,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !ok || serve == nil {
 			return with(header, h.routes.ServeHTTP), nil
 		}
-		delay, err := h.twin.Counts().Delay(r.Context())
-		if err != nil {
-			return nil, err
-		}
-		a, err := serve(request{r.Context(), m, momentOf(now, delay)})
-		if err != nil {
+		var a answer
+		if err := h.twin.Ask(r.Context(), func(db statedb.DB) (err error) {
+			a, err = serve(request{m, momentOf(now, countdomain.Delay(db)), db})
+			return err
+		}); err != nil {
 			return nil, err
 		}
 		// What may be cached says until when, and which of it that is, is for the answer.
@@ -200,72 +198,60 @@ func (r request) notSeen(words string) answer {
 
 // read is what a point and a range are both made of: the counts of all of npm or of one
 // package, alone, or of each of several, by name; or a refusal.
-func (h *Handler) read(r request) (one *counts, several []*counts, refused answer, err error) {
+func (r request) read() (one *counts, several []*counts, refused answer) {
 	s, words := r.asked(r.Params["period"])
 	if words != "" {
-		return nil, nil, refuse(http.StatusBadRequest, words), nil
+		return nil, nil, refuse(http.StatusBadRequest, words)
 	}
 	names := strings.Split(r.Params["package"], ",")
 	bulk := len(names) > 1
 	if bulk {
 		switch {
 		case slices.ContainsFunc(names, func(name string) bool { return strings.HasPrefix(name, "@") }):
-			return nil, nil, refuse(http.StatusBadRequest, scopedInBulk), nil
+			return nil, nil, refuse(http.StatusBadRequest, scopedInBulk)
 		case len(names) > mostPackages:
-			return nil, nil, refuse(http.StatusBadRequest, tooMany), nil
+			return nil, nil, refuse(http.StatusBadRequest, tooMany)
 		}
 	}
 	s, ok := r.kept(s)
 	switch {
 	case !ok:
-		return nil, nil, r.notSeen(noDays(r.today)), nil
+		return nil, nil, r.notSeen(noDays(r.today))
 	case bulk && s.days() > mostDays:
-		return nil, nil, refuse(http.StatusBadRequest, tooLong), nil
+		return nil, nil, refuse(http.StatusBadRequest, tooLong)
 	case bulk && slices.Contains(names, ""):
-		return nil, nil, r.notSeen(emptyName), nil
+		return nil, nil, r.notSeen(emptyName)
 	case bulk:
 		for i, name := range names {
 			if slices.Contains(names[:i], name) {
 				continue
 			}
-			c, err := h.of(r, name, s)
-			if err != nil {
-				return nil, nil, nil, err
-			}
-			several = append(several, c)
+			several = append(several, r.of(name, s))
 		}
-		return nil, several, nil, nil
+		return nil, several, nil
 	}
-	one, err = h.of(r, names[0], s.cut())
-	if one.each == nil && err == nil {
-		return nil, nil, refuse(http.StatusNotFound, "package "+one.name+" not found"), nil
+	if one = r.of(names[0], s.cut()); one.each == nil {
+		return nil, nil, refuse(http.StatusNotFound, "package "+one.name+" not found")
 	}
-	return one, nil, nil, err
+	return one, nil, nil
 }
 
 // of is a package's counts, with none for one that nobody may see. Days that haven't
 // landed have none.
-func (h *Handler) of(r request, name string, s span) (*counts, error) {
+func (r request) of(name string, s span) *counts {
 	out := &counts{name: name, span: s}
-	until, reader := min(s.to, r.landed), h.twin.Counts()
-	var err error
+	until := min(s.to, r.landed)
 	if name == "" && r.Params["package"] == "" {
-		out.each, err = reader.AllDays(r, s.from, until)
+		out.each = countdomain.AllDays(r.db, s.from, until)
 	} else {
-		var p pkgdomain.Package
-		p, err = h.twin.Packages().Package(r, name, "")
-		if errors.Is(err, pkgdomain.ErrNotFound) {
-			return out, nil
+		p, there := pkgdomain.Seen(r.db, name, "")
+		if !there {
+			return out
 		}
-		if err == nil {
-			out.each, err = reader.Days(r, p.ID, s.from, until)
-		}
-	}
-	if err != nil {
-		return out, err
+		out.each = countdomain.Days(r.db, p.ID, s.from, until)
 	}
 	out.each = append(out.each, make([]int64, s.days()-len(out.each))...)
-	return out, nil
+	return out
 }
 
 // point is one number for a period.
@@ -299,9 +285,9 @@ func (h *Handler) byDay(r request) (answer, error) {
 // one, its downloads are first in a point (O059) and last in a range (O063), and among
 // several they are first in both (O073, O074).
 func (h *Handler) answer(r request, downloads func([]byte, *counts) []byte, first bool) (answer, error) {
-	one, several, refused, err := h.read(r)
-	if err != nil || refused != nil {
-		return refused, err
+	one, several, refused := r.read()
+	if refused != nil {
+		return refused, nil
 	}
 	return says(http.StatusOK, func() ([]byte, error) {
 		if one == nil {
@@ -354,14 +340,9 @@ func (h *Handler) byVersion(r request) (answer, error) {
 	}
 	name, of := r.Params["package"], map[string]int64{}
 	s, _ := r.asked("last-week")
-	p, err := h.twin.Packages().Package(r, name, "")
-	switch s, ok := r.kept(s); {
-	case errors.Is(err, pkgdomain.ErrNotFound):
-	case err != nil:
-		return nil, err
-	case ok:
-		if of, err = h.twin.Counts().Versions(r, p.ID, s.from, s.to); err != nil {
-			return nil, err
+	if p, there := pkgdomain.Seen(r.db, name, ""); there {
+		if s, ok := r.kept(s); ok {
+			of = countdomain.Versions(r.db, p.ID, s.from, s.to)
 		}
 	}
 	return says(http.StatusOK, func() ([]byte, error) {

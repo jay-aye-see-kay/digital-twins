@@ -89,9 +89,6 @@ func (s *service) ReactionsListForRelease(ctx context.Context, params oas.Reacti
 // releaseForReaction is the release a reaction write names, after the write
 // gate and the repository's checks.
 func (s *service) releaseForReaction(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int) (orgdb.Repo, prdb.Release, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, prdb.Release{}, err
-	}
 	r, rel, err := s.reactedRelease(ctx, x, v, owner, repo, id)
 	if err != nil {
 		return r, rel, err

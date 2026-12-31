@@ -137,7 +137,7 @@ func (r *Reader) installations(ctx context.Context, cond string, args ...any) ([
 		var suspended *time.Time
 		var by Actor
 		a, err := scanAccountAnd(rows.Scan, &in.ID, &in.AppID, &in.AppSlug, &in.ClientID, &in.Selection, statedb.ScanTime(&in.CreatedAt), statedb.ScanTime(&in.UpdatedAt),
-			statedb.ScanTimeOrNil(&suspended), &by.ID, &by.Kind, &by.Login, &by.Legacy)
+			statedb.ScanMaybeTime(&suspended), &by.ID, &by.Kind, &by.Login, &by.Legacy)
 		in.Account = a
 		if suspended != nil {
 			in.Suspension = &Suspension{At: *suspended, By: by}
