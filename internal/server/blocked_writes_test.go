@@ -460,7 +460,7 @@ func (s *blockedScene) push(actor, repo, branch, path string) {
 	s.say(actor, prdomain.CommitsPushed{Repo: repo, Branch: branch, From: "main", Commits: []prdomain.PushedCommit{{Message: "m", Files: []prdomain.File{{Path: path, Content: "1\n2\n3\n"}}}}})
 }
 
-// send makes the write one way, and is its answer and the writes it written.
+// send makes the write one way, and is its answer and the writes that it made.
 func (s *blockedScene) send(t *testing.T, ask string, graphql bool) string {
 	t.Helper()
 	names := s.rest

@@ -281,7 +281,7 @@ func (s *suite) follow(stdout io.Reader, out io.Writer, g group, byPath map[stri
 	}
 }
 
-// write is a line of go test -json (go doc test2json). What a test prints is only ever an
+// event is a line of go test -json (go doc test2json). What a test prints is only ever an
 // Output in one: that a package passed is go test's to say, by how its binary ended.
 type event struct {
 	Action  string  `json:"Action"`
