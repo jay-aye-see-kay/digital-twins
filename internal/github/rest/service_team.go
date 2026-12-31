@@ -157,11 +157,7 @@ func (s *service) TeamsGetByName(ctx context.Context, params oas.TeamsGetByNameP
 		return nil, err
 	}
 	x.lastModified = t.UpdatedAt // believed, as an organisation's
-	var out oas.TeamFull
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.TeamFull](o)
 }
 
 // TeamsListMembersInOrg is GET /orgs/{org}/teams/{team_slug}/members: the

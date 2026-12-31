@@ -248,9 +248,6 @@ func (u repoUpdate) does() (write.Payload, []string) {
 // unarchives it, and gets the repository back as its create's 201 shows it.
 func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, params oas.ReposUpdateParams) (oas.ReposUpdateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -335,11 +332,7 @@ func (s *service) writtenRepo(ctx context.Context, x *exchange, v auth.Viewer, f
 	case r.Security != nil:
 		o.set("security_and_analysis", securityAndAnalysis(*r.Security))
 	}
-	var body oas.FullRepository
-	if err := decodeInto(o, &body); err != nil {
-		return nil, err
-	}
-	return &body, nil
+	return bodyOf[oas.FullRepository](o)
 }
 
 // orgUpdate is what a PATCH body asks of an organisation: its profile
@@ -408,9 +401,6 @@ func orgUpdate(o orgdb.Org, req oas.OrgsUpdateReq) (profile orgdomain.OrgProfile
 // shows it to them.
 func (s *service) OrgsUpdate(ctx context.Context, req oas.OptOrgsUpdateReq, params oas.OrgsUpdateParams) (oas.OrgsUpdateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.org(ctx, x, v, params.Org)
 	if err != nil {
 		return nil, err
@@ -450,9 +440,5 @@ func (s *service) OrgsUpdate(ctx context.Context, req oas.OptOrgsUpdateReq, para
 	if err != nil {
 		return nil, err
 	}
-	var out oas.OrganizationFull
-	if err := decodeInto(x.orgFull(o, f), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrganizationFull](x.orgFull(o, f))
 }

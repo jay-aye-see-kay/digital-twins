@@ -134,18 +134,3 @@ func actionsReadError(x *exchange, err error) error {
 	}
 	return fmt.Errorf("actions: %w", err)
 }
-
-// represented is a representation as its generated type, or why there is none.
-func represented[T any, P interface {
-	*T
-	coder
-}](o *obj, err error) (P, error) {
-	if err != nil {
-		return nil, err
-	}
-	out := P(new(T))
-	if err := decodeInto(o, out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}

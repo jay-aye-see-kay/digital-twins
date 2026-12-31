@@ -99,7 +99,7 @@ func (s *service) feedPage(ctx context.Context, x *exchange, f feedView, path, p
 	}
 	args := pg.args()
 	from := min(args.Offset, len(shown))
-	made, err := s.feed.Bodies(ctx, shown[from:min(from+args.Size, len(shown))], string(x.version))
+	made, err := s.feed.Bodies(ctx, shown[from:min(from+args.Size, len(shown))], feedLacks(x.version))
 	if err != nil {
 		return err
 	}

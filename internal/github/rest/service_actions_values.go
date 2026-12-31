@@ -59,9 +59,6 @@ func (s *service) actionsRepo(ctx context.Context, x *exchange, owner, name stri
 // writesActionsRepo is actionsRepo for a write: an archived repository is read-only
 // (believed, as its other settings).
 func (s *service) writesActionsRepo(ctx context.Context, x *exchange, owner, name string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.actionsRepo(ctx, x, owner, name, x.requireAccepted)
 	if err != nil {
 		return r, err
@@ -88,9 +85,6 @@ func (s *service) actionsOrg(ctx context.Context, x *exchange, login string) (or
 
 // writesActionsOrg is actionsOrg for a write.
 func (s *service) writesActionsOrg(ctx context.Context, x *exchange, login string) (orgdb.Org, error) {
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgdb.Org{}, err
-	}
 	return s.orgWebhooks(ctx, x, login, x.requireAccepted)
 }
 

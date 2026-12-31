@@ -168,9 +168,6 @@ func (s *service) commitCommentWritable(ctx context.Context, x *exchange, v auth
 // API URL as Location (the description's example).
 func (s *service) ReposCreateCommitComment(ctx context.Context, req *oas.ReposCreateCommitCommentReq, params oas.ReposCreateCommitCommentParams) (oas.ReposCreateCommitCommentRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -207,9 +204,6 @@ func (s *service) ReposCreateCommitComment(ctx context.Context, req *oas.ReposCr
 // commitCommentForWrite is the comment an edit or a deletion names, after the
 // write gate and the repository's checks.
 func (s *service) commitCommentForWrite(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prdb.CommitComment, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return prdb.CommitComment{}, err
-	}
 	c, r, err := s.commitCommentIn(ctx, x, v, owner, repo, id)
 	if err != nil {
 		return prdb.CommitComment{}, err
@@ -285,9 +279,6 @@ func (s *service) ReactionsListForCommitComment(ctx context.Context, params oas.
 // write gate and the repository's checks; a user whom the comment's author
 // blocked is refused by name too.
 func (s *service) commitCommentForReaction(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prdb.CommitComment, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return prdb.CommitComment{}, err
-	}
 	c, r, err := s.commitCommentIn(ctx, x, v, owner, repo, id)
 	if err != nil {
 		return prdb.CommitComment{}, err

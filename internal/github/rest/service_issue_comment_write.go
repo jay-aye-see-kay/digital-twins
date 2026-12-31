@@ -75,9 +75,6 @@ func (s *service) commentRead(ctx context.Context, x *exchange, v auth.Viewer, i
 // Location.
 func (s *service) IssuesCreateComment(ctx context.Context, req *oas.IssuesCreateCommentReq, params oas.IssuesCreateCommentParams) (oas.IssuesCreateCommentRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	is, err := s.issue(ctx, x, v, params.Owner, params.Repo, params.IssueNumber)
 	if err != nil {
 		return nil, err
@@ -183,9 +180,6 @@ func (x *exchange) plainIssueComment(ctx context.Context) error {
 // an admin editing another's is believed), 422 for a blank body.
 func (s *service) IssuesUpdateComment(ctx context.Context, req *oas.IssuesUpdateCommentReq, params oas.IssuesUpdateCommentParams) (oas.IssuesUpdateCommentRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	c, r, err := s.commentForWrite(ctx, x, v, params.Owner, params.Repo, params.CommentID)
 	if err != nil {
 		return nil, err
@@ -213,9 +207,6 @@ func (s *service) IssuesUpdateComment(ctx context.Context, req *oas.IssuesUpdate
 // is gone.
 func (s *service) IssuesDeleteComment(ctx context.Context, params oas.IssuesDeleteCommentParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return err
-	}
 	c, _, err := s.commentForWrite(ctx, x, v, params.Owner, params.Repo, params.CommentID)
 	if err != nil {
 		return err
@@ -231,9 +222,6 @@ func (s *service) IssuesDeleteComment(ctx context.Context, params oas.IssuesDele
 // pinned is not implemented (GitHub's answer wasn't recorded).
 func (s *service) IssuesPinComment(ctx context.Context, params oas.IssuesPinCommentParams) (oas.IssuesPinCommentRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	c, r, err := s.commentForWrite(ctx, x, v, params.Owner, params.Repo, params.CommentID)
 	if err != nil {
 		return nil, err
@@ -261,9 +249,6 @@ func (s *service) IssuesPinComment(ctx context.Context, params oas.IssuesPinComm
 // pinned is 204 and changes nothing (believed).
 func (s *service) IssuesUnpinComment(ctx context.Context, params oas.IssuesUnpinCommentParams) (oas.IssuesUnpinCommentRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	c, r, err := s.commentForWrite(ctx, x, v, params.Owner, params.Repo, params.CommentID)
 	if err != nil {
 		return nil, err

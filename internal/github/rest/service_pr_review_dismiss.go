@@ -44,9 +44,6 @@ import (
 // the review dismissed, 200 with it as pulls/get-review shows it.
 func (s *service) PullsDismissReview(ctx context.Context, req *oas.PullsDismissReviewReq, params oas.PullsDismissReviewParams) (oas.PullsDismissReviewRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err
@@ -79,9 +76,5 @@ func (s *service) PullsDismissReview(ctx context.Context, req *oas.PullsDismissR
 	if err != nil {
 		return nil, fmt.Errorf("the dismissed review: %w", err)
 	}
-	var out oas.PullRequestReview
-	if err := decodeInto(x.review(got), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.PullRequestReview](x.review(got))
 }

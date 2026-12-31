@@ -33,9 +33,6 @@ func (x *exchange) actionsSettingsRefusals(forbidden func() error) refusals {
 
 // writesActionsSettings finds the repository for a write of its Actions settings.
 func (s *service) writesActionsSettings(ctx context.Context, x *exchange, owner, name string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.actionsSettings(ctx, x, owner, name, x.requireAccepted)
 	if err != nil {
 		return r, err

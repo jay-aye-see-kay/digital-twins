@@ -62,9 +62,6 @@ import (
 // pulls/get-review-comment shows it and its Location.
 func (s *service) PullsCreateReviewComment(ctx context.Context, req *oas.PullsCreateReviewCommentReq, params oas.PullsCreateReviewCommentParams) (oas.PullsCreateReviewCommentRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err
@@ -175,13 +172,9 @@ func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return nil, fmt.Errorf("the new review comment: %w", err)
 	}
-	o, err := s.reviewComment(ctx, x, v, c, true)
+	out, err := represented[oas.PullRequestReviewComment](s.reviewComment(ctx, x, v, c, true))
 	if err != nil {
 		return nil, err
 	}
-	var out oas.PullRequestReviewComment
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &oas.PullRequestReviewCommentHeaders{Location: oas.NewOptString(out.URL), Response: out}, nil
+	return &oas.PullRequestReviewCommentHeaders{Location: oas.NewOptString(out.URL), Response: *out}, nil
 }

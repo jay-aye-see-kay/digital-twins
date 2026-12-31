@@ -180,11 +180,7 @@ func (s *service) branchWithProtection(ctx context.Context, x *exchange, v auth.
 		set("_links", newObj().set("html", webURL+r.FullName()+"/tree/"+name).set("self", self)).
 		set("protected", b.Protected[name]).set("protection", p).
 		set("protection_url", self+"/protection")
-	var out oas.BranchWithProtection
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.BranchWithProtection](o)
 }
 
 // ReposGetBranch is GET /repos/{owner}/{repo}/branches/{branch}: the branch,
@@ -224,9 +220,6 @@ func (s *service) ReposGetBranch(ctx context.Context, params oas.ReposGetBranchP
 // protected branch renamed without admin has no capture of GitHub's answer.
 func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBranchReq, params oas.ReposRenameBranchParams) (oas.ReposRenameBranchRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -267,9 +260,6 @@ func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBra
 // believed. A merge the base's rule refuses is refused by name.
 func (s *service) ReposMerge(ctx context.Context, req *oas.ReposMergeReq, params oas.ReposMergeParams) (oas.ReposMergeRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -306,11 +296,7 @@ func (s *service) ReposMerge(ctx context.Context, req *oas.ReposMergeReq, params
 		return nil, err
 	}
 	x.location = x.repoAPI(r.FullName()) + "/commits/" + tip.SHA
-	var out oas.Commit
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Commit](o)
 }
 
 // The words of a sync refused, which are the description's of its statuses:
@@ -327,9 +313,6 @@ const (
 // have moved, aren't documented, so each is refused by name.
 func (s *service) ReposMergeUpstream(ctx context.Context, req *oas.ReposMergeUpstreamReq, params oas.ReposMergeUpstreamParams) (oas.ReposMergeUpstreamRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err

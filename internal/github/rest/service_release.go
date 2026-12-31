@@ -70,15 +70,7 @@ func (s *service) release(ctx context.Context, x *exchange, v auth.Viewer, repo 
 	if err != nil {
 		return nil, err
 	}
-	o, err := s.withReleaseReactions(ctx, x, v, x.releaseObj(repo, r, assets), repo, r)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.Release
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.Release](s.withReleaseReactions(ctx, x, v, x.releaseObj(repo, r, assets), repo, r))
 }
 
 // releaseRead answers a release read's error: one that isn't there, or that
@@ -180,9 +172,6 @@ func (s *service) ReposGetReleaseByTag(ctx context.Context, params oas.ReposGetR
 //   - A viewer who sees the repository and can't push gets the 404 of a
 //     private one; what a public one answers isn't known.
 func (s *service) releaseWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
 		return orgdb.Repo{}, err

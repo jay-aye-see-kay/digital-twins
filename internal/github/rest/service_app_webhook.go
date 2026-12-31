@@ -49,11 +49,7 @@ func (s *service) webhookConfig(ctx context.Context, x *exchange, a orgdb.App) (
 }
 
 func webhookConfigBody(h orgdb.Webhook) (*oas.WebhookConfig, error) {
-	var out oas.WebhookConfig
-	if err := decodeInto(hookConfigObj(h), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.WebhookConfig](hookConfigObj(h))
 }
 
 // hookConfigObj is a webhook's configuration as GitHub shows it: here, and in a
@@ -83,9 +79,6 @@ func (s *service) AppsGetWebhookConfigForApp(ctx context.Context) (*oas.WebhookC
 // change, and the answer is the whole configuration, read back.
 func (s *service) AppsUpdateWebhookConfigForApp(ctx context.Context, req *oas.AppsUpdateWebhookConfigForAppReq) (*oas.WebhookConfig, error) {
 	x := exchangeFrom(ctx)
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return nil, err
-	}
 	a, err := s.jwtApp(ctx)
 	if err != nil {
 		return nil, err

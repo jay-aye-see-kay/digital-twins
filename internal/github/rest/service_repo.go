@@ -32,11 +32,7 @@ func (s *service) ReposGet(ctx context.Context, params oas.ReposGetParams) (oas.
 		return nil, err
 	}
 	x.lastModified = r.UpdatedAt // observed: updated_at, not pushed_at
-	var out oas.FullRepository
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.FullRepository](o)
 }
 
 // collaboratorsNeedPush is the 403 of the collaborator reads for a viewer
@@ -73,11 +69,7 @@ func (s *service) ReposListCollaborators(ctx context.Context, params oas.ReposLi
 	if err != nil {
 		return nil, fmt.Errorf("collaborators: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, c := range page.Items {
-		objs[i] = x.collaborator(c.Account, c.Permission)
-	}
-	items, err := decodeAll[oas.Collaborator](objs)
+	items, err := decodeEach[oas.Collaborator](page.Items, func(c orgdb.Collaborator) *obj { return x.collaborator(c.Account, c.Permission) })
 	if err != nil {
 		return nil, err
 	}
@@ -140,13 +132,9 @@ func (s *service) ReposGetCollaboratorPermissionLevel(ctx context.Context, param
 	case err != nil:
 		return nil, fmt.Errorf("permission: %w", err)
 	}
-	var out oas.RepositoryCollaboratorPermission
-	o := newObj().set("permission", legacyPermission(c.Permission)).set("role_name", roleName(c.Permission)).
-		set("user", x.collaborator(c.Account, c.Permission))
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.RepositoryCollaboratorPermission](newObj().
+		set("permission", legacyPermission(c.Permission)).set("role_name", roleName(c.Permission)).
+		set("user", x.collaborator(c.Account, c.Permission)))
 }
 
 // repoOrder is the order of a repository list from REST's sort and direction

@@ -68,9 +68,6 @@ func (s *service) reviewCommentPull(ctx context.Context, x *exchange, v auth.Vie
 // replaced by its author, 200 with the comment.
 func (s *service) PullsUpdateReviewComment(ctx context.Context, req *oas.PullsUpdateReviewCommentReq, params oas.PullsUpdateReviewCommentParams) (*oas.PullRequestReviewComment, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	c, p, err := s.reviewCommentPull(ctx, x, v, params.Owner, params.Repo, params.CommentID)
 	if err != nil {
 		return nil, err
@@ -94,15 +91,7 @@ func (s *service) PullsUpdateReviewComment(ctx context.Context, req *oas.PullsUp
 	if err != nil {
 		return nil, fmt.Errorf("the edited review comment: %w", err)
 	}
-	o, err := s.reviewComment(ctx, x, v, c, true)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.PullRequestReviewComment
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.PullRequestReviewComment](s.reviewComment(ctx, x, v, c, true))
 }
 
 // PullsDeleteReviewComment is DELETE
@@ -111,9 +100,6 @@ func (s *service) PullsUpdateReviewComment(ctx context.Context, req *oas.PullsUp
 // removes a comment-only review with no body, as the domain does.
 func (s *service) PullsDeleteReviewComment(ctx context.Context, params oas.PullsDeleteReviewCommentParams) (oas.PullsDeleteReviewCommentRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	c, p, err := s.reviewCommentPull(ctx, x, v, params.Owner, params.Repo, params.CommentID)
 	if err != nil {
 		return nil, err
@@ -143,9 +129,6 @@ func (s *service) PullsDeleteReviewComment(ctx context.Context, params oas.Pulls
 // submitted review's body replaced by its author, 200 with the review.
 func (s *service) PullsUpdateReview(ctx context.Context, req *oas.PullsUpdateReviewReq, params oas.PullsUpdateReviewParams) (oas.PullsUpdateReviewRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err
@@ -177,9 +160,5 @@ func (s *service) PullsUpdateReview(ctx context.Context, req *oas.PullsUpdateRev
 	if err != nil {
 		return nil, fmt.Errorf("the edited review: %w", err)
 	}
-	var out oas.PullRequestReview
-	if err := decodeInto(x.review(r), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.PullRequestReview](x.review(r))
 }

@@ -57,9 +57,6 @@ const opPullsUpdateBranch = "pulls/update-branch"
 // the base merged into the head, 202.
 func (s *service) PullsUpdateBranch(ctx context.Context, req oas.OptNilPullsUpdateBranchReq, params oas.PullsUpdateBranchParams) (oas.PullsUpdateBranchRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err

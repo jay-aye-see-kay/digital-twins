@@ -130,11 +130,7 @@ func (s *service) assetOf(ctx context.Context, x *exchange, v auth.Viewer, r org
 }
 
 func (x *exchange) asset(repo string, rel prdb.Release, a prdb.ReleaseAsset) (*oas.ReleaseAsset, error) {
-	var out oas.ReleaseAsset
-	if err := decodeInto(x.assetObj(repo, rel, a), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.ReleaseAsset](x.assetObj(repo, rel, a))
 }
 
 // ReposListReleaseAssets is GET
@@ -158,11 +154,7 @@ func (s *service) ReposListReleaseAssets(ctx context.Context, params oas.ReposLi
 	if err != nil {
 		return nil, releaseRead(x, err)
 	}
-	objs := make([]*obj, len(list.Items))
-	for i, a := range list.Items {
-		objs[i] = x.assetObj(r.FullName(), rel, a)
-	}
-	items, err := decodeAll[oas.ReleaseAsset](objs)
+	items, err := decodeEach[oas.ReleaseAsset](list.Items, func(a prdb.ReleaseAsset) *obj { return x.assetObj(r.FullName(), rel, a) })
 	if err != nil {
 		return nil, err
 	}

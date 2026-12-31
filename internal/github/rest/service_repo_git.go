@@ -260,9 +260,6 @@ const msgForkNeedsOrg = msgNeedOrgAdmin
 // (blockedSocial), whatever else is wrong with where it would go.
 func (s *service) ReposCreateFork(ctx context.Context, req oas.OptNilReposCreateForkReq, params oas.ReposCreateForkParams) (oas.ReposCreateForkRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -317,9 +314,6 @@ func (s *service) ReposCreateFork(ctx context.Context, req oas.OptNilReposCreate
 // custom properties are "not implemented": GitHub's answers aren't known.
 func (s *service) ReposCreateUsingTemplate(ctx context.Context, req *oas.ReposCreateUsingTemplateReq, params oas.ReposCreateUsingTemplateParams) (*oas.FullRepositoryHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	t, err := s.repo(ctx, x, v, params.TemplateOwner, params.TemplateRepo)
 	if err != nil {
 		return nil, err
@@ -384,11 +378,7 @@ func (s *service) forkAnswer(ctx context.Context, x *exchange, v auth.Viewer, fu
 	}
 	o.without(append(mergeSettingFields(), "temp_clone_token", "security_and_analysis")...)
 	o.set("network_count", 0)
-	var body oas.FullRepository
-	if err := decodeInto(o, &body); err != nil {
-		return nil, err
-	}
-	return &body, nil
+	return bodyOf[oas.FullRepository](o)
 }
 
 // mergeSettingFields are the repository's merge settings, which a writer

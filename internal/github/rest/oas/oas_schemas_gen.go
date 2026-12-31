@@ -920,7 +920,8 @@ type ActionsEnabled bool
 // Ref: #/components/schemas/actions-fork-pr-contributor-approval
 type ActionsForkPrContributorApproval struct {
 	// The policy that controls when fork PR workflows require approval from a maintainer.
-	ApprovalPolicy ActionsForkPrContributorApprovalApprovalPolicy `json:"approval_policy"`
+	ApprovalPolicy  ActionsForkPrContributorApprovalApprovalPolicy `json:"approval_policy"`
+	AdditionalProps ActionsForkPrContributorApprovalAdditional
 }
 
 // GetApprovalPolicy returns the value of ApprovalPolicy.
@@ -928,14 +929,35 @@ func (s *ActionsForkPrContributorApproval) GetApprovalPolicy() ActionsForkPrCont
 	return s.ApprovalPolicy
 }
 
+// GetAdditionalProps returns the value of AdditionalProps.
+func (s *ActionsForkPrContributorApproval) GetAdditionalProps() ActionsForkPrContributorApprovalAdditional {
+	return s.AdditionalProps
+}
+
 // SetApprovalPolicy sets the value of ApprovalPolicy.
 func (s *ActionsForkPrContributorApproval) SetApprovalPolicy(val ActionsForkPrContributorApprovalApprovalPolicy) {
 	s.ApprovalPolicy = val
 }
 
+// SetAdditionalProps sets the value of AdditionalProps.
+func (s *ActionsForkPrContributorApproval) SetAdditionalProps(val ActionsForkPrContributorApprovalAdditional) {
+	s.AdditionalProps = val
+}
+
 func (*ActionsForkPrContributorApproval) actionsGetForkPrContributorApprovalPermissionsOrganizationRes() {
 }
 func (*ActionsForkPrContributorApproval) actionsGetForkPrContributorApprovalPermissionsRepositoryRes() {
+}
+
+type ActionsForkPrContributorApprovalAdditional map[string]jx.Raw
+
+func (s *ActionsForkPrContributorApprovalAdditional) init() ActionsForkPrContributorApprovalAdditional {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
 }
 
 // The policy that controls when fork PR workflows require approval from a maintainer.
@@ -2052,9 +2074,9 @@ func (s *ActionsReviewPendingDeploymentsForRunReqState) UnmarshalText(data []byt
 // Ref: #/components/schemas/actions-secret
 type ActionsSecret struct {
 	// The name of the secret.
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 // GetName returns the value of Name.
@@ -2063,12 +2085,12 @@ func (s *ActionsSecret) GetName() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *ActionsSecret) GetCreatedAt() time.Time {
+func (s *ActionsSecret) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *ActionsSecret) GetUpdatedAt() time.Time {
+func (s *ActionsSecret) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -2078,12 +2100,12 @@ func (s *ActionsSecret) SetName(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *ActionsSecret) SetCreatedAt(val time.Time) {
+func (s *ActionsSecret) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *ActionsSecret) SetUpdatedAt(val time.Time) {
+func (s *ActionsSecret) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -2455,10 +2477,10 @@ type ActionsVariable struct {
 	// The value of the variable.
 	Value string `json:"value"`
 	// The date and time at which the variable was created, in ISO 8601 format':' YYYY-MM-DDTHH:MM:SSZ.
-	CreatedAt time.Time `json:"created_at"`
+	CreatedAt string `json:"created_at"`
 	// The date and time at which the variable was last updated, in ISO 8601 format':'
 	// YYYY-MM-DDTHH:MM:SSZ.
-	UpdatedAt time.Time `json:"updated_at"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 // GetName returns the value of Name.
@@ -2472,12 +2494,12 @@ func (s *ActionsVariable) GetValue() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *ActionsVariable) GetCreatedAt() time.Time {
+func (s *ActionsVariable) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *ActionsVariable) GetUpdatedAt() time.Time {
+func (s *ActionsVariable) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -2492,12 +2514,12 @@ func (s *ActionsVariable) SetValue(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *ActionsVariable) SetCreatedAt(val time.Time) {
+func (s *ActionsVariable) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *ActionsVariable) SetUpdatedAt(val time.Time) {
+func (s *ActionsVariable) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -3106,6 +3128,7 @@ type AppPermissions struct {
 	// The level of permission for secret_scanning_dismissal_requests (overlay: not in GitHub's
 	// description).
 	SecretScanningDismissalRequests OptAppPermissionsSecretScanningDismissalRequests `json:"secret_scanning_dismissal_requests"`
+	AdditionalProps                 AppPermissionsAdditional
 }
 
 // GetActions returns the value of Actions.
@@ -3583,6 +3606,11 @@ func (s *AppPermissions) GetSecretScanningDismissalRequests() OptAppPermissionsS
 	return s.SecretScanningDismissalRequests
 }
 
+// GetAdditionalProps returns the value of AdditionalProps.
+func (s *AppPermissions) GetAdditionalProps() AppPermissionsAdditional {
+	return s.AdditionalProps
+}
+
 // SetActions sets the value of Actions.
 func (s *AppPermissions) SetActions(val OptAppPermissionsActions) {
 	s.Actions = val
@@ -4058,6 +4086,11 @@ func (s *AppPermissions) SetSecretScanningDismissalRequests(val OptAppPermission
 	s.SecretScanningDismissalRequests = val
 }
 
+// SetAdditionalProps sets the value of AdditionalProps.
+func (s *AppPermissions) SetAdditionalProps(val AppPermissionsAdditional) {
+	s.AdditionalProps = val
+}
+
 // The level of permission to grant the access token for GitHub Actions workflows, workflow runs, and
 // artifacts.
 type AppPermissionsActions string
@@ -4141,6 +4174,17 @@ func (s *AppPermissionsActionsVariables) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+type AppPermissionsAdditional map[string]jx.Raw
+
+func (s *AppPermissionsAdditional) init() AppPermissionsAdditional {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
 }
 
 // The level of permission to grant the access token for repository creation, deletion, settings,
@@ -8342,10 +8386,10 @@ type AppsListReposAccessibleToInstallationOKRepositoriesItem struct {
 	// Returns whether or not this repository disabled.
 	Disabled bool `json:"disabled"`
 	// The repository visibility: public, private, or internal.
-	Visibility OptString   `json:"visibility"`
-	PushedAt   NilDateTime `json:"pushed_at"`
-	CreatedAt  NilDateTime `json:"created_at"`
-	UpdatedAt  NilDateTime `json:"updated_at"`
+	Visibility OptString `json:"visibility"`
+	PushedAt   NilString `json:"pushed_at"`
+	CreatedAt  NilString `json:"created_at"`
+	UpdatedAt  NilString `json:"updated_at"`
 	// Whether to allow forking this repo.
 	AllowForking OptBool `json:"allow_forking"`
 	// Whether to require contributors to sign off on web-based commits.
@@ -8733,17 +8777,17 @@ func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) GetVisibility(
 }
 
 // GetPushedAt returns the value of PushedAt.
-func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) GetPushedAt() NilDateTime {
+func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) GetPushedAt() NilString {
 	return s.PushedAt
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) GetCreatedAt() NilDateTime {
+func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) GetCreatedAt() NilString {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) GetUpdatedAt() NilDateTime {
+func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) GetUpdatedAt() NilString {
 	return s.UpdatedAt
 }
 
@@ -9148,17 +9192,17 @@ func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) SetVisibility(
 }
 
 // SetPushedAt sets the value of PushedAt.
-func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) SetPushedAt(val NilDateTime) {
+func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) SetPushedAt(val NilString) {
 	s.PushedAt = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) SetCreatedAt(val NilDateTime) {
+func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) SetCreatedAt(val NilString) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) SetUpdatedAt(val NilDateTime) {
+func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) SetUpdatedAt(val NilString) {
 	s.UpdatedAt = val
 }
 
@@ -9381,10 +9425,10 @@ type Artifact struct {
 	URL                string `json:"url"`
 	ArchiveDownloadURL string `json:"archive_download_url"`
 	// Whether or not the artifact has expired.
-	Expired   bool        `json:"expired"`
-	CreatedAt NilDateTime `json:"created_at"`
-	ExpiresAt NilDateTime `json:"expires_at"`
-	UpdatedAt NilDateTime `json:"updated_at"`
+	Expired   bool      `json:"expired"`
+	CreatedAt NilString `json:"created_at"`
+	ExpiresAt NilString `json:"expires_at"`
+	UpdatedAt NilString `json:"updated_at"`
 	// The SHA256 digest of the artifact. This field will only be populated on artifacts uploaded with
 	// upload-artifact v4 or newer. For older versions, this field will be null.
 	Digest      OptNilString              `json:"digest"`
@@ -9427,17 +9471,17 @@ func (s *Artifact) GetExpired() bool {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *Artifact) GetCreatedAt() NilDateTime {
+func (s *Artifact) GetCreatedAt() NilString {
 	return s.CreatedAt
 }
 
 // GetExpiresAt returns the value of ExpiresAt.
-func (s *Artifact) GetExpiresAt() NilDateTime {
+func (s *Artifact) GetExpiresAt() NilString {
 	return s.ExpiresAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *Artifact) GetUpdatedAt() NilDateTime {
+func (s *Artifact) GetUpdatedAt() NilString {
 	return s.UpdatedAt
 }
 
@@ -9487,17 +9531,17 @@ func (s *Artifact) SetExpired(val bool) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *Artifact) SetCreatedAt(val NilDateTime) {
+func (s *Artifact) SetCreatedAt(val NilString) {
 	s.CreatedAt = val
 }
 
 // SetExpiresAt sets the value of ExpiresAt.
-func (s *Artifact) SetExpiresAt(val NilDateTime) {
+func (s *Artifact) SetExpiresAt(val NilString) {
 	s.ExpiresAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *Artifact) SetUpdatedAt(val NilDateTime) {
+func (s *Artifact) SetUpdatedAt(val NilString) {
 	s.UpdatedAt = val
 }
 
@@ -10358,8 +10402,8 @@ type CheckRun struct {
 	// pending are reserved for GitHub Actions check runs.
 	Status      CheckRunStatus        `json:"status"`
 	Conclusion  NilCheckRunConclusion `json:"conclusion"`
-	StartedAt   NilDateTime           `json:"started_at"`
-	CompletedAt NilDateTime           `json:"completed_at"`
+	StartedAt   NilString             `json:"started_at"`
+	CompletedAt NilString             `json:"completed_at"`
 	Output      CheckRunOutput        `json:"output"`
 	// The name of the check.
 	Name       string                 `json:"name"`
@@ -10416,12 +10460,12 @@ func (s *CheckRun) GetConclusion() NilCheckRunConclusion {
 }
 
 // GetStartedAt returns the value of StartedAt.
-func (s *CheckRun) GetStartedAt() NilDateTime {
+func (s *CheckRun) GetStartedAt() NilString {
 	return s.StartedAt
 }
 
 // GetCompletedAt returns the value of CompletedAt.
-func (s *CheckRun) GetCompletedAt() NilDateTime {
+func (s *CheckRun) GetCompletedAt() NilString {
 	return s.CompletedAt
 }
 
@@ -10496,12 +10540,12 @@ func (s *CheckRun) SetConclusion(val NilCheckRunConclusion) {
 }
 
 // SetStartedAt sets the value of StartedAt.
-func (s *CheckRun) SetStartedAt(val NilDateTime) {
+func (s *CheckRun) SetStartedAt(val NilString) {
 	s.StartedAt = val
 }
 
 // SetCompletedAt sets the value of CompletedAt.
-func (s *CheckRun) SetCompletedAt(val NilDateTime) {
+func (s *CheckRun) SetCompletedAt(val NilString) {
 	s.CompletedAt = val
 }
 
@@ -10774,8 +10818,8 @@ type CheckSuite struct {
 	PullRequests         []PullRequestMinimal    `json:"pull_requests"`
 	App                  NilNullableIntegration  `json:"app"`
 	Repository           MinimalRepository       `json:"repository"`
-	CreatedAt            NilDateTime             `json:"created_at"`
-	UpdatedAt            NilDateTime             `json:"updated_at"`
+	CreatedAt            NilString               `json:"created_at"`
+	UpdatedAt            NilString               `json:"updated_at"`
 	HeadCommit           SimpleCommit            `json:"head_commit"`
 	LatestCheckRunsCount int                     `json:"latest_check_runs_count"`
 	CheckRunsURL         string                  `json:"check_runs_url"`
@@ -10842,12 +10886,12 @@ func (s *CheckSuite) GetRepository() MinimalRepository {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *CheckSuite) GetCreatedAt() NilDateTime {
+func (s *CheckSuite) GetCreatedAt() NilString {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *CheckSuite) GetUpdatedAt() NilDateTime {
+func (s *CheckSuite) GetUpdatedAt() NilString {
 	return s.UpdatedAt
 }
 
@@ -10927,12 +10971,12 @@ func (s *CheckSuite) SetRepository(val MinimalRepository) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *CheckSuite) SetCreatedAt(val NilDateTime) {
+func (s *CheckSuite) SetCreatedAt(val NilString) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *CheckSuite) SetUpdatedAt(val NilDateTime) {
+func (s *CheckSuite) SetUpdatedAt(val NilString) {
 	s.UpdatedAt = val
 }
 
@@ -13335,8 +13379,8 @@ type CommitComment struct {
 	Line              NilInt                `json:"line"`
 	CommitID          string                `json:"commit_id"`
 	User              NilNullableSimpleUser `json:"user"`
-	CreatedAt         time.Time             `json:"created_at"`
-	UpdatedAt         time.Time             `json:"updated_at"`
+	CreatedAt         string                `json:"created_at"`
+	UpdatedAt         string                `json:"updated_at"`
 	AuthorAssociation AuthorAssociation     `json:"author_association"`
 	Reactions         OptReactionRollup     `json:"reactions"`
 }
@@ -13392,12 +13436,12 @@ func (s *CommitComment) GetUser() NilNullableSimpleUser {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *CommitComment) GetCreatedAt() time.Time {
+func (s *CommitComment) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *CommitComment) GetUpdatedAt() time.Time {
+func (s *CommitComment) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -13462,12 +13506,12 @@ func (s *CommitComment) SetUser(val NilNullableSimpleUser) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *CommitComment) SetCreatedAt(val time.Time) {
+func (s *CommitComment) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *CommitComment) SetUpdatedAt(val time.Time) {
+func (s *CommitComment) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -14130,9 +14174,9 @@ func (s *CommitSearchResultItemCommit) SetVerification(val OptVerification) {
 }
 
 type CommitSearchResultItemCommitAuthor struct {
-	Name  string    `json:"name"`
-	Email string    `json:"email"`
-	Date  time.Time `json:"date"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+	Date  string `json:"date"`
 }
 
 // GetName returns the value of Name.
@@ -14146,7 +14190,7 @@ func (s *CommitSearchResultItemCommitAuthor) GetEmail() string {
 }
 
 // GetDate returns the value of Date.
-func (s *CommitSearchResultItemCommitAuthor) GetDate() time.Time {
+func (s *CommitSearchResultItemCommitAuthor) GetDate() string {
 	return s.Date
 }
 
@@ -14161,7 +14205,7 @@ func (s *CommitSearchResultItemCommitAuthor) SetEmail(val string) {
 }
 
 // SetDate sets the value of Date.
-func (s *CommitSearchResultItemCommitAuthor) SetDate(val time.Time) {
+func (s *CommitSearchResultItemCommitAuthor) SetDate(val string) {
 	s.Date = val
 }
 
@@ -14498,8 +14542,8 @@ type ConcurrencyGroupListConcurrencyGroupsItem struct {
 	// The name of the concurrency group.
 	GroupName string `json:"group_name"`
 	// API URL for this concurrency group.
-	GroupURL       string      `json:"group_url"`
-	LastAcquiredAt NilDateTime `json:"last_acquired_at"`
+	GroupURL       string    `json:"group_url"`
+	LastAcquiredAt NilString `json:"last_acquired_at"`
 }
 
 // GetGroupName returns the value of GroupName.
@@ -14513,7 +14557,7 @@ func (s *ConcurrencyGroupListConcurrencyGroupsItem) GetGroupURL() string {
 }
 
 // GetLastAcquiredAt returns the value of LastAcquiredAt.
-func (s *ConcurrencyGroupListConcurrencyGroupsItem) GetLastAcquiredAt() NilDateTime {
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) GetLastAcquiredAt() NilString {
 	return s.LastAcquiredAt
 }
 
@@ -14528,7 +14572,7 @@ func (s *ConcurrencyGroupListConcurrencyGroupsItem) SetGroupURL(val string) {
 }
 
 // SetLastAcquiredAt sets the value of LastAcquiredAt.
-func (s *ConcurrencyGroupListConcurrencyGroupsItem) SetLastAcquiredAt(val NilDateTime) {
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) SetLastAcquiredAt(val NilString) {
 	s.LastAcquiredAt = val
 }
 
@@ -15313,8 +15357,8 @@ type Deployment struct {
 	Environment   string                `json:"environment"`
 	Description   NilString             `json:"description"`
 	Creator       NilNullableSimpleUser `json:"creator"`
-	CreatedAt     time.Time             `json:"created_at"`
-	UpdatedAt     time.Time             `json:"updated_at"`
+	CreatedAt     string                `json:"created_at"`
+	UpdatedAt     string                `json:"updated_at"`
 	StatusesURL   string                `json:"statuses_url"`
 	RepositoryURL string                `json:"repository_url"`
 	// Specifies if the given environment is will no longer exist at some point in the future. Default:
@@ -15380,12 +15424,12 @@ func (s *Deployment) GetCreator() NilNullableSimpleUser {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *Deployment) GetCreatedAt() time.Time {
+func (s *Deployment) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *Deployment) GetUpdatedAt() time.Time {
+func (s *Deployment) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -15465,12 +15509,12 @@ func (s *Deployment) SetCreator(val NilNullableSimpleUser) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *Deployment) SetCreatedAt(val time.Time) {
+func (s *Deployment) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *Deployment) SetUpdatedAt(val time.Time) {
+func (s *Deployment) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -15860,11 +15904,11 @@ type DeploymentStatus struct {
 	// The environment of the deployment that the status is for.
 	Environment OptString `json:"environment"`
 	// Closing down notice: the URL to associate with this status.
-	TargetURL     string    `json:"target_url"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
-	DeploymentURL string    `json:"deployment_url"`
-	RepositoryURL string    `json:"repository_url"`
+	TargetURL     string `json:"target_url"`
+	CreatedAt     string `json:"created_at"`
+	UpdatedAt     string `json:"updated_at"`
+	DeploymentURL string `json:"deployment_url"`
+	RepositoryURL string `json:"repository_url"`
 	// The URL for accessing your environment.
 	EnvironmentURL OptString `json:"environment_url"`
 	// The URL to associate with this status.
@@ -15912,12 +15956,12 @@ func (s *DeploymentStatus) GetTargetURL() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *DeploymentStatus) GetCreatedAt() time.Time {
+func (s *DeploymentStatus) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *DeploymentStatus) GetUpdatedAt() time.Time {
+func (s *DeploymentStatus) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -15982,12 +16026,12 @@ func (s *DeploymentStatus) SetTargetURL(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *DeploymentStatus) SetCreatedAt(val time.Time) {
+func (s *DeploymentStatus) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *DeploymentStatus) SetUpdatedAt(val time.Time) {
+func (s *DeploymentStatus) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -16498,9 +16542,9 @@ type EnvironmentApprovalsEnvironmentsItem struct {
 	URL     OptString `json:"url"`
 	HTMLURL OptString `json:"html_url"`
 	// The time that the environment was created, in ISO 8601 format.
-	CreatedAt OptDateTime `json:"created_at"`
+	CreatedAt OptString `json:"created_at"`
 	// The time that the environment was last updated, in ISO 8601 format.
-	UpdatedAt OptDateTime `json:"updated_at"`
+	UpdatedAt OptString `json:"updated_at"`
 }
 
 // GetID returns the value of ID.
@@ -16529,12 +16573,12 @@ func (s *EnvironmentApprovalsEnvironmentsItem) GetHTMLURL() OptString {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *EnvironmentApprovalsEnvironmentsItem) GetCreatedAt() OptDateTime {
+func (s *EnvironmentApprovalsEnvironmentsItem) GetCreatedAt() OptString {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *EnvironmentApprovalsEnvironmentsItem) GetUpdatedAt() OptDateTime {
+func (s *EnvironmentApprovalsEnvironmentsItem) GetUpdatedAt() OptString {
 	return s.UpdatedAt
 }
 
@@ -16564,12 +16608,12 @@ func (s *EnvironmentApprovalsEnvironmentsItem) SetHTMLURL(val OptString) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *EnvironmentApprovalsEnvironmentsItem) SetCreatedAt(val OptDateTime) {
+func (s *EnvironmentApprovalsEnvironmentsItem) SetCreatedAt(val OptString) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *EnvironmentApprovalsEnvironmentsItem) SetUpdatedAt(val OptDateTime) {
+func (s *EnvironmentApprovalsEnvironmentsItem) SetUpdatedAt(val OptString) {
 	s.UpdatedAt = val
 }
 
@@ -17190,9 +17234,9 @@ type FullRepository struct {
 	Disabled bool `json:"disabled"`
 	// The repository visibility: public, private, or internal.
 	Visibility       OptString                    `json:"visibility"`
-	PushedAt         time.Time                    `json:"pushed_at"`
-	CreatedAt        time.Time                    `json:"created_at"`
-	UpdatedAt        time.Time                    `json:"updated_at"`
+	PushedAt         string                       `json:"pushed_at"`
+	CreatedAt        string                       `json:"created_at"`
+	UpdatedAt        string                       `json:"updated_at"`
 	Permissions      OptFullRepositoryPermissions `json:"permissions"`
 	AllowRebaseMerge OptBool                      `json:"allow_rebase_merge"`
 	// When present and non-empty, a temporary credential for read-only Git access to this repository. It
@@ -17607,17 +17651,17 @@ func (s *FullRepository) GetVisibility() OptString {
 }
 
 // GetPushedAt returns the value of PushedAt.
-func (s *FullRepository) GetPushedAt() time.Time {
+func (s *FullRepository) GetPushedAt() string {
 	return s.PushedAt
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *FullRepository) GetCreatedAt() time.Time {
+func (s *FullRepository) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *FullRepository) GetUpdatedAt() time.Time {
+func (s *FullRepository) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -18112,17 +18156,17 @@ func (s *FullRepository) SetVisibility(val OptString) {
 }
 
 // SetPushedAt sets the value of PushedAt.
-func (s *FullRepository) SetPushedAt(val time.Time) {
+func (s *FullRepository) SetPushedAt(val string) {
 	s.PushedAt = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *FullRepository) SetCreatedAt(val time.Time) {
+func (s *FullRepository) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *FullRepository) SetUpdatedAt(val time.Time) {
+func (s *FullRepository) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -18724,7 +18768,7 @@ func (*GitCommit) gitGetCommitRes() {}
 // Identifying information for the git-user.
 type GitCommitAuthor struct {
 	// Timestamp of the commit.
-	Date time.Time `json:"date"`
+	Date string `json:"date"`
 	// Git email address of the user.
 	Email string `json:"email"`
 	// Name of the git user.
@@ -18732,7 +18776,7 @@ type GitCommitAuthor struct {
 }
 
 // GetDate returns the value of Date.
-func (s *GitCommitAuthor) GetDate() time.Time {
+func (s *GitCommitAuthor) GetDate() string {
 	return s.Date
 }
 
@@ -18747,7 +18791,7 @@ func (s *GitCommitAuthor) GetName() string {
 }
 
 // SetDate sets the value of Date.
-func (s *GitCommitAuthor) SetDate(val time.Time) {
+func (s *GitCommitAuthor) SetDate(val string) {
 	s.Date = val
 }
 
@@ -18764,7 +18808,7 @@ func (s *GitCommitAuthor) SetName(val string) {
 // Identifying information for the git-user.
 type GitCommitCommitter struct {
 	// Timestamp of the commit.
-	Date time.Time `json:"date"`
+	Date string `json:"date"`
 	// Git email address of the user.
 	Email string `json:"email"`
 	// Name of the git user.
@@ -18772,7 +18816,7 @@ type GitCommitCommitter struct {
 }
 
 // GetDate returns the value of Date.
-func (s *GitCommitCommitter) GetDate() time.Time {
+func (s *GitCommitCommitter) GetDate() string {
 	return s.Date
 }
 
@@ -18787,7 +18831,7 @@ func (s *GitCommitCommitter) GetName() string {
 }
 
 // SetDate sets the value of Date.
-func (s *GitCommitCommitter) SetDate(val time.Time) {
+func (s *GitCommitCommitter) SetDate(val string) {
 	s.Date = val
 }
 
@@ -20176,8 +20220,8 @@ type Hook struct {
 	// Determines what events the hook is triggered for. Default: ['push'].
 	Events        []string      `json:"events"`
 	Config        WebhookConfig `json:"config"`
-	UpdatedAt     time.Time     `json:"updated_at"`
-	CreatedAt     time.Time     `json:"created_at"`
+	UpdatedAt     string        `json:"updated_at"`
+	CreatedAt     string        `json:"created_at"`
 	URL           string        `json:"url"`
 	TestURL       string        `json:"test_url"`
 	PingURL       string        `json:"ping_url"`
@@ -20215,12 +20259,12 @@ func (s *Hook) GetConfig() WebhookConfig {
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *Hook) GetUpdatedAt() time.Time {
+func (s *Hook) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *Hook) GetCreatedAt() time.Time {
+func (s *Hook) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
@@ -20275,12 +20319,12 @@ func (s *Hook) SetConfig(val WebhookConfig) {
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *Hook) SetUpdatedAt(val time.Time) {
+func (s *Hook) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *Hook) SetCreatedAt(val time.Time) {
+func (s *Hook) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
@@ -20316,7 +20360,7 @@ type HookDelivery struct {
 	// event).
 	GUID string `json:"guid"`
 	// Time when the delivery was delivered.
-	DeliveredAt time.Time `json:"delivered_at"`
+	DeliveredAt string `json:"delivered_at"`
 	// Whether the delivery is a redelivery.
 	Redelivery bool `json:"redelivery"`
 	// Time spent delivering.
@@ -20334,7 +20378,7 @@ type HookDelivery struct {
 	// The id of the repository associated with this event.
 	RepositoryID NilInt `json:"repository_id"`
 	// Time when the webhook delivery was throttled.
-	ThrottledAt OptNilDateTime `json:"throttled_at"`
+	ThrottledAt OptNilString `json:"throttled_at"`
 	// The URL target of the delivery.
 	URL      OptString            `json:"url"`
 	Request  HookDeliveryRequest  `json:"request"`
@@ -20352,7 +20396,7 @@ func (s *HookDelivery) GetGUID() string {
 }
 
 // GetDeliveredAt returns the value of DeliveredAt.
-func (s *HookDelivery) GetDeliveredAt() time.Time {
+func (s *HookDelivery) GetDeliveredAt() string {
 	return s.DeliveredAt
 }
 
@@ -20397,7 +20441,7 @@ func (s *HookDelivery) GetRepositoryID() NilInt {
 }
 
 // GetThrottledAt returns the value of ThrottledAt.
-func (s *HookDelivery) GetThrottledAt() OptNilDateTime {
+func (s *HookDelivery) GetThrottledAt() OptNilString {
 	return s.ThrottledAt
 }
 
@@ -20427,7 +20471,7 @@ func (s *HookDelivery) SetGUID(val string) {
 }
 
 // SetDeliveredAt sets the value of DeliveredAt.
-func (s *HookDelivery) SetDeliveredAt(val time.Time) {
+func (s *HookDelivery) SetDeliveredAt(val string) {
 	s.DeliveredAt = val
 }
 
@@ -20472,7 +20516,7 @@ func (s *HookDelivery) SetRepositoryID(val NilInt) {
 }
 
 // SetThrottledAt sets the value of ThrottledAt.
-func (s *HookDelivery) SetThrottledAt(val OptNilDateTime) {
+func (s *HookDelivery) SetThrottledAt(val OptNilString) {
 	s.ThrottledAt = val
 }
 
@@ -20504,7 +20548,7 @@ type HookDeliveryItem struct {
 	// event).
 	GUID string `json:"guid"`
 	// Time when the webhook delivery occurred.
-	DeliveredAt time.Time `json:"delivered_at"`
+	DeliveredAt string `json:"delivered_at"`
 	// Whether the webhook delivery is a redelivery.
 	Redelivery bool `json:"redelivery"`
 	// Time spent delivering.
@@ -20522,7 +20566,7 @@ type HookDeliveryItem struct {
 	// The id of the repository associated with this event.
 	RepositoryID NilInt64 `json:"repository_id"`
 	// Time when the webhook delivery was throttled.
-	ThrottledAt OptNilDateTime `json:"throttled_at"`
+	ThrottledAt OptNilString `json:"throttled_at"`
 }
 
 // GetID returns the value of ID.
@@ -20536,7 +20580,7 @@ func (s *HookDeliveryItem) GetGUID() string {
 }
 
 // GetDeliveredAt returns the value of DeliveredAt.
-func (s *HookDeliveryItem) GetDeliveredAt() time.Time {
+func (s *HookDeliveryItem) GetDeliveredAt() string {
 	return s.DeliveredAt
 }
 
@@ -20581,7 +20625,7 @@ func (s *HookDeliveryItem) GetRepositoryID() NilInt64 {
 }
 
 // GetThrottledAt returns the value of ThrottledAt.
-func (s *HookDeliveryItem) GetThrottledAt() OptNilDateTime {
+func (s *HookDeliveryItem) GetThrottledAt() OptNilString {
 	return s.ThrottledAt
 }
 
@@ -20596,7 +20640,7 @@ func (s *HookDeliveryItem) SetGUID(val string) {
 }
 
 // SetDeliveredAt sets the value of DeliveredAt.
-func (s *HookDeliveryItem) SetDeliveredAt(val time.Time) {
+func (s *HookDeliveryItem) SetDeliveredAt(val string) {
 	s.DeliveredAt = val
 }
 
@@ -20641,7 +20685,7 @@ func (s *HookDeliveryItem) SetRepositoryID(val NilInt64) {
 }
 
 // SetThrottledAt sets the value of ThrottledAt.
-func (s *HookDeliveryItem) SetThrottledAt(val OptNilDateTime) {
+func (s *HookDeliveryItem) SetThrottledAt(val OptNilString) {
 	s.ThrottledAt = val
 }
 
@@ -21199,8 +21243,8 @@ type Integration struct {
 	Description NilString `json:"description"`
 	ExternalURL string    `json:"external_url"`
 	HTMLURL     string    `json:"html_url"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	CreatedAt   string    `json:"created_at"`
+	UpdatedAt   string    `json:"updated_at"`
 	// The set of permissions for the GitHub app.
 	Permissions IntegrationPermissions `json:"permissions"`
 	// The list of events for the GitHub app. Note that the `installation_target`, `security_advisory`, and
@@ -21257,12 +21301,12 @@ func (s *Integration) GetHTMLURL() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *Integration) GetCreatedAt() time.Time {
+func (s *Integration) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *Integration) GetUpdatedAt() time.Time {
+func (s *Integration) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -21327,12 +21371,12 @@ func (s *Integration) SetHTMLURL(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *Integration) SetCreatedAt(val time.Time) {
+func (s *Integration) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *Integration) SetUpdatedAt(val time.Time) {
+func (s *Integration) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -21469,9 +21513,9 @@ type Issue struct {
 	ActiveLockReason      OptNilString              `json:"active_lock_reason"`
 	Comments              int                       `json:"comments"`
 	PullRequest           OptIssuePullRequest       `json:"pull_request"`
-	ClosedAt              NilDateTime               `json:"closed_at"`
-	CreatedAt             time.Time                 `json:"created_at"`
-	UpdatedAt             time.Time                 `json:"updated_at"`
+	ClosedAt              NilString                 `json:"closed_at"`
+	CreatedAt             string                    `json:"created_at"`
+	UpdatedAt             string                    `json:"updated_at"`
 	Draft                 OptBool                   `json:"draft"`
 	ClosedBy              OptNilNullableSimpleUser  `json:"closed_by"`
 	BodyHTML              OptString                 `json:"body_html"`
@@ -21606,17 +21650,17 @@ func (s *Issue) GetPullRequest() OptIssuePullRequest {
 }
 
 // GetClosedAt returns the value of ClosedAt.
-func (s *Issue) GetClosedAt() NilDateTime {
+func (s *Issue) GetClosedAt() NilString {
 	return s.ClosedAt
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *Issue) GetCreatedAt() time.Time {
+func (s *Issue) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *Issue) GetUpdatedAt() time.Time {
+func (s *Issue) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -21811,17 +21855,17 @@ func (s *Issue) SetPullRequest(val OptIssuePullRequest) {
 }
 
 // SetClosedAt sets the value of ClosedAt.
-func (s *Issue) SetClosedAt(val NilDateTime) {
+func (s *Issue) SetClosedAt(val NilString) {
 	s.ClosedAt = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *Issue) SetCreatedAt(val time.Time) {
+func (s *Issue) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *Issue) SetUpdatedAt(val time.Time) {
+func (s *Issue) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -21919,8 +21963,8 @@ type IssueComment struct {
 	BodyHTML              OptString                           `json:"body_html"`
 	HTMLURL               string                              `json:"html_url"`
 	User                  NilNullableSimpleUser               `json:"user"`
-	CreatedAt             time.Time                           `json:"created_at"`
-	UpdatedAt             time.Time                           `json:"updated_at"`
+	CreatedAt             string                              `json:"created_at"`
+	UpdatedAt             string                              `json:"updated_at"`
 	IssueURL              string                              `json:"issue_url"`
 	AuthorAssociation     OptAuthorAssociation                `json:"author_association"`
 	PerformedViaGithubApp OptNilNullableIntegration           `json:"performed_via_github_app"`
@@ -21970,12 +22014,12 @@ func (s *IssueComment) GetUser() NilNullableSimpleUser {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *IssueComment) GetCreatedAt() time.Time {
+func (s *IssueComment) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *IssueComment) GetUpdatedAt() time.Time {
+func (s *IssueComment) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -22050,12 +22094,12 @@ func (s *IssueComment) SetUser(val NilNullableSimpleUser) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *IssueComment) SetCreatedAt(val time.Time) {
+func (s *IssueComment) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *IssueComment) SetUpdatedAt(val time.Time) {
+func (s *IssueComment) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -22416,7 +22460,7 @@ type IssueLabelsItem struct {
 	Color       OptNilString `json:"color"`
 	Default     OptBool      `json:"default"`
 	// When the label was archived, or null (overlay: not in GitHub's description).
-	ArchivedAt OptNilDateTime `json:"archived_at"`
+	ArchivedAt OptNilString `json:"archived_at"`
 	// The user who archived the label, or `null` if it has not been archived.
 	ArchivedBy OptNilSimpleUser `json:"archived_by"`
 }
@@ -22457,7 +22501,7 @@ func (s *IssueLabelsItem) GetDefault() OptBool {
 }
 
 // GetArchivedAt returns the value of ArchivedAt.
-func (s *IssueLabelsItem) GetArchivedAt() OptNilDateTime {
+func (s *IssueLabelsItem) GetArchivedAt() OptNilString {
 	return s.ArchivedAt
 }
 
@@ -22502,7 +22546,7 @@ func (s *IssueLabelsItem) SetDefault(val OptBool) {
 }
 
 // SetArchivedAt sets the value of ArchivedAt.
-func (s *IssueLabelsItem) SetArchivedAt(val OptNilDateTime) {
+func (s *IssueLabelsItem) SetArchivedAt(val OptNilString) {
 	s.ArchivedAt = val
 }
 
@@ -22512,15 +22556,15 @@ func (s *IssueLabelsItem) SetArchivedBy(val OptNilSimpleUser) {
 }
 
 type IssuePullRequest struct {
-	MergedAt OptNilDateTime `json:"merged_at"`
-	DiffURL  NilString      `json:"diff_url"`
-	HTMLURL  NilString      `json:"html_url"`
-	PatchURL NilString      `json:"patch_url"`
-	URL      NilString      `json:"url"`
+	MergedAt OptNilString `json:"merged_at"`
+	DiffURL  NilString    `json:"diff_url"`
+	HTMLURL  NilString    `json:"html_url"`
+	PatchURL NilString    `json:"patch_url"`
+	URL      NilString    `json:"url"`
 }
 
 // GetMergedAt returns the value of MergedAt.
-func (s *IssuePullRequest) GetMergedAt() OptNilDateTime {
+func (s *IssuePullRequest) GetMergedAt() OptNilString {
 	return s.MergedAt
 }
 
@@ -22545,7 +22589,7 @@ func (s *IssuePullRequest) GetURL() NilString {
 }
 
 // SetMergedAt sets the value of MergedAt.
-func (s *IssuePullRequest) SetMergedAt(val OptNilDateTime) {
+func (s *IssuePullRequest) SetMergedAt(val OptNilString) {
 	s.MergedAt = val
 }
 
@@ -22598,9 +22642,9 @@ type IssueSearchResultItem struct {
 	Assignee                 OptNilNullableSimpleUser            `json:"assignee"`
 	Milestone                NilNullableMilestone                `json:"milestone"`
 	Comments                 int                                 `json:"comments"`
-	CreatedAt                time.Time                           `json:"created_at"`
-	UpdatedAt                time.Time                           `json:"updated_at"`
-	ClosedAt                 NilDateTime                         `json:"closed_at"`
+	CreatedAt                string                              `json:"created_at"`
+	UpdatedAt                string                              `json:"updated_at"`
+	ClosedAt                 NilString                           `json:"closed_at"`
 	PullRequest              OptIssueSearchResultItemPullRequest `json:"pull_request"`
 	Body                     OptNilString                        `json:"body"`
 	Score                    float64                             `json:"score"`
@@ -22734,17 +22778,17 @@ func (s *IssueSearchResultItem) GetComments() int {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *IssueSearchResultItem) GetCreatedAt() time.Time {
+func (s *IssueSearchResultItem) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *IssueSearchResultItem) GetUpdatedAt() time.Time {
+func (s *IssueSearchResultItem) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
 // GetClosedAt returns the value of ClosedAt.
-func (s *IssueSearchResultItem) GetClosedAt() NilDateTime {
+func (s *IssueSearchResultItem) GetClosedAt() NilString {
 	return s.ClosedAt
 }
 
@@ -22919,17 +22963,17 @@ func (s *IssueSearchResultItem) SetComments(val int) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *IssueSearchResultItem) SetCreatedAt(val time.Time) {
+func (s *IssueSearchResultItem) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *IssueSearchResultItem) SetUpdatedAt(val time.Time) {
+func (s *IssueSearchResultItem) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
 // SetClosedAt sets the value of ClosedAt.
-func (s *IssueSearchResultItem) SetClosedAt(val NilDateTime) {
+func (s *IssueSearchResultItem) SetClosedAt(val NilString) {
 	s.ClosedAt = val
 }
 
@@ -22992,7 +23036,7 @@ type IssueSearchResultItemLabelsItem struct {
 	Default     OptBool      `json:"default"`
 	Description OptNilString `json:"description"`
 	// Timestamp indicating when the label was archived, or `null` if it has not been archived.
-	ArchivedAt OptNilDateTime `json:"archived_at"`
+	ArchivedAt OptNilString `json:"archived_at"`
 	// The user who archived the label, or `null` if it has not been archived.
 	ArchivedBy OptNilSimpleUser `json:"archived_by"`
 }
@@ -23033,7 +23077,7 @@ func (s *IssueSearchResultItemLabelsItem) GetDescription() OptNilString {
 }
 
 // GetArchivedAt returns the value of ArchivedAt.
-func (s *IssueSearchResultItemLabelsItem) GetArchivedAt() OptNilDateTime {
+func (s *IssueSearchResultItemLabelsItem) GetArchivedAt() OptNilString {
 	return s.ArchivedAt
 }
 
@@ -23078,7 +23122,7 @@ func (s *IssueSearchResultItemLabelsItem) SetDescription(val OptNilString) {
 }
 
 // SetArchivedAt sets the value of ArchivedAt.
-func (s *IssueSearchResultItemLabelsItem) SetArchivedAt(val OptNilDateTime) {
+func (s *IssueSearchResultItemLabelsItem) SetArchivedAt(val OptNilString) {
 	s.ArchivedAt = val
 }
 
@@ -23088,15 +23132,15 @@ func (s *IssueSearchResultItemLabelsItem) SetArchivedBy(val OptNilSimpleUser) {
 }
 
 type IssueSearchResultItemPullRequest struct {
-	MergedAt OptNilDateTime `json:"merged_at"`
-	DiffURL  NilString      `json:"diff_url"`
-	HTMLURL  NilString      `json:"html_url"`
-	PatchURL NilString      `json:"patch_url"`
-	URL      NilString      `json:"url"`
+	MergedAt OptNilString `json:"merged_at"`
+	DiffURL  NilString    `json:"diff_url"`
+	HTMLURL  NilString    `json:"html_url"`
+	PatchURL NilString    `json:"patch_url"`
+	URL      NilString    `json:"url"`
 }
 
 // GetMergedAt returns the value of MergedAt.
-func (s *IssueSearchResultItemPullRequest) GetMergedAt() OptNilDateTime {
+func (s *IssueSearchResultItemPullRequest) GetMergedAt() OptNilString {
 	return s.MergedAt
 }
 
@@ -23121,7 +23165,7 @@ func (s *IssueSearchResultItemPullRequest) GetURL() NilString {
 }
 
 // SetMergedAt sets the value of MergedAt.
-func (s *IssueSearchResultItemPullRequest) SetMergedAt(val OptNilDateTime) {
+func (s *IssueSearchResultItemPullRequest) SetMergedAt(val OptNilString) {
 	s.MergedAt = val
 }
 
@@ -23300,9 +23344,9 @@ type IssueType struct {
 	// The color of the issue type.
 	Color OptNilIssueTypeColor `json:"color"`
 	// The time the issue type created.
-	CreatedAt OptDateTime `json:"created_at"`
+	CreatedAt OptString `json:"created_at"`
 	// The time the issue type last updated.
-	UpdatedAt OptDateTime `json:"updated_at"`
+	UpdatedAt OptString `json:"updated_at"`
 	// The enabled state of the issue type.
 	IsEnabled OptBool `json:"is_enabled"`
 }
@@ -23333,12 +23377,12 @@ func (s *IssueType) GetColor() OptNilIssueTypeColor {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *IssueType) GetCreatedAt() OptDateTime {
+func (s *IssueType) GetCreatedAt() OptString {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *IssueType) GetUpdatedAt() OptDateTime {
+func (s *IssueType) GetUpdatedAt() OptString {
 	return s.UpdatedAt
 }
 
@@ -23373,12 +23417,12 @@ func (s *IssueType) SetColor(val OptNilIssueTypeColor) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *IssueType) SetCreatedAt(val OptDateTime) {
+func (s *IssueType) SetCreatedAt(val OptString) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *IssueType) SetUpdatedAt(val OptDateTime) {
+func (s *IssueType) SetUpdatedAt(val OptString) {
 	s.UpdatedAt = val
 }
 
@@ -25713,9 +25757,9 @@ type IssuesUpdateOK struct {
 	ActiveLockReason      OptNilString                 `json:"active_lock_reason"`
 	Comments              int                          `json:"comments"`
 	PullRequest           OptIssuesUpdateOKPullRequest `json:"pull_request"`
-	ClosedAt              NilDateTime                  `json:"closed_at"`
-	CreatedAt             time.Time                    `json:"created_at"`
-	UpdatedAt             time.Time                    `json:"updated_at"`
+	ClosedAt              NilString                    `json:"closed_at"`
+	CreatedAt             string                       `json:"created_at"`
+	UpdatedAt             string                       `json:"updated_at"`
 	Draft                 OptBool                      `json:"draft"`
 	ClosedBy              OptNilNullableSimpleUser     `json:"closed_by"`
 	BodyHTML              OptString                    `json:"body_html"`
@@ -25855,17 +25899,17 @@ func (s *IssuesUpdateOK) GetPullRequest() OptIssuesUpdateOKPullRequest {
 }
 
 // GetClosedAt returns the value of ClosedAt.
-func (s *IssuesUpdateOK) GetClosedAt() NilDateTime {
+func (s *IssuesUpdateOK) GetClosedAt() NilString {
 	return s.ClosedAt
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *IssuesUpdateOK) GetCreatedAt() time.Time {
+func (s *IssuesUpdateOK) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *IssuesUpdateOK) GetUpdatedAt() time.Time {
+func (s *IssuesUpdateOK) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -26065,17 +26109,17 @@ func (s *IssuesUpdateOK) SetPullRequest(val OptIssuesUpdateOKPullRequest) {
 }
 
 // SetClosedAt sets the value of ClosedAt.
-func (s *IssuesUpdateOK) SetClosedAt(val NilDateTime) {
+func (s *IssuesUpdateOK) SetClosedAt(val NilString) {
 	s.ClosedAt = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *IssuesUpdateOK) SetCreatedAt(val time.Time) {
+func (s *IssuesUpdateOK) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *IssuesUpdateOK) SetUpdatedAt(val time.Time) {
+func (s *IssuesUpdateOK) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -26170,7 +26214,7 @@ type IssuesUpdateOKLabelsItem struct {
 	Color       OptNilString `json:"color"`
 	Default     OptBool      `json:"default"`
 	// When the label was archived, or null (overlay: not in GitHub's description).
-	ArchivedAt OptNilDateTime `json:"archived_at"`
+	ArchivedAt OptNilString `json:"archived_at"`
 	// The user who archived the label, or `null` if it has not been archived.
 	ArchivedBy OptNilSimpleUser `json:"archived_by"`
 }
@@ -26211,7 +26255,7 @@ func (s *IssuesUpdateOKLabelsItem) GetDefault() OptBool {
 }
 
 // GetArchivedAt returns the value of ArchivedAt.
-func (s *IssuesUpdateOKLabelsItem) GetArchivedAt() OptNilDateTime {
+func (s *IssuesUpdateOKLabelsItem) GetArchivedAt() OptNilString {
 	return s.ArchivedAt
 }
 
@@ -26256,7 +26300,7 @@ func (s *IssuesUpdateOKLabelsItem) SetDefault(val OptBool) {
 }
 
 // SetArchivedAt sets the value of ArchivedAt.
-func (s *IssuesUpdateOKLabelsItem) SetArchivedAt(val OptNilDateTime) {
+func (s *IssuesUpdateOKLabelsItem) SetArchivedAt(val OptNilString) {
 	s.ArchivedAt = val
 }
 
@@ -26266,15 +26310,15 @@ func (s *IssuesUpdateOKLabelsItem) SetArchivedBy(val OptNilSimpleUser) {
 }
 
 type IssuesUpdateOKPullRequest struct {
-	MergedAt OptNilDateTime `json:"merged_at"`
-	DiffURL  NilString      `json:"diff_url"`
-	HTMLURL  NilString      `json:"html_url"`
-	PatchURL NilString      `json:"patch_url"`
-	URL      NilString      `json:"url"`
+	MergedAt OptNilString `json:"merged_at"`
+	DiffURL  NilString    `json:"diff_url"`
+	HTMLURL  NilString    `json:"html_url"`
+	PatchURL NilString    `json:"patch_url"`
+	URL      NilString    `json:"url"`
 }
 
 // GetMergedAt returns the value of MergedAt.
-func (s *IssuesUpdateOKPullRequest) GetMergedAt() OptNilDateTime {
+func (s *IssuesUpdateOKPullRequest) GetMergedAt() OptNilString {
 	return s.MergedAt
 }
 
@@ -26299,7 +26343,7 @@ func (s *IssuesUpdateOKPullRequest) GetURL() NilString {
 }
 
 // SetMergedAt sets the value of MergedAt.
-func (s *IssuesUpdateOKPullRequest) SetMergedAt(val OptNilDateTime) {
+func (s *IssuesUpdateOKPullRequest) SetMergedAt(val OptNilString) {
 	s.MergedAt = val
 }
 
@@ -28567,11 +28611,11 @@ type Job struct {
 	// The outcome of the job.
 	Conclusion NilJobConclusion `json:"conclusion"`
 	// The time that the job created, in ISO 8601 format.
-	CreatedAt time.Time `json:"created_at"`
+	CreatedAt string `json:"created_at"`
 	// The time that the job started, in ISO 8601 format.
-	StartedAt time.Time `json:"started_at"`
+	StartedAt string `json:"started_at"`
 	// The time that the job finished, in ISO 8601 format.
-	CompletedAt NilDateTime `json:"completed_at"`
+	CompletedAt NilString `json:"completed_at"`
 	// The name of the job.
 	Name string `json:"name"`
 	// Steps in this job.
@@ -28648,17 +28692,17 @@ func (s *Job) GetConclusion() NilJobConclusion {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *Job) GetCreatedAt() time.Time {
+func (s *Job) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetStartedAt returns the value of StartedAt.
-func (s *Job) GetStartedAt() time.Time {
+func (s *Job) GetStartedAt() string {
 	return s.StartedAt
 }
 
 // GetCompletedAt returns the value of CompletedAt.
-func (s *Job) GetCompletedAt() NilDateTime {
+func (s *Job) GetCompletedAt() NilString {
 	return s.CompletedAt
 }
 
@@ -28763,17 +28807,17 @@ func (s *Job) SetConclusion(val NilJobConclusion) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *Job) SetCreatedAt(val time.Time) {
+func (s *Job) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetStartedAt sets the value of StartedAt.
-func (s *Job) SetStartedAt(val time.Time) {
+func (s *Job) SetStartedAt(val string) {
 	s.StartedAt = val
 }
 
 // SetCompletedAt sets the value of CompletedAt.
-func (s *Job) SetCompletedAt(val NilDateTime) {
+func (s *Job) SetCompletedAt(val NilString) {
 	s.CompletedAt = val
 }
 
@@ -28983,9 +29027,9 @@ type JobStepsItem struct {
 	Name   string `json:"name"`
 	Number int    `json:"number"`
 	// The time that the step started, in ISO 8601 format.
-	StartedAt OptNilDateTime `json:"started_at"`
+	StartedAt OptNilString `json:"started_at"`
 	// The time that the job finished, in ISO 8601 format.
-	CompletedAt OptNilDateTime `json:"completed_at"`
+	CompletedAt OptNilString `json:"completed_at"`
 }
 
 // GetStatus returns the value of Status.
@@ -29009,12 +29053,12 @@ func (s *JobStepsItem) GetNumber() int {
 }
 
 // GetStartedAt returns the value of StartedAt.
-func (s *JobStepsItem) GetStartedAt() OptNilDateTime {
+func (s *JobStepsItem) GetStartedAt() OptNilString {
 	return s.StartedAt
 }
 
 // GetCompletedAt returns the value of CompletedAt.
-func (s *JobStepsItem) GetCompletedAt() OptNilDateTime {
+func (s *JobStepsItem) GetCompletedAt() OptNilString {
 	return s.CompletedAt
 }
 
@@ -29039,12 +29083,12 @@ func (s *JobStepsItem) SetNumber(val int) {
 }
 
 // SetStartedAt sets the value of StartedAt.
-func (s *JobStepsItem) SetStartedAt(val OptNilDateTime) {
+func (s *JobStepsItem) SetStartedAt(val OptNilString) {
 	s.StartedAt = val
 }
 
 // SetCompletedAt sets the value of CompletedAt.
-func (s *JobStepsItem) SetCompletedAt(val OptNilDateTime) {
+func (s *JobStepsItem) SetCompletedAt(val OptNilString) {
 	s.CompletedAt = val
 }
 
@@ -29100,14 +29144,14 @@ func (s *JobStepsItemStatus) UnmarshalText(data []byte) error {
 // Key.
 // Ref: #/components/schemas/key
 type Key struct {
-	Key       string         `json:"key"`
-	ID        int64          `json:"id"`
-	URL       string         `json:"url"`
-	Title     string         `json:"title"`
-	CreatedAt time.Time      `json:"created_at"`
-	Verified  bool           `json:"verified"`
-	ReadOnly  bool           `json:"read_only"`
-	LastUsed  OptNilDateTime `json:"last_used"`
+	Key       string       `json:"key"`
+	ID        int64        `json:"id"`
+	URL       string       `json:"url"`
+	Title     string       `json:"title"`
+	CreatedAt string       `json:"created_at"`
+	Verified  bool         `json:"verified"`
+	ReadOnly  bool         `json:"read_only"`
+	LastUsed  OptNilString `json:"last_used"`
 }
 
 // GetKey returns the value of Key.
@@ -29131,7 +29175,7 @@ func (s *Key) GetTitle() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *Key) GetCreatedAt() time.Time {
+func (s *Key) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
@@ -29146,7 +29190,7 @@ func (s *Key) GetReadOnly() bool {
 }
 
 // GetLastUsed returns the value of LastUsed.
-func (s *Key) GetLastUsed() OptNilDateTime {
+func (s *Key) GetLastUsed() OptNilString {
 	return s.LastUsed
 }
 
@@ -29171,7 +29215,7 @@ func (s *Key) SetTitle(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *Key) SetCreatedAt(val time.Time) {
+func (s *Key) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
@@ -29186,7 +29230,7 @@ func (s *Key) SetReadOnly(val bool) {
 }
 
 // SetLastUsed sets the value of LastUsed.
-func (s *Key) SetLastUsed(val OptNilDateTime) {
+func (s *Key) SetLastUsed(val OptNilString) {
 	s.LastUsed = val
 }
 
@@ -29196,10 +29240,10 @@ func (*Key) usersGetPublicSSHKeyForAuthenticatedUserRes()    {}
 // Key Simple.
 // Ref: #/components/schemas/key-simple
 type KeySimple struct {
-	ID        int            `json:"id"`
-	Key       string         `json:"key"`
-	CreatedAt OptDateTime    `json:"created_at"`
-	LastUsed  OptNilDateTime `json:"last_used"`
+	ID        int          `json:"id"`
+	Key       string       `json:"key"`
+	CreatedAt OptString    `json:"created_at"`
+	LastUsed  OptNilString `json:"last_used"`
 }
 
 // GetID returns the value of ID.
@@ -29213,12 +29257,12 @@ func (s *KeySimple) GetKey() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *KeySimple) GetCreatedAt() OptDateTime {
+func (s *KeySimple) GetCreatedAt() OptString {
 	return s.CreatedAt
 }
 
 // GetLastUsed returns the value of LastUsed.
-func (s *KeySimple) GetLastUsed() OptNilDateTime {
+func (s *KeySimple) GetLastUsed() OptNilString {
 	return s.LastUsed
 }
 
@@ -29233,12 +29277,12 @@ func (s *KeySimple) SetKey(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *KeySimple) SetCreatedAt(val OptDateTime) {
+func (s *KeySimple) SetCreatedAt(val OptString) {
 	s.CreatedAt = val
 }
 
 // SetLastUsed sets the value of LastUsed.
-func (s *KeySimple) SetLastUsed(val OptNilDateTime) {
+func (s *KeySimple) SetLastUsed(val OptNilString) {
 	s.LastUsed = val
 }
 
@@ -29259,7 +29303,7 @@ type Label struct {
 	// Whether this label comes by default in a new repository.
 	Default bool `json:"default"`
 	// Timestamp indicating when the label was archived, or `null` if it has not been archived.
-	ArchivedAt NilDateTime `json:"archived_at"`
+	ArchivedAt NilString `json:"archived_at"`
 	// The user who archived the label, or `null` if it has not been archived.
 	ArchivedBy NilSimpleUser `json:"archived_by"`
 }
@@ -29300,7 +29344,7 @@ func (s *Label) GetDefault() bool {
 }
 
 // GetArchivedAt returns the value of ArchivedAt.
-func (s *Label) GetArchivedAt() NilDateTime {
+func (s *Label) GetArchivedAt() NilString {
 	return s.ArchivedAt
 }
 
@@ -29345,7 +29389,7 @@ func (s *Label) SetDefault(val bool) {
 }
 
 // SetArchivedAt sets the value of ArchivedAt.
-func (s *Label) SetArchivedAt(val NilDateTime) {
+func (s *Label) SetArchivedAt(val NilString) {
 	s.ArchivedAt = val
 }
 
@@ -29395,7 +29439,7 @@ type LabelSearchResultItem struct {
 	Default     bool      `json:"default"`
 	Description NilString `json:"description"`
 	// Timestamp indicating when the label was archived, or `null` if it has not been archived.
-	ArchivedAt NilDateTime `json:"archived_at"`
+	ArchivedAt NilString `json:"archived_at"`
 	// The user who archived the label, or `null` if it has not been archived.
 	ArchivedBy NilSimpleUser `json:"archived_by"`
 	Score      float64       `json:"score"`
@@ -29437,7 +29481,7 @@ func (s *LabelSearchResultItem) GetDescription() NilString {
 }
 
 // GetArchivedAt returns the value of ArchivedAt.
-func (s *LabelSearchResultItem) GetArchivedAt() NilDateTime {
+func (s *LabelSearchResultItem) GetArchivedAt() NilString {
 	return s.ArchivedAt
 }
 
@@ -29487,7 +29531,7 @@ func (s *LabelSearchResultItem) SetDescription(val NilString) {
 }
 
 // SetArchivedAt sets the value of ArchivedAt.
-func (s *LabelSearchResultItem) SetArchivedAt(val NilDateTime) {
+func (s *LabelSearchResultItem) SetArchivedAt(val NilString) {
 	s.ArchivedAt = val
 }
 
@@ -29605,7 +29649,7 @@ func (s *MergedUpstreamMergeType) UnmarshalText(data []byte) error {
 	}
 }
 
-type MetaGetAllVersionsOKApplicationJSON []time.Time
+type MetaGetAllVersionsOKApplicationJSON []string
 
 func (*MetaGetAllVersionsOKApplicationJSON) metaGetAllVersionsRes() {}
 
@@ -29655,10 +29699,10 @@ type Milestone struct {
 	Creator      NilNullableSimpleUser `json:"creator"`
 	OpenIssues   int                   `json:"open_issues"`
 	ClosedIssues int                   `json:"closed_issues"`
-	CreatedAt    time.Time             `json:"created_at"`
-	UpdatedAt    time.Time             `json:"updated_at"`
-	ClosedAt     NilDateTime           `json:"closed_at"`
-	DueOn        NilDateTime           `json:"due_on"`
+	CreatedAt    string                `json:"created_at"`
+	UpdatedAt    string                `json:"updated_at"`
+	ClosedAt     NilString             `json:"closed_at"`
+	DueOn        NilString             `json:"due_on"`
 }
 
 // GetURL returns the value of URL.
@@ -29722,22 +29766,22 @@ func (s *Milestone) GetClosedIssues() int {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *Milestone) GetCreatedAt() time.Time {
+func (s *Milestone) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *Milestone) GetUpdatedAt() time.Time {
+func (s *Milestone) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
 // GetClosedAt returns the value of ClosedAt.
-func (s *Milestone) GetClosedAt() NilDateTime {
+func (s *Milestone) GetClosedAt() NilString {
 	return s.ClosedAt
 }
 
 // GetDueOn returns the value of DueOn.
-func (s *Milestone) GetDueOn() NilDateTime {
+func (s *Milestone) GetDueOn() NilString {
 	return s.DueOn
 }
 
@@ -29802,22 +29846,22 @@ func (s *Milestone) SetClosedIssues(val int) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *Milestone) SetCreatedAt(val time.Time) {
+func (s *Milestone) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *Milestone) SetUpdatedAt(val time.Time) {
+func (s *Milestone) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
 // SetClosedAt sets the value of ClosedAt.
-func (s *Milestone) SetClosedAt(val NilDateTime) {
+func (s *Milestone) SetClosedAt(val NilString) {
 	s.ClosedAt = val
 }
 
 // SetDueOn sets the value of DueOn.
-func (s *Milestone) SetDueOn(val NilDateTime) {
+func (s *Milestone) SetDueOn(val NilString) {
 	s.DueOn = val
 }
 
@@ -29971,9 +30015,9 @@ type MinimalRepository struct {
 	Archived                  OptBool                                       `json:"archived"`
 	Disabled                  OptBool                                       `json:"disabled"`
 	Visibility                OptString                                     `json:"visibility"`
-	PushedAt                  OptNilDateTime                                `json:"pushed_at"`
-	CreatedAt                 OptNilDateTime                                `json:"created_at"`
-	UpdatedAt                 OptNilDateTime                                `json:"updated_at"`
+	PushedAt                  OptNilString                                  `json:"pushed_at"`
+	CreatedAt                 OptNilString                                  `json:"created_at"`
+	UpdatedAt                 OptNilString                                  `json:"updated_at"`
 	Permissions               OptMinimalRepositoryPermissions               `json:"permissions"`
 	RoleName                  OptString                                     `json:"role_name"`
 	License                   OptNilMinimalRepositoryLicense                `json:"license"`
@@ -30349,17 +30393,17 @@ func (s *MinimalRepository) GetVisibility() OptString {
 }
 
 // GetPushedAt returns the value of PushedAt.
-func (s *MinimalRepository) GetPushedAt() OptNilDateTime {
+func (s *MinimalRepository) GetPushedAt() OptNilString {
 	return s.PushedAt
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *MinimalRepository) GetCreatedAt() OptNilDateTime {
+func (s *MinimalRepository) GetCreatedAt() OptNilString {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *MinimalRepository) GetUpdatedAt() OptNilDateTime {
+func (s *MinimalRepository) GetUpdatedAt() OptNilString {
 	return s.UpdatedAt
 }
 
@@ -30774,17 +30818,17 @@ func (s *MinimalRepository) SetVisibility(val OptString) {
 }
 
 // SetPushedAt sets the value of PushedAt.
-func (s *MinimalRepository) SetPushedAt(val OptNilDateTime) {
+func (s *MinimalRepository) SetPushedAt(val OptNilString) {
 	s.PushedAt = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *MinimalRepository) SetCreatedAt(val OptNilDateTime) {
+func (s *MinimalRepository) SetCreatedAt(val OptNilString) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *MinimalRepository) SetUpdatedAt(val OptNilDateTime) {
+func (s *MinimalRepository) SetUpdatedAt(val OptNilString) {
 	s.UpdatedAt = val
 }
 
@@ -31363,51 +31407,6 @@ func (o NilCommitCommitter) Get() (v CommitCommitter, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o NilCommitCommitter) Or(d CommitCommitter) CommitCommitter {
-	if v, ok := o.Get(); ok {
-		return v
-	}
-	return d
-}
-
-// NewNilDateTime returns new NilDateTime with value set to v.
-func NewNilDateTime(v time.Time) NilDateTime {
-	return NilDateTime{
-		Value: v,
-	}
-}
-
-// NilDateTime is nullable time.Time.
-type NilDateTime struct {
-	Value time.Time
-	Null  bool
-}
-
-// SetTo sets value to v.
-func (o *NilDateTime) SetTo(v time.Time) {
-	o.Null = false
-	o.Value = v
-}
-
-// IsNull returns true if value is Null.
-func (o NilDateTime) IsNull() bool { return o.Null }
-
-// SetToNull sets value to null.
-func (o *NilDateTime) SetToNull() {
-	o.Null = true
-	var v time.Time
-	o.Value = v
-}
-
-// Get returns value and boolean that denotes whether value was set.
-func (o NilDateTime) Get() (v time.Time, ok bool) {
-	if o.Null {
-		return v, false
-	}
-	return o.Value, true
-}
-
-// Or returns value if set, or given parameter if does not.
-func (o NilDateTime) Or(d time.Time) time.Time {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -33038,9 +33037,9 @@ func (s *NullableCollaboratorPermissions) SetAdmin(val bool) {
 // Metaproperties for Git author/committer information.
 // Ref: #/components/schemas/nullable-git-user
 type NullableGitUser struct {
-	Name  OptString   `json:"name"`
-	Email OptString   `json:"email"`
-	Date  OptDateTime `json:"date"`
+	Name  OptString `json:"name"`
+	Email OptString `json:"email"`
+	Date  OptString `json:"date"`
 }
 
 // GetName returns the value of Name.
@@ -33054,7 +33053,7 @@ func (s *NullableGitUser) GetEmail() OptString {
 }
 
 // GetDate returns the value of Date.
-func (s *NullableGitUser) GetDate() OptDateTime {
+func (s *NullableGitUser) GetDate() OptString {
 	return s.Date
 }
 
@@ -33069,7 +33068,7 @@ func (s *NullableGitUser) SetEmail(val OptString) {
 }
 
 // SetDate sets the value of Date.
-func (s *NullableGitUser) SetDate(val OptDateTime) {
+func (s *NullableGitUser) SetDate(val OptString) {
 	s.Date = val
 }
 
@@ -33090,8 +33089,8 @@ type NullableIntegration struct {
 	Description NilString `json:"description"`
 	ExternalURL string    `json:"external_url"`
 	HTMLURL     string    `json:"html_url"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	CreatedAt   string    `json:"created_at"`
+	UpdatedAt   string    `json:"updated_at"`
 	// The set of permissions for the GitHub app.
 	Permissions NullableIntegrationPermissions `json:"permissions"`
 	// The list of events for the GitHub app. Note that the `installation_target`, `security_advisory`, and
@@ -33145,12 +33144,12 @@ func (s *NullableIntegration) GetHTMLURL() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *NullableIntegration) GetCreatedAt() time.Time {
+func (s *NullableIntegration) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *NullableIntegration) GetUpdatedAt() time.Time {
+func (s *NullableIntegration) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -33210,12 +33209,12 @@ func (s *NullableIntegration) SetHTMLURL(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *NullableIntegration) SetCreatedAt(val time.Time) {
+func (s *NullableIntegration) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *NullableIntegration) SetUpdatedAt(val time.Time) {
+func (s *NullableIntegration) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -33324,8 +33323,8 @@ type NullableIssueComment struct {
 	BodyHTML              OptString                           `json:"body_html"`
 	HTMLURL               string                              `json:"html_url"`
 	User                  NilNullableSimpleUser               `json:"user"`
-	CreatedAt             time.Time                           `json:"created_at"`
-	UpdatedAt             time.Time                           `json:"updated_at"`
+	CreatedAt             string                              `json:"created_at"`
+	UpdatedAt             string                              `json:"updated_at"`
 	IssueURL              string                              `json:"issue_url"`
 	AuthorAssociation     OptAuthorAssociation                `json:"author_association"`
 	PerformedViaGithubApp OptNilNullableIntegration           `json:"performed_via_github_app"`
@@ -33375,12 +33374,12 @@ func (s *NullableIssueComment) GetUser() NilNullableSimpleUser {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *NullableIssueComment) GetCreatedAt() time.Time {
+func (s *NullableIssueComment) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *NullableIssueComment) GetUpdatedAt() time.Time {
+func (s *NullableIssueComment) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -33455,12 +33454,12 @@ func (s *NullableIssueComment) SetUser(val NilNullableSimpleUser) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *NullableIssueComment) SetCreatedAt(val time.Time) {
+func (s *NullableIssueComment) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *NullableIssueComment) SetUpdatedAt(val time.Time) {
+func (s *NullableIssueComment) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -33589,10 +33588,10 @@ type NullableMilestone struct {
 	Creator      NilNullableSimpleUser `json:"creator"`
 	OpenIssues   int                   `json:"open_issues"`
 	ClosedIssues int                   `json:"closed_issues"`
-	CreatedAt    time.Time             `json:"created_at"`
-	UpdatedAt    time.Time             `json:"updated_at"`
-	ClosedAt     NilDateTime           `json:"closed_at"`
-	DueOn        NilDateTime           `json:"due_on"`
+	CreatedAt    string                `json:"created_at"`
+	UpdatedAt    string                `json:"updated_at"`
+	ClosedAt     NilString             `json:"closed_at"`
+	DueOn        NilString             `json:"due_on"`
 }
 
 // GetURL returns the value of URL.
@@ -33656,22 +33655,22 @@ func (s *NullableMilestone) GetClosedIssues() int {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *NullableMilestone) GetCreatedAt() time.Time {
+func (s *NullableMilestone) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *NullableMilestone) GetUpdatedAt() time.Time {
+func (s *NullableMilestone) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
 // GetClosedAt returns the value of ClosedAt.
-func (s *NullableMilestone) GetClosedAt() NilDateTime {
+func (s *NullableMilestone) GetClosedAt() NilString {
 	return s.ClosedAt
 }
 
 // GetDueOn returns the value of DueOn.
-func (s *NullableMilestone) GetDueOn() NilDateTime {
+func (s *NullableMilestone) GetDueOn() NilString {
 	return s.DueOn
 }
 
@@ -33736,22 +33735,22 @@ func (s *NullableMilestone) SetClosedIssues(val int) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *NullableMilestone) SetCreatedAt(val time.Time) {
+func (s *NullableMilestone) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *NullableMilestone) SetUpdatedAt(val time.Time) {
+func (s *NullableMilestone) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
 // SetClosedAt sets the value of ClosedAt.
-func (s *NullableMilestone) SetClosedAt(val NilDateTime) {
+func (s *NullableMilestone) SetClosedAt(val NilString) {
 	s.ClosedAt = val
 }
 
 // SetDueOn sets the value of DueOn.
-func (s *NullableMilestone) SetDueOn(val NilDateTime) {
+func (s *NullableMilestone) SetDueOn(val NilString) {
 	s.DueOn = val
 }
 
@@ -34311,12 +34310,12 @@ func (s *NullableMinimalRepository) SetHooksURL(val string) {
 // Context around who pinned an issue comment and when it was pinned.
 // Ref: #/components/schemas/nullable-pinned-issue-comment
 type NullablePinnedIssueComment struct {
-	PinnedAt time.Time             `json:"pinned_at"`
+	PinnedAt string                `json:"pinned_at"`
 	PinnedBy NilNullableSimpleUser `json:"pinned_by"`
 }
 
 // GetPinnedAt returns the value of PinnedAt.
-func (s *NullablePinnedIssueComment) GetPinnedAt() time.Time {
+func (s *NullablePinnedIssueComment) GetPinnedAt() string {
 	return s.PinnedAt
 }
 
@@ -34326,7 +34325,7 @@ func (s *NullablePinnedIssueComment) GetPinnedBy() NilNullableSimpleUser {
 }
 
 // SetPinnedAt sets the value of PinnedAt.
-func (s *NullablePinnedIssueComment) SetPinnedAt(val time.Time) {
+func (s *NullablePinnedIssueComment) SetPinnedAt(val string) {
 	s.PinnedAt = val
 }
 
@@ -34345,7 +34344,7 @@ type NullableSimpleCommit struct {
 	// Message describing the purpose of the commit.
 	Message string `json:"message"`
 	// Timestamp of the commit.
-	Timestamp time.Time `json:"timestamp"`
+	Timestamp string `json:"timestamp"`
 	// Information about the Git author.
 	Author NilNullableSimpleCommitAuthor `json:"author"`
 	// Information about the Git committer.
@@ -34368,7 +34367,7 @@ func (s *NullableSimpleCommit) GetMessage() string {
 }
 
 // GetTimestamp returns the value of Timestamp.
-func (s *NullableSimpleCommit) GetTimestamp() time.Time {
+func (s *NullableSimpleCommit) GetTimestamp() string {
 	return s.Timestamp
 }
 
@@ -34398,7 +34397,7 @@ func (s *NullableSimpleCommit) SetMessage(val string) {
 }
 
 // SetTimestamp sets the value of Timestamp.
-func (s *NullableSimpleCommit) SetTimestamp(val time.Time) {
+func (s *NullableSimpleCommit) SetTimestamp(val string) {
 	s.Timestamp = val
 }
 
@@ -43472,74 +43471,6 @@ func (o OptNilBool) Or(d bool) bool {
 	return d
 }
 
-// NewOptNilDateTime returns new OptNilDateTime with value set to v.
-func NewOptNilDateTime(v time.Time) OptNilDateTime {
-	return OptNilDateTime{
-		Value: v,
-		Set:   true,
-	}
-}
-
-// OptNilDateTime is optional nullable time.Time.
-type OptNilDateTime struct {
-	Value time.Time
-	Set   bool
-	Null  bool
-}
-
-// IsSet returns true if OptNilDateTime was set.
-func (o OptNilDateTime) IsSet() bool { return o.Set }
-
-// Reset unsets value.
-func (o *OptNilDateTime) Reset() {
-	var v time.Time
-	o.Value = v
-	o.Set = false
-	o.Null = false
-}
-
-// SetTo sets value to v.
-func (o *OptNilDateTime) SetTo(v time.Time) {
-	o.Set = true
-	o.Null = false
-	o.Value = v
-}
-
-// IsNull returns true if value is Null.
-func (o OptNilDateTime) IsNull() bool { return o.Null }
-
-// SetToNull sets value to null.
-func (o *OptNilDateTime) SetToNull() {
-	o.Set = true
-	o.Null = true
-	var v time.Time
-	o.Value = v
-}
-
-// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
-func (o OptNilDateTime) IsEmpty() bool {
-	return !o.Set && !o.Null
-}
-
-// Get returns value and boolean that denotes whether value was set.
-func (o OptNilDateTime) Get() (v time.Time, ok bool) {
-	if o.Null {
-		return v, false
-	}
-	if !o.Set {
-		return v, false
-	}
-	return o.Value, true
-}
-
-// Or returns value if set, or given parameter if does not.
-func (o OptNilDateTime) Or(d time.Time) time.Time {
-	if v, ok := o.Get(); ok {
-		return v
-	}
-	return d
-}
-
 // NewOptNilDeploymentBranchPolicySettings returns new OptNilDeploymentBranchPolicySettings with value set to v.
 func NewOptNilDeploymentBranchPolicySettings(v DeploymentBranchPolicySettings) OptNilDeploymentBranchPolicySettings {
 	return OptNilDeploymentBranchPolicySettings{
@@ -52217,8 +52148,8 @@ type OrgHook struct {
 	Events        []string      `json:"events"`
 	Active        bool          `json:"active"`
 	Config        OrgHookConfig `json:"config"`
-	UpdatedAt     time.Time     `json:"updated_at"`
-	CreatedAt     time.Time     `json:"created_at"`
+	UpdatedAt     string        `json:"updated_at"`
+	CreatedAt     string        `json:"created_at"`
 	Type          string        `json:"type"`
 }
 
@@ -52263,12 +52194,12 @@ func (s *OrgHook) GetConfig() OrgHookConfig {
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *OrgHook) GetUpdatedAt() time.Time {
+func (s *OrgHook) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *OrgHook) GetCreatedAt() time.Time {
+func (s *OrgHook) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
@@ -52318,12 +52249,12 @@ func (s *OrgHook) SetConfig(val OrgHookConfig) {
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *OrgHook) SetUpdatedAt(val time.Time) {
+func (s *OrgHook) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *OrgHook) SetCreatedAt(val time.Time) {
+func (s *OrgHook) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
@@ -52609,9 +52540,9 @@ func (s *OrgMembershipState) UnmarshalText(data []byte) error {
 // Ref: #/components/schemas/organization-actions-secret
 type OrganizationActionsSecret struct {
 	// The name of the secret.
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 	// Visibility of a secret.
 	Visibility              OrganizationActionsSecretVisibility `json:"visibility"`
 	SelectedRepositoriesURL OptString                           `json:"selected_repositories_url"`
@@ -52623,12 +52554,12 @@ func (s *OrganizationActionsSecret) GetName() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *OrganizationActionsSecret) GetCreatedAt() time.Time {
+func (s *OrganizationActionsSecret) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *OrganizationActionsSecret) GetUpdatedAt() time.Time {
+func (s *OrganizationActionsSecret) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -52648,12 +52579,12 @@ func (s *OrganizationActionsSecret) SetName(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *OrganizationActionsSecret) SetCreatedAt(val time.Time) {
+func (s *OrganizationActionsSecret) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *OrganizationActionsSecret) SetUpdatedAt(val time.Time) {
+func (s *OrganizationActionsSecret) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -52724,10 +52655,10 @@ type OrganizationActionsVariable struct {
 	// The value of the variable.
 	Value string `json:"value"`
 	// The date and time at which the variable was created, in ISO 8601 format':' YYYY-MM-DDTHH:MM:SSZ.
-	CreatedAt time.Time `json:"created_at"`
+	CreatedAt string `json:"created_at"`
 	// The date and time at which the variable was last updated, in ISO 8601 format':'
 	// YYYY-MM-DDTHH:MM:SSZ.
-	UpdatedAt time.Time `json:"updated_at"`
+	UpdatedAt string `json:"updated_at"`
 	// Visibility of a variable.
 	Visibility              OrganizationActionsVariableVisibility `json:"visibility"`
 	SelectedRepositoriesURL OptString                             `json:"selected_repositories_url"`
@@ -52744,12 +52675,12 @@ func (s *OrganizationActionsVariable) GetValue() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *OrganizationActionsVariable) GetCreatedAt() time.Time {
+func (s *OrganizationActionsVariable) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *OrganizationActionsVariable) GetUpdatedAt() time.Time {
+func (s *OrganizationActionsVariable) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -52774,12 +52705,12 @@ func (s *OrganizationActionsVariable) SetValue(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *OrganizationActionsVariable) SetCreatedAt(val time.Time) {
+func (s *OrganizationActionsVariable) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *OrganizationActionsVariable) SetUpdatedAt(val time.Time) {
+func (s *OrganizationActionsVariable) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -52983,10 +52914,10 @@ type OrganizationFull struct {
 	SecretScanningPushProtectionCustomLink OptNilString `json:"secret_scanning_push_protection_custom_link"`
 	// Whether secret scanning automatic validity checks are enabled (overlay: not in GitHub's
 	// description).
-	SecretScanningValidityChecksEnabled OptBool     `json:"secret_scanning_validity_checks_enabled"`
-	CreatedAt                           time.Time   `json:"created_at"`
-	UpdatedAt                           time.Time   `json:"updated_at"`
-	ArchivedAt                          NilDateTime `json:"archived_at"`
+	SecretScanningValidityChecksEnabled OptBool   `json:"secret_scanning_validity_checks_enabled"`
+	CreatedAt                           string    `json:"created_at"`
+	UpdatedAt                           string    `json:"updated_at"`
+	ArchivedAt                          NilString `json:"archived_at"`
 	// Controls whether or not deploy keys may be added and used for repositories in the organization.
 	DeployKeysEnabledForRepositories OptBool `json:"deploy_keys_enabled_for_repositories"`
 }
@@ -53312,17 +53243,17 @@ func (s *OrganizationFull) GetSecretScanningValidityChecksEnabled() OptBool {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *OrganizationFull) GetCreatedAt() time.Time {
+func (s *OrganizationFull) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *OrganizationFull) GetUpdatedAt() time.Time {
+func (s *OrganizationFull) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
 // GetArchivedAt returns the value of ArchivedAt.
-func (s *OrganizationFull) GetArchivedAt() NilDateTime {
+func (s *OrganizationFull) GetArchivedAt() NilString {
 	return s.ArchivedAt
 }
 
@@ -53652,17 +53583,17 @@ func (s *OrganizationFull) SetSecretScanningValidityChecksEnabled(val OptBool) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *OrganizationFull) SetCreatedAt(val time.Time) {
+func (s *OrganizationFull) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *OrganizationFull) SetUpdatedAt(val time.Time) {
+func (s *OrganizationFull) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
 // SetArchivedAt sets the value of ArchivedAt.
-func (s *OrganizationFull) SetArchivedAt(val NilDateTime) {
+func (s *OrganizationFull) SetArchivedAt(val NilString) {
 	s.ArchivedAt = val
 }
 
@@ -53888,9 +53819,9 @@ type OrganizationRole struct {
 	Permissions  []string              `json:"permissions"`
 	Organization NilNullableSimpleUser `json:"organization"`
 	// The date and time the role was created.
-	CreatedAt time.Time `json:"created_at"`
+	CreatedAt string `json:"created_at"`
 	// The date and time the role was last updated.
-	UpdatedAt time.Time `json:"updated_at"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 // GetID returns the value of ID.
@@ -53929,12 +53860,12 @@ func (s *OrganizationRole) GetOrganization() NilNullableSimpleUser {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *OrganizationRole) GetCreatedAt() time.Time {
+func (s *OrganizationRole) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *OrganizationRole) GetUpdatedAt() time.Time {
+func (s *OrganizationRole) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -53974,12 +53905,12 @@ func (s *OrganizationRole) SetOrganization(val NilNullableSimpleUser) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *OrganizationRole) SetCreatedAt(val time.Time) {
+func (s *OrganizationRole) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *OrganizationRole) SetUpdatedAt(val time.Time) {
+func (s *OrganizationRole) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -55958,8 +55889,8 @@ type Package struct {
 	Visibility   PackageVisibility               `json:"visibility"`
 	Owner        OptNilNullableSimpleUser        `json:"owner"`
 	Repository   OptNilNullableMinimalRepository `json:"repository"`
-	CreatedAt    time.Time                       `json:"created_at"`
-	UpdatedAt    time.Time                       `json:"updated_at"`
+	CreatedAt    string                          `json:"created_at"`
+	UpdatedAt    string                          `json:"updated_at"`
 }
 
 // GetID returns the value of ID.
@@ -56008,12 +55939,12 @@ func (s *Package) GetRepository() OptNilNullableMinimalRepository {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *Package) GetCreatedAt() time.Time {
+func (s *Package) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *Package) GetUpdatedAt() time.Time {
+func (s *Package) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -56063,12 +55994,12 @@ func (s *Package) SetRepository(val OptNilNullableMinimalRepository) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *Package) SetCreatedAt(val time.Time) {
+func (s *Package) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *Package) SetUpdatedAt(val time.Time) {
+func (s *Package) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -56229,9 +56160,9 @@ type PackageVersion struct {
 	HTMLURL        OptString                 `json:"html_url"`
 	License        OptString                 `json:"license"`
 	Description    OptString                 `json:"description"`
-	CreatedAt      time.Time                 `json:"created_at"`
-	UpdatedAt      time.Time                 `json:"updated_at"`
-	DeletedAt      OptDateTime               `json:"deleted_at"`
+	CreatedAt      string                    `json:"created_at"`
+	UpdatedAt      string                    `json:"updated_at"`
+	DeletedAt      OptString                 `json:"deleted_at"`
 	Metadata       OptPackageVersionMetadata `json:"metadata"`
 }
 
@@ -56271,17 +56202,17 @@ func (s *PackageVersion) GetDescription() OptString {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *PackageVersion) GetCreatedAt() time.Time {
+func (s *PackageVersion) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *PackageVersion) GetUpdatedAt() time.Time {
+func (s *PackageVersion) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
 // GetDeletedAt returns the value of DeletedAt.
-func (s *PackageVersion) GetDeletedAt() OptDateTime {
+func (s *PackageVersion) GetDeletedAt() OptString {
 	return s.DeletedAt
 }
 
@@ -56326,17 +56257,17 @@ func (s *PackageVersion) SetDescription(val OptString) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *PackageVersion) SetCreatedAt(val time.Time) {
+func (s *PackageVersion) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *PackageVersion) SetUpdatedAt(val time.Time) {
+func (s *PackageVersion) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
 // SetDeletedAt sets the value of DeletedAt.
-func (s *PackageVersion) SetDeletedAt(val OptDateTime) {
+func (s *PackageVersion) SetDeletedAt(val OptString) {
 	s.DeletedAt = val
 }
 
@@ -56841,8 +56772,8 @@ type PrivateUser struct {
 	PublicGists             int                `json:"public_gists"`
 	Followers               int                `json:"followers"`
 	Following               int                `json:"following"`
-	CreatedAt               time.Time          `json:"created_at"`
-	UpdatedAt               time.Time          `json:"updated_at"`
+	CreatedAt               string             `json:"created_at"`
+	UpdatedAt               string             `json:"updated_at"`
 	PrivateGists            int                `json:"private_gists"`
 	TotalPrivateRepos       int                `json:"total_private_repos"`
 	OwnedPrivateRepos       int                `json:"owned_private_repos"`
@@ -57013,12 +56944,12 @@ func (s *PrivateUser) GetFollowing() int {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *PrivateUser) GetCreatedAt() time.Time {
+func (s *PrivateUser) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *PrivateUser) GetUpdatedAt() time.Time {
+func (s *PrivateUser) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -57218,12 +57149,12 @@ func (s *PrivateUser) SetFollowing(val int) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *PrivateUser) SetCreatedAt(val time.Time) {
+func (s *PrivateUser) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *PrivateUser) SetUpdatedAt(val time.Time) {
+func (s *PrivateUser) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -57439,8 +57370,8 @@ type PublicUser struct {
 	PublicGists       int          `json:"public_gists"`
 	Followers         int          `json:"followers"`
 	Following         int          `json:"following"`
-	CreatedAt         time.Time    `json:"created_at"`
-	UpdatedAt         time.Time    `json:"updated_at"`
+	CreatedAt         string       `json:"created_at"`
+	UpdatedAt         string       `json:"updated_at"`
 }
 
 // GetLogin returns the value of Login.
@@ -57604,12 +57535,12 @@ func (s *PublicUser) GetFollowing() int {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *PublicUser) GetCreatedAt() time.Time {
+func (s *PublicUser) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *PublicUser) GetUpdatedAt() time.Time {
+func (s *PublicUser) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -57774,12 +57705,12 @@ func (s *PublicUser) SetFollowing(val int) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *PublicUser) SetCreatedAt(val time.Time) {
+func (s *PublicUser) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *PublicUser) SetUpdatedAt(val time.Time) {
+func (s *PublicUser) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -57816,10 +57747,10 @@ type PullRequest struct {
 	Labels             []PullRequestLabelsItem  `json:"labels"`
 	Milestone          NilNullableMilestone     `json:"milestone"`
 	ActiveLockReason   OptNilString             `json:"active_lock_reason"`
-	CreatedAt          time.Time                `json:"created_at"`
-	UpdatedAt          time.Time                `json:"updated_at"`
-	ClosedAt           NilDateTime              `json:"closed_at"`
-	MergedAt           NilDateTime              `json:"merged_at"`
+	CreatedAt          string                   `json:"created_at"`
+	UpdatedAt          string                   `json:"updated_at"`
+	ClosedAt           NilString                `json:"closed_at"`
+	MergedAt           NilString                `json:"merged_at"`
 	MergeCommitSha     OptNilString             `json:"merge_commit_sha"`
 	Assignee           OptNilNullableSimpleUser `json:"assignee"`
 	Assignees          []SimpleUser             `json:"assignees"`
@@ -57963,22 +57894,22 @@ func (s *PullRequest) GetActiveLockReason() OptNilString {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *PullRequest) GetCreatedAt() time.Time {
+func (s *PullRequest) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *PullRequest) GetUpdatedAt() time.Time {
+func (s *PullRequest) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
 // GetClosedAt returns the value of ClosedAt.
-func (s *PullRequest) GetClosedAt() NilDateTime {
+func (s *PullRequest) GetClosedAt() NilString {
 	return s.ClosedAt
 }
 
 // GetMergedAt returns the value of MergedAt.
-func (s *PullRequest) GetMergedAt() NilDateTime {
+func (s *PullRequest) GetMergedAt() NilString {
 	return s.MergedAt
 }
 
@@ -58213,22 +58144,22 @@ func (s *PullRequest) SetActiveLockReason(val OptNilString) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *PullRequest) SetCreatedAt(val time.Time) {
+func (s *PullRequest) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *PullRequest) SetUpdatedAt(val time.Time) {
+func (s *PullRequest) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
 // SetClosedAt sets the value of ClosedAt.
-func (s *PullRequest) SetClosedAt(val NilDateTime) {
+func (s *PullRequest) SetClosedAt(val NilString) {
 	s.ClosedAt = val
 }
 
 // SetMergedAt sets the value of MergedAt.
-func (s *PullRequest) SetMergedAt(val NilDateTime) {
+func (s *PullRequest) SetMergedAt(val NilString) {
 	s.MergedAt = val
 }
 
@@ -58503,7 +58434,7 @@ type PullRequestLabelsItem struct {
 	Color       string    `json:"color"`
 	Default     bool      `json:"default"`
 	// When the label was archived, or null (overlay: not in GitHub's description).
-	ArchivedAt NilDateTime `json:"archived_at"`
+	ArchivedAt NilString `json:"archived_at"`
 	// The user who archived the label, or `null` if it has not been archived.
 	ArchivedBy NilSimpleUser `json:"archived_by"`
 }
@@ -58544,7 +58475,7 @@ func (s *PullRequestLabelsItem) GetDefault() bool {
 }
 
 // GetArchivedAt returns the value of ArchivedAt.
-func (s *PullRequestLabelsItem) GetArchivedAt() NilDateTime {
+func (s *PullRequestLabelsItem) GetArchivedAt() NilString {
 	return s.ArchivedAt
 }
 
@@ -58589,7 +58520,7 @@ func (s *PullRequestLabelsItem) SetDefault(val bool) {
 }
 
 // SetArchivedAt sets the value of ArchivedAt.
-func (s *PullRequestLabelsItem) SetArchivedAt(val NilDateTime) {
+func (s *PullRequestLabelsItem) SetArchivedAt(val NilString) {
 	s.ArchivedAt = val
 }
 
@@ -58953,7 +58884,7 @@ type PullRequestReview struct {
 	HTMLURL                 string                 `json:"html_url"`
 	PullRequestURL          string                 `json:"pull_request_url"`
 	Links                   PullRequestReviewLinks `json:"_links"`
-	SubmittedAt             OptDateTime            `json:"submitted_at"`
+	SubmittedAt             OptString              `json:"submitted_at"`
 	// A commit SHA for the review. If the commit object was garbage collected or forcibly deleted, then it
 	// no longer exists in Git and this value will be `null`.
 	CommitID          NilString         `json:"commit_id"`
@@ -59011,7 +58942,7 @@ func (s *PullRequestReview) GetLinks() PullRequestReviewLinks {
 }
 
 // GetSubmittedAt returns the value of SubmittedAt.
-func (s *PullRequestReview) GetSubmittedAt() OptDateTime {
+func (s *PullRequestReview) GetSubmittedAt() OptString {
 	return s.SubmittedAt
 }
 
@@ -59076,7 +59007,7 @@ func (s *PullRequestReview) SetLinks(val PullRequestReviewLinks) {
 }
 
 // SetSubmittedAt sets the value of SubmittedAt.
-func (s *PullRequestReview) SetSubmittedAt(val OptDateTime) {
+func (s *PullRequestReview) SetSubmittedAt(val OptString) {
 	s.SubmittedAt = val
 }
 
@@ -59133,9 +59064,9 @@ type PullRequestReviewComment struct {
 	InReplyToID OptInt                `json:"in_reply_to_id"`
 	User        NilNullableSimpleUser `json:"user"`
 	// The text of the comment.
-	Body      string    `json:"body"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Body      string `json:"body"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 	// HTML URL for the pull request review comment.
 	HTMLURL string `json:"html_url"`
 	// URL for the pull request that the review comment belongs to.
@@ -59243,12 +59174,12 @@ func (s *PullRequestReviewComment) GetBody() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *PullRequestReviewComment) GetCreatedAt() time.Time {
+func (s *PullRequestReviewComment) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *PullRequestReviewComment) GetUpdatedAt() time.Time {
+func (s *PullRequestReviewComment) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -59393,12 +59324,12 @@ func (s *PullRequestReviewComment) SetBody(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *PullRequestReviewComment) SetCreatedAt(val time.Time) {
+func (s *PullRequestReviewComment) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *PullRequestReviewComment) SetUpdatedAt(val time.Time) {
+func (s *PullRequestReviewComment) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -59970,10 +59901,10 @@ type PullRequestSimple struct {
 	Labels             []PullRequestSimpleLabelsItem `json:"labels"`
 	Milestone          NilNullableMilestone          `json:"milestone"`
 	ActiveLockReason   OptNilString                  `json:"active_lock_reason"`
-	CreatedAt          time.Time                     `json:"created_at"`
-	UpdatedAt          time.Time                     `json:"updated_at"`
-	ClosedAt           NilDateTime                   `json:"closed_at"`
-	MergedAt           NilDateTime                   `json:"merged_at"`
+	CreatedAt          string                        `json:"created_at"`
+	UpdatedAt          string                        `json:"updated_at"`
+	ClosedAt           NilString                     `json:"closed_at"`
+	MergedAt           NilString                     `json:"merged_at"`
 	MergeCommitSha     OptNilString                  `json:"merge_commit_sha"`
 	Assignee           OptNilNullableSimpleUser      `json:"assignee"`
 	Assignees          []SimpleUser                  `json:"assignees"`
@@ -60104,22 +60035,22 @@ func (s *PullRequestSimple) GetActiveLockReason() OptNilString {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *PullRequestSimple) GetCreatedAt() time.Time {
+func (s *PullRequestSimple) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *PullRequestSimple) GetUpdatedAt() time.Time {
+func (s *PullRequestSimple) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
 // GetClosedAt returns the value of ClosedAt.
-func (s *PullRequestSimple) GetClosedAt() NilDateTime {
+func (s *PullRequestSimple) GetClosedAt() NilString {
 	return s.ClosedAt
 }
 
 // GetMergedAt returns the value of MergedAt.
-func (s *PullRequestSimple) GetMergedAt() NilDateTime {
+func (s *PullRequestSimple) GetMergedAt() NilString {
 	return s.MergedAt
 }
 
@@ -60294,22 +60225,22 @@ func (s *PullRequestSimple) SetActiveLockReason(val OptNilString) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *PullRequestSimple) SetCreatedAt(val time.Time) {
+func (s *PullRequestSimple) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *PullRequestSimple) SetUpdatedAt(val time.Time) {
+func (s *PullRequestSimple) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
 // SetClosedAt sets the value of ClosedAt.
-func (s *PullRequestSimple) SetClosedAt(val NilDateTime) {
+func (s *PullRequestSimple) SetClosedAt(val NilString) {
 	s.ClosedAt = val
 }
 
 // SetMergedAt sets the value of MergedAt.
-func (s *PullRequestSimple) SetMergedAt(val NilDateTime) {
+func (s *PullRequestSimple) SetMergedAt(val NilString) {
 	s.MergedAt = val
 }
 
@@ -60497,7 +60428,7 @@ type PullRequestSimpleLabelsItem struct {
 	Color       string    `json:"color"`
 	Default     bool      `json:"default"`
 	// When the label was archived, or null (overlay: not in GitHub's description).
-	ArchivedAt NilDateTime `json:"archived_at"`
+	ArchivedAt NilString `json:"archived_at"`
 	// The user who archived the label, or `null` if it has not been archived.
 	ArchivedBy NilSimpleUser `json:"archived_by"`
 }
@@ -60538,7 +60469,7 @@ func (s *PullRequestSimpleLabelsItem) GetDefault() bool {
 }
 
 // GetArchivedAt returns the value of ArchivedAt.
-func (s *PullRequestSimpleLabelsItem) GetArchivedAt() NilDateTime {
+func (s *PullRequestSimpleLabelsItem) GetArchivedAt() NilString {
 	return s.ArchivedAt
 }
 
@@ -60583,7 +60514,7 @@ func (s *PullRequestSimpleLabelsItem) SetDefault(val bool) {
 }
 
 // SetArchivedAt sets the value of ArchivedAt.
-func (s *PullRequestSimpleLabelsItem) SetArchivedAt(val NilDateTime) {
+func (s *PullRequestSimpleLabelsItem) SetArchivedAt(val NilString) {
 	s.ArchivedAt = val
 }
 
@@ -62637,7 +62568,7 @@ type Reaction struct {
 	User   NilNullableSimpleUser `json:"user"`
 	// The reaction to use.
 	Content   ReactionContent `json:"content"`
-	CreatedAt time.Time       `json:"created_at"`
+	CreatedAt string          `json:"created_at"`
 }
 
 // GetID returns the value of ID.
@@ -62661,7 +62592,7 @@ func (s *Reaction) GetContent() ReactionContent {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *Reaction) GetCreatedAt() time.Time {
+func (s *Reaction) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
@@ -62686,7 +62617,7 @@ func (s *Reaction) SetContent(val ReactionContent) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *Reaction) SetCreatedAt(val time.Time) {
+func (s *Reaction) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
@@ -63656,9 +63587,9 @@ type Release struct {
 	Prerelease bool `json:"prerelease"`
 	// Whether or not the release is immutable.
 	Immutable   OptBool           `json:"immutable"`
-	CreatedAt   time.Time         `json:"created_at"`
-	PublishedAt NilDateTime       `json:"published_at"`
-	UpdatedAt   OptNilDateTime    `json:"updated_at"`
+	CreatedAt   string            `json:"created_at"`
+	PublishedAt NilString         `json:"published_at"`
+	UpdatedAt   OptNilString      `json:"updated_at"`
 	Author      SimpleUser        `json:"author"`
 	Assets      []ReleaseAsset    `json:"assets"`
 	Reactions   OptReactionRollup `json:"reactions"`
@@ -63740,17 +63671,17 @@ func (s *Release) GetImmutable() OptBool {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *Release) GetCreatedAt() time.Time {
+func (s *Release) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetPublishedAt returns the value of PublishedAt.
-func (s *Release) GetPublishedAt() NilDateTime {
+func (s *Release) GetPublishedAt() NilString {
 	return s.PublishedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *Release) GetUpdatedAt() OptNilDateTime {
+func (s *Release) GetUpdatedAt() OptNilString {
 	return s.UpdatedAt
 }
 
@@ -63845,17 +63776,17 @@ func (s *Release) SetImmutable(val OptBool) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *Release) SetCreatedAt(val time.Time) {
+func (s *Release) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetPublishedAt sets the value of PublishedAt.
-func (s *Release) SetPublishedAt(val NilDateTime) {
+func (s *Release) SetPublishedAt(val NilString) {
 	s.PublishedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *Release) SetUpdatedAt(val OptNilDateTime) {
+func (s *Release) SetUpdatedAt(val OptNilString) {
 	s.UpdatedAt = val
 }
 
@@ -63895,8 +63826,8 @@ type ReleaseAsset struct {
 	Size          int                   `json:"size"`
 	Digest        NilString             `json:"digest"`
 	DownloadCount int                   `json:"download_count"`
-	CreatedAt     time.Time             `json:"created_at"`
-	UpdatedAt     time.Time             `json:"updated_at"`
+	CreatedAt     string                `json:"created_at"`
+	UpdatedAt     string                `json:"updated_at"`
 	Uploader      NilNullableSimpleUser `json:"uploader"`
 }
 
@@ -63956,12 +63887,12 @@ func (s *ReleaseAsset) GetDownloadCount() int {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *ReleaseAsset) GetCreatedAt() time.Time {
+func (s *ReleaseAsset) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *ReleaseAsset) GetUpdatedAt() time.Time {
+func (s *ReleaseAsset) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -64026,12 +63957,12 @@ func (s *ReleaseAsset) SetDownloadCount(val int) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *ReleaseAsset) SetCreatedAt(val time.Time) {
+func (s *ReleaseAsset) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *ReleaseAsset) SetUpdatedAt(val time.Time) {
+func (s *ReleaseAsset) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -64157,9 +64088,9 @@ type RepoSearchResultItem struct {
 	Description      NilString             `json:"description"`
 	Fork             bool                  `json:"fork"`
 	URL              string                `json:"url"`
-	CreatedAt        time.Time             `json:"created_at"`
-	UpdatedAt        time.Time             `json:"updated_at"`
-	PushedAt         time.Time             `json:"pushed_at"`
+	CreatedAt        string                `json:"created_at"`
+	UpdatedAt        string                `json:"updated_at"`
+	PushedAt         string                `json:"pushed_at"`
 	Homepage         NilString             `json:"homepage"`
 	Size             int                   `json:"size"`
 	StargazersCount  int                   `json:"stargazers_count"`
@@ -64286,17 +64217,17 @@ func (s *RepoSearchResultItem) GetURL() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *RepoSearchResultItem) GetCreatedAt() time.Time {
+func (s *RepoSearchResultItem) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *RepoSearchResultItem) GetUpdatedAt() time.Time {
+func (s *RepoSearchResultItem) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
 // GetPushedAt returns the value of PushedAt.
-func (s *RepoSearchResultItem) GetPushedAt() time.Time {
+func (s *RepoSearchResultItem) GetPushedAt() string {
 	return s.PushedAt
 }
 
@@ -64701,17 +64632,17 @@ func (s *RepoSearchResultItem) SetURL(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *RepoSearchResultItem) SetCreatedAt(val time.Time) {
+func (s *RepoSearchResultItem) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *RepoSearchResultItem) SetUpdatedAt(val time.Time) {
+func (s *RepoSearchResultItem) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
 // SetPushedAt sets the value of PushedAt.
-func (s *RepoSearchResultItem) SetPushedAt(val time.Time) {
+func (s *RepoSearchResultItem) SetPushedAt(val string) {
 	s.PushedAt = val
 }
 
@@ -71399,10 +71330,10 @@ type Repository struct {
 	// Returns whether or not this repository disabled.
 	Disabled bool `json:"disabled"`
 	// The repository visibility: public, private, or internal.
-	Visibility OptString   `json:"visibility"`
-	PushedAt   NilDateTime `json:"pushed_at"`
-	CreatedAt  NilDateTime `json:"created_at"`
-	UpdatedAt  NilDateTime `json:"updated_at"`
+	Visibility OptString `json:"visibility"`
+	PushedAt   NilString `json:"pushed_at"`
+	CreatedAt  NilString `json:"created_at"`
+	UpdatedAt  NilString `json:"updated_at"`
 	// Whether to allow forking this repo.
 	AllowForking OptBool `json:"allow_forking"`
 	// Whether to require contributors to sign off on web-based commits.
@@ -71787,17 +71718,17 @@ func (s *Repository) GetVisibility() OptString {
 }
 
 // GetPushedAt returns the value of PushedAt.
-func (s *Repository) GetPushedAt() NilDateTime {
+func (s *Repository) GetPushedAt() NilString {
 	return s.PushedAt
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *Repository) GetCreatedAt() NilDateTime {
+func (s *Repository) GetCreatedAt() NilString {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *Repository) GetUpdatedAt() NilDateTime {
+func (s *Repository) GetUpdatedAt() NilString {
 	return s.UpdatedAt
 }
 
@@ -72197,17 +72128,17 @@ func (s *Repository) SetVisibility(val OptString) {
 }
 
 // SetPushedAt sets the value of PushedAt.
-func (s *Repository) SetPushedAt(val NilDateTime) {
+func (s *Repository) SetPushedAt(val NilString) {
 	s.PushedAt = val
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *Repository) SetCreatedAt(val NilDateTime) {
+func (s *Repository) SetCreatedAt(val NilString) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *Repository) SetUpdatedAt(val NilDateTime) {
+func (s *Repository) SetUpdatedAt(val NilString) {
 	s.UpdatedAt = val
 }
 
@@ -72342,7 +72273,7 @@ type RepositoryInvitation struct {
 	Inviter    NilNullableSimpleUser `json:"inviter"`
 	// The permission associated with the invitation.
 	Permissions RepositoryInvitationPermissions `json:"permissions"`
-	CreatedAt   time.Time                       `json:"created_at"`
+	CreatedAt   string                          `json:"created_at"`
 	// Whether or not the invitation has expired.
 	Expired OptBool `json:"expired"`
 	// URL for the repository invitation.
@@ -72377,7 +72308,7 @@ func (s *RepositoryInvitation) GetPermissions() RepositoryInvitationPermissions 
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *RepositoryInvitation) GetCreatedAt() time.Time {
+func (s *RepositoryInvitation) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
@@ -72427,7 +72358,7 @@ func (s *RepositoryInvitation) SetPermissions(val RepositoryInvitationPermission
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *RepositoryInvitation) SetCreatedAt(val time.Time) {
+func (s *RepositoryInvitation) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
@@ -72631,7 +72562,7 @@ type RepositorySubscription struct {
 	// Determines if all notifications should be blocked from this repository.
 	Ignored       bool      `json:"ignored"`
 	Reason        NilString `json:"reason"`
-	CreatedAt     time.Time `json:"created_at"`
+	CreatedAt     string    `json:"created_at"`
 	URL           string    `json:"url"`
 	RepositoryURL string    `json:"repository_url"`
 }
@@ -72652,7 +72583,7 @@ func (s *RepositorySubscription) GetReason() NilString {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *RepositorySubscription) GetCreatedAt() time.Time {
+func (s *RepositorySubscription) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
@@ -72682,7 +72613,7 @@ func (s *RepositorySubscription) SetReason(val NilString) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *RepositorySubscription) SetCreatedAt(val time.Time) {
+func (s *RepositorySubscription) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
@@ -72720,8 +72651,8 @@ type ReviewComment struct {
 	InReplyToID              OptInt                                      `json:"in_reply_to_id"`
 	User                     NilNullableSimpleUser                       `json:"user"`
 	Body                     string                                      `json:"body"`
-	CreatedAt                time.Time                                   `json:"created_at"`
-	UpdatedAt                time.Time                                   `json:"updated_at"`
+	CreatedAt                string                                      `json:"created_at"`
+	UpdatedAt                string                                      `json:"updated_at"`
 	HTMLURL                  string                                      `json:"html_url"`
 	PullRequestURL           string                                      `json:"pull_request_url"`
 	AuthorAssociation        AuthorAssociation                           `json:"author_association"`
@@ -72810,12 +72741,12 @@ func (s *ReviewComment) GetBody() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *ReviewComment) GetCreatedAt() time.Time {
+func (s *ReviewComment) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *ReviewComment) GetUpdatedAt() time.Time {
+func (s *ReviewComment) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -72925,12 +72856,12 @@ func (s *ReviewComment) SetBody(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *ReviewComment) SetCreatedAt(val time.Time) {
+func (s *ReviewComment) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *ReviewComment) SetUpdatedAt(val time.Time) {
+func (s *ReviewComment) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -74550,7 +74481,7 @@ type SimpleCommit struct {
 	// Message describing the purpose of the commit.
 	Message string `json:"message"`
 	// Timestamp of the commit.
-	Timestamp time.Time `json:"timestamp"`
+	Timestamp string `json:"timestamp"`
 	// Information about the Git author.
 	Author NilSimpleCommitAuthor `json:"author"`
 	// Information about the Git committer.
@@ -74573,7 +74504,7 @@ func (s *SimpleCommit) GetMessage() string {
 }
 
 // GetTimestamp returns the value of Timestamp.
-func (s *SimpleCommit) GetTimestamp() time.Time {
+func (s *SimpleCommit) GetTimestamp() string {
 	return s.Timestamp
 }
 
@@ -74603,7 +74534,7 @@ func (s *SimpleCommit) SetMessage(val string) {
 }
 
 // SetTimestamp sets the value of Timestamp.
-func (s *SimpleCommit) SetTimestamp(val time.Time) {
+func (s *SimpleCommit) SetTimestamp(val string) {
 	s.Timestamp = val
 }
 
@@ -74684,8 +74615,8 @@ type SimpleCommitStatus struct {
 	Required    OptNilBool `json:"required"`
 	AvatarURL   NilString  `json:"avatar_url"`
 	URL         string     `json:"url"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	CreatedAt   string     `json:"created_at"`
+	UpdatedAt   string     `json:"updated_at"`
 }
 
 // GetDescription returns the value of Description.
@@ -74734,12 +74665,12 @@ func (s *SimpleCommitStatus) GetURL() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *SimpleCommitStatus) GetCreatedAt() time.Time {
+func (s *SimpleCommitStatus) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *SimpleCommitStatus) GetUpdatedAt() time.Time {
+func (s *SimpleCommitStatus) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -74789,12 +74720,12 @@ func (s *SimpleCommitStatus) SetURL(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *SimpleCommitStatus) SetCreatedAt(val time.Time) {
+func (s *SimpleCommitStatus) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *SimpleCommitStatus) SetUpdatedAt(val time.Time) {
+func (s *SimpleCommitStatus) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -75624,8 +75555,8 @@ type TeamFull struct {
 	Parent          OptNilNullableTeamSimple `json:"parent"`
 	MembersCount    int                      `json:"members_count"`
 	ReposCount      int                      `json:"repos_count"`
-	CreatedAt       time.Time                `json:"created_at"`
-	UpdatedAt       time.Time                `json:"updated_at"`
+	CreatedAt       string                   `json:"created_at"`
+	UpdatedAt       string                   `json:"updated_at"`
 	Organization    TeamOrganization         `json:"organization"`
 	// The ownership type of the team.
 	Type TeamFullType `json:"type"`
@@ -75709,12 +75640,12 @@ func (s *TeamFull) GetReposCount() int {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *TeamFull) GetCreatedAt() time.Time {
+func (s *TeamFull) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *TeamFull) GetUpdatedAt() time.Time {
+func (s *TeamFull) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -75809,12 +75740,12 @@ func (s *TeamFull) SetReposCount(val int) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *TeamFull) SetCreatedAt(val time.Time) {
+func (s *TeamFull) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *TeamFull) SetUpdatedAt(val time.Time) {
+func (s *TeamFull) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -76404,10 +76335,10 @@ type TeamOrganization struct {
 	Followers               int          `json:"followers"`
 	Following               int          `json:"following"`
 	HTMLURL                 string       `json:"html_url"`
-	CreatedAt               time.Time    `json:"created_at"`
+	CreatedAt               string       `json:"created_at"`
 	Type                    string       `json:"type"`
-	UpdatedAt               time.Time    `json:"updated_at"`
-	ArchivedAt              NilDateTime  `json:"archived_at"`
+	UpdatedAt               string       `json:"updated_at"`
+	ArchivedAt              NilString    `json:"archived_at"`
 }
 
 // GetLogin returns the value of Login.
@@ -76541,7 +76472,7 @@ func (s *TeamOrganization) GetHTMLURL() string {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *TeamOrganization) GetCreatedAt() time.Time {
+func (s *TeamOrganization) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
@@ -76551,12 +76482,12 @@ func (s *TeamOrganization) GetType() string {
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *TeamOrganization) GetUpdatedAt() time.Time {
+func (s *TeamOrganization) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
 // GetArchivedAt returns the value of ArchivedAt.
-func (s *TeamOrganization) GetArchivedAt() NilDateTime {
+func (s *TeamOrganization) GetArchivedAt() NilString {
 	return s.ArchivedAt
 }
 
@@ -76691,7 +76622,7 @@ func (s *TeamOrganization) SetHTMLURL(val string) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *TeamOrganization) SetCreatedAt(val time.Time) {
+func (s *TeamOrganization) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
@@ -76701,12 +76632,12 @@ func (s *TeamOrganization) SetType(val string) {
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *TeamOrganization) SetUpdatedAt(val time.Time) {
+func (s *TeamOrganization) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
 // SetArchivedAt sets the value of ArchivedAt.
-func (s *TeamOrganization) SetArchivedAt(val NilDateTime) {
+func (s *TeamOrganization) SetArchivedAt(val NilString) {
 	s.ArchivedAt = val
 }
 
@@ -79824,10 +79755,11 @@ type WaitTimer int
 // Configuration object of the webhook.
 // Ref: #/components/schemas/webhook-config
 type WebhookConfig struct {
-	URL         OptWebhookConfigURL         `json:"url"`
-	ContentType OptWebhookConfigContentType `json:"content_type"`
-	Secret      OptWebhookConfigSecret      `json:"secret"`
-	InsecureSsl OptWebhookConfigInsecureSsl `json:"insecure_ssl"`
+	URL             OptWebhookConfigURL         `json:"url"`
+	ContentType     OptWebhookConfigContentType `json:"content_type"`
+	Secret          OptWebhookConfigSecret      `json:"secret"`
+	InsecureSsl     OptWebhookConfigInsecureSsl `json:"insecure_ssl"`
+	AdditionalProps WebhookConfigAdditional
 }
 
 // GetURL returns the value of URL.
@@ -79850,6 +79782,11 @@ func (s *WebhookConfig) GetInsecureSsl() OptWebhookConfigInsecureSsl {
 	return s.InsecureSsl
 }
 
+// GetAdditionalProps returns the value of AdditionalProps.
+func (s *WebhookConfig) GetAdditionalProps() WebhookConfigAdditional {
+	return s.AdditionalProps
+}
+
 // SetURL sets the value of URL.
 func (s *WebhookConfig) SetURL(val OptWebhookConfigURL) {
 	s.URL = val
@@ -79868,6 +79805,22 @@ func (s *WebhookConfig) SetSecret(val OptWebhookConfigSecret) {
 // SetInsecureSsl sets the value of InsecureSsl.
 func (s *WebhookConfig) SetInsecureSsl(val OptWebhookConfigInsecureSsl) {
 	s.InsecureSsl = val
+}
+
+// SetAdditionalProps sets the value of AdditionalProps.
+func (s *WebhookConfig) SetAdditionalProps(val WebhookConfigAdditional) {
+	s.AdditionalProps = val
+}
+
+type WebhookConfigAdditional map[string]jx.Raw
+
+func (s *WebhookConfigAdditional) init() WebhookConfigAdditional {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
 }
 
 type WebhookConfigContentType string
@@ -80142,12 +80095,12 @@ type WorkflowRun struct {
 	// Pull requests that are open with a `head_sha` or `head_branch` that matches the workflow run. The
 	// returned pull requests do not necessarily indicate pull requests that triggered the run.
 	PullRequests    []PullRequestMinimal `json:"pull_requests"`
-	CreatedAt       time.Time            `json:"created_at"`
-	UpdatedAt       time.Time            `json:"updated_at"`
+	CreatedAt       string               `json:"created_at"`
+	UpdatedAt       string               `json:"updated_at"`
 	Actor           OptSimpleUser        `json:"actor"`
 	TriggeringActor OptSimpleUser        `json:"triggering_actor"`
 	// The start time of the latest run. Resets on re-run.
-	RunStartedAt OptDateTime `json:"run_started_at"`
+	RunStartedAt OptString `json:"run_started_at"`
 	// The URL to the jobs for the workflow run.
 	JobsURL string `json:"jobs_url"`
 	// The URL to download the logs for the workflow run.
@@ -80263,12 +80216,12 @@ func (s *WorkflowRun) GetPullRequests() []PullRequestMinimal {
 }
 
 // GetCreatedAt returns the value of CreatedAt.
-func (s *WorkflowRun) GetCreatedAt() time.Time {
+func (s *WorkflowRun) GetCreatedAt() string {
 	return s.CreatedAt
 }
 
 // GetUpdatedAt returns the value of UpdatedAt.
-func (s *WorkflowRun) GetUpdatedAt() time.Time {
+func (s *WorkflowRun) GetUpdatedAt() string {
 	return s.UpdatedAt
 }
 
@@ -80283,7 +80236,7 @@ func (s *WorkflowRun) GetTriggeringActor() OptSimpleUser {
 }
 
 // GetRunStartedAt returns the value of RunStartedAt.
-func (s *WorkflowRun) GetRunStartedAt() OptDateTime {
+func (s *WorkflowRun) GetRunStartedAt() OptString {
 	return s.RunStartedAt
 }
 
@@ -80438,12 +80391,12 @@ func (s *WorkflowRun) SetPullRequests(val []PullRequestMinimal) {
 }
 
 // SetCreatedAt sets the value of CreatedAt.
-func (s *WorkflowRun) SetCreatedAt(val time.Time) {
+func (s *WorkflowRun) SetCreatedAt(val string) {
 	s.CreatedAt = val
 }
 
 // SetUpdatedAt sets the value of UpdatedAt.
-func (s *WorkflowRun) SetUpdatedAt(val time.Time) {
+func (s *WorkflowRun) SetUpdatedAt(val string) {
 	s.UpdatedAt = val
 }
 
@@ -80458,7 +80411,7 @@ func (s *WorkflowRun) SetTriggeringActor(val OptSimpleUser) {
 }
 
 // SetRunStartedAt sets the value of RunStartedAt.
-func (s *WorkflowRun) SetRunStartedAt(val OptDateTime) {
+func (s *WorkflowRun) SetRunStartedAt(val OptString) {
 	s.RunStartedAt = val
 }
 

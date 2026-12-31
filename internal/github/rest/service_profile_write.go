@@ -50,9 +50,6 @@ const (
 // visibility and the social accounts, a key's write or admin scope to add
 // it and its admin scope to delete it), or the operation's 404 (believed).
 func (s *service) selfWriter(ctx context.Context, x *exchange, v auth.Viewer) (orgdb.Account, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Account{}, err
-	}
 	a, err := s.user(ctx, x, v, genericDocs)
 	if err != nil {
 		return orgdb.Account{}, err

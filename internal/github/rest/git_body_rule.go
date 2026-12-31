@@ -1,9 +1,7 @@
 package rest
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -36,14 +34,11 @@ func tagType(typ string) bool {
 //   - create-tag: a type outside the description's enum ("tag", captured
 //     214, or "foo", 218) is ignored, as every type is.
 func gitBodyRule(x *exchange, r *http.Request) bool {
-	if r.Body == nil || (x.op.id != opGitCreateBlob && x.op.id != opGitCreateTree && x.op.id != opGitCreateTag) {
+	if x.op.id != opGitCreateBlob && x.op.id != opGitCreateTree && x.op.id != opGitCreateTag {
 		return false
 	}
-	raw, err := io.ReadAll(r.Body)
-	_ = r.Body.Close()
-	r.Body = io.NopCloser(bytes.NewReader(raw))
-	var fields map[string]json.RawMessage
-	if err != nil || json.Unmarshal(raw, &fields) != nil {
+	fields, ok := bodyFields(r)
+	if !ok {
 		return false // the decoder's own answer (badBody)
 	}
 	switch x.op.id {
@@ -55,11 +50,7 @@ func gitBodyRule(x *exchange, r *http.Request) bool {
 	var typ string
 	if v, ok := fields["type"]; ok && json.Unmarshal(v, &typ) == nil && !tagType(typ) {
 		fields["type"] = json.RawMessage(`"commit"`)
-		b, err := json.Marshal(fields)
-		if err != nil {
-			return false
-		}
-		r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
+		setBody(r, fields)
 	}
 	return false
 }

@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -8,7 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
@@ -182,6 +187,51 @@ func TestPullListItemIsSimple(t *testing.T) {
 		if _, ok := items[0][k]; ok {
 			t.Errorf("a list item has %s (observed: only the single GET)", k)
 		}
+	}
+}
+
+// TestBranchRepoMadeOnce: an answer makes a repository that branches of its pull requests are in
+// once, however many they are, and again after a write.
+func TestBranchRepoMadeOnce(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	s := &service{reader: f.tw.Reader(), pulls: f.tw.Pulls(), writer: f.tw.Writer()}
+	x := &exchange{version: Version20221128}
+	stars := func() int { // of the base's repository, as the last of the pull requests has it
+		counted := map[any]int{}
+		watch := func(told func(string, []any)) error {
+			return f.tw.Ask(t.Context(), func(db statedb.DB) error { statedb.Watch(db, told); return nil })
+		}
+		pulls, err := s.pulls.Pulls(t.Context(), world.Owner, world.RepoAPI, prdb.PullQuery{Page: childPage()})
+		err = errors.Join(err, watch(func(query string, args []any) {
+			if strings.Contains(query, "FROM stars") {
+				counted[args[0]]++
+			}
+		}))
+		var last *oas.PullRequestSimple
+		for _, p := range pulls.Items {
+			one, failed := represented[oas.PullRequestSimple](s.pullObj(t.Context(), x, world.Owner, p, false))
+			last, err = one, errors.Join(err, failed)
+		}
+		if err = errors.Join(err, watch(nil)); err != nil {
+			t.Fatal(err)
+		}
+		if n := counted[pulls.Items[0].RepoID]; n != 1 || len(pulls.Items) <= len(counted) {
+			t.Errorf("stars counted for %d pull requests, by repository: %v", len(pulls.Items), counted)
+		}
+		return last.Base.Repo.StargazersCount
+	}
+	if err := f.tw.Exclusive(func() error {
+		was := stars()
+		if err := s.command(x, world.Owner, orgdomain.RepoStarred{Repo: world.RepoAPI}, refusals{}); err != nil {
+			return err
+		}
+		if now := stars(); now != was+1 {
+			t.Errorf("%d stars after one more than %d", now, was)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

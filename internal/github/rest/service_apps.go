@@ -125,15 +125,7 @@ func (s *service) installationObj(ctx context.Context, x *exchange, in orgdb.Ins
 }
 
 func (s *service) installation(ctx context.Context, x *exchange, in orgdb.Installation) (*oas.Installation, error) {
-	o, err := s.installationObj(ctx, x, in)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.Installation
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.Installation](s.installationObj(ctx, x, in))
 }
 
 // AppsGetAuthenticated is GET /app: the App its JWT names.
@@ -148,15 +140,11 @@ func (s *service) AppsGetAuthenticated(ctx context.Context) (oas.NilIntegration,
 		return oas.NilIntegration{}, fmt.Errorf("installations: %w", err)
 	}
 	n := len(ins)
-	o, err := s.appObj(x, a, &n)
+	out, err := represented[oas.Integration](s.appObj(x, a, &n))
 	if err != nil {
 		return oas.NilIntegration{}, err
 	}
-	var out oas.Integration
-	if err := decodeInto(o, &out); err != nil {
-		return oas.NilIntegration{}, err
-	}
-	return oas.NewNilIntegration(out), nil
+	return oas.NewNilIntegration(*out), nil
 }
 
 // AppsGetBySlug is GET /apps/{app_slug}: 404 for an App the caller may not
@@ -182,15 +170,11 @@ func (s *service) AppsGetBySlug(ctx context.Context, params oas.AppsGetBySlugPar
 	if !sees {
 		return nil, x.notFound()
 	}
-	o, err := s.appObj(x, a, nil)
+	out, err := represented[oas.Integration](s.appObj(x, a, nil))
 	if err != nil {
 		return nil, err
 	}
-	var out oas.Integration
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	res := oas.NewNilIntegration(out)
+	res := oas.NewNilIntegration(*out)
 	return &res, nil
 }
 
@@ -283,9 +267,6 @@ func (s *service) AppsUnsuspendInstallation(ctx context.Context, params oas.Apps
 // document says of (orgdomain's open questions).
 func (s *service) suspension(ctx context.Context, id int64, makes func(app, org string) write.Payload) error {
 	x := exchangeFrom(ctx)
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return err
-	}
 	a, err := s.jwtApp(ctx)
 	if err != nil {
 		return err
@@ -401,9 +382,6 @@ const (
 // permissions asked for, which may only narrow the installation's.
 func (s *service) AppsCreateInstallationAccessToken(ctx context.Context, req oas.OptAppsCreateInstallationAccessTokenReq, params oas.AppsCreateInstallationAccessTokenParams) (oas.AppsCreateInstallationAccessTokenRes, error) {
 	x := exchangeFrom(ctx)
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return nil, err
-	}
 	a, err := s.jwtApp(ctx)
 	if err != nil {
 		return nil, err
@@ -497,15 +475,23 @@ func (s *service) tokenAsk(ctx context.Context, x *exchange, in orgdb.Installati
 	if !req.Value.Permissions.Set {
 		return repos, nil, nil
 	}
-	data, err := req.Value.Permissions.Value.MarshalJSON()
+	perms, err := permissionsAsked(req.Value.Permissions.Value)
+	return repos, perms, err
+}
+
+// permissionsAsked are the permissions a token request names, without those that GitHub's
+// description doesn't have (believed: ignored, as a body's other keys are).
+func permissionsAsked(p oas.AppPermissions) (map[string]string, error) {
+	p.AdditionalProps = nil
+	data, err := p.MarshalJSON()
 	if err != nil {
-		return nil, nil, fmt.Errorf("permissions: %w", err)
+		return nil, fmt.Errorf("permissions: %w", err)
 	}
 	perms := map[string]string{}
 	if err := json.Unmarshal(data, &perms); err != nil {
-		return nil, nil, fmt.Errorf("permissions: %w", err)
+		return nil, fmt.Errorf("permissions: %w", err)
 	}
-	return repos, perms, nil
+	return perms, nil
 }
 
 // tokenBody is the 201 of a token made: read back as the token's credential.
@@ -540,11 +526,7 @@ func (s *service) tokenBody(ctx context.Context, x *exchange, bot, token string)
 		}
 		o.set("repositories", objs)
 	}
-	var out oas.InstallationToken
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.InstallationToken](o)
 }
 
 // AppsRevokeInstallationAccessToken is DELETE /installation/token: the
@@ -553,16 +535,8 @@ func (s *service) tokenBody(ctx context.Context, x *exchange, bot, token string)
 // (captured: org-apps 036).
 func (s *service) AppsRevokeInstallationAccessToken(ctx context.Context) error {
 	x, c := exchangeFrom(ctx), auth.CredentialFrom(ctx)
-	if c.Viewer == "" {
-		// The API's own 401, with the operation's documentation (captured:
-		// org-apps 037 and 075).
-		return x.failDocs(http.StatusUnauthorized, "Requires authentication", x.op.docs)
-	}
 	if !auth.IsBot(c.Viewer) {
 		return x.fail(http.StatusForbidden, "You must authenticate with an installation access token in order to revoke it")
-	}
-	if err := s.writeGate(x, c.Viewer); err != nil {
-		return err
 	}
 	return s.command(x, c.Viewer, orgdomain.TokenRevoked{Token: c.Installation.Token}, refusals{})
 }

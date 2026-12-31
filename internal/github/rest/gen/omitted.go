@@ -47,7 +47,7 @@ func omittedIn(doc *object, routes []route, ids []string, served map[string][]st
 	if err != nil {
 		return nil, err
 	}
-	schemas, err := components.child("schemas")
+	schemas, err := components.child(schemasSection)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ func responseSchemas(op *object, unserved []string) ([]string, error) {
 			if err != nil {
 				return nil, err
 			}
-			if section == "schemas" && !slices.Contains(unserved, name) {
+			if section == schemasSection && !slices.Contains(unserved, name) {
 				names = append(names, name)
 			}
 		}

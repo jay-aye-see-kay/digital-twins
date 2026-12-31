@@ -189,7 +189,7 @@ func keyVerified(orgdb.SSHKey) bool { return true }
 func (x *exchange) publicKey(k orgdb.SSHKey) oas.Key {
 	return oas.Key{
 		Key: string(k.Key), ID: k.ID, URL: x.api + "/user/keys/" + strconv.FormatInt(k.ID, 10), Title: k.Title,
-		CreatedAt: k.CreatedAt, Verified: keyVerified(k), ReadOnly: k.ReadOnly, LastUsed: oas.OptNilDateTime{Set: true, Null: true},
+		CreatedAt: timestamp(k.CreatedAt), Verified: keyVerified(k), ReadOnly: k.ReadOnly, LastUsed: oas.OptNilString{Set: true, Null: true},
 	}
 }
 
@@ -252,7 +252,7 @@ func (s *service) UsersListPublicKeysForUser(ctx context.Context, params oas.Use
 	}
 	out := make([]oas.KeySimple, len(keys))
 	for i, k := range keys {
-		out[i] = oas.KeySimple{ID: int(k.ID), Key: string(k.Key), CreatedAt: oas.NewOptDateTime(k.CreatedAt)}
+		out[i] = oas.KeySimple{ID: int(k.ID), Key: string(k.Key), CreatedAt: oas.NewOptString(timestamp(k.CreatedAt))}
 		out[i].LastUsed.SetToNull()
 	}
 	return &oas.UsersListPublicKeysForUserOKHeaders{Link: link, Response: out}, nil

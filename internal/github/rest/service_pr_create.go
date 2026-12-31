@@ -46,9 +46,6 @@ import (
 // branches, an open pull request already joining them, no right to open).
 func (s *service) PullsCreate(ctx context.Context, req *oas.PullsCreateReq, params oas.PullsCreateParams) (oas.PullsCreateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err

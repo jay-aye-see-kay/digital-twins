@@ -172,9 +172,6 @@ func (s *service) reviewTeamSlugs(ctx context.Context, x *exchange, v auth.Viewe
 // 404 for one the viewer can't see, the 403 of an archived repository as
 // the other pull request writes give it.
 func (s *service) reviewRequestTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Pull, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return prdb.Pull{}, err
-	}
 	p, err := s.pull(ctx, x, v, owner, repo, number)
 	if err != nil {
 		return prdb.Pull{}, err
@@ -212,13 +209,5 @@ func (s *service) reviewRequestAnswer(ctx context.Context, x *exchange, v auth.V
 	if err != nil {
 		return nil, err
 	}
-	o, err := s.pullObj(ctx, x, v, p, false)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.PullRequestSimple
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.PullRequestSimple](s.pullObj(ctx, x, v, p, false))
 }

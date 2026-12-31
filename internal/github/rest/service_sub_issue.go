@@ -53,9 +53,6 @@ const (
 // 404 for one the viewer can't see and for one they can't change (captured:
 // charlie, 233 and 242), and not implemented for a pull request.
 func (s *service) linkTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Issue, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return prdb.Issue{}, err
-	}
 	is, err := s.issue(ctx, x, v, owner, repo, number)
 	if err != nil {
 		return prdb.Issue{}, err

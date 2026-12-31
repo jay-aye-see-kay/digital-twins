@@ -44,9 +44,6 @@ func (s *service) checksPart(ctx context.Context, x *exchange, v auth.Viewer, ow
 // ownChecks is checksPart for a write: past the write gate, and the branch's
 // own rule only.
 func (s *service) ownChecks(ctx context.Context, x *exchange, v auth.Viewer, owner, repo, branch string) (protected, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return protected{}, err
-	}
 	return x.withChecks(s.ownRule(ctx, x, v, owner, repo, branch))
 }
 

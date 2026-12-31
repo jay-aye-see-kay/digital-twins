@@ -48,9 +48,6 @@ func (s *service) pushersPart(ctx context.Context, x *exchange, v auth.Viewer, o
 // ownPushers is pushersPart for a write: past the write gate, and the branch's
 // own rule only.
 func (s *service) ownPushers(ctx context.Context, x *exchange, v auth.Viewer, owner, repo, branch string) (protected, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return protected{}, err
-	}
 	return x.withPushers(s.ownRule(ctx, x, v, owner, repo, branch))
 }
 

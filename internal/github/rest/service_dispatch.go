@@ -92,9 +92,6 @@ func (s *service) ActionsCreateWorkflowDispatch(ctx context.Context, req jx.Raw,
 // (believed).
 func (s *service) ReposCreateDispatchEvent(ctx context.Context, req jx.Raw, p oas.ReposCreateDispatchEventParams) (oas.ReposCreateDispatchEventRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, p.Owner, p.Repo)
 	if err != nil {
 		return nil, err

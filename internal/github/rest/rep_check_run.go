@@ -92,15 +92,7 @@ func (s *service) checkRunObj(ctx context.Context, x *exchange, v auth.Viewer, r
 }
 
 func (s *service) checkRunResponse(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, run prdb.CheckRun) (*oas.CheckRun, error) {
-	o, err := s.checkRunObj(ctx, x, v, r, run)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.CheckRun
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.CheckRun](s.checkRunObj(ctx, x, v, r, run))
 }
 
 func (s *service) checkAnnotations(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, sha string, annotations []prdb.CheckAnnotation) ([]oas.CheckAnnotation, error) {
