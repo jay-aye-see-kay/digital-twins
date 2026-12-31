@@ -46,17 +46,19 @@ type Section struct {
 	parent string // the section it is under, for a third-level heading
 }
 
-// Docs is the pages, read.
+// Docs is the pages, read, and never changed after.
 type Docs struct {
-	sections map[string]*Section
-	order    []string
-	partials map[string]string // by name, builds_list_query_strings
+	sections  map[string]*Section
+	order     []string
+	partials  map[string]string // by name, builds_list_query_strings
+	whole     map[string]string // Whole, of each section
+	endpoints []Endpoint
 }
 
 // Read reads the pages under root, which holds apis/rest_api.md and
 // apis/rest_api/.
 func Read(root fs.FS) (*Docs, error) {
-	d := &Docs{sections: map[string]*Section{}, partials: map[string]string{}}
+	d := &Docs{sections: map[string]*Section{}, partials: map[string]string{}, whole: map[string]string{}}
 	err := fs.WalkDir(root, "apis", func(name string, e fs.DirEntry, err error) error {
 		if err != nil || e.IsDir() || path.Ext(name) != ".md" {
 			return err
@@ -75,7 +77,15 @@ func Read(root fs.FS) (*Docs, error) {
 	if err != nil {
 		return nil, fmt.Errorf("pages: %w", err)
 	}
-	if len(d.Endpoints()) == 0 {
+	for page := range d.sections {
+		d.whole[page] = d.Own(page)
+	}
+	for _, page := range d.order {
+		if parent := d.sections[page].parent; parent != "" {
+			d.whole[parent] += d.Own(page)
+		}
+	}
+	if d.endpoints = d.documented(); len(d.endpoints) == 0 {
 		return nil, ErrNoEndpoints
 	}
 	return d, nil
@@ -146,15 +156,7 @@ func (d *Docs) Own(page string) string {
 }
 
 // Whole is Own with the text of the headings under the section.
-func (d *Docs) Whole(page string) string {
-	parts := []string{d.Own(page)}
-	for _, k := range d.order {
-		if d.sections[k].parent == page {
-			parts = append(parts, d.Own(k))
-		}
-	}
-	return strings.Join(parts, "")
-}
+func (d *Docs) Whole(page string) string { return d.whole[page] }
 
 // Around is Whole with the text of the section it is under, which may say what
 // is true of each heading in it.
@@ -179,7 +181,9 @@ var (
 
 // Endpoints is every endpoint the pages document, in a curl example or in a
 // table of endpoints, once for each place.
-func (d *Docs) Endpoints() []Endpoint {
+func (d *Docs) Endpoints() []Endpoint { return d.endpoints }
+
+func (d *Docs) documented() []Endpoint {
 	var out []Endpoint
 	for _, k := range d.order {
 		s := d.sections[k]
@@ -428,9 +432,11 @@ func lenient(s string) string {
 // Names says whether a section names a field: as a JSON key, or as code, alone
 // or at the end of a path (hostedAgents.macosVersion).
 func (d *Docs) Names(page, field string) bool {
-	f := regexp.QuoteMeta(field)
-	re := regexp.MustCompile("\"" + f + "\"|(?:`|<code>)(?:[\\w.]+\\.)?" + f + "(?:\\[\\])?(?:`|</code>)")
-	return re.MatchString(d.Whole(page))
+	whole := d.Whole(page)
+	if strings.Contains(whole, `"`+field+`"`) {
+		return true // as nearly every field is, and far sooner than the expression sees it
+	}
+	return regexp.MustCompile("(?:`|<code>)(?:[\\w.]+\\.)?" + regexp.QuoteMeta(field) + "(?:\\[\\])?(?:`|</code>)").MatchString(whole)
 }
 
 // SaysNull says whether a table row or a line of a section has both the field
