@@ -141,7 +141,7 @@ func stopped(r JobRef) JobFinished {
 	return JobFinished{JobRef: r, ExitStatus: new(ExitLost), Signal: "SIGTERM", SignalReason: ReasonCancel}
 }
 
-// ofRule is a job that a runner rule has.
+// ofRule is a job that a runner rule has, without its build.
 func ofRule(db statedb.DB, due runners.Due[Outcome]) job {
 	id, _ := strconv.ParseInt(due.Job, 10, 64) // as runnerJob has it
 	j, _ := jobWhere(db, `j.id = ?`, id)
@@ -241,9 +241,9 @@ func (j job) does(db statedb.DB, due runners.Due[Outcome]) write.Draft {
 			var err error
 			switch p := next.(type) {
 			case StepsUploaded:
-				err = checkStepsUploaded(db, w, p)
+				_, err = checkStepsUploaded(db, w, p)
 			case ArtifactUploaded:
-				err = checkArtifactUploaded(db, w, p)
+				_, err = checkArtifactUploaded(db, w, p)
 			}
 			if err != nil {
 				draft.Payload = due.Outcome.failure(ref, err)

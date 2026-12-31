@@ -83,7 +83,7 @@ writes: []change{
 	{statedb.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested), none(statedb.Believed, "domain-checks.md …")},
 ```
 
-The type is that of the functions' payload. Beside them is [what moves `updated_at`](#updatedat-bump-rules), which only GitHub's have: npm's and Buildkite's modules list the `statedb.Checked` alone.
+The type is that of the functions' payload. Beside them is [what moves `updated_at`](#updatedat-bump-rules), which only GitHub's have: npm's and Buildkite's modules list the `statedb.Checked`, or `statedb.Found`, alone.
 
 **The check** asks who writes, then what there is, then the rule, in the order in which GitHub refuses ([`check_runs.go`](../internal/github/prdb/check_runs.go), shortened):
 
@@ -115,6 +115,7 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 ## Writing a change
 
 - **It trusts the check.** It refuses nothing, and so it has no error, nor has a system: if it finds the world otherwise it panics, which is a fault (`statedb.ErrFault`). All of the write is rolled back.
+- **It needn't find again what the check found.** `statedb.Found` is `statedb.Checked` whose check returns that beside its error, and whose change has it as its last argument. Nothing changes a row between the two. Buildkite's changes have their job, build or plan of steps so ([`reports.go`](../internal/buildkite/builddomain/reports.go)).
 - **`tx.Exec` must change one row**, and `tx.ExecAll` may change any number, and says how many.
 - **`statedb.One` and `tx.Row`** read a row that is there. That it isn't is a fault.
 - **`statedb.Must(f(tx.Context(), tx, …))`** is for a function that it shares with who looks at its error, as the readers and the checks do.

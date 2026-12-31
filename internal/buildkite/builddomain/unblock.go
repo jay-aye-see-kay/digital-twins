@@ -38,35 +38,40 @@ type JobUnblocked struct {
 // WriteType implements write.Payload.
 func (JobUnblocked) WriteType() write.Type { return TypeJobUnblocked }
 
-func checkJobUnblocked(db statedb.DB, w write.Write, p JobUnblocked) error {
+// opening is a job to be unblocked, and the meta-data that its fields come to.
+type opening struct {
+	job      job
+	metaData map[string]string
+}
+
+func checkJobUnblocked(db statedb.DB, w write.Write, p JobUnblocked) (o opening, err error) {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err
+		return o, err
 	}
 	if p.Unblocker != "" {
 		if err := orgdomain.RequireMember(db, p.Organization, p.Unblocker); err != nil {
-			return err
+			return o, err
 		}
 	}
-	b, j, err := p.find(db)
-	if err != nil {
-		return err
+	if o.job, err = p.find(db); err != nil {
+		return o, err
 	}
-	if err := b.unblockable(j, w.At); err != nil {
-		return err
+	if err := o.job.openable(w.At); err != nil {
+		return o, err
 	}
-	_, refusals := FillFields(j.fields(db), p.Fields)
-	return refusal.Because(refusals...)
+	filled, refusals := FillFields(o.job.fields(db), p.Fields)
+	o.metaData = filled
+	return o, refusal.Because(refusals...)
 }
 
-func applyJobUnblocked(tx statedb.Tx, w write.Write, p JobUnblocked) {
-	b, j := p.checked(tx)
+func applyJobUnblocked(tx statedb.Tx, w write.Write, p JobUnblocked, o opening) {
+	j, b := o.job, o.job.build
 	metaData, by := map[string]string{}, w.Actor
 	if p.Unblocker != "" {
 		by = p.Unblocker
 	}
 	tx.Get(`SELECT meta_data FROM builds WHERE id = ?`, []any{b.id}, statedb.ScanJSON(&metaData))
-	filled, _ := FillFields(j.fields(tx.DB), p.Fields)
-	maps.Copy(metaData, filled) // "the build retains whichever value was written last"
+	maps.Copy(metaData, o.metaData) // "the build retains whichever value was written last"
 	tx.Exec(`UPDATE builds SET meta_data = ?, unblocker_id = (SELECT id FROM users WHERE email_key = ?) WHERE id = ?`, encoded(metaData), orgdomain.Fold(by), b.id)
 	tx.Exec(`UPDATE jobs SET unblocked_at = ?, unblocked_by = (SELECT id FROM users WHERE email_key = ?) WHERE id = ?`, statedb.FormatTime(w.At), orgdomain.Fold(by), j.id)
 	derive(tx, w, b.id, cause{unblocked: true, jobs: []int64{j.id}})
@@ -78,14 +83,14 @@ func (j job) fields(db statedb.DB) (out []steps.Field) {
 	return out
 }
 
-// unblockable refuses a job that can't be unblocked at a time.
-func (b build) unblockable(j job, at time.Time) error {
+// openable refuses a job that can't be unblocked at a time.
+func (j job) openable(at time.Time) error {
 	switch {
 	case j.kind != steps.KindBlock && j.kind != steps.KindInput:
 		return why(NotABlock, "This job type cannot be unblocked")
-	case b.past(at):
+	case j.build.past(at):
 		return why(UnblockPast, "This job can't be unblocked because the build has reached its maximum lifetime")
-	case b.canceled:
+	case j.build.canceled:
 		return why(UnblockCanceled, "Jobs from canceled builds cannot be unblocked")
 	case j.state == jobs.Unblocked || j.state == jobs.UnblockedFailed:
 		return why(UnblockedAlready, "This job has already been unblocked")

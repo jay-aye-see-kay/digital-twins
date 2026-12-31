@@ -223,16 +223,16 @@ type JobTimedOut struct{ JobRef }
 // WriteType implements write.Payload.
 func (JobTimedOut) WriteType() write.Type { return TypeJobTimedOut }
 
-func checkJobTimedOut(db statedb.DB, w write.Write, p JobTimedOut) error {
-	_, j, err := p.find(db)
+func checkJobTimedOut(db statedb.DB, w write.Write, p JobTimedOut) (job, error) {
+	j, err := p.find(db)
 	if err != nil {
-		return err
+		return j, err
 	}
-	return comes(w, MinutesAfter(j.started, j.timeout), j.state == jobs.Running && j.timeout > 0)
+	return j, comes(w, MinutesAfter(j.started, j.timeout), j.state == jobs.Running && j.timeout > 0)
 }
 
-func applyJobTimedOut(tx statedb.Tx, w write.Write, p JobTimedOut) {
-	p.report(tx, w, `timed_out_at = ?`, statedb.FormatTime(w.At))
+func applyJobTimedOut(tx statedb.Tx, w write.Write, _ JobTimedOut, j job) {
+	j.report(tx, w, `timed_out_at = ?`, statedb.FormatTime(w.At))
 }
 
 // JobExpired is a job that nobody has taken for so long that Buildkite gives it up.
@@ -241,15 +241,17 @@ type JobExpired struct{ JobRef }
 // WriteType implements write.Payload.
 func (JobExpired) WriteType() write.Type { return TypeJobExpired }
 
-func checkJobExpired(db statedb.DB, w write.Write, p JobExpired) error {
-	_, j, err := p.find(db)
+func checkJobExpired(db statedb.DB, w write.Write, p JobExpired) (job, error) {
+	j, err := p.find(db)
 	if err != nil {
-		return err
+		return j, err
 	}
-	return comes(w, j.expires, j.state == jobs.Scheduled)
+	return j, comes(w, j.expires, j.state == jobs.Scheduled)
 }
 
-func applyJobExpired(tx statedb.Tx, w write.Write, p JobExpired) { p.report(tx, w, `expired = 1`) }
+func applyJobExpired(tx statedb.Tx, w write.Write, _ JobExpired, j job) {
+	j.report(tx, w, `expired = 1`)
+}
 
 // BuildLifetimeReached is a build that isn't over reaching its maximum lifetime.
 type BuildLifetimeReached struct{ BuildRef }
@@ -257,16 +259,15 @@ type BuildLifetimeReached struct{ BuildRef }
 // WriteType implements write.Payload.
 func (BuildLifetimeReached) WriteType() write.Type { return TypeBuildLifetimeReached }
 
-func checkBuildLifetimeReached(db statedb.DB, w write.Write, p BuildLifetimeReached) error {
+func checkBuildLifetimeReached(db statedb.DB, w write.Write, p BuildLifetimeReached) (build, error) {
 	b, err := p.find(db)
 	if err != nil {
-		return err
+		return b, err
 	}
-	return comes(w, b.lifetime, ages(b.state))
+	return b, comes(w, b.lifetime, ages(b.state))
 }
 
-func applyBuildLifetimeReached(tx statedb.Tx, w write.Write, p BuildLifetimeReached) {
-	b := p.checked(tx)
+func applyBuildLifetimeReached(tx statedb.Tx, w write.Write, _ BuildLifetimeReached, b build) {
 	if Closes(b.state, b.rest) {
 		tx.Exec(`UPDATE builds SET closed = 1 WHERE id = ?`, b.id)
 	} else {
