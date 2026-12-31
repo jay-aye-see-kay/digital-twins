@@ -29,7 +29,7 @@ import (
 // x is a request nobody made: its viewer and credential are p.Credential's,
 // so s's representations answer as a GET with that installation's token would.
 // What the twin can't render is x.notImplemented, which withholds the
-// delivery with the reason; any other error breaks the twin.
+// delivery with the reason; any other error is a fault of the twin's.
 type payloadBuilder func(ctx context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error)
 
 // actionEdited is the action whose payload has changes.

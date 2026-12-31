@@ -2,43 +2,40 @@ package statedb_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"slices"
 	"testing"
-
-	_ "modernc.org/sqlite" // the driver the state uses
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // items is ten rows, id 1 to 10, with a name that sorts backwards (j, i, ...).
-func items(t *testing.T) *sql.DB {
+func items(t *testing.T) statedb.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite", ":memory:")
+	p, err := statedb.New(statedb.Module{Name: "items", Schema: []string{`CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL, grp TEXT NOT NULL)`}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	db.SetMaxOpenConns(1)
 	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
+		if err := p.Close(); err != nil {
 			t.Error(err)
 		}
 	})
-	ctx := context.Background()
-	if _, err := db.ExecContext(ctx, `CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL, grp TEXT NOT NULL)`); err != nil {
+	p.Bind(func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) })
+	if err := p.Atomically(func(tx statedb.Tx) error {
+		for i := 1; i <= 10; i++ {
+			grp := "odd"
+			if i%2 == 0 {
+				grp = "even"
+			}
+			tx.Exec(`INSERT INTO items VALUES (?, ?, ?)`, i, string(rune('a'+10-i)), grp)
+		}
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
-	for i := 1; i <= 10; i++ {
-		grp := "odd"
-		if i%2 == 0 {
-			grp = "even"
-		}
-		if _, err := db.ExecContext(ctx, `INSERT INTO items VALUES (?, ?, ?)`, i, string(rune('a'+10-i)), grp); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return db
+	return readDB(t, p)
 }
 
 // spec lists the items, tagging each with the argument bound in the Select,
@@ -134,6 +131,38 @@ func TestPaginateOffset(t *testing.T) {
 		if _, err := statedb.Paginate(ctx, db, spec("", bad)); !errors.Is(err, statedb.ErrPageArgs) {
 			t.Errorf("%+v: %v", bad, err)
 		}
+	}
+}
+
+// TestTheTotalIsOfTheWholeListing, whichever page of it is asked for. It is counted only where the
+// page doesn't say it.
+func TestTheTotalIsOfTheWholeListing(t *testing.T) {
+	t.Parallel()
+	db := items(t)
+	asked := 0
+	statedb.Watch(db, func(string, []any) { asked++ })
+	third := statedb.Cursor{ID: 6}.Encode()
+	for size := range 7 {
+		for offset := range 8 {
+			for _, page := range []statedb.PageArgs{
+				{Size: size, Offset: offset}, {Size: size, Backward: true},
+				{Size: size, After: third}, {Size: size, Before: third}, {Size: size, Backward: true, After: third, Before: third},
+			} {
+				got, err := statedb.Paginate(t.Context(), db, spec("", page))
+				if err != nil || got.Total != 5 {
+					t.Errorf("%+v: a total of %d, %v", page, got.Total, err)
+				}
+			}
+		}
+	}
+	asked = 0
+	summed := spec("", statedb.PageArgs{Size: 5})
+	if _, err := statedb.Paginate(t.Context(), db, summed); err != nil || asked != 1 {
+		t.Errorf("a whole listing took %d queries, %v", asked, err)
+	}
+	summed.Sum = "id"
+	if got, err := statedb.Paginate(t.Context(), db, summed); err != nil || got.Sum != 30 || got.Total != 5 {
+		t.Errorf("a sum of %d over %d, %v", got.Sum, got.Total, err)
 	}
 }
 

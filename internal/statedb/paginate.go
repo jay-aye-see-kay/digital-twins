@@ -117,10 +117,6 @@ func Paginate[T any](ctx context.Context, q Querier, s Spec[T]) (Paged[T], error
 	if p := s.Page; p.Offset < 0 || (p.Offset > 0 && (p.Backward || p.After != "" || p.Before != "")) {
 		return Paged[T]{}, fmt.Errorf("%w: offset %d with backward %v, after %q, before %q", ErrPageArgs, p.Offset, p.Backward, p.After, p.Before)
 	}
-	total, sum, err := count(ctx, q, s)
-	if err != nil {
-		return Paged[T]{}, err
-	}
 	query, args, err := s.statement()
 	if err != nil {
 		return Paged[T]{}, err
@@ -147,6 +143,13 @@ func Paginate[T any](ctx context.Context, q Querier, s Spec[T]) (Paged[T], error
 	}
 
 	more := len(rows) > s.Page.Size
+	// A page that has all there is says how many that is.
+	total, sum := s.Page.Offset+len(rows), 0
+	if more || s.Page.After != "" || s.Page.Before != "" || s.Page.Offset > 0 && len(rows) == 0 || s.Sum != "" {
+		if total, sum, err = count(ctx, q, s); err != nil {
+			return Paged[T]{}, err
+		}
+	}
 	if more {
 		rows = rows[:s.Page.Size]
 	}

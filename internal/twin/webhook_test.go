@@ -56,12 +56,12 @@ func TestAPayloadThatFailsIsAFault(t *testing.T) {
 	if _, _, err := tw.Do(hookedApp("bot")); !errors.Is(err, statedb.ErrFault) || !strings.Contains(err.Error(), errRender.Error()) {
 		t.Errorf("write: %v, want a fault and why", err)
 	}
-	if got, err := tw.Webhooks(); err != nil || len(got) != 0 || statusOf(t, tw) != before {
+	if got, err := tw.Outbox().ReadDeliveries(); err != nil || len(got) != 0 || statusOf(t, tw) != before {
 		t.Errorf("the write that failed left %+v, %v", got, err)
 	}
 	why = nil
 	tell(t, tw, hookedApp("bot"))
-	if got, err := tw.Webhooks(); err != nil || len(got) != 1 || got[0].State != webhook.Owed {
+	if got, err := tw.Outbox().ReadDeliveries(); err != nil || len(got) != 1 || got[0].State != webhook.Owed {
 		t.Errorf("the same write again: %+v, %v", got, err)
 	}
 }
@@ -77,7 +77,7 @@ func TestAPayloadOverTheCapIsWithheld(t *testing.T) {
 	tell(t, tw, hookedApp("bot"))
 	size++
 	tell(t, tw, hookedApp("bot2"))
-	got, err := tw.Webhooks()
+	got, err := tw.Outbox().ReadDeliveries()
 	if err != nil || len(got) != 2 {
 		t.Fatalf("%d deliveries, %v; want 2", len(got), err)
 	}

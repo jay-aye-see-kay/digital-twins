@@ -43,7 +43,7 @@ var (
 	// code, not in a write.
 	ErrCatalogue = errors.New("webhook catalogue")
 	// ErrRule means a rule of the catalogue was given what it can't use, or is the
-	// outbox's own. It breaks the twin, as a failed write does.
+	// outbox's own. It is a fault of the twin's, and undoes the write.
 	ErrRule = outbox.ErrRule
 	// ErrAttempt is the outbox's own.
 	ErrAttempt = outbox.ErrAttempt
@@ -68,8 +68,8 @@ type World struct {
 type Renderer interface {
 	// Render is the whole payload of one delivery. withheld is why the twin
 	// can't say what GitHub would send, for a payload it doesn't model all of;
-	// the delivery is then listed and never sent. An error is a bug, and breaks
-	// the twin.
+	// the delivery is then listed and never sent. An error is a bug: a
+	// fault of the twin's, which undoes the write.
 	Render(ctx context.Context, w World, p Payload) (body json.RawMessage, withheld string, err error)
 }
 

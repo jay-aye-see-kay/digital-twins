@@ -63,7 +63,7 @@ type Rendered struct {
 type Renderer interface {
 	// RenderItem is the item, or ok false for one the twin can't make as GitHub
 	// would, which is left out (docs/events-feed.md#open-questions). An error is a
-	// bug, and breaks the twin.
+	// bug: a fault of the twin's, which undoes the write.
 	RenderItem(ctx context.Context, w webhook.World, e Entry) (r Rendered, ok bool, err error)
 }
 

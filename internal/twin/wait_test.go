@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
@@ -40,7 +41,7 @@ func onWall(t *testing.T) *Twin {
 }
 
 type outcome struct {
-	Standing
+	outbox.Standing
 
 	err   error
 	after time.Duration
@@ -51,7 +52,7 @@ func waiting(ctx context.Context, tw *Twin, timeout time.Duration) <-chan outcom
 	out := make(chan outcome, 1)
 	began := time.Now() //nolint:forbidigo // the bubble's
 	go func() {
-		got, err := tw.Wait(ctx, timeout)
+		got, err := tw.Outbox().Wait(ctx, timeout)
 		out <- outcome{got, err, time.Since(began)} //nolint:forbidigo // the bubble's
 	}()
 	synctest.Wait()
@@ -75,13 +76,13 @@ func TestWait(t *testing.T) {
 			t.Errorf("nothing is owed: %+v", o)
 		}
 		tell(t, tw, hookedApp("bot")) // owed, and nobody sends it
-		if o := <-waiting(t.Context(), tw, time.Minute); !errors.Is(o.err, ErrWaitTimeout) || o.after != time.Minute || o.Settled || o.NextDue == nil {
+		if o := <-waiting(t.Context(), tw, time.Minute); !errors.Is(o.err, outbox.ErrWaitTimeout) || o.after != time.Minute || o.Settled || o.NextDue == nil {
 			t.Errorf("never settled: %+v", o)
 		}
 		ctx, cancel := context.WithCancel(t.Context())
 		got := waiting(ctx, tw, time.Minute)
 		cancel()
-		if o := <-got; !errors.Is(o.err, ErrWaitStopped) || errors.Is(o.err, ErrWaitTimeout) || o.after != 0 {
+		if o := <-got; !errors.Is(o.err, outbox.ErrWaitStopped) || errors.Is(o.err, outbox.ErrWaitTimeout) || o.after != 0 {
 			t.Errorf("stopped: %+v", o)
 		}
 	})
@@ -98,7 +99,7 @@ func TestABlockedDeliveryNeverSettles(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		kept := keeping(ctx, tw)
 		for range 2 { // as it is blocked, and once it is
-			if o := <-got; !errors.Is(o.err, ErrNeverSettles) || o.after != 0 || !strings.Contains(o.err.Error(), "--webhook-allow 203.0.113.1:80") {
+			if o := <-got; !errors.Is(o.err, outbox.ErrNeverSettles) || o.after != 0 || !strings.Contains(o.err.Error(), "--webhook-allow 203.0.113.1:80") {
 				t.Errorf("%+v", o)
 			}
 			got = waiting(t.Context(), tw, time.Minute)
@@ -118,7 +119,7 @@ func TestOneSender(t *testing.T) {
 		tw := onWall(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		kept := keeping(ctx, tw)
-		if _, err := tw.Deliver(ctx, 0); !errors.Is(err, ErrDeliversItself) {
+		if _, err := tw.Outbox().Deliver(ctx, 0); !errors.Is(err, outbox.ErrDeliversItself) {
 			t.Errorf("deliver: %v", err)
 		}
 		cancel()
