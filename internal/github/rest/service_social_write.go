@@ -153,11 +153,7 @@ func (x *exchange) subscriptionBody(r orgdb.Repo, sub orgdb.Subscription) (*oas.
 	o := newObj().set("subscribed", sub.State == orgdomain.Subscribed).set("ignored", sub.State == orgdomain.Ignored).
 		set("reason", nil).set("created_at", timestamp(sub.CreatedAt)).
 		set("url", api+"/subscription").set("repository_url", api)
-	var out oas.RepositorySubscription
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.RepositorySubscription](o)
 }
 
 // ActivityDeleteRepoSubscription is DELETE /repos/{owner}/{repo}/subscription:

@@ -307,11 +307,7 @@ func (s *service) namePattern(ctx context.Context, x *exchange, v auth.Viewer, r
 	}
 	for _, n := range all {
 		if n.ID == int64(id) {
-			var out oas.DeploymentBranchPolicy
-			if err := decodeInto(namePatternObj(n), &out); err != nil {
-				return nil, err
-			}
-			return &out, nil
+			return bodyOf[oas.DeploymentBranchPolicy](namePatternObj(n))
 		}
 	}
 	return nil, x.notFound()
@@ -339,11 +335,7 @@ func (s *service) ReposListDeploymentBranchPolicies(ctx context.Context, params 
 	for i := args.Offset; i < len(all) && i < args.Offset+args.Size; i++ {
 		objs = append(objs, namePatternObj(all[i]))
 	}
-	var out oas.ReposListDeploymentBranchPoliciesOK
-	if err := decodeInto(newObj().set("total_count", len(all)).set("branch_policies", objs), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.ReposListDeploymentBranchPoliciesOK](newObj().set("total_count", len(all)).set("branch_policies", objs))
 }
 
 // ReposGetDeploymentBranchPolicy is GET

@@ -90,11 +90,7 @@ func (x *exchange) orgWebhookObj(org orgdb.Account, h orgdb.OwnWebhook) *obj {
 
 // orgWebhookBody is the webhook as an answer.
 func (x *exchange) orgWebhookBody(o orgdb.Org, h orgdb.OwnWebhook) (*oas.OrgHook, error) {
-	var out oas.OrgHook
-	if err := decodeInto(x.orgWebhookObj(o.Account, h), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrgHook](x.orgWebhookObj(o.Account, h))
 }
 
 // orgWebhookRefusals answer the check refusing an organisation's webhook.
@@ -118,11 +114,7 @@ func (s *service) OrgsListWebhooks(ctx context.Context, params oas.OrgsListWebho
 	if err != nil {
 		return nil, err
 	}
-	objs := make([]*obj, len(page))
-	for i, h := range page {
-		objs[i] = x.orgWebhookObj(o.Account, h)
-	}
-	out, err := decodeAll[oas.OrgHook](objs)
+	out, err := decodeEach[oas.OrgHook](page, func(h orgdb.OwnWebhook) *obj { return x.orgWebhookObj(o.Account, h) })
 	if err != nil {
 		return nil, err
 	}

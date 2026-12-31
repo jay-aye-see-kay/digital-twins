@@ -76,9 +76,5 @@ func (s *service) PullsDismissReview(ctx context.Context, req *oas.PullsDismissR
 	if err != nil {
 		return nil, fmt.Errorf("the dismissed review: %w", err)
 	}
-	var out oas.PullRequestReview
-	if err := decodeInto(x.review(got), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.PullRequestReview](x.review(got))
 }

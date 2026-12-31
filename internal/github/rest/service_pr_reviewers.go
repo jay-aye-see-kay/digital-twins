@@ -209,13 +209,5 @@ func (s *service) reviewRequestAnswer(ctx context.Context, x *exchange, v auth.V
 	if err != nil {
 		return nil, err
 	}
-	o, err := s.pullObj(ctx, x, v, p, false)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.PullRequestSimple
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.PullRequestSimple](s.pullObj(ctx, x, v, p, false))
 }

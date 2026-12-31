@@ -125,15 +125,7 @@ func (s *service) installationObj(ctx context.Context, x *exchange, in orgdb.Ins
 }
 
 func (s *service) installation(ctx context.Context, x *exchange, in orgdb.Installation) (*oas.Installation, error) {
-	o, err := s.installationObj(ctx, x, in)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.Installation
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.Installation](s.installationObj(ctx, x, in))
 }
 
 // AppsGetAuthenticated is GET /app: the App its JWT names.
@@ -148,15 +140,11 @@ func (s *service) AppsGetAuthenticated(ctx context.Context) (oas.NilIntegration,
 		return oas.NilIntegration{}, fmt.Errorf("installations: %w", err)
 	}
 	n := len(ins)
-	o, err := s.appObj(x, a, &n)
+	out, err := represented[oas.Integration](s.appObj(x, a, &n))
 	if err != nil {
 		return oas.NilIntegration{}, err
 	}
-	var out oas.Integration
-	if err := decodeInto(o, &out); err != nil {
-		return oas.NilIntegration{}, err
-	}
-	return oas.NewNilIntegration(out), nil
+	return oas.NewNilIntegration(*out), nil
 }
 
 // AppsGetBySlug is GET /apps/{app_slug}: 404 for an App the caller may not
@@ -182,15 +170,11 @@ func (s *service) AppsGetBySlug(ctx context.Context, params oas.AppsGetBySlugPar
 	if !sees {
 		return nil, x.notFound()
 	}
-	o, err := s.appObj(x, a, nil)
+	out, err := represented[oas.Integration](s.appObj(x, a, nil))
 	if err != nil {
 		return nil, err
 	}
-	var out oas.Integration
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	res := oas.NewNilIntegration(out)
+	res := oas.NewNilIntegration(*out)
 	return &res, nil
 }
 
@@ -536,11 +520,7 @@ func (s *service) tokenBody(ctx context.Context, x *exchange, bot, token string)
 		}
 		o.set("repositories", objs)
 	}
-	var out oas.InstallationToken
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.InstallationToken](o)
 }
 
 // AppsRevokeInstallationAccessToken is DELETE /installation/token: the

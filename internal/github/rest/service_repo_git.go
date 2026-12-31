@@ -378,11 +378,7 @@ func (s *service) forkAnswer(ctx context.Context, x *exchange, v auth.Viewer, fu
 	}
 	o.without(append(mergeSettingFields(), "temp_clone_token", "security_and_analysis")...)
 	o.set("network_count", 0)
-	var body oas.FullRepository
-	if err := decodeInto(o, &body); err != nil {
-		return nil, err
-	}
-	return &body, nil
+	return bodyOf[oas.FullRepository](o)
 }
 
 // mergeSettingFields are the repository's merge settings, which a writer

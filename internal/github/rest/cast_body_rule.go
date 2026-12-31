@@ -1,9 +1,7 @@
 package rest
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
 	"net/http"
 	"slices"
 )
@@ -39,14 +37,11 @@ func profileStrings() []string {
 // PATCH /user's strings (GitHub took {"bio":5} as "5", captured:
 // org-writes-profile-1 006; believed for the other fields).
 func castBodyRule(x *exchange, r *http.Request) {
-	if r.Body == nil || (x.op.id != opReposUpdate && x.op.id != opUsersUpdateSelf) {
+	if x.op.id != opReposUpdate && x.op.id != opUsersUpdateSelf {
 		return
 	}
-	raw, err := io.ReadAll(r.Body)
-	_ = r.Body.Close()
-	r.Body = io.NopCloser(bytes.NewReader(raw))
-	var fields map[string]json.RawMessage
-	if err != nil || json.Unmarshal(raw, &fields) != nil {
+	fields, ok := bodyFields(r)
+	if !ok {
 		return // the decoder's own answer (badBody)
 	}
 	cast := false
@@ -68,12 +63,7 @@ func castBodyRule(x *exchange, r *http.Request) {
 			cast = true
 		}
 	}
-	if !cast {
-		return
+	if cast {
+		setBody(r, fields)
 	}
-	b, err := json.Marshal(fields)
-	if err != nil {
-		return
-	}
-	r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
 }

@@ -444,11 +444,7 @@ func (s *service) TeamsDeleteInOrg(ctx context.Context, params oas.TeamsDeleteIn
 // /orgs/{org}/teams/{team_slug}/memberships/{username} shows it.
 func (x *exchange) teamMembershipBody(t orgdb.Team, login string, role orgdomain.TeamRole, state string) (*oas.TeamMembership, error) {
 	o := newObj().set("url", x.teamAPI(t)+"/memberships/"+login).set("role", string(role)).set("state", state)
-	var out oas.TeamMembership
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.TeamMembership](o)
 }
 
 // TeamsAddOrUpdateMembershipForUserInOrg is PUT

@@ -319,15 +319,7 @@ func (s *service) readme(ctx context.Context, x *exchange, v auth.Viewer, owner,
 	if x.media == mediaRaw {
 		return nil, x.rawFile(g.Store, e.sha)
 	}
-	o, err := x.fileObj(g.Store, r.FullName(), name, e)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.ContentFile
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.ContentFile](x.fileObj(g.Store, r.FullName(), name, e))
 }
 
 // ReposGetReadme is GET /repos/{owner}/{repo}/readme: the root's readme.

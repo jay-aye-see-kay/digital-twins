@@ -1,12 +1,10 @@
 package rest
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -60,14 +58,11 @@ func reactionCreateOp(id string) bool {
 // the schema check's words (captured: issues-rest 189). It reads the raw
 // body (rest.go's serve), and reports whether it answered.
 func reactionBodyRule(x *exchange, r *http.Request) bool {
-	if r.Body == nil || !reactionCreateOp(x.op.id) {
+	if !reactionCreateOp(x.op.id) {
 		return false
 	}
-	raw, err := io.ReadAll(r.Body)
-	_ = r.Body.Close()
-	r.Body = io.NopCloser(bytes.NewReader(raw))
-	var fields map[string]json.RawMessage
-	if err != nil || json.Unmarshal(raw, &fields) != nil {
+	fields, ok := bodyFields(r)
+	if !ok {
 		return false // the decoder's own answer (badBody)
 	}
 	var content string

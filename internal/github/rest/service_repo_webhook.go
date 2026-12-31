@@ -104,11 +104,7 @@ func webhookPath(id int64) string { return fmt.Sprintf("/hooks/%d", id) }
 
 // repoWebhookBody is the webhook as an answer.
 func (x *exchange) repoWebhookBody(r orgdb.Repo, h orgdb.OwnWebhook) (*oas.Hook, error) {
-	var out oas.Hook
-	if err := decodeInto(x.repoWebhookObj(r, h), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Hook](x.repoWebhookObj(r, h))
 }
 
 // ReposListWebhooks is GET /repos/{owner}/{repo}/hooks, in the order they were
@@ -127,11 +123,7 @@ func (s *service) ReposListWebhooks(ctx context.Context, params oas.ReposListWeb
 	if err != nil {
 		return nil, err
 	}
-	objs := make([]*obj, len(page))
-	for i, h := range page {
-		objs[i] = x.repoWebhookObj(r, h)
-	}
-	out, err := decodeAll[oas.Hook](objs)
+	out, err := decodeEach[oas.Hook](page, func(h orgdb.OwnWebhook) *obj { return x.repoWebhookObj(r, h) })
 	if err != nil {
 		return nil, err
 	}

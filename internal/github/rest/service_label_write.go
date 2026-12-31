@@ -458,11 +458,7 @@ func (s *service) IssuesListLabelsOnIssue(ctx context.Context, params oas.Issues
 	if err != nil {
 		return nil, fmt.Errorf("labels: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, l := range page.Items {
-		objs[i] = x.labelObj(l)
-	}
-	items, err := decodeAll[oas.Label](objs)
+	items, err := decodeEach[oas.Label](page.Items, x.labelObj)
 	if err != nil {
 		return nil, err
 	}

@@ -238,11 +238,7 @@ func (s *service) invitationBody(ctx context.Context, x *exchange, v auth.Viewer
 	if err != nil {
 		return nil, fmt.Errorf("invitation: %w", err)
 	}
-	var body oas.RepositoryInvitation
-	if err := decodeInto(x.repoInvitation(in), &body); err != nil {
-		return nil, err
-	}
-	return &body, nil
+	return bodyOf[oas.RepositoryInvitation](x.repoInvitation(in))
 }
 
 // ReposRemoveCollaborator is DELETE

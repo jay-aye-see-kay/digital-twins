@@ -1,12 +1,10 @@
 package rest
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -67,14 +65,11 @@ var lockReasons = []string{"off-topic", "too heated", "resolved", "spam"} //noli
 //   - lock: a lock_reason outside its enum is GitHub's schema error
 //     (captured: 079).
 func issueBodyRule(x *exchange, r *http.Request) bool {
-	if r.Body == nil || (x.op.id != opIssuesCreate && x.op.id != opIssuesUpdate && x.op.id != opIssuesLock) {
+	if x.op.id != opIssuesCreate && x.op.id != opIssuesUpdate && x.op.id != opIssuesLock {
 		return false
 	}
-	raw, err := io.ReadAll(r.Body)
-	_ = r.Body.Close()
-	r.Body = io.NopCloser(bytes.NewReader(raw))
-	var fields map[string]json.RawMessage
-	if err != nil || json.Unmarshal(raw, &fields) != nil {
+	fields, ok := bodyFields(r)
+	if !ok {
 		return false // the decoder's own answer (badBody)
 	}
 	text := func(k string) (string, bool, bool) { // value, a string, present
@@ -95,11 +90,7 @@ func issueBodyRule(x *exchange, r *http.Request) bool {
 	case opIssuesUpdate:
 		if s, isString, ok := text("state"); ok && isString && s != stateOpen && s != stateClosed {
 			delete(fields, "state")
-			b, err := json.Marshal(fields)
-			if err != nil {
-				return false
-			}
-			r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
+			setBody(r, fields)
 		}
 		if s, isString, ok := text("state_reason"); ok && isString && !validStateReason(s) {
 			x.problem = &problem{status: http.StatusUnprocessableEntity, message: msgBadStateReason, docs: x.op.docs}
@@ -523,15 +514,7 @@ func (s *service) IssuesUpdate(ctx context.Context, req oas.OptIssuesUpdateReq, 
 			return nil, err
 		}
 	}
-	o, err := s.issueObj(ctx, x, v, is)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.IssuesUpdateOK
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.IssuesUpdateOK](s.issueObj(ctx, x, v, is))
 }
 
 // mayUpdate refuses an update of an issue or a pull request by someone blocked, where it is

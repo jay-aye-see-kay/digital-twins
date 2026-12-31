@@ -141,11 +141,7 @@ func (s *service) reviewAnswer(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return nil, fmt.Errorf("the review just written: %w", err)
 	}
-	var out oas.PullRequestReview
-	if err := decodeInto(x.review(r), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.PullRequestReview](x.review(r))
 }
 
 // appDismissal is reviewwrite's refusal of an App's token. A person's write

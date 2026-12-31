@@ -49,11 +49,7 @@ func (s *service) webhookConfig(ctx context.Context, x *exchange, a orgdb.App) (
 }
 
 func webhookConfigBody(h orgdb.Webhook) (*oas.WebhookConfig, error) {
-	var out oas.WebhookConfig
-	if err := decodeInto(hookConfigObj(h), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.WebhookConfig](hookConfigObj(h))
 }
 
 // hookConfigObj is a webhook's configuration as GitHub shows it: here, and in a

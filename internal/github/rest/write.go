@@ -1,10 +1,12 @@
 package rest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"slices"
@@ -192,35 +194,13 @@ func (s *service) command(x *exchange, v auth.Viewer, p write.Payload, r refusal
 
 // commandWrite is command, with the write made: for a write whose
 // answer reads back what the write made by its ID (a key's is the write's).
+// It is the zero one where the answer to a refusal is no error, as to a star given twice.
 func (s *service) commandWrite(x *exchange, v auth.Viewer, p write.Payload, r refusals) (write.Write, error) {
-	if x.appUnrenderable {
-		return write.Write{}, x.notImplemented(unrenderableApp) // before writing what no read could serve
+	writes, err := s.commandAll(x, v, []cause{{payload: p, refusals: r}})
+	if err != nil || len(writes) == 0 {
+		return write.Write{}, err
 	}
-	c := x.cred // the event names the token's installation (Writer)
-	if c.Viewer != v {
-		c = auth.Credential{Viewer: v}
-	}
-	w, err := s.writer.Write(c, p)
-	if err == nil {
-		return w, nil
-	}
-	if errors.Is(err, orgdomain.ErrAppPermission) {
-		return write.Write{}, x.bot() // whatever the operation says of a person
-	}
-	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {
-		return write.Write{}, x.notImplemented(prdomain.OwnersCase(err)) // whatever the operation
-	}
-	if errors.Is(err, prdomain.ErrQueueUnmodelled) {
-		return write.Write{}, x.notImplemented(prdomain.QueueCase(err))
-	}
-	k := orgdomain.RefusalOf(err)
-	if k == orgdomain.NotRefused {
-		return write.Write{}, fmt.Errorf("write: %w", err)
-	}
-	if answer := r.answerTo(err, k); answer != nil {
-		return write.Write{}, answer()
-	}
-	return write.Write{}, fmt.Errorf("%w: %s: %w", errUnmapped, x.op.id, err)
+	return writes[0], nil
 }
 
 // cause is one write of a write that writes several, with the operation's
@@ -264,9 +244,9 @@ func (x *exchange) domainRefused(r refusals, err error) error {
 func (s *service) writeAll(x *exchange, v auth.Viewer) pullwrite.WriteAll {
 	return func(ps ...write.Payload) ([]write.Write, int, error) {
 		if x.appUnrenderable {
-			return nil, -1, x.notImplemented(unrenderableApp) // as commandWrite
+			return nil, -1, x.notImplemented(unrenderableApp) // before writing what no read could serve
 		}
-		c := x.cred
+		c := x.cred // the write names the token's installation (Writer)
 		if c.Viewer != v {
 			c = auth.Credential{Viewer: v}
 		}
@@ -275,9 +255,9 @@ func (s *service) writeAll(x *exchange, v auth.Viewer) pullwrite.WriteAll {
 		case err == nil:
 			return writes, -1, nil
 		case errors.Is(err, orgdomain.ErrAppPermission):
-			return nil, -1, x.bot()
+			return nil, -1, x.bot() // whatever the operation says of a person
 		case errors.Is(err, prdomain.ErrOwnersUnmodelled):
-			return nil, -1, x.notImplemented(prdomain.OwnersCase(err)) // as commandWrite
+			return nil, -1, x.notImplemented(prdomain.OwnersCase(err)) // whatever the operation
 		case errors.Is(err, prdomain.ErrQueueUnmodelled):
 			return nil, -1, x.notImplemented(prdomain.QueueCase(err))
 		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
@@ -364,6 +344,26 @@ func jsonBody(r *http.Request) {
 		return
 	}
 	r.Header.Set("Content-Type", "application/json")
+}
+
+// bodyFields are the members of a request's JSON object, for what GitHub does with a body before,
+// or instead of, what the generated decoder would. The body is still there to read. ok is false
+// for one that isn't an object.
+func bodyFields(r *http.Request) (fields map[string]json.RawMessage, ok bool) {
+	if r.Body == nil {
+		return nil, false
+	}
+	raw, err := io.ReadAll(r.Body)
+	_ = r.Body.Close()
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	ok = err == nil && json.Unmarshal(raw, &fields) == nil
+	return fields, ok
+}
+
+// setBody gives the generated decoder these members (bodyFields) in place of those sent.
+func setBody(r *http.Request, fields map[string]json.RawMessage) {
+	raw, _ := json.Marshal(fields) //nolint:errchkjson // each was read as JSON
+	r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
 }
 
 // Body fields the refusals below name.

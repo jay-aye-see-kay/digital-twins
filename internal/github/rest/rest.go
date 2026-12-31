@@ -66,13 +66,10 @@ type Random interface {
 }
 
 // Writer is the one write function as a write operation reaches it
-// (twin.Writer): one write caused by the actor, stamped with the clock's now,
+// (twin.Writer): writes caused by the actor, all or nothing, stamped with the clock's now,
 // checked by the domains and applied to the state before it returns, or
-// the check's refusal. write.go is how an operation uses it.
+// the check's refusal and which payload it was of. write.go is how an operation uses it.
 type Writer interface {
-	Write(c orgdb.Credential, p write.Payload) (write.Write, error)
-	// WriteAll writes several, all or nothing, at the same second, and
-	// says which payload a refusal was of (card 091).
 	WriteAll(c orgdb.Credential, ps ...write.Payload) ([]write.Write, int, error)
 }
 

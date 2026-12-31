@@ -248,15 +248,7 @@ func (s *service) PullsGet(ctx context.Context, params oas.PullsGetParams) (oas.
 	if x.media != "" {
 		return nil, s.pullText(ctx, x, v, p)
 	}
-	o, err := s.pullObj(ctx, x, v, p, true)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.PullRequest
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.PullRequest](s.pullObj(ctx, x, v, p, true))
 }
 
 // PullsCheckIfMerged is GET /repos/{owner}/{repo}/pulls/{pull_number}/merge:
@@ -294,11 +286,7 @@ func (s *service) PullsListFiles(ctx context.Context, params oas.PullsListFilesP
 	if err != nil {
 		return nil, fmt.Errorf("files: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, f := range page.Items {
-		objs[i] = x.file(p, f)
-	}
-	items, err := decodeAll[oas.DiffEntry](objs)
+	items, err := decodeEach[oas.DiffEntry](page.Items, func(f prdb.File) *obj { return x.file(p, f) })
 	if err != nil {
 		return nil, err
 	}
@@ -323,11 +311,7 @@ func (s *service) PullsListCommits(ctx context.Context, params oas.PullsListComm
 	if err != nil {
 		return nil, fmt.Errorf("commits: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, c := range page.Items {
-		objs[i] = x.commit(c.Commit)
-	}
-	items, err := decodeAll[oas.Commit](objs)
+	items, err := decodeEach[oas.Commit](page.Items, func(c prdb.PullCommit) *obj { return x.commit(c.Commit) })
 	if err != nil {
 		return nil, err
 	}
@@ -371,11 +355,7 @@ func (s *service) PullsListReviews(ctx context.Context, params oas.PullsListRevi
 	if err != nil {
 		return nil, fmt.Errorf("reviews: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, r := range page.Items {
-		objs[i] = x.review(r)
-	}
-	items, err := decodeAll[oas.PullRequestReview](objs)
+	items, err := decodeEach[oas.PullRequestReview](page.Items, x.review)
 	if err != nil {
 		return nil, err
 	}
@@ -412,11 +392,7 @@ func (s *service) PullsGetReview(ctx context.Context, params oas.PullsGetReviewP
 	if err != nil {
 		return nil, err
 	}
-	var out oas.PullRequestReview
-	if err := decodeInto(x.review(r), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.PullRequestReview](x.review(r))
 }
 
 // PullsListCommentsForReview is GET
@@ -543,15 +519,7 @@ func (s *service) PullsGetReviewComment(ctx context.Context, params oas.PullsGet
 	if err != nil {
 		return nil, err
 	}
-	o, err := s.reviewComment(ctx, x, v, c, true)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.PullRequestReviewComment
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.PullRequestReviewComment](s.reviewComment(ctx, x, v, c, true))
 }
 
 // issueComments builds a list of issue comments.
@@ -676,15 +644,7 @@ func (s *service) IssuesGetComment(ctx context.Context, params oas.IssuesGetComm
 	if err != nil {
 		return nil, err
 	}
-	o, err := s.issueComment(ctx, x, v, c)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.IssueComment
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.IssueComment](s.issueComment(ctx, x, v, c))
 }
 
 // reactionsParams are a reactions list's parameters.
@@ -709,11 +669,7 @@ func (s *service) reactionList(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return nil, oas.OptString{}, fmt.Errorf("reactions: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, r := range page.Items {
-		objs[i] = x.reaction(r)
-	}
-	items, err := decodeAll[oas.Reaction](objs)
+	items, err := decodeEach[oas.Reaction](page.Items, x.reaction)
 	return items, optLink(x.link(path, pg, page.Total)), err
 }
 

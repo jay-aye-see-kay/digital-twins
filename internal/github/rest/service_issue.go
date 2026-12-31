@@ -79,11 +79,7 @@ func (s *service) IssuesGet(ctx context.Context, params oas.IssuesGetParams) (oa
 		return nil, err
 	}
 	x.lastModified = p.UpdatedAt
-	var out oas.Issue
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Issue](o)
 }
 
 // IssuesListForRepo is GET /repos/{owner}/{repo}/issues. Observed 2026-12-01:

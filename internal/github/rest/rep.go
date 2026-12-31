@@ -150,6 +150,41 @@ func decodeInto(o *obj, v coder) error {
 	return nil
 }
 
+// bodyOf is o as a generated type (decodeInto).
+func bodyOf[T any, P interface {
+	*T
+	coder
+}](o *obj) (P, error) {
+	out := P(new(T))
+	if err := decodeInto(o, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// represented is bodyOf an object that may not have been made, for why it wasn't.
+func represented[T any, P interface {
+	*T
+	coder
+}](o *obj, err error) (P, error) {
+	if err != nil {
+		return nil, err
+	}
+	return bodyOf[T, P](o)
+}
+
+// decodeEach is bodyOf each of a list, as object makes them.
+func decodeEach[T any, P interface {
+	*T
+	coder
+}, E any](list []E, object func(E) *obj) ([]T, error) {
+	objs := make([]*obj, len(list))
+	for i, e := range list {
+		objs[i] = object(e)
+	}
+	return decodeAll[T, P](objs)
+}
+
 // decodeAll is decodeInto for each of a list.
 func decodeAll[T any, P interface {
 	*T

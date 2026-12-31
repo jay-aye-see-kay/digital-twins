@@ -231,11 +231,7 @@ func (s *service) wholeDelivery(x *exchange, all []webhook.Delivery, id int) (*o
 	o := deliveryObj(d).set("url", d.Hook.URL).
 		set("request", newObj().set("headers", sent).set("payload", payload)).
 		set("response", response)
-	var out oas.HookDelivery
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.HookDelivery](o)
 }
 
 // requestPayload is the JSON a delivery's body holds.

@@ -172,13 +172,9 @@ func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return nil, fmt.Errorf("the new review comment: %w", err)
 	}
-	o, err := s.reviewComment(ctx, x, v, c, true)
+	out, err := represented[oas.PullRequestReviewComment](s.reviewComment(ctx, x, v, c, true))
 	if err != nil {
 		return nil, err
 	}
-	var out oas.PullRequestReviewComment
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &oas.PullRequestReviewCommentHeaders{Location: oas.NewOptString(out.URL), Response: out}, nil
+	return &oas.PullRequestReviewCommentHeaders{Location: oas.NewOptString(out.URL), Response: *out}, nil
 }

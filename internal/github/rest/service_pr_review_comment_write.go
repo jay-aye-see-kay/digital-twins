@@ -91,15 +91,7 @@ func (s *service) PullsUpdateReviewComment(ctx context.Context, req *oas.PullsUp
 	if err != nil {
 		return nil, fmt.Errorf("the edited review comment: %w", err)
 	}
-	o, err := s.reviewComment(ctx, x, v, c, true)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.PullRequestReviewComment
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.PullRequestReviewComment](s.reviewComment(ctx, x, v, c, true))
 }
 
 // PullsDeleteReviewComment is DELETE
@@ -168,9 +160,5 @@ func (s *service) PullsUpdateReview(ctx context.Context, req *oas.PullsUpdateRev
 	if err != nil {
 		return nil, fmt.Errorf("the edited review: %w", err)
 	}
-	var out oas.PullRequestReview
-	if err := decodeInto(x.review(r), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.PullRequestReview](x.review(r))
 }

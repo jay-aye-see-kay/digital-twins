@@ -180,11 +180,7 @@ func (s *service) branchWithProtection(ctx context.Context, x *exchange, v auth.
 		set("_links", newObj().set("html", webURL+r.FullName()+"/tree/"+name).set("self", self)).
 		set("protected", b.Protected[name]).set("protection", p).
 		set("protection_url", self+"/protection")
-	var out oas.BranchWithProtection
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.BranchWithProtection](o)
 }
 
 // ReposGetBranch is GET /repos/{owner}/{repo}/branches/{branch}: the branch,
@@ -300,11 +296,7 @@ func (s *service) ReposMerge(ctx context.Context, req *oas.ReposMergeReq, params
 		return nil, err
 	}
 	x.location = x.repoAPI(r.FullName()) + "/commits/" + tip.SHA
-	var out oas.Commit
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Commit](o)
 }
 
 // The words of a sync refused, which are the description's of its statuses:

@@ -180,9 +180,5 @@ func (s *service) ActionsReviewPendingDeploymentsForRun(ctx context.Context, req
 	if err != nil {
 		return nil, fmt.Errorf("the deployments of the jobs reviewed: %w", err)
 	}
-	objs := make([]*obj, len(deployments))
-	for i, d := range deployments {
-		objs[i] = x.deploymentObj(r.FullName(), d)
-	}
-	return decodeAll[oas.Deployment](objs)
+	return decodeEach[oas.Deployment](deployments, func(d prdb.Deployment) *obj { return x.deploymentObj(r.FullName(), d) })
 }

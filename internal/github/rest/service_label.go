@@ -40,11 +40,7 @@ func (s *service) IssuesListLabelsForRepo(ctx context.Context, params oas.Issues
 	if err != nil {
 		return nil, fmt.Errorf("labels: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, l := range page.Items {
-		objs[i] = x.labelObj(l)
-	}
-	items, err := decodeAll[oas.Label](objs)
+	items, err := decodeEach[oas.Label](page.Items, x.labelObj)
 	if err != nil {
 		return nil, err
 	}
@@ -69,9 +65,5 @@ func (s *service) IssuesGetLabel(ctx context.Context, params oas.IssuesGetLabelP
 		return nil, fmt.Errorf("label: %w", err)
 	}
 	x.lastModified = l.UpdatedAt
-	var out oas.Label
-	if err := decodeInto(x.labelObj(l), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Label](x.labelObj(l))
 }

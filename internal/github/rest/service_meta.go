@@ -17,11 +17,7 @@ import (
 // (card 040): no capture of GET / exists yet (scripts/capture/root.sh).
 func (s *service) MetaRoot(ctx context.Context) (*oas.Root, error) {
 	x := exchangeFrom(ctx)
-	var out oas.Root
-	if err := decodeInto(x.root(), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Root](x.root())
 }
 
 // metaJSON is GET /meta's body: GitHub-wide constants (its SSH keys and

@@ -298,11 +298,7 @@ func (s *service) orgInvitationBody(ctx context.Context, x *exchange, o orgdb.Or
 	if err != nil {
 		return nil, err
 	}
-	var out oas.OrganizationInvitation
-	if err := decodeInto(x.invitation(o, in, zone), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrganizationInvitation](x.invitation(o, in, zone))
 }
 
 // OrgsCancelInvitation is DELETE /orgs/{org}/invitations/{invitation_id}:
@@ -397,11 +393,7 @@ func (s *service) membershipBody(ctx context.Context, x *exchange, v auth.Viewer
 	if err != nil {
 		return nil, fmt.Errorf("membership: %w", err)
 	}
-	var out oas.OrgMembership
-	if err := decodeInto(x.membership(m), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrgMembership](x.membership(m))
 }
 
 // OrgsRemoveMembershipForUser is DELETE /orgs/{org}/memberships/{username}:
@@ -511,17 +503,9 @@ func (s *service) OrgsUpdateMembershipForAuthenticatedUser(ctx context.Context, 
 		if m, err = s.reader.OwnMembership(ctx, a, params.Org); err != nil {
 			return nil, fmt.Errorf("membership: %w", err)
 		}
-		var out oas.OrgsUpdateMembershipForAuthenticatedUserAccepted
-		if err := decodeInto(x.membership(m), &out); err != nil {
-			return nil, err
-		}
-		return &out, nil
+		return bodyOf[oas.OrgsUpdateMembershipForAuthenticatedUserAccepted](x.membership(m))
 	}
-	var out oas.OrgsUpdateMembershipForAuthenticatedUserOK
-	if err := decodeInto(x.membership(m), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrgsUpdateMembershipForAuthenticatedUserOK](x.membership(m))
 }
 
 // publicMember is the viewer's active membership that a public membership

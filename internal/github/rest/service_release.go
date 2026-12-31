@@ -70,15 +70,7 @@ func (s *service) release(ctx context.Context, x *exchange, v auth.Viewer, repo 
 	if err != nil {
 		return nil, err
 	}
-	o, err := s.withReleaseReactions(ctx, x, v, x.releaseObj(repo, r, assets), repo, r)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.Release
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.Release](s.withReleaseReactions(ctx, x, v, x.releaseObj(repo, r, assets), repo, r))
 }
 
 // releaseRead answers a release read's error: one that isn't there, or that

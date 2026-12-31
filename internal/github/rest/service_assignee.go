@@ -179,11 +179,7 @@ func (s *service) issueAnswer(ctx context.Context, x *exchange, v auth.Viewer, o
 		}
 		o.set("assignee", first)
 	}
-	var out oas.Issue
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Issue](o)
 }
 
 // assigned are the logins assigned to the issue, by folded login.

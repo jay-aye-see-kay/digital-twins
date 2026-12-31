@@ -30,11 +30,7 @@ func (s *service) OrgsGet(ctx context.Context, params oas.OrgsGetParams) (oas.Or
 		return nil, err
 	}
 	x.lastModified = o.UpdatedAt // captured: its updated_at
-	var out oas.OrganizationFull
-	if err := decodeInto(x.orgFull(o, f), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrganizationFull](x.orgFull(o, f))
 }
 
 // OrgsListForAuthenticatedUser is GET /user/orgs: the organisations the user
@@ -53,11 +49,7 @@ func (s *service) OrgsListForAuthenticatedUser(ctx context.Context, params oas.O
 	if err != nil {
 		return nil, fmt.Errorf("organizations: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, o := range page.Items {
-		objs[i] = x.orgSimple(o.Account)
-	}
-	items, err := decodeAll[oas.OrganizationSimple](objs)
+	items, err := decodeEach[oas.OrganizationSimple](page.Items, func(o orgdb.Org) *obj { return x.orgSimple(o.Account) })
 	if err != nil {
 		return nil, err
 	}
@@ -240,11 +232,7 @@ func (s *service) OrgsGetMembershipForUser(ctx context.Context, params oas.OrgsG
 	case err != nil:
 		return nil, fmt.Errorf("membership: %w", err)
 	}
-	var out oas.OrgMembership
-	if err := decodeInto(x.membership(m), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrgMembership](x.membership(m))
 }
 
 // OrgsListMembershipsForAuthenticatedUser is GET /user/memberships/orgs:
@@ -269,11 +257,7 @@ func (s *service) OrgsListMembershipsForAuthenticatedUser(ctx context.Context, p
 	if err != nil {
 		return nil, fmt.Errorf("memberships: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, m := range page.Items {
-		objs[i] = x.membership(m)
-	}
-	items, err := decodeAll[oas.OrgMembership](objs)
+	items, err := decodeEach[oas.OrgMembership](page.Items, x.membership)
 	if err != nil {
 		return nil, err
 	}
@@ -296,11 +280,7 @@ func (s *service) OrgsGetMembershipForAuthenticatedUser(ctx context.Context, par
 	case err != nil:
 		return nil, fmt.Errorf("membership: %w", err)
 	}
-	var out oas.OrgMembership
-	if err := decodeInto(x.membership(m), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrgMembership](x.membership(m))
 }
 
 // invitation is organization-invitation. login is null for an invitation

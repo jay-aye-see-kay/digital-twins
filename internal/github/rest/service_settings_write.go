@@ -332,11 +332,7 @@ func (s *service) writtenRepo(ctx context.Context, x *exchange, v auth.Viewer, f
 	case r.Security != nil:
 		o.set("security_and_analysis", securityAndAnalysis(*r.Security))
 	}
-	var body oas.FullRepository
-	if err := decodeInto(o, &body); err != nil {
-		return nil, err
-	}
-	return &body, nil
+	return bodyOf[oas.FullRepository](o)
 }
 
 // orgUpdate is what a PATCH body asks of an organisation: its profile
@@ -444,9 +440,5 @@ func (s *service) OrgsUpdate(ctx context.Context, req oas.OptOrgsUpdateReq, para
 	if err != nil {
 		return nil, err
 	}
-	var out oas.OrganizationFull
-	if err := decodeInto(x.orgFull(o, f), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrganizationFull](x.orgFull(o, f))
 }

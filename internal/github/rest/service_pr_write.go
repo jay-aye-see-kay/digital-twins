@@ -68,15 +68,7 @@ func (s *service) PullsUpdate(ctx context.Context, req oas.OptPullsUpdateReq, pa
 			return nil, err
 		}
 	}
-	o, err := s.pullObj(ctx, x, v, p, true)
-	if err != nil {
-		return nil, err
-	}
-	var res oas.PullRequest
-	if err := decodeInto(o, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
+	return represented[oas.PullRequest](s.pullObj(ctx, x, v, p, true))
 }
 
 // pullUpdateAsk is a PATCH body as the update it asks for.
