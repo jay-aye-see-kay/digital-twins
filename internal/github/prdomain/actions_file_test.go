@@ -15,8 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Card 314: what a workflow file plans is what a run can be requested with. Nothing
-// requests one from a file yet, so the test does.
+// Card 314: what a workflow file plans is what a run can be requested with.
 
 // plannedFrom plans a file for a push, as a run's request has the jobs. ok is false for a
 // file that isn't planned.
@@ -32,13 +31,7 @@ func plannedFrom(t *testing.T, text []byte) (plan prdomain.Plan, ok bool) {
 		},
 		Inputs: workflowplan.Map(),
 	})
-	for _, j := range p.Jobs {
-		plan = append(plan, prdomain.PlannedJob{
-			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, Labels: j.Labels, Needs: j.Needs, When: prdomain.JobWhen(j.When), If: j.If,
-			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes, Permissions: j.Permissions,
-		})
-	}
-	return plan, len(refusals) == 0
+	return prdomain.PlanOf(p), len(refusals) == 0
 }
 
 // writesOf are all the writes of a story, those that the twin made by itself too.
@@ -147,7 +140,7 @@ func TestConditionsAgree(t *testing.T) {
 				}
 			}
 			made, _ := next.(prdomain.CheckRunCreated)
-			holds, why := workflowplan.Condition{When: workflowplan.When(when)}.Holds(workflowplan.Facts{
+			holds, why := workflowplan.Condition{When: when}.Holds(workflowplan.Facts{
 				Failed: end == prdomain.ConclusionFailure, Unpassed: end != prdomain.ConclusionSuccess,
 			})
 			if made.Name != "next" || len(why) > 0 || holds != (made.Status == prdomain.CheckQueued) {

@@ -1,7 +1,6 @@
 package prdb
 
 import (
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"

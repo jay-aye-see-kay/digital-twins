@@ -231,7 +231,7 @@ func (s *starting) plan(t trigger, f workflowAt) planned {
 	}
 	run := prdomain.WorkflowRunRequested{
 		Repo: t.repo.FullName, Path: f.path, Name: name, Event: t.event, SHA: t.sha, Branch: t.branch,
-		Title: cmp.Or(plan.Title, t.title, name), Concurrency: prdomain.GroupOf(plan.Concurrency), ByRun: t.byRun, Jobs: prdomain.PlanOf(plan),
+		Title: cmp.Or(plan.Title, t.title, name), Concurrency: plan.Concurrency, ByRun: t.byRun, Jobs: prdomain.PlanOf(plan),
 	}
 	if err := mayRun(s.db, write.Write{Seq: seq, At: s.write.At, Actor: t.actor, Payload: run}, run); err != nil {
 		return none(workflowfile.Twin, "run-refused: "+err.Error())

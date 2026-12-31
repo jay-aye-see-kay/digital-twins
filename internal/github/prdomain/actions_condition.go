@@ -28,7 +28,7 @@ func (j PlannedJob) condition() workflowplan.Condition {
 	if j.If != "" {
 		return workflowplan.Condition{If: j.If}
 	}
-	return workflowplan.Condition{When: workflowplan.When(cmp.Or(j.When, WhenSuccess))}
+	return workflowplan.Condition{When: cmp.Or(j.When, WhenSuccess)}
 }
 
 // checkIf refuses an if: that a plan can't have.

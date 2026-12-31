@@ -24,39 +24,62 @@ type Plan struct {
 	Concurrency *Concurrency
 }
 
-// Concurrency is a `concurrency`, worked out. Its fields are those of a run's request
-// (prdomain.Concurrency).
+// Concurrency is a file's `concurrency`, of a run or of a job, worked out.
 type Concurrency struct {
-	Group            string `json:"group"`
-	CancelInProgress bool   `json:"cancel_in_progress,omitempty"`
-	Queue            string `json:"queue,omitempty"` // "max", or empty
+	// Group is the name, told apart without its case in the repository.
+	Group string `json:"group"`
+	// CancelInProgress is that what holds the group is to end, and not only what waits in it.
+	CancelInProgress bool `json:"cancel_in_progress,omitempty"`
+	// Queue is "max" for one that waits behind those that wait already.
+	Queue string `json:"queue,omitempty"`
 }
 
-// Job is a job of a run. Its fields are those of a run's request (prdomain.PlannedJob).
+// Job is a job of a run, as the run's request has it (prdomain.PlannedJob).
 type Job struct {
-	Key        string `json:"key"`
-	Name       string `json:"name"`
+	// Key is the job's name in the file (jobs.<job_id>), which Needs of
+	// others name. The jobs of a matrix share one.
+	Key string `json:"key"`
+	// Name is what GitHub shows, and the job's check run's name.
+	Name string `json:"name"`
+	// MatrixName is the name of a matrix's jobs before the matrix is expanded,
+	// with its ${{ matrix.x }} as the file has it: the same for each job of the
+	// key. A matrix GitHub skips is never expanded, and is one job of this name.
+	// Left out for a job of no matrix; a matrix that has to be skipped and lacks
+	// it is refused then.
 	MatrixName string `json:"matrix_name,omitempty"`
-	// MatrixLabels are the labels as the file has them, where they name the matrix, for a
-	// matrix that ends before it is expanded.
+	// MatrixLabels are, beside it, the labels before the matrix is expanded, where they
+	// name it: ${{ matrix.os }}. The same for each job of the key.
 	MatrixLabels []string `json:"matrix_labels,omitempty"`
-	// Matrix has the values of its matrix that are the job's, as GitHub writes them, by their
-	// names: `os`, and `os.name` for one inside another.
+	// Matrix has the values of its matrix that are the job's, by their names (os, os.name).
+	// Only a runner rule asks for them.
 	Matrix map[string]string `json:"matrix,omitempty"`
-	Labels []string          `json:"labels,omitempty"`
-	Needs  []string          `json:"needs,omitempty"`
-
-	Condition
-
+	// Labels are its runs-on. Only a job GitHub skips may have none (observed); a
+	// write that would queue one without is refused.
+	Labels []string `json:"labels,omitempty"`
+	// Needs are the keys of the jobs that have to be over first.
+	Needs []string `json:"needs,omitempty"`
+	When  When     `json:"when,omitempty"`
+	// If is when it runs, where no word of When says it: an expression in GitHub's
+	// language, of the status functions and of what the jobs it needs came to,
+	// needs.<job_id>.result and needs.<job_id>.outputs. As in a file, one without a status
+	// function is asked only if success() holds too.
+	If string `json:"if,omitempty"`
+	// ContinueOnError keeps the job's failure from failing the run.
 	ContinueOnError bool `json:"continue_on_error,omitempty"`
-	// FailFast is set to false for a matrix that goes on when one of its jobs fails.
-	FailFast       *bool `json:"fail_fast,omitempty"`
-	TimeoutMinutes int   `json:"timeout_minutes,omitempty"` // 0 if it doesn't say
-	// MaxParallel is how many of its matrix's jobs run at once, 0 for all of them.
-	MaxParallel int          `json:"max_parallel,omitempty"`
+	// FailFast is whether a matrix's other jobs are cancelled once this one fails, the
+	// same for each job of the key. Left out it is true, GitHub's default.
+	FailFast *bool `json:"fail_fast,omitempty"`
+	// TimeoutMinutes is how long the job may run: 0 is GitHub's default.
+	TimeoutMinutes int `json:"timeout_minutes,omitempty"`
+	// MaxParallel is how many jobs of its matrix are let at once, the same for each job of
+	// the key, 0 for all (`max-parallel`).
+	MaxParallel int `json:"max_parallel,omitempty"`
+	// Concurrency is the group it waits for its turn in, nil for none.
 	Concurrency *Concurrency `json:"concurrency,omitempty"`
-	// Permissions are its token's, by the App permissions' names: the job's, else the
-	// workflow's, nil if neither says.
+	// Permissions are what its token may do (`permissions:` of the job, else of the
+	// workflow), by the App permissions' names, pull_requests, each at read or write. One
+	// that isn't there is none, so {} is a token that may do nothing, and left out they are
+	// the repository's defaults.
 	Permissions map[string]string `json:"permissions,omitzero"`
 	// Environment is what the job deploys to, nil for none.
 	Environment *Environment `json:"environment,omitempty"`
@@ -242,7 +265,7 @@ func (p *planner) job(j workflowfile.Job) []Job {
 	f := p.above(j.Needs)
 	f.never = never
 	p.fates[j.ID] = f
-	base := Job{Key: j.ID, MatrixName: j.MatrixName(), Needs: j.Needs, Condition: when}
+	base := Job{Key: j.ID, MatrixName: j.MatrixName(), Needs: j.Needs, When: when.When, If: when.If}
 	if p.names && j.Call != nil || !p.names && !never && !p.plannable(at, j) {
 		return nil
 	}
