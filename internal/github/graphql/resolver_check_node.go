@@ -70,30 +70,29 @@ func (r *Resolver) checkEntityNode(ctx context.Context, kind ids.Kind, id string
 		return nil, err
 	}
 	v := viewerOf(ctx)
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	repo, err := r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	switch kind { //nolint:exhaustive // checkNode passes only these
 	case ids.CheckRun:
 		run, err := r.pulls.CheckRun(ctx, v, repoID, n)
 		if err != nil {
-			return nil, fail(err, missing)
+			return nil, nodeFail(err, id)
 		}
 		return checkRunModel(run, repo.FullName())
 	case ids.CheckSuite:
 		s, err := r.pulls.CheckSuite(ctx, v, repoID, n)
 		if err != nil {
-			return nil, fail(err, missing)
+			return nil, nodeFail(err, id)
 		}
 		return checkSuiteModel(s)
 	case ids.WorkflowRun, ids.Workflow:
-		return r.actionsNode(ctx, kind, repoID, n, repo.FullName(), missing)
+		return r.actionsNode(ctx, kind, repoID, n, repo.FullName(), id)
 	}
 	st, err := r.pulls.StatusByID(ctx, v, repoID, n)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	commit, err := r.commit(ctx, repoID, st.SHA)
 	if err != nil {
@@ -120,7 +119,7 @@ func (r *Resolver) commitStatusNode(ctx context.Context, id string) (model.Node,
 		return nil, err
 	}
 	if st == nil {
-		return nil, notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return nil, unresolvable(id)
 	}
 	return st, nil
 }
@@ -147,7 +146,7 @@ func (r *Resolver) rollupNode(ctx context.Context, id string) (model.Node, error
 		return nil, err
 	}
 	if ru == nil {
-		return nil, notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return nil, unresolvable(id)
 	}
 	return ru, nil
 }
@@ -157,7 +156,7 @@ func (r *Resolver) rollupNode(ctx context.Context, id string) (model.Node, error
 func (r *Resolver) commitOfNode(ctx context.Context, repoID int64, sha, id string) (*model.Commit, error) {
 	c, err := r.pulls.Commit(ctx, viewerOf(ctx), repoID, sha)
 	if err != nil {
-		return nil, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return nil, nodeFail(err, id)
 	}
 	return commitModel(c), nil
 }
@@ -172,12 +171,12 @@ func malformedNode(err error, id string) error {
 }
 
 // actionsNode is node(id:) of a workflow run or a workflow (card 146).
-func (r *Resolver) actionsNode(ctx context.Context, kind ids.Kind, repoID, n int64, repo, missing string) (model.Node, error) {
+func (r *Resolver) actionsNode(ctx context.Context, kind ids.Kind, repoID, n int64, repo, id string) (model.Node, error) {
 	v := viewerOf(ctx)
 	if kind == ids.Workflow {
 		w, err := r.pulls.Workflow(ctx, v, repoID, n)
 		if err != nil {
-			return nil, fail(err, missing)
+			return nil, nodeFail(err, id)
 		}
 		if w.Idle {
 			return nil, notImplementedArg("a fork's workflow that has never run, whose state isn't known (docs/actions.md, open question A33)")
@@ -186,7 +185,7 @@ func (r *Resolver) actionsNode(ctx context.Context, kind ids.Kind, repoID, n int
 	}
 	s, err := r.pulls.WorkflowRunSuite(ctx, v, repoID, n)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	m, err := checkSuiteModel(s)
 	if err != nil {

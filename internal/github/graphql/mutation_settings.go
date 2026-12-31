@@ -55,7 +55,7 @@ func (r *Resolver) writableRepo(ctx context.Context, id string, least orgdomain.
 	}
 	switch {
 	case errors.Is(err, orgdb.ErrNotFound):
-		return orgdb.Repo{}, notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return orgdb.Repo{}, unresolvable(id)
 	case err != nil:
 		return orgdb.Repo{}, fmt.Errorf("twin: %w", err)
 	case !repo.Permission.AtLeast(least):
@@ -77,7 +77,7 @@ func (r *Resolver) ownedOrg(ctx context.Context, id string) (orgdb.Org, error) {
 	}
 	switch {
 	case errors.Is(err, orgdb.ErrNotFound):
-		return orgdb.Org{}, notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return orgdb.Org{}, unresolvable(id)
 	case err != nil:
 		return orgdb.Org{}, fmt.Errorf("twin: %w", err)
 	case !o.ViewerIsOwner:

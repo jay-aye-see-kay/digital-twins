@@ -42,20 +42,15 @@ func (r *Resolver) reactTargetOfNode(ctx context.Context, id string) (reactTarge
 		return reactTarget{}, nodeMissing(id)
 	}
 	v := viewerOf(ctx)
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	switch kind { //nolint:exhaustive // the other kinds can't be reacted to (NOT_FOUND)
 	case ids.Issue, ids.PullRequest:
 		s, err := r.commentSubjectOfNode(ctx, id)
 		if err != nil {
 			return reactTarget{}, err
 		}
-		m, err := s.read()
+		subject, err := readAs[model.Reactable](s)
 		if err != nil {
 			return reactTarget{}, err
-		}
-		subject, ok := m.(model.Reactable)
-		if !ok {
-			return reactTarget{}, nodeMissing(id)
 		}
 		return reactTarget{reactSubject{s.issueID, prdomain.OnIssue, 0, subject}, s.repo, s.number, repoID, blocks.Blocker{}}, nil
 	case ids.IssueComment:
@@ -66,11 +61,8 @@ func (r *Resolver) reactTargetOfNode(ctx context.Context, id string) (reactTarge
 		return reactTarget{reactSubject{c.IssueRef.ID, prdomain.OnIssueComment, c.ID, issueCommentModel(c)}, c.Repo, c.Number, repoID, blocks.Comment(c.Author)}, nil
 	case ids.PullRequestReview:
 		rv, err := r.pulls.ReviewByID(ctx, v, n)
-		if err == nil && rv.RepoID != repoID {
-			err = prdb.ErrNotFound
-		}
-		if err != nil {
-			return reactTarget{}, fail(err, missing)
+		if err := nodeIn(err, id, rv.RepoID, repoID); err != nil {
+			return reactTarget{}, err
 		}
 		m, err := reviewModel(rv)
 		if err != nil {
@@ -78,9 +70,9 @@ func (r *Resolver) reactTargetOfNode(ctx context.Context, id string) (reactTarge
 		}
 		return reactTarget{reactSubject{rv.IssueID(), prdomain.OnReview, rv.ID, m}, rv.Repo, rv.Number, repoID, blocks.Review(rv)}, nil
 	case ids.ReviewComment:
-		return r.reviewCommentTarget(ctx, repoID, n, missing)
+		return r.reviewCommentTarget(ctx, repoID, n, id)
 	case ids.CommitComment: // card 355
-		return r.commitCommentTarget(ctx, repoID, n, missing)
+		return r.commitCommentTarget(ctx, repoID, n, id)
 	case ids.Release: // card 356: REST reacts to one
 		return reactTarget{}, notImplementedArg("a reaction to a release over GraphQL: the twin serves releases over REST alone")
 	}
@@ -88,26 +80,20 @@ func (r *Resolver) reactTargetOfNode(ctx context.Context, id string) (reactTarge
 }
 
 // reviewCommentTarget is reactTargetOfNode's review comment.
-func (r *Resolver) reviewCommentTarget(ctx context.Context, repoID, n int64, missing string) (reactTarget, error) {
+func (r *Resolver) reviewCommentTarget(ctx context.Context, repoID, n int64, id string) (reactTarget, error) {
 	c, err := r.pulls.ReviewCommentByID(ctx, viewerOf(ctx), n)
-	if err == nil && c.RepoID != repoID {
-		err = prdb.ErrNotFound
-	}
-	if err != nil {
-		return reactTarget{}, fail(err, missing)
+	if err := nodeIn(err, id, c.RepoID, repoID); err != nil {
+		return reactTarget{}, err
 	}
 	return reactTarget{reactSubject{c.IssueID(), prdomain.OnReviewComment, c.ID, reviewCommentModel(c)}, c.Repo, c.Number, repoID, blocks.Comment(c.Author)}, nil
 }
 
 // commitCommentTarget is reactTargetOfNode's commit comment, which is on no
 // issue.
-func (r *Resolver) commitCommentTarget(ctx context.Context, repoID, n int64, missing string) (reactTarget, error) {
+func (r *Resolver) commitCommentTarget(ctx context.Context, repoID, n int64, id string) (reactTarget, error) {
 	c, err := r.pulls.CommitCommentByID(ctx, viewerOf(ctx), n)
-	if err == nil && c.RepoID != repoID {
-		err = prdb.ErrNotFound
-	}
-	if err != nil {
-		return reactTarget{}, fail(err, missing)
+	if err := nodeIn(err, id, c.RepoID, repoID); err != nil {
+		return reactTarget{}, err
 	}
 	return reactTarget{commitCommentSubject(c, commitCommentModel(c)), c.Repo, 0, repoID, blocks.Comment(c.Author)}, nil
 }

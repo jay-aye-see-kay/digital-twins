@@ -47,18 +47,41 @@ import (
 // blankTitle is GitHub's refusal of an empty title (captured).
 const blankTitle = "Title can't be blank"
 
+// unresolvable is node(id:)'s NOT_FOUND for an ID that decodes and names nothing the viewer
+// can see.
+func unresolvable(id string) error {
+	return notFound("Could not resolve to a node with the global id of '%s'.", id)
+}
+
+// nodeFail is what a failed read of what a node ID names answers.
+func nodeFail(err error, id string) error {
+	return fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+}
+
+// nodeIn is nodeFail for what lies in a repository, or nil if it was read: an ID that says
+// another repository than that names nothing.
+func nodeIn(err error, id string, repo, says int64) error {
+	switch {
+	case err != nil:
+		return nodeFail(err, id)
+	case repo != says:
+		return unresolvable(id)
+	}
+	return nil
+}
+
 // nodeMissing is node(id:)'s NOT_FOUND for an ID a mutation names: with a
 // full stop for an ID that decodes, without for one that doesn't
 // (captured).
 func nodeMissing(id string) error {
 	if _, _, err := ids.ParseNode(id); err == nil {
-		return notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return unresolvable(id)
 	}
 	if _, _, _, err := ids.ParseRepoNode(id); err == nil {
-		return notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return unresolvable(id)
 	}
 	if _, _, err := ids.ParseRefNode(id); err == nil {
-		return notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return unresolvable(id)
 	}
 	return notFound("Could not resolve to a node with the global id of '%s'", id)
 }
@@ -108,7 +131,7 @@ func (r *Resolver) repoOfNode(ctx context.Context, id string) (orgdb.Repo, error
 	}
 	repo, err := r.repoByNode(ctx, id, n)
 	if err != nil {
-		return orgdb.Repo{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Repo{}, nodeFail(err, id)
 	}
 	return repo, nil
 }
@@ -124,7 +147,7 @@ func (r *Resolver) issueOfNode(ctx context.Context, id string) (prdb.Issue, erro
 		err = prdb.ErrNotFound
 	}
 	if err != nil {
-		return prdb.Issue{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return prdb.Issue{}, nodeFail(err, id)
 	}
 	return is, nil
 }
@@ -137,7 +160,7 @@ func (r *Resolver) labelOfNode(ctx context.Context, repo orgdb.Repo, id string) 
 	}
 	l, err := r.pulls.RepoLabelByID(ctx, viewerOf(ctx), repo.FullName(), n)
 	if err != nil {
-		return "", fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return "", nodeFail(err, id)
 	}
 	return l.Name, nil
 }
@@ -151,7 +174,7 @@ func (r *Resolver) milestoneOfNode(ctx context.Context, repo orgdb.Repo, id stri
 	}
 	m, err := r.pulls.RepoMilestoneByID(ctx, viewerOf(ctx), repo.FullName(), n)
 	if err != nil {
-		return 0, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return 0, nodeFail(err, id)
 	}
 	return m.Number, nil
 }
@@ -164,7 +187,7 @@ func (r *Resolver) userOfNode(ctx context.Context, id string) (string, error) {
 	}
 	a, err := r.reader.AccountByID(ctx, n, orgdb.KindUser)
 	if err != nil {
-		return "", fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return "", nodeFail(err, id)
 	}
 	return a.Login, nil
 }
@@ -178,7 +201,7 @@ func (r *Resolver) typeOfNode(ctx context.Context, repo orgdb.Repo, id string) (
 	}
 	t, err := r.reader.IssueTypeByID(ctx, orgID, n)
 	if err != nil {
-		return "", fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return "", nodeFail(err, id)
 	}
 	return t.Name, nil
 }
@@ -598,43 +621,6 @@ func (m mutationResolver) ReopenIssue(ctx context.Context, input model.ReopenIss
 	return &model.ReopenIssuePayload{ClientMutationID: input.ClientMutationID, Issue: out}, nil
 }
 
-// lockable is the issue or pull request a lockableId names, as the viewer
-// sees it, and a read of it as a Lockable for the payload.
-type lockable struct {
-	repo   string
-	number int
-	locked bool
-	perm   orgdomain.Permission // the viewer's on the repository
-	read   func() (model.Lockable, error)
-}
-
-func (r *Resolver) lockableOfNode(ctx context.Context, id string) (lockable, error) {
-	v := viewerOf(ctx)
-	kind, repoID, n, err := ids.ParseRepoNode(id)
-	switch {
-	case err == nil && kind == ids.Issue:
-		is, err := r.issueOfNode(ctx, id)
-		if err != nil {
-			return lockable{}, err
-		}
-		return lockable{repo: is.Repo, number: is.Number, locked: is.Locked, perm: is.Repository.Permission, read: func() (model.Lockable, error) {
-			return r.issueRead(ctx, is.ID)
-		}}, nil
-	case err == nil && kind == ids.PullRequest:
-		p, err := r.pulls.PullByID(ctx, v, n)
-		if err == nil && p.RepoID != repoID {
-			err = prdb.ErrNotFound
-		}
-		if err != nil {
-			return lockable{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
-		}
-		return lockable{repo: p.Repo, number: p.Number, locked: p.Locked, perm: p.Repository.Permission, read: func() (model.Lockable, error) {
-			return r.pullByID(ctx, p.ID)
-		}}, nil
-	}
-	return lockable{}, nodeMissing(id)
-}
-
 // lockReasonOf is the domain's lock reason of GraphQL's.
 func lockReasonOf(r *model.LockReason) prdomain.LockReason {
 	if r == nil {
@@ -656,7 +642,7 @@ func lockReasonOf(r *model.LockReason) prdomain.LockReason {
 // LockLockable locks an issue's or a pull request's conversation; a locked
 // one keeps its reason (captured, 047).
 func (m mutationResolver) LockLockable(ctx context.Context, input model.LockLockableInput) (*model.LockLockablePayload, error) {
-	l, err := m.r.lockableOfNode(ctx, input.LockableID)
+	l, err := m.r.commentSubjectOfNode(ctx, input.LockableID)
 	if err != nil {
 		return nil, err
 	}
@@ -668,7 +654,7 @@ func (m mutationResolver) LockLockable(ctx context.Context, input model.LockLock
 	} else if err := lockPermission(ctx, l); err != nil {
 		return nil, err
 	}
-	rec, err := l.read()
+	rec, err := readAs[model.Lockable](l)
 	if err != nil {
 		return nil, err
 	}
@@ -678,7 +664,7 @@ func (m mutationResolver) LockLockable(ctx context.Context, input model.LockLock
 // UnlockLockable unlocks one; an unlocked one is left as it is (captured,
 // 052).
 func (m mutationResolver) UnlockLockable(ctx context.Context, input model.UnlockLockableInput) (*model.UnlockLockablePayload, error) {
-	l, err := m.r.lockableOfNode(ctx, input.LockableID)
+	l, err := m.r.commentSubjectOfNode(ctx, input.LockableID)
 	if err != nil {
 		return nil, err
 	}
@@ -690,7 +676,7 @@ func (m mutationResolver) UnlockLockable(ctx context.Context, input model.Unlock
 	} else if err := lockPermission(ctx, l); err != nil {
 		return nil, err
 	}
-	rec, err := l.read()
+	rec, err := readAs[model.Lockable](l)
 	if err != nil {
 		return nil, err
 	}
@@ -701,8 +687,8 @@ func (m mutationResolver) UnlockLockable(ctx context.Context, input model.Unlock
 // an unlocked one, to someone who couldn't lock or unlock it, as the check
 // refuses a real one (believed; charlie's unlock of a locked issue is
 // captured FORBIDDEN, 050).
-func lockPermission(ctx context.Context, l lockable) error {
-	if !l.perm.AtLeast(orgdomain.Write) {
+func lockPermission(ctx context.Context, l commentSubject) error {
+	if !l.in.Permission.AtLeast(orgdomain.Write) {
 		return noPermission(ctx)
 	}
 	return nil

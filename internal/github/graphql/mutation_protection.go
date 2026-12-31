@@ -321,13 +321,12 @@ func (r *Resolver) ruleToWrite(ctx context.Context, id string) (ruleWrite, prdb.
 	if err != nil || kind != ids.BranchProtectionRule {
 		return none(nodeMissing(id))
 	}
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	if w.repo, err = r.reader.RepoByID(ctx, viewerOf(ctx), repoID); err != nil {
-		return none(fail(err, missing))
+		return none(nodeFail(err, id))
 	}
 	was, ok, err := r.pulls.ProtectionByRule(ctx, viewerOf(ctx), repoID, n)
 	if err != nil {
-		return none(fail(err, missing))
+		return none(nodeFail(err, id))
 	}
 	if !ok {
 		return none(nodeMissing(id))

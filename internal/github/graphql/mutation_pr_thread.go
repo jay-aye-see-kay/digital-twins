@@ -64,11 +64,8 @@ func (r *Resolver) threadSubject(ctx context.Context, field, id string) (prdb.Th
 	}
 	v := viewerOf(ctx)
 	t, err := r.pulls.ThreadByID(ctx, v, n)
-	if err == nil && t.RepoID != repoID {
-		err = prdb.ErrNotFound
-	}
-	if err != nil {
-		return prdb.Thread{}, prdb.ReviewComment{}, prdb.Pull{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+	if err := nodeIn(err, id, t.RepoID, repoID); err != nil {
+		return prdb.Thread{}, prdb.ReviewComment{}, prdb.Pull{}, err
 	}
 	root, err := r.pulls.ReviewCommentByID(ctx, v, t.ID)
 	if err != nil {

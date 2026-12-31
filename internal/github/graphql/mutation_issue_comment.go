@@ -49,11 +49,8 @@ func (r *Resolver) commentOfNode(ctx context.Context, id string) (prdb.IssueComm
 		return prdb.IssueComment{}, nodeMissing(id)
 	}
 	c, err := r.pulls.IssueCommentByID(ctx, viewerOf(ctx), n)
-	if err == nil && c.RepoID != repoID {
-		err = prdb.ErrNotFound
-	}
-	if err != nil {
-		return prdb.IssueComment{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+	if err := nodeIn(err, id, c.RepoID, repoID); err != nil {
+		return prdb.IssueComment{}, err
 	}
 	return c, nil
 }
@@ -72,7 +69,7 @@ func (r *Resolver) appMayComment(ctx context.Context, field, id string, on prdb.
 	}
 	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), on.RepoID)
 	if err != nil {
-		return fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return nodeFail(err, id)
 	}
 	if err := r.checkRepoReach(ctx, g, repo, id); err != nil {
 		return err
@@ -127,13 +124,14 @@ func (r *Resolver) commentRead(ctx context.Context, id int64) (*model.IssueComme
 	return issueCommentModel(c), nil
 }
 
-// commentSubject is the issue or pull request an addComment names.
+// commentSubject is the issue or pull request that a mutation names where either will do: one to
+// comment on, to lock, to label or to assign.
 type commentSubject struct {
-	repo     string
-	on       prdb.IssueRef
-	number   int
-	issueID  int64
-	archived bool
+	repo    string
+	on      prdb.IssueRef
+	number  int
+	issueID int64
+	locked  bool
 	// in is its repository, as the viewer sees it, and author who opened it.
 	in     orgdb.Repo
 	author blocks.Blocker
@@ -141,7 +139,6 @@ type commentSubject struct {
 }
 
 func (r *Resolver) commentSubjectOfNode(ctx context.Context, id string) (commentSubject, error) {
-	v := viewerOf(ctx)
 	kind, repoID, n, err := ids.ParseRepoNode(id)
 	switch {
 	case err == nil && kind == ids.Issue:
@@ -149,22 +146,33 @@ func (r *Resolver) commentSubjectOfNode(ctx context.Context, id string) (comment
 		if err != nil {
 			return commentSubject{}, err
 		}
-		return commentSubject{repo: is.Repo, on: is.IssueRef, number: is.Number, issueID: is.ID, archived: is.Repository.Archived, in: is.Repository, author: blocks.Issue(is), read: func() (model.Node, error) {
+		return commentSubject{repo: is.Repo, on: is.IssueRef, number: is.Number, issueID: is.ID, locked: is.Locked, in: is.Repository, author: blocks.Issue(is), read: func() (model.Node, error) {
 			return r.issueRead(ctx, is.ID)
 		}}, nil
 	case err == nil && kind == ids.PullRequest:
-		p, err := r.pulls.PullByID(ctx, v, n)
-		if err == nil && p.RepoID != repoID {
-			err = prdb.ErrNotFound
+		p, err := r.pulls.PullByID(ctx, viewerOf(ctx), n)
+		if err := nodeIn(err, id, p.RepoID, repoID); err != nil {
+			return commentSubject{}, err
 		}
-		if err != nil {
-			return commentSubject{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
-		}
-		return commentSubject{repo: p.Repo, on: p.Issue(), number: p.Number, issueID: p.IssueID(), archived: p.Repository.Archived, in: p.Repository, author: blocks.Pull(p), read: func() (model.Node, error) {
+		return commentSubject{repo: p.Repo, on: p.Issue(), number: p.Number, issueID: p.IssueID(), locked: p.Locked, in: p.Repository, author: blocks.Pull(p), read: func() (model.Node, error) {
 			return r.pullByID(ctx, p.ID)
 		}}, nil
 	}
 	return commentSubject{}, nodeMissing(id)
+}
+
+// readAs is the issue or pull request read again, as the interface that a payload gives it by.
+func readAs[T any](s commentSubject) (T, error) {
+	n, err := s.read()
+	if err != nil {
+		var none T
+		return none, err
+	}
+	out, ok := n.(T)
+	if !ok {
+		return out, fmt.Errorf("%w: a %T of an issue or a pull request", ErrUnexpected, n)
+	}
+	return out, nil
 }
 
 // AddComment posts a comment on an issue or a pull request (captured: 49, 56
@@ -181,7 +189,7 @@ func (m mutationResolver) AddComment(ctx context.Context, input model.AddComment
 	if err := m.r.appMayComment(ctx, fieldName(ctx), input.SubjectID, s.on, ""); err != nil {
 		return nil, err
 	}
-	if !s.archived {
+	if !s.in.Archived {
 		if err := m.r.notBlocked(ctx, fieldName(ctx), s.in, s.author); err != nil {
 			return nil, err
 		}
@@ -193,7 +201,7 @@ func (m mutationResolver) AddComment(ctx context.Context, input model.AddComment
 	// The check refuses a comment on a locked conversation, and on an archived
 	// repository, with ErrNotAllowed: only the lock is recorded.
 	rf.NotAllowed = func() error {
-		if s.archived {
+		if s.in.Archived {
 			return notImplementedArg("Mutation.addComment on an archived repository")
 		}
 		return unprocessable("Unable to create comment because issue is locked")

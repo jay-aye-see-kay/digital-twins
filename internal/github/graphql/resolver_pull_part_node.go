@@ -56,18 +56,14 @@ func (r *Resolver) pullCommitNode(ctx context.Context, id string) (model.Node, e
 	if err != nil {
 		return nil, malformedNode(err, id)
 	}
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	v := viewerOf(ctx)
 	c, err := r.pulls.PullCommitOf(ctx, v, pullID, sha)
-	if err == nil && c.RepoID != repoID {
-		err = prdb.ErrNotFound
-	}
-	if err != nil {
-		return nil, fail(err, missing)
+	if err := nodeIn(err, id, c.RepoID, repoID); err != nil {
+		return nil, err
 	}
 	p, err := r.pulls.PullByID(ctx, v, pullID)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	pull, err := pullModel(p, v)
 	if err != nil {
@@ -84,18 +80,17 @@ func (r *Resolver) reactionNode(ctx context.Context, id string) (model.Node, err
 	if err != nil {
 		return nil, malformedNode(err, id)
 	}
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	rc, err := r.pulls.ReactionByID(ctx, viewerOf(ctx), n)
 	if err == nil && rc.NodeID() != id {
 		err = prdb.ErrNotFound
 	}
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	kind, on := reactedTo(rc)
 	subject, _, err := r.lookupPullNode(ctx, kind, on)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	allowed, err := gate{r: r}.reachable(ctx, gqlgen.GetFieldContext(ctx), subject)
 	if err != nil {

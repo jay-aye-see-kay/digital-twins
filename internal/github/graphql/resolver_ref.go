@@ -77,11 +77,11 @@ func (r *Resolver) refOfNode(ctx context.Context, id string) (orgdb.Repo, prdb.G
 	v := viewerOf(ctx)
 	repo, err := r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return orgdb.Repo{}, prdb.GitRef{}, false, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Repo{}, prdb.GitRef{}, false, nodeFail(err, id)
 	}
 	refs, err := r.pulls.GitRefs(ctx, v, repo.FullName())
 	if err != nil {
-		return orgdb.Repo{}, prdb.GitRef{}, false, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Repo{}, prdb.GitRef{}, false, nodeFail(err, id)
 	}
 	i := slices.IndexFunc(refs.Refs, func(g prdb.GitRef) bool { return g.Name == full })
 	if i < 0 {

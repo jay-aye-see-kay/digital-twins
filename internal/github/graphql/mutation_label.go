@@ -48,11 +48,11 @@ func (r *Resolver) labelOfID(ctx context.Context, id string) (orgdb.Repo, prdb.L
 	v := viewerOf(ctx)
 	repo, err := r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return orgdb.Repo{}, prdb.Label{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Repo{}, prdb.Label{}, nodeFail(err, id)
 	}
 	l, err := r.pulls.RepoLabelByID(ctx, v, repo.FullName(), n)
 	if err != nil {
-		return orgdb.Repo{}, prdb.Label{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Repo{}, prdb.Label{}, nodeFail(err, id)
 	}
 	return repo, l, nil
 }
@@ -187,19 +187,6 @@ func (r *Resolver) labelableOfNode(ctx context.Context, id string) (labelable, e
 	return labelable{commentSubject: s, have: ls.Items}, nil
 }
 
-// answer is the labelable as the payload gives it.
-func (l labelable) answer() (model.Labelable, error) {
-	n, err := l.read()
-	if err != nil {
-		return nil, err
-	}
-	out, ok := n.(model.Labelable)
-	if !ok {
-		return nil, fmt.Errorf("%w: %T is not labelable", ErrUnexpected, n)
-	}
-	return out, nil
-}
-
 // labelNamesOf are the names of the labels the IDs name, all of them in the
 // labelable's repository (a label of another is NOT_FOUND: believed), each once.
 func (r *Resolver) labelNamesOf(ctx context.Context, l labelable, labelIDs []string) ([]string, error) {
@@ -262,7 +249,7 @@ func (m mutationResolver) AddLabelsToLabelable(ctx context.Context, input model.
 	if err := m.relabel(ctx, input.LabelableID, l, names, false); err != nil {
 		return nil, err
 	}
-	out, err := l.answer()
+	out, err := readAs[model.Labelable](l.commentSubject)
 	if err != nil {
 		return nil, err
 	}
@@ -283,7 +270,7 @@ func (m mutationResolver) RemoveLabelsFromLabelable(ctx context.Context, input m
 	if err := m.relabel(ctx, input.LabelableID, l, names, true); err != nil {
 		return nil, err
 	}
-	out, err := l.answer()
+	out, err := readAs[model.Labelable](l.commentSubject)
 	if err != nil {
 		return nil, err
 	}
@@ -303,7 +290,7 @@ func (m mutationResolver) ClearLabelsFromLabelable(ctx context.Context, input mo
 	if err := m.relabel(ctx, input.LabelableID, l, names, true); err != nil {
 		return nil, err
 	}
-	out, err := l.answer()
+	out, err := readAs[model.Labelable](l.commentSubject)
 	if err != nil {
 		return nil, err
 	}

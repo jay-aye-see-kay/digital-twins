@@ -42,11 +42,6 @@ func blockedSocial() error { return forbidden(msgBlockedSocial) }
 // nothing is written (as REST's done).
 func done() error { return nil }
 
-// unresolvable is node(id:)'s NOT_FOUND for an ID.
-func unresolvable(id string) error {
-	return notFound("Could not resolve to a node with the global id of '%s'.", id)
-}
-
 // socialRepo is the repository a star or subscription mutation's ID names:
 // NOT_FOUND if the viewer can't see it, and
 // NOT_IMPLEMENTED for a kind of node the twin can't star or subscribe to
@@ -178,7 +173,7 @@ func (m mutationResolver) updateIssueSubscription(ctx context.Context, input mod
 	// state says whether this changes anything.
 	cur := orgdomain.Unsubscribed
 	if sub, err := m.r.pulls.IssueSubscription(ctx, viewerOf(ctx), is.ID); err != nil {
-		return nil, fail(err, "Could not resolve to a node with the global id of '"+input.SubscribableID+"'.")
+		return nil, nodeFail(err, input.SubscribableID)
 	} else if sub != nil {
 		cur = sub.State
 	}

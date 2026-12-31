@@ -198,7 +198,7 @@ func (r *Resolver) environmentNode(ctx context.Context, id string) (model.Node, 
 	}
 	e, err := r.pulls.EnvironmentByID(ctx, viewerOf(ctx), repoID, n)
 	if err != nil {
-		return nil, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return nil, nodeFail(err, id)
 	}
 	return environmentModel(e), nil
 }
@@ -292,14 +292,13 @@ func (r *Resolver) writableEnvironment(ctx context.Context, id string) (orgdb.Re
 	if err != nil || kind != ids.Environment {
 		return orgdb.Repo{}, prdb.Environment{}, nodeMissing(id)
 	}
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), repoID)
 	if err != nil {
-		return repo, prdb.Environment{}, fail(err, missing)
+		return repo, prdb.Environment{}, nodeFail(err, id)
 	}
 	e, err := r.pulls.EnvironmentByID(ctx, viewerOf(ctx), repoID, n)
 	if err != nil {
-		return repo, e, fail(err, missing)
+		return repo, e, nodeFail(err, id)
 	}
 	return repo, e, r.mayWriteRepo(ctx, repo, id, orgdomain.Admin)
 }

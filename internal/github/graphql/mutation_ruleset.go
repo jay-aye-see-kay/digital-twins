@@ -70,9 +70,8 @@ func (r *Resolver) rulesetToWrite(ctx context.Context, id string) (rulesetWrite,
 	if err != nil {
 		return w, nodeMissing(id)
 	}
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	if w.repo, err = r.reader.RepoByID(ctx, viewerOf(ctx), repoID); err != nil {
-		return w, fail(err, missing)
+		return w, nodeFail(err, id)
 	}
 	if err := r.mayWriteRepo(ctx, w.repo, id, orgdomain.Admin); err != nil {
 		return w, err
@@ -82,10 +81,10 @@ func (r *Resolver) rulesetToWrite(ctx context.Context, id string) (rulesetWrite,
 	}
 	var ok bool
 	if w.was, ok, err = r.pulls.RulesetByID(ctx, viewerOf(ctx), repoID, n); err != nil {
-		return w, fail(err, missing)
+		return w, nodeFail(err, id)
 	}
 	if !ok {
-		return w, notFound("%s", missing)
+		return w, unresolvable(id)
 	}
 	return w, nil
 }

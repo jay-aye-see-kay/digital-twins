@@ -57,7 +57,7 @@ func (m mutationResolver) ChangeUserStatus(ctx context.Context, input model.Chan
 func (r *Resolver) statusOrg(ctx context.Context, id string) (string, error) {
 	kind, _, err := ids.ParseNode(id)
 	if err != nil || kind != ids.Organization {
-		return "", notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return "", unresolvable(id)
 	}
 	return r.ownerOf(ctx, id)
 }

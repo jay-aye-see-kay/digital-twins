@@ -73,5 +73,5 @@ func (r *Resolver) nodeUser(ctx context.Context, id string) (orgdb.Account, erro
 			return orgdb.Account{}, fmt.Errorf("twin: %w", err)
 		}
 	}
-	return orgdb.Account{}, notFound("Could not resolve to a node with the global id of '%s'.", id)
+	return orgdb.Account{}, unresolvable(id)
 }

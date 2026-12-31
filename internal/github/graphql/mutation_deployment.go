@@ -49,14 +49,13 @@ func (r *Resolver) writableDeployment(ctx context.Context, id string) (orgdb.Rep
 	if err != nil || kind != ids.Deployment {
 		return orgdb.Repo{}, prdb.Deployment{}, nodeMissing(id)
 	}
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), repoID)
 	if err != nil {
-		return repo, prdb.Deployment{}, fail(err, missing)
+		return repo, prdb.Deployment{}, nodeFail(err, id)
 	}
 	d, err := r.pulls.Deployment(ctx, viewerOf(ctx), repoID, n)
 	if err != nil {
-		return repo, d, fail(err, missing)
+		return repo, d, nodeFail(err, id)
 	}
 	return repo, d, r.mayWriteRepo(ctx, repo, id, orgdomain.Write)
 }

@@ -140,7 +140,7 @@ func (r *Resolver) allowanceNode(ctx context.Context, id string) (model.Node, er
 		return nil, err
 	}
 	if !ok {
-		return nil, notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return nil, unresolvable(id)
 	}
 	rule := branchRuleModel(b)
 	switch n.Kind { //nolint:exhaustive // checkNode passes only these

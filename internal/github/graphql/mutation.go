@@ -438,7 +438,7 @@ func (r *Resolver) ownerOf(ctx context.Context, id string) (string, error) {
 			return "", fmt.Errorf("twin: %w", err)
 		}
 	}
-	return "", notFound("Could not resolve to a node with the global id of '%s'.", id)
+	return "", unresolvable(id)
 }
 
 // capitalise is s with its first letter upper case, as GraphQL's messages

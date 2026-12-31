@@ -255,22 +255,21 @@ func (r *Resolver) releaseNode(ctx context.Context, kind ids.Kind, id string) (m
 		return nil, err
 	}
 	v := viewerOf(ctx)
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	repo, err := r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	release := n
 	var asset prdb.ReleaseAsset
 	if kind == ids.ReleaseAsset {
 		if asset, err = r.pulls.ReleaseAsset(ctx, v, repoID, n); err != nil {
-			return nil, fail(err, missing)
+			return nil, nodeFail(err, id)
 		}
 		release = asset.ReleaseID
 	}
 	rel, err := r.pulls.Release(ctx, v, repoID, release)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	m := releaseModel(repo.FullName(), rel)
 	if kind == ids.Release {

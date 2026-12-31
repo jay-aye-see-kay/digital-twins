@@ -195,13 +195,12 @@ func (r *Resolver) mergeQueueNode(ctx context.Context, id string) (model.Node, e
 	if err != nil {
 		return nil, malformedNode(err, id)
 	}
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	q, err := r.pulls.Queue(ctx, viewerOf(ctx), repoID, branch)
 	switch {
 	case err != nil:
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	case q == nil:
-		return nil, notFound("%s", missing)
+		return nil, unresolvable(id)
 	}
 	return queueModel(*q)
 }
@@ -214,7 +213,7 @@ func (r *Resolver) queueEntryNode(ctx context.Context, id string) (model.Node, e
 	}
 	entry, err := r.pulls.QueueEntry(ctx, viewerOf(ctx), repoID, seq)
 	if err != nil {
-		return nil, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return nil, nodeFail(err, id)
 	}
 	return queueEntryModel(entry)
 }
@@ -229,21 +228,20 @@ func (r *Resolver) queueEventNode(ctx context.Context, kind ids.Kind, id string)
 		return nil, err
 	}
 	v := viewerOf(ctx)
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	repo, err := r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	ev, err := r.pulls.IssueEventByID(ctx, v, repo.FullName(), n)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	if ev.Issue.ID != issueID || ev.NodeID() != id {
-		return nil, notFound("%s", missing)
+		return nil, unresolvable(id)
 	}
 	p, err := r.pulls.PullByID(ctx, v, ev.Issue.PullID)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	pull, err := pullModel(p, v)
 	if err != nil {

@@ -98,7 +98,7 @@ func (m mutationResolver) DeleteIssueType(ctx context.Context, input model.Delet
 	if err := m.r.command(ctx, orgdomain.IssueTypeDeleted{Org: org.Login, ID: t.ID}, refusals{
 		NotAllowed: func() error { return noPermission(ctx) },
 		Reference: func() error {
-			return notFound("Could not resolve to a node with the global id of '%s'.", input.IssueTypeID)
+			return unresolvable(input.IssueTypeID)
 		},
 	}); err != nil {
 		return nil, err

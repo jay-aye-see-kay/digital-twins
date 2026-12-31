@@ -64,7 +64,7 @@ func (r *Resolver) assigneesOfNodes(ctx context.Context, repoID int64, nodeIDs [
 		}
 		a, err := r.reader.AccountByID(ctx, n, orgdb.KindUser)
 		if err != nil {
-			return nil, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+			return nil, nodeFail(err, id)
 		}
 		if assignable {
 			bad, err := r.pulls.Unassignable(ctx, repoID, []string{a.Login})
@@ -92,24 +92,6 @@ func (r *Resolver) assignedNow(ctx context.Context, issueID int64) ([]string, er
 	out := make([]string, len(page.Items))
 	for i, a := range page.Items {
 		out[i] = a.Login
-	}
-	return out, nil
-}
-
-// assignedAny says whether login is among the logins, in any case.
-func assignedAny(logins []string, login string) bool {
-	return slices.ContainsFunc(logins, func(l string) bool { return orgdomain.Fold(l) == orgdomain.Fold(login) })
-}
-
-// assignableAnswer is the assignable as the payload gives it, read again.
-func assignableAnswer(s commentSubject) (model.Assignable, error) {
-	n, err := s.read()
-	if err != nil {
-		return nil, err
-	}
-	out, ok := n.(model.Assignable)
-	if !ok {
-		return nil, fmt.Errorf("%w: %T is not assignable", ErrUnexpected, n)
 	}
 	return out, nil
 }
@@ -182,7 +164,7 @@ func (m mutationResolver) AddAssigneesToAssignable(ctx context.Context, input mo
 	}
 	var payloads []write.Payload
 	for _, u := range users {
-		if !assignedAny(have, u.login) {
+		if !folded(have, u.login) {
 			payloads = append(payloads, prdomain.IssueAssigned{Repo: s.repo, Number: s.number, User: u.login})
 		}
 	}
@@ -195,7 +177,7 @@ func (m mutationResolver) AddAssigneesToAssignable(ctx context.Context, input mo
 	if err := m.r.issueWrites(ctx, commentRefusals(ctx, input.AssignableID, "with assignees it refuses"), payloads); err != nil {
 		return nil, err
 	}
-	out, err := assignableAnswer(s)
+	out, err := readAs[model.Assignable](s)
 	if err != nil {
 		return nil, err
 	}
@@ -218,14 +200,14 @@ func (m mutationResolver) RemoveAssigneesFromAssignable(ctx context.Context, inp
 	}
 	var payloads []write.Payload
 	for _, u := range users {
-		if assignedAny(have, u.login) {
+		if folded(have, u.login) {
 			payloads = append(payloads, prdomain.IssueUnassigned{Repo: s.repo, Number: s.number, User: u.login})
 		}
 	}
 	if err := m.r.issueWrites(ctx, commentRefusals(ctx, input.AssignableID, "with assignees it refuses"), payloads); err != nil {
 		return nil, err
 	}
-	out, err := assignableAnswer(s)
+	out, err := readAs[model.Assignable](s)
 	if err != nil {
 		return nil, err
 	}
@@ -285,12 +267,12 @@ func (m mutationResolver) ReplaceActorsForAssignable(ctx context.Context, input 
 	}
 	var payloads []write.Payload
 	for _, h := range have {
-		if !assignedAny(wanted, h) {
+		if !folded(wanted, h) {
 			payloads = append(payloads, prdomain.IssueUnassigned{Repo: s.repo, Number: s.number, User: h})
 		}
 	}
 	for _, u := range want {
-		if !assignedAny(have, u.login) {
+		if !folded(have, u.login) {
 			payloads = append(payloads, prdomain.IssueAssigned{Repo: s.repo, Number: s.number, User: u.login})
 		}
 	}
@@ -300,7 +282,7 @@ func (m mutationResolver) ReplaceActorsForAssignable(ctx context.Context, input 
 	if err := m.r.issueWrites(ctx, commentRefusals(ctx, input.AssignableID, "with actors it refuses"), payloads); err != nil {
 		return nil, err
 	}
-	out, err := assignableAnswer(s)
+	out, err := readAs[model.Assignable](s)
 	if err != nil {
 		return nil, err
 	}

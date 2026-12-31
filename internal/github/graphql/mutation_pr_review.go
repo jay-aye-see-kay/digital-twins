@@ -112,7 +112,7 @@ func (r *Resolver) nodeGate(ctx context.Context, nodes ...*string) error {
 		}
 		repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), repoID)
 		if err != nil {
-			return fail(err, "Could not resolve to a node with the global id of '"+*id+"'.")
+			return nodeFail(err, *id)
 		}
 		if err := r.checkRepoReach(ctx, g, repo, *id); err != nil {
 			return err
@@ -207,15 +207,10 @@ func pullChild[T any](ctx context.Context, r *Resolver, field, id string, kind i
 	}
 	v := viewerOf(ctx)
 	x, err := byID(ctx, v, n)
-	if err == nil {
-		if got, _ := refs(x); got != repoID {
-			err = prdb.ErrNotFound
-		}
+	in, pullID := refs(x)
+	if err := nodeIn(err, id, in, repoID); err != nil {
+		return zero, prdb.Pull{}, err
 	}
-	if err != nil {
-		return zero, prdb.Pull{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
-	}
-	_, pullID := refs(x)
 	p, err := r.pulls.PullByID(ctx, v, pullID)
 	if err != nil {
 		return zero, prdb.Pull{}, fmt.Errorf("twin: the %s's pull request: %w", what, err)
@@ -649,11 +644,8 @@ func (m mutationResolver) AddPullRequestReviewThreadReply(ctx context.Context, i
 	}
 	v := viewerOf(ctx)
 	t, err := m.r.pulls.ThreadByID(ctx, v, n)
-	if err == nil && t.RepoID != repoID {
-		err = prdb.ErrNotFound
-	}
-	if err != nil {
-		return nil, fail(err, "Could not resolve to a node with the global id of '"+input.PullRequestReviewThreadID+"'.")
+	if err := nodeIn(err, input.PullRequestReviewThreadID, t.RepoID, repoID); err != nil {
+		return nil, err
 	}
 	c, err := m.r.reply(ctx, field, t.ID, input.Body, nil, input.PullRequestReviewID)
 	if err != nil {
@@ -766,11 +758,8 @@ func (m mutationResolver) AddPullRequestReviewComment(ctx context.Context, input
 	}
 	v := viewerOf(ctx)
 	to, err := m.r.pulls.ReviewCommentByID(ctx, v, n)
-	if err == nil && to.RepoID != repoID {
-		err = prdb.ErrNotFound
-	}
-	if err != nil {
-		return nil, fail(err, "Could not resolve to a node with the global id of '"+*input.InReplyTo+"'.")
+	if err := nodeIn(err, *input.InReplyTo, to.RepoID, repoID); err != nil {
+		return nil, err
 	}
 	if input.PullRequestID != nil && *input.PullRequestID != to.PullRef.NodeID() {
 		return nil, notImplementedArg("Mutation." + field + " with a pullRequestId other than the comment's pull request")

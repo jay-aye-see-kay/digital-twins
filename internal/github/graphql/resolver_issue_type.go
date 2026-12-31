@@ -148,7 +148,7 @@ func (r *Resolver) memberIssueType(ctx context.Context, id string) (orgdb.IssueT
 func (r *Resolver) issueTypeNode(ctx context.Context, id string) (model.Node, error) {
 	t, _, err := r.memberIssueType(ctx, id)
 	if err != nil {
-		return nil, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return nil, nodeFail(err, id)
 	}
 	return issueTypeModel(t), nil
 }
@@ -160,7 +160,7 @@ func (r *Resolver) ownedIssueType(ctx context.Context, id string) (orgdb.IssueTy
 	t, org, err := r.memberIssueType(ctx, id)
 	switch {
 	case errors.Is(err, orgdb.ErrNotFound):
-		return t, org, notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return t, org, unresolvable(id)
 	case err != nil:
 		return t, org, fmt.Errorf("twin: %w", err)
 	case !org.ViewerIsOwner:

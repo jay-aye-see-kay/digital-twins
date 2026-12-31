@@ -85,10 +85,13 @@ func (a connArgs) page(ctx context.Context) (statedb.PageArgs, error) {
 	case selectsPage(ctx):
 		return p, newError(ErrPagination, typeMissingPaginationBounds, "You must provide a `first` or `last` value to properly paginate the `%s` connection.", a.field)
 	}
-	// A cursor only places a page: with no page selected (totalCount alone)
-	// GitHub ignores it, even one that isn't a cursor (recorded,
-	// captures/20261129T034940Z-reads 046, found by the fidelity replay).
+	// A cursor only places a page: with no page selected (totalCount alone) GitHub ignores it,
+	// even one that isn't a cursor (recorded, captures/20261129T034940Z-reads 046, found by the
+	// fidelity replay). No page is read then, but for a timeline's counts of its own.
 	if !selectsPage(ctx) {
+		if !selects(ctx, "pageCount", "filteredCount") {
+			p = statedb.PageArgs{}
+		}
 		return p, nil
 	}
 	if a.after != nil {

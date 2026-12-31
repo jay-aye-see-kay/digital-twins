@@ -28,25 +28,16 @@ import (
 // type, and an App's installation token.
 
 // draftSubject is the pull request a pullRequestId names, as the viewer sees
-// it: NOT_FOUND for an ID that names none the viewer can see (as lockable's),
+// it: NOT_FOUND for an ID that names none the viewer can see (as commentSubjectOfNode's),
 // NOT_IMPLEMENTED for another type's node.
 func (r *Resolver) draftSubject(ctx context.Context, field, id string) (prdb.Pull, error) {
-	kind, repoID, n, err := ids.ParseRepoNode(id)
-	switch {
-	case err != nil:
-		if _, _, perr := ids.ParseNode(id); perr == nil {
-			return prdb.Pull{}, notImplementedArg("Mutation." + field + " of a node that isn't a pull request")
-		}
-		return prdb.Pull{}, nodeMissing(id)
-	case kind != ids.PullRequest:
-		return prdb.Pull{}, notImplementedArg("Mutation." + field + " of a node that isn't a pull request")
+	repoID, n, err := repoNode(field, id, ids.PullRequest, "pull request")
+	if err != nil {
+		return prdb.Pull{}, err
 	}
 	p, err := r.pulls.PullByID(ctx, viewerOf(ctx), n)
-	if err == nil && p.RepoID != repoID {
-		err = prdb.ErrNotFound
-	}
-	if err != nil {
-		return prdb.Pull{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+	if err := nodeIn(err, id, p.RepoID, repoID); err != nil {
+		return prdb.Pull{}, err
 	}
 	return p, nil
 }
