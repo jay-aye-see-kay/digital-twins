@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -86,6 +88,44 @@ func TestPageNeededOnlyForNodes(t *testing.T) {
 	// ...null and empty cursors mean none, and null `first` is absent.
 	f.ask("owen", `{ organization(login: "acme") { repositories(first: null, last: 1, after: "", before: null) { nodes { name } } } }`).
 		want(t, `{"organization":{"repositories":{"nodes":[{"name":"billing"}]}}}`)
+}
+
+// TestACountReadsNoPage: a query of totalCount alone asks as much for a page of 1 as for one of
+// 100, and a timeline's counts of its page are those that they are beside its nodes.
+func TestACountReadsNoPage(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	ask := func(field string) (answer reply, queries int) {
+		watch := func(told func(string, []any)) {
+			if err := f.tw.Ask(t.Context(), func(db statedb.DB) error { statedb.Watch(db, told); return nil }); err != nil {
+				t.Fatal(err)
+			}
+		}
+		watch(func(string, []any) { queries++ })
+		defer watch(nil)
+		answer = f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 1) { `+field+` } } }`)
+		return answer, queries
+	}
+	for _, conn := range []string{"timelineItems", "comments", "reviews", "reviewThreads", "commits", "files"} {
+		one, asked := ask(conn + "(first: 1) { totalCount }")
+		all, more := ask(conn + "(first: 100) { totalCount }")
+		if one.Raw != all.Raw || asked != more {
+			t.Errorf("%s: %s by %d queries, and of 100 %s by %d", conn, one.Raw, asked, all.Raw, more)
+		}
+		whole, most := ask(conn + "(first: 100) { totalCount nodes { __typename } }")
+		if num(lookup(whole.Data, "repository", "pullRequest", conn, "totalCount")) != num(lookup(all.Data, "repository", "pullRequest", conn, "totalCount")) || most < more {
+			t.Errorf("%s: with its nodes %s", conn, whole.Raw)
+		}
+	}
+	const counts = "filteredCount pageCount"
+	alone, _ := ask("timelineItems(first: 3, skip: 1) { " + counts + " }")
+	beside, _ := ask("timelineItems(first: 3, skip: 1) { " + counts + " nodes { __typename } }")
+	for c := range strings.FieldsSeq(counts) {
+		got, want := lookup(alone.Data, "repository", "pullRequest", "timelineItems", c), lookup(beside.Data, "repository", "pullRequest", "timelineItems", c)
+		if num(got) != num(want) || num(want) < 3 {
+			t.Errorf("%s alone is %v, and beside the nodes %v", c, got, want)
+		}
+	}
 }
 
 func TestZeroSizedPages(t *testing.T) {

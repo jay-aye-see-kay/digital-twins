@@ -151,7 +151,7 @@ func (s *service) ActionsDeleteArtifact(ctx context.Context, p oas.ActionsDelete
 		return err
 	}
 	return s.command(x, v, prdomain.WorkflowArtifactDeleted{Repo: r.FullName(), Artifact: int64(p.ArtifactID)}, refusals{
-		notAllowed: x.needRepoAdmin,
-		reference:  x.notFound,
+		NotAllowed: x.needRepoAdmin,
+		Reference:  x.notFound,
 	})
 }

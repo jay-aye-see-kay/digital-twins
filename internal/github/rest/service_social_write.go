@@ -80,7 +80,7 @@ func (s *service) ActivityStarRepoForAuthenticatedUser(ctx context.Context, para
 		return nil, err
 	}
 	x.starAccepts(r)
-	if err := s.command(x, v, orgdomain.RepoStarred{Repo: r.FullName()}, refusals{exists: done, blocked: x.blockedSocial}); err != nil {
+	if err := s.command(x, v, orgdomain.RepoStarred{Repo: r.FullName()}, refusals{Exists: done, Blocked: x.blockedSocial}); err != nil {
 		return nil, err
 	}
 	return &oas.ActivityStarRepoForAuthenticatedUserNoContent{}, nil
@@ -95,7 +95,7 @@ func (s *service) ActivityUnstarRepoForAuthenticatedUser(ctx context.Context, pa
 		return nil, err
 	}
 	x.starAccepts(r)
-	if err := s.command(x, v, orgdomain.RepoUnstarred{Repo: r.FullName()}, refusals{reference: done}); err != nil {
+	if err := s.command(x, v, orgdomain.RepoUnstarred{Repo: r.FullName()}, refusals{Reference: done}); err != nil {
 		return nil, err
 	}
 	return &oas.ActivityUnstarRepoForAuthenticatedUserNoContent{}, nil
@@ -133,7 +133,7 @@ func (s *service) ActivitySetRepoSubscription(ctx context.Context, req oas.OptAc
 	}
 	// The domain's only ErrInvalid for a state the twin makes is "already
 	// so": the subscription is answered as it stands.
-	if err := s.command(x, v, orgdomain.RepoSubscriptionSet{Repo: r.FullName(), State: state}, refusals{invalid: done, blocked: x.blockedSocial}); err != nil {
+	if err := s.command(x, v, orgdomain.RepoSubscriptionSet{Repo: r.FullName(), State: state}, refusals{Invalid: done, Blocked: x.blockedSocial}); err != nil {
 		return nil, err
 	}
 	sub, err := s.reader.ViewerSubscription(ctx, v, r.FullName())
@@ -165,7 +165,7 @@ func (s *service) ActivityDeleteRepoSubscription(ctx context.Context, params oas
 	if err != nil {
 		return err
 	}
-	return s.command(x, v, orgdomain.RepoSubscriptionSet{Repo: r.FullName(), State: orgdomain.Unsubscribed}, refusals{invalid: done})
+	return s.command(x, v, orgdomain.RepoSubscriptionSet{Repo: r.FullName(), State: orgdomain.Unsubscribed}, refusals{Invalid: done})
 }
 
 // followTarget is the viewer and the user a follow write names, after the
@@ -200,9 +200,9 @@ func (s *service) UsersFollow(ctx context.Context, params oas.UsersFollowParams)
 		return nil, err
 	}
 	if err := s.command(x, v, orgdomain.UserFollowed{Login: a.Login, Target: u.Login}, refusals{
-		exists:  done,
-		invalid: func() error { return x.validationFailed(orgdomain.FollowSelfMessage) },
-		blocked: x.blockedSocial,
+		Exists:  done,
+		Invalid: func() error { return x.validationFailed(orgdomain.FollowSelfMessage) },
+		Blocked: x.blockedSocial,
 	}); err != nil {
 		return nil, err
 	}
@@ -217,7 +217,7 @@ func (s *service) UsersUnfollow(ctx context.Context, params oas.UsersUnfollowPar
 	if err != nil {
 		return nil, err
 	}
-	if err := s.command(x, v, orgdomain.UserUnfollowed{Login: a.Login, Target: u.Login}, refusals{reference: done, invalid: done}); err != nil {
+	if err := s.command(x, v, orgdomain.UserUnfollowed{Login: a.Login, Target: u.Login}, refusals{Reference: done, Invalid: done}); err != nil {
 		return nil, err
 	}
 	return &oas.UsersUnfollowNoContent{}, nil

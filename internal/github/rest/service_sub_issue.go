@@ -141,10 +141,10 @@ func (s *service) IssuesAddSubIssue(ctx context.Context, req *oas.IssuesAddSubIs
 	err = s.command(x, v, prdomain.SubIssueAdded{
 		Repo: parent.Repo, Number: parent.Number, SubRepo: sub.Repo, SubNumber: sub.Number, ReplaceParent: req.ReplaceParent.Or(false),
 	}, refusals{
-		notAllowed: x.notFound,
-		exists:     func() error { return x.fail(http.StatusUnprocessableEntity, msgSubIssueDup) },
-		invalid:    x.unrecorded(whatSubIssueFail),
-		reference:  x.notFound,
+		NotAllowed: x.notFound,
+		Exists:     func() error { return x.fail(http.StatusUnprocessableEntity, msgSubIssueDup) },
+		Invalid:    x.unrecorded(whatSubIssueFail),
+		Reference:  x.notFound,
 	})
 	if err != nil {
 		return nil, err
@@ -175,7 +175,7 @@ func (s *service) IssuesRemoveSubIssue(ctx context.Context, req *oas.IssuesRemov
 		return nil, err
 	}
 	err = s.command(x, v, prdomain.SubIssueRemoved{Repo: parent.Repo, Number: parent.Number, SubRepo: sub.Repo, SubNumber: sub.Number},
-		refusals{notAllowed: x.notFound, reference: x.notFound, invalid: x.unrecorded(whatSubIssueFail)})
+		refusals{NotAllowed: x.notFound, Reference: x.notFound, Invalid: x.unrecorded(whatSubIssueFail)})
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +216,7 @@ func (s *service) IssuesReprioritizeSubIssue(ctx context.Context, req *oas.Issue
 	} else {
 		p.Before = key
 	}
-	err = s.command(x, v, p, refusals{notAllowed: x.notFound, reference: x.unrecorded("a reprioritize of issues that aren't sub-issues of it"), invalid: x.unrecorded(whatSubIssueFail)})
+	err = s.command(x, v, p, refusals{NotAllowed: x.notFound, Reference: x.unrecorded("a reprioritize of issues that aren't sub-issues of it"), Invalid: x.unrecorded(whatSubIssueFail)})
 	if err != nil {
 		return nil, err
 	}
@@ -312,10 +312,10 @@ func (s *service) IssuesAddBlockedByDependency(ctx context.Context, req *oas.Iss
 		return nil, err
 	}
 	err = s.command(x, v, prdomain.BlockedByAdded{Repo: is.Repo, Number: is.Number, BlockerRepo: blocker.Repo, BlockerNumber: blocker.Number}, refusals{
-		notAllowed: x.notFound,
-		exists:     func() error { return x.fail(http.StatusUnprocessableEntity, msgBlockedByDup) },
-		invalid:    x.unrecorded(whatSubIssueFail),
-		reference:  x.notFound,
+		NotAllowed: x.notFound,
+		Exists:     func() error { return x.fail(http.StatusUnprocessableEntity, msgBlockedByDup) },
+		Invalid:    x.unrecorded(whatSubIssueFail),
+		Reference:  x.notFound,
 	})
 	if err != nil {
 		return nil, err
@@ -351,7 +351,7 @@ func (s *service) IssuesRemoveDependencyBlockedBy(ctx context.Context, params oa
 	}
 	if blocking {
 		err = s.command(x, v, prdomain.BlockedByRemoved{Repo: is.Repo, Number: is.Number, BlockerRepo: blocker.Repo, BlockerNumber: blocker.Number},
-			refusals{notAllowed: x.notFound, reference: x.notFound, invalid: x.unrecorded(whatSubIssueFail)})
+			refusals{NotAllowed: x.notFound, Reference: x.notFound, Invalid: x.unrecorded(whatSubIssueFail)})
 		if err != nil {
 			return nil, err
 		}

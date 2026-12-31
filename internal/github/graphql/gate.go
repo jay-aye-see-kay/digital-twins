@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 	"sync"
 
@@ -51,38 +50,17 @@ func parseFields(txt string) (map[string]bool, error) {
 	return implemented, nil
 }
 
-// checkFields fails if an implemented field isn't an object type's field in
-// the schema, so a typo or a schema refresh can't leave a field ungated.
-func checkFields(schema *ast.Schema, implemented map[string]bool) error {
-	var bad []string
-	for coord := range implemented {
-		typeName, field, ok := strings.Cut(coord, ".")
-		def := schema.Types[typeName]
-		if !ok || def == nil || def.Kind != ast.Object || def.Fields.ForName(field) == nil {
-			bad = append(bad, coord)
-		}
-	}
-	if len(bad) > 0 {
-		slices.Sort(bad)
-		return fmt.Errorf("%w: %s", ErrBadImplementedField, strings.Join(bad, ", "))
-	}
-	return nil
-}
-
 // gate answers "not implemented" for any field not in fields.txt. gqlgen runs
 // field middleware for every field, including fields read straight from a
-// model struct, so this is the one place that decides what's served.
+// model struct, so this is the one place that decides what's served, and, of a
+// mutation, who may ask for it (writeGate): so a resolver can't forget to.
 //
-// It also runs one field at a time. gqlgen resolves the fields of a selection
-// in goroutines, but the twin is single-threaded: a resolver reads the
-// state, and every read runs the twin's release, which isn't safe to call
-// concurrently. The server holds the twin for the whole request (Twin.
-// Exclusive), so this is the only concurrency left, and the lock removes it.
-// A resolver must therefore never wait on another field's resolution (it
-// can't, the lock is held), nor on the twin's own lock (Twin.Exclusive, held
-// by the server for the whole request): either would deadlock.
-// The responses stay deterministic because writeResponse puts the errors in
-// document order.
+// It also sees to it that one field is resolved at a time, whatever gqlgen does: neither the state nor
+// what a request keeps of its reads (prdb.Memo) is safe to use from two goroutines. gqlgen has a
+// goroutine for each field, which package gen takes out of the generated server
+// (docs/graphql-codegen.md "The edits of the server"), so nothing waits for the lock. A
+// resolver must never wait on another field's resolution, nor on the twin's own lock
+// (Twin.Exclusive, held by the server for the whole request): either would deadlock.
 type gate struct {
 	implemented map[string]bool
 	mu          *sync.Mutex
@@ -93,26 +71,33 @@ type gate struct {
 func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
 	fc := gqlgen.GetFieldContext(ctx)
 	// Introspection (__schema, __type and the __Type... objects) is served in full.
-	if strings.HasPrefix(fc.Object, "__") || strings.HasPrefix(fc.Field.Name, "__") ||
-		g.implemented[fc.Object+"."+fc.Field.Name] {
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		if err := scriptedError(ctx, fc); err != nil {
-			return nil, err
-		}
-		if err := g.installationGate(ctx, fc); err != nil {
-			return nil, err
-		}
-		if err := userUnknown(fc); err != nil {
-			return nil, err
-		}
-		v, err := next(ctx)
-		if err != nil {
-			return v, err
-		}
-		return g.reachable(ctx, fc, v)
+	if !strings.HasPrefix(fc.Object, "__") && !strings.HasPrefix(fc.Field.Name, "__") && !g.implemented[fc.Object+"."+fc.Field.Name] {
+		return nil, notImplemented(ctx)
 	}
-	return nil, notImplemented(ctx)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.refusal(ctx, fc); err != nil {
+		return nil, err
+	}
+	v, err := next(ctx)
+	if err != nil {
+		return v, err
+	}
+	return g.reachable(ctx, fc, v)
+}
+
+// refusal is what a served field answers in place of its resolver, or nil.
+func (g gate) refusal(ctx context.Context, fc *gqlgen.FieldContext) error {
+	if err := scriptedError(ctx, fc); err != nil {
+		return err
+	}
+	if err := g.installationGate(ctx, fc); err != nil {
+		return err
+	}
+	if fc.Object == "Mutation" {
+		return g.r.writeGate(ctx, fc.Field.Name)
+	}
+	return userUnknown(fc)
 }
 
 // guarded is around, with a panic made an error, and every error GitHub's or a fault (ownFault).

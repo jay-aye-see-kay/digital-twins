@@ -68,16 +68,16 @@ func (s *service) PullsRequestReviewers(ctx context.Context, req oas.OptPullsReq
 	}
 	repo := p.Repository.FullName()
 	user := refusals{
-		notAllowed: x.unrecorded("a review request by someone without write, or of a user who can't see the repository"),
-		invalid:    x.unrecorded("asking the pull request's author to review it"),
-		reference:  x.unrecorded("asking a reviewer who isn't a user"),
-		exists:     x.unrecorded("asking a user already asked to review"),
+		NotAllowed: x.unrecorded("a review request by someone without write, or of a user who can't see the repository"),
+		Invalid:    x.unrecorded("asking the pull request's author to review it"),
+		Reference:  x.unrecorded("asking a reviewer who isn't a user"),
+		Exists:     x.unrecorded("asking a user already asked to review"),
 	}
 	team := refusals{
-		notAllowed: x.unrecorded("a review request by someone without write, or of a team without access to the repository"),
-		invalid:    x.unrecorded("asking a team with review assignment on, whose members GitHub asks in its place"),
-		reference:  x.unrecorded("asking a team the caller can't see"),
-		exists:     x.unrecorded("asking a team already asked to review"),
+		NotAllowed: x.unrecorded("a review request by someone without write, or of a team without access to the repository"),
+		Invalid:    x.unrecorded("asking a team with review assignment on, whose members GitHub asks in its place"),
+		Reference:  x.unrecorded("asking a team the caller can't see"),
+		Exists:     x.unrecorded("asking a team already asked to review"),
 	}
 	causes := make([]cause, 0, len(reviewers)+len(teams))
 	for _, login := range reviewers {
@@ -121,8 +121,8 @@ func (s *service) PullsRemoveRequestedReviewers(ctx context.Context, req *oas.Pu
 	}
 	repo := p.Repository.FullName()
 	gone := refusals{
-		notAllowed: x.unrecorded("removing a review request without write"),
-		reference:  x.unrecorded("removing a review request that isn't there"),
+		NotAllowed: x.unrecorded("removing a review request without write"),
+		Reference:  x.unrecorded("removing a review request that isn't there"),
 	}
 	causes := make([]cause, 0, len(reviewers)+len(teams))
 	for _, login := range reviewers {

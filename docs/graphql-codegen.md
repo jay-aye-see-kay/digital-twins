@@ -45,6 +45,14 @@ GitHub declares `type Query implements Node`. gqlgen can't use the root query ty
 
 The visible difference: introspection doesn't list `Node` among `Query`'s interfaces, and `... on Node` inside `relay` doesn't match. `Query.id` is still there. No consumer is known to rely on this.
 
+## The edits of the server
+
+`gen` also edits what gqlgen wrote (`serverPatches`), and fails if a line that it edits isn't there exactly once.
+
+- **The schema is parsed when it is first asked for**, and not as every program and test with the package starts: 1.6 MB of text takes some 25 ms, and 10 MB of heap.
+- **Fields are resolved in order, with no goroutines** (`ordered`): package [`inorder`](../internal/github/graphql/inorder/inorder.go) comes in the place of gqlgen's calls, and does what they do of a null, an error or a panic (`TestAnswersAsGqlgen`). gqlgen has a goroutine for each field of a selection that a resolver answers and for each item of a list, which [only waited for each other](#running-one-field-at-a-time) and took a tenth to a quarter of a query's time. If an upgrade of gqlgen changes those calls, `gen` fails. The twin answers the same without this edit, so it may go.
+- **`@defer` goes from it** ([why](#rules-that-differ-from-the-spec)).
+
 ## Not implemented
 
 ```json
@@ -117,6 +125,8 @@ One does: **OverlappingFieldsCanBeMerged**. The spec's `SameResponseShape` compa
 
 **VariablesInAllowedPosition** differs too, for a variable used in a fragment (captured, same scenario). A non-null variable passed to a list argument is refused with the list dimension mismatch, as the spec says. But GitHub checks a fragment's variable uses against the one operation before the fragment in the document, once: a mismatch there is reported at the argument in the fragment (path `fragment F`, ...) whether or not that operation reaches the fragment, and none is reported when the fragment comes before every operation, or when a good operation sits between a bad one and the fragment. The spec checks every operation that reaches it, so the backstop drops gqlparser's rule too and the twin's own (`validate.go`, `usage`) does it GitHub's way.
 
+**`@defer` is not defined** on GitHub, as any other directive that its schema doesn't have, and introspection doesn't list it. Believed: the published schema has only three directives of its own, and leaves out just those that graphql-ruby gives every schema (`@include`, `@skip`, `@deprecated`, `@specifiedBy`, `@oneOf`); the refusal's words are those captured of another directive. gqlparser gives `@defer` to every schema, and gqlgen would answer what is deferred in a second response, which GitHub doesn't send.
+
 ## The one ungated field
 
 `Query.relay` isn't gated: gqlgen writes it as "return an empty root object" with no middleware, so `{ relay { ... } }` resolves, to the same `Query`. Everything under it is gated like any other field, and GitHub's `relay` is the same value, so nothing wrong can come back through it. It is the only field known to skip the gate, and it is in `fields.txt` too, so the gate would serve it anyway.
@@ -127,11 +137,13 @@ The schema's three directives (`@docsCategory`, `@preview`, `@possibleTypes`) ar
 
 ## Running one field at a time
 
-gqlgen resolves the fields of a selection in goroutines. The twin is single-threaded: its state isn't safe to use concurrently, and the server's lock covers the request, not the fields inside it. The gate holds a mutex around each field it lets through, so resolvers run one at a time, and `writeResponse` sorts the errors into document order (by the location of the field, then the list index) so a response doesn't depend on which goroutine finished first. A test with two failing root fields fails without it.
+The twin is single-threaded: its state, and what a request keeps of its reads, aren't safe to use concurrently, and the server's lock covers the request, not the fields inside it. gqlgen's goroutines are [edited out](#the-edits-of-the-server) of the generated server. The gate holds a mutex around each field it lets through besides, so resolvers run one at a time whatever gqlgen does.
+
+`writeResponse` puts the errors in document order, by the location of the field and then the list index. That isn't the order in which they came where a fragment is defined away from where it is spread.
 
 ## Implementing a field
 
-1. Add its coordinate to `fields.txt`, on the concrete type (`Organization.login`, not `Actor.login`). `New` fails if a listed field isn't in the schema.
+1. Add its coordinate to `fields.txt`, on the concrete type (`Organization.login`, not `Actor.login`). `TestImplementedFieldsMustBeInSchema` fails if a listed field isn't in the schema.
 2. If it's a field of `Query` or `Mutation`, override the method on a type that embeds `UnimplementedQuery` (the organisation domain's are in `resolver.go`).
 3. Otherwise gqlgen reads it from the model struct, so the code that builds the model sets it (`convert.go`). A field with arguments (connections such as `Organization.repositories(first:, after:, orderBy:)`), or one that reads the state or depends on the viewer, is also read from the struct by default, ignoring the arguments, so mark it `resolver: true` in the `models:` section of `gqlgen.yml`, regenerate, and implement the generated method on a type that embeds its `Unimplemented...`. A type without an ID has nothing for such a resolver to look up, so give its model what it needs as `extraFields` there (`RefUpdateRule`). Forcing a resolver on a handful of fields is fine; forcing it on every field doesn't build (above).
 
@@ -140,7 +152,7 @@ gqlgen resolves the fields of a selection in goroutines. The twin is single-thre
     mise run gen      # refresh.sh (verify the pinned specs), then each generator whose inputs changed
     mise run -f gen   # every generator, changed or not (mise's flags go before the task name)
 
-- `mise run gen:graphql` runs `go generate ./internal/github/graphql/...`: `gen` (patch the schema into `schema.graphql`, remove the old resolvers), then gqlgen, then `gen -mark` (gqlgen writes its notice after the `package` clause, where Go doesn't see a file as generated, so `-mark` puts the standard header above it and formats the file). `mise run gen` runs it along with the REST, world and recording generators.
+- `mise run gen:graphql` runs `go generate ./internal/github/graphql/...`: `gen` (patch the schema into `schema.graphql`, remove the old resolvers), then gqlgen, then `gen -mark` (gqlgen writes its notice after the `package` clause, where Go doesn't see a file as generated, so `-mark` puts the standard header above it and formats the file) and the [edits of its server](#the-edits-of-the-server). `mise run gen` runs it along with the REST, world and recording generators.
 - To move the schema pin: `specs/github/refresh.sh update`, then `mise run gen`, and review the diff of `schema.graphql` and the generated code.
 - `mise run verify` runs `gen` first, so the generated files can't drift from the pin. The output is byte-stable.
 - gqlgen is pinned in `go.mod` as a `tool`. Generated Go files carry the `DO NOT EDIT` header, so lint skips them. `schema.graphql` is excluded from oxfmt.
@@ -152,7 +164,7 @@ mise skips `gen:graphql` while none of its `sources` in `mise.toml` has changed 
 | Input | Why |
 | --- | --- |
 | `specs/github/schema.docs.graphql` | GitHub's schema, patched by `gen` |
-| `internal/github/graphql/gen/*.go`, `internal/genfile/*.go` | the patch and `-mark` |
+| `internal/github/graphql/gen/*.go`, `internal/genfile/*.go` | the patch, `-mark` and the edits of the server |
 | `internal/github/graphql/generate.go` | the `go:generate` lines and their flags |
 | `internal/github/graphql/gqlgen.yml`, `unimplemented.gotpl` | gqlgen's configuration (the `resolver: true` fields) and the resolver template |
 | `go.mod` | gqlgen's version, and Go's |

@@ -9,6 +9,7 @@ Card 030 maps every rule the `validation` capture shows to GitHub's shape, and f
 - Variables: an enum value that isn't one, an input object with an unknown or missing field, a list with a null item, an Int out of 32 bits, a `DateTime` that isn't one, `variables` sent as a JSON string, an undeclared variable used in a fragment ("used by" names what?), and an anonymous operation's unused variable ("anonymous query"?).
 - Parse errors inside values (`viewer(x: )`), a lexer error (unterminated string), and `fragment F User`.
 - The order of errors from different rules in one document (an unused variable beside an unknown field), and whether GitHub caps how many it returns.
+- `@defer` on a fragment, which the twin refuses as undefined, and `{ __schema { directives { name } } }`.
 - A blank (whitespace) `query`, and a JSON scalar body (`5`).
 - `GET /graphql`: seen answering 200 with the whole introspection schema, ignoring the query; the twin serves POST only.
 

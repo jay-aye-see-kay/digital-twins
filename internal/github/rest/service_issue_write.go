@@ -278,7 +278,7 @@ func (s *service) newLabels(ctx context.Context, x *exchange, v auth.Viewer, rep
 		case errors.Is(err, prdb.ErrNotFound):
 			out = append(out, cause{
 				payload:  prdomain.LabelCreated{Repo: repo, Name: n, Color: prdomain.DefaultLabelColor},
-				refusals: refusals{invalid: x.unrecorded("a label name it refuses"), notAllowed: x.unrecorded("a label made by someone who can't create one")},
+				refusals: refusals{Invalid: x.unrecorded("a label name it refuses"), NotAllowed: x.unrecorded("a label made by someone who can't create one")},
 			})
 		case err != nil:
 			return nil, fmt.Errorf("label: %w", err)
@@ -357,12 +357,12 @@ func (s *service) IssuesCreate(ctx context.Context, req *oas.IssuesCreateReq, pa
 		return nil, err
 	}
 	causes = append(causes, cause{payload: open, refusals: refusals{
-		notAllowed: x.needRepoAdmin,
-		invalid:    x.unrecorded("an issue it refuses"),
-		reference:  x.unrecorded("an issue type, label or assignee it doesn't have"),
+		NotAllowed: x.needRepoAdmin,
+		Invalid:    x.unrecorded("an issue it refuses"),
+		Reference:  x.unrecorded("an issue type, label or assignee it doesn't have"),
 		// The repository's owner blocked the viewer (review fixes for 091;
 		// no capture blocked anyone).
-		blocked: x.unrecorded("a blocked user opening an issue"),
+		Blocked: x.unrecorded("a blocked user opening an issue"),
 	}})
 	writes, err := s.commandAll(x, v, causes)
 	if err != nil {
@@ -612,12 +612,12 @@ func (u *issueUpdate) pullRefusal(out pullwrite.UpdateOutcome) error {
 		rf = u.stateRefusals()
 	case pullwrite.UpdateReopenRefused:
 		rf = u.stateRefusals()
-		rf.notAllowed = u.x.unrecorded("reopening a pull request it can't reopen")
-		rf.invalid = u.x.unrecorded(pullwrite.ReopenInvalid)
-		rf.exists = u.x.unrecorded("reopening a pull request another open one duplicates")
+		rf.NotAllowed = u.x.unrecorded("reopening a pull request it can't reopen")
+		rf.Invalid = u.x.unrecorded(pullwrite.ReopenInvalid)
+		rf.Exists = u.x.unrecorded("reopening a pull request another open one duplicates")
 	case pullwrite.Updated, pullwrite.UpdateBaseUnsupported, pullwrite.UpdateMaintainersUnsupported, pullwrite.UpdateBaseRefused: // it asks for neither
 	}
-	return u.x.domainRefused(rf, out.Refusal)
+	return rf.Of(u.x.op.id, out.Refusal)
 }
 
 // edit is a plain issue's title and body: issue_edited.
@@ -639,7 +639,7 @@ func (u *issueUpdate) edit(title *string) {
 }
 
 func (u *issueUpdate) editRefusals() refusals {
-	return refusals{notAllowed: u.x.needRepoAdmin, invalid: u.x.unrecorded("an edit it refuses")}
+	return refusals{NotAllowed: u.x.needRepoAdmin, Invalid: u.x.unrecorded("an edit it refuses")}
 }
 
 func deref(s *string) string {
@@ -704,8 +704,8 @@ func (u *issueUpdate) issueType(ctx context.Context) error {
 		return nil
 	}
 	u.add(prdomain.IssueTypeChanged{Repo: u.repo(), Number: u.is.Number, Type: name}, refusals{
-		reference: u.x.unrecorded("an issue type the owner doesn't have"),
-		invalid:   u.x.unrecorded("a disabled issue type"),
+		Reference: u.x.unrecorded("an issue type the owner doesn't have"),
+		Invalid:   u.x.unrecorded("a disabled issue type"),
 	})
 	return nil
 }
@@ -892,9 +892,9 @@ func (u *issueUpdate) state() {
 
 func (u *issueUpdate) stateRefusals() refusals {
 	return refusals{
-		notAllowed: u.x.needRepoAdmin,
-		invalid:    func() error { return u.x.fail(http.StatusUnprocessableEntity, msgBadStateReason) },
-		reference:  u.x.unrecorded("a duplicate it can't find"),
+		NotAllowed: u.x.needRepoAdmin,
+		Invalid:    func() error { return u.x.fail(http.StatusUnprocessableEntity, msgBadStateReason) },
+		Reference:  u.x.unrecorded("a duplicate it can't find"),
 	}
 }
 
@@ -914,7 +914,7 @@ func (s *service) IssuesLock(ctx context.Context, req oas.OptNilIssuesLockReq, p
 		reason = prdomain.LockReason(r)
 	}
 	err = s.command(x, v, prdomain.IssueLocked{Repo: is.Repository.FullName(), Number: is.Number, Reason: reason},
-		refusals{notAllowed: x.needRepoAdmin, invalid: x.unrecorded("a lock it refuses")})
+		refusals{NotAllowed: x.needRepoAdmin, Invalid: x.unrecorded("a lock it refuses")})
 	if err != nil {
 		return nil, err
 	}
@@ -930,7 +930,7 @@ func (s *service) IssuesUnlock(ctx context.Context, params oas.IssuesUnlockParam
 		return &oas.IssuesUnlockNoContent{}, err
 	}
 	err = s.command(x, v, prdomain.IssueUnlocked{Repo: is.Repository.FullName(), Number: is.Number},
-		refusals{notAllowed: x.needRepoAdmin, invalid: x.unrecorded("an unlock it refuses")})
+		refusals{NotAllowed: x.needRepoAdmin, Invalid: x.unrecorded("an unlock it refuses")})
 	if err != nil {
 		return nil, err
 	}

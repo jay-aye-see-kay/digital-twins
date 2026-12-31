@@ -207,16 +207,15 @@ func (r *Resolver) deploymentNode(ctx context.Context, kind ids.Kind, id string)
 		return nil, err
 	}
 	v := viewerOf(ctx)
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	deployment := n
 	if kind == ids.DeploymentStatus {
 		if deployment, err = r.pulls.DeploymentOfStatus(ctx, v, repoID, n); err != nil {
-			return nil, fail(err, missing)
+			return nil, nodeFail(err, id)
 		}
 	}
 	d, err := r.pulls.Deployment(ctx, v, repoID, deployment)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	m, err := deploymentModel(d)
 	if err != nil || kind == ids.Deployment {
@@ -224,7 +223,7 @@ func (r *Resolver) deploymentNode(ctx context.Context, kind ids.Kind, id string)
 	}
 	st, err := r.pulls.DeploymentStatus(ctx, v, repoID, deployment, n)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	return deploymentStatusModel(st, m)
 }

@@ -74,8 +74,8 @@ func (s *service) ActionsSetGithubActionsPermissionsRepository(ctx context.Conte
 		return nil
 	}
 	return s.command(x, v, orgdomain.ActionsPermissionsSet{Repo: r.FullName(), Enabled: new(bool(req.Enabled))}, refusals{
-		notAllowed: x.needRepoAdmin,
-		cases:      []refusalCase{{err: orgdomain.ErrActionsHeld, answer: x.unrecorded("turning Actions on in a repository whose organization's policy has it off")}},
+		NotAllowed: x.needRepoAdmin,
+		Cases:      []refusalCase{{Err: orgdomain.ErrActionsHeld, Answer: x.unrecorded("turning Actions on in a repository whose organization's policy has it off")}},
 	})
 }
 
@@ -125,8 +125,8 @@ func (s *service) ActionsSetGithubActionsPermissionsOrganization(ctx context.Con
 // its selected repositories where the policy isn't "selected" have no documented answer.
 func (x *exchange) actionsPolicyRefusals() refusals {
 	return refusals{
-		notAllowed: x.notFound, reference: x.notFound,
-		cases: []refusalCase{{err: orgdomain.ErrActionsReposNotSelected, answer: x.unrecorded("the selected repositories of an organization whose enabled_repositories isn't selected")}},
+		NotAllowed: x.notFound, Reference: x.notFound,
+		Cases: []refusalCase{{Err: orgdomain.ErrActionsReposNotSelected, Answer: x.unrecorded("the selected repositories of an organization whose enabled_repositories isn't selected")}},
 	}
 }
 

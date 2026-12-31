@@ -236,15 +236,15 @@ func (s *service) createRepo(ctx context.Context, x *exchange, v auth.Viewer, c 
 		return nil, err
 	}
 	if err := s.command(x, v, p, refusals{
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgNeedOrgAdmin) },
-		exists: func() error {
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgNeedOrgAdmin) },
+		Exists: func() error {
 			return x.validationFailed(msgCreateFailed, nameError(msgNameTaken))
 		},
 		// The name was checked above, so the domain's ErrInvalid is a merge
 		// or squash title and message GitHub doesn't pair, or no merge
 		// method left allowed.
-		invalid: func() error { return x.validationFailed(msgCreateFailed, commitFieldError(p.RepoSettingsChange)) },
-		cases:   []refusalCase{x.noMergeMethod(msgCreateFailed)},
+		Invalid: func() error { return x.validationFailed(msgCreateFailed, commitFieldError(p.RepoSettingsChange)) },
+		Cases:   []refusalCase{x.noMergeMethod(msgCreateFailed)},
 	}); err != nil {
 		return nil, err
 	}
@@ -313,7 +313,7 @@ func (s *service) ReposDelete(ctx context.Context, params oas.ReposDeleteParams)
 	}
 	// The domain's rule beyond the admin: an organisation that doesn't let
 	// members delete repositories (card 066).
-	if err := s.command(x, v, orgdomain.RepoDeleted{Repo: r.FullName()}, refusals{notAllowed: needAdmin}); err != nil {
+	if err := s.command(x, v, orgdomain.RepoDeleted{Repo: r.FullName()}, refusals{NotAllowed: needAdmin}); err != nil {
 		return nil, err
 	}
 	return &oas.ReposDeleteNoContent{}, nil

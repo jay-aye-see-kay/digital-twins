@@ -476,7 +476,7 @@ func (ic issueCommentResolver) comment(ctx context.Context, obj *model.IssueComm
 	}
 	c, err := ic.r.pulls.IssueCommentByID(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prdb.IssueComment{}, fail(err, "Could not resolve to a node with the global id of '"+obj.ID+"'.")
+		return prdb.IssueComment{}, nodeFail(err, obj.ID)
 	}
 	return c, nil
 }
@@ -533,7 +533,7 @@ func (rr reviewResolver) review(ctx context.Context, obj *model.PullRequestRevie
 	}
 	rv, err := rr.r.pulls.ReviewByID(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prdb.Review{}, fail(err, "Could not resolve to a node with the global id of '"+obj.ID+"'.")
+		return prdb.Review{}, nodeFail(err, obj.ID)
 	}
 	return rv, nil
 }
@@ -598,7 +598,7 @@ func (tr threadResolver) thread(ctx context.Context, obj *model.PullRequestRevie
 	}
 	t, err := tr.r.pulls.ThreadByID(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prdb.Thread{}, fail(err, "Could not resolve to a node with the global id of '"+obj.ID+"'.")
+		return prdb.Thread{}, nodeFail(err, obj.ID)
 	}
 	return t, nil
 }
@@ -641,7 +641,7 @@ func (cr reviewCommentResolver) comment(ctx context.Context, obj *model.PullRequ
 	}
 	c, err := cr.r.pulls.ReviewCommentByID(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prdb.ReviewComment{}, fail(err, "Could not resolve to a node with the global id of '"+obj.ID+"'.")
+		return prdb.ReviewComment{}, nodeFail(err, obj.ID)
 	}
 	return c, nil
 }
@@ -799,12 +799,11 @@ func (r *Resolver) pullNode(ctx context.Context, kind ids.Kind, id string) (mode
 	if errors.Is(err, errNoLookup) {
 		return nil, notImplementedArg(fmt.Sprintf("node(id:) of a %s", kind))
 	}
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	if inRepo != repoID {
-		return nil, notFound("%s", missing)
+		return nil, unresolvable(id)
 	}
 	return found, nil
 }

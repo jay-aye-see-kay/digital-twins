@@ -81,10 +81,10 @@ func (s *service) PullsCreate(ctx context.Context, req *oas.PullsCreateReq, para
 		return nil, x.unrecorded("maintainer_can_modify on a head in the repository itself")()
 	}
 	writes, err := s.commandAll(x, v, []cause{{payload: open, refusals: refusals{
-		notAllowed: x.unrecorded("opening a pull request without the right to (write on the repository for a head in it)"),
-		invalid:    x.unrecorded("a pull request it refuses (no title, a branch name it refuses, no commits between the branches, or maintainer_can_modify where it isn't allowed)"),
-		reference:  x.unrecorded("a pull request whose base or head branch, or head repository, isn't there"),
-		exists:     x.unrecorded("a pull request joining branches an open one already joins"),
+		NotAllowed: x.unrecorded("opening a pull request without the right to (write on the repository for a head in it)"),
+		Invalid:    x.unrecorded("a pull request it refuses (no title, a branch name it refuses, no commits between the branches, or maintainer_can_modify where it isn't allowed)"),
+		Reference:  x.unrecorded("a pull request whose base or head branch, or head repository, isn't there"),
+		Exists:     x.unrecorded("a pull request joining branches an open one already joins"),
 	}}})
 	if err != nil {
 		return nil, err

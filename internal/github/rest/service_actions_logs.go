@@ -143,11 +143,11 @@ func (s *service) ActionsDeleteWorkflowRunLogs(ctx context.Context, p oas.Action
 		return nil, err
 	}
 	return &oas.ActionsDeleteWorkflowRunLogsNoContent{}, s.command(x, v, prdomain.WorkflowRunLogsDeleted{Repo: r.FullName(), Run: int64(p.RunID)}, refusals{
-		notAllowed: x.needRepoAdmin,
-		reference:  x.notFound,
-		cases: []refusalCase{
-			{err: prdomain.ErrWorkflowRunLogsGone, answer: func() error { return nil }},
-			{err: prdomain.ErrWorkflowRunLogsLater, answer: x.unrecorded("deleting the logs of a workflow run that isn't over (docs/actions.md, open question A38)")},
+		NotAllowed: x.needRepoAdmin,
+		Reference:  x.notFound,
+		Cases: []refusalCase{
+			{Err: prdomain.ErrWorkflowRunLogsGone, Answer: func() error { return nil }},
+			{Err: prdomain.ErrWorkflowRunLogsLater, Answer: x.unrecorded("deleting the logs of a workflow run that isn't over (docs/actions.md, open question A38)")},
 		},
 	})
 }

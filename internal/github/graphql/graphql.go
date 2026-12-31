@@ -40,10 +40,6 @@ import (
 // serve yet.
 var ErrNotImplemented = errors.New("not implemented")
 
-// ErrBadImplementedField means fields.txt lists a field GitHub's schema
-// doesn't have.
-var ErrBadImplementedField = errors.New("fields.txt lists a field not in the schema")
-
 // ErrDuplicateField means fields.txt lists a field twice (a union merge of
 // two branches that both added it): remove one line.
 var ErrDuplicateField = errors.New("fields.txt lists a field twice")
@@ -94,10 +90,7 @@ func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgdb.Read
 	if err != nil {
 		return nil, err
 	}
-	srv, err := newHandler(&Resolver{reader: reader, pulls: pulls, writer: writer, writes: writes}, implemented)
-	if err != nil {
-		return nil, err
-	}
+	srv := newHandler(&Resolver{reader: reader, pulls: pulls, writer: writer, writes: writes}, implemented)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cred, ok := authn.Authenticate(w, r)
 		if !ok || !authn.RequireToken(w, r, cred.Viewer) {
@@ -118,18 +111,16 @@ func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgdb.Read
 	}), nil
 }
 
-func newHandler(resolvers exec.ResolverRoot, implemented map[string]bool) (http.Handler, error) {
+// newHandler doesn't ask for the schema, which is parsed as the first query comes.
+func newHandler(resolvers exec.ResolverRoot, implemented map[string]bool) http.Handler {
 	es := exec.NewExecutableSchema(exec.Config{Resolvers: resolvers, Directives: directives()})
-	if err := checkFields(es.Schema(), implemented); err != nil {
-		return nil, err
-	}
 	srv := handler.New(es)
 	srv.SetValidationRulesFn(backstopRules)
-	srv.AddTransport(postTransport{schema: es.Schema()})
+	srv.AddTransport(postTransport{schema: es.Schema})
 	srv.Use(extension.Introspection{})
 	r, _ := resolvers.(*Resolver) // a test's may be another
 	srv.AroundFields(gate{implemented: implemented, mu: &sync.Mutex{}, r: r}.guarded)
-	return srv, nil
+	return srv
 }
 
 // backstopRules are the rules gqlgen validates with after the twin's own
@@ -198,7 +189,7 @@ func notImplementedArg(coord string) error {
 // an error's "type" is a top-level key, not an extension. It reads the body
 // and checks the query itself (request.go, validate.go), so a request that
 // shouldn't run gets GitHub's errors rather than gqlgen's.
-type postTransport struct{ schema *ast.Schema }
+type postTransport struct{ schema func() *ast.Schema }
 
 func (postTransport) Supports(r *http.Request) bool { return r.Method == http.MethodPost }
 
@@ -221,7 +212,7 @@ func (t postTransport) Do(w http.ResponseWriter, r *http.Request, ex gqlgen.Grap
 		return
 	}
 	if errs == nil {
-		errs = checkQuery(t.schema, &params)
+		errs = checkQuery(t.schema(), &params)
 	}
 	if errs != nil {
 		if _, ok := pay.spend(1); ok {
@@ -449,10 +440,8 @@ func writeJSON(w http.ResponseWriter, out response) {
 	_, _ = w.Write(body)
 }
 
-// compareErrors puts errors in document order: where their field is in the
-// query, then, for the items of one list, by index. gqlgen resolves fields in
-// goroutines and collects errors as they finish, so without this the order
-// of two errors in one response would vary from run to run.
+// compareErrors puts errors in document order, whatever order they came in: where their field
+// is in the query, then, for the items of one list, by index.
 func compareErrors(a, b *gqlerror.Error) int {
 	if c := compareLocations(a.Locations, b.Locations); c != 0 {
 		return c

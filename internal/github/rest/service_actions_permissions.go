@@ -74,8 +74,8 @@ func (s *service) ActionsSetGithubActionsDefaultWorkflowPermissionsRepository(ct
 	set := workflowPermissionsSet(*req)
 	set.Repo = r.FullName()
 	if set.Default != nil || set.Approve != nil {
-		if err := s.command(x, v, set, refusals{notAllowed: x.needRepoAdmin, cases: []refusalCase{{
-			err: orgdomain.ErrWorkflowPermissionsHeld, answer: func() error { return x.fail(http.StatusConflict, msgHeldByOrg) },
+		if err := s.command(x, v, set, refusals{NotAllowed: x.needRepoAdmin, Cases: []refusalCase{{
+			Err: orgdomain.ErrWorkflowPermissionsHeld, Answer: func() error { return x.fail(http.StatusConflict, msgHeldByOrg) },
 		}}}); err != nil {
 			return nil, err
 		}
@@ -123,5 +123,5 @@ func (s *service) ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization(
 	if set.Default == nil && set.Approve == nil {
 		return nil
 	}
-	return s.command(x, v, set, refusals{notAllowed: x.notFound})
+	return s.command(x, v, set, refusals{NotAllowed: x.notFound})
 }

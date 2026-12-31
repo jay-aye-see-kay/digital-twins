@@ -326,7 +326,7 @@ func (r *Resolver) teamByNode(ctx context.Context, id string) (orgdb.Team, error
 		err = orgdb.ErrNotFound
 	}
 	if err != nil {
-		return orgdb.Team{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Team{}, nodeFail(err, id)
 	}
 	return t, nil
 }

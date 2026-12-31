@@ -154,8 +154,8 @@ func (s *service) OrgsBlockUser(ctx context.Context, params oas.OrgsBlockUserPar
 		return nil, err
 	}
 	if err := s.command(x, v, orgdomain.UserBlocked{Blocker: o.Login, User: u.Login}, refusals{
-		exists:  func() error { return x.validationFailed(msgAlreadyBlocked) },
-		invalid: func() error { return x.validationFailed(msgBlockMember) },
+		Exists:  func() error { return x.validationFailed(msgAlreadyBlocked) },
+		Invalid: func() error { return x.validationFailed(msgBlockMember) },
 	}); err != nil {
 		return nil, err
 	}
@@ -189,7 +189,7 @@ func (s *service) unblock(ctx context.Context, x *exchange, v auth.Viewer, block
 	if !blocked {
 		return nil
 	}
-	return s.command(x, v, orgdomain.UserUnblocked{Blocker: blocker, User: user}, refusals{reference: x.notFound})
+	return s.command(x, v, orgdomain.UserUnblocked{Blocker: blocker, User: user}, refusals{Reference: x.notFound})
 }
 
 // UsersListBlockedByAuthenticatedUser is GET /user/blocks.
@@ -233,8 +233,8 @@ func (s *service) UsersBlock(ctx context.Context, params oas.UsersBlockParams) (
 		return nil, err
 	}
 	if err := s.command(x, v, orgdomain.UserBlocked{Blocker: a.Login, User: u.Login}, refusals{
-		exists:  func() error { return x.validationFailed(msgAlreadyBlocked) },
-		invalid: func() error { return x.validationFailed(msgBlockSelf) },
+		Exists:  func() error { return x.validationFailed(msgAlreadyBlocked) },
+		Invalid: func() error { return x.validationFailed(msgBlockSelf) },
 	}); err != nil {
 		return nil, err
 	}

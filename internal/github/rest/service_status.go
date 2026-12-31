@@ -113,10 +113,10 @@ func (s *service) ReposCreateCommitStatus(ctx context.Context, req *oas.ReposCre
 		return nil, err
 	}
 	w, err := s.commandWrite(x, v, p, refusals{
-		cases: []refusalCase{{err: prdomain.ErrStatusLimit, answer: func() error {
+		Cases: []refusalCase{{Err: prdomain.ErrStatusLimit, Answer: func() error {
 			return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceStatus, Code: "custom", Field: "context", Message: msgStatusLimit})
 		}}},
-		notAllowed: func() error {
+		NotAllowed: func() error {
 			if auth.IsBot(v) {
 				return x.bot()
 			}

@@ -88,16 +88,16 @@ func (s *service) deploymentNeedsPush(x *exchange, r orgdb.Repo) error {
 // deployment write, besides the operation's own cases.
 func (s *service) deploymentRefusals(x *exchange, v auth.Viewer, r orgdb.Repo, cases ...refusalCase) refusals {
 	return refusals{
-		cases: append(cases, refusalCase{err: prdomain.ErrDeploymentUnmodelled, detail: func(err error) error {
+		Cases: append(cases, refusalCase{Err: prdomain.ErrDeploymentUnmodelled, Detail: func(err error) error {
 			return x.notImplemented(prdomain.DeploymentCase(err))
 		}}),
-		notAllowed: func() error {
+		NotAllowed: func() error {
 			if auth.IsBot(v) {
 				return x.bot()
 			}
 			return s.deploymentNeedsPush(x, r)
 		},
-		reference: x.notFound,
+		Reference: x.notFound,
 	}
 }
 
@@ -225,7 +225,7 @@ func (s *service) ReposCreateDeployment(ctx context.Context, req *oas.ReposCreat
 	if err != nil {
 		return nil, err
 	}
-	w, err := s.commandWrite(x, v, p, s.deploymentRefusals(x, v, r, refusalCase{err: prdomain.ErrDeploymentContexts, detail: func(err error) error {
+	w, err := s.commandWrite(x, v, p, s.deploymentRefusals(x, v, r, refusalCase{Err: prdomain.ErrDeploymentContexts, Detail: func(err error) error {
 		contexts := []*obj{}
 		for _, c := range prdomain.RefusedDeploymentContexts(err) {
 			contexts = append(contexts, newObj().set("context", c.Context).set("state", string(c.State)))
@@ -336,7 +336,7 @@ func (s *service) ReposDeleteDeployment(ctx context.Context, params oas.ReposDel
 	if err != nil {
 		return nil, err
 	}
-	err = s.command(x, v, prdomain.DeploymentDeleted{Repo: r.FullName(), Deployment: d.ID}, s.deploymentRefusals(x, v, r, refusalCase{err: prdomain.ErrDeploymentActive, answer: func() error {
+	err = s.command(x, v, prdomain.DeploymentDeleted{Repo: r.FullName(), Deployment: d.ID}, s.deploymentRefusals(x, v, r, refusalCase{Err: prdomain.ErrDeploymentActive, Answer: func() error {
 		x.problem = &problem{status: http.StatusUnprocessableEntity, message: msgValidationFailed, docs: x.op.docs, errorTexts: []string{msgDeploymentActive}}
 		return ErrProblem
 	}}))

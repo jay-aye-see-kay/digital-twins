@@ -81,9 +81,9 @@ func (s *service) PullsUpdateReviewComment(ctx context.Context, req *oas.PullsUp
 		return nil, x.unsupported(u)
 	}
 	if err := s.command(x, v, prdomain.ReviewCommentEdited{Repo: p.Repository.FullName(), Number: p.Number, Comment: c.ID, Body: req.Body}, refusals{
-		notAllowed: x.needRepoAdmin,
-		invalid:    x.unrecorded("a review comment edit the domain refuses as invalid"),
-		reference:  x.notFound,
+		NotAllowed: x.needRepoAdmin,
+		Invalid:    x.unrecorded("a review comment edit the domain refuses as invalid"),
+		Reference:  x.notFound,
 	}); err != nil {
 		return nil, err
 	}
@@ -112,12 +112,12 @@ func (s *service) PullsDeleteReviewComment(ctx context.Context, params oas.Pulls
 		return nil, x.unsupported(u)
 	}
 	if err := s.command(x, v, prdomain.ReviewCommentDeleted{Repo: p.Repository.FullName(), Number: p.Number, Comment: c.ID}, refusals{
-		notAllowed: x.needRepoAdmin,
-		invalid:    x.unrecorded("a review comment deletion the domain refuses as invalid"),
-		reference:  x.notFound,
+		NotAllowed: x.needRepoAdmin,
+		Invalid:    x.unrecorded("a review comment deletion the domain refuses as invalid"),
+		Reference:  x.notFound,
 		// A reply the caller can't see (another actor's pending one) is
 		// refused as one it can.
-		cases: []refusalCase{{err: prdomain.ErrThreadReplied, answer: func() error { return x.unsupported(reviewwrite.CommentDeletion(c, true)) }}},
+		Cases: []refusalCase{{Err: prdomain.ErrThreadReplied, Answer: func() error { return x.unsupported(reviewwrite.CommentDeletion(c, true)) }}},
 	}); err != nil {
 		return nil, err
 	}
@@ -150,9 +150,9 @@ func (s *service) PullsUpdateReview(ctx context.Context, req *oas.PullsUpdateRev
 		return nil, x.unsupported(u)
 	}
 	if err := s.command(x, v, prdomain.ReviewEdited{Repo: p.Repository.FullName(), Number: p.Number, Review: r.ID, Body: req.Body}, refusals{
-		notAllowed: x.unrecorded("editing someone else's review"),
-		invalid:    x.unrecorded("a review edit the domain refuses as invalid"),
-		reference:  x.notFound,
+		NotAllowed: x.unrecorded("editing someone else's review"),
+		Invalid:    x.unrecorded("a review edit the domain refuses as invalid"),
+		Reference:  x.notFound,
 	}); err != nil {
 		return nil, err
 	}

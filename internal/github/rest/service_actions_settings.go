@@ -20,11 +20,11 @@ import (
 // refused by name.
 func (x *exchange) actionsSettingsRefusals(forbidden func() error) refusals {
 	return refusals{
-		notAllowed: forbidden,
-		invalid:    func() error { return x.fail(http.StatusUnprocessableEntity, msgValidationFailed) },
-		cases: []refusalCase{
-			{err: orgdomain.ErrRetentionHeld, answer: x.unrecorded("more days of retention than the repository's organization keeps")},
-			{err: orgdomain.ErrApprovalUnmodelled, answer: func() error {
+		NotAllowed: forbidden,
+		Invalid:    func() error { return x.fail(http.StatusUnprocessableEntity, msgValidationFailed) },
+		Cases: []refusalCase{
+			{Err: orgdomain.ErrRetentionHeld, Answer: x.unrecorded("more days of retention than the repository's organization keeps")},
+			{Err: orgdomain.ErrApprovalUnmodelled, Answer: func() error {
 				return x.notImplemented("approval_policy first_time_contributors_new_to_github: no page says who is new to GitHub, so the twin can't tell whose pull requests wait")
 			}},
 		},

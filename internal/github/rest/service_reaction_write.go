@@ -106,7 +106,7 @@ func (s *service) reactTo(ctx context.Context, x *exchange, v auth.Viewer, is pr
 		}
 	}
 	w, err := s.commandWrite(x, v, prdomain.ReactionAdded{Repo: is.Repo, Number: is.Number, Subject: subject, ID: id, Content: content},
-		refusals{notAllowed: x.notFound, reference: x.notFound, invalid: x.unrecorded("a reaction it refuses")})
+		refusals{NotAllowed: x.notFound, Reference: x.notFound, Invalid: x.unrecorded("a reaction it refuses")})
 	if err != nil {
 		return prdb.Reaction{}, false, err
 	}
@@ -268,7 +268,7 @@ func (s *service) unreact(ctx context.Context, x *exchange, v auth.Viewer, is pr
 		return err
 	}
 	return s.command(x, v, prdomain.ReactionRemoved{Repo: is.Repo, Number: is.Number, Subject: subject, ID: id, Content: rc.Content},
-		refusals{notAllowed: x.needRepoAdmin, reference: x.notFound})
+		refusals{NotAllowed: x.needRepoAdmin, Reference: x.notFound})
 }
 
 // ReactionsDeleteForIssue is DELETE

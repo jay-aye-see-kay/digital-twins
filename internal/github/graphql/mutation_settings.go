@@ -38,19 +38,14 @@ const (
 const msgArchived = "Repository was archived so is read-only."
 
 // adminRepo is the repository a mutation's repositoryId names, as the viewer
-// sees it, after the write gate: NOT_FOUND if it can't, FORBIDDEN unless an
-// admin.
-func (r *Resolver) adminRepo(ctx context.Context, id, mutation string) (orgdb.Repo, error) {
-	return r.writableRepo(ctx, id, mutation, orgdomain.Admin)
+// sees it: NOT_FOUND if it can't, FORBIDDEN unless an admin.
+func (r *Resolver) adminRepo(ctx context.Context, id string) (orgdb.Repo, error) {
+	return r.writableRepo(ctx, id, orgdomain.Admin)
 }
 
 // writableRepo is adminRepo for a mutation that needs least on the
 // repository (updateTopics: maintain).
-func (r *Resolver) writableRepo(ctx context.Context, id, mutation string, least orgdomain.Permission) (orgdb.Repo, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return orgdb.Repo{}, err
-	}
-	v := viewerOf(ctx)
+func (r *Resolver) writableRepo(ctx context.Context, id string, least orgdomain.Permission) (orgdb.Repo, error) {
 	kind, n, err := ids.ParseNode(id)
 	var repo orgdb.Repo
 	if err == nil && kind == ids.Repository {
@@ -60,22 +55,18 @@ func (r *Resolver) writableRepo(ctx context.Context, id, mutation string, least 
 	}
 	switch {
 	case errors.Is(err, orgdb.ErrNotFound):
-		return orgdb.Repo{}, notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return orgdb.Repo{}, unresolvable(id)
 	case err != nil:
 		return orgdb.Repo{}, fmt.Errorf("twin: %w", err)
 	case !repo.Permission.AtLeast(least):
-		return orgdb.Repo{}, noPermission(v, mutation)
+		return orgdb.Repo{}, noPermission(ctx)
 	}
 	return repo, nil
 }
 
-// ownedOrg is the organisation a mutation's organizationId names, after the
-// write gate: NOT_FOUND if there is none, FORBIDDEN unless the viewer owns
-// it.
-func (r *Resolver) ownedOrg(ctx context.Context, id, mutation string) (orgdb.Org, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return orgdb.Org{}, err
-	}
+// ownedOrg is the organisation a mutation's organizationId names: NOT_FOUND if
+// there is none, FORBIDDEN unless the viewer owns it.
+func (r *Resolver) ownedOrg(ctx context.Context, id string) (orgdb.Org, error) {
 	v := viewerOf(ctx)
 	kind, n, err := ids.ParseNode(id)
 	var o orgdb.Org
@@ -86,24 +77,24 @@ func (r *Resolver) ownedOrg(ctx context.Context, id, mutation string) (orgdb.Org
 	}
 	switch {
 	case errors.Is(err, orgdb.ErrNotFound):
-		return orgdb.Org{}, notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return orgdb.Org{}, unresolvable(id)
 	case err != nil:
 		return orgdb.Org{}, fmt.Errorf("twin: %w", err)
 	case !o.ViewerIsOwner:
-		return orgdb.Org{}, noPermission(v, mutation)
+		return orgdb.Org{}, noPermission(ctx)
 	}
 	return o, nil
 }
 
 // writeRepo writes a repository mutation's write (none for nil) and reads
 // the repository back for its payload.
-func (r *Resolver) writeRepo(ctx context.Context, field, mutation string, repo orgdb.Repo, p write.Payload) (*model.Repository, error) {
+func (r *Resolver) writeRepo(ctx context.Context, repo orgdb.Repo, p write.Payload) (*model.Repository, error) {
 	v := viewerOf(ctx)
 	if p != nil {
 		if _, unarchive := p.(orgdomain.RepoUnarchived); repo.Archived && !unarchive {
 			return nil, forbidden(msgArchived)
 		}
-		if err := r.command(ctx, field, p, refusals{notAllowed: func() error { return noPermission(v, mutation) }}); err != nil {
+		if err := r.command(ctx, p, refusals{NotAllowed: func() error { return noPermission(ctx) }}); err != nil {
 			return nil, err
 		}
 	}
@@ -115,9 +106,9 @@ func (r *Resolver) writeRepo(ctx context.Context, field, mutation string, repo o
 }
 
 // writeOrg writes an organisation mutation's write and reads it back.
-func (r *Resolver) writeOrg(ctx context.Context, field, mutation string, o orgdb.Org, p write.Payload) (*model.Organization, error) {
+func (r *Resolver) writeOrg(ctx context.Context, o orgdb.Org, p write.Payload) (*model.Organization, error) {
 	v := viewerOf(ctx)
-	if err := r.command(ctx, field, p, refusals{notAllowed: func() error { return noPermission(v, mutation) }}); err != nil {
+	if err := r.command(ctx, p, refusals{NotAllowed: func() error { return noPermission(ctx) }}); err != nil {
 		return nil, err
 	}
 	after, err := r.reader.OrgByID(ctx, v, o.ID)
@@ -131,8 +122,7 @@ func (r *Resolver) writeOrg(ctx context.Context, field, mutation string, o orgdb
 // PATCH does: one RepoSettingsChanged with what the input sets. A rename,
 // sponsorships and the issue creation policy aren't modelled.
 func (m mutationResolver) UpdateRepository(ctx context.Context, input model.UpdateRepositoryInput) (*model.UpdateRepositoryPayload, error) {
-	const mutation = "UpdateRepository"
-	repo, err := m.r.adminRepo(ctx, input.RepositoryID, mutation)
+	repo, err := m.r.adminRepo(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +150,7 @@ func (m mutationResolver) UpdateRepository(ctx context.Context, input model.Upda
 	if orgdomain.AnySet(p) {
 		change = p
 	}
-	out, err := m.r.writeRepo(ctx, "Mutation.updateRepository", mutation, repo, change)
+	out, err := m.r.writeRepo(ctx, repo, change)
 	if err != nil {
 		return nil, err
 	}
@@ -169,8 +159,7 @@ func (m mutationResolver) UpdateRepository(ctx context.Context, input model.Upda
 
 // ArchiveRepository archives a repository (RepoArchived).
 func (m mutationResolver) ArchiveRepository(ctx context.Context, input model.ArchiveRepositoryInput) (*model.ArchiveRepositoryPayload, error) {
-	const mutation = "ArchiveRepository"
-	repo, err := m.r.adminRepo(ctx, input.RepositoryID, mutation)
+	repo, err := m.r.adminRepo(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +167,7 @@ func (m mutationResolver) ArchiveRepository(ctx context.Context, input model.Arc
 	if !repo.Archived {
 		p = orgdomain.RepoArchived{Repo: repo.FullName()}
 	}
-	out, err := m.r.writeRepo(ctx, "Mutation.archiveRepository", mutation, repo, p)
+	out, err := m.r.writeRepo(ctx, repo, p)
 	if err != nil {
 		return nil, err
 	}
@@ -187,8 +176,7 @@ func (m mutationResolver) ArchiveRepository(ctx context.Context, input model.Arc
 
 // UnarchiveRepository unarchives a repository (RepoUnarchived).
 func (m mutationResolver) UnarchiveRepository(ctx context.Context, input model.UnarchiveRepositoryInput) (*model.UnarchiveRepositoryPayload, error) {
-	const mutation = "UnarchiveRepository"
-	repo, err := m.r.adminRepo(ctx, input.RepositoryID, mutation)
+	repo, err := m.r.adminRepo(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +184,7 @@ func (m mutationResolver) UnarchiveRepository(ctx context.Context, input model.U
 	if repo.Archived {
 		p = orgdomain.RepoUnarchived{Repo: repo.FullName()}
 	}
-	out, err := m.r.writeRepo(ctx, "Mutation.unarchiveRepository", mutation, repo, p)
+	out, err := m.r.writeRepo(ctx, repo, p)
 	if err != nil {
 		return nil, err
 	}
@@ -206,13 +194,12 @@ func (m mutationResolver) UnarchiveRepository(ctx context.Context, input model.U
 // UpdateRepositoryWebCommitSignoffSetting sets whether a repository
 // requires sign-off on web commits.
 func (m mutationResolver) UpdateRepositoryWebCommitSignoffSetting(ctx context.Context, input model.UpdateRepositoryWebCommitSignoffSettingInput) (*model.UpdateRepositoryWebCommitSignoffSettingPayload, error) {
-	const mutation = "UpdateRepositoryWebCommitSignoffSetting"
-	repo, err := m.r.adminRepo(ctx, input.RepositoryID, mutation)
+	repo, err := m.r.adminRepo(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
 	}
 	p := orgdomain.RepoSettingsChanged{Repo: repo.FullName(), WebCommitSignoffRequired: &input.WebCommitSignoffRequired}
-	out, err := m.r.writeRepo(ctx, "Mutation.updateRepositoryWebCommitSignoffSetting", mutation, repo, p)
+	out, err := m.r.writeRepo(ctx, repo, p)
 	if err != nil {
 		return nil, err
 	}
@@ -222,12 +209,11 @@ func (m mutationResolver) UpdateRepositoryWebCommitSignoffSetting(ctx context.Co
 // UpdateOrganizationWebCommitSignoffSetting sets whether an organisation
 // requires sign-off on web commits in all its repositories.
 func (m mutationResolver) UpdateOrganizationWebCommitSignoffSetting(ctx context.Context, input model.UpdateOrganizationWebCommitSignoffSettingInput) (*model.UpdateOrganizationWebCommitSignoffSettingPayload, error) {
-	const mutation = "UpdateOrganizationWebCommitSignoffSetting"
-	o, err := m.r.ownedOrg(ctx, input.OrganizationID, mutation)
+	o, err := m.r.ownedOrg(ctx, input.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
-	out, err := m.r.writeOrg(ctx, "Mutation.updateOrganizationWebCommitSignoffSetting", mutation, o,
+	out, err := m.r.writeOrg(ctx, o,
 		orgdomain.OrgSettingChanged{Org: o.Login, WebCommitSignoffRequired: &input.WebCommitSignoffRequired})
 	if err != nil {
 		return nil, err
@@ -238,12 +224,11 @@ func (m mutationResolver) UpdateOrganizationWebCommitSignoffSetting(ctx context.
 // UpdateOrganizationAllowPrivateRepositoryForkingSetting sets whether
 // members may fork the organisation's private repositories.
 func (m mutationResolver) UpdateOrganizationAllowPrivateRepositoryForkingSetting(ctx context.Context, input model.UpdateOrganizationAllowPrivateRepositoryForkingSettingInput) (*model.UpdateOrganizationAllowPrivateRepositoryForkingSettingPayload, error) {
-	const mutation = "UpdateOrganizationAllowPrivateRepositoryForkingSetting"
-	o, err := m.r.ownedOrg(ctx, input.OrganizationID, mutation)
+	o, err := m.r.ownedOrg(ctx, input.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
-	out, err := m.r.writeOrg(ctx, "Mutation.updateOrganizationAllowPrivateRepositoryForkingSetting", mutation, o,
+	out, err := m.r.writeOrg(ctx, o,
 		orgdomain.OrgSettingChanged{Org: o.Login, MembersCanForkPrivateRepos: &input.ForkingEnabled})
 	if err != nil {
 		return nil, err

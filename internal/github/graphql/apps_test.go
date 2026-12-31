@@ -1,10 +1,17 @@
 package graphql
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
+	gqlgen "github.com/99designs/gqlgen/graphql"
+	"github.com/vektah/gqlparser/v2/ast"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -67,6 +74,42 @@ func TestInstallationTokenNarrowedToRepositories(t *testing.T) {
 	if len(r.Errors) != 0 || strings.Contains(r.Raw, `"ops"`) || !strings.Contains(r.Raw, `"api"`) {
 		t.Errorf("a list across repositories: %s", r.Raw)
 	}
+}
+
+// TestTheGateAsksOfEveryMutation: an App without a permission hears that, whatever else the
+// mutation would say, and its resolver isn't asked.
+func TestTheGateAsksOfEveryMutation(t *testing.T) {
+	t.Parallel()
+	implemented, err := implementedFields()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := gate{implemented: implemented, mu: &sync.Mutex{}, r: &Resolver{writes: mutationWrites}}
+	cred := auth.Credential{Viewer: world.AppBot, Installation: &orgdb.Grant{Org: "acme", Permissions: map[string]string{"metadata": "read"}}}
+	asked := 0
+	for coord := range implemented {
+		field, ok := strings.CutPrefix(coord, "Mutation.")
+		if !ok {
+			continue
+		}
+		asked++
+		ctx := gqlgen.WithFieldContext(auth.WithCredential(t.Context(), cred), &gqlgen.FieldContext{
+			Object: "Mutation", Field: gqlgen.CollectedField{Field: &ast.Field{Name: field, Alias: field}},
+		})
+		if _, err := g.around(ctx, func(context.Context) (any, error) {
+			t.Errorf("%s: its resolver was asked", field)
+			return nil, nil
+		}); !errors.Is(err, ErrForbidden) {
+			t.Errorf("%s: %v", field, err)
+		}
+	}
+	if asked < 100 {
+		t.Errorf("only %d mutations are served", asked)
+	}
+
+	f := newBase(t)
+	f.ask(world.AppBot, fmt.Sprintf(`mutation { updatePullRequest(input: {pullRequestId: %q, projectIds: ["P"]}) { clientMutationId } }`, f.subjectID(world.Owner, world.RepoAPI, 1))).
+		wantError(t, "FORBIDDEN", `["updatePullRequest"]`, "Resource not accessible by integration")
 }
 
 // TestMutationsAsAnApp: the write gate (auth.MayWrite) for mutations. The

@@ -169,10 +169,10 @@ func (s *service) ActionsReviewPendingDeploymentsForRun(ctx context.Context, req
 		return nil, x.unrecorded("a review that names no environment")()
 	}
 	if err := s.command(x, v, p, refusals{
-		cases:      []refusalCase{{err: prdomain.ErrNotReviewer, answer: x.unrecorded("a review by someone who may not review the environment")}},
-		notAllowed: x.unrecorded("a review the domain doesn't allow"),
-		invalid:    x.unrecorded("a review the domain refuses"),
-		reference:  x.notFound,
+		Cases:      []refusalCase{{Err: prdomain.ErrNotReviewer, Answer: x.unrecorded("a review by someone who may not review the environment")}},
+		NotAllowed: x.unrecorded("a review the domain doesn't allow"),
+		Invalid:    x.unrecorded("a review the domain refuses"),
+		Reference:  x.notFound,
 	}); err != nil {
 		return nil, err
 	}

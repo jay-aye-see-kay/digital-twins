@@ -106,7 +106,7 @@ func (s *service) AppsUpdateWebhookConfigForApp(ctx context.Context, req *oas.Ap
 		}
 		p.InsecureSSL = &insecure
 	}
-	if err := s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), p, refusals{cases: []refusalCase{x.named(write.ErrInvalid)}}); err != nil {
+	if err := s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), p, refusals{Cases: []refusalCase{x.named(write.ErrInvalid)}}); err != nil {
 		return nil, err
 	}
 	return s.webhookConfig(ctx, x, a)

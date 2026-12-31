@@ -65,8 +65,8 @@ func (s *service) ReposReplaceAllTopics(ctx context.Context, req *oas.ReposRepla
 	if err := s.command(x, v, p, refusals{
 		// Maintain and archiving are checked above, so the check refusing
 		// beyond them is a twin bug answered as the permission.
-		notAllowed: needMaintain,
-		invalid:    func() error { return x.topicsInvalid(req.Names) },
+		NotAllowed: needMaintain,
+		Invalid:    func() error { return x.topicsInvalid(req.Names) },
 	}); err != nil {
 		return nil, err
 	}

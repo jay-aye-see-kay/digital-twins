@@ -23,9 +23,6 @@ import (
 // ChangeUserStatus sets the viewer's status, in one UserStatusChanged, and
 // answers it as they now see it (null once cleared).
 func (m mutationResolver) ChangeUserStatus(ctx context.Context, input model.ChangeUserStatusInput) (*model.ChangeUserStatusPayload, error) {
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	v := viewerOf(ctx)
 	p := orgdomain.UserStatusChanged{Login: string(v), Emoji: deref(input.Emoji), Message: deref(input.Message)}
 	if input.LimitedAvailability != nil {
@@ -36,9 +33,9 @@ func (m mutationResolver) ChangeUserStatus(ctx context.Context, input model.Chan
 			return nil, err
 		}
 	}
-	if err := m.r.command(ctx, "Mutation.changeUserStatus", p, refusals{
-		notAllowed: func() error { return noPermission(v, "ChangeUserStatus") },
-		invalid: func() error {
+	if err := m.r.command(ctx, p, refusals{
+		NotAllowed: func() error { return noPermission(ctx) },
+		Invalid: func() error {
 			return unprocessable("You can only limit your status to an organization you belong to.")
 		},
 	}); err != nil {
@@ -60,7 +57,7 @@ func (m mutationResolver) ChangeUserStatus(ctx context.Context, input model.Chan
 func (r *Resolver) statusOrg(ctx context.Context, id string) (string, error) {
 	kind, _, err := ids.ParseNode(id)
 	if err != nil || kind != ids.Organization {
-		return "", notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return "", unresolvable(id)
 	}
 	return r.ownerOf(ctx, id)
 }

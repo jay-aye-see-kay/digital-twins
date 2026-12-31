@@ -38,7 +38,7 @@ The API's way in (`twin.Writer.Write`) fills both in from the credential, so no 
 
 A write endpoint is a command handler ([decision](writes-now.md)). It runs [holding the twin](server.md#concurrency), as a read does, and in this order:
 
-1. **Who may write at all** (`writeGate`, before the handler): 401 for nobody, 403 for an App that the operation isn't open to or whose installation lacks the permission.
+1. **Who may write at all** (`writeGate`, before the handler): 401 for nobody, 403 for an App that the operation isn't open to or whose installation lacks the permission. A mutation's comes before anything in its input is looked at, so an App without the permission hears `FORBIDDEN` even where it sent what the twin doesn't model.
 2. **What it names, as the caller sees it.** A repository that the caller can't see is a 404, not a 403. Then what GitHub answers before the rule: a role, the token's scope, a body it can't read (400) or that the twin doesn't model (501).
 3. **One write**, with the caller as its actor, at the clock's now. The rule itself is the write's check, so it isn't written twice, and a story that does the same is refused the same. The refusal comes back, and the operation's `refusals` say what GitHub answers: a 422 in its shape, a 409. One that it doesn't map is a 500, never a guess.
 4. **The answer, read back** as a read would have it: 201 with a `Location`, 200, 204, or GitHub's 202.
@@ -58,8 +58,8 @@ REST's are in `internal/github/rest/write.go` and GraphQL's in `internal/github/
 | Piece | What it does |
 | --- | --- |
 | [The operations table](../internal/github/optable/optable.go) | A row for each operation, mutations included: the scopes and App permissions it accepts, how it treats an App ([App writers](app-writers.md#what-the-code-does-now)), and the types it writes, by which [the replay](fidelity.md#writes) sends the recorded request. GraphQL's own part is `mutationWrites` |
-| `auth.MayWrite` | The one rule for who may write at all, asked by both APIs' `writeGate`. REST's comes before every handler of an operation whose row says how it treats an App, and `TestEveryWritePassesTheWriteGate` sends every served write as an App |
-| `command`, `refusals` | The operation's one write, and its answer to each kind of refusal. `orgdomain.RefusalOf` classifies a refusal once, for both APIs |
+| `auth.MayWrite` | The one rule for who may write at all, asked by both APIs' `writeGate`. REST's comes before every handler of an operation whose row says how it treats an App, and GraphQL's is part of [the field gate](graphql-codegen.md#decision), before every mutation's resolver. `TestEveryWritePassesTheWriteGate` sends every served write as an App |
+| `command`, `refusals` | The operation's one write, and its answer to each kind of refusal, by one type for both APIs (`orgdomain.Refusals`) |
 | `commandAll`, `cause` | Several writes as one, each with its own refusals |
 | `notBlocked` | Whether the caller is [blocked](domain.md#a-blocked-users-writes-to-issues-and-pull-requests), by `blocks.Refused` |
 | `x.requireAccepted`, `x.requireScope` | The token's scope: by the operation's row, or named by the operation where the header doesn't say it (`TestScopeChecksAgreeWithTheTable` lists those). A mutation's are in `fieldScopes` |

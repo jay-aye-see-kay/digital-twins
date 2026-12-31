@@ -101,7 +101,7 @@ func (s *service) IssuesCreateComment(ctx context.Context, req *oas.IssuesCreate
 		return nil, x.blankCommentOnCreate()
 	}
 	w, err := s.commandWrite(x, v, prdomain.IssueCommentPosted{Repo: is.Repo, Number: is.Number, Body: req.Body},
-		refusals{notAllowed: locked, invalid: x.blankCommentOnCreate, reference: x.notFound})
+		refusals{NotAllowed: locked, Invalid: x.blankCommentOnCreate, Reference: x.notFound})
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +190,7 @@ func (s *service) IssuesUpdateComment(ctx context.Context, req *oas.IssuesUpdate
 		}
 	}
 	err = s.command(x, v, prdomain.IssueCommentEdited{Repo: c.Repo, Number: c.Number, Comment: c.ID, Body: req.Body},
-		refusals{notAllowed: x.needRepoAdmin, invalid: x.blankCommentOnUpdate, reference: x.notFound})
+		refusals{NotAllowed: x.needRepoAdmin, Invalid: x.blankCommentOnUpdate, Reference: x.notFound})
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +212,7 @@ func (s *service) IssuesDeleteComment(ctx context.Context, params oas.IssuesDele
 		return err
 	}
 	return s.command(x, v, prdomain.IssueCommentDeleted{Repo: c.Repo, Number: c.Number, Comment: c.ID},
-		refusals{notAllowed: x.needRepoAdmin, reference: x.notFound})
+		refusals{NotAllowed: x.needRepoAdmin, Reference: x.notFound})
 }
 
 // IssuesPinComment is PUT /repos/{owner}/{repo}/issues/comments/{comment_id}/pin:
@@ -231,8 +231,8 @@ func (s *service) IssuesPinComment(ctx context.Context, params oas.IssuesPinComm
 	}
 	if c.Pin == nil {
 		err = s.command(x, v, prdomain.IssueCommentPinned{Repo: c.Repo, Number: c.Number, Comment: c.ID},
-			refusals{notAllowed: x.needRepoAdmin, reference: x.notFound,
-				invalid: x.unrecorded("pinning a comment on an issue that has another comment pinned")})
+			refusals{NotAllowed: x.needRepoAdmin, Reference: x.notFound,
+				Invalid: x.unrecorded("pinning a comment on an issue that has another comment pinned")})
 		if err != nil {
 			return nil, err
 		}
@@ -260,7 +260,7 @@ func (s *service) IssuesUnpinComment(ctx context.Context, params oas.IssuesUnpin
 		return &oas.IssuesUnpinCommentNoContent{}, nil
 	}
 	err = s.command(x, v, prdomain.IssueCommentUnpinned{Repo: c.Repo, Number: c.Number, Comment: c.ID},
-		refusals{notAllowed: x.needRepoAdmin, reference: x.notFound})
+		refusals{NotAllowed: x.needRepoAdmin, Reference: x.notFound})
 	if err != nil {
 		return nil, err
 	}

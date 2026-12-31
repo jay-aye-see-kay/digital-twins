@@ -136,14 +136,14 @@ func (s *service) ReposCreateDispatchEvent(ctx context.Context, req jx.Raw, p oa
 
 func (x *exchange) dispatchRefusals(forbidden func() error) refusals {
 	return refusals{
-		notAllowed: forbidden,
-		reference:  x.notFound,
-		cases: []refusalCase{
-			{err: prdomain.ErrDispatchUnmodelled, detail: func(err error) error { return x.notImplemented(prdomain.DispatchCase(err)) }},
-			{err: prdomain.ErrDispatchRefused, detail: func(err error) error {
+		NotAllowed: forbidden,
+		Reference:  x.notFound,
+		Cases: []refusalCase{
+			{Err: prdomain.ErrDispatchUnmodelled, Detail: func(err error) error { return x.notImplemented(prdomain.DispatchCase(err)) }},
+			{Err: prdomain.ErrDispatchRefused, Detail: func(err error) error {
 				return x.fail(http.StatusUnprocessableEntity, prdomain.DispatchRefusal(err))
 			}},
-			{err: write.ErrInvalid, detail: func(err error) error { return x.notImplemented(err.Error()) }},
+			{Err: write.ErrInvalid, Detail: func(err error) error { return x.notImplemented(err.Error()) }},
 		},
 	}
 }

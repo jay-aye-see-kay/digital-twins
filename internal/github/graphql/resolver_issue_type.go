@@ -148,24 +148,23 @@ func (r *Resolver) memberIssueType(ctx context.Context, id string) (orgdb.IssueT
 func (r *Resolver) issueTypeNode(ctx context.Context, id string) (model.Node, error) {
 	t, _, err := r.memberIssueType(ctx, id)
 	if err != nil {
-		return nil, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return nil, nodeFail(err, id)
 	}
 	return issueTypeModel(t), nil
 }
 
-// ownedIssueType is the type a mutation's ID names, for a mutation past its
-// write gate: NOT_FOUND as node(id:) words it if the viewer can't see it
+// ownedIssueType is the type a mutation's ID names: NOT_FOUND as node(id:) words it if the viewer can't see it
 // (recorded: deleteIssueType of a deleted type), FORBIDDEN unless they own
 // its organisation (believed).
-func (r *Resolver) ownedIssueType(ctx context.Context, id, mutation string) (orgdb.IssueType, orgdb.Org, error) {
+func (r *Resolver) ownedIssueType(ctx context.Context, id string) (orgdb.IssueType, orgdb.Org, error) {
 	t, org, err := r.memberIssueType(ctx, id)
 	switch {
 	case errors.Is(err, orgdb.ErrNotFound):
-		return t, org, notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return t, org, unresolvable(id)
 	case err != nil:
 		return t, org, fmt.Errorf("twin: %w", err)
 	case !org.ViewerIsOwner:
-		return t, org, noPermission(viewerOf(ctx), mutation)
+		return t, org, noPermission(ctx)
 	}
 	return t, org, nil
 }
