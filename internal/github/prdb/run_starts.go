@@ -131,9 +131,11 @@ func forgetNotStarted(tx statedb.Tx, w write.Write) {
 }
 
 // missingChanged has what the missing runs hold worked out again: the gate of these pull requests,
-// and what the entries of the merge queues wait for, whose groups may be what a run is missing on.
+// and what the entries of the merge queues wait for, whose groups may be what a run is missing on,
+// and may go.
 func missingChanged(tx statedb.Tx, w write.Write, in scope) {
 	planQueues(tx, w, false)
+	runLatestPush(tx, w, false)
 	gateAgain(tx, w, in)
 }
 

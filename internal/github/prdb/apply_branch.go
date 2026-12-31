@@ -144,9 +144,9 @@ func applyBranchesMerged(tx statedb.Tx, w write.Write, p prdomain.BranchesMerged
 	merger := actorIDOf(tx, w.Actor)
 	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
 	c := statedb.Must(prdomain.PlanBranchMerge(store, p, prdomain.ActorIdentity(w.Actor, merger), w))
-	insertCommit(tx, repoID, c)
+	insertCommit(tx, w, repoID, store, c)
 	moveBranch(tx, w, repoID, p.Base, c.SHA)
-	fetchForkHeads(tx, repoID, p.Base)
+	fetchForkHeads(tx, w, repoID, p.Base)
 	recordPush(tx, repoID, w)
 }
 
@@ -192,9 +192,9 @@ func applyForkSynced(tx statedb.Tx, w write.Write, p prdomain.ForkSynced) {
 	if !ok {
 		panic(fmt.Sprintf("upstream branch %q of repository %d has no tip", p.Branch, parentID))
 	}
-	fetchHead(tx, repoID, parentID, p.Branch)
+	fetchHead(tx, w, repoID, parentID, p.Branch)
 	moveBranch(tx, w, repoID, p.Branch, tip.SHA)
-	fetchForkHeads(tx, repoID, p.Branch)
+	fetchForkHeads(tx, w, repoID, p.Branch)
 	recordPush(tx, repoID, w)
 }
 
@@ -230,7 +230,7 @@ func applyCommitReverted(tx statedb.Tx, w write.Write, p prdomain.CommitReverted
 	reverter := actorIDOf(tx, w.Actor)
 	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
 	c := statedb.Must(prdomain.PlanRevert(store, p, prdomain.ActorIdentity(w.Actor, reverter), w))
-	insertCommit(tx, repoID, c)
+	insertCommit(tx, w, repoID, store, c)
 	moveBranch(tx, w, repoID, p.Branch, c.SHA)
 	recordPush(tx, repoID, w)
 }
@@ -244,9 +244,7 @@ func branchFeature() feature {
 			{statedb.Checked(checkBranchRenamed, applyBranchRenamed), rule{
 				Bumps: "the open pull requests it retargeted (based on it), not those whose head it is", Status: statedb.Believed,
 				Source: "domain-pull-requests.md retargets: a retarget by a rename is a base change (card 135); a head renamed records nothing",
-				rows: rowsOf(func(_ statedb.Tx, p prdomain.BranchRenamed) []bump {
-					return []bump{{query: bumpBasePulls, args: []any{p.NewName, key(p.Repo)}}}
-				}),
+				rows:   rowsOf(func(statedb.Tx, prdomain.BranchRenamed) []bump { return nil }), // but movedBump
 			}},
 			{statedb.Checked(checkCommitReverted, applyCommitReverted), none(statedb.Believed, "domain-git.md branches: a revert's commit goes on a new branch, which no pull request is from yet")},
 			{statedb.Checked(checkBranchesMerged, applyBranchesMerged), rule{

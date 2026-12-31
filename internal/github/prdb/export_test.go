@@ -2,8 +2,10 @@ package prdb
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -52,12 +54,32 @@ func CheckStores(ctx context.Context, p *statedb.State, lastSeq int64) error {
 		if err != nil {
 			return err
 		}
+		if err := sameRefs(ctx, db, id, fresh); err != nil {
+			return fmt.Errorf("repository %d: %w", id, err)
+		}
 		if err := sameStore(kept, fresh); err != nil {
 			return fmt.Errorf("repository %d: %w", id, err)
 		}
 		if err := sameTestMerges(ctx, db, id, fresh); err != nil {
 			return fmt.Errorf("repository %d: %w", id, err)
 		}
+	}
+	return nil
+}
+
+// sameRefs compares the refs of a store with those that there are.
+func sameRefs(ctx context.Context, db statedb.Querier, id int64, store *gitmodel.Store) error {
+	want := map[string]string{}
+	if _, err := queryAll(ctx, db, func(r *sql.Rows) (none struct{}, err error) {
+		var name, sha string
+		err = r.Scan(&name, &sha)
+		want[name] = sha
+		return none, err
+	}, `SELECT name, sha FROM all_refs WHERE repo_id = ?`, id); err != nil {
+		return err
+	}
+	if got := store.RefMap(); !maps.Equal(got, want) {
+		return fmt.Errorf("%w: refs %v, want %v", errStores, got, want)
 	}
 	return nil
 }

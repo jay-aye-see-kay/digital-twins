@@ -145,7 +145,7 @@ func checkCounts(t *testing.T, writes []write.Write) {
 				t.Fatalf("write %d (%s): pull %s counts %s, recomputed %s", wr.Seq, wr.Type(), f[0], row, got)
 			}
 		}
-		// open_issues, the repository column the counts system writes, is the
+		// open_issues, the repository column that triggers keep, is the
 		// number of open issues, plain issues and pull requests together.
 		bad := w.strings(`SELECT r.full_name_key FROM repos r WHERE r.open_issues != (SELECT count(*) FROM issues i WHERE i.repo_id = r.id AND i.state = 'open')`)
 		if len(bad) != 0 {

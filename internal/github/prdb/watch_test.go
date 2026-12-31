@@ -20,14 +20,13 @@ type Cell struct {
 func Columns() map[string]func(writetypes.Row) bool {
 	return map[string]func(writetypes.Row) bool{
 		"gate":  func(r writetypes.Row) bool { return r.Gate },
-		"size":  func(r writetypes.Row) bool { return r.Size },
 		"rules": func(r writetypes.Row) bool { return r.Rules },
 	}
 }
 
 // columnOf is the column that says when a system runs, "" for one without.
 func columnOf(system string) string {
-	return map[string]string{"checks_gate": "gate", "repo_size": "size", "branch_layers": "rules", "reviews": "rules"}[system]
+	return map[string]string{"checks_gate": "gate", "branch_layers": "rules", "reviews": "rules"}[system]
 }
 
 // Seen is what modules of EverywhereSeen have seen: which types there were, which cells'
@@ -63,8 +62,7 @@ type watch struct {
 // reads is what the systems of a column read that a write can change. What never changes
 // once it is there, as a commit, isn't in it.
 func reads(column string) []watch {
-	switch column {
-	case "gate":
+	if column == "gate" {
 		return []watch{
 			{"pulls", []string{"base_branch", "head_sha", "base_in_head", "before_head_sha", "before_base_branch", "before_base_in_head"}, ""},
 			{"issues", []string{"state"}, "row.pull_id IS NOT NULL"},
@@ -78,8 +76,6 @@ func reads(column string) []watch {
 			{"pull_commits", nil, ""},
 			{"pull_commits_before", nil, ""},
 		}
-	case "size":
-		return []watch{{"repo_blobs", nil, ""}, {"git_files", nil, ""}, {"repos", []string{"network_id"}, ""}}
 	}
 	return []watch{
 		{"branch_rules", nil, ""},
@@ -105,14 +101,11 @@ func reads(column string) []watch {
 
 // writes is what they write.
 func writes(column string) []watch {
-	switch column {
-	case "gate":
+	if column == "gate" {
 		return []watch{{"pulls", []string{
 			"checks_gate", "checks_behind", "conversations_open", "base_locked", "signatures",
 			"before_checks_gate", "before_checks_behind", "before_conversations_open", "before_base_locked", "before_signatures",
 		}, ""}}
-	case "size":
-		return []watch{{"repos", []string{"size"}, ""}}
 	}
 	return []watch{
 		{"branch_layers", nil, ""},

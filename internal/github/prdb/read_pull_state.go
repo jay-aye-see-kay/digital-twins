@@ -77,7 +77,7 @@ func (r *Reader) PullStates(ctx context.Context, f PullStateFilter) ([]PullState
 		add(`EXISTS (SELECT 1 FROM issue_assignees ia JOIN actors a ON a.id = ia.user_id WHERE ia.issue_id = i.id AND a.login_key = ?)`, key(f.Assignee))
 	}
 	if f.MergedBy != 0 {
-		add(`p.`+reachedWhere, f.MergedBy)
+		add(`i.id IN (SELECT issue_id FROM issue_events WHERE seq = ? AND kind = '`+evMerged+`')`, f.MergedBy)
 	}
 	if f.Open {
 		add(`i.state = ?`, "open")

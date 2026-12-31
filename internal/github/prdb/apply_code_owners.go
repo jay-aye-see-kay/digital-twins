@@ -23,7 +23,7 @@ import (
 // runCodeOwners is the code_owners system.
 func runCodeOwners(tx statedb.Tx, w write.Write) {
 	pulls := pullsAskingOwners(tx, w)
-	asker := ownerAsker{tx: tx, write: w}
+	asker := ownerAsker{eventWriter: eventWriter{tx: tx, write: w}}
 	for _, pull := range pulls {
 		asker.ask(pull)
 	}
@@ -59,10 +59,9 @@ func pullsAskingOwners(tx statedb.Tx, w write.Write) []int64 {
 // does. requests is how many it has made: they are the write's children, in
 // order.
 type ownerAsker struct {
-	tx       statedb.Tx
-	write    write.Write
+	eventWriter
+
 	requests int
-	w        *eventWriter
 }
 
 func (a *ownerAsker) ask(pull int64) {
@@ -72,10 +71,6 @@ func (a *ownerAsker) ask(pull int64) {
 		return
 	}
 	issue := statedb.One[int64](a.tx.DB, `SELECT id FROM issues WHERE pull_id = ?`, pull)
-	if a.w == nil { // their writes follow those the cause wrote itself
-		n := statedb.One[int](a.tx.DB, `SELECT count(*) FROM issue_events WHERE seq = ?`, a.write.Seq)
-		a.w = &eventWriter{tx: a.tx, write: a.write, n: n}
-	}
 	for _, o := range owners {
 		row := issueEventRow{issueID: issue, kind: evReviewRequested}
 		insert := `INSERT INTO pull_review_requests (pull_id, user_id, id, as_code_owner) VALUES (?, ?, ?, 1)`
@@ -89,7 +84,7 @@ func (a *ownerAsker) ask(pull int64) {
 		a.requests++
 		a.tx.Exec(insert, pull, o.ID, ids.Child(a.write.Seq, a.requests))
 		a.tx.ExecAll(`INSERT INTO pull_owners_asked (pull_id, owner_id, team) VALUES (?, ?, ?)`, pull, o.ID, b2i(o.Team))
-		a.w.add(row)
+		a.add(row)
 	}
 }
 

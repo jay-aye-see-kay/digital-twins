@@ -172,11 +172,11 @@ func runChecksGate(tx statedb.Tx, w write.Write, everywhere bool) {
 // gateAgain works out the gate of these.
 func gateAgain(tx statedb.Tx, w write.Write, in scope) {
 	type openPull struct {
-		id, repoID                   int64
-		base                         string
-		head                         sql.NullString
-		before, beforeHead           sql.NullString // until when it shows, and what
-		beforeBase                   sql.NullString
+		id, repoID         int64
+		base               string
+		head               sql.NullString
+		before, beforeHead sql.NullString // until when it shows, and what
+		beforeBase         sql.NullString
 	}
 	now := ts(w)
 	pulls := statedb.All(tx.DB, func(r *sql.Rows) (openPull, error) {

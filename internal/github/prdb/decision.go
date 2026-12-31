@@ -66,9 +66,7 @@ func dismissStale(tx statedb.Tx, wr write.Write, repo int64, branch string) {
 		return
 	}
 	tip := statedb.One[string](tx.DB, `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, repo, branch)
-	// The writes go after those the cause made already.
-	made := statedb.One[int](tx.DB, `SELECT count(*) FROM issue_events WHERE seq = ?`, wr.Seq)
-	w := &eventWriter{tx: tx, write: wr, n: made}
+	w := &eventWriter{tx: tx, write: wr}
 	for _, rv := range reviews {
 		tx.Exec(`UPDATE reviews SET dismissed = 1, dismissed_at = ?, updated_at = ? WHERE id = ?`, at, ts(wr), rv.review)
 		// Card 128b, believed: GitHub shows "dismissed X's stale review via

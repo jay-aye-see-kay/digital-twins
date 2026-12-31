@@ -103,8 +103,6 @@ func quiet() map[prdb.Cell]string {
 		{Type: prdomain.TypeReviewDeleted, Column: "gate"}:           pending,
 		{Type: orgdomain.TypeRepoDeleted, Column: "gate"}:            all,
 		{Type: orgdomain.TypeRepoDeleted, Column: "rules"}:           all,
-		{Type: orgdomain.TypeRepoDeleted, Column: "size"}:            "each repository of a network has its own files",
-		{Type: prdomain.TypeFileDeleted, Column: "size"}:             "it makes no version of a file, and those there were stay",
 		{Type: orgdomain.TypeRepoCreated, Column: "rules"}:           bare,
 		{Type: orgdomain.TypeRepoForked, Column: "rules"}:            bare,
 		{Type: orgdomain.TypeRepoGenerated, Column: "rules"}:         bare,
@@ -310,26 +308,25 @@ func TestNarrowGateUnderAPush(t *testing.T) {
 	}
 }
 
-// TestSizeOfWhatGitPushes: a file that git brings with a ref, on a new branch or on one
-// that moves, counts in its repository's size at once.
-func TestSizeOfWhatGitPushes(t *testing.T) {
+// TestSizeIsTheContents: a repository's size is that of every version of a file that its commits
+// have, after each write that can bring it one.
+func TestSizeIsTheContents(t *testing.T) {
 	t.Parallel()
-	writes, err := gitsPushes().Writes()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tw := newTwin(t)
-	compare := tw.besideEverywhere("git's pushes")
-	sizes := map[write.Type]int{}
-	tw.redo(writes, func(_ int, w write.Write) {
-		var size int
-		if err := tw.db().QueryRowContext(t.Context(), `SELECT COALESCE(MAX(size), 0) FROM repos WHERE full_name_key = 'acme/api'`).Scan(&size); err != nil {
+	for name, tell := range map[string]func() *story.World{"contents": contentsThatGrow, "git's pushes": gitsPushes, "a queue's": basesThatMove} {
+		writes, err := tell().Writes()
+		if err != nil {
 			t.Fatal(err)
 		}
-		sizes[w.Type()] = size
-	})
-	compare()
-	if made, moved := sizes[prdomain.TypeRefCreated], sizes[prdomain.TypeRefUpdated]; made < 10 || moved < made+20 {
-		t.Errorf("%d KB with the branch, and %d once it moved", made, moved)
+		tw := newTwin(t)
+		tw.redo(writes, func(_ int, w write.Write) {
+			wrong := tw.strings(`SELECT full_name_key || ' ' || size || ', not ' || is_now FROM (SELECT full_name_key, size, (SELECT (COALESCE(SUM(length(CAST(content AS BLOB))), 0) + 1023) / 1024
+				FROM git_blobs WHERE sha IN (SELECT blob_sha FROM git_files WHERE repo_id = repos.id)) AS is_now FROM repos) WHERE size <> is_now`)
+			if len(wrong) > 0 {
+				t.Errorf("%s: after write %d (%s): %v", name, w.Seq, w.Type(), wrong)
+			}
+		})
+		if sizes := tw.strings(`SELECT max(size) > 1 FROM repos`); sizes[0] != "1" {
+			t.Errorf("%s: no repository has more than 1 KB", name)
+		}
 	}
 }

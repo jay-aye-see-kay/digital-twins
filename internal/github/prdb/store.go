@@ -16,10 +16,10 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// A repository's git store, for a check, a change and a read alike. The rows are the truth. What is
-// kept of them from one load to the next (statedb.KeptBy) is what is never changed: the commits
-// and the objects, which only go with their repository. Each load reads those that came since the
-// last, and every branch and ref.
+// A repository's git store, for a check, a change and a read alike. The rows are the truth, and
+// what is kept of them from one load to the next (statedb.KeptBy) is read again as far as it can
+// have changed: the commits and the objects that came since the last, which only go with their
+// repository, and the refs that moved since (apply_latest_push.go).
 
 // loadStore is a repository's commits, objects, branches and other refs as they are now, for
 // the caller to change if it likes.
@@ -35,16 +35,6 @@ func loadStore(ctx context.Context, q statedb.Querier, repoID int64) (*gitmodel.
 	if err != nil {
 		return nil, fmt.Errorf("git store: %w", err)
 	}
-	refs, err := queryAll(ctx, q, func(r *sql.Rows) ([2]string, error) {
-		var x [2]string
-		return x, r.Scan(&x[0], &x[1])
-	}, `SELECT '`+gitmodel.HeadsPrefix+`' || name, tip_sha FROM git_branches WHERE repo_id = ?1 UNION ALL SELECT name, sha FROM git_refs WHERE repo_id = ?1`, repoID)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range refs {
-		store.SetRef(r[0], r[1])
-	}
 	return store, nil
 }
 
@@ -56,12 +46,12 @@ func Store(db statedb.DB, repoID int64) (*gitmodel.Store, error) {
 // storeKey is what a repository's store is kept under: its ID, which no other gets.
 type storeKey int64
 
-// keptStore is what is kept of a repository's store: no branches or refs, and how far it
-// has read.
+// keptStore is what is kept of a repository's store, and how far it has read.
 type keptStore struct {
 	store *gitmodel.Store
-	// seq is the last write whose commits it has, and pos the last object.
-	seq, pos int64
+	// seq is the last write whose commits it has, pos the last object, and moved the last write
+	// that moved a ref.
+	seq, pos, moved int64
 	// blobs are the contents of the files, by the blobs' IDs.
 	blobs map[string]string
 }
@@ -80,10 +70,8 @@ func runForgetStores(tx statedb.Tx, w write.Write) {
 }
 
 // newCommits are the commits of the repository in ?1 that a store may lack, which has those
-// of the writes up to ?2: what a write brings has no sequence until its write ends
-// (runLatestPush).
-const newCommits = `(SELECT sha FROM git_commits WHERE repo_id = ?1 AND seq IS NULL
-	UNION ALL SELECT sha FROM git_commits WHERE repo_id = ?1 AND seq >= ?2)`
+// of the writes up to ?2, but maybe not all of the last.
+const newCommits = `(SELECT sha FROM git_commits WHERE repo_id = ?1 AND seq >= ?2)`
 
 // catchUp reads what came to the repository since the last time.
 func (k *keptStore) catchUp(ctx context.Context, q statedb.Querier, repoID int64) error {
@@ -92,7 +80,7 @@ func (k *keptStore) catchUp(ctx context.Context, q statedb.Querier, repoID int64
 		var x commitRow
 		return x, r.Scan(&x.sha, &x.tree, &x.message, &x.an, &x.ae, &x.ad, &x.cn, &x.ce, &x.cd, &x.seq, &x.object)
 	}, `SELECT c.sha, c.tree_sha, c.message, c.author_name, c.author_email, c.authored_at, c.committer_name, c.committer_email, c.committed_at,
-			coalesce(c.seq, 0), EXISTS (SELECT 1 FROM git_objects o WHERE o.repo_id = c.repo_id AND o.sha = c.sha)
+			c.seq, EXISTS (SELECT 1 FROM git_objects o WHERE o.repo_id = c.repo_id AND o.sha = c.sha)
 		FROM `+newCommits+` n CROSS JOIN git_commits c ON c.repo_id = ?1 AND c.sha = n.sha ORDER BY c.sha`, repoID, since)
 	if err != nil {
 		return err
@@ -111,7 +99,28 @@ func (k *keptStore) catchUp(ctx context.Context, q statedb.Querier, repoID int64
 		return err
 	}
 	k.store.Index()
-	return nil
+	return k.addRefs(ctx, q, repoID)
+}
+
+// addRefs has the refs be where the writes since the last time left them, of which it may have seen
+// the last in the middle, and this one, if one is being made, has touched them.
+func (k *keptStore) addRefs(ctx context.Context, q statedb.Querier, repoID int64) error {
+	_, err := queryAll(ctx, q, func(r *sql.Rows) (none struct{}, err error) {
+		var name string
+		var sha sql.NullString
+		var seq int64
+		if err := r.Scan(&name, &sha, &seq); err != nil {
+			return none, err
+		}
+		if k.moved = max(k.moved, seq); sha.Valid {
+			k.store.SetRef(name, sha.String)
+		} else {
+			k.store.DeleteRef(name)
+		}
+		return none, nil
+	}, `SELECT name, sha, seq FROM ref_moves WHERE repo_id = ?1 AND seq >= ?2 AND name NOT IN (SELECT name FROM touched_refs WHERE repo_id = ?1)
+		UNION ALL SELECT name, sha, 0 FROM touched WHERE repo_id = ?1`, repoID, k.moved)
+	return err
 }
 
 func (k *keptStore) has(sha string) bool {

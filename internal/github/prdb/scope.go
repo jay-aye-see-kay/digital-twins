@@ -144,20 +144,3 @@ func decidedPulls(tx statedb.Tx, w write.Write) scope {
 	}
 	return scope{`repo_id = ?1`, []any{repoIDOf(tx, repo)}}
 }
-
-// countedIssues are the issues of the repository in ?1 whose comments and reviews a write
-// can have changed the number of, as SQL on their number: the one it is about, if any.
-func countedIssues(w write.Write, everywhere bool) (where string, args []any) {
-	if everywhere {
-		return ``, nil
-	}
-	switch p := w.Payload.(type) {
-	case prdomain.IssueTransferred: // which has another number where it went
-	case prdomain.IssueOpened, prdomain.PROpened, prdomain.MergeGroupMerged: // a new one has none
-		return ` AND FALSE`, nil
-	case prdomain.IssueEvent:
-		_, number := p.Issue()
-		return ` AND number = ?2`, []any{number}
-	}
-	return ``, nil
-}

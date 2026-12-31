@@ -21,7 +21,7 @@ func commentFeature() feature {
 				Bumps: "the pull request and the comment", Status: statedb.Captured,
 				Source: "domain-pull-requests.md updatedAt: issue_comment_edited; the comment's own is its last edit",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.IssueCommentEdited) []bump {
-					return []bump{pullBump(p.Repo, p.Number), {query: bumpIssueComment, args: []any{p.Comment}}}
+					return []bump{pullBump(p.Repo, p.Number), rowBump("issue_comments", p.Comment)}
 				}),
 			}},
 			{statedb.Checked(checkIssueCommentDeleted, applyIssueCommentDeleted), pull(false, "issue_comment_deleted")},
@@ -35,14 +35,14 @@ func commentFeature() feature {
 				Bumps: "the pull request (delayed) and the review", Delayed: true, Status: statedb.Captured,
 				Source: "domain-pull-requests.md updatedAt: review_dismissed; the review's updatedAt becomes the dismissal's time",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.ReviewDismissed) []bump {
-					return []bump{pullBump(p.Repo, p.Number), {query: bumpReview, args: []any{p.Review}}}
+					return []bump{pullBump(p.Repo, p.Number), rowBump("reviews", p.Review)}
 				}),
 			}},
 			{statedb.Checked(checkReviewEdited, applyReviewEdited), rule{
 				Bumps: "the pull request (delayed) and the review", Delayed: true, Status: statedb.Captured,
 				Source: "domain-pull-requests.md updatedAt: review_edited (03:52:04, read at 03:52:10: the review's updatedAt was the edit's; the pull request's moved to it by 03:52:17)",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.ReviewEdited) []bump {
-					return []bump{pullBump(p.Repo, p.Number), {query: bumpReview, args: []any{p.Review}}}
+					return []bump{pullBump(p.Repo, p.Number), rowBump("reviews", p.Review)}
 				}),
 			}},
 			{statedb.Checked(checkThreadResolved, applyThreadResolved), none(statedb.Captured, "domain-pull-requests.md updatedAt: review_thread_resolved (30 s)")},
@@ -51,7 +51,7 @@ func commentFeature() feature {
 				Bumps: "the comment, not the pull request", Status: statedb.Captured,
 				Source: "domain-pull-requests.md updatedAt: review_comment_edited (no bump, 30 s); the comment's own is its last edit",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.ReviewCommentEdited) []bump {
-					return []bump{{query: bumpReviewComment, args: []any{p.Comment}}}
+					return []bump{rowBump("review_comments", p.Comment)}
 				}),
 			}},
 			{statedb.Checked(checkReviewCommentDeleted, applyReviewCommentDeleted), pull(true, "review_comment_deleted")},
