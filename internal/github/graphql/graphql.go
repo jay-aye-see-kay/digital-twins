@@ -440,10 +440,8 @@ func writeJSON(w http.ResponseWriter, out response) {
 	_, _ = w.Write(body)
 }
 
-// compareErrors puts errors in document order: where their field is in the
-// query, then, for the items of one list, by index. gqlgen resolves fields in
-// goroutines and collects errors as they finish, so without this the order
-// of two errors in one response would vary from run to run.
+// compareErrors puts errors in document order, whatever order they came in: where their field
+// is in the query, then, for the items of one list, by index.
 func compareErrors(a, b *gqlerror.Error) int {
 	if c := compareLocations(a.Locations, b.Locations); c != 0 {
 		return c

@@ -173,8 +173,8 @@ func (ic issueCommentResolver) mayWrite(ctx context.Context, k commentViewer, mu
 	}
 	err := ic.r.writeGate(ctx, mutation)
 	if err == nil {
-		// A record of reach of its own: a query's fields resolve side by side,
-		// and the request's record (withReached) is a mutation's, without a lock.
+		// A record of reach of its own: the request's (withReached) is of what its mutations
+		// checked.
 		err = ic.r.appMayComment(withReached(ctx), mutation, ids.NodeInRepo(ids.IssueComment, k.c.RepoID, k.c.ID), k.c.IssueRef, k.c.Author.Login)
 	}
 	if errors.Is(err, ErrForbidden) {

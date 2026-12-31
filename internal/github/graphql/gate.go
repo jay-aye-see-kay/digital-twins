@@ -55,16 +55,12 @@ func parseFields(txt string) (map[string]bool, error) {
 // model struct, so this is the one place that decides what's served, and, of a
 // mutation, who may ask for it (writeGate): so a resolver can't forget to.
 //
-// It also runs one field at a time. gqlgen resolves the fields of a selection
-// in goroutines, but the twin is single-threaded: a resolver reads the
-// state, and every read runs the twin's release, which isn't safe to call
-// concurrently. The server holds the twin for the whole request (Twin.
-// Exclusive), so this is the only concurrency left, and the lock removes it.
-// A resolver must therefore never wait on another field's resolution (it
-// can't, the lock is held), nor on the twin's own lock (Twin.Exclusive, held
-// by the server for the whole request): either would deadlock.
-// The responses stay deterministic because writeResponse puts the errors in
-// document order.
+// It also sees to it that one field is resolved at a time, whatever gqlgen does: neither the state nor
+// what a request keeps of its reads (prdb.Memo) is safe to use from two goroutines. gqlgen has a
+// goroutine for each field, which package gen takes out of the generated server
+// (docs/graphql-codegen.md "The edits of the server"), so nothing waits for the lock. A
+// resolver must never wait on another field's resolution, nor on the twin's own lock
+// (Twin.Exclusive, held by the server for the whole request): either would deadlock.
 type gate struct {
 	implemented map[string]bool
 	mu          *sync.Mutex

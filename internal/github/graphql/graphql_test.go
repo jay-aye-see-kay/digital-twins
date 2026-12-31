@@ -184,6 +184,21 @@ func TestUnknownFieldFailsValidation(t *testing.T) {
 	}
 }
 
+// TestErrorsAreInDocumentOrder: by where their fields are in the query, and not as they are
+// resolved, which is where a fragment is spread.
+func TestErrorsAreInDocumentOrder(t *testing.T) {
+	t.Parallel()
+	r := readBase(t).ask(world.Alice, "fragment F on Query { second: user(login: \"nobody\") { id } }\n"+
+		"query { first: user(login: \"none\") { id } ...F nodes(ids: [\"x\", \"y\"]) { id } }")
+	paths := make([]string, 0, len(r.Errors))
+	for _, e := range r.Errors {
+		paths = append(paths, fmt.Sprint(e["path"]))
+	}
+	if want := []string{"[second]", "[first]", "[nodes 0]", "[nodes 1]"}; !slices.Equal(paths, want) {
+		t.Errorf("errors at %v, want %v", paths, want)
+	}
+}
+
 // TestDirectivesAreGitHubs: introspection lists the directives of GitHub's schema, and those that
 // every GraphQL server has. gqlparser's @defer is neither.
 func TestDirectivesAreGitHubs(t *testing.T) {

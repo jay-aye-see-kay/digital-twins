@@ -11,7 +11,7 @@
 // The patched schema is written only when its content changes
 // (internal/genfile).
 //
-// It then edits the generated server too (-server, serverPatches).
+// It then edits the generated server too (-server, serverPatches and ordered).
 //
 // gqlgen itself rewrites everything it generates, so
 // mise skips this generator while its inputs are unchanged (mise.toml,
@@ -35,6 +35,7 @@ import (
 var (
 	errPatch    = errors.New("patch doesn't apply exactly once")
 	errNoNotice = errors.New("gqlgen's resolver notice not found")
+	errServer   = errors.New("gqlgen's server isn't as it was")
 )
 
 // patch is a textual change to GitHub's schema, or to gqlgen's server.
@@ -69,6 +70,27 @@ func serverPatches() []patch {
 		{"\treturn parsedSchema\n", "\treturn parsedSchema()\n", lazy},
 		{"\t\t\tparsedSchema,\n", "\t\t\tparsedSchema(),\n", lazy},
 		{"var parsedSchema = gqlparser.MustLoadSchema(sources...)\n", lazySchema, lazy + "; and " + noDefer},
+		{"\t\"math\"\n", "", "only what @defer needs has it (ordered)"},
+		{
+			"\t\"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model\"\n",
+			"\t\"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/inorder\"\n\t\"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model\"\n",
+			"what ordered puts there",
+		},
+	}
+}
+
+// ordered are the calls that have the server resolve things in goroutines, each of them wherever it is,
+// and what comes in its place: package inorder's, and nothing for what waits for the goroutines and for
+// what @defer needs, which no query that runs has. Without them the twin answers the same, and
+// slower: if an upgrade of gqlgen changes them, they may go, with the package and its import.
+func ordered() [][2]string {
+	return [][2]string{
+		{"out.ResolveConcurrently(ec.OperationContext, &deferred, i,\n\t\t\t\ttrue, ", "inorder.Field(ctx, out, i, "},
+		{"out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,\n\t\t\t\ttrue, ", "inorder.Root(innerCtx, out, ec.OperationContext, i, "},
+		{"graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, ", "inorder.Slice(ctx, len(v), "},
+		{"\tout.Dispatch(ctx)\n", ""},
+		{"\tdeferred := graphql.NewDeferredGroup(ctx)\n", ""},
+		{"\tif n := len(deferred.Defers); n > 0 {\n\t\tatomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))\n\t\tec.ProcessDeferredGroup(deferred)\n\t}\n\n", ""},
 	}
 }
 
@@ -124,7 +146,7 @@ func apply(text []byte, patches []patch) ([]byte, error) {
 	return text, nil
 }
 
-// editServer makes the serverPatches.
+// editServer makes the serverPatches and the ordered ones.
 func editServer(path string) error {
 	src, err := os.ReadFile(path) //nolint:gosec // G304: the path is a generator flag, not user input
 	if err != nil {
@@ -132,6 +154,17 @@ func editServer(path string) error {
 	}
 	if src, err = apply(src, serverPatches()); err != nil {
 		return err
+	}
+	for _, call := range ordered() {
+		if !bytes.Contains(src, []byte(call[0])) {
+			return fmt.Errorf("%w: it has no %q", errServer, call[0])
+		}
+		src = bytes.ReplaceAll(src, []byte(call[0]), []byte(call[1]))
+	}
+	for _, left := range []string{"Concurrently(", "Dispatch(", "go func("} {
+		if bytes.Contains(src, []byte(left)) {
+			return fmt.Errorf("%w: it still starts goroutines, by %q", errServer, left)
+		}
 	}
 	if err := os.WriteFile(path, src, 0o600); err != nil { //nolint:gosec // G703: the path is a generator flag, not user input
 		return fmt.Errorf("write the server: %w", err)

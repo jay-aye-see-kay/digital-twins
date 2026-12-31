@@ -50,6 +50,7 @@ The visible difference: introspection doesn't list `Node` among `Query`'s interf
 `gen` also edits what gqlgen wrote (`serverPatches`), and fails if a line that it edits isn't there exactly once.
 
 - **The schema is parsed when it is first asked for**, and not as every program and test with the package starts: 1.6 MB of text takes some 25 ms, and 10 MB of heap.
+- **Fields are resolved in order, with no goroutines** (`ordered`): package [`inorder`](../internal/github/graphql/inorder/inorder.go) comes in the place of gqlgen's calls, and does what they do of a null, an error or a panic (`TestAnswersAsGqlgen`). gqlgen has a goroutine for each field of a selection that a resolver answers and for each item of a list, which [only waited for each other](#running-one-field-at-a-time) and took a tenth to a quarter of a query's time. If an upgrade of gqlgen changes those calls, `gen` fails. The twin answers the same without this edit, so it may go.
 - **`@defer` goes from it** ([why](#rules-that-differ-from-the-spec)).
 
 ## Not implemented
@@ -136,7 +137,9 @@ The schema's three directives (`@docsCategory`, `@preview`, `@possibleTypes`) ar
 
 ## Running one field at a time
 
-gqlgen resolves the fields of a selection in goroutines. The twin is single-threaded: its state isn't safe to use concurrently, and the server's lock covers the request, not the fields inside it. The gate holds a mutex around each field it lets through, so resolvers run one at a time, and `writeResponse` sorts the errors into document order (by the location of the field, then the list index) so a response doesn't depend on which goroutine finished first. A test with two failing root fields fails without it.
+The twin is single-threaded: its state, and what a request keeps of its reads, aren't safe to use concurrently, and the server's lock covers the request, not the fields inside it. gqlgen's goroutines are [edited out](#the-edits-of-the-server) of the generated server. The gate holds a mutex around each field it lets through besides, so resolvers run one at a time whatever gqlgen does.
+
+`writeResponse` puts the errors in document order, by the location of the field and then the list index. That isn't the order in which they came where a fragment is defined away from where it is spread.
 
 ## Implementing a field
 
