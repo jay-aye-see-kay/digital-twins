@@ -187,6 +187,8 @@ There is no index. A search reads every row that the viewer can see, and `intern
 
 `statedb.KeptBy` keeps a value for one database, dropped if a write rolls back. Keep only what no later write changes: a repository's commits and objects (`store.go`), workflow files by their text, a workflow run's plan, and who has a commit in the history of a commit (`read_assoc.go`). `TestKeptStoresAreAsLoaded` checks the first.
 
+**What one request has read** is kept for the rest of it (`prdb.Memo`), by viewer, and only while no write and no move of the clock comes between: pull requests, repositories, accounts, commits. What a reader gives is so shared by all that ask, and nobody changes what its slices and pointers lead to. `TestMemoAnswersAsAFreshRead` checks it.
+
 ## Deleting a repository
 
 `repo_deleted` deletes the `repos` row, and the database does the rest: a table that references a repository, or anything under one, declares `ON DELETE CASCADE`, or `SET NULL` for an optional reference.

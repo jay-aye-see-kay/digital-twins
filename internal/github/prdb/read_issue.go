@@ -159,7 +159,7 @@ func scanIssue(scan func(dest ...any) error) (issueRow, error) {
 // pull request (Reader.Pull's read), and its facet taken from it.
 func (e *env) issue(ctx context.Context, x issueRow) (Issue, error) {
 	if x.PullID != 0 {
-		p, err := e.onePull(ctx, `p.id = ?`, fmt.Sprintf("pull request %d", x.PullID), x.PullID)
+		p, err := e.pullByID(ctx, x.PullID)
 		if err != nil {
 			return Issue{}, err
 		}
@@ -197,9 +197,11 @@ func (e *env) issue(ctx context.Context, x issueRow) (Issue, error) {
 		return Issue{}, err
 	}
 	if x.milestoneID.Valid {
-		if is.Milestone, err = e.milestone(ctx, is.IssueRef, x.milestoneID.Int64); err != nil {
+		m, err := e.milestone(ctx, x.milestoneID.Int64)
+		if err != nil {
 			return Issue{}, err
 		}
+		is.Milestone = &m
 	}
 	assoc, err := e.associations(ctx, is.RepoID, []int64{x.authorID.Int64})
 	if err != nil {
@@ -352,6 +354,10 @@ func (s PullSort) key() (string, func(string) bool, error) {
 // requireIssue checks the viewer can read the issue and returns its
 // reference. Every read of something on an issue starts here.
 func (e *env) requireIssue(ctx context.Context, issueID int64) (IssueRef, error) {
+	return kept(&e.issueRefs, issueID, func() (IssueRef, error) { return e.readIssueRef(ctx, issueID) })
+}
+
+func (e *env) readIssueRef(ctx context.Context, issueID int64) (IssueRef, error) {
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (IssueRef, error) {
 		var ref IssueRef
 		return ref, rows.Scan(&ref.ID, &ref.RepoID, &ref.Repo, &ref.Number, &ref.PullID)

@@ -114,9 +114,8 @@ func (e *env) suitesOf(ctx context.Context, rows []checkSuiteRow) ([]CheckSuite,
 	if err != nil {
 		return nil, err
 	}
-	apps := map[int64]orgdb.App{}
 	for _, x := range rows {
-		s, err := x.finish(ctx, e, apps, runs[x.suite.ID], workflowRuns[x.suite.ID])
+		s, err := x.finish(ctx, e, runs[x.suite.ID], workflowRuns[x.suite.ID])
 		if err != nil {
 			return nil, err
 		}
@@ -192,14 +191,14 @@ func idList(ids []int64) string {
 	return string(append(out, ']'))
 }
 
-func (x checkSuiteRow) finish(ctx context.Context, e *env, apps map[int64]orgdb.App, runs *suiteRunsNow, run *WorkflowRun) (CheckSuite, error) {
+func (x checkSuiteRow) finish(ctx context.Context, e *env, runs *suiteRunsNow, run *WorkflowRun) (CheckSuite, error) {
 	s := x.suite
 	repo, err := e.repo(ctx, s.RepoID) // already read by checkEnv
 	if err != nil {
 		return CheckSuite{}, err
 	}
 	s.RepoName = repo.FullName()
-	if s.App, err = e.app(ctx, x.appID, apps); err != nil {
+	if s.App, err = e.app(ctx, x.appID); err != nil {
 		return CheckSuite{}, err
 	}
 	s.HeadBranch, s.Before, s.After = optional(x.branch), optional(x.before), optional(x.aftr)

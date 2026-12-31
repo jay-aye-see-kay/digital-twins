@@ -40,7 +40,12 @@ type Milestone struct {
 // NodeID is the milestone's node ID.
 func (m Milestone) NodeID() string { return ids.NodeInRepo(ids.Milestone, m.RepoID, m.ID) }
 
-func (e *env) milestone(ctx context.Context, ref IssueRef, id int64) (*Milestone, error) {
+// milestone is the milestone with the ID, which something that the viewer reads is in.
+func (e *env) milestone(ctx context.Context, id int64) (Milestone, error) {
+	return kept(&e.milestones, id, func() (Milestone, error) { return e.readMilestone(ctx, id) })
+}
+
+func (e *env) readMilestone(ctx context.Context, id int64) (Milestone, error) {
 	type row struct {
 		m                 Milestone
 		desc, due, closed sql.NullString
@@ -50,38 +55,37 @@ func (e *env) milestone(ctx context.Context, ref IssueRef, id int64) (*Milestone
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
 		var x row
-		x.m.RepoID, x.m.Repo = ref.RepoID, ref.Repo
-		return x, rows.Scan(&x.m.ID, &x.m.Number, &x.m.Title, &x.desc, &x.state, &x.due, &x.creatorID, &x.created, &x.updated, &x.closed,
+		return x, rows.Scan(&x.m.ID, &x.m.RepoID, &x.m.Repo, &x.m.Number, &x.m.Title, &x.desc, &x.state, &x.due, &x.creatorID, &x.created, &x.updated, &x.closed,
 			&x.m.OpenIssues, &x.m.ClosedIssues)
-	}, `SELECT m.id, m.number, m.title, m.description, m.state, m.due_on, m.creator_id, m.created_at, m.updated_at, m.closed_at,
+	}, `SELECT m.id, m.repo_id, o.login || '/' || r.name, m.number, m.title, m.description, m.state, m.due_on, m.creator_id, m.created_at, m.updated_at, m.closed_at,
 		(SELECT COUNT(*) FROM issues i WHERE i.milestone_id = m.id AND i.state = 'open'),
 		(SELECT COUNT(*) FROM issues i WHERE i.milestone_id = m.id AND i.state != 'open')
-		FROM milestones m WHERE m.id = ?`, id)
+		FROM milestones m JOIN repos r ON r.id = m.repo_id JOIN actors o ON o.id = r.owner_id WHERE m.id = ?`, id)
 	if err != nil {
-		return nil, err
+		return Milestone{}, err
 	}
 	if len(rows) == 0 {
-		return nil, fmt.Errorf("%w: issue %d has milestone %d, which isn't there", ErrInconsistent, ref.ID, id)
+		return Milestone{}, fmt.Errorf("%w: milestone %d isn't there", ErrInconsistent, id)
 	}
 	x := rows[0]
 	m := x.m
 	m.Description, m.Closed = optional(x.desc), x.state == string(prdomain.MilestoneClosed)
 	if m.CreatedAt, err = parseTime(x.created, "created_at", id); err != nil {
-		return nil, err
+		return Milestone{}, err
 	}
 	if m.UpdatedAt, err = parseTime(x.updated, "updated_at", id); err != nil {
-		return nil, err
+		return Milestone{}, err
 	}
 	if m.DueOn, err = parseOptionalTime(x.due, "due_on", id); err != nil {
-		return nil, err
+		return Milestone{}, err
 	}
 	if m.ClosedAt, err = parseOptionalTime(x.closed, "closed_at", id); err != nil {
-		return nil, err
+		return Milestone{}, err
 	}
 	if m.Creator, err = e.account(ctx, x.creatorID); err != nil {
-		return nil, err
+		return Milestone{}, err
 	}
-	return &m, nil
+	return m, nil
 }
 
 // Label is a repository's label, or one a pull request carries.
@@ -606,9 +610,14 @@ func (e *env) mapIdentities(ctx context.Context, c *Commit) error {
 	return nil
 }
 
-// testMerge reads a pull request's test merge (test_merges), parents base
-// then head. A missing one is a bug, as for commit.
+// testMerge is a pull request's test merge (test_merges), parents base then head. That it is
+// there is as commit says.
 func (e *env) testMerge(ctx context.Context, repoID int64, sha string) (Commit, error) {
+	c, err := kept(&e.commits, commitKey{repoID, sha}, func() (Commit, error) { return e.readTestMerge(ctx, repoID, sha) })
+	return c, isThere(err)
+}
+
+func (e *env) readTestMerge(ctx context.Context, repoID int64, sha string) (Commit, error) {
 	type row struct {
 		commitScan
 		base, head string
@@ -625,38 +634,47 @@ func (e *env) testMerge(ctx context.Context, repoID int64, sha string) (Commit, 
 		return Commit{}, err
 	}
 	if len(rows) == 0 {
-		return Commit{}, fmt.Errorf("%w: test merge %s of repository %d", ErrInconsistent, sha, repoID)
+		return Commit{}, fmt.Errorf("%w: commit %s", ErrNotFound, sha)
 	}
 	c := rows[0].Commit
 	c.ParentSHAs = []string{rows[0].base, rows[0].head}
 	return c, e.mapIdentities(ctx, &c)
 }
 
-// testMergeBySHA is a pull request's test merge read by its SHA, as
-// refs/pull/N/merge's target or a commit read by SHA (card 137), else
-// ErrNotFound.
-func (e *env) testMergeBySHA(ctx context.Context, repoID int64, sha string) (Commit, error) {
-	n, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT COUNT(*) FROM test_merges WHERE repo_id = ? AND sha = ?`, repoID, sha)
-	if err != nil {
-		return Commit{}, err
-	}
-	if n[0] == 0 {
-		return Commit{}, fmt.Errorf("%w: commit %s", ErrNotFound, sha)
-	}
-	return e.testMerge(ctx, repoID, sha)
+// commit is one commit of a repository the viewer can see. One that isn't there is a bug, as
+// the caller read its SHA from a table that points at it.
+func (e *env) commit(ctx context.Context, repoID int64, sha string) (Commit, error) {
+	c, err := e.commitBySHA(ctx, repoID, sha)
+	return c, isThere(err)
 }
 
-// commit reads one commit of a repository the viewer can see. A commit that
-// isn't there is a bug, as the caller read its SHA from a table that points
-// at it.
-func (e *env) commit(ctx context.Context, repoID int64, sha string) (Commit, error) {
+func isThere(err error) error {
+	if errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("%w: %s", ErrInconsistent, err.Error())
+	}
+	return err
+}
+
+// commitBySHA is a commit of a branch, or else a pull request's test merge, as
+// refs/pull/N/merge's target is or a commit read by its SHA (card 137), else ErrNotFound.
+func (e *env) commitBySHA(ctx context.Context, repoID int64, sha string) (Commit, error) {
+	return kept(&e.commits, commitKey{repoID, sha}, func() (Commit, error) {
+		c, err := e.readCommit(ctx, repoID, sha)
+		if errors.Is(err, ErrNotFound) {
+			return e.readTestMerge(ctx, repoID, sha)
+		}
+		return c, err
+	})
+}
+
+func (e *env) readCommit(ctx context.Context, repoID int64, sha string) (Commit, error) {
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (commitScan, error) { return scanCommit(rows.Scan) },
 		`SELECT `+commitColumns+` `+commitFrom+` WHERE c.repo_id = ? AND c.sha = ?`, repoID, sha)
 	if err != nil {
 		return Commit{}, err
 	}
 	if len(rows) == 0 {
-		return Commit{}, fmt.Errorf("%w: commit %s of repository %d", ErrInconsistent, sha, repoID)
+		return Commit{}, fmt.Errorf("%w: commit %s", ErrNotFound, sha)
 	}
 	return e.withUsers(ctx, rows[0])
 }
@@ -748,53 +766,24 @@ func (e *env) commitNodeRepo(ctx context.Context, pullID int64) (int64, error) {
 
 // Commit returns a commit of a repository the viewer can read, or ErrNotFound.
 func (r *Reader) Commit(ctx context.Context, v Viewer, repoID int64, sha string) (Commit, error) {
-	e, err := r.env(ctx, v)
+	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
 		return Commit{}, err
 	}
-	if c, ok := memoOf(ctx).commit(commitKey{r.memoKey(v, repoID), sha}); ok {
-		return c, nil // PreloadCommits read it
-	}
-	if _, err := e.repo(ctx, repoID); err != nil {
-		return Commit{}, err
-	}
-	rows, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT COUNT(*) FROM git_commits WHERE repo_id = ? AND sha = ?`, repoID, sha)
-	if err != nil {
-		return Commit{}, err
-	}
-	if rows[0] == 0 {
-		return e.testMergeBySHA(ctx, repoID, sha)
-	}
-	return e.commit(ctx, repoID, sha)
+	return e.commitBySHA(ctx, repoID, sha)
 }
 
 // Parents lists a commit's parents by position, first parent first.
 func (r *Reader) Parents(ctx context.Context, v Viewer, repoID int64, sha string, page statedb.PageArgs) (statedb.Paged[Commit], error) {
-	e, err := r.env(ctx, v)
+	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
 		return statedb.Paged[Commit]{}, err
 	}
-	if _, err := e.repo(ctx, repoID); err != nil {
-		return statedb.Paged[Commit]{}, err
-	}
-	parents, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT parent_sha FROM git_parents WHERE repo_id = ? AND sha = ? ORDER BY pos`, repoID, sha)
+	c, err := e.commitBySHA(ctx, repoID, sha)
 	if err != nil {
 		return statedb.Paged[Commit]{}, err
 	}
-	if len(parents) == 0 { // a test merge (potentialMergeCommit) keeps its own
-		tm, err := queryAll(ctx, e.db, func(rows *sql.Rows) ([]string, error) {
-			var b, h string
-			err := rows.Scan(&b, &h)
-			return []string{b, h}, err
-		}, `SELECT base_sha, head_sha FROM test_merges WHERE repo_id = ? AND sha = ?`, repoID, sha)
-		if err != nil {
-			return statedb.Paged[Commit]{}, err
-		}
-		if len(tm) == 1 {
-			parents = tm[0]
-		}
-	}
-	paged, err := paginatePositions(parents, page)
+	paged, err := paginatePositions(c.ParentSHAs, page)
 	if err != nil {
 		return statedb.Paged[Commit]{}, err
 	}
@@ -802,26 +791,13 @@ func (r *Reader) Parents(ctx context.Context, v Viewer, repoID int64, sha string
 }
 
 // Authors lists a commit's authors by position: the git author, then its
-// co-authors (Commit.CoAuthors). The commit is one of the repository's, or a
-// pull request's test merge (potentialMergeCommit).
+// co-authors (Commit.CoAuthors).
 func (r *Reader) Authors(ctx context.Context, v Viewer, repoID int64, sha string, page statedb.PageArgs) (statedb.Paged[GitIdentity], error) {
-	e, err := r.env(ctx, v)
+	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
 		return statedb.Paged[GitIdentity]{}, err
 	}
-	if _, err := e.repo(ctx, repoID); err != nil {
-		return statedb.Paged[GitIdentity]{}, err
-	}
-	n, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT COUNT(*) FROM git_commits WHERE repo_id = ? AND sha = ?`, repoID, sha)
-	if err != nil {
-		return statedb.Paged[GitIdentity]{}, err
-	}
-	var c Commit
-	if n[0] > 0 {
-		c, err = e.commit(ctx, repoID, sha)
-	} else {
-		c, err = e.testMerge(ctx, repoID, sha)
-	}
+	c, err := e.commitBySHA(ctx, repoID, sha)
 	if err != nil {
 		return statedb.Paged[GitIdentity]{}, err
 	}
@@ -1442,24 +1418,16 @@ func (r *Reader) ReviewComments(ctx context.Context, v Viewer, reviewID int64, p
 }
 
 // ReviewCommentByID returns one review comment by database ID, or ErrNotFound.
-// With a Memo in ctx (WithMemo), a comment read again in the same state is
-// the one read before.
 func (r *Reader) ReviewCommentByID(ctx context.Context, v Viewer, id int64) (ReviewComment, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
 		return ReviewComment{}, err
 	}
-	m, key := memoOf(ctx), r.memoKey(v, id)
-	if c, ok := m.reviewComment(key); ok {
-		return c, nil
-	}
-	c, err := findOneIn(ctx, e, `review_comments`, id, func(e *env, ref PullRef) (statedb.Paged[ReviewComment], error) {
-		return e.reviewComments(ctx, ref, `c.id = ?`, []any{id}, statedb.PageArgs{Size: 1})
+	return kept(&e.comments, id, func() (ReviewComment, error) {
+		return findOneIn(ctx, e, `review_comments`, id, func(e *env, ref PullRef) (statedb.Paged[ReviewComment], error) {
+			return e.reviewComments(ctx, ref, `c.id = ?`, []any{id}, statedb.PageArgs{Size: 1})
+		})
 	})
-	if err == nil {
-		m.keepReviewComment(key, c)
-	}
-	return c, err
 }
 
 func (r *Reader) reviewComments(ctx context.Context, v Viewer, table string, id int64, cond string, page statedb.PageArgs) (statedb.Paged[ReviewComment], error) {

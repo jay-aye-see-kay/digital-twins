@@ -118,17 +118,15 @@ func scanCheckRunRow(scan func(dest ...any) error) (checkRunRow, error) {
 	return x, err
 }
 
-// app is an App by ID, read once per read.
-func (e *env) app(ctx context.Context, id int64, apps map[int64]orgdb.App) (orgdb.App, error) {
-	if a, ok := apps[id]; ok {
+// app is an App by ID.
+func (e *env) app(ctx context.Context, id int64) (orgdb.App, error) {
+	return kept(&e.apps, id, func() (orgdb.App, error) {
+		a, err := e.r.org.AppByID(ctx, id)
+		if err != nil {
+			return orgdb.App{}, fmt.Errorf("check App: %w", err)
+		}
 		return a, nil
-	}
-	a, err := e.r.org.AppByID(ctx, id)
-	if err != nil {
-		return orgdb.App{}, fmt.Errorf("check App: %w", err)
-	}
-	apps[id] = a
-	return a, nil
+	})
 }
 
 // checkRuns reads the runs a condition on c keeps, newest first, applying
@@ -146,7 +144,6 @@ func (e *env) checkRuns(ctx context.Context, f CheckRunFilter, cond string, args
 		name  string
 	}
 	seen := map[latestKey]bool{}
-	apps := map[int64]orgdb.App{}
 	out := []CheckRun{}
 	for _, x := range rows {
 		if !f.All {
@@ -159,7 +156,7 @@ func (e *env) checkRuns(ctx context.Context, f CheckRunFilter, cond string, args
 		if (f.Name != "" && x.run.Name != f.Name) || (f.Status != "" && x.status != string(f.Status)) || (f.AppID != 0 && x.appID != f.AppID) {
 			continue
 		}
-		run, err := x.finish(ctx, e, apps)
+		run, err := x.finish(ctx, e)
 		if err != nil {
 			return nil, err
 		}
@@ -168,10 +165,10 @@ func (e *env) checkRuns(ctx context.Context, f CheckRunFilter, cond string, args
 	return out, nil
 }
 
-func (x checkRunRow) finish(ctx context.Context, e *env, apps map[int64]orgdb.App) (CheckRun, error) {
+func (x checkRunRow) finish(ctx context.Context, e *env) (CheckRun, error) {
 	r := x.run
 	var err error
-	if r.App, err = e.app(ctx, x.appID, apps); err != nil {
+	if r.App, err = e.app(ctx, x.appID); err != nil {
 		return CheckRun{}, err
 	}
 	r.Status, r.Conclusion = prdomain.CheckStatus(x.status), prdomain.CheckConclusion(x.conclusion.String)

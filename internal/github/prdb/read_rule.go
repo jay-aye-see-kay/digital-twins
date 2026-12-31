@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
@@ -110,12 +109,11 @@ func (e *env) rules(ctx context.Context, where string, args ...any) ([]BranchRul
 	if err != nil {
 		return nil, err
 	}
-	apps := map[int64]orgdb.App{}
 	for i := range rules {
 		if rules[i].Creator, err = e.account(ctx, rules[i].Creator.ID); err != nil {
 			return nil, err
 		}
-		if rules[i].Required, err = e.requiredChecks(ctx, apps, `required_checks WHERE rule_id = ? ORDER BY position`, rules[i].ID); err != nil {
+		if rules[i].Required, err = e.requiredChecks(ctx, `required_checks WHERE rule_id = ? ORDER BY position`, rules[i].ID); err != nil {
 			return nil, err
 		}
 		if !rules[i].RestrictPushes {
@@ -175,7 +173,7 @@ func (r *Reader) RuleAllowances(ctx context.Context, v Viewer, b BranchRule, lis
 
 // requiredChecks are the required contexts of some rows, which from selects in
 // their order.
-func (e *env) requiredChecks(ctx context.Context, apps map[int64]orgdb.App, from string, args ...any) ([]RequiredCheck, error) {
+func (e *env) requiredChecks(ctx context.Context, from string, args ...any) ([]RequiredCheck, error) {
 	type row struct {
 		context string
 		app     sql.NullInt64
@@ -191,7 +189,7 @@ func (e *env) requiredChecks(ctx context.Context, apps map[int64]orgdb.App, from
 	for i, x := range rows {
 		out[i].Context = x.context
 		if x.app.Valid {
-			a, err := e.app(ctx, x.app.Int64, apps)
+			a, err := e.app(ctx, x.app.Int64)
 			if err != nil {
 				return nil, err
 			}

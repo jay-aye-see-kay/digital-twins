@@ -86,9 +86,10 @@ type repoSets struct {
 // assocSets reads (once per read) the owner, members and collaborators of a
 // repository.
 func (e *env) assocSets(ctx context.Context, repoID int64) (*repoSets, error) {
-	if rs, ok := e.assoc[repoID]; ok {
-		return rs, nil
-	}
+	return kept(&e.assoc, repoID, func() (*repoSets, error) { return e.readAssocSets(ctx, repoID) })
+}
+
+func (e *env) readAssocSets(ctx context.Context, repoID int64) (*repoSets, error) {
 	rs := &repoSets{repoID: repoID}
 	var err error
 	if rs.owner, rs.ownerIsUser, err = e.owner(ctx, repoID); err != nil {
@@ -108,10 +109,6 @@ func (e *env) assocSets(ctx context.Context, repoID int64) (*repoSets, error) {
 	if rs.collaborators, err = e.idSet(ctx, `SELECT user_id FROM collaborations WHERE repo_id = ?`, repoID); err != nil {
 		return nil, err
 	}
-	if e.assoc == nil {
-		e.assoc = map[int64]*repoSets{}
-	}
-	e.assoc[repoID] = rs
 	return rs, nil
 }
 

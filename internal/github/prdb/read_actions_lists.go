@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
@@ -162,10 +161,9 @@ func (r *Reader) WorkflowRunJobs(ctx context.Context, v Viewer, repoID, runID in
 	if err != nil {
 		return none, fmt.Errorf("list workflow jobs: %w", err)
 	}
-	apps := map[int64]orgdb.App{}
 	checks := make([]CheckRun, len(rows.Items))
 	for i, x := range rows.Items {
-		if checks[i], err = x.finish(ctx, e, apps); err != nil {
+		if checks[i], err = x.finish(ctx, e); err != nil {
 			return none, err
 		}
 	}
@@ -185,25 +183,22 @@ func (r *Reader) Workflows(ctx context.Context, v Viewer, repoID int64) ([]Workf
 	return queryAll(ctx, e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows w`+workflowFileJoin+` WHERE w.repo_id = ? ORDER BY w.id`, repoID)
 }
 
-// PreloadCommits reads the head commits of a repository's suites at once and leaves
-// them in ctx's Memo for Commit: whoever represents a page of them asks for each one's
-// by itself.
+// PreloadCommits reads the head commits of a repository's suites at once, for Commit to find
+// in ctx's Memo: whoever represents a page of them asks for each one's by itself.
 func (r *Reader) PreloadCommits(ctx context.Context, v Viewer, repoID int64, suites []CheckSuite) error {
-	m := memoOf(ctx)
-	if m == nil || len(suites) == 0 {
+	if memoOf(ctx) == nil || len(suites) == 0 {
 		return nil
 	}
 	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
 		return err
 	}
-	k := r.memoKey(v, repoID)
 	commits, err := e.commitsBySHA(ctx, repoID, suites)
 	if err != nil {
 		return err
 	}
 	for _, c := range commits {
-		m.keepCommit(commitKey{k, c.SHA}, c)
+		keep(&e.commits, commitKey{repoID, c.SHA}, c)
 	}
 	return nil
 }
