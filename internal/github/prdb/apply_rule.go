@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"database/sql"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
@@ -15,11 +14,8 @@ import (
 // Branch protection rules (card 166, docs/domain-branch-protection.md): one
 // per pattern of a repository, GraphQL's BranchProtectionRule. The rule's
 // tables hold what the writes say, and its ID is its created write's
-// sequence. Which rule a branch gets is derived: the effective_rules system
-// keeps it in the table of that name for every branch the module knows, and
-// the view branch_protection joins the two, so SQL asks a branch for its rule
-// by repository and name. That is for what is protection's alone: what holds a
-// branch is its layers (apply_layers.go).
+// sequence. Which rule a branch gets is derived, as one of its layers (apply_layers.go), and
+// the view branch_protection has it by repository and name.
 
 const branchRulesTable = `CREATE TABLE branch_rules (
 		-- the sequence of the write that made it
@@ -85,15 +81,6 @@ func ruleTables() []string {
 		PRIMARY KEY (rule_id, list, position),
 		CHECK ((actor_id IS NULL) <> (team_id IS NULL))
 	) STRICT, WITHOUT ROWID`,
-		// The rule each branch gets, for the branches that get one: those
-		// there are, and those a pull request has as its base.
-		`CREATE TABLE effective_rules (
-		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
-		branch TEXT NOT NULL,
-		rule_id INTEGER NOT NULL REFERENCES branch_rules (id) ON DELETE CASCADE,
-		PRIMARY KEY (repo_id, branch)
-	) STRICT, WITHOUT ROWID`,
-		`CREATE VIEW branch_protection AS SELECT e.branch, r.* FROM effective_rules e JOIN branch_rules r ON r.id = e.rule_id`,
 	}
 }
 
@@ -195,70 +182,6 @@ func writeRuleActors(tx statedb.Tx, ruleID int64, owner string, l prdomain.Named
 // (applyBranchRenamed). A wildcard stays: no branch is called one.
 func renameRules(tx statedb.Tx, at time.Time, repoID int64, from, to string) {
 	tx.ExecAll(`UPDATE branch_rules SET pattern = ?, updated_at = ? WHERE repo_id = ? AND pattern = ?`, to, statedb.FormatTime(at), repoID, from)
-}
-
-// ruled is a rule as the effective_rules system reads it.
-type ruled struct {
-	repo, id int64
-	pattern  string
-}
-
-// runEffectiveRules is the effective_rules system: which rule each branch
-// gets, by prdomain.EffectivePattern, the rule the domain asks too. The
-// branches are those of each repository with a rule, and those its pull
-// requests have, or had before a push still on its way (lag.go), as their
-// base, there or not. A rule, a branch or a base can come, go or change its
-// name by many writes, so it is worked out again after each (brute force: the
-// twin runs at test scale, and a repository without rules costs nothing).
-func runEffectiveRules(tx statedb.Tx, _ write.Write) {
-	rules := statedb.All(tx.DB, func(r *sql.Rows) (ruled, error) {
-		var x ruled
-		return x, r.Scan(&x.repo, &x.id, &x.pattern)
-	}, `SELECT repo_id, id, pattern FROM branch_rules ORDER BY repo_id, id`)
-	// Deleting a rule takes its branches' rows with it, so without rules
-	// there is nothing to do.
-	for len(rules) > 0 {
-		repo, n := rules[0].repo, 0
-		for n < len(rules) && rules[n].repo == repo {
-			n++
-		}
-		writeEffectiveRules(tx, repo, rules[:n])
-		rules = rules[n:]
-	}
-}
-
-// ruledBranches is the branches of the repository in ?1 that have a rule to
-// get, in SQL.
-const ruledBranches = `SELECT name AS branch FROM git_branches WHERE repo_id = ?1 UNION SELECT base_branch FROM pulls WHERE repo_id = ?1
-	UNION SELECT before_base_branch FROM pulls WHERE repo_id = ?1 AND before_base_branch IS NOT NULL`
-
-// writeEffectiveRules writes the rows of a repository's branches that
-// changed. rules are all the repository has, in the order they were made.
-func writeEffectiveRules(tx statedb.Tx, repo int64, rules []ruled) {
-	type branch struct {
-		name string
-		rule int64 // the one it had, 0 for none
-	}
-	branches := statedb.All(tx.DB, func(r *sql.Rows) (branch, error) {
-		var b branch
-		return b, r.Scan(&b.name, &b.rule)
-	}, `SELECT b.branch, COALESCE(e.rule_id, 0) FROM (`+ruledBranches+`) b
-		LEFT JOIN effective_rules e ON e.repo_id = ?1 AND e.branch = b.branch ORDER BY b.branch`, repo)
-	for _, b := range branches {
-		var now int64
-		if i := effectiveRule(rules, b.name); i >= 0 {
-			now = rules[i].id
-		}
-		switch now {
-		case b.rule:
-		case 0:
-			tx.Exec(`DELETE FROM effective_rules WHERE repo_id = ? AND branch = ?`, repo, b.name)
-		default:
-			tx.Exec(`INSERT INTO effective_rules (repo_id, branch, rule_id) VALUES (?, ?, ?)
-				ON CONFLICT (repo_id, branch) DO UPDATE SET rule_id = excluded.rule_id`, repo, b.name, now)
-		}
-	}
-	tx.ExecAll(`DELETE FROM effective_rules WHERE repo_id = ?1 AND branch NOT IN (`+ruledBranches+`)`, repo)
 }
 
 // RequiredCheck is a context a branch's rule requires; App is nil when any

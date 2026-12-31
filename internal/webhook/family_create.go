@@ -31,11 +31,11 @@ const (
 )
 
 // create is the create event: every branch and tag that a write makes,
-// whatever the write, by push's comparison of the refs before it and after. Those of
+// whatever the write. Those of
 // a merge queue's groups are withheld.
 func create(known []write.Payload) Family {
-	return Family{Event: "create", Causes: refCauses(known, func(p write.Payload, was, now prdb.PushState) []Notice {
-		made := refsIn(p, now, was)
+	return Family{Event: "create", Causes: refCauses(known, func(c *Cause, _ string, was, now prdb.PushState) []Notice {
+		made := refsIn(c.Write.Payload, now, was)
 		for i := range made {
 			if about, ok := made[i].About.(AboutRef); ok {
 				about.Made = true
@@ -43,7 +43,7 @@ func create(known []write.Payload) Family {
 			}
 		}
 		return made
-	}, func(g groupMoves, _, _ prdb.PushState) []Notice { return groupRefs(len(g.made)) })}
+	}, func(g groupMoves, _ prdb.PushState) []Notice { return groupRefs(len(g.made)) })}
 }
 
 // groupRefs withholds the create or delete of so many groups' branches.

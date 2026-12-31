@@ -46,30 +46,30 @@ func refFeature() feature {
 const pushedHeadBumps = "the open pull requests whose head is the branch, as commits_pushed"
 
 func applyRefCreated(tx statedb.Tx, w write.Write, p prdomain.RefCreated) {
-	refObjects(tx, p.Repo, p.Objects)
+	refObjects(tx, w, p.Repo, p.Objects)
 	setRef(tx, w, p.Repo, p.Ref, p.SHA)
 }
 
 func applyRefUpdated(tx statedb.Tx, w write.Write, p prdomain.RefUpdated) {
-	refObjects(tx, p.Repo, p.Objects)
+	refObjects(tx, w, p.Repo, p.Objects)
 	setRef(tx, w, p.Repo, p.Ref, p.SHA)
 }
 
 // refObjects records the objects a git push brought with a ref (card 114).
-func refObjects(tx statedb.Tx, repo string, pushed []prdomain.PushedObject) {
+func refObjects(tx statedb.Tx, w write.Write, repo string, pushed []prdomain.PushedObject) {
 	if len(pushed) == 0 {
 		return
 	}
 	repoID := repoIDOf(tx, repo)
 	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
-	insertPushed(tx, repoID, store, pushed)
+	insertPushed(tx, w, repoID, store, pushed)
 }
 
 func setRef(tx statedb.Tx, w write.Write, repo, ref, sha string) {
 	repoID := repoIDOf(tx, repo)
 	if b, ok := strings.CutPrefix(ref, gitmodel.HeadsPrefix); ok {
 		moveBranch(tx, w, repoID, b, sha)
-		fetchForkHeads(tx, repoID, b)
+		fetchForkHeads(tx, w, repoID, b)
 		recordPush(tx, repoID, w)
 		return
 	}

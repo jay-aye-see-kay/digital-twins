@@ -14,30 +14,12 @@ import (
 // their base brought into it. They
 // have no merge_method, as nobody chose one.
 
-// reachedWhere are the pull requests (as pulls.id) that the write with the sequence in its
-// one argument merged, one that it names among them.
-const reachedWhere = `id IN (SELECT i.pull_id FROM issue_events e JOIN issues i ON i.id = e.issue_id WHERE e.seq = ? AND e.kind = '` + evMerged + `')`
-
-// bumpReached moves the updated_at of those.
-const bumpReached = `UPDATE issues SET updated_at = ?1,
-	pending_updated_at = CASE WHEN pending_updated_at > ?1 THEN pending_updated_at END,
-	pending_visible_at = CASE WHEN pending_updated_at > ?1 THEN pending_visible_at END
-	WHERE pull_id IN (SELECT id FROM pulls WHERE ` + reachedWhere + `)`
-
-// countReached counts the open issues of their repositories again.
-const countReached = `UPDATE repos SET open_issues = (SELECT COUNT(*) FROM issues i WHERE i.repo_id = repos.id AND i.state = 'open')
-	WHERE id IN (SELECT repo_id FROM pulls WHERE ` + reachedWhere + `)`
-
 // mergeReached merges the open pull requests whose head the write, which is applied, brought
 // into their base, each with a merge's two writes after those the cause made.
 func mergeReached(tx statedb.Tx, w write.Write) {
-	name, branch, number, ok := prdomain.LandedOn(w.Payload)
+	repo, branch, ok := landedOn(tx, w)
 	if !ok {
 		return
-	}
-	repo := repoIDOf(tx, name)
-	if number != 0 {
-		branch = statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE repo_id = ? AND number = ?`, repo, number)
 	}
 	type spanned struct {
 		id   int64

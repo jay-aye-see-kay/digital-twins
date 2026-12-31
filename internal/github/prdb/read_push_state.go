@@ -63,6 +63,34 @@ func (r *Reader) PushState(ctx context.Context, repo string) (PushState, error) 
 	return out, nil
 }
 
+// RefsMoved are the refs that the write with this number, the last, made, moved or deleted in the
+// repository "owner/name", for no viewer: as they were before it and as they are. Neither has
+// another ref.
+func (r *Reader) RefsMoved(ctx context.Context, repo string, seq int64) (was, now PushState, err error) {
+	was, now = PushState{Refs: map[string]RefState{}, Seq: seq - 1}, PushState{Refs: map[string]RefState{}, Seq: seq}
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return was, now, fmt.Errorf("read moved refs: %w", err)
+	}
+	_, err = queryAll(ctx, db, func(rows *sql.Rows) (none struct{}, err error) {
+		var name string
+		var is, before RefState
+		if err := rows.Scan(&now.DefaultBranch, &name, &is.SHA, &is.Tag, &before.SHA, &before.Tag); err != nil {
+			return none, err
+		}
+		if is.SHA != "" {
+			now.Refs[name] = is
+		}
+		if before.SHA != "" {
+			was.Refs[name] = before
+		}
+		return none, nil
+	}, `SELECT r.default_branch, m.name, COALESCE(m.sha, ''), m.tag, COALESCE(m.was_sha, ''), m.was_tag
+		FROM ref_moves m CROSS JOIN repos r ON r.id = m.repo_id WHERE m.seq = ? AND r.full_name_key = ?`, seq, key(repo))
+	was.DefaultBranch = now.DefaultBranch
+	return was, now, err
+}
+
 // HadCommit says whether a repository had a commit after a write, a ref reaching it or not,
 // and whether it was made over the Git Data API by then, which no push brought. It is asked at
 // that write or later, and no commit is ever taken away.

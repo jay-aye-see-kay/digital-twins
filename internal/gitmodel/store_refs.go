@@ -19,6 +19,9 @@ const HeadsPrefix = "refs/heads/"
 // TagsPrefix is a tag's: refs/tags/<name>.
 const TagsPrefix = "refs/tags/"
 
+// PullsPrefix is where the refs that GitHub makes for pull requests live.
+const PullsPrefix = "refs/pull/"
+
 // ErrRefName is wrapped by CheckRefName's refusal.
 var ErrRefName = errors.New("not a valid ref name")
 
@@ -69,8 +72,24 @@ func (s *Store) Ref(full string) (string, bool) {
 		sha, ok := s.branches[b]
 		return sha, ok
 	}
+	if strings.HasPrefix(full, PullsPrefix) {
+		s.findPulls()
+	}
 	sha, ok := s.refs[full]
 	return sha, ok
+}
+
+// FindPullRefs gives the store refs under PullsPrefix that it is to hold only once somebody asks
+// for one, or for all refs. A clone finds them as the store does.
+func (s *Store) FindPullRefs(find func() map[string]string) { s.pulls = find }
+
+func (s *Store) findPulls() {
+	if find := s.pulls; find != nil {
+		s.pulls = nil
+		for full, sha := range find() {
+			s.SetRef(full, sha)
+		}
+	}
 }
 
 // Peel is the object a SHA names once every annotated tag is followed to what it
@@ -89,6 +108,7 @@ func (s *Store) Peel(sha string) (Object, bool) {
 
 // Refs lists every ref's full name, sorted as git sorts them (by bytes).
 func (s *Store) Refs() []string {
+	s.findPulls()
 	out := make([]string, 0, len(s.branches)+len(s.refs))
 	for b := range s.branches {
 		out = append(out, HeadsPrefix+b)
@@ -112,6 +132,7 @@ func (s *Store) RefConflict(full string) (string, bool) {
 
 // RefMap is where every ref points, by its full name.
 func (s *Store) RefMap() map[string]string {
+	s.findPulls()
 	out := make(map[string]string, len(s.branches)+len(s.refs))
 	maps.Copy(out, s.refs)
 	for b, sha := range s.branches {

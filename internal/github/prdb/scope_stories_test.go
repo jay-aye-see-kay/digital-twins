@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
@@ -28,6 +29,7 @@ func tellingStories() map[string]func() *story.World {
 		"git's pushes":       gitsPushes,
 		"who counts":         whoCounts,
 		"who owns":           whoOwns,
+		"who pushed last":    whoPushedLast,
 		"who may":            whoMay,
 		"the organisation's": theOrganisations,
 	}
@@ -299,6 +301,41 @@ func whoOwns() *story.World {
 	return w
 }
 
+// whoPushedLast has bases move that ask for an approval of the last push, or a code owner's, in
+// each way that changes what a pull request into them has or spans while its head stays.
+func whoPushedLast() *story.World {
+	w, api, pr := askedWorld(prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, LastPush: true}, Deletions: true})
+	// The base takes in the first of two commits: whether that is a push isn't known (B9).
+	api.CreateRef("refs/heads/part", "feature")
+	api.Branch("feature").By("bob").Push(story.Commit("More").File("more.txt", "m\n"))
+	pr.By("carol").Approve("")
+	api.MoveRef("refs/heads/main", "part", false)
+	pr.By("carol").Approve("")
+	// One into a branch that goes, whose files have owners: an open one moves, a closed one stays.
+	api.Protect("feature", prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{CodeOwners: true}, Deletions: true})
+	for _, on := range []string{"open", "closed"} {
+		api.Branch(on).From("feature").By("bob").Push(story.Commit("On it").File(on+".go", "o\n"))
+		up := api.OpenPR("bob", "On it, "+on).Head(on).Base("feature")
+		up.Number()
+		if up.By("carol").Approve(""); on == "closed" {
+			up.Close()
+		}
+	}
+	pr.By("alice").Merge(gitmodel.Squash)
+	pr.By("alice").DeleteHeadBranch()
+	// And one that nothing has any more but a pull request as it was before a push that is on its way.
+	api.CreateRef("refs/heads/old", "main").Protect("old", prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, Deletions: true})
+	api.Branch("late").From("main").By("bob").Push(story.Commit("Late").File("late.txt", "l\n"))
+	late := api.OpenPR("bob", "Late").Head("late").Base("old")
+	late.Number()
+	w.Delays(consistency.Settings{PushVisibilityDelay: 60})
+	api.Branch("late").By("bob").Push(story.Commit("Later").File("late.txt", "later\n"))
+	late.Edit(nil, nil, new("main"))
+	api.DeleteRef("refs/heads/old")
+	late.By("carol").Approve("")
+	return w
+}
+
 // whoMay gives and takes what somebody may do in a repository in the ways that no other story
 // has, where it is all that they have of it: by a team above, and by an App's tokens.
 func whoMay() *story.World {
@@ -390,7 +427,6 @@ func theOrganisations() *story.World {
 	return w
 }
 
-// gitsPushes has git bring files with a branch it makes, and with one that it moves.
 // actionsConfiguration is the configuration of Actions (docs/actions-config.md), which
 // none of the narrow systems reads.
 func actionsConfiguration(do func(string, write.Payload), repo string) {
@@ -411,19 +447,23 @@ func actionsConfiguration(do func(string, write.Payload), repo string) {
 	do("alice", orgdomain.ActionsSettingsChanged{Org: "acme", RetentionDays: new(60)})
 }
 
+// gitsPushes has git bring files with a branch it makes, and with one that it moves, and then make a
+// file executable.
 func gitsPushes() *story.World {
 	w, api, _ := askedWorld(prdomain.ProtectionRule{})
 	by := gitmodel.Signature{Name: "Bob", Email: "bob@example.com", When: w.Now()}
-	pushed := func(kb int, parent string) (sha string, objects []prdomain.PushedObject) {
+	pushed := func(kb int, mode, parent string) (sha string, objects []prdomain.PushedObject) {
 		blob := gitmodel.NewObject("blob", bytes.Repeat([]byte("x"), kb<<10))
 		id := statedb.Must(hex.DecodeString(blob.SHA))
-		tree := gitmodel.NewObject("tree", append([]byte("100644 big.txt\x00"), id...))
+		tree := gitmodel.NewObject("tree", append([]byte(mode+" big.txt\x00"), id...))
 		c := gitmodel.NewObject("commit", gitmodel.CommitObject{Tree: tree.SHA, Parents: []string{parent}, Author: by, Committer: by, Message: "Big\n"}.Encode())
 		return c.SHA, []prdomain.PushedObject{prdomain.NewPushedObject(blob), prdomain.NewPushedObject(tree), prdomain.NewPushedObject(c)}
 	}
-	first, objects := pushed(10, api.RefSHA("main"))
+	first, objects := pushed(10, "100644", api.RefSHA("main"))
 	w.Do("bob", prdomain.RefCreated{Repo: "acme/api", Ref: gitmodel.HeadsPrefix + "big", SHA: first, Objects: objects})
-	second, objects := pushed(20, first)
+	second, objects := pushed(20, "100644", first)
 	w.Do("bob", prdomain.RefUpdated{Repo: "acme/api", Ref: gitmodel.HeadsPrefix + "big", SHA: second, Objects: objects})
+	third, objects := pushed(20, "100755", second)
+	w.Do("bob", prdomain.RefUpdated{Repo: "acme/api", Ref: gitmodel.HeadsPrefix + "big", SHA: third, Objects: objects})
 	return w
 }

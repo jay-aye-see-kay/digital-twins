@@ -153,43 +153,33 @@ func isGroupRef(ref string) bool {
 }
 
 // groupRule is what a write owes for the branches of the groups it moved, given the
-// repository's refs before it and after.
-type groupRule func(g groupMoves, was, now prdb.PushState) []Notice
+// repository's refs after it.
+type groupRule func(g groupMoves, now prdb.PushState) []Notice
 
 func groupRefsMoved(owes groupRule) Rule {
-	return before(func(ctx context.Context, c *Cause, p write.Payload) (After, error) {
-		repo, err := repoOf(p)
+	return groupsMoved(func(ctx context.Context, c *Cause, g groupMoves) error {
+		repo, err := repoOf(c.Write.Payload)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		var was prdb.PushState
-		run, err := groupsMoved(func(ctx context.Context, c *Cause, g groupMoves) error {
-			now, err := c.Pulls.PushState(ctx, repo)
-			if err != nil {
-				return fmt.Errorf("%s: %w", c.event, err)
+		now, err := c.Pulls.PushState(ctx, repo)
+		if err != nil {
+			return fmt.Errorf("%s: %w", c.event, err)
+		}
+		for _, n := range owes(g, now) {
+			n.To = Repository(g.repo)
+			if err := c.Owe(ctx, n); err != nil {
+				return err
 			}
-			for _, n := range owes(g, was, now) {
-				n.To = Repository(g.repo)
-				if err := c.Owe(ctx, n); err != nil {
-					return err
-				}
-			}
-			return nil
-		})(ctx, c)
-		if err != nil || run == nil {
-			return nil, err
 		}
-		if was, err = c.Pulls.PushState(ctx, repo); err != nil {
-			return nil, fmt.Errorf("%s: %w", c.event, err)
-		}
-		return run, nil
+		return nil
 	})
 }
 
 // groupPushes are the pushes of the branches of groups, by the queue's bot: those it
 // deletes and then those it makes, one after another, so that each is of what the
 // refs before it, the write's own included, didn't have.
-func groupPushes(g groupMoves, was, now prdb.PushState) []Notice {
+func groupPushes(g groupMoves, now prdb.PushState) []Notice {
 	refs := maps.Clone(now.Refs)
 	for _, m := range g.made {
 		delete(refs, m.HeadRef)
@@ -199,8 +189,8 @@ func groupPushes(g groupMoves, was, now prdb.PushState) []Notice {
 	}
 	out := make([]Notice, 0, len(g.destroyed)+len(g.made))
 	owe := func(ref, before, after string) {
-		then := prdb.PushState{DefaultBranch: now.DefaultBranch, Refs: maps.Clone(refs), Seq: was.Seq}
-		out = append(out, Notice{About: AboutPush{Ref: ref, Before: before, After: after, Was: then}, Sender: orgdomain.MergeQueueBot})
+		then := prdb.PushState{DefaultBranch: now.DefaultBranch, Refs: maps.Clone(refs), Seq: now.Seq - 1}
+		out = append(out, Notice{About: AboutPush{Ref: ref, Before: before, After: after, Was: asBefore(then)}, Sender: orgdomain.MergeQueueBot})
 	}
 	for _, d := range g.destroyed {
 		owe(d.HeadRef, d.HeadSHA, "")

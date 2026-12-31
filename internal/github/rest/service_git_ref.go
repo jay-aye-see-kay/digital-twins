@@ -73,8 +73,8 @@ func (x *exchange) gitRefObj(repo string, repoID int64, g prdb.GitRef) oas.GitRe
 }
 
 // gitRefs are the repository's refs as the viewer reads them.
-func (s *service) gitRefs(ctx context.Context, x *exchange, v auth.Viewer, repo string) (prdb.GitRefs, error) {
-	refs, err := s.pulls.GitRefs(ctx, v, repo)
+func (s *service) gitRefs(ctx context.Context, x *exchange, v auth.Viewer, repo, prefix string) (prdb.GitRefs, error) {
+	refs, err := s.pulls.GitRefsUnder(ctx, v, repo, prefix)
 	if errors.Is(err, prdb.ErrNotFound) {
 		return prdb.GitRefs{}, x.notFound()
 	}
@@ -104,18 +104,15 @@ func (s *service) GitGetRef(ctx context.Context, params oas.GitGetRefParams) (oa
 		return nil, err
 	}
 	refRead(x, r)
-	refs, err := s.gitRefs(ctx, x, v, r.FullName())
-	if err != nil {
+	g, repoID, ok, err := s.refNamed(ctx, x, v, r.FullName(), "refs/"+params.Ref)
+	switch {
+	case err != nil:
 		return nil, err
+	case !ok:
+		return nil, x.notFound()
 	}
-	full := "refs/" + params.Ref
-	for _, g := range refs.Refs {
-		if g.Name == full {
-			out := x.gitRefObj(r.FullName(), refs.RepoID, g)
-			return &out, nil
-		}
-	}
-	return nil, x.notFound()
+	out := x.gitRefObj(r.FullName(), repoID, g)
+	return &out, nil
 }
 
 // GitListMatchingRefs is GET /repos/{owner}/{repo}/git/matching-refs/{ref}:
@@ -131,19 +128,17 @@ func (s *service) GitListMatchingRefs(ctx context.Context, params oas.GitListMat
 		return nil, err
 	}
 	refRead(x, r)
-	refs, err := s.gitRefs(ctx, x, v, r.FullName())
-	if err != nil {
-		return nil, err
-	}
 	prefix := "refs/" + params.Ref
 	if x.everyRef {
 		prefix = "refs/"
 	}
+	refs, err := s.gitRefs(ctx, x, v, r.FullName(), prefix)
+	if err != nil {
+		return nil, err
+	}
 	out := []oas.GitRef{}
 	for _, g := range refs.Refs {
-		if strings.HasPrefix(g.Name, prefix) {
-			out = append(out, x.gitRefObj(r.FullName(), refs.RepoID, g))
-		}
+		out = append(out, x.gitRefObj(r.FullName(), refs.RepoID, g))
 	}
 	return &oas.GitListMatchingRefsOKHeaders{Response: out}, nil
 }
@@ -168,7 +163,7 @@ func (s *service) refRepo(ctx context.Context, x *exchange, v auth.Viewer, owner
 
 // refNamed is a repository's ref by its full name, as the writer reads it.
 func (s *service) refNamed(ctx context.Context, x *exchange, v auth.Viewer, repo, full string) (prdb.GitRef, int64, bool, error) {
-	refs, err := s.gitRefs(ctx, x, v, repo)
+	refs, err := s.gitRefs(ctx, x, v, repo, full)
 	if err != nil {
 		return prdb.GitRef{}, 0, false, err
 	}

@@ -2,8 +2,10 @@ package prdb
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -59,12 +61,32 @@ func CheckStores(ctx context.Context, p *statedb.State, lastSeq int64) error {
 		if err != nil {
 			return err
 		}
+		if err := sameRefs(ctx, db, id, fresh); err != nil {
+			return fmt.Errorf("repository %d: %w", id, err)
+		}
 		if err := sameStore(kept, fresh); err != nil {
 			return fmt.Errorf("repository %d: %w", id, err)
 		}
 		if err := sameTestMerges(ctx, db, id, fresh); err != nil {
 			return fmt.Errorf("repository %d: %w", id, err)
 		}
+	}
+	return nil
+}
+
+// sameRefs compares the refs of a store with those that there are.
+func sameRefs(ctx context.Context, db statedb.Querier, id int64, store *gitmodel.Store) error {
+	want := map[string]string{}
+	if _, err := queryAll(ctx, db, func(r *sql.Rows) (none struct{}, err error) {
+		var name, sha string
+		err = r.Scan(&name, &sha)
+		want[name] = sha
+		return none, err
+	}, `SELECT name, sha FROM all_refs WHERE repo_id = ?`, id); err != nil {
+		return err
+	}
+	if got := store.RefMap(); !maps.Equal(got, want) {
+		return fmt.Errorf("%w: refs %v, want %v", errStores, got, want)
 	}
 	return nil
 }
@@ -123,9 +145,7 @@ func sameTestMerges(ctx context.Context, db statedb.Querier, id int64, store *gi
 	}
 	for i, c := range all[max(0, len(all)-3):] {
 		read := store.Clone()
-		if err := withPullRefs(ctx, db, id, read); err != nil {
-			return err
-		}
+		withPullRefs(ctx, db, id, read)
 		asked := []string{c.SHA, c.Tree, leafOf(c)}[i]
 		if got, ok := read.Object(asked); !ok || got.SHA != asked {
 			return fmt.Errorf("%w: object %s of test merge %s isn't found", errStores, asked, c.SHA)
@@ -148,7 +168,11 @@ func leafOf(c *gitmodel.Commit) string {
 // plain is a commit by what anybody can read of it.
 func plain(c *gitmodel.Commit) []any {
 	raw, objects := c.Raw()
-	return []any{c.SHA, c.Tree, c.Parents, c.Author, c.Committer, c.Message, c.Files, c.Modes, raw, objects}
+	modes := map[string]gitmodel.Mode{} // of every file, as a plain one's needn't be in c.Modes
+	for path := range c.Files {
+		modes[path] = c.ModeOf(path)
+	}
+	return []any{c.SHA, c.Tree, c.Parents, c.Author, c.Committer, c.Message, modes, fmt.Sprint(c.Files), raw, objects}
 }
 
 // PayloadUnknown are the members of `github.event` that nobody here knows, for an event.

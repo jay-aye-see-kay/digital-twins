@@ -107,7 +107,7 @@ func applyMergeGroupMerged(tx statedb.Tx, w write.Write, p prdomain.MergeGroupMe
 		leaveQueue(tx, w, e.id, prdomain.ExitMerged)
 	}
 	moveBranch(tx, w, repo, p.Branch, tip)
-	fetchForkHeads(tx, repo, p.Branch)
+	fetchForkHeads(tx, w, repo, p.Branch)
 	recordPush(tx, repo, w)
 }
 
@@ -145,11 +145,10 @@ func (x queuedPull) removed(tx statedb.Tx, w write.Write, why prdomain.QueueExit
 	addPullEvent(tx, w, x.id, row)
 }
 
-// addPullEvent writes an event of a pull request after those the cause made already.
+// addPullEvent writes an event of a pull request.
 func addPullEvent(tx statedb.Tx, w write.Write, pull int64, row issueEventRow) {
-	made := statedb.One[int](tx.DB, `SELECT count(*) FROM issue_events WHERE seq = ?`, w.Seq)
 	row.issueID = statedb.One[int64](tx.DB, `SELECT id FROM issues WHERE pull_id = ?`, pull)
-	(&eventWriter{tx: tx, write: w, n: made}).add(row)
+	(&eventWriter{tx: tx, write: w}).add(row)
 }
 
 // queuedPull is an entry of a merge queue as it is.
@@ -207,14 +206,14 @@ func (x queuedPull) deleteBranch(tx statedb.Tx) {
 // runMergeQueue is the merge_queue system: planQueues after what can move a queue.
 func runMergeQueue(tx statedb.Tx, w write.Write, everywhere bool) {
 	if everywhere || prdomain.MovesQueues(w.Payload) {
-		planQueues(tx, w)
+		planQueues(tx, w, everywhere)
 	}
 }
 
 // planQueues brings every queue to where the write
 // leaves it. A group's branch is one like any other, so its layers are worked out
 // again.
-func planQueues(tx statedb.Tx, w write.Write) {
+func planQueues(tx statedb.Tx, w write.Write, everywhere bool) {
 	entries := queuedPulls(tx.DB, `TRUE`)
 	left := []write.Type{prdomain.TypePRDequeued, prdomain.TypeMergeGroupMerged, prdomain.TypeMergeGroupRefused} // their branches are gone already
 	if len(entries) == 0 && !slices.Contains(left, w.Type()) {
@@ -228,8 +227,7 @@ func planQueues(tx statedb.Tx, w write.Write) {
 		planQueue(tx, w, entries[:n])
 		entries = entries[n:]
 	}
-	runEffectiveRules(tx, w)
-	runBranchLayers(tx, w)
+	runBranchLayers(tx, w, everywhere)
 }
 
 // planQueue is planQueues for one queue with these entries.
@@ -318,7 +316,7 @@ func (x queuedPull) build(tx statedb.Tx, w write.Write, store *gitmodel.Store, m
 		return ""
 	}
 	for _, c := range commits {
-		insertCommit(tx, x.repo, c)
+		insertCommit(tx, w, x.repo, store, c)
 		store.Add(c)
 	}
 	return commits[len(commits)-1].SHA

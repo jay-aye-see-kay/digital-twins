@@ -40,7 +40,7 @@ func (r *Reader) Branches(ctx context.Context, v Viewer, repo string) (Branches,
 		}
 		return err
 	}
-	if err := marked(b.Protected, `SELECT branch FROM effective_rules WHERE repo_id = ?`); err != nil {
+	if err := marked(b.Protected, `SELECT branch FROM branch_layers WHERE repo_id = ? AND rule_id IS NOT NULL`); err != nil {
 		return Branches{}, err
 	}
 	if err := marked(b.RulesetOnly, `SELECT branch FROM branch_layers WHERE repo_id = ? GROUP BY branch HAVING MAX(rule_id) IS NULL`); err != nil {

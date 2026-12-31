@@ -82,7 +82,7 @@ type Repo struct {
 	// (orgdomain.RepoSettings.Effective: with its organisation's).
 	Settings orgdomain.RepoSettings
 	// Size is GitHub's size in KB, from its content (the pull request
-	// module's repo_size system).
+	// module, as commits come).
 	Size int
 	// NetworkCount is how many forks its fork network has, at every depth,
 	// whoever can see them: the same for every repository of the network

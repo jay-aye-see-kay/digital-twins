@@ -1,6 +1,7 @@
 package prdb_test
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/writetypes"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -25,7 +27,7 @@ import (
 // narrowed are the tables that the systems which skip something write.
 func narrowed() []string {
 	return []string{
-		"pulls", "issues", "repos", "effective_rules", "branch_layers", "ref_moves", "latest_pushes", "touched_refs", "pull_commits", "pull_files", "pull_moves", "merge_queue_entries",
+		"pulls", "issues", "repos", "branch_layers", "ref_moves", "latest_pushes", "touched_refs", "pull_commits", "pull_files", "pull_moves", "merge_queue_entries",
 		"repo_permissions",
 	}
 }
@@ -106,8 +108,6 @@ func quiet() map[prdb.Cell]string {
 		{Type: prdomain.TypeReviewDeleted, Column: "gate"}:             pending,
 		{Type: orgdomain.TypeRepoDeleted, Column: "gate"}:              all,
 		{Type: orgdomain.TypeRepoDeleted, Column: "rules"}:             all,
-		{Type: orgdomain.TypeRepoDeleted, Column: "size"}:              "each repository of a network has its own files",
-		{Type: prdomain.TypeFileDeleted, Column: "size"}:               "it makes no version of a file, and those there were stay",
 		{Type: orgdomain.TypeRepoCreated, Column: "rules"}:             bare,
 		{Type: orgdomain.TypeRepoForked, Column: "rules"}:              bare,
 		{Type: orgdomain.TypeRepoGenerated, Column: "rules"}:           bare,
@@ -320,26 +320,56 @@ func TestNarrowGateUnderAPush(t *testing.T) {
 	}
 }
 
-// TestSizeOfWhatGitPushes: a file that git brings with a ref, on a new branch or on one
-// that moves, counts in its repository's size at once.
-func TestSizeOfWhatGitPushes(t *testing.T) {
+// TestSizeIsTheContents: a repository's size is that of every version of a file that its commits
+// have, after each write that can bring it one.
+func TestSizeIsTheContents(t *testing.T) {
 	t.Parallel()
-	writes, err := gitsPushes().Writes()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tw := newTwin(t)
-	compare := tw.besideEverywhere("git's pushes")
-	sizes := map[write.Type]int{}
-	tw.redo(writes, func(_ int, w write.Write) {
-		var size int
-		if err := tw.db().QueryRowContext(t.Context(), `SELECT COALESCE(MAX(size), 0) FROM repos WHERE full_name_key = 'acme/api'`).Scan(&size); err != nil {
+	for name, tell := range map[string]func() *story.World{"contents": contentsThatGrow, "git's pushes": gitsPushes, "a queue's": basesThatMove} {
+		writes, err := tell().Writes()
+		if err != nil {
 			t.Fatal(err)
 		}
-		sizes[w.Type()] = size
-	})
-	compare()
-	if made, moved := sizes[prdomain.TypeRefCreated], sizes[prdomain.TypeRefUpdated]; made < 10 || moved < made+20 {
-		t.Errorf("%d KB with the branch, and %d once it moved", made, moved)
+		tw := newTwin(t)
+		tw.redo(writes, func(_ int, w write.Write) {
+			wrong := tw.strings(`SELECT full_name_key || ' ' || size || ', not ' || is_now FROM (SELECT full_name_key, size, (SELECT (COALESCE(SUM(length(CAST(content AS BLOB))), 0) + 1023) / 1024
+				FROM git_blobs WHERE sha IN (SELECT blob_sha FROM git_files WHERE repo_id = repos.id)) AS is_now FROM repos) WHERE size <> is_now`)
+			if len(wrong) > 0 {
+				t.Errorf("%s: after write %d (%s): %v", name, w.Seq, w.Type(), wrong)
+			}
+		})
+		if sizes := tw.strings(`SELECT max(size) > 1 FROM repos`); sizes[0] != "1" {
+			t.Errorf("%s: no repository has more than 1 KB", name)
+		}
+	}
+}
+
+// TestFilesAreTheTrees: the files that a commit has in the rows, which are written by what differs
+// from its parent's, are those of its tree, each with its mode.
+func TestFilesAreTheTrees(t *testing.T) {
+	t.Parallel()
+	for name, tell := range map[string]func() *story.World{"heads": headsThatMove, "git's pushes": gitsPushes} {
+		w := tell()
+		writes, err := w.Writes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw := newTwin(t)
+		tw.redo(writes, nil)
+		store, modes := tw.Git("acme/api"), map[string]bool{}
+		for _, sha := range store.Commits() {
+			c, _ := store.Commit(sha)
+			want := make([]string, 0, len(c.Files))
+			for _, path := range slices.Sorted(maps.Keys(c.Files)) {
+				want = append(want, fmt.Sprintf("%s %s %s", c.ModeOf(path), gitmodel.BlobSHA(c.Files[path]), path))
+				modes[string(c.ModeOf(path))] = true
+			}
+			got := tw.strings(`SELECT DISTINCT mode || ' ' || blob_sha || ' ' || path FROM git_files WHERE sha = ? ORDER BY path`, sha)
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: commit %s has %v, want %v", name, sha, got, want)
+			}
+		}
+		if len(store.Commits()) < 4 || name == "git's pushes" && len(modes) < 2 {
+			t.Errorf("%s: %d commits, with the modes %v", name, len(store.Commits()), modes)
+		}
 	}
 }

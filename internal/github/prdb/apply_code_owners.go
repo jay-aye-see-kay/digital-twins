@@ -35,7 +35,6 @@ func runCodeOwners(tx statedb.Tx, w write.Write) {
 func pullsAskingOwners(tx statedb.Tx, w write.Write) []int64 {
 	const open = `SELECT id FROM pulls WHERE NOT is_draft AND ` + pullIsOpen + ` AND `
 	named := func(id int64) []int64 { return statedb.All(tx.DB, statedb.Column[int64], open+`id = ?`, id) }
-	var repo, branch string
 	switch p := w.Payload.(type) {
 	case prdomain.PROpened:
 		return named(w.Seq)
@@ -48,18 +47,11 @@ func pullsAskingOwners(tx statedb.Tx, w write.Write) []int64 {
 			return nil
 		}
 		return named(pullIDOf(tx, p.Repo, p.Number))
-	case prdomain.MergeGroupMerged:
-		repo, branch = p.Repo, p.Branch
-	case prdomain.PRMerged: // its base may be another's head
-		repo = p.Repo
-		branch = statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo))
-	default:
-		var ok bool
-		if repo, branch, ok = prdomain.MovedBranchOf(p); !ok {
-			return nil
-		}
 	}
-	id := repoIDOf(tx, repo)
+	id, branch, ok := landedOn(tx, w)
+	if !ok {
+		return nil
+	}
 	return statedb.All(tx.DB, statedb.Column[int64], open+`head_repo_id = ? AND head_branch = ? AND NOT head_deleted ORDER BY repo_id, number`, id, branch)
 }
 
@@ -67,10 +59,9 @@ func pullsAskingOwners(tx statedb.Tx, w write.Write) []int64 {
 // does. requests is how many it has made: they are the write's children, in
 // order.
 type ownerAsker struct {
-	tx       statedb.Tx
-	write    write.Write
+	eventWriter
+
 	requests int
-	w        *eventWriter
 }
 
 func (a *ownerAsker) ask(pull int64) {
@@ -80,10 +71,6 @@ func (a *ownerAsker) ask(pull int64) {
 		return
 	}
 	issue := statedb.One[int64](a.tx.DB, `SELECT id FROM issues WHERE pull_id = ?`, pull)
-	if a.w == nil { // their writes follow those the cause wrote itself
-		n := statedb.One[int](a.tx.DB, `SELECT count(*) FROM issue_events WHERE seq = ?`, a.write.Seq)
-		a.w = &eventWriter{tx: a.tx, write: a.write, n: n}
-	}
 	for _, o := range owners {
 		row := issueEventRow{issueID: issue, kind: evReviewRequested}
 		insert := `INSERT INTO pull_review_requests (pull_id, user_id, id, as_code_owner) VALUES (?, ?, ?, 1)`
@@ -97,7 +84,7 @@ func (a *ownerAsker) ask(pull int64) {
 		a.requests++
 		a.tx.Exec(insert, pull, o.ID, ids.Child(a.write.Seq, a.requests))
 		a.tx.ExecAll(`INSERT INTO pull_owners_asked (pull_id, owner_id, team) VALUES (?, ?, ?)`, pull, o.ID, b2i(o.Team))
-		a.w.add(row)
+		a.add(row)
 	}
 }
 

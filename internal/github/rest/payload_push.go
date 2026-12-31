@@ -40,7 +40,11 @@ func pushPayload(ctx context.Context, s *service, x *exchange, p webhook.Payload
 	if err != nil {
 		return nil, err
 	}
-	pushed := pushedRef{s: s, x: x, g: g, about: about}
+	was, err := about.Was(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("payload refs: %w", err)
+	}
+	pushed := pushedRef{s: s, x: x, g: g, about: about, was: was}
 	shas, compare, err := pushed.commits(webURL + r.FullName())
 	if err != nil {
 		return nil, err
@@ -88,6 +92,8 @@ type pushedRef struct {
 	x     *exchange
 	g     prdb.GitObjects
 	about webhook.AboutPush
+	// was is the repository before the write.
+	was prdb.PushState
 }
 
 // commits are the pushed commits, oldest first, and the URL that shows them:
@@ -106,7 +112,7 @@ func (p pushedRef) commits(repo string) (shas []string, compare string, err erro
 		}
 		return shas, repo + "/compare/" + before[:compareSHA] + "..." + after[:compareSHA], p.capped(shas)
 	}
-	shas, based := p.between(p.about.Was.Default())
+	shas, based := p.between(p.was.Default())
 	if !based {
 		shas = p.g.Store.Between("", after)
 	}
@@ -144,7 +150,7 @@ func (p pushedRef) between(from string) ([]string, bool) {
 
 // reached reports whether a ref reached the commit before the push.
 func (p pushedRef) reached(sha string) bool {
-	for _, ref := range p.about.Was.Refs {
+	for _, ref := range p.was.Refs {
 		if tip, ok := p.g.Commit(ref.SHA); ok && p.g.Store.IsAncestor(sha, tip.SHA) {
 			return true
 		}
@@ -157,7 +163,7 @@ func (p pushedRef) reached(sha string) bool {
 // reached, unless it was made over the API, nor of one that a ref written
 // together with this one may have brought (open question W56).
 func (p pushedRef) distinct(ctx context.Context, sha string) (distinct, known bool, err error) {
-	had, made, err := p.s.pulls.HadCommit(ctx, p.g.RepoID, sha, p.about.Was.Seq)
+	had, made, err := p.s.pulls.HadCommit(ctx, p.g.RepoID, sha, p.was.Seq)
 	switch {
 	case err != nil:
 		return false, false, fmt.Errorf("a pushed commit: %w", err)

@@ -53,7 +53,7 @@ func (s *service) ActionsCreateWorkflowDispatch(ctx context.Context, req jx.Raw,
 	if err := x.dispatchBody(req, &body, "ref"); err != nil {
 		return nil, err
 	}
-	refs, err := s.gitRefs(ctx, x, v, r.FullName())
+	refs, err := s.gitRefs(ctx, x, v, r.FullName(), "")
 	if err != nil {
 		return nil, err
 	}

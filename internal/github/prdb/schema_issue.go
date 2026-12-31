@@ -51,7 +51,9 @@ func issueTables() []string {
 		CHECK (state <> 'merged' OR pull_id IS NOT NULL),
 		UNIQUE (repo_id, number)
 	) STRICT`,
-		`CREATE INDEX issues_by_repo_state ON issues (repo_id, state)`, // to count them
+		// The delayed bumps to settle, which are few (bump.go).
+		`CREATE INDEX issues_pending ON issues (pending_visible_at) WHERE pending_visible_at IS NOT NULL`,
+		`CREATE INDEX issues_by_repo_state ON issues (repo_id, state)`,
 		`CREATE INDEX issues_by_repo_updated ON issues (repo_id, updated_at, id)`,
 
 		// seq is the write that attached it, which is the order labels,
@@ -70,5 +72,21 @@ func issueTables() []string {
 		pos INTEGER NOT NULL DEFAULT 0,
 		PRIMARY KEY (issue_id, user_id)
 	) STRICT, WITHOUT ROWID`,
+	}
+}
+
+// issueTriggers keep what follows from an issue's state, whatever writes that: whether its pull
+// request is open, and its repository's open_issues, which are its open issues and pull requests
+// as GitHub counts them.
+func issueTriggers() []string {
+	return []string{
+		`CREATE TRIGGER issues_made AFTER INSERT ON issues WHEN new.state = 'open' BEGIN
+			UPDATE repos SET open_issues = open_issues + 1 WHERE id = new.repo_id; END`,
+		`CREATE TRIGGER issues_gone AFTER DELETE ON issues WHEN old.state = 'open' BEGIN
+			UPDATE repos SET open_issues = open_issues - 1 WHERE id = old.repo_id; END`,
+		`CREATE TRIGGER issues_moved AFTER UPDATE OF state, repo_id ON issues BEGIN
+			UPDATE repos SET open_issues = open_issues - 1 WHERE id = old.repo_id AND old.state = 'open';
+			UPDATE repos SET open_issues = open_issues + 1 WHERE id = new.repo_id AND new.state = 'open';
+			UPDATE pulls SET open = new.state = 'open' WHERE id = new.pull_id; END`,
 	}
 }

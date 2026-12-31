@@ -76,6 +76,10 @@ func TestDelayedBumpsWaitAndCoalesce(t *testing.T) {
 	pr.At(again).By("alice").Review(prdomain.Commented, "pending")
 	comment := again.Add(2 * time.Second)
 	pr.At(comment).By("alice").Comment("at once")
+	third := comment.Add(time.Minute)
+	pr.At(third).By("alice").Review(prdomain.Commented, "third")
+	fourth := third.Add(30 * time.Second)
+	pr.At(fourth).By("alice").Review(prdomain.Commented, "fourth")
 	tl := newTimeline(t, w)
 
 	for _, c := range []struct {
@@ -89,7 +93,9 @@ func TestDelayedBumpsWaitAndCoalesce(t *testing.T) {
 		{review.Add(20 * time.Second), review, "the review 4 s after it was dropped"},
 		{again.Add(time.Second), review, "the next review is pending"},
 		{comment, comment, "a comment bumps at once, over the pending review"},
-		{comment.Add(time.Minute), comment, "and the pending review never comes back"},
+		{third, comment, "and the pending review never comes back"},
+		{fourth, third, "the third review's bump is readable"},
+		{fourth.Add(10 * time.Second), fourth, "and so doesn't have the fourth's dropped"},
 	} {
 		if got := tl.first(c.now).UpdatedAt; !got.Equal(c.want) {
 			t.Errorf("at %s: updatedAt %s, want %s: %s", c.now.Format(time.TimeOnly), got.Format(time.TimeOnly), c.want.Format(time.TimeOnly), c.why)

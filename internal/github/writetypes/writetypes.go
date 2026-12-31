@@ -8,7 +8,7 @@
 //
 // # Rows
 //
-//	type | gate | size | rules | access | webhook
+//	type | gate | rules | access | webhook
 //
 // The type is the write's, as its payload's WriteType has it, and the file is
 // its domain's: orgdomain's are in org.txt. No cell is ever empty.
@@ -20,12 +20,11 @@
 //
 // Gate is whether the state's checks_gate runs after such a write (gate), or not
 // (no gate): the type can change what the checks, threads, commits or rules of a base branch
-// say of an open pull request. Size is the same of repo_size (size, or no size): the type can
-// give a repository a file version it hadn't. A type that has one of those two needs its case in
-// prdb, gate.go or size.go, which fails the write without. A system that decides by itself
+// say of an open pull request. A type that has it needs its case in prdb's gate.go, which fails the
+// write without. A system that decides by itself
 // what to do with every write has no column.
 //
-// Rules is whether effective_rules, branch_layers and reviews run (rules), or not (no rules):
+// Rules is whether branch_layers and reviews run (rules), or not (no rules):
 // the type can move, make or delete a branch, change a rule, a ruleset or the default branch,
 // open a pull request or change its base, files or reviews, or change who may write to a
 // repository, who is in a team, or whom a CODEOWNERS file means by a name.
@@ -81,8 +80,8 @@ type Row struct {
 	// Silent is why the type causes no webhook event, and empty when a family
 	// names it.
 	Silent string
-	// Gate, Size, Rules and Access are whether the systems of each run for it.
-	Gate, Size, Rules, Access bool
+	// Gate, Rules and Access are whether the systems of each run for it.
+	Gate, Rules, Access bool
 	// file is the row's file, and at its file and line.
 	file, at string
 }
@@ -213,21 +212,21 @@ func parseRow(line, file string, n int) (Row, error) {
 		cols[i] = strings.TrimSpace(cols[i])
 	}
 	r := Row{Type: write.Type(cols[0]), file: file, at: fmt.Sprintf("%s:%d", file, n)}
-	if len(cols) != 6 || slices.Contains(cols, "") {
-		return r, r.bad("a row is type | gate | size | rules | access | webhook, with no cell empty")
+	if len(cols) != 5 || slices.Contains(cols, "") {
+		return r, r.bad("a row is type | gate | rules | access | webhook, with no cell empty")
 	}
 	for i, runs := range map[int]struct {
 		name string
 		to   *bool
-	}{1: {"gate", &r.Gate}, 2: {"size", &r.Size}, 3: {"rules", &r.Rules}, 4: {"access", &r.Access}} {
+	}{1: {"gate", &r.Gate}, 2: {"rules", &r.Rules}, 3: {"access", &r.Access}} {
 		if *runs.to = cols[i] == runs.name; !*runs.to && cols[i] != "no "+runs.name {
 			return r, r.bad("%s is %q: say %s, or no %s", runs.name, cols[i], runs.name, runs.name)
 		}
 	}
-	reason, quiet := strings.CutPrefix(cols[5], silent)
+	reason, quiet := strings.CutPrefix(cols[4], silent)
 	switch {
-	case !quiet && cols[5] != family:
-		return r, r.bad("webhook is %q: say family, or silent: and the reason", cols[5])
+	case !quiet && cols[4] != family:
+		return r, r.bad("webhook is %q: say family, or silent: and the reason", cols[4])
 	case !quiet:
 		return r, nil
 	}

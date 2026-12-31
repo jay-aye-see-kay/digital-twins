@@ -1,6 +1,7 @@
 package prdb
 
 import (
+	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
@@ -18,7 +19,7 @@ import (
 // request share.
 func issueFeature() feature {
 	return feature{
-		tables: issueTables(),
+		tables: slices.Concat(issueTables(), issueTriggers()),
 		// What they bump, for a plain issue's own life, and for the facets an issue and a pull
 		// request share: each bumps the issue's updated_at, plain issue or pull request alike. The
 		// pull request rows are captured (domain-pull-requests.md updatedAt, as pr_* writes before
@@ -75,9 +76,9 @@ func milestoning(r rule) rule {
 	return r
 }
 
-// pullIsOpen is the condition that pull request row pulls (unaliased) is open:
-// its issue's state.
-const pullIsOpen = `EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = pulls.id AND oi.state = 'open')`
+// pullIsOpen is the condition that pull request row pulls (unaliased) is open,
+// in the words of the indexes that have only those.
+const pullIsOpen = `pulls.open = 1`
 
 // issueIDOf finds an issue (a plain issue or a pull request's) by repository
 // and number.

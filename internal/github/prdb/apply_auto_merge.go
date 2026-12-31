@@ -87,8 +87,7 @@ func runAutoMerge(tx statedb.Tx, wr write.Write) {
 	if len(over) == 0 {
 		return
 	}
-	made := statedb.One[int](tx.DB, `SELECT count(*) FROM issue_events WHERE seq = ?`, wr.Seq)
-	w := &eventWriter{tx: tx, write: wr, n: made} // after those the cause made
+	w := &eventWriter{tx: tx, write: wr}
 	for _, x := range over {
 		tx.Exec(`DELETE FROM auto_merges WHERE pull_id = ?`, x.pull)
 		row := issueEventRow{issueID: x.issue, kind: evAutoMergeDisabled, reason: end.Code, name: end.Reason}

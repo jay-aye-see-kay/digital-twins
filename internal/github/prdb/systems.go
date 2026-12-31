@@ -142,7 +142,7 @@ func runThreads(tx statedb.Tx, w write.Write) {
 	if !ok {
 		return
 	}
-	refreshThreads(tx, `EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = p.id AND oi.state = 'open') AND `+scope.where, scope.args)
+	refreshThreads(tx, `p.id IN (SELECT id FROM pulls WHERE `+pullIsOpen+` AND `+scope.where+`)`, scope.args)
 }
 
 // refreshThreads places the review threads where (on t and p) holds at their
@@ -263,107 +263,20 @@ func threadNow(tx statedb.Tx, repoID int64, path, side, startSide, origin, head 
 	return false, mapped, start
 }
 
-// scope is which open pull requests of a repository a write can have changed:
-// a where clause on pulls (p. columns are not used, so it works on the table
-// alone or aliased p in the one place that needs it).
-type scope struct {
-	where string
-	args  []any
-}
-
-// gitScope says which open pull requests' git state a write can have
-// changed, and false if it can't have changed any. Pushes change the pull
-// requests whose base is the branch, or whose head is (in this repository,
-// or as a fork for another's); a merge moves its base; opening,
-// reopening, a base edit and a head deletion change the one pull request (and
-// whatever shares its branches); nothing else (a comment, a label, a review)
-// touches git, so those writes cost nothing here.
-func gitScope(tx statedb.Tx, w write.Write) (scope, bool) {
-	var repo string
-	var number int
-	var branch string
-	switch p := w.Payload.(type) {
-	case prdomain.BranchMove:
-		var ok bool
-		if repo, branch, ok = prdomain.MovedBranchOf(p); !ok {
-			return scope{}, false
-		}
-	case prdomain.PROpened:
-		repo, number = p.Repo, -1 // the new pull request is the repository's latest
-	case prdomain.PRReopened:
-		repo, number = p.Repo, p.Number
-	case prdomain.PREdited:
-		repo, number = p.Repo, p.Number
-	case prdomain.PRMerged:
-		repo, number = p.Repo, p.Number
-	case prdomain.MergeGroupMerged:
-		repo, branch = p.Repo, p.Branch
-	case prdomain.HeadRefDeleted:
-		repo, number = p.Repo, p.Number
-	default:
-		return scope{}, false
-	}
-	repoID := repoIDOf(tx, repo)
-	if number == -1 {
-		number = statedb.One[int](tx.DB, `SELECT MAX(number) FROM pulls WHERE repo_id = ?`, repoID)
-	}
-	if branch == "" {
-		// The branches a pull request's own change can move: its head and base.
-		var head, base string
-		tx.Row(`SELECT head_branch, base_branch FROM pulls WHERE repo_id = ? AND number = ?`, []any{repoID, number}, &head, &base)
-		// A merge into a fork's branch moves the pull requests from it too.
-		return scope{where: `((repo_id = ? AND (number = ? OR head_branch IN (?, ?) OR base_branch IN (?, ?))) OR (head_repo_id = ? AND head_branch = ?))`,
-			args: []any{repoID, number, head, base, head, base, repoID, base}}, true
-	}
-	return scope{where: `((repo_id = ? AND base_branch = ?) OR (head_repo_id = ? AND head_branch = ?))`, args: []any{repoID, branch, repoID, branch}}, true
-}
-
-// repoOf is the repository a pull request event is about, for the
-// systems that only need to look there.
-func repoOf(w write.Write) (string, bool) {
-	switch p := w.Payload.(type) {
-	case prdomain.PROpened:
-		return p.Repo, true
-	case prdomain.IssueOpened:
-		return p.Repo, true
-	case prdomain.MergeGroupMerged:
-		return p.Repo, true
-	case prdomain.IssueEvent:
-		repo, _ := p.Issue()
-		return repo, true
-	}
-	return "", false
-}
-
-// runCounts recomputes the comment counts of the write's repository's issues,
-// the review counts of its pull requests, and its open_issues (its open
-// issues and pull requests, as GitHub's: a column of the organisation
-// module's table that only this system writes). Only the write's repository
-// can have changed, so only it is touched.
-func runCounts(tx statedb.Tx, w write.Write, everywhere bool) {
-	if _, _, _, lands := prdomain.LandedOn(w.Payload); lands {
-		tx.ExecAll(countReached, w.Seq)
-	}
-	repo, ok := repoOf(w)
+// runCounts recomputes the comment and review counts of the issue or pull request that
+// the write names, as no other's can have changed.
+func runCounts(tx statedb.Tx, w write.Write) {
+	p, ok := w.Payload.(prdomain.IssueEvent)
 	if !ok {
 		return
 	}
-	where, args := countedIssues(w, everywhere)
-	if t, ok := w.Payload.(prdomain.IssueTransferred); ok { // card 092: the issue's new repository too
-		countRepo(tx, t.To, where, args)
-	}
-	countRepo(tx, repo, where, args)
-}
-
-// countRepo is runCounts for one repository, and those of its issues for which where holds.
-func countRepo(tx statedb.Tx, repo, where string, args []any) {
-	repoID := repoIDOf(tx, repo)
-	tx.ExecAll(`UPDATE repos SET open_issues = (SELECT COUNT(*) FROM issues i WHERE i.repo_id = repos.id AND i.state = 'open') WHERE id = ?`, repoID)
-	tx.ExecAll(`UPDATE issues SET comment_count = (SELECT COUNT(*) FROM issue_comments c WHERE c.issue_id = issues.id) WHERE repo_id = ?1`+where, append([]any{repoID}, args...)...)
+	repo, number := p.Issue()
+	of := []any{repoIDOf(tx, repo), number}
+	tx.ExecAll(`UPDATE issues SET comment_count = (SELECT COUNT(*) FROM issue_comments c WHERE c.issue_id = issues.id) WHERE repo_id = ? AND number = ?`, of...)
 	tx.ExecAll(`UPDATE pulls SET
 		review_comment_count = (SELECT COUNT(*) FROM review_comments c WHERE c.pull_id = pulls.id AND `+published+`),
 		review_count = (SELECT COUNT(*) FROM reviews r WHERE r.pull_id = pulls.id AND r.state <> 'pending')
-		WHERE repo_id = ?1`+where, append([]any{repoID}, args...)...)
+		WHERE repo_id = ? AND number = ?`, of...)
 }
 
 // published is the condition that review comment c is published: a pending
@@ -399,7 +312,7 @@ func runTotalComments(tx statedb.Tx, w write.Write) {
 		if !ok {
 			return
 		}
-		tx.ExecAll(`UPDATE issues SET `+totalComments+` WHERE pull_id IN (SELECT id FROM pulls WHERE `+headPullsWhere+`)`, branch, key(repo))
+		tx.ExecAll(`UPDATE issues SET `+totalComments+` WHERE pull_id IN (SELECT id FROM pulls WHERE `+headPullsWhere+`)`, repoIDOf(tx, repo), branch)
 		return
 	case prdomain.ReviewSubmitted:
 		n := len(p.Comments)

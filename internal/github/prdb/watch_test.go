@@ -21,7 +21,6 @@ type Cell struct {
 func Columns() map[string]func(writetypes.Row) bool {
 	return map[string]func(writetypes.Row) bool{
 		"gate":  func(r writetypes.Row) bool { return r.Gate },
-		"size":  func(r writetypes.Row) bool { return r.Size },
 		"rules": func(r writetypes.Row) bool { return r.Rules },
 		// package_roles goes by it too, which pkgdb's tests check.
 		"access": func(r writetypes.Row) bool { return r.Access },
@@ -30,7 +29,7 @@ func Columns() map[string]func(writetypes.Row) bool {
 
 // columnOf is the column that says when a system runs, "" for one without.
 func columnOf(system string) string {
-	return map[string]string{"checks_gate": "gate", "repo_size": "size", "effective_rules": "rules", "branch_layers": "rules", "reviews": "rules", "permissions": "access"}[system]
+	return map[string]string{"checks_gate": "gate", "branch_layers": "rules", "reviews": "rules", "permissions": "access"}[system]
 }
 
 // Seen is what modules of EverywhereSeen have seen: which types there were, which cells'
@@ -81,8 +80,6 @@ func reads(column string) []watch {
 			{"pull_commits", nil, ""},
 			{"pull_commits_before", nil, ""},
 		}
-	case "size":
-		return []watch{{"repo_blobs", nil, ""}, {"git_files", nil, ""}, {"repos", []string{"network_id"}, ""}}
 	case "access":
 		return []watch{
 			{"repos", []string{"owner_id", "visibility"}, ""},
@@ -133,13 +130,10 @@ func writes(column string) []watch {
 			"checks_gate", "checks_behind", "conversations_open", "base_locked", "signatures",
 			"before_checks_gate", "before_checks_behind", "before_conversations_open", "before_base_locked", "before_signatures",
 		}, ""}}
-	case "size":
-		return []watch{{"repos", []string{"size"}, ""}}
 	case "access":
 		return []watch{{"repo_permissions", nil, ""}}
 	}
 	return []watch{
-		{"effective_rules", nil, ""},
 		{"branch_layers", nil, ""},
 		{"pulls", []string{"review_decision", "review_asked", "review_unknown"}, ""},
 		{"reviews", []string{"dismissed"}, ""},

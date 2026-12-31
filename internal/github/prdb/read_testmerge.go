@@ -125,28 +125,32 @@ func holds(store *gitmodel.Store, shas ...string) bool {
 	return true
 }
 
+// pullRefs are where the repository's refs/pull/N/head and refs/pull/N/merge point, by name.
+func pullRefs(ctx context.Context, q statedb.Querier, repoID int64) (map[string]string, error) {
+	heads, err := pullHeads(ctx, q, repoID)
+	if err != nil {
+		return nil, err
+	}
+	merges, err := pullMerges(ctx, q, repoID)
+	refs := make(map[string]string, len(heads)+len(merges))
+	for n, sha := range heads {
+		refs[pullHeadRef(n)] = sha
+	}
+	for n, sha := range merges {
+		refs[pullMergeRef(n)] = sha
+	}
+	return refs, err
+}
+
 // withPullRefs adds each pull request's refs/pull/N/head and refs/pull/N/merge to a
 // read's store as refs, so a revision can name them (believed: GitHub resolves
 // them as any ref), and has it make the repository's test merges once they are asked
 // for: every push to a base makes one for each pull request into it, and hardly
 // any is ever read.
-func withPullRefs(ctx context.Context, q statedb.Querier, repoID int64, store *gitmodel.Store) error {
-	heads, err := pullHeads(ctx, q, repoID)
-	if err != nil {
-		return err
-	}
-	for n, sha := range heads {
-		store.SetRef(pullHeadRef(n), sha)
-	}
-	refs, err := pullMerges(ctx, q, repoID)
-	if err != nil {
-		return err
-	}
-	for n, sha := range refs {
-		store.SetRef(pullMergeRef(n), sha)
-	}
+func withPullRefs(ctx context.Context, q statedb.Querier, repoID int64, store *gitmodel.Store) {
 	parents := store.Clone() // has no more to find
 	ctx = context.WithoutCancel(ctx)
+	store.FindPullRefs(func() map[string]string { return statedb.Must(pullRefs(ctx, q, repoID)) })
 	store.FindMore(func(prefix string) []*gitmodel.Commit {
 		where, args := `TRUE`, []any(nil)
 		if prefix != "" {
@@ -157,5 +161,4 @@ func withPullRefs(ctx context.Context, q statedb.Querier, repoID int64, store *g
 		merges := statedb.Must(testMergeCommits(ctx, q, repoID, parents, where, args...))
 		return merges
 	})
-	return nil
 }

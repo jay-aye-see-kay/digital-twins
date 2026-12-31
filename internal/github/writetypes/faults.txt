@@ -1,8 +1,8 @@
 # The faults' write types (internal/github/faults).
 # One row per write type; writetypes.go says what each column means.
-#   type | gate | size | rules | access | webhook
+#   type | gate | rules | access | webhook
 
 # The harness's scripted faults (card 021) change how the twin answers, and
 # nothing GitHub stores.
-fault_scripted                            | no gate | no size | no rules | no access | silent: the harness's own, nothing on GitHub
-faults_cleared                            | no gate | no size | no rules | no access | silent: the harness's own, nothing on GitHub
+fault_scripted                            | no gate | no rules | no access | silent: the harness's own, nothing on GitHub
+faults_cleared                            | no gate | no rules | no access | silent: the harness's own, nothing on GitHub

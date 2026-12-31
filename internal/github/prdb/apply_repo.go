@@ -27,7 +27,7 @@ func repoFeature() feature {
 					if p.Name != nil {
 						name = *p.Name
 					}
-					return []bump{{query: bumpLabel, args: []any{key(name), key(p.Repo)}}}
+					return []bump{{table: "labels", where: `name_key = ? AND ` + inRepo, args: []any{key(name), key(p.Repo)}}}
 				}),
 			}},
 			{statedb.Checked(checkLabelDeleted, applyLabelDeleted), rule{
@@ -52,7 +52,7 @@ func repoFeature() feature {
 				Bumps: "the milestone, not its pull requests", Status: statedb.Believed,
 				Source: "domain-pull-requests.md updatedAt: children (a milestone's own is its last change)",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.MilestoneChanged) []bump {
-					return []bump{{query: bumpMilestone, args: []any{p.Number, key(p.Repo)}}}
+					return []bump{{table: "milestones", where: `number = ? AND ` + inRepo, args: []any{p.Number, key(p.Repo)}}}
 				}),
 			}},
 		},
