@@ -107,6 +107,8 @@ func TestValidationBelieved(t *testing.T) {
 	for _, tc := range []struct{ name, body, want string }{
 		{"an anonymous query's path", `{"query":"{ viewer { nope } }"}`,
 			`{"errors":[{"path":["query","viewer","nope"],"extensions":{"code":"undefinedField","typeName":"User","fieldName":"nope"},"locations":[{"line":1,"column":12}],"message":"Field 'nope' doesn't exist on type 'User'"}]}`},
+		{"@defer, which is gqlparser's and not GitHub's", `{"query":"{ viewer { ... @defer(label: \"x\") { login } } }"}`,
+			`{"errors":[{"path":["query","viewer","..."],"extensions":{"code":"undefinedDirective","directiveName":"defer"},"locations":[{"line":1,"column":16}],"message":"Directive @defer is not defined"}]}`},
 		{"an alias names the path", `{"query":"{ me: viewer { nope } }"}`,
 			`{"errors":[{"path":["query","me","nope"],"extensions":{"code":"undefinedField","typeName":"User","fieldName":"nope"},"locations":[{"line":1,"column":16}],"message":"Field 'nope' doesn't exist on type 'User'"}]}`},
 		{"an anonymous query's unused variable", `{"query":"query ($a: Int) { viewer { login } }"}`,

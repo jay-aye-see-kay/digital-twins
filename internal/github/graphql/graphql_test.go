@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 type fixedClock time.Time
@@ -179,6 +181,22 @@ func TestUnknownFieldFailsValidation(t *testing.T) {
 	if status != http.StatusOK || resp.Data != nil || len(resp.Errors) != 1 ||
 		!strings.Contains(resp.Errors[0].Message, "noSuchField") {
 		t.Errorf("got %d %s", status, got)
+	}
+}
+
+// TestDirectivesAreGitHubs: introspection lists the directives of GitHub's schema, and those that
+// every GraphQL server has. gqlparser's @defer is neither.
+func TestDirectivesAreGitHubs(t *testing.T) {
+	t.Parallel()
+	r := readBase(t).ask(world.Alice, `{ __schema { directives { name } } }`)
+	list, _ := lookup(r.Data, "__schema", "directives").([]any)
+	names := make([]string, 0, len(list))
+	for _, d := range list {
+		names = append(names, str(obj(d)["name"]))
+	}
+	slices.Sort(names)
+	if want := []string{"deprecated", "docsCategory", "include", "oneOf", "possibleTypes", "preview", "skip", "specifiedBy"}; !slices.Equal(names, want) {
+		t.Errorf("directives %v, want %v", names, want)
 	}
 }
 

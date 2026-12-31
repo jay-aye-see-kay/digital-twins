@@ -56,11 +56,19 @@ func patches() []patch {
 func serverPatches() []patch {
 	const lazy = "gqlgen parses the schema as its package is initialised: 1.6 MB of text, and most of the start " +
 		"of every program and test that has the package, whether it has a query to answer or not"
+	const noDefer = "gqlparser gives every schema a directive @defer, and GitHub's has none: without it, a query that " +
+		"uses it is refused before it runs, and introspection doesn't list it"
+	const lazySchema = `var parsedSchema = sync.OnceValue(func() *ast.Schema {
+	schema := gqlparser.MustLoadSchema(sources...)
+	delete(schema.Directives, "defer")
+	return schema
+})
+`
 	return []patch{
 		{"\t\"strconv\"\n", "\t\"strconv\"\n\t\"sync\"\n", lazy},
 		{"\treturn parsedSchema\n", "\treturn parsedSchema()\n", lazy},
 		{"\t\t\tparsedSchema,\n", "\t\t\tparsedSchema(),\n", lazy},
-		{"var parsedSchema = gqlparser.MustLoadSchema(sources...)\n", "var parsedSchema = sync.OnceValue(func() *ast.Schema { return gqlparser.MustLoadSchema(sources...) })\n", lazy},
+		{"var parsedSchema = gqlparser.MustLoadSchema(sources...)\n", lazySchema, lazy + "; and " + noDefer},
 	}
 }
 

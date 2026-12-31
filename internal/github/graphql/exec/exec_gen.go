@@ -132998,7 +132998,11 @@ A valid x509 certificate string
 scalar X509Certificate
 `, BuiltIn: false},
 }
-var parsedSchema = sync.OnceValue(func() *ast.Schema { return gqlparser.MustLoadSchema(sources...) })
+var parsedSchema = sync.OnceValue(func() *ast.Schema {
+	schema := gqlparser.MustLoadSchema(sources...)
+	delete(schema.Directives, "defer")
+	return schema
+})
 
 // childFields_* functions provide shared child field context lookups.
 // Each function is generated once per unique object type, deduplicating the
