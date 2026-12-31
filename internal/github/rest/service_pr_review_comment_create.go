@@ -62,9 +62,6 @@ import (
 // pulls/get-review-comment shows it and its Location.
 func (s *service) PullsCreateReviewComment(ctx context.Context, req *oas.PullsCreateReviewCommentReq, params oas.PullsCreateReviewCommentParams) (oas.PullsCreateReviewCommentRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err
@@ -163,10 +160,10 @@ func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, 
 	w, err := s.commandWrite(x, v, prdomain.ReviewSubmitted{
 		Repo: p.Repository.FullName(), Number: p.Number, State: prdomain.Commented, Commit: commit, Comments: []prdomain.InlineComment{comment},
 	}, refusals{
-		notAllowed: x.unrecorded("a review comment on a locked pull request without write"),
-		invalid:    x.unrecorded("a review comment it refuses (a blank body, or a place off the diff or with a bad side or range)"),
-		reference:  x.unrecorded("a review comment naming something that isn't there"),
-		exists:     x.unrecorded("a review comment by someone with a pending review on the pull request"),
+		NotAllowed: x.unrecorded("a review comment on a locked pull request without write"),
+		Invalid:    x.unrecorded("a review comment it refuses (a blank body, or a place off the diff or with a bad side or range)"),
+		Reference:  x.unrecorded("a review comment naming something that isn't there"),
+		Exists:     x.unrecorded("a review comment by someone with a pending review on the pull request"),
 	})
 	if err != nil {
 		return nil, err
@@ -175,13 +172,9 @@ func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return nil, fmt.Errorf("the new review comment: %w", err)
 	}
-	o, err := s.reviewComment(ctx, x, v, c, true)
+	out, err := represented[oas.PullRequestReviewComment](s.reviewComment(ctx, x, v, c, true))
 	if err != nil {
 		return nil, err
 	}
-	var out oas.PullRequestReviewComment
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &oas.PullRequestReviewCommentHeaders{Location: oas.NewOptString(out.URL), Response: out}, nil
+	return &oas.PullRequestReviewCommentHeaders{Location: oas.NewOptString(out.URL), Response: *out}, nil
 }

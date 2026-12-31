@@ -1,7 +1,6 @@
 package faults
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -95,37 +94,9 @@ func HitsOf(db statedb.DB, id int64) (h Hits) {
 	return h
 }
 
-// Reader reads the rules.
-type Reader struct{ p *statedb.State }
-
-// NewReader returns a reader over p.
-func NewReader(p *statedb.State) *Reader { return &Reader{p: p} }
-
-// Rules returns the rules in force, oldest first: the order they are tried in.
-func (r *Reader) Rules(ctx context.Context) ([]InForce, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read fault rules: %w", err)
-	}
-	rules, err := statedb.QueryAll(ctx, db, func(rows *sql.Rows) (InForce, error) {
-		var (
-			out     InForce
-			at, raw string
-		)
-		if err := rows.Scan(&out.ID, &at, &raw); err != nil {
-			return out, fmt.Errorf("scan: %w", err)
-		}
-		var err error
-		if out.At, err = statedb.ParseTime(at); err != nil {
-			return out, fmt.Errorf("rule %d: %w", out.ID, err)
-		}
-		if err := json.Unmarshal([]byte(raw), &out.Rule); err != nil {
-			return out, fmt.Errorf("decode rule %d: %w", out.ID, err)
-		}
-		return out, nil
+// Rules are those in force, oldest first: the order they are tried in.
+func Rules(db statedb.DB) []InForce {
+	return statedb.All(db, func(row *sql.Rows) (r InForce, err error) {
+		return r, row.Scan(&r.ID, statedb.ScanTime(&r.At), statedb.ScanJSON(&r.Rule))
 	}, `SELECT id, scripted_at, rule FROM fault_rules ORDER BY id`)
-	if err != nil {
-		return nil, fmt.Errorf("read fault rules: %w", err)
-	}
-	return rules, nil
 }

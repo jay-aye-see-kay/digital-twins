@@ -21,10 +21,6 @@ import (
 // already exists on this account", an organisation the viewer may not create
 // in FORBIDDEN, an ownerId that finds nothing NOT_FOUND as node(id:) words it.
 func (m mutationResolver) CreateRepository(ctx context.Context, input model.CreateRepositoryInput) (*model.CreateRepositoryPayload, error) {
-	const mutation = "CreateRepository"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	v := viewerOf(ctx)
 	owner := string(v)
 	if input.OwnerID != nil {
@@ -68,9 +64,9 @@ func (m mutationResolver) CreateRepository(ctx context.Context, input model.Crea
 		HasIssues: unlessDefault(input.HasIssuesEnabled, true), HasWiki: unlessDefault(input.HasWikiEnabled, true),
 		IsTemplate: input.Template != nil && *input.Template,
 	}
-	if err := m.r.command(ctx, "Mutation.createRepository", p, refusals{
-		notAllowed: func() error { return noPermission(v, mutation) },
-		exists:     func() error { return unprocessable("Name already exists on this account") },
+	if err := m.r.command(ctx, p, refusals{
+		NotAllowed: func() error { return noPermission(ctx) },
+		Exists:     func() error { return unprocessable("Name already exists on this account") },
 	}); err != nil {
 		return nil, err
 	}

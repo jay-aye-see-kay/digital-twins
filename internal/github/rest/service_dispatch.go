@@ -53,7 +53,7 @@ func (s *service) ActionsCreateWorkflowDispatch(ctx context.Context, req jx.Raw,
 	if err := x.dispatchBody(req, &body, "ref"); err != nil {
 		return nil, err
 	}
-	refs, err := s.gitRefs(ctx, x, v, r.FullName())
+	refs, err := s.gitRefs(ctx, x, v, r.FullName(), "")
 	if err != nil {
 		return nil, err
 	}
@@ -92,9 +92,6 @@ func (s *service) ActionsCreateWorkflowDispatch(ctx context.Context, req jx.Raw,
 // (believed).
 func (s *service) ReposCreateDispatchEvent(ctx context.Context, req jx.Raw, p oas.ReposCreateDispatchEventParams) (oas.ReposCreateDispatchEventRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, p.Owner, p.Repo)
 	if err != nil {
 		return nil, err
@@ -139,14 +136,14 @@ func (s *service) ReposCreateDispatchEvent(ctx context.Context, req jx.Raw, p oa
 
 func (x *exchange) dispatchRefusals(forbidden func() error) refusals {
 	return refusals{
-		notAllowed: forbidden,
-		reference:  x.notFound,
-		cases: []refusalCase{
-			{err: prdomain.ErrDispatchUnmodelled, detail: func(err error) error { return x.notImplemented(prdomain.DispatchCase(err)) }},
-			{err: prdomain.ErrDispatchRefused, detail: func(err error) error {
+		NotAllowed: forbidden,
+		Reference:  x.notFound,
+		Cases: []refusalCase{
+			{Err: prdomain.ErrDispatchUnmodelled, Detail: func(err error) error { return x.notImplemented(prdomain.DispatchCase(err)) }},
+			{Err: prdomain.ErrDispatchRefused, Detail: func(err error) error {
 				return x.fail(http.StatusUnprocessableEntity, prdomain.DispatchRefusal(err))
 			}},
-			{err: write.ErrInvalid, detail: func(err error) error { return x.notImplemented(err.Error()) }},
+			{Err: write.ErrInvalid, Detail: func(err error) error { return x.notImplemented(err.Error()) }},
 		},
 	}
 }

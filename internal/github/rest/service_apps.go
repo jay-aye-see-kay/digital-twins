@@ -46,7 +46,7 @@ func (s *service) jwtApp(ctx context.Context) (orgdb.App, error) {
 	if slug == "" {
 		// The router only runs a JWT operation for a JWT or for no
 		// credential (apps_auth.go).
-		return orgdb.App{}, fmt.Errorf("%w: a JWT operation without a JWT", errUnmapped)
+		return orgdb.App{}, fmt.Errorf("%w: a JWT operation without a JWT", orgdomain.ErrUnmapped)
 	}
 	a, err := s.reader.AppBySlug(ctx, slug)
 	if err != nil {
@@ -125,15 +125,7 @@ func (s *service) installationObj(ctx context.Context, x *exchange, in orgdb.Ins
 }
 
 func (s *service) installation(ctx context.Context, x *exchange, in orgdb.Installation) (*oas.Installation, error) {
-	o, err := s.installationObj(ctx, x, in)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.Installation
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.Installation](s.installationObj(ctx, x, in))
 }
 
 // AppsGetAuthenticated is GET /app: the App its JWT names.
@@ -143,20 +135,13 @@ func (s *service) AppsGetAuthenticated(ctx context.Context) (oas.NilIntegration,
 	if err != nil {
 		return oas.NilIntegration{}, err
 	}
-	ins, err := s.reader.AppInstallations(ctx, a.Slug)
-	if err != nil {
-		return oas.NilIntegration{}, fmt.Errorf("installations: %w", err)
-	}
+	ins := s.reader.AppInstallations(ctx, a.Slug)
 	n := len(ins)
-	o, err := s.appObj(x, a, &n)
+	out, err := represented[oas.Integration](s.appObj(x, a, &n))
 	if err != nil {
 		return oas.NilIntegration{}, err
 	}
-	var out oas.Integration
-	if err := decodeInto(o, &out); err != nil {
-		return oas.NilIntegration{}, err
-	}
-	return oas.NewNilIntegration(out), nil
+	return oas.NewNilIntegration(*out), nil
 }
 
 // AppsGetBySlug is GET /apps/{app_slug}: 404 for an App the caller may not
@@ -182,15 +167,11 @@ func (s *service) AppsGetBySlug(ctx context.Context, params oas.AppsGetBySlugPar
 	if !sees {
 		return nil, x.notFound()
 	}
-	o, err := s.appObj(x, a, nil)
+	out, err := represented[oas.Integration](s.appObj(x, a, nil))
 	if err != nil {
 		return nil, err
 	}
-	var out oas.Integration
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	res := oas.NewNilIntegration(out)
+	res := oas.NewNilIntegration(*out)
 	return &res, nil
 }
 
@@ -208,10 +189,7 @@ func (s *service) AppsListInstallations(ctx context.Context, params oas.AppsList
 	if err != nil {
 		return nil, err
 	}
-	ins, err := s.reader.AppInstallations(ctx, a.Slug)
-	if err != nil {
-		return nil, fmt.Errorf("installations: %w", err)
-	}
+	ins := s.reader.AppInstallations(ctx, a.Slug)
 	page := window(ins, p)
 	out := make([]oas.Installation, len(page))
 	for i, in := range page {
@@ -283,9 +261,6 @@ func (s *service) AppsUnsuspendInstallation(ctx context.Context, params oas.Apps
 // document says of (orgdomain's open questions).
 func (s *service) suspension(ctx context.Context, id int64, makes func(app, org string) write.Payload) error {
 	x := exchangeFrom(ctx)
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return err
-	}
 	a, err := s.jwtApp(ctx)
 	if err != nil {
 		return err
@@ -299,9 +274,9 @@ func (s *service) suspension(ctx context.Context, id int64, makes func(app, org 
 	}
 	var undocumented []refusalCase
 	for _, open := range []error{orgdomain.ErrAlreadySuspended, orgdomain.ErrNotSuspended, orgdomain.ErrOthersSuspension} {
-		undocumented = append(undocumented, refusalCase{err: open, answer: func() error { return x.notImplemented(open.Error()) }})
+		undocumented = append(undocumented, refusalCase{Err: open, Answer: func() error { return x.notImplemented(open.Error()) }})
 	}
-	return s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), makes(a.Slug, in.Account.Login), refusals{cases: undocumented})
+	return s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), makes(a.Slug, in.Account.Login), refusals{Cases: undocumented})
 }
 
 // installationOn answers the three lookups of the App's installation on an
@@ -366,10 +341,7 @@ func (s *service) OrgsListAppInstallations(ctx context.Context, params oas.OrgsL
 	if err != nil {
 		return nil, err
 	}
-	ins, err := s.reader.OrgInstallations(ctx, o.Login)
-	if err != nil {
-		return nil, fmt.Errorf("installations: %w", err)
-	}
+	ins := s.reader.OrgInstallations(ctx, o.Login)
 	page := window(ins, p)
 	objs := make([]*obj, len(page))
 	for i, in := range page {
@@ -401,9 +373,6 @@ const (
 // permissions asked for, which may only narrow the installation's.
 func (s *service) AppsCreateInstallationAccessToken(ctx context.Context, req oas.OptAppsCreateInstallationAccessTokenReq, params oas.AppsCreateInstallationAccessTokenParams) (oas.AppsCreateInstallationAccessTokenRes, error) {
 	x := exchangeFrom(ctx)
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return nil, err
-	}
 	a, err := s.jwtApp(ctx)
 	if err != nil {
 		return nil, err
@@ -441,7 +410,7 @@ func (s *service) AppsCreateInstallationAccessToken(ctx context.Context, req oas
 	bot := a.Slug + orgdomain.BotSuffix
 	issued := orgdomain.TokenIssued{Token: token, Login: bot, Installation: in.ID, Repositories: repos, Permissions: perms, ExpiresAt: &expires}
 	if err := s.command(x, auth.Viewer(bot), issued, refusals{
-		notAllowed: unprocessable(msgTokenRepos), reference: unprocessable(msgTokenRepos),
+		NotAllowed: unprocessable(msgTokenRepos), Reference: unprocessable(msgTokenRepos),
 	}); err != nil {
 		return nil, err
 	}
@@ -456,10 +425,7 @@ func (s *service) tokenAsk(ctx context.Context, x *exchange, in orgdb.Installati
 	if !req.Set {
 		return nil, nil, nil
 	}
-	byName, err := s.reader.InstallationRepoIDs(ctx, in.ID)
-	if err != nil {
-		return nil, nil, fmt.Errorf("installation repositories: %w", err)
-	}
+	byName := s.reader.InstallationRepoIDs(ctx, in.ID)
 	var repos []string
 	seen := map[int64]bool{}
 	add := func(name string, id int64) {
@@ -497,15 +463,23 @@ func (s *service) tokenAsk(ctx context.Context, x *exchange, in orgdb.Installati
 	if !req.Value.Permissions.Set {
 		return repos, nil, nil
 	}
-	data, err := req.Value.Permissions.Value.MarshalJSON()
+	perms, err := permissionsAsked(req.Value.Permissions.Value)
+	return repos, perms, err
+}
+
+// permissionsAsked are the permissions a token request names, without those that GitHub's
+// description doesn't have (believed: ignored, as a body's other keys are).
+func permissionsAsked(p oas.AppPermissions) (map[string]string, error) {
+	p.AdditionalProps = nil
+	data, err := p.MarshalJSON()
 	if err != nil {
-		return nil, nil, fmt.Errorf("permissions: %w", err)
+		return nil, fmt.Errorf("permissions: %w", err)
 	}
 	perms := map[string]string{}
 	if err := json.Unmarshal(data, &perms); err != nil {
-		return nil, nil, fmt.Errorf("permissions: %w", err)
+		return nil, fmt.Errorf("permissions: %w", err)
 	}
-	return repos, perms, nil
+	return perms, nil
 }
 
 // tokenBody is the 201 of a token made: read back as the token's credential.
@@ -532,19 +506,12 @@ func (s *service) tokenBody(ctx context.Context, x *exchange, bot, token string)
 			if err != nil {
 				return nil, fmt.Errorf("token repository: %w", err)
 			}
-			ro, err := s.repoObj(ctx, x, auth.Viewer(bot), r)
-			if err != nil {
-				return nil, err
-			}
+			ro := s.repoObj(ctx, x, auth.Viewer(bot), r)
 			objs = append(objs, ro)
 		}
 		o.set("repositories", objs)
 	}
-	var out oas.InstallationToken
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.InstallationToken](o)
 }
 
 // AppsRevokeInstallationAccessToken is DELETE /installation/token: the
@@ -553,16 +520,8 @@ func (s *service) tokenBody(ctx context.Context, x *exchange, bot, token string)
 // (captured: org-apps 036).
 func (s *service) AppsRevokeInstallationAccessToken(ctx context.Context) error {
 	x, c := exchangeFrom(ctx), auth.CredentialFrom(ctx)
-	if c.Viewer == "" {
-		// The API's own 401, with the operation's documentation (captured:
-		// org-apps 037 and 075).
-		return x.failDocs(http.StatusUnauthorized, "Requires authentication", x.op.docs)
-	}
 	if !auth.IsBot(c.Viewer) {
 		return x.fail(http.StatusForbidden, "You must authenticate with an installation access token in order to revoke it")
-	}
-	if err := s.writeGate(x, c.Viewer); err != nil {
-		return err
 	}
 	return s.command(x, c.Viewer, orgdomain.TokenRevoked{Token: c.Installation.Token}, refusals{})
 }

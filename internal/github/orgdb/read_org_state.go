@@ -3,9 +3,9 @@ package orgdb
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // What the webhooks about an organisation's people compare before an event and
@@ -25,8 +25,8 @@ type TeamState struct {
 }
 
 // TeamStates are an organisation's teams, by ID.
-func (r *Reader) TeamStates(ctx context.Context, org string) ([]TeamState, error) {
-	return stateRows(ctx, r, "teams", func(rows *sql.Rows) (TeamState, error) {
+func (r *Reader) TeamStates(ctx context.Context, org string) []TeamState {
+	return statedb.All(r.db(ctx), func(rows *sql.Rows) (TeamState, error) {
 		var t TeamState
 		return t, rows.Scan(&t.ID, &t.Slug, &t.Name, &t.Description, &t.Privacy, &t.Notifications, &t.Default, &t.Parent)
 	}, `SELECT t.id, t.slug, t.name, t.description, t.privacy, t.notification_setting, t.default_permission, COALESCE(t.parent_id, 0)
@@ -38,8 +38,8 @@ type TeamSeat struct{ Team, User int64 }
 
 // TeamSeats are who is in each of an organisation's teams, by team and then
 // user.
-func (r *Reader) TeamSeats(ctx context.Context, org string) ([]TeamSeat, error) {
-	return stateRows(ctx, r, "team members", func(rows *sql.Rows) (TeamSeat, error) {
+func (r *Reader) TeamSeats(ctx context.Context, org string) []TeamSeat {
+	return statedb.All(r.db(ctx), func(rows *sql.Rows) (TeamSeat, error) {
 		var s TeamSeat
 		return s, rows.Scan(&s.Team, &s.User)
 	}, `SELECT m.team_id, m.user_id FROM team_members m JOIN teams t ON t.id = m.team_id
@@ -58,21 +58,13 @@ func scanGrant(rows *sql.Rows) (GrantState, error) {
 }
 
 // TeamGrants are the team's own grants, by repository.
-func (r *Reader) TeamGrants(ctx context.Context, team int64) ([]GrantState, error) {
-	return stateRows(ctx, r, "team grants", scanGrant,
+func (r *Reader) TeamGrants(ctx context.Context, team int64) []GrantState {
+	return statedb.All(r.db(ctx), scanGrant,
 		`SELECT repo_id, permission FROM team_repos WHERE team_id = ? ORDER BY repo_id`, team)
 }
 
 // UserGrants are what a user was given as a collaborator, by repository.
-func (r *Reader) UserGrants(ctx context.Context, login string) ([]GrantState, error) {
-	return stateRows(ctx, r, "collaborations", scanGrant,
+func (r *Reader) UserGrants(ctx context.Context, login string) []GrantState {
+	return statedb.All(r.db(ctx), scanGrant,
 		`SELECT repo_id, permission FROM collaborations WHERE user_id = `+userIDOf+` ORDER BY repo_id`, key(login))
-}
-
-func stateRows[T any](ctx context.Context, r *Reader, what string, scan func(*sql.Rows) (T, error), query string, args ...any) ([]T, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", what, err)
-	}
-	return queryAll(ctx, db, scan, query, args...)
 }

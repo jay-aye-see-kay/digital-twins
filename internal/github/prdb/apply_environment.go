@@ -148,7 +148,7 @@ func applyBranchPolicyDeleted(tx statedb.Tx, _ write.Write, p prdomain.Deploymen
 
 // environmentFeature is card 371's: environments.
 func environmentFeature() feature {
-	moves := none(statedb.Believed, "domain-deployments.md: an environment is a repository's setting, and moves no issue or pull request")
+	moves := none(orgdb.Believed, "domain-deployments.md: an environment is a repository's setting, and moves no issue or pull request")
 	return feature{
 		tables: environmentTables(),
 		writes: []change{
@@ -213,34 +213,20 @@ func (n NamePattern) NodeID() string {
 
 const environmentColumns = `en.id, en.repo_id, en.name, en.wait_timer, en.prevent_self_review, en.policy, en.rules_seq, en.created_at, en.updated_at`
 
-type environmentRow struct {
-	e                Environment
-	policy           string
-	created, updated string
-}
-
-func scanEnvironmentRow(scan func(dest ...any) error) (environmentRow, error) {
-	var x environmentRow
-	err := scan(&x.e.ID, &x.e.RepoID, &x.e.Name, &x.e.WaitTimer, &x.e.PreventSelfReview, &x.policy, &x.e.RulesSeq, &x.created, &x.updated)
+func scanEnvironment(scan func(dest ...any) error) (Environment, error) {
+	var x Environment
+	err := scan(&x.ID, &x.RepoID, &x.Name, &x.WaitTimer, &x.PreventSelfReview, &x.Policy, &x.RulesSeq, statedb.ScanTime(&x.CreatedAt), statedb.ScanTime(&x.UpdatedAt))
 	return x, err
 }
 
-func (e *env) environment(ctx context.Context, x environmentRow) (Environment, error) {
-	out := x.e
-	out.Policy = prdomain.BranchPolicy(x.policy)
-	var err error
-	if out.CreatedAt, err = parseTime(x.created, "environment created_at", out.ID); err != nil {
-		return out, err
-	}
-	if out.UpdatedAt, err = parseTime(x.updated, "environment updated_at", out.ID); err != nil {
-		return out, err
-	}
-	out.Reviewers, err = queryAll(ctx, e.db, func(rows *sql.Rows) (EnvironmentReviewer, error) {
+// environment has one that was scanned say who may approve its jobs.
+func (e *env) environment(out Environment) Environment {
+	out.Reviewers = statedb.All(e.db, func(rows *sql.Rows) (EnvironmentReviewer, error) {
 		var user, team sql.NullInt64
 		err := rows.Scan(&user, &team)
 		return EnvironmentReviewer{UserID: user.Int64, TeamID: team.Int64}, err
 	}, `SELECT user_id, team_id FROM environment_reviewers WHERE environment_id = ? ORDER BY position`, out.ID)
-	return out, err
+	return out
 }
 
 // Environments lists a repository's environments by name (observed on a
@@ -261,18 +247,16 @@ func (r *Reader) Environments(ctx context.Context, v Viewer, repoID int64, names
 			args = append(args, key(name))
 		}
 	}
-	rows, err := statedb.Paginate(ctx, e.db, statedb.Spec[environmentRow]{
+	rows, err := statedb.Paginate(e.db, statedb.Spec[Environment]{
 		Select: environmentColumns, From: `FROM environments en`, Where: conds, Args: args,
-		Key: `en.name_key`, ID: `en.id`, Descending: last, Page: page, Scan: scanEnvironmentRow,
+		Key: `en.name_key`, ID: `en.id`, Descending: last, Page: page, Scan: scanEnvironment,
 	})
 	if err != nil {
 		return none, fmt.Errorf("list environments: %w", err)
 	}
 	out := statedb.Paged[Environment]{Items: make([]Environment, len(rows.Items)), Cursors: rows.Cursors, Total: rows.Total, PageInfo: rows.PageInfo}
 	for i, x := range rows.Items {
-		if out.Items[i], err = e.environment(ctx, x); err != nil {
-			return none, err
-		}
+		out.Items[i] = e.environment(x)
 	}
 	return out, nil
 }
@@ -284,15 +268,12 @@ func (r *Reader) Environment(ctx context.Context, v Viewer, repoID int64, name s
 	if err != nil {
 		return Environment{}, err
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (environmentRow, error) { return scanEnvironmentRow(rows.Scan) },
+	rows := statedb.All(e.db, func(rows *sql.Rows) (Environment, error) { return scanEnvironment(rows.Scan) },
 		`SELECT `+environmentColumns+` FROM environments en WHERE en.repo_id = ? AND en.name_key = ?`, repoID, key(name))
-	if err != nil {
-		return Environment{}, err
-	}
 	if len(rows) == 0 {
 		return Environment{}, fmt.Errorf("%w: environment %q", ErrNotFound, name)
 	}
-	return e.environment(ctx, rows[0])
+	return e.environment(rows[0]), nil
 }
 
 // EnvironmentByID is the repository's environment with the ID, or ErrNotFound.
@@ -301,15 +282,12 @@ func (r *Reader) EnvironmentByID(ctx context.Context, v Viewer, repoID, id int64
 	if err != nil {
 		return Environment{}, err
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (environmentRow, error) { return scanEnvironmentRow(rows.Scan) },
+	rows := statedb.All(e.db, func(rows *sql.Rows) (Environment, error) { return scanEnvironment(rows.Scan) },
 		`SELECT `+environmentColumns+` FROM environments en WHERE en.repo_id = ? AND en.id = ?`, repoID, id)
-	if err != nil {
-		return Environment{}, err
-	}
 	if len(rows) == 0 {
 		return Environment{}, fmt.Errorf("%w: environment %d", ErrNotFound, id)
 	}
-	return e.environment(ctx, rows[0])
+	return e.environment(rows[0]), nil
 }
 
 // LatestCompletedDeployment is the newest of the environment's deployments,
@@ -321,15 +299,14 @@ func (r *Reader) LatestCompletedDeployment(ctx context.Context, v Viewer, repoID
 	if err != nil {
 		return Deployment{}, false, err
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (deploymentRow, error) { return scanDeploymentRow(rows.Scan) },
+	rows := statedb.All(e.db, func(rows *sql.Rows) (deploymentRow, error) { return scanDeploymentRow(rows.Scan) },
 		`SELECT `+deploymentColumns+` FROM deployments d WHERE d.repo_id = ? AND lower(d.environment) = lower(?)
 			AND d.state IN ('success', 'failure', 'error')
 			ORDER BY d.id DESC LIMIT 1`, repoID, environment)
-	if err != nil || len(rows) == 0 {
-		return Deployment{}, false, err
+	if len(rows) == 0 {
+		return Deployment{}, false, nil
 	}
-	d, err := e.deployment(ctx, rows[0])
-	return d, err == nil, err
+	return e.deployment(ctx, rows[0]), true, nil
 }
 
 // NamePatterns are an environment's name patterns, in the order they were
@@ -343,13 +320,13 @@ func (r *Reader) NamePatterns(ctx context.Context, v Viewer, repoID int64, envir
 	if err != nil {
 		return nil, err
 	}
-	return queryAll(ctx, e.db, func(rows *sql.Rows) (NamePattern, error) {
+	return statedb.All(e.db, func(rows *sql.Rows) (NamePattern, error) {
 		n := NamePattern{RepoID: repoID}
 		var target string
 		err := rows.Scan(&n.ID, &n.Name, &target)
 		n.Target = prdomain.PolicyTarget(target)
 		return n, err
-	}, `SELECT id, name, target FROM environment_patterns WHERE environment_id = ? ORDER BY id`, env.ID)
+	}, `SELECT id, name, target FROM environment_patterns WHERE environment_id = ? ORDER BY id`, env.ID), nil
 }
 
 // PendingDeployment is an environment that jobs of a workflow run wait for.
@@ -374,25 +351,18 @@ func (r *Reader) PendingDeployments(ctx context.Context, v Viewer, repoID, runID
 	type waiting struct {
 		job         int64
 		environment string
-		since       string
+		since       time.Time
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (waiting, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (waiting, error) {
 		var w waiting
-		return w, rows.Scan(&w.job, &w.environment, &w.since)
-	}, `SELECT c.id, o.environment, c.waiting_since FROM check_runs c
+		return w, rows.Scan(&w.job, &w.environment, statedb.ScanTime(&w.since))
+	}, `SELECT c.id, o.says ->> '$.environment.name', c.waiting_since FROM check_runs c
 		JOIN workflow_runs wr ON wr.suite_id = c.suite_id
 		JOIN workflow_plan_jobs o ON o.suite_id = c.suite_id AND o.pos = c.job
 		WHERE wr.run_id = ? AND c.status = 'waiting' AND c.attempt = wr.run_attempt ORDER BY o.pos`, runID)
-	if err != nil {
-		return nil, err
-	}
 	var out []PendingDeployment
 	for _, w := range rows {
 		env, err := r.Environment(ctx, v, repoID, w.environment)
-		if err != nil {
-			return nil, err
-		}
-		since, err := parseTime(w.since, "job waiting_since", w.job)
 		if err != nil {
 			return nil, err
 		}
@@ -400,7 +370,7 @@ func (r *Reader) PendingDeployments(ctx context.Context, v Viewer, repoID, runID
 			out[i].Jobs = append(out[i].Jobs, w.job)
 			continue
 		}
-		out = append(out, PendingDeployment{Environment: env, Since: since, Jobs: []int64{w.job}})
+		out = append(out, PendingDeployment{Environment: env, Since: w.since, Jobs: []int64{w.job}})
 	}
 	return out, nil
 }
@@ -430,29 +400,18 @@ func (r *Reader) DeploymentReviews(ctx context.Context, v Viewer, repoID, runID 
 		d    DeploymentReview
 		user int64
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (row, error) {
 		var x row
 		return x, rows.Scan(&x.d.ID, &x.d.State, &x.d.Comment, &x.user)
 	}, `SELECT id, state, comment, user_id FROM deployment_reviews WHERE repo_id = ? AND run_id = ? ORDER BY id`, repoID, runID)
-	if err != nil {
-		return nil, err
-	}
 	out := make([]DeploymentReview, len(rows))
 	for i, x := range rows {
 		d := x.d
-		if d.User, err = e.account(ctx, x.user); err != nil {
-			return nil, err
-		}
-		envs, err := queryAll(ctx, e.db, func(rows *sql.Rows) (environmentRow, error) { return scanEnvironmentRow(rows.Scan) },
+		d.User = e.account(ctx, x.user)
+		envs := statedb.All(e.db, func(rows *sql.Rows) (Environment, error) { return scanEnvironment(rows.Scan) },
 			`SELECT `+environmentColumns+` FROM deployment_review_environments x JOIN environments en ON en.id = x.environment_id WHERE x.review_id = ? ORDER BY x.position`, d.ID)
-		if err != nil {
-			return nil, err
-		}
 		for _, row := range envs {
-			env, err := e.environment(ctx, row)
-			if err != nil {
-				return nil, err
-			}
+			env := e.environment(row)
 			d.Environments = append(d.Environments, env)
 		}
 		out[i] = d
@@ -468,16 +427,10 @@ func (r *Reader) DeploymentsOfJobs(ctx context.Context, v Viewer, repoID int64, 
 	}
 	var out []Deployment
 	for _, job := range jobs {
-		rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (deploymentRow, error) { return scanDeploymentRow(rows.Scan) },
+		rows := statedb.All(e.db, func(rows *sql.Rows) (deploymentRow, error) { return scanDeploymentRow(rows.Scan) },
 			`SELECT `+deploymentColumns+` FROM deployments d WHERE d.repo_id = ? AND d.job_id = ?`, repoID, job)
-		if err != nil {
-			return nil, err
-		}
 		for _, row := range rows {
-			d, err := e.deployment(ctx, row)
-			if err != nil {
-				return nil, err
-			}
+			d := e.deployment(ctx, row)
 			out = append(out, d)
 		}
 	}

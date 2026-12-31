@@ -2,8 +2,6 @@ package registry
 
 import (
 	"cmp"
-	"context"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -46,14 +44,10 @@ func viewer(t orgdomain.Token, name string) string {
 	return t.User
 }
 
-// find is the package that a path names, or the answer if there is none to be seen.
-func (h *Handler) find(r *request, missing answer) (pkgdomain.Package, answer, error) {
+// find is the package that a path names, if there is one to be seen.
+func (r *request) find() (pkgdomain.Package, bool) {
 	name := r.Params["package"]
-	p, err := h.twin.Packages().Package(r.Context(), name, viewer(r.token, name))
-	if errors.Is(err, pkgdomain.ErrNotFound) {
-		return p, missing, nil
-	}
-	return p, nil, err
+	return pkgdomain.Seen(r.db, name, viewer(r.token, name))
 }
 
 // openly is the headers of an answer that any page may read.
@@ -79,18 +73,15 @@ func nowhere(name string) answer {
 func (h *Handler) at(r *request) string { return origin.URL(r.Request, h.url) }
 
 func (h *Handler) version(r *request) (answer, error) {
-	p, missing, err := h.find(r, with(openly(), says(http.StatusNotFound, notFoundText)))
-	if err != nil || missing != nil {
-		return missing, err
+	p, there := r.find()
+	if !there {
+		return with(openly(), says(http.StatusNotFound, notFoundText)), nil
 	}
 	asked := r.Params["version"]
-	v, err := h.twin.Packages().Version(r.Context(), p, asked)
-	if errors.Is(err, pkgdomain.ErrNotFound) {
+	v, there := pkgdomain.VersionOf(r.db, p, asked)
+	if !there {
 		a, err := saysJSON(http.StatusNotFound, versionNotFound+asked)
 		return with(openly(), a), err
-	}
-	if err != nil {
-		return nil, err
 	}
 	body, err := v.Full.ByItself(tarballAddress(h.at(r), p.Name, v.Name))
 	if err != nil {
@@ -103,9 +94,9 @@ func (h *Handler) version(r *request) (answer, error) {
 // is a download, and is counted before it is sent.
 func (h *Handler) tarball(r *request) (answer, error) {
 	missing := nowhere(r.Params["package"])
-	p, refused, err := h.find(r, missing)
-	if err != nil || refused != nil {
-		return refused, err
+	p, there := r.find()
+	if !there {
+		return missing, nil
 	}
 	n, _ := npmdoc.ParseName(p.Name)
 	number, ok := strings.CutPrefix(r.Params["file"], n.Name+"-")
@@ -113,22 +104,16 @@ func (h *Handler) tarball(r *request) (answer, error) {
 	if !ok || !isTarball || !exact(number) { // a tag has no file
 		return missing, nil
 	}
-	v, err := h.twin.Packages().Version(r.Context(), p, number)
-	if errors.Is(err, pkgdomain.ErrNotFound) {
+	v, there := pkgdomain.VersionOf(r.db, p, number)
+	if !there {
 		return missing, nil
-	}
-	if err != nil {
-		return nil, err
 	}
 	header := openly(
 		"Content-Type", "application/octet-stream", "Cache-Control", forAYear, "ETag", `"`+v.MD5+`"`,
 		"Last-Modified", v.Published.Format(http.TimeFormat),
 	)
-	var size int64
-	if err := h.twin.Ask(r.Context(), func(db statedb.DB) (err error) {
-		size, err = blob.In(db).Stat(v.Digest)
-		return err
-	}); err != nil {
+	size, err := blob.In(r.db).Stat(v.Digest)
+	if err != nil {
 		return nil, fmt.Errorf("a tarball: %w", err)
 	}
 	// What it is answered with is known by answering it with no body, and so no byte of it.
@@ -146,15 +131,11 @@ func (h *Handler) tarball(r *request) (answer, error) {
 }
 
 func (h *Handler) distTags(r *request) (answer, error) {
-	p, missing, err := h.find(r, says(http.StatusNotFound, notFoundText))
-	if err != nil || missing != nil {
-		return missing, err
+	p, there := r.find()
+	if !there {
+		return says(http.StatusNotFound, notFoundText), nil
 	}
-	tags, err := h.twin.Packages().Tags(r.Context(), p)
-	if err != nil {
-		return nil, err
-	}
-	return saysJSON(http.StatusOK, tagged(tags))
+	return saysJSON(http.StatusOK, tagged(pkgdomain.Tags(r.db, p)))
 }
 
 func tagged(tags []pkgdomain.Tag) npmdoc.Object {
@@ -166,22 +147,19 @@ func tagged(tags []pkgdomain.Tag) npmdoc.Object {
 }
 
 func (h *Handler) visibility(r *request) (answer, error) {
-	p, missing, err := h.find(r, says(http.StatusNotFound, notFound))
-	if err != nil || missing != nil {
-		return missing, err
+	p, there := r.find()
+	if !there {
+		return says(http.StatusNotFound, notFound), nil
 	}
 	return saysJSON(http.StatusOK, npmdoc.Object{{Key: "public", Value: p.Access == pkgdomain.Public}})
 }
 
 func (h *Handler) collaborators(r *request) (answer, error) {
-	p, missing, err := h.find(r, says(http.StatusNotFound, notFound))
-	if err != nil || missing != nil {
-		return missing, err
+	p, there := r.find()
+	if !there {
+		return says(http.StatusNotFound, notFound), nil
 	}
-	people, err := h.twin.Packages().People(r.Context(), p)
-	if err != nil {
-		return nil, err
-	}
+	people := pkgdomain.PeopleOf(r.db, p.ID)
 	out := make(npmdoc.Object, len(people))
 	for i, c := range people {
 		out[i] = npmdoc.Member{Key: c.Name, Value: access(c.Permission)}
@@ -199,24 +177,20 @@ func access(p orgdomain.Permission) string {
 }
 
 func (h *Handler) userPackages(r *request) (answer, error) {
-	return h.held(r, r.Params["user"], h.twin.Packages().OfUser)
+	return held(r, r.Params["user"], orgdomain.IsUser, pkgdomain.OfUser)
 }
 
 // orgPackages is a 404 for a user, whose packages npm's client then asks for [C].
 func (h *Handler) orgPackages(r *request) (answer, error) {
-	return h.held(r, r.Params["org"], h.twin.Packages().OfOrg)
+	return held(r, r.Params["org"], orgdomain.IsOrg, pkgdomain.OfOrg)
 }
 
-func (h *Handler) held(r *request, whose string, read func(ctx context.Context, name, viewer string) ([]pkgdomain.Held, error)) (answer, error) {
-	all, err := read(r.Context(), whose, r.token.User)
-	if errors.Is(err, pkgdomain.ErrNotFound) {
+func held(r *request, whose string, there func(db statedb.DB, name string) bool, read func(db statedb.DB, name, viewer string) []pkgdomain.Held) (answer, error) {
+	if !there(r.db, whose) {
 		return says(http.StatusNotFound, notFound), nil
 	}
-	if err != nil {
-		return nil, err
-	}
 	out := npmdoc.Object{}
-	for _, p := range all {
+	for _, p := range read(r.db, whose, r.token.User) {
 		if p.Access == pkgdomain.Restricted && viewer(r.token, p.Name) == "" {
 			continue // its user may see it, and this token not
 		}

@@ -70,10 +70,7 @@ type notStartedJSON struct {
 }
 
 func (c *ownControl) actions(ctx context.Context) (any, error) {
-	is, err := c.twin.Actions(ctx)
-	if err != nil {
-		return nil, err
-	}
+	is := c.twin.Actions(ctx)
 	out := actionsJSON{StartRuns: is.Starts, Repositories: is.Repositories, NotStarted: []notStartedJSON{}, Standing: []standingDismissalJSON{}}
 	for _, s := range is.Standing {
 		out.Standing = append(out.Standing, standingDismissalJSON{Repo: s.Repo, Path: s.Path, Reason: s.Reason, Seq: s.Since, Dismissed: s.Dismissed})

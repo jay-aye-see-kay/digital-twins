@@ -50,9 +50,6 @@ import (
 // it.
 func (s *service) PullsSubmitReview(ctx context.Context, req *oas.PullsSubmitReviewReq, params oas.PullsSubmitReviewParams) (oas.PullsSubmitReviewRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err
@@ -80,13 +77,13 @@ func (s *service) PullsSubmitReview(ctx context.Context, req *oas.PullsSubmitRev
 		return nil, err
 	}
 	if out.Result == pullwrite.ReviewRefused {
-		return nil, x.domainRefused(refusals{
-			cases:      []refusalCase{{err: prdomain.ErrOwnPull, answer: x.unrecorded("the author submitting a verdict on their own pull request")}},
-			notAllowed: x.unrecorded("submitting a review of a locked pull request without write"),
-			invalid:    x.unrecorded("submitting a review it refuses (a COMMENT with nothing in it)"),
-			reference:  x.unrecorded("submitting a review that isn't there"),
-			exists:     x.unrecorded("submitting a review that is already there"),
-		}, out.Refusal)
+		return nil, refusals{
+			Cases:      []refusalCase{{Err: prdomain.ErrOwnPull, Answer: x.unrecorded("the author submitting a verdict on their own pull request")}},
+			NotAllowed: x.unrecorded("submitting a review of a locked pull request without write"),
+			Invalid:    x.unrecorded("submitting a review it refuses (a COMMENT with nothing in it)"),
+			Reference:  x.unrecorded("submitting a review that isn't there"),
+			Exists:     x.unrecorded("submitting a review that is already there"),
+		}.Of(x.op.id, out.Refusal)
 	}
 	return s.reviewAnswer(ctx, x, v, out.Review)
 }

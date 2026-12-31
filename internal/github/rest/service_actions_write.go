@@ -48,10 +48,10 @@ func (s *service) cancelRun(ctx context.Context, owner, repo string, run int, fo
 		return err
 	}
 	return s.command(x, v, prdomain.WorkflowRunCancelRequested{Repo: r.FullName(), Run: int64(run), Force: force}, refusals{
-		notAllowed: x.needRepoAdmin,
-		reference:  x.notFound,
-		cases: []refusalCase{
-			{err: prdomain.ErrWorkflowRunOver, answer: func() error { return x.fail(http.StatusConflict, msgRunOver) }},
+		NotAllowed: x.needRepoAdmin,
+		Reference:  x.notFound,
+		Cases: []refusalCase{
+			{Err: prdomain.ErrWorkflowRunOver, Answer: func() error { return x.fail(http.StatusConflict, msgRunOver) }},
 		},
 	})
 }
@@ -109,18 +109,18 @@ func (s *service) rerun(ctx context.Context, owner, repo string, p prdomain.Work
 
 func (x *exchange) rerunRefusals() refusals {
 	forbidden := func(err error, message string) refusalCase {
-		return refusalCase{err: err, answer: func() error { return x.fail(http.StatusForbidden, message) }}
+		return refusalCase{Err: err, Answer: func() error { return x.fail(http.StatusForbidden, message) }}
 	}
 	return refusals{
-		notAllowed: x.needRepoAdmin,
-		reference:  x.notFound,
-		cases: []refusalCase{
+		NotAllowed: x.needRepoAdmin,
+		Reference:  x.notFound,
+		Cases: []refusalCase{
 			forbidden(prdomain.ErrWorkflowRunGoing, msgRunGoing),
 			forbidden(prdomain.ErrWorkflowRunOld, msgRunOld),
 			forbidden(prdomain.ErrWorkflowRunReruns, msgRunReruns),
 			forbidden(prdomain.ErrWorkflowRunPassed, msgNoneFailed),
 			forbidden(prdomain.ErrWorkflowDisabled, msgWorkflowOff),
-			{err: write.ErrInvalid, detail: func(err error) error { return x.notImplemented(err.Error()) }}, // what the plan doesn't say enough for
+			{Err: write.ErrInvalid, Detail: func(err error) error { return x.notImplemented(err.Error()) }}, // what the plan doesn't say enough for
 		},
 	}
 }
@@ -134,10 +134,10 @@ func (s *service) ActionsDeleteWorkflowRun(ctx context.Context, p oas.ActionsDel
 		return err
 	}
 	return s.command(x, v, prdomain.WorkflowRunDeleted{Repo: r.FullName(), Run: int64(p.RunID)}, refusals{
-		notAllowed: x.needRepoAdmin,
-		reference:  x.notFound,
-		cases: []refusalCase{
-			{err: prdomain.ErrWorkflowRunYoung, answer: x.unrecorded("deleting a workflow run that isn't over, nor more than two weeks old (docs/actions.md, open question A11)")},
+		NotAllowed: x.needRepoAdmin,
+		Reference:  x.notFound,
+		Cases: []refusalCase{
+			{Err: prdomain.ErrWorkflowRunYoung, Answer: x.unrecorded("deleting a workflow run that isn't over, nor more than two weeks old (docs/actions.md, open question A11)")},
 		},
 	})
 }
@@ -175,16 +175,13 @@ func (s *service) switchWorkflow(ctx context.Context, owner, repo, name string, 
 	if to == prdomain.WorkflowActive {
 		p = prdomain.WorkflowEnabled{Repo: r.FullName(), Path: w.Path}
 	}
-	return s.command(x, v, p, refusals{notAllowed: x.needRepoAdmin, reference: x.notFound})
+	return s.command(x, v, p, refusals{NotAllowed: x.needRepoAdmin, Reference: x.notFound})
 }
 
 // actionsWriteRepo is the repository a write of Actions' is in: a 404 for who can't see
 // it, and for who can but may not write to it, or whose token lacks the scope, the 403
 // that a reader's other writes were captured to have (labelTarget).
 func (s *service) actionsWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, scopes func(orgdb.Repo) scopeCheck) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
 		return r, err

@@ -204,7 +204,7 @@ func (p WorkflowRunRequested) Valid() error {
 
 // ValidJobs is what is wrong with the run's concurrency group and its plan.
 func (p WorkflowRunRequested) ValidJobs() error {
-	if err := p.Concurrency.check("the run"); err != nil {
+	if err := checkGroup(p.Concurrency, "the run"); err != nil {
 		return err
 	}
 	return p.Jobs.check()

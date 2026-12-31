@@ -59,8 +59,8 @@ func TestForksAreCountedAndKeepTheirSourcesVisibility(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n, err := rd.ForkCount(ctx, r.ID); err != nil || n != 1 {
-			t.Errorf("%s's fork count: %d, %v; want 1, its fork whatever its visibility", source, n, err)
+		if n := rd.ForkCount(ctx, r.ID); n != 1 {
+			t.Errorf("%s's fork count: %d; want 1, its fork whatever its visibility", source, n)
 		}
 		forks, err := rd.Forks(ctx, "bob", source, orgdb.RepoQuery{Sort: orgdb.SortID, Page: first(10)})
 		if err != nil || len(forks.Items) != 1 || forks.Items[0].Private() != r.Private() {

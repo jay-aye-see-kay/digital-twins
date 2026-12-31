@@ -138,10 +138,7 @@ func checkComments(db statedb.DB, a orgdb.RepoAccess, pr mergingPull, commit str
 	}
 	var files []gitmodel.FileDiff
 	if commit != "" || slices.ContainsFunc(comments, func(c prdomain.InlineComment) bool { return c.ReplyTo == 0 }) {
-		store, err := loadStore(db.Context(), db, a.ID)
-		if err != nil {
-			return err
-		}
+		store := loadStore(db, a.ID)
 		// By its full SHA in lower case (card 134b; believed: GitHub's description of
 		// commit_id, "the SHA of the commit needing a comment", and its 422 for a
 		// commit outside the pull request, not captured).
@@ -195,14 +192,8 @@ func checkReviewDismissed(db statedb.DB, w write.Write, p prdomain.ReviewDismiss
 	case p.Message == "":
 		return fmt.Errorf("%w: a dismissal needs a message", write.ErrInvalid)
 	}
-	layers, err := layersIn(db, a, pr.base)
-	if err != nil {
-		return err
-	}
-	by, err := ruleActorIn(db, a)
-	if err != nil {
-		return err
-	}
+	layers := layersIn(db, a, pr.base)
+	by := ruleActorIn(db, a)
 	may, err := prdomain.MayDismiss(by, layers)
 	if err == nil && !may { // no document gives GitHub's answer (B24)
 		err = prdomain.UnmodelledRule("GitHub's answer to dismissing a review without being one of those the rule lets")

@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"database/sql"
 	"fmt"
 	"reflect"
 	"slices"
@@ -62,7 +61,7 @@ func environmentsOf(db statedb.DB, repo int64, ref string, plan prdomain.Plan) m
 
 // awaitReview are the jobs of a run's latest attempt that wait for a review of an environment.
 const awaitReview = `SELECT c.id FROM check_runs c JOIN workflow_runs r ON r.suite_id = c.suite_id JOIN workflow_plan_jobs j ON j.suite_id = c.suite_id AND j.pos = c.job
-	WHERE r.run_id = ? AND c.attempt = r.run_attempt AND c.status = 'waiting' AND c.reviewed = '' AND lower(j.environment) = ?`
+	WHERE r.run_id = ? AND c.attempt = r.run_attempt AND c.status = 'waiting' AND c.reviewed = '' AND lower(j.says ->> '$.environment.name') = ?`
 
 func checkDeploymentsReviewed(db statedb.DB, w write.Write, p prdomain.DeploymentsReviewed) error {
 	if err := p.Valid(); err != nil {
@@ -138,14 +137,13 @@ func JobHandOff(db statedb.DB, job int64) (out prdomain.JobHandOff, err error) {
 		number         int
 		path, event    string
 		fork           bool
-		hand           sql.NullString
-		run            prdomain.RunHand
+		hand           *prdomain.RunHand
 	)
 	if !db.Get(`SELECT c.suite_id, c.repo_id, c.job, c.attempt, r.run_number, w.path, r.event, r.head_repo_id IS NOT c.repo_id, r.hand FROM check_runs c JOIN workflow_runs r ON r.suite_id = c.suite_id JOIN workflows w ON w.id = r.workflow_id
-		WHERE c.id = ? AND c.job IS NOT NULL`, []any{job}, &suite, &repo, &place, &attempt, &number, &path, &event, &fork, &hand) {
+		WHERE c.id = ? AND c.job IS NOT NULL`, []any{job}, &suite, &repo, &place, &attempt, &number, &path, &event, &fork, statedb.ScanJSON(&hand)) {
 		return out, fmt.Errorf("%w: job %d", write.ErrReference, job)
 	}
-	if !hand.Valid {
+	if hand == nil {
 		return out, fmt.Errorf("%w: %w: job %d: tell its runner what it needs yourself", write.ErrInvalid, prdomain.ErrContextsUntold, job)
 	}
 	_, at := db.LastWrite()
@@ -153,16 +151,10 @@ func JobHandOff(db statedb.DB, job int64) (out prdomain.JobHandOff, err error) {
 	if attempt != r.Attempt {
 		return out, fmt.Errorf("%w: job %d is of attempt %d of its run, which has had another since", write.ErrInvalid, job, attempt)
 	}
-	if err := unmarshalList(hand.String, &run); err != nil {
-		return out, err
-	}
-	out = r.HandOff(place, run)
+	out = r.HandOff(place, *hand)
 	out.Number, out.Path = number, path
 	if !fork || !prdomain.ForkReadOnly(event) {
-		secrets, err := orgdb.ActionsFor(db.Context(), db, orgdb.ActionsSecrets, repo)
-		if err != nil {
-			return out, err
-		}
+		secrets := orgdb.ActionsFor(db, orgdb.ActionsSecrets, repo)
 		for _, s := range secrets {
 			out.Secrets = append(out.Secrets, orgdomain.ActionsValue{Name: s.Name, Value: s.Value, Sealed: s.Sealed})
 		}

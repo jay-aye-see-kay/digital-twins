@@ -81,10 +81,10 @@ func (x *exchange) teamUnprocessable(message string) error {
 func (x *exchange) teamRefusals(field string) refusals {
 	invalid := func() error { return x.teamInvalid("invalid", field, "") }
 	return refusals{
-		notAllowed: x.teamNeedsAdmin,
-		exists:     func() error { return x.teamUnprocessable(msgTeamNameTaken) },
-		invalid:    invalid,
-		reference:  invalid,
+		NotAllowed: x.teamNeedsAdmin,
+		Exists:     func() error { return x.teamUnprocessable(msgTeamNameTaken) },
+		Invalid:    invalid,
+		Reference:  invalid,
 	}
 }
 
@@ -112,9 +112,6 @@ func (x *exchange) teamNeedsAdmin() error { return x.fail(http.StatusForbidden, 
 // write a member may make of themselves (leaving). GraphQL's
 // maintainedTeam is teamAdmin's counterpart, not this.
 func (s *service) gatedTeam(ctx context.Context, x *exchange, v auth.Viewer, org, slug string, scope scopeCheck) (orgdb.Team, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Team{}, err
-	}
 	t, err := s.team(ctx, x, v, org, slug)
 	if err != nil {
 		return orgdb.Team{}, err
@@ -186,9 +183,6 @@ func (s *service) parentTeam(ctx context.Context, x *exchange, v auth.Viewer, o 
 // viewer who may not create one is 403 (all believed).
 func (s *service) TeamsCreate(ctx context.Context, req *oas.TeamsCreateReq, params oas.TeamsCreateParams) (oas.TeamsCreateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.org(ctx, x, v, params.Org)
 	if err != nil {
 		return nil, err
@@ -245,13 +239,13 @@ func (s *service) TeamsCreate(ctx context.Context, req *oas.TeamsCreateReq, para
 // so what the domain can't find is a maintainer who isn't an active member.
 func (x *exchange) teamCreateRefusals(o orgdb.Org) refusals {
 	ref := x.teamRefusals(teamNameField)
-	ref.notAllowed = func() error {
+	ref.NotAllowed = func() error {
 		if mayCreateTeams(o) {
 			return x.fail(http.StatusForbidden, msgTeamNeedsAdmin)
 		}
 		return x.fail(http.StatusForbidden, msgTeamCreateNotAllowed)
 	}
-	ref.reference = func() error { return x.teamInvalid("invalid", "maintainers", "") }
+	ref.Reference = func() error { return x.teamInvalid("invalid", "maintainers", "") }
 	return ref
 }
 
@@ -450,11 +444,7 @@ func (s *service) TeamsDeleteInOrg(ctx context.Context, params oas.TeamsDeleteIn
 // /orgs/{org}/teams/{team_slug}/memberships/{username} shows it.
 func (x *exchange) teamMembershipBody(t orgdb.Team, login string, role orgdomain.TeamRole, state string) (*oas.TeamMembership, error) {
 	o := newObj().set("url", x.teamAPI(t)+"/memberships/"+login).set("role", string(role)).set("state", state)
-	var out oas.TeamMembership
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.TeamMembership](o)
 }
 
 // TeamsAddOrUpdateMembershipForUserInOrg is PUT
@@ -556,15 +546,12 @@ func (s *service) inviteToTeam(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return nil, err
 	}
-	over, limit, err := s.overInvitationLimit(ctx, o)
-	if err != nil {
-		return nil, err
-	}
+	over, limit := s.overInvitationLimit(ctx, o)
 	if over {
 		return nil, x.fail(http.StatusForbidden, fmt.Sprintf(msgInvitationLimitFmt, limit))
 	}
 	ref := x.invitationRefusals()
-	ref.exists, ref.reference = nil, nil
+	ref.Exists, ref.Reference = nil, nil
 	if err := s.command(x, v, orgdomain.MemberInvited{Org: o.Login, Invitee: u.Login, Role: orgdomain.RoleMember, Teams: []string{t.Slug}}, ref); err != nil {
 		return nil, err
 	}
@@ -669,10 +656,7 @@ func (s *service) TeamsAddOrUpdateRepoPermissionsInOrg(ctx context.Context, req 
 	if !t.ViewerIsOwner && !r.CanAdminister() {
 		return x.fail(http.StatusForbidden, msgTeamNeedsAdmin)
 	}
-	own, err := s.reader.TeamGrant(ctx, t, r.ID)
-	if err != nil {
-		return fmt.Errorf("team grant: %w", err)
-	}
+	own := s.reader.TeamGrant(ctx, t, r.ID)
 	if own == perm {
 		return nil
 	}
@@ -700,10 +684,7 @@ func (s *service) TeamsRemoveRepoInOrg(ctx context.Context, params oas.TeamsRemo
 	if !t.CanAdminister() && !r.CanAdminister() {
 		return x.fail(http.StatusForbidden, msgTeamNeedsAdmin)
 	}
-	own, err := s.reader.TeamGrant(ctx, t, r.ID)
-	if err != nil {
-		return fmt.Errorf("team grant: %w", err)
-	}
+	own := s.reader.TeamGrant(ctx, t, r.ID)
 	if own == orgdomain.None {
 		return nil
 	}

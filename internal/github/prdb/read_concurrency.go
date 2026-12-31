@@ -43,20 +43,15 @@ func (r *Reader) ConcurrencyGroups(ctx context.Context, v Viewer, repoID int64, 
 	if err != nil {
 		return none, err
 	}
-	if err := e.checkNoneMissing(ctx, repoID, WorkflowRunFilter{}); err != nil {
+	if err := e.checkNoneMissing(repoID, WorkflowRunFilter{}); err != nil {
 		return none, err
 	}
-	out, err := statedb.Paginate(ctx, e.db, statedb.Spec[ConcurrencyGroup]{
+	out, err := statedb.Paginate(e.db, statedb.Spec[ConcurrencyGroup]{
 		Select: `m.name, m.acquired_at`, From: `FROM concurrency_members m`, Where: []string{`m.repo_id = ?`, `m.acquired_at IS NOT NULL`}, Args: []any{repoID},
 		Key: `m.acquired_at`, ID: `m.seq`, CheckKey: isTimestamp, Descending: true, Page: page,
 		Scan: func(scan func(dest ...any) error) (ConcurrencyGroup, error) {
 			var g ConcurrencyGroup
-			var at string
-			if err := scan(&g.Name, &at); err != nil {
-				return g, err
-			}
-			g.AcquiredAt, err = parseTime(at, "concurrency group acquired_at", repoID)
-			return g, err
+			return g, scan(&g.Name, statedb.ScanTime(&g.AcquiredAt))
 		},
 	})
 	if err != nil {
@@ -72,37 +67,34 @@ func (r *Reader) ConcurrencyGroup(ctx context.Context, v Viewer, repoID int64, n
 	if err != nil {
 		return ConcurrencyGroup{}, err
 	}
-	if err := e.checkNoneMissing(ctx, repoID, WorkflowRunFilter{}); err != nil {
+	if err := e.checkNoneMissing(repoID, WorkflowRunFilter{}); err != nil {
 		return ConcurrencyGroup{}, err
 	}
-	g, err := e.concurrencyGroup(ctx, repoID, name)
-	if err == nil && len(g.Members) == 0 {
-		err = fmt.Errorf("%w: nothing is in the concurrency group %q", ErrNotFound, name)
+	g := e.concurrencyGroup(repoID, name)
+	if len(g.Members) == 0 {
+		return g, fmt.Errorf("%w: nothing is in the concurrency group %q", ErrNotFound, name)
 	}
-	return g, err
+	return g, nil
 }
 
-func (e *env) concurrencyGroup(ctx context.Context, repoID int64, name string) (ConcurrencyGroup, error) {
+func (e *env) concurrencyGroup(repoID int64, name string) ConcurrencyGroup {
 	g := ConcurrencyGroup{Name: name}
-	_, err := queryAll(ctx, e.db, func(rows *sql.Rows) (struct{}, error) {
+	statedb.All(e.db, func(rows *sql.Rows) (struct{}, error) {
 		m := ConcurrencyMember{Position: len(g.Members)}
 		var spelled string
-		var since sql.NullString
-		if err := rows.Scan(&spelled, &since, &m.RunID, &m.RunName, &m.JobID, &m.JobName); err != nil {
+		var since *time.Time
+		if err := rows.Scan(&spelled, statedb.ScanMaybeTime(&since), &m.RunID, &m.RunName, &m.JobID, &m.JobName); err != nil {
 			return struct{}{}, err
 		}
 		g.Members = append(g.Members, m)
-		if !since.Valid {
-			return struct{}{}, nil
+		if since != nil {
+			g.Name, g.AcquiredAt = spelled, *since
 		}
-		g.Name = spelled
-		var err error
-		g.AcquiredAt, err = parseTime(since.String, "concurrency group acquired_at", repoID)
-		return struct{}{}, err
+		return struct{}{}, nil
 	}, `SELECT m.name, m.acquired_at, wr.run_id, wr.workflow_name, COALESCE(c.id, 0), COALESCE(c.name, '')
 		FROM concurrency_members m JOIN workflow_runs wr ON wr.suite_id = m.suite_id LEFT JOIN check_runs c ON c.id = m.run_id
 		WHERE m.repo_id = ? AND m.group_key = ? ORDER BY m.seq`, repoID, key(name))
-	return g, err
+	return g
 }
 
 // ConcurrencyGroupsOfRun are the groups that a workflow run and the jobs it plans say they are
@@ -117,8 +109,9 @@ func (r *Reader) ConcurrencyGroupsOfRun(ctx context.Context, v Viewer, repoID, r
 	if err != nil {
 		return nil, err
 	}
+	plan := workflowPlan(e.db, s.ID)
 	says := []*prdomain.Concurrency{s.WorkflowRun.Concurrency}
-	for _, j := range s.WorkflowRun.Plan {
+	for _, j := range plan {
 		says = append(says, j.Concurrency)
 	}
 	out := []ConcurrencyGroup{}
@@ -126,10 +119,7 @@ func (r *Reader) ConcurrencyGroupsOfRun(ctx context.Context, v Viewer, repoID, r
 		if c == nil || slices.ContainsFunc(out, func(g ConcurrencyGroup) bool { return key(g.Name) == key(c.Group) }) {
 			continue
 		}
-		g, err := e.concurrencyGroup(ctx, repoID, c.Group)
-		if err != nil {
-			return nil, err
-		}
+		g := e.concurrencyGroup(repoID, c.Group)
 		g.Name = c.Group
 		g.Members = slices.DeleteFunc(g.Members, func(m ConcurrencyMember) bool { return m.RunID != runID })
 		out = append(out, g)

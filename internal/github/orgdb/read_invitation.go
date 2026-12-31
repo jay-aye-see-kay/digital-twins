@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -104,51 +103,30 @@ func (r *Reader) repoInvitations(ctx context.Context, v Viewer, cond string, arg
 		Select: `i.id, i.invitee_id, i.inviter_id, i.permission, i.created_at, ` + statedb.ReadNow + `, ` + repoColumns,
 		From:   `FROM repo_invitations i JOIN repos r ON r.id = i.repo_id JOIN actors o ON o.id = r.owner_id` + ViewerJoin,
 		Where:  []string{cond}, Args: []any{AccessKey(ctx, v), arg}, ID: "i.id", Page: page,
-		Scan: func(scan func(dest ...any) error) (row, error) {
+		Scan: func(scan scanFunc) (row, error) {
 			var (
-				rw            row
-				perm, at, now string
-				err           error
+				rw  row
+				now time.Time
 			)
-			rw.inv.Repo, err = scanRepo(func(dest ...any) error {
-				return scan(append([]any{&rw.inv.ID, &rw.invitee, &rw.inviter, &perm, &at, &now}, dest...)...)
+			repo, err := scanRepo(func(dest ...any) error {
+				return scan(append([]any{&rw.inv.ID, &rw.invitee, &rw.inviter, &rw.inv.Permission, statedb.ScanTime(&rw.inv.CreatedAt), statedb.ScanTime(&now)}, dest...)...)
 			})
-			if err != nil {
-				return row{}, err
-			}
-			rw.inv.Permission = orgdomain.Permission(perm)
-			created, err := statedb.ParseTime(at)
-			if err != nil {
-				return row{}, fmt.Errorf("%w: invitation %d created_at: %w", statedb.ErrDatabase, rw.inv.ID, err)
-			}
-			readAt, err := statedb.ParseTime(now)
-			if err != nil {
-				return row{}, fmt.Errorf("%w: the read clock: %w", statedb.ErrDatabase, err)
-			}
-			rw.inv.CreatedAt = created
-			rw.inv.Expired = !readAt.Before(created.Add(orgdomain.InvitationLifetime))
-			return rw, nil
+			rw.inv.Repo = repo
+			rw.inv.Expired = !now.Before(rw.inv.CreatedAt.Add(orgdomain.InvitationLifetime))
+			return rw, err
 		},
 	}
-	db, err := r.p.Read(ctx)
+	raw, err := statedb.Paginate(r.db(ctx), spec)
 	if err != nil {
-		return statedb.Paged[RepoInvitation]{}, fmt.Errorf("read repository invitations: %w", err)
-	}
-	raw, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[RepoInvitation]{}, fmt.Errorf("list repository invitations: %w", err)
+		return statedb.Paged[RepoInvitation]{}, err
 	}
 	out := statedb.Paged[RepoInvitation]{Cursors: raw.Cursors, Total: raw.Total, PageInfo: raw.PageInfo}
 	for _, rw := range raw.Items {
 		inv := rw.inv
-		if inv.Invitee, err = r.AccountByID(ctx, rw.invitee, KindUser); err != nil {
-			return statedb.Paged[RepoInvitation]{}, err
-		}
+		inv.Invitee = r.AccountOf(ctx, rw.invitee)
 		// An App's bot adds collaborators too (repos/add-collaborator is
 		// BotAllowed), so it can be the inviter.
-		if inv.Inviter, err = r.AccountByID(ctx, rw.inviter, KindUser, KindBot); err != nil {
-			return statedb.Paged[RepoInvitation]{}, err
-		}
+		inv.Inviter = r.AccountOf(ctx, rw.inviter)
 		out.Items = append(out.Items, inv)
 	}
 	return out, nil
@@ -172,37 +150,17 @@ type Standing struct {
 
 // Standing is the user's Standing on the repository with the database ID,
 // whoever asks: the write that needs it has already checked the viewer.
-func (r *Reader) Standing(ctx context.Context, repoID int64, user Account) (Standing, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Standing{}, fmt.Errorf("read standing: %w", err)
-	}
-	return standingOf(ctx, db, repoID, user.ID)
+func (r *Reader) Standing(ctx context.Context, repoID int64, user Account) Standing {
+	return standingOf(r.db(ctx), repoID, user.ID)
 }
 
-func standingOf(ctx context.Context, db statedb.Querier, repoID, user int64) (Standing, error) {
-	out, err := queryAll(ctx, db, func(rows *sql.Rows) (Standing, error) {
-		var (
-			s      Standing
-			direct string
-		)
-		err := rows.Scan(&direct, &s.Invitation, &s.Base)
-		s.Direct = orgdomain.Permission(direct)
-		s.Member = s.Base != ""
-		return s, err
-	}, `SELECT
-		coalesce((SELECT permission FROM collaborations WHERE repo_id = ?1 AND user_id = ?2), ''),
-		coalesce((SELECT id FROM repo_invitations WHERE repo_id = ?1 AND invitee_id = ?2), 0),
-		coalesce((SELECT o.base_permission FROM memberships m JOIN repos r ON r.owner_id = m.org_id JOIN orgs o ON o.actor_id = m.org_id
-			WHERE r.id = ?1 AND m.user_id = ?2 AND m.state = 'active'), '')`, repoID, user)
-	if err != nil {
-		return Standing{}, err
-	}
-	if out[0].Direct == "" {
-		out[0].Direct = orgdomain.None
-	}
-	if out[0].Base == "" {
-		out[0].Base = orgdomain.None
-	}
-	return out[0], nil
+func standingOf(db statedb.DB, repoID, user int64) Standing {
+	var s Standing
+	db.Row(`WITH member AS (SELECT o.base_permission FROM memberships m JOIN repos r ON r.owner_id = m.org_id JOIN orgs o ON o.actor_id = m.org_id
+			WHERE r.id = ?1 AND m.user_id = ?2 AND m.state = 'active')
+		SELECT
+			COALESCE((SELECT permission FROM collaborations WHERE repo_id = ?1 AND user_id = ?2), 'none'),
+			COALESCE((SELECT id FROM repo_invitations WHERE repo_id = ?1 AND invitee_id = ?2), 0),
+			EXISTS (SELECT 1 FROM member), COALESCE((SELECT base_permission FROM member), 'none')`, []any{repoID, user}, &s.Direct, &s.Invitation, &s.Member, &s.Base)
+	return s
 }

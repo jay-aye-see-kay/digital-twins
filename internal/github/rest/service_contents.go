@@ -319,15 +319,7 @@ func (s *service) readme(ctx context.Context, x *exchange, v auth.Viewer, owner,
 	if x.media == mediaRaw {
 		return nil, x.rawFile(g.Store, e.sha)
 	}
-	o, err := x.fileObj(g.Store, r.FullName(), name, e)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.ContentFile
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.ContentFile](x.fileObj(g.Store, r.FullName(), name, e))
 }
 
 // ReposGetReadme is GET /repos/{owner}/{repo}/readme: the root's readme.
@@ -414,20 +406,20 @@ func person(name, email string) *prdomain.Person {
 // 259; update and delete are believed), change being what it would do.
 func (x *exchange) contentsRefusals(path, sha, branch, change string) refusals {
 	return refusals{
-		cases: append(x.protectedChange(http.StatusConflict, "Could not "+change+" file: "), []refusalCase{
-			{err: prdomain.ErrSHAMismatch, answer: func() error { return x.fail(http.StatusConflict, path+" does not match "+sha) }},
-			{err: prdomain.ErrSHARequired, answer: func() error {
+		Cases: append(x.protectedChange(http.StatusConflict, "Could not "+change+" file: "), []refusalCase{
+			{Err: prdomain.ErrSHAMismatch, Answer: func() error { return x.fail(http.StatusConflict, path+" does not match "+sha) }},
+			{Err: prdomain.ErrSHARequired, Answer: func() error {
 				return x.fail(http.StatusUnprocessableEntity, invalidRequest+`"sha" wasn't supplied.`)
 			}},
-			{err: prdomain.ErrBranchMissing, answer: func() error { return x.fail(http.StatusNotFound, "Branch "+branch+" not found") }},
-			{err: prdomain.ErrNotSetUp, detail: func(err error) error { return x.notImplemented(prdomain.NotSetUpCase(err)) }},
-			{err: prdomain.ErrContentsUnmodelled, answer: func() error {
+			{Err: prdomain.ErrBranchMissing, Answer: func() error { return x.fail(http.StatusNotFound, "Branch "+branch+" not found") }},
+			{Err: prdomain.ErrNotSetUp, Detail: func(err error) error { return x.notImplemented(prdomain.NotSetUpCase(err)) }},
+			{Err: prdomain.ErrContentsUnmodelled, Answer: func() error {
 				return x.notImplemented("a contents write to a directory, an empty repository's other branch, or a SHA for a file that isn't there")
 			}},
 		}...),
-		notAllowed: x.notFound,
-		reference:  x.notFound,
-		invalid:    func() error { return x.notImplemented("GitHub's answer to this contents write") },
+		NotAllowed: x.notFound,
+		Reference:  x.notFound,
+		Invalid:    func() error { return x.notImplemented("GitHub's answer to this contents write") },
 	}
 }
 
@@ -491,9 +483,6 @@ func (s *service) fileThere(ctx context.Context, x *exchange, v auth.Viewer, rep
 // date is (captured 269). Content that isn't base64 has no capture.
 func (s *service) ReposCreateOrUpdateFileContents(ctx context.Context, req *oas.ReposCreateOrUpdateFileContentsReq, params oas.ReposCreateOrUpdateFileContentsParams) (oas.ReposCreateOrUpdateFileContentsRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -541,9 +530,6 @@ func (s *service) ReposCreateOrUpdateFileContents(ctx context.Context, req *oas.
 // content (believed from GitHub's docs: every delete captured was refused).
 func (s *service) ReposDeleteFile(ctx context.Context, req *oas.ReposDeleteFileReq, params oas.ReposDeleteFileParams) (oas.ReposDeleteFileRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err

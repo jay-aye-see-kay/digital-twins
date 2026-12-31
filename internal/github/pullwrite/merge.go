@@ -15,8 +15,7 @@ import (
 )
 
 // WriteAll is the one write function as an API's write reaches it, behind
-// that API's own gates (REST's service.appender, GraphQL's
-// Resolver.appender): all the payloads or none. failed is the index of the
+// that API's own gates (each one's writeAll): all the payloads or none. failed is the index of the
 // payload the check refused, err its refusal; it is -1 for any other
 // error, which is the write's answer as it is.
 type WriteAll func(ps ...write.Payload) (writes []write.Write, failed int, err error)
@@ -84,7 +83,7 @@ const (
 	MergeNotLinear
 	// MergeHeadGone, MergeInvalid and MergeNotAllowed are the check's
 	// refusals for none of the reasons above, by kind
-	// (orgdomain.RefusalOf): what is decided before them leaves none the
+	// (orgdomain.Refusals): what is decided before them leaves none the
 	// APIs can reach.
 	MergeHeadGone
 	MergeInvalid
@@ -246,14 +245,13 @@ func mergeRefused(err error) (MergeResult, bool) {
 			return r.result, true
 		}
 	}
-	switch orgdomain.RefusalOf(err) {
-	case orgdomain.RefusedNotAllowed, orgdomain.RefusedFlagged:
+	switch {
+	case errors.Is(err, write.ErrNotAllowed):
 		return MergeNotAllowed, true
-	case orgdomain.RefusedInvalid, orgdomain.RefusedBlocked:
+	case errors.Is(err, write.ErrInvalid):
 		return MergeInvalid, true
-	case orgdomain.RefusedReference:
+	case errors.Is(err, write.ErrReference):
 		return MergeHeadGone, true
-	case orgdomain.RefusedExists, orgdomain.NotRefused:
 	}
 	return 0, false
 }

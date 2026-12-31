@@ -46,24 +46,9 @@ type NotStarted struct {
 func PlanOf(p workflowplan.Plan) Plan {
 	out := make(Plan, len(p.Jobs))
 	for i, j := range p.Jobs {
-		out[i] = PlannedJob{
-			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, MatrixLabels: j.MatrixLabels, Matrix: j.Matrix, Labels: j.Labels, Needs: j.Needs, When: JobWhen(j.When), If: j.If,
-			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes, Permissions: j.Permissions,
-			MaxParallel: j.MaxParallel, Concurrency: GroupOf(j.Concurrency),
-		}
-		if e := j.Environment; e != nil {
-			out[i].Environment = &JobEnvironment{Name: e.Name, URL: e.URL, URLExpr: e.URLExpr, NoDeployment: e.NoDeployment}
-		}
+		out[i] = PlannedJob(j)
 	}
 	return out
-}
-
-// GroupOf is a file's concurrency, worked out, as a run's request has it.
-func GroupOf(c *workflowplan.Concurrency) *Concurrency {
-	if c == nil {
-		return nil
-	}
-	return &Concurrency{Group: c.Group, CancelInProgress: c.CancelInProgress, Queue: c.Queue}
 }
 
 // ErrRunStarted is a run told that the twin has started already.

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -262,7 +263,7 @@ func TestWaitAnswers(t *testing.T) {
 	if r := far.do(http.MethodPost, waitPath, "", settled); r.status != http.StatusConflict || !strings.Contains(r.body, "--webhook-allow 203.0.113.1:80") {
 		t.Errorf("a target that isn't allowed: %d %s", r.status, r.body)
 	}
-	if got := statusFor(twin.ErrWaitStopped); got != http.StatusServiceUnavailable {
+	if got := statusFor(outbox.ErrWaitStopped); got != http.StatusServiceUnavailable {
 		t.Errorf("a twin that stops: %d", got)
 	}
 	if r := newManual(t).do(http.MethodPost, waitPath, "", settled); r.status != http.StatusNotImplemented {

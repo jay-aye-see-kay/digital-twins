@@ -203,10 +203,7 @@ func (s *service) ReposListContributors(ctx context.Context, params oas.ReposLis
 
 // contributors counts the history from head by author.
 func (s *service) contributors(ctx context.Context, x *exchange, v auth.Viewer, g prdb.GitObjects, head string, anon bool) ([]*contributor, error) {
-	shas, err := s.pulls.History(ctx, v, g, head, prdb.HistoryFilter{})
-	if err != nil {
-		return nil, fmt.Errorf("history: %w", err)
-	}
+	shas := s.pulls.History(ctx, v, g, head, prdb.HistoryFilter{})
 	byKey := map[string]*contributor{}
 	var list []*contributor
 	for i, sha := range shas {
@@ -260,9 +257,6 @@ const msgForkNeedsOrg = msgNeedOrgAdmin
 // (blockedSocial), whatever else is wrong with where it would go.
 func (s *service) ReposCreateFork(ctx context.Context, req oas.OptNilReposCreateForkReq, params oas.ReposCreateForkParams) (oas.ReposCreateForkRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -295,11 +289,11 @@ func (s *service) ReposCreateFork(ctx context.Context, req oas.OptNilReposCreate
 		return nil, err
 	}
 	if err := s.command(x, v, p, refusals{
-		blocked:    x.blockedSocial,
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgForkNeedsOrg) },
-		exists:     func() error { return x.notImplemented("a fork into an account that has a repository of its name") },
+		Blocked:    x.blockedSocial,
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgForkNeedsOrg) },
+		Exists:     func() error { return x.notImplemented("a fork into an account that has a repository of its name") },
 		// The source's own owner: GitHub's answer isn't known.
-		invalid: func() error { return x.notImplemented("a fork into the account that owns the source") },
+		Invalid: func() error { return x.notImplemented("a fork into the account that owns the source") },
 	}); err != nil {
 		return nil, err
 	}
@@ -317,9 +311,6 @@ func (s *service) ReposCreateFork(ctx context.Context, req oas.OptNilReposCreate
 // custom properties are "not implemented": GitHub's answers aren't known.
 func (s *service) ReposCreateUsingTemplate(ctx context.Context, req *oas.ReposCreateUsingTemplateReq, params oas.ReposCreateUsingTemplateParams) (*oas.FullRepositoryHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	t, err := s.repo(ctx, x, v, params.TemplateOwner, params.TemplateRepo)
 	if err != nil {
 		return nil, err
@@ -358,10 +349,10 @@ func (s *service) ReposCreateUsingTemplate(ctx context.Context, req *oas.ReposCr
 		return nil, err
 	}
 	if err := s.command(x, v, p, refusals{
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgNeedOrgAdmin) },
-		exists:     func() error { return x.notImplemented("a repository from a template with a name the account has") },
-		invalid:    func() error { return x.notImplemented("a repository from one that isn't a template") },
-		reference:  func() error { return x.notImplemented("a repository from a template for an owner that isn't there") },
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgNeedOrgAdmin) },
+		Exists:     func() error { return x.notImplemented("a repository from a template with a name the account has") },
+		Invalid:    func() error { return x.notImplemented("a repository from one that isn't a template") },
+		Reference:  func() error { return x.notImplemented("a repository from a template for an owner that isn't there") },
 	}); err != nil {
 		return nil, err
 	}
@@ -384,11 +375,7 @@ func (s *service) forkAnswer(ctx context.Context, x *exchange, v auth.Viewer, fu
 	}
 	o.without(append(mergeSettingFields(), "temp_clone_token", "security_and_analysis")...)
 	o.set("network_count", 0)
-	var body oas.FullRepository
-	if err := decodeInto(o, &body); err != nil {
-		return nil, err
-	}
-	return &body, nil
+	return bodyOf[oas.FullRepository](o)
 }
 
 // mergeSettingFields are the repository's merge settings, which a writer

@@ -122,6 +122,7 @@ func applyTokenIssued(tx statedb.Tx, w write.Write, p orgdomain.TokenIssued) {
 		scopes = &joined
 	}
 	// One that is told anew is another by the same string.
+	dropTokenAccess(tx, `it.token = ?`, p.Token)
 	for _, table := range []string{"revoked_tokens", "installation_token_permissions", "installation_token_repos", "installation_tokens", "tokens"} {
 		tx.ExecAll(`DELETE FROM `+table+` WHERE token = ?`, p.Token)
 	}
@@ -132,6 +133,7 @@ func applyTokenIssued(tx statedb.Tx, w write.Write, p orgdomain.TokenIssued) {
 		return // a user's token
 	}
 	applyInstallationToken(tx, w.Seq, p)
+	addTokenAccess(tx, w.Seq)
 }
 
 // applyInstallationToken records a bot's token's grant: its installation
@@ -164,4 +166,5 @@ func applyInstallationToken(tx statedb.Tx, seq int64, p orgdomain.TokenIssued) {
 func applyTokenRevoked(tx statedb.Tx, w write.Write, p orgdomain.TokenRevoked) {
 	tx.ExecAll(`UPDATE installation_tokens SET ended = 1 WHERE token = ? AND job_id IS NOT NULL`, p.Token)
 	tx.Exec(`INSERT INTO revoked_tokens (token, revoked_at) VALUES (?, ?)`, p.Token, ts(w))
+	dropTokenAccess(tx, `it.token = ?`, p.Token)
 }

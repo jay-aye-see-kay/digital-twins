@@ -7,6 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
@@ -30,7 +31,7 @@ func TestDelayedOnAWallClock(t *testing.T) {
 		if o := <-waiting(ctx, tw, time.Hour); o.err != nil || !o.Settled || o.after != 30*time.Second {
 			t.Errorf("%+v", o)
 		}
-		if got, err := tw.Webhooks(); err != nil || len(got) != 1 || got[0].Attempt == nil || got[0].Attempt.StatusCode != hooks.CodeNoConnection || !got[0].Attempt.At.Equal(got[0].Due) {
+		if got, err := tw.Outbox().ReadDeliveries(); err != nil || len(got) != 1 || got[0].Attempt == nil || got[0].Attempt.StatusCode != hooks.CodeNoConnection || !got[0].Attempt.At.Equal(got[0].Due) {
 			t.Errorf("%+v, %v", got, err)
 		}
 		cancel()
@@ -56,11 +57,11 @@ func TestReorderedOnAWallClock(t *testing.T) {
 			write.By("alice", orgdomain.AppInstalled{App: "far", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}})); err != nil {
 			t.Fatal(err)
 		}
-		if o := <-waiting(ctx, tw, time.Hour); !errors.Is(o.err, ErrNeverSettles) || o.after != time.Minute {
+		if o := <-waiting(ctx, tw, time.Hour); !errors.Is(o.err, outbox.ErrNeverSettles) || o.after != time.Minute {
 			t.Errorf("%+v", o)
 		}
 		synctest.Wait()
-		if got, err := tw.Webhooks(); err != nil || len(got) != 2 || got[0].State != webhook.Blocked || got[1].State != webhook.Blocked {
+		if got, err := tw.Outbox().ReadDeliveries(); err != nil || len(got) != 2 || got[0].State != webhook.Blocked || got[1].State != webhook.Blocked {
 			t.Errorf("%+v, %v", got, err)
 		}
 		cancel()

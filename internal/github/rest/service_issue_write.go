@@ -1,12 +1,10 @@
 package rest
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -67,14 +65,11 @@ var lockReasons = []string{"off-topic", "too heated", "resolved", "spam"} //noli
 //   - lock: a lock_reason outside its enum is GitHub's schema error
 //     (captured: 079).
 func issueBodyRule(x *exchange, r *http.Request) bool {
-	if r.Body == nil || (x.op.id != opIssuesCreate && x.op.id != opIssuesUpdate && x.op.id != opIssuesLock) {
+	if x.op.id != opIssuesCreate && x.op.id != opIssuesUpdate && x.op.id != opIssuesLock {
 		return false
 	}
-	raw, err := io.ReadAll(r.Body)
-	_ = r.Body.Close()
-	r.Body = io.NopCloser(bytes.NewReader(raw))
-	var fields map[string]json.RawMessage
-	if err != nil || json.Unmarshal(raw, &fields) != nil {
+	fields, ok := bodyFields(r)
+	if !ok {
 		return false // the decoder's own answer (badBody)
 	}
 	text := func(k string) (string, bool, bool) { // value, a string, present
@@ -95,11 +90,7 @@ func issueBodyRule(x *exchange, r *http.Request) bool {
 	case opIssuesUpdate:
 		if s, isString, ok := text("state"); ok && isString && s != stateOpen && s != stateClosed {
 			delete(fields, "state")
-			b, err := json.Marshal(fields)
-			if err != nil {
-				return false
-			}
-			r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
+			setBody(r, fields)
 		}
 		if s, isString, ok := text("state_reason"); ok && isString && !validStateReason(s) {
 			x.problem = &problem{status: http.StatusUnprocessableEntity, message: msgBadStateReason, docs: x.op.docs}
@@ -287,7 +278,7 @@ func (s *service) newLabels(ctx context.Context, x *exchange, v auth.Viewer, rep
 		case errors.Is(err, prdb.ErrNotFound):
 			out = append(out, cause{
 				payload:  prdomain.LabelCreated{Repo: repo, Name: n, Color: prdomain.DefaultLabelColor},
-				refusals: refusals{invalid: x.unrecorded("a label name it refuses"), notAllowed: x.unrecorded("a label made by someone who can't create one")},
+				refusals: refusals{Invalid: x.unrecorded("a label name it refuses"), NotAllowed: x.unrecorded("a label made by someone who can't create one")},
 			})
 		case err != nil:
 			return nil, fmt.Errorf("label: %w", err)
@@ -329,9 +320,6 @@ func (s *service) checkMilestone(ctx context.Context, x *exchange, v auth.Viewer
 // docs/domain-issues.md). It answers 201 with the issue and its Location.
 func (s *service) IssuesCreate(ctx context.Context, req *oas.IssuesCreateReq, params oas.IssuesCreateParams) (oas.IssuesCreateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -369,12 +357,12 @@ func (s *service) IssuesCreate(ctx context.Context, req *oas.IssuesCreateReq, pa
 		return nil, err
 	}
 	causes = append(causes, cause{payload: open, refusals: refusals{
-		notAllowed: x.needRepoAdmin,
-		invalid:    x.unrecorded("an issue it refuses"),
-		reference:  x.unrecorded("an issue type, label or assignee it doesn't have"),
+		NotAllowed: x.needRepoAdmin,
+		Invalid:    x.unrecorded("an issue it refuses"),
+		Reference:  x.unrecorded("an issue type, label or assignee it doesn't have"),
 		// The repository's owner blocked the viewer (review fixes for 091;
 		// no capture blocked anyone).
-		blocked: x.unrecorded("a blocked user opening an issue"),
+		Blocked: x.unrecorded("a blocked user opening an issue"),
 	}})
 	writes, err := s.commandAll(x, v, causes)
 	if err != nil {
@@ -444,10 +432,7 @@ func (s *service) checkAssignees(ctx context.Context, x *exchange, r orgdb.Repo,
 	if len(logins) == 0 {
 		return nil
 	}
-	bad, err := s.pulls.Unassignable(ctx, r.ID, logins)
-	if err != nil {
-		return fmt.Errorf("assignable: %w", err)
-	}
+	bad := s.pulls.Unassignable(ctx, r.ID, logins)
 	switch {
 	case len(bad) == 0:
 		return nil
@@ -489,9 +474,6 @@ func (u *issueUpdate) repo() string { return u.is.Repository.FullName() }
 // issues-rest 047). It answers 200 with the issue.
 func (s *service) IssuesUpdate(ctx context.Context, req oas.OptIssuesUpdateReq, params oas.IssuesUpdateParams) (oas.IssuesUpdateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	is, err := s.issue(ctx, x, v, params.Owner, params.Repo, params.IssueNumber)
 	if err != nil {
 		return nil, err
@@ -529,15 +511,7 @@ func (s *service) IssuesUpdate(ctx context.Context, req oas.OptIssuesUpdateReq, 
 			return nil, err
 		}
 	}
-	o, err := s.issueObj(ctx, x, v, is)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.IssuesUpdateOK
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.IssuesUpdateOK](s.issueObj(ctx, x, v, is))
 }
 
 // mayUpdate refuses an update of an issue or a pull request by someone blocked, where it is
@@ -635,12 +609,12 @@ func (u *issueUpdate) pullRefusal(out pullwrite.UpdateOutcome) error {
 		rf = u.stateRefusals()
 	case pullwrite.UpdateReopenRefused:
 		rf = u.stateRefusals()
-		rf.notAllowed = u.x.unrecorded("reopening a pull request it can't reopen")
-		rf.invalid = u.x.unrecorded(pullwrite.ReopenInvalid)
-		rf.exists = u.x.unrecorded("reopening a pull request another open one duplicates")
+		rf.NotAllowed = u.x.unrecorded("reopening a pull request it can't reopen")
+		rf.Invalid = u.x.unrecorded(pullwrite.ReopenInvalid)
+		rf.Exists = u.x.unrecorded("reopening a pull request another open one duplicates")
 	case pullwrite.Updated, pullwrite.UpdateBaseUnsupported, pullwrite.UpdateMaintainersUnsupported, pullwrite.UpdateBaseRefused: // it asks for neither
 	}
-	return u.x.domainRefused(rf, out.Refusal)
+	return rf.Of(u.x.op.id, out.Refusal)
 }
 
 // edit is a plain issue's title and body: issue_edited.
@@ -662,7 +636,7 @@ func (u *issueUpdate) edit(title *string) {
 }
 
 func (u *issueUpdate) editRefusals() refusals {
-	return refusals{notAllowed: u.x.needRepoAdmin, invalid: u.x.unrecorded("an edit it refuses")}
+	return refusals{NotAllowed: u.x.needRepoAdmin, Invalid: u.x.unrecorded("an edit it refuses")}
 }
 
 func deref(s *string) string {
@@ -727,8 +701,8 @@ func (u *issueUpdate) issueType(ctx context.Context) error {
 		return nil
 	}
 	u.add(prdomain.IssueTypeChanged{Repo: u.repo(), Number: u.is.Number, Type: name}, refusals{
-		reference: u.x.unrecorded("an issue type the owner doesn't have"),
-		invalid:   u.x.unrecorded("a disabled issue type"),
+		Reference: u.x.unrecorded("an issue type the owner doesn't have"),
+		Invalid:   u.x.unrecorded("a disabled issue type"),
 	})
 	return nil
 }
@@ -915,9 +889,9 @@ func (u *issueUpdate) state() {
 
 func (u *issueUpdate) stateRefusals() refusals {
 	return refusals{
-		notAllowed: u.x.needRepoAdmin,
-		invalid:    func() error { return u.x.fail(http.StatusUnprocessableEntity, msgBadStateReason) },
-		reference:  u.x.unrecorded("a duplicate it can't find"),
+		NotAllowed: u.x.needRepoAdmin,
+		Invalid:    func() error { return u.x.fail(http.StatusUnprocessableEntity, msgBadStateReason) },
+		Reference:  u.x.unrecorded("a duplicate it can't find"),
 	}
 }
 
@@ -928,9 +902,6 @@ func (u *issueUpdate) stateRefusals() refusals {
 // a pull request too (captured: pr-bumps 133).
 func (s *service) IssuesLock(ctx context.Context, req oas.OptNilIssuesLockReq, params oas.IssuesLockParams) (oas.IssuesLockRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	is, err := s.lockable(ctx, x, v, params.Owner, params.Repo, params.IssueNumber)
 	if err != nil || is.Locked {
 		return &oas.IssuesLockNoContent{}, err
@@ -940,7 +911,7 @@ func (s *service) IssuesLock(ctx context.Context, req oas.OptNilIssuesLockReq, p
 		reason = prdomain.LockReason(r)
 	}
 	err = s.command(x, v, prdomain.IssueLocked{Repo: is.Repository.FullName(), Number: is.Number, Reason: reason},
-		refusals{notAllowed: x.needRepoAdmin, invalid: x.unrecorded("a lock it refuses")})
+		refusals{NotAllowed: x.needRepoAdmin, Invalid: x.unrecorded("a lock it refuses")})
 	if err != nil {
 		return nil, err
 	}
@@ -951,15 +922,12 @@ func (s *service) IssuesLock(ctx context.Context, req oas.OptNilIssuesLockReq, p
 // 204, also when it isn't locked (captured: issues-rest 084).
 func (s *service) IssuesUnlock(ctx context.Context, params oas.IssuesUnlockParams) (oas.IssuesUnlockRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	is, err := s.lockable(ctx, x, v, params.Owner, params.Repo, params.IssueNumber)
 	if err != nil || !is.Locked {
 		return &oas.IssuesUnlockNoContent{}, err
 	}
 	err = s.command(x, v, prdomain.IssueUnlocked{Repo: is.Repository.FullName(), Number: is.Number},
-		refusals{notAllowed: x.needRepoAdmin, invalid: x.unrecorded("an unlock it refuses")})
+		refusals{NotAllowed: x.needRepoAdmin, Invalid: x.unrecorded("an unlock it refuses")})
 	if err != nil {
 		return nil, err
 	}

@@ -204,10 +204,7 @@ func (r *Reader) StatusByID(ctx context.Context, v Viewer, repoID, id int64) (St
 	if err != nil {
 		return Status{}, err
 	}
-	shas, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT sha FROM commit_statuses WHERE repo_id = ? AND id = ?`, repoID, id)
-	if err != nil {
-		return Status{}, err
-	}
+	shas := statedb.All(e.db, statedb.Column[string], `SELECT sha FROM commit_statuses WHERE repo_id = ? AND id = ?`, repoID, id)
 	if len(shas) == 0 {
 		return Status{}, fmt.Errorf("%w: status %d", ErrNotFound, id)
 	}
@@ -218,5 +215,5 @@ func (r *Reader) StatusByID(ctx context.Context, v Viewer, repoID, id int64) (St
 	if i := slices.IndexFunc(all, func(s Status) bool { return s.ID == id }); i >= 0 {
 		return all[i], nil
 	}
-	return Status{}, fmt.Errorf("%w: status %d vanished from its commit", ErrInconsistent, id)
+	panic(fmt.Sprintf("status %d vanished from its commit", id))
 }

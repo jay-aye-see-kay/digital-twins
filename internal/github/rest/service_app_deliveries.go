@@ -231,11 +231,7 @@ func (s *service) wholeDelivery(x *exchange, all []webhook.Delivery, id int) (*o
 	o := deliveryObj(d).set("url", d.Hook.URL).
 		set("request", newObj().set("headers", sent).set("payload", payload)).
 		set("response", response)
-	var out oas.HookDelivery
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.HookDelivery](o)
 }
 
 // requestPayload is the JSON a delivery's body holds.
@@ -281,9 +277,6 @@ func (x *exchange) deliveryResponse(d webhook.Delivery) (*obj, error) {
 // a new delivery of the same event, which the twin's usual driver sends.
 func (s *service) AppsRedeliverWebhookDelivery(ctx context.Context, params oas.AppsRedeliverWebhookDeliveryParams) (oas.AppsRedeliverWebhookDeliveryRes, error) {
 	x := exchangeFrom(ctx)
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return nil, err
-	}
 	if _, err := s.appDeliveries(ctx, x); err != nil {
 		return nil, err
 	}
@@ -306,10 +299,10 @@ func theDelivery(x *exchange, all []webhook.Delivery, id int) (webhook.Delivery,
 // redeliveryRefusals answer a redelivery that can't be: a delivery there isn't,
 // or another webhook's, and what no document says GitHub does.
 func (x *exchange) redeliveryRefusals() refusals {
-	return refusals{reference: x.notFound, notAllowed: x.notFound, cases: []refusalCase{x.named(webhook.ErrUndocumented)}}
+	return refusals{Reference: x.notFound, NotAllowed: x.notFound, Cases: []refusalCase{x.named(webhook.ErrUndocumented)}}
 }
 
 // named answers a refusal that wraps err with a 501 of its own words.
 func (x *exchange) named(err error) refusalCase {
-	return refusalCase{err: err, detail: func(err error) error { return x.notImplemented(err.Error()) }}
+	return refusalCase{Err: err, Detail: func(err error) error { return x.notImplemented(err.Error()) }}
 }

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 	"github.com/vektah/gqlparser/v2/ast"
@@ -117,21 +117,15 @@ func mutationFields(body any) ([]string, bool) {
 	return out, true
 }
 
-// claimed uses explicit provenance for shared review submissions. Other write
-// types retain their existing type-wide ownership until they need attribution.
-func claimed(effects map[string][]write.Type) func(write.Type, string) bool {
+// claimed are the write types that the operations cause, whichever of them does.
+func claimed(effects map[string][]write.Type) lab.Claimed {
 	set := map[write.Type]bool{}
 	for _, types := range effects {
 		for _, t := range types {
 			set[t] = true
 		}
 	}
-	return func(t write.Type, source string) bool {
-		if t == prdomain.TypeReviewSubmitted {
-			return source != "" && slices.Contains(effects[source], t)
-		}
-		return set[t]
-	}
+	return func(t write.Type) bool { return set[t] }
 }
 
 // CheckWriteEffects fails if effects and the implemented write operations

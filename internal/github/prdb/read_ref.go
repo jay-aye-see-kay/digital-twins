@@ -8,6 +8,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -33,42 +34,32 @@ type GitRefs struct {
 // merge_commit_sha names it now (card 137, read_testmerge.go). An unknown
 // or hidden repository is ErrNotFound.
 func (r *Reader) GitRefs(ctx context.Context, v Viewer, repo string) (GitRefs, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return GitRefs{}, err
-	}
+	return r.GitRefsUnder(ctx, v, repo, "")
+}
+
+// GitRefsUnder are GitRefs whose names begin with a prefix.
+func (r *Reader) GitRefsUnder(ctx context.Context, v Viewer, repo, prefix string) (GitRefs, error) {
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return GitRefs{}, err
 	}
-	branches, err := queryAll(ctx, e.db, func(rows *sql.Rows) (GitRef, error) {
+	branches := statedb.All(e.db, func(rows *sql.Rows) (GitRef, error) {
 		g := GitRef{Kind: KindCommit}
 		return g, rows.Scan(&g.Name, &g.SHA)
-	}, `SELECT 'refs/heads/' || name, tip_sha FROM git_branches WHERE repo_id = ?`, repoID)
-	if err != nil {
-		return GitRefs{}, err
-	}
-	direct, err := queryAll(ctx, e.db, func(rows *sql.Rows) (GitRef, error) {
+	}, `SELECT 'refs/heads/' || name, tip_sha FROM git_branches WHERE repo_id = ?1 AND instr('refs/heads/' || name, ?2) = 1`, repoID, prefix)
+	direct := statedb.All(e.db, func(rows *sql.Rows) (GitRef, error) {
 		var g GitRef
 		return g, rows.Scan(&g.Name, &g.SHA, &g.Kind)
-	}, `SELECT name, sha, kind FROM git_refs WHERE repo_id = ?`, repoID)
-	if err != nil {
-		return GitRefs{}, err
-	}
-	heads, err := pullHeads(ctx, e.db, repoID)
-	if err != nil {
-		return GitRefs{}, err
-	}
-	merges, err := pullMerges(ctx, e.db, repoID)
-	if err != nil {
-		return GitRefs{}, err
-	}
+	}, `SELECT name, sha, kind FROM git_refs WHERE repo_id = ?1 AND instr(name, ?2) = 1`, repoID, prefix)
 	refs := slices.Concat(branches, direct)
-	for n, sha := range heads {
-		refs = append(refs, GitRef{Name: pullHeadRef(n), SHA: sha, Kind: KindCommit})
-	}
-	for n, sha := range merges {
-		refs = append(refs, GitRef{Name: pullMergeRef(n), SHA: sha, Kind: KindCommit})
+	if n := min(len(prefix), len(gitmodel.PullsPrefix)); prefix[:n] == gitmodel.PullsPrefix[:n] { // it can be of one
+		pulls := pullRefs(e.db, repoID)
+		for name, sha := range pulls {
+			if strings.HasPrefix(name, prefix) {
+				refs = append(refs, GitRef{Name: name, SHA: sha, Kind: KindCommit})
+			}
+		}
 	}
 	slices.SortFunc(refs, func(a, b GitRef) int { return strings.Compare(a.Name, b.Name) })
 	return GitRefs{RepoID: repoID, Refs: refs}, nil
@@ -91,10 +82,7 @@ func (r *Reader) RefDeletion(ctx context.Context, v Viewer, repo, full string) (
 	if !ok {
 		return plain, nil
 	}
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return nil, err
@@ -103,14 +91,14 @@ func (r *Reader) RefDeletion(ctx context.Context, v Viewer, repo, full string) (
 		number int
 		open   bool
 	}
-	pulls, err := queryAll(ctx, e.db, func(rows *sql.Rows) (headPull, error) {
+	pulls := statedb.All(e.db, func(rows *sql.Rows) (headPull, error) {
 		var p headPull
 		return p, rows.Scan(&p.number, &p.open)
 	}, `SELECT p.number, i.state = 'open' FROM pulls p JOIN issues i ON i.pull_id = p.id
 		WHERE p.repo_id = ? AND p.head_repo_id = p.repo_id AND p.head_branch = ? AND p.head_deleted = 0
 		ORDER BY p.number`, repoID, branch)
-	if err != nil || len(pulls) == 0 {
-		return plain, err
+	if len(pulls) == 0 {
+		return plain, nil
 	}
 	for _, p := range pulls {
 		if p.open {

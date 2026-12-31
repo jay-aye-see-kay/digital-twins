@@ -62,9 +62,6 @@ const scopeWriteOrg orgdomain.Scope = "write:org"
 // outside collaborator, org-lifecycle 022), and the 404 for a token without
 // write:org.
 func (s *service) orgOwner(ctx context.Context, x *exchange, v auth.Viewer, login, msg string) (orgdb.Org, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Org{}, err
-	}
 	o, err := s.org(ctx, x, v, login)
 	if err != nil {
 		return orgdb.Org{}, err
@@ -97,12 +94,9 @@ func (s *service) standing(ctx context.Context, u orgdb.Account, org string) (or
 // overInvitationLimit reports whether the organisation has spent its
 // invitation rate limit: invitation-type changes in the last 24 hours on the
 // simulated clock (orgdomain.InvitationLimitsSet), and the limit.
-func (s *service) overInvitationLimit(ctx context.Context, o orgdb.Org) (bool, int, error) {
-	used, limit, err := s.reader.InvitationBudget(ctx, o.ID)
-	if err != nil {
-		return false, 0, fmt.Errorf("invitation budget: %w", err)
-	}
-	return used >= limit, limit, nil
+func (s *service) overInvitationLimit(ctx context.Context, o orgdb.Org) (bool, int) {
+	used, limit := s.reader.InvitationBudget(ctx, o.ID)
+	return used >= limit, limit
 }
 
 // noFork is the answer when removing the user would take their forks of the
@@ -110,11 +104,7 @@ func (s *service) overInvitationLimit(ctx context.Context, o orgdb.Org) (bool, i
 // removing a member, believed) and the twin doesn't model: every domain
 // keys a repository by name, and none deletes one as an effect.
 func (s *service) noFork(ctx context.Context, x *exchange, o orgdb.Org, u orgdb.Account) error {
-	has, err := s.reader.HasPrivateForkOf(ctx, o.ID, u.ID)
-	if err != nil {
-		return fmt.Errorf("forks: %w", err)
-	}
-	if has {
+	if s.reader.HasPrivateForkOf(ctx, o.ID, u.ID) {
 		return x.notImplemented("removing a user who has forks of the organization's private repositories (GitHub deletes them)")
 	}
 	return nil
@@ -169,15 +159,15 @@ func (x *exchange) invitationInvalid(code, field, message string) error {
 // value the check refuses.
 func (x *exchange) invitationRefusals() refusals {
 	return refusals{
-		blocked: func() error { return x.validationFailed(msgBlockedCollaborator) },
-		exists: func() error {
+		Blocked: func() error { return x.validationFailed(msgBlockedCollaborator) },
+		Exists: func() error {
 			// captured: org-writes 031
 			return x.invitationInvalid(codeUnprocessable, invitationData, msgAlreadyMember)
 		},
-		invalid: func() error {
+		Invalid: func() error {
 			return x.invitationInvalid("invalid", invitationData, "")
 		},
-		reference: func() error {
+		Reference: func() error {
 			return x.invitationInvalid("invalid", "team_ids", "")
 		},
 	}
@@ -195,10 +185,7 @@ func (x *exchange) invitationRefusals() refusals {
 // one with both 422.
 // underInvitationLimit refuses an invitation past the organisation's limit.
 func (s *service) underInvitationLimit(ctx context.Context, x *exchange, o orgdb.Org) error {
-	over, _, err := s.overInvitationLimit(ctx, o)
-	if err != nil {
-		return err
-	}
+	over, _ := s.overInvitationLimit(ctx, o)
 	if over {
 		return x.fail(http.StatusUnprocessableEntity, msgOverInvitationLimit)
 	}
@@ -301,11 +288,7 @@ func (s *service) orgInvitationBody(ctx context.Context, x *exchange, o orgdb.Or
 	if err != nil {
 		return nil, err
 	}
-	var out oas.OrganizationInvitation
-	if err := decodeInto(x.invitation(o, in, zone), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrganizationInvitation](x.invitation(o, in, zone))
 }
 
 // OrgsCancelInvitation is DELETE /orgs/{org}/invitations/{invitation_id}:
@@ -371,20 +354,17 @@ func (s *service) OrgsSetMembershipForUser(ctx context.Context, req oas.OptOrgsS
 	case ok && m.State == orgdb.StatePending:
 		return nil, x.notImplemented("changing a pending invitation's role")
 	}
-	over, limit, err := s.overInvitationLimit(ctx, o)
-	if err != nil {
-		return nil, err
-	}
+	over, limit := s.overInvitationLimit(ctx, o)
 	if over {
 		return nil, x.fail(http.StatusForbidden, fmt.Sprintf(msgInvitationLimitFmt, limit))
 	}
 	if ok {
 		err = s.command(x, v, orgdomain.MemberRoleChanged{Org: o.Login, Member: u.Login, Role: role}, refusals{
-			notAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
+			NotAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
 		})
 	} else {
 		ref := x.invitationRefusals()
-		ref.exists, ref.reference = nil, nil
+		ref.Exists, ref.Reference = nil, nil
 		err = s.command(x, v, orgdomain.MemberInvited{Org: o.Login, Invitee: u.Login, Role: role}, ref)
 	}
 	if err != nil {
@@ -400,11 +380,7 @@ func (s *service) membershipBody(ctx context.Context, x *exchange, v auth.Viewer
 	if err != nil {
 		return nil, fmt.Errorf("membership: %w", err)
 	}
-	var out oas.OrgMembership
-	if err := decodeInto(x.membership(m), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrgMembership](x.membership(m))
 }
 
 // OrgsRemoveMembershipForUser is DELETE /orgs/{org}/memberships/{username}:
@@ -435,7 +411,7 @@ func (s *service) OrgsRemoveMembershipForUser(ctx context.Context, params oas.Or
 		}
 	}
 	if err := s.command(x, v, orgdomain.MemberRemoved{Org: o.Login, Member: u.Login}, refusals{
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
 	}); err != nil {
 		return nil, err
 	}
@@ -473,7 +449,7 @@ func (s *service) OrgsRemoveMember(ctx context.Context, params oas.OrgsRemoveMem
 		return nil, err
 	}
 	if err := s.command(x, v, orgdomain.MemberRemoved{Org: o.Login, Member: u.Login}, refusals{
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
 	}); err != nil {
 		return nil, err
 	}
@@ -490,9 +466,6 @@ func (s *service) OrgsRemoveMember(ctx context.Context, params oas.OrgsRemoveMem
 // scopes are GET /user/memberships/orgs/{org}'s.
 func (s *service) OrgsUpdateMembershipForAuthenticatedUser(ctx context.Context, _ *oas.OrgsUpdateMembershipForAuthenticatedUserReq, params oas.OrgsUpdateMembershipForAuthenticatedUserParams) (oas.OrgsUpdateMembershipForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	a, err := s.user(ctx, x, v, genericDocs)
 	if err != nil {
 		return nil, err
@@ -505,10 +478,10 @@ func (s *service) OrgsUpdateMembershipForAuthenticatedUser(ctx context.Context, 
 		return nil, x.notFound()
 	case m.State == orgdb.StatePending:
 		if err := s.command(x, v, orgdomain.InvitationAccepted{Org: m.Org.Login, Invitee: a.Login}, refusals{
-			notAllowed: x.notFound,
-			blocked:    func() error { return x.fail(http.StatusForbidden, msgBlockedCollaborator) },
+			NotAllowed: x.notFound,
+			Blocked:    func() error { return x.fail(http.StatusForbidden, msgBlockedCollaborator) },
 			// captured: org-lifecycle 003, the flagged charlie
-			flagged: func() error {
+			Flagged: func() error {
 				return x.fail(http.StatusUnprocessableEntity, "You cannot accept this invitation because your account has been flagged. If you believe this is a mistake, please contact support.")
 			},
 		}); err != nil {
@@ -517,17 +490,9 @@ func (s *service) OrgsUpdateMembershipForAuthenticatedUser(ctx context.Context, 
 		if m, err = s.reader.OwnMembership(ctx, a, params.Org); err != nil {
 			return nil, fmt.Errorf("membership: %w", err)
 		}
-		var out oas.OrgsUpdateMembershipForAuthenticatedUserAccepted
-		if err := decodeInto(x.membership(m), &out); err != nil {
-			return nil, err
-		}
-		return &out, nil
+		return bodyOf[oas.OrgsUpdateMembershipForAuthenticatedUserAccepted](x.membership(m))
 	}
-	var out oas.OrgsUpdateMembershipForAuthenticatedUserOK
-	if err := decodeInto(x.membership(m), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrgsUpdateMembershipForAuthenticatedUserOK](x.membership(m))
 }
 
 // publicMember is the viewer's active membership that a public membership
@@ -535,9 +500,6 @@ func (s *service) OrgsUpdateMembershipForAuthenticatedUser(ctx context.Context, 
 // publicize the membership for another user"), and another's is answered
 // by other; a user who isn't an active member is 403 (believed).
 func (s *service) publicMember(ctx context.Context, x *exchange, v auth.Viewer, org, username string, other func() error) (orgdb.Membership, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Membership{}, err
-	}
 	a, err := s.user(ctx, x, v, genericDocs)
 	if err != nil {
 		return orgdb.Membership{}, err
@@ -620,11 +582,7 @@ func (s *service) OrgsRemoveOutsideCollaborator(ctx context.Context, params oas.
 	} else if ok && m.State == orgdb.StateActive {
 		return nil, x.fail(http.StatusUnprocessableEntity, msgOutsideIsMember)
 	}
-	outside, err := s.reader.HasOrgRepoAccess(ctx, o.ID, u.ID)
-	switch {
-	case err != nil:
-		return nil, fmt.Errorf("outside collaborator: %w", err)
-	case !outside:
+	if !s.reader.HasOrgRepoAccess(ctx, o.ID, u.ID) {
 		return &oas.OrgsRemoveOutsideCollaboratorNoContent{}, nil
 	}
 	if err := s.noFork(ctx, x, o, u); err != nil {
@@ -662,7 +620,7 @@ func (s *service) OrgsConvertMemberToOutsideCollaborator(ctx context.Context, re
 		return nil, x.fail(http.StatusForbidden, msgNotAMember)
 	}
 	if err := s.command(x, v, orgdomain.MemberConvertedToOutsideCollaborator{Org: o.Login, Member: u.Login}, refusals{
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
 	}); err != nil {
 		return nil, err
 	}

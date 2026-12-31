@@ -145,7 +145,7 @@ func TestAppRedeliveryReadsBack(t *testing.T) {
 	}
 	list := func() []item {
 		t.Helper()
-		if _, err := en.tw.Deliver(t.Context(), 0); err != nil {
+		if _, err := en.tw.Outbox().Deliver(t.Context(), 0); err != nil {
 			t.Fatal(err)
 		}
 		var out []item

@@ -47,9 +47,6 @@ func (s *service) orgWebhooks(ctx context.Context, x *exchange, login string, sc
 
 // writesOrgWebhooks is orgWebhooks for a write.
 func (s *service) writesOrgWebhooks(ctx context.Context, x *exchange, login string) (orgdb.Org, error) {
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgdb.Org{}, err
-	}
 	return s.orgWebhooks(ctx, x, login, x.requireAccepted)
 }
 
@@ -93,11 +90,7 @@ func (x *exchange) orgWebhookObj(org orgdb.Account, h orgdb.OwnWebhook) *obj {
 
 // orgWebhookBody is the webhook as an answer.
 func (x *exchange) orgWebhookBody(o orgdb.Org, h orgdb.OwnWebhook) (*oas.OrgHook, error) {
-	var out oas.OrgHook
-	if err := decodeInto(x.orgWebhookObj(o.Account, h), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrgHook](x.orgWebhookObj(o.Account, h))
 }
 
 // orgWebhookRefusals answer the check refusing an organisation's webhook.
@@ -113,19 +106,12 @@ func (s *service) OrgsListWebhooks(ctx context.Context, params oas.OrgsListWebho
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.OrgWebhooks(ctx, o.ID)
-	if err != nil {
-		return nil, fmt.Errorf("webhooks: %w", err)
-	}
+	all := s.reader.OrgWebhooks(ctx, o.ID)
 	page, err := paged(x, all, params.PerPage.Value, params.Page.Value, fmt.Sprintf("/organizations/%d/hooks", o.ID))
 	if err != nil {
 		return nil, err
 	}
-	objs := make([]*obj, len(page))
-	for i, h := range page {
-		objs[i] = x.orgWebhookObj(o.Account, h)
-	}
-	out, err := decodeAll[oas.OrgHook](objs)
+	out, err := decodeEach[oas.OrgHook](page, func(h orgdb.OwnWebhook) *obj { return x.orgWebhookObj(o.Account, h) })
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +227,8 @@ func (s *service) OrgsUpdateWebhookConfigForOrg(ctx context.Context, req oas.Opt
 	if err != nil {
 		return nil, err
 	}
-	h, err := x.partlyConfigured(asSet(was), oas.WebhookConfig(req.Value))
+	c := req.Value
+	h, err := x.partlyConfigured(asSet(was), oas.WebhookConfig{URL: c.URL, ContentType: c.ContentType, Secret: c.Secret, InsecureSsl: c.InsecureSsl})
 	if err != nil {
 		return nil, err
 	}

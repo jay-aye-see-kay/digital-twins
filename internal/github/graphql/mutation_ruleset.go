@@ -43,11 +43,8 @@ type rulesetWrite struct {
 // rulesetSource is the repository a ruleset is to be made in, once the viewer
 // may write its rulesets, in the order REST answers: the gate, the repository,
 // who, archived, the plan.
-func (r *Resolver) rulesetSource(ctx context.Context, mutation, id string) (rulesetWrite, error) {
-	w := rulesetWrite{r: r, field: lowerFirst(mutation)}
-	if err := r.writeGate(ctx); err != nil {
-		return w, err
-	}
+func (r *Resolver) rulesetSource(ctx context.Context, id string) (rulesetWrite, error) {
+	w := rulesetWrite{r: r, field: fieldName(ctx)}
 	switch kind, _, err := ids.ParseNode(id); {
 	case err != nil: // checkMutationRepo's to answer
 	case kind == ids.Organization:
@@ -59,7 +56,7 @@ func (r *Resolver) rulesetSource(ctx context.Context, mutation, id string) (rule
 		return w, w.refuse("with an enterprise as its sourceId: the twin has no enterprise's rulesets")
 	}
 	var err error
-	if w.repo, err = r.checkMutationRepo(ctx, mutation, id, orgdomain.Admin); err != nil {
+	if w.repo, err = r.checkMutationRepo(ctx, id, orgdomain.Admin); err != nil {
 		return w, err
 	}
 	return w, r.planHasRulesets(ctx, w.repo)
@@ -67,20 +64,16 @@ func (r *Resolver) rulesetSource(ctx context.Context, mutation, id string) (rule
 
 // rulesetToWrite is the ruleset an update or a deletion names, in the same
 // order, and last whether it is there: NOT_FOUND for one that isn't.
-func (r *Resolver) rulesetToWrite(ctx context.Context, mutation, id string) (rulesetWrite, error) {
-	w := rulesetWrite{r: r, field: lowerFirst(mutation)}
-	if err := r.writeGate(ctx); err != nil {
-		return w, err
-	}
+func (r *Resolver) rulesetToWrite(ctx context.Context, id string) (rulesetWrite, error) {
+	w := rulesetWrite{r: r, field: fieldName(ctx)}
 	repoID, n, err := ids.ParseRulesetNode(id)
 	if err != nil {
 		return w, nodeMissing(id)
 	}
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	if w.repo, err = r.reader.RepoByID(ctx, viewerOf(ctx), repoID); err != nil {
-		return w, fail(err, missing)
+		return w, nodeFail(err, id)
 	}
-	if err := r.mayWriteRepo(ctx, mutation, w.repo, id, orgdomain.Admin); err != nil {
+	if err := r.mayWriteRepo(ctx, w.repo, id, orgdomain.Admin); err != nil {
 		return w, err
 	}
 	if err := r.planHasRulesets(ctx, w.repo); err != nil {
@@ -88,10 +81,10 @@ func (r *Resolver) rulesetToWrite(ctx context.Context, mutation, id string) (rul
 	}
 	var ok bool
 	if w.was, ok, err = r.pulls.RulesetByID(ctx, viewerOf(ctx), repoID, n); err != nil {
-		return w, fail(err, missing)
+		return w, nodeFail(err, id)
 	}
 	if !ok {
-		return w, notFound("%s", missing)
+		return w, unresolvable(id)
 	}
 	return w, nil
 }
@@ -402,28 +395,28 @@ func ruleChecks(in model.RequiredStatusChecksParametersInput) *prdomain.RulesetC
 
 // record writes a ruleset as it is to stand, once its rules could be shown,
 // as REST does.
-func (w rulesetWrite) record(ctx context.Context, mutation string, p write.Payload, says prdomain.Ruleset) (write.Write, error) {
+func (w rulesetWrite) record(ctx context.Context, p write.Payload, says prdomain.Ruleset) (write.Write, error) {
 	for _, rule := range rulewrite.RuleList(says.Rules) {
 		if _, err := w.r.ruleParameters(ctx, w.repo, rule); err != nil {
 			return write.Write{}, err
 		}
 	}
-	return w.r.commandWrite(ctx, "Mutation."+w.field, p, w.refusals(ctx, mutation, says))
+	return w.r.commandWrite(ctx, p, w.refusals(ctx, says))
 }
 
 // refusals answer the check refusing a ruleset, in REST's words where it has
 // them.
-func (w rulesetWrite) refusals(ctx context.Context, mutation string, says prdomain.Ruleset) refusals {
+func (w rulesetWrite) refusals(ctx context.Context, says prdomain.Ruleset) refusals {
 	named := func(err error) error { return w.refuse("with this ruleset: %s", err) }
 	return refusals{
-		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
-		cases: []refusalCase{
-			{err: prdomain.ErrRulesetUnmodelled, detail: func(err error) error { return w.refuse("with %s", prdomain.RulesetCase(err)) }},
-			{err: write.ErrExists, answer: func() error { return unprocessable(rulewrite.MsgRulesetName) }},
-			{err: prdomain.ErrTooManyRulesets, answer: func() error { return unprocessable(rulewrite.MsgTooManyRulesets) }},
-			{err: prdomain.ErrQueueWildcard, answer: func() error { return unprocessable(rulewrite.MsgQueueWildcard) }},
-			{err: prdomain.ErrQueueUnavailable, answer: func() error { return unprocessable(rulewrite.MsgQueueUnavailable) }},
-			{err: prdomain.ErrBypassAppNotInstalled, detail: func(err error) error {
+		NotAllowed: func() error { return noPermission(ctx) },
+		Cases: []refusalCase{
+			{Err: prdomain.ErrRulesetUnmodelled, Detail: func(err error) error { return w.refuse("with %s", prdomain.RulesetCase(err)) }},
+			{Err: write.ErrExists, Answer: func() error { return unprocessable(rulewrite.MsgRulesetName) }},
+			{Err: prdomain.ErrTooManyRulesets, Answer: func() error { return unprocessable(rulewrite.MsgTooManyRulesets) }},
+			{Err: prdomain.ErrQueueWildcard, Answer: func() error { return unprocessable(rulewrite.MsgQueueWildcard) }},
+			{Err: prdomain.ErrQueueUnavailable, Answer: func() error { return unprocessable(rulewrite.MsgQueueUnavailable) }},
+			{Err: prdomain.ErrBypassAppNotInstalled, Detail: func(err error) error {
 				slug, ok := rulewrite.BypassAppOf(err, says)
 				if !ok {
 					return named(err)
@@ -434,8 +427,8 @@ func (w rulesetWrite) refusals(ctx context.Context, mutation string, says prdoma
 				}
 				return unprocessable("%s", rulewrite.MsgBypassApp(a.Name))
 			}},
-			{err: write.ErrReference, detail: named}, // an App that isn't there, of a required check
-			{err: write.ErrInvalid, detail: named},   // a value the documents rule out
+			{Err: write.ErrReference, Detail: named}, // an App that isn't there, of a required check
+			{Err: write.ErrInvalid, Detail: named},   // a value the documents rule out
 		},
 	}
 }
@@ -455,8 +448,7 @@ func (w rulesetWrite) written(ctx context.Context, id int64) (*model.RepositoryR
 // CreateRepositoryRuleset makes a ruleset in a repository. An organisation or an
 // enterprise as its source is refused by name.
 func (m mutationResolver) CreateRepositoryRuleset(ctx context.Context, input model.CreateRepositoryRulesetInput) (*model.CreateRepositoryRulesetPayload, error) {
-	const mutation = "CreateRepositoryRuleset"
-	w, err := m.r.rulesetSource(ctx, mutation, input.SourceID)
+	w, err := m.r.rulesetSource(ctx, input.SourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -468,7 +460,7 @@ func (m mutationResolver) CreateRepositoryRuleset(ctx context.Context, input mod
 		return nil, err
 	}
 	p := rulewrite.CreateRuleset(w.repo.FullName(), change)
-	wr, err := w.record(ctx, mutation, p, p.Ruleset)
+	wr, err := w.record(ctx, p, p.Ruleset)
 	if err != nil {
 		return nil, err
 	}
@@ -482,8 +474,7 @@ func (m mutationResolver) CreateRepositoryRuleset(ctx context.Context, input mod
 // UpdateRepositoryRuleset changes the parts it is sent, each whole, and keeps
 // the rest (R15). One that leaves the ruleset as it is writes nothing.
 func (m mutationResolver) UpdateRepositoryRuleset(ctx context.Context, input model.UpdateRepositoryRulesetInput) (*model.UpdateRepositoryRulesetPayload, error) {
-	const mutation = "UpdateRepositoryRuleset"
-	w, err := m.r.rulesetToWrite(ctx, mutation, input.RepositoryRulesetID)
+	w, err := m.r.rulesetToWrite(ctx, input.RepositoryRulesetID)
 	if err != nil {
 		return nil, err
 	}
@@ -496,7 +487,7 @@ func (m mutationResolver) UpdateRepositoryRuleset(ctx context.Context, input mod
 		return nil, fmt.Errorf("twin: %w", err)
 	}
 	if edited, ok := edit.(prdomain.RepositoryRulesetEdited); ok {
-		if _, err := w.record(ctx, mutation, edited, edited.Ruleset); err != nil {
+		if _, err := w.record(ctx, edited, edited.Ruleset); err != nil {
 			return nil, err
 		}
 	}
@@ -509,13 +500,12 @@ func (m mutationResolver) UpdateRepositoryRuleset(ctx context.Context, input mod
 
 // DeleteRepositoryRuleset removes a ruleset.
 func (m mutationResolver) DeleteRepositoryRuleset(ctx context.Context, input model.DeleteRepositoryRulesetInput) (*model.DeleteRepositoryRulesetPayload, error) {
-	const mutation = "DeleteRepositoryRuleset"
-	w, err := m.r.rulesetToWrite(ctx, mutation, input.RepositoryRulesetID)
+	w, err := m.r.rulesetToWrite(ctx, input.RepositoryRulesetID)
 	if err != nil {
 		return nil, err
 	}
 	p := prdomain.RepositoryRulesetDeleted{Repo: w.repo.FullName(), ID: w.was.ID}
-	if err := m.r.command(ctx, "Mutation."+w.field, p, refusals{}); err != nil {
+	if err := m.r.command(ctx, p, refusals{}); err != nil {
 		return nil, err
 	}
 	return &model.DeleteRepositoryRulesetPayload{ClientMutationID: input.ClientMutationID}, nil

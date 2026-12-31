@@ -37,15 +37,8 @@ func (s *service) OrgsList(ctx context.Context, params oas.OrgsListParams) (oas.
 	if err != nil {
 		return nil, err
 	}
-	accounts, more, err := s.reader.AllOrgs(ctx, since, int(p.perPage))
-	if err != nil {
-		return nil, fmt.Errorf("organizations: %w", err)
-	}
-	objs := make([]*obj, len(accounts))
-	for i, a := range accounts {
-		objs[i] = x.orgSimple(a)
-	}
-	items, err := decodeAll[oas.OrganizationSimple](objs)
+	accounts, more := s.reader.AllOrgs(ctx, since, int(p.perPage))
+	items, err := decodeEach[oas.OrganizationSimple](accounts, x.orgSimple)
 	if err != nil {
 		return nil, err
 	}
@@ -75,11 +68,7 @@ func (s *service) OrgsListForUser(ctx context.Context, params oas.OrgsListForUse
 	case err != nil:
 		return nil, fmt.Errorf("organizations: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, o := range page.Items {
-		objs[i] = x.orgSimple(o.Account)
-	}
-	items, err := decodeAll[oas.OrganizationSimple](objs)
+	items, err := decodeEach[oas.OrganizationSimple](page.Items, func(o orgdb.Org) *obj { return x.orgSimple(o.Account) })
 	if err != nil {
 		return nil, err
 	}
@@ -130,11 +119,7 @@ func (s *service) OrgsListOrgRoles(ctx context.Context, params oas.OrgsListOrgRo
 	for i, r := range roles {
 		objs[i] = r.obj()
 	}
-	var out oas.OrgsListOrgRolesOK
-	if err := decodeInto(newObj().set("total_count", len(roles)).set("roles", objs), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.OrgsListOrgRolesOK](newObj().set("total_count", len(roles)).set("roles", objs))
 }
 
 // OrgsGetOrgRole is GET /orgs/{org}/organization-roles/{role_id}: one
@@ -148,11 +133,7 @@ func (s *service) OrgsGetOrgRole(ctx context.Context, params oas.OrgsGetOrgRoleP
 	}
 	for _, r := range predefinedRoles() {
 		if r.id == int64(params.RoleID) {
-			var out oas.OrganizationRole
-			if err := decodeInto(r.obj(), &out); err != nil {
-				return nil, err
-			}
-			return &out, nil
+			return bodyOf[oas.OrganizationRole](r.obj())
 		}
 	}
 	return nil, x.notFound()

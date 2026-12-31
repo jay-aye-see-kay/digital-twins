@@ -40,15 +40,12 @@ const queueColumns = `EXISTS (SELECT 1 FROM branch_layer_queues lq WHERE lq.repo
 // Queue is the merge queue of a branch of a repository the viewer can see, nil where
 // the branch has none or isn't there.
 func (r *Reader) Queue(ctx context.Context, v Viewer, repoID int64, branch string) (*Queue, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	repo, err := e.repo(ctx, repoID)
 	if err != nil {
 		return nil, err
 	}
-	rule, err := queueRule(ctx, e.db, repoID, branch)
+	rule, err := queueRule(e.db, repoID, branch)
 	if err != nil || rule == nil {
 		return nil, err
 	}
@@ -58,10 +55,7 @@ func (r *Reader) Queue(ctx context.Context, v Viewer, repoID int64, branch strin
 // MergeQueue is every entry of the merge queue of a branch of a repository the viewer
 // can see, in its order.
 func (r *Reader) MergeQueue(ctx context.Context, v Viewer, repoID int64, branch string) ([]QueueEntry, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	return e.queueEntries(ctx, repoID, `p.repo_id = ? AND p.base_branch = ?`, repoID, branch)
 }
 
@@ -73,21 +67,18 @@ const queueOrderKey = `CAST(iif(e.jumped, -e.seq, e.seq) AS INTEGER)`
 // QueueEntries is a page of MergeQueue. Its cursors are of the entry and not of its
 // position, which moves as those ahead leave, or another jumps in front.
 func (r *Reader) QueueEntries(ctx context.Context, v Viewer, repoID int64, branch string, page statedb.PageArgs) (statedb.Paged[QueueEntry], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[QueueEntry]{}, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return statedb.Paged[QueueEntry]{}, err
 	}
-	paged, err := statedb.Paginate(ctx, e.db, statedb.Spec[QueueEntry]{
+	paged, err := statedb.Paginate(e.db, statedb.Spec[QueueEntry]{
 		Select: queueEntryColumns, From: queueEntryFrom, Where: []string{`p.repo_id = ? AND p.base_branch = ?`}, Args: []any{repoID, branch},
 		Key: queueOrderKey, ID: `e.seq`, CheckKey: isSequence, Page: page, Scan: scanQueueEntry,
 	})
 	if err != nil {
 		return statedb.Paged[QueueEntry]{}, fmt.Errorf("list merge queue entries: %w", err)
 	}
-	return mapPaged(paged, func(x QueueEntry) (QueueEntry, error) { return e.queueEntry(ctx, x) })
+	return mapPaged(paged, func(x QueueEntry) (QueueEntry, error) { return e.queueEntry(ctx, x), nil })
 }
 
 // isSequence says a cursor's key is one of queueOrderKey's.
@@ -99,10 +90,7 @@ func isSequence(key string) bool {
 // QueueEntry is the entry that the write seq added to a queue of the repository, or
 // ErrNotFound where it isn't there any more or the viewer can't see it.
 func (r *Reader) QueueEntry(ctx context.Context, v Viewer, repoID, seq int64) (QueueEntry, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return QueueEntry{}, err
-	}
+	e := r.env(ctx, v)
 	entries, err := e.queueEntries(ctx, repoID, `p.repo_id = ? AND e.seq = ?`, repoID, seq)
 	if err == nil && len(entries) == 0 {
 		err = fmt.Errorf("%w: merge queue entry %d", ErrNotFound, seq)
@@ -115,10 +103,7 @@ func (r *Reader) QueueEntry(ctx context.Context, v Viewer, repoID, seq int64) (Q
 
 // PullQueueEntry is the entry of a pull request, nil where it is in no queue.
 func (r *Reader) PullQueueEntry(ctx context.Context, v Viewer, pullID int64) (*QueueEntry, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requirePull(ctx, pullID)
 	if err != nil {
 		return nil, err
@@ -136,25 +121,20 @@ const (
 )
 
 func scanQueueEntry(scan func(dest ...any) error) (QueueEntry, error) {
-	var (
-		x        QueueEntry
-		enqueued string
-		group    groupColumns
-	)
-	if err := scan(&x.PullID, &x.RepoID, &x.Branch, &x.Number, &x.Seq, &x.Jumped, &x.EnqueuerID, &enqueued, &x.Position, &x.State,
-		&group.commit, &group.parent, &group.built, &group.timedOut); err != nil {
-		return x, err
-	}
-	return x, readQueued(&x.QueueEntry, enqueued, group)
+	var x QueueEntry
+	var group groupColumns
+	err := scan(append([]any{&x.PullID, &x.RepoID, &x.Branch, &x.Number, &x.Seq, &x.Jumped, &x.EnqueuerID, statedb.ScanTime(&x.At), &x.Position, &x.State}, group.columns()...)...)
+	group.into(&x.QueueEntry)
+	return x, err
 }
 
 // queueEntry fills in who enqueued an entry.
-func (e *env) queueEntry(ctx context.Context, x QueueEntry) (_ QueueEntry, err error) {
+func (e *env) queueEntry(ctx context.Context, x QueueEntry) (_ QueueEntry) {
 	if x.Group != nil {
 		e.r.NoteMissing(ctx, e.repos[x.RepoID], x.Group.Commit)
 	}
-	x.Enqueuer, err = e.account(ctx, x.EnqueuerID)
-	return x, err
+	x.Enqueuer = e.account(ctx, x.EnqueuerID)
+	return x
 }
 
 // queueEntries are the entries the condition selects, all of a repository that the
@@ -163,15 +143,10 @@ func (e *env) queueEntries(ctx context.Context, repoID int64, where string, args
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return nil, err
 	}
-	out, err := queryAll(ctx, e.db, func(rows *sql.Rows) (QueueEntry, error) { return scanQueueEntry(rows.Scan) },
+	out := statedb.All(e.db, func(rows *sql.Rows) (QueueEntry, error) { return scanQueueEntry(rows.Scan) },
 		`SELECT `+queueEntryColumns+` `+queueEntryFrom+` WHERE `+where+` ORDER BY e.position`, args...)
-	if err != nil {
-		return nil, err
-	}
 	for i := range out {
-		if out[i], err = e.queueEntry(ctx, out[i]); err != nil {
-			return nil, err
-		}
+		out[i] = e.queueEntry(ctx, out[i])
 	}
 	return out, nil
 }

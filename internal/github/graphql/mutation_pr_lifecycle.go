@@ -38,15 +38,15 @@ import (
 // pullRefusals are a lifecycle mutation's answers to the check's
 // refusals: FORBIDDEN for who may not (believed, as issueRefusals'), and
 // NOT_IMPLEMENTED naming the case for the rest (no capture shows them).
-func pullRefusals(ctx context.Context, mutation, id string) refusals {
-	field := lowerFirst(mutation)
+func pullRefusals(ctx context.Context, id string) refusals {
+	field := fieldName(ctx)
 	ni := func(what string) func() error {
 		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
 	}
-	rf := issueRefusals(ctx, mutation, id)
-	rf.invalid = ni("an input the domain refuses (a title, branch or state it refuses)")
-	rf.reference = ni("a branch, label, milestone or user that isn't there")
-	rf.exists = ni("a pull request joining branches an open one already joins, or a change already made")
+	rf := issueRefusals(ctx, id)
+	rf.Invalid = ni("an input the domain refuses (a title, branch or state it refuses)")
+	rf.Reference = ni("a branch, label, milestone or user that isn't there")
+	rf.Exists = ni("a pull request joining branches an open one already joins, or a change already made")
 	return rf
 }
 
@@ -61,10 +61,7 @@ func pullRefusals(ctx context.Context, mutation, id string) refusals {
 // repository, a blank title, a headRepositoryId that disagrees with
 // headRefName or isn't in the network, and every refusal the domain makes.
 func (m mutationResolver) CreatePullRequest(ctx context.Context, input model.CreatePullRequestInput) (*model.CreatePullRequestPayload, error) {
-	const mutation, field = "CreatePullRequest", "createPullRequest"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
+	const field = "createPullRequest"
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
@@ -99,13 +96,13 @@ func (m mutationResolver) CreatePullRequest(ctx context.Context, input model.Cre
 	if open.Cross() {
 		open.MaintainerCanModify = input.MaintainerCanModify == nil || *input.MaintainerCanModify
 	}
-	rf := pullRefusals(ctx, mutation, input.RepositoryID)
+	rf := pullRefusals(ctx, input.RepositoryID)
 	// Who may not open one (a reader of a repository, from its own branch)
 	// isn't captured, as REST's pulls/create refuses it unrecorded.
-	rf.notAllowed = func() error {
+	rf.NotAllowed = func() error {
 		return notImplementedArg("Mutation." + field + ": GitHub's answer to a caller who may not open a pull request from this head")
 	}
-	w, err := m.r.commandWrite(ctx, "Mutation."+field, open, rf)
+	w, err := m.r.commandWrite(ctx, open, rf)
 	if err != nil {
 		return nil, err
 	}
@@ -168,9 +165,6 @@ func (r *Resolver) headRepository(ctx context.Context, field string, repo orgdb.
 // repository's, a viewer the owner blocked). A locked conversation doesn't
 // matter: a lock is on comments.
 func (r *Resolver) lifecyclePull(ctx context.Context, field, id string) (prdb.Pull, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return prdb.Pull{}, err
-	}
 	p, err := r.draftSubject(ctx, field, id)
 	if err != nil {
 		return prdb.Pull{}, err
@@ -191,7 +185,7 @@ func (r *Resolver) lifecyclePull(ctx context.Context, field, id string) (prdb.Pu
 // change of maintainerCanModify (as REST's), projects, a blank title, and
 // reopening a merged pull request.
 func (m mutationResolver) UpdatePullRequest(ctx context.Context, input model.UpdatePullRequestInput) (*model.UpdatePullRequestPayload, error) {
-	const mutation, field = "UpdatePullRequest", "updatePullRequest"
+	const field = "updatePullRequest"
 	if len(input.ProjectIds) > 0 {
 		return nil, notImplementedArg("Mutation." + field + " with projects")
 	}
@@ -219,7 +213,7 @@ func (m mutationResolver) UpdatePullRequest(ctx context.Context, input model.Upd
 	if input.State != nil {
 		ask.State = prdomain.State(strings.ToLower(string(*input.State)))
 	}
-	if err := m.r.updatePull(ctx, mutation, input.PullRequestID, p, ask); err != nil {
+	if err := m.r.updatePull(ctx, input.PullRequestID, p, ask); err != nil {
 		return nil, err
 	}
 	pr, err := m.r.pullByID(ctx, p.ID)
@@ -241,10 +235,10 @@ func baseRefusals(rf refusals, field string) refusals {
 	ni := func(what string) func() error {
 		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
 	}
-	rf.invalid = ni("a pull request title or " + pullwrite.BaseInvalid)
-	rf.reference = ni(pullwrite.BaseMissing)
-	rf.exists = ni(pullwrite.BaseDuplicate)
-	rf.cases = append(rf.cases, refusalCase{err: prdomain.ErrBaseChangeUnmodelled, answer: func() error {
+	rf.Invalid = ni("a pull request title or " + pullwrite.BaseInvalid)
+	rf.Reference = ni(pullwrite.BaseMissing)
+	rf.Exists = ni(pullwrite.BaseDuplicate)
+	rf.Cases = append(rf.Cases, refusalCase{Err: prdomain.ErrBaseChangeUnmodelled, Answer: func() error {
 		return notImplementedArg("Mutation." + field + " with " + pullwrite.BaseUnmodelled)
 	}})
 	return rf
@@ -252,13 +246,13 @@ func baseRefusals(rf refusals, field string) refusals {
 
 // updatePull updates p, which id names, as ask says (pullwrite.Update, as REST's
 // pulls/update), and answers for the mutation if it can't be.
-func (r *Resolver) updatePull(ctx context.Context, mutation, id string, p prdb.Pull, ask pullwrite.PullUpdate) error {
-	field := lowerFirst(mutation)
-	out, err := pullwrite.Update(p, ask, r.writeAll(ctx, "Mutation."+field))
+func (r *Resolver) updatePull(ctx context.Context, id string, p prdb.Pull, ask pullwrite.PullUpdate) error {
+	field := fieldName(ctx)
+	out, err := pullwrite.Update(p, ask, r.writeAll(ctx))
 	if err != nil {
 		return err
 	}
-	rf := pullRefusals(ctx, mutation, id)
+	rf := pullRefusals(ctx, id)
 	switch out.Result {
 	case pullwrite.Updated:
 		return nil
@@ -269,12 +263,12 @@ func (r *Resolver) updatePull(ctx context.Context, mutation, id string, p prdb.P
 	case pullwrite.UpdateBaseRefused:
 		rf = baseRefusals(rf, field)
 	case pullwrite.UpdateReopenRefused:
-		rf.invalid = func() error {
+		rf.Invalid = func() error {
 			return notImplementedArg("Mutation." + field + ": GitHub's answer to " + pullwrite.ReopenInvalid)
 		}
 	case pullwrite.UpdateEditRefused, pullwrite.UpdateFacetRefused, pullwrite.UpdateCloseRefused:
 	}
-	return rf.refused("Mutation."+field, out.Refusal)
+	return rf.Of(field, out.Refusal)
 }
 
 // facetUpdates are the issue facet's writes updatePullRequest's labelIds,
@@ -325,7 +319,7 @@ func (r *Resolver) facetUpdates(ctx context.Context, p prdb.Pull, input model.Up
 // left as it is (believed, as closeIssue's and REST's). A merged one is not
 // implemented.
 func (m mutationResolver) ClosePullRequest(ctx context.Context, input model.ClosePullRequestInput) (*model.ClosePullRequestPayload, error) {
-	pr, err := m.r.setState(ctx, "ClosePullRequest", input.PullRequestID, prdomain.Closed)
+	pr, err := m.r.setState(ctx, input.PullRequestID, prdomain.Closed)
 	if err != nil {
 		return nil, err
 	}
@@ -336,7 +330,7 @@ func (m mutationResolver) ClosePullRequest(ctx context.Context, input model.Clos
 // one is left as it is (believed, as reopenIssue's). A merged one is not
 // implemented.
 func (m mutationResolver) ReopenPullRequest(ctx context.Context, input model.ReopenPullRequestInput) (*model.ReopenPullRequestPayload, error) {
-	pr, err := m.r.setState(ctx, "ReopenPullRequest", input.PullRequestID, prdomain.Open)
+	pr, err := m.r.setState(ctx, input.PullRequestID, prdomain.Open)
 	if err != nil {
 		return nil, err
 	}
@@ -344,8 +338,8 @@ func (m mutationResolver) ReopenPullRequest(ctx context.Context, input model.Reo
 }
 
 // setState closes or reopens the pull request, and reads it back.
-func (r *Resolver) setState(ctx context.Context, mutation, id string, to prdomain.State) (*model.PullRequest, error) {
-	field := lowerFirst(mutation)
+func (r *Resolver) setState(ctx context.Context, id string, to prdomain.State) (*model.PullRequest, error) {
+	field := fieldName(ctx)
 	p, err := r.lifecyclePull(ctx, field, id)
 	if err != nil {
 		return nil, err
@@ -353,7 +347,7 @@ func (r *Resolver) setState(ctx context.Context, mutation, id string, to prdomai
 	if p.State == prdomain.Merged {
 		return nil, notImplementedArg("Mutation." + field + " of a merged pull request")
 	}
-	if err := r.updatePull(ctx, mutation, id, p, pullwrite.PullUpdate{State: to}); err != nil {
+	if err := r.updatePull(ctx, id, p, pullwrite.PullUpdate{State: to}); err != nil {
 		return nil, err
 	}
 	return r.pullByID(ctx, p.ID)
@@ -421,13 +415,13 @@ type reviewRequest struct {
 // input is a set). Not implemented: naming no one (GitHub's answer isn't
 // captured, as REST's), and replacing while a team is asked (whether a
 // team the viewer can't see would be taken off isn't known).
-func (r *Resolver) requestReviews(ctx context.Context, mutation string, p prdb.Pull, req reviewRequest) error {
-	field := lowerFirst(mutation)
+func (r *Resolver) requestReviews(ctx context.Context, p prdb.Pull, req reviewRequest) error {
+	field := fieldName(ctx)
 	if len(req.users) == 0 && len(req.teams) == 0 {
 		return notImplementedArg("Mutation." + field + ": GitHub's answer to a review request naming no reviewer")
 	}
 	if !p.Repository.Permission.AtLeast(orgdomain.Write) {
-		return noPermission(viewerOf(ctx), mutation)
+		return noPermission(ctx)
 	}
 	now, err := r.reviewRequestsOf(ctx, p)
 	if err != nil {
@@ -442,24 +436,24 @@ func (r *Resolver) requestReviews(ctx context.Context, mutation string, p prdb.P
 		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
 	}
 	user := refusals{
-		notAllowed: ni("asking a user who can't see the repository"),
-		invalid:    ni("asking the pull request's author to review it"),
-		reference:  ni("asking a reviewer who isn't a user"),
-		exists:     ni("asking a user already asked to review"),
-		blocked:    ni("a review request by a user the repository's owner blocked"),
+		NotAllowed: ni("asking a user who can't see the repository"),
+		Invalid:    ni("asking the pull request's author to review it"),
+		Reference:  ni("asking a reviewer who isn't a user"),
+		Exists:     ni("asking a user already asked to review"),
+		Blocked:    ni("a review request by a user the repository's owner blocked"),
 	}
 	team := refusals{
-		notAllowed: ni("asking a team without access to the repository"),
-		invalid:    ni("asking a team with review assignment on, whose members GitHub asks in its place"),
-		reference:  ni("asking a team the caller can't see"),
-		exists:     ni("asking a team already asked to review"),
-		blocked:    ni("a review request by a user the repository's owner blocked"),
+		NotAllowed: ni("asking a team without access to the repository"),
+		Invalid:    ni("asking a team with review assignment on, whose members GitHub asks in its place"),
+		Reference:  ni("asking a team the caller can't see"),
+		Exists:     ni("asking a team already asked to review"),
+		Blocked:    ni("a review request by a user the repository's owner blocked"),
 	}
 	if !req.union {
 		for _, login := range now.users {
 			if !folded(req.users, login) {
 				payloads = append(payloads, prdomain.PRReviewRequestRemoved{Repo: p.Repo, Number: p.Number, Reviewer: login})
-				rfs = append(rfs, refusals{reference: ni("removing a review request that isn't there")})
+				rfs = append(rfs, refusals{Reference: ni("removing a review request that isn't there")})
 			}
 		}
 	}
@@ -475,7 +469,8 @@ func (r *Resolver) requestReviews(ctx context.Context, mutation string, p prdb.P
 			rfs = append(rfs, team)
 		}
 	}
-	return r.commandAll(ctx, "Mutation."+field, payloads, rfs)
+	_, err = r.commandAll(ctx, payloads, rfs)
+	return err
 }
 
 // reviewRequestPayload is the pull request and the actor after a review
@@ -523,7 +518,7 @@ func distinctFolded(list []string) []string {
 // (believed: REST's pulls/request-reviewers, captured, as the same write).
 // Bots are not implemented.
 func (m mutationResolver) RequestReviews(ctx context.Context, input model.RequestReviewsInput) (*model.RequestReviewsPayload, error) {
-	const mutation, field = "RequestReviews", "requestReviews"
+	const field = "requestReviews"
 	if len(input.BotIds) > 0 {
 		return nil, notImplementedArg("Mutation." + field + " of a bot")
 	}
@@ -540,7 +535,7 @@ func (m mutationResolver) RequestReviews(ctx context.Context, input model.Reques
 	if req.teams, err = m.r.teamsOfNodes(ctx, field, p.Repository, input.TeamIds); err != nil {
 		return nil, err
 	}
-	if err := m.r.requestReviews(ctx, mutation, p, req); err != nil {
+	if err := m.r.requestReviews(ctx, p, req); err != nil {
 		return nil, err
 	}
 	pr, actor, err := m.r.reviewRequestPayload(ctx, p)
@@ -558,7 +553,7 @@ func (m mutationResolver) RequestReviews(ctx context.Context, input model.Reques
 // (believed). A login that is no user, a team of another organisation or
 // one the viewer can't see, and bots are not implemented.
 func (m mutationResolver) RequestReviewsByLogin(ctx context.Context, input model.RequestReviewsByLoginInput) (*model.RequestReviewsByLoginPayload, error) {
-	const mutation, field = "RequestReviewsByLogin", "requestReviewsByLogin"
+	const field = "requestReviewsByLogin"
 	if len(input.BotLogins) > 0 {
 		return nil, notImplementedArg("Mutation." + field + " of a bot")
 	}
@@ -585,7 +580,7 @@ func (m mutationResolver) RequestReviewsByLogin(ctx context.Context, input model
 		}
 		req.teams = append(req.teams, t.Slug)
 	}
-	if err := m.r.requestReviews(ctx, mutation, p, req); err != nil {
+	if err := m.r.requestReviews(ctx, p, req); err != nil {
 		return nil, err
 	}
 	pr, actor, err := m.r.reviewRequestPayload(ctx, p)
@@ -604,7 +599,7 @@ func (m mutationResolver) RequestReviewsByLogin(ctx context.Context, input model
 // pulls/rerequest-reviewers; believed). A user who hasn't reviewed, a team no
 // review was made for, one already asked, bots and naming no one are not implemented.
 func (m mutationResolver) RerequestReviews(ctx context.Context, input model.RerequestReviewsInput) (*model.RerequestReviewsPayload, error) {
-	const mutation, field = "RerequestReviews", "rerequestReviews"
+	const field = "rerequestReviews"
 	switch {
 	case len(input.BotIds) > 0:
 		return nil, notImplementedArg("Mutation." + field + " of a bot")
@@ -624,7 +619,7 @@ func (m mutationResolver) RerequestReviews(ctx context.Context, input model.Rere
 		return nil, err
 	}
 	if !p.Repository.Permission.AtLeast(orgdomain.Write) {
-		return nil, noPermission(viewerOf(ctx), mutation)
+		return nil, noPermission(ctx)
 	}
 	now, err := m.r.reviewRequestsOf(ctx, p)
 	if err != nil {
@@ -634,7 +629,7 @@ func (m mutationResolver) RerequestReviews(ctx context.Context, input model.Rere
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.commandAll(ctx, "Mutation."+field, payloads, rfs); err != nil {
+	if _, err := m.r.commandAll(ctx, payloads, rfs); err != nil {
 		return nil, err
 	}
 	pr, actor, err := m.r.reviewRequestPayload(ctx, p)
@@ -676,13 +671,13 @@ func (r *Resolver) rerequests(ctx context.Context, field string, p prdb.Pull, no
 		}
 		payloads = append(payloads, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Reviewer: login})
 		rfs = append(rfs, refusals{
-			notAllowed: func() error {
+			NotAllowed: func() error {
 				return notImplementedArg("Mutation." + field + ": GitHub's answer to rerequesting a user who can no longer see the repository")
 			},
-			invalid: func() error {
+			Invalid: func() error {
 				return notImplementedArg("Mutation." + field + ": GitHub's answer to asking the pull request's author to review it")
 			},
-			blocked: func() error {
+			Blocked: func() error {
 				return notImplementedArg("Mutation." + field + ": GitHub's answer to a rerequest by a user the repository's owner blocked")
 			},
 		})
@@ -697,13 +692,13 @@ func (r *Resolver) rerequests(ctx context.Context, field string, p prdb.Pull, no
 		}
 		payloads = append(payloads, prdomain.PRReviewRequested{Repo: p.Repo, Number: p.Number, Team: slug})
 		rfs = append(rfs, refusals{
-			notAllowed: func() error {
+			NotAllowed: func() error {
 				return notImplementedArg("Mutation." + field + ": GitHub's answer to rerequesting a team without access to the repository")
 			},
-			invalid: func() error {
+			Invalid: func() error {
 				return notImplementedArg("Mutation." + field + ": GitHub's answer to asking a team with review assignment on, whose members GitHub asks in its place")
 			},
-			blocked: func() error {
+			Blocked: func() error {
 				return notImplementedArg("Mutation." + field + ": GitHub's answer to a rerequest by a user the repository's owner blocked")
 			},
 		})

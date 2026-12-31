@@ -3,7 +3,6 @@ package rest
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -179,9 +178,6 @@ func userCreate(login string, req *oas.ReposCreateForAuthenticatedUserReq) creat
 // issues-rest and issues-graphql, admin creating; the refusals are believed).
 func (s *service) ReposCreateInOrg(ctx context.Context, req *oas.ReposCreateInOrgReq, params oas.ReposCreateInOrgParams) (oas.ReposCreateInOrgRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.org(ctx, x, v, params.Org)
 	if err != nil {
 		return nil, err
@@ -197,9 +193,6 @@ func (s *service) ReposCreateInOrg(ctx context.Context, req *oas.ReposCreateInOr
 // the viewer's own account (believed: not captured; org-writes.sh has it).
 func (s *service) ReposCreateForAuthenticatedUser(ctx context.Context, req *oas.ReposCreateForAuthenticatedUserReq) (oas.ReposCreateForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	a, err := s.user(ctx, x, v, genericDocs)
 	if err != nil {
 		return nil, err
@@ -242,15 +235,15 @@ func (s *service) createRepo(ctx context.Context, x *exchange, v auth.Viewer, c 
 		return nil, err
 	}
 	if err := s.command(x, v, p, refusals{
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgNeedOrgAdmin) },
-		exists: func() error {
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgNeedOrgAdmin) },
+		Exists: func() error {
 			return x.validationFailed(msgCreateFailed, nameError(msgNameTaken))
 		},
 		// The name was checked above, so the domain's ErrInvalid is a merge
 		// or squash title and message GitHub doesn't pair, or no merge
 		// method left allowed.
-		invalid: func() error { return x.validationFailed(msgCreateFailed, commitFieldError(p.RepoSettingsChange)) },
-		cases:   []refusalCase{x.noMergeMethod(msgCreateFailed)},
+		Invalid: func() error { return x.validationFailed(msgCreateFailed, commitFieldError(p.RepoSettingsChange)) },
+		Cases:   []refusalCase{x.noMergeMethod(msgCreateFailed)},
 	}); err != nil {
 		return nil, err
 	}
@@ -287,9 +280,6 @@ func (x *exchange) checkRepoName(name string) error {
 // (captured: new-repos 079 on).
 func (s *service) ReposDelete(ctx context.Context, params oas.ReposDeleteParams) (oas.ReposDeleteRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -312,17 +302,14 @@ func (s *service) ReposDelete(ctx context.Context, params oas.ReposDeleteParams)
 	if err := x.requireScope(needAdmin, "delete_repo"); err != nil {
 		return nil, err
 	}
-	forks, err := s.reader.ForkCount(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("fork count: %w", err)
-	}
+	forks := s.reader.ForkCount(ctx, r.ID)
 	if forks > 0 {
 		// What becomes of the forks isn't modelled (orgdomain.RepoDeleted).
 		return nil, x.notImplemented("deleting a repository with forks")
 	}
 	// The domain's rule beyond the admin: an organisation that doesn't let
 	// members delete repositories (card 066).
-	if err := s.command(x, v, orgdomain.RepoDeleted{Repo: r.FullName()}, refusals{notAllowed: needAdmin}); err != nil {
+	if err := s.command(x, v, orgdomain.RepoDeleted{Repo: r.FullName()}, refusals{NotAllowed: needAdmin}); err != nil {
 		return nil, err
 	}
 	return &oas.ReposDeleteNoContent{}, nil

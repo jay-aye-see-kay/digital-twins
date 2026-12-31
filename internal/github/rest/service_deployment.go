@@ -61,9 +61,6 @@ func (s *service) deploymentReadRepo(ctx context.Context, x *exchange, v auth.Vi
 // checks. One who sees the repository and may not write is refused as a
 // status's poster is (statusNeedsPush, believed).
 func (s *service) deploymentWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	if err := x.requireAccepted(x.notFound); err != nil {
 		return orgdb.Repo{}, err
 	}
@@ -91,16 +88,16 @@ func (s *service) deploymentNeedsPush(x *exchange, r orgdb.Repo) error {
 // deployment write, besides the operation's own cases.
 func (s *service) deploymentRefusals(x *exchange, v auth.Viewer, r orgdb.Repo, cases ...refusalCase) refusals {
 	return refusals{
-		cases: append(cases, refusalCase{err: prdomain.ErrDeploymentUnmodelled, detail: func(err error) error {
+		Cases: append(cases, refusalCase{Err: prdomain.ErrDeploymentUnmodelled, Detail: func(err error) error {
 			return x.notImplemented(prdomain.DeploymentCase(err))
 		}}),
-		notAllowed: func() error {
+		NotAllowed: func() error {
 			if auth.IsBot(v) {
 				return x.bot()
 			}
 			return s.deploymentNeedsPush(x, r)
 		},
-		reference: x.notFound,
+		Reference: x.notFound,
 	}
 }
 
@@ -210,11 +207,7 @@ func (s *service) ReposGetDeployment(ctx context.Context, params oas.ReposGetDep
 	if err != nil {
 		return nil, err
 	}
-	var out oas.Deployment
-	if err := decodeInto(x.deploymentObj(r.FullName(), d), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Deployment](x.deploymentObj(r.FullName(), d))
 }
 
 // ReposCreateDeployment is POST /repos/{owner}/{repo}/deployments: 201 with
@@ -232,7 +225,7 @@ func (s *service) ReposCreateDeployment(ctx context.Context, req *oas.ReposCreat
 	if err != nil {
 		return nil, err
 	}
-	w, err := s.commandWrite(x, v, p, s.deploymentRefusals(x, v, r, refusalCase{err: prdomain.ErrDeploymentContexts, detail: func(err error) error {
+	w, err := s.commandWrite(x, v, p, s.deploymentRefusals(x, v, r, refusalCase{Err: prdomain.ErrDeploymentContexts, Detail: func(err error) error {
 		contexts := []*obj{}
 		for _, c := range prdomain.RefusedDeploymentContexts(err) {
 			contexts = append(contexts, newObj().set("context", c.Context).set("state", string(c.State)))
@@ -249,11 +242,7 @@ func (s *service) ReposCreateDeployment(ctx context.Context, req *oas.ReposCreat
 	if err != nil {
 		return nil, fmt.Errorf("%w: deployment %d: %w", errDeploymentLost, w.Seq, err)
 	}
-	var out oas.Deployment
-	if err := decodeInto(x.deploymentObj(r.FullName(), d), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Deployment](x.deploymentObj(r.FullName(), d))
 }
 
 // deploymentPayload is the write a create-deployment body asks for, with
@@ -347,7 +336,7 @@ func (s *service) ReposDeleteDeployment(ctx context.Context, params oas.ReposDel
 	if err != nil {
 		return nil, err
 	}
-	err = s.command(x, v, prdomain.DeploymentDeleted{Repo: r.FullName(), Deployment: d.ID}, s.deploymentRefusals(x, v, r, refusalCase{err: prdomain.ErrDeploymentActive, answer: func() error {
+	err = s.command(x, v, prdomain.DeploymentDeleted{Repo: r.FullName(), Deployment: d.ID}, s.deploymentRefusals(x, v, r, refusalCase{Err: prdomain.ErrDeploymentActive, Answer: func() error {
 		x.problem = &problem{status: http.StatusUnprocessableEntity, message: msgValidationFailed, docs: x.op.docs, errorTexts: []string{msgDeploymentActive}}
 		return ErrProblem
 	}}))
@@ -398,11 +387,7 @@ func (s *service) deploymentStatus(ctx context.Context, x *exchange, v auth.View
 	if err != nil {
 		return nil, fmt.Errorf("deployment status: %w", err)
 	}
-	var out oas.DeploymentStatus
-	if err := decodeInto(x.deploymentStatusObj(r.FullName(), st, false), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.DeploymentStatus](x.deploymentStatusObj(r.FullName(), st, false))
 }
 
 // ReposGetDeploymentStatus is GET

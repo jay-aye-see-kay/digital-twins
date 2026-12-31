@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/writetypes"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
@@ -20,14 +21,15 @@ type Cell struct {
 func Columns() map[string]func(writetypes.Row) bool {
 	return map[string]func(writetypes.Row) bool{
 		"gate":  func(r writetypes.Row) bool { return r.Gate },
-		"size":  func(r writetypes.Row) bool { return r.Size },
 		"rules": func(r writetypes.Row) bool { return r.Rules },
+		// package_roles goes by it too, which pkgdb's tests check.
+		"access": func(r writetypes.Row) bool { return r.Access },
 	}
 }
 
 // columnOf is the column that says when a system runs, "" for one without.
 func columnOf(system string) string {
-	return map[string]string{"checks_gate": "gate", "repo_size": "size", "effective_rules": "rules", "branch_layers": "rules", "reviews": "rules"}[system]
+	return map[string]string{"checks_gate": "gate", "branch_layers": "rules", "reviews": "rules", "permissions": "access"}[system]
 }
 
 // Seen is what modules of EverywhereSeen have seen: which types there were, which cells'
@@ -78,8 +80,25 @@ func reads(column string) []watch {
 			{"pull_commits", nil, ""},
 			{"pull_commits_before", nil, ""},
 		}
-	case "size":
-		return []watch{{"repo_blobs", nil, ""}, {"git_files", nil, ""}, {"repos", []string{"network_id"}, ""}}
+	case "access":
+		return []watch{
+			{"repos", []string{"owner_id", "visibility"}, ""},
+			{"actors", []string{"kind"}, "row.kind IN ('User', 'Bot')"},
+			{"orgs", []string{"base_permission"}, ""},
+			{"memberships", []string{"role", "state"}, ""},
+			{"collaborations", []string{"permission"}, ""},
+			{"teams", []string{"parent_id"}, ""},
+			{"team_members", []string{"team_id", "user_id"}, ""},
+			{"team_repos", []string{"permission"}, ""},
+			{"app_webhooks", []string{"app_id"}, ""},
+			{"installations", []string{"selection"}, ""},
+			{"installation_repos", nil, ""},
+			{"installation_permissions", nil, ""},
+			{"installation_tokens", []string{"installation_id", "ended"}, ""},
+			{"installation_token_permissions", nil, ""},
+			{"installation_token_repos", nil, ""},
+			{"revoked_tokens", nil, ""},
+		}
 	}
 	return []watch{
 		{"branch_rules", nil, ""},
@@ -111,11 +130,10 @@ func writes(column string) []watch {
 			"checks_gate", "checks_behind", "conversations_open", "base_locked", "signatures",
 			"before_checks_gate", "before_checks_behind", "before_conversations_open", "before_base_locked", "before_signatures",
 		}, ""}}
-	case "size":
-		return []watch{{"repos", []string{"size"}, ""}}
+	case "access":
+		return []watch{{"repo_permissions", nil, ""}}
 	}
 	return []watch{
-		{"effective_rules", nil, ""},
 		{"branch_layers", nil, ""},
 		{"pulls", []string{"review_decision", "review_asked", "review_unknown"}, ""},
 		{"reviews", []string{"dismissed"}, ""},
@@ -123,22 +141,28 @@ func writes(column string) []watch {
 }
 
 // EverywhereSeen is Everywhere, which notes in seen what happens in a world.
-func EverywhereSeen(seen *Seen, world string) statedb.Module {
-	m, s := Everywhere(), seeing{seen, world}
-	m.Schema, m.Systems = s.schema(m.Schema), s.systems(m.Systems)
-	return m
+func EverywhereSeen(seen *Seen, world string) Narrowed {
+	n, s := Everywhere(), seeing{seen, world}
+	n.Pulls.Schema = s.schema(n.Pulls.Schema) // of the organisations' tables too, which are there by then
+	n.Orgs.Systems, n.Pulls.Systems = s.systems(n.Orgs.Systems), s.systems(n.Pulls.Systems)
+	n.Pulls.Systems = append(n.Pulls.Systems, statedb.System{Name: "seen", Run: func(tx statedb.Tx, _ write.Write) {
+		tx.ExecAll(`DELETE FROM seen_touched`)
+	}})
+	return n
 }
 
-// Turned is New with one cell of the table that says yes turned to no.
-func Turned(cell Cell) statedb.Module {
-	m := Module()
-	for i, s := range m.Systems {
-		if columnOf(s.Name) == cell.Column {
-			m.Systems[i].Runs = maps.Clone(s.Runs)
-			m.Systems[i].Runs[cell.Type] = false
+// Turned are the two with one cell of the table that says yes turned to no.
+func Turned(cell Cell) Narrowed {
+	n := Narrowed{orgdb.Module(), Module()}
+	for _, m := range []statedb.Module{n.Orgs, n.Pulls} {
+		for i, s := range m.Systems {
+			if columnOf(s.Name) == cell.Column {
+				m.Systems[i].Runs = maps.Clone(s.Runs)
+				m.Systems[i].Runs[cell.Type] = false
+			}
 		}
 	}
-	return m
+	return n
 }
 
 func readsOf(column string) string  { return "reads " + column }
@@ -207,9 +231,7 @@ func (m seeing) systems(systems []statedb.System) []statedb.System {
 			m.touched(tx, w, column, writesOf(column), m.seen.Changed)
 		}
 	}
-	return append(systems, statedb.System{Name: "seen", Run: func(tx statedb.Tx, _ write.Write) {
-		tx.ExecAll(`DELETE FROM seen_touched`)
-	}})
+	return systems
 }
 
 // touched notes the first write after which something was, by its tables.

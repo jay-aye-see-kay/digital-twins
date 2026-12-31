@@ -3,12 +3,12 @@
 // far from the domain need of every type. The handlers stay where they are: the table only says
 // that each decision was made, and how.
 //
-// The webhook outbox (internal/webhook) and some of the state's systems (prdb) read it. It
+// The webhook outbox (internal/webhook) and some of the state's systems (orgdb, prdb, pkgdb) read it. It
 // depends only on package write, so that any package can.
 //
 // # Rows
 //
-//	type | gate | size | rules | webhook
+//	type | gate | rules | access | webhook
 //
 // The type is the write's, as its payload's WriteType has it, and the file is
 // its domain's: orgdomain's are in org.txt. No cell is ever empty.
@@ -20,15 +20,20 @@
 //
 // Gate is whether the state's checks_gate runs after such a write (gate), or not
 // (no gate): the type can change what the checks, threads, commits or rules of a base branch
-// say of an open pull request. Size is the same of repo_size (size, or no size): the type can
-// give a repository a file version it hadn't. A type that has one of those two needs its case in
-// prdb, gate.go or size.go, which fails the write without. A system that decides by itself
+// say of an open pull request. A type that has it needs its case in prdb's gate.go, which fails the
+// write without. A system that decides by itself
 // what to do with every write has no column.
 //
-// Rules is whether effective_rules, branch_layers and reviews run (rules), or not (no rules):
+// Rules is whether branch_layers and reviews run (rules), or not (no rules):
 // the type can move, make or delete a branch, change a rule, a ruleset or the default branch,
 // open a pull request or change its base, files or reviews, or change who may write to a
 // repository, who is in a team, or whom a CODEOWNERS file means by a name.
+//
+// Access is whether permissions and package_roles run (access), or not (no access): the type
+// can change who may do what in a repository or with a package: an account, a repository, who
+// owns, sees or is given one, who is in an organisation or a team, or what an App's
+// installation has. A token's own access is written with the token, so its types say no. A
+// wrong no is somebody who goes on reading what was taken from them.
 //
 // A yes that nothing needs costs time after each such write, and a wrong no leaves a wrong
 // answer. TestNarrowSystemsMissNothing of prdb finds both: each yes must be seen to matter
@@ -75,8 +80,8 @@ type Row struct {
 	// Silent is why the type causes no webhook event, and empty when a family
 	// names it.
 	Silent string
-	// Gate, Size and Rules are whether the systems of each run for it.
-	Gate, Size, Rules bool
+	// Gate, Rules and Access are whether the systems of each run for it.
+	Gate, Rules, Access bool
 	// file is the row's file, and at its file and line.
 	file, at string
 }
@@ -208,12 +213,12 @@ func parseRow(line, file string, n int) (Row, error) {
 	}
 	r := Row{Type: write.Type(cols[0]), file: file, at: fmt.Sprintf("%s:%d", file, n)}
 	if len(cols) != 5 || slices.Contains(cols, "") {
-		return r, r.bad("a row is type | gate | size | rules | webhook, with no cell empty")
+		return r, r.bad("a row is type | gate | rules | access | webhook, with no cell empty")
 	}
 	for i, runs := range map[int]struct {
 		name string
 		to   *bool
-	}{1: {"gate", &r.Gate}, 2: {"size", &r.Size}, 3: {"rules", &r.Rules}} {
+	}{1: {"gate", &r.Gate}, 2: {"rules", &r.Rules}, 3: {"access", &r.Access}} {
 		if *runs.to = cols[i] == runs.name; !*runs.to && cols[i] != "no "+runs.name {
 			return r, r.bad("%s is %q: say %s, or no %s", runs.name, cols[i], runs.name, runs.name)
 		}

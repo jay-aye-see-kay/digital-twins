@@ -2,7 +2,6 @@ package builddomain_test
 
 import (
 	"cmp"
-	"context"
 	"database/sql"
 	"fmt"
 	"reflect"
@@ -137,25 +136,14 @@ func (b *told) see(t *testing.T, w write.Write) {
 	b.was = now
 }
 
-func (b *told) check(t *testing.T, r *builddomain.Reader) {
+func (b *told) check(t *testing.T, db statedb.DB) {
 	t.Helper()
-	ctx := context.Background()
-	got, err := r.ByID(ctx, b.id)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := builddomain.BuildByID(db, b.id)
 	if got.State != b.was.State || got.REST != b.was.REST() || got.Finishes != b.finishes || got.Canceled != b.told.Canceled || got.Closed != b.told.Closed ||
 		!reflect.DeepEqual([]*time.Time{got.StartedAt, got.FailingAt, got.FinishedAt}, []*time.Time{b.started, b.failing, b.finished}) {
 		t.Fatalf("build %d is kept as %+v, and is %+v", b.ref.Build, got, b)
 	}
-	latest, err := r.JobsOf(ctx, []int64{b.id}, false, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	whole, err := r.JobsOf(ctx, []int64{b.id}, false, true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	latest, whole := builddomain.JobsOf(db, []int64{b.id}, false, false), builddomain.JobsOf(db, []int64{b.id}, false, true)
 	want := slices.DeleteFunc(slices.Clone(b.all), func(j *toldJob) bool { return j == nil })
 	if len(latest[b.id]) != len(b.jobs) || len(whole[b.id]) != len(want) {
 		t.Fatalf("build %d has %d jobs of %d, and is to have %d of %d", b.ref.Build, len(latest[b.id]), len(whole[b.id]), len(b.jobs), len(want))
@@ -311,7 +299,8 @@ func about(p write.Payload) builddomain.BuildRef {
 
 // TestKeptStatesAreTheFunctions: whatever happens to some builds at once, each row has
 // what jobs.Plan.Derive says of that build's own reports, after every write, and so
-// does a twin of its image.
+// does a twin of its image. What is kept in memory of builds is their rows, also after writes
+// that were rolled back.
 func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one story
 	t.Parallel()
 	r := rng.New(1)
@@ -342,7 +331,7 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one stor
 	}
 	defer tw.Close() //nolint:errcheck // a test's
 	open, order := map[builddomain.BuildRef]*told{}, []*told{}
-	seen, kinds := map[jobs.BuildState]int{}, map[write.Type]int{}
+	seen, kinds, mostKept := map[jobs.BuildState]int{}, map[write.Type]int{}, 0
 	last := statusOf(t, tw).Seq
 	// follow gives each write since the last time to its build, and checks what is kept of
 	// those that had any.
@@ -368,10 +357,14 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one stor
 			seen[b.was.State]++
 		}
 		return tw.Exclusive(func() error {
-			for _, b := range changed {
-				b.check(t, tw.Builds())
-			}
-			return nil
+			return tw.Ask(t.Context(), func(db statedb.DB) error {
+				for _, b := range changed {
+					b.check(t, db)
+				}
+				kept, err := builddomain.CheckLately(db)
+				mostKept = max(mostKept, kept)
+				return err
+			})
 		})
 	}
 	do := func(actor string, p write.Payload) error {
@@ -390,7 +383,12 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one stor
 				err = follow()
 			}
 		default:
-			if actor, p := order[r.IntN(len(order))].next(r); p != nil {
+			if actor, p := order[r.IntN(len(order))].next(r); p != nil && r.IntN(20) == 0 { // and one that goes with what is refused after it
+				if _, _, err := tw.Do(write.Draft{Actor: actor, Payload: p}, write.Draft{Actor: "nobody", Payload: p}); err == nil {
+					t.Fatalf("nobody did %+v", p)
+				}
+				err = follow()
+			} else if p != nil {
 				err = do(actor, p)
 			}
 		}
@@ -420,6 +418,10 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one stor
 		}
 	}
 
+	if mostKept < 2 {
+		t.Errorf("%d builds were kept", mostKept)
+	}
+
 	// And an image of it has them all as they are.
 	img, err := tw.Image()
 	if err != nil {
@@ -435,10 +437,12 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one stor
 	}
 	defer again.Close() //nolint:errcheck // a test's
 	if err := again.Exclusive(func() error {
-		for _, b := range order {
-			b.check(t, again.Builds())
-		}
-		return nil
+		return again.Ask(t.Context(), func(db statedb.DB) error {
+			for _, b := range order {
+				b.check(t, db)
+			}
+			return nil
+		})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -463,17 +467,11 @@ func TestDeletingScansNothing(t *testing.T) {
 	}
 	defer p.Close() //nolint:errcheck // a test's
 	p.Bind(start)
-	db, err := p.Read(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	keys, err := statedb.QueryAll(t.Context(), db, func(r *sql.Rows) ([4]string, error) {
+	db := p.Read(t.Context())
+	keys := statedb.All(db, func(r *sql.Rows) ([4]string, error) {
 		var k [4]string
 		return k, r.Scan(&k[0], &k[1], &k[2], &k[3])
 	}, `SELECT m.name, f."from", f."table", f.on_delete FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table'`)
-	if err != nil {
-		t.Fatal(err)
-	}
 	deleted := []string{"pipelines", "jobs", "api_tokens"} // by a write, and then what goes with them
 	for i := 0; i < len(deleted); i++ {
 		for _, k := range keys {
@@ -483,10 +481,7 @@ func TestDeletingScansNothing(t *testing.T) {
 			if k[3] == "CASCADE" && !slices.Contains(deleted, k[0]) {
 				deleted = append(deleted, k[0])
 			}
-			led, err := statedb.QueryAll(t.Context(), db, statedb.Column[string], `SELECT l.name FROM pragma_index_list(?) l JOIN pragma_index_info(l.name) c WHERE c.seqno = 0 AND c.name = ?`, k[0], k[1])
-			if err != nil {
-				t.Fatal(err)
-			}
+			led := statedb.All(db, statedb.Column[string], `SELECT l.name FROM pragma_index_list(?) l JOIN pragma_index_info(l.name) c WHERE c.seqno = 0 AND c.name = ?`, k[0], k[1])
 			if len(led) == 0 {
 				t.Errorf("%s.%s refers to %s, whose rows can be deleted, and no index begins with it", k[0], k[1], k[2])
 			}

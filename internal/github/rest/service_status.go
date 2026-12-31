@@ -88,9 +88,6 @@ func (s *service) statusesOf(ctx context.Context, v auth.Viewer, g prdb.GitObjec
 // resolves it.
 func (s *service) ReposCreateCommitStatus(ctx context.Context, req *oas.ReposCreateCommitStatusReq, params oas.ReposCreateCommitStatusParams) (*oas.StatusHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	if err := x.requireAccepted(x.notFound); err != nil {
 		return nil, err
 	}
@@ -116,10 +113,10 @@ func (s *service) ReposCreateCommitStatus(ctx context.Context, req *oas.ReposCre
 		return nil, err
 	}
 	w, err := s.commandWrite(x, v, p, refusals{
-		cases: []refusalCase{{err: prdomain.ErrStatusLimit, answer: func() error {
+		Cases: []refusalCase{{Err: prdomain.ErrStatusLimit, Answer: func() error {
 			return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceStatus, Code: "custom", Field: "context", Message: msgStatusLimit})
 		}}},
-		notAllowed: func() error {
+		NotAllowed: func() error {
 			if auth.IsBot(v) {
 				return x.bot()
 			}
@@ -241,19 +238,12 @@ func (s *service) ReposGetCombinedStatusForRef(ctx context.Context, params oas.R
 		}
 		objs = append(objs, o)
 	}
-	repo, err := s.repoObj(ctx, x, v, r)
-	if err != nil {
-		return nil, err
-	}
+	repo := s.repoObj(ctx, x, v, r)
 	commitURL := x.repoAPI(r.FullName()) + "/commits/" + c.SHA
 	o := newObj().set("state", string(combined.State)).set("statuses", objs).set("sha", c.SHA).
 		set("total_count", len(combined.Latest)).set("repository", repo).
 		set("commit_url", commitURL).set("url", commitURL+"/status")
-	var out oas.CombinedCommitStatus
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.CombinedCommitStatus](o)
 }
 
 // refRequired is what the layers of the branch a combined status's ref names

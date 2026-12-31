@@ -71,10 +71,7 @@ func (o organizationResolver) IssueTypes(ctx context.Context, obj *model.Organiz
 	if !org.ViewerIsMember {
 		return nil, notImplementedArg("Organization.issueTypes for a viewer who isn't a member")
 	}
-	ts, err := o.r.reader.IssueTypes(ctx, org.ID, false)
-	if err != nil {
-		return nil, fmt.Errorf("twin: %w", err)
-	}
+	ts := o.r.reader.IssueTypes(ctx, org.ID, false)
 	return issueTypeConnection(ctx, ts, after, before, first, last, orderBy)
 }
 
@@ -91,11 +88,7 @@ func (rr repositoryResolver) repoIssueTypes(ctx context.Context, obj *model.Repo
 	if repo.Owner.Kind != orgdb.KindOrganization {
 		return nil, nil
 	}
-	ts, err := rr.r.reader.IssueTypes(ctx, repo.Owner.ID, true)
-	if err != nil {
-		return nil, fmt.Errorf("twin: %w", err)
-	}
-	return ts, nil
+	return rr.r.reader.IssueTypes(ctx, repo.Owner.ID, true), nil
 }
 
 // IssueTypes is Repository.issueTypes (recorded: bravo's, the lab's three).
@@ -148,24 +141,23 @@ func (r *Resolver) memberIssueType(ctx context.Context, id string) (orgdb.IssueT
 func (r *Resolver) issueTypeNode(ctx context.Context, id string) (model.Node, error) {
 	t, _, err := r.memberIssueType(ctx, id)
 	if err != nil {
-		return nil, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return nil, nodeFail(err, id)
 	}
 	return issueTypeModel(t), nil
 }
 
-// ownedIssueType is the type a mutation's ID names, for a mutation past its
-// write gate: NOT_FOUND as node(id:) words it if the viewer can't see it
+// ownedIssueType is the type a mutation's ID names: NOT_FOUND as node(id:) words it if the viewer can't see it
 // (recorded: deleteIssueType of a deleted type), FORBIDDEN unless they own
 // its organisation (believed).
-func (r *Resolver) ownedIssueType(ctx context.Context, id, mutation string) (orgdb.IssueType, orgdb.Org, error) {
+func (r *Resolver) ownedIssueType(ctx context.Context, id string) (orgdb.IssueType, orgdb.Org, error) {
 	t, org, err := r.memberIssueType(ctx, id)
 	switch {
 	case errors.Is(err, orgdb.ErrNotFound):
-		return t, org, notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return t, org, unresolvable(id)
 	case err != nil:
 		return t, org, fmt.Errorf("twin: %w", err)
 	case !org.ViewerIsOwner:
-		return t, org, noPermission(viewerOf(ctx), mutation)
+		return t, org, noPermission(ctx)
 	}
 	return t, org, nil
 }

@@ -40,12 +40,9 @@ func (in *injector) inject(w http.ResponseWriter, r *http.Request, req faults.Re
 	var bySize func(int64) *faults.InForce
 	var err error
 	if graphQL {
-		rule, bySize, err = in.twin.QueryFaults(r.Context(), req)
+		rule, bySize = in.twin.QueryFaults(r.Context(), req)
 	} else {
-		rule, err = in.twin.MatchFault(r.Context(), req)
-	}
-	if err != nil {
-		return r, false, err
+		rule = in.twin.MatchFault(r.Context(), req)
 	}
 	if bySize != nil {
 		r = r.WithContext(faults.WithBySize(r.Context(), func(nodes int64) *faults.Rule {

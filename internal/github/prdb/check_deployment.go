@@ -45,10 +45,7 @@ func checkDeploymentCreated(db statedb.DB, w write.Write, p prdomain.DeploymentC
 		return err
 	}
 	if p.Merges() {
-		store, err := loadStore(db.Context(), db, a.ID)
-		if err != nil {
-			return err
-		}
+		store := loadStore(db, a.ID)
 		if tip, ok := store.Tip(a.DefaultBranch); ok && !store.IsAncestor(tip.SHA, p.SHA) {
 			return prdomain.UnmodelledDeployment("auto_merge of %s into %s, which is behind it: the merge GitHub makes, or its 409 for a conflict, isn't modelled (send \"auto_merge\": false)", a.DefaultBranch, p.Ref)
 		}
@@ -56,10 +53,7 @@ func checkDeploymentCreated(db statedb.DB, w write.Write, p prdomain.DeploymentC
 	if p.RequiredContexts != nil && len(p.RequiredContexts) == 0 {
 		return nil // whatever the commit has, which may be a lot
 	}
-	contexts, err := deploymentContexts(db, a.ID, p.SHA, ts(w))
-	if err != nil {
-		return err
-	}
+	contexts := deploymentContexts(db, a.ID, p.SHA, ts(w))
 	return p.Meets(contexts)
 }
 
@@ -68,15 +62,9 @@ func checkDeploymentCreated(db statedb.DB, w write.Write, p prdomain.DeploymentC
 // each check run, which reads pending until it is over, then success if it passed, was skipped or is
 // neutral, else failure. A run of an attempt or of a workflow run that a later one replaced isn't among
 // them. By name, a status before a run.
-func deploymentContexts(db statedb.DB, repo int64, sha, now string) ([]prdomain.DeploymentContext, error) {
-	statuses, err := latestStatuses(db.Context(), db, repo, sha)
-	if err != nil {
-		return nil, err
-	}
-	runs, err := gateRuns(db.Context(), db, repo, sha, now)
-	if err != nil {
-		return nil, err
-	}
+func deploymentContexts(db statedb.DB, repo int64, sha, now string) []prdomain.DeploymentContext {
+	statuses := latestStatuses(db, repo, sha)
+	runs := gateRuns(db, repo, sha, now, nil)
 	out := make([]prdomain.DeploymentContext, 0, len(statuses)+len(runs))
 	for _, s := range statuses {
 		out = append(out, prdomain.DeploymentContext{Context: s.context, State: s.state})
@@ -96,7 +84,7 @@ func deploymentContexts(db statedb.DB, repo int64, sha, now string) ([]prdomain.
 		out = append(out, c)
 	}
 	slices.SortStableFunc(out, func(a, b prdomain.DeploymentContext) int { return strings.Compare(a.Context, b.Context) })
-	return out, nil
+	return out
 }
 
 func checkDeploymentStatusCreated(db statedb.DB, w write.Write, p prdomain.DeploymentStatusCreated) error {

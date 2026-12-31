@@ -40,10 +40,7 @@ func (g PullGit) Patch() (string, error) {
 // PullGit returns a pull request's git range, or ErrNotFound if the viewer
 // can't see it.
 func (r *Reader) PullGit(ctx context.Context, v Viewer, pullID int64) (PullGit, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return PullGit{}, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requirePull(ctx, pullID)
 	if err != nil {
 		return PullGit{}, err
@@ -51,23 +48,12 @@ func (r *Reader) PullGit(ctx context.Context, v Viewer, pullID int64) (PullGit, 
 	// As every read of it does, it shows a push on its way only once it
 	// arrives (the push lag, lag.go).
 	var mergeBase, head sql.NullString
-	if err := e.db.QueryRowContext(ctx, `SELECT `+shownMergeBaseSHA+`, `+shownHeadSHA+` FROM pulls p WHERE p.id = ?`, pullID).Scan(&mergeBase, &head); err != nil {
-		return PullGit{}, fmt.Errorf("%w: pull request %d: %w", ErrInconsistent, pullID, err)
-	}
+	e.db.Row(`SELECT `+shownMergeBaseSHA+`, `+shownHeadSHA+` FROM pulls p WHERE p.id = ?`, []any{pullID}, &mergeBase, &head)
 	if !head.Valid {
-		return PullGit{}, fmt.Errorf("%w: pull request %d has no head commit", ErrInconsistent, pullID)
+		panic(fmt.Sprintf("pull request %d has no head commit", pullID))
 	}
-	commits, _, err := e.shownTables(ctx, pullID)
-	if err != nil {
-		return PullGit{}, err
-	}
-	shas, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT sha FROM `+commits+` WHERE pull_id = ? ORDER BY pos`, pullID)
-	if err != nil {
-		return PullGit{}, err
-	}
-	store, err := loadStore(ctx, e.db, ref.RepoID)
-	if err != nil {
-		return PullGit{}, err
-	}
+	commits, _ := e.shownTables(pullID)
+	shas := statedb.All(e.db, statedb.Column[string], `SELECT sha FROM `+commits+` WHERE pull_id = ? ORDER BY pos`, pullID)
+	store := loadStore(e.db, ref.RepoID)
 	return PullGit{Store: store, MergeBase: mergeBase.String, Head: head.String, Commits: shas}, nil
 }

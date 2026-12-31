@@ -1,10 +1,12 @@
 package rest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"slices"
@@ -12,11 +14,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ogen-go/ogen/middleware"
 	"github.com/ogen-go/ogen/ogenerrors"
 	"github.com/ogen-go/ogen/validate"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
@@ -30,7 +34,7 @@ import (
 //
 //	func (s *service) ReposDelete(ctx, params) (oas.ReposDeleteRes, error) {
 //		x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-//		// 1. authenticate: s.writeGate (anonymous 401; an App: auth.MayWrite)
+//		// 1. who may write at all was asked before it: writeGate
 //		// 2. permission, against the state, with GitHub's answers:
 //		//    404 for what the viewer can't see (s.repo), 403 for what it
 //		//    sees but may not change, x.requireAccepted for the token
@@ -50,99 +54,43 @@ import (
 // message. A refusal an operation doesn't map is a twin bug, a 500, never a
 // guess. A refused write writes nothing and leaves the clock where it was.
 
-// refusals map the check's refusal of a write (orgdomain.RefusalOf's
-// kinds) to the operation's GitHub answer. Each returns the operation's
-// error (an exchange.fail and the like); a nil one leaves that refusal
-// unmapped.
-type refusals struct {
-	notAllowed func() error // write.ErrNotAllowed: a rule says no
-	exists     func() error // write.ErrExists: the name or thing is taken
-	invalid    func() error // write.ErrInvalid: a value the check refuses
-	reference  func() error // write.ErrReference: something named isn't there
-	// blocked is orgdomain.ErrBlocked, a refusal because of a block (card
-	// 078); nil leaves it to invalid, which it is wrapped beside.
-	blocked func() error
-	// flagged is orgdomain.ErrFlagged, a refusal because the account is
-	// flagged; nil leaves it to notAllowed, which it is wrapped beside.
-	flagged func() error
-	// cases are answers to particular refusals, by sentinel, ahead of the
-	// kinds above: the first whose error the refusal wraps answers it (card
-	// 107: a ref's "Update is not a fast forward" and "Object is not a
-	// commit" are both a domain's ErrInvalid or ErrNotAllowed).
-	cases []refusalCase
-}
+// refusals map the check's refusal of a write to the operation's GitHub answer (an
+// exchange.fail and the like).
+type (
+	refusals    = orgdomain.Refusals
+	refusalCase = orgdomain.RefusalCase
+)
 
-// refusalCase answers a refusal that wraps err.
-type refusalCase struct {
-	err    error
-	answer func() error
-	// detail is used instead of answer when the domain's reason is needed
-	// to form the response.
-	detail func(error) error
-}
-
-// answerTo is the operation's answer to the refusal err, of kind k: a case
-// it wraps, else the kind's.
-func (r refusals) answerTo(err error, k orgdomain.Refusal) func() error {
-	for _, c := range r.cases {
-		if errors.Is(err, c.err) {
-			if c.detail != nil {
-				return func() error { return c.detail(err) }
-			}
-			return c.answer
+// writeGate comes before every operation's handler, and asks of a write, which is one whose row
+// in the operations table (optable) says how it treats an App, who may make it at all (mayWrite).
+// So a handler needn't, and can't forget to.
+func (s *service) writeGate(req middleware.Request, next middleware.Next) (middleware.Response, error) {
+	x := exchangeFrom(req.Context)
+	if app := s.table[x.op.id].App; app != "" {
+		if err := x.mayWrite(app); err != nil {
+			return middleware.Response{}, err
 		}
 	}
-	return r.answer(k)
+	return next(req)
 }
 
-// answer is the operation's answer to a refusal of kind k, or nil if it
-// maps none.
-func (r refusals) answer(k orgdomain.Refusal) func() error {
-	switch k {
-	case orgdomain.RefusedBlocked:
-		if r.blocked != nil {
-			return r.blocked
-		}
-		return r.invalid
-	case orgdomain.RefusedFlagged:
-		if r.flagged != nil {
-			return r.flagged
-		}
-		return r.notAllowed
-	case orgdomain.RefusedNotAllowed:
-		return r.notAllowed
-	case orgdomain.RefusedExists:
-		return r.exists
-	case orgdomain.RefusedInvalid:
-		return r.invalid
-	case orgdomain.RefusedReference:
-		return r.reference
-	case orgdomain.NotRefused:
-	}
-	return nil
-}
-
-// errUnmapped means the check refused a write in a way its operation has no
-// GitHub answer for: the operation should have checked first, or mapped it.
-var errUnmapped = errors.New("the domain refused a write its operation doesn't map")
-
-// errUngated means an operation wrote without passing writeGate first: a
-// twin bug, so no write can skip who-may-write.
-var errUngated = errors.New("a write appended without its write gate")
-
-// writeGate is every write operation's first step: 401 for an anonymous
-// caller, then auth.MayWrite, the one rule for who may write (card 081): an
-// installation token without the operation's permission, or on a user's own
+// mayWrite is 401 for an anonymous caller, then auth.MayWrite, the one rule for who may
+// write (card 081): an installation token without the operation's permission, or on a user's own
 // write, gets GitHub's integration 403 (believed: no installation token has
 // written in a capture), and one GitHub would let write where the twin doesn't
-// model a bot's write is not implemented. How each write treats an App is in
-// its row of the operations table (optable). command refuses to write for an
-// operation that didn't pass it.
-func (s *service) writeGate(x *exchange, v auth.Viewer) error {
-	if err := x.requireAuth(v, genericDocs); err != nil {
+// model a bot's write is not implemented.
+func (x *exchange) mayWrite(app optable.App) error {
+	if g := x.cred.Installation; g != nil && g.Job != 0 && strings.HasPrefix(x.op.id, "packages/") {
+		return nil // a job's token is the one App's that may: packageAccess asks its permission
+	}
+	docs := genericDocs
+	if x.op.id == revokeTokenOp {
+		docs = x.op.docs // captured: org-apps 037 and 075
+	}
+	if err := x.requireAuth(x.viewer, docs); err != nil {
 		return err
 	}
-	switch err := auth.MayWrite(x.cred, botWrite(s.table[x.op.id].App), x.needs); {
+	switch err := auth.MayWrite(x.cred, botWrite(app), x.needs); {
 	case errors.Is(err, auth.ErrIntegration):
 		return x.bot()
 	case errors.Is(err, auth.ErrBotUnmodelled):
@@ -150,7 +98,6 @@ func (s *service) writeGate(x *exchange, v auth.Viewer) error {
 	case err != nil:
 		return fmt.Errorf("write gate: %w", err)
 	}
-	x.writeGated = true
 	return nil
 }
 
@@ -178,38 +125,13 @@ func (s *service) command(x *exchange, v auth.Viewer, p write.Payload, r refusal
 
 // commandWrite is command, with the write made: for a write whose
 // answer reads back what the write made by its ID (a key's is the write's).
+// It is the zero one where the answer to a refusal is no error, as to a star given twice.
 func (s *service) commandWrite(x *exchange, v auth.Viewer, p write.Payload, r refusals) (write.Write, error) {
-	if !x.writeGated {
-		return write.Write{}, fmt.Errorf("%w: %s", errUngated, x.op.id)
+	writes, err := s.commandAll(x, v, []cause{{payload: p, refusals: r}})
+	if err != nil || len(writes) == 0 {
+		return write.Write{}, err
 	}
-	if x.appUnrenderable {
-		return write.Write{}, x.notImplemented(unrenderableApp) // before writing what no read could serve
-	}
-	c := x.cred // the event names the token's installation (Writer)
-	if c.Viewer != v {
-		c = auth.Credential{Viewer: v}
-	}
-	w, err := s.writer.Write(c, p)
-	if err == nil {
-		return w, nil
-	}
-	if errors.Is(err, orgdomain.ErrAppPermission) {
-		return write.Write{}, x.bot() // whatever the operation says of a person
-	}
-	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {
-		return write.Write{}, x.notImplemented(prdomain.OwnersCase(err)) // whatever the operation
-	}
-	if errors.Is(err, prdomain.ErrQueueUnmodelled) {
-		return write.Write{}, x.notImplemented(prdomain.QueueCase(err))
-	}
-	k := orgdomain.RefusalOf(err)
-	if k == orgdomain.NotRefused {
-		return write.Write{}, fmt.Errorf("write: %w", err)
-	}
-	if answer := r.answerTo(err, k); answer != nil {
-		return write.Write{}, answer()
-	}
-	return write.Write{}, fmt.Errorf("%w: %s: %w", errUnmapped, x.op.id, err)
+	return writes[0], nil
 }
 
 // cause is one write of a write that writes several, with the operation's
@@ -235,16 +157,7 @@ func (s *service) commandAll(x *exchange, v auth.Viewer, causes []cause) ([]writ
 	if err == nil || failed < 0 {
 		return writes, err
 	}
-	return nil, x.domainRefused(causes[failed].refusals, err)
-}
-
-// domainRefused is the operation's answer to err, the check's refusal of a write of a batch
-// (commandAll's, or a shared command's).
-func (x *exchange) domainRefused(r refusals, err error) error {
-	if answer := r.answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
-		return answer()
-	}
-	return fmt.Errorf("%w: %s: %w", errUnmapped, x.op.id, err)
+	return nil, causes[failed].refusals.Of(x.op.id, err)
 }
 
 // writeAll is the one write function for a write that passed its gate, all
@@ -252,27 +165,25 @@ func (x *exchange) domainRefused(r refusals, err error) error {
 // (pullwrite.WriteAll says what failed and err are).
 func (s *service) writeAll(x *exchange, v auth.Viewer) pullwrite.WriteAll {
 	return func(ps ...write.Payload) ([]write.Write, int, error) {
-		if !x.writeGated {
-			return nil, -1, fmt.Errorf("%w: %s", errUngated, x.op.id)
-		}
 		if x.appUnrenderable {
-			return nil, -1, x.notImplemented(unrenderableApp) // as commandWrite
+			return nil, -1, x.notImplemented(unrenderableApp) // before writing what no read could serve
 		}
-		c := x.cred
+		c := x.cred // the write names the token's installation (Writer)
 		if c.Viewer != v {
 			c = auth.Credential{Viewer: v}
 		}
+		x.branchRepos = nil
 		writes, failed, err := s.writer.WriteAll(c, ps...)
 		switch {
 		case err == nil:
 			return writes, -1, nil
 		case errors.Is(err, orgdomain.ErrAppPermission):
-			return nil, -1, x.bot()
+			return nil, -1, x.bot() // whatever the operation says of a person
 		case errors.Is(err, prdomain.ErrOwnersUnmodelled):
-			return nil, -1, x.notImplemented(prdomain.OwnersCase(err)) // as commandWrite
+			return nil, -1, x.notImplemented(prdomain.OwnersCase(err)) // whatever the operation
 		case errors.Is(err, prdomain.ErrQueueUnmodelled):
 			return nil, -1, x.notImplemented(prdomain.QueueCase(err))
-		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
+		case !orgdomain.Refused(err) || failed < 0 || failed >= len(ps):
 			return nil, -1, fmt.Errorf("write: %w", err)
 		}
 		return nil, failed, err
@@ -356,6 +267,26 @@ func jsonBody(r *http.Request) {
 		return
 	}
 	r.Header.Set("Content-Type", "application/json")
+}
+
+// bodyFields are the members of a request's JSON object, for what GitHub does with a body before,
+// or instead of, what the generated decoder would. The body is still there to read. ok is false
+// for one that isn't an object.
+func bodyFields(r *http.Request) (fields map[string]json.RawMessage, ok bool) {
+	if r.Body == nil {
+		return nil, false
+	}
+	raw, err := io.ReadAll(r.Body)
+	_ = r.Body.Close()
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	ok = err == nil && json.Unmarshal(raw, &fields) == nil
+	return fields, ok
+}
+
+// setBody gives the generated decoder these members (bodyFields) in place of those sent.
+func setBody(r *http.Request, fields map[string]json.RawMessage) {
+	raw, _ := json.Marshal(fields) //nolint:errchkjson // each was read as JSON
+	r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
 }
 
 // Body fields the refusals below name.

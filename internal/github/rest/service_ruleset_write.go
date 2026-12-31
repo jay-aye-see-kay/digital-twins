@@ -33,9 +33,6 @@ import (
 // writesRuleset finds the repository for a write, or answers why it can't, in
 // branch protection's order.
 func (s *service) writesRuleset(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
 		return orgdb.Repo{}, err
@@ -153,13 +150,13 @@ func (s *service) rulesetRefusals(ctx context.Context, x *exchange, set prdomain
 		x.problem = &problem{status: http.StatusUnprocessableEntity, message: msgValidationFailed, docs: x.op.docs, errorTexts: []string{msg}}
 		return ErrProblem
 	}
-	return refusals{cases: []refusalCase{
-		{err: prdomain.ErrRulesetUnmodelled, detail: x.UnmodelledRuleset},
-		{err: write.ErrExists, answer: func() error { return invalid(rulewrite.MsgRulesetName) }},
-		{err: prdomain.ErrTooManyRulesets, answer: func() error { return invalid(rulewrite.MsgTooManyRulesets) }},
-		{err: prdomain.ErrQueueWildcard, answer: func() error { return invalid(rulewrite.MsgQueueWildcard) }},
-		{err: prdomain.ErrQueueUnavailable, answer: func() error { return invalid(rulewrite.MsgQueueUnavailable) }},
-		{err: prdomain.ErrBypassAppNotInstalled, detail: func(err error) error {
+	return refusals{Cases: []refusalCase{
+		{Err: prdomain.ErrRulesetUnmodelled, Detail: x.UnmodelledRuleset},
+		{Err: write.ErrExists, Answer: func() error { return invalid(rulewrite.MsgRulesetName) }},
+		{Err: prdomain.ErrTooManyRulesets, Answer: func() error { return invalid(rulewrite.MsgTooManyRulesets) }},
+		{Err: prdomain.ErrQueueWildcard, Answer: func() error { return invalid(rulewrite.MsgQueueWildcard) }},
+		{Err: prdomain.ErrQueueUnavailable, Answer: func() error { return invalid(rulewrite.MsgQueueUnavailable) }},
+		{Err: prdomain.ErrBypassAppNotInstalled, Detail: func(err error) error {
 			slug, ok := rulewrite.BypassAppOf(err, set)
 			if !ok {
 				return named(err)
@@ -170,8 +167,8 @@ func (s *service) rulesetRefusals(ctx context.Context, x *exchange, set prdomain
 			}
 			return invalid(rulewrite.MsgBypassApp(a.Name))
 		}},
-		{err: write.ErrReference, detail: named}, // an App that isn't there, of a required check
-		{err: write.ErrInvalid, detail: named},   // a value the documents rule out
+		{Err: write.ErrReference, Detail: named}, // an App that isn't there, of a required check
+		{Err: write.ErrInvalid, Detail: named},   // a value the documents rule out
 	}}
 }
 

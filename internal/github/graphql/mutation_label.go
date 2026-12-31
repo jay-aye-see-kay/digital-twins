@@ -48,11 +48,11 @@ func (r *Resolver) labelOfID(ctx context.Context, id string) (orgdb.Repo, prdb.L
 	v := viewerOf(ctx)
 	repo, err := r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return orgdb.Repo{}, prdb.Label{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Repo{}, prdb.Label{}, nodeFail(err, id)
 	}
 	l, err := r.pulls.RepoLabelByID(ctx, v, repo.FullName(), n)
 	if err != nil {
-		return orgdb.Repo{}, prdb.Label{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Repo{}, prdb.Label{}, nodeFail(err, id)
 	}
 	return repo, l, nil
 }
@@ -60,25 +60,21 @@ func (r *Resolver) labelOfID(ctx context.Context, id string) (orgdb.Repo, prdb.L
 // labelRefusals are what a label mutation answers the check's
 // refusals: FORBIDDEN for who may not, NOT_FOUND for what isn't there, and
 // not implemented for an input the check refuses beyond a taken name.
-func labelRefusals(ctx context.Context, mutation, id string) refusals {
-	rf := commentRefusals(ctx, mutation, id, "with a label name, colour or description it refuses")
-	rf.exists = func() error { return unprocessable(msgLabelTaken) }
+func labelRefusals(ctx context.Context, id string) refusals {
+	rf := commentRefusals(ctx, id, "with a label name, colour or description it refuses")
+	rf.Exists = func() error { return unprocessable(msgLabelTaken) }
 	return rf
 }
 
 // CreateLabel makes a label (someone with triage; charlie, a reader, is
 // FORBIDDEN: 075). A taken name is UNPROCESSABLE beside the payload (074).
 func (m mutationResolver) CreateLabel(ctx context.Context, input model.CreateLabelInput) (*model.CreateLabelPayload, error) {
-	const mutation = "CreateLabel"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
 	}
 	if !repo.Permission.AtLeast(orgdomain.Triage) {
-		return nil, noPermission(viewerOf(ctx), mutation)
+		return nil, noPermission(ctx)
 	}
 	v := viewerOf(ctx)
 	if _, err := m.r.pulls.RepoLabel(ctx, v, repo.FullName(), input.Name); err == nil {
@@ -92,7 +88,7 @@ func (m mutationResolver) CreateLabel(ctx context.Context, input model.CreateLab
 	if input.Description != nil {
 		p.Description = *input.Description
 	}
-	if err := m.r.command(ctx, "Mutation.createLabel", p, labelRefusals(ctx, mutation, input.RepositoryID)); err != nil {
+	if err := m.r.command(ctx, p, labelRefusals(ctx, input.RepositoryID)); err != nil {
 		return nil, err
 	}
 	l, err := m.r.pulls.RepoLabel(ctx, v, repo.FullName(), input.Name)
@@ -125,23 +121,19 @@ func labelChanged(repo string, cur prdb.Label, input model.UpdateLabelInput) *pr
 // at once, 076). A name that is taken is UNPROCESSABLE (believed, as the
 // create's); what isn't changed makes no write.
 func (m mutationResolver) UpdateLabel(ctx context.Context, input model.UpdateLabelInput) (*model.UpdateLabelPayload, error) {
-	const mutation = "UpdateLabel"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, cur, err := m.r.labelOfID(ctx, input.ID)
 	if err != nil {
 		return nil, err
 	}
 	if !repo.Permission.AtLeast(orgdomain.Triage) {
-		return nil, noPermission(viewerOf(ctx), mutation)
+		return nil, noPermission(ctx)
 	}
 	if input.Color != nil && !prdomain.ValidLabelColor(*input.Color) {
 		return nil, notImplementedArg("Mutation.updateLabel with a colour that isn't six hex digits")
 	}
 	name := cur.Name
 	if ch := labelChanged(repo.FullName(), cur, input); ch != nil {
-		if err := m.r.command(ctx, "Mutation.updateLabel", *ch, labelRefusals(ctx, mutation, input.ID)); err != nil {
+		if err := m.r.command(ctx, *ch, labelRefusals(ctx, input.ID)); err != nil {
 			return nil, err
 		}
 		if ch.Name != nil {
@@ -157,19 +149,15 @@ func (m mutationResolver) UpdateLabel(ctx context.Context, input model.UpdateLab
 
 // DeleteLabel deletes a label (captured: 082; again, NOT_FOUND, 083).
 func (m mutationResolver) DeleteLabel(ctx context.Context, input model.DeleteLabelInput) (*model.DeleteLabelPayload, error) {
-	const mutation = "DeleteLabel"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, cur, err := m.r.labelOfID(ctx, input.ID)
 	if err != nil {
 		return nil, err
 	}
 	if !repo.Permission.AtLeast(orgdomain.Triage) {
-		return nil, noPermission(viewerOf(ctx), mutation)
+		return nil, noPermission(ctx)
 	}
 	p := prdomain.LabelDeleted{Repo: repo.FullName(), Label: cur.Name}
-	if err := m.r.command(ctx, "Mutation.deleteLabel", p, labelRefusals(ctx, mutation, input.ID)); err != nil {
+	if err := m.r.command(ctx, p, labelRefusals(ctx, input.ID)); err != nil {
 		return nil, err
 	}
 	return &model.DeleteLabelPayload{ClientMutationID: input.ClientMutationID}, nil
@@ -184,32 +172,19 @@ type labelable struct {
 
 // labelableOfNode finds it: FORBIDDEN for a viewer who can see it but has no
 // triage, whether or not the labels change (captured: charlie, 080).
-func (r *Resolver) labelableOfNode(ctx context.Context, id, mutation string) (labelable, error) {
+func (r *Resolver) labelableOfNode(ctx context.Context, id string) (labelable, error) {
 	s, err := r.commentSubjectOfNode(ctx, id)
 	if err != nil {
 		return labelable{}, err
 	}
 	if !s.in.Permission.AtLeast(orgdomain.Triage) {
-		return labelable{}, noPermission(viewerOf(ctx), mutation)
+		return labelable{}, noPermission(ctx)
 	}
 	ls, err := r.pulls.Labels(ctx, viewerOf(ctx), s.issueID, prdb.LabelsByCreated, false, statedb.PageArgs{Size: 1000})
 	if err != nil {
 		return labelable{}, fmt.Errorf("twin: %w", err)
 	}
 	return labelable{commentSubject: s, have: ls.Items}, nil
-}
-
-// answer is the labelable as the payload gives it.
-func (l labelable) answer() (model.Labelable, error) {
-	n, err := l.read()
-	if err != nil {
-		return nil, err
-	}
-	out, ok := n.(model.Labelable)
-	if !ok {
-		return nil, fmt.Errorf("%w: %T is not labelable", ErrUnexpected, n)
-	}
-	return out, nil
 }
 
 // labelNamesOf are the names of the labels the IDs name, all of them in the
@@ -243,7 +218,7 @@ func (l labelable) has(name string) bool {
 
 // relabel makes the writes that take each of names off (remove) or put it
 // on the labelable, leaving out the ones already so.
-func (m mutationResolver) relabel(ctx context.Context, field, mutation, id string, l labelable, names []string, remove bool) error {
+func (m mutationResolver) relabel(ctx context.Context, id string, l labelable, names []string, remove bool) error {
 	var payloads []write.Payload
 	for _, n := range names {
 		switch {
@@ -253,21 +228,17 @@ func (m mutationResolver) relabel(ctx context.Context, field, mutation, id strin
 			payloads = append(payloads, prdomain.IssueLabeled{Repo: l.repo, Number: l.number, Label: n})
 		}
 	}
-	return m.r.issueWrites(ctx, field, commentRefusals(ctx, mutation, id, "with labels it refuses"), payloads)
+	return m.r.issueWrites(ctx, commentRefusals(ctx, id, "with labels it refuses"), payloads)
 }
 
 // AddLabelsToLabelable puts labels on an issue or a pull request (captured:
 // 077; charlie FORBIDDEN, 080). A label it has already changes nothing
 // (believed).
 func (m mutationResolver) AddLabelsToLabelable(ctx context.Context, input model.AddLabelsToLabelableInput) (*model.AddLabelsToLabelablePayload, error) {
-	const mutation = "AddLabelsToLabelable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	if len(input.Labels) > 0 {
 		return nil, notImplementedArg("Mutation.addLabelsToLabelable with labels (rationales and suggestions)")
 	}
-	l, err := m.r.labelableOfNode(ctx, input.LabelableID, mutation)
+	l, err := m.r.labelableOfNode(ctx, input.LabelableID)
 	if err != nil {
 		return nil, err
 	}
@@ -275,10 +246,10 @@ func (m mutationResolver) AddLabelsToLabelable(ctx context.Context, input model.
 	if err != nil {
 		return nil, err
 	}
-	if err := m.relabel(ctx, "Mutation.addLabelsToLabelable", mutation, input.LabelableID, l, names, false); err != nil {
+	if err := m.relabel(ctx, input.LabelableID, l, names, false); err != nil {
 		return nil, err
 	}
-	out, err := l.answer()
+	out, err := readAs[model.Labelable](l.commentSubject)
 	if err != nil {
 		return nil, err
 	}
@@ -288,11 +259,7 @@ func (m mutationResolver) AddLabelsToLabelable(ctx context.Context, input model.
 // RemoveLabelsFromLabelable takes labels off (captured: 078). One it doesn't
 // have changes nothing (believed).
 func (m mutationResolver) RemoveLabelsFromLabelable(ctx context.Context, input model.RemoveLabelsFromLabelableInput) (*model.RemoveLabelsFromLabelablePayload, error) {
-	const mutation = "RemoveLabelsFromLabelable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
-	l, err := m.r.labelableOfNode(ctx, input.LabelableID, mutation)
+	l, err := m.r.labelableOfNode(ctx, input.LabelableID)
 	if err != nil {
 		return nil, err
 	}
@@ -300,10 +267,10 @@ func (m mutationResolver) RemoveLabelsFromLabelable(ctx context.Context, input m
 	if err != nil {
 		return nil, err
 	}
-	if err := m.relabel(ctx, "Mutation.removeLabelsFromLabelable", mutation, input.LabelableID, l, names, true); err != nil {
+	if err := m.relabel(ctx, input.LabelableID, l, names, true); err != nil {
 		return nil, err
 	}
-	out, err := l.answer()
+	out, err := readAs[model.Labelable](l.commentSubject)
 	if err != nil {
 		return nil, err
 	}
@@ -312,11 +279,7 @@ func (m mutationResolver) RemoveLabelsFromLabelable(ctx context.Context, input m
 
 // ClearLabelsFromLabelable takes every label off (captured: 079).
 func (m mutationResolver) ClearLabelsFromLabelable(ctx context.Context, input model.ClearLabelsFromLabelableInput) (*model.ClearLabelsFromLabelablePayload, error) {
-	const mutation = "ClearLabelsFromLabelable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
-	l, err := m.r.labelableOfNode(ctx, input.LabelableID, mutation)
+	l, err := m.r.labelableOfNode(ctx, input.LabelableID)
 	if err != nil {
 		return nil, err
 	}
@@ -324,10 +287,10 @@ func (m mutationResolver) ClearLabelsFromLabelable(ctx context.Context, input mo
 	for i, x := range l.have {
 		names[i] = x.Name
 	}
-	if err := m.relabel(ctx, "Mutation.clearLabelsFromLabelable", mutation, input.LabelableID, l, names, true); err != nil {
+	if err := m.relabel(ctx, input.LabelableID, l, names, true); err != nil {
 		return nil, err
 	}
-	out, err := l.answer()
+	out, err := readAs[model.Labelable](l.commentSubject)
 	if err != nil {
 		return nil, err
 	}

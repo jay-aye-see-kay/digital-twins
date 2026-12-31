@@ -53,8 +53,9 @@ type Rendered struct {
 	Org int64
 	// Public is whether the repository was public as it happened.
 	Public bool
-	// Bodies are the item in each REST API version, by the version's name.
-	Bodies map[string]json.RawMessage
+	// Body is the item in the REST API's first version. What a later one lacks is taken out as it
+	// is read (Feed.Bodies).
+	Body json.RawMessage
 }
 
 // Renderer makes items (rest.NewFeedItems). It must be a pure function of what it
@@ -62,11 +63,11 @@ type Rendered struct {
 type Renderer interface {
 	// RenderItem is the item, or ok false for one the twin can't make as GitHub
 	// would, which is left out (docs/events-feed.md#open-questions). An error is a
-	// bug, and breaks the twin.
+	// bug: a fault of the twin's, which undoes the write.
 	RenderItem(ctx context.Context, w webhook.World, e Entry) (r Rendered, ok bool, err error)
 }
 
-// Item is one event of the feed, frozen when it was caused. One that was read has no Bodies
+// Item is one event of the feed, frozen when it was caused. One that was read has no Body
 // (Feed.Bodies).
 type Item struct {
 	Rendered
@@ -92,15 +93,9 @@ func Module() statedb.Module {
 			org INTEGER NOT NULL,
 			actor TEXT NOT NULL,
 			actor_id INTEGER NOT NULL,
-			public INTEGER NOT NULL
+			public INTEGER NOT NULL,
+			body TEXT NOT NULL -- last, so that a read of the others passes over it
 		) STRICT`,
-		// An item's JSON in each version of the REST API.
-		`CREATE TABLE feed_bodies (
-			item INTEGER NOT NULL REFERENCES feed_items (id) ON DELETE CASCADE,
-			version TEXT NOT NULL,
-			body TEXT NOT NULL,
-			PRIMARY KEY (item, version)
-		) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX feed_items_at ON feed_items (at)`,
 		`CREATE INDEX feed_items_repo ON feed_items (repo, id)`,
 		`CREATE INDEX feed_items_org ON feed_items (org, id)`,
@@ -115,12 +110,11 @@ type Feed struct {
 	stream   *webhook.Stream
 	world    webhook.World
 	renderer Renderer
-	settings *consistency.Reader
 }
 
 // New is the feed of a state that has its Module.
 func New(state *statedb.State, world webhook.World, r Renderer) (*Feed, error) {
-	f := &Feed{state: state, world: world, renderer: r, settings: consistency.NewReader(state)}
+	f := &Feed{state: state, world: world, renderer: r}
 	var err error
 	if f.stream, err = webhook.NewStream(state, world, sources()); err != nil {
 		return nil, fmt.Errorf("events feed: %w", err)
@@ -145,7 +139,8 @@ func (f *Feed) Around(tx statedb.Tx, w write.Write) (after func() error, err err
 		if err := rest(); err != nil {
 			return err
 		}
-		return add(tx, made)
+		add(tx, made)
+		return nil
 	}, nil
 }
 
@@ -166,31 +161,23 @@ func (f *Feed) item(ctx context.Context, a webhook.Announced, n int) (i Item, ok
 	if !ok {
 		return i, false, nil
 	}
-	s, err := f.settings.Settings(ctx)
-	if err != nil {
-		return i, false, fmt.Errorf("events feed: %w", err)
-	}
-	at := a.Cause.At
-	return Item{ID: e.ID, Type: typ, At: at, Visible: at.Add(time.Duration(s.EventsDelay) * time.Second), Repo: a.Repo, Rendered: r}, true, nil
+	at, delay := a.Cause.At, consistency.Load(f.state.Read(ctx)).EventsDelay
+	return Item{ID: e.ID, Type: typ, At: at, Visible: at.Add(time.Duration(delay) * time.Second), Repo: a.Repo, Rendered: r}, true, nil
 }
 
 // add has the state have the items that were just caused, and no more those that no feed can
 // show, as the clock only moves forward: those from before the window, and those with Limit newer
 // ones to be seen of the same repository, actor and visibility, which are in the same feeds for the
 // same viewers, whatever becomes of either.
-func add(tx statedb.Tx, made []Item) error {
+func add(tx statedb.Tx, made []Item) {
 	for _, i := range made {
-		tx.Exec(`INSERT INTO feed_items (id, type, at, visible, repo, org, actor, actor_id, public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			i.ID, i.Type, statedb.FormatTime(i.At), statedb.FormatTime(i.Visible), i.Repo, i.Org, i.Actor, i.ActorID, i.Public)
-		for version, body := range i.Bodies { // whose rows have no order
-			tx.Exec(`INSERT INTO feed_bodies (item, version, body) VALUES (?, ?, ?)`, i.ID, version, string(body))
-		}
+		tx.Exec(`INSERT INTO feed_items (id, type, at, visible, repo, org, actor, actor_id, public, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			i.ID, i.Type, statedb.FormatTime(i.At), statedb.FormatTime(i.Visible), i.Repo, i.Org, i.Actor, i.ActorID, i.Public, string(i.Body))
 		tx.ExecAll(`DELETE FROM feed_items WHERE at < ?`, statedb.FormatTime(i.At.Add(-Window)))
 		const alike = `repo = ?1 AND org = ?2 AND actor_id = ?3 AND actor = ?4 AND public = ?5 AND visible <= ?6`
 		tx.ExecAll(`DELETE FROM feed_items WHERE `+alike+` AND id <= (SELECT id FROM feed_items WHERE `+alike+` ORDER BY id DESC LIMIT 1 OFFSET ?7)`,
 			i.Repo, i.Org, i.ActorID, i.Actor, i.Public, statedb.FormatTime(i.At), Limit)
 	}
-	return nil
 }
 
 // Of is which feed: a repository's, an organisation's or an actor's by its ID, or
@@ -202,7 +189,7 @@ type Of struct {
 
 // Seen are the newest Limit items that a feed read now may have, whoever reads it, newest
 // first, of those with an ID below before, or for 0 of all.
-func (f *Feed) Seen(ctx context.Context, of Of, before int64) ([]Item, error) {
+func (f *Feed) Seen(ctx context.Context, of Of, before int64) []Item {
 	where, args := `visible <= `+statedb.ReadNow+` AND at >= strftime('%Y-%m-%dT%H:%M:%SZ', `+statedb.ReadNow+`, ?)`, []any{fmt.Sprintf("-%d seconds", Window/time.Second)}
 	for column, id := range map[string]int64{`repo`: of.Repo, `org`: of.Org, `actor_id`: of.Actor} { // one at most
 		if id != 0 {
@@ -215,38 +202,19 @@ func (f *Feed) Seen(ctx context.Context, of Of, before int64) ([]Item, error) {
 	if before != 0 {
 		where, args = where+` AND id < ?`, append(args, before)
 	}
-	db, err := f.state.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("events feed: %w", err)
-	}
-	items, err := statedb.QueryAll(ctx, db, func(r *sql.Rows) (i Item, err error) {
+	return statedb.All(f.state.Read(ctx), func(r *sql.Rows) (i Item, err error) {
 		return i, r.Scan(&i.ID, &i.Type, statedb.ScanTime(&i.At), statedb.ScanTime(&i.Visible), &i.Repo, &i.Org, &i.Actor, &i.ActorID, &i.Public)
 	}, `SELECT id, type, at, visible, repo, org, actor, actor_id, public FROM feed_items WHERE `+where+` ORDER BY id DESC LIMIT ?`, append(args, Limit)...)
-	if err != nil {
-		return nil, fmt.Errorf("events feed: %w", err)
-	}
-	return items, nil
 }
 
-// Bodies are items in one version of the REST API, in their order.
-func (f *Feed) Bodies(ctx context.Context, items []Item, version string) ([]json.RawMessage, error) {
+// Bodies are items' JSON, in their order, without what is at a JSON path, if there is one.
+func (f *Feed) Bodies(ctx context.Context, items []Item, without string) []json.RawMessage {
 	list := make([]int64, len(items))
 	for n, i := range items {
 		list[n] = i.ID
 	}
-	ids, err := json.Marshal(list)
-	if err != nil {
-		return nil, fmt.Errorf("events feed: %w", err)
-	}
-	db, err := f.state.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("events feed: %w", err)
-	}
-	bodies, err := statedb.QueryAll(ctx, db, func(r *sql.Rows) (body json.RawMessage, err error) {
+	return statedb.All(f.state.Read(ctx), func(r *sql.Rows) (body json.RawMessage, err error) {
 		return body, r.Scan((*[]byte)(&body))
-	}, `SELECT b.body FROM json_each(?) j CROSS JOIN feed_bodies b ON b.item = j.value AND b.version = ? ORDER BY j.key`, string(ids), version)
-	if err != nil {
-		return nil, fmt.Errorf("events feed: %w", err)
-	}
-	return bodies, nil
+	}, `SELECT CASE ?2 WHEN '' THEN i.body ELSE json_remove(i.body, ?2) END
+		FROM json_each(?1) j CROSS JOIN feed_items i ON i.id = j.value ORDER BY j.key`, string(statedb.Must(json.Marshal(list))), without)
 }

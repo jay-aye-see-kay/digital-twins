@@ -162,19 +162,37 @@ func BenchmarkArtifacts(b *testing.B) {
 	benchmarkReads(b, big(b, writes), map[string]string{"first": list, "last": list + "&page=50", "filtered": list + "&state=expired&path=log/7/*&page=5"})
 }
 
-// BenchmarkLargeBuild tells the progress of a build of 4,000 jobs, the most there can be.
+// BenchmarkLargeBuild is a build of 4,000 jobs, the most there can be: what a report of one of
+// them takes, and what one that nobody takes does as it expires.
 func BenchmarkLargeBuild(b *testing.B) {
 	w := story.New(newYear()).User(alice, "Alice")
 	o := w.Organization("acme", "Acme", alice).Cluster("Linux", "small").Pipeline("API", "Linux", repo, "steps:\n"+strings.Repeat("  - {command: make test, agents: {queue: small}}\n", 4000))
-	build := o.Build("api", "main", "HEAD", "Try")
+	o.Build("api", "main", "HEAD", "Try")
+	made := draftsOf(b, w)
+	build := o.TheBuild("api", 1)
 	for job := range 100 {
 		build.Run(job, 0)
 	}
-	writes := draftsOf(b, w)
-	for b.Loop() {
-		big(b, writes)
+	reports := draftsOf(b, w)[len(made):]
+	for name, does := range map[string]func(tw *twin.Twin) (writes int, err error){
+		"report": func(tw *twin.Twin) (int, error) { _, _, err := tw.Do(reports...); return len(reports), err },
+		"expiry": func(tw *twin.Twin) (int, error) { _, err := tw.AdvanceClock(60 * 24 * time.Hour); return 4000, err },
+	} {
+		b.Run(name, func(b *testing.B) {
+			writes := 0
+			for b.Loop() {
+				b.StopTimer()
+				tw := told(b, made, made[len(made)-1].At)
+				b.StartTimer()
+				n, err := does(tw)
+				if err != nil {
+					b.Fatal(err)
+				}
+				writes += n
+			}
+			b.ReportMetric(float64(b.Elapsed().Microseconds())/float64(writes), "µs/write")
+		})
 	}
-	b.ReportMetric(float64(b.Elapsed().Milliseconds())/float64(b.N)/300, "ms/event")
 }
 
 // BenchmarkRuledBuilds runs a thousand builds of ten jobs by one rule, from when they are

@@ -97,11 +97,8 @@ func (s *service) mustHaveRule(ctx context.Context, x *exchange, v auth.Viewer, 
 // see. It is administers for an App, and all of a repository's webhooks ask
 // of one (a person's scope there is the operation's own check).
 func (s *service) covers(ctx context.Context, x *exchange, r orgdb.Repo, g *orgdb.Grant) error {
-	covers, err := s.reader.GrantCovers(ctx, g, r)
 	switch {
-	case err != nil:
-		return fmt.Errorf("the token's reach: %w", err)
-	case covers:
+	case s.reader.GrantCovers(ctx, g, r):
 		return nil
 	case r.Private():
 		return x.notFound()
@@ -137,10 +134,7 @@ func (s *service) planProtects(ctx context.Context, x *exchange, r orgdb.Repo) e
 func (s *service) planAllows(ctx context.Context, x *exchange, r orgdb.Repo, named func(error) string) error {
 	info := orgdomain.RepoInfo{FullName: r.FullName(), OwnerIsOrg: r.Owner.Kind == orgdb.KindOrganization, Private: r.Private()}
 	if info.Private && info.OwnerIsOrg {
-		var err error
-		if info.Plan, err = s.reader.OrgPlanName(ctx, r.Owner.Login); err != nil {
-			return fmt.Errorf("plan: %w", err)
-		}
+		info.Plan = s.reader.OrgPlanName(ctx, r.Owner.Login)
 	}
 	err := prdomain.CheckPlan(info)
 	switch {
@@ -167,7 +161,7 @@ func (x *exchange) unmodelledProtection(err error) error {
 // its own, with none of the prefix (docs/rulesets.md#the-words, believed).
 func (x *exchange) protectedChange(status int, prefix string) []refusalCase {
 	return []refusalCase{
-		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+		{Err: prdomain.ErrBranchProtected, Detail: func(err error) error {
 			switch {
 			case prdomain.CreationRefused(err):
 				return x.notImplemented("GitHub's answer to making a branch its rule refuses (" + prdomain.ProtectionWords(err) + ")")
@@ -176,7 +170,7 @@ func (x *exchange) protectedChange(status int, prefix string) []refusalCase {
 			}
 			return x.failDocs(status, prefix+prdomain.ProtectionWords(err), docsProtectedBranches)
 		}},
-		{err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection},
+		{Err: prdomain.ErrProtectionUnmodelled, Detail: x.unmodelledProtection},
 	}
 }
 
@@ -184,10 +178,10 @@ func (x *exchange) protectedChange(status int, prefix string) []refusalCase {
 // refusal no document gives the status of (B15): named, with what the rule holds it for.
 func (x *exchange) protectedMerge(what string) []refusalCase {
 	return []refusalCase{
-		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+		{Err: prdomain.ErrBranchProtected, Detail: func(err error) error {
 			return x.notImplemented("GitHub's answer to " + what + " its rule refuses (" + prdomain.ProtectionWords(err) + ")")
 		}},
-		{err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection},
+		{Err: prdomain.ErrProtectionUnmodelled, Detail: x.unmodelledProtection},
 	}
 }
 
@@ -196,11 +190,11 @@ func (x *exchange) protectedMerge(what string) []refusalCase {
 // (docs/rulesets.md#the-words, believed).
 func (x *exchange) protectedCreation(byRuleset func() error) []refusalCase {
 	named := x.protectedMerge("making a branch")
-	return append([]refusalCase{{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+	return append([]refusalCase{{Err: prdomain.ErrBranchProtected, Detail: func(err error) error {
 		if prdomain.RulesetRefused(err) {
 			return byRuleset()
 		}
-		return named[0].detail(err)
+		return named[0].Detail(err)
 	}}}, named[1:]...)
 }
 

@@ -32,11 +32,7 @@ func (s *service) ReposGet(ctx context.Context, params oas.ReposGetParams) (oas.
 		return nil, err
 	}
 	x.lastModified = r.UpdatedAt // observed: updated_at, not pushed_at
-	var out oas.FullRepository
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.FullRepository](o)
 }
 
 // collaboratorsNeedPush is the 403 of the collaborator reads for a viewer
@@ -73,11 +69,7 @@ func (s *service) ReposListCollaborators(ctx context.Context, params oas.ReposLi
 	if err != nil {
 		return nil, fmt.Errorf("collaborators: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, c := range page.Items {
-		objs[i] = x.collaborator(c.Account, c.Permission)
-	}
-	items, err := decodeAll[oas.Collaborator](objs)
+	items, err := decodeEach[oas.Collaborator](page.Items, func(c orgdb.Collaborator) *obj { return x.collaborator(c.Account, c.Permission) })
 	if err != nil {
 		return nil, err
 	}
@@ -140,13 +132,9 @@ func (s *service) ReposGetCollaboratorPermissionLevel(ctx context.Context, param
 	case err != nil:
 		return nil, fmt.Errorf("permission: %w", err)
 	}
-	var out oas.RepositoryCollaboratorPermission
-	o := newObj().set("permission", legacyPermission(c.Permission)).set("role_name", roleName(c.Permission)).
-		set("user", x.collaborator(c.Account, c.Permission))
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.RepositoryCollaboratorPermission](newObj().
+		set("permission", legacyPermission(c.Permission)).set("role_name", roleName(c.Permission)).
+		set("user", x.collaborator(c.Account, c.Permission)))
 }
 
 // repoOrder is the order of a repository list from REST's sort and direction
@@ -187,10 +175,7 @@ func repoOrder(sort, direction string, byDefault orgdb.Sort) (orgdb.Sort, bool) 
 func (s *service) minimalRepos(ctx context.Context, x *exchange, v auth.Viewer, repos []orgdb.Repo) ([]oas.MinimalRepository, error) {
 	objs := make([]*obj, len(repos))
 	for i, r := range repos {
-		o, err := s.repoObj(ctx, x, v, r)
-		if err != nil {
-			return nil, err
-		}
+		o := s.repoObj(ctx, x, v, r)
 		objs[i] = o
 	}
 	return decodeAll[oas.MinimalRepository](objs)
@@ -232,9 +217,7 @@ func (s *service) ReposListForOrg(ctx context.Context, params oas.ReposListForOr
 	}
 	objs := make([]*obj, len(page.Items))
 	for i, r := range page.Items {
-		if objs[i], err = s.repoObj(ctx, x, v, r); err != nil {
-			return nil, err
-		}
+		objs[i] = s.repoObj(ctx, x, v, r)
 		if v == "" {
 			// Unlike every other repository read, an organisation's list
 			// gives an anonymous caller permissions: pull, as anyone has on a
@@ -473,10 +456,7 @@ func (x *exchange) sinceBefore(params oas.ReposListForAuthenticatedUserParams) (
 func (s *service) repositories(ctx context.Context, x *exchange, v auth.Viewer, repos []orgdb.Repo) ([]oas.Repository, error) {
 	objs := make([]*obj, len(repos))
 	for i, r := range repos {
-		o, err := s.repoObj(ctx, x, v, r)
-		if err != nil {
-			return nil, err
-		}
+		o := s.repoObj(ctx, x, v, r)
 		objs[i] = o
 	}
 	return decodeAll[oas.Repository](objs)
@@ -492,10 +472,7 @@ func (s *service) AppsListReposAccessibleToInstallation(ctx context.Context, par
 	if err := x.requireAuth(v, x.op.docs); err != nil {
 		return nil, err
 	}
-	kind, err := s.reader.ViewerKind(ctx, v)
-	if err != nil {
-		return nil, fmt.Errorf("viewer: %w", err)
-	}
+	kind := s.reader.ViewerKind(ctx, v)
 	if kind != orgdb.KindBot {
 		return nil, x.fail(http.StatusForbidden, "You must authenticate with an installation access token in order to list repositories for an installation.")
 	}
@@ -509,9 +486,7 @@ func (s *service) AppsListReposAccessibleToInstallation(ctx context.Context, par
 	}
 	repos := make([]*obj, len(page.Items))
 	for i, r := range page.Items {
-		if repos[i], err = s.repoObj(ctx, x, v, r); err != nil {
-			return nil, err
-		}
+		repos[i] = s.repoObj(ctx, x, v, r)
 		// Unlike an organisation's list, the installation's has each
 		// repository's custom properties (captured: org-apps 009).
 		repos[i].set("custom_properties", customProperties(r))

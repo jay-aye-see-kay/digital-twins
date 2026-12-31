@@ -55,10 +55,7 @@ func (r *Reader) RepoUsers(ctx context.Context, v Viewer, fullName string, q Rep
 	if err != nil {
 		return statedb.Paged[Account]{}, err
 	}
-	visible, visibleArgs, err := r.repoUserVisible(ctx, v, repo, q.Kind)
-	if err != nil {
-		return statedb.Paged[Account]{}, err
-	}
+	visible, visibleArgs := r.repoUserVisible(ctx, v, repo, q.Kind)
 	conds, args, err := repoUserKind(repo, q, visible, visibleArgs)
 	if err != nil {
 		return statedb.Paged[Account]{}, err
@@ -78,13 +75,9 @@ func (r *Reader) RepoUsers(ctx context.Context, v Viewer, fullName string, q Rep
 		conds = append(conds, `instr(a.login_key, ?) > 0 OR instr(lower(COALESCE(a.name, '')), ?) > 0`)
 		args = append(args, key(q.Query), key(q.Query))
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Account]{}, fmt.Errorf("read repository users: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, statedb.Spec[Account]{
+	out, err := statedb.Paginate(r.db(ctx), statedb.Spec[Account]{
 		Select: accountColumns, From: fromActors, Where: conds, Args: args, ID: accountID, Page: q.Page,
-		Scan: func(scan func(dest ...any) error) (Account, error) { return scanAccount(scan) },
+		Scan: scanAccount,
 	})
 	if err != nil {
 		return statedb.Paged[Account]{}, fmt.Errorf("list repository users: %w", err)
@@ -111,16 +104,13 @@ func (r *Reader) RepoUsers(ctx context.Context, v Viewer, fullName string, q Rep
 // 168 to 170, where charlie, who has read, and an anonymous reader saw the
 // one direct collaborator, bravo, and not admin and alpha, who are members
 // without a public membership; the rule beyond that datum is believed).
-func (r *Reader) repoUserVisible(ctx context.Context, v Viewer, repo Repo, kind RepoUserKind) (string, []any, error) {
+func (r *Reader) repoUserVisible(ctx context.Context, v Viewer, repo Repo, kind RepoUserKind) (string, []any) {
 	if repo.Permission.AtLeast(orgdomain.Write) {
-		return `1`, nil, nil
+		return `1`, nil
 	}
 	seeAll := false
 	if repo.Owner.Kind == KindOrganization {
-		var err error
-		if seeAll, err = r.seesConcealedMembers(ctx, v, repo.Owner.Login); err != nil {
-			return "", nil, err
-		}
+		seeAll = r.seesConcealedMembers(ctx, v, repo.Owner.Login)
 	}
 	cond := `a.login_key = ? OR a.id = ? OR EXISTS (SELECT 1 FROM memberships vm
 		WHERE vm.org_id = ? AND vm.user_id = a.id AND vm.state = 'active' AND (vm.public = 1 OR ?))`
@@ -129,7 +119,7 @@ func (r *Reader) repoUserVisible(ctx context.Context, v Viewer, repo Repo, kind 
 		cond += ` OR EXISTS (SELECT 1 FROM collaborations c WHERE c.repo_id = ? AND c.user_id = a.id)`
 		args = append(args, repo.ID)
 	}
-	return `(` + cond + `)`, args, nil
+	return `(` + cond + `)`, args
 }
 
 // repoUserKind is the condition (and its binds) keeping the users of the

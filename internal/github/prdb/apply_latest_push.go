@@ -35,6 +35,7 @@ func latestPushFeature() feature {
 		PRIMARY KEY (repo_id, name)
 	) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX ref_moves_by_seq ON ref_moves (seq)`,
+		`CREATE INDEX ref_moves_by_repo ON ref_moves (repo_id, seq)`,
 		// The refs written since the system last looked, which it empties.
 		`CREATE TABLE touched_refs (
 		repo_id INTEGER NOT NULL,
@@ -102,16 +103,13 @@ func refsWrite(w write.Write) (write string, refs int, ok bool) {
 	return fmt.Sprintf("%s at %s: %+v", w.Actor, ts(w), *t), t.Branches + t.Tags, true
 }
 
-// runLatestPush is the latest_push system. It runs after every system that
-// writes a ref or a commit.
+// runLatestPush is the latest_push system. It runs after every system that writes a ref.
 func runLatestPush(tx statedb.Tx, w write.Write, everywhere bool) {
-	tx.ExecAll(`UPDATE git_commits SET seq = ? WHERE seq IS NULL`, w.Seq)
-	// Whatever moves a merge queue's branches is among these too.
-	if !prdomain.MovesQueues(w.Payload) {
-		return
-	}
 	if everywhere {
 		tx.ExecAll(`INSERT OR IGNORE INTO touched_refs (repo_id, name) SELECT repo_id, name FROM all_refs UNION SELECT repo_id, name FROM ref_moves`)
+	}
+	if !tx.Has(`SELECT 1 FROM touched_refs`) {
+		return
 	}
 	tx.ExecAll(`INSERT INTO ref_moves (repo_id, name, seq, sha, tag, was_sha, was_tag)
 		SELECT r.repo_id, r.name, ?, r.sha, r.tag, NULL, 0 FROM touched r

@@ -25,7 +25,7 @@ func (c Content) MarshalJSON() ([]byte, error) {
 }
 
 // UnmarshalJSON implements json.Unmarshaler. It refuses a field that a Ref hasn't, as
-// a line's own decoder does (write.Types).
+// the bodies of /__control are read (control.Body).
 func (c *Content) UnmarshalJSON(data []byte) error {
 	if len(data) > 0 && data[0] == '"' {
 		var text string

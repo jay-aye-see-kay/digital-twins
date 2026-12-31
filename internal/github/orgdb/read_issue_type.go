@@ -39,12 +39,12 @@ const issueTypeColumns = `id, org_id, name, description, color, enabled,
 
 // IssueTypes lists an organisation's types in creation order (ID order:
 // orgdomain.IssueTypeID), the enabled ones only if enabledOnly.
-func (r *Reader) IssueTypes(ctx context.Context, orgID int64, enabledOnly bool) ([]IssueType, error) {
+func (r *Reader) IssueTypes(ctx context.Context, orgID int64, enabledOnly bool) []IssueType {
 	q := `SELECT ` + issueTypeColumns + ` FROM issue_types WHERE org_id = ?`
 	if enabledOnly {
 		q += ` AND enabled = 1`
 	}
-	return r.issueTypes(ctx, "issue types", q+` ORDER BY id`, orgID)
+	return r.issueTypes(ctx, q+` ORDER BY id`, orgID)
 }
 
 // IssueTypeByID is an organisation's type by database ID, or ErrNotFound.
@@ -59,42 +59,18 @@ func (r *Reader) IssueTypeByName(ctx context.Context, orgID int64, name string) 
 }
 
 func (r *Reader) oneIssueType(ctx context.Context, what, q string, args ...any) (IssueType, error) {
-	got, err := r.issueTypes(ctx, what, q, args...)
-	if err != nil {
-		return IssueType{}, err
-	}
+	got := r.issueTypes(ctx, q, args...)
 	if len(got) == 0 {
 		return IssueType{}, fmt.Errorf("%s: %w", what, ErrNotFound)
 	}
 	return got[0], nil
 }
 
-func (r *Reader) issueTypes(ctx context.Context, what, q string, args ...any) ([]IssueType, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", what, err)
-	}
-	rows, err := queryAll(ctx, db, scanIssueType, q, args...)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", what, err)
-	}
-	return rows, nil
+func (r *Reader) issueTypes(ctx context.Context, q string, args ...any) []IssueType {
+	return statedb.All(r.db(ctx), scanIssueType, q, args...)
 }
 
 func scanIssueType(rows *sql.Rows) (IssueType, error) {
 	var t IssueType
-	var desc sql.NullString
-	var color, created, updated string
-	if err := rows.Scan(&t.ID, &t.OrgID, &t.Name, &desc, &color, &t.Enabled, &created, &updated); err != nil {
-		return t, err
-	}
-	t.Description, t.Color = nullable(desc), orgdomain.IssueTypeColor(color)
-	var err error
-	if t.CreatedAt, err = statedb.ParseTime(created); err != nil {
-		return t, fmt.Errorf("issue type created_at: %w", err)
-	}
-	if t.UpdatedAt, err = statedb.ParseTime(updated); err != nil {
-		return t, fmt.Errorf("issue type updated_at: %w", err)
-	}
-	return t, nil
+	return t, rows.Scan(&t.ID, &t.OrgID, &t.Name, &t.Description, &t.Color, &t.Enabled, statedb.ScanTime(&t.CreatedAt), statedb.ScanTime(&t.UpdatedAt))
 }

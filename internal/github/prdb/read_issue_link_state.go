@@ -3,7 +3,8 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // IssueLinkKind is a way two plain issues are tied.
@@ -26,16 +27,13 @@ type IssueLinkState struct{ Over, Under IssueEnd }
 // IssueLinkStates are the links of the kind that the repository's issue of that
 // number has, either way, or with number 0 those that any of its issues has, in
 // the order they were made.
-func (r *Reader) IssueLinkStates(ctx context.Context, kind IssueLinkKind, repo string, number int) ([]IssueLinkState, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read issue links: %w", err)
-	}
+func (r *Reader) IssueLinkStates(ctx context.Context, kind IssueLinkKind, repo string, number int) []IssueLinkState {
+	db := r.p.Read(ctx)
 	links := `SELECT parent_id AS over, issue_id AS under, seq FROM sub_issues`
 	if kind == DependencyLink {
 		links = `SELECT blocking_id AS over, issue_id AS under, seq FROM issue_blocks`
 	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (IssueLinkState, error) {
+	return statedb.All(db, func(rows *sql.Rows) (IssueLinkState, error) {
 		var s IssueLinkState
 		return s, rows.Scan(&s.Over.ID, &s.Over.RepoID, &s.Under.ID, &s.Under.RepoID)
 	}, `WITH named AS (

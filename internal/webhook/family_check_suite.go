@@ -74,10 +74,7 @@ func checkSuite(known []write.Payload) Family {
 
 // oweSuitesMade owes requested to the App of each suite the write made.
 func (c *Cause) oweSuitesMade(ctx context.Context, withheld string) error {
-	made, err := c.Pulls.CheckSuitesMadeBy(ctx, c.Write.Seq)
-	if err != nil {
-		return fmt.Errorf("%s: %w", c.event, err)
-	}
+	made := c.Pulls.CheckSuitesMadeBy(ctx, c.Write.Seq)
 	for _, s := range made {
 		if err := c.Owe(ctx, Notice{Action: "requested", To: Repository(s.RepoID).Only(s.AppID).Writing(), About: AboutCheck{ID: s.ID}, Withheld: withheld}); err != nil {
 			return err
@@ -144,10 +141,7 @@ func suiteless[P write.Payload](of func(P) (repo, ref string)) Rule {
 // oweNoSuites withholds requested from each App that a push to the branch would have
 // made a suite for. sender is who moved it, "" for the write's actor.
 func (c *Cause) oweNoSuites(ctx context.Context, repo int64, branch, sender string) error {
-	apps, err := c.Pulls.AppsWithoutSuite(ctx, repo, branch)
-	if err != nil {
-		return fmt.Errorf("%s: %w", c.event, err)
-	}
+	apps := c.Pulls.AppsWithoutSuite(ctx, repo, branch)
 	for _, app := range apps {
 		if err := c.Owe(ctx, Notice{Action: "requested", To: Repository(repo).Only(app).Writing(), Sender: sender, Withheld: checkNoSuite}); err != nil {
 			return err

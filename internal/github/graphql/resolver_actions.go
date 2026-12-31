@@ -96,10 +96,7 @@ func (wr workflowRunResolver) File(ctx context.Context, obj *model.WorkflowRun) 
 		return nil, err
 	}
 	file := run.WorkflowRun.Workflow.Path
-	switch there, err := wr.r.pulls.HasFile(ctx, run.RepoID, run.HeadSHA, file); {
-	case err != nil:
-		return nil, fmt.Errorf("workflow run file: %w", err)
-	case !there:
+	if !wr.r.pulls.HasFile(ctx, run.RepoID, run.HeadSHA, file) {
 		return nil, notImplementedArg("WorkflowRun.file of a run whose commit doesn't have its file, " + file)
 	}
 	page := workflowRunPath(repo, run.WorkflowRun.ID) + "/workflow"

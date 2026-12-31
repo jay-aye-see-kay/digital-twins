@@ -2,7 +2,6 @@ package rest
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -20,11 +19,11 @@ import (
 // refused by name.
 func (x *exchange) actionsSettingsRefusals(forbidden func() error) refusals {
 	return refusals{
-		notAllowed: forbidden,
-		invalid:    func() error { return x.fail(http.StatusUnprocessableEntity, msgValidationFailed) },
-		cases: []refusalCase{
-			{err: orgdomain.ErrRetentionHeld, answer: x.unrecorded("more days of retention than the repository's organization keeps")},
-			{err: orgdomain.ErrApprovalUnmodelled, answer: func() error {
+		NotAllowed: forbidden,
+		Invalid:    func() error { return x.fail(http.StatusUnprocessableEntity, msgValidationFailed) },
+		Cases: []refusalCase{
+			{Err: orgdomain.ErrRetentionHeld, Answer: x.unrecorded("more days of retention than the repository's organization keeps")},
+			{Err: orgdomain.ErrApprovalUnmodelled, Answer: func() error {
 				return x.notImplemented("approval_policy first_time_contributors_new_to_github: no page says who is new to GitHub, so the twin can't tell whose pull requests wait")
 			}},
 		},
@@ -33,9 +32,6 @@ func (x *exchange) actionsSettingsRefusals(forbidden func() error) refusals {
 
 // writesActionsSettings finds the repository for a write of its Actions settings.
 func (s *service) writesActionsSettings(ctx context.Context, x *exchange, owner, name string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.actionsSettings(ctx, x, owner, name, x.requireAccepted)
 	if err != nil {
 		return r, err
@@ -51,11 +47,7 @@ func (s *service) repoActionsSettings(ctx context.Context, x *exchange, owner, n
 	if err != nil {
 		return orgdb.ActionsSettings{}, err
 	}
-	now, err := s.reader.ActionsSettings(ctx, r.ID)
-	if err != nil {
-		return now, fmt.Errorf("actions settings: %w", err)
-	}
-	return now, nil
+	return s.reader.ActionsSettings(ctx, r.ID), nil
 }
 
 func (s *service) orgActionsSettings(ctx context.Context, x *exchange, org string) (orgdb.ActionsSettings, error) {
@@ -63,11 +55,7 @@ func (s *service) orgActionsSettings(ctx context.Context, x *exchange, org strin
 	if err != nil {
 		return orgdb.ActionsSettings{}, err
 	}
-	now, err := s.reader.OrgActionsSettings(ctx, o.ID)
-	if err != nil {
-		return now, fmt.Errorf("actions settings: %w", err)
-	}
-	return now, nil
+	return s.reader.OrgActionsSettings(ctx, o.ID), nil
 }
 
 func retention(now orgdb.ActionsSettings) *oas.ActionsArtifactAndLogRetentionResponse {

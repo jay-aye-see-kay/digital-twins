@@ -1,7 +1,6 @@
 package statedb_test
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"slices"
@@ -19,25 +18,23 @@ type keptLogins struct {
 
 // load keeps every login of users in memory: each load, in a write or in a read, adds those
 // with an ID over the last it has.
-func load(ctx context.Context, q statedb.Querier) ([]string, error) {
-	var out []string
-	err := statedb.KeptBy(q, "logins", func() *keptLogins { return &keptLogins{} }, func(k *keptLogins) error {
-		more, err := statedb.QueryAll(ctx, q, func(r *sql.Rows) (string, error) {
+func load(db statedb.DB) (out []string) {
+	statedb.KeptBy(db, "logins", func() *keptLogins { return &keptLogins{} }, func(k *keptLogins) {
+		k.logins = append(k.logins, statedb.All(db, func(r *sql.Rows) (string, error) {
 			var login string
-			return login, r.Scan(&k.last, &login)
-		}, `SELECT id, login FROM a_users WHERE id > ? ORDER BY id`, k.last)
-		k.logins = append(k.logins, more...)
+			err := r.Scan(&k.last, &login)
+			return login, err
+		}, `SELECT id, login FROM a_users WHERE id > ? ORDER BY id`, k.last)...)
 		out = slices.Clone(k.logins)
-		return err
 	})
-	return out, err
+	return out
 }
 
 // keeper is users, and loads in every write, before the system that fails.
 func keeper() statedb.Module {
 	m := users("a")
 	m.Systems = append([]statedb.System{{Name: "keep", Run: func(tx statedb.Tx, _ write.Write) {
-		statedb.Must(load(tx.Context(), tx))
+		load(tx.DB)
 	}}}, m.Systems...)
 	return m
 }
@@ -50,9 +47,8 @@ func TestWhatIsKeptIsWhatIsThere(t *testing.T) {
 	check := func(what string, p *statedb.State, want ...string) {
 		t.Helper()
 		for range 2 {
-			got, err := load(t.Context(), readDB(t, p))
-			if err != nil || !slices.Equal(got, want) {
-				t.Errorf("%s: %v (%v), want %v", what, got, err, want)
+			if got := load(readDB(t, p)); !slices.Equal(got, want) {
+				t.Errorf("%s: %v, want %v", what, got, want)
 			}
 		}
 	}
@@ -102,14 +98,14 @@ func TestWhatIsKeptHalfMade(t *testing.T) {
 	defer closed(t, p)
 	ask := func(half bool) (kept int, err error) {
 		err = p.Ask(t.Context(), func(db statedb.DB) error {
-			return statedb.KeptBy(db, "count", func() *int { return new(int) }, func(n *int) error {
+			statedb.KeptBy(db, "count", func() *int { return new(int) }, func(n *int) {
 				*n++
 				if half {
 					panic("half way")
 				}
 				kept = *n
-				return nil
 			})
+			return nil
 		})
 		return kept, err
 	}

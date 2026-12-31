@@ -9,9 +9,7 @@
 package prdb
 
 import (
-	"context"
-	"database/sql"
-	"errors"
+	"encoding/json"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
@@ -124,12 +122,12 @@ func check(db statedb.DB, w write.Write) error {
 // seen is a change with what is recorded from both sides of it.
 func seen(c statedb.Change) statedb.Change {
 	change := c.Apply
-	c.Apply = func(tx statedb.Tx, w write.Write) {
+	c.Apply = func(tx statedb.Tx, w write.Write, found any) {
 		pre := preIssueEvents(tx, w)
 		push, pushed := prePush(tx, w)
 		noteBefore(tx, w)
 		if change != nil {
-			change(tx, w)
+			change(tx, w, found)
 		}
 		if pushed {
 			// The push system (card 141): in the push's write, from what the
@@ -150,11 +148,9 @@ func seen(c statedb.Change) statedb.Change {
 //     gets its initial commit and default branch, and default_labels: a new
 //     repository (not a fork) gets GitHub's default labels. They react to the
 //     organisation domain's writes, so they run for those; the rest run only
-//     for this module's writes. repo_size: the size of a repository a write
-//     added commits to (size.go). effective_rules: the protection rule each
-//     branch gets (apply_rule.go, card 166). branch_layers: what holds each
+//     for this module's writes. branch_layers: what holds each
 //     branch, by where it comes from (apply_layers.go, card 225), which reviews
-//     and checks_gate read. repo_size and those two run after the types that the
+//     and checks_gate read. It runs after the types that the
 //     write type table says.
 //     merge_queue: the entries, their groups and the groups' branches, whose
 //     layers it works out again (apply_queue.go, card 255).
@@ -170,8 +166,8 @@ func seen(c statedb.Change) statedb.Change {
 //  4. counts: comment and review counts.
 //  5. total_comments: totalCommentsCount, recounted only by the writes that
 //     recount it on GitHub (systems.go).
-//  6. reviews: the approvals a push makes stale, and every pull request's
-//     reviewDecision (decision.go). It runs after the organisation domain's
+//  6. reviews: the approvals a push makes stale, and the reviewDecision of the
+//     pull requests that the write can matter to (decision.go). It runs after the organisation domain's
 //     writes that the table says too, because a
 //     reviewer's permission, which the organisation domain changes, decides
 //     whether their review counts, as their teams and the base's CODEOWNERS
@@ -182,13 +178,13 @@ func seen(c statedb.Change) statedb.Change {
 //     change or a head or base move, and when mergeable reads null after it
 //     (mergeable.go).
 //     latest_push: the last write that moved a ref of each repository, and
-//     what was there before it (apply_latest_push.go, card 268). It runs for
-//     every write, a new repository's too.
+//     what was there before it (apply_latest_push.go, card 268), after
+//     whatever write touched a ref, a new repository's too.
 //     workflow_files: which workflow files each default branch has
 //     (apply_workflow_files.go, card 310), after a write that can move it or
 //     choose another.
-//     owed: a write that was owed is made (owed.go). run_steps: what comes next
-//     of the workflow runs that the write changed (run_steps.go). run_starts:
+//     owed: a write that was owed is made (owed.go). run_steps: the state
+//     of the workflow runs that the write changed, and what comes next (run_steps.go). run_starts:
 //     the workflow runs that the write starts, one that is over with it
 //     included, owed next, and those that can't be started, which the gate
 //     counts (run_starts.go). schedules: those of the default branches that
@@ -238,17 +234,15 @@ func systems(bumps map[write.Type]rule, everywhere bool) []statedb.System {
 		{Name: "forget_stores", Run: runForgetStores},
 		{Name: "initial_commits", Run: runInitialCommits},
 		{Name: "default_labels", Run: runDefaultLabels},
-		{Name: "repo_size", Runs: types.Runs(func(r writetypes.Row) bool { return r.Size }), Run: narrow(runRepoSize)},
-		{Name: "effective_rules", Runs: rules, Run: own(runEffectiveRules)},
-		{Name: "branch_layers", Runs: rules, Run: runBranchLayers},
+		{Name: "branch_layers", Runs: rules, Run: narrow(runBranchLayers)},
 		{Name: "merge_queue", Run: own(narrow(runMergeQueue))},
 		{Name: "pull_git", Run: own(narrow(runPullGit))},
 		{Name: "code_owners", Run: own(runCodeOwners)},
 		{Name: "auto_merge", Run: own(runAutoMerge)},
 		{Name: "threads", Run: own(runThreads)},
-		{Name: "counts", Run: own(narrow(runCounts))},
+		{Name: "counts", Run: own(runCounts)},
 		{Name: "total_comments", Run: own(runTotalComments)},
-		{Name: "reviews", Runs: rules, Run: runReviews},
+		{Name: "reviews", Runs: rules, Run: narrow(runReviews)},
 		{Name: "updated_at", Run: runBumps(bumps)},
 		{Name: "mergeable", Run: own(runMergeability)},
 		{Name: "latest_push", Run: narrow(runLatestPush)},
@@ -282,28 +276,6 @@ type change struct {
 	bumps rule
 }
 
-// queryAll is statedb.QueryAll with this package's context.
-func queryAll[T any](ctx context.Context, q statedb.Querier, scan func(*sql.Rows) (T, error), query string, args ...any) ([]T, error) {
-	out, err := statedb.QueryAll(ctx, q, scan, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("pull request state: %w", err)
-	}
-	return out, nil
-}
-
-// one is a query's one value, for who reads it with an error to look at (statedb.One). That
-// there is none is a fault.
-func one[T any](ctx context.Context, q rowQuerier, query string, args ...any) (T, error) {
-	var v T
-	if err := q.QueryRowContext(ctx, query, args...).Scan(&v); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return v, fmt.Errorf("%w: lookup found no row", statedb.ErrFault)
-		}
-		return v, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
-	return v, nil
-}
-
 // key is the lookup form of a login or repository name.
 func key(s string) string { return orgdomain.Fold(s) }
 
@@ -314,6 +286,9 @@ func null(s string) any {
 	}
 	return s
 }
+
+// inJSON is what a column has as JSON, which statedb.ScanJSON reads.
+func inJSON(v any) string { return string(statedb.Must(json.Marshal(v))) }
 
 func b2i(b bool) int {
 	if b {

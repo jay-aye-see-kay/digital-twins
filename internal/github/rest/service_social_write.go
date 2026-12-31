@@ -75,15 +75,12 @@ func (x *exchange) starAccepts(r orgdb.Repo) {
 // 204, starred already or not.
 func (s *service) ActivityStarRepoForAuthenticatedUser(ctx context.Context, params oas.ActivityStarRepoForAuthenticatedUserParams) (oas.ActivityStarRepoForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.socialRepo(ctx, x, v, params.Owner, params.Repo, x.requireAccepted)
 	if err != nil {
 		return nil, err
 	}
 	x.starAccepts(r)
-	if err := s.command(x, v, orgdomain.RepoStarred{Repo: r.FullName()}, refusals{exists: done, blocked: x.blockedSocial}); err != nil {
+	if err := s.command(x, v, orgdomain.RepoStarred{Repo: r.FullName()}, refusals{Exists: done, Blocked: x.blockedSocial}); err != nil {
 		return nil, err
 	}
 	return &oas.ActivityStarRepoForAuthenticatedUserNoContent{}, nil
@@ -93,15 +90,12 @@ func (s *service) ActivityStarRepoForAuthenticatedUser(ctx context.Context, para
 // /user/starred/{owner}/{repo}: 204, starred or not.
 func (s *service) ActivityUnstarRepoForAuthenticatedUser(ctx context.Context, params oas.ActivityUnstarRepoForAuthenticatedUserParams) (oas.ActivityUnstarRepoForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.socialRepo(ctx, x, v, params.Owner, params.Repo, x.requireAccepted)
 	if err != nil {
 		return nil, err
 	}
 	x.starAccepts(r)
-	if err := s.command(x, v, orgdomain.RepoUnstarred{Repo: r.FullName()}, refusals{reference: done}); err != nil {
+	if err := s.command(x, v, orgdomain.RepoUnstarred{Repo: r.FullName()}, refusals{Reference: done}); err != nil {
 		return nil, err
 	}
 	return &oas.ActivityUnstarRepoForAuthenticatedUserNoContent{}, nil
@@ -129,9 +123,6 @@ func (x *exchange) subscriptionState(req oas.OptActivitySetRepoSubscriptionReq) 
 // back, as GET reads it.
 func (s *service) ActivitySetRepoSubscription(ctx context.Context, req oas.OptActivitySetRepoSubscriptionReq, params oas.ActivitySetRepoSubscriptionParams) (*oas.RepositorySubscription, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.socialRepo(ctx, x, v, params.Owner, params.Repo, x.requireAccepted)
 	if err != nil {
 		return nil, err
@@ -142,7 +133,7 @@ func (s *service) ActivitySetRepoSubscription(ctx context.Context, req oas.OptAc
 	}
 	// The domain's only ErrInvalid for a state the twin makes is "already
 	// so": the subscription is answered as it stands.
-	if err := s.command(x, v, orgdomain.RepoSubscriptionSet{Repo: r.FullName(), State: state}, refusals{invalid: done, blocked: x.blockedSocial}); err != nil {
+	if err := s.command(x, v, orgdomain.RepoSubscriptionSet{Repo: r.FullName(), State: state}, refusals{Invalid: done, Blocked: x.blockedSocial}); err != nil {
 		return nil, err
 	}
 	sub, err := s.reader.ViewerSubscription(ctx, v, r.FullName())
@@ -162,11 +153,7 @@ func (x *exchange) subscriptionBody(r orgdb.Repo, sub orgdb.Subscription) (*oas.
 	o := newObj().set("subscribed", sub.State == orgdomain.Subscribed).set("ignored", sub.State == orgdomain.Ignored).
 		set("reason", nil).set("created_at", timestamp(sub.CreatedAt)).
 		set("url", api+"/subscription").set("repository_url", api)
-	var out oas.RepositorySubscription
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.RepositorySubscription](o)
 }
 
 // ActivityDeleteRepoSubscription is DELETE /repos/{owner}/{repo}/subscription:
@@ -174,14 +161,11 @@ func (x *exchange) subscriptionBody(r orgdb.Repo, sub orgdb.Subscription) (*oas.
 // (believed), though the domain lets a user who lost access drop theirs.
 func (s *service) ActivityDeleteRepoSubscription(ctx context.Context, params oas.ActivityDeleteRepoSubscriptionParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return err
-	}
 	r, err := s.socialRepo(ctx, x, v, params.Owner, params.Repo, x.scoped(subscribeScopes...))
 	if err != nil {
 		return err
 	}
-	return s.command(x, v, orgdomain.RepoSubscriptionSet{Repo: r.FullName(), State: orgdomain.Unsubscribed}, refusals{invalid: done})
+	return s.command(x, v, orgdomain.RepoSubscriptionSet{Repo: r.FullName(), State: orgdomain.Unsubscribed}, refusals{Invalid: done})
 }
 
 // followTarget is the viewer and the user a follow write names, after the
@@ -211,17 +195,14 @@ func (s *service) followTarget(ctx context.Context, x *exchange, v auth.Viewer, 
 // not; 422 for the viewer themselves.
 func (s *service) UsersFollow(ctx context.Context, params oas.UsersFollowParams) (oas.UsersFollowRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	a, u, err := s.followTarget(ctx, x, v, params.Username)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.command(x, v, orgdomain.UserFollowed{Login: a.Login, Target: u.Login}, refusals{
-		exists:  done,
-		invalid: func() error { return x.validationFailed(orgdomain.FollowSelfMessage) },
-		blocked: x.blockedSocial,
+		Exists:  done,
+		Invalid: func() error { return x.validationFailed(orgdomain.FollowSelfMessage) },
+		Blocked: x.blockedSocial,
 	}); err != nil {
 		return nil, err
 	}
@@ -232,14 +213,11 @@ func (s *service) UsersFollow(ctx context.Context, params oas.UsersFollowParams)
 // the viewer themselves included (believed: nothing to undo).
 func (s *service) UsersUnfollow(ctx context.Context, params oas.UsersUnfollowParams) (oas.UsersUnfollowRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	a, u, err := s.followTarget(ctx, x, v, params.Username)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.command(x, v, orgdomain.UserUnfollowed{Login: a.Login, Target: u.Login}, refusals{reference: done, invalid: done}); err != nil {
+	if err := s.command(x, v, orgdomain.UserUnfollowed{Login: a.Login, Target: u.Login}, refusals{Reference: done, Invalid: done}); err != nil {
 		return nil, err
 	}
 	return &oas.UsersUnfollowNoContent{}, nil

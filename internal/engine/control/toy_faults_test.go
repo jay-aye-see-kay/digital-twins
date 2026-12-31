@@ -181,8 +181,8 @@ func TestToyLeavesOut(t *testing.T) {
 	}
 	tw.did(t, "owner", curseLifted{})
 	c.want(200, `"next_due":"2026-01-01T00:01:00Z"`, "GET", "/__control/status", "")
-	if n, err := tw.one(t.Context(), `SELECT done FROM curses`); n != 1 || err != nil {
-		t.Errorf("the deadline wasn't made once it could be: %v", err)
+	if n := tw.one(t.Context(), `SELECT done FROM curses`); n != 1 {
+		t.Errorf("the deadline wasn't made once it could be: %d", n)
 	}
 	tw.wantHeard(t, "5 at 0:00 bell_rung front", "6 at 0:00 bell_rung back", "7 at 0:00 bell_rung side")
 
@@ -190,8 +190,8 @@ func TestToyLeavesOut(t *testing.T) {
 	tw.did(t, "owner", doorAdded{Door: trapdoor}, doorAdded{Door: "last", Relay: trapdoor})
 	tw.did(t, "visitor", bellRung{Door: "last"})
 	c.want(200, `"refused_follow_ups":3}`, "GET", "/__control/status", "")
-	if n, err := tw.one(t.Context(), `SELECT rings FROM doors WHERE name = ?`, trapdoor); n != 0 || err != nil {
-		t.Errorf("a follow-up that panicked rang %d times, %v", n, err)
+	if n := tw.one(t.Context(), `SELECT rings FROM doors WHERE name = ?`, trapdoor); n != 0 {
+		t.Errorf("a follow-up that panicked rang %d times", n)
 	}
 }
 
@@ -294,8 +294,8 @@ func TestToyQuestionFails(t *testing.T) {
 			t.Errorf("%+v: it says\n%s", how, &log)
 		}
 		tw.advance(t, time.Minute)
-		if n, err := tw.one(t.Context(), `SELECT missed FROM doors WHERE name = 'back'`); n != 1 || err != nil {
-			t.Errorf("%+v: the deadline of another was made %d times, %v", how, n, err)
+		if n := tw.one(t.Context(), `SELECT missed FROM doors WHERE name = 'back'`); n != 1 {
+			t.Errorf("%+v: the deadline of another was made %d times", how, n)
 		}
 		tw.did(t, "owner", fell{What: how.What})
 		c.want(200, `"refused_follow_ups":1}`, "GET", "/__control/status", "")
@@ -331,8 +331,8 @@ func TestToyAnswersInOneHold(t *testing.T) {
 	tw := newToy(t)
 	before := dump(t, tw)
 	h := control.New(tw.Shell, nil, control.Routes{"/__control/consistency": control.Settings(tw.Shell, func(ctx context.Context) (any, error) {
-		if n, err := tw.one(ctx, `SELECT seconds FROM lag`); n == 0 || err != nil {
-			return n, err
+		if n := tw.one(ctx, `SELECT seconds FROM lag`); n == 0 {
+			return n, nil
 		}
 		panic("an answer that fails")
 	}, "", func(p lagSet) (write.Payload, error) { return p, nil })})

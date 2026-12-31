@@ -2,7 +2,6 @@ package webhook
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
@@ -14,10 +13,7 @@ import (
 func pullRequestReviewComment() Family {
 	return Family{Event: "pull_request_review_comment", Causes: map[write.Type]Rule{
 		prdomain.TypeReviewSubmitted: after(func(ctx context.Context, c *Cause, p prdomain.ReviewSubmitted) error {
-			comments, err := c.Pulls.CommentsOfReview(ctx, submittedReview(c, p))
-			if err != nil {
-				return fmt.Errorf("%s: %w", c.event, err)
-			}
+			comments := c.Pulls.CommentsOfReview(ctx, submittedReview(c, p))
 			for _, id := range comments {
 				if err := c.oweIn(ctx, p.Repo, Notice{Action: created, About: AboutSaid{ID: id}}); err != nil {
 					return err

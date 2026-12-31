@@ -61,32 +61,17 @@ const orgByLogin = `(SELECT id FROM actors WHERE login_key = ? AND kind = 'Organ
 // App's bot unless its installation has the members permission (believed).
 // An unknown organisation is ErrNotFound.
 func (r *Reader) Members(ctx context.Context, v Viewer, org string, page statedb.PageArgs) (statedb.Paged[Member], error) {
-	return r.MembersWithRole(ctx, v, org, "", page)
+	return r.MembersFiltered(ctx, v, org, "", TwoFactorAll, page)
 }
 
-// MembersWithRole is Members keeping only members with the role, or all of
-// them if it is empty (REST's role=admin and role=member).
-func (r *Reader) MembersWithRole(ctx context.Context, v Viewer, org string, role orgdomain.Role, page statedb.PageArgs) (statedb.Paged[Member], error) {
-	if err := r.requireOrg(ctx, org); err != nil {
-		return statedb.Paged[Member]{}, err
-	}
-	seeAll, err := r.seesConcealedMembers(ctx, v, org)
-	if err != nil {
-		return statedb.Paged[Member]{}, err
-	}
-	return r.members(ctx, org, seeAll, role, TwoFactorAll, page)
-}
-
-// MembersFiltered is MembersWithRole keeping only the members the two-factor
+// MembersFiltered is Members keeping only members with the role, or all of them if it is
+// empty (REST's role=admin and role=member), and of those the ones that the two-factor
 // filter keeps.
 func (r *Reader) MembersFiltered(ctx context.Context, v Viewer, org string, role orgdomain.Role, tf TwoFactorFilter, page statedb.PageArgs) (statedb.Paged[Member], error) {
 	if err := r.requireOrg(ctx, org); err != nil {
 		return statedb.Paged[Member]{}, err
 	}
-	seeAll, err := r.seesConcealedMembers(ctx, v, org)
-	if err != nil {
-		return statedb.Paged[Member]{}, err
-	}
+	seeAll := r.seesConcealedMembers(ctx, v, org)
 	return r.members(ctx, org, seeAll, role, tf, page)
 }
 
@@ -115,21 +100,14 @@ func (r *Reader) members(ctx context.Context, org string, seeAll bool, role orgd
 	spec := statedb.Spec[Member]{
 		Select: accountColumns + `, m.role, ` + twoFactorOf, From: fromMemberUsers,
 		Where: conds, Args: args, ID: "m.user_id", Page: page,
-		Scan: func(scan func(dest ...any) error) (Member, error) {
-			var role, tf string
-			a, err := scanAccount(scan, &role, &tf)
-			return Member{Account: a, Role: orgdomain.Role(role), TwoFactor: orgdomain.TwoFactor(tf)}, err
+		Scan: func(scan scanFunc) (Member, error) {
+			var m Member
+			a, err := scanAccountAnd(scan, &m.Role, &m.TwoFactor)
+			m.Account = a
+			return m, err
 		},
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Member]{}, fmt.Errorf("read members: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[Member]{}, fmt.Errorf("list members: %w", err)
-	}
-	return out, nil
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // PendingMembers lists the users invited to an organisation who haven't
@@ -145,10 +123,7 @@ func (r *Reader) PendingMembers(ctx context.Context, v Viewer, org string, page 
 	if err != nil {
 		return statedb.Paged[Account]{}, err
 	}
-	kind, err := r.ViewerKind(ctx, v)
-	if err != nil {
-		return statedb.Paged[Account]{}, err
-	}
+	kind := r.ViewerKind(ctx, v)
 	if kind == KindBot && !o.ViewerIsOwner {
 		return statedb.Paged[Account]{}, fmt.Errorf("%w: pending members of %q", ErrForbidden, org)
 	}
@@ -156,51 +131,24 @@ func (r *Reader) PendingMembers(ctx context.Context, v Viewer, org string, page 
 		Select: accountColumns, From: fromMemberUsers,
 		Where: []string{`m.org_id = ` + orgByLogin, `m.state = 'pending'`, liveMembership}, Args: []any{key(org)},
 		ID: "m.user_id", Page: page,
-		Scan: func(scan func(dest ...any) error) (Account, error) { return scanAccount(scan) },
+		Scan: scanAccount,
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Account]{}, fmt.Errorf("read pending members: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[Account]{}, fmt.Errorf("list pending members: %w", err)
-	}
-	return out, nil
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // requireOrg is ErrNotFound unless the organisation exists.
 func (r *Reader) requireOrg(ctx context.Context, org string) error {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return fmt.Errorf("read organization: %w", err)
-	}
-	n, err := queryAll(ctx, db, statedb.Column[int64], `SELECT id FROM actors WHERE login_key = ? AND kind = 'Organization'`, key(org))
-	if err != nil {
-		return err
-	}
-	if len(n) == 0 {
-		return fmt.Errorf("%w: organization %q", ErrNotFound, org)
-	}
-	return nil
+	_, err := r.account(ctx, fmt.Sprintf("organization %q", org), `a.login_key = ? AND a.kind = 'Organization'`, key(org))
+	return err
 }
 
 // seesConcealedMembers is true for an active member of the organisation, and
 // for an installation token of it with the members permission (AccessKey:
 // the token's own installation and permissions).
-func (r *Reader) seesConcealedMembers(ctx context.Context, v Viewer, org string) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read members: %w", err)
-	}
-	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT
+func (r *Reader) seesConcealedMembers(ctx context.Context, v Viewer, org string) bool {
+	return statedb.One[bool](r.db(ctx), `SELECT
 		EXISTS (SELECT 1 FROM memberships m JOIN actors u ON u.id = m.user_id
 			WHERE m.org_id = `+orgByLogin+` AND m.state = 'active' AND u.login_key = ? AND u.kind = 'User')
 		OR EXISTS (SELECT 1 FROM viewer_installations vi
-			WHERE vi.viewer_key = ? AND vi.org_id = `+orgByLogin+` AND vi.name = 'members')`,
-		key(org), key(string(v)), AccessKey(ctx, v), key(org))
-	if err != nil {
-		return false, err
-	}
-	return n[0] != 0, nil
+			WHERE vi.viewer_key = ? AND vi.org_id = `+orgByLogin+` AND vi.name = 'members')`, key(org), key(string(v)), AccessKey(ctx, v), key(org))
 }

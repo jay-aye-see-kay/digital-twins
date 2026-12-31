@@ -320,10 +320,7 @@ func (c *timelineConverter) requested(ev prdb.IssueEvent) (model.RequestedReview
 	}
 	t, err := c.r.reader.TeamByID(c.ctx, viewerOf(c.ctx), ev.RefID)
 	if errors.Is(err, orgdb.ErrNotFound) {
-		there, err := c.r.reader.TeamIDExists(c.ctx, ev.RefID)
-		if err != nil {
-			return nil, fmt.Errorf("twin: the requested team: %w", err)
-		}
+		there := c.r.reader.TeamIDExists(c.ctx, ev.RefID)
 		if there && orgdb.CredentialFrom(c.ctx).Installation != nil {
 			return nil, nil
 		}

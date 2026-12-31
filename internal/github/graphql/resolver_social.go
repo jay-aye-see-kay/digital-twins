@@ -2,7 +2,6 @@ package graphql
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"strings"
 
@@ -63,11 +62,7 @@ func (u userResolver) Following(ctx context.Context, obj *model.User, after, bef
 
 // follows says whether follower follows target, as the reader does.
 func (r *Resolver) follows(ctx context.Context, follower, target string) (bool, error) {
-	ok, err := r.reader.Follows(ctx, follower, target)
-	if err != nil {
-		return false, fmt.Errorf("twin: %w", err)
-	}
-	return ok, nil
+	return r.reader.Follows(ctx, follower, target), nil
 }
 
 // IsFollowingViewer is whether the user follows the viewer. An App's bot is
@@ -99,10 +94,7 @@ func (u userResolver) ViewerCanFollow(ctx context.Context, obj *model.User) (boo
 	if v == "" || isBot(v) || strings.EqualFold(string(v), obj.Login) || obj.DatabaseID == nil {
 		return false, nil
 	}
-	blocked, err := u.r.reader.IsBlocked(ctx, int64(*obj.DatabaseID), string(v))
-	if err != nil {
-		return false, fmt.Errorf("twin: %w", err)
-	}
+	blocked := u.r.reader.IsBlocked(ctx, int64(*obj.DatabaseID), string(v))
 	return !blocked, nil
 }
 

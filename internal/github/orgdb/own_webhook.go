@@ -88,10 +88,7 @@ func (w hookWrite) check(db statedb.DB, wr write.Write) error {
 	if err != nil {
 		return err
 	}
-	all, err := ownWebhooks(db.Context(), db, where, owner)
-	if err != nil {
-		return err
-	}
+	all := ownWebhooks(db, where, owner)
 	if w.id != nil && !slices.ContainsFunc(all, func(h OwnWebhook) bool { return h.ID == *w.id }) {
 		return fmt.Errorf("%w: webhook %d of %s", write.ErrReference, *w.id, name)
 	}
@@ -210,84 +207,60 @@ func (h OwnWebhook) told() orgdomain.OwnWebhook {
 // RepoWebhooks are the repository's own webhooks, active or not, by ID. They are
 // whoever's asking: only someone who administers the repository may be shown
 // them.
-func (r *Reader) RepoWebhooks(ctx context.Context, repoID int64) ([]OwnWebhook, error) {
+func (r *Reader) RepoWebhooks(ctx context.Context, repoID int64) []OwnWebhook {
 	return r.ownWebhooks(ctx, `repo_id = ?`, repoID)
 }
 
 // OrgWebhooks are the organisation's own webhooks, active or not, by ID,
 // whoever's asking: only an owner may be shown them.
-func (r *Reader) OrgWebhooks(ctx context.Context, orgID int64) ([]OwnWebhook, error) {
+func (r *Reader) OrgWebhooks(ctx context.Context, orgID int64) []OwnWebhook {
 	return r.ownWebhooks(ctx, `org_id = ?`, orgID)
 }
 
 // OrgWebhooksOver are the own webhooks of the organisation the repository is in,
 // none for a user's repository.
-func (r *Reader) OrgWebhooksOver(ctx context.Context, repoID int64) ([]OwnWebhook, error) {
+func (r *Reader) OrgWebhooksOver(ctx context.Context, repoID int64) []OwnWebhook {
 	return r.ownWebhooks(ctx, `org_id = (SELECT owner_id FROM repos WHERE id = ?)`, repoID)
 }
 
 // OrgWebhooksOf are the own webhooks of the organisation with the login, none for
 // a user.
-func (r *Reader) OrgWebhooksOf(ctx context.Context, login string) ([]OwnWebhook, error) {
+func (r *Reader) OrgWebhooksOf(ctx context.Context, login string) []OwnWebhook {
 	return r.ownWebhooks(ctx, `org_id = (SELECT id FROM actors WHERE login_key = ?)`, key(login))
 }
 
-func (r *Reader) ownWebhooks(ctx context.Context, where string, arg any) ([]OwnWebhook, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read own webhooks: %w", err)
-	}
-	return ownWebhooks(ctx, db, where, arg)
+func (r *Reader) ownWebhooks(ctx context.Context, where string, arg any) []OwnWebhook {
+	return ownWebhooks(r.db(ctx), where, arg)
 }
 
-func ownWebhooks(ctx context.Context, db statedb.Querier, where string, arg any) ([]OwnWebhook, error) {
-	out, err := queryAll(ctx, db, func(rows *sql.Rows) (OwnWebhook, error) {
+func ownWebhooks(db statedb.DB, where string, arg any) []OwnWebhook {
+	out := statedb.All(db, func(rows *sql.Rows) (OwnWebhook, error) {
 		var h OwnWebhook
-		var repo, org sql.NullInt64
-		var secret sql.NullString
-		var created, updated string
-		if err := rows.Scan(&h.ID, &repo, &org, &h.URL, &h.ContentType, &secret, &h.InsecureSSL, &h.Active, &created, &updated); err != nil {
-			return h, err
-		}
-		h.RepoID, h.OrgID, h.Secret = repo.Int64, org.Int64, nullable(secret)
-		var err error
-		if h.CreatedAt, err = statedb.ParseTime(created); err != nil {
-			return h, err
-		}
-		h.UpdatedAt, err = statedb.ParseTime(updated)
-		return h, err
-	}, `SELECT id, repo_id, org_id, url, content_type, secret, insecure_ssl, active, created_at, updated_at FROM own_webhooks WHERE `+where+` ORDER BY id`, arg)
-	if err != nil {
-		return nil, err
-	}
+		return h, rows.Scan(&h.ID, &h.RepoID, &h.OrgID, &h.URL, &h.ContentType, &h.Secret, &h.InsecureSSL, &h.Active, statedb.ScanTime(&h.CreatedAt), statedb.ScanTime(&h.UpdatedAt))
+	}, `SELECT id, COALESCE(repo_id, 0), COALESCE(org_id, 0), url, content_type, secret, insecure_ssl, active, created_at, updated_at FROM own_webhooks WHERE `+where+` ORDER BY id`, arg)
 	for i := range out {
-		if out[i].Events, err = queryAll(ctx, db, statedb.Column[string], `SELECT name FROM own_webhook_events WHERE webhook_id = ? ORDER BY place`, out[i].ID); err != nil {
-			return nil, err
-		}
+		out[i].Events = statedb.All(db, statedb.Column[string], `SELECT name FROM own_webhook_events WHERE webhook_id = ? ORDER BY place`, out[i].ID)
 	}
-	return out, nil
+	return out
 }
 
 // RepoWebhook is the repository's webhook with the ID, or ErrNotFound.
 func (r *Reader) RepoWebhook(ctx context.Context, repoID, id int64) (OwnWebhook, error) {
-	return withID(id)(r.RepoWebhooks(ctx, repoID))
+	all := r.RepoWebhooks(ctx, repoID)
+	return withID(all, id)
 }
 
 // OrgWebhook is the organisation's webhook with the ID, or ErrNotFound.
 func (r *Reader) OrgWebhook(ctx context.Context, orgID, id int64) (OwnWebhook, error) {
-	return withID(id)(r.OrgWebhooks(ctx, orgID))
+	all := r.OrgWebhooks(ctx, orgID)
+	return withID(all, id)
 }
 
-func withID(id int64) func([]OwnWebhook, error) (OwnWebhook, error) {
-	return func(all []OwnWebhook, err error) (OwnWebhook, error) {
-		if err != nil {
-			return OwnWebhook{}, err
-		}
-		if i := slices.IndexFunc(all, func(h OwnWebhook) bool { return h.ID == id }); i >= 0 {
-			return all[i], nil
-		}
-		return OwnWebhook{}, fmt.Errorf("%w: webhook %d", ErrNotFound, id)
+func withID(all []OwnWebhook, id int64) (OwnWebhook, error) {
+	if i := slices.IndexFunc(all, func(h OwnWebhook) bool { return h.ID == id }); i >= 0 {
+		return all[i], nil
 	}
+	return OwnWebhook{}, fmt.Errorf("%w: webhook %d", ErrNotFound, id)
 }
 
 // RepoOwnerCredential is whoever owns the repository, as a credential without a
@@ -308,19 +281,12 @@ func (r *Reader) OrgOwnerCredential(ctx context.Context, orgID int64) (Credentia
 // ownerCredential is the user, or the organisation's owner with the lowest ID.
 // account is the SQL of its ID, from arg.
 func (r *Reader) ownerCredential(ctx context.Context, account string, arg int64) (Credential, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Credential{}, fmt.Errorf("read owner: %w", err)
-	}
-	logins, err := queryAll(ctx, db, statedb.Column[string], `SELECT login FROM actors WHERE id = `+account+` AND kind = 'User'
+	login, err := lookup(r.db(ctx), fmt.Sprintf("an owner, by %d", arg), scanValue[string], `SELECT login FROM actors WHERE id = `+account+` AND kind = 'User'
 		UNION ALL SELECT login FROM (SELECT a.login FROM memberships m
 			JOIN actors a ON a.id = m.user_id
 			WHERE m.org_id = `+account+` AND m.state = 'active' AND m.role = 'admin' ORDER BY a.id LIMIT 1)`, arg)
 	if err != nil {
 		return Credential{}, err
 	}
-	if len(logins) != 1 {
-		return Credential{}, fmt.Errorf("%w: an owner, by %d", ErrNotFound, arg)
-	}
-	return Credential{Viewer: Viewer(logins[0])}, nil
+	return Credential{Viewer: Viewer(login)}, nil
 }

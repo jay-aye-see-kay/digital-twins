@@ -47,18 +47,41 @@ import (
 // blankTitle is GitHub's refusal of an empty title (captured).
 const blankTitle = "Title can't be blank"
 
+// unresolvable is node(id:)'s NOT_FOUND for an ID that decodes and names nothing the viewer
+// can see.
+func unresolvable(id string) error {
+	return notFound("Could not resolve to a node with the global id of '%s'.", id)
+}
+
+// nodeFail is what a failed read of what a node ID names answers.
+func nodeFail(err error, id string) error {
+	return fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+}
+
+// nodeIn is nodeFail for what lies in a repository, or nil if it was read: an ID that says
+// another repository than that names nothing.
+func nodeIn(err error, id string, repo, says int64) error {
+	switch {
+	case err != nil:
+		return nodeFail(err, id)
+	case repo != says:
+		return unresolvable(id)
+	}
+	return nil
+}
+
 // nodeMissing is node(id:)'s NOT_FOUND for an ID a mutation names: with a
 // full stop for an ID that decodes, without for one that doesn't
 // (captured).
 func nodeMissing(id string) error {
 	if _, _, err := ids.ParseNode(id); err == nil {
-		return notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return unresolvable(id)
 	}
 	if _, _, _, err := ids.ParseRepoNode(id); err == nil {
-		return notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return unresolvable(id)
 	}
 	if _, _, err := ids.ParseRefNode(id); err == nil {
-		return notFound("Could not resolve to a node with the global id of '%s'.", id)
+		return unresolvable(id)
 	}
 	return notFound("Could not resolve to a node with the global id of '%s'", id)
 }
@@ -84,27 +107,20 @@ func besidePayload(ctx context.Context, err error) {
 // FORBIDDEN for who may not (captured), NOT_FOUND for what isn't there as
 // the viewer sees it, and NOT_IMPLEMENTED for an input it refuses and for a
 // blocked viewer, whose answers weren't recorded.
-func issueRefusals(ctx context.Context, mutation, id string) refusals {
+func issueRefusals(ctx context.Context, id string) refusals {
 	return refusals{
-		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
-		reference:  func() error { return nodeMissing(id) },
-		invalid: func() error {
-			return notImplementedArg("Mutation." + lowerFirst(mutation) + " with an input the twin refuses")
+		NotAllowed: func() error { return noPermission(ctx) },
+		Reference:  func() error { return nodeMissing(id) },
+		Invalid: func() error {
+			return notImplementedArg("Mutation." + fieldName(ctx) + " with an input the twin refuses")
 		},
 		// The repository's owner blocked the viewer (review fixes for 091:
 		// the check refuses a blocked user's issue_opened; no capture
 		// blocked anyone, so GitHub's answer isn't known).
-		blocked: func() error {
-			return notImplementedArg("Mutation." + lowerFirst(mutation) + " by a user the repository's owner blocked")
+		Blocked: func() error {
+			return notImplementedArg("Mutation." + fieldName(ctx) + " by a user the repository's owner blocked")
 		},
 	}
-}
-
-func lowerFirst(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToLower(s[:1]) + s[1:]
 }
 
 // repoOfNode is the repository a repositoryId names, as the viewer sees it.
@@ -115,7 +131,7 @@ func (r *Resolver) repoOfNode(ctx context.Context, id string) (orgdb.Repo, error
 	}
 	repo, err := r.repoByNode(ctx, id, n)
 	if err != nil {
-		return orgdb.Repo{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Repo{}, nodeFail(err, id)
 	}
 	return repo, nil
 }
@@ -131,7 +147,7 @@ func (r *Resolver) issueOfNode(ctx context.Context, id string) (prdb.Issue, erro
 		err = prdb.ErrNotFound
 	}
 	if err != nil {
-		return prdb.Issue{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return prdb.Issue{}, nodeFail(err, id)
 	}
 	return is, nil
 }
@@ -144,7 +160,7 @@ func (r *Resolver) labelOfNode(ctx context.Context, repo orgdb.Repo, id string) 
 	}
 	l, err := r.pulls.RepoLabelByID(ctx, viewerOf(ctx), repo.FullName(), n)
 	if err != nil {
-		return "", fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return "", nodeFail(err, id)
 	}
 	return l.Name, nil
 }
@@ -158,7 +174,7 @@ func (r *Resolver) milestoneOfNode(ctx context.Context, repo orgdb.Repo, id stri
 	}
 	m, err := r.pulls.RepoMilestoneByID(ctx, viewerOf(ctx), repo.FullName(), n)
 	if err != nil {
-		return 0, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return 0, nodeFail(err, id)
 	}
 	return m.Number, nil
 }
@@ -171,7 +187,7 @@ func (r *Resolver) userOfNode(ctx context.Context, id string) (string, error) {
 	}
 	a, err := r.reader.AccountByID(ctx, n, orgdb.KindUser)
 	if err != nil {
-		return "", fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return "", nodeFail(err, id)
 	}
 	return a.Login, nil
 }
@@ -185,7 +201,7 @@ func (r *Resolver) typeOfNode(ctx context.Context, repo orgdb.Repo, id string) (
 	}
 	t, err := r.reader.IssueTypeByID(ctx, orgID, n)
 	if err != nil {
-		return "", fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return "", nodeFail(err, id)
 	}
 	return t.Name, nil
 }
@@ -234,10 +250,6 @@ func (r *Resolver) issueRead(ctx context.Context, id int64) (*model.Issue, error
 // (captured on REST, card 089; believed here). Projects, templates, a
 // parent, issue fields, a status and agent assignment are not implemented.
 func (m mutationResolver) CreateIssue(ctx context.Context, input model.CreateIssueInput) (*model.CreateIssuePayload, error) {
-	const mutation = "CreateIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	if len(input.ProjectIds) > 0 || len(input.ProjectV2Ids) > 0 || input.IssueTemplate != nil || input.ParentIssueID != nil ||
 		len(input.IssueFields) > 0 || input.StatusID != nil || input.AgentAssignment != nil {
 		return nil, notImplementedArg("Mutation.createIssue with projects, a template, a parent, issue fields, a status or an agent")
@@ -270,10 +282,10 @@ func (m mutationResolver) CreateIssue(ctx context.Context, input model.CreateIss
 	if !repo.Permission.AtLeast(orgdomain.Triage) {
 		p.Labels, p.Assignees, p.Milestone, p.Type = nil, nil, 0, ""
 	}
-	if err := m.r.mayAssign(ctx, lowerFirst(mutation), repo, []write.Payload{p}); err != nil {
+	if err := m.r.mayAssign(ctx, fieldName(ctx), repo, []write.Payload{p}); err != nil {
 		return nil, err
 	}
-	w, err := m.r.commandWrite(ctx, "Mutation.createIssue", p, issueRefusals(ctx, mutation, input.RepositoryID))
+	w, err := m.r.commandWrite(ctx, p, issueRefusals(ctx, input.RepositoryID))
 	if err != nil {
 		return nil, err
 	}
@@ -287,8 +299,9 @@ func (m mutationResolver) CreateIssue(ctx context.Context, input model.CreateIss
 // issueWrites writes an issue mutation's writes in order, all or none and as
 // one request on the clock, mapping a refusal of any of them as the mutation
 // does.
-func (r *Resolver) issueWrites(ctx context.Context, field string, rf refusals, payloads []write.Payload) error {
-	return r.commandAll(ctx, field, payloads, slices.Repeat([]refusals{rf}, len(payloads)))
+func (r *Resolver) issueWrites(ctx context.Context, rf refusals, payloads []write.Payload) error {
+	_, err := r.commandAll(ctx, payloads, slices.Repeat([]refusals{rf}, len(payloads)))
+	return err
 }
 
 // currentFacets are the issue's labels' names and assignees' logins now.
@@ -336,7 +349,7 @@ func replaceSet(have, want []string, remove, add func(string) write.Payload) []w
 // where the issue's rules would take it (notBlocked): anyone else is refused as they are
 // without a block. edits says it changes the title or body, which the block of the issue's
 // author is about too.
-func (r *Resolver) mayUpdateIssue(ctx context.Context, mutation string, is prdb.Issue, edits bool) error {
+func (r *Resolver) mayUpdateIssue(ctx context.Context, is prdb.Issue, edits bool) error {
 	s := issueStanding(viewerOf(ctx), is)
 	if !s.ChangeState() {
 		return nil
@@ -345,7 +358,7 @@ func (r *Resolver) mayUpdateIssue(ctx context.Context, mutation string, is prdb.
 	if edits && s.Edit() {
 		author = blocks.Issue(is)
 	}
-	return r.notBlocked(ctx, lowerFirst(mutation), is.Repository, author)
+	return r.notBlocked(ctx, fieldName(ctx), is.Repository, author)
 }
 
 // UpdateIssue changes what the input sets, each to its cause, leaving out
@@ -356,10 +369,6 @@ func (r *Resolver) mayUpdateIssue(ctx context.Context, mutation string, is prdb.
 // inputs (assignees, labels, issueType, stateInput), projects, issue fields
 // and agent assignment are not implemented.
 func (m mutationResolver) UpdateIssue(ctx context.Context, input model.UpdateIssueInput) (*model.UpdateIssuePayload, error) {
-	const mutation = "UpdateIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	if len(input.Assignees) > 0 || len(input.Labels) > 0 || input.IssueType != nil || input.StateInput != nil ||
 		len(input.ProjectIds) > 0 || len(input.IssueFieldUpdates) > 0 || input.AgentAssignment != nil {
 		return nil, notImplementedArg("Mutation.updateIssue with assignees, labels, issueType or stateInput, projects, issue fields or an agent")
@@ -368,7 +377,7 @@ func (m mutationResolver) UpdateIssue(ctx context.Context, input model.UpdateIss
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.mayUpdateIssue(ctx, mutation, is, input.Title != nil || input.Body != nil); err != nil {
+	if err := m.r.mayUpdateIssue(ctx, is, input.Title != nil || input.Body != nil); err != nil {
 		return nil, err
 	}
 	payloads, err := m.r.issueUpdates(ctx, is, input)
@@ -379,10 +388,10 @@ func (m mutationResolver) UpdateIssue(ctx context.Context, input model.UpdateIss
 		besidePayload(ctx, unprocessable(blankTitle))
 		return &model.UpdateIssuePayload{ClientMutationID: input.ClientMutationID}, nil
 	}
-	if err := m.r.mayAssign(ctx, lowerFirst(mutation), is.Repository, payloads); err != nil {
+	if err := m.r.mayAssign(ctx, fieldName(ctx), is.Repository, payloads); err != nil {
 		return nil, err
 	}
-	if err := m.r.issueWrites(ctx, "Mutation.updateIssue", issueRefusals(ctx, mutation, input.ID), payloads); err != nil {
+	if err := m.r.issueWrites(ctx, issueRefusals(ctx, input.ID), payloads); err != nil {
 		return nil, err
 	}
 	out, err := m.r.issueRead(ctx, is.ID)
@@ -512,10 +521,6 @@ func closeReason(r *model.IssueClosedStateReason, duplicate bool) prdomain.State
 // repository; one elsewhere, and a suggestion's confidence and rationale,
 // are not implemented.
 func (m mutationResolver) CloseIssue(ctx context.Context, input model.CloseIssueInput) (*model.CloseIssuePayload, error) {
-	const mutation = "CloseIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	if input.Confidence != nil || input.IsSuggestion != nil || input.Rationale != nil {
 		return nil, notImplementedArg("Mutation.closeIssue as a suggestion")
 	}
@@ -523,7 +528,7 @@ func (m mutationResolver) CloseIssue(ctx context.Context, input model.CloseIssue
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.mayUpdateIssue(ctx, mutation, is, false); err != nil {
+	if err := m.r.mayUpdateIssue(ctx, is, false); err != nil {
 		return nil, err
 	}
 	p := prdomain.IssueClosed{Repo: is.Repo, Number: is.Number, Reason: closeReason(input.StateReason, input.DuplicateIssueID != nil)}
@@ -546,7 +551,7 @@ func (m mutationResolver) CloseIssue(ctx context.Context, input model.CloseIssue
 		payload = prdomain.IssueReasonChanged{Repo: is.Repo, Number: is.Number, Reason: p.Reason, DuplicateOf: p.DuplicateOf}
 	}
 	if payload != nil {
-		if err := m.r.command(ctx, "Mutation.closeIssue", payload, issueRefusals(ctx, mutation, input.IssueID)); err != nil {
+		if err := m.r.command(ctx, payload, issueRefusals(ctx, input.IssueID)); err != nil {
 			return nil, err
 		}
 	}
@@ -563,10 +568,6 @@ func (m mutationResolver) CloseIssue(ctx context.Context, input model.CloseIssue
 // request not marked as a duplicate of the canonical one, and a pull
 // request either side, are not implemented.
 func (m mutationResolver) UnmarkIssueAsDuplicate(ctx context.Context, input model.UnmarkIssueAsDuplicateInput) (*model.UnmarkIssueAsDuplicatePayload, error) {
-	const mutation = "UnmarkIssueAsDuplicate"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	for _, id := range []string{input.DuplicateID, input.CanonicalID} {
 		if kind, _, _, err := ids.ParseRepoNode(id); err == nil && kind == ids.PullRequest {
 			return nil, notImplementedArg("Mutation.unmarkIssueAsDuplicate of a pull request")
@@ -580,14 +581,14 @@ func (m mutationResolver) UnmarkIssueAsDuplicate(ctx context.Context, input mode
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.mayUpdateIssue(ctx, mutation, is, false); err != nil {
+	if err := m.r.mayUpdateIssue(ctx, is, false); err != nil {
 		return nil, err
 	}
 	if is.State != prdomain.Closed || is.StateReason != prdomain.Duplicate || canon.RepoID != is.RepoID || is.DuplicateOf != canon.Number {
 		return nil, notImplementedArg("Mutation.unmarkIssueAsDuplicate of an issue not marked as the canonical one's duplicate")
 	}
 	p := prdomain.IssueReasonChanged{Repo: is.Repo, Number: is.Number, Reason: prdomain.Duplicate}
-	if err := m.r.command(ctx, "Mutation.unmarkIssueAsDuplicate", p, issueRefusals(ctx, mutation, input.DuplicateID)); err != nil {
+	if err := m.r.command(ctx, p, issueRefusals(ctx, input.DuplicateID)); err != nil {
 		return nil, err
 	}
 	out, err := m.r.issueRead(ctx, is.ID)
@@ -600,20 +601,16 @@ func (m mutationResolver) UnmarkIssueAsDuplicate(ctx context.Context, input mode
 // ReopenIssue reopens a closed plain issue (captured, 037); an open one is
 // left as it is (believed).
 func (m mutationResolver) ReopenIssue(ctx context.Context, input model.ReopenIssueInput) (*model.ReopenIssuePayload, error) {
-	const mutation = "ReopenIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, err := m.r.issueOfNode(ctx, input.IssueID)
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.mayUpdateIssue(ctx, mutation, is, false); err != nil {
+	if err := m.r.mayUpdateIssue(ctx, is, false); err != nil {
 		return nil, err
 	}
 	if is.State == prdomain.Closed {
-		if err := m.r.command(ctx, "Mutation.reopenIssue", prdomain.IssueReopened{Repo: is.Repo, Number: is.Number},
-			issueRefusals(ctx, mutation, input.IssueID)); err != nil {
+		if err := m.r.command(ctx, prdomain.IssueReopened{Repo: is.Repo, Number: is.Number},
+			issueRefusals(ctx, input.IssueID)); err != nil {
 			return nil, err
 		}
 	}
@@ -622,43 +619,6 @@ func (m mutationResolver) ReopenIssue(ctx context.Context, input model.ReopenIss
 		return nil, err
 	}
 	return &model.ReopenIssuePayload{ClientMutationID: input.ClientMutationID, Issue: out}, nil
-}
-
-// lockable is the issue or pull request a lockableId names, as the viewer
-// sees it, and a read of it as a Lockable for the payload.
-type lockable struct {
-	repo   string
-	number int
-	locked bool
-	perm   orgdomain.Permission // the viewer's on the repository
-	read   func() (model.Lockable, error)
-}
-
-func (r *Resolver) lockableOfNode(ctx context.Context, id string) (lockable, error) {
-	v := viewerOf(ctx)
-	kind, repoID, n, err := ids.ParseRepoNode(id)
-	switch {
-	case err == nil && kind == ids.Issue:
-		is, err := r.issueOfNode(ctx, id)
-		if err != nil {
-			return lockable{}, err
-		}
-		return lockable{repo: is.Repo, number: is.Number, locked: is.Locked, perm: is.Repository.Permission, read: func() (model.Lockable, error) {
-			return r.issueRead(ctx, is.ID)
-		}}, nil
-	case err == nil && kind == ids.PullRequest:
-		p, err := r.pulls.PullByID(ctx, v, n)
-		if err == nil && p.RepoID != repoID {
-			err = prdb.ErrNotFound
-		}
-		if err != nil {
-			return lockable{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
-		}
-		return lockable{repo: p.Repo, number: p.Number, locked: p.Locked, perm: p.Repository.Permission, read: func() (model.Lockable, error) {
-			return r.pullByID(ctx, p.ID)
-		}}, nil
-	}
-	return lockable{}, nodeMissing(id)
 }
 
 // lockReasonOf is the domain's lock reason of GraphQL's.
@@ -682,23 +642,19 @@ func lockReasonOf(r *model.LockReason) prdomain.LockReason {
 // LockLockable locks an issue's or a pull request's conversation; a locked
 // one keeps its reason (captured, 047).
 func (m mutationResolver) LockLockable(ctx context.Context, input model.LockLockableInput) (*model.LockLockablePayload, error) {
-	const mutation = "LockLockable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
-	l, err := m.r.lockableOfNode(ctx, input.LockableID)
+	l, err := m.r.commentSubjectOfNode(ctx, input.LockableID)
 	if err != nil {
 		return nil, err
 	}
 	if !l.locked {
 		p := prdomain.IssueLocked{Repo: l.repo, Number: l.number, Reason: lockReasonOf(input.LockReason)}
-		if err := m.r.command(ctx, "Mutation.lockLockable", p, issueRefusals(ctx, mutation, input.LockableID)); err != nil {
+		if err := m.r.command(ctx, p, issueRefusals(ctx, input.LockableID)); err != nil {
 			return nil, err
 		}
-	} else if err := lockPermission(ctx, l, mutation); err != nil {
+	} else if err := lockPermission(ctx, l); err != nil {
 		return nil, err
 	}
-	rec, err := l.read()
+	rec, err := readAs[model.Lockable](l)
 	if err != nil {
 		return nil, err
 	}
@@ -708,23 +664,19 @@ func (m mutationResolver) LockLockable(ctx context.Context, input model.LockLock
 // UnlockLockable unlocks one; an unlocked one is left as it is (captured,
 // 052).
 func (m mutationResolver) UnlockLockable(ctx context.Context, input model.UnlockLockableInput) (*model.UnlockLockablePayload, error) {
-	const mutation = "UnlockLockable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
-	l, err := m.r.lockableOfNode(ctx, input.LockableID)
+	l, err := m.r.commentSubjectOfNode(ctx, input.LockableID)
 	if err != nil {
 		return nil, err
 	}
 	if l.locked {
 		p := prdomain.IssueUnlocked{Repo: l.repo, Number: l.number}
-		if err := m.r.command(ctx, "Mutation.unlockLockable", p, issueRefusals(ctx, mutation, input.LockableID)); err != nil {
+		if err := m.r.command(ctx, p, issueRefusals(ctx, input.LockableID)); err != nil {
 			return nil, err
 		}
-	} else if err := lockPermission(ctx, l, mutation); err != nil {
+	} else if err := lockPermission(ctx, l); err != nil {
 		return nil, err
 	}
-	rec, err := l.read()
+	rec, err := readAs[model.Lockable](l)
 	if err != nil {
 		return nil, err
 	}
@@ -735,9 +687,9 @@ func (m mutationResolver) UnlockLockable(ctx context.Context, input model.Unlock
 // an unlocked one, to someone who couldn't lock or unlock it, as the check
 // refuses a real one (believed; charlie's unlock of a locked issue is
 // captured FORBIDDEN, 050).
-func lockPermission(ctx context.Context, l lockable, mutation string) error {
-	if !l.perm.AtLeast(orgdomain.Write) {
-		return noPermission(viewerOf(ctx), mutation)
+func lockPermission(ctx context.Context, l commentSubject) error {
+	if !l.in.Permission.AtLeast(orgdomain.Write) {
+		return noPermission(ctx)
 	}
 	return nil
 }
@@ -745,10 +697,6 @@ func lockPermission(ctx context.Context, l lockable, mutation string) error {
 // UpdateIssueIssueType gives a plain issue a type, or removes it with a
 // null (captured, 117 and 118).
 func (m mutationResolver) UpdateIssueIssueType(ctx context.Context, input model.UpdateIssueIssueTypeInput) (*model.UpdateIssueIssueTypePayload, error) {
-	const mutation = "UpdateIssueIssueType"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, err := m.r.issueOfNode(ctx, input.IssueID)
 	if err != nil {
 		return nil, err
@@ -758,7 +706,7 @@ func (m mutationResolver) UpdateIssueIssueType(ctx context.Context, input model.
 		return nil, err
 	}
 	for _, p := range ps {
-		if err := m.r.command(ctx, "Mutation.updateIssueIssueType", p, issueRefusals(ctx, mutation, input.IssueID)); err != nil {
+		if err := m.r.command(ctx, p, issueRefusals(ctx, input.IssueID)); err != nil {
 			return nil, err
 		}
 	}
@@ -773,17 +721,13 @@ func (m mutationResolver) UpdateIssueIssueType(ctx context.Context, input model.
 // anyone else, as for an issue they can't see (captured: bravo, with write,
 // 167).
 func (m mutationResolver) DeleteIssue(ctx context.Context, input model.DeleteIssueInput) (*model.DeleteIssuePayload, error) {
-	const mutation = "DeleteIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, err := m.r.issueOfNode(ctx, input.IssueID)
 	if err != nil {
 		return nil, err
 	}
-	rf := issueRefusals(ctx, mutation, input.IssueID)
-	rf.notAllowed = func() error { return nodeMissing(input.IssueID) }
-	if err := m.r.command(ctx, "Mutation.deleteIssue", prdomain.IssueDeleted{Repo: is.Repo, Number: is.Number}, rf); err != nil {
+	rf := issueRefusals(ctx, input.IssueID)
+	rf.NotAllowed = func() error { return nodeMissing(input.IssueID) }
+	if err := m.r.command(ctx, prdomain.IssueDeleted{Repo: is.Repo, Number: is.Number}, rf); err != nil {
 		return nil, err
 	}
 	v := viewerOf(ctx)
@@ -805,10 +749,6 @@ func (m mutationResolver) DeleteIssue(ctx context.Context, input model.DeleteIss
 // (another owner, the same repository) are not implemented: GitHub's
 // answers weren't recorded.
 func (m mutationResolver) TransferIssue(ctx context.Context, input model.TransferIssueInput) (*model.TransferIssuePayload, error) {
-	const mutation = "TransferIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, err := m.r.issueOfNode(ctx, input.IssueID)
 	if err != nil {
 		return nil, err
@@ -826,7 +766,7 @@ func (m mutationResolver) TransferIssue(ctx context.Context, input model.Transfe
 		}
 	}
 	p := prdomain.IssueTransferred{Repo: is.Repo, Number: is.Number, To: target.FullName()}
-	if err := m.r.command(ctx, "Mutation.transferIssue", p, issueRefusals(ctx, mutation, input.IssueID)); err != nil {
+	if err := m.r.command(ctx, p, issueRefusals(ctx, input.IssueID)); err != nil {
 		return nil, err
 	}
 	out, err := m.r.issueRead(ctx, is.ID)

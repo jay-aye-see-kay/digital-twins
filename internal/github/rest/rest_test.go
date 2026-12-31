@@ -3,12 +3,13 @@ package rest
 import (
 	"context"
 	"encoding/json"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"testing"
 	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -95,10 +96,8 @@ func serveRaw(t *testing.T, h *Handler, f *fixture, method, path string, header 
 // one).
 type noEvents struct{}
 
-func (noEvents) Seen(context.Context, feed.Of, int64) ([]feed.Item, error) { return nil, nil }
-func (noEvents) Bodies(context.Context, []feed.Item, string) ([]json.RawMessage, error) {
-	return nil, nil
-}
+func (noEvents) Seen(context.Context, feed.Of, int64) []feed.Item              { return nil }
+func (noEvents) Bodies(context.Context, []feed.Item, string) []json.RawMessage { return nil }
 
 func TestUnservedOperationIsNotImplemented(t *testing.T) {
 	got := call(t, today(), http.MethodGet, unbuiltPath, nil)

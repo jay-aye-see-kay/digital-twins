@@ -40,15 +40,14 @@ func repoTables() []string {
 		-- created_at: a read before then doesn't see it (card 281). NULL for
 		-- a fork and a copy of a template, which are made at once
 		set_up_at TEXT,
-		-- derived by the pull request module's counts system: open pull
-		-- requests, which is what GitHub's open_issues counts here (issues are
-		-- not modelled). Zero without that module.
+		-- open issues and pull requests, as GitHub's open_issues counts them: kept
+		-- by the pull request module's triggers. Zero without that module.
 		open_issues INTEGER NOT NULL DEFAULT 0,
 		-- the root of its fork network: its own ID, or its source's for a
 		-- fork (network_count counts the network's forks)
 		network_id INTEGER NOT NULL,
-		-- derived by the pull request module's repo_size system: GitHub's
-		-- size, in KB, from the repository's content. Zero without that
+		-- GitHub's size, in KB, which the pull request module keeps from the
+		-- repository's content (prdb's insertFiles). Zero without that
 		-- module, as for an empty repository.
 		size INTEGER NOT NULL DEFAULT 0
 	) STRICT`,

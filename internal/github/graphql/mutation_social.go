@@ -42,19 +42,11 @@ func blockedSocial() error { return forbidden(msgBlockedSocial) }
 // nothing is written (as REST's done).
 func done() error { return nil }
 
-// unresolvable is node(id:)'s NOT_FOUND for an ID.
-func unresolvable(id string) error {
-	return notFound("Could not resolve to a node with the global id of '%s'.", id)
-}
-
-// socialRepo is the repository a star or subscription mutation's ID names,
-// after the write gate: NOT_FOUND if the viewer can't see it, and
+// socialRepo is the repository a star or subscription mutation's ID names:
+// NOT_FOUND if the viewer can't see it, and
 // NOT_IMPLEMENTED for a kind of node the twin can't star or subscribe to
 // (unmodelled: what the input field allows that isn't a repository).
 func (r *Resolver) socialRepo(ctx context.Context, id string, unmodelled map[ids.Kind]string) (orgdb.Repo, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return orgdb.Repo{}, err
-	}
 	// A team's, a pull request's and a commit's IDs aren't [0, id] (ParseNode
 	// refuses them), so the kind is the prefix.
 	if prefix, _, _ := strings.Cut(id, "_"); unmodelled[ids.Kind(prefix)] != "" {
@@ -87,8 +79,8 @@ var unsubscribable = map[ids.Kind]string{ //nolint:gochecknoglobals // a constan
 
 // writeRepoRelation writes a star or subscription write (refusals as given)
 // and reads the repository back for the payload.
-func (r *Resolver) writeRepoRelation(ctx context.Context, field string, repo orgdb.Repo, p write.Payload, rf refusals) (*model.Repository, error) {
-	if err := r.command(ctx, field, p, rf); err != nil {
+func (r *Resolver) writeRepoRelation(ctx context.Context, repo orgdb.Repo, p write.Payload, rf refusals) (*model.Repository, error) {
+	if err := r.command(ctx, p, rf); err != nil {
 		return nil, err
 	}
 	v := viewerOf(ctx)
@@ -105,8 +97,8 @@ func (m mutationResolver) AddStar(ctx context.Context, input model.AddStarInput)
 	if err != nil {
 		return nil, err
 	}
-	out, err := m.r.writeRepoRelation(ctx, "Mutation.addStar", repo, orgdomain.RepoStarred{Repo: repo.FullName()},
-		refusals{exists: done, blocked: blockedSocial})
+	out, err := m.r.writeRepoRelation(ctx, repo, orgdomain.RepoStarred{Repo: repo.FullName()},
+		refusals{Exists: done, Blocked: blockedSocial})
 	if err != nil {
 		return nil, err
 	}
@@ -119,8 +111,8 @@ func (m mutationResolver) RemoveStar(ctx context.Context, input model.RemoveStar
 	if err != nil {
 		return nil, err
 	}
-	out, err := m.r.writeRepoRelation(ctx, "Mutation.removeStar", repo, orgdomain.RepoUnstarred{Repo: repo.FullName()},
-		refusals{reference: done})
+	out, err := m.r.writeRepoRelation(ctx, repo, orgdomain.RepoUnstarred{Repo: repo.FullName()},
+		refusals{Reference: done})
 	if err != nil {
 		return nil, err
 	}
@@ -152,8 +144,8 @@ func (m mutationResolver) UpdateSubscription(ctx context.Context, input model.Up
 	}
 	// The domain's only ErrInvalid for a state from the table is "already
 	// so".
-	out, err := m.r.writeRepoRelation(ctx, "Mutation.updateSubscription", repo, orgdomain.RepoSubscriptionSet{Repo: repo.FullName(), State: state},
-		refusals{invalid: done, blocked: blockedSocial})
+	out, err := m.r.writeRepoRelation(ctx, repo, orgdomain.RepoSubscriptionSet{Repo: repo.FullName(), State: state},
+		refusals{Invalid: done, Blocked: blockedSocial})
 	if err != nil {
 		return nil, err
 	}
@@ -168,16 +160,12 @@ func (m mutationResolver) UpdateSubscription(ctx context.Context, input model.Up
 // none is, NOT_FOUND for an issue the viewer can't see, and nothing
 // written for a subscription that changes nothing).
 func (m mutationResolver) updateIssueSubscription(ctx context.Context, input model.UpdateSubscriptionInput, state orgdomain.Subscription) (*model.UpdateSubscriptionPayload, error) {
-	const mutation = "UpdateSubscription"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, read, err := m.r.threadOfNode(ctx, input.SubscribableID)
 	if err != nil {
 		return nil, err
 	}
 	if !is.Repository.Archived { // the check refuses it there
-		if err := m.r.notBlocked(ctx, lowerFirst(mutation), is.Repository); err != nil {
+		if err := m.r.notBlocked(ctx, fieldName(ctx), is.Repository); err != nil {
 			return nil, err
 		}
 	}
@@ -185,14 +173,14 @@ func (m mutationResolver) updateIssueSubscription(ctx context.Context, input mod
 	// state says whether this changes anything.
 	cur := orgdomain.Unsubscribed
 	if sub, err := m.r.pulls.IssueSubscription(ctx, viewerOf(ctx), is.ID); err != nil {
-		return nil, fail(err, "Could not resolve to a node with the global id of '"+input.SubscribableID+"'.")
+		return nil, nodeFail(err, input.SubscribableID)
 	} else if sub != nil {
 		cur = sub.State
 	}
 	if cur != state {
-		if err := m.r.command(ctx, "Mutation.updateSubscription",
+		if err := m.r.command(ctx,
 			prdomain.IssueSubscriptionSet{Repo: is.Repo, Number: is.Number, State: state},
-			refusals{notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) }, reference: done, invalid: done}); err != nil {
+			refusals{NotAllowed: func() error { return noPermission(ctx) }, Reference: done, Invalid: done}); err != nil {
 			return nil, err
 		}
 	}
@@ -226,30 +214,27 @@ func (r *Resolver) threadOfNode(ctx context.Context, id string) (prdb.Issue, fun
 }
 
 // follow writes a follow or an unfollow of target by the viewer.
-func (r *Resolver) follow(ctx context.Context, field, target string, followed bool) error {
+func (r *Resolver) follow(ctx context.Context, target string, followed bool) error {
 	v := string(viewerOf(ctx))
 	if followed {
-		return r.command(ctx, field, orgdomain.UserFollowed{Login: v, Target: target}, refusals{
-			exists:  done,
-			invalid: func() error { return unprocessable(orgdomain.FollowSelfMessage) },
-			blocked: blockedSocial,
+		return r.command(ctx, orgdomain.UserFollowed{Login: v, Target: target}, refusals{
+			Exists:  done,
+			Invalid: func() error { return unprocessable(orgdomain.FollowSelfMessage) },
+			Blocked: blockedSocial,
 		})
 	}
 	// Unfollowing someone not followed, or yourself, changes nothing.
-	return r.command(ctx, field, orgdomain.UserUnfollowed{Login: v, Target: target}, refusals{reference: done, invalid: done})
+	return r.command(ctx, orgdomain.UserUnfollowed{Login: v, Target: target}, refusals{Reference: done, Invalid: done})
 }
 
 // followUser follows or unfollows the user an ID names, after the write
 // gate, and reads them back.
-func (r *Resolver) followUser(ctx context.Context, field, id string, followed bool) (*model.User, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return nil, err
-	}
+func (r *Resolver) followUser(ctx context.Context, id string, followed bool) (*model.User, error) {
 	u, err := r.nodeUser(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if err := r.follow(ctx, field, u.Login, followed); err != nil {
+	if err := r.follow(ctx, u.Login, followed); err != nil {
 		return nil, err
 	}
 	return userModel(u), nil
@@ -257,7 +242,7 @@ func (r *Resolver) followUser(ctx context.Context, field, id string, followed bo
 
 // FollowUser follows a user.
 func (m mutationResolver) FollowUser(ctx context.Context, input model.FollowUserInput) (*model.FollowUserPayload, error) {
-	u, err := m.r.followUser(ctx, "Mutation.followUser", input.UserID, true)
+	u, err := m.r.followUser(ctx, input.UserID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -266,19 +251,16 @@ func (m mutationResolver) FollowUser(ctx context.Context, input model.FollowUser
 
 // UnfollowUser stops following a user.
 func (m mutationResolver) UnfollowUser(ctx context.Context, input model.UnfollowUserInput) (*model.UnfollowUserPayload, error) {
-	u, err := m.r.followUser(ctx, "Mutation.unfollowUser", input.UserID, false)
+	u, err := m.r.followUser(ctx, input.UserID, false)
 	if err != nil {
 		return nil, err
 	}
 	return &model.UnfollowUserPayload{ClientMutationID: input.ClientMutationID, User: u}, nil
 }
 
-// followOrg follows or unfollows the organisation an ID names, after the
-// write gate, and reads it back.
-func (r *Resolver) followOrg(ctx context.Context, field, id string, followed bool) (*model.Organization, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return nil, err
-	}
+// followOrg follows or unfollows the organisation an ID names, and reads it
+// back.
+func (r *Resolver) followOrg(ctx context.Context, id string, followed bool) (*model.Organization, error) {
 	v := viewerOf(ctx)
 	kind, n, err := ids.ParseNode(id)
 	var o orgdb.Org
@@ -293,7 +275,7 @@ func (r *Resolver) followOrg(ctx context.Context, field, id string, followed boo
 	case err != nil:
 		return nil, fmt.Errorf("twin: %w", err)
 	}
-	if err := r.follow(ctx, field, o.Login, followed); err != nil {
+	if err := r.follow(ctx, o.Login, followed); err != nil {
 		return nil, err
 	}
 	if o, err = r.reader.OrgByID(ctx, v, o.ID); err != nil {
@@ -304,7 +286,7 @@ func (r *Resolver) followOrg(ctx context.Context, field, id string, followed boo
 
 // FollowOrganization follows an organisation.
 func (m mutationResolver) FollowOrganization(ctx context.Context, input model.FollowOrganizationInput) (*model.FollowOrganizationPayload, error) {
-	o, err := m.r.followOrg(ctx, "Mutation.followOrganization", input.OrganizationID, true)
+	o, err := m.r.followOrg(ctx, input.OrganizationID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -313,7 +295,7 @@ func (m mutationResolver) FollowOrganization(ctx context.Context, input model.Fo
 
 // UnfollowOrganization stops following an organisation.
 func (m mutationResolver) UnfollowOrganization(ctx context.Context, input model.UnfollowOrganizationInput) (*model.UnfollowOrganizationPayload, error) {
-	o, err := m.r.followOrg(ctx, "Mutation.unfollowOrganization", input.OrganizationID, false)
+	o, err := m.r.followOrg(ctx, input.OrganizationID, false)
 	if err != nil {
 		return nil, err
 	}

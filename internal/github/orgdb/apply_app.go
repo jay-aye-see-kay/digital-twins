@@ -15,7 +15,7 @@ import (
 // credentials reach (card 081).
 func appFeature() feature {
 	suspension := rule{
-		Bumps: "the installation", Status: statedb.Believed, Source: "webhooks.md W165",
+		Bumps: "the installation", Status: Believed, Source: "webhooks.md W165",
 		row: installationBump,
 	}
 	return feature{
@@ -24,7 +24,7 @@ func appFeature() feature {
 			{statedb.Checked(checkAppRegistered, applyAppRegistered), none("creation sets it")},
 			{statedb.Checked(checkAppInstalled, applyAppInstalled), none("creation sets it")},
 			{statedb.Checked(checkAppInstallationChanged, applyAppInstallationChanged), rule{
-				Bumps: "the installation", Status: statedb.Believed, Source: "domain.md Apps: the installation's own updated_at",
+				Bumps: "the installation", Status: Believed, Source: "domain.md Apps: the installation's own updated_at",
 				row: installationBump,
 			}},
 			{statedb.Checked(checkAppInstallationSuspended, applyAppInstallationSuspended), suspension},
@@ -33,7 +33,7 @@ func appFeature() feature {
 			// Captured: the lab App's updated_at is when its permissions last
 			// changed (org-apps 002), after its created_at.
 			{statedb.Checked(checkAppPermissionsChanged, applyAppPermissionsChanged), rule{
-				Bumps: "the App", Status: statedb.Captured, Source: "org-apps",
+				Bumps: "the App", Status: Captured, Source: "org-apps",
 				row: rowOf(func(_ statedb.Tx, c orgdomain.AppPermissionsChanged) bump { return bump{tblApps, slugKey, key(c.App)} }),
 			}},
 		},

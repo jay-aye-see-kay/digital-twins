@@ -1,11 +1,8 @@
 package pipedomain
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -67,87 +64,65 @@ type Pipeline struct {
 	ArchivedAt                      *time.Time // nil unless it is archived
 }
 
-// Reader reads the state. Every read is of the state at the clock's now.
-type Reader struct{ p *statedb.State }
-
-// NewReader reads p.
-func NewReader(p *statedb.State) *Reader { return &Reader{p: p} }
-
-// maybeTime scans a time column that may be null.
-type maybeTime struct{ t **time.Time }
-
-// Scan implements sql.Scanner.
-func (s maybeTime) Scan(v any) error {
-	if v == nil {
-		*s.t = nil
-		return nil
-	}
-	*s.t = new(time.Time)
-	return orgdomain.Time(*s.t).Scan(v)
-}
-
-// MaybeTime scans a time column that may be null, for another state.
-func MaybeTime(t **time.Time) sql.Scanner { return maybeTime{t} }
-
 // Clusters are an organisation's, by name, which is the order GraphQL has by default
 // (believed for REST).
-func (r *Reader) Clusters(ctx context.Context, organization int64, page statedb.PageArgs) (statedb.Paged[Cluster], error) {
-	return r.clusters(ctx, []string{`c.organization_id = ?`}, []any{organization}, page)
+func Clusters(db statedb.DB, organization int64, page statedb.PageArgs) statedb.Paged[Cluster] {
+	return orgdomain.Page(db, clustersWhere([]string{`c.organization_id = ?`}, organization), page)
 }
 
-// Cluster is the organisation's cluster with a UUID, or orgdomain.ErrNotFound.
-func (r *Reader) Cluster(ctx context.Context, organization int64, uuid string) (Cluster, error) {
-	return only(r.clusters(ctx, []string{`c.organization_id = ?`, `c.uuid = ?`}, []any{organization, uuid}, statedb.PageArgs{Size: 1}))
+// ClusterByUUID is the organisation's cluster with a UUID.
+func ClusterByUUID(db statedb.DB, organization int64, uuid string) (Cluster, bool) {
+	return orgdomain.First(db, clustersWhere([]string{`c.organization_id = ?`, `c.uuid = ?`}, organization, uuid))
 }
 
-func (r *Reader) clusters(ctx context.Context, where []string, args []any, page statedb.PageArgs) (statedb.Paged[Cluster], error) {
-	return list(ctx, r, statedb.Spec[Cluster]{
+func clustersWhere(where []string, args ...any) statedb.Spec[Cluster] {
+	return statedb.Spec[Cluster]{
 		Select: `c.id, c.uuid, c.name, c.description, c.emoji, c.color, q.uuid, c.created_at, ` + orgdomain.UserColumns,
 		From:   `FROM clusters c JOIN users u ON u.id = c.created_by LEFT JOIN queues q ON q.id = c.default_queue_id`,
-		Where:  where, Args: args, Key: `c.name_key`, ID: `c.id`, Page: page,
+		Where:  where, Args: args, Key: `c.name_key`, ID: `c.id`,
 		Scan: func(scan func(dest ...any) error) (Cluster, error) {
 			var c Cluster
-			err := scan(slices.Concat([]any{&c.ID, &c.UUID, &c.Name, &c.Description, &c.Emoji, &c.Color, &c.DefaultQueue, orgdomain.Time(&c.CreatedAt)},
-				orgdomain.UserScan(&c.CreatedBy))...)
+			err := scan(slices.Concat([]any{&c.ID, &c.UUID, &c.Name, &c.Description, &c.Emoji, &c.Color, &c.DefaultQueue, statedb.ScanTime(&c.CreatedAt)},
+				c.CreatedBy.Columns())...)
 			return c, err
 		},
-	})
+	}
 }
 
 // Queues are a cluster's, by key, which is the order GraphQL has by default (believed
 // for REST).
-func (r *Reader) Queues(ctx context.Context, cluster int64, page statedb.PageArgs) (statedb.Paged[Queue], error) {
-	return r.queues(ctx, []string{ofCluster}, []any{cluster}, page)
+func Queues(db statedb.DB, cluster int64, page statedb.PageArgs) statedb.Paged[Queue] {
+	return orgdomain.Page(db, queuesWhere([]string{ofCluster}, cluster), page)
 }
 
-// Queue is the cluster's queue with a UUID, or orgdomain.ErrNotFound.
-func (r *Reader) Queue(ctx context.Context, cluster int64, uuid string) (Queue, error) {
-	return only(r.queues(ctx, []string{ofCluster, `q.uuid = ?`}, []any{cluster, uuid}, statedb.PageArgs{Size: 1}))
+// QueueByUUID is the cluster's queue with a UUID.
+func QueueByUUID(db statedb.DB, cluster int64, uuid string) (Queue, bool) {
+	return orgdomain.First(db, queuesWhere([]string{ofCluster, `q.uuid = ?`}, cluster, uuid))
 }
 
 const ofCluster = `q.cluster_id = ?`
 
-func (r *Reader) queues(ctx context.Context, where []string, args []any, page statedb.PageArgs) (statedb.Paged[Queue], error) {
+func queuesWhere(where []string, args ...any) statedb.Spec[Queue] {
 	// Who paused it is a user too: himself where nobody has.
 	pausedBy := strings.ReplaceAll(orgdomain.UserColumns, `u.`, `p.`)
-	return list(ctx, r, statedb.Spec[Queue]{
+	return statedb.Spec[Queue]{
 		Select: `q.id, q.uuid, q.key, q.description, q.retry_agent_affinity, q.created_at, q.paused_at, q.paused_note, ` + orgdomain.UserColumns + `, ` + pausedBy,
 		From:   `FROM queues q JOIN users u ON u.id = q.created_by JOIN users p ON p.id = coalesce(q.paused_by, q.created_by)`,
-		Where:  where, Args: args, Key: `q.key`, ID: `q.id`, Page: page,
+		Where:  where, Args: args, Key: `q.key`, ID: `q.id`,
 		Scan: func(scan func(dest ...any) error) (Queue, error) {
 			var (
 				q     Queue
 				pause Pause
 				at    *time.Time
 			)
-			err := scan(slices.Concat([]any{&q.ID, &q.UUID, &q.Key, &q.Description, &q.RetryAgentAffinity, orgdomain.Time(&q.CreatedAt), maybeTime{&at}, &pause.Note},
-				orgdomain.UserScan(&q.CreatedBy), orgdomain.UserScan(&pause.By))...)
+			err := scan(slices.Concat([]any{&q.ID, &q.UUID, &q.Key, &q.Description, &q.RetryAgentAffinity, statedb.ScanTime(&q.CreatedAt), statedb.ScanMaybeTime(&at), &pause.Note},
+				q.CreatedBy.Columns(), pause.By.Columns())...)
 			if at != nil {
 				pause.At, q.Paused = *at, &pause
 			}
 			return q, err
 		},
-	})
+	}
 }
 
 const ofOrganization = `p.organization_id = ?`
@@ -158,103 +133,57 @@ type PipelineFilter struct{ Name, Repository string }
 
 // Pipelines are an organisation's, archived ones too, the newest first: what GraphQL
 // does by default (believed for REST).
-func (r *Reader) Pipelines(ctx context.Context, organization int64, f PipelineFilter, page statedb.PageArgs) (statedb.Paged[Pipeline], error) {
+func Pipelines(db statedb.DB, organization int64, f PipelineFilter, page statedb.PageArgs) statedb.Paged[Pipeline] {
 	where, args := []string{ofOrganization}, []any{organization}
 	for _, part := range [][2]string{{`p.name_key`, f.Name}, {`p.repository_key`, f.Repository}} {
 		if part[1] != "" {
 			where, args = append(where, `instr(`+part[0]+`, ?) > 0`), append(args, strings.ToLower(part[1]))
 		}
 	}
-	return r.pipelines(ctx, where, args, page)
+	return orgdomain.Page(db, pipelinesWhere(where, args...), page)
 }
 
-// Pipeline is the organisation's pipeline with a slug, or orgdomain.ErrNotFound.
-func (r *Reader) Pipeline(ctx context.Context, organization int64, slug string) (Pipeline, error) {
-	return only(r.pipelines(ctx, []string{ofOrganization, `p.slug = ?`}, []any{organization, slug}, statedb.PageArgs{Size: 1}))
+// PipelineBySlug is the organisation's pipeline with a slug.
+func PipelineBySlug(db statedb.DB, organization int64, slug string) (Pipeline, bool) {
+	return orgdomain.First(db, pipelinesWhere([]string{ofOrganization, `p.slug = ?`}, organization, slug))
 }
 
-// PipelineByUUID is the organisation's pipeline with a UUID, or orgdomain.ErrNotFound.
-func (r *Reader) PipelineByUUID(ctx context.Context, organization int64, uuid string) (Pipeline, error) {
-	return only(r.pipelines(ctx, []string{ofOrganization, `p.uuid = ?`}, []any{organization, uuid}, statedb.PageArgs{Size: 1}))
+// PipelineByUUID is the organisation's pipeline with a UUID.
+func PipelineByUUID(db statedb.DB, organization int64, uuid string) (Pipeline, bool) {
+	return orgdomain.First(db, pipelinesWhere([]string{ofOrganization, `p.uuid = ?`}, organization, uuid))
 }
 
-// QueueNamed is what an event names a queue by that an organisation has, given its UUID, or
-// orgdomain.ErrNotFound.
-func (r *Reader) QueueNamed(ctx context.Context, organization int64, uuid string) (cluster, key string, err error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return "", "", fmt.Errorf("a queue: %w", err)
-	}
-	err = db.QueryRowContext(ctx, `SELECT c.name, q.key FROM queues q JOIN clusters c ON c.id = q.cluster_id WHERE c.organization_id = ? AND q.uuid = ?`, organization, uuid).Scan(&cluster, &key)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", orgdomain.ErrNotFound
-	}
-	if err != nil {
-		return "", "", fmt.Errorf("%w: a queue: %w", statedb.ErrDatabase, err)
-	}
-	return cluster, key, nil
+// QueueNamed is what a write names a queue by that an organisation has, given its UUID, and
+// empty for none.
+func QueueNamed(db statedb.DB, organization int64, uuid string) (cluster, key string) {
+	db.Get(`SELECT c.name, q.key FROM queues q JOIN clusters c ON c.id = q.cluster_id WHERE c.organization_id = ? AND q.uuid = ?`, []any{organization, uuid}, &cluster, &key)
+	return cluster, key
 }
 
-func (r *Reader) pipelines(ctx context.Context, where []string, args []any, page statedb.PageArgs) (statedb.Paged[Pipeline], error) {
-	return list(ctx, r, statedb.Spec[Pipeline]{
+func pipelinesWhere(where []string, args ...any) statedb.Spec[Pipeline] {
+	return statedb.Spec[Pipeline]{
 		Select: `p.id, p.organization_id, p.uuid, p.slug, p.name, p.repository, p.configuration, c.uuid, p.description, p.default_branch, p.branch_configuration, p.allow_rebuilds,
 			p.skip_queued_branch_builds, p.skip_queued_branch_builds_filter, p.cancel_running_branch_builds, p.cancel_running_branch_builds_filter,
 			p.tags, p.provider_settings, p.created_at, p.archived_at, ` + orgdomain.UserColumns,
 		From:  `FROM pipelines p JOIN users u ON u.id = p.created_by LEFT JOIN clusters c ON c.id = p.cluster_id`,
-		Where: where, Args: args, ID: `p.id`, Descending: true, Page: page,
-		Scan: func(scan func(dest ...any) error) (Pipeline, error) {
-			var (
-				p              Pipeline
-				tags, settings string
-			)
-			if err := scan(slices.Concat([]any{
+		Where: where, Args: args, ID: `p.id`, Descending: true,
+		Scan: func(scan func(dest ...any) error) (p Pipeline, err error) {
+			return p, scan(slices.Concat([]any{
 				&p.ID, &p.OrganizationID, &p.UUID, &p.Slug, &p.Name, &p.Repository, &p.Configuration, &p.Cluster, &p.Description, &p.DefaultBranch, &p.BranchConfiguration, &p.AllowRebuilds,
 				&p.SkipQueuedBranchBuilds, &p.SkipQueuedBranchBuildsFilter, &p.CancelRunningBranchBuilds, &p.CancelRunningBranchBuildsFilter,
-				&tags, &settings, orgdomain.Time(&p.CreatedAt), maybeTime{&p.ArchivedAt},
-			}, orgdomain.UserScan(&p.CreatedBy))...); err != nil {
-				return p, err
-			}
-			if err := errors.Join(json.Unmarshal([]byte(tags), &p.Tags), json.Unmarshal([]byte(settings), &p.ProviderSettings)); err != nil {
-				return p, fmt.Errorf("%w: a pipeline: %w", statedb.ErrDatabase, err)
-			}
-			return p, nil
+				statedb.ScanJSON(&p.Tags), statedb.ScanJSON(&p.ProviderSettings), statedb.ScanTime(&p.CreatedAt), statedb.ScanMaybeTime(&p.ArchivedAt),
+			}, p.CreatedBy.Columns())...)
 		},
-	})
+	}
 }
 
-func list[T any](ctx context.Context, r *Reader, s statedb.Spec[T]) (statedb.Paged[T], error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[T]{}, fmt.Errorf("list: %w", err)
-	}
-	got, err := statedb.Paginate(ctx, db, s)
-	if err != nil {
-		return got, fmt.Errorf("list: %w", err)
-	}
-	return got, nil
-}
-
-func only[T any](got statedb.Paged[T], err error) (T, error) {
-	var none T
-	if err != nil {
-		return none, err
-	}
-	if len(got.Items) == 0 {
-		return none, orgdomain.ErrNotFound
-	}
-	return got.Items[0], nil
-}
-
-var _ sql.Scanner = maybeTime{}
-
-// ByID are the pipelines with some IDs, by them.
-func (r *Reader) ByID(ctx context.Context, ids []int64) (map[int64]Pipeline, error) {
-	got, err := r.pipelines(ctx, []string{`p.id IN (SELECT value FROM json_each(?))`}, []any{IDs(ids)}, statedb.PageArgs{Size: len(ids)})
-	out := make(map[int64]Pipeline, len(got.Items))
-	for _, p := range got.Items {
+// PipelinesByID are the pipelines with some IDs, by them.
+func PipelinesByID(db statedb.DB, ids ...int64) map[int64]Pipeline {
+	out := make(map[int64]Pipeline, len(ids))
+	for _, p := range orgdomain.Page(db, pipelinesWhere([]string{`p.id IN (SELECT value FROM json_each(?))`}, IDs(ids)), statedb.PageArgs{Size: len(ids)}).Items {
 		out[p.ID] = p
 	}
-	return out, err
+	return out
 }
 
 // IDs are IDs as one argument of a statement, for json_each.
@@ -265,20 +194,11 @@ func IDs(ids []int64) string {
 
 // ClustersOf is the cluster that each of an organisation's pipelines is in, by their
 // UUIDs. One in none isn't there.
-func (r *Reader) ClustersOf(ctx context.Context, organization int64) (map[string]string, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("the pipelines' clusters: %w", err)
-	}
+func ClustersOf(db statedb.DB, organization int64) map[string]string {
 	out := map[string]string{}
-	_, err = statedb.QueryAll(ctx, db, func(r *sql.Rows) (string, error) {
-		var pipeline, cluster string
-		err := r.Scan(&pipeline, &cluster)
-		out[pipeline] = cluster
-		return pipeline, err
-	}, `SELECT p.uuid, c.uuid FROM pipelines p JOIN clusters c ON c.id = p.cluster_id WHERE p.organization_id = ?`, organization)
-	if err != nil {
-		return nil, fmt.Errorf("the pipelines' clusters: %w", err)
+	for _, of := range statedb.All(db, func(row *sql.Rows) (of [2]string, err error) { return of, row.Scan(&of[0], &of[1]) },
+		`SELECT p.uuid, c.uuid FROM pipelines p JOIN clusters c ON c.id = p.cluster_id WHERE p.organization_id = ?`, organization) {
+		out[of[0]] = of[1]
 	}
-	return out, nil
+	return out
 }

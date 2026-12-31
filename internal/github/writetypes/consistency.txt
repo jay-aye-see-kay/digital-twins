@@ -1,7 +1,7 @@
 # The consistency settings' write types (internal/github/consistency).
 # One row per write type; writetypes.go says what each column means.
-#   type | gate | size | rules | webhook
+#   type | gate | rules | access | webhook
 
 # The consistency settings (card 023) delay only pull request fields, and
 # change nothing GitHub stores.
-consistency_set                           | no gate | no size | no rules | silent: the harness's own, nothing on GitHub
+consistency_set                           | no gate | no rules | no access | silent: the harness's own, nothing on GitHub

@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -42,50 +41,24 @@ func (r *Reader) follows(ctx context.Context, login, side, join string, page sta
 	spec := statedb.Spec[Account]{
 		Select: accountColumns, From: `FROM follows f JOIN actors a ON ` + join,
 		Where: []string{side}, Args: []any{key(login)}, ID: "f.seq", Page: page,
-		Scan: func(scan func(dest ...any) error) (Account, error) { return scanAccount(scan) },
+		Scan: scanAccount,
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Account]{}, fmt.Errorf("read follows: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[Account]{}, fmt.Errorf("list follows: %w", err)
-	}
-	return out, nil
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // Follows reports whether the user follower follows the user or
 // organisation target. Either being unknown is a no.
-func (r *Reader) Follows(ctx context.Context, follower, target string) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read follow: %w", err)
-	}
-	rows, err := queryAll(ctx, db, statedb.Column[int], `SELECT COUNT(*) FROM follows WHERE follower_id = `+userByLogin+` AND target_id = `+accountByLogin, key(follower), key(target))
-	if err != nil {
-		return false, fmt.Errorf("read follow: %w", err)
-	}
-	return len(rows) == 1 && rows[0] > 0, nil
+func (r *Reader) Follows(ctx context.Context, follower, target string) bool {
+	return r.db(ctx).Has(`SELECT 1 FROM follows WHERE follower_id = `+userByLogin+` AND target_id = `+accountByLogin, key(follower), key(target))
 }
 
 // FollowCounts are REST's followers and following of the account with the
 // database ID: how many users follow it, and how many users it follows (the
 // lengths of Followers and Following).
-func (r *Reader) FollowCounts(ctx context.Context, id int64) (followers, following int, err error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return 0, 0, fmt.Errorf("read follow counts: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) ([2]int, error) {
-		var n [2]int
-		return n, rows.Scan(&n[0], &n[1])
-	}, `SELECT (SELECT COUNT(*) FROM follows WHERE target_id = ?),
-		(SELECT COUNT(*) FROM follows f JOIN actors a ON a.id = f.target_id AND a.kind = 'User' WHERE f.follower_id = ?)`, id, id)
-	if err != nil {
-		return 0, 0, fmt.Errorf("read follow counts: %w", err)
-	}
-	return rows[0][0], rows[0][1], nil // one row: the SELECT has no FROM
+func (r *Reader) FollowCounts(ctx context.Context, id int64) (followers, following int) {
+	r.db(ctx).Row(`SELECT (SELECT COUNT(*) FROM follows WHERE target_id = ?),
+		(SELECT COUNT(*) FROM follows f JOIN actors a ON a.id = f.target_id AND a.kind = 'User' WHERE f.follower_id = ?)`, []any{id, id}, &followers, &following)
+	return followers, following
 }
 
 // SSHKey is one of a user's SSH public keys.
@@ -101,21 +74,9 @@ type SSHKey struct {
 
 const sshKeyColumns = `k.id, a.id, a.kind, a.login, ` + legacyAccount + `, k.use, k.title, k.key, k.read_only, k.created_at`
 
-func scanSSHKey(scan func(dest ...any) error) (SSHKey, error) {
-	var (
-		k                SSHKey
-		use, text, added string
-		readOnly         int
-	)
-	if err := scan(&k.ID, &k.Owner.ID, &k.Owner.Kind, &k.Owner.Login, &k.Owner.Legacy, &use, &k.Title, &text, &readOnly, &added); err != nil {
-		return SSHKey{}, err
-	}
-	k.Use, k.Key, k.ReadOnly = orgdomain.SSHKeyUse(use), orgdomain.SSHKey(text), readOnly != 0
-	var err error
-	if k.CreatedAt, err = statedb.ParseTime(added); err != nil {
-		return SSHKey{}, fmt.Errorf("ssh key created_at: %w", err)
-	}
-	return k, nil
+func scanSSHKey(scan scanFunc) (SSHKey, error) {
+	var k SSHKey
+	return k, scan(&k.ID, &k.Owner.ID, &k.Owner.Kind, &k.Owner.Login, &k.Owner.Legacy, &k.Use, &k.Title, &k.Key, &k.ReadOnly, statedb.ScanTime(&k.CreatedAt))
 }
 
 // SSHKeys lists the user's keys for the use, by ID: the order they were
@@ -129,32 +90,13 @@ func (r *Reader) SSHKeys(ctx context.Context, login string, use orgdomain.SSHKey
 		Where: []string{ownerIs, `k.use = ?`}, Args: []any{key(login), string(use)}, ID: "k.id", Page: page,
 		Scan: scanSSHKey,
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[SSHKey]{}, fmt.Errorf("read ssh keys: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[SSHKey]{}, fmt.Errorf("list ssh keys: %w", err)
-	}
-	return out, nil
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // SSHKeyByID is the key with the database ID, for the use, or ErrNotFound.
 func (r *Reader) SSHKeyByID(ctx context.Context, id int64, use orgdomain.SSHKeyUse) (SSHKey, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return SSHKey{}, fmt.Errorf("read ssh key: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (SSHKey, error) { return scanSSHKey(rows.Scan) },
+	return lookup(r.db(ctx), fmt.Sprintf("%s key %d", use, id), scanSSHKey,
 		`SELECT `+sshKeyColumns+` FROM ssh_keys k JOIN actors a ON a.id = k.user_id WHERE k.id = ? AND k.use = ?`, id, string(use))
-	if err != nil {
-		return SSHKey{}, fmt.Errorf("read ssh key: %w", err)
-	}
-	if len(rows) == 0 {
-		return SSHKey{}, fmt.Errorf("%w: %s key %d", ErrNotFound, use, id)
-	}
-	return rows[0], nil
 }
 
 // SocialAccount is one of a user's social accounts, with its provider
@@ -175,7 +117,7 @@ func (r *Reader) SocialAccounts(ctx context.Context, login string, page statedb.
 	spec := statedb.Spec[SocialAccount]{
 		Select: `s.url`, From: `FROM social_accounts s JOIN actors a ON a.id = s.user_id`,
 		Where: []string{ownerIs}, Args: []any{key(login)}, ID: "s.ord", Page: page,
-		Scan: func(scan func(dest ...any) error) (SocialAccount, error) {
+		Scan: func(scan scanFunc) (SocialAccount, error) {
 			var s SocialAccount
 			if err := scan(&s.URL); err != nil {
 				return SocialAccount{}, err
@@ -184,13 +126,5 @@ func (r *Reader) SocialAccounts(ctx context.Context, login string, page statedb.
 			return s, nil
 		},
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[SocialAccount]{}, fmt.Errorf("read social accounts: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[SocialAccount]{}, fmt.Errorf("list social accounts: %w", err)
-	}
-	return out, nil
+	return statedb.Paginate(r.db(ctx), spec)
 }

@@ -2,14 +2,16 @@ package server_test
 
 import (
 	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
-	"net/http"
-	"strings"
-	"testing"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
@@ -218,5 +220,36 @@ func TestAFaultLeavesNothing(t *testing.T) {
 			}
 			return got.status, got.raw
 		})
+	}
+}
+
+// TestAFailedReadLeavesNothing: a read has no error to give, so one that fails ends the request
+// wherever that is, in the twin's own 500, and the request counts for nothing.
+func TestAFailedReadLeavesNothing(t *testing.T) {
+	t.Parallel()
+	f := piped(t)
+	left := func() int {
+		t.Helper()
+		n, err := strconv.Atoi(f.ask("organizations/list-organizations", "/v2/organizations", all, http.StatusOK).header.Get("Ratelimit-Remaining"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := left()
+	if err := f.twin.Exclusive(func() error {
+		return f.twin.Ask(t.Context(), func(db statedb.DB) error {
+			statedb.All(db, statedb.Column[string], `ALTER TABLE pipelines RENAME TO gone`)
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := f.send(http.MethodGet, "/v2/organizations/acme/pipelines", "Bearer "+all, "")
+	if got.status != http.StatusInternalServerError || !strings.HasPrefix(got.raw, `{"message":"twin error: `) || !strings.Contains(got.raw, "no such table") || got.header.Get("X-Twin-Fault") != "" {
+		t.Errorf("%d %s %v", got.status, got.raw, got.header)
+	}
+	if after := left(); after != before-1 {
+		t.Errorf("%d requests were left, and now %d", before, after)
 	}
 }

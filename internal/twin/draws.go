@@ -3,7 +3,6 @@ package twin
 import (
 	"context"
 	"encoding/binary"
-	"fmt"
 	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -50,11 +49,7 @@ func (d Draws) Token(ctx context.Context) (string, error) {
 	draws := d.t.Rand().Fork(api).Fork("token " + strconv.FormatInt(d.t.held.Seq()+1, 10))
 	for {
 		token := orgdomain.NewToken(draws.IntN)
-		taken, err := d.t.reader.TokenTaken(ctx, token)
-		if err != nil {
-			return "", fmt.Errorf("whether a token is taken: %w", err)
-		}
-		if !taken {
+		if !d.t.reader.TokenTaken(ctx, token) {
 			return token, nil
 		}
 	}

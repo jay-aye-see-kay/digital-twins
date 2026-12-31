@@ -56,10 +56,7 @@ func checkPROpened(db statedb.DB, w write.Write, p prdomain.PROpened) error {
 	if err := p.Valid(); err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	if _, ok := store.Tip(p.Base); !ok {
 		return fmt.Errorf("%w: base branch %q in %s", write.ErrReference, p.Base, p.Repo)
 	}
@@ -105,9 +102,7 @@ func forkHead(db statedb.DB, w write.Write, a orgdb.RepoAccess, p prdomain.PROpe
 func atHead(db statedb.DB, store *gitmodel.Store, pr mergingPull, in string) (at mergingPull, mergeBase string, err error) {
 	from := store
 	if pr.headRepoID.Int64 != pr.repoID {
-		if from, err = loadStore(db.Context(), db, pr.headRepoID.Int64); err != nil {
-			return pr, "", err
-		}
+		from = loadStore(db, pr.headRepoID.Int64)
 	}
 	head, ok := from.Tip(pr.head)
 	if !ok {
@@ -173,24 +168,15 @@ func checkNewBase(db statedb.DB, a orgdb.RepoAccess, pr mergingPull, to string) 
 	if to == pr.head && !pr.cross {
 		return nil, fmt.Errorf("%w: the base can't be the head %q", write.ErrInvalid, pr.head)
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return nil, err
-	}
+	store := loadStore(db, a.ID)
 	if _, ok := store.Tip(to); !ok {
 		return nil, fmt.Errorf("%w: base branch %q in %s", write.ErrReference, to, a.FullName)
 	}
 	if pr.state != prdomain.Open {
 		return nil, nil
 	}
-	was, err := layersIn(db, a, pr.base)
-	if err != nil {
-		return nil, err
-	}
-	layers, err := layersIn(db, a, to)
-	if err != nil {
-		return nil, err
-	}
+	was := layersIn(db, a, pr.base)
+	layers := layersIn(db, a, to)
 	if pr.enabler != "" {
 		if !a.Role.AtLeast(orgdomain.Write) {
 			// GitHub's docs say it disables auto-merge; the reason it gives isn't
@@ -248,10 +234,7 @@ func checkPRReopened(db statedb.DB, w write.Write, p prdomain.PRReopened) error 
 	// A closed pull request keeps its base's name when that branch is
 	// deleted (card 133c); with no base to follow it can't be reopened
 	// (believed, unrecorded).
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	if _, ok := store.Tip(pr.base); !ok {
 		return fmt.Errorf("%w: #%d's base branch %q was deleted", write.ErrNotAllowed, p.Number, pr.base)
 	}
@@ -286,19 +269,13 @@ func checkPRReadyForReview(db statedb.DB, w write.Write, p prdomain.PRReadyForRe
 // readyOwners are the owners marking a draft ready asks (ownersOf). Whether it asks an owner whose
 // request was withdrawn, as a push doesn't, isn't known (B40).
 func readyOwners(db statedb.DB, pr mergingPull) ([]prdomain.CodeOwner, error) {
-	paths, err := changedPaths(db.Context(), db, pr.id)
-	if err != nil {
-		return nil, err
-	}
-	owners, err := codeOwnersOf(db.Context(), db, pr.repoID, pr.base)
+	paths := changedPaths(db, pr.id)
+	owners, err := codeOwnersOf(db, pr.repoID, pr.base)
 	if err != nil {
 		return nil, err
 	}
 	for _, path := range paths {
-		of, err := owners.Of(path)
-		if err != nil {
-			return nil, err
-		}
+		of := owners.Of(path)
 		for _, o := range of {
 			if ownerWithdrawn(db, pr.id, o) {
 				return nil, prdomain.UnmodelledOwners("#%d marked ready for review, whose request of the code owner %q was withdrawn", pr.number, o.Name)
@@ -381,13 +358,10 @@ func reviewTeam(db statedb.DB, a orgdb.RepoAccess, slug string) (assigns bool, e
 		[]any{key(a.By.Login), "", a.OwnerID, key(slug)}, &id, &name, &seen, &assigns) { // "", as no App sees one here
 		return false, fmt.Errorf("%w: team %q of %s", write.ErrReference, slug, a.Owner)
 	}
-	role, err := teamRole(db.Context(), db, id, a.ID)
 	switch {
-	case err != nil:
-		return false, err
 	case !seen:
 		return false, fmt.Errorf("%w: team %q of %s, which %q can't see", write.ErrReference, slug, a.Owner, a.By.Login)
-	case !role.AtLeast(orgdomain.Read):
+	case !teamRole(db, id, a.ID).AtLeast(orgdomain.Read):
 		return false, fmt.Errorf("%w: team %q has no access to %s", write.ErrNotAllowed, name, a.FullName)
 	}
 	return assigns, nil

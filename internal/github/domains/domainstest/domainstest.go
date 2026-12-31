@@ -86,10 +86,10 @@ func (s *State) Redo(writes []write.Write, after func(i int, w write.Write)) {
 	for i, w := range writes {
 		got, err := s.Tell(w.Draft())
 		if err != nil {
-			s.tb.Fatalf("event %d (%s by %s): %v", w.Seq, w.Type(), w.Actor, err)
+			s.tb.Fatalf("write %d (%s by %s): %v", w.Seq, w.Type(), w.Actor, err)
 		}
 		if got.Seq != w.Seq {
-			s.tb.Fatalf("event %d got sequence %d", w.Seq, got.Seq)
+			s.tb.Fatalf("write %d got the number %d", w.Seq, got.Seq)
 		}
 		if after != nil {
 			after(i, w)
@@ -108,21 +108,13 @@ func (s *State) Dump() string {
 }
 
 // DB is the state, to read.
-func (s *State) DB() statedb.ReadDB {
+func (s *State) DB() statedb.DB {
 	s.tb.Helper()
-	db, err := s.Rows.Read(context.Background())
-	if err != nil {
-		s.tb.Fatal(err)
-	}
-	return db
+	return s.Rows.Read(context.Background())
 }
 
 // Strings is a query's one text column.
 func (s *State) Strings(query string, args ...any) []string {
 	s.tb.Helper()
-	out, err := statedb.QueryAll(context.Background(), s.DB(), statedb.Column[string], query, args...)
-	if err != nil {
-		s.tb.Fatal(err)
-	}
-	return out
+	return statedb.All(s.DB(), statedb.Column[string], query, args...)
 }

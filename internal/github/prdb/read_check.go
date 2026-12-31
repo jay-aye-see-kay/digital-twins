@@ -91,21 +91,15 @@ const statusAt = `CASE WHEN c.status != 'completed' AND c.stale_at <= ? THEN 'co
 // checkRunColumns are a run's columns as read now, in scanCheckRun's order.
 const checkRunColumns = `c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.name,
 	CASE WHEN ` + staleNow + ` THEN 'completed' ELSE c.status END,
-	CASE WHEN ` + staleNow + ` THEN 'stale' ELSE c.conclusion END,
+	CASE WHEN ` + staleNow + ` THEN 'stale' ELSE COALESCE(c.conclusion, '') END,
 	c.started_at,
 	CASE WHEN ` + staleNow + ` THEN c.stale_at ELSE c.completed_at END,
 	c.details_url, c.external_id, c.output_title, c.output_summary, c.output_text, c.annotations_count, c.created_at,
 	COALESCE((SELECT wr.run_id FROM workflow_runs wr WHERE wr.suite_id = c.suite_id AND c.job IS NOT NULL), 0)`
 
 type checkRunRow struct {
-	run                  CheckRun
-	appID                int64
-	status               string
-	conclusion           sql.NullString
-	started, completed   sql.NullString
-	details, external    sql.NullString
-	title, summary, text sql.NullString
-	created              string
+	run   CheckRun
+	appID int64
 }
 
 func scanCheckRun(rows *sql.Rows) (checkRunRow, error) { return scanCheckRunRow(rows.Scan) }
@@ -113,40 +107,33 @@ func scanCheckRun(rows *sql.Rows) (checkRunRow, error) { return scanCheckRunRow(
 func scanCheckRunRow(scan func(dest ...any) error) (checkRunRow, error) {
 	var x checkRunRow
 	r := &x.run
-	err := scan(&r.ID, &r.RepoID, &r.SuiteID, &x.appID, &r.HeadSHA, &r.Name, &x.status, &x.conclusion,
-		&x.started, &x.completed, &x.details, &x.external, &x.title, &x.summary, &x.text, &r.Output.AnnotationsCount, &x.created, &r.WorkflowRunID)
+	err := scan(&r.ID, &r.RepoID, &r.SuiteID, &x.appID, &r.HeadSHA, &r.Name,
+		&r.Status,
+		&r.Conclusion,
+		statedb.ScanMaybeTime(&r.StartedAt),
+		statedb.ScanMaybeTime(&r.CompletedAt),
+		&r.DetailsURL, &r.ExternalID, &r.Output.Title, &r.Output.Summary, &r.Output.Text, &r.Output.AnnotationsCount, statedb.ScanTime(&r.CreatedAt),
+		&r.WorkflowRunID)
 	return x, err
 }
 
-// app is an App by ID, read once per read.
-func (e *env) app(ctx context.Context, id int64, apps map[int64]orgdb.App) (orgdb.App, error) {
-	if a, ok := apps[id]; ok {
-		return a, nil
-	}
-	a, err := e.r.org.AppByID(ctx, id)
-	if err != nil {
-		return orgdb.App{}, fmt.Errorf("check App: %w", err)
-	}
-	apps[id] = a
-	return a, nil
+// app is an App by ID.
+func (e *env) app(ctx context.Context, id int64) orgdb.App {
+	return kept(&e.apps, id, func() orgdb.App { return statedb.Must(e.r.org.AppByID(ctx, id)) })
 }
 
 // checkRuns reads the runs a condition on c keeps, newest first, applying
 // the filter.
-func (e *env) checkRuns(ctx context.Context, f CheckRunFilter, cond string, args ...any) ([]CheckRun, error) {
+func (e *env) checkRuns(ctx context.Context, f CheckRunFilter, cond string, args ...any) []CheckRun {
 	if !f.All {
 		cond = `c.superseded = 0 AND ` + cond
 	}
-	rows, err := queryAll(ctx, e.db, scanCheckRun, `SELECT `+checkRunColumns+` FROM check_runs c WHERE `+cond+` ORDER BY c.id DESC`, args...)
-	if err != nil {
-		return nil, err
-	}
+	rows := statedb.All(e.db, scanCheckRun, `SELECT `+checkRunColumns+` FROM check_runs c WHERE `+cond+` ORDER BY c.id DESC`, args...)
 	type latestKey struct {
 		suite int64
 		name  string
 	}
 	seen := map[latestKey]bool{}
-	apps := map[int64]orgdb.App{}
 	out := []CheckRun{}
 	for _, x := range rows {
 		if !f.All {
@@ -156,45 +143,24 @@ func (e *env) checkRuns(ctx context.Context, f CheckRunFilter, cond string, args
 			}
 			seen[k] = true
 		}
-		if (f.Name != "" && x.run.Name != f.Name) || (f.Status != "" && x.status != string(f.Status)) || (f.AppID != 0 && x.appID != f.AppID) {
+		if (f.Name != "" && x.run.Name != f.Name) || (f.Status != "" && x.run.Status != f.Status) || (f.AppID != 0 && x.appID != f.AppID) {
 			continue
 		}
-		run, err := x.finish(ctx, e, apps)
-		if err != nil {
-			return nil, err
-		}
+		run := x.finish(ctx, e)
 		out = append(out, run)
 	}
-	return out, nil
+	return out
 }
 
-func (x checkRunRow) finish(ctx context.Context, e *env, apps map[int64]orgdb.App) (CheckRun, error) {
+func (x checkRunRow) finish(ctx context.Context, e *env) CheckRun {
 	r := x.run
-	var err error
-	if r.App, err = e.app(ctx, x.appID, apps); err != nil {
-		return CheckRun{}, err
-	}
-	r.Status, r.Conclusion = prdomain.CheckStatus(x.status), prdomain.CheckConclusion(x.conclusion.String)
-	if r.StartedAt, err = parseOptionalTime(x.started, "check run started_at", r.ID); err != nil {
-		return CheckRun{}, err
-	}
-	if r.CompletedAt, err = parseOptionalTime(x.completed, "check run completed_at", r.ID); err != nil {
-		return CheckRun{}, err
-	}
-	if r.CreatedAt, err = parseTime(x.created, "check run created_at", r.ID); err != nil {
-		return CheckRun{}, err
-	}
-	r.DetailsURL, r.ExternalID = optional(x.details), optional(x.external)
-	r.Output.Title, r.Output.Summary, r.Output.Text = optional(x.title), optional(x.summary), optional(x.text)
-	return r, nil
+	r.App = e.app(ctx, x.appID)
+	return r
 }
 
 // checkEnv is a read of a repository the viewer must see.
 func (r *Reader) checkEnv(ctx context.Context, v Viewer, repoID int64) (*env, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return nil, err
 	}
@@ -208,10 +174,7 @@ func (r *Reader) CheckRun(ctx context.Context, v Viewer, repoID, id int64) (Chec
 	if err != nil {
 		return CheckRun{}, err
 	}
-	runs, err := e.checkRuns(ctx, CheckRunFilter{All: true}, `c.repo_id = ? AND c.id = ?`, repoID, id)
-	if err != nil {
-		return CheckRun{}, err
-	}
+	runs := e.checkRuns(ctx, CheckRunFilter{All: true}, `c.repo_id = ? AND c.id = ?`, repoID, id)
 	if len(runs) == 0 {
 		return CheckRun{}, fmt.Errorf("%w: check run %d", ErrNotFound, id)
 	}
@@ -229,7 +192,7 @@ func (r *Reader) CheckRunsForRef(ctx context.Context, v Viewer, repoID int64, sh
 	r.NoteMissing(ctx, e.repos[repoID], sha)
 	return e.checkRuns(ctx, f, `c.repo_id = ? AND c.head_sha = ? AND c.suite_id IN
 		(SELECT s.id FROM check_suites s WHERE s.repo_id = ? AND s.head_sha = ? ORDER BY s.id DESC LIMIT ?)`,
-		repoID, sha, repoID, sha, MaxSuitesForRef)
+		repoID, sha, repoID, sha, MaxSuitesForRef), nil
 }
 
 // CheckRunsForSuite lists a suite's check runs, newest first; f.AppID is
@@ -243,7 +206,7 @@ func (r *Reader) CheckRunsForSuite(ctx context.Context, v Viewer, repoID, suiteI
 		return nil, err
 	}
 	f.AppID = 0
-	return e.checkRuns(ctx, f, `c.repo_id = ? AND c.suite_id = ?`, repoID, suiteID)
+	return e.checkRuns(ctx, f, `c.repo_id = ? AND c.suite_id = ?`, repoID, suiteID), nil
 }
 
 // CheckAnnotation is one of a run's annotations.
@@ -267,25 +230,11 @@ func (r *Reader) CheckRunAnnotations(ctx context.Context, v Viewer, repoID, runI
 	if err != nil {
 		return nil, err
 	}
-	return queryAll(ctx, e.db, func(rows *sql.Rows) (CheckAnnotation, error) {
+	return statedb.All(e.db, func(rows *sql.Rows) (CheckAnnotation, error) {
 		var a CheckAnnotation
-		var sc, ec sql.NullInt64
-		var level string
-		var title, raw sql.NullString
-		err := rows.Scan(&a.ID, &a.Path, &a.StartLine, &a.EndLine, &sc, &ec, &level, &a.Message, &title, &raw)
-		a.StartColumn, a.EndColumn = optionalInt(sc), optionalInt(ec)
-		a.Level, a.Title, a.RawDetails = prdomain.AnnotationLevel(level), optional(title), optional(raw)
-		return a, err
+		return a, rows.Scan(&a.ID, &a.Path, &a.StartLine, &a.EndLine, &a.StartColumn, &a.EndColumn, &a.Level, &a.Message, &a.Title, &a.RawDetails)
 	}, `SELECT id, path, start_line, end_line, start_column, end_column, level, message, title, raw_details
-		FROM check_annotations WHERE run_id = ? ORDER BY pos`, runID)
-}
-
-func optionalInt(n sql.NullInt64) *int {
-	if !n.Valid {
-		return nil
-	}
-	i := int(n.Int64)
-	return &i
+		FROM check_annotations WHERE run_id = ? ORDER BY pos`, runID), nil
 }
 
 // CheckRunPulls are a run's pull_requests: the open pull requests of its
@@ -309,12 +258,9 @@ func (r *Reader) pullsAtHead(ctx context.Context, v Viewer, repoID int64, sha st
 // pullsWhere are the pull requests the viewer can see that a condition keeps, in
 // the order it ends with.
 func (e *env) pullsWhere(ctx context.Context, cond string, args ...any) ([]Pull, error) {
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pullRow, error) { return scanPull(rows.Scan) },
+	rows := statedb.All(e.db, func(rows *sql.Rows) (pullRow, error) { return scanPull(rows.Scan) },
 		`SELECT `+pullColumns+` `+pullFrom+` WHERE `+orgdb.RepoVisible+` AND `+cond,
 		append([]any{orgdb.AccessKey(ctx, e.v)}, args...)...)
-	if err != nil {
-		return nil, err
-	}
 	out := make([]Pull, 0, len(rows))
 	for _, x := range rows {
 		p, err := e.pull(ctx, x)

@@ -27,32 +27,20 @@ func (r *Reader) Branches(ctx context.Context, v Viewer, repo string) (Branches,
 	if err != nil {
 		return Branches{}, err
 	}
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Branches{}, err
-	}
+	e := r.env(ctx, v)
 	b := Branches{GitObjects: g, Protected: map[string]bool{}, RulesetOnly: map[string]bool{}, Renamed: map[string]string{}}
 	type pair struct{ a, b string }
-	marked := func(into map[string]bool, query string) error {
-		names, err := queryAll(ctx, e.db, statedb.Column[string], query, g.RepoID)
-		for _, s := range names {
+	marked := func(into map[string]bool, query string) {
+		for _, s := range statedb.All(e.db, statedb.Column[string], query, g.RepoID) {
 			into[s] = true
 		}
-		return err
 	}
-	if err := marked(b.Protected, `SELECT branch FROM effective_rules WHERE repo_id = ?`); err != nil {
-		return Branches{}, err
-	}
-	if err := marked(b.RulesetOnly, `SELECT branch FROM branch_layers WHERE repo_id = ? GROUP BY branch HAVING MAX(rule_id) IS NULL`); err != nil {
-		return Branches{}, err
-	}
-	renames, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pair, error) {
+	marked(b.Protected, `SELECT branch FROM branch_layers WHERE repo_id = ? AND rule_id IS NOT NULL`)
+	marked(b.RulesetOnly, `SELECT branch FROM branch_layers WHERE repo_id = ? GROUP BY branch HAVING MAX(rule_id) IS NULL`)
+	renames := statedb.All(e.db, func(rows *sql.Rows) (pair, error) {
 		var p pair
 		return p, rows.Scan(&p.a, &p.b)
 	}, `SELECT old_name, new_name FROM renamed_branches WHERE repo_id = ?`, g.RepoID)
-	if err != nil {
-		return Branches{}, err
-	}
 	for _, p := range renames {
 		b.Renamed[p.a] = p.b
 	}
@@ -62,14 +50,11 @@ func (r *Reader) Branches(ctx context.Context, v Viewer, repo string) (Branches,
 // RequiredApprovals is the number of approving reviews the layers on the base
 // branch of p, a pull request the viewer has read, require: the most any does,
 // 0 when it has none. pulls/merge words its refusal by it.
-func (r *Reader) RequiredApprovals(ctx context.Context, v Viewer, p Pull) (int, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return 0, err
+func (r *Reader) RequiredApprovals(ctx context.Context, v Viewer, p Pull) int {
+	e := r.env(ctx, v)
+	n := statedb.All(e.db, statedb.Column[int], `SELECT approvals FROM branch_asks WHERE repo_id = ? AND branch = ?`, p.RepoID, p.BaseBranch)
+	if len(n) == 0 {
+		return 0
 	}
-	n, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT approvals FROM branch_asks WHERE repo_id = ? AND branch = ?`, p.RepoID, p.BaseBranch)
-	if err != nil || len(n) == 0 {
-		return 0, err
-	}
-	return n[0], nil
+	return n[0]
 }

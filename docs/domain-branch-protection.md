@@ -147,7 +147,7 @@ Three events, which are also the three actions of GitHub's `branch_protection_ru
 
 **A rename** of a branch moves an exact-name rule with it, and leaves wildcard rules: the new name gets whichever rule matches it (D _renaming_; the wildcard half I). Renaming a branch with an effective rule needs admin (D _renaming_); a writer's is refused by name (`ErrProtectedBranchNeedsAdmin`), as no document gives the answer. So is renaming a locked branch, by anyone the lock holds (B27). A rule for a branch that isn't there doesn't hold the contents write that makes it (I). A rename onto a name that has its own exact rule stays refused.
 
-**In the state** ([apply_rule.go](../internal/github/prdb/apply_rule.go)) `branch_rules`, `required_checks` and `branch_rule_actors` hold everything a rule says. The `effective_rules` system keeps the rule of every branch there is, and of every pull request's base, in the table of that name, before the systems that read it; SQL asks a branch for its rule through the view `branch_protection`. What holds a branch is asked of its [layers](rulesets.md#what-the-decision-functions-need) instead, the rule being one.
+**In the state** ([apply_rule.go](../internal/github/prdb/apply_rule.go)) `branch_rules`, `required_checks` and `branch_rule_actors` hold everything a rule says. The rule that a branch gets, one there is or a pull request's base, is one of its [layers](rulesets.md#what-the-decision-functions-need), which is what holds a branch; SQL asks for the rule alone through the view `branch_protection`.
 
 **Nothing else moves.** A rule change bumps no `updatedAt` (C: `review-decision`; [the table](domain-pull-requests.md#updatedat)).
 

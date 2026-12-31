@@ -150,7 +150,7 @@ func (k commentViewer) authorOrWrite() bool {
 
 // mayWrite is whether the mutation would take the viewer's write to the
 // comment. people is the rule for a person's; an App's token must also pass
-// the mutation's own guards (writeGateOf and appMayComment): where they refuse
+// the mutation's own guards (writeGate and appMayComment): where they refuse
 // it as GitHub would the answer is false, and where the write isn't modelled
 // for an App (a mutation closed to Apps, another actor's comment, a locked
 // conversation) it is the mutation's NOT_IMPLEMENTED
@@ -171,10 +171,10 @@ func (ic issueCommentResolver) mayWrite(ctx context.Context, k commentViewer, mu
 		can, err := ic.r.appCanReact(ctx, ids.NodeInRepo(ids.IssueComment, k.c.RepoID, k.c.ID), k.repo, prdomain.OnIssueComment, !k.c.IsPull(), k.locked)
 		return can && people, err
 	}
-	err := ic.r.writeGateOf(ctx, mutation)
+	err := ic.r.writeGate(ctx, mutation)
 	if err == nil {
-		// A record of reach of its own: a query's fields resolve side by side,
-		// and the request's record (withReached) is a mutation's, without a lock.
+		// A record of reach of its own: the request's (withReached) is of what its mutations
+		// checked.
 		err = ic.r.appMayComment(withReached(ctx), mutation, ids.NodeInRepo(ids.IssueComment, k.c.RepoID, k.c.ID), k.c.IssueRef, k.c.Author.Login)
 	}
 	if errors.Is(err, ErrForbidden) {

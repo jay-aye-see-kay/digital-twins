@@ -287,10 +287,10 @@ func (x *exchange) ruleRefusals() refusals {
 	named := func(err error) error {
 		return x.notImplemented("GitHub's answer to a protection rule with this: " + err.Error())
 	}
-	return refusals{cases: []refusalCase{
-		{err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection},
-		{err: write.ErrReference, detail: named}, // a user, team or App that isn't there
-		{err: write.ErrInvalid, detail: named},   // a context that is blank or too long
+	return refusals{Cases: []refusalCase{
+		{Err: prdomain.ErrProtectionUnmodelled, Detail: x.unmodelledProtection},
+		{Err: write.ErrReference, Detail: named}, // a user, team or App that isn't there
+		{Err: write.ErrInvalid, Detail: named},   // a context that is blank or too long
 	}}
 }
 
@@ -313,9 +313,6 @@ func (s *service) ownRule(ctx context.Context, x *exchange, v auth.Viewer, owner
 // made or replaced, and answered whole.
 func (s *service) ReposUpdateBranchProtection(ctx context.Context, req *oas.ReposUpdateBranchProtectionReq, params oas.ReposUpdateBranchProtectionParams) (oas.ReposUpdateBranchProtectionRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.protected(ctx, x, v, params.Owner, params.Repo, params.Branch, true)
 	if err != nil {
 		return nil, err
@@ -345,9 +342,6 @@ func (s *service) ReposUpdateBranchProtection(ctx context.Context, req *oas.Repo
 // rule gone. A wildcard that matches the branch protects it from then on.
 func (s *service) ReposDeleteBranchProtection(ctx context.Context, params oas.ReposDeleteBranchProtectionParams) (oas.ReposDeleteBranchProtectionRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.ownRule(ctx, x, v, params.Owner, params.Repo, params.Branch)
 	if err != nil {
 		return nil, err
@@ -376,9 +370,6 @@ func (s *service) reviewPart(ctx context.Context, x *exchange, v auth.Viewer, ow
 // 096).
 func (s *service) ReposUpdatePullRequestReviewProtection(ctx context.Context, req oas.OptReposUpdatePullRequestReviewProtectionReq, params oas.ReposUpdatePullRequestReviewProtectionParams) (oas.ReposUpdatePullRequestReviewProtectionRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.reviewPart(ctx, x, v, params.Owner, params.Repo, params.Branch)
 	if err != nil {
 		return nil, err
@@ -410,9 +401,6 @@ func (s *service) ReposUpdatePullRequestReviewProtection(ctx context.Context, re
 // and the rest kept, so the branch is still protected.
 func (s *service) ReposDeletePullRequestReviewProtection(ctx context.Context, params oas.ReposDeletePullRequestReviewProtectionParams) (oas.ReposDeletePullRequestReviewProtectionRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.reviewPart(ctx, x, v, params.Owner, params.Repo, params.Branch)
 	if err != nil {
 		return nil, err
@@ -429,9 +417,6 @@ func (s *service) ReposDeletePullRequestReviewProtection(ctx context.Context, pa
 // it.
 func (s *service) setSwitch(ctx context.Context, owner, repo, branch string, set func(*prdomain.ProtectionRule)) (protected, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return protected{}, err
-	}
 	p, err := s.ownRule(ctx, x, v, owner, repo, branch)
 	if err != nil {
 		return protected{}, err

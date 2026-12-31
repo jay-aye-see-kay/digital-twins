@@ -11,17 +11,15 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/writetypes"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Module returns the module. It has one system, package_roles, after the organisation module's
-// writes, whose permissions it reads: so that one is listed first (statedb.New).
+// writes that can change who may do what (writetypes), whose permissions it reads: so that one
+// is listed first (statedb.New).
 func Module() statedb.Module {
-	from := map[write.Type]bool{}
-	for _, p := range orgdb.Module().Payloads() {
-		from[p.WriteType()] = true
-	}
 	return statedb.Module{
 		Name:   "packages",
 		Schema: slices.Concat(packageTables(), containerTables(), npmTables(), accessTables()),
@@ -32,11 +30,10 @@ func Module() statedb.Module {
 			}
 			return orgdb.CheckActing(db, w)
 		},
-		Systems: []statedb.System{{Name: "package_roles", Run: func(tx statedb.Tx, w write.Write) {
-			if from[w.Type()] {
-				runRoles(tx)
-			}
-		}}},
+		Systems: []statedb.System{{
+			Name: "package_roles", Runs: writetypes.Must().Runs(func(r writetypes.Row) bool { return r.Access }),
+			Run: func(tx statedb.Tx, _ write.Write) { runRoles(tx) },
+		}},
 	}
 }
 

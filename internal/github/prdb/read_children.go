@@ -40,48 +40,30 @@ type Milestone struct {
 // NodeID is the milestone's node ID.
 func (m Milestone) NodeID() string { return ids.NodeInRepo(ids.Milestone, m.RepoID, m.ID) }
 
-func (e *env) milestone(ctx context.Context, ref IssueRef, id int64) (*Milestone, error) {
+// milestone is the milestone with the ID, which something that the viewer reads is in.
+func (e *env) milestone(ctx context.Context, id int64) Milestone {
+	return kept(&e.milestones, id, func() Milestone { return e.readMilestone(ctx, id) })
+}
+
+func (e *env) readMilestone(ctx context.Context, id int64) Milestone {
 	type row struct {
-		m                 Milestone
-		desc, due, closed sql.NullString
-		state             string
-		created, updated  string
-		creatorID         int64
+		m       Milestone
+		creator int64
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (row, error) {
 		var x row
-		x.m.RepoID, x.m.Repo = ref.RepoID, ref.Repo
-		return x, rows.Scan(&x.m.ID, &x.m.Number, &x.m.Title, &x.desc, &x.state, &x.due, &x.creatorID, &x.created, &x.updated, &x.closed,
-			&x.m.OpenIssues, &x.m.ClosedIssues)
-	}, `SELECT m.id, m.number, m.title, m.description, m.state, m.due_on, m.creator_id, m.created_at, m.updated_at, m.closed_at,
+		return x, rows.Scan(&x.m.ID, &x.m.RepoID, &x.m.Repo, &x.m.Number, &x.m.Title, &x.m.Description, &x.m.Closed, statedb.ScanMaybeTime(&x.m.DueOn), &x.creator,
+			statedb.ScanTime(&x.m.CreatedAt), statedb.ScanTime(&x.m.UpdatedAt), statedb.ScanMaybeTime(&x.m.ClosedAt), &x.m.OpenIssues, &x.m.ClosedIssues)
+	}, `SELECT m.id, m.repo_id, o.login || '/' || r.name, m.number, m.title, m.description, m.state = 'closed', m.due_on, m.creator_id, m.created_at, m.updated_at, m.closed_at,
 		(SELECT COUNT(*) FROM issues i WHERE i.milestone_id = m.id AND i.state = 'open'),
 		(SELECT COUNT(*) FROM issues i WHERE i.milestone_id = m.id AND i.state != 'open')
-		FROM milestones m WHERE m.id = ?`, id)
-	if err != nil {
-		return nil, err
-	}
+		FROM milestones m JOIN repos r ON r.id = m.repo_id JOIN actors o ON o.id = r.owner_id WHERE m.id = ?`, id)
 	if len(rows) == 0 {
-		return nil, fmt.Errorf("%w: issue %d has milestone %d, which isn't there", ErrInconsistent, ref.ID, id)
+		panic(fmt.Sprintf("milestone %d isn't there", id))
 	}
-	x := rows[0]
-	m := x.m
-	m.Description, m.Closed = optional(x.desc), x.state == string(prdomain.MilestoneClosed)
-	if m.CreatedAt, err = parseTime(x.created, "created_at", id); err != nil {
-		return nil, err
-	}
-	if m.UpdatedAt, err = parseTime(x.updated, "updated_at", id); err != nil {
-		return nil, err
-	}
-	if m.DueOn, err = parseOptionalTime(x.due, "due_on", id); err != nil {
-		return nil, err
-	}
-	if m.ClosedAt, err = parseOptionalTime(x.closed, "closed_at", id); err != nil {
-		return nil, err
-	}
-	if m.Creator, err = e.account(ctx, x.creatorID); err != nil {
-		return nil, err
-	}
-	return &m, nil
+	m := rows[0].m
+	m.Creator = e.account(ctx, rows[0].creator)
+	return m
 }
 
 // Label is a repository's label, or one a pull request carries.
@@ -115,18 +97,12 @@ const (
 // pages shifts the next page). The default order is the labels' creation,
 // then ID.
 func (r *Reader) Labels(ctx context.Context, v Viewer, issueID int64, sortBy LabelSort, descending bool, page statedb.PageArgs) (statedb.Paged[Label], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Label]{}, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requireIssue(ctx, issueID)
 	if err != nil {
 		return statedb.Paged[Label]{}, err
 	}
-	all, err := e.labels(ctx, ref.RepoID, ref.Repo, `FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = ?`, issueID)
-	if err != nil {
-		return statedb.Paged[Label]{}, err
-	}
+	all := e.labels(ref.RepoID, ref.Repo, `FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = ?`, issueID)
 	return paginatePositions(sortLabels(all, sortBy, descending), page)
 }
 
@@ -135,10 +111,7 @@ func (r *Reader) Labels(ctx context.Context, v Viewer, issueID int64, sortBy Lab
 // GitHub's default labels come first, in their names' order). An unknown or
 // hidden repository is ErrNotFound.
 func (r *Reader) RepoLabels(ctx context.Context, v Viewer, repo string, sortBy LabelSort, descending bool, page statedb.PageArgs) (statedb.Paged[Label], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Label]{}, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return statedb.Paged[Label]{}, err
@@ -147,10 +120,7 @@ func (r *Reader) RepoLabels(ctx context.Context, v Viewer, repo string, sortBy L
 	if err != nil {
 		return statedb.Paged[Label]{}, err
 	}
-	all, err := e.labels(ctx, repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ?`, repoID)
-	if err != nil {
-		return statedb.Paged[Label]{}, err
-	}
+	all := e.labels(repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ?`, repoID)
 	return paginatePositions(sortLabels(all, sortBy, descending), page)
 }
 
@@ -158,10 +128,7 @@ func (r *Reader) RepoLabels(ctx context.Context, v Viewer, repo string, sortBy L
 // ignoring case. An unknown or hidden repository, or an unknown label, is
 // ErrNotFound.
 func (r *Reader) RepoLabel(ctx context.Context, v Viewer, repo, name string) (Label, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Label{}, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return Label{}, err
@@ -170,10 +137,7 @@ func (r *Reader) RepoLabel(ctx context.Context, v Viewer, repo, name string) (La
 	if err != nil {
 		return Label{}, err
 	}
-	all, err := e.labels(ctx, repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ? AND l.name_key = ?`, repoID, strings.ToLower(name))
-	if err != nil {
-		return Label{}, err
-	}
+	all := e.labels(repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ? AND l.name_key = ?`, repoID, strings.ToLower(name))
 	if len(all) == 0 {
 		return Label{}, fmt.Errorf("%w: label %q in %s", ErrNotFound, name, repo)
 	}
@@ -189,21 +153,10 @@ const (
 )
 
 // labels reads the labels a FROM clause (with its WHERE) selects, as l.
-func (e *env) labels(ctx context.Context, repoID int64, repo, from string, args ...any) ([]Label, error) {
-	return queryAll(ctx, e.db, func(rows *sql.Rows) (Label, error) {
+func (e *env) labels(repoID int64, repo, from string, args ...any) []Label {
+	return statedb.All(e.db, func(rows *sql.Rows) (Label, error) {
 		l := Label{RepoID: repoID, Repo: repo}
-		var desc sql.NullString
-		var created, updated string
-		if err := rows.Scan(&l.ID, &l.Name, &l.Color, &desc, &l.Default, &created, &updated); err != nil {
-			return Label{}, err
-		}
-		l.Description = optional(desc)
-		var perr error
-		if l.CreatedAt, perr = parseTime(created, "created_at", l.ID); perr != nil {
-			return Label{}, perr
-		}
-		l.UpdatedAt, perr = parseTime(updated, "updated_at", l.ID)
-		return l, perr
+		return l, rows.Scan(&l.ID, &l.Name, &l.Color, &l.Description, &l.Default, statedb.ScanTime(&l.CreatedAt), statedb.ScanTime(&l.UpdatedAt))
 	}, `SELECT l.id, l.name, l.color, l.description, l.is_default, `+labelCreatedAt+`, `+labelUpdatedAt+` `+from, args...)
 }
 
@@ -241,22 +194,14 @@ func paginatePositions[T any](items []T, page statedb.PageArgs) (statedb.Paged[T
 // (believed: the observed order of two assignees fits that and a sort by user
 // ID alike).
 func (r *Reader) Assignees(ctx context.Context, v Viewer, issueID int64, page statedb.PageArgs) (statedb.Paged[orgdb.Account], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[orgdb.Account]{}, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requireIssue(ctx, issueID); err != nil {
 		return statedb.Paged[orgdb.Account]{}, err
 	}
-	userIDs, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT user_id FROM issue_assignees WHERE issue_id = ? ORDER BY seq, pos`, issueID)
-	if err != nil {
-		return statedb.Paged[orgdb.Account]{}, err
-	}
+	userIDs := statedb.All(e.db, statedb.Column[int64], `SELECT user_id FROM issue_assignees WHERE issue_id = ? ORDER BY seq, pos`, issueID)
 	accounts := make([]orgdb.Account, len(userIDs))
 	for i, id := range userIDs {
-		if accounts[i], err = e.account(ctx, id); err != nil {
-			return statedb.Paged[orgdb.Account]{}, err
-		}
+		accounts[i] = e.account(ctx, id)
 	}
 	return paginatePositions(accounts, page)
 }
@@ -293,17 +238,12 @@ const reviewRequestsFrom = `FROM (SELECT pull_id, id, user_id, NULL AS team_id, 
 // must know before it changes anything (requestReviews refuses to replace the
 // requests then). The pull request itself must be visible.
 func (r *Reader) TeamReviewRequested(ctx context.Context, v Viewer, pullID int64) (bool, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return false, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requirePull(ctx, pullID); err != nil {
 		return false, err
 	}
 	var n int
-	if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM pull_team_review_requests WHERE pull_id = ?`, pullID).Scan(&n); err != nil {
-		return false, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
+	e.db.Row(`SELECT count(*) FROM pull_team_review_requests WHERE pull_id = ?`, []any{pullID}, &n)
 	return n > 0, nil
 }
 
@@ -311,18 +251,13 @@ func (r *Reader) TeamReviewRequested(ctx context.Context, v Viewer, pullID int64
 // request, seen or not, whatever became of the request. The pull request itself
 // must be visible.
 func (r *Reader) TeamEverAsked(ctx context.Context, v Viewer, pullID int64) (bool, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return false, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requirePull(ctx, pullID); err != nil {
 		return false, err
 	}
 	var is bool
-	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM issue_events ev JOIN issues i ON i.id = ev.issue_id
-		WHERE i.pull_id = ? AND ev.kind = ? AND ev.ref_id IS NOT NULL)`, pullID, evReviewRequested).Scan(&is); err != nil {
-		return false, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
+	e.db.Row(`SELECT EXISTS (SELECT 1 FROM issue_events ev JOIN issues i ON i.id = ev.issue_id
+		WHERE i.pull_id = ? AND ev.kind = ? AND ev.ref_id IS NOT NULL)`, []any{pullID, evReviewRequested}, &is)
 	return is, nil
 }
 
@@ -339,21 +274,15 @@ type InTeamsAsked struct {
 // InTeamsAsked reads how the viewer stands to the teams asked to review the
 // pull request, seen or not. The pull request itself must be visible.
 func (r *Reader) InTeamsAsked(ctx context.Context, v Viewer, pullID int64) (InTeamsAsked, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return InTeamsAsked{}, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requirePull(ctx, pullID); err != nil {
 		return InTeamsAsked{}, err
 	}
 	const viewer = `(SELECT id FROM actors WHERE login_key = ?1)`
 	var in InTeamsAsked
-	if err := e.db.QueryRowContext(ctx, `SELECT count(*) > 0,
+	e.db.Row(`SELECT count(*) > 0,
 			COALESCE(max(NOT EXISTS (SELECT 1 FROM team_members d WHERE d.team_id = tr.team_id AND d.user_id = `+viewer+`)), 0)
-		FROM pull_team_review_requests tr WHERE tr.pull_id = ?2 AND `+memberOfAsked(viewer),
-		key(string(v)), pullID).Scan(&in.Member, &in.ChildOnly); err != nil {
-		return InTeamsAsked{}, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
+		FROM pull_team_review_requests tr WHERE tr.pull_id = ?2 AND `+memberOfAsked(viewer), []any{key(string(v)), pullID}, &in.Member, &in.ChildOnly)
 	return in, nil
 }
 
@@ -364,10 +293,7 @@ func (r *Reader) InTeamsAsked(ctx context.Context, v Viewer, pullID int64) (InTe
 // team read; an outsider of a public repository sees none), and to an App's
 // installation that may not (one without Members: read) without its team (W27).
 func (r *Reader) ReviewRequests(ctx context.Context, v Viewer, pullID int64, page statedb.PageArgs) (statedb.Paged[ReviewRequest], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[ReviewRequest]{}, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requirePull(ctx, pullID)
 	if err != nil {
 		return statedb.Paged[ReviewRequest]{}, err
@@ -378,7 +304,7 @@ func (r *Reader) ReviewRequests(ctx context.Context, v Viewer, pullID int64, pag
 		owner      bool
 	}
 	installed := orgdb.CredentialFrom(ctx).Installation != nil
-	paged, err := statedb.Paginate(ctx, e.db, statedb.Spec[row]{
+	paged, err := statedb.Paginate(e.db, statedb.Spec[row]{
 		Select: `rr.id, rr.user_id, rr.team_id, rr.as_code_owner`, From: reviewRequestsFrom,
 		Where: []string{`rr.pull_id = ?`, `(rr.team_id IS NULL OR ` + orgdb.TeamVisible + ` OR ?)`},
 		Args:  append(append([]any{pullID}, orgdb.TeamVisibleArgs(ctx, v)...), installed),
@@ -405,9 +331,8 @@ func (r *Reader) ReviewRequests(ctx context.Context, v Viewer, pullID int64, pag
 			q.Team = &t
 			return q, nil
 		}
-		var err error
-		q.Reviewer, err = e.account(ctx, x.user.Int64)
-		return q, err
+		q.Reviewer = e.account(ctx, x.user.Int64)
+		return q, nil
 	})
 }
 
@@ -463,19 +388,13 @@ func (r *Reader) FileAt(ctx context.Context, v Viewer, pullID int64, path string
 
 // files is every changed file of a pull request, by path.
 func (r *Reader) files(ctx context.Context, v Viewer, pullID int64) ([]File, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requirePull(ctx, pullID)
 	if err != nil {
 		return nil, err
 	}
-	_, files, err := e.shownTables(ctx, pullID)
-	if err != nil {
-		return nil, err
-	}
-	all, err := queryAll(ctx, e.db, func(rows *sql.Rows) (File, error) {
+	_, files := e.shownTables(pullID)
+	all := statedb.All(e.db, func(rows *sql.Rows) (File, error) {
 		f := File{PullRef: ref}
 		var viewed sql.NullString
 		if err := rows.Scan(&f.Path, &f.Status, &f.PreviousPath, &f.Additions, &f.Deletions, &f.Patch, &f.BlobSHA, &viewed); err != nil {
@@ -495,12 +414,9 @@ func (r *Reader) files(ctx context.Context, v Viewer, pullID int64) ([]File, err
 		(SELECT w.blob_sha FROM pull_file_views w WHERE w.pull_id = f.pull_id AND w.path = f.path
 			AND w.user_id = (SELECT id FROM actors WHERE login_key = ?))
 		FROM `+files+` f JOIN pulls p ON p.id = f.pull_id WHERE f.pull_id = ? ORDER BY f.path`, key(string(v)), pullID)
-	if err != nil {
-		return nil, err
-	}
 	for _, f := range all {
 		if f.BlobSHA == "" {
-			return nil, fmt.Errorf("%w: changed file %s of pull request %d has no blob", ErrInconsistent, f.Path, pullID)
+			panic(fmt.Sprintf("changed file %s of pull request %d has no blob", f.Path, pullID))
 		}
 	}
 	return all, nil
@@ -560,60 +476,44 @@ const commitFrom = `FROM git_commits c JOIN repos r ON r.id = c.repo_id JOIN act
 type commitScan struct{ Commit }
 
 func scanCommit(scan func(dest ...any) error) (commitScan, error) {
-	var c Commit
-	var authored, committed string
-	if err := scan(&c.SHA, &c.Message, &c.Author.Name, &c.Author.Email, &authored,
-		&c.Committer.Name, &c.Committer.Email, &committed, &c.ParentCount, &c.Repo, &c.RepoID, &c.TreeSHA); err != nil {
-		return commitScan{}, err
-	}
-	var err error
-	if c.Author.At, err = time.Parse(gitTime, authored); err != nil {
-		return commitScan{}, fmt.Errorf("%w: author date of %s: %w", statedb.ErrDatabase, c.SHA, err)
-	}
-	if c.Committer.At, err = time.Parse(gitTime, committed); err != nil {
-		return commitScan{}, fmt.Errorf("%w: committer date of %s: %w", statedb.ErrDatabase, c.SHA, err)
-	}
-	return commitScan{Commit: c}, nil
+	var x commitScan
+	c := &x.Commit
+	err := scan(&c.SHA, &c.Message, &c.Author.Name, &c.Author.Email, scanGitTime(&c.Author.At),
+		&c.Committer.Name, &c.Committer.Email, scanGitTime(&c.Committer.At), &c.ParentCount, &c.Repo, &c.RepoID, &c.TreeSHA)
+	return x, err
 }
 
 // withUsers maps a commit's two emails to the accounts they belong to, and
 // reads its parents.
-func (e *env) withUsers(ctx context.Context, x commitScan) (Commit, error) {
+func (e *env) withUsers(ctx context.Context, x commitScan) Commit {
 	c := x.Commit
-	var err error
-	if c.ParentSHAs, err = queryAll(ctx, e.db, statedb.Column[string], `SELECT parent_sha FROM git_parents WHERE repo_id = ? AND sha = ? ORDER BY pos`, c.RepoID, c.SHA); err != nil {
-		return Commit{}, err
-	}
-	return c, e.mapIdentities(ctx, &c)
+	c.ParentSHAs = statedb.All(e.db, statedb.Column[string], `SELECT parent_sha FROM git_parents WHERE repo_id = ? AND sha = ? ORDER BY pos`, c.RepoID, c.SHA)
+	e.mapIdentities(ctx, &c)
+	return c
 }
 
 // mapIdentities maps a commit's emails (author, committer and co-authors) to
 // the accounts they belong to.
-func (e *env) mapIdentities(ctx context.Context, c *Commit) error {
-	var err error
-	if c.Author.User, err = e.userOfEmail(ctx, c.Author.Email); err != nil {
-		return err
-	}
-	if c.Committer.User, err = e.userOfEmail(ctx, c.Committer.Email); err != nil {
-		return err
-	}
+func (e *env) mapIdentities(ctx context.Context, c *Commit) {
+	c.Author.User, c.Committer.User = e.userOfEmail(ctx, c.Author.Email), e.userOfEmail(ctx, c.Committer.Email)
 	c.CoAuthors = coAuthors(c.Message, c.Author)
 	for i := range c.CoAuthors {
-		if c.CoAuthors[i].User, err = e.userOfEmail(ctx, c.CoAuthors[i].Email); err != nil {
-			return err
-		}
+		c.CoAuthors[i].User = e.userOfEmail(ctx, c.CoAuthors[i].Email)
 	}
-	return nil
 }
 
-// testMerge reads a pull request's test merge (test_merges), parents base
-// then head. A missing one is a bug, as for commit.
-func (e *env) testMerge(ctx context.Context, repoID int64, sha string) (Commit, error) {
+// testMerge is a pull request's test merge (test_merges), parents base then head. That it is
+// there is as commit says.
+func (e *env) testMerge(ctx context.Context, repoID int64, sha string) Commit {
+	return kept(&e.commits, commitKey{repoID, sha}, func() Commit { return statedb.Must(e.readTestMerge(ctx, repoID, sha)) })
+}
+
+func (e *env) readTestMerge(ctx context.Context, repoID int64, sha string) (Commit, error) {
 	type row struct {
 		commitScan
 		base, head string
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (row, error) {
 		var x row
 		c, err := scanCommit(func(dest ...any) error { return rows.Scan(append(dest, &x.base, &x.head)...) })
 		x.commitScan = c
@@ -621,44 +521,40 @@ func (e *env) testMerge(ctx context.Context, repoID int64, sha string) (Commit, 
 	}, `SELECT c.sha, c.message, c.author_name, c.author_email, c.authored_at, c.committer_name, c.committer_email, c.committed_at,
 		2, o.login || '/' || r.name, c.repo_id, c.tree_sha, c.base_sha, c.head_sha
 		FROM test_merges c JOIN repos r ON r.id = c.repo_id JOIN actors o ON o.id = r.owner_id WHERE c.repo_id = ? AND c.sha = ?`, repoID, sha)
-	if err != nil {
-		return Commit{}, err
-	}
 	if len(rows) == 0 {
-		return Commit{}, fmt.Errorf("%w: test merge %s of repository %d", ErrInconsistent, sha, repoID)
+		return Commit{}, fmt.Errorf("%w: commit %s", ErrNotFound, sha)
 	}
 	c := rows[0].Commit
 	c.ParentSHAs = []string{rows[0].base, rows[0].head}
-	return c, e.mapIdentities(ctx, &c)
+	e.mapIdentities(ctx, &c)
+	return c, nil
 }
 
-// testMergeBySHA is a pull request's test merge read by its SHA, as
-// refs/pull/N/merge's target or a commit read by SHA (card 137), else
-// ErrNotFound.
-func (e *env) testMergeBySHA(ctx context.Context, repoID int64, sha string) (Commit, error) {
-	n, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT COUNT(*) FROM test_merges WHERE repo_id = ? AND sha = ?`, repoID, sha)
-	if err != nil {
-		return Commit{}, err
-	}
-	if n[0] == 0 {
+// commit is one commit of a repository the viewer can see. One that isn't there is a bug, as
+// the caller read its SHA from a table that points at it.
+func (e *env) commit(ctx context.Context, repoID int64, sha string) Commit {
+	return statedb.Must(e.commitBySHA(ctx, repoID, sha))
+}
+
+// commitBySHA is a commit of a branch, or else a pull request's test merge, as
+// refs/pull/N/merge's target is or a commit read by its SHA (card 137), else ErrNotFound.
+func (e *env) commitBySHA(ctx context.Context, repoID int64, sha string) (Commit, error) {
+	return found(&e.commits, commitKey{repoID, sha}, func() (Commit, error) {
+		c, err := e.readCommit(ctx, repoID, sha)
+		if errors.Is(err, ErrNotFound) {
+			return e.readTestMerge(ctx, repoID, sha)
+		}
+		return c, err
+	})
+}
+
+func (e *env) readCommit(ctx context.Context, repoID int64, sha string) (Commit, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (commitScan, error) { return scanCommit(rows.Scan) },
+		`SELECT `+commitColumns+` `+commitFrom+` WHERE c.repo_id = ? AND c.sha = ?`, repoID, sha)
+	if len(rows) == 0 {
 		return Commit{}, fmt.Errorf("%w: commit %s", ErrNotFound, sha)
 	}
-	return e.testMerge(ctx, repoID, sha)
-}
-
-// commit reads one commit of a repository the viewer can see. A commit that
-// isn't there is a bug, as the caller read its SHA from a table that points
-// at it.
-func (e *env) commit(ctx context.Context, repoID int64, sha string) (Commit, error) {
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (commitScan, error) { return scanCommit(rows.Scan) },
-		`SELECT `+commitColumns+` `+commitFrom+` WHERE c.repo_id = ? AND c.sha = ?`, repoID, sha)
-	if err != nil {
-		return Commit{}, err
-	}
-	if len(rows) == 0 {
-		return Commit{}, fmt.Errorf("%w: commit %s of repository %d", ErrInconsistent, sha, repoID)
-	}
-	return e.withUsers(ctx, rows[0])
+	return e.withUsers(ctx, rows[0]), nil
 }
 
 // userOfEmail maps a commit's email to the account that owns it: the
@@ -666,25 +562,21 @@ func (e *env) commit(ctx context.Context, repoID int64, sha string) (Commit, err
 // is what the twin gives a commit pushed without an identity, or GitHub's own
 // for its web-flow account (captured: new-repos 019). Anything else maps to no
 // account (believed: GitHub maps any verified email).
-func (e *env) userOfEmail(ctx context.Context, email string) (*orgdb.Account, error) {
+func (e *env) userOfEmail(ctx context.Context, email string) *orgdb.Account {
 	if strings.EqualFold(email, orgdomain.WebFlowEmail) {
-		return new(orgdb.WebFlow()), nil
+		return new(orgdb.WebFlow())
 	}
 	id, login, ok := gitmodel.ParseNoReplyEmail(email)
 	if !ok {
-		return nil, nil //nolint:nilnil // an email that maps to no account
+		return nil
 	}
-	a, err := e.account(ctx, id)
-	if errors.Is(err, orgdb.ErrNotFound) {
-		return nil, nil //nolint:nilnil // an ID that is no account: the email maps to none
+	a, err := found(&e.accounts, id, func() (orgdb.Account, error) {
+		return e.r.org.AccountByID(ctx, id, orgdb.KindUser, orgdb.KindBot)
+	})
+	if err != nil || !strings.EqualFold(a.Login, login) { // no account's ID, or somebody else's
+		return nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	if !strings.EqualFold(a.Login, login) {
-		return nil, nil //nolint:nilnil // somebody else's address
-	}
-	return &a, nil
+	return &a
 }
 
 // PullCommit is an entry in a pull request's commit list.
@@ -700,34 +592,22 @@ func (c PullCommit) NodeID() string { return ids.NodePullRequestCommit(c.RepoID,
 // state computed, by topology and then committer date, believed), by
 // position.
 func (r *Reader) Commits(ctx context.Context, v Viewer, pullID int64, page statedb.PageArgs) (statedb.Paged[PullCommit], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[PullCommit]{}, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requirePull(ctx, pullID)
 	if err != nil {
 		return statedb.Paged[PullCommit]{}, err
 	}
-	commits, _, err := e.shownTables(ctx, pullID)
-	if err != nil {
-		return statedb.Paged[PullCommit]{}, err
-	}
-	shas, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT sha FROM `+commits+` WHERE pull_id = ? ORDER BY pos`, pullID)
-	if err != nil {
-		return statedb.Paged[PullCommit]{}, err
-	}
+	commits, _ := e.shownTables(pullID)
+	shas := statedb.All(e.db, statedb.Column[string], `SELECT sha FROM `+commits+` WHERE pull_id = ? ORDER BY pos`, pullID)
 	paged, err := paginatePositions(shas, page)
 	if err != nil {
 		return statedb.Paged[PullCommit]{}, err
 	}
-	headRepo, err := e.commitNodeRepo(ctx, pullID)
-	if err != nil {
-		return statedb.Paged[PullCommit]{}, err
-	}
+	headRepo := e.commitNodeRepo(pullID)
 	return mapPaged(paged, func(sha string) (PullCommit, error) {
-		c, err := e.commit(ctx, ref.RepoID, sha)
+		c := e.commit(ctx, ref.RepoID, sha)
 		c.NodeRepoID = headRepo
-		return PullCommit{PullRef: ref, Commit: c}, err
+		return PullCommit{PullRef: ref, Commit: c}, nil
 	})
 }
 
@@ -738,90 +618,46 @@ func (r *Reader) Commits(ctx context.Context, v Viewer, pullID int64, page state
 // source's. A private fork, which some who see the pull request can't, keeps
 // the source's too (believed: no capture has one, and a node they can't
 // resolve would be no node).
-func (e *env) commitNodeRepo(ctx context.Context, pullID int64) (int64, error) {
-	var headRepo sql.NullInt64
-	if err := e.db.QueryRowContext(ctx, `SELECT r.id FROM pulls p JOIN repos r ON r.id = p.head_repo_id WHERE p.id = ? AND p.head_repo_id IS NOT p.repo_id AND r.visibility = 'public'`, pullID).Scan(&headRepo); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("prdb: a pull request's head repository: %w", err)
-	}
-	return headRepo.Int64, nil
+func (e *env) commitNodeRepo(pullID int64) int64 {
+	var headRepo int64
+	e.db.Get(`SELECT r.id FROM pulls p JOIN repos r ON r.id = p.head_repo_id WHERE p.id = ? AND p.head_repo_id IS NOT p.repo_id AND r.visibility = 'public'`, []any{pullID}, &headRepo)
+	return headRepo
 }
 
 // Commit returns a commit of a repository the viewer can read, or ErrNotFound.
 func (r *Reader) Commit(ctx context.Context, v Viewer, repoID int64, sha string) (Commit, error) {
-	e, err := r.env(ctx, v)
+	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
 		return Commit{}, err
 	}
-	if c, ok := memoOf(ctx).commit(commitKey{r.memoKey(v, repoID), sha}); ok {
-		return c, nil // PreloadCommits read it
-	}
-	if _, err := e.repo(ctx, repoID); err != nil {
-		return Commit{}, err
-	}
-	rows, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT COUNT(*) FROM git_commits WHERE repo_id = ? AND sha = ?`, repoID, sha)
-	if err != nil {
-		return Commit{}, err
-	}
-	if rows[0] == 0 {
-		return e.testMergeBySHA(ctx, repoID, sha)
-	}
-	return e.commit(ctx, repoID, sha)
+	return e.commitBySHA(ctx, repoID, sha)
 }
 
 // Parents lists a commit's parents by position, first parent first.
 func (r *Reader) Parents(ctx context.Context, v Viewer, repoID int64, sha string, page statedb.PageArgs) (statedb.Paged[Commit], error) {
-	e, err := r.env(ctx, v)
+	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
 		return statedb.Paged[Commit]{}, err
 	}
-	if _, err := e.repo(ctx, repoID); err != nil {
-		return statedb.Paged[Commit]{}, err
-	}
-	parents, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT parent_sha FROM git_parents WHERE repo_id = ? AND sha = ? ORDER BY pos`, repoID, sha)
+	c, err := e.commitBySHA(ctx, repoID, sha)
 	if err != nil {
 		return statedb.Paged[Commit]{}, err
 	}
-	if len(parents) == 0 { // a test merge (potentialMergeCommit) keeps its own
-		tm, err := queryAll(ctx, e.db, func(rows *sql.Rows) ([]string, error) {
-			var b, h string
-			err := rows.Scan(&b, &h)
-			return []string{b, h}, err
-		}, `SELECT base_sha, head_sha FROM test_merges WHERE repo_id = ? AND sha = ?`, repoID, sha)
-		if err != nil {
-			return statedb.Paged[Commit]{}, err
-		}
-		if len(tm) == 1 {
-			parents = tm[0]
-		}
-	}
-	paged, err := paginatePositions(parents, page)
+	paged, err := paginatePositions(c.ParentSHAs, page)
 	if err != nil {
 		return statedb.Paged[Commit]{}, err
 	}
-	return mapPaged(paged, func(parent string) (Commit, error) { return e.commit(ctx, repoID, parent) })
+	return mapPaged(paged, func(parent string) (Commit, error) { return e.commit(ctx, repoID, parent), nil })
 }
 
 // Authors lists a commit's authors by position: the git author, then its
-// co-authors (Commit.CoAuthors). The commit is one of the repository's, or a
-// pull request's test merge (potentialMergeCommit).
+// co-authors (Commit.CoAuthors).
 func (r *Reader) Authors(ctx context.Context, v Viewer, repoID int64, sha string, page statedb.PageArgs) (statedb.Paged[GitIdentity], error) {
-	e, err := r.env(ctx, v)
+	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
 		return statedb.Paged[GitIdentity]{}, err
 	}
-	if _, err := e.repo(ctx, repoID); err != nil {
-		return statedb.Paged[GitIdentity]{}, err
-	}
-	n, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT COUNT(*) FROM git_commits WHERE repo_id = ? AND sha = ?`, repoID, sha)
-	if err != nil {
-		return statedb.Paged[GitIdentity]{}, err
-	}
-	var c Commit
-	if n[0] > 0 {
-		c, err = e.commit(ctx, repoID, sha)
-	} else {
-		c, err = e.testMerge(ctx, repoID, sha)
-	}
+	c, err := e.commitBySHA(ctx, repoID, sha)
 	if err != nil {
 		return statedb.Paged[GitIdentity]{}, err
 	}
@@ -860,10 +696,7 @@ func (c IssueComment) NodeID() string { return ids.NodeInRepo(ids.IssueComment, 
 // IssueComments lists an issue's comments (by issue ID: a plain issue or a
 // pull request's) by ID (observed: cursors are [databaseId]).
 func (r *Reader) IssueComments(ctx context.Context, v Viewer, issueID int64, page statedb.PageArgs) (statedb.Paged[IssueComment], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[IssueComment]{}, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requireIssue(ctx, issueID)
 	if err != nil {
 		return statedb.Paged[IssueComment]{}, err
@@ -873,14 +706,8 @@ func (r *Reader) IssueComments(ctx context.Context, v Viewer, issueID int64, pag
 
 // IssueCommentByID returns one comment by database ID, or ErrNotFound.
 func (r *Reader) IssueCommentByID(ctx context.Context, v Viewer, id int64) (IssueComment, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return IssueComment{}, err
-	}
-	issues, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT issue_id FROM issue_comments WHERE id = ?`, id)
-	if err != nil {
-		return IssueComment{}, err
-	}
+	e := r.env(ctx, v)
+	issues := statedb.All(e.db, statedb.Column[int64], `SELECT issue_id FROM issue_comments WHERE id = ?`, id)
 	if len(issues) == 0 {
 		return IssueComment{}, fmt.Errorf("%w: issue comment %d", ErrNotFound, id)
 	}
@@ -893,7 +720,7 @@ func (r *Reader) IssueCommentByID(ctx context.Context, v Viewer, id int64) (Issu
 		return IssueComment{}, err
 	}
 	if len(page.Items) != 1 {
-		return IssueComment{}, fmt.Errorf("%w: issue comment %d is on issue %d but wasn't found there", ErrInconsistent, id, ref.ID)
+		panic(fmt.Sprintf("issue comment %d is on issue %d but wasn't found there", id, ref.ID))
 	}
 	return page.Items[0], nil
 }
@@ -916,90 +743,46 @@ type commentScope struct {
 // row, by issue ID.
 func (e *env) issueCommentsIn(ctx context.Context, sc commentScope, ref func(issueID int64) (IssueRef, error), q CommentQuery) (statedb.Paged[IssueComment], error) {
 	type row struct {
-		c                IssueComment
-		issue, author    int64
-		created, updated string
-		edited           sql.NullString
-		editor, pinnedBy sql.NullInt64
-		pinnedAt         sql.NullString
-		minimized        sql.NullString
+		c             IssueComment
+		issue, author int64
+		editor        sql.NullInt64
+		pinnedAt      *time.Time
+		pinnedBy      int64
 	}
 	conds, args := q.where(sc)
 	spec := statedb.Spec[row]{
-		Select: `c.id, c.issue_id, c.author_id, c.body, c.created_at, c.updated_at, c.last_edited_at, c.editor_id, c.pinned_at, c.pinned_by, c.minimized`,
+		Select: `c.id, c.issue_id, c.author_id, c.body, c.created_at, c.updated_at, c.last_edited_at, c.editor_id, c.pinned_at, COALESCE(c.pinned_by, 0), COALESCE(c.minimized, '')`,
 		From:   `FROM issue_comments c`, Where: conds, Args: args,
 		ID: commentIDColumn, Descending: q.Descending, Page: q.Page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			var x row
-			return x, scan(&x.c.ID, &x.issue, &x.author, &x.c.Body, &x.created, &x.updated, &x.edited, &x.editor, &x.pinnedAt, &x.pinnedBy, &x.minimized)
+			return x, scan(&x.c.ID, &x.issue, &x.author, &x.c.Body, statedb.ScanTime(&x.c.CreatedAt), statedb.ScanTime(&x.c.UpdatedAt), statedb.ScanMaybeTime(&x.c.LastEditedAt), &x.editor,
+				statedb.ScanMaybeTime(&x.pinnedAt), &x.pinnedBy, &x.c.Minimized)
 		},
 	}
 	if err := q.key(&spec.Key, &spec.CheckKey, `c.created_at`, `c.updated_at`); err != nil {
 		return statedb.Paged[IssueComment]{}, err
 	}
-	paged, err := statedb.Paginate(ctx, e.db, spec)
+	paged, err := statedb.Paginate(e.db, spec)
 	if err != nil {
 		return statedb.Paged[IssueComment]{}, fmt.Errorf("list issue comments: %w", err)
 	}
-	assoc, err := e.associations(ctx, sc.repoID, authorsOf(paged.Items, func(x row) int64 { return x.author }))
-	if err != nil {
-		return statedb.Paged[IssueComment]{}, err
-	}
+	assoc := e.associations(ctx, sc.repoID, authorsOf(paged.Items, func(x row) int64 { return x.author }))
 	return mapPaged(paged, func(x row) (IssueComment, error) {
 		c := x.c
 		var err error
 		if c.IssueRef, err = ref(x.issue); err != nil {
 			return IssueComment{}, err
 		}
-		if c.Author, err = e.account(ctx, x.author); err != nil {
-			return IssueComment{}, err
-		}
+		c.Author = e.account(ctx, x.author)
 		c.AuthorAssociation = assoc[x.author]
-		if c.CreatedAt, c.UpdatedAt, c.LastEditedAt, err = commentTimes(x.created, x.updated, x.edited, c.ID); err != nil {
-			return IssueComment{}, err
+		c.Editor = e.optionalAccount(ctx, x.editor)
+		if x.pinnedAt != nil {
+			by := e.account(ctx, x.pinnedBy)
+			c.Pin = &CommentPin{At: *x.pinnedAt, By: by}
 		}
-		if err := e.commentExtras(ctx, &c, x.editor, x.pinnedBy, x.pinnedAt); err != nil {
-			return IssueComment{}, err
-		}
-		c.Minimized = prdomain.Classifier(x.minimized.String)
 		return c, nil
 	})
-}
-
-// commentExtras reads a comment's last editor and its pin.
-func (e *env) commentExtras(ctx context.Context, c *IssueComment, editor, pinnedBy sql.NullInt64, pinnedAt sql.NullString) error {
-	if editor.Valid {
-		a, err := e.account(ctx, editor.Int64)
-		if err != nil {
-			return err
-		}
-		c.Editor = &a
-	}
-	if pinnedAt.Valid && pinnedBy.Valid {
-		pin := CommentPin{}
-		var err error
-		if pin.At, err = parseTime(pinnedAt.String, "pinned_at", c.ID); err != nil {
-			return err
-		}
-		if pin.By, err = e.account(ctx, pinnedBy.Int64); err != nil {
-			return err
-		}
-		c.Pin = &pin
-	}
-	return nil
-}
-
-// commentTimes parses a comment's stored created_at, updated_at and
-// last_edited_at.
-func commentTimes(created, updated string, edited sql.NullString, id int64) (createdAt, updatedAt time.Time, editedAt *time.Time, err error) {
-	if createdAt, err = parseTime(created, "created_at", id); err != nil {
-		return createdAt, updatedAt, nil, err
-	}
-	if updatedAt, err = parseTime(updated, "updated_at", id); err != nil {
-		return createdAt, updatedAt, nil, err
-	}
-	editedAt, err = parseOptionalTime(edited, "last_edited_at", id)
-	return createdAt, updatedAt, editedAt, err
 }
 
 func authorsOf[T any](items []T, id func(T) int64) []int64 {
@@ -1015,25 +798,24 @@ func authorsOf[T any](items []T, id func(T) int64) []int64 {
 // reads the thing with get. A missing or hidden thing is ErrNotFound, and
 // the page get returns must hold exactly it.
 func findOne[T any](ctx context.Context, r *Reader, v Viewer, table string, id int64, get func(e *env, ref PullRef) (statedb.Paged[T], error)) (T, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		var zero T
-		return zero, err
-	}
+	e := r.env(ctx, v)
 	return findOneIn(ctx, e, table, id, get)
+}
+
+// requirePullOf is requirePull of the pull request that something in table, one of this
+// package's, is on, or ErrNotFound.
+func (e *env) requirePullOf(ctx context.Context, table string, id int64) (PullRef, error) {
+	pulls := statedb.All(e.db, statedb.Column[int64], `SELECT pull_id FROM `+table+` WHERE id = ?`, id)
+	if len(pulls) == 0 {
+		return PullRef{}, fmt.Errorf("%w: %s %d", ErrNotFound, table, id)
+	}
+	return e.requirePull(ctx, pulls[0])
 }
 
 // findOneIn is findOne in an env.
 func findOneIn[T any](ctx context.Context, e *env, table string, id int64, get func(e *env, ref PullRef) (statedb.Paged[T], error)) (T, error) {
 	var zero T
-	pulls, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT pull_id FROM `+table+` WHERE id = ?`, id) // table is one of this package's names
-	if err != nil {
-		return zero, err
-	}
-	if len(pulls) == 0 {
-		return zero, fmt.Errorf("%w: %s %d", ErrNotFound, table, id)
-	}
-	ref, err := e.requirePull(ctx, pulls[0])
+	ref, err := e.requirePullOf(ctx, table, id)
 	if err != nil {
 		return zero, err
 	}
@@ -1045,7 +827,7 @@ func findOneIn[T any](ctx context.Context, e *env, table string, id int64, get f
 		return zero, fmt.Errorf("%w: %s %d: %w", ErrNotFound, table, id, ErrHidden)
 	}
 	if len(page.Items) != 1 {
-		return zero, fmt.Errorf("%w: %s %d is on pull request %d but wasn't found there", ErrInconsistent, table, id, ref.ID)
+		panic(fmt.Sprintf("%s %d is on pull request %d but wasn't found there", table, id, ref.ID))
 	}
 	return page.Items[0], nil
 }
@@ -1139,7 +921,7 @@ func reviewStateCond(s ReviewState) (string, bool) {
 // clock reaches the dismissal (a push's reaches its pull requests late, lag.go).
 const reviewUpdatedAt = `CASE WHEN r.dismissed_at <= ` + statedb.ReadNow + ` THEN max(r.updated_at, r.dismissed_at) ELSE r.updated_at END`
 
-const reviewColumns = `r.id, r.author_id, r.state, r.dismissed, r.body, r.commit_sha, r.created_at, r.submitted_at, ` + reviewUpdatedAt + `,
+const reviewColumns = `r.id, r.author_id, CASE WHEN r.dismissed THEN 'DISMISSED' ELSE upper(r.state) END, COALESCE(r.body, ''), r.commit_sha, r.created_at, r.submitted_at, ` + reviewUpdatedAt + `,
 	(SELECT COUNT(*) FROM review_comments c WHERE c.review_id = r.id), r.last_edited_at, r.editor_id,
 	COALESCE((SELECT rp.rank FROM repo_permissions rp JOIN pulls p ON p.repo_id = rp.repo_id WHERE p.id = r.pull_id AND rp.actor_id = r.author_id), 0)`
 
@@ -1149,10 +931,7 @@ const reviewColumns = `r.id, r.author_id, r.state, r.dismissed, r.body, r.commit
 // bravo's own listed it, alpha's didn't), at its creation time (believed:
 // one pending review was never listed beside another).
 func (r *Reader) Reviews(ctx context.Context, v Viewer, pullID int64, q ReviewQuery) (statedb.Paged[Review], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Review]{}, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requirePull(ctx, pullID)
 	if err != nil {
 		return statedb.Paged[Review]{}, err
@@ -1199,10 +978,7 @@ type LatestQuery struct {
 //   - newest first by submission, then ID: always for the opinionated list;
 //     latestReviews once put an older review first (a declared divergence).
 func (r *Reader) LatestReviews(ctx context.Context, v Viewer, pullID int64, q LatestQuery) (statedb.Paged[Review], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Review]{}, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requirePull(ctx, pullID)
 	if err != nil {
 		return statedb.Paged[Review]{}, err
@@ -1233,57 +1009,32 @@ func (r *Reader) ReviewByID(ctx context.Context, v Viewer, id int64) (Review, er
 
 func (e *env) reviews(ctx context.Context, ref PullRef, conds []string, args []any, page statedb.PageArgs, desc bool) (statedb.Paged[Review], error) {
 	type row struct {
-		rv                         Review
-		author                     int64
-		state, created, updated    string
-		dismissed                  int
-		body, edited, submittedRaw sql.NullString
-		editor                     sql.NullInt64
-		authorRank                 int
+		rv         Review
+		author     int64
+		editor     sql.NullInt64
+		authorRank int
 	}
 	conds, args = append(slices.Clone(conds), reviewVisible), append(slices.Clone(args), orgdb.ViewerKey(e.v))
-	paged, err := statedb.Paginate(ctx, e.db, statedb.Spec[row]{
+	paged, err := statedb.Paginate(e.db, statedb.Spec[row]{
 		Select: reviewColumns, From: `FROM reviews r`, Where: conds, Args: args,
 		Key: `coalesce(r.submitted_at, r.created_at)`, Key2: `r.created_at`, ID: `r.id`, CheckKey: isTimestamp, Page: page, Descending: desc,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			x := row{rv: Review{PullRef: ref}}
-			return x, scan(&x.rv.ID, &x.author, &x.state, &x.dismissed, &x.body, &x.rv.CommitSHA, &x.created, &x.submittedRaw, &x.updated, &x.rv.Comments, &x.edited, &x.editor, &x.authorRank)
+			return x, scan(&x.rv.ID, &x.author, &x.rv.State, &x.rv.Body, &x.rv.CommitSHA, statedb.ScanTime(&x.rv.CreatedAt), statedb.ScanMaybeTime(&x.rv.SubmittedAt), statedb.ScanTime(&x.rv.UpdatedAt),
+				&x.rv.Comments, statedb.ScanMaybeTime(&x.rv.LastEditedAt), &x.editor, &x.authorRank)
 		},
 	})
 	if err != nil {
 		return statedb.Paged[Review]{}, fmt.Errorf("list reviews: %w", err)
 	}
-	assoc, err := e.associations(ctx, ref.RepoID, authorsOf(paged.Items, func(x row) int64 { return x.author }))
-	if err != nil {
-		return statedb.Paged[Review]{}, err
-	}
+	assoc := e.associations(ctx, ref.RepoID, authorsOf(paged.Items, func(x row) int64 { return x.author }))
 	return mapPaged(paged, func(x row) (Review, error) {
 		rv := x.rv
-		var err error
-		if rv.Author, err = e.account(ctx, x.author); err != nil {
-			return Review{}, err
-		}
+		rv.Author = e.account(ctx, x.author)
 		rv.AuthorAssociation = assoc[x.author]
 		rv.AuthorCanPush = x.authorRank >= orgdomain.Write.Rank()
-		if rv.Editor, err = e.optionalAccount(ctx, x.editor); err != nil {
-			return Review{}, err
-		}
-		rv.Body = x.body.String
-		rv.State = ReviewState(strings.ToUpper(x.state))
-		if x.dismissed != 0 {
-			rv.State = ReviewDismissed
-		}
-		if rv.CreatedAt, err = parseTime(x.created, "created_at", rv.ID); err != nil {
-			return Review{}, err
-		}
-		if rv.SubmittedAt, err = parseOptionalTime(x.submittedRaw, "submitted_at", rv.ID); err != nil {
-			return Review{}, err
-		}
-		if rv.LastEditedAt, err = parseOptionalTime(x.edited, "last_edited_at", rv.ID); err != nil {
-			return Review{}, err
-		}
-		rv.UpdatedAt, err = parseTime(x.updated, "updated_at", rv.ID)
-		return rv, err
+		rv.Editor = e.optionalAccount(ctx, x.editor)
+		return rv, nil
 	})
 }
 
@@ -1327,10 +1078,7 @@ const rootCreated = `(SELECT c.created_at FROM review_comments c WHERE c.id = t.
 // thread whose root comment is pending is its author's alone (captured
 // 2026-12-02: bravo's reviewThreads held it, alpha's didn't).
 func (r *Reader) Threads(ctx context.Context, v Viewer, pullID int64, page statedb.PageArgs) (statedb.Paged[Thread], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Thread]{}, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requirePull(ctx, pullID)
 	if err != nil {
 		return statedb.Paged[Thread]{}, err
@@ -1348,20 +1096,18 @@ func (r *Reader) ThreadByID(ctx context.Context, v Viewer, id int64) (Thread, er
 
 func (e *env) threads(ctx context.Context, ref PullRef, cond string, args []any, page statedb.PageArgs) (statedb.Paged[Thread], error) {
 	type row struct {
-		t                        Thread
-		resolved, outdated       int
-		resolver                 sql.NullInt64
-		start, curLine, curStart sql.NullInt64
+		t        Thread
+		resolver sql.NullInt64
 	}
-	paged, err := statedb.Paginate(ctx, e.db, statedb.Spec[row]{
+	paged, err := statedb.Paginate(e.db, statedb.Spec[row]{
 		Select: threadColumns, From: `FROM review_threads t`,
 		Where: []string{cond, `EXISTS (SELECT 1 FROM review_comments c WHERE c.id = t.id AND ` + commentVisible + `)`},
 		Args:  append(slices.Clone(args), orgdb.ViewerKey(e.v)),
 		Key:   rootCreated, ID: `t.id`, CheckKey: isTimestamp, Page: page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			x := row{t: Thread{PullRef: ref}}
-			return x, scan(&x.t.ID, &x.t.Path, &x.t.SubjectType, &x.t.Side, &x.t.Line, &x.start, &x.t.StartSide, &x.t.OriginalCommitSHA,
-				&x.resolved, &x.resolver, &x.outdated, &x.curLine, &x.curStart)
+			return x, scan(&x.t.ID, &x.t.Path, &x.t.SubjectType, &x.t.Side, &x.t.Line, &x.t.StartLine, &x.t.StartSide, &x.t.OriginalCommitSHA,
+				&x.t.IsResolved, &x.resolver, &x.t.IsOutdated, &x.t.CurrentLine, &x.t.CurrentStartLine)
 		},
 	})
 	if err != nil {
@@ -1369,25 +1115,9 @@ func (e *env) threads(ctx context.Context, ref PullRef, cond string, args []any,
 	}
 	return mapPaged(paged, func(x row) (Thread, error) {
 		t := x.t
-		t.IsResolved, t.IsOutdated = x.resolved != 0, x.outdated != 0
-		t.StartLine, t.CurrentLine, t.CurrentStartLine = intOf(x.start), intOf(x.curLine), intOf(x.curStart)
-		if x.resolver.Valid {
-			a, err := e.account(ctx, x.resolver.Int64)
-			if err != nil {
-				return Thread{}, err
-			}
-			t.ResolvedBy = &a
-		}
+		t.ResolvedBy = e.optionalAccount(ctx, x.resolver)
 		return t, nil
 	})
-}
-
-func intOf(n sql.NullInt64) *int {
-	if !n.Valid {
-		return nil
-	}
-	i := int(n.Int64)
-	return &i
 }
 
 // ReviewComment is an inline comment, the root of a thread or a reply in it.
@@ -1442,39 +1172,18 @@ func (r *Reader) ReviewComments(ctx context.Context, v Viewer, reviewID int64, p
 }
 
 // ReviewCommentByID returns one review comment by database ID, or ErrNotFound.
-// With a Memo in ctx (WithMemo), a comment read again in the same state is
-// the one read before.
 func (r *Reader) ReviewCommentByID(ctx context.Context, v Viewer, id int64) (ReviewComment, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return ReviewComment{}, err
-	}
-	m, key := memoOf(ctx), r.memoKey(v, id)
-	if c, ok := m.reviewComment(key); ok {
-		return c, nil
-	}
-	c, err := findOneIn(ctx, e, `review_comments`, id, func(e *env, ref PullRef) (statedb.Paged[ReviewComment], error) {
-		return e.reviewComments(ctx, ref, `c.id = ?`, []any{id}, statedb.PageArgs{Size: 1})
+	e := r.env(ctx, v)
+	return found(&e.comments, id, func() (ReviewComment, error) {
+		return findOneIn(ctx, e, `review_comments`, id, func(e *env, ref PullRef) (statedb.Paged[ReviewComment], error) {
+			return e.reviewComments(ctx, ref, `c.id = ?`, []any{id}, statedb.PageArgs{Size: 1})
+		})
 	})
-	if err == nil {
-		m.keepReviewComment(key, c)
-	}
-	return c, err
 }
 
 func (r *Reader) reviewComments(ctx context.Context, v Viewer, table string, id int64, cond string, page statedb.PageArgs) (statedb.Paged[ReviewComment], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[ReviewComment]{}, err
-	}
-	pulls, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT pull_id FROM `+table+` WHERE id = ?`, id) // table is one of this package's names
-	if err != nil {
-		return statedb.Paged[ReviewComment]{}, err
-	}
-	if len(pulls) == 0 {
-		return statedb.Paged[ReviewComment]{}, fmt.Errorf("%w: %s %d", ErrNotFound, table, id)
-	}
-	ref, err := e.requirePull(ctx, pulls[0])
+	e := r.env(ctx, v)
+	ref, err := e.requirePullOf(ctx, table, id)
 	if err != nil {
 		return statedb.Paged[ReviewComment]{}, err
 	}
@@ -1494,83 +1203,54 @@ func (e *env) reviewComments(ctx context.Context, ref PullRef, cond string, args
 
 func (e *env) reviewCommentsIn(ctx context.Context, sc commentScope, q CommentQuery) (statedb.Paged[ReviewComment], error) {
 	type row struct {
-		c                        ReviewComment
-		pull, author             int64
-		replyTo, editor          sql.NullInt64
-		created, updated         string
-		edited, published        sql.NullString
-		start, curLine, curStart sql.NullInt64
-		outdated                 int
-		mergeBase, head          sql.NullString
-		originalMergeBase        sql.NullString
+		c                                  ReviewComment
+		pull, author                       int64
+		editor                             sql.NullInt64
+		mergeBase, head, originalMergeBase string
 	}
 	conds, args := q.where(sc)
 	spec := statedb.Spec[row]{
-		Select: `c.id, c.pull_id, c.thread_id, c.review_id, c.author_id, c.reply_to_id, c.body, c.created_at, c.updated_at,
+		Select: `c.id, c.pull_id, c.thread_id, c.review_id, c.author_id, COALESCE(c.reply_to_id, 0), c.body, c.created_at, c.updated_at,
 			t.path, t.subject_type, t.side, t.line, t.start_line, COALESCE(t.start_side, ''), t.original_commit_sha, t.is_outdated, t.current_line, t.current_start_line,
-			p.merge_base_sha, p.head_sha, c.last_edited_at, c.published_at, c.editor_id, t.original_merge_base_sha`,
+			COALESCE(p.merge_base_sha, ''), COALESCE(p.head_sha, ''), c.last_edited_at, c.published_at, c.editor_id, COALESCE(t.original_merge_base_sha, '')`,
 		From:  `FROM review_comments c JOIN review_threads t ON t.id = c.thread_id JOIN pulls p ON p.id = c.pull_id`,
 		Where: conds, Args: args, ID: commentIDColumn, Descending: q.Descending, Page: q.Page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			var x row
-			err := scan(&x.c.ID, &x.pull, &x.c.ThreadID, &x.c.ReviewID, &x.author, &x.replyTo, &x.c.Body, &x.created, &x.updated,
-				&x.c.Path, &x.c.SubjectType, &x.c.Side, &x.c.OriginalLine, &x.start, &x.c.StartSide, &x.c.OriginalCommitSHA, &x.outdated, &x.curLine, &x.curStart, &x.mergeBase, &x.head, &x.edited, &x.published, &x.editor, &x.originalMergeBase)
-			return x, err
+			// A one-line comment has no start line of its own, but the thread
+			// reports one equal to its line (observed: docs/domain-pull-requests.md
+			// "Review threads and comments"), which Thread does; the comment's is
+			// the range's start, if any.
+			return x, scan(&x.c.ID, &x.pull, &x.c.ThreadID, &x.c.ReviewID, &x.author, &x.c.ReplyToID, &x.c.Body, statedb.ScanTime(&x.c.CreatedAt), statedb.ScanTime(&x.c.UpdatedAt),
+				&x.c.Path, &x.c.SubjectType, &x.c.Side, &x.c.OriginalLine, &x.c.OriginalStartLine, &x.c.StartSide, &x.c.OriginalCommitSHA, &x.c.Outdated, &x.c.Line, &x.c.StartLine,
+				&x.mergeBase, &x.head, statedb.ScanMaybeTime(&x.c.LastEditedAt), statedb.ScanMaybeTime(&x.c.PublishedAt), &x.editor, &x.originalMergeBase)
 		},
 	}
 	// GraphQL's order and cursors are [createdAt, databaseId] (observed).
 	if err := q.key(&spec.Key, &spec.CheckKey, `c.created_at`, `c.updated_at`); err != nil {
 		return statedb.Paged[ReviewComment]{}, err
 	}
-	paged, err := statedb.Paginate(ctx, e.db, spec)
+	paged, err := statedb.Paginate(e.db, spec)
 	if err != nil {
 		return statedb.Paged[ReviewComment]{}, fmt.Errorf("list review comments: %w", err)
 	}
-	assoc, err := e.associations(ctx, sc.repoID, authorsOf(paged.Items, func(x row) int64 { return x.author }))
-	if err != nil {
-		return statedb.Paged[ReviewComment]{}, err
-	}
+	assoc := e.associations(ctx, sc.repoID, authorsOf(paged.Items, func(x row) int64 { return x.author }))
 	return mapPaged(paged, func(x row) (ReviewComment, error) {
 		c := x.c
 		var err error
 		if c.PullRef, err = sc.ref(x.pull); err != nil {
 			return ReviewComment{}, err
 		}
-		if c.Author, err = e.account(ctx, x.author); err != nil {
-			return ReviewComment{}, err
-		}
+		c.Author = e.account(ctx, x.author)
 		c.AuthorAssociation = assoc[x.author]
-		c.Outdated = x.outdated != 0
-		c.OriginalStartLine = intOf(x.start)
-		c.Line = intOf(x.curLine)
-		// A one-line comment has no start line of its own, but the thread
-		// reports one equal to its line (observed: docs/domain-pull-requests.md
-		// "Review threads and comments"), which Thread does; the comment's is
-		// the range's start, if any.
-		c.StartLine = intOf(x.curStart)
-		c.ReplyToID = x.replyTo.Int64
-		c.CommitSHA = x.head.String
+		c.Editor = e.optionalAccount(ctx, x.editor)
+		c.CommitSHA = x.head
 		if c.Outdated {
 			c.CommitSHA = c.OriginalCommitSHA
 		}
-		if err = e.reviewCommentMetadata(ctx, &c, x.created, x.updated, x.edited, x.published, x.editor); err != nil {
-			return ReviewComment{}, err
-		}
-		return c, e.place(ctx, &c, x.originalMergeBase.String, x.mergeBase.String, x.head.String)
+		e.place(&c, x.originalMergeBase, x.mergeBase, x.head)
+		return c, nil
 	})
-}
-
-// reviewCommentMetadata reads the editor and parses the stored times.
-func (e *env) reviewCommentMetadata(ctx context.Context, c *ReviewComment, created, updated string, edited, published sql.NullString, editor sql.NullInt64) error {
-	var err error
-	if c.Editor, err = e.optionalAccount(ctx, editor); err != nil {
-		return err
-	}
-	if c.CreatedAt, c.UpdatedAt, c.LastEditedAt, err = commentTimes(created, updated, edited, c.ID); err != nil {
-		return err
-	}
-	c.PublishedAt, err = parseOptionalTime(published, "published_at", c.ID)
-	return err
 }
 
 // Reaction is one actor's emoji on an issue or pull request, a comment, or
@@ -1628,10 +1308,7 @@ type ReactionQuery struct {
 // subjectID 0) or on a comment or review of it, by ID (observed: cursors are
 // [databaseId]).
 func (r *Reader) Reactions(ctx context.Context, v Viewer, issueID int64, subject prdomain.Subject, subjectID int64, q ReactionQuery) (statedb.Paged[Reaction], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Reaction]{}, err
-	}
+	e := r.env(ctx, v)
 	on, err := e.reactedTo(ctx, issueID, subject, subjectID)
 	if err != nil {
 		return statedb.Paged[Reaction]{}, err
@@ -1642,19 +1319,15 @@ func (r *Reader) Reactions(ctx context.Context, v Viewer, issueID int64, subject
 		conds, args = append(conds, `x.content = ?`), append(args, string(q.Content))
 	}
 	type row struct {
-		rc      Reaction
-		user    int64
-		created string
+		rc   Reaction
+		user int64
 	}
-	paged, err := statedb.Paginate(ctx, e.db, statedb.Spec[row]{
+	paged, err := statedb.Paginate(e.db, statedb.Spec[row]{
 		Select: `x.id, x.user_id, x.content, x.created_at`, From: `FROM ` + on.table + ` x`, Where: conds, Args: args,
 		ID: `x.id`, Descending: q.Descending, Page: q.Page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			x := row{rc: Reaction{IssueRef: ref, Subject: subject, SubjectID: subjectID}}
-			var content string
-			err := scan(&x.rc.ID, &x.user, &content, &x.created)
-			x.rc.Content = prdomain.Content(content)
-			return x, err
+			return x, scan(&x.rc.ID, &x.user, &x.rc.Content, statedb.ScanTime(&x.rc.CreatedAt))
 		},
 	})
 	if err != nil {
@@ -1662,12 +1335,8 @@ func (r *Reader) Reactions(ctx context.Context, v Viewer, issueID int64, subject
 	}
 	return mapPaged(paged, func(x row) (Reaction, error) {
 		rc := x.rc
-		var err error
-		if rc.User, err = e.account(ctx, x.user); err != nil {
-			return Reaction{}, err
-		}
-		rc.CreatedAt, err = parseTime(x.created, "created_at", rc.ID)
-		return rc, err
+		rc.User = e.account(ctx, x.user)
+		return rc, nil
 	})
 }
 
@@ -1695,44 +1364,24 @@ func ReactionContents() []prdomain.Content {
 // ReactionGroups returns all eight groups for an issue or pull request (by
 // issue ID, subjectID 0) or one of its comments or reviews.
 func (r *Reader) ReactionGroups(ctx context.Context, v Viewer, issueID int64, subject prdomain.Subject, subjectID int64) ([]ReactionGroup, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	on, err := e.reactedTo(ctx, issueID, subject, subjectID)
 	if err != nil {
 		return nil, err
 	}
-	type row struct {
-		content string
-		n       int
-		first   string
-		viewer  bool
-	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
-		var x row
-		return x, rows.Scan(&x.content, &x.n, &x.first, &x.viewer)
+	byContent := map[prdomain.Content]ReactionGroup{}
+	statedb.All(e.db, func(rows *sql.Rows) (any, error) {
+		var g ReactionGroup
+		err := rows.Scan(&g.Content, &g.Count, statedb.ScanMaybeTime(&g.CreatedAt), &g.ViewerHasReacted)
+		byContent[g.Content] = g
+		return nil, err
 	}, `SELECT content, COUNT(*), MIN(created_at), COALESCE(MAX(user_id = (SELECT id FROM actors WHERE login_key = ?)), 0)
 		FROM `+on.table+` WHERE `+strings.Join(on.where(""), " AND ")+` GROUP BY content`,
 		append([]any{key(string(v))}, on.args...)...)
-	if err != nil {
-		return nil, err
-	}
-	byContent := map[string]row{}
-	for _, x := range rows {
-		byContent[x.content] = x
-	}
 	groups := make([]ReactionGroup, 0, len(ReactionContents()))
 	for _, c := range ReactionContents() {
-		g := ReactionGroup{Content: c}
-		if x, ok := byContent[string(c)]; ok {
-			g.Count, g.ViewerHasReacted = x.n, x.viewer
-			t, err := parseTime(x.first, "created_at", issueID)
-			if err != nil {
-				return nil, err
-			}
-			g.CreatedAt = &t
-		}
+		g := byContent[c]
+		g.Content = c
 		groups = append(groups, g)
 	}
 	return groups, nil
@@ -1742,19 +1391,13 @@ func (r *Reader) ReactionGroups(ctx context.Context, v Viewer, issueID int64, su
 // pull request (subjectID 0) or the comment or review of it (card 096:
 // GraphQL's ReactionConnection.viewerHasReacted, which is any emoji).
 func (r *Reader) ViewerReacted(ctx context.Context, v Viewer, issueID int64, subject prdomain.Subject, subjectID int64) (bool, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return false, err
-	}
+	e := r.env(ctx, v)
 	on, err := e.reactedTo(ctx, issueID, subject, subjectID)
 	if err != nil {
 		return false, err
 	}
-	got, err := queryAll(ctx, e.db, statedb.Column[bool], `SELECT EXISTS (SELECT 1 FROM `+on.table+` WHERE `+strings.Join(on.where(""), " AND ")+`
+	got := statedb.All(e.db, statedb.Column[bool], `SELECT EXISTS (SELECT 1 FROM `+on.table+` WHERE `+strings.Join(on.where(""), " AND ")+`
 		AND user_id = (SELECT id FROM actors WHERE login_key = ?))`, append(slices.Clone(on.args), key(string(v)))...)
-	if err != nil {
-		return false, err
-	}
 	return got[0], nil
 }
 
@@ -1762,34 +1405,23 @@ func (r *Reader) ViewerReacted(ctx context.Context, v Viewer, issueID int64, sub
 // see: ErrNotFound for one that isn't there or that they can't see (card
 // 096: REST's delete names a reaction by ID).
 func (r *Reader) ReactionByID(ctx context.Context, v Viewer, id int64) (Reaction, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Reaction{}, err
-	}
+	e := r.env(ctx, v)
 	type row struct {
-		issue, subjectID, user int64
-		subject, content       string
-		created                string
+		rc          Reaction
+		issue, user int64
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
-		var x row
-		return x, rows.Scan(&x.issue, &x.subject, &x.subjectID, &x.user, &x.content, &x.created)
+	rows := statedb.All(e.db, func(rows *sql.Rows) (row, error) {
+		x := row{rc: Reaction{ID: id}}
+		return x, rows.Scan(&x.issue, &x.rc.Subject, &x.rc.SubjectID, &x.user, &x.rc.Content, statedb.ScanTime(&x.rc.CreatedAt))
 	}, `SELECT issue_id, subject, subject_id, user_id, content, created_at FROM reactions WHERE id = ?`, id)
-	if err != nil {
-		return Reaction{}, err
-	}
 	if len(rows) == 0 {
 		return e.commitCommentReaction(ctx, id)
 	}
-	x := rows[0]
-	ref, err := e.requireIssue(ctx, x.issue)
-	if err != nil {
+	rc := rows[0].rc
+	var err error
+	if rc.IssueRef, err = e.requireIssue(ctx, rows[0].issue); err != nil {
 		return Reaction{}, err
 	}
-	rc := Reaction{IssueRef: ref, ID: id, Subject: prdomain.Subject(x.subject), SubjectID: x.subjectID, Content: prdomain.Content(x.content)}
-	if rc.User, err = e.account(ctx, x.user); err != nil {
-		return Reaction{}, err
-	}
-	rc.CreatedAt, err = parseTime(x.created, "created_at", id)
-	return rc, err
+	rc.User = e.account(ctx, rows[0].user)
+	return rc, nil
 }

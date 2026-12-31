@@ -46,9 +46,9 @@ const (
 // canSeeConcealed is true for an active member (an owner is one), and for a
 // bot whose installation has the members permission: the viewers who see
 // every membership, concealed or not.
-func (r *Reader) canSeeConcealed(ctx context.Context, v Viewer, o Org) (bool, error) {
+func (r *Reader) canSeeConcealed(ctx context.Context, v Viewer, o Org) bool {
 	if o.ViewerIsMember {
-		return true, nil
+		return true
 	}
 	return r.seesConcealedMembers(ctx, v, o.Login)
 }
@@ -69,20 +69,14 @@ func (r *Reader) Membership(ctx context.Context, v Viewer, org, user string) (Me
 	if err != nil {
 		return Membership{}, err
 	}
-	sees, err := r.canSeeConcealed(ctx, v, o)
-	if err != nil {
-		return Membership{}, err
-	}
+	sees := r.canSeeConcealed(ctx, v, o)
 	// Anyone may read their own membership, pending included (captured
 	// 2026-12-03, org-users: charlie, a pending invitee, gets state
 	// "pending"), as with CheckMember.
 	if !sees && key(string(v)) != key(user) {
 		return Membership{}, fmt.Errorf("%w: membership of %q in %q", ErrForbidden, user, org)
 	}
-	ms, err := r.memberships(ctx, `m.org_id = ? AND m.user_id = ?`, o.ID, u.ID)
-	if err != nil {
-		return Membership{}, err
-	}
+	ms := r.memberships(ctx, `m.org_id = ? AND m.user_id = ?`, o.ID, u.ID)
 	if len(ms) == 0 {
 		return Membership{}, fmt.Errorf("%w: membership of %q in %q", ErrNotFound, user, org)
 	}
@@ -99,10 +93,7 @@ func (r *Reader) OwnMembership(ctx context.Context, user Account, org string) (M
 	if err != nil || o.Kind != KindOrganization {
 		return Membership{}, fmt.Errorf("%w: organization %q", ErrNotFound, org)
 	}
-	ms, err := r.memberships(ctx, `m.org_id = ? AND m.user_id = ?`, o.ID, user.ID)
-	if err != nil {
-		return Membership{}, err
-	}
+	ms := r.memberships(ctx, `m.org_id = ? AND m.user_id = ?`, o.ID, user.ID)
 	if len(ms) == 0 {
 		return Membership{}, fmt.Errorf("%w: membership of %q in %q", ErrNotFound, user.Login, org)
 	}
@@ -112,18 +103,10 @@ func (r *Reader) OwnMembership(ctx context.Context, user Account, org string) (M
 }
 
 // memberships runs a query on membership rows alone.
-func (r *Reader) memberships(ctx context.Context, cond string, args ...any) ([]Membership, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read memberships: %w", err)
-	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (Membership, error) {
+func (r *Reader) memberships(ctx context.Context, cond string, args ...any) []Membership {
+	return statedb.All(r.db(ctx), func(rows *sql.Rows) (Membership, error) {
 		var m Membership
-		var role string
-		var public int
-		err := rows.Scan(&role, &m.State, &public)
-		m.Role, m.Public = orgdomain.Role(role), public != 0
-		return m, err
+		return m, rows.Scan(&m.Role, &m.State, &m.Public)
 	}, `SELECT m.role, m.state, m.public FROM memberships m WHERE `+liveMembership+` AND `+cond, args...)
 }
 
@@ -139,24 +122,14 @@ func (r *Reader) UserMemberships(ctx context.Context, user Account, state string
 	spec := statedb.Spec[Membership]{
 		Select: accountColumns + `, m.role, m.state, m.public`, From: `FROM memberships m JOIN actors a ON a.id = m.org_id`,
 		Where: conds, Args: args, ID: "m.org_id", Page: page,
-		Scan: func(scan func(dest ...any) error) (Membership, error) {
-			var role string
-			var public int
+		Scan: func(scan scanFunc) (Membership, error) {
 			m := Membership{User: user}
-			a, err := scanAccount(scan, &role, &m.State, &public)
-			m.Org, m.Role, m.Public = a, orgdomain.Role(role), public != 0
+			org, err := scanAccountAnd(scan, &m.Role, &m.State, &m.Public)
+			m.Org = org
 			return m, err
 		},
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Membership]{}, fmt.Errorf("read memberships: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[Membership]{}, fmt.Errorf("list memberships: %w", err)
-	}
-	return out, nil
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // CheckMember answers whether a user is a member of an organisation, for a
@@ -174,20 +147,14 @@ func (r *Reader) CheckMember(ctx context.Context, v Viewer, org, user string) (M
 	if err != nil {
 		return 0, err
 	}
-	sees, err := r.canSeeConcealed(ctx, v, o)
-	if err != nil {
-		return 0, err
-	}
+	sees := r.canSeeConcealed(ctx, v, o)
 	// Anyone may ask about themselves: a non-member asking whether they are
 	// a member gets the 404, not the redirect (captured 2026-12-01, charlie,
 	// a pending invitee).
 	if !sees && key(string(v)) != key(user) {
 		return MemberUnseen, nil
 	}
-	ms, err := r.memberships(ctx, `m.org_id = ? AND m.user_id = ? AND m.state = 'active'`, o.ID, u.ID)
-	if err != nil {
-		return 0, err
-	}
+	ms := r.memberships(ctx, `m.org_id = ? AND m.user_id = ? AND m.state = 'active'`, o.ID, u.ID)
 	if len(ms) == 0 {
 		return MemberNo, nil
 	}
@@ -201,17 +168,8 @@ func (r *Reader) IsPublicMember(ctx context.Context, org, user string) (bool, er
 	if err := r.requireOrg(ctx, org); err != nil {
 		return false, err
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read members: %w", err)
-	}
-	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT EXISTS (SELECT 1 FROM memberships m JOIN actors u ON u.id = m.user_id
-		WHERE m.org_id = `+orgByLogin+` AND m.state = 'active' AND m.public = 1 AND u.login_key = ? AND u.kind = 'User')`,
-		key(org), key(user))
-	if err != nil {
-		return false, err
-	}
-	return n[0] != 0, nil
+	return r.db(ctx).Has(`SELECT 1 FROM memberships m JOIN actors u ON u.id = m.user_id
+		WHERE m.org_id = `+orgByLogin+` AND m.state = 'active' AND m.public = 1 AND u.login_key = ? AND u.kind = 'User'`, key(org), key(user)), nil
 }
 
 // OutsideCollaborators lists the users with a direct grant on a repository of
@@ -239,17 +197,9 @@ func (r *Reader) OutsideCollaborators(ctx context.Context, v Viewer, org string,
 		Select: accountColumns, From: fromActors,
 		Where: where,
 		Args:  []any{o.ID, o.ID}, ID: accountID, Page: page,
-		Scan: func(scan func(dest ...any) error) (Account, error) { return scanAccount(scan) },
+		Scan: scanAccount,
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Account]{}, fmt.Errorf("read outside collaborators: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[Account]{}, fmt.Errorf("list outside collaborators: %w", err)
-	}
-	return out, nil
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // CollaboratorPermission is an account's permission on a repository, as REST's
@@ -274,31 +224,17 @@ func (r *Reader) CollaboratorPermission(ctx context.Context, v Viewer, fullName,
 	if !repo.Permission.AtLeast(orgdomain.Write) {
 		return CollaboratorPermission{}, fmt.Errorf("%w: collaborator permission on %q", ErrForbidden, fullName)
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return CollaboratorPermission{}, fmt.Errorf("read permission: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (CollaboratorPermission, error) {
-		var perm sql.NullString
-		a, err := scanAccount(rows.Scan, &perm)
-		p := orgdomain.None
-		switch {
-		case perm.Valid:
-			p = orgdomain.Permission(perm.String)
-		case repo.Visibility == orgdomain.Public && a.Kind != KindOrganization:
-			p = orgdomain.Read
+	return lookup(r.db(ctx), fmt.Sprintf("account %q", login), func(scan scanFunc) (CollaboratorPermission, error) {
+		var p CollaboratorPermission
+		a, err := scanAccountAnd(scan, &p.Permission)
+		p.Account = a
+		if p.Permission == orgdomain.None && repo.Visibility == orgdomain.Public && a.Kind != KindOrganization {
+			p.Permission = orgdomain.Read
 		}
-		return CollaboratorPermission{Account: a, Permission: p}, err
-	}, `SELECT `+accountColumns+`, rp.permission FROM actors a
+		return p, err
+	}, `SELECT `+accountColumns+`, COALESCE(rp.permission, 'none') FROM actors a
 		LEFT JOIN repo_permissions rp ON rp.actor_id = a.id AND rp.repo_id = ?
 		WHERE a.login_key = ?`, repo.ID, key(login))
-	if err != nil {
-		return CollaboratorPermission{}, err
-	}
-	if len(rows) == 0 {
-		return CollaboratorPermission{}, fmt.Errorf("%w: account %q", ErrNotFound, login)
-	}
-	return rows[0], nil
 }
 
 // ViewerRepoQuery is a page of the viewer's own repositories.
@@ -360,16 +296,8 @@ func (r *Reader) ViewerRepos(ctx context.Context, v Viewer, q ViewerRepoQuery) (
 
 // ViewerKind is the kind of account the viewer is: KindUser, KindBot, or empty
 // for an anonymous or unknown viewer.
-func (r *Reader) ViewerKind(ctx context.Context, v Viewer) (string, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return "", fmt.Errorf("read viewer: %w", err)
-	}
-	kinds, err := queryAll(ctx, db, statedb.Column[string], `SELECT kind FROM actors WHERE login_key = ? AND kind IN ('User', 'Bot')`, key(string(v)))
-	if err != nil || len(kinds) == 0 {
-		return "", err
-	}
-	return kinds[0], nil
+func (r *Reader) ViewerKind(ctx context.Context, v Viewer) string {
+	return statedb.One[string](r.db(ctx), `SELECT COALESCE((SELECT kind FROM actors WHERE login_key = ? AND kind IN ('User', 'Bot')), '')`, key(string(v)))
 }
 
 // InstallationRepos lists the repositories an installation token reaches,
@@ -380,19 +308,12 @@ func (r *Reader) ViewerKind(ctx context.Context, v Viewer) (string, error) {
 // covers all repositories, else "selected". ErrNotFound if the viewer isn't
 // a bot with an installation.
 func (r *Reader) InstallationRepos(ctx context.Context, bot Viewer, g *Grant, page statedb.PageArgs) (statedb.Paged[Repo], string, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Repo]{}, "", fmt.Errorf("read installation: %w", err)
-	}
 	if g != nil && g.Job != 0 { // its own repository, by an installation nobody made
 		repos, err := r.VisibleRepos(ctx, bot, RepoQuery{Sort: SortID, Filter: RepoFilter{Only: g.Repos}, Page: page})
 		return repos, g.Selection, err
 	}
-	selections, err := queryAll(ctx, db, statedb.Column[string], `SELECT i.selection FROM installations i JOIN actors b ON b.id = i.app_id AND b.kind = 'Bot'
+	selections := statedb.All(r.db(ctx), statedb.Column[string], `SELECT i.selection FROM installations i JOIN actors b ON b.id = i.app_id AND b.kind = 'Bot'
 		WHERE b.login_key = ? ORDER BY i.id`, key(string(bot)))
-	if err != nil {
-		return statedb.Paged[Repo]{}, "", err
-	}
 	if len(selections) == 0 {
 		return statedb.Paged[Repo]{}, "", fmt.Errorf("%w: installation of %q", ErrNotFound, bot)
 	}
@@ -424,26 +345,14 @@ func (r *Reader) VisibleRepos(ctx context.Context, v Viewer, q RepoQuery) (state
 
 // PublicRepoCount is how many public repositories an account owns, the
 // public_repos of a user's profile.
-func (r *Reader) PublicRepoCount(ctx context.Context, owner string) (int, error) {
-	out, err := r.OwnerRepos(ctx, "", owner, RepoQuery{Sort: SortID, Filter: RepoFilter{Visibility: orgdomain.Public}})
-	if err != nil {
-		return 0, err
-	}
-	return out.Total, nil
+func (r *Reader) PublicRepoCount(ctx context.Context, owner string) int {
+	return statedb.One[int](r.db(ctx), `SELECT count(*) FROM repos r JOIN actors o ON o.id = r.owner_id WHERE o.login_key = ? AND r.visibility = 'public'`, key(owner))
 }
 
 // ForkCount is how many forks a repository has (every fork, whether or not
 // the viewer can see it), the forks_count of its representation.
-func (r *Reader) ForkCount(ctx context.Context, repoID int64) (int, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("read forks: %w", err)
-	}
-	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT count(*) FROM repos WHERE parent_id = ?`, repoID)
-	if err != nil {
-		return 0, err
-	}
-	return n[0], nil
+func (r *Reader) ForkCount(ctx context.Context, repoID int64) int {
+	return statedb.One[int](r.db(ctx), `SELECT count(*) FROM repos WHERE parent_id = ?`, repoID)
 }
 
 // RateLimitSubject is who GitHub's rate-limit messages name for the viewer
@@ -452,26 +361,16 @@ func (r *Reader) ForkCount(ctx context.Context, repoID int64) (int, error) {
 // tell which, so it is the bot's first (believed). The kind is KindUser or
 // KindBot; ErrNotFound for an anonymous or unknown viewer.
 func (r *Reader) RateLimitSubject(ctx context.Context, v Viewer) (string, int64, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return "", 0, fmt.Errorf("read viewer: %w", err)
-	}
 	type subject struct {
 		kind string
 		id   int64
 	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (subject, error) {
+	of, err := lookup(r.db(ctx), fmt.Sprintf("viewer %q", v), func(scan scanFunc) (subject, error) {
 		var s subject
-		return s, rows.Scan(&s.kind, &s.id)
+		return s, scan(&s.kind, &s.id)
 	}, `SELECT a.kind, CASE a.kind WHEN 'Bot' THEN
 			COALESCE((SELECT MIN(i.id) FROM installations i WHERE i.app_id = a.id), a.id)
 		ELSE a.id END
 		FROM actors a WHERE a.login_key = ? AND a.kind IN ('User', 'Bot')`, key(string(v)))
-	if err != nil {
-		return "", 0, err
-	}
-	if len(rows) == 0 {
-		return "", 0, fmt.Errorf("%w: viewer %q", ErrNotFound, v)
-	}
-	return rows[0].kind, rows[0].id, nil
+	return of.kind, of.id, err
 }

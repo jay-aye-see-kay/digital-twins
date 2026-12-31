@@ -142,10 +142,7 @@ func (pr pullRequestResolver) ViewerCanUpdateBranch(ctx context.Context, obj *mo
 		return false, err
 	}
 	p := k.p
-	pushes, err := pullwrite.AppPushesHead(ctx, pr.r.reader, auth.CredentialFrom(ctx).Installation, p)
-	if err != nil {
-		return false, fmt.Errorf("twin: %w", err)
-	}
+	pushes := pullwrite.AppPushesHead(ctx, pr.r.reader, auth.CredentialFrom(ctx).Installation, p)
 	switch {
 	case !may || !pushes || k.Archived || !k.write() || p.State != prdomain.Open:
 		return false, nil

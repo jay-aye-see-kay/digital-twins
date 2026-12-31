@@ -77,10 +77,7 @@ func checkNewDefault(db statedb.DB, a orgdb.RepoAccess, branch string) error {
 	if branch == a.DefaultBranch {
 		return nil
 	}
-	layers, err := layersOf(db.Context(), db, a.ID, branch, branch)
-	if err != nil {
-		return err
-	}
+	layers := layersOf(db, a.ID, branch, branch)
 	if _, two := prdomain.QueueOf(layers); two != nil ||
 		db.Has(`SELECT 1 FROM merge_queue_entries e JOIN issues i ON i.pull_id = e.pull_id WHERE i.repo_id = ?`, a.ID) ||
 		db.Has(`SELECT 1 FROM rulesets WHERE repo_id = ? AND queue_method IS NOT NULL`, a.ID) && db.Has(waitingMethods, a.ID) {

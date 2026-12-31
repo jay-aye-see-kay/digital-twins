@@ -59,9 +59,6 @@ func (s *service) actionsRepo(ctx context.Context, x *exchange, owner, name stri
 // writesActionsRepo is actionsRepo for a write: an archived repository is read-only
 // (believed, as its other settings).
 func (s *service) writesActionsRepo(ctx context.Context, x *exchange, owner, name string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.actionsRepo(ctx, x, owner, name, x.requireAccepted)
 	if err != nil {
 		return r, err
@@ -88,9 +85,6 @@ func (s *service) actionsOrg(ctx context.Context, x *exchange, login string) (or
 
 // writesActionsOrg is actionsOrg for a write.
 func (s *service) writesActionsOrg(ctx context.Context, x *exchange, login string) (orgdb.Org, error) {
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgdb.Org{}, err
-	}
 	return s.orgWebhooks(ctx, x, login, x.requireAccepted)
 }
 
@@ -138,10 +132,7 @@ func orgActionsList[T any, P interface {
 	if err != nil {
 		return nil, 0, oas.OptString{}, err
 	}
-	all, err := s.reader.OrgActionsValues(ctx, kind, o.ID)
-	if err != nil {
-		return nil, 0, oas.OptString{}, fmt.Errorf("%ss: %w", kind, err)
-	}
+	all := s.reader.OrgActionsValues(ctx, kind, o.ID)
 	list, link, err := actionsList[T, P](x, all, perPage, pageNo, def, most, fmt.Sprintf("/organizations/%d/actions/%ss", o.ID, kind),
 		func(e orgdb.ActionsEntry) *obj { return shown(x, o, e) })
 	return list, len(all), link, err
@@ -164,12 +155,12 @@ func actionsValueOf(x *exchange, e orgdb.ActionsEntry, err error) (orgdb.Actions
 // documented answer and are refused by name.
 func (x *exchange) actionsRefusals(what string, forbidden func() error, taken func() error) refusals {
 	return refusals{
-		notAllowed: forbidden, exists: taken, reference: x.notFound,
-		invalid: x.unrecorded("a " + what + " that GitHub's documentation doesn't allow"),
-		cases: []refusalCase{
-			{err: orgdomain.ErrActionsNotSelected, answer: func() error { return x.fail(http.StatusConflict, msgActionsNotSelected) }},
-			{err: orgdomain.ErrActionsLimit, answer: x.unrecorded("a " + what + " over a limit that GitHub documents, without its answer")},
-			{err: orgdomain.ErrActionsSelection, answer: x.unrecorded("selected repositories with another visibility than selected, or that aren't the organization's")},
+		NotAllowed: forbidden, Exists: taken, Reference: x.notFound,
+		Invalid: x.unrecorded("a " + what + " that GitHub's documentation doesn't allow"),
+		Cases: []refusalCase{
+			{Err: orgdomain.ErrActionsNotSelected, Answer: func() error { return x.fail(http.StatusConflict, msgActionsNotSelected) }},
+			{Err: orgdomain.ErrActionsLimit, Answer: x.unrecorded("a " + what + " over a limit that GitHub documents, without its answer")},
+			{Err: orgdomain.ErrActionsSelection, Answer: x.unrecorded("selected repositories with another visibility than selected, or that aren't the organization's")},
 		},
 	}
 }
@@ -214,10 +205,7 @@ func (s *service) actionsSelected(ctx context.Context, x *exchange, e orgdb.Acti
 	if e.Visibility != orgdomain.ActionsVisibilitySelected {
 		return nil, x.fail(http.StatusConflict, msgActionsNotSelected)
 	}
-	ids, err := s.reader.ActionsSelectedRepos(ctx, e.ID)
-	if err != nil {
-		return nil, fmt.Errorf("selected repositories: %w", err)
-	}
+	ids := s.reader.ActionsSelectedRepos(ctx, e.ID)
 	out := make([]orgdb.Repo, 0, len(ids))
 	for _, id := range ids {
 		r, err := s.reader.RepoByID(ctx, auth.ViewerFrom(ctx), id)
@@ -233,13 +221,6 @@ func (s *service) actionsSelected(ctx context.Context, x *exchange, e orgdb.Acti
 }
 
 // isSelected says whether a repository is among those selected.
-func (s *service) isSelected(ctx context.Context, e orgdb.ActionsEntry, repoID int64) (bool, error) {
-	ids, err := s.reader.ActionsSelectedRepos(ctx, e.ID)
-	if err != nil {
-		return false, fmt.Errorf("selected repositories: %w", err)
-	}
-	if slices.Contains(ids, repoID) {
-		return true, nil
-	}
-	return false, nil
+func (s *service) isSelected(ctx context.Context, e orgdb.ActionsEntry, repoID int64) bool {
+	return slices.Contains(s.reader.ActionsSelectedRepos(ctx, e.ID), repoID)
 }

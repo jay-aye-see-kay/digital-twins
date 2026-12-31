@@ -264,7 +264,7 @@ func (r *Resolver) node(ctx context.Context, id string) (model.Node, error) {
 		err = orgdb.ErrNotFound
 	}
 	if err != nil {
-		return nil, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return nil, nodeFail(err, id)
 	}
 	return found, nil
 }
@@ -306,7 +306,7 @@ func (r *Resolver) prefixedNode(ctx context.Context, id string) (found model.Nod
 	}
 	if strings.HasPrefix(id, string(ids.RepositoryTopic)+"_") {
 		if found, err = r.repoTopicNode(ctx, id); err != nil {
-			return nil, true, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+			return nil, true, nodeFail(err, id)
 		}
 		return found, true, nil
 	}

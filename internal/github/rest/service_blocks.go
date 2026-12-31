@@ -79,10 +79,7 @@ func (s *service) blockedPage(ctx context.Context, x *exchange, blockerID int64,
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.Blocked(ctx, blockerID)
-	if err != nil {
-		return nil, fmt.Errorf("blocks: %w", err)
-	}
+	all := s.reader.Blocked(ctx, blockerID)
 	args := p.args()
 	from, to := min(args.Offset, len(all)), min(args.Offset+args.Size, len(all))
 	x.pageLink = x.link(path, p, len(all))
@@ -93,11 +90,7 @@ func (s *service) blockedPage(ctx context.Context, x *exchange, blockerID int64,
 // not or if there is no such user (captured: the 404, org-users; the 204
 // believed from GitHub's description).
 func (s *service) checkBlocked(ctx context.Context, x *exchange, blockerID int64, login string) error {
-	blocked, err := s.reader.IsBlocked(ctx, blockerID, login)
-	if err != nil {
-		return fmt.Errorf("block: %w", err)
-	}
-	if !blocked {
+	if !s.reader.IsBlocked(ctx, blockerID, login) {
 		return x.notFound()
 	}
 	return nil
@@ -145,9 +138,6 @@ func (s *service) OrgsCheckBlockedUser(ctx context.Context, params oas.OrgsCheck
 // user who isn't a member (captured: org-writes blocks-1 and blocks-2).
 func (s *service) OrgsBlockUser(ctx context.Context, params oas.OrgsBlockUserParams) (oas.OrgsBlockUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.orgBlocker(ctx, x, v, params.Org, scopeAdminOrg)
 	if err != nil {
 		return nil, err
@@ -157,8 +147,8 @@ func (s *service) OrgsBlockUser(ctx context.Context, params oas.OrgsBlockUserPar
 		return nil, err
 	}
 	if err := s.command(x, v, orgdomain.UserBlocked{Blocker: o.Login, User: u.Login}, refusals{
-		exists:  func() error { return x.validationFailed(msgAlreadyBlocked) },
-		invalid: func() error { return x.validationFailed(msgBlockMember) },
+		Exists:  func() error { return x.validationFailed(msgAlreadyBlocked) },
+		Invalid: func() error { return x.validationFailed(msgBlockMember) },
 	}); err != nil {
 		return nil, err
 	}
@@ -170,9 +160,6 @@ func (s *service) OrgsBlockUser(ctx context.Context, params oas.OrgsBlockUserPar
 // blocks-1 005, a member never blocked).
 func (s *service) OrgsUnblockUser(ctx context.Context, params oas.OrgsUnblockUserParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return err
-	}
 	o, err := s.orgBlocker(ctx, x, v, params.Org, scopeAdminOrg)
 	if err != nil {
 		return err
@@ -188,14 +175,10 @@ func (s *service) OrgsUnblockUser(ctx context.Context, params oas.OrgsUnblockUse
 // unblocking a user who isn't is a 204 that changes nothing (captured:
 // org-writes blocks-1 005 and 013).
 func (s *service) unblock(ctx context.Context, x *exchange, v auth.Viewer, blockerID int64, blocker, user string) error {
-	blocked, err := s.reader.IsBlocked(ctx, blockerID, user)
-	if err != nil {
-		return fmt.Errorf("block: %w", err)
-	}
-	if !blocked {
+	if !s.reader.IsBlocked(ctx, blockerID, user) {
 		return nil
 	}
-	return s.command(x, v, orgdomain.UserUnblocked{Blocker: blocker, User: user}, refusals{reference: x.notFound})
+	return s.command(x, v, orgdomain.UserUnblocked{Blocker: blocker, User: user}, refusals{Reference: x.notFound})
 }
 
 // UsersListBlockedByAuthenticatedUser is GET /user/blocks.
@@ -230,9 +213,6 @@ func (s *service) UsersCheckBlocked(ctx context.Context, params oas.UsersCheckBl
 // blocks-1 and blocks-2).
 func (s *service) UsersBlock(ctx context.Context, params oas.UsersBlockParams) (oas.UsersBlockRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	a, err := s.userBlocker(ctx, x, v, x.requireAccepted)
 	if err != nil {
 		return nil, err
@@ -242,8 +222,8 @@ func (s *service) UsersBlock(ctx context.Context, params oas.UsersBlockParams) (
 		return nil, err
 	}
 	if err := s.command(x, v, orgdomain.UserBlocked{Blocker: a.Login, User: u.Login}, refusals{
-		exists:  func() error { return x.validationFailed(msgAlreadyBlocked) },
-		invalid: func() error { return x.validationFailed(msgBlockSelf) },
+		Exists:  func() error { return x.validationFailed(msgAlreadyBlocked) },
+		Invalid: func() error { return x.validationFailed(msgBlockSelf) },
 	}); err != nil {
 		return nil, err
 	}
@@ -255,9 +235,6 @@ func (s *service) UsersBlock(ctx context.Context, params oas.UsersBlockParams) (
 // 013, a second unblock).
 func (s *service) UsersUnblock(ctx context.Context, params oas.UsersUnblockParams) (oas.UsersUnblockRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	a, err := s.userBlocker(ctx, x, v, x.requireAccepted)
 	if err != nil {
 		return nil, err

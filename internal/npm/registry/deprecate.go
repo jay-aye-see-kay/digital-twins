@@ -38,9 +38,9 @@ func shows(key string) bool {
 
 func (h *Handler) deprecate(r *request, doc *npmdoc.Document) (answer, error) {
 	name := r.Params["package"]
-	p, missing, err := h.find(r, says(http.StatusNotFound, notFound))
-	if err != nil || missing != nil {
-		return missing, err
+	p, there := r.find()
+	if !there {
+		return says(http.StatusNotFound, notFound), nil
 	}
 	now, err := h.document(r, p)
 	if err != nil {
@@ -74,7 +74,7 @@ func (h *Handler) deprecate(r *request, doc *npmdoc.Document) (answer, error) {
 		return refused, err
 	}
 	if err := h.twin.Write(r.token.User, pkgdomain.VersionsDeprecated{Package: name, Versions: said}); err != nil {
-		return h.refusal(err, subject{name: name})
+		return r.refusal(err, subject{name: name})
 	}
 	return says(http.StatusOK, succeeded), nil
 }

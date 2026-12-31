@@ -22,14 +22,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/links"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -50,18 +47,11 @@ type Writer interface {
 	Judge(user string, p write.Payload) error
 }
 
-// Readers read the states.
-type Readers struct {
-	Who       *orgdomain.Reader
-	Pipelines *pipedomain.Reader
-	Builds    *builddomain.Reader
-	Hooks     *hookdomain.Reader
-}
-
 // Config is what the API is made of.
 type Config struct {
-	Clock  Clock
-	Read   Readers
+	Clock Clock
+	// Ask has a function ask the state, for one that holds the twin (engine.Shell.Ask).
+	Ask    func(ctx context.Context, fn func(db statedb.DB) error) error
 	Limits ratelimit.Limiter
 	Writer Writer
 	// Blobs are the logs and artifacts, for what is sent once the twin is let go.
@@ -132,31 +122,40 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		op, ok = onNoPage(r.Method, path)
 	}
 	x := &exchange{op: op, api: origin.URL(r, h.URL), path: op.plain(path), query: r.URL.Query(), sent: r.Body, header: w.Header(), asked: r, configured: &h.configured}
-	ctx := context.WithValue(r.Context(), exchangeKey{}, x)
-	r = r.WithContext(ctx)
+	r = r.WithContext(context.WithValue(r.Context(), exchangeKey{}, x))
+	if err := h.Ask(r.Context(), func(db statedb.DB) error {
+		x.db = db
+		return h.serve(x, ok, w, r)
+	}); err != nil {
+		failed(r.Context(), w, r, err)
+	}
+}
+
+// serve answers a request, whose operation is known or not, or gives the error that stopped it.
+func (h *Handler) serve(x *exchange, known bool, w http.ResponseWriter, r *http.Request) error {
 	err := x.fail(http.StatusNotFound, msgNotFound)
 	switch {
-	case ok:
+	case known:
 		err = h.admit(x, r)
-	case strings.HasPrefix(path, links.Path):
-		err = h.download(ctx, x, r)
-	case strings.HasPrefix(path, deliveries):
+	case strings.HasPrefix(x.path, links.Path):
+		err = h.download(x, r)
+	case strings.HasPrefix(x.path, deliveries):
 		err = x.notImplemented("a webhook from a source provider")
 	}
-	if err == nil && op.byHand {
-		err = h.byHand(ctx, op)
+	if err == nil && x.op.byHand {
+		err = h.byHand(r.Context(), x.op)
 	}
 	if err != nil {
-		failed(ctx, w, r, err)
-		return
+		return err
 	}
 	if x.after != nil {
 		origin.Later(w, r, x.after)
-		return
+		return nil
 	}
-	r.Method = op.method // a HEAD of a GET
+	r.Method = x.op.method // a HEAD of a GET
 	r.URL = &url.URL{Path: literal(x.path), RawPath: x.path, RawQuery: r.URL.RawQuery}
 	h.api.ServeHTTP(w, r)
+	return nil
 }
 
 func (h *Handler) byHand(ctx context.Context, op operation) error {

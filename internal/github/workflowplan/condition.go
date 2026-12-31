@@ -5,8 +5,7 @@ import (
 	"strings"
 )
 
-// When is when a job runs, once the jobs it needs are over: the words of a run's plan
-// (prdomain.JobWhen).
+// When is when a job runs, once the jobs it needs are over: the words of a run's plan.
 type When string
 
 // Every condition a plan has words for.

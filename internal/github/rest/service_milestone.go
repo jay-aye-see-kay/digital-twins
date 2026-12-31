@@ -99,11 +99,7 @@ func (s *service) IssuesListMilestones(ctx context.Context, params oas.IssuesLis
 	if err != nil {
 		return nil, fmt.Errorf("milestones: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, m := range page.Items {
-		objs[i] = x.milestone(m)
-	}
-	items, err := decodeAll[oas.Milestone](objs)
+	items, err := decodeEach[oas.Milestone](page.Items, x.milestone)
 	if err != nil {
 		return nil, err
 	}
@@ -125,11 +121,7 @@ func (s *service) IssuesGetMilestone(ctx context.Context, params oas.IssuesGetMi
 		return nil, err
 	}
 	x.lastModified = m.UpdatedAt
-	var out oas.Milestone
-	if err := decodeInto(x.milestone(m), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Milestone](x.milestone(m))
 }
 
 // IssuesListLabelsForMilestone is GET /repos/{owner}/{repo}/milestones/{milestone_number}/labels:
@@ -153,11 +145,7 @@ func (s *service) IssuesListLabelsForMilestone(ctx context.Context, params oas.I
 	if err != nil {
 		return nil, fmt.Errorf("milestone labels: %w", err)
 	}
-	objs := make([]*obj, len(page.Items))
-	for i, l := range page.Items {
-		objs[i] = x.labelObj(l)
-	}
-	items, err := decodeAll[oas.Label](objs)
+	items, err := decodeEach[oas.Label](page.Items, x.labelObj)
 	if err != nil {
 		return nil, err
 	}
@@ -198,9 +186,9 @@ func (s *service) IssuesCreateMilestone(ctx context.Context, req *oas.IssuesCrea
 		create.DueOn = &due
 	}
 	w, err := s.commandWrite(x, v, create, refusals{
-		notAllowed: x.notFound,
-		exists:     x.milestoneTaken,
-		invalid:    x.unrecorded("a milestone title or due date it refuses"),
+		NotAllowed: x.notFound,
+		Exists:     x.milestoneTaken,
+		Invalid:    x.unrecorded("a milestone title or due date it refuses"),
 	})
 	if err != nil {
 		return nil, err
@@ -262,10 +250,10 @@ func (s *service) IssuesUpdateMilestone(ctx context.Context, req oas.OptIssuesUp
 	}
 	if ch := milestoneChange(r.FullName(), cur, req.Value); ch != nil {
 		err = s.command(x, v, *ch, refusals{
-			notAllowed: x.notFound,
-			exists:     x.milestoneTaken,
-			invalid:    x.unrecorded("a milestone title or due date it refuses"),
-			reference:  x.notFound,
+			NotAllowed: x.notFound,
+			Exists:     x.milestoneTaken,
+			Invalid:    x.unrecorded("a milestone title or due date it refuses"),
+			Reference:  x.notFound,
 		})
 		if err != nil {
 			return nil, err
@@ -290,7 +278,7 @@ func (s *service) IssuesDeleteMilestone(ctx context.Context, params oas.IssuesDe
 	if err != nil {
 		return nil, err
 	}
-	err = s.command(x, v, prdomain.MilestoneDeleted{Repo: r.FullName(), Number: m.Number}, refusals{notAllowed: x.notFound, reference: x.notFound})
+	err = s.command(x, v, prdomain.MilestoneDeleted{Repo: r.FullName(), Number: m.Number}, refusals{NotAllowed: x.notFound, Reference: x.notFound})
 	if err != nil {
 		return nil, err
 	}

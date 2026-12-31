@@ -433,48 +433,29 @@ const actionsColumns = `av.id, av.name, av.value, av.sealed, COALESCE(av.visibil
 
 func scanActionsEntry(rows *sql.Rows) (ActionsEntry, error) {
 	var e ActionsEntry
-	var created, updated string
-	if err := rows.Scan(&e.ID, &e.Name, &e.Value, &e.Sealed, &e.Visibility, &created, &updated); err != nil {
-		return e, err
-	}
-	var err error
-	if e.CreatedAt, err = statedb.ParseTime(created); err != nil {
-		return e, fmt.Errorf("actions value created_at: %w", err)
-	}
-	if e.UpdatedAt, err = statedb.ParseTime(updated); err != nil {
-		return e, fmt.Errorf("actions value updated_at: %w", err)
-	}
-	return e, nil
+	return e, rows.Scan(&e.ID, &e.Name, &e.Value, &e.Sealed, &e.Visibility, statedb.ScanTime(&e.CreatedAt), statedb.ScanTime(&e.UpdatedAt))
 }
 
-func (r *Reader) actionsEntries(ctx context.Context, q string, args ...any) ([]ActionsEntry, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read actions values: %w", err)
-	}
-	return actionsEntriesOf(ctx, db, q, args...)
+func (r *Reader) actionsEntries(ctx context.Context, q string, args ...any) []ActionsEntry {
+	return actionsEntriesOf(r.db(ctx), q, args...)
 }
 
-func actionsEntriesOf(ctx context.Context, db statedb.Querier, q string, args ...any) ([]ActionsEntry, error) {
-	rows, err := queryAll(ctx, db, scanActionsEntry, q, args...)
-	if err != nil {
-		return nil, fmt.Errorf("read actions values: %w", err)
-	}
-	return rows, nil
+func actionsEntriesOf(db statedb.DB, q string, args ...any) []ActionsEntry {
+	return statedb.All(db, scanActionsEntry, q, args...)
 }
 
 // The reads are keyed by the repository's or the organisation's ID: callers read that as
 // the viewer first, and who may read its variables or secrets is theirs to decide.
 
 // RepoActionsValues are a repository's own, by name (believed: V4).
-func (r *Reader) RepoActionsValues(ctx context.Context, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
+func (r *Reader) RepoActionsValues(ctx context.Context, kind ActionsKind, repoID int64) []ActionsEntry {
 	return r.actionsEntries(ctx, ownActionsValues, string(kind), repoID)
 }
 
 const ownActionsValues = `SELECT ` + actionsColumns + ` FROM actions_values av WHERE av.kind = ? AND av.repo_id = ? ORDER BY av.name`
 
 // OrgActionsValues are an organisation's own, by name.
-func (r *Reader) OrgActionsValues(ctx context.Context, kind ActionsKind, orgID int64) ([]ActionsEntry, error) {
+func (r *Reader) OrgActionsValues(ctx context.Context, kind ActionsKind, orgID int64) []ActionsEntry {
 	return r.actionsEntries(ctx, `SELECT `+actionsColumns+` FROM actions_values av WHERE av.kind = ? AND av.org_id = ? ORDER BY av.name`, string(kind), orgID)
 }
 
@@ -489,10 +470,7 @@ func (r *Reader) OrgActionsValue(ctx context.Context, kind ActionsKind, orgID in
 }
 
 func (r *Reader) oneActionsEntry(ctx context.Context, name, q string, args ...any) (ActionsEntry, error) {
-	got, err := r.actionsEntries(ctx, q, args...)
-	if err != nil {
-		return ActionsEntry{}, err
-	}
+	got := r.actionsEntries(ctx, q, args...)
 	if len(got) == 0 {
 		return ActionsEntry{}, fmt.Errorf("actions value %q: %w", name, ErrNotFound)
 	}
@@ -501,16 +479,8 @@ func (r *Reader) oneActionsEntry(ctx context.Context, name, q string, args ...an
 
 // ActionsSelectedRepos are the IDs of the repositories selected for an organisation's
 // variable or secret, in the order of their IDs (believed: V4).
-func (r *Reader) ActionsSelectedRepos(ctx context.Context, valueID int64) ([]int64, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read selected repositories: %w", err)
-	}
-	ids, err := queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM actions_value_repos WHERE value_id = ? ORDER BY repo_id`, valueID)
-	if err != nil {
-		return nil, fmt.Errorf("read selected repositories: %w", err)
-	}
-	return ids, nil
+func (r *Reader) ActionsSelectedRepos(ctx context.Context, valueID int64) []int64 {
+	return statedb.All(r.db(ctx), statedb.Column[int64], `SELECT repo_id FROM actions_value_repos WHERE value_id = ? ORDER BY repo_id`, valueID)
 }
 
 // OrgActionsValuesFor are an organisation's that a repository of its may read, by name:
@@ -519,7 +489,7 @@ func (r *Reader) ActionsSelectedRepos(ctx context.Context, valueID int64) ([]int
 // (documented: "Organization-level secrets and variables are not accessible by private
 // repositories for GitHub Free"). A person's repository has
 // none.
-func (r *Reader) OrgActionsValuesFor(ctx context.Context, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
+func (r *Reader) OrgActionsValuesFor(ctx context.Context, kind ActionsKind, repoID int64) []ActionsEntry {
 	return r.actionsEntries(ctx, heldActionsValues, string(kind), repoID, orgdomain.PlanFree)
 }
 
@@ -534,24 +504,14 @@ const heldActionsValues = `SELECT ` + actionsColumns + ` FROM repos r JOIN orgs 
 // under its own (documented: "the variable at the lowest level takes precedence", and the same
 // of secrets), by name. For ActionsVariables it is the `vars` context, and for
 // ActionsSecrets `secrets`, without GITHUB_TOKEN.
-func (r *Reader) ActionsFor(ctx context.Context, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read actions values: %w", err)
-	}
-	return ActionsFor(ctx, db, kind, repoID)
+func (r *Reader) ActionsFor(ctx context.Context, kind ActionsKind, repoID int64) []ActionsEntry {
+	return ActionsFor(r.db(ctx), kind, repoID)
 }
 
 // ActionsFor is that for a check, or a run that starts.
-func ActionsFor(ctx context.Context, db statedb.Querier, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
-	held, err := actionsEntriesOf(ctx, db, heldActionsValues, string(kind), repoID, orgdomain.PlanFree)
-	if err != nil {
-		return nil, err
-	}
-	own, err := actionsEntriesOf(ctx, db, ownActionsValues, string(kind), repoID)
-	if err != nil {
-		return nil, err
-	}
+func ActionsFor(db statedb.DB, kind ActionsKind, repoID int64) []ActionsEntry {
+	held := actionsEntriesOf(db, heldActionsValues, string(kind), repoID, orgdomain.PlanFree)
+	own := actionsEntriesOf(db, ownActionsValues, string(kind), repoID)
 	out := own
 	for _, e := range held {
 		if !slices.ContainsFunc(own, func(o ActionsEntry) bool { return o.Name == e.Name }) {
@@ -559,5 +519,5 @@ func ActionsFor(ctx context.Context, db statedb.Querier, kind ActionsKind, repoI
 		}
 	}
 	slices.SortFunc(out, func(a, b ActionsEntry) int { return cmp.Compare(a.Name, b.Name) })
-	return out, nil
+	return out
 }

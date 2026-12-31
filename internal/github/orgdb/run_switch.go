@@ -52,8 +52,8 @@ func applyWorkflowRunsSet(tx statedb.Tx, _ write.Write, p orgdomain.WorkflowRuns
 // Actions is on, as the harness said last of the repository, or else of them all, but for a
 // fork's, as on GitHub "Workflows don't run in forked repositories by default".
 func StartsRuns(db statedb.DB, repo int64) (starts bool) {
-	on, err := actionsPermissionsOf(db.Context(), db, repo)
-	if err != nil || !on.Enabled {
+	on := actionsPermissionsOf(db, repo)
+	if !on.Enabled {
 		return false // there is no such repository, or GitHub makes none (docs/actions-config.md#whether-actions-is-on)
 	}
 	db.Get(`SELECT COALESCE((SELECT starts FROM run_switches WHERE id = r.id), COALESCE((SELECT starts FROM run_switches WHERE id = 0), 1) AND NOT r.fork) FROM repos r WHERE r.id = ?`, []any{repo}, &starts)

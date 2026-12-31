@@ -48,9 +48,6 @@ func (s *service) readsWebhooks(ctx context.Context, x *exchange, owner, name st
 // writesWebhooks is readsWebhooks for a write, whose scopes are its row's in
 // the operations table.
 func (s *service) writesWebhooks(ctx context.Context, x *exchange, owner, name string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgdb.Repo{}, err
-	}
 	return s.readsWebhooks(ctx, x, owner, name, x.requireAccepted)
 }
 
@@ -107,11 +104,7 @@ func webhookPath(id int64) string { return fmt.Sprintf("/hooks/%d", id) }
 
 // repoWebhookBody is the webhook as an answer.
 func (x *exchange) repoWebhookBody(r orgdb.Repo, h orgdb.OwnWebhook) (*oas.Hook, error) {
-	var out oas.Hook
-	if err := decodeInto(x.repoWebhookObj(r, h), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Hook](x.repoWebhookObj(r, h))
 }
 
 // ReposListWebhooks is GET /repos/{owner}/{repo}/hooks, in the order they were
@@ -122,19 +115,12 @@ func (s *service) ReposListWebhooks(ctx context.Context, params oas.ReposListWeb
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.RepoWebhooks(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("webhooks: %w", err)
-	}
+	all := s.reader.RepoWebhooks(ctx, r.ID)
 	page, err := paged(x, all, params.PerPage.Value, params.Page.Value, fmt.Sprintf("/repositories/%d/hooks", r.ID))
 	if err != nil {
 		return nil, err
 	}
-	objs := make([]*obj, len(page))
-	for i, h := range page {
-		objs[i] = x.repoWebhookObj(r, h)
-	}
-	out, err := decodeAll[oas.Hook](objs)
+	out, err := decodeEach[oas.Hook](page, func(h orgdb.OwnWebhook) *obj { return x.repoWebhookObj(r, h) })
 	if err != nil {
 		return nil, err
 	}
@@ -199,9 +185,9 @@ func (x *exchange) webhookLimit() error {
 // document gives GitHub's, but for one too many; alike is one like another. Who, where and which webhook
 // are answered before.
 func (x *exchange) webhookRefusals(alike string) refusals {
-	return refusals{cases: []refusalCase{
-		{err: write.ErrExists, answer: x.unrecorded(alike)},
-		{err: orgdomain.ErrWebhookLimit, answer: x.webhookLimit},
+	return refusals{Cases: []refusalCase{
+		{Err: write.ErrExists, Answer: x.unrecorded(alike)},
+		{Err: orgdomain.ErrWebhookLimit, Answer: x.webhookLimit},
 		x.named(write.ErrInvalid),
 	}}
 }
@@ -252,7 +238,8 @@ func (s *service) ReposCreateWebhook(ctx context.Context, req oas.OptNilReposCre
 	case !body.Config.Value.URL.Set:
 		return nil, x.unrecorded("a webhook without a URL (open question W92)")()
 	}
-	h, err := x.configured(newWebhook(), oas.WebhookConfig(body.Config.Value))
+	c := body.Config.Value
+	h, err := x.configured(newWebhook(), oas.WebhookConfig{URL: c.URL, ContentType: c.ContentType, Secret: c.Secret, InsecureSsl: c.InsecureSsl})
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +364,8 @@ func (s *service) ReposUpdateWebhookConfigForRepo(ctx context.Context, req oas.O
 	if err != nil {
 		return nil, err
 	}
-	h, err := x.partlyConfigured(asSet(was), oas.WebhookConfig(req.Value))
+	c := req.Value
+	h, err := x.partlyConfigured(asSet(was), oas.WebhookConfig{URL: c.URL, ContentType: c.ContentType, Secret: c.Secret, InsecureSsl: c.InsecureSsl})
 	if err != nil {
 		return nil, err
 	}
@@ -429,10 +417,7 @@ func (s *service) ReposTestPushWebhook(ctx context.Context, params oas.ReposTest
 		return nil, err
 	}
 	if webhook.Subscribed(h, "push") {
-		n, err := webhook.TestPush(ctx, s.pulls, r.FullName(), h)
-		if err != nil {
-			return nil, fmt.Errorf("webhook: %w", err)
-		}
+		n := webhook.TestPush(ctx, s.pulls, r.FullName(), h)
 		if n.Withheld != "" {
 			return nil, x.notImplemented(n.Withheld)
 		}
@@ -498,7 +483,7 @@ func (s *service) ReposRedeliverWebhookDelivery(ctx context.Context, params oas.
 	}
 	p := orgdomain.RepoWebhookRedeliveryRequested{Repo: r.FullName(), ID: h.ID, Delivery: int64(params.DeliveryID)}
 	refused := x.redeliveryRefusals()
-	refused.cases = append(refused.cases, x.named(orgdomain.ErrWebhookArchived))
+	refused.Cases = append(refused.Cases, x.named(orgdomain.ErrWebhookArchived))
 	if err := s.command(x, auth.ViewerFrom(ctx), p, refused); err != nil {
 		return nil, err
 	}

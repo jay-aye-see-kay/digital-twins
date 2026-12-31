@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -29,43 +28,22 @@ type UserStatus struct {
 }
 
 const (
-	statusColumns = accountColumns + `, s.id, s.emoji, s.message, s.limited, s.expires_at, o.id, o.login, s.created_at, s.updated_at`
+	statusColumns = accountColumns + `, s.id, s.emoji, s.message, s.limited, s.expires_at, COALESCE(o.id, 0), COALESCE(o.login, ''), s.created_at, s.updated_at`
 	fromStatuses  = `FROM user_statuses s JOIN actors a ON a.id = s.user_id LEFT JOIN actors o ON o.id = s.org_id`
 	// statusLive keeps a status whose expiry the read clock hasn't reached.
 	statusLive = `(s.expires_at IS NULL OR s.expires_at > ` + statedb.ReadNow + `)`
 )
 
-func scanStatus(scan func(dest ...any) error) (UserStatus, error) {
-	var (
-		s                       UserStatus
-		emoji, message, expires sql.NullString
-		orgLogin                sql.NullString
-		orgID                   sql.NullInt64
-		limited                 int
-		created, updated        string
-		err                     error
-	)
-	if s.User, err = scanAccount(scan, &s.ID, &emoji, &message, &limited, &expires, &orgID, &orgLogin, &created, &updated); err != nil {
-		return UserStatus{}, err
+func scanStatus(scan scanFunc) (UserStatus, error) {
+	var s UserStatus
+	of := Actor{Kind: KindOrganization}
+	user, err := scanAccountAnd(scan, &s.ID, &s.Emoji, &s.Message, &s.LimitedAvailability, statedb.ScanMaybeTime(&s.ExpiresAt), &of.ID, &of.Login,
+		statedb.ScanTime(&s.CreatedAt), statedb.ScanTime(&s.UpdatedAt))
+	s.User = user
+	if of.ID != 0 {
+		s.Org = &of
 	}
-	s.Emoji, s.Message, s.LimitedAvailability = nullable(emoji), nullable(message), limited != 0
-	if orgID.Valid {
-		s.Org = &Actor{ID: orgID.Int64, Kind: KindOrganization, Login: orgLogin.String}
-	}
-	if expires.Valid {
-		t, err := statedb.ParseTime(expires.String)
-		if err != nil {
-			return UserStatus{}, fmt.Errorf("%w: status %d expires_at: %w", statedb.ErrDatabase, s.ID, err)
-		}
-		s.ExpiresAt = &t
-	}
-	if s.CreatedAt, err = statedb.ParseTime(created); err != nil {
-		return UserStatus{}, fmt.Errorf("%w: status %d created_at: %w", statedb.ErrDatabase, s.ID, err)
-	}
-	if s.UpdatedAt, err = statedb.ParseTime(updated); err != nil {
-		return UserStatus{}, fmt.Errorf("%w: status %d updated_at: %w", statedb.ErrDatabase, s.ID, err)
-	}
-	return s, nil
+	return s, err
 }
 
 // Status is the user's status as v sees it now, and whether there is one to
@@ -76,15 +54,8 @@ func (r *Reader) Status(ctx context.Context, v Viewer, login string) (UserStatus
 	if _, err := r.User(ctx, login); err != nil {
 		return UserStatus{}, false, err
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return UserStatus{}, false, fmt.Errorf("read status: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (UserStatus, error) { return scanStatus(rows.Scan) },
+	rows := statedb.All(r.db(ctx), byRow(scanStatus),
 		`SELECT `+statusColumns+` `+fromStatuses+` WHERE a.login_key = ? AND a.kind = 'User' AND `+statusLive, key(login))
-	if err != nil {
-		return UserStatus{}, false, fmt.Errorf("read status: %w", err)
-	}
 	if len(rows) == 0 {
 		return UserStatus{}, false, nil
 	}
@@ -92,11 +63,7 @@ func (r *Reader) Status(ctx context.Context, v Viewer, login string) (UserStatus
 	if s.Org == nil || key(string(v)) == key(s.User.Login) {
 		return s, true, nil
 	}
-	sees, err := r.seesConcealedMembers(ctx, v, s.Org.Login)
-	if err != nil {
-		return UserStatus{}, false, err
-	}
-	return s, sees, nil
+	return s, r.seesConcealedMembers(ctx, v, s.Org.Login), nil
 }
 
 // StatusQuery is how MemberStatuses orders and pages: by updated_at, then
@@ -121,10 +88,7 @@ func (r *Reader) MemberStatuses(ctx context.Context, v Viewer, org string, q Sta
 	if err := r.requireOrg(ctx, org); err != nil {
 		return statedb.Paged[UserStatus]{}, err
 	}
-	seeAll, err := r.seesConcealedMembers(ctx, v, org)
-	if err != nil {
-		return statedb.Paged[UserStatus]{}, err
-	}
+	seeAll := r.seesConcealedMembers(ctx, v, org)
 	conds := []string{statusLive, `m.org_id = ` + orgByLogin, activeMembership}
 	args := []any{key(org)}
 	if seeAll {
@@ -142,32 +106,17 @@ func (r *Reader) MemberStatuses(ctx context.Context, v Viewer, org string, q Sta
 		CheckKey: timeKey(false),
 		Scan:     scanStatus,
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[UserStatus]{}, fmt.Errorf("read member statuses: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[UserStatus]{}, fmt.Errorf("list member statuses: %w", err)
-	}
-	return out, nil
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // StatusByID is the status with the ID as v sees it now (Status), or
 // ErrNotFound if there is none, or not one v may see.
 func (r *Reader) StatusByID(ctx context.Context, v Viewer, id int64) (UserStatus, error) {
-	db, err := r.p.Read(ctx)
+	login, err := lookup(r.db(ctx), fmt.Sprintf("status %d", id), scanValue[string], `SELECT a.login FROM user_statuses s JOIN actors a ON a.id = s.user_id WHERE s.id = ?`, id)
 	if err != nil {
-		return UserStatus{}, fmt.Errorf("read status: %w", err)
+		return UserStatus{}, err
 	}
-	logins, err := queryAll(ctx, db, statedb.Column[string], `SELECT a.login FROM user_statuses s JOIN actors a ON a.id = s.user_id WHERE s.id = ?`, id)
-	if err != nil {
-		return UserStatus{}, fmt.Errorf("read status: %w", err)
-	}
-	if len(logins) == 0 {
-		return UserStatus{}, fmt.Errorf("%w: status %d", ErrNotFound, id)
-	}
-	s, ok, err := r.Status(ctx, v, logins[0])
+	s, ok, err := r.Status(ctx, v, login)
 	switch {
 	case err != nil:
 		return UserStatus{}, err

@@ -69,7 +69,7 @@ A follow-up or a deadline that its own check refuses is a fault of the twin's, n
 | **The feature**: its tables, and for each type its check, its change and its `updatedAt` rule | `prdb/apply_<thing>.go`, with a line in `features()` |
 | **Checks** | Beside the change if short. If long, or if several types ask it, in `check_<subject>.go` |
 | **What a write brings on** | A `followX` or `xDue` function beside its rule, with a line in `module.go` |
-| **Reads** for the APIs | `prdb/read_<thing>.go`, methods of `Reader` |
+| **Reads** for the APIs | `prdb/read_<thing>.go`, methods of `Reader`, or [functions of a `DB`](#reads-as-a-rule-asks), as all of Buildkite's and npm's are |
 
 The packages are in `internal/github`, and `orgdomain` goes with `orgdb`, `pkgdomain` with `pkgdb` as `prdomain` does with `prdb`: **a `domain` is what can be said without the rows, and a `db` its rows.** A small domain, as each of Buildkite's and npm's, is one package of both.
 
@@ -79,11 +79,11 @@ The packages are in `internal/github`, and `orgdomain` goes with `orgdb`, `pkgdo
 
 ```go
 writes: []change{
-	{statedb.Checked(checkWorkflowRunCancelRequested, applyWorkflowRunCancelRequested), none(statedb.Believed, "domain-checks.md …")},
-	{statedb.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested), none(statedb.Believed, "domain-checks.md …")},
+	{statedb.Checked(checkWorkflowRunCancelRequested, applyWorkflowRunCancelRequested), none(orgdb.Believed, "domain-checks.md …")},
+	{statedb.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested), none(orgdb.Believed, "domain-checks.md …")},
 ```
 
-The type is that of the functions' payload. Beside them is [what moves `updated_at`](#updatedat-bump-rules), which only GitHub's have: npm's and Buildkite's modules list the `statedb.Checked` alone.
+The type is that of the functions' payload. Beside them is [what moves `updated_at`](#updatedat-bump-rules), which only GitHub's have: npm's and Buildkite's modules list the `statedb.Checked`, or `statedb.Found`, alone.
 
 **The check** asks who writes, then what there is, then the rule, in the order in which GitHub refuses ([`check_runs.go`](../internal/github/prdb/check_runs.go), shortened):
 
@@ -97,16 +97,16 @@ func checkWorkflowRunCancelRequested(db statedb.DB, w write.Write, p prdomain.Wo
 }
 ```
 
-**The change** marks the attempt as asked to stop, and no more. It has no error to give. **A system** (`run_steps`) sees that the run changed and keeps whether it has something to do now, and when time next brings something on. **The follow-up** (`followRuns`) then offers what that is, one write at a time: a queued job cancelled, then the next. **The deadline** (`runsDue`) offers the end of the job that never answers, at the time it runs out.
+**The change** marks the attempt as asked to stop, and no more. It has no error to give. **A system** (`run_steps`) sees that the run changed and keeps its status, whether it has something to do now, and when time next brings something on. **The follow-up** (`followRuns`) then offers what that is, one write at a time: a queued job cancelled, then the next. **The deadline** (`runsDue`) offers the end of the job that never answers, at the time it runs out.
 
 All of them, and the check of what a runner reports, ask one function, `runNow`, and one pure rule on it, `RunNow.Next` or `RunNow.Due`. That is the point of the pattern: **one function for each question**, whoever asks.
 
 ## Writing a check
 
 - **The service's order and words.** Which error comes first is what a consumer sees.
-- **Ask rows that are already derived** before you write a query: `repo_permissions` (through [`InRepo`](#who-may-do-what)), a branch's rules (`layersIn`), what reports say of a commit (`layerChecks`), `pulls.conflicting`. If a read answers the question, make it a function of a `statedb.Querier` that both call.
+- **Ask rows that are already derived** before you write a query: `repo_permissions` (through [`InRepo`](#who-may-do-what)), a branch's rules (`layersIn`), what reports say of a commit (`layerChecks`), `pulls.conflicting`. If a read answers the question, make it a function of a `statedb.DB` that both call.
 - **`db.Get`, `db.Has` and `statedb.All`** have no error to look at: a query that fails is a mistake of ours, and the engine makes the panic a fault of that request.
-- **Git** comes from `loadStore(ctx, db, repo)`, which gives a copy of the repository's store that is yours to change. It is cheap: commits and objects are kept between writes.
+- **Git** comes from `loadStore(db, repo)`, which gives a copy of the repository's store that is yours to change. It is cheap: commits and objects are kept between writes.
 - **A rule about a later module's rows** is that module's, in its `Module.Objects`, which is asked once the write's own check took it. `prdb` so refuses settings, a visibility or a plan that a repository's rules can't live under ([`check_repo.go`](../internal/github/prdb/check_repo.go)).
 - **Who may act at all** is asked of every write of a module's before its type's own check: `Module.Check`.
 - **No query that reads everything.** A check runs on every write of its type, and a follow-up on every write there is.
@@ -115,9 +115,10 @@ All of them, and the check of what a runner reports, ask one function, `runNow`,
 ## Writing a change
 
 - **It trusts the check.** It refuses nothing, and so it has no error, nor has a system: if it finds the world otherwise it panics, which is a fault (`statedb.ErrFault`). All of the write is rolled back.
+- **It needn't find again what the check found.** `statedb.Found` is `statedb.Checked` whose check returns that beside its error, and whose change has it as its last argument. Nothing changes a row between the two. Buildkite's changes have their job, build or plan of steps so ([`reports.go`](../internal/buildkite/builddomain/reports.go)).
 - **`tx.Exec` must change one row**, and `tx.ExecAll` may change any number, and says how many.
 - **`statedb.One` and `tx.Row`** read a row that is there. That it isn't is a fault.
-- **`statedb.Must(f(tx.Context(), tx, …))`** is for a function that it shares with who looks at its error, as the readers and the checks do.
+- **`statedb.Must(f(tx.DB, …))`** is for a function that can refuse whoever else asks it, and here has nothing to.
 
 ## Who may do what
 
@@ -157,10 +158,10 @@ After the change, every module's systems run in the order listed in `module.go`,
 
 One that a large repository made slow does less, in two ways:
 
-1. **`System.Runs`** lists every type with whether it runs after it. `statedb.New` refuses a type that isn't there. GitHub's come from the [write type table](writes.md#adding-a-write-type) (`gate`, `size`, `rules`).
-2. **[`scope.go`](../internal/github/prdb/scope.go)** says what it needn't look at. A write that it doesn't know has it look at everything. `merge_queue` goes by `prdomain.MovesQueues`, as the webhooks do.
+1. **`System.Runs`** lists every type with whether it runs after it. `statedb.New` refuses a type that isn't there. GitHub's come from the [write type table](writes.md#adding-a-write-type) (`gate`, `rules`, `access`).
+2. **[`scope.go`](../internal/github/prdb/scope.go)** says of which pull requests a write can have changed something. A write that it doesn't know has a system look at everything. Which branch one moved is `landedOn`, and which refs it touched at all, whatever wrote them, is rows: `touched_refs`, by triggers, by which a branch gets its layers anew. `merge_queue` goes by `prdomain.MovesQueues`, as the webhooks do.
 
-`TestNarrowSystemsMissNothing` runs a second twin that skips nothing beside the first, and compares. Tell a new type in `scope_stories_test.go`, and what a system newly reads or writes in `watch_test.go`.
+`TestNarrowSystemsMissNothing` runs a second twin that skips nothing beside the first, and compares. Tell a new type in `scope_stories_test.go`, and what a system newly reads or writes in `watch_test.go`. `TestNobodyKeepsWhatWasTaken` does the same for who may do what, in random worlds of people, teams, Apps and packages. **A token's access is no system's**: its rows are written with it and dropped with it (`addTokenAccess`), so a job that starts and ends costs no more in a large organisation.
 
 ### updatedAt bump rules
 
@@ -170,10 +171,16 @@ Each type of `orgdb` and `prdb` has a rule beside its check and its change: what
 
 ### Reads see only what is visible
 
-The database is reached only through `State.Read`, at the clock's now. A value that GitHub shows late ([consistency](consistency.md)) is written with the time from which it shows, and SQL compares it with `statedb.ReadNow`. Only reads use that. A check, a change and a system use the write's own time, `w.At`.
+The database is reached only through `State.Read` and `State.Ask`, at the clock's now. A value that GitHub shows late ([consistency](consistency.md)) is written with the time from which it shows, and SQL compares it with `statedb.ReadNow`. Only reads use that. A check, a change and a system use the write's own time, `w.At`.
 
 - **Who reads** is a key bound in SQL (`orgdb.AccessKey`): a login, or a token's own. A repository is visible if it is public or the key has a `repo_permissions` row. Hidden and missing are the same `ErrNotFound`.
 - **Lists** go through one engine, `statedb.Paginate`: keyset cursors in GitHub's own format (`cursor:v2:` and a MessagePack `[key, id]`), and REST's `page` as an offset over the same order. Files, commits and labels page by position (`PaginatePositions`).
+
+### Reads as a rule asks
+
+A read is a function of a `statedb.DB`, as a check's questions are: `pkgdomain.Tags(db, p)`. The handlers of Buildkite's and npm's APIs ask for the `DB` once for a request (`Shell.Ask`). GitHub's have a `Reader`, whose methods get theirs from `State.Read`, for who asks matters to nearly all of them.
+
+**A read's error is an answer, never a fault.** It says that there is no such thing (`ErrNotFound`), or that a cursor that a client sent is none. A read that can say neither has no error. A query that fails panics, and so does a row that points at one that isn't there. In a request or a write the engine makes that a fault, with the twin's own 500 and all of it rolled back. Whoever is in neither, such as what sends webhooks in the background, asks with `State.Ask`, which gives it as an error. `TestAFailedQueryIsAFault` breaks a query in each way in.
 
 ### Pinned reads
 
@@ -185,13 +192,15 @@ There is no index. A search reads every row that the viewer can see, and `intern
 
 ### What is kept in memory
 
-`statedb.KeptBy` keeps a value for one database, dropped if a write rolls back. Keep only what no later write changes: a repository's commits and objects (`store.go`), workflow files by their text, a workflow run's plan, and who has a commit in the history of a commit (`read_assoc.go`). `TestKeptStoresAreAsLoaded` checks the first.
+`statedb.KeptBy` keeps a value for one database, dropped if a write rolls back. Keep what no later write changes: a repository's commits and objects (`store.go`; its refs beside them are read again where `ref_moves` says that they moved), workflow files by their text, a workflow run's plan, and who has a commit in the history of a commit (`read_assoc.go`). What does change has a version, a column that triggers raise, and is read again once that moved: the jobs of a run that isn't over (`jobsNow`). `TestKeptStoresAreAsLoaded` checks the first. What later writes do change is kept only if one function makes all of those changes, and a test compares it with the rows after each: a build's jobs (`derive` of [Buildkite's](../internal/buildkite/builddomain/derive.go)), as most writes are a report of one job of thousands.
+
+**What one request has read** is kept for the rest of it (`prdb.Memo`), by viewer, and only while no write and no move of the clock comes between: pull requests, repositories, accounts, commits. What a reader gives is so shared by all that ask, and nobody changes what its slices and pointers lead to. `TestMemoAnswersAsAFreshRead` checks it.
 
 ## Deleting a repository
 
 `repo_deleted` deletes the `repos` row, and the database does the rest: a table that references a repository, or anything under one, declares `ON DELETE CASCADE`, or `SET NULL` for an optional reference.
 
-`orgdb` owns `repos`. `prdb` writes the columns that follow from its own tables: `pushed_at` and `is_empty` (`orgdb.RecordPush`), `open_issues`, `size`, and `default_branch` as that branch is renamed.
+`orgdb` owns `repos`. `prdb` writes the columns that follow from its own tables: `pushed_at` and `is_empty` (`orgdb.RecordPush`), `open_issues` (by triggers on `issues`), `size` (as a commit brings new contents), and `default_branch` as that branch is renamed.
 
 ## Testing a write
 

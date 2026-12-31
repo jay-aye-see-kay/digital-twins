@@ -71,12 +71,8 @@ func (s *started) writes() []write.Write {
 // notStarted are the runs that a state has as such, each repository's the oldest first.
 func notStarted(t *testing.T, s *domainstest.State) []prdomain.NotStarted {
 	t.Helper()
-	out, err := statedb.QueryAll(t.Context(), s.DB(), func(r *sql.Rows) (n prdomain.NotStarted, err error) { return n, r.Scan(statedb.ScanJSON(&n)) },
+	return statedb.All(s.DB(), func(r *sql.Rows) (n prdomain.NotStarted, err error) { return n, r.Scan(statedb.ScanJSON(&n)) },
 		`SELECT told FROM runs_not_started ORDER BY id`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
 }
 
 func (s *started) mark() { s.from = len(s.writes()) }

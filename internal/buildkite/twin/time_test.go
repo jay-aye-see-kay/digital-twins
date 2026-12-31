@@ -17,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -37,15 +38,14 @@ func (m mover) kept(t *testing.T) (writes []write.Write, builds []builddomain.Bu
 	}
 	last := s.Seq
 	if err := m.Exclusive(func() error {
-		var ids []int64
-		for id := int64(1); id <= last; id++ {
-			if b, err := m.Builds().ByID(t.Context(), id); err == nil {
-				builds, ids = append(builds, b), append(ids, id)
+		return m.Ask(t.Context(), func(db statedb.DB) error {
+			ids := statedb.All(db, statedb.Column[int64], `SELECT id FROM builds ORDER BY id`)
+			for _, id := range ids {
+				builds = append(builds, builddomain.BuildByID(db, id))
 			}
-		}
-		var err error
-		of, err = m.Builds().JobsOf(t.Context(), ids, false, true)
-		return err
+			of = builddomain.JobsOf(db, ids, false, true)
+			return nil
+		})
 	}); err != nil {
 		t.Fatal(err)
 	}

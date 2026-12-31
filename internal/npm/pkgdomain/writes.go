@@ -199,7 +199,7 @@ func applyVersionPublished(tx statedb.Tx, w write.Write, p VersionPublished, tar
 	tags := p.Under(had == "")
 	f := facts{contents: contents, latest: slices.Contains(tags, npmdoc.LatestTag)}
 	tx.Get(`SELECT name, email FROM users WHERE name = ?`, []any{w.Actor}, &f.publisher.Name, &f.publisher.Email)
-	f.maintainers = Maintainers(statedb.Must(PeopleOf(tx.Context(), tx, id)))
+	f.maintainers = Maintainers(PeopleOf(tx.DB, id))
 	manifest, readme := shown(p, f)
 	full, short := pieces(manifest)
 	tx.Exec(`INSERT INTO versions (id, package_id, version, published_at, changed, full_text, full_at, short_text, short_at, readme, deprecated, digest, md5)

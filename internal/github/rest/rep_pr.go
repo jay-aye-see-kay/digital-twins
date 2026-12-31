@@ -2,6 +2,7 @@ package rest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
@@ -240,21 +241,39 @@ func mergeCommitSHA(p prdb.Pull) any {
 
 // branchObj is head or base: a branch of the repository it is in (the base,
 // or for a head a fork), labelled with the repository owner's login. The
-// repository is shown without the viewer's permissions (observed 2026-11-29:
-// head.repo and base.repo have no permissions key), which is what repoObj
-// gives an anonymous viewer. A head whose fork is gone has a null repo and
+// repository is branchRepo's. A head whose fork is gone has a null repo and
 // keeps its label and user (captured 2026-12-02, forks 047).
 func (s *service) branchObj(ctx context.Context, x *exchange, r *orgdb.Repo, owner orgdb.Actor, ref, sha string) (*obj, error) {
 	var repo any
 	if r != nil {
-		o, err := s.repoObj(ctx, x, "", *r)
+		raw, err := s.branchRepo(ctx, x, *r)
 		if err != nil {
 			return nil, err
 		}
-		repo = o
+		repo = raw
 	}
 	return newObj().set("label", owner.Login+":"+ref).set("ref", ref).set(repoWord, repo).
 		set("sha", sha).set("user", x.simpleUser(owner)), nil
+}
+
+// branchRepo is the repository of a branch, made once for an answer, as most pull requests of a
+// list have the same at both ends. It is shown without the viewer's permissions (observed
+// 2026-11-29: head.repo and base.repo have no permissions key), which is what repoObj
+// gives an anonymous viewer.
+func (s *service) branchRepo(ctx context.Context, x *exchange, r orgdb.Repo) (json.RawMessage, error) {
+	if raw, ok := x.branchRepos[r.ID]; ok {
+		return raw, nil
+	}
+	o := s.repoObj(ctx, x, "", r)
+	raw, err := o.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	if x.branchRepos == nil {
+		x.branchRepos = map[int64]json.RawMessage{}
+	}
+	x.branchRepos[r.ID] = raw
+	return raw, nil
 }
 
 // labels are a pull request's labels in creation order (believed: GitHub's

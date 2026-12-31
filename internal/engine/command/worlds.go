@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -275,8 +276,10 @@ var thisBuild = sync.OnceValues(func() (string, error) { //nolint:gochecknogloba
 })
 
 // Build tells one build of a twin's command from any other, as its version doesn't: that is dev
-// for each that isn't a release. It reads the whole executable, so it is only asked for a
-// snapshot (engine.Shell.Save). A program that saves one for a command is of the same version.
+// for each that isn't a release. It is the build ID that the go command writes, which is a hash of
+// all that it was built from, or of a command that was linked without one a hash of all of it,
+// which takes longer than the rest of a start. A program that saves a snapshot for a command is
+// of the same version.
 func Build(executable string) (string, error) {
 	f, err := os.Open(executable) //nolint:gosec // G304: the caller's own command
 	if err != nil {
@@ -284,8 +287,28 @@ func Build(executable string) (string, error) {
 	}
 	defer f.Close() //nolint:errcheck // it was only read
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	id, err := buildID(f)
+	if err == nil && id != nil {
+		_, _ = h.Write(id) // a hash's Write never fails
+	} else if err == nil {
+		_, err = io.Copy(h, f)
+	}
+	if err != nil {
 		return "", fmt.Errorf("which build it is: %w", err)
 	}
 	return fmt.Sprintf("version %s (build %.6x)", engine.Version, h.Sum(nil)), nil
+}
+
+// goBuildID is a build ID as `go tool buildid` says it: hashes of what the command was linked
+// from and of what came of it. One that somebody made up with -buildid looks otherwise.
+var goBuildID = regexp.MustCompile(`[\w-]{20}(/[\w-]{20}){3}`)
+
+// buildID is an executable's, or nil for one without. It leaves the file at its start. The ID is
+// at the start of the file on every platform.
+func buildID(f io.ReadSeeker) ([]byte, error) {
+	head, err := io.ReadAll(io.LimitReader(f, 64<<10))
+	if err == nil {
+		_, err = f.Seek(0, io.SeekStart)
+	}
+	return goBuildID.Find(head), err
 }

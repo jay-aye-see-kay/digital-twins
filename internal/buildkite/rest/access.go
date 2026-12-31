@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -23,15 +22,11 @@ func (h *Handler) authenticate(x *exchange, r *http.Request) error {
 	if !strings.EqualFold(scheme, "Bearer") { // in any case, as HTTP has it (believed)
 		return x.fail(http.StatusUnauthorized, msgUnauthorized)
 	}
-	token, err := h.Read.Who.Token(r.Context(), value)
+	token, there := orgdomain.TokenOf(x.db, value)
 	switch {
-	case errors.Is(err, orgdomain.ErrNotFound) && jwtPattern.MatchString(value):
+	case !there && jwtPattern.MatchString(value):
 		return x.notImplemented("a public-key credential")
-	case errors.Is(err, orgdomain.ErrNotFound):
-		return x.fail(http.StatusUnauthorized, msgUnauthorized)
-	case err != nil:
-		return fmt.Errorf("authenticate: %w", err)
-	case token.ExpiresAt != nil && !h.Clock.Now().Before(*token.ExpiresAt):
+	case !there, token.ExpiresAt != nil && !h.Clock.Now().Before(*token.ExpiresAt):
 		return x.fail(http.StatusUnauthorized, msgUnauthorized)
 	}
 	x.token = token

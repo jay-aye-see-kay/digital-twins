@@ -33,18 +33,15 @@ func (r *Reader) Participants(ctx context.Context, v Viewer, fullName string) ([
 	if err != nil {
 		return nil, fmt.Errorf("participants: %w", err)
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("participants: %w", err)
-	}
+	db := r.p.Read(ctx)
 	g := orgdb.CredentialFrom(ctx).Installation
 	pullsOnly := g != nil && g.Permissions["issues"] == ""
-	return queryAll(ctx, db, statedb.Column[int64], `SELECT author_id FROM issues WHERE repo_id = ?1 AND (NOT ?2 OR pull_id IS NOT NULL)
+	return statedb.All(db, statedb.Column[int64], `SELECT author_id FROM issues WHERE repo_id = ?1 AND (NOT ?2 OR pull_id IS NOT NULL)
 		UNION SELECT c.author_id FROM issue_comments c JOIN issues i ON i.id = c.issue_id WHERE i.repo_id = ?1 AND (NOT ?2 OR i.pull_id IS NOT NULL)
 		UNION SELECT w.author_id FROM reviews w JOIN pulls p ON p.id = w.pull_id WHERE p.repo_id = ?1 AND w.state <> 'pending'
 		UNION SELECT c.author_id FROM review_comments c JOIN pulls p ON p.id = c.pull_id
 			JOIN reviews w ON w.id = c.review_id WHERE p.repo_id = ?1 AND w.state <> 'pending'
-		ORDER BY 1`, repo.ID, pullsOnly)
+		ORDER BY 1`, repo.ID, pullsOnly), nil
 }
 
 // LastMergeMethod is how the viewer last merged one of a repository's pull
@@ -56,15 +53,11 @@ func (r *Reader) LastMergeMethod(ctx context.Context, v Viewer, fullName string)
 	if err != nil {
 		return "", false, fmt.Errorf("last merge method: %w", err)
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return "", false, fmt.Errorf("last merge method: %w", err)
-	}
-	methods, err := queryAll(ctx, db, statedb.Column[string], `SELECT merge_method FROM pulls WHERE repo_id = ? AND merged_at IS NOT NULL AND merge_method IS NOT NULL
+	methods := statedb.All(r.p.Read(ctx), statedb.Column[string], `SELECT merge_method FROM pulls WHERE repo_id = ? AND merged_at IS NOT NULL AND merge_method IS NOT NULL
 		AND merged_by_id = (SELECT id FROM actors WHERE login_key = ?)
 		ORDER BY merged_at DESC, id DESC LIMIT 1`, repo.ID, orgdb.ViewerKey(v))
-	if err != nil || len(methods) == 0 {
-		return "", false, err
+	if len(methods) == 0 {
+		return "", false, nil
 	}
 	return methods[0], true, nil
 }
@@ -101,9 +94,7 @@ func (r *Reader) CommunityFiles(ctx context.Context, v Viewer, fullName string) 
 		return CommunityFiles{}, fmt.Errorf("community files: %w", err)
 	}
 	var out CommunityFiles
-	if err := r.communityFiles(ctx, repo, &out); err != nil {
-		return CommunityFiles{}, err
-	}
+	r.communityFiles(ctx, repo, &out)
 	if repo.Name == ".github" {
 		return out, nil
 	}
@@ -116,24 +107,17 @@ func (r *Reader) CommunityFiles(ctx context.Context, v Viewer, fullName string) 
 	case dot.Visibility != orgdomain.Public:
 		return out, nil // GitHub takes the defaults from a public .github only
 	}
-	return out, r.communityFiles(ctx, dot, &out)
+	r.communityFiles(ctx, dot, &out)
+	return out, nil
 }
 
 // communityFiles sets in out the files repo's default branch has.
-func (r *Reader) communityFiles(ctx context.Context, repo orgdb.Repo, out *CommunityFiles) error {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return fmt.Errorf("community files: %w", err)
-	}
-	paths, err := queryAll(ctx, db, statedb.Column[string], `SELECT f.path FROM git_branches b JOIN git_files f ON f.repo_id = b.repo_id AND f.sha = b.tip_sha
+func (r *Reader) communityFiles(ctx context.Context, repo orgdb.Repo, out *CommunityFiles) {
+	paths := statedb.All(r.p.Read(ctx), statedb.Column[string], `SELECT f.path FROM git_branches b JOIN git_files f ON f.repo_id = b.repo_id AND f.sha = b.tip_sha
 		WHERE b.repo_id = ? AND b.name = ? ORDER BY f.path`, repo.ID, repo.DefaultBranch)
-	if err != nil {
-		return err
-	}
 	for _, p := range paths {
 		if set, ok := communityPaths[strings.ToLower(p)]; ok {
 			set(out)
 		}
 	}
-	return nil
 }

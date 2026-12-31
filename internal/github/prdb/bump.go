@@ -4,100 +4,81 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// bump is one statement that moves updated_at to the write's time: a fixed
-// query (never built from a write) and its arguments after the time. later,
-// for a pull request's bump, is the statement that delays it instead: its
-// arguments are the time, when it becomes readable, then args. lagged, for a
-// push's, is the statement that sends it with the push when the push lag is
-// on (lag.go): its arguments are the moment the push arrives, then args.
+// bump moves updated_at to the write's time on the rows of a table that a condition holds for: a
+// fixed one (never built from a write) and its arguments. Without a table it is of issues, which
+// pull requests are too, and can wait: for the rule's delay, or, a push's (pushed), with the push while the push lag is on
+// (lag.go).
 type bump struct {
-	query  string
-	args   []any
-	later  string
-	lagged string
+	table, where string
+	args         []any
+	pushed       bool
 }
 
 const (
-	// A bump at once supersedes a pending one that is no later than it (a
-	// delayed bump), so the readable updatedAt never goes back. A push's on
-	// its way (later than it) stays pending.
-	bumpPull = `UPDATE issues SET updated_at = ?1,
+	inRepo = `repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`
+	// bumpNow supersedes a pending bump that is no later than it (a delayed bump), so the
+	// readable updatedAt never goes back. A push's on its way (later than it) stays pending.
+	bumpNow = `UPDATE issues SET updated_at = ?1,
 		pending_updated_at = CASE WHEN pending_updated_at > ?1 THEN pending_updated_at END,
 		pending_visible_at = CASE WHEN pending_updated_at > ?1 THEN pending_visible_at END
-		WHERE number = ?2 AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?3)`
-	// A delayed bump while one is pending is dropped (captured).
-	bumpPullLater = `UPDATE issues SET pending_updated_at = ?, pending_visible_at = ? WHERE pending_visible_at IS NULL AND number = ?
-		AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`
-	bumpHeadPulls = `UPDATE issues SET updated_at = ?1,
-		pending_updated_at = CASE WHEN pending_updated_at > ?1 THEN pending_updated_at END,
-		pending_visible_at = CASE WHEN pending_updated_at > ?1 THEN pending_visible_at END
-		WHERE state = 'open' AND pull_id IN (SELECT id FROM pulls WHERE head_branch = ?2 AND head_repo_id = (SELECT id FROM repos WHERE full_name_key = ?3))`
-	// A push's bump on its way is pending until it arrives, at that moment,
-	// superseding a delayed bump pending (which is earlier).
-	bumpHeadPullsLagged = `UPDATE issues SET pending_updated_at = ?1, pending_visible_at = ?1 WHERE state = 'open'
-		AND pull_id IN (SELECT id FROM pulls WHERE head_branch = ?2 AND head_repo_id = (SELECT id FROM repos WHERE full_name_key = ?3))`
+		WHERE `
+	// bumpLater is a delayed bump, by its time and when it is readable. One while another
+	// is pending is dropped (captured).
+	bumpLater = `UPDATE issues SET pending_updated_at = ?1, pending_visible_at = ?2 WHERE pending_visible_at IS NULL AND `
+	// bumpAsPushed is pending until the push arrives, at that moment, and supersedes a delayed
+	// bump pending (which is earlier).
+	bumpAsPushed = `UPDATE issues SET pending_updated_at = ?1, pending_visible_at = ?1 WHERE `
 	// settlePending makes the pending bumps the write's time has reached
 	// plain ones, so a delayed bump after one has become readable is kept.
 	settlePending = `UPDATE issues SET updated_at = pending_updated_at, pending_updated_at = NULL, pending_visible_at = NULL
 		WHERE pending_visible_at <= ?`
-	bumpLabel = `UPDATE labels SET updated_at = ? WHERE name_key = ?
-		AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`
-	bumpMilestone = `UPDATE milestones SET updated_at = ? WHERE number = ?
-		AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`
-	// bumpRetargeted bumps the pull requests the head_ref_deleted of the
-	// pull request numbered retargeted (apply_retarget.go): its row's
-	// writes, as a head is deleted once.
-	bumpRetargeted = `UPDATE issues SET updated_at = ?1,
-		pending_updated_at = CASE WHEN pending_updated_at > ?1 THEN pending_updated_at END,
-		pending_visible_at = CASE WHEN pending_updated_at > ?1 THEN pending_visible_at END
-		WHERE id IN (SELECT e.issue_id FROM issue_events e WHERE e.kind = '` + evAutoBaseChanged + `' AND e.seq = (
-			SELECT MAX(h.seq) FROM issue_events h JOIN issues i ON i.id = h.issue_id
-			WHERE h.kind = '` + evHeadRefDeleted + `' AND i.number = ?2 AND i.repo_id = (SELECT id FROM repos WHERE full_name_key = ?3)))`
-	// bumpBasePulls bumps the open pull requests based on a branch: after a
-	// rename, those it retargeted, as no open pull request is based on a
-	// name that wasn't a branch.
-	bumpBasePulls = `UPDATE issues SET updated_at = ?1,
-		pending_updated_at = CASE WHEN pending_updated_at > ?1 THEN pending_updated_at END,
-		pending_visible_at = CASE WHEN pending_updated_at > ?1 THEN pending_visible_at END
-		WHERE state = 'open' AND pull_id IN (SELECT id FROM pulls WHERE base_branch = ?2 AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?3))`
-	bumpIssueComment  = `UPDATE issue_comments SET updated_at = ? WHERE id = ?`
-	bumpReviewComment = `UPDATE review_comments SET updated_at = ? WHERE id = ?`
-	bumpReview        = `UPDATE reviews SET updated_at = ? WHERE id = ?`
 )
 
 func pullBump(repo string, number int) bump {
-	return bump{query: bumpPull, args: []any{number, key(repo)}, later: bumpPullLater}
+	return bump{where: `number = ? AND ` + inRepo, args: []any{number, key(repo)}}
 }
 
 // headPullsBump is every open pull request whose head is the branch: what a
 // push to it bumps, a fork's pull requests into their bases included.
 func headPullsBump(repo, branch string) bump {
-	return bump{query: bumpHeadPulls, args: []any{branch, key(repo)}}
+	return bump{where: `state = 'open' AND pull_id IN (SELECT id FROM pulls WHERE head_branch = ? AND head_` + inRepo + `)`, args: []any{branch, key(repo)}}
 }
 
 // pushedPullsBump is a push's bump of the open pull requests whose head is
 // the branch, which the push lag delays.
 func pushedPullsBump(repo, branch string) bump {
 	b := headPullsBump(repo, branch)
-	b.lagged = bumpHeadPullsLagged
+	b.pushed = true
 	return b
+}
+
+// movedBump is the pull requests that the write merged another way than by naming them, or moved to
+// another base (apply_reached.go, apply_retarget.go), as their timelines say.
+func movedBump(seq int64) bump {
+	return bump{where: `id IN (SELECT issue_id FROM issue_events WHERE seq = ? AND kind IN ('` + evMerged + `', '` + evAutoBaseChanged + `', '` + evBaseRefChanged + `'))`, args: []any{seq}}
+}
+
+// rowBump is one row of a table by its ID.
+func rowBump(table string, id int64) bump {
+	return bump{table: table, where: `id = ?`, args: []any{id}}
 }
 
 // rule is a bump rule and the rows it names. rows is nil for a rule that
 // bumps nothing. rows runs after the write is applied, so it sees the new
 // state (a renamed label by its new name).
 type rule struct {
-	statedb.BumpRule
+	orgdb.BumpRule
 	rows func(tx statedb.Tx, p write.Payload) []bump
 }
 
 // none is a rule that bumps nothing.
-func none(status statedb.Status, why string) rule {
+func none(status orgdb.Status, why string) rule {
 	return rule{Bumps: "nothing", Status: status, Source: why}
 }
 
@@ -113,7 +94,7 @@ func pull(delayed bool, row string) rule {
 // write is on, at once.
 func issue(source string) rule {
 	return rule{
-		Bumps: "the issue", Status: statedb.Captured, Source: source,
+		Bumps: "the issue", Status: orgdb.Captured, Source: source,
 		rows: rowsOf(func(_ statedb.Tx, pe prdomain.IssueEvent) []bump {
 			repo, number := pe.Issue()
 			return []bump{pullBump(repo, number)}
@@ -146,8 +127,8 @@ func rowsOf[P write.Payload](f func(tx statedb.Tx, p P) []bump) func(statedb.Tx,
 //
 // Each feature declares its own write types' rules, beside their applies; this
 // is all of them, for the tests that observe each rule through the APIs.
-func BumpRules() map[write.Type]statedb.BumpRule {
-	out := map[write.Type]statedb.BumpRule{}
+func BumpRules() map[write.Type]orgdb.BumpRule {
+	out := map[write.Type]orgdb.BumpRule{}
 	for _, f := range features() {
 		for _, c := range f.writes {
 			out[c.Payload.WriteType()] = c.bumps.BumpRule
@@ -157,40 +138,38 @@ func BumpRules() map[write.Type]statedb.BumpRule {
 }
 
 // runBumps returns the updated_at system: it sets updated_at to the write's
-// time on every row the write's rule in the table names.
+// time on every row the write's rule in the table names, and on the pull
+// requests that it moved without naming them.
 func runBumps(table map[write.Type]rule) func(statedb.Tx, write.Write) {
 	return func(tx statedb.Tx, w write.Write) {
 		r := table[w.Type()]
 		if r.rows == nil {
 			return // another module's write, or one that bumps nothing
 		}
-		rows := r.rows(tx, w.Payload)
+		tx.ExecAll(settlePending, ts(w))
 		var delay time.Duration
 		if r.Delayed {
-			s := statedb.Must(consistency.Load(tx.Context(), tx))
+			s := consistency.Load(tx.DB)
 			delay = time.Duration(s.UpdatedAtDelay) * time.Second
 		}
 		lag := pushLag(tx, w)
-		applyBumps(tx, w, rows, delay, lag)
-		if _, _, _, lands := prdomain.LandedOn(w.Payload); !lands {
-			return
+		for _, b := range append(r.rows(tx, w.Payload), movedBump(w.Seq)) {
+			b.apply(tx, w, delay, lag)
 		}
-		tx.ExecAll(bumpReached, ts(w), w.Seq) // merged another way (apply_reached.go)
 	}
 }
 
-// applyBumps runs the bumps a rule named, delaying the pull requests' by
-// delay if it isn't 0, and sending a push's with it by lag if that isn't 0.
-func applyBumps(tx statedb.Tx, w write.Write, rows []bump, delay, lag time.Duration) {
-	tx.ExecAll(settlePending, ts(w))
-	for _, b := range rows {
-		query, args := b.query, append([]any{ts(w)}, b.args...)
-		switch {
-		case delay > 0 && b.later != "":
-			query, args = b.later, append([]any{ts(w), statedb.FormatTime(w.At.Add(delay))}, b.args...)
-		case lag > 0 && b.lagged != "":
-			query, args = b.lagged, append([]any{statedb.FormatTime(w.At.Add(lag))}, b.args...)
-		}
-		tx.ExecAll(query, args...)
+// apply moves the rows' updated_at, that of issues later by delay if it isn't 0, and a push's with it
+// by lag if that isn't 0.
+func (b bump) apply(tx statedb.Tx, w write.Write, delay, lag time.Duration) {
+	switch at := ts(w); {
+	case b.table != "":
+		tx.ExecAll(`UPDATE `+b.table+` SET updated_at = ? WHERE `+b.where, append([]any{at}, b.args...)...)
+	case delay > 0:
+		tx.ExecAll(bumpLater+b.where, append([]any{at, statedb.FormatTime(w.At.Add(delay))}, b.args...)...)
+	case lag > 0 && b.pushed:
+		tx.ExecAll(bumpAsPushed+b.where, append([]any{statedb.FormatTime(w.At.Add(lag))}, b.args...)...)
+	default:
+		tx.ExecAll(bumpNow+b.where, append([]any{at}, b.args...)...)
 	}
 }

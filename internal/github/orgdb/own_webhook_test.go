@@ -41,9 +41,9 @@ func TestRepoWebhook(t *testing.T) {
 		t.Errorf("edited: %+v", edited)
 	}
 	w.do("alice", orgdomain.RepoWebhookPinged{Repo: "acme/api", ID: id})
-	all, err := rd.RepoWebhooks(t.Context(), repo)
-	if err != nil || len(all) != 2 || all[0].ID != id || all[1].ID != second || !all[0].UpdatedAt.Equal(edited.UpdatedAt) {
-		t.Errorf("listed: %+v (%v)", all, err)
+	all := rd.RepoWebhooks(t.Context(), repo)
+	if len(all) != 2 || all[0].ID != id || all[1].ID != second || !all[0].UpdatedAt.Equal(edited.UpdatedAt) {
+		t.Errorf("listed: %+v", all)
 	}
 	w.do("alice", orgdomain.RepoWebhookDeleted{Repo: "acme/api", ID: id})
 	if _, err := rd.RepoWebhook(t.Context(), repo, id); !errors.Is(err, orgdb.ErrNotFound) {
@@ -51,8 +51,8 @@ func TestRepoWebhook(t *testing.T) {
 	}
 	// They go with the repository.
 	w.do("alice", orgdomain.RepoDeleted{Repo: "acme/api"})
-	if all, err := rd.RepoWebhooks(t.Context(), repo); err != nil || len(all) != 0 {
-		t.Errorf("without the repository: %+v (%v)", all, err)
+	if all := rd.RepoWebhooks(t.Context(), repo); len(all) != 0 {
+		t.Errorf("without the repository: %+v", all)
 	}
 }
 
@@ -109,9 +109,9 @@ func TestOrgWebhook(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return rd.OrgWebhooksOver(t.Context(), on)
+		return rd.OrgWebhooksOver(t.Context(), on), nil
 	}
-	of := func(login string) ([]orgdb.OwnWebhook, error) { return rd.OrgWebhooksOf(t.Context(), login) }
+	of := func(login string) ([]orgdb.OwnWebhook, error) { return rd.OrgWebhooksOf(t.Context(), login), nil }
 	for _, c := range []struct {
 		name string
 		find func(string) ([]orgdb.OwnWebhook, error)

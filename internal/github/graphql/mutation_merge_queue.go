@@ -19,7 +19,7 @@ import (
 // as it was asked for, still without a group, as GitHub's is: the next read has the
 // group, or the landing where nothing had to be waited for.
 func (m mutationResolver) EnqueuePullRequest(ctx context.Context, input model.EnqueuePullRequestInput) (*model.EnqueuePullRequestPayload, error) {
-	const mutation, field = "EnqueuePullRequest", "enqueuePullRequest"
+	const field = "enqueuePullRequest"
 	p, err := m.r.lifecyclePull(ctx, field, input.PullRequestID)
 	if err != nil {
 		return nil, err
@@ -30,9 +30,9 @@ func (m mutationResolver) EnqueuePullRequest(ctx context.Context, input model.En
 		return nil, fmt.Errorf("twin: %w", err)
 	}
 	jump := input.Jump != nil && *input.Jump
-	w, err := m.r.commandWrite(ctx, "Mutation."+field, prdomain.PREnqueued{
+	w, err := m.r.commandWrite(ctx, prdomain.PREnqueued{
 		Repo: p.Repository.FullName(), Number: p.Number, SHA: deref(input.ExpectedHeadOid), Jump: jump,
-	}, queueRefusals(ctx, mutation, input.PullRequestID))
+	}, queueRefusals(ctx, input.PullRequestID))
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func (m mutationResolver) EnqueuePullRequest(ctx context.Context, input model.En
 // DequeuePullRequest takes the pull request out of its queue. The answer is the entry
 // as it last stood (Q61).
 func (m mutationResolver) DequeuePullRequest(ctx context.Context, input model.DequeuePullRequestInput) (*model.DequeuePullRequestPayload, error) {
-	const mutation, field = "DequeuePullRequest", "dequeuePullRequest"
+	const field = "dequeuePullRequest"
 	p, err := m.r.lifecyclePull(ctx, field, input.ID)
 	if err != nil {
 		return nil, err
@@ -69,7 +69,7 @@ func (m mutationResolver) DequeuePullRequest(ctx context.Context, input model.De
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)
 	}
-	if err := m.r.command(ctx, "Mutation."+field, prdomain.PRDequeued{Repo: p.Repository.FullName(), Number: p.Number}, queueRefusals(ctx, mutation, input.ID)); err != nil {
+	if err := m.r.command(ctx, prdomain.PRDequeued{Repo: p.Repository.FullName(), Number: p.Number}, queueRefusals(ctx, input.ID)); err != nil {
 		return nil, err
 	}
 	if was == nil {
@@ -84,22 +84,22 @@ func (m mutationResolver) DequeuePullRequest(ctx context.Context, input model.De
 
 // queueRefusals are the two mutations' answers to the check's refusals: GitHub's words
 // where they are known. commandWrite names a case of the queue's own.
-func queueRefusals(ctx context.Context, mutation, id string) refusals {
-	rf := pullRefusals(ctx, mutation, id)
-	field := "Mutation." + lowerFirst(mutation)
-	rf.notAllowed = func() error {
+func queueRefusals(ctx context.Context, id string) refusals {
+	rf := pullRefusals(ctx, id)
+	field := "Mutation." + fieldName(ctx)
+	rf.NotAllowed = func() error {
 		return notImplementedArg(field + ": GitHub's answer to a caller without write (docs/merge-queue.md Q62)")
 	}
-	rf.cases = []refusalCase{
-		{err: prdomain.ErrReviewUnmodelled, detail: func(err error) error {
+	rf.Cases = []refusalCase{
+		{Err: prdomain.ErrReviewUnmodelled, Detail: func(err error) error {
 			return notImplementedArg(field + " " + reviewwrite.WhyUnknown(prdomain.UnknownOf(err)))
 		}},
-		{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
+		{Err: prdomain.ErrProtectionUnmodelled, Detail: func(err error) error {
 			return notImplementedArg(field + ": " + prdomain.ProtectionCase(err))
 		}},
 	}
 	for _, known := range []error{prdomain.ErrAlreadyQueued, prdomain.ErrQueueHead, prdomain.ErrMergeConflicts, prdomain.ErrBranchProtected} {
-		rf.cases = append(rf.cases, refusalCase{err: known, detail: func(err error) error {
+		rf.Cases = append(rf.Cases, refusalCase{Err: known, Detail: func(err error) error {
 			message, _ := prdomain.EnqueueRefusal(err)
 			return unprocessable("%s", message)
 		}})

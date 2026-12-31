@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -66,9 +65,8 @@ func (s *starting) hold(tx statedb.Tx, t trigger, f workflowAt) (held bool) {
 	if err != nil { // whether it does is unknown, which is said as anything else that is
 		run.Listens, run.Unknown = true, err.Error()
 	}
-	runs := statedb.Must(json.Marshal(append(heldRuns(tx.DB, s.write.Seq), run))) //nolint:musttag // the twin's own, read back as it was written
 	tx.Exec(`INSERT INTO held_runs (of, due, runs) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET runs = excluded.runs`,
-		s.write.Seq, statedb.FormatTime(s.write.At.Add(time.Duration(delay)*time.Second)), string(runs))
+		s.write.Seq, statedb.FormatTime(s.write.At.Add(time.Duration(delay)*time.Second)), inJSON(append(heldRuns(tx.DB, s.write.Seq), run)))
 	return true
 }
 
@@ -106,8 +104,7 @@ func toldHeld(tx statedb.Tx, repo int64, p prdomain.WorkflowRunRequested) {
 			continue
 		}
 		runs[i].Told = true
-		all := statedb.Must(json.Marshal(runs)) //nolint:musttag // as above
-		tx.Exec(`UPDATE held_runs SET runs = ? WHERE of = ?`, string(all), of)
+		tx.Exec(`UPDATE held_runs SET runs = ? WHERE of = ?`, inJSON(runs), of)
 		return
 	}
 }

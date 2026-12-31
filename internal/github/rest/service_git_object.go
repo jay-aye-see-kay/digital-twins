@@ -106,11 +106,7 @@ func (s *service) objectRepo(ctx context.Context, x *exchange, v auth.Viewer, ow
 	if err == nil || x.problem == nil || x.problem.status != http.StatusNotFound {
 		return r, err
 	}
-	exists, xerr := s.reader.RepoExists(ctx, owner+"/"+repo)
-	if xerr != nil {
-		return orgdb.Repo{}, fmt.Errorf("repository: %w", xerr)
-	}
-	if !exists {
+	if !s.reader.RepoExists(ctx, owner+"/"+repo) {
 		scope := string(scopeRepo)
 		x.acceptedScopes = &scope
 	}
@@ -123,10 +119,10 @@ func (s *service) objectRepo(ctx context.Context, x *exchange, v auth.Viewer, ow
 // capture shows.
 func (x *exchange) objectRefusals() refusals {
 	return refusals{
-		notAllowed: x.notFound,
-		exists:     x.unrecorded("a git object that exists"),
-		invalid:    x.unrecorded("this object"),
-		reference:  x.unrecorded("an object that names one that isn't there"),
+		NotAllowed: x.notFound,
+		Exists:     x.unrecorded("a git object that exists"),
+		Invalid:    x.unrecorded("this object"),
+		Reference:  x.unrecorded("an object that names one that isn't there"),
 	}
 }
 
@@ -540,7 +536,9 @@ func (s *service) GitGetCommit(ctx context.Context, params oas.GitGetCommitParam
 	if err != nil {
 		return nil, err
 	}
-	x.lastModified = out.Committer.Date
+	if x.lastModified, err = time.Parse(time.RFC3339, out.Committer.Date); err != nil {
+		return nil, fmt.Errorf("commit %s: %w", o.SHA, err)
+	}
 	return &out, nil
 }
 
@@ -567,8 +565,8 @@ func (x *exchange) gitCommit(repo string, repoID int64, o gitmodel.Object) (oas.
 		NodeID:       ids.CommitNode(repoID, o.SHA, c.Committer.When),
 		URL:          x.objectURL(repo, gitmodel.KindCommit, o.SHA),
 		HTMLURL:      webURL + repo + "/commit/" + o.SHA,
-		Author:       oas.GitCommitAuthor{Date: c.Author.When.UTC(), Email: c.Author.Email, Name: c.Author.Name},
-		Committer:    oas.GitCommitCommitter{Date: c.Committer.When.UTC(), Email: c.Committer.Email, Name: c.Committer.Name},
+		Author:       oas.GitCommitAuthor{Date: timestamp(c.Author.When), Email: c.Author.Email, Name: c.Author.Name},
+		Committer:    oas.GitCommitCommitter{Date: timestamp(c.Committer.When), Email: c.Committer.Email, Name: c.Committer.Name},
 		Message:      strings.TrimRight(c.Message, "\n"),
 		Tree:         oas.GitCommitTree{Sha: c.Tree, URL: x.objectURL(repo, gitmodel.KindTree, c.Tree)},
 		Parents:      parents,

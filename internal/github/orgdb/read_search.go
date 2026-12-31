@@ -35,14 +35,8 @@ func (r *Reader) SearchableRepos(ctx context.Context, v Viewer) ([]SearchRepo, e
 	}
 	out := make([]SearchRepo, len(page.Items))
 	for i, repo := range page.Items {
-		stars, err := r.IndexedStars(ctx, repo.ID)
-		if err != nil {
-			return nil, err
-		}
-		forks, err := r.ForkCount(ctx, repo.ID)
-		if err != nil {
-			return nil, err
-		}
+		stars := r.IndexedStars(ctx, repo.ID)
+		forks := r.ForkCount(ctx, repo.ID)
 		out[i] = SearchRepo{Repo: repo, Stars: stars, Forks: forks}
 	}
 	return out, nil
@@ -61,43 +55,22 @@ type SearchAccount struct {
 // GitHub's user search never finds, even for itself (captured: org-users,
 // charlie; search, admin). Accounts are public, so every viewer gets the
 // same.
-func (r *Reader) SearchableAccounts(ctx context.Context) ([]SearchAccount, error) {
-	all, _, err := r.AllAccounts(ctx, 0, everything)
-	if err != nil {
-		return nil, fmt.Errorf("searchable accounts: %w", err)
-	}
+func (r *Reader) SearchableAccounts(ctx context.Context) []SearchAccount {
+	all, _ := r.AllAccounts(ctx, 0, everything)
 	out := make([]SearchAccount, 0, len(all))
 	for _, a := range all {
-		flagged, err := r.Flagged(ctx, a.Login)
-		if err != nil {
-			return nil, err
-		}
-		if flagged {
+		if r.Flagged(ctx, a.Login) {
 			continue
 		}
-		followers, _, err := r.FollowCounts(ctx, a.ID)
-		if err != nil {
-			return nil, err
-		}
-		repos, err := r.PublicRepoCount(ctx, a.Login)
-		if err != nil {
-			return nil, err
-		}
+		followers, _ := r.FollowCounts(ctx, a.ID)
+		repos := r.PublicRepoCount(ctx, a.Login)
 		out = append(out, SearchAccount{Account: a, Followers: followers, PublicRepos: repos})
 	}
-	return out, nil
+	return out
 }
 
 // Flagged reports whether GitHub has flagged the user as spam
 // (orgdomain.UserFlagged); false for anyone else, an unknown login too.
-func (r *Reader) Flagged(ctx context.Context, login string) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read flagged: %w", err)
-	}
-	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT count(*) FROM flagged f JOIN actors a ON a.id = f.user_id WHERE a.login_key = ?`, key(login))
-	if err != nil {
-		return false, err
-	}
-	return n[0] > 0, nil
+func (r *Reader) Flagged(ctx context.Context, login string) bool {
+	return r.db(ctx).Has(`SELECT 1 FROM flagged f JOIN actors a ON a.id = f.user_id WHERE a.login_key = ?`, key(login))
 }

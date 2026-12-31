@@ -81,7 +81,7 @@ func asFresh(t *testing.T, got *statedb.State, plain *statedb.Image) {
 	defer closed(t, fresh)
 	var clocks [2]string
 	for i, p := range []*statedb.State{got, fresh} {
-		if err := statedb.Database(p).QueryRowContext(context.Background(), `SELECT now FROM temp.read_clock`).Scan(&clocks[i]); err != nil {
+		if err := statedb.Database(p).QueryRowContext(t.Context(), `SELECT now FROM temp.read_clock`).Scan(&clocks[i]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -272,8 +272,8 @@ func TestRowsLeftOpen(t *testing.T) {
 	ctx := context.Background()
 	img, plain := reusing(t)
 	p := fromImage(t, img)
-	conn, reads := connOf(t, p), readDB(t, p)
-	rows, err := reads.QueryContext(ctx, `SELECT login FROM a_users ORDER BY id`)
+	conn := connOf(t, p)
+	rows, err := statedb.Database(p).QueryContext(ctx, `SELECT login FROM a_users ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +299,7 @@ func TestATransactionLeftOpen(t *testing.T) {
 	ctx := context.Background()
 	img, plain := reusing(t)
 	p := fromImage(t, img)
-	conn, reads := connOf(t, p), readDB(t, p)
+	conn := connOf(t, p)
 	tx, err := statedb.Database(p).BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -323,7 +323,10 @@ func TestATransactionLeftOpen(t *testing.T) {
 		asFresh(t, next, plain)
 	}
 
-	if _, err := reads.QueryContext(ctx, `SELECT login FROM a_users`); err == nil { //nolint:sqlclosecheck,rowserrcheck // it fails
+	if err := p.Ask(ctx, func(db statedb.DB) error {
+		statedb.All(db, statedb.Column[string], `SELECT login FROM a_users`)
+		return nil
+	}); !errors.Is(err, statedb.ErrFault) {
 		t.Error("a read of a closed state ran")
 	}
 	if err := do(p, newUser(3, "late")); !errors.Is(err, statedb.ErrDatabase) {

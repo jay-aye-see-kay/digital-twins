@@ -49,7 +49,7 @@ func (t *Twin) JobToken(ctx context.Context, job int64, token string) (g orgdb.G
 // JobHandOff is a job of a workflow run as a runner is handed it (prdb.JobHandOff).
 func (t *Twin) JobHandOff(ctx context.Context, job int64) (out prdomain.JobHandOff, err error) {
 	err = t.Exclusive(func() error {
-		return t.state.Ask(ctx, func(db statedb.DB) error { //nolint:contextcheck // the DB has the context
+		return t.state.Ask(ctx, func(db statedb.DB) error {
 			out, err = prdb.JobHandOff(db, job)
 			return err
 		})

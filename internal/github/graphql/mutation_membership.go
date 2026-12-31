@@ -28,8 +28,7 @@ const msgOutsideIsMember = "You cannot specify an organization member to remove 
 // RemoveOutsideCollaborator removes a user who isn't a member from every
 // repository of the organisation.
 func (m mutationResolver) RemoveOutsideCollaborator(ctx context.Context, input model.RemoveOutsideCollaboratorInput) (*model.RemoveOutsideCollaboratorPayload, error) {
-	const mutation = "RemoveOutsideCollaborator"
-	o, err := m.r.ownedOrg(ctx, input.OrganizationID, mutation)
+	o, err := m.r.ownedOrg(ctx, input.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -44,17 +43,11 @@ func (m mutationResolver) RemoveOutsideCollaborator(ctx context.Context, input m
 	case err != nil && !errors.Is(err, orgdb.ErrNotFound):
 		return nil, fmt.Errorf("twin: %w", err)
 	}
-	outside, err := m.r.reader.HasOrgRepoAccess(ctx, o.ID, u.ID)
-	if err != nil {
-		return nil, fmt.Errorf("twin: %w", err)
-	}
-	if outside {
-		if fork, err := m.r.reader.HasPrivateForkOf(ctx, o.ID, u.ID); err != nil {
-			return nil, fmt.Errorf("twin: %w", err)
-		} else if fork {
+	if m.r.reader.HasOrgRepoAccess(ctx, o.ID, u.ID) {
+		if m.r.reader.HasPrivateForkOf(ctx, o.ID, u.ID) {
 			return nil, notImplementedArg("removing a user who has forks of the organization's private repositories (GitHub deletes them)")
 		}
-		if err := m.r.command(ctx, "Mutation.removeOutsideCollaborator", orgdomain.OutsideCollaboratorRemoved{Org: o.Login, User: u.Login}, refusals{}); err != nil {
+		if err := m.r.command(ctx, orgdomain.OutsideCollaboratorRemoved{Org: o.Login, User: u.Login}, refusals{}); err != nil {
 			return nil, err
 		}
 	}
@@ -74,5 +67,5 @@ func (r *Resolver) nodeUser(ctx context.Context, id string) (orgdb.Account, erro
 			return orgdb.Account{}, fmt.Errorf("twin: %w", err)
 		}
 	}
-	return orgdb.Account{}, notFound("Could not resolve to a node with the global id of '%s'.", id)
+	return orgdb.Account{}, unresolvable(id)
 }

@@ -129,7 +129,7 @@ The constants, with the limit that makes each true:
 | `allow_merge_commit`, `allow_squash_merge`, `allow_rebase_merge` | `repo_settings_changed`, `repo_created`; all `true` when nothing sets them (captured) | push (declared `mergeSettingsBelowPush`) |
 | `allow_auto_merge`, `allow_update_branch`, `delete_branch_on_merge`, `squash_merge_commit_title`/`_message`, `merge_commit_title`/`_message` | `repo_settings_changed`, GitHub's defaults when nothing sets them (`false`, `COMMIT_OR_PR_TITLE`/`COMMIT_MESSAGES`, `MERGE_MESSAGE`/`PR_TITLE`; captured) | push (declared `mergeSettingsBelowPush`) |
 | `use_squash_pr_title_as_default` | derived from the squash title (`UseSquashPRTitleAsDefault`); **2022-11-28 only** | push |
-| `size` | derived: the repository's distinct file contents in KB, rounded up, 0 with no commits (`prdb` `repo_size` system). GitHub's is storage on disk, so replay declares its value (`causeStorageSize`) and compares its type | everyone |
+| `size` | derived: the repository's distinct file contents in KB, rounded up, 0 with no commits (`prdb`'s `insertFiles`). GitHub's is storage on disk, "calculated hourly", so replay declares its value (`causeStorageSize`) and compares its type | everyone |
 | `license` | `null`: no write is of a licence file the twin detects (a documented constant) | everyone |
 | `network_count` | the fork network's size less one (`repos.network_id`) | everyone (`repos/get`) |
 | `temp_clone_token` | `""` on a public repository, `null` for an anonymous caller, else 29 base32 characters from the viewer and the repository id, so it is stable across reads (GitHub's is random: `causeGitHubRandom`). The twin's git server doesn't accept it | everyone (`repos/get`) |

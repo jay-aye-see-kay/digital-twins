@@ -130,8 +130,8 @@ func TestEmailVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := rd.Emails(ctx, bob)
-	if err != nil || len(got) != 2 || got[0].Visibility == nil || *got[0].Visibility != string(orgdomain.EmailPrivate) || got[1].Visibility != nil {
-		t.Errorf("the primary's visibility: %+v %v", got, err)
+	got := rd.Emails(ctx, bob)
+	if len(got) != 2 || got[0].Visibility == nil || *got[0].Visibility != string(orgdomain.EmailPrivate) || got[1].Visibility != nil {
+		t.Errorf("the primary's visibility: %+v", got)
 	}
 }

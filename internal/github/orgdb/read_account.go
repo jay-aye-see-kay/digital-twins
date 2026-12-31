@@ -2,8 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -47,47 +45,24 @@ const (
 	KindBot          = "Bot"
 )
 
-const accountColumns = `a.id, a.kind, a.login, a.name, a.description, a.email, a.location, a.created_at, a.updated_at, a.time_zone`
+const accountColumns = `a.id, a.kind, a.login, a.name, a.description, a.email, a.location, a.created_at, a.updated_at, COALESCE(a.time_zone, '')`
 
-func scanAccount(scan func(dest ...any) error, extra ...any) (Account, error) {
-	var (
-		a                      Account
-		name, desc, email, loc sql.NullString
-		created, updated       string
-		zone                   sql.NullString
-	)
-	dest := append([]any{&a.ID, &a.Kind, &a.Login, &name, &desc, &email, &loc, &created, &updated, &zone}, extra...)
+func scanAccount(scan scanFunc) (Account, error) { return scanAccountAnd(scan) }
+
+// scanAccountAnd is scanAccount of a row that goes on with extra.
+func scanAccountAnd(scan scanFunc, extra ...any) (Account, error) {
+	var a Account
+	dest := append([]any{&a.ID, &a.Kind, &a.Login, &a.Name, &a.Description, &a.Email, &a.Location, statedb.ScanTime(&a.CreatedAt), statedb.ScanTime(&a.UpdatedAt), &a.TimeZone}, extra...)
 	if err := scan(dest...); err != nil {
 		return Account{}, err
 	}
-	a.Name, a.Description, a.Email, a.Location = nullable(name), nullable(desc), nullable(email), nullable(loc)
-	var err error
-	a.TimeZone = zone.String
-	if a.CreatedAt, err = statedb.ParseTime(created); err != nil {
-		return Account{}, fmt.Errorf("%w: account %d created_at: %w", statedb.ErrDatabase, a.ID, err)
-	}
 	a.Legacy = a.CreatedAt.Before(LegacyNodesBefore())
-	if a.UpdatedAt, err = statedb.ParseTime(updated); err != nil {
-		return Account{}, fmt.Errorf("%w: account %d updated_at: %w", statedb.ErrDatabase, a.ID, err)
-	}
 	return a, nil
 }
 
 // account runs one lookup of an account by a condition on actors a.
 func (r *Reader) account(ctx context.Context, what, cond string, arg any) (Account, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Account{}, fmt.Errorf("read %s: %w", what, err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Account, error) { return scanAccount(rows.Scan) },
-		`SELECT `+accountColumns+` FROM actors a WHERE `+cond, arg)
-	if err != nil {
-		return Account{}, err
-	}
-	if len(rows) == 0 {
-		return Account{}, fmt.Errorf("%w: %s", ErrNotFound, what)
-	}
-	return rows[0], nil
+	return lookup(r.db(ctx), what, scanAccount, `SELECT `+accountColumns+` FROM actors a WHERE `+cond, arg)
 }
 
 // User returns the user with the login, or ErrNotFound: an organisation's
@@ -111,21 +86,16 @@ func (r *Reader) Bot(ctx context.Context, login string) (Account, error) {
 // AccountByID returns the account with the database ID if its kind is one of
 // kinds, or ErrNotFound. Node IDs resolve through it.
 func (r *Reader) AccountByID(ctx context.Context, id int64, kinds ...string) (Account, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Account{}, fmt.Errorf("read account: %w", err)
+	a, err := r.account(ctx, fmt.Sprintf("account %d", id), `a.id = ?`, id)
+	if err == nil && !slices.Contains(kinds, a.Kind) {
+		return Account{}, fmt.Errorf("%w: account %d", ErrNotFound, id)
 	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Account, error) { return scanAccount(rows.Scan) },
-		`SELECT `+accountColumns+` FROM actors a WHERE a.id = ?`, id)
-	if err != nil {
-		return Account{}, err
-	}
-	for _, a := range rows {
-		if slices.Contains(kinds, a.Kind) {
-			return a, nil
-		}
-	}
-	return Account{}, fmt.Errorf("%w: account %d", ErrNotFound, id)
+	return a, err
+}
+
+// AccountOf is the account that a row has the ID of, which is there: accounts don't go.
+func (r *Reader) AccountOf(ctx context.Context, id int64) Account {
+	return statedb.Must(r.account(ctx, "", `a.id = ?`, id))
 }
 
 // Org is an organisation as a viewer sees it.
@@ -242,63 +212,44 @@ const (
 		EXISTS (SELECT 1 FROM memberships vm WHERE vm.org_id = a.id AND vm.state = 'active' AND vm.role = 'admin'
 			AND vm.user_id = (SELECT id FROM actors WHERE login_key = ? AND kind = 'User')),
 		o.settings,
-		o.plan_name, o.plan_space, o.plan_private_repos, o.plan_seats,
+		o.plan_name, COALESCE(o.plan_space, 0), COALESCE(o.plan_private_repos, 0), COALESCE(o.plan_seats, 0),
 		o.public_repos, o.private_repos, o.filled_seats, o.collaborators,
 		(SELECT COALESCE(SUM(dr.size), 0) FROM repos dr WHERE dr.owner_id = a.id)`
 	orgFrom = ` FROM actors a JOIN orgs o ON o.actor_id = a.id`
 )
 
-func scanOrg(scan func(dest ...any) error) (Org, error) {
-	var o Org
+func scanOrg(scan scanFunc) (Org, error) {
 	var (
-		member, owner                   int
-		settings                        string
-		planName                        sql.NullString
-		planSpace, planRepos, planSeats sql.NullInt64
-		public, private, seats          int
-		collaborators, diskUsage        int
+		o        Org
+		s        OrgSettings
+		m        OrgMemberDetail
+		planName *string
+		plan     Plan
+		err      error
 	)
-	a, err := scanAccount(scan, &member, &owner, &settings,
-		&planName, &planSpace, &planRepos, &planSeats, &public, &private, &seats, &collaborators, &diskUsage)
-	if err != nil {
+	if o.Account, err = scanAccountAnd(scan, &o.ViewerIsMember, &o.ViewerIsOwner, statedb.ScanJSON(&s.Settings),
+		&planName, &plan.Space, &plan.PrivateRepos, &plan.Seats, &o.PublicRepos, &m.PrivateRepos, &m.FilledSeats, &s.Collaborators, &s.DiskUsage); err != nil {
 		return Org{}, err
 	}
-	var s orgdomain.Settings
-	if err := json.Unmarshal([]byte(settings), &s); err != nil {
-		return Org{}, fmt.Errorf("%w: organisation %d settings: %w", statedb.ErrDatabase, a.ID, err)
-	}
-	o.Account, o.ViewerIsMember, o.ViewerIsOwner, o.PublicRepos = a, member != 0, owner != 0, public
 	o.Public = OrgPublicSettings{
 		HasOrganizationProjects: s.HasOrganizationProjects, HasRepositoryProjects: s.HasRepositoryProjects,
 		WebCommitSignoffRequired: s.WebCommitSignoffRequired,
 	}
 	if o.ViewerIsOwner {
-		o.Settings = &OrgSettings{Settings: s, Collaborators: collaborators, DiskUsage: diskUsage}
+		o.Settings = &s
 	}
 	if o.ViewerIsMember {
-		d := &OrgMemberDetail{PrivateRepos: private, FilledSeats: seats, Settings: memberSettings(s)}
-		if planName.Valid {
-			d.Plan = &Plan{Name: planName.String, Space: int(planSpace.Int64), PrivateRepos: int(planRepos.Int64), Seats: int(planSeats.Int64)}
+		m.Settings = memberSettings(s.Settings)
+		if planName != nil {
+			plan.Name, m.Plan = *planName, &plan
 		}
-		o.Member = d
+		o.Member = &m
 	}
 	return o, nil
 }
 
 func (r *Reader) org(ctx context.Context, v Viewer, what, cond string, arg any) (Org, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Org{}, fmt.Errorf("read organisation: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Org, error) { return scanOrg(rows.Scan) },
-		`SELECT `+orgColumns+orgFrom+` WHERE `+cond, key(string(v)), key(string(v)), arg)
-	if err != nil {
-		return Org{}, err
-	}
-	if len(rows) == 0 {
-		return Org{}, fmt.Errorf("%w: %s", ErrNotFound, what)
-	}
-	return rows[0], nil
+	return lookup(r.db(ctx), what, scanOrg, `SELECT `+orgColumns+orgFrom+` WHERE `+cond, key(string(v)), key(string(v)), arg)
 }
 
 // Org returns the organisation with the login, or ErrNotFound. Every viewer
@@ -332,15 +283,7 @@ func (r *Reader) UserOrgs(ctx context.Context, v Viewer, user string, page state
 		Args:       []any{key(user), key(string(v)), key(string(v))},
 		ID:         accountID, Page: page, Scan: scanOrg,
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Org]{}, fmt.Errorf("read organisations: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[Org]{}, fmt.Errorf("list organisations: %w", err)
-	}
-	return out, nil
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // PublicOrgs lists the organisations a user is a public, active member of,
@@ -362,33 +305,18 @@ func (r *Reader) PublicOrgs(ctx context.Context, v Viewer, user string, page sta
 		Args:       []any{key(user)},
 		ID:         accountID, Page: page, Scan: scanOrg,
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Org]{}, fmt.Errorf("read organisations: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[Org]{}, fmt.Errorf("list public organisations: %w", err)
-	}
-	return out, nil
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // AllOrgs is GitHub's list of every organisation, in the order of their IDs,
 // from the first with an ID above since: at most limit of them, and whether
 // there are more.
-func (r *Reader) AllOrgs(ctx context.Context, since int64, limit int) ([]Account, bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, false, fmt.Errorf("read organisations: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Account, error) { return scanAccount(rows.Scan) },
+func (r *Reader) AllOrgs(ctx context.Context, since int64, limit int) ([]Account, bool) {
+	rows := statedb.All(r.db(ctx), byRow(scanAccount),
 		`SELECT `+accountColumns+` FROM actors a WHERE a.kind = 'Organization' AND a.id > ? ORDER BY a.id LIMIT ?`,
 		since, limit+1)
-	if err != nil {
-		return nil, false, fmt.Errorf("list all organisations: %w", err)
-	}
 	if len(rows) > limit {
-		return rows[:limit], true, nil
+		return rows[:limit], true
 	}
-	return rows, false, nil
+	return rows, false
 }

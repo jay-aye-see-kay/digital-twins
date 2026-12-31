@@ -50,9 +50,6 @@ const (
 // visibility and the social accounts, a key's write or admin scope to add
 // it and its admin scope to delete it), or the operation's 404 (believed).
 func (s *service) selfWriter(ctx context.Context, x *exchange, v auth.Viewer) (orgdb.Account, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Account{}, err
-	}
 	a, err := s.user(ctx, x, v, genericDocs)
 	if err != nil {
 		return orgdb.Account{}, err
@@ -88,10 +85,7 @@ func (s *service) UsersUpdateAuthenticated(ctx context.Context, req oas.OptUsers
 		return nil, err
 	}
 	b := req.Value
-	prof, err := s.reader.Profile(ctx, a.ID)
-	if err != nil {
-		return nil, fmt.Errorf("profile: %w", err)
-	}
+	prof := s.reader.Profile(ctx, a.ID)
 	p := orgdomain.UserProfileChanged{
 		Login: a.Login,
 		Name:  unlessSame(sentString(b.Name.Get()), a.Name), Email: unlessSame(sentString(b.Email.Get()), a.Email),
@@ -110,7 +104,7 @@ func (s *service) UsersUpdateAuthenticated(ctx context.Context, req oas.OptUsers
 		}
 	}
 	if p != (orgdomain.UserProfileChanged{Login: a.Login}) {
-		if err := s.command(x, v, p, refusals{invalid: x.invalidField(resourceUser, "profile", "")}); err != nil {
+		if err := s.command(x, v, p, refusals{Invalid: x.invalidField(resourceUser, "profile", "")}); err != nil {
 			return nil, err
 		}
 		if a, err = s.reader.User(ctx, a.Login); err != nil {
@@ -127,16 +121,13 @@ func (s *service) UsersUpdateAuthenticated(ctx context.Context, req oas.OptUsers
 // verifiedEmail is nil if the address is one of the viewer's verified ones
 // (the noreply address included), else the 422.
 func (s *service) verifiedEmail(ctx context.Context, x *exchange, a orgdb.Account, email string) error {
-	all, err := s.reader.Emails(ctx, a)
-	if err != nil {
-		return fmt.Errorf("emails: %w", err)
-	}
+	all := s.reader.Emails(ctx, a)
 	for _, e := range all {
 		if e.Verified && strings.EqualFold(e.Email, email) {
 			return nil
 		}
 	}
-	err = x.invalidField(resourceUser, "profile_email", msgEmailNotVerified)()
+	err := x.invalidField(resourceUser, "profile_email", msgEmailNotVerified)()
 	// GitHub links its old reference page here (captured: org-writes
 	// profile-1 005).
 	x.problem.docs = "https://docs.github.com/rest/reference/users#update-the-authenticated-user"
@@ -155,10 +146,7 @@ func (s *service) UsersSetPrimaryEmailVisibilityForAuthenticatedUser(ctx context
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.Emails(ctx, a)
-	if err != nil {
-		return nil, fmt.Errorf("emails: %w", err)
-	}
+	all := s.reader.Emails(ctx, a)
 	vis := orgdomain.EmailVisibility(req.Visibility)
 	now := ""
 	for _, e := range all {
@@ -168,13 +156,11 @@ func (s *service) UsersSetPrimaryEmailVisibilityForAuthenticatedUser(ctx context
 	}
 	if now != string(vis) {
 		if err := s.command(x, v, orgdomain.UserEmailVisibilitySet{Login: a.Login, Visibility: vis}, refusals{
-			reference: x.invalidField("Email", "visibility", msgNoPrimaryEmail),
+			Reference: x.invalidField("Email", "visibility", msgNoPrimaryEmail),
 		}); err != nil {
 			return nil, err
 		}
-		if all, err = s.reader.Emails(ctx, a); err != nil {
-			return nil, fmt.Errorf("emails: %w", err)
-		}
+		all = s.reader.Emails(ctx, a)
 	}
 	out := oas.UsersSetPrimaryEmailVisibilityForAuthenticatedUserOKApplicationJSON(emailPage(all, pagination{page: 1, perPage: int64(max(len(all), 1))}))
 	return &out, nil
@@ -198,8 +184,8 @@ func (s *service) addKey(x *exchange, v auth.Viewer, a orgdb.Account, use orgdom
 		invalid = func() error { return x.notImplemented("a key without a title (what GitHub names it wasn't seen)") }
 	}
 	w, err := s.commandWrite(x, v, orgdomain.SSHKeyAdded{Login: a.Login, Use: use, Title: title.Value, Key: key}, refusals{
-		exists:  x.invalidField(resource, fieldKey, msgKeyInUse),
-		invalid: invalid,
+		Exists:  x.invalidField(resource, fieldKey, msgKeyInUse),
+		Invalid: invalid,
 	})
 	if err != nil {
 		return 0, err
@@ -248,7 +234,7 @@ func (s *service) removeKey(ctx context.Context, id int64, use orgdomain.SSHKeyU
 	if _, err := s.ownKey(ctx, x, a, id, use); err != nil {
 		return err
 	}
-	return s.command(x, v, orgdomain.SSHKeyRemoved{Login: a.Login, ID: id}, refusals{reference: x.notFound})
+	return s.command(x, v, orgdomain.SSHKeyRemoved{Login: a.Login, ID: id}, refusals{Reference: x.notFound})
 }
 
 // UsersCreateSSHSigningKeyForAuthenticatedUser is POST
@@ -284,9 +270,9 @@ func (s *service) UsersDeleteSSHSigningKeyForAuthenticatedUser(ctx context.Conte
 // socialRefusals are the social account writes' 422s (all believed).
 func (x *exchange) socialRefusals() refusals {
 	return refusals{
-		exists:    x.invalidField(resourceSocialAccount, fieldAccountURLs, msgSocialTaken),
-		invalid:   x.invalidField(resourceSocialAccount, fieldAccountURLs, msgSocialInvalid),
-		reference: x.invalidField(resourceSocialAccount, fieldAccountURLs, msgSocialNotLinked),
+		Exists:    x.invalidField(resourceSocialAccount, fieldAccountURLs, msgSocialTaken),
+		Invalid:   x.invalidField(resourceSocialAccount, fieldAccountURLs, msgSocialInvalid),
+		Reference: x.invalidField(resourceSocialAccount, fieldAccountURLs, msgSocialNotLinked),
 	}
 }
 
@@ -303,7 +289,7 @@ func (s *service) UsersAddSocialAccountForAuthenticatedUser(ctx context.Context,
 		return nil, err
 	}
 	rf := x.socialRefusals()
-	rf.invalid = func() error {
+	rf.Invalid = func() error {
 		if s.tooManySocial(ctx, a, len(req.AccountUrls)) {
 			return x.invalidField(resourceSocialAccount, fieldAccountURLs, msgSocialTooMany)()
 		}

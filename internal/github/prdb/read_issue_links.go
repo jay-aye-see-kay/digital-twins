@@ -34,10 +34,7 @@ type IssueLinks struct {
 // LinkedIssue is the issue, or a pull request's, that something else names by its database
 // ID: ErrNotFound where the viewer isn't shown it, by their token's permissions too.
 func (r *Reader) LinkedIssue(ctx context.Context, v Viewer, issueID int64) (Issue, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Issue{}, err
-	}
+	e := r.env(ctx, v)
 	found, err := e.visibleIssues(ctx, []int64{issueID})
 	if err != nil {
 		return Issue{}, err
@@ -59,24 +56,19 @@ func (l IssueLinks) PercentCompleted() int {
 
 // IssueLinks reads the counts for an issue the viewer can read.
 func (r *Reader) IssueLinks(ctx context.Context, v Viewer, issueID int64) (IssueLinks, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return IssueLinks{}, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requireIssue(ctx, issueID); err != nil {
 		return IssueLinks{}, err
 	}
 	var l IssueLinks
-	row := e.db.QueryRowContext(ctx, `SELECT
+	e.db.Row(`SELECT
 		(SELECT COUNT(*) FROM sub_issues WHERE parent_id = ?1),
 		(SELECT COUNT(*) FROM sub_issues s JOIN issues c ON c.id = s.issue_id WHERE s.parent_id = ?1 AND c.state <> 'open'),
 		(SELECT COUNT(*) FROM issue_blocks b JOIN issues c ON c.id = b.blocking_id WHERE b.issue_id = ?1 AND c.state = 'open'),
 		(SELECT COUNT(*) FROM issue_blocks b JOIN issues c ON c.id = b.issue_id WHERE b.blocking_id = ?1 AND c.state = 'open'),
 		(SELECT COUNT(*) FROM issue_blocks WHERE issue_id = ?1),
-		(SELECT COUNT(*) FROM issue_blocks WHERE blocking_id = ?1)`, issueID)
-	if err := row.Scan(&l.SubTotal, &l.SubCompleted, &l.BlockedBy, &l.Blocking, &l.TotalBlockedBy, &l.TotalBlocking); err != nil {
-		return IssueLinks{}, fmt.Errorf("%w: issue links: %w", statedb.ErrDatabase, err)
-	}
+		(SELECT COUNT(*) FROM issue_blocks WHERE blocking_id = ?1)`, []any{issueID},
+		&l.SubTotal, &l.SubCompleted, &l.BlockedBy, &l.Blocking, &l.TotalBlockedBy, &l.TotalBlocking)
 	return l, nil
 }
 
@@ -86,11 +78,8 @@ func (r *Reader) IssueLinks(ctx context.Context, v Viewer, issueID int64) (Issue
 func (e *env) visibleIssues(ctx context.Context, issueIDs []int64) ([]Issue, error) {
 	var out []Issue
 	for _, id := range issueIDs {
-		rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (issueRow, error) { return scanIssue(rows.Scan) },
+		rows := statedb.All(e.db, func(rows *sql.Rows) (issueRow, error) { return scanIssue(rows.Scan) },
 			`SELECT `+issueColumns+` `+issueFrom+` WHERE `+orgdb.RepoVisible+` AND `+issuesShown(ctx, e.v)+` AND i.id = ?`, orgdb.AccessKey(ctx, e.v), id)
-		if err != nil {
-			return nil, err
-		}
 		if len(rows) == 0 {
 			continue
 		}
@@ -105,20 +94,14 @@ func (e *env) visibleIssues(ctx context.Context, issueIDs []int64) ([]Issue, err
 
 // linkedIssues is the visible issues a query of one column of IDs names.
 func (e *env) linkedIssues(ctx context.Context, issueID int64, query string) ([]Issue, error) {
-	linked, err := queryAll(ctx, e.db, statedb.Column[int64], query, issueID)
-	if err != nil {
-		return nil, err
-	}
+	linked := statedb.All(e.db, statedb.Column[int64], query, issueID)
 	return e.visibleIssues(ctx, linked)
 }
 
 // SubIssues lists an issue's sub-issues in priority order (captured:
 // issues-rest 226 and 232, the second after a reprioritize), by position.
 func (r *Reader) SubIssues(ctx context.Context, v Viewer, issueID int64, page statedb.PageArgs) (statedb.Paged[Issue], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Issue]{}, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requireIssue(ctx, issueID); err != nil {
 		return statedb.Paged[Issue]{}, err
 	}
@@ -132,10 +115,7 @@ func (r *Reader) SubIssues(ctx context.Context, v Viewer, issueID int64, page st
 // ParentIssue is the issue's parent, ErrNotFound when it has none or the
 // viewer can't read it (captured: issues-rest 228 and 229).
 func (r *Reader) ParentIssue(ctx context.Context, v Viewer, issueID int64) (Issue, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Issue{}, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requireIssue(ctx, issueID); err != nil {
 		return Issue{}, err
 	}
@@ -171,10 +151,7 @@ func (r *Reader) Blocking(ctx context.Context, v Viewer, issueID int64, order De
 }
 
 func (r *Reader) dependencies(ctx context.Context, v Viewer, issueID int64, query, other string, order DependencyOrder, page statedb.PageArgs) (statedb.Paged[Issue], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Issue]{}, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requireIssue(ctx, issueID); err != nil {
 		return statedb.Paged[Issue]{}, err
 	}
@@ -209,17 +186,14 @@ func (p PinnedIssue) NodeID() string { return ids.NodeInRepo(ids.PinnedIssue, p.
 
 type pinRow struct {
 	id, issueID, by int64
-	at              string
+	at              time.Time
 }
 
 func (e *env) pinned(ctx context.Context, cond string, args ...any) ([]PinnedIssue, error) {
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pinRow, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (pinRow, error) {
 		var p pinRow
-		return p, rows.Scan(&p.id, &p.issueID, &p.by, &p.at)
+		return p, rows.Scan(&p.id, &p.issueID, &p.by, statedb.ScanTime(&p.at))
 	}, `SELECT p.id, p.issue_id, p.pinned_by, p.pinned_at FROM pinned_issues p JOIN issues i ON i.id = p.issue_id WHERE `+cond+` ORDER BY p.id`, args...)
-	if err != nil {
-		return nil, err
-	}
 	var out []PinnedIssue
 	for _, p := range rows {
 		is, err := e.visibleIssues(ctx, []int64{p.issueID})
@@ -229,15 +203,8 @@ func (e *env) pinned(ctx context.Context, cond string, args ...any) ([]PinnedIss
 		if len(is) == 0 {
 			continue
 		}
-		by, err := e.account(ctx, p.by)
-		if err != nil {
-			return nil, err
-		}
-		at, err := parseTime(p.at, "pinned_at", p.id)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, PinnedIssue{ID: p.id, RepoID: is[0].RepoID, Issue: is[0], PinnedBy: by, PinnedAt: at})
+		by := e.account(ctx, p.by)
+		out = append(out, PinnedIssue{ID: p.id, RepoID: is[0].RepoID, Issue: is[0], PinnedBy: by, PinnedAt: p.at})
 	}
 	return out, nil
 }
@@ -246,10 +213,7 @@ func (e *env) pinned(ctx context.Context, cond string, args ...any) ([]PinnedIss
 // pinned (believed), by position. The repository is visible to the viewer or
 // ErrNotFound.
 func (r *Reader) PinnedIssues(ctx context.Context, v Viewer, repoID int64, page statedb.PageArgs) (statedb.Paged[PinnedIssue], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[PinnedIssue]{}, err
-	}
+	e := r.env(ctx, v)
 	all, err := e.pinned(ctx, `i.repo_id = ?`, repoID)
 	if err != nil {
 		return statedb.Paged[PinnedIssue]{}, err
@@ -259,10 +223,7 @@ func (r *Reader) PinnedIssues(ctx context.Context, v Viewer, repoID int64, page 
 
 // PinOf is the issue's pin, ok false when it isn't pinned.
 func (r *Reader) PinOf(ctx context.Context, v Viewer, issueID int64) (PinnedIssue, bool, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return PinnedIssue{}, false, err
-	}
+	e := r.env(ctx, v)
 	all, err := e.pinned(ctx, `p.issue_id = ?`, issueID)
 	if err != nil || len(all) == 0 {
 		return PinnedIssue{}, false, err

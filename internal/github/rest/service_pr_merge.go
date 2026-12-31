@@ -74,9 +74,6 @@ const msgMerged = "Pull Request successfully merged"
 // pull request merged, 200 with the merge commit's SHA.
 func (s *service) PullsMerge(ctx context.Context, req oas.OptNilPullsMergeReq, params oas.PullsMergeParams) (oas.PullsMergeRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err

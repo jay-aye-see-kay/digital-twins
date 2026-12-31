@@ -1,11 +1,11 @@
 package prdb
 
 import (
-	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -196,8 +196,7 @@ func setActions(tx statedb.Tx, run int64, actions []prdomain.CheckAction) {
 	if len(actions) == 0 {
 		return
 	}
-	text := statedb.Must(json.Marshal(actions))
-	tx.Exec(`UPDATE check_runs SET actions = ? WHERE id = ?`, string(text), run)
+	tx.Exec(`UPDATE check_runs SET actions = ? WHERE id = ?`, inJSON(actions), run)
 }
 
 // suiteOfNew is the suite a new run is in: the one that a GitHub Actions job names, its
@@ -268,7 +267,7 @@ func jobTimes(db statedb.DB, set map[string]any, was string, p prdomain.CheckRun
 	case was != string(prdomain.CheckInProgress) && p.Runner == nil:
 		set["no_outputs"] = 1
 	case p.Outputs != nil:
-		set["outputs"] = string(statedb.Must(json.Marshal(p.Outputs)))
+		set["outputs"] = inJSON(p.Outputs)
 	default:
 		var suite int64
 		if db.Get(`SELECT suite_id FROM check_runs WHERE id = ? AND job IS NOT NULL`, []any{p.Run}, &suite) {
@@ -318,6 +317,8 @@ func applyCheckRunUpdated(tx statedb.Tx, w write.Write, p prdomain.CheckRunUpdat
 	}
 	if p.StartedAt != nil {
 		set["started_at"] = statedb.FormatTime(*p.StartedAt)
+	} else if p.Runner != nil { // a job starts as it gets one
+		set["started_at"] = ts(w)
 	}
 	if p.DetailsURL != nil {
 		set["details_url"] = *p.DetailsURL
@@ -352,10 +353,10 @@ func checkFeature() feature {
 		// What they bump (card 140): a check run is on a commit, not on a pull request, and moves
 		// nothing (believed: docs/domain-checks.md C9).
 		writes: []change{
-			{statedb.Checked(checkCheckRunCreated, applyCheckRunCreated), none(statedb.Believed, why)},
-			{statedb.Checked(checkCheckRunUpdated, applyCheckRunUpdated), none(statedb.Believed, why)},
+			{statedb.Checked(checkCheckRunCreated, applyCheckRunCreated), none(orgdb.Believed, why)},
+			{statedb.Checked(checkCheckRunUpdated, applyCheckRunUpdated), none(orgdb.Believed, why)},
 			// A button pressed is told to the run's App, by its webhook, and to nobody else.
-			{statedb.Checked(checkCheckRunActionRequested, nil), none(statedb.Believed, "a button pressed changes no check, and moves nothing")},
+			{statedb.Checked(checkCheckRunActionRequested, nil), none(orgdb.Believed, "a button pressed changes no check, and moves nothing")},
 		},
 	}
 }

@@ -29,7 +29,7 @@ import (
 // x is a request nobody made: its viewer and credential are p.Credential's,
 // so s's representations answer as a GET with that installation's token would.
 // What the twin can't render is x.notImplemented, which withholds the
-// delivery with the reason; any other error breaks the twin.
+// delivery with the reason; any other error is a fault of the twin's.
 type payloadBuilder func(ctx context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error)
 
 // actionEdited is the action whose payload has changes.
@@ -213,10 +213,7 @@ func (s *service) payloadRepo(ctx context.Context, x *exchange, p webhook.Payloa
 	if err != nil {
 		return fmt.Errorf("payload repository: %w", err)
 	}
-	repo, err := s.repoObj(ctx, x, x.viewer, r)
-	if err != nil {
-		return err
-	}
+	repo := s.repoObj(ctx, x, x.viewer, r)
 	repo.without("permissions")
 	if _, push := p.About.(webhook.AboutPush); push {
 		x.pushRepository(repo, r)

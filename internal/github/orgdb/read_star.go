@@ -78,51 +78,24 @@ const starID = "s.id"
 // StarCounts is a repository's stargazers and watchers (GitHub's
 // subscribers: users subscribed to it, not those ignoring it), every one
 // whether or not the viewer can see who they are.
-func (r *Reader) StarCounts(ctx context.Context, repoID int64) (stars, subscribers int, err error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return 0, 0, fmt.Errorf("read star counts: %w", err)
-	}
-	type counts struct{ stars, subscribers int }
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (counts, error) {
-		var c counts
-		return c, rows.Scan(&c.stars, &c.subscribers)
-	}, `SELECT (SELECT count(*) FROM stars WHERE repo_id = ?),
-		(SELECT count(*) FROM subscriptions WHERE repo_id = ? AND state = 'subscribed')`, repoID, repoID)
-	if err != nil {
-		return 0, 0, err
-	}
-	return rows[0].stars, rows[0].subscribers, nil
+func (r *Reader) StarCounts(ctx context.Context, repoID int64) (stars, subscribers int) {
+	r.db(ctx).Row(`SELECT (SELECT count(*) FROM stars WHERE repo_id = ?), (SELECT count(*) FROM subscriptions WHERE repo_id = ? AND state = 'subscribed')`, []any{repoID, repoID}, &stars, &subscribers)
+	return stars, subscribers
 }
 
 // IndexedStars is the repository's star count as the search index has it at
 // the clock's now (runStarIndex): the count search's stars: qualifier and
 // sort=stars read, which trails a star by search_delay.
-func (r *Reader) IndexedStars(ctx context.Context, repoID int64) (int, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("read indexed stars: %w", err)
-	}
-	rows, err := queryAll(ctx, db, statedb.Column[int], `SELECT COALESCE((SELECT stars FROM star_index WHERE repo_id = ? AND indexed_at <= `+statedb.ReadNow+`
+func (r *Reader) IndexedStars(ctx context.Context, repoID int64) int {
+	return statedb.One[int](r.db(ctx), `SELECT COALESCE((SELECT stars FROM star_index WHERE repo_id = ? AND indexed_at <= `+statedb.ReadNow+`
 		ORDER BY seq DESC LIMIT 1), 0)`, repoID)
-	if err != nil {
-		return 0, err
-	}
-	return rows[0], nil
 }
 
 // StarDates is when each of a repository's stars was made, oldest first.
-func (r *Reader) StarDates(ctx context.Context, repoID int64) ([]time.Time, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read star dates: %w", err)
-	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (time.Time, error) {
-		var at string
-		if err := rows.Scan(&at); err != nil {
-			return time.Time{}, err
-		}
-		return parseTime(at, repoID, "starred_at")
+func (r *Reader) StarDates(ctx context.Context, repoID int64) []time.Time {
+	return statedb.All(r.db(ctx), func(rows *sql.Rows) (time.Time, error) {
+		var at time.Time
+		return at, rows.Scan(statedb.ScanTime(&at))
 	}, `SELECT starred_at FROM stars WHERE repo_id = ? ORDER BY id`, repoID)
 }
 
@@ -142,20 +115,16 @@ func (r *Reader) Stargazers(ctx context.Context, v Viewer, fullName string, q St
 		Select: accountColumns + `, s.starred_at`, From: `FROM stars s JOIN actors a ON a.id = s.user_id`,
 		Where: []string{`s.repo_id = ?`}, Args: []any{repo.ID},
 		Key: keyExpr, ID: starID, Descending: q.Descending, Page: q.Page,
-		Scan: func(scan func(dest ...any) error) (Stargazer, error) {
-			var at string
-			a, err := scanAccount(scan, &at)
-			if err != nil {
-				return Stargazer{}, err
-			}
-			t, err := parseTime(at, repo.ID, "starred_at")
-			return Stargazer{Account: a, StarredAt: t}, err
+		Scan: func(scan scanFunc) (Stargazer, error) {
+			var at time.Time
+			a, err := scanAccountAnd(scan, statedb.ScanTime(&at))
+			return Stargazer{Account: a, StarredAt: at}, err
 		},
 	}
 	if keyExpr != "" {
 		spec.CheckKey = timeKey(false)
 	}
-	return paginateStars(ctx, r, spec)
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // StarredRepos lists the repositories the user starred that the viewer can
@@ -178,32 +147,16 @@ func (r *Reader) StarredRepos(ctx context.Context, v Viewer, user string, ownedB
 		Select: repoColumns + `, s.starred_at`, From: strings.TrimSpace(repoFrom) + ` JOIN stars s ON s.repo_id = r.id`,
 		Where: conds, Args: args,
 		Key: keyExpr, ID: starID, Descending: q.Descending, Page: q.Page,
-		Scan: func(scan func(dest ...any) error) (StarredRepo, error) {
-			var at string
-			repo, err := scanRepo(func(dest ...any) error { return scan(append(dest, &at)...) })
-			if err != nil {
-				return StarredRepo{}, err
-			}
-			t, err := parseTime(at, repo.ID, "starred_at")
-			return StarredRepo{Repo: repo, StarredAt: t}, err
+		Scan: func(scan scanFunc) (StarredRepo, error) {
+			var at time.Time
+			repo, err := scanRepo(func(dest ...any) error { return scan(append(dest, statedb.ScanTime(&at))...) })
+			return StarredRepo{Repo: repo, StarredAt: at}, err
 		},
 	}
 	if keyExpr != "" {
 		spec.CheckKey = timeKey(q.Sort == StarSortPushed)
 	}
-	return paginateStars(ctx, r, spec)
-}
-
-func paginateStars[T any](ctx context.Context, r *Reader, spec statedb.Spec[T]) (statedb.Paged[T], error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[T]{}, fmt.Errorf("read stars: %w", err)
-	}
-	page, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[T]{}, fmt.Errorf("list stars: %w", err)
-	}
-	return page, nil
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // HasStarred is whether the viewer starred the repository "owner/name", or
@@ -214,18 +167,7 @@ func (r *Reader) HasStarred(ctx context.Context, v Viewer, fullName string) (boo
 	if err != nil {
 		return false, err
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read star: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (bool, error) {
-		var n int
-		return n > 0, rows.Scan(&n)
-	}, `SELECT count(*) FROM stars WHERE repo_id = ? AND user_id = `+userIDOf, repo.ID, key(string(v)))
-	if err != nil {
-		return false, err
-	}
-	return rows[0], nil
+	return r.db(ctx).Has(`SELECT 1 FROM stars WHERE repo_id = ? AND user_id = `+userIDOf, repo.ID, key(string(v))), nil
 }
 
 // ViewerSubscription is the viewer's subscription to the repository
@@ -236,20 +178,12 @@ func (r *Reader) ViewerSubscription(ctx context.Context, v Viewer, fullName stri
 	if err != nil {
 		return nil, err
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read subscription: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Subscription, error) {
-		var state, at string
-		if err := rows.Scan(&state, &at); err != nil {
-			return Subscription{}, err
-		}
-		t, err := parseTime(at, repo.ID, "subscription created_at")
-		return Subscription{State: orgdomain.Subscription(state), CreatedAt: t}, err
+	rows := statedb.All(r.db(ctx), func(rows *sql.Rows) (Subscription, error) {
+		var s Subscription
+		return s, rows.Scan(&s.State, statedb.ScanTime(&s.CreatedAt))
 	}, `SELECT state, created_at FROM subscriptions WHERE repo_id = ? AND user_id = `+userIDOf, repo.ID, key(string(v)))
-	if err != nil || len(rows) == 0 {
-		return nil, err
+	if len(rows) == 0 {
+		return nil, nil //nolint:nilnil // they have none
 	}
 	return &rows[0], nil
 }
@@ -262,11 +196,11 @@ func (r *Reader) Watchers(ctx context.Context, v Viewer, fullName string, page s
 	if err != nil {
 		return statedb.Paged[Account]{}, err
 	}
-	return paginateStars(ctx, r, statedb.Spec[Account]{
+	return statedb.Paginate(r.db(ctx), statedb.Spec[Account]{
 		Select: accountColumns, From: `FROM subscriptions s JOIN actors a ON a.id = s.user_id`,
 		Where: []string{`s.repo_id = ?`, `s.state = 'subscribed'`}, Args: []any{repo.ID},
 		ID: starID, Page: page,
-		Scan: func(scan func(dest ...any) error) (Account, error) { return scanAccount(scan) },
+		Scan: scanAccount,
 	})
 }
 

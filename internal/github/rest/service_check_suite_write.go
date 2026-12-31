@@ -52,7 +52,7 @@ func (s *service) ChecksCreateSuite(ctx context.Context, req *oas.ChecksCreateSu
 	}
 	p := prdomain.CheckSuiteCreated{Repo: r.FullName(), HeadSHA: c.SHA}
 	refused := x.checkSuiteWriteRefusals()
-	refused.reference = unknownSHA // the domain excludes synthetic test merges
+	refused.Reference = unknownSHA // the domain excludes synthetic test merges
 	w, err := s.commandWrite(x, v, p, refused)
 	if err != nil {
 		return nil, err
@@ -116,7 +116,7 @@ func (s *service) ChecksSetSuitesPreferences(ctx context.Context, req *oas.Check
 			p.AutoTriggerChecks = append(p.AutoTriggerChecks, prdomain.AutoTrigger{AppID: int64(item.AppID), Setting: item.Setting})
 		}
 		refused := x.checkSuiteWriteRefusals()
-		refused.reference = x.unrecorded("check suite preferences for an unknown App")
+		refused.Reference = x.unrecorded("check suite preferences for an unknown App")
 		if err := s.command(x, v, p, refused); err != nil {
 			return nil, err
 		}
@@ -130,17 +130,10 @@ func (s *service) ChecksSetSuitesPreferences(ctx context.Context, req *oas.Check
 		items = append(items, newObj().set("app_id", pref.AppID).set("setting", pref.Setting))
 	}
 	o := newObj().set("preferences", newObj().set("auto_trigger_checks", items)).set("repository", x.simpleRepoObj(r))
-	var out oas.CheckSuitePreference
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.CheckSuitePreference](o)
 }
 
 func (s *service) suiteWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, role orgdomain.Permission) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
 		return r, err
@@ -161,13 +154,13 @@ func (s *service) suiteWriteRepo(ctx context.Context, x *exchange, v auth.Viewer
 
 func (x *exchange) checkSuiteWriteRefusals() refusals {
 	return refusals{
-		reference:  x.notFound,
-		notAllowed: x.unrecorded("check suite permission or repository state"),
-		invalid:    x.unrecorded("invalid check suite command"),
-		cases: []refusalCase{
-			{err: prdomain.ErrCheckPermission, answer: x.bot},
-			{err: prdomain.ErrCheckRerequestApp, answer: x.bot},
-			{err: prdomain.ErrCheckUnmodelled, detail: func(err error) error { return x.notImplemented(err.Error()) }},
+		Reference:  x.notFound,
+		NotAllowed: x.unrecorded("check suite permission or repository state"),
+		Invalid:    x.unrecorded("invalid check suite command"),
+		Cases: []refusalCase{
+			{Err: prdomain.ErrCheckPermission, Answer: x.bot},
+			{Err: prdomain.ErrCheckRerequestApp, Answer: x.bot},
+			{Err: prdomain.ErrCheckUnmodelled, Detail: func(err error) error { return x.notImplemented(err.Error()) }},
 		},
 	}
 }

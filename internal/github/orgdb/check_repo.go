@@ -230,8 +230,8 @@ func checkCollaboration(db statedb.DB, w write.Write, repo, login string, role o
 	case c.user == c.OwnerID:
 		return c, fmt.Errorf("%w: %q owns %s", write.ErrInvalid, login, c.FullName)
 	}
-	c.Standing, err = standingOf(db.Context(), db, c.ID, c.user)
-	return c, err
+	c.Standing = standingOf(db, c.ID, c.user)
+	return c, nil
 }
 
 // checkUnblocked refuses a grant or an invitation to one with whom the owner or who does it has

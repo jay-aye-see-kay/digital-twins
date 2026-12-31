@@ -19,12 +19,12 @@ func pullFeature() feature {
 	return feature{
 		tables: slices.Concat(pullTables(), pullChildTables()),
 		writes: []change{
-			{statedb.Checked(checkPROpened, applyPROpened), none(statedb.Captured, "domain-pull-requests.md updatedAt: pr_opened sets it to createdAt")},
+			{statedb.Checked(checkPROpened, applyPROpened), none(orgdb.Captured, "domain-pull-requests.md updatedAt: pr_opened sets it to createdAt")},
 			{statedb.Checked(checkPREdited, applyPREdited), pull(false, "pr_edited (title, body; a base change is believed)")},
 			{statedb.Checked(checkPRClosed, applyPRClosed), pull(false, "pr_closed")},
 			{statedb.Checked(checkPRReopened, applyPRReopened), pull(false, "pr_reopened")},
 			{statedb.Checked(checkPRMerged, applyPRMerged), rule{
-				Bumps: "the pull request; and the open pull requests whose head is its base, as a merge is a push to the base", Status: statedb.Captured,
+				Bumps: "the pull request; and the open pull requests whose head is its base, as a merge is a push to the base", Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: pr_merged (squash, captured); the pull requests headed at its base are believed, as for commits_pushed",
 				rows: rowsOf(func(tx statedb.Tx, m prdomain.PRMerged) []bump {
 					repoID := repoIDOf(tx, m.Repo)
@@ -37,10 +37,10 @@ func pullFeature() feature {
 			{statedb.Checked(checkPRReviewRequested, applyPRReviewRequested), pull(false, "pr_review_requested")},
 			{statedb.Checked(checkPRReviewRequestRemoved, applyPRReviewRequestRemoved), pull(false, "pr_review_request_removed")},
 			{statedb.Checked(checkHeadRefDeleted, applyHeadRefDeleted), rule{
-				Bumps: "the pull request; and the open pull requests it retargeted onto its base", Status: statedb.Captured,
+				Bumps: "the pull request; and the open pull requests it retargeted onto its base", Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: head_ref_deleted (captured); the pull requests retargeted are believed, as for a base change",
 				rows: rowsOf(func(_ statedb.Tx, d prdomain.HeadRefDeleted) []bump {
-					return []bump{pullBump(d.Repo, d.Number), {query: bumpRetargeted, args: []any{d.Number, key(d.Repo)}}}
+					return []bump{pullBump(d.Repo, d.Number)} // and movedBump
 				}),
 			}},
 		},
@@ -58,7 +58,7 @@ func applyPROpened(tx statedb.Tx, w write.Write, p prdomain.PROpened) {
 	headRepoID := repoID
 	if p.Cross() {
 		headRepoID = repoIDOf(tx, p.HeadRepo)
-		fetchHead(tx, repoID, headRepoID, p.Head)
+		fetchHead(tx, w, repoID, headRepoID, p.Head)
 	}
 	number := nextNumber(tx, repoID)
 	tx.Exec(`INSERT INTO pulls (id, repo_id, number, is_draft, base_branch, head_branch,
@@ -116,7 +116,7 @@ func applyPRClosed(tx statedb.Tx, w write.Write, p prdomain.PRClosed) {
 
 // applyPRReopened opens the pull request again, following its branches; a
 // head in a fork is fetched again first.
-func applyPRReopened(tx statedb.Tx, _ write.Write, p prdomain.PRReopened) {
+func applyPRReopened(tx statedb.Tx, w write.Write, p prdomain.PRReopened) {
 	id := pullIDOf(tx, p.Repo, p.Number)
 	var (
 		repoID   int64
@@ -125,7 +125,7 @@ func applyPRReopened(tx statedb.Tx, _ write.Write, p prdomain.PRReopened) {
 	)
 	tx.Row(`SELECT repo_id, head_repo_id, head_branch FROM pulls WHERE id = ?`, []any{id}, &repoID, &headRepo, &head)
 	if headRepo.Valid && headRepo.Int64 != repoID {
-		fetchHead(tx, repoID, headRepo.Int64, head)
+		fetchHead(tx, w, repoID, headRepo.Int64, head)
 	}
 	tx.Exec(`UPDATE issues SET state = 'open', closed_at = NULL, closed_by_id = NULL WHERE `+pullOfIssue, id)
 	tx.Exec(`UPDATE pulls SET frozen_head_sha = NULL, frozen_merge_base_sha = NULL,
@@ -206,7 +206,7 @@ func (pr mergingPull) input(p prdomain.PRMerged, merger gitmodel.Identity, w wri
 func applyPRMerged(tx statedb.Tx, w write.Write, p prdomain.PRMerged) {
 	pr := findMergingPull(tx, p)
 	merger := actorIDOf(tx, w.Actor)
-	store := statedb.Must(loadStore(tx.Context(), tx, pr.repoID))
+	store := loadStore(tx.DB, pr.repoID)
 	base, ok := store.Tip(pr.base)
 	if !ok {
 		panic(fmt.Sprintf("base branch %q has no tip", pr.base))
@@ -216,11 +216,11 @@ func applyPRMerged(tx statedb.Tx, w write.Write, p prdomain.PRMerged) {
 	commits := statedb.Must(prdomain.PlanMerge(store, in))
 	freeze(tx, pr.id)
 	for _, c := range commits {
-		insertCommit(tx, pr.repoID, c)
+		insertCommit(tx, w, pr.repoID, store, c)
 	}
 	tip := commits[len(commits)-1].SHA
 	moveBranch(tx, w, pr.repoID, pr.base, tip)
-	fetchForkHeads(tx, pr.repoID, pr.base)
+	fetchForkHeads(tx, w, pr.repoID, pr.base)
 	markMerged(tx, w, pr.id, merger, tip, p.Method)
 	recordMergeRequest(tx, w, p.Async, pr.id, merger, pr.headSHA, tip)
 	// believed: a merge counts as a push to the base (GitHub's pushed_at moves

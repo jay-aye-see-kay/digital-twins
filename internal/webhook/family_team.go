@@ -40,10 +40,7 @@ func team() Family {
 			if err := c.Owe(ctx, Notice{Action: created, To: Owner(p.Org), About: about}); err != nil {
 				return err
 			}
-			grants, err := c.Orgs.TeamGrants(ctx, about.ID)
-			if err != nil {
-				return fmt.Errorf("%s: %w", c.event, err)
-			}
+			grants := c.Orgs.TeamGrants(ctx, about.ID)
 			for _, g := range grants {
 				if err := c.Owe(ctx, Notice{Action: "added_to_repository", To: Owner(p.Org).Beside(g.Repo), Withheld: teamBornWith}); err != nil {
 					return err
@@ -117,18 +114,12 @@ func teamDeleted(ctx context.Context, c *Cause, p orgdomain.TeamDeleted) (After,
 	if err != nil {
 		return nil, err
 	}
-	was, err := c.Orgs.TeamStates(ctx, p.Org)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", c.event, err)
-	}
+	was := c.Orgs.TeamStates(ctx, p.Org)
 	if err := c.Owe(ctx, Notice{Action: deleted, To: Owner(p.Org), About: AboutTeam{ID: gone.ID}}); err != nil {
 		return nil, err
 	}
 	return func(ctx context.Context) error {
-		now, err := c.Orgs.TeamStates(ctx, p.Org)
-		if err != nil {
-			return fmt.Errorf("%s: %w", c.event, err)
-		}
+		now := c.Orgs.TeamStates(ctx, p.Org)
 		// All but the team itself.
 		for range len(was) - len(now) - 1 {
 			if err := c.Owe(ctx, Notice{Action: deleted, To: Owner(p.Org), Withheld: teamChildGone}); err != nil {
@@ -170,18 +161,12 @@ func teamsGiven[P write.Payload](of func(P) (org, repo string, teams []string), 
 			if err != nil {
 				return nil, err
 			}
-			had, err := c.Orgs.TeamGrants(ctx, team.ID)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", c.event, err)
-			}
+			had := c.Orgs.TeamGrants(ctx, team.ID)
 			was[i] = given{org: org, team: team.ID, repo: id, was: grantOn(had, id)}
 		}
 		return func(ctx context.Context) error {
 			for _, g := range was {
-				has, err := c.Orgs.TeamGrants(ctx, g.team)
-				if err != nil {
-					return fmt.Errorf("%s: %w", c.event, err)
-				}
+				has := c.Orgs.TeamGrants(ctx, g.team)
 				if grantOn(has, id) == g.was {
 					continue // it had that already
 				}
@@ -206,10 +191,7 @@ func (c *Cause) oweGiven(ctx context.Context, g given) error {
 
 // teamOf is an organisation's team by slug, as the world is now.
 func (c *Cause) teamOf(ctx context.Context, org, slug string) (orgdb.TeamState, error) {
-	teams, err := c.Orgs.TeamStates(ctx, org)
-	if err != nil {
-		return orgdb.TeamState{}, fmt.Errorf("%s: %w", c.event, err)
-	}
+	teams := c.Orgs.TeamStates(ctx, org)
 	i := slices.IndexFunc(teams, func(s orgdb.TeamState) bool { return strings.EqualFold(s.Slug, slug) })
 	if i < 0 {
 		return orgdb.TeamState{}, fmt.Errorf("%w: %s of the team %s/%s, which there isn't", ErrRule, c.event, org, slug)

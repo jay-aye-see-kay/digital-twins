@@ -28,11 +28,7 @@ func (f *registryOf) script(rule faults.Rule) {
 // allFired is a check that every rule in force faulted something.
 func (f *registryOf) allFired(what string) {
 	f.t.Helper()
-	rules, err := f.twin.Faults(f.t.Context())
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	for _, r := range rules {
+	for _, r := range f.twin.Faults(f.t.Context()) {
 		if r.Fired == 0 {
 			f.t.Errorf("%s: %s of %s matched %d and faulted none", what, r.Effect, r.Path, r.Matched)
 		}

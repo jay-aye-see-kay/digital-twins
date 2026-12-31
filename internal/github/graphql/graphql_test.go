@@ -7,14 +7,18 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/vektah/gqlparser/v2/ast"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 type fixedClock time.Time
@@ -148,10 +152,7 @@ func TestErrorColumnOnTheLastLineCountsAsTheParser(t *testing.T) {
 // answers the same way.
 func TestBackstopResolverIsNotImplemented(t *testing.T) {
 	t.Parallel()
-	h, err := newHandler(Unimplemented{}, map[string]bool{"Query.codeOfConduct": true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := newHandler(Unimplemented{}, map[string]bool{"Query.codeOfConduct": true})
 	assertResponse(t, h, `{ codeOfConduct(key: "x") { name } }`,
 		`{"data":{"codeOfConduct":null},"errors":[{"type":"NOT_IMPLEMENTED","path":["codeOfConduct"],"locations":[{"line":1,"column":3}],"message":"not implemented: Query.codeOfConduct"}]}`)
 }
@@ -183,11 +184,50 @@ func TestUnknownFieldFailsValidation(t *testing.T) {
 	}
 }
 
+// TestErrorsAreInDocumentOrder: by where their fields are in the query, and not as they are
+// resolved, which is where a fragment is spread.
+func TestErrorsAreInDocumentOrder(t *testing.T) {
+	t.Parallel()
+	r := readBase(t).ask(world.Alice, "fragment F on Query { second: user(login: \"nobody\") { id } }\n"+
+		"query { first: user(login: \"none\") { id } ...F nodes(ids: [\"x\", \"y\"]) { id } }")
+	paths := make([]string, 0, len(r.Errors))
+	for _, e := range r.Errors {
+		paths = append(paths, fmt.Sprint(e["path"]))
+	}
+	if want := []string{"[second]", "[first]", "[nodes 0]", "[nodes 1]"}; !slices.Equal(paths, want) {
+		t.Errorf("errors at %v, want %v", paths, want)
+	}
+}
+
+// TestDirectivesAreGitHubs: introspection lists the directives of GitHub's schema, and those that
+// every GraphQL server has. gqlparser's @defer is neither.
+func TestDirectivesAreGitHubs(t *testing.T) {
+	t.Parallel()
+	r := readBase(t).ask(world.Alice, `{ __schema { directives { name } } }`)
+	list, _ := lookup(r.Data, "__schema", "directives").([]any)
+	names := make([]string, 0, len(list))
+	for _, d := range list {
+		names = append(names, str(obj(d)["name"]))
+	}
+	slices.Sort(names)
+	if want := []string{"deprecated", "docsCategory", "include", "oneOf", "possibleTypes", "preview", "skip", "specifiedBy"}; !slices.Equal(names, want) {
+		t.Errorf("directives %v, want %v", names, want)
+	}
+}
+
+// TestImplementedFieldsMustBeInSchema: a typo in fields.txt, or a refresh of the schema, would
+// leave a line that no field asks for.
 func TestImplementedFieldsMustBeInSchema(t *testing.T) {
 	t.Parallel()
-	_, err := newHandler(Unimplemented{}, map[string]bool{"Organization.login": true, "Organization.nope": true, "Actor.login": true})
-	if !errors.Is(err, ErrBadImplementedField) || !strings.HasSuffix(err.Error(), ": Actor.login, Organization.nope") {
-		t.Errorf("got %v", err)
+	schema, implemented, err := Served()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for coord := range implemented {
+		typeName, field, ok := strings.Cut(coord, ".")
+		if def := schema.Types[typeName]; !ok || def == nil || def.Kind != ast.Object || def.Fields.ForName(field) == nil {
+			t.Errorf("fields.txt lists %q, which is no field of an object type in GitHub's schema", coord)
+		}
 	}
 }
 
@@ -220,10 +260,7 @@ func (orgQuery) Organization(_ context.Context, login string) (*model.Organizati
 // "not implemented", never the struct's value.
 func TestGateCoversModelFields(t *testing.T) {
 	t.Parallel()
-	h, err := newHandler(orgRoot{}, map[string]bool{"Query.organization": true, "Organization.login": true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := newHandler(orgRoot{}, map[string]bool{"Query.organization": true, "Organization.login": true})
 	assertResponse(t, h, `{ organization(login: "acme") { login name } }`,
 		`{"data":{"organization":{"login":"acme","name":null}},"errors":[{"type":"NOT_IMPLEMENTED","path":["organization","name"],"locations":[{"line":1,"column":39}],"message":"not implemented: Organization.name"}]}`)
 }

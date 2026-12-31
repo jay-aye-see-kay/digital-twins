@@ -31,12 +31,9 @@ const (
 // follows are an account's REST followers and following counts.
 type follows struct{ followers, following int }
 
-func (s *service) follows(ctx context.Context, id int64) (follows, error) {
-	followers, following, err := s.reader.FollowCounts(ctx, id)
-	if err != nil {
-		return follows{}, fmt.Errorf("follow counts: %w", err)
-	}
-	return follows{followers, following}, nil
+func (s *service) follows(ctx context.Context, id int64) follows {
+	followers, following := s.reader.FollowCounts(ctx, id)
+	return follows{followers, following}
 }
 
 // followList is one page of a follow list, or the operation's 404 for an
@@ -102,11 +99,7 @@ func (s *service) UsersCheckPersonIsFollowedByAuthenticated(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	follows, err := s.reader.Follows(ctx, a.Login, params.Username)
-	if err != nil {
-		return nil, fmt.Errorf("follow: %w", err)
-	}
-	if !follows {
+	if !s.reader.Follows(ctx, a.Login, params.Username) {
 		return nil, x.notFound()
 	}
 	return &oas.UsersCheckPersonIsFollowedByAuthenticatedNoContent{}, nil
@@ -137,11 +130,7 @@ func (s *service) UsersListFollowingForUser(ctx context.Context, params oas.User
 // 176, with the operation's documentation URL), to anyone.
 func (s *service) UsersCheckFollowingForUser(ctx context.Context, params oas.UsersCheckFollowingForUserParams) (oas.UsersCheckFollowingForUserRes, error) {
 	x := exchangeFrom(ctx)
-	follows, err := s.reader.Follows(ctx, params.Username, params.TargetUser)
-	if err != nil {
-		return nil, fmt.Errorf("follow: %w", err)
-	}
-	if !follows {
+	if !s.reader.Follows(ctx, params.Username, params.TargetUser) {
 		return nil, x.notFound()
 	}
 	return &oas.UsersCheckFollowingForUserNoContent{}, nil
@@ -189,7 +178,7 @@ func keyVerified(orgdb.SSHKey) bool { return true }
 func (x *exchange) publicKey(k orgdb.SSHKey) oas.Key {
 	return oas.Key{
 		Key: string(k.Key), ID: k.ID, URL: x.api + "/user/keys/" + strconv.FormatInt(k.ID, 10), Title: k.Title,
-		CreatedAt: k.CreatedAt, Verified: keyVerified(k), ReadOnly: k.ReadOnly, LastUsed: oas.OptNilDateTime{Set: true, Null: true},
+		CreatedAt: timestamp(k.CreatedAt), Verified: keyVerified(k), ReadOnly: k.ReadOnly, LastUsed: oas.OptNilString{Set: true, Null: true},
 	}
 }
 
@@ -252,7 +241,7 @@ func (s *service) UsersListPublicKeysForUser(ctx context.Context, params oas.Use
 	}
 	out := make([]oas.KeySimple, len(keys))
 	for i, k := range keys {
-		out[i] = oas.KeySimple{ID: int(k.ID), Key: string(k.Key), CreatedAt: oas.NewOptDateTime(k.CreatedAt)}
+		out[i] = oas.KeySimple{ID: int(k.ID), Key: string(k.Key), CreatedAt: oas.NewOptString(timestamp(k.CreatedAt))}
 		out[i].LastUsed.SetToNull()
 	}
 	return &oas.UsersListPublicKeysForUserOKHeaders{Link: link, Response: out}, nil

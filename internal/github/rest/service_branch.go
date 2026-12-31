@@ -180,11 +180,7 @@ func (s *service) branchWithProtection(ctx context.Context, x *exchange, v auth.
 		set("_links", newObj().set("html", webURL+r.FullName()+"/tree/"+name).set("self", self)).
 		set("protected", b.Protected[name]).set("protection", p).
 		set("protection_url", self+"/protection")
-	var out oas.BranchWithProtection
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.BranchWithProtection](o)
 }
 
 // ReposGetBranch is GET /repos/{owner}/{repo}/branches/{branch}: the branch,
@@ -224,31 +220,25 @@ func (s *service) ReposGetBranch(ctx context.Context, params oas.ReposGetBranchP
 // protected branch renamed without admin has no capture of GitHub's answer.
 func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBranchReq, params oas.ReposRenameBranchParams) (oas.ReposRenameBranchRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
 	}
-	switch unknown, err := s.pulls.RenameLeavesRuleset(ctx, v, r, params.Branch, req.NewName); {
-	case err != nil:
-		return nil, fmt.Errorf("the rulesets on %s: %w", req.NewName, err)
-	case unknown:
+	if s.pulls.RenameLeavesRuleset(ctx, v, r, params.Branch, req.NewName) {
 		return nil, x.notImplemented("whether GitHub calls a branch protected that only a ruleset holds (" + req.NewName + ", R18)")
 	}
 	err = s.command(x, v, prdomain.BranchRenamed{Repo: r.FullName(), Branch: params.Branch, NewName: req.NewName}, refusals{
-		cases: append(x.protectedMerge("renaming a branch to a name"), refusalCase{err: prdomain.ErrDefaultBranchNeedsAdmin, answer: func() error {
+		Cases: append(x.protectedMerge("renaming a branch to a name"), refusalCase{Err: prdomain.ErrDefaultBranchNeedsAdmin, Answer: func() error {
 			return x.notImplemented("GitHub's answer to renaming the default branch without admin")
-		}}, refusalCase{err: prdomain.ErrProtectedBranchNeedsAdmin, answer: func() error {
+		}}, refusalCase{Err: prdomain.ErrProtectedBranchNeedsAdmin, Answer: func() error {
 			return x.notImplemented("GitHub's answer to renaming a protected branch without admin")
-		}}, refusalCase{err: prdomain.ErrRulesetUnmodelled, detail: func(err error) error {
+		}}, refusalCase{Err: prdomain.ErrRulesetUnmodelled, Detail: func(err error) error {
 			return x.notImplemented(prdomain.RulesetCase(err))
 		}}),
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgRenameNeedsPush) },
-		reference:  func() error { return x.fail(http.StatusNotFound, msgBranchNotFound) },
-		exists:     func() error { return x.notImplemented("GitHub's answer to a new name that is taken") },
-		invalid:    func() error { return x.notImplemented("GitHub's answer to a new name that isn't a branch name") },
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgRenameNeedsPush) },
+		Reference:  func() error { return x.fail(http.StatusNotFound, msgBranchNotFound) },
+		Exists:     func() error { return x.notImplemented("GitHub's answer to a new name that is taken") },
+		Invalid:    func() error { return x.notImplemented("GitHub's answer to a new name that isn't a branch name") },
 	})
 	if err != nil {
 		return nil, err
@@ -267,25 +257,22 @@ func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBra
 // believed. A merge the base's rule refuses is refused by name.
 func (s *service) ReposMerge(ctx context.Context, req *oas.ReposMergeReq, params oas.ReposMergeParams) (oas.ReposMergeRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
 	}
 	failed := func(err error, status int, msg string) refusalCase {
-		return refusalCase{err: err, answer: func() error { return x.fail(status, msg) }}
+		return refusalCase{Err: err, Answer: func() error { return x.fail(status, msg) }}
 	}
 	cases := append(x.protectedMerge("a merge into a branch"),
-		refusalCase{err: prdomain.ErrNothingToMerge, answer: func() error { return errNothingToMerge }},
+		refusalCase{Err: prdomain.ErrNothingToMerge, Answer: func() error { return errNothingToMerge }},
 		failed(prdomain.ErrBaseMissing, http.StatusNotFound, msgBaseMissing),
 		failed(prdomain.ErrHeadMissing, http.StatusNotFound, msgHeadMissing),
 		failed(prdomain.ErrBranchConflict, http.StatusConflict, msgMergeConflict),
 	)
 	err = s.command(x, v, prdomain.BranchesMerged{Repo: r.FullName(), Base: req.Base, Head: req.Head, CommitMessage: req.CommitMessage.Value}, refusals{
-		cases:      cases,
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgMergeNeedsAdmin) },
+		Cases:      cases,
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgMergeNeedsAdmin) },
 	})
 	if errors.Is(err, errNothingToMerge) {
 		return &oas.ReposMergeNoContent{}, nil
@@ -306,11 +293,7 @@ func (s *service) ReposMerge(ctx context.Context, req *oas.ReposMergeReq, params
 		return nil, err
 	}
 	x.location = x.repoAPI(r.FullName()) + "/commits/" + tip.SHA
-	var out oas.Commit
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Commit](o)
 }
 
 // The words of a sync refused, which are the description's of its statuses:
@@ -327,25 +310,22 @@ const (
 // have moved, aren't documented, so each is refused by name.
 func (s *service) ReposMergeUpstream(ctx context.Context, req *oas.ReposMergeUpstreamReq, params oas.ReposMergeUpstreamParams) (oas.ReposMergeUpstreamRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
 	}
 	err = s.command(x, v, prdomain.ForkSynced{Repo: r.FullName(), Branch: req.Branch}, refusals{
-		cases: append(x.protectedMerge("syncing a branch"),
-			refusalCase{err: prdomain.ErrNothingToMerge, answer: func() error {
+		Cases: append(x.protectedMerge("syncing a branch"),
+			refusalCase{Err: prdomain.ErrNothingToMerge, Answer: func() error {
 				return x.notImplemented("GitHub's answer to syncing a branch that is not behind its upstream")
 			}},
-			refusalCase{err: prdomain.ErrSyncUnmodelled, answer: func() error {
+			refusalCase{Err: prdomain.ErrSyncUnmodelled, Answer: func() error {
 				return x.notImplemented("GitHub's answer to a sync other than a fast-forward from an upstream the caller can read")
 			}},
-			refusalCase{err: prdomain.ErrBranchConflict, answer: func() error { return x.fail(http.StatusConflict, msgSyncConflict) }},
-			refusalCase{err: prdomain.ErrNoUpstream, answer: func() error { return x.fail(http.StatusUnprocessableEntity, msgSyncFailed) }},
+			refusalCase{Err: prdomain.ErrBranchConflict, Answer: func() error { return x.fail(http.StatusConflict, msgSyncConflict) }},
+			refusalCase{Err: prdomain.ErrNoUpstream, Answer: func() error { return x.fail(http.StatusUnprocessableEntity, msgSyncFailed) }},
 		),
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgMergeNeedsAdmin) },
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgMergeNeedsAdmin) },
 	})
 	if err != nil {
 		return nil, err

@@ -109,7 +109,6 @@ type issueEventRow struct {
 type eventWriter struct {
 	tx    statedb.Tx
 	write write.Write
-	n     int
 	// actor is the cause's actor, looked up when the first event needs it.
 	actor int64
 }
@@ -123,10 +122,10 @@ func (w *eventWriter) add(r issueEventRow) {
 		}
 		r.actor = w.actor
 	}
-	w.n++
+	n := 1 + statedb.One[int](w.tx.DB, `SELECT count(*) FROM issue_events WHERE seq = ?`, w.write.Seq)
 	w.tx.ExecAll(`INSERT INTO issue_events (id, seq, issue_id, kind, actor_id, created_at, user_id, other_id, name, color, prev, type_id, state_reason, commit_sha, review_id, ref_id, lands_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		ids.EventID(w.write.Seq, w.n), w.write.Seq, r.issueID, r.kind, r.actor, ts(w.write), nullID(r.user), nullID(r.other),
+		ids.EventID(w.write.Seq, n), w.write.Seq, r.issueID, r.kind, r.actor, ts(w.write), nullID(r.user), nullID(r.other),
 		null(r.name), null(r.color), null(r.prev), nullID(r.typeID), null(r.reason), null(r.sha), nullID(r.review), nullID(r.ref), null(r.lands))
 }
 
@@ -612,7 +611,6 @@ func (r *eventRecorder) pullEvents() bool {
 // its leaving the queue: a merge's, by who enqueued it, whom that subscribes as a merge
 // by hand does.
 func (r *eventRecorder) landed(p prdomain.MergeGroupMerged) {
-	r.n = statedb.One[int](r.tx.DB, `SELECT count(*) FROM issue_events WHERE seq = ?`, r.write.Seq)
 	for _, number := range p.Numbers {
 		row := issueEventRow{kind: evMerged}
 		r.tx.Row(`SELECT i.id, p.merged_by_id, p.merge_commit_sha FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id

@@ -56,7 +56,7 @@ func TestAsksOfTwoLayers(t *testing.T) {
 		{"GitHub's example", prdomain.ProtectionRule{LinearHistory: true, Reviews: reviewing(2).Reviews}, prdomain.ProtectionRule{Signatures: true, Reviews: reviewing(3).Reviews}, prdomain.Asks{Approvals: 3, LinearHistory: true, Signatures: true}},
 		{"conversations and a lock", prdomain.ProtectionRule{Lock: true}, prdomain.ProtectionRule{Conversations: true}, prdomain.Asks{Lock: true, Conversations: true}},
 		{"who may push", prdomain.ProtectionRule{Pushers: &prdomain.ActorList{}}, prdomain.ProtectionRule{}, prdomain.Asks{Restricted: true}},
-		{"checks, strict in one", checking("a"), strict, prdomain.Asks{Checks: true, Strict: true}},
+		{"checks, strict in one", checking("a"), strict, prdomain.Asks{Strict: true}},
 	} {
 		// Which is which doesn't matter.
 		for _, layers := range [][]prdomain.Layer{both(c.a, c.b), {ruleset(1, c.b, prdomain.RulesetExtras{}), ruleset(2, c.a, prdomain.RulesetExtras{})}} {

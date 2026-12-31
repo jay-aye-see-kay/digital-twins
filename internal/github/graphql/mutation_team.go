@@ -21,16 +21,16 @@ import (
 // a team of another organisation, or more than ten, is UNPROCESSABLE.
 
 // maintainedTeam is the team a mutation's ID names that the viewer may
-// administer, for a mutation past its write gate: NOT_FOUND if the viewer
+// administer: NOT_FOUND if the viewer
 // can't see it, FORBIDDEN unless they are an owner or its maintainer (REST's
 // is teamAdmin; its gatedTeam has no such check).
-func (r *Resolver) maintainedTeam(ctx context.Context, id, mutation string) (orgdb.Team, error) {
+func (r *Resolver) maintainedTeam(ctx context.Context, id string) (orgdb.Team, error) {
 	t, err := r.teamByNode(ctx, id)
 	if err != nil {
 		return orgdb.Team{}, err
 	}
 	if !t.CanAdminister() {
-		return orgdb.Team{}, noPermission(viewerOf(ctx), mutation)
+		return orgdb.Team{}, noPermission(ctx)
 	}
 	return t, nil
 }
@@ -39,8 +39,7 @@ func (r *Resolver) maintainedTeam(ctx context.Context, id, mutation string) (org
 // or changes theirs, in one TeamsRepoGranted. Teams that have it already
 // keep it; if all do, nothing is written.
 func (m mutationResolver) UpdateTeamsRepository(ctx context.Context, input model.UpdateTeamsRepositoryInput) (*model.UpdateTeamsRepositoryPayload, error) {
-	const mutation = "UpdateTeamsRepository"
-	repo, err := m.r.writableRepo(ctx, input.RepositoryID, mutation, orgdomain.Read)
+	repo, err := m.r.writableRepo(ctx, input.RepositoryID, orgdomain.Read)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +50,7 @@ func (m mutationResolver) UpdateTeamsRepository(ctx context.Context, input model
 	var teams []orgdb.Team
 	var slugs []string
 	for _, id := range input.TeamIds {
-		t, err := m.r.maintainedTeam(ctx, id, mutation)
+		t, err := m.r.maintainedTeam(ctx, id)
 		if err != nil {
 			return nil, err
 		}
@@ -59,25 +58,22 @@ func (m mutationResolver) UpdateTeamsRepository(ctx context.Context, input model
 			return nil, unprocessable("Team %s is not in the organization that owns %s.", t.Slug, repo.FullName())
 		}
 		if !t.ViewerIsOwner && !repo.CanAdminister() {
-			return nil, noPermission(viewerOf(ctx), mutation)
+			return nil, noPermission(ctx)
 		}
 		if slices.ContainsFunc(teams, func(o orgdb.Team) bool { return o.ID == t.ID }) {
 			continue
 		}
 		teams = append(teams, t)
-		own, err := m.r.reader.TeamGrant(ctx, t, repo.ID)
-		if err != nil {
-			return nil, fmt.Errorf("twin: %w", err)
-		}
+		own := m.r.reader.TeamGrant(ctx, t, repo.ID)
 		if own != perm {
 			slugs = append(slugs, t.Slug)
 		}
 	}
 	if len(slugs) > 0 {
 		p := orgdomain.TeamsRepoGranted{Org: repo.Owner.Login, Teams: slugs, Repo: repo.FullName(), Permission: perm}
-		if err := m.r.command(ctx, "Mutation.updateTeamsRepository", p, refusals{
-			notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
-			invalid:    func() error { return unprocessable("Could not give the teams access to %s.", repo.FullName()) },
+		if err := m.r.command(ctx, p, refusals{
+			NotAllowed: func() error { return noPermission(ctx) },
+			Invalid:    func() error { return unprocessable("Could not give the teams access to %s.", repo.FullName()) },
 		}); err != nil {
 			return nil, err
 		}
@@ -112,11 +108,7 @@ func (r *Resolver) teamsRepositoryPayload(ctx context.Context, clientID *string,
 // UNPROCESSABLE (believed). Settings the team has already write nothing,
 // as updateTeamsRepository's grants a team has.
 func (m mutationResolver) UpdateTeamReviewAssignment(ctx context.Context, input model.UpdateTeamReviewAssignmentInput) (*model.UpdateTeamReviewAssignmentPayload, error) {
-	const mutation = "UpdateTeamReviewAssignment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
-	t, err := m.r.maintainedTeam(ctx, input.ID, mutation)
+	t, err := m.r.maintainedTeam(ctx, input.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -140,10 +132,10 @@ func (m mutationResolver) UpdateTeamReviewAssignment(ctx context.Context, input 
 		return nil, err
 	}
 	if !same {
-		if err := m.r.command(ctx, "Mutation.updateTeamReviewAssignment", p, refusals{
-			notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
-			invalid:    func() error { return unprocessable("Invalid review assignment settings for %s.", t.Slug) },
-			reference:  func() error { return unprocessable("Excluded members must be members of %s.", t.Slug) },
+		if err := m.r.command(ctx, p, refusals{
+			NotAllowed: func() error { return noPermission(ctx) },
+			Invalid:    func() error { return unprocessable("Invalid review assignment settings for %s.", t.Slug) },
+			Reference:  func() error { return unprocessable("Excluded members must be members of %s.", t.Slug) },
 		}); err != nil {
 			return nil, err
 		}

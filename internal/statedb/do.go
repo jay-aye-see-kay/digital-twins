@@ -35,16 +35,6 @@ func (db DB) LastWrite() (seq int64, at time.Time) {
 	return seq, at
 }
 
-// QueryContext implements Querier.
-func (db DB) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	return db.c.QueryContext(ctx, query, args...)
-}
-
-// QueryRowContext implements ReadDB.
-func (db DB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
-	return db.c.QueryRowContext(ctx, query, args...)
-}
-
 // Get scans the first row of a query, and says whether there is one.
 func (db DB) Get(query string, args []any, into ...any) bool {
 	err := db.c.QueryRowContext(db.ctx, query, args...).Scan(into...)
@@ -66,14 +56,6 @@ func (db DB) Row(query string, args []any, into ...any) {
 func (db DB) Has(query string, args ...any) (has bool) {
 	db.Get(`SELECT EXISTS (`+query+`)`, args, &has)
 	return has
-}
-
-// All are the rows of a query, each as scan has it: QueryAll as a rule asks it, with no error
-// to look at.
-func All[T any](db DB, scan func(row *sql.Rows) (T, error), query string, args ...any) []T {
-	all, err := QueryAll(db.ctx, db.c, scan, query, args...)
-	must(query, err)
-	return all
 }
 
 // One is the one value of a query's first row, as Row has it.
@@ -207,17 +189,14 @@ func (p *State) attempt(tx Tx, fn func(tx Tx) error, commit, rollback func() err
 	p.states++
 	p.readClock = "" // whose table is rolled back too
 	if p.wrote != wrote {
-		p.reads.kept.drop() // it may have rows that are no more
+		clear(p.reads.kept.by) // it may have rows that are no more
 	}
 	return err
 }
 
 // Ask has fn ask the state as a rule does, at the moment that a Read would.
 func (p *State) Ask(ctx context.Context, fn func(db DB) error) error {
-	if _, err := p.Read(ctx); err != nil {
-		return err
-	}
-	return Caught(func() error { return fn(DB{ctx, p.reads}) })
+	return Caught(func() error { return fn(p.Read(ctx)) })
 }
 
 // Do does one write, which has its time and its number, inside Atomically: it is checked, the
@@ -225,7 +204,8 @@ func (p *State) Ask(ctx context.Context, fn func(db DB) error) error {
 // ErrFault.
 func (p *State) Do(tx Tx, w write.Write, around Around) error {
 	p.at = w.At
-	if err := p.Check(tx.DB, w); err != nil {
+	found, err := p.check(tx.DB, w)
+	if err != nil {
 		return err
 	}
 	named := func(err error) error { return fmt.Errorf("event %d (%s): %w", w.Seq, w.Type(), err) }
@@ -237,7 +217,7 @@ func (p *State) Do(tx Tx, w write.Write, around Around) error {
 		}
 	}
 	if err := Caught(func() error {
-		p.apply(tx, w)
+		p.apply(tx, w, found)
 		return nil
 	}); err != nil {
 		return named(err)
@@ -252,9 +232,9 @@ func (p *State) Do(tx Tx, w write.Write, around Around) error {
 	return nil
 }
 
-func (p *State) apply(tx Tx, w write.Write) {
+func (p *State) apply(tx Tx, w write.Write, found any) {
 	if change := p.byType[w.Type()].Apply; change != nil {
-		change(tx, w)
+		change(tx, w, found)
 	}
 	for _, m := range p.modules {
 		for _, s := range m.Systems {
@@ -268,16 +248,21 @@ func (p *State) apply(tx Tx, w write.Write) {
 
 // Check is what Do refuses a write for: by its module, by its type, and by what other modules
 // have against it. Outside Do it is for an Ask.
-func (p *State) Check(db DB, w write.Write) (err error) {
+func (p *State) Check(db DB, w write.Write) error {
+	_, err := p.check(db, w)
+	return err
+}
+
+func (p *State) check(db DB, w write.Write) (found any, err error) {
 	k, ok := p.byType[w.Type()]
 	if !ok {
-		return fmt.Errorf("%w: %s", write.ErrUnknownType, w.Type())
+		return nil, fmt.Errorf("%w: %s", write.ErrUnknownType, w.Type())
 	}
 	if k.of.Check != nil {
 		err = k.of.Check(db, w)
 	}
 	if err == nil && k.Check != nil {
-		err = k.Check(db, w)
+		found, err = k.Check(db, w)
 	}
 	for _, m := range p.modules {
 		if err == nil && m.Objects != nil {
@@ -285,9 +270,9 @@ func (p *State) Check(db DB, w write.Write) (err error) {
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("event %d (%s): %w", w.Seq, w.Type(), err)
+		return nil, fmt.Errorf("event %d (%s): %w", w.Seq, w.Type(), err)
 	}
-	return nil
+	return found, nil
 }
 
 // Caught runs fn, and makes a panic ErrFault, which says where it was.

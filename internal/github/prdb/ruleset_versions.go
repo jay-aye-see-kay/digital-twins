@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
@@ -51,9 +49,8 @@ func writeRulesetVersion(tx statedb.Tx, w write.Write, rulesetID int64, repo str
 	if p := r.Rules.PullRequest; p != nil && p.Reviews.Dismissers != nil {
 		may = listedActors(*p.Reviews.Dismissers)
 	}
-	kept := func(v any) string { return string(statedb.Must(json.Marshal(v))) }
 	tx.Exec(`INSERT INTO ruleset_versions (id, ruleset_id, repo_id, actor_id, at, says, bypass_ids, dismisser_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		w.Seq, rulesetID, repoID, by, ts(w), kept(r.Kept()), kept(idsNamed(tx.DB, owner, r.Bypass)), kept(idsNamed(tx.DB, owner, may)))
+		w.Seq, rulesetID, repoID, by, ts(w), inJSON(r.Kept()), inJSON(idsNamed(tx.DB, owner, r.Bypass)), inJSON(idsNamed(tx.DB, owner, may)))
 }
 
 // idsNamed are the database IDs of whoever is named, 0 for a role or the
@@ -96,34 +93,17 @@ func (r *Reader) RulesetVersion(ctx context.Context, v Viewer, repoID, rulesetID
 }
 
 func (r *Reader) rulesetVersions(ctx context.Context, v Viewer, repoID, rulesetID int64, where string, args ...any) ([]RulesetVersion, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return nil, err
 	}
-	return queryAll(ctx, e.db, scanRulesetVersion, `SELECT v.id, v.at, a.id, a.kind, a.login, v.ruleset_id, v.repo_id, v.says, v.bypass_ids, v.dismisser_ids
-		FROM ruleset_versions v JOIN actors a ON a.id = v.actor_id WHERE v.repo_id = ? AND v.ruleset_id = ?`+where+` ORDER BY v.id DESC`, append([]any{repoID, rulesetID}, args...)...)
+	return statedb.All(e.db, scanRulesetVersion, `SELECT v.id, v.at, a.id, a.kind, a.login, v.ruleset_id, v.repo_id, v.says, v.bypass_ids, v.dismisser_ids
+		FROM ruleset_versions v JOIN actors a ON a.id = v.actor_id WHERE v.repo_id = ? AND v.ruleset_id = ?`+where+` ORDER BY v.id DESC`, append([]any{repoID, rulesetID}, args...)...), nil
 }
 
 func scanRulesetVersion(rows *sql.Rows) (RulesetVersion, error) {
-	var (
-		x                            RulesetVersion
-		at, says, bypass, dismissers string
-	)
-	if err := rows.Scan(&x.ID, &at, &x.By.ID, &x.By.Kind, &x.By.Login, &x.Ruleset.ID, &x.Ruleset.RepoID, &says, &bypass, &dismissers); err != nil {
-		return x, err
-	}
-	for _, cell := range []struct {
-		raw string
-		to  any
-	}{{says, &x.Ruleset.Says}, {bypass, &x.Ruleset.BypassIDs}, {dismissers, &x.DismisserIDs}} {
-		if err := json.Unmarshal([]byte(cell.raw), cell.to); err != nil {
-			return x, fmt.Errorf("%w: ruleset version %d: %w", statedb.ErrDatabase, x.ID, err)
-		}
-	}
-	var err error
-	x.At, err = parseTime(at, "ruleset version at", x.ID)
+	var x RulesetVersion
+	err := rows.Scan(&x.ID, statedb.ScanTime(&x.At), &x.By.ID, &x.By.Kind, &x.By.Login, &x.Ruleset.ID, &x.Ruleset.RepoID,
+		statedb.ScanJSON(&x.Ruleset.Says), statedb.ScanJSON(&x.Ruleset.BypassIDs), statedb.ScanJSON(&x.DismisserIDs))
 	return x, err
 }

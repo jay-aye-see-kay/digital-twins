@@ -1,21 +1,12 @@
 package orgdomain
 
 import (
-	"context"
 	"database/sql"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"math"
 	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
-
-// ErrNotFound means there is no such thing, or none the token reaches: Buildkite
-// answers both alike.
-var ErrNotFound = errors.New("not found")
 
 // The requests a minute an organisation and each of its users have, unless
 // rate_limits_set says otherwise (docs/buildkite.md, B5).
@@ -59,125 +50,82 @@ func (t Token) Has(scopes []string) bool {
 	return !slices.ContainsFunc(scopes, func(s string) bool { return !slices.Contains(t.Scopes, s) })
 }
 
-// Reader reads the state. Every read is of the state at the clock's now.
-type Reader struct{ p *statedb.State }
+// Page is a page of a listing that has no cursor, which alone can be wrong.
+func Page[T any](db statedb.DB, s statedb.Spec[T], page statedb.PageArgs) statedb.Paged[T] {
+	s.Page = page
+	return statedb.Must(statedb.Paginate(db, s))
+}
 
-// NewReader reads p.
-func NewReader(p *statedb.State) *Reader { return &Reader{p: p} }
+// First is the first of a listing, and whether there is any.
+func First[T any](db statedb.DB, s statedb.Spec[T]) (one T, there bool) {
+	if got := Page(db, s, statedb.PageArgs{Size: 1}); len(got.Items) > 0 {
+		return got.Items[0], true
+	}
+	return one, false
+}
 
-// Time scans a time column.
-func Time(t *time.Time) sql.Scanner { return statedb.ScanTime(t) }
+// The is First of what is there: that it isn't is a fault.
+func The[T any](db statedb.DB, s statedb.Spec[T]) T {
+	one, there := First(db, s)
+	if !there {
+		panic("no row: " + s.From)
+	}
+	return one
+}
 
 const (
-	userColumns         = `u.id, u.uuid, u.email, u.name, u.created_at`
+	// UserColumns are what is selected of a user, whose table is joined as u, for User.Columns.
+	UserColumns         = `u.id, u.uuid, u.email, u.name, u.created_at`
 	organizationColumns = `o.id, o.uuid, o.slug, o.name, o.created_at, coalesce(o.rest_limit, ?), coalesce(o.rest_user_limit, ?)`
 )
 
 func defaults() []any { return []any{DefaultRESTLimit, DefaultRESTUserLimit} }
 
-// UserColumns are what another state selects of a user, whose table it joins as
-// u, for UserScan.
-const UserColumns = userColumns
-
-// UserScan is where the row's UserColumns go.
-func UserScan(u *User) []any { return u.columns() }
-
-func (u *User) columns() []any { return []any{&u.ID, &u.UUID, &u.Email, &u.Name, Time(&u.CreatedAt)} }
+// Columns is where the row's UserColumns go.
+func (u *User) Columns() []any {
+	return []any{&u.ID, &u.UUID, &u.Email, &u.Name, statedb.ScanTime(&u.CreatedAt)}
+}
 
 func (o *Organization) columns() []any {
-	return []any{&o.ID, &o.UUID, &o.Slug, &o.Name, Time(&o.CreatedAt), &o.RESTLimit, &o.RESTUserLimit}
+	return []any{&o.ID, &o.UUID, &o.Slug, &o.Name, statedb.ScanTime(&o.CreatedAt), &o.RESTLimit, &o.RESTUserLimit}
 }
 
-// Token is what a token is, or ErrNotFound for one that nobody made or that was
+// TokenOf is what a token is, and false for one that nobody made or that was
 // revoked. One that has expired is found: the clock is the caller's to ask.
-func (r *Reader) Token(ctx context.Context, value string) (Token, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Token{}, fmt.Errorf("token: %w", err)
-	}
-	t := Token{Value: value}
-	var (
-		scopes  string
-		expires sql.NullString
-	)
-	dest := slices.Concat([]any{&t.ID, &t.UUID, &t.Description, &scopes, Time(&t.CreatedAt), &expires}, t.User.columns(), t.Organization.columns())
-	err = db.QueryRowContext(ctx, `SELECT t.id, t.uuid, t.description, t.scopes, t.created_at, t.expires_at, `+userColumns+`, `+organizationColumns+`
-		FROM api_tokens t JOIN users u ON u.id = t.user_id JOIN organizations o ON o.id = t.organization_id WHERE t.token = ? AND NOT t.revoked`,
-		append(defaults(), value)...).Scan(dest...)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Token{}, fmt.Errorf("token: %w", ErrNotFound)
-	}
-	if err != nil {
-		return Token{}, fmt.Errorf("%w: token: %w", statedb.ErrDatabase, err)
-	}
-	if err := json.Unmarshal([]byte(scopes), &t.Scopes); err != nil {
-		return Token{}, fmt.Errorf("%w: a token's scopes: %w", statedb.ErrDatabase, err)
-	}
-	if expires.Valid {
-		at, err := statedb.ParseTime(expires.String)
-		if err != nil {
-			return Token{}, err
-		}
-		t.ExpiresAt = &at
-	}
-	return t, nil
+func TokenOf(db statedb.DB, value string) (t Token, there bool) {
+	t.Value = value
+	there = db.Get(`SELECT t.id, t.uuid, t.description, t.scopes, t.created_at, t.expires_at, `+UserColumns+`, `+organizationColumns+`
+		FROM api_tokens t JOIN users u ON u.id = t.user_id JOIN organizations o ON o.id = t.organization_id WHERE t.token = ? AND NOT t.revoked`, append(defaults(), value),
+		slices.Concat([]any{&t.ID, &t.UUID, &t.Description, statedb.ScanJSON(&t.Scopes), statedb.ScanTime(&t.CreatedAt), statedb.ScanMaybeTime(&t.ExpiresAt)}, t.User.Columns(), t.Organization.columns())...)
+	return t, there
 }
 
-// Member is an organisation's member with an email address, in any case, or
-// ErrNotFound.
-func (r *Reader) Member(ctx context.Context, organization int64, email string) (User, error) {
-	return r.member(ctx, organization, `u.email_key`, Fold(email))
+// MemberByEmail is an organisation's member with an email address, in any case.
+func MemberByEmail(db statedb.DB, organization int64, email string) (User, bool) {
+	return member(db, organization, `u.email_key`, Fold(email))
 }
 
-// MemberByID is an organisation's member with a UUID, or ErrNotFound.
-func (r *Reader) MemberByID(ctx context.Context, organization int64, uuid string) (User, error) {
-	return r.member(ctx, organization, `u.uuid`, uuid)
+// MemberByUUID is an organisation's member with a UUID.
+func MemberByUUID(db statedb.DB, organization int64, uuid string) (User, bool) {
+	return member(db, organization, `u.uuid`, uuid)
 }
 
-func (r *Reader) member(ctx context.Context, organization int64, column, value string) (User, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return User{}, fmt.Errorf("member: %w", err)
-	}
-	var u User
-	err = db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users u JOIN members m ON m.user_id = u.id WHERE m.organization_id = ? AND `+column+` = ?`,
-		organization, value).Scan(u.columns()...)
-	if errors.Is(err, sql.ErrNoRows) {
-		return u, fmt.Errorf("member: %w", ErrNotFound)
-	}
-	if err != nil {
-		return u, fmt.Errorf("%w: member: %w", statedb.ErrDatabase, err)
-	}
-	return u, nil
+func member(db statedb.DB, organization int64, column, value string) (u User, there bool) {
+	there = db.Get(`SELECT `+UserColumns+` FROM users u JOIN members m ON m.user_id = u.id WHERE m.organization_id = ? AND `+column+` = ?`, []any{organization, value}, u.Columns()...)
+	return u, there
 }
 
 // TokenOrganizations are the organisations a token reaches, oldest first (believed:
 // the pages give no order). It has one.
-func (r *Reader) TokenOrganizations(ctx context.Context, t Token, page statedb.PageArgs) (statedb.Paged[Organization], error) {
-	return r.organizations(ctx, `FROM api_tokens t JOIN organizations o ON o.id = t.organization_id`, []string{`t.id = ?`}, []any{t.ID}, page)
+func TokenOrganizations(db statedb.DB, t Token, page statedb.PageArgs) statedb.Paged[Organization] {
+	return Page(db, statedb.Spec[Organization]{
+		Select: organizationColumns, SelectArgs: defaults(), From: `FROM api_tokens t JOIN organizations o ON o.id = t.organization_id`, Where: []string{`t.id = ?`}, Args: []any{t.ID}, ID: `o.id`,
+		Scan: func(scan func(dest ...any) error) (o Organization, err error) { return o, scan(o.columns()...) },
+	}, page)
 }
 
 // Organizations are all the organisations, oldest first.
-func (r *Reader) Organizations(ctx context.Context) ([]Organization, error) {
-	all, err := r.organizations(ctx, `FROM organizations o`, nil, nil, statedb.PageArgs{Size: math.MaxInt32})
-	return all.Items, err
-}
-
-func (r *Reader) organizations(ctx context.Context, from string, where []string, args []any, page statedb.PageArgs) (statedb.Paged[Organization], error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Organization]{}, fmt.Errorf("organizations: %w", err)
-	}
-	got, err := statedb.Paginate(ctx, db, statedb.Spec[Organization]{
-		Select: organizationColumns, SelectArgs: defaults(), From: from, Where: where, Args: args, ID: `o.id`, Page: page,
-		Scan: func(scan func(dest ...any) error) (Organization, error) {
-			var o Organization
-			err := scan(o.columns()...)
-			return o, err
-		},
-	})
-	if err != nil {
-		return got, fmt.Errorf("organizations: %w", err)
-	}
-	return got, nil
+func Organizations(db statedb.DB) []Organization {
+	return statedb.All(db, func(row *sql.Rows) (o Organization, err error) { return o, row.Scan(o.columns()...) },
+		`SELECT `+organizationColumns+` FROM organizations o ORDER BY o.id`, defaults()...)
 }

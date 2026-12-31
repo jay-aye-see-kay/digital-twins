@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
@@ -127,7 +128,7 @@ func lines(file string) (map[string]bool, error) {
 	return out, sc.Err() //nolint:wrapcheck // a scanner over a file
 }
 
-// scopeFiles is the scope and what the twin implements, read once.
+// scopeFiles is the scope and what the twin implements.
 type scopeFiles struct {
 	ops        []scope.Op
 	fields     []scope.Field
@@ -135,7 +136,22 @@ type scopeFiles struct {
 	fieldsDone map[string]bool
 }
 
+// loadScope reads them, once a process for each root: reading GitHub's descriptions is most of
+// a second.
 func loadScope(root string) (*scopeFiles, error) {
+	if f, ok := scopesRead.Load(root); ok {
+		return f.(*scopeFiles), nil //nolint:forcetypeassert // stored below
+	}
+	f, err := readScope(root)
+	if err == nil {
+		scopesRead.Store(root, f)
+	}
+	return f, err
+}
+
+var scopesRead sync.Map //nolint:gochecknoglobals // what files say that nobody writes
+
+func readScope(root string) (*scopeFiles, error) {
 	var (
 		f   scopeFiles
 		err error

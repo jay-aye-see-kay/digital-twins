@@ -45,9 +45,6 @@ import (
 // change pullwrite.BaseChange or the check refuses).
 func (s *service) PullsUpdate(ctx context.Context, req oas.OptPullsUpdateReq, params oas.PullsUpdateParams) (oas.PullsUpdateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err
@@ -71,15 +68,7 @@ func (s *service) PullsUpdate(ctx context.Context, req oas.OptPullsUpdateReq, pa
 			return nil, err
 		}
 	}
-	o, err := s.pullObj(ctx, x, v, p, true)
-	if err != nil {
-		return nil, err
-	}
-	var res oas.PullRequest
-	if err := decodeInto(o, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
+	return represented[oas.PullRequest](s.pullObj(ctx, x, v, p, true))
 }
 
 // pullUpdateAsk is a PATCH body as the update it asks for.
@@ -114,30 +103,30 @@ func (x *exchange) pullUpdateRefusal(out pullwrite.UpdateOutcome) error {
 		return x.notImplemented("a change of maintainer_can_modify")
 	case pullwrite.UpdateEditRefused:
 		rf = refusals{
-			notAllowed: x.unrecorded("a pull request edit by someone who may not edit it"),
-			invalid:    x.unrecorded("a pull request title it refuses"),
+			NotAllowed: x.unrecorded("a pull request edit by someone who may not edit it"),
+			Invalid:    x.unrecorded("a pull request title it refuses"),
 		}
 	case pullwrite.UpdateBaseRefused:
 		rf = refusals{
-			notAllowed: x.unrecorded(pullwrite.BaseNotAllowed),
-			invalid:    x.unrecorded("a pull request title or " + pullwrite.BaseInvalid),
-			reference:  x.unrecorded(pullwrite.BaseMissing),
-			exists:     x.unrecorded(pullwrite.BaseDuplicate),
-			cases:      []refusalCase{{err: prdomain.ErrBaseChangeUnmodelled, answer: func() error { return x.notImplemented(pullwrite.BaseUnmodelled) }}},
+			NotAllowed: x.unrecorded(pullwrite.BaseNotAllowed),
+			Invalid:    x.unrecorded("a pull request title or " + pullwrite.BaseInvalid),
+			Reference:  x.unrecorded(pullwrite.BaseMissing),
+			Exists:     x.unrecorded(pullwrite.BaseDuplicate),
+			Cases:      []refusalCase{{Err: prdomain.ErrBaseChangeUnmodelled, Answer: func() error { return x.notImplemented(pullwrite.BaseUnmodelled) }}},
 		}
 	case pullwrite.UpdateCloseRefused:
 		rf = refusals{
-			notAllowed: x.unrecorded("closing a pull request by someone who may not close it"),
-			invalid:    x.unrecorded("closing a pull request it refuses"),
+			NotAllowed: x.unrecorded("closing a pull request by someone who may not close it"),
+			Invalid:    x.unrecorded("closing a pull request it refuses"),
 		}
 	case pullwrite.UpdateReopenRefused:
 		rf = refusals{
-			notAllowed: x.unrecorded("reopening a pull request it can't reopen (merged, its head or base branch gone, or by someone who may not)"),
-			invalid:    x.unrecorded(pullwrite.ReopenInvalid),
-			reference:  x.unrecorded("reopening a pull request whose head branch is missing"),
-			exists:     x.unrecorded("reopening a pull request another open one duplicates"),
+			NotAllowed: x.unrecorded("reopening a pull request it can't reopen (merged, its head or base branch gone, or by someone who may not)"),
+			Invalid:    x.unrecorded(pullwrite.ReopenInvalid),
+			Reference:  x.unrecorded("reopening a pull request whose head branch is missing"),
+			Exists:     x.unrecorded("reopening a pull request another open one duplicates"),
 		}
 	case pullwrite.Updated, pullwrite.UpdateFacetRefused: // it asks for no facets
 	}
-	return x.domainRefused(rf, out.Refusal)
+	return rf.Of(x.op.id, out.Refusal)
 }

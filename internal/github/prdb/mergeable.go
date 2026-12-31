@@ -61,13 +61,13 @@ func runMergeability(tx statedb.Tx, w write.Write) {
 	if len(moved) == 0 {
 		return
 	}
-	s := statedb.Must(consistency.Load(tx.Context(), tx))
+	s := consistency.Load(tx.DB)
 	lag := pushLag(tx, w)
 	stores := map[int64]*gitmodel.Store{}
 	for _, m := range moved {
 		store := stores[m.repoID]
 		if store == nil {
-			store = statedb.Must(loadStore(tx.Context(), tx, m.repoID))
+			store = loadStore(tx.DB, m.repoID)
 			stores[m.repoID] = store
 		}
 		delay := s.MergeableDelay
@@ -91,43 +91,15 @@ type movedPull struct {
 // mergeMoves are the open pull requests whose test merge the write changes,
 // and why.
 func mergeMoves(tx statedb.Tx, w write.Write) []movedPull {
-	var (
-		repo, branch string
-		number       int
-		move         = moveOpened
-	)
-	switch p := w.Payload.(type) {
-	case prdomain.PROpened:
-		return pullsWhere(tx, moveOpened, `id = ?`, w.Seq)
-	case prdomain.HeadRefDeleted:
-		// The pull requests it retargeted, as a base change (card 133c).
-		return pullsWhere(tx, moveOpened, retargetedWhere, w.Seq)
-	case prdomain.PRReopened:
-		repo, number = p.Repo, p.Number
-	case prdomain.PREdited:
-		if p.Base == nil {
-			return nil
-		}
-		repo, number = p.Repo, p.Number
-	case prdomain.BranchMove:
-		var ok bool
-		if repo, branch, ok = prdomain.MovedBranchOf(p); !ok {
-			return nil
-		}
-	case prdomain.MergeGroupMerged:
-		repo, branch = p.Repo, p.Branch
-	case prdomain.PRMerged:
-		base := statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo))
-		repo, branch = p.Repo, base
-	default:
+	if repo, branch, ok := landedOn(tx, w); ok {
+		heads := pullsWhere(tx, moveHead, headPullsWhere, repo, branch)
+		return append(heads, pullsWhere(tx, moveBase, pullIsOpen+` AND repo_id = ? AND base_branch = ?`, repo, branch)...)
+	}
+	in, ok := gitScope(tx, w)
+	if !ok {
 		return nil
 	}
-	if branch == "" {
-		return pullsWhere(tx, move, pullIsOpen+` AND number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, number, key(repo))
-	}
-	heads := pullsWhere(tx, moveHead, headPullsWhere, branch, key(repo))
-	bases := pullsWhere(tx, moveBase, pullIsOpen+` AND base_branch = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, branch, key(repo))
-	return append(heads, bases...)
+	return pullsWhere(tx, moveOpened, pullIsOpen+` AND `+in.where, in.args...)
 }
 
 func pullsWhere(tx statedb.Tx, move mergeMove, where string, args ...any) []movedPull {
@@ -209,10 +181,10 @@ func testRebase(tx statedb.Tx, store *gitmodel.Store, m movedPull, w write.Write
 	return statedb.Must(store.TestRebase(base, head))
 }
 
-// headPullsWhere is the open pull requests whose head is a branch (its first
-// argument) of a repository (its second, a key): what a push to the branch
-// moves, in the repository itself or, for a fork, in its base.
-const headPullsWhere = pullIsOpen + ` AND head_branch = ? AND head_repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`
+// headPullsWhere is the open pull requests whose head is, of a repository (its first
+// argument), a branch (its second): what a push to the branch moves, in the
+// repository itself or, for a fork, in its base.
+const headPullsWhere = pullIsOpen + ` AND head_repo_id = ? AND head_branch = ?`
 
 // testMergeFeature is the test merges the mergeable system makes.
 func testMergeFeature() feature {

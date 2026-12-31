@@ -168,9 +168,6 @@ func (s *service) commitCommentWritable(ctx context.Context, x *exchange, v auth
 // API URL as Location (the description's example).
 func (s *service) ReposCreateCommitComment(ctx context.Context, req *oas.ReposCreateCommitCommentReq, params oas.ReposCreateCommitCommentParams) (oas.ReposCreateCommitCommentRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -189,7 +186,7 @@ func (s *service) ReposCreateCommitComment(ctx context.Context, req *oas.ReposCr
 		return nil, x.unrecorded("a commit comment with a blank body")()
 	}
 	w, err := s.commandWrite(x, v, prdomain.CommitCommentPosted{Repo: r.FullName(), SHA: c.SHA, Body: req.Body},
-		refusals{notAllowed: x.unrecorded("a commit comment it refuses"), reference: x.notFound, invalid: x.unrecorded("a commit comment with a body it refuses")})
+		refusals{NotAllowed: x.unrecorded("a commit comment it refuses"), Reference: x.notFound, Invalid: x.unrecorded("a commit comment with a body it refuses")})
 	if err != nil {
 		return nil, err
 	}
@@ -207,9 +204,6 @@ func (s *service) ReposCreateCommitComment(ctx context.Context, req *oas.ReposCr
 // commitCommentForWrite is the comment an edit or a deletion names, after the
 // write gate and the repository's checks.
 func (s *service) commitCommentForWrite(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prdb.CommitComment, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return prdb.CommitComment{}, err
-	}
 	c, r, err := s.commitCommentIn(ctx, x, v, owner, repo, id)
 	if err != nil {
 		return prdb.CommitComment{}, err
@@ -230,8 +224,8 @@ func (s *service) ReposUpdateCommitComment(ctx context.Context, req *oas.ReposUp
 		return nil, x.unrecorded("a commit comment with a blank body")()
 	}
 	err = s.command(x, v, prdomain.CommitCommentEdited{Repo: c.Repo, Comment: c.ID, Body: req.Body}, refusals{
-		notAllowed: x.unrecorded("an edit of somebody else's commit comment by one who isn't an admin"),
-		reference:  x.notFound, invalid: x.unrecorded("a commit comment with a body it refuses"),
+		NotAllowed: x.unrecorded("an edit of somebody else's commit comment by one who isn't an admin"),
+		Reference:  x.notFound, Invalid: x.unrecorded("a commit comment with a body it refuses"),
 	})
 	if err != nil {
 		return nil, err
@@ -253,7 +247,7 @@ func (s *service) ReposDeleteCommitComment(ctx context.Context, params oas.Repos
 		return nil, err
 	}
 	err = s.command(x, v, prdomain.CommitCommentDeleted{Repo: c.Repo, Comment: c.ID}, refusals{
-		notAllowed: x.unrecorded("a deletion of somebody else's commit comment by one without write"), reference: x.notFound,
+		NotAllowed: x.unrecorded("a deletion of somebody else's commit comment by one without write"), Reference: x.notFound,
 	})
 	if err != nil {
 		return nil, err
@@ -285,9 +279,6 @@ func (s *service) ReactionsListForCommitComment(ctx context.Context, params oas.
 // write gate and the repository's checks; a user whom the comment's author
 // blocked is refused by name too.
 func (s *service) commitCommentForReaction(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64) (prdb.CommitComment, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return prdb.CommitComment{}, err
-	}
 	c, r, err := s.commitCommentIn(ctx, x, v, owner, repo, id)
 	if err != nil {
 		return prdb.CommitComment{}, err
@@ -321,7 +312,7 @@ func (s *service) ReactionsCreateForCommitComment(ctx context.Context, req *oas.
 		}
 	}
 	w, err := s.commandWrite(x, v, prdomain.CommitCommentReactionAdded{Repo: c.Repo, Comment: c.ID, Content: content},
-		refusals{notAllowed: x.notFound, reference: x.notFound, invalid: x.unrecorded("a reaction it refuses")})
+		refusals{NotAllowed: x.notFound, Reference: x.notFound, Invalid: x.unrecorded("a reaction it refuses")})
 	if err != nil {
 		return nil, err
 	}
@@ -354,5 +345,5 @@ func (s *service) ReactionsDeleteForCommitComment(ctx context.Context, params oa
 		return x.needRepoAdmin()
 	}
 	return s.command(x, v, prdomain.CommitCommentReactionRemoved{Repo: c.Repo, Comment: c.ID, Content: rc.Content},
-		refusals{notAllowed: x.needRepoAdmin, reference: x.notFound})
+		refusals{NotAllowed: x.needRepoAdmin, Reference: x.notFound})
 }

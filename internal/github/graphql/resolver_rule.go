@@ -100,13 +100,12 @@ func (r *Resolver) ruleNode(ctx context.Context, id string) (model.Node, error) 
 	if err := r.requirePermissions(ctx, repoID, needAdministration); err != nil {
 		return nil, err
 	}
-	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	b, ok, err := r.pulls.BranchRuleByID(ctx, viewerOf(ctx), repoID, n)
 	if err != nil {
-		return nil, fail(err, missing)
+		return nil, nodeFail(err, id)
 	}
 	if !ok {
-		return nil, notFound("%s", missing)
+		return nil, unresolvable(id)
 	}
 	return branchRuleModel(b), nil
 }
@@ -336,7 +335,7 @@ func (r *Resolver) requiredByPull(ctx context.Context, coord string, repo orgdb.
 	}
 	p, err := r.pulls.PullByID(ctx, v, n)
 	if err != nil {
-		return prdb.Pull{}, fail(err, "Could not resolve to a node with the global id of '"+*pullID+"'.")
+		return prdb.Pull{}, nodeFail(err, *pullID)
 	}
 	if p.RepoID != repoID {
 		return prdb.Pull{}, nodeMissing(*pullID)

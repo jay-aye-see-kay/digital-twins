@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	gqlgen "github.com/99designs/gqlgen/graphql"
+	"github.com/vektah/gqlparser/v2/ast"
+
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -118,8 +121,9 @@ func TestCreateRepositoryRefusals(t *testing.T) {
 func TestMutationWithoutWriter(t *testing.T) {
 	t.Parallel()
 
-	err := (&Resolver{}).command(t.Context(), "createRepository", orgdomain.RepoCreated{Owner: "acme", Name: "x"}, refusals{})
-	if !errors.Is(err, errNoWriter) || errors.Is(err, errUnmapped) {
+	ctx := gqlgen.WithFieldContext(t.Context(), &gqlgen.FieldContext{Field: gqlgen.CollectedField{Field: &ast.Field{Name: "createRepository"}}})
+	err := (&Resolver{}).command(ctx, orgdomain.RepoCreated{Owner: "acme", Name: "x"}, refusals{})
+	if !errors.Is(err, errNoWriter) || errors.Is(err, orgdomain.ErrUnmapped) {
 		t.Errorf("error = %v, want errNoWriter", err)
 	}
 }

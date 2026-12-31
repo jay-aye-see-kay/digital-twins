@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 
@@ -61,8 +60,8 @@ type pullMove struct {
 }
 
 // movesOf are a pull request's moves, oldest first.
-func movesOf(ctx context.Context, q statedb.Querier, pull int64) ([]pullMove, error) {
-	return queryAll(ctx, q, func(r *sql.Rows) (pullMove, error) {
+func movesOf(q statedb.DB, pull int64) []pullMove {
+	return statedb.All(q, func(r *sql.Rows) (pullMove, error) {
 		var (
 			m  pullMove
 			by sql.NullInt64
@@ -78,7 +77,7 @@ func movesOf(ctx context.Context, q statedb.Querier, pull int64) ([]pullMove, er
 // recordMoves adds what the write did to the commits an open pull request
 // spans, by prdomain.NextMoves.
 func recordMoves(tx statedb.Tx, w write.Write, pull int64, store *gitmodel.Store, mergeBase, head string) {
-	moves := statedb.Must(movesOf(tx.Context(), tx, pull))
+	moves := movesOf(tx.DB, pull)
 	var last prdomain.HeadMove
 	if len(moves) > 0 {
 		last = moves[len(moves)-1].HeadMove
@@ -121,33 +120,28 @@ type ownersFile struct {
 	err    error
 }
 
-func (f ownersFiles) of(ctx context.Context, q statedb.Querier, b ownedBranch) ownersFile {
+func (f ownersFiles) of(q statedb.DB, b ownedBranch) ownersFile {
 	got, ok := f[b]
 	if !ok {
-		got.owners, got.err = codeOwnersOf(ctx, q, b.repo, b.name)
+		got.owners, got.err = codeOwnersOf(q, b.repo, b.name)
 		f[b] = got
 	}
 	return got
 }
 
 // asks is what the layers ask.
-func (p askedPull) asks(ctx context.Context, q statedb.Querier, files ownersFiles) (prdomain.ReviewAsks, error) {
+func (p askedPull) asks(q statedb.DB, files ownersFiles) (prdomain.ReviewAsks, error) {
+	var err error
 	out := prdomain.ReviewAsks{Approvals: p.approvals, LastPush: p.lastPush}
 	if p.codeOwners {
-		paths, err := changedPaths(ctx, q, p.id)
-		if err != nil {
-			return out, err
-		}
-		f := files.of(ctx, q, ownedBranch{p.repo, p.base})
+		paths := changedPaths(q, p.id)
+		f := files.of(q, ownedBranch{p.repo, p.base})
 		if out.Owned, err = prdomain.OwnedFiles(f.owners, f.err, paths); err != nil {
 			return out, fmt.Errorf("%w: %w", statedb.ErrFault, err)
 		}
 	}
 	if p.lastPush {
-		moves, err := movesOf(ctx, q, p.id)
-		if err != nil {
-			return out, err
-		}
+		moves := movesOf(q, p.id)
 		heads, same := make([]prdomain.HeadMove, len(moves)), map[prdomain.HeadMove]bool{}
 		for i, m := range moves {
 			heads[i], same[m.HeadMove] = m.HeadMove, m.same

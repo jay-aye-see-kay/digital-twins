@@ -17,8 +17,8 @@ func repoInvitationFeature() feature {
 		writes: []change{
 			// Captured (org-reads): neither the repository's nor the organisation's
 			// updated_at moved through charlie's invitation and acceptance.
-			{statedb.Checked(checkCollaboratorInvited, applyCollaboratorInvited), rule{Bumps: bumpsNothing, Status: statedb.Captured, Source: "org-reads"}},
-			{statedb.Checked(checkCollaboratorInvitationAccepted, applyCollaboratorInvitationAccepted), rule{Bumps: bumpsNothing, Status: statedb.Captured, Source: "org-reads"}},
+			{statedb.Checked(checkCollaboratorInvited, applyCollaboratorInvited), rule{Bumps: bumpsNothing, Status: Captured, Source: "org-reads"}},
+			{statedb.Checked(checkCollaboratorInvitationAccepted, applyCollaboratorInvitationAccepted), rule{Bumps: bumpsNothing, Status: Captured, Source: "org-reads"}},
 			{statedb.Checked(checkCollaboratorInvitationRemoved, applyCollaboratorInvitationRemoved), none("open: domain.md question 8")},
 			{statedb.Checked(checkCollaboratorInvitationChanged, applyCollaboratorInvitationChanged), none("open: domain.md question 8")},
 			{statedb.Checked(checkCollaboratorInvitationDeclined, applyCollaboratorInvitationDeclined), none("open: domain.md question 8")},

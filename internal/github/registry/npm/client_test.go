@@ -295,9 +295,9 @@ func TestNPMPublishesANewPackage(t *testing.T) {
 
 func (f *registryOf) rules() (rules []twin.FaultRule) {
 	f.t.Helper()
-	if err := f.twin.Exclusive(func() (err error) {
-		rules, err = f.twin.Faults(f.t.Context())
-		return err
+	if err := f.twin.Exclusive(func() error {
+		rules = f.twin.Faults(f.t.Context())
+		return nil
 	}); err != nil {
 		f.t.Fatal(err)
 	}

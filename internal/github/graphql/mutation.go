@@ -14,16 +14,17 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // A mutation is a command handler, as a REST write is
-// (docs/writes.md#writes, internal/github/rest/write.go): the write gate
-// (writeGate), the viewer's permission against the state (NOT_FOUND for
-// what it can't see), the input, one write through the one write function
-// (Writer) with the check's refusals mapped to GitHub's error types, and
-// the payload read back from the state. A mutation's error is an execution error at the
+// (docs/writes.md#writes, internal/github/rest/write.go). The field gate asks who may
+// write at all (writeGate); then come the viewer's permission against the state
+// (NOT_FOUND for what it can't see), the input, one write through the one write function
+// (Writer) with the check's refusals mapped to GitHub's error types, and the payload
+// read back from the state. A mutation's error is an execution error at the
 // mutation's path, beside "data": {"createRepository": null} (gqlgen nulls
 // the nullable payload). Scopes are checked before the operation runs, as
 // for any field (fieldScopes).
@@ -31,14 +32,12 @@ import (
 // gqlgen runs a mutation's root fields one after the other, in document
 // order, as the spec says, so two writes in one operation write in order.
 //
-// This file is the plumbing every mutation shares: writeGate first, then
-// command with its refusals. Each domain's mutations are in a file of their
-// own, mutation_<domain>.go (mutation_repo.go's createRepository is the
+// This file is what every mutation shares. Each domain's mutations are in a file of
+// their own, mutation_<domain>.go (mutation_repo.go's createRepository is the
 // example to copy).
 
 // Writer is the one write function as a mutation reaches it (twin.Writer).
 type Writer interface {
-	Write(c orgdb.Credential, p write.Payload) (write.Write, error)
 	// WriteAll writes several, all or nothing, at the same second, and
 	// says which payload a refusal was of (card 091; updateRefs, card 107).
 	WriteAll(c orgdb.Credential, ps ...write.Payload) ([]write.Write, int, error)
@@ -54,10 +53,6 @@ var errUnprocessable = errors.New("unprocessable")
 func unprocessable(format string, args ...any) error {
 	return newError(errUnprocessable, typeUnprocessable, format, args...)
 }
-
-// errUnmapped means the check refused a mutation in a way the resolver has
-// no GitHub answer for: a twin bug, never a guess.
-var errUnmapped = errors.New("the domain refused a mutation its resolver doesn't map")
 
 // errNoWriter means the resolver was built without a writer, so it serves
 // reads only: a mutation is a twin wiring bug, not a domain refusal.
@@ -117,81 +112,20 @@ func requireReach(ctx context.Context, ps ...write.Payload) error {
 	return nil
 }
 
-// refusals map the check's refusal of a mutation (orgdomain.RefusalOf's
-// kinds) to GitHub's error. A nil one leaves that refusal unmapped.
-type refusals struct {
-	notAllowed func() error // write.ErrNotAllowed
-	exists     func() error // write.ErrExists
-	invalid    func() error // write.ErrInvalid
-	reference  func() error // write.ErrReference
-	// blocked is orgdomain.ErrBlocked; nil leaves it to invalid, which it
-	// is wrapped beside.
-	blocked func() error
-	// cases answer particular refusals (matched with errors.Is) ahead of
-	// the kinds: a domain sentinel wrapped beside a kind's.
-	cases []refusalCase
-}
+// refusals map the check's refusal of a mutation to GitHub's error.
+type (
+	refusals    = orgdomain.Refusals
+	refusalCase = orgdomain.RefusalCase
+)
 
-// refusalCase is a mutation's answer to one sentinel the check refuses with:
-// answer, or detail with the refusal itself (a check write's unmodelled
-// case names what it is).
-type refusalCase struct {
-	err    error
-	answer func() error
-	detail func(error) error
-}
-
-// answerTo is the answer to err, of kind k: a case first, then the kind's.
-func (rf refusals) answerTo(err error, k orgdomain.Refusal) func() error {
-	for _, c := range rf.cases {
-		if errors.Is(err, c.err) {
-			if c.detail != nil {
-				return func() error { return c.detail(err) }
-			}
-			return c.answer
-		}
-	}
-	return rf.answer(k)
-}
-
-// answer is the mutation's answer to a refusal of kind k, or nil if it maps
-// none.
-func (rf refusals) answer(k orgdomain.Refusal) func() error {
-	switch k {
-	case orgdomain.RefusedBlocked:
-		if rf.blocked != nil {
-			return rf.blocked
-		}
-		return rf.invalid
-	case orgdomain.RefusedFlagged: // no mutation answers a flag its own way
-		return rf.notAllowed
-	case orgdomain.RefusedNotAllowed:
-		return rf.notAllowed
-	case orgdomain.RefusedExists:
-		return rf.exists
-	case orgdomain.RefusedInvalid:
-		return rf.invalid
-	case orgdomain.RefusedReference:
-		return rf.reference
-	case orgdomain.NotRefused:
-	}
-	return nil
-}
-
-// writeGate is every mutation's first step: auth.MayWrite, the one rule for
-// who may write (card 081), with how the mutation treats an App
-// (mutationWrites). An installation token without the permission, or on a
+// writeGate is asked of every mutation before its resolver (gate.around), and by
+// a viewerCan* field of the mutation it speaks for: auth.MayWrite, the one rule for
+// who may write (card 081), with how the mutation treats an App (mutationWrites). An installation token without the permission, or on a
 // mutation the twin refuses Apps, gets FORBIDDEN "Resource not accessible by
 // integration" (believed); one GitHub would let write where the twin
 // doesn't model a bot's write is NOT_IMPLEMENTED. An anonymous caller never
 // gets here: GraphQL refuses it before the operation runs.
-func (r *Resolver) writeGate(ctx context.Context) error {
-	return r.writeGateOf(ctx, gqlgen.GetFieldContext(ctx).Field.Name)
-}
-
-// writeGateOf is writeGate for the mutation named, which a viewerCan* field
-// asks of the write it speaks for.
-func (r *Resolver) writeGateOf(ctx context.Context, field string) error {
+func (r *Resolver) writeGate(ctx context.Context, field string) error {
 	w := r.writes[field]
 	switch err := auth.MayWrite(auth.CredentialFrom(ctx), w.bot, w.needs); {
 	case errors.Is(err, auth.ErrIntegration):
@@ -403,50 +337,79 @@ var (
 	pullsAndContentsWrite = auth.Permissions{{permPulls: levelWrite, "contents": levelWrite}} //nolint:gochecknoglobals // a constant set
 )
 
+// fieldName is the mutation that ctx runs, as a query names it, and mutationName as GitHub's
+// messages do ("UpdateIssue"). So a helper that a viewerCan* field uses too, for the mutation it
+// speaks for, is told the name.
+func fieldName(ctx context.Context) string { return gqlgen.GetFieldContext(ctx).Field.Name }
+
+func mutationName(ctx context.Context) string { return capitalise(fieldName(ctx)) }
+
 // command writes a mutation's one write, caused by the viewer and stamped
 // with the clock's now. The state has applied it when command returns.
-func (r *Resolver) command(ctx context.Context, field string, p write.Payload, rf refusals) error {
-	_, err := r.commandWrite(ctx, field, p, rf)
+func (r *Resolver) command(ctx context.Context, p write.Payload, rf refusals) error {
+	_, err := r.commandWrite(ctx, p, rf)
 	return err
 }
 
 // commandWrite is command, returning the write made (a create reads
-// what it made by the write's sequence).
-func (r *Resolver) commandWrite(ctx context.Context, field string, p write.Payload, rf refusals) (write.Write, error) {
-	if r.writer == nil {
-		return write.Write{}, fmt.Errorf("%w: %s", errNoWriter, field)
-	}
-	if err := requireReach(ctx, p); err != nil {
+// what it made by the write's sequence): the zero one where the answer to a refusal is no
+// error, as to a star given twice.
+func (r *Resolver) commandWrite(ctx context.Context, p write.Payload, rf refusals) (write.Write, error) {
+	writes, err := r.commandAll(ctx, []write.Payload{p}, []refusals{rf})
+	if err != nil || len(writes) == 0 {
 		return write.Write{}, err
 	}
-	w, err := r.writer.Write(auth.CredentialFrom(ctx), p)
-	if err == nil {
-		return w, nil
+	return writes[0], nil
+}
+
+// commandAll is command for several causes, written all or none
+// (Writer.WriteAll) and returned in order; a refusal is answered by the refused cause's
+// refusals.
+func (r *Resolver) commandAll(ctx context.Context, ps []write.Payload, rfs []refusals) ([]write.Write, error) {
+	if len(ps) == 0 {
+		return nil, nil
 	}
-	if errors.Is(err, orgdomain.ErrAppPermission) {
-		return write.Write{}, integrationForbidden() // whatever the mutation says of a person
+	writes, failed, err := r.writeAll(ctx)(ps...)
+	if err == nil || failed < 0 {
+		return writes, err
 	}
-	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {
-		return write.Write{}, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // whatever the mutation
+	return nil, rfs[failed].Of(fieldName(ctx), err)
+}
+
+// writeAll is the one write function for the mutation, all or none
+// (Writer.WriteAll): commandAll's, and a shared command's
+// (pullwrite.WriteAll says what failed and err are).
+func (r *Resolver) writeAll(ctx context.Context) pullwrite.WriteAll {
+	return func(ps ...write.Payload) ([]write.Write, int, error) {
+		field := "Mutation." + fieldName(ctx)
+		if r.writer == nil {
+			return nil, -1, fmt.Errorf("%w: %s", errNoWriter, field)
+		}
+		if err := requireReach(ctx, ps...); err != nil {
+			return nil, -1, err
+		}
+		writes, failed, err := r.writer.WriteAll(auth.CredentialFrom(ctx), ps...)
+		switch {
+		case err == nil:
+			return writes, -1, nil
+		case errors.Is(err, orgdomain.ErrAppPermission):
+			return nil, -1, integrationForbidden() // whatever the mutation says of a person
+		case errors.Is(err, prdomain.ErrOwnersUnmodelled):
+			return nil, -1, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // whatever the mutation
+		case errors.Is(err, prdomain.ErrQueueUnmodelled):
+			return nil, -1, notImplementedArg(field + ": " + prdomain.QueueCase(err))
+		case !orgdomain.Refused(err) || failed < 0 || failed >= len(ps):
+			return nil, -1, fmt.Errorf("twin: %w", err)
+		}
+		return nil, failed, err
 	}
-	if errors.Is(err, prdomain.ErrQueueUnmodelled) {
-		return write.Write{}, notImplementedArg(field + ": " + prdomain.QueueCase(err))
-	}
-	k := orgdomain.RefusalOf(err)
-	if k == orgdomain.NotRefused {
-		return write.Write{}, fmt.Errorf("twin: %w", err)
-	}
-	if answer := rf.answerTo(err, k); answer != nil {
-		return write.Write{}, answer()
-	}
-	return write.Write{}, fmt.Errorf("%w: %s: %w", errUnmapped, field, err)
 }
 
 // noPermission is GitHub's FORBIDDEN for a user who may not run a mutation
 // (believed: GitHub's wording for other mutations' refusals; org-writes.sh's
 // GraphQL block records createRepository's).
-func noPermission(login orgdb.Viewer, mutation string) error {
-	return forbidden("%s does not have the correct permissions to execute `%s`", login, mutation)
+func noPermission(ctx context.Context) error {
+	return forbidden("%s does not have the correct permissions to execute `%s`", viewerOf(ctx), mutationName(ctx))
 }
 
 // integrationForbidden is GitHub's FORBIDDEN for an App's installation
@@ -475,7 +438,7 @@ func (r *Resolver) ownerOf(ctx context.Context, id string) (string, error) {
 			return "", fmt.Errorf("twin: %w", err)
 		}
 	}
-	return "", notFound("Could not resolve to a node with the global id of '%s'.", id)
+	return "", unresolvable(id)
 }
 
 // capitalise is s with its first letter upper case, as GraphQL's messages

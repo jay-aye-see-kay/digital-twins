@@ -1,9 +1,11 @@
 package prdb
 
 import (
+	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -18,14 +20,14 @@ import (
 // request share.
 func issueFeature() feature {
 	return feature{
-		tables: issueTables(),
+		tables: slices.Concat(issueTables(), issueTriggers()),
 		// What they bump, for a plain issue's own life, and for the facets an issue and a pull
 		// request share: each bumps the issue's updated_at, plain issue or pull request alike. The
 		// pull request rows are captured (domain-pull-requests.md updatedAt, as pr_* writes before
 		// card 089); a plain issue's are captured where issues-rest and new-repos show them,
 		// believed (the pull request's rule) elsewhere.
 		writes: []change{
-			{statedb.Checked(checkIssueOpened, applyIssueOpened), none(statedb.Captured, "domain-issues.md updatedAt: issue_opened sets it to createdAt, labels given included (new-repos 068); a milestone given moves its updated_at (issues-rest 012)")},
+			{statedb.Checked(checkIssueOpened, applyIssueOpened), none(orgdb.Captured, "domain-issues.md updatedAt: issue_opened sets it to createdAt, labels given included (new-repos 068); a milestone given moves its updated_at (issues-rest 012)")},
 			{statedb.Checked(checkIssueEdited, applyIssueEdited), issue("domain-issues.md updatedAt: issue_edited (issues-rest 031 to 045)")},
 			{statedb.Checked(checkIssueClosed, applyIssueClosed), issue("domain-issues.md updatedAt: issue_closed (issues-rest 054)")},
 			{statedb.Checked(checkIssueReopened, applyIssueReopened), issue("domain-issues.md updatedAt: issue_reopened (issues-rest 065)")},
@@ -53,7 +55,7 @@ func issueFeature() feature {
 // assignee changing, which the captures fit as well, isn't told apart.
 func assignment(added bool) rule {
 	return rule{
-		Bumps: "the issue, when it has one assignee after an add or none after a removal", Status: statedb.Believed,
+		Bumps: "the issue, when it has one assignee after an add or none after a removal", Status: orgdb.Believed,
 		Source: "domain-issues.md updatedAt: issue_assigned and issue_unassigned (issues-rest 176 to 183, 516 to 523; pr-bumps 85, 93)",
 		rows: rowsOf(func(tx statedb.Tx, pe prdomain.IssueEvent) []bump {
 			repo, number := pe.Issue()
@@ -75,9 +77,9 @@ func milestoning(r rule) rule {
 	return r
 }
 
-// pullIsOpen is the condition that pull request row pulls (unaliased) is open:
-// its issue's state.
-const pullIsOpen = `EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = pulls.id AND oi.state = 'open')`
+// pullIsOpen is the condition that pull request row pulls (unaliased) is open,
+// in the words of the indexes that have only those.
+const pullIsOpen = `pulls.open = 1`
 
 // issueIDOf finds an issue (a plain issue or a pull request's) by repository
 // and number.
@@ -102,7 +104,7 @@ func insertIssue(tx statedb.Tx, w write.Write, repoID int64, number int, pull, a
 	if pull != 0 {
 		pullID = pull
 	}
-	settings := statedb.Must(consistency.Load(tx.Context(), tx))
+	settings := consistency.Load(tx.DB)
 	indexed := statedb.FormatTime(w.At.Add(time.Duration(settings.SearchDelay) * time.Second))
 	tx.Exec(`INSERT INTO issues (id, repo_id, number, pull_id, author_id, title, body, state, created_at, updated_at, search_visible_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,

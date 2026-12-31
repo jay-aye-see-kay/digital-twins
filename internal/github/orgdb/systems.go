@@ -2,6 +2,7 @@ package orgdb
 
 import (
 	"database/sql"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -65,7 +66,7 @@ type (
 		direct    map[pair]orgdomain.Permission  // (repo, user)
 		installed map[pair]*install              // (org, app)
 		byID      map[int64]*install             // installations by ID
-		tokens    []tokenGrant                   // installations of Apps with a webhook, then live installation tokens, by ID
+		hooked    []tokenGrant                   // the installations of Apps with a webhook, by ID
 		team      map[pair]orgdomain.Permission  // (repo, user): the best team grant (system_team.go)
 	}
 )
@@ -76,26 +77,40 @@ type (
 // rows of its own too (tokenAccess), which a read made with the token joins
 // instead of its bot's (AccessKey): the bot is one actor across its App's
 // installations, but a token reaches one installation's repositories. Brute
-// force: it computes every row from the tables each write, which is fine at
-// test scale and means no write type can forget to update it. It writes only
-// the ones that changed.
+// force: it computes every row from the tables, after each write of a type that
+// can change one (writetypes), and writes only the ones that changed.
 func runPermissions(tx statedb.Tx, _ write.Write) {
-	repos := statedb.All(tx.DB, func(r *sql.Rows) (repoRow, error) {
-		var x repoRow
-		var kind, vis string
-		err := r.Scan(&x.id, &x.ownerID, &kind, &vis)
-		x.ownerIsOrg, x.public = kind == "Organization", vis == string(orgdomain.Public)
-		return x, err
-	}, `SELECT r.id, r.owner_id, o.kind, r.visibility FROM repos r JOIN actors o ON o.id = r.owner_id ORDER BY r.id`)
+	repos := reposOf(tx.DB)
 	acting := statedb.All(tx.DB, func(r *sql.Rows) (actingRow, error) {
 		var x actingRow
-		var kind string
-		err := r.Scan(&x.id, &kind)
-		x.isBot = kind == "Bot"
-		return x, err
-	}, `SELECT id, kind FROM actors WHERE kind IN ('User', 'Bot') ORDER BY id`)
+		return x, r.Scan(&x.id, &x.isBot)
+	}, `SELECT id, kind = 'Bot' FROM actors WHERE kind IN ('User', 'Bot') ORDER BY id`)
 	g := loadGrants(tx)
-	storePermissions(tx, g.permissions(repos, acting))
+	storePermissions(tx, g.permissions(repos, acting, slices.Concat(g.hooked, tokenGrants(tx.DB, `TRUE`))))
+}
+
+// addTokenAccess adds the rows of an installation token that a write made, whose ID that is.
+// They are written with the token, and go with it (dropTokenAccess), so that the permissions
+// system needn't run for either.
+func addTokenAccess(tx statedb.Tx, id int64) {
+	g := &grants{byID: map[int64]*install{}, installed: map[pair]*install{}}
+	loadInstallations(tx, g)
+	for _, x := range g.permissions(reposOf(tx.DB), nil, tokenGrants(tx.DB, `it.id = ?`, id)) {
+		insertPermission(tx, x)
+	}
+}
+
+// dropTokenAccess drops the rows of the installation tokens (it) that a condition holds for,
+// which are good for nothing any more.
+func dropTokenAccess(tx statedb.Tx, where string, arg any) {
+	tx.ExecAll(`DELETE FROM repo_permissions WHERE actor_id IN (SELECT -it.id FROM installation_tokens it WHERE `+where+`)`, arg)
+}
+
+func reposOf(db statedb.DB) []repoRow {
+	return statedb.All(db, func(r *sql.Rows) (repoRow, error) {
+		var x repoRow
+		return x, r.Scan(&x.id, &x.ownerID, &x.ownerIsOrg, &x.public)
+	}, `SELECT r.id, r.owner_id, o.kind = 'Organization', r.visibility = 'public' FROM repos r JOIN actors o ON o.id = r.owner_id ORDER BY r.id`)
 }
 
 // permissionRow is a row of repo_permissions.
@@ -105,8 +120,8 @@ type permissionRow struct {
 	rank                int
 }
 
-// permissions are the rows repo_permissions is to have.
-func (g *grants) permissions(repos []repoRow, acting []actingRow) []permissionRow {
+// permissions are the rows repo_permissions is to have of these on these repositories.
+func (g *grants) permissions(repos []repoRow, acting []actingRow, tokens []tokenGrant) []permissionRow {
 	var out []permissionRow
 	for _, r := range repos {
 		for _, a := range acting {
@@ -117,7 +132,7 @@ func (g *grants) permissions(repos []repoRow, acting []actingRow) []permissionRo
 		}
 		// An installation token's own rows, and a hooked App's installation's,
 		// under minus its ID (viewer_ids).
-		for _, t := range g.tokens {
+		for _, t := range tokens {
 			if p := g.tokenAccess(r, t); p.AtLeast(orgdomain.Read) {
 				out = append(out, permissionRow{actor: -t.id, repo: r.id, permission: string(p), granted: string(p), rank: p.Rank()})
 			}
@@ -154,9 +169,13 @@ func storePermissions(tx statedb.Tx, want []permissionRow) {
 		tx.Exec(`DELETE FROM repo_permissions WHERE actor_id = ? AND repo_id = ?`, x.actor, x.repo)
 	}
 	for _, x := range missing {
-		tx.Exec(`INSERT INTO repo_permissions (actor_id, repo_id, permission, rank, granted) VALUES (?, ?, ?, ?, ?)`,
-			x.actor, x.repo, x.permission, x.rank, x.granted)
+		insertPermission(tx, x)
 	}
+}
+
+func insertPermission(tx statedb.Tx, x permissionRow) {
+	tx.Exec(`INSERT INTO repo_permissions (actor_id, repo_id, permission, rank, granted) VALUES (?, ?, ?, ?, ?)`,
+		x.actor, x.repo, x.permission, x.rank, x.granted)
 }
 
 // access is what the rule reads about one actor and one repository.
@@ -245,7 +264,7 @@ func loadInstallations(tx statedb.Tx, g *grants) {
 		if i.hooked {
 			// What its webhook's payloads are read as (InstallationCredential):
 			// a token that isn't narrowed.
-			g.tokens = append(g.tokens, tokenGrant{id: i.id, inst: i.id})
+			g.hooked = append(g.hooked, tokenGrant{id: i.id, inst: i.id})
 		}
 	}
 	type permRow struct {
@@ -267,40 +286,43 @@ func loadInstallations(tx statedb.Tx, g *grants) {
 	for _, c := range covered {
 		byID[c.inst].repoSet[c.repo] = true
 	}
-	loadTokenGrants(tx, g)
 }
 
-// loadTokenGrants reads every live installation token's narrowing: not
-// revoked, and of an installation still there.
-func loadTokenGrants(tx statedb.Tx, g *grants) {
-	type tokRow struct {
-		id                   int64
-		inst                 sql.NullInt64
-		token                string
-		permsTold, reposTold bool
-		job                  bool
-	}
-	toks := statedb.All(tx.DB, func(r *sql.Rows) (tokRow, error) {
-		var x tokRow
-		return x, r.Scan(&x.id, &x.inst, &x.token, &x.permsTold, &x.reposTold, &x.job)
-	}, `SELECT it.id, it.installation_id, it.token, it.permissions_told, it.repos_told, it.job_id IS NOT NULL FROM installation_tokens it
-		WHERE (it.installation_id IN (SELECT id FROM installations) OR it.job_id IS NOT NULL AND it.ended = 0)
-			AND NOT EXISTS (SELECT 1 FROM revoked_tokens rt WHERE rt.token = it.token)
-		ORDER BY it.id`)
-	for _, t := range toks {
-		tg := tokenGrant{id: t.id, inst: t.inst.Int64, job: t.job}
-		if t.permsTold {
-			tg.perms = statedb.Must(levels(tx.Context(), tx, `SELECT name, level FROM installation_token_permissions WHERE token = ? ORDER BY name`, t.token))
+// tokenGrants are the narrowings of the live installation tokens (it) that a condition holds
+// for, by ID: not revoked, and of an installation still there, or of a job that isn't over.
+func tokenGrants(db statedb.DB, where string, args ...any) []tokenGrant {
+	of := ` FROM installation_tokens it WHERE (it.installation_id IN (SELECT id FROM installations) OR it.job_id IS NOT NULL AND it.ended = 0)
+		AND NOT EXISTS (SELECT 1 FROM revoked_tokens rt WHERE rt.token = it.token) AND (` + where + `)`
+	at := map[int64]*tokenGrant{}
+	out := statedb.All(db, func(r *sql.Rows) (tokenGrant, error) {
+		var x tokenGrant
+		var perms, repos bool
+		err := r.Scan(&x.id, &x.inst, &x.job, &perms, &repos)
+		if perms {
+			x.perms = map[string]string{}
 		}
-		if t.reposTold {
-			ids := statedb.All(tx.DB, statedb.Column[int64], `SELECT repo_id FROM installation_token_repos WHERE token = ?`, t.token)
-			tg.repos = map[int64]bool{}
-			for _, id := range ids {
-				tg.repos[id] = true
-			}
+		if repos {
+			x.repos = map[int64]bool{}
 		}
-		g.tokens = append(g.tokens, tg)
+		return x, err
+	}, `SELECT it.id, COALESCE(it.installation_id, 0), it.job_id IS NOT NULL, it.permissions_told, it.repos_told`+of+` ORDER BY it.id`, args...)
+	for i := range out {
+		at[out[i].id] = &out[i]
 	}
+	statedb.All(db, func(r *sql.Rows) (any, error) {
+		var id int64
+		var name, level string
+		err := r.Scan(&id, &name, &level)
+		at[id].perms[name] = level
+		return nil, err
+	}, `SELECT t.id, p.name, p.level FROM installation_token_permissions p JOIN (SELECT it.id, it.token`+of+`) t ON t.token = p.token`, args...)
+	statedb.All(db, func(r *sql.Rows) (any, error) {
+		var id, repo int64
+		err := r.Scan(&id, &repo)
+		at[id].repos[repo] = true
+		return nil, err
+	}, `SELECT t.id, p.repo_id FROM installation_token_repos p JOIN (SELECT it.id, it.token`+of+`) t ON t.token = p.token`, args...)
+	return out
 }
 
 // tokenAccess is an installation token's own permission on a repository

@@ -41,10 +41,7 @@ func (s *service) ActionsGetGithubActionsPermissionsRepository(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	now, err := s.reader.ActionsPermissions(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("actions permissions: %w", err)
-	}
+	now := s.reader.ActionsPermissions(ctx, r.ID)
 	return &oas.ActionsRepositoryPermissions{
 		Enabled: oas.ActionsEnabled(now.Enabled), AllowedActions: oas.NewOptAllowedActions(oas.AllowedActionsAll),
 		ShaPinningRequired: oas.NewOptShaPinningRequired(false),
@@ -56,9 +53,6 @@ func (s *service) ActionsGetGithubActionsPermissionsRepository(ctx context.Conte
 // isn't documented (V15).
 func (s *service) ActionsSetGithubActionsPermissionsRepository(ctx context.Context, req *oas.ActionsSetGithubActionsPermissionsRepositoryReq, p oas.ActionsSetGithubActionsPermissionsRepositoryParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return err
-	}
 	r, err := s.actionsSettings(ctx, x, p.Owner, p.Repo, x.requireAccepted)
 	if err != nil {
 		return err
@@ -69,16 +63,13 @@ func (s *service) ActionsSetGithubActionsPermissionsRepository(ctx context.Conte
 	if err := x.allowsAll(req.AllowedActions, req.ShaPinningRequired); err != nil {
 		return err
 	}
-	now, err := s.reader.ActionsPermissions(ctx, r.ID)
-	if err != nil {
-		return fmt.Errorf("actions permissions: %w", err)
-	}
+	now := s.reader.ActionsPermissions(ctx, r.ID)
 	if bool(req.Enabled) == now.Enabled && !now.Held {
 		return nil
 	}
 	return s.command(x, v, orgdomain.ActionsPermissionsSet{Repo: r.FullName(), Enabled: new(bool(req.Enabled))}, refusals{
-		notAllowed: x.needRepoAdmin,
-		cases:      []refusalCase{{err: orgdomain.ErrActionsHeld, answer: x.unrecorded("turning Actions on in a repository whose organization's policy has it off")}},
+		NotAllowed: x.needRepoAdmin,
+		Cases:      []refusalCase{{Err: orgdomain.ErrActionsHeld, Answer: x.unrecorded("turning Actions on in a repository whose organization's policy has it off")}},
 	})
 }
 
@@ -89,10 +80,7 @@ func (s *service) ActionsGetGithubActionsPermissionsOrganization(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	policy, err := s.reader.OrgActionsPolicy(ctx, o.ID)
-	if err != nil {
-		return nil, fmt.Errorf("actions policy: %w", err)
-	}
+	policy := s.reader.OrgActionsPolicy(ctx, o.ID)
 	out := &oas.ActionsOrganizationPermissions{
 		EnabledRepositories: oas.EnabledRepositories(policy), AllowedActions: oas.NewOptAllowedActions(oas.AllowedActionsAll),
 		ShaPinningRequired: oas.NewOptShaPinningRequired(false),
@@ -114,10 +102,7 @@ func (s *service) ActionsSetGithubActionsPermissionsOrganization(ctx context.Con
 	if err := x.allowsAll(req.AllowedActions, req.ShaPinningRequired); err != nil {
 		return err
 	}
-	policy, err := s.reader.OrgActionsPolicy(ctx, o.ID)
-	if err != nil {
-		return fmt.Errorf("actions policy: %w", err)
-	}
+	policy := s.reader.OrgActionsPolicy(ctx, o.ID)
 	if string(req.EnabledRepositories) == policy {
 		return nil
 	}
@@ -128,8 +113,8 @@ func (s *service) ActionsSetGithubActionsPermissionsOrganization(ctx context.Con
 // its selected repositories where the policy isn't "selected" have no documented answer.
 func (x *exchange) actionsPolicyRefusals() refusals {
 	return refusals{
-		notAllowed: x.notFound, reference: x.notFound,
-		cases: []refusalCase{{err: orgdomain.ErrActionsReposNotSelected, answer: x.unrecorded("the selected repositories of an organization whose enabled_repositories isn't selected")}},
+		NotAllowed: x.notFound, Reference: x.notFound,
+		Cases: []refusalCase{{Err: orgdomain.ErrActionsReposNotSelected, Answer: x.unrecorded("the selected repositories of an organization whose enabled_repositories isn't selected")}},
 	}
 }
 
@@ -140,18 +125,11 @@ func (s *service) selectedForActions(ctx context.Context, x *exchange, o orgdb.O
 	if err != nil {
 		return o, nil, err
 	}
-	policy, err := s.reader.OrgActionsPolicy(ctx, o.ID)
-	if err != nil {
-		return o, nil, fmt.Errorf("actions policy: %w", err)
-	}
+	policy := s.reader.OrgActionsPolicy(ctx, o.ID)
 	if policy != orgdomain.ActionsReposSelected {
 		return o, nil, x.unrecorded("the selected repositories of an organization whose enabled_repositories isn't selected")()
 	}
-	ids, err := s.reader.OrgActionsRepos(ctx, o.ID)
-	if err != nil {
-		return o, nil, fmt.Errorf("actions repositories: %w", err)
-	}
-	return o, ids, nil
+	return o, s.reader.OrgActionsRepos(ctx, o.ID), nil
 }
 
 // ActionsListSelectedRepositoriesEnabledGithubActionsOrganization is GET
@@ -245,10 +223,7 @@ func (s *service) selectForActions(ctx context.Context, org string, repoID int, 
 // actionsOn refuses by name what would start a run in a repository where Actions is off:
 // what GitHub answers a dispatch there isn't documented (V15).
 func (s *service) actionsOn(ctx context.Context, x *exchange, r orgdb.Repo) error {
-	now, err := s.reader.ActionsPermissions(ctx, r.ID)
-	if err != nil {
-		return fmt.Errorf("actions permissions: %w", err)
-	}
+	now := s.reader.ActionsPermissions(ctx, r.ID)
 	if !now.Enabled {
 		return x.notImplemented("GitHub's answer to a dispatch in " + r.FullName() + ", where Actions is turned off (docs/actions-config.md, open question V15)")
 	}

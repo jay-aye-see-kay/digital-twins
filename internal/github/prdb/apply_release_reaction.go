@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -34,13 +35,13 @@ func releaseReactionFeature() feature {
 				user := actorIDOf(tx, w.Actor)
 				tx.Exec(`INSERT INTO release_reactions (id, release_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)`,
 					w.Seq, p.Release, user, string(p.Content), ts(w))
-			}), none(statedb.Believed, why)},
+			}), none(orgdb.Believed, why)},
 			{statedb.Checked(func(db statedb.DB, w write.Write, p prdomain.ReleaseReactionRemoved) error {
 				return checkReleaseReaction(db, w, p.Repo, p.Release, p.Content, false)
 			}, func(tx statedb.Tx, w write.Write, p prdomain.ReleaseReactionRemoved) {
 				user := actorIDOf(tx, w.Actor)
 				tx.Exec(`DELETE FROM release_reactions WHERE release_id = ? AND user_id = ? AND content = ?`, p.Release, user, string(p.Content))
-			}), none(statedb.Believed, why)},
+			}), none(orgdb.Believed, why)},
 		},
 	}
 }
@@ -53,13 +54,10 @@ func (e *env) releaseRepo(ctx context.Context, id int64) (IssueRef, error) {
 		repo  int64
 		draft bool
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (row, error) {
 		var x row
 		return x, rows.Scan(&x.repo, &x.draft)
 	}, `SELECT repo_id, draft FROM releases WHERE id = ?`, id)
-	if err != nil {
-		return IssueRef{}, err
-	}
 	if len(rows) == 0 {
 		return IssueRef{}, fmt.Errorf("%w: release %d", ErrNotFound, id)
 	}
@@ -75,29 +73,15 @@ func (e *env) releaseRepo(ctx context.Context, id int64) (IssueRef, error) {
 
 // releaseReaction is ReactionByID for a reaction to a release.
 func (e *env) releaseReaction(ctx context.Context, id int64) (Reaction, error) {
-	type row struct {
-		release, user    int64
-		content, created string
-	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
-		var x row
-		return x, rows.Scan(&x.release, &x.user, &x.content, &x.created)
-	}, `SELECT release_id, user_id, content, created_at FROM release_reactions WHERE id = ?`, id)
-	if err != nil {
-		return Reaction{}, err
-	}
-	if len(rows) == 0 {
+	rc := Reaction{ID: id, Subject: prdomain.OnRelease}
+	var user int64
+	if !e.db.Get(`SELECT release_id, user_id, content, created_at FROM release_reactions WHERE id = ?`, []any{id}, &rc.SubjectID, &user, &rc.Content, statedb.ScanTime(&rc.CreatedAt)) {
 		return Reaction{}, fmt.Errorf("%w: reaction %d", ErrNotFound, id)
 	}
-	x := rows[0]
-	ref, err := e.releaseRepo(ctx, x.release)
-	if err != nil {
+	var err error
+	if rc.IssueRef, err = e.releaseRepo(ctx, rc.SubjectID); err != nil {
 		return Reaction{}, err
 	}
-	rc := Reaction{IssueRef: ref, ID: id, Subject: prdomain.OnRelease, SubjectID: x.release, Content: prdomain.Content(x.content)}
-	if rc.User, err = e.account(ctx, x.user); err != nil {
-		return Reaction{}, err
-	}
-	rc.CreatedAt, err = parseTime(x.created, "created_at", id)
-	return rc, err
+	rc.User = e.account(ctx, user)
+	return rc, nil
 }

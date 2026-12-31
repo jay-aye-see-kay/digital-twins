@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -26,9 +27,9 @@ func refFeature() feature {
 		// What they bump, for refs written directly (card 107): a branch's ref moved is a push
 		// without new commits.
 		writes: []change{
-			{statedb.Checked(checkRefCreated, applyRefCreated), none(statedb.Believed, "domain-git.md refs: no pull request is from a branch that doesn't exist yet")},
+			{statedb.Checked(checkRefCreated, applyRefCreated), none(orgdb.Believed, "domain-git.md refs: no pull request is from a branch that doesn't exist yet")},
 			{statedb.Checked(checkRefUpdated, applyRefUpdated), rule{
-				Bumps: pushedHeadBumps, Status: statedb.Believed,
+				Bumps: pushedHeadBumps, Status: orgdb.Believed,
 				Source: "domain-git.md refs: a branch's ref moved is a push",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.RefUpdated) []bump {
 					if repo, branch, ok := prdomain.MovedBranchOf(p); ok {
@@ -37,7 +38,7 @@ func refFeature() feature {
 					return nil
 				}),
 			}},
-			{statedb.Checked(checkRefDeleted, applyRefDeleted), none(statedb.Believed, "domain-git.md refs: no pull request names a branch deleted directly")},
+			{statedb.Checked(checkRefDeleted, applyRefDeleted), none(orgdb.Believed, "domain-git.md refs: no pull request names a branch deleted directly")},
 		},
 	}
 }
@@ -46,30 +47,30 @@ func refFeature() feature {
 const pushedHeadBumps = "the open pull requests whose head is the branch, as commits_pushed"
 
 func applyRefCreated(tx statedb.Tx, w write.Write, p prdomain.RefCreated) {
-	refObjects(tx, p.Repo, p.Objects)
+	refObjects(tx, w, p.Repo, p.Objects)
 	setRef(tx, w, p.Repo, p.Ref, p.SHA)
 }
 
 func applyRefUpdated(tx statedb.Tx, w write.Write, p prdomain.RefUpdated) {
-	refObjects(tx, p.Repo, p.Objects)
+	refObjects(tx, w, p.Repo, p.Objects)
 	setRef(tx, w, p.Repo, p.Ref, p.SHA)
 }
 
 // refObjects records the objects a git push brought with a ref (card 114).
-func refObjects(tx statedb.Tx, repo string, pushed []prdomain.PushedObject) {
+func refObjects(tx statedb.Tx, w write.Write, repo string, pushed []prdomain.PushedObject) {
 	if len(pushed) == 0 {
 		return
 	}
 	repoID := repoIDOf(tx, repo)
-	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
-	insertPushed(tx, repoID, store, pushed)
+	store := loadStore(tx.DB, repoID)
+	insertPushed(tx, w, repoID, store, pushed)
 }
 
 func setRef(tx statedb.Tx, w write.Write, repo, ref, sha string) {
 	repoID := repoIDOf(tx, repo)
 	if b, ok := strings.CutPrefix(ref, gitmodel.HeadsPrefix); ok {
 		moveBranch(tx, w, repoID, b, sha)
-		fetchForkHeads(tx, repoID, b)
+		fetchForkHeads(tx, w, repoID, b)
 		recordPush(tx, repoID, w)
 		return
 	}

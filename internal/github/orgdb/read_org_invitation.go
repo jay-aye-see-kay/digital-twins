@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -117,15 +116,8 @@ func (r *Reader) OrgInvitation(ctx context.Context, orgID, id int64) (in Invitat
 	if len(page.Items) == 1 {
 		return page.Items[0], false, nil
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Invitation{}, false, fmt.Errorf("read invitation: %w", err)
-	}
-	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT COUNT(*) FROM cancelled_org_invitations WHERE org_id = ? AND id = ?`, orgID, id)
-	if err != nil {
-		return Invitation{}, false, err
-	}
-	return Invitation{}, n[0] != 0, fmt.Errorf("%w: invitation %d", ErrNotFound, id)
+	cancelled = r.db(ctx).Has(`SELECT 1 FROM cancelled_org_invitations WHERE org_id = ? AND id = ?`, orgID, id)
+	return Invitation{}, cancelled, fmt.Errorf("%w: invitation %d", ErrNotFound, id)
 }
 
 // PendingInvitationTo is the user's pending (unexpired) invitation to the
@@ -161,7 +153,7 @@ func (r *Reader) InvitationTeams(ctx context.Context, v Viewer, org string, invi
 	if _, _, err := r.OrgInvitation(ctx, o.ID, invitation); err != nil {
 		return statedb.Paged[Team]{}, err
 	}
-	return r.teamList(ctx, v, "invitation teams",
+	return r.teamList(ctx, v,
 		[]string{`t.id IN (SELECT team_id FROM org_invitation_teams WHERE invitation_id = ?)`}, []any{invitation}, page)
 }
 
@@ -180,58 +172,37 @@ func (r *Reader) ownerOf(ctx context.Context, v Viewer, org, what string) (Org, 
 func (r *Reader) invitations(ctx context.Context, conds []string, args []any, page statedb.PageArgs) (statedb.Paged[Invitation], error) {
 	type row struct {
 		inv              Invitation
-		invitee, inviter sql.NullInt64
+		invitee, inviter int64
 	}
 	spec := statedb.Spec[row]{
-		Select: `i.id, i.invitee_id, i.email, i.inviter_id, i.role, i.created_at, ` + lifetime + `, ` + statedb.ReadNow + `,
+		Select: `i.id, COALESCE(i.invitee_id, 0), COALESCE(i.email, ''), i.inviter_id, i.role, i.created_at, ` + lifetime + `, ` + statedb.ReadNow + `,
 			(SELECT COUNT(*) FROM org_invitation_teams it WHERE it.invitation_id = i.id)`,
 		From:  `FROM org_invitations i`,
 		Where: conds, Args: args, ID: "i.id", Page: page,
-		Scan: func(scan func(dest ...any) error) (row, error) {
+		Scan: func(scan scanFunc) (row, error) {
 			var (
-				rw            row
-				email         sql.NullString
-				role, at, now string
-				seconds       int64
+				rw      row
+				now     time.Time
+				seconds int64
 			)
-			if err := scan(&rw.inv.ID, &rw.invitee, &email, &rw.inviter, &role, &at, &seconds, &now, &rw.inv.Teams); err != nil {
-				return row{}, err
-			}
-			rw.inv.Email, rw.inv.Role = email.String, orgdomain.Role(role)
-			created, err := statedb.ParseTime(at)
-			if err != nil {
-				return row{}, fmt.Errorf("%w: invitation %d created_at: %w", statedb.ErrDatabase, rw.inv.ID, err)
-			}
-			readAt, err := statedb.ParseTime(now)
-			if err != nil {
-				return row{}, fmt.Errorf("%w: the read clock: %w", statedb.ErrDatabase, err)
-			}
-			rw.inv.CreatedAt = created
-			if expires := created.Add(time.Duration(seconds) * time.Second); seconds != 0 && !readAt.Before(expires) {
+			err := scan(&rw.inv.ID, &rw.invitee, &rw.inv.Email, &rw.inviter, &rw.inv.Role, statedb.ScanTime(&rw.inv.CreatedAt), &seconds, statedb.ScanTime(&now), &rw.inv.Teams)
+			if expires := rw.inv.CreatedAt.Add(time.Duration(seconds) * time.Second); seconds != 0 && !now.Before(expires) {
 				rw.inv.FailedAt = expires
 			}
-			return rw, nil
+			return rw, err
 		},
 	}
-	db, err := r.p.Read(ctx)
+	raw, err := statedb.Paginate(r.db(ctx), spec)
 	if err != nil {
-		return statedb.Paged[Invitation]{}, fmt.Errorf("read invitations: %w", err)
-	}
-	raw, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[Invitation]{}, fmt.Errorf("list invitations: %w", err)
+		return statedb.Paged[Invitation]{}, err
 	}
 	out := statedb.Paged[Invitation]{Cursors: raw.Cursors, Total: raw.Total, PageInfo: raw.PageInfo}
 	for _, rw := range raw.Items {
 		inv := rw.inv
-		if rw.invitee.Valid {
-			if inv.Invitee, err = r.AccountByID(ctx, rw.invitee.Int64, KindUser); err != nil {
-				return statedb.Paged[Invitation]{}, err
-			}
+		if rw.invitee != 0 {
+			inv.Invitee = r.AccountOf(ctx, rw.invitee)
 		}
-		if inv.Inviter, err = r.AccountByID(ctx, rw.inviter.Int64, KindUser); err != nil {
-			return statedb.Paged[Invitation]{}, err
-		}
+		inv.Inviter = r.AccountOf(ctx, rw.inviter)
 		out.Items = append(out.Items, inv)
 	}
 	return out, nil
@@ -252,93 +223,41 @@ func invitationLimit() string {
 // now (invitationLimit) and how many invitation-type changes of the last 24
 // hours count against it (card 076; the window slides on the simulated
 // clock).
-func (r *Reader) InvitationBudget(ctx context.Context, orgID int64) (used, limit int, err error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return 0, 0, fmt.Errorf("read invitation budget: %w", err)
-	}
-	type budget struct{ used, limit int }
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (budget, error) {
-		var b budget
-		return b, rows.Scan(&b.used, &b.limit)
-	}, `SELECT (SELECT COUNT(*) FROM invitation_changes c WHERE c.org_id = o.actor_id AND c.ends_at > `+statedb.ReadNow+`),
-		`+invitationLimit()+` FROM orgs o WHERE o.actor_id = ?`, orgID)
-	if err != nil {
-		return 0, 0, err
-	}
-	if len(rows) == 0 {
-		return 0, 0, fmt.Errorf("%w: organisation %d", ErrNotFound, orgID)
-	}
-	return rows[0].used, rows[0].limit, nil
+func (r *Reader) InvitationBudget(ctx context.Context, orgID int64) (used, limit int) {
+	r.db(ctx).Row(`SELECT (SELECT COUNT(*) FROM invitation_changes c WHERE c.org_id = o.actor_id AND c.ends_at > `+statedb.ReadNow+`),
+		`+invitationLimit()+` FROM orgs o WHERE o.actor_id = ?`, []any{orgID}, &used, &limit)
+	return used, limit
 }
 
 // RepoInvitationsSent is how many invitations sent to the repository in the
 // last 24 hours count against orgdomain.RepoInvitationLimit, accepted and
 // cancelled ones included (believed, as the organisation's).
-func (r *Reader) RepoInvitationsSent(ctx context.Context, repoID int64) (int, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("read repository invitations sent: %w", err)
-	}
-	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT COUNT(*) FROM repo_invitations_sent WHERE repo_id = ? AND ends_at > `+statedb.ReadNow, repoID)
-	if err != nil {
-		return 0, err
-	}
-	return n[0], nil
+func (r *Reader) RepoInvitationsSent(ctx context.Context, repoID int64) int {
+	return statedb.One[int](r.db(ctx), `SELECT COUNT(*) FROM repo_invitations_sent WHERE repo_id = ? AND ends_at > `+statedb.ReadNow, repoID)
 }
 
 // InvitationLimits are the invitation rate limit the harness set, nil while
 // GitHub's applies (it differs by organisation), and the lifetime in force (in
 // seconds, 0 for never).
-func (r *Reader) InvitationLimits(ctx context.Context) (rateLimit *int, lifetimeSeconds int, err error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, 0, fmt.Errorf("read invitation limits: %w", err)
-	}
-	type limits struct {
-		rate *int
-		life int
-	}
-	n, err := queryAll(ctx, db, func(rows *sql.Rows) (limits, error) {
-		var l limits
-		return l, rows.Scan(&l.rate, &l.life)
-	}, `SELECT (SELECT rate_limit FROM invitation_settings), `+lifetime)
-	if err != nil {
-		return nil, 0, err
-	}
-	return n[0].rate, n[0].life, nil
+func (r *Reader) InvitationLimits(ctx context.Context) (rateLimit *int, lifetimeSeconds int) {
+	r.db(ctx).Row(`SELECT (SELECT rate_limit FROM invitation_settings), `+lifetime, nil, &rateLimit, &lifetimeSeconds)
+	return rateLimit, lifetimeSeconds
 }
 
 // HasPrivateForkOf reports whether the user owns a fork of one of the
 // organisation's private repositories (what removing them would take away,
 // which the twin doesn't model: card 076).
-func (r *Reader) HasPrivateForkOf(ctx context.Context, orgID, userID int64) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read forks: %w", err)
-	}
-	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT EXISTS (SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
-		WHERE f.owner_id = ? AND s.owner_id = ? AND s.visibility = 'private')`, userID, orgID)
-	if err != nil {
-		return false, err
-	}
-	return n[0] != 0, nil
+func (r *Reader) HasPrivateForkOf(ctx context.Context, orgID, userID int64) bool {
+	return r.db(ctx).Has(`SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
+		WHERE f.owner_id = ? AND s.owner_id = ? AND s.visibility = 'private'`, userID, orgID)
 }
 
 // HasForkOfPrivate reports whether the user owns a fork of the repository, a
 // private one (what removing them as its collaborator would take away: card
 // 272).
-func (r *Reader) HasForkOfPrivate(ctx context.Context, repoID, userID int64) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read forks: %w", err)
-	}
-	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT EXISTS (SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
-		WHERE f.owner_id = ? AND s.id = ? AND s.visibility = 'private')`, userID, repoID)
-	if err != nil {
-		return false, err
-	}
-	return n[0] != 0, nil
+func (r *Reader) HasForkOfPrivate(ctx context.Context, repoID, userID int64) bool {
+	return r.db(ctx).Has(`SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
+		WHERE f.owner_id = ? AND s.id = ? AND s.visibility = 'private'`, userID, repoID)
 }
 
 // onOrgRepos has a row if an organisation's repository has the user as a collaborator, or invited.
@@ -348,16 +267,8 @@ const onOrgRepos = `SELECT 1 FROM collaborations c JOIN repos r ON r.id = c.repo
 // HasOrgRepoAccess reports whether the user has a direct grant, or a pending
 // invitation, on a repository of the organisation: what removing an outside
 // collaborator removes.
-func (r *Reader) HasOrgRepoAccess(ctx context.Context, orgID, userID int64) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read collaborations: %w", err)
-	}
-	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT EXISTS (`+onOrgRepos+`)`, orgID, userID)
-	if err != nil {
-		return false, err
-	}
-	return n[0] != 0, nil
+func (r *Reader) HasOrgRepoAccess(ctx context.Context, orgID, userID int64) bool {
+	return r.db(ctx).Has(onOrgRepos, orgID, userID)
 }
 
 // OwnersInvitation is the organisation's pending invitation with the ID, for

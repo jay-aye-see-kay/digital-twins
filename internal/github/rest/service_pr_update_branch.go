@@ -2,7 +2,6 @@ package rest
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strconv"
 
@@ -57,9 +56,6 @@ const opPullsUpdateBranch = "pulls/update-branch"
 // the base merged into the head, 202.
 func (s *service) PullsUpdateBranch(ctx context.Context, req oas.OptNilPullsUpdateBranchReq, params oas.PullsUpdateBranchParams) (oas.PullsUpdateBranchRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err
@@ -67,10 +63,7 @@ func (s *service) PullsUpdateBranch(ctx context.Context, req oas.OptNilPullsUpda
 	if err := x.issueWritable(p.Repository, false); err != nil {
 		return nil, err
 	}
-	switch may, err := pullwrite.AppPushesHead(ctx, s.reader, x.cred.Installation, p); {
-	case err != nil:
-		return nil, fmt.Errorf("update branch: %w", err)
-	case !may:
+	if !pullwrite.AppPushesHead(ctx, s.reader, x.cred.Installation, p) {
 		return nil, x.bot()
 	}
 	if u := pullwrite.UpdateBranch(p); u != nil {
@@ -82,13 +75,13 @@ func (s *service) PullsUpdateBranch(ctx context.Context, req oas.OptNilPullsUpda
 	}
 	merge := pullwrite.UpdateBranchMerge(p)
 	if err := s.command(x, v, merge, refusals{
-		cases: append(x.protectedMerge("updating a head branch"),
-			refusalCase{err: prdomain.ErrNothingToMerge, answer: x.unrecorded("updating a head branch already up to date with its base")},
-			refusalCase{err: prdomain.ErrBranchConflict, answer: x.unrecorded("updating a head branch that conflicts with its base")},
+		Cases: append(x.protectedMerge("updating a head branch"),
+			refusalCase{Err: prdomain.ErrNothingToMerge, Answer: x.unrecorded("updating a head branch already up to date with its base")},
+			refusalCase{Err: prdomain.ErrBranchConflict, Answer: x.unrecorded("updating a head branch that conflicts with its base")},
 		),
-		notAllowed: x.unrecorded("an update of a pull request's branch the domain refuses"),
-		invalid:    x.unrecorded("an update of a pull request's branch the domain refuses as invalid"),
-		reference:  x.unrecorded("updating a pull request whose head or base branch is gone"),
+		NotAllowed: x.unrecorded("an update of a pull request's branch the domain refuses"),
+		Invalid:    x.unrecorded("an update of a pull request's branch the domain refuses as invalid"),
+		Reference:  x.unrecorded("updating a pull request whose head or base branch is gone"),
 	}); err != nil {
 		return nil, err
 	}

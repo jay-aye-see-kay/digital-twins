@@ -2,7 +2,6 @@ package prdb
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -24,23 +23,17 @@ const assignable = `(EXISTS (SELECT 1 FROM repo_permissions p WHERE p.repo_id = 
 // the organisation that owns it, and can read it. The repository's ID must come from a read the viewer was
 // allowed (the issue or repository the write names), so this reads only the
 // users named and binds no viewer.
-func (r *Reader) Unassignable(ctx context.Context, repoID int64, logins []string) ([]string, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read assignable: %w", err)
-	}
+func (r *Reader) Unassignable(ctx context.Context, repoID int64, logins []string) []string {
+	db := r.p.Read(ctx)
 	var out []string
 	for _, login := range logins {
-		ok, err := queryAll(ctx, db, statedb.Column[bool], `SELECT EXISTS (SELECT 1 FROM actors a JOIN repos r ON r.id = ?2 WHERE a.login_key = ?1 AND a.kind = 'User'
+		ok := statedb.All(db, statedb.Column[bool], `SELECT EXISTS (SELECT 1 FROM actors a JOIN repos r ON r.id = ?2 WHERE a.login_key = ?1 AND a.kind = 'User'
 				AND (r.visibility = 'public' OR EXISTS (SELECT 1 FROM repo_permissions p WHERE p.repo_id = r.id AND p.actor_id = a.id))
 				AND `+assignable+`)`,
 			key(login), repoID, orgdomain.AssignableAtLeast.Rank())
-		if err != nil {
-			return nil, err
-		}
 		if !ok[0] {
 			out = append(out, login)
 		}
 	}
-	return out, nil
+	return out
 }

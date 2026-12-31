@@ -94,7 +94,7 @@ func issueTypeObj(t orgdb.IssueType) oas.IssueType {
 	out := oas.IssueType{
 		ID: int(t.ID), NodeID: t.NodeID(), Name: t.Name,
 		Color:     oas.NewOptNilIssueTypeColor(oas.IssueTypeColor(t.Color)),
-		CreatedAt: oas.NewOptDateTime(t.CreatedAt), UpdatedAt: oas.NewOptDateTime(t.UpdatedAt),
+		CreatedAt: oas.NewOptString(timestamp(t.CreatedAt)), UpdatedAt: oas.NewOptString(timestamp(t.UpdatedAt)),
 		IsEnabled: oas.NewOptBool(t.Enabled),
 	}
 	out.Description.Null = t.Description == nil
@@ -117,8 +117,8 @@ func issueTypeList(ts []orgdb.IssueType) []oas.NilIssueType {
 // rather than guessed (ogen's enum check catches a colour first).
 func issueTypeRefusals(x *exchange) refusals {
 	return refusals{
-		exists:  func() error { return x.notImplemented("GitHub's answer to an issue type name already taken") },
-		invalid: func() error { return x.notImplemented("GitHub's answer to an issue type name it refuses") },
+		Exists:  func() error { return x.notImplemented("GitHub's answer to an issue type name already taken") },
+		Invalid: func() error { return x.notImplemented("GitHub's answer to an issue type name it refuses") },
 	}
 }
 
@@ -132,10 +132,7 @@ func (s *service) OrgsListIssueTypes(ctx context.Context, params oas.OrgsListIss
 	if err != nil {
 		return nil, err
 	}
-	ts, err := s.reader.IssueTypes(ctx, o.ID, false)
-	if err != nil {
-		return nil, fmt.Errorf("issue types: %w", err)
-	}
+	ts := s.reader.IssueTypes(ctx, o.ID, false)
 	out := oas.OrgsListIssueTypesOKApplicationJSON(issueTypeList(ts))
 	return &out, nil
 }
@@ -144,9 +141,6 @@ func (s *service) OrgsListIssueTypes(ctx context.Context, params oas.OrgsListIss
 // (captured; not 201).
 func (s *service) OrgsCreateIssueType(ctx context.Context, req *oas.IssueTypeRequest, params oas.OrgsCreateIssueTypeParams) (oas.OrgsCreateIssueTypeRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.issueTypeOrg(ctx, x, v, params.Org, true, x.requireAccepted)
 	if err != nil {
 		return nil, err
@@ -176,9 +170,6 @@ func (s *service) OrgsCreateIssueType(ctx context.Context, req *oas.IssueTypeReq
 // colour keeps the type's (believed: a type always has one).
 func (s *service) OrgsUpdateIssueType(ctx context.Context, req *oas.IssueTypeRequest, params oas.OrgsUpdateIssueTypeParams) (oas.OrgsUpdateIssueTypeRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.issueTypeOrg(ctx, x, v, params.Org, true, x.requireAccepted)
 	if err != nil {
 		return nil, err
@@ -197,7 +188,7 @@ func (s *service) OrgsUpdateIssueType(ctx context.Context, req *oas.IssueTypeReq
 		p.Color = &color
 	}
 	r := issueTypeRefusals(x)
-	r.reference = x.notFound
+	r.Reference = x.notFound
 	if err := s.command(x, v, p, r); err != nil {
 		return nil, err
 	}
@@ -212,9 +203,6 @@ func (s *service) OrgsUpdateIssueType(ctx context.Context, req *oas.IssueTypeReq
 // 204, then 404 for the same ID (captured).
 func (s *service) OrgsDeleteIssueType(ctx context.Context, params oas.OrgsDeleteIssueTypeParams) (oas.OrgsDeleteIssueTypeRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.issueTypeOrg(ctx, x, v, params.Org, true, x.requireAccepted)
 	if err != nil {
 		return nil, err
@@ -223,7 +211,7 @@ func (s *service) OrgsDeleteIssueType(ctx context.Context, params oas.OrgsDelete
 	if err != nil {
 		return nil, err
 	}
-	if err := s.command(x, v, orgdomain.IssueTypeDeleted{Org: o.Login, ID: t.ID}, refusals{reference: x.notFound}); err != nil {
+	if err := s.command(x, v, orgdomain.IssueTypeDeleted{Org: o.Login, ID: t.ID}, refusals{Reference: x.notFound}); err != nil {
 		return nil, err
 	}
 	return &oas.OrgsDeleteIssueTypeNoContent{}, nil
@@ -248,10 +236,7 @@ func (s *service) ReposListIssueTypes(ctx context.Context, params oas.ReposListI
 	if r.Owner.Kind != orgdb.KindOrganization {
 		return &out, nil
 	}
-	ts, err := s.reader.IssueTypes(ctx, r.Owner.ID, true)
-	if err != nil {
-		return nil, fmt.Errorf("issue types: %w", err)
-	}
+	ts := s.reader.IssueTypes(ctx, r.Owner.ID, true)
 	out = issueTypeList(ts)
 	return &out, nil
 }

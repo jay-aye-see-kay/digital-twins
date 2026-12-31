@@ -119,9 +119,6 @@ func (s *service) IssuesCheckUserCanBeAssignedToIssue(ctx context.Context, param
 // rights to Repository." for one who can and may not (captured: charlie,
 // 181, on a public repository's issue).
 func (s *service) assigneeTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Issue, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return prdb.Issue{}, err
-	}
 	is, err := s.issue(ctx, x, v, owner, repo, number)
 	if err != nil {
 		return prdb.Issue{}, err
@@ -182,11 +179,7 @@ func (s *service) issueAnswer(ctx context.Context, x *exchange, v auth.Viewer, o
 		}
 		o.set("assignee", first)
 	}
-	var out oas.Issue
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.Issue](o)
 }
 
 // assigned are the logins assigned to the issue, by folded login.
@@ -249,10 +242,7 @@ func (s *service) IssuesAddAssignees(ctx context.Context, req oas.OptIssuesAddAs
 			added = append(added, l)
 		}
 	}
-	bad, err := s.pulls.Unassignable(ctx, is.RepoID, added)
-	if err != nil {
-		return nil, fmt.Errorf("assignable: %w", err)
-	}
+	bad := s.pulls.Unassignable(ctx, is.RepoID, added)
 	if len(bad) > 0 {
 		none := ""
 		x.acceptedScopes = &none // captured: 180's 404 sent "", a missing issue's (182) repo
@@ -269,7 +259,7 @@ func (s *service) IssuesAddAssignees(ctx context.Context, req oas.OptIssuesAddAs
 	for i, a := range accounts {
 		causes[i] = cause{
 			payload:  prdomain.IssueAssigned{Repo: is.Repo, Number: is.Number, User: a.Login},
-			refusals: refusals{notAllowed: x.needRepoAdmin, reference: x.notFound, exists: x.notFound},
+			refusals: refusals{NotAllowed: x.needRepoAdmin, Reference: x.notFound, Exists: x.notFound},
 		}
 	}
 	if _, err := s.commandAll(x, v, causes); err != nil {
@@ -304,7 +294,7 @@ func (s *service) IssuesRemoveAssignees(ctx context.Context, req oas.OptIssuesRe
 		}
 		causes = append(causes, cause{
 			payload:  prdomain.IssueUnassigned{Repo: is.Repo, Number: is.Number, User: login},
-			refusals: refusals{notAllowed: x.needRepoAdmin, reference: x.notFound},
+			refusals: refusals{NotAllowed: x.needRepoAdmin, Reference: x.notFound},
 		})
 	}
 	if _, err := s.commandAll(x, v, causes); err != nil {

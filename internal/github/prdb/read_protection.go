@@ -42,19 +42,17 @@ func (r *Reader) ProtectionByRule(ctx context.Context, v Viewer, repoID, id int6
 }
 
 func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from string, which any) (Protection, bool, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Protection{}, false, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return Protection{}, false, err
 	}
-	return protectionOf(ctx, e.db, repoID, from, which)
+	v0, v1 := protectionOf(e.db, repoID, from, which)
+	return v0, v1, nil
 }
 
 // protectionOf reads the one rule of a repository that from selects, a table or
 // view with branch_rules' columns and a condition of the repository and which.
-func protectionOf(ctx context.Context, q statedb.Querier, repoID int64, from string, which any) (Protection, bool, error) {
+func protectionOf(q statedb.DB, repoID int64, from string, which any) (Protection, bool) {
 	type row struct {
 		Protection
 		reviews, checks, dismissals, pushes bool
@@ -63,7 +61,7 @@ func protectionOf(ctx context.Context, q statedb.Querier, repoID int64, from str
 		queueMethod                         sql.NullString
 		queue                               prdomain.MergeQueueRule
 	}
-	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
+	rows := statedb.All(q, func(rows *sql.Rows) (row, error) {
 		var x row
 		p := &x.Rule
 		return x, rows.Scan(&x.ID, &x.Pattern,
@@ -77,8 +75,8 @@ func protectionOf(ctx context.Context, q statedb.Querier, repoID int64, from str
 			restrict_pushes, block_creations, force_pushes, deletions,
 			queue_method, queue_grouping, queue_max_build, queue_min_merge, queue_min_merge_wait, queue_max_merge, queue_check_timeout
 		FROM `+from, repoID, which)
-	if err != nil || len(rows) == 0 {
-		return Protection{}, false, err
+	if len(rows) == 0 {
+		return Protection{}, false
 	}
 	x, out := rows[0], rows[0].Protection
 	if x.queueMethod.Valid {
@@ -89,15 +87,10 @@ func protectionOf(ctx context.Context, q statedb.Querier, repoID int64, from str
 		out.Rule.Reviews = &x.review
 	}
 	if x.checks {
-		if x.check.Required, err = requiredContexts(ctx, q, x.ID); err != nil {
-			return Protection{}, false, err
-		}
+		x.check.Required = requiredContexts(q, x.ID)
 		out.Rule.Checks = &x.check
 	}
-	listed, err := ruleActors(ctx, q, x.ID)
-	if err != nil {
-		return Protection{}, false, err
-	}
+	listed := ruleActors(q, x.ID)
 	// A list that names nobody still restricts pushes and dismissals.
 	for list, on := range map[string]bool{prdomain.ListPushers: x.pushes, prdomain.ListDismissers: x.dismissals} {
 		if on && listed[list] == nil {
@@ -108,12 +101,12 @@ func protectionOf(ctx context.Context, q statedb.Querier, repoID int64, from str
 	if out.Rule.Reviews != nil {
 		out.Rule.Reviews.Dismissers, out.Rule.Reviews.Bypassers = listed[prdomain.ListDismissers], listed[prdomain.ListBypassers]
 	}
-	return out, true, nil
+	return out, true
 }
 
 // teamsOf are the slugs of the organisation's teams the login is in, and of every team above them.
-func teamsOf(ctx context.Context, q statedb.Querier, org int64, loginKey string) ([]string, error) {
-	return queryAll(ctx, q, statedb.Column[string], `WITH RECURSIVE up (id) AS (
+func teamsOf(q statedb.DB, org int64, loginKey string) []string {
+	return statedb.All(q, statedb.Column[string], `WITH RECURSIVE up (id) AS (
 			SELECT tm.team_id FROM team_members tm JOIN teams t ON t.id = tm.team_id JOIN actors a ON a.id = tm.user_id
 				WHERE t.org_id = ? AND a.login_key = ?
 			UNION SELECT t.parent_id FROM teams t JOIN up ON t.id = up.id WHERE t.parent_id IS NOT NULL
@@ -122,8 +115,8 @@ func teamsOf(ctx context.Context, q statedb.Querier, org int64, loginKey string)
 
 // requiredContexts are a rule's required contexts as its event named them, in
 // its order.
-func requiredContexts(ctx context.Context, q statedb.Querier, ruleID int64) ([]prdomain.RequiredCheck, error) {
-	return queryAll(ctx, q, func(rows *sql.Rows) (prdomain.RequiredCheck, error) {
+func requiredContexts(q statedb.DB, ruleID int64) []prdomain.RequiredCheck {
+	return statedb.All(q, func(rows *sql.Rows) (prdomain.RequiredCheck, error) {
 		var c prdomain.RequiredCheck
 		return c, rows.Scan(&c.Context, &c.AppID)
 	}, `SELECT context, app_id FROM required_checks WHERE rule_id = ? ORDER BY position`, ruleID)
@@ -131,20 +124,17 @@ func requiredContexts(ctx context.Context, q statedb.Querier, ruleID int64) ([]p
 
 // ruleActors are who a rule's lists name, by the list, each in the order the
 // write gave its kind.
-func ruleActors(ctx context.Context, q statedb.Querier, ruleID int64) (map[string]*prdomain.ActorList, error) {
+func ruleActors(q statedb.DB, ruleID int64) map[string]*prdomain.ActorList {
 	type row struct {
 		list, name string
 		team       bool
 	}
-	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
+	rows := statedb.All(q, func(rows *sql.Rows) (row, error) {
 		var x row
 		return x, rows.Scan(&x.list, &x.name, &x.team)
 	}, `SELECT l.list, COALESCE(a.login, t.slug), l.team_id IS NOT NULL FROM branch_rule_actors l
 		LEFT JOIN actors a ON a.id = l.actor_id LEFT JOIN teams t ON t.id = l.team_id
 		WHERE l.rule_id = ? ORDER BY l.list, l.position`, ruleID)
-	if err != nil {
-		return nil, err
-	}
 	out := map[string]*prdomain.ActorList{}
 	for _, x := range rows {
 		l := out[x.list]
@@ -162,7 +152,7 @@ func ruleActors(ctx context.Context, q statedb.Querier, ruleID int64) (map[strin
 			l.Users = append(l.Users, x.name)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // ErrPinUnsettled means the reports of a required check don't settle which
@@ -190,16 +180,13 @@ const pinWithin = 7 * 24 * time.Hour
 // A person's status never counts: no App set it. The checks come back in the
 // order of names.
 func (r *Reader) PinChecks(ctx context.Context, v Viewer, repoID int64, names []string) ([]prdomain.RequiredCheck, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return nil, err
 	}
 	out := make([]prdomain.RequiredCheck, len(names))
 	for i, name := range names {
-		app, err := e.pin(ctx, repoID, name)
+		app, err := e.pin(repoID, name)
 		if err != nil {
 			return nil, err
 		}
@@ -209,39 +196,28 @@ func (r *Reader) PinChecks(ctx context.Context, v Viewer, repoID int64, names []
 }
 
 // pin is PinChecks for one name: the App's ID, nil for any source.
-func (e *env) pin(ctx context.Context, repoID int64, name string) (*int64, error) {
+func (e *env) pin(repoID int64, name string) (*int64, error) {
 	type reporter struct {
 		app int64
 		ran bool          // false when it only posted statuses
 		age time.Duration // since its latest run
 	}
-	apps, err := queryAll(ctx, e.db, func(rows *sql.Rows) (reporter, error) {
+	apps := statedb.All(e.db, func(rows *sql.Rows) (reporter, error) {
 		var (
 			x      reporter
-			latest sql.NullString
-			now    string
+			latest *time.Time
+			now    time.Time
 		)
-		if err := rows.Scan(&x.app, &latest, &now); err != nil || !latest.Valid {
-			return x, err
+		err := rows.Scan(&x.app, statedb.ScanMaybeTime(&latest), statedb.ScanTime(&now))
+		if latest != nil {
+			x.ran, x.age = true, now.Sub(*latest)
 		}
-		at, err := statedb.ParseTime(latest.String)
-		if err != nil {
-			return x, fmt.Errorf("check run: %w", err)
-		}
-		read, err := statedb.ParseTime(now)
-		if err != nil {
-			return x, fmt.Errorf("now: %w", err)
-		}
-		x.ran, x.age = true, read.Sub(at)
-		return x, nil
+		return x, err
 	}, `SELECT app, MAX(run_at), `+statedb.ReadNow+` FROM (
 			SELECT app_id AS app, created_at AS run_at FROM check_runs WHERE repo_id = ?1 AND name = ?2
 			UNION ALL SELECT s.creator_id, NULL FROM commit_statuses s JOIN actors a ON a.id = s.creator_id
 				WHERE s.repo_id = ?1 AND a.kind = 'Bot' AND lower(s.context) = lower(?2)
 		) GROUP BY app ORDER BY app`, repoID, name)
-	if err != nil {
-		return nil, err
-	}
 	unsettled := func(why string) error { return fmt.Errorf("%w %q to: %s", ErrPinUnsettled, name, why) }
 	switch {
 	case len(apps) == 0:

@@ -23,10 +23,7 @@ type faultRuleJSON struct {
 }
 
 func (c *ownControl) faults(ctx context.Context) (any, error) {
-	rules, err := c.twin.Faults(ctx)
-	if err != nil {
-		return nil, err
-	}
+	rules := c.twin.Faults(ctx)
 	out := make([]faultRuleJSON, 0, len(rules))
 	for _, fr := range rules {
 		out = append(out, faultRuleJSON{

@@ -6,27 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
-func TestReadsNeedAClock(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	unbound, err := statedb.New(orgdb.Module(), consistency.Module())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unbound.Close() //nolint:errcheck // a test
-	if _, err := orgdb.NewReader(unbound).Repo(ctx, "alice", "acme/api"); !errors.Is(err, statedb.ErrUnbound) {
-		t.Errorf("an unbound reader: %v, want ErrUnbound", err)
-	}
-}
-
-func TestViewerForToken(t *testing.T) {
+func TestCredentialForToken(t *testing.T) {
 	t.Parallel()
 
 	w := newWorld(t, time.Second).base()
@@ -35,13 +19,13 @@ func TestViewerForToken(t *testing.T) {
 	w.do(orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "builder-token", Login: "Builder[bot]"})
 
 	for token, want := range map[string]orgdb.Viewer{"bob-token": "bob", "builder-token": "builder[bot]"} {
-		got, err := rd.ViewerForToken(context.Background(), token)
-		if err != nil || got != want {
-			t.Errorf("token %q = %q, %v; want %q", token, got, err, want)
+		got, err := rd.CredentialForToken(context.Background(), token)
+		if err != nil || got.Viewer != want {
+			t.Errorf("token %q = %q, %v; want %q", token, got.Viewer, err, want)
 		}
 	}
 	for _, token := range []string{"nobody-token", "", "BOB-TOKEN"} {
-		if _, err := rd.ViewerForToken(context.Background(), token); !errors.Is(err, orgdb.ErrNotFound) {
+		if _, err := rd.CredentialForToken(context.Background(), token); !errors.Is(err, orgdb.ErrNotFound) {
 			t.Errorf("token %q: error = %v, want ErrNotFound", token, err)
 		}
 	}

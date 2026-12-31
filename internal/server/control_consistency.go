@@ -12,5 +12,5 @@ const wantConsistency = `consistency settings, such as {"updated_at_delay": 10, 
 func setConsistency(p consistency.ConsistencySet) (write.Payload, error) { return p, nil }
 
 func (c *ownControl) consistency(ctx context.Context) (any, error) {
-	return c.twin.Settings(ctx)
+	return c.twin.Settings(ctx), nil
 }

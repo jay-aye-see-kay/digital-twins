@@ -23,10 +23,7 @@ import (
 // publicUserOf is the public-user of an account, with its profile and public
 // repository count read.
 func (s *service) publicUserOf(ctx context.Context, x *exchange, a orgdb.Account, withNotificationEmail bool) (oas.PublicUser, error) {
-	o, err := s.publicUserObj(ctx, x, a, withNotificationEmail)
-	if err != nil {
-		return oas.PublicUser{}, err
-	}
+	o := s.publicUserObj(ctx, x, a, withNotificationEmail)
 	var u oas.PublicUser
 	if err := decodeInto(o, &u); err != nil {
 		return oas.PublicUser{}, err
@@ -35,31 +32,19 @@ func (s *service) publicUserOf(ctx context.Context, x *exchange, a orgdb.Account
 }
 
 // publicUserObj is publicUserOf's body before it is typed.
-func (s *service) publicUserObj(ctx context.Context, x *exchange, a orgdb.Account, withNotificationEmail bool) (*obj, error) {
-	n, err := s.reader.PublicRepoCount(ctx, a.Login)
-	if err != nil {
-		return nil, fmt.Errorf("public repos: %w", err)
-	}
-	p, err := s.reader.Profile(ctx, a.ID)
-	if err != nil {
-		return nil, fmt.Errorf("profile: %w", err)
-	}
-	f, err := s.follows(ctx, a.ID)
-	if err != nil {
-		return nil, err
-	}
+func (s *service) publicUserObj(ctx context.Context, x *exchange, a orgdb.Account, withNotificationEmail bool) *obj {
+	n := s.reader.PublicRepoCount(ctx, a.Login)
+	p := s.reader.Profile(ctx, a.ID)
+	f := s.follows(ctx, a.ID)
 	x.lastModified = a.UpdatedAt // captured: its updated_at
-	return x.publicUser(a, p, n, f, withNotificationEmail), nil
+	return x.publicUser(a, p, n, f, withNotificationEmail)
 }
 
 // privateUserOf is the private-user of the viewer's own account a, which
 // GET /user (withNotificationEmail) and PATCH /user (without it) answer a
 // token with the user scope (captured: org-writes profile-1 002, 003, 006).
 func (s *service) privateUserOf(ctx context.Context, x *exchange, a orgdb.Account, withNotificationEmail bool) (oas.PrivateUser, error) {
-	o, err := s.publicUserObj(ctx, x, a, withNotificationEmail)
-	if err != nil {
-		return oas.PrivateUser{}, err
-	}
+	o := s.publicUserObj(ctx, x, a, withNotificationEmail)
 	p, err := s.reader.UserPrivate(ctx, a.ID)
 	if err != nil {
 		return oas.PrivateUser{}, fmt.Errorf("user private: %w", err)
@@ -132,10 +117,7 @@ func (s *service) UsersList(ctx context.Context, params oas.UsersListParams) (oa
 	if err != nil {
 		return nil, err
 	}
-	accounts, more, err := s.reader.AllAccounts(ctx, since, int(p.perPage))
-	if err != nil {
-		return nil, fmt.Errorf("users: %w", err)
-	}
+	accounts, more := s.reader.AllAccounts(ctx, since, int(p.perPage))
 	items, err := x.simpleUsers(accounts)
 	if err != nil {
 		return nil, err
@@ -320,10 +302,7 @@ func (s *service) UsersListEmailsForAuthenticatedUser(ctx context.Context, param
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.Emails(ctx, a)
-	if err != nil {
-		return nil, fmt.Errorf("emails: %w", err)
-	}
+	all := s.reader.Emails(ctx, a)
 	return &oas.UsersListEmailsForAuthenticatedUserOKHeaders{
 		Link: optLink(x.link("/user/emails", p, len(all))), Response: emailPage(all, p),
 	}, nil
@@ -344,10 +323,7 @@ func (s *service) UsersListPublicEmailsForAuthenticatedUser(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.PublicEmails(ctx, a)
-	if err != nil {
-		return nil, fmt.Errorf("public emails: %w", err)
-	}
+	all := s.reader.PublicEmails(ctx, a)
 	return &oas.UsersListPublicEmailsForAuthenticatedUserOKHeaders{
 		Link: optLink(x.link("/user/public_emails", p, len(all))), Response: emailPage(all, p),
 	}, nil

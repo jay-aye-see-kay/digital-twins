@@ -68,9 +68,6 @@ func (s *service) reviewCommentPull(ctx context.Context, x *exchange, v auth.Vie
 // replaced by its author, 200 with the comment.
 func (s *service) PullsUpdateReviewComment(ctx context.Context, req *oas.PullsUpdateReviewCommentReq, params oas.PullsUpdateReviewCommentParams) (*oas.PullRequestReviewComment, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	c, p, err := s.reviewCommentPull(ctx, x, v, params.Owner, params.Repo, params.CommentID)
 	if err != nil {
 		return nil, err
@@ -84,9 +81,9 @@ func (s *service) PullsUpdateReviewComment(ctx context.Context, req *oas.PullsUp
 		return nil, x.unsupported(u)
 	}
 	if err := s.command(x, v, prdomain.ReviewCommentEdited{Repo: p.Repository.FullName(), Number: p.Number, Comment: c.ID, Body: req.Body}, refusals{
-		notAllowed: x.needRepoAdmin,
-		invalid:    x.unrecorded("a review comment edit the domain refuses as invalid"),
-		reference:  x.notFound,
+		NotAllowed: x.needRepoAdmin,
+		Invalid:    x.unrecorded("a review comment edit the domain refuses as invalid"),
+		Reference:  x.notFound,
 	}); err != nil {
 		return nil, err
 	}
@@ -94,15 +91,7 @@ func (s *service) PullsUpdateReviewComment(ctx context.Context, req *oas.PullsUp
 	if err != nil {
 		return nil, fmt.Errorf("the edited review comment: %w", err)
 	}
-	o, err := s.reviewComment(ctx, x, v, c, true)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.PullRequestReviewComment
-	if err := decodeInto(o, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return represented[oas.PullRequestReviewComment](s.reviewComment(ctx, x, v, c, true))
 }
 
 // PullsDeleteReviewComment is DELETE
@@ -111,9 +100,6 @@ func (s *service) PullsUpdateReviewComment(ctx context.Context, req *oas.PullsUp
 // removes a comment-only review with no body, as the domain does.
 func (s *service) PullsDeleteReviewComment(ctx context.Context, params oas.PullsDeleteReviewCommentParams) (oas.PullsDeleteReviewCommentRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	c, p, err := s.reviewCommentPull(ctx, x, v, params.Owner, params.Repo, params.CommentID)
 	if err != nil {
 		return nil, err
@@ -126,12 +112,12 @@ func (s *service) PullsDeleteReviewComment(ctx context.Context, params oas.Pulls
 		return nil, x.unsupported(u)
 	}
 	if err := s.command(x, v, prdomain.ReviewCommentDeleted{Repo: p.Repository.FullName(), Number: p.Number, Comment: c.ID}, refusals{
-		notAllowed: x.needRepoAdmin,
-		invalid:    x.unrecorded("a review comment deletion the domain refuses as invalid"),
-		reference:  x.notFound,
+		NotAllowed: x.needRepoAdmin,
+		Invalid:    x.unrecorded("a review comment deletion the domain refuses as invalid"),
+		Reference:  x.notFound,
 		// A reply the caller can't see (another actor's pending one) is
 		// refused as one it can.
-		cases: []refusalCase{{err: prdomain.ErrThreadReplied, answer: func() error { return x.unsupported(reviewwrite.CommentDeletion(c, true)) }}},
+		Cases: []refusalCase{{Err: prdomain.ErrThreadReplied, Answer: func() error { return x.unsupported(reviewwrite.CommentDeletion(c, true)) }}},
 	}); err != nil {
 		return nil, err
 	}
@@ -143,9 +129,6 @@ func (s *service) PullsDeleteReviewComment(ctx context.Context, params oas.Pulls
 // submitted review's body replaced by its author, 200 with the review.
 func (s *service) PullsUpdateReview(ctx context.Context, req *oas.PullsUpdateReviewReq, params oas.PullsUpdateReviewParams) (oas.PullsUpdateReviewRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err
@@ -167,9 +150,9 @@ func (s *service) PullsUpdateReview(ctx context.Context, req *oas.PullsUpdateRev
 		return nil, x.unsupported(u)
 	}
 	if err := s.command(x, v, prdomain.ReviewEdited{Repo: p.Repository.FullName(), Number: p.Number, Review: r.ID, Body: req.Body}, refusals{
-		notAllowed: x.unrecorded("editing someone else's review"),
-		invalid:    x.unrecorded("a review edit the domain refuses as invalid"),
-		reference:  x.notFound,
+		NotAllowed: x.unrecorded("editing someone else's review"),
+		Invalid:    x.unrecorded("a review edit the domain refuses as invalid"),
+		Reference:  x.notFound,
 	}); err != nil {
 		return nil, err
 	}
@@ -177,9 +160,5 @@ func (s *service) PullsUpdateReview(ctx context.Context, req *oas.PullsUpdateRev
 	if err != nil {
 		return nil, fmt.Errorf("the edited review: %w", err)
 	}
-	var out oas.PullRequestReview
-	if err := decodeInto(x.review(r), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return bodyOf[oas.PullRequestReview](x.review(r))
 }

@@ -68,7 +68,7 @@ func (h *Handler) setPermissionHeader(hd http.Header, op string, c auth.Credenti
 // a 404, as one it can't see, and a write to a public one the 403. A
 // conversation write (conversationWrite), a merge (mergeWrite) or a release's write (releaseWrite) also needs the repository to be one
 // a selected installation covers (orgdb.Reader.GrantCovers), and an App
-// REST can serve: commandWrite refuses one it can't, once the operation's own
+// REST can serve: writeAll refuses one it can't, once the operation's own
 // checks have passed. It reports whether it answered.
 //
 // Lists across repositories need nothing here: the state reads as the
@@ -102,16 +102,13 @@ func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *ex
 	}
 	reaches := err == nil && g.Reaches(repo.Owner.Login, repo.ID)
 	if reaches && (conversationWrite(x.op.id) || mergeWrite(x.op.id) || releaseWrite(x.op.id)) {
-		if reaches, err = h.reader.GrantCovers(r.Context(), g, repo); err != nil {
-			writeFault(w, x.op.id, err)
-			return true
-		}
+		reaches = h.reader.GrantCovers(r.Context(), g, repo)
 		app, err := h.reader.AppBySlug(r.Context(), g.App)
 		if err != nil {
 			writeFault(w, x.op.id, err)
 			return true
 		}
-		x.appUnrenderable = !renderable(app) // commandWrite refuses it
+		x.appUnrenderable = !renderable(app) // writeAll refuses it
 	}
 	switch {
 	case err != nil || reaches:

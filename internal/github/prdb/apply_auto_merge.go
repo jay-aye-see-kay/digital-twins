@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
@@ -31,7 +30,7 @@ const (
 func autoMergeFeature() feature {
 	believed := func(row string) rule {
 		r := pull(false, row)
-		r.Status = statedb.Believed
+		r.Status = orgdb.Believed
 		return r
 	}
 	return feature{
@@ -87,8 +86,7 @@ func runAutoMerge(tx statedb.Tx, wr write.Write) {
 	if len(over) == 0 {
 		return
 	}
-	made := statedb.One[int](tx.DB, `SELECT count(*) FROM issue_events WHERE seq = ?`, wr.Seq)
-	w := &eventWriter{tx: tx, write: wr, n: made} // after those the cause made
+	w := &eventWriter{tx: tx, write: wr}
 	for _, x := range over {
 		tx.Exec(`DELETE FROM auto_merges WHERE pull_id = ?`, x.pull)
 		row := issueEventRow{issueID: x.issue, kind: evAutoMergeDisabled, reason: end.Code, name: end.Reason}
@@ -162,27 +160,20 @@ const autoMergeColumn = `(SELECT json_object('by', am.enabler_id, 'at', am.enabl
 	FROM auto_merges am WHERE am.pull_id = p.id)`
 
 // autoMerge is what autoMergeColumn read, nil for none.
-func (e *env) autoMerge(ctx context.Context, pull int64, column sql.NullString) (*AutoMerge, error) {
+func (e *env) autoMerge(ctx context.Context, column sql.NullString) *AutoMerge {
 	if !column.Valid {
-		return nil, nil //nolint:nilnil // it isn't enabled
+		return nil // it isn't enabled
 	}
 	var x struct {
-		By      int64   `json:"by"`
-		At      string  `json:"at"`
-		Method  string  `json:"method"`
-		Title   *string `json:"title"`
-		Message *string `json:"message"`
+		By      int64                `json:"by"`
+		At      time.Time            `json:"at"`
+		Method  gitmodel.MergeMethod `json:"method"`
+		Title   *string              `json:"title"`
+		Message *string              `json:"message"`
 	}
 	if err := json.Unmarshal([]byte(column.String), &x); err != nil {
-		return nil, fmt.Errorf("%w: auto-merge of pull request %d: %w", ErrInconsistent, pull, err)
+		panic(err) // autoMergeColumn wrote it
 	}
-	by, err := e.account(ctx, x.By)
-	if err != nil {
-		return nil, err
-	}
-	at, err := parseTime(x.At, "auto-merge's enabled_at", pull)
-	if err != nil {
-		return nil, err
-	}
-	return &AutoMerge{EnabledBy: by, EnabledAt: at, Method: gitmodel.MergeMethod(x.Method), Title: x.Title, Message: x.Message}, nil
+	by := e.account(ctx, x.By)
+	return &AutoMerge{EnabledBy: by, EnabledAt: x.At, Method: x.Method, Title: x.Title, Message: x.Message}
 }

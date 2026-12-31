@@ -40,9 +40,6 @@ import (
 // viewer's pending review deleted, 200 with it as it was.
 func (s *service) PullsDeletePendingReview(ctx context.Context, params oas.PullsDeletePendingReviewParams) (oas.PullsDeletePendingReviewRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err
@@ -66,8 +63,8 @@ func (s *service) PullsDeletePendingReview(ctx context.Context, params oas.Pulls
 		return nil, err
 	}
 	if err := s.command(x, v, prdomain.ReviewDeleted{Repo: p.Repository.FullName(), Number: p.Number, Review: r.ID}, refusals{
-		notAllowed: x.unrecorded("deleting a review the domain refuses (a submitted review)"),
-		reference:  x.unrecorded("deleting a review that isn't there"),
+		NotAllowed: x.unrecorded("deleting a review the domain refuses (a submitted review)"),
+		Reference:  x.unrecorded("deleting a review that isn't there"),
 	}); err != nil {
 		return nil, err
 	}

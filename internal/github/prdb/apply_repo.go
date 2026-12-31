@@ -18,20 +18,20 @@ func repoFeature() feature {
 	return feature{
 		tables: slices.Concat(repoTables(), goneMilestoneTables()),
 		writes: []change{
-			{statedb.Checked(checkLabelCreated, applyLabelCreated), none(statedb.Believed, "creation sets it")},
+			{statedb.Checked(checkLabelCreated, applyLabelCreated), none(orgdb.Believed, "creation sets it")},
 			{statedb.Checked(checkLabelChanged, applyLabelChanged), rule{
-				Bumps: "the label, not the pull requests that carry it", Status: statedb.Captured,
+				Bumps: "the label, not the pull requests that carry it", Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: a label renamed (no bump, 14 s); the label's own is believed",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.LabelChanged) []bump {
 					name := p.Label
 					if p.Name != nil {
 						name = *p.Name
 					}
-					return []bump{{query: bumpLabel, args: []any{key(name), key(p.Repo)}}}
+					return []bump{{table: "labels", where: `name_key = ? AND ` + inRepo, args: []any{key(name), key(p.Repo)}}}
 				}),
 			}},
 			{statedb.Checked(checkLabelDeleted, applyLabelDeleted), rule{
-				Bumps: "the issues and pull requests that carried it", Delayed: true, Status: statedb.Captured,
+				Bumps: "the issues and pull requests that carried it", Delayed: true, Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: a label on the PR deleted from the repository; a plain issue's is captured too (new-repos: #1's updated_at moved to the deletion's 04:04:49)",
 				rows: rowsOf(func(tx statedb.Tx, d prdomain.LabelDeleted) []bump {
 					// The label is still there, marked deleted, until the
@@ -46,13 +46,13 @@ func repoFeature() feature {
 					return out
 				}),
 			}},
-			{statedb.Checked(checkMilestoneCreated, applyMilestoneCreated), none(statedb.Believed, "creation sets it")},
+			{statedb.Checked(checkMilestoneCreated, applyMilestoneCreated), none(orgdb.Believed, "creation sets it")},
 			{statedb.Checked(checkMilestoneDeleted, applyMilestoneDeleted), milestoneDeletedRule()},
 			{statedb.Checked(checkMilestoneChanged, applyMilestoneChanged), rule{
-				Bumps: "the milestone, not its pull requests", Status: statedb.Believed,
+				Bumps: "the milestone, not its pull requests", Status: orgdb.Believed,
 				Source: "domain-pull-requests.md updatedAt: children (a milestone's own is its last change)",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.MilestoneChanged) []bump {
-					return []bump{{query: bumpMilestone, args: []any{p.Number, key(p.Repo)}}}
+					return []bump{{table: "milestones", where: `number = ? AND ` + inRepo, args: []any{p.Number, key(p.Repo)}}}
 				}),
 			}},
 		},
@@ -66,7 +66,7 @@ func repoFeature() feature {
 // then).
 func milestoneDeletedRule() rule {
 	return rule{
-		Bumps: "the issues and pull requests in it", Status: statedb.Believed,
+		Bumps: "the issues and pull requests in it", Status: orgdb.Believed,
 		Source: "domain-issues.md updatedAt: milestone_deleted",
 		rows: rowsOf(func(tx statedb.Tx, d prdomain.MilestoneDeleted) []bump {
 			// The milestone is still there, marked deleted, until the

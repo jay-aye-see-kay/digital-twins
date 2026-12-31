@@ -100,7 +100,7 @@ const (
 // noMergeMethod is the case of a settings write's refusals for
 // orgdomain.ErrNoMergeMethod: message is the operation's 422 message.
 func (x *exchange) noMergeMethod(message string) refusalCase {
-	return refusalCase{err: orgdomain.ErrNoMergeMethod, answer: func() error { return x.validationFailed(message, noMergeMethodError()) }}
+	return refusalCase{Err: orgdomain.ErrNoMergeMethod, Answer: func() error { return x.validationFailed(message, noMergeMethodError()) }}
 }
 
 // commitFieldError is the 422 for a title and message GitHub doesn't pair
@@ -248,9 +248,6 @@ func (u repoUpdate) does() (write.Payload, []string) {
 // unarchives it, and gets the repository back as its create's 201 shows it.
 func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, params oas.ReposUpdateParams) (oas.ReposUpdateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -264,10 +261,7 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 	if err := x.requireScope(x.notFound, repoScopes(r)...); err != nil {
 		return nil, err
 	}
-	forks, err := s.reader.ForkCount(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("fork count: %w", err)
-	}
+	forks := s.reader.ForkCount(ctx, r.ID)
 	u := newRepoUpdate(r, req.Or(oas.ReposUpdateReq{}), forks)
 	if len(u.unmodelled) > 0 {
 		return nil, x.notImplemented("updating a repository's " + strings.Join(u.unmodelled, ", "))
@@ -283,22 +277,22 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 		if err := s.command(x, v, p, refusals{
 			// The admin is checked above, so what the check refuses beyond
 			// it is an organisation keeping visibility to its owners.
-			notAllowed: func() error { return x.fail(http.StatusForbidden, msgVisibilityOwners) },
-			invalid: func() error {
+			NotAllowed: func() error { return x.fail(http.StatusForbidden, msgVisibilityOwners) },
+			Invalid: func() error {
 				return x.validationFailed(msgValidationFailed, commitFieldError(u.settings.RepoSettingsChange))
 			},
-			cases: []refusalCase{x.noMergeMethod(msgValidationFailed), {err: orgdomain.ErrRulesStranded, answer: func() error {
+			Cases: []refusalCase{x.noMergeMethod(msgValidationFailed), {Err: orgdomain.ErrRulesStranded, Answer: func() error {
 				return x.notImplemented("making a repository private whose protection rules its plan doesn't have there")
-			}}, {err: orgdomain.ErrLinearHistoryStranded, answer: func() error {
+			}}, {Err: orgdomain.ErrLinearHistoryStranded, Answer: func() error {
 				return x.notImplemented("allowing neither squash nor rebase merges where a protection rule or a ruleset requires a linear history")
-			}}, {err: orgdomain.ErrAutoMergeStranded, answer: func() error {
+			}}, {Err: orgdomain.ErrAutoMergeStranded, Answer: func() error {
 				return x.notImplemented("turning off auto-merge, or a merge method, that an open pull request waits to be merged with")
-			}}, {err: orgdomain.ErrQueueStranded, answer: func() error {
+			}}, {Err: orgdomain.ErrQueueStranded, Answer: func() error {
 				return x.notImplemented("another default branch while pull requests are in a merge queue (Q40), or one that would have two (Q3)")
 			}}},
 			// GitHub's 422 for a default branch that doesn't exist (captured:
 			// org-writes repo-2 006).
-			reference: func() error {
+			Reference: func() error {
 				msg := "The branch " + req.Value.DefaultBranch.Value + " was not found. Please push that ref first or create it via the Git Data API."
 				return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceRepository, Code: codeInvalid, Field: "default_branch", Message: msg})
 			},
@@ -335,11 +329,7 @@ func (s *service) writtenRepo(ctx context.Context, x *exchange, v auth.Viewer, f
 	case r.Security != nil:
 		o.set("security_and_analysis", securityAndAnalysis(*r.Security))
 	}
-	var body oas.FullRepository
-	if err := decodeInto(o, &body); err != nil {
-		return nil, err
-	}
-	return &body, nil
+	return bodyOf[oas.FullRepository](o)
 }
 
 // orgUpdate is what a PATCH body asks of an organisation: its profile
@@ -408,9 +398,6 @@ func orgUpdate(o orgdb.Org, req oas.OrgsUpdateReq) (profile orgdomain.OrgProfile
 // shows it to them.
 func (s *service) OrgsUpdate(ctx context.Context, req oas.OptOrgsUpdateReq, params oas.OrgsUpdateParams) (oas.OrgsUpdateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.org(ctx, x, v, params.Org)
 	if err != nil {
 		return nil, err
@@ -438,7 +425,7 @@ func (s *service) OrgsUpdate(ctx context.Context, req oas.OptOrgsUpdateReq, para
 		p = settings
 	}
 	if p != nil {
-		if err := s.command(x, v, p, refusals{notAllowed: x.notFound}); err != nil {
+		if err := s.command(x, v, p, refusals{NotAllowed: x.notFound}); err != nil {
 			return nil, err
 		}
 	}
@@ -446,13 +433,6 @@ func (s *service) OrgsUpdate(ctx context.Context, req oas.OptOrgsUpdateReq, para
 	if err != nil {
 		return nil, err
 	}
-	f, err := s.follows(ctx, o.ID)
-	if err != nil {
-		return nil, err
-	}
-	var out oas.OrganizationFull
-	if err := decodeInto(x.orgFull(o, f), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	f := s.follows(ctx, o.ID)
+	return bodyOf[oas.OrganizationFull](x.orgFull(o, f))
 }

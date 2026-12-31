@@ -144,9 +144,6 @@ func (s *service) ActionsGetReviewsForRun(ctx context.Context, params oas.Action
 // refused by name.
 func (s *service) ActionsReviewPendingDeploymentsForRun(ctx context.Context, req *oas.ActionsReviewPendingDeploymentsForRunReq, params oas.ActionsReviewPendingDeploymentsForRunParams) ([]oas.Deployment, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	if err := x.requireAccepted(x.notFound); err != nil {
 		return nil, err
 	}
@@ -172,10 +169,10 @@ func (s *service) ActionsReviewPendingDeploymentsForRun(ctx context.Context, req
 		return nil, x.unrecorded("a review that names no environment")()
 	}
 	if err := s.command(x, v, p, refusals{
-		cases:      []refusalCase{{err: prdomain.ErrNotReviewer, answer: x.unrecorded("a review by someone who may not review the environment")}},
-		notAllowed: x.unrecorded("a review the domain doesn't allow"),
-		invalid:    x.unrecorded("a review the domain refuses"),
-		reference:  x.notFound,
+		Cases:      []refusalCase{{Err: prdomain.ErrNotReviewer, Answer: x.unrecorded("a review by someone who may not review the environment")}},
+		NotAllowed: x.unrecorded("a review the domain doesn't allow"),
+		Invalid:    x.unrecorded("a review the domain refuses"),
+		Reference:  x.notFound,
 	}); err != nil {
 		return nil, err
 	}
@@ -183,9 +180,5 @@ func (s *service) ActionsReviewPendingDeploymentsForRun(ctx context.Context, req
 	if err != nil {
 		return nil, fmt.Errorf("the deployments of the jobs reviewed: %w", err)
 	}
-	objs := make([]*obj, len(deployments))
-	for i, d := range deployments {
-		objs[i] = x.deploymentObj(r.FullName(), d)
-	}
-	return decodeAll[oas.Deployment](objs)
+	return decodeEach[oas.Deployment](deployments, func(d prdb.Deployment) *obj { return x.deploymentObj(r.FullName(), d) })
 }

@@ -74,9 +74,6 @@ func (s *service) repoAdmin(ctx context.Context, x *exchange, v auth.Viewer, own
 // but isn't an admin: a collaborator write's is the 404 (captured: org-writes
 // repo-2 025, alpha with read adding a collaborator).
 func (s *service) repoAdminOr(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, refuse func() error) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
 		return orgdb.Repo{}, err
@@ -138,14 +135,11 @@ func (s *service) ReposAddCollaborator(ctx context.Context, req oas.OptReposAddC
 	if err != nil {
 		return nil, err
 	}
-	st, err := s.reader.Standing(ctx, r.ID, u)
-	if err != nil {
-		return nil, fmt.Errorf("standing: %w", err)
-	}
+	st := s.reader.Standing(ctx, r.ID, u)
 	ref := refusals{
-		notAllowed: x.notFound,
-		invalid:    func() error { return x.validationFailed(msgOwnerNotCollaborator) },
-		blocked:    func() error { return x.validationFailed(msgBlockedCollaborator) },
+		NotAllowed: x.notFound,
+		Invalid:    func() error { return x.validationFailed(msgOwnerNotCollaborator) },
+		Blocked:    func() error { return x.validationFailed(msgBlockedCollaborator) },
 	}
 	full := r.FullName()
 	switch {
@@ -167,19 +161,14 @@ func (s *service) ReposAddCollaborator(ctx context.Context, req oas.OptReposAddC
 		}
 		return &oas.ReposAddCollaboratorNoContent{}, nil
 	}
-	sent, err := s.reader.RepoInvitationsSent(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("invitations sent: %w", err)
-	}
+	sent := s.reader.RepoInvitationsSent(ctx, r.ID)
 	if sent >= orgdomain.RepoInvitationLimit {
 		return nil, x.validationFailed(msgValidationFailed)
 	}
 	if err := s.command(x, v, orgdomain.CollaboratorInvited{Repo: full, User: u.Login, Permission: perm}, ref); err != nil {
 		return nil, err
 	}
-	if st, err = s.reader.Standing(ctx, r.ID, u); err != nil {
-		return nil, fmt.Errorf("the invitation just made: %w", err)
-	}
+	st = s.reader.Standing(ctx, r.ID, u)
 	return s.createdInvitation(ctx, x, v, st.Invitation)
 }
 
@@ -241,11 +230,7 @@ func (s *service) invitationBody(ctx context.Context, x *exchange, v auth.Viewer
 	if err != nil {
 		return nil, fmt.Errorf("invitation: %w", err)
 	}
-	var body oas.RepositoryInvitation
-	if err := decodeInto(x.repoInvitation(in), &body); err != nil {
-		return nil, err
-	}
-	return &body, nil
+	return bodyOf[oas.RepositoryInvitation](x.repoInvitation(in))
 }
 
 // ReposRemoveCollaborator is DELETE
@@ -261,9 +246,6 @@ func (s *service) invitationBody(ctx context.Context, x *exchange, v auth.Viewer
 // is kept, believed from GitHub's docs on forks).
 func (s *service) ReposRemoveCollaborator(ctx context.Context, params oas.ReposRemoveCollaboratorParams) (oas.ReposRemoveCollaboratorRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -277,10 +259,7 @@ func (s *service) ReposRemoveCollaborator(ctx context.Context, params oas.ReposR
 	if !self && !r.Permission.AtLeast(orgdomain.Admin) {
 		return nil, needAdmin()
 	}
-	st, err := s.reader.Standing(ctx, r.ID, u)
-	if err != nil {
-		return nil, fmt.Errorf("standing: %w", err)
-	}
+	st := s.reader.Standing(ctx, r.ID, u)
 	switch {
 	case st.Direct != orgdomain.None:
 	case st.Invitation != 0:
@@ -288,14 +267,10 @@ func (s *service) ReposRemoveCollaborator(ctx context.Context, params oas.ReposR
 	default:
 		return &oas.ReposRemoveCollaboratorNoContent{}, nil
 	}
-	forked, err := s.reader.HasForkOfPrivate(ctx, r.ID, u.ID)
-	if err != nil {
-		return nil, fmt.Errorf("forks: %w", err)
-	}
-	if forked {
+	if s.reader.HasForkOfPrivate(ctx, r.ID, u.ID) {
 		return nil, x.notImplemented("removing a collaborator who has a fork of the private repository (GitHub deletes it)")
 	}
-	if err := s.command(x, v, orgdomain.CollaboratorRemoved{Repo: r.FullName(), User: u.Login}, refusals{notAllowed: needAdmin}); err != nil {
+	if err := s.command(x, v, orgdomain.CollaboratorRemoved{Repo: r.FullName(), User: u.Login}, refusals{NotAllowed: needAdmin}); err != nil {
 		return nil, err
 	}
 	return &oas.ReposRemoveCollaboratorNoContent{}, nil
@@ -341,7 +316,7 @@ func (s *service) ReposUpdateInvitation(ctx context.Context, req oas.OptReposUpd
 		return nil, x.notImplemented("permissions moderate (the twin has no moderator role)")
 	case asked != "" && perm != in.Permission:
 		p := orgdomain.CollaboratorInvitationChanged{Repo: r.FullName(), User: in.Invitee.Login, Permission: perm}
-		if err := s.command(x, v, p, refusals{notAllowed: func() error {
+		if err := s.command(x, v, p, refusals{NotAllowed: func() error {
 			return x.notImplemented("an invitation to a user's repository at a permission other than write")
 		}}); err != nil {
 			return nil, err
@@ -365,7 +340,7 @@ func (s *service) ReposDeleteInvitation(ctx context.Context, params oas.ReposDel
 		return err
 	}
 	needAdmin := func() error { return x.fail(http.StatusForbidden, msgNeedRepoAdmin) }
-	return s.command(x, v, orgdomain.CollaboratorInvitationRemoved{Repo: r.FullName(), User: in.Invitee.Login}, refusals{notAllowed: needAdmin})
+	return s.command(x, v, orgdomain.CollaboratorInvitationRemoved{Repo: r.FullName(), User: in.Invitee.Login}, refusals{NotAllowed: needAdmin})
 }
 
 // viewerInvitation is the invitation the invitee's write names. The check
@@ -373,9 +348,6 @@ func (s *service) ReposDeleteInvitation(ctx context.Context, params oas.ReposDel
 // accept); GitHub hides another's invitation, so every refusal is its 404
 // (believed, as is the 404 for an expired one: no capture asked).
 func (s *service) viewerInvitation(ctx context.Context, x *exchange, v auth.Viewer, id int) (orgdb.RepoInvitation, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.RepoInvitation{}, err
-	}
 	if _, err := s.user(ctx, x, v, genericDocs); err != nil {
 		return orgdb.RepoInvitation{}, err
 	}
@@ -405,7 +377,7 @@ func (s *service) ReposAcceptInvitationForAuthenticatedUser(ctx context.Context,
 		return nil, err
 	}
 	p := orgdomain.CollaboratorInvitationAccepted{Repo: in.Repo.FullName(), User: in.Invitee.Login}
-	if err := s.command(x, v, p, refusals{notAllowed: x.notFound}); err != nil {
+	if err := s.command(x, v, p, refusals{NotAllowed: x.notFound}); err != nil {
 		return nil, err
 	}
 	return &oas.ReposAcceptInvitationForAuthenticatedUserNoContent{}, nil
@@ -421,7 +393,7 @@ func (s *service) ReposDeclineInvitationForAuthenticatedUser(ctx context.Context
 		return nil, err
 	}
 	p := orgdomain.CollaboratorInvitationDeclined{Repo: in.Repo.FullName(), User: in.Invitee.Login}
-	if err := s.command(x, v, p, refusals{notAllowed: x.notFound}); err != nil {
+	if err := s.command(x, v, p, refusals{NotAllowed: x.notFound}); err != nil {
 		return nil, err
 	}
 	return &oas.ReposDeclineInvitationForAuthenticatedUserNoContent{}, nil

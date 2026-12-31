@@ -100,9 +100,7 @@ func (s *service) crossIssues(ctx context.Context, x *exchange, v auth.Viewer, s
 		}
 		r, ok := repos[is.RepoID]
 		if !ok {
-			if r, err = s.repoObj(ctx, x, v, is.Repository); err != nil {
-				return nil, "", err
-			}
+			r = s.repoObj(ctx, x, v, is.Repository)
 			repos[is.RepoID] = r
 		}
 		objs[i] = o.set("repository", r)

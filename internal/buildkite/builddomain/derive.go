@@ -2,8 +2,8 @@ package builddomain
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -42,29 +42,16 @@ type jobRow struct {
 	was                    jobs.Job
 	runnableAt, finishedAt *string
 
-	timeout, expiry       int
-	created               string
-	startedAt, timedOutAt *string
+	timeout, expiry       int // in minutes
+	created               time.Time
+	startedAt, timedOutAt *time.Time
 }
 
 // jobsOf gives the job of each of a build's steps, in the build's order: the latest,
 // where a step has several, as what came of an earlier one is over and stays. A step that
 // an upload has replaced since is none of them, whatever is left of it.
 func jobsOf(db statedb.DB, build int64) []jobRow {
-	rows := statedb.All(db, func(r *sql.Rows) (jobRow, error) {
-		j := jobRow{build: build}
-		var rule string
-		err := r.Scan(&j.id, &j.number, &j.place, &rule, &j.report.Accepted, &j.startedAt, &j.report.Exit, &j.report.Late,
-			&j.report.Unblocked, &j.report.Canceled, &j.timedOutAt, &j.report.Expired, &j.report.Retrying,
-			&j.was.State, &j.was.SoftFailed, &j.was.Unblockable, &j.was.Turn, &j.runnableAt, &j.finishedAt, &j.timeout, &j.expiry, &j.created)
-		j.report.Started, j.report.TimedOut, j.report.Turn = j.startedAt != nil, j.timedOutAt != nil, j.was.Turn
-		if err == nil {
-			j.rule, err = readRule(db, rule)
-		}
-		return j, err
-	}, `SELECT id, number, place, rule, accepted_at IS NOT NULL, started_at, exit_status, late,
-			unblocked_at IS NOT NULL, canceled, timed_out_at, expired, retrying IS NOT NULL, state, soft_failed, unblockable, turn, runnable_at, finished_at, timeout, expiry, created_at
-		FROM jobs WHERE build_id = ? AND NOT replaced ORDER BY place, number`, build)
+	rows := jobRows(db, `build_id = ?`, build)
 	out := rows[:0]
 	for _, j := range rows {
 		if n := len(out); n > 0 && out[n-1].place == j.place {
@@ -76,32 +63,79 @@ func jobsOf(db statedb.DB, build int64) []jobRow {
 	return out
 }
 
-// readRules are the rules of steps that were read, by their text: every write about a build
-// reads those of all its steps, which nothing changes.
-type readRules map[string]jobs.Step
+func jobRows(db statedb.DB, where string, id int64) []jobRow {
+	return statedb.All(db, func(r *sql.Rows) (j jobRow, err error) {
+		err = r.Scan(&j.id, &j.build, &j.number, &j.place, statedb.ScanJSON(&j.rule), &j.report.Accepted, statedb.ScanMaybeTime(&j.startedAt), &j.report.Exit, &j.report.Late,
+			&j.report.Unblocked, &j.report.Canceled, statedb.ScanMaybeTime(&j.timedOutAt), &j.report.Expired, &j.report.Retrying,
+			&j.was.State, &j.was.SoftFailed, &j.was.Unblockable, &j.was.Turn, &j.runnableAt, &j.finishedAt, &j.timeout, &j.expiry, statedb.ScanTime(&j.created))
+		j.report.Started, j.report.TimedOut, j.report.Turn = j.startedAt != nil, j.timedOutAt != nil, j.was.Turn
+		return j, err
+	}, `SELECT id, build_id, number, place, rule, accepted_at IS NOT NULL, started_at, exit_status, late,
+			unblocked_at IS NOT NULL, canceled, timed_out_at, expired, retrying IS NOT NULL, state, soft_failed, unblockable, turn, runnable_at, finished_at, timeout, expiry, created_at
+		FROM jobs WHERE NOT replaced AND `+where+` ORDER BY place, number`, id)
+}
 
-const maxRulesRead = 10_000
+// derived is a build's jobs (jobsOf) as the last write about it left them, and what each
+// waits for.
+type derived struct {
+	jobs []jobRow
+	plan jobs.Plan
+}
 
-func readRule(db statedb.DB, text string) (rule jobs.Step, err error) {
-	err = statedb.KeptBy(db, "rules of steps", func() *readRules { return &readRules{} }, func(read *readRules) error {
-		var ok bool
-		if rule, ok = (*read)[text]; ok {
-			return nil
+// lately are the builds that were derived last, by their ID: a report is of one job of up to
+// MaxJobs, and most writes are reports.
+type lately struct {
+	builds map[int64]*derived
+	jobs   int // of all of them
+}
+
+func newLately() *lately { return &lately{builds: map[int64]*derived{}} }
+
+const (
+	latelyKey = "the builds derived last"
+	maxLately = 5 * MaxJobs // that it has at most
+)
+
+// after is a build's jobs once a write has changed some of them alone, by their ID, or if that
+// is nil any of them. Of a build that is kept it reads those, and derive changes it as it
+// changes the rows.
+func after(tx statedb.Tx, build int64, changed []int64) (d *derived) {
+	statedb.KeptBy(tx.DB, latelyKey, newLately, func(l *lately) {
+		d = l.builds[build]
+		if d != nil && changed != nil {
+			for _, id := range changed {
+				for _, now := range jobRows(tx.DB, `id = ?`, id) {
+					at, _ := slices.BinarySearchFunc(d.jobs, now.place, func(j jobRow, place string) int { return strings.Compare(j.place, place) })
+					d.jobs[at] = now
+				}
+			}
+			return
 		}
-		if err := json.Unmarshal([]byte(text), &rule); err != nil { //nolint:musttag // the twin's own, read back as it was written
-			return fmt.Errorf("%w: a step's rule: %w", statedb.ErrDatabase, err)
+		if d != nil {
+			l.jobs -= len(d.jobs)
 		}
-		if len(*read) >= maxRulesRead {
-			clear(*read)
+		d = &derived{jobs: jobsOf(tx.DB, build)}
+		rules := make([]jobs.Step, len(d.jobs))
+		for i, j := range d.jobs {
+			rules[i] = j.rule
 		}
-		(*read)[text] = rule
-		return nil
+		d.plan = statedb.Must(jobs.New(rules)) // the checks refuse steps that have none
+		if l.jobs += len(d.jobs); l.jobs > maxLately {
+			clear(l.builds)
+			l.jobs = len(d.jobs)
+		}
+		l.builds[build] = d
 	})
-	return rule, err
+	return d
 }
 
 // cause is what a write did beyond what was reported of the jobs.
-type cause struct{ unblocked, retried bool }
+type cause struct {
+	unblocked, retried bool
+	// jobs are the IDs of those whose rows it changed, if it made none and took none away. Nil is
+	// for any.
+	jobs []int64
+}
 
 // derive works out again what a build and its jobs are doing, as a write leaves them, and
 // what time brings on, and has the runner rules know.
@@ -115,16 +149,12 @@ func derive(tx statedb.Tx, w write.Write, build int64, by cause) { //nolint:funl
 	)
 	tx.Get(`SELECT canceled_at IS NOT NULL, closed, started_at IS NOT NULL, state, finishes, started_at, failing_at, finished_at, created_at, lifetime FROM builds WHERE id = ?`, []any{build},
 		&told.Canceled, &told.Closed, &told.Started, &was, &finishes, &startedAt, &failingAt, &finishedAt, statedb.ScanTime(&created), &lifetime)
-	rows := jobsOf(tx.DB, build)
-	reports, rules := make([]jobs.Report, len(rows)), make([]jobs.Step, len(rows))
+	d := after(tx, build, by.jobs)
+	rows, reports := d.jobs, make([]jobs.Report, len(d.jobs))
 	for i, r := range rows {
-		reports[i], rules[i] = r.report, r.rule
+		reports[i] = r.report
 	}
-	plan, err := jobs.New(rules)
-	if err != nil {
-		panic(err) // the checks refuse them
-	}
-	at, now := statedb.FormatTime(w.At), plan.Derive(reports, told)
+	at, now := statedb.FormatTime(w.At), d.plan.Derive(reports, told)
 	due := deadline{at: MinutesAfter(created, lifetime), comes: ages(now.State)}
 	tx.ExecAll(`DELETE FROM state_changes WHERE seq < ?`, w.Seq)
 	scheduled, running := 0, 0
@@ -139,13 +169,14 @@ func derive(tx statedb.Tx, w write.Write, build int64, by cause) { //nolint:funl
 				startedAt = &at
 			}
 		}
-		if j != rows[i].was {
-			rows[i].update(tx, w, j)
+		r := &rows[i]
+		if j != r.was {
+			if j.State != r.was.State && !r.tell(tx, w.At, j.State) {
+				waits = append(waits, r.id)
+			}
+			r.update(tx, w, j)
 		}
-		if j.State != rows[i].was.State && !rows[i].tell(tx, w.At, j.State) {
-			waits = append(waits, rows[i].id)
-		}
-		if one := rows[i].deadline(j.State); one.before(due) {
+		if one := r.deadline(j.State); one.before(due) {
 			due = one
 		}
 	}
@@ -177,7 +208,7 @@ func derive(tx statedb.Tx, w write.Write, build int64, by cause) { //nolint:funl
 }
 
 // update writes what a job is doing by now.
-func (r jobRow) update(tx statedb.Tx, w write.Write, now jobs.Job) {
+func (r *jobRow) update(tx statedb.Tx, w write.Write, now jobs.Job) {
 	at := statedb.FormatTime(w.At)
 	if r.was.State != now.State {
 		tx.Exec(noteChange, w.Seq, r.build, r.id, string(r.was.State), string(now.State), r.was.Unblockable, r.runnableAt != nil)
@@ -190,11 +221,12 @@ func (r jobRow) update(tx statedb.Tx, w write.Write, now jobs.Job) {
 	}
 	tx.Exec(`UPDATE jobs SET state = ?, rest_state = ?, soft_failed = ?, unblockable = ?, turn = ?, runnable_at = ?, finished_at = ? WHERE id = ?`,
 		string(now.State), now.State.REST(r.report.Exit), now.SoftFailed, now.Unblockable, now.Turn, r.runnableAt, r.finishedAt, r.id)
+	r.was, r.report.Turn = now, now.Turn
 }
 
 // tell has the runner rules know what a job does by now, but for one that waits for a runner,
 // which is told with the build's others (offer).
-func (r jobRow) tell(tx statedb.Tx, at time.Time, now jobs.State) bool {
+func (r *jobRow) tell(tx statedb.Tx, at time.Time, now jobs.State) bool {
 	id := runnerJob(r.id)
 	switch {
 	case now == jobs.Scheduled:

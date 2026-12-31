@@ -279,15 +279,7 @@ func (r *Reader) listRepos(ctx context.Context, v Viewer, q RepoQuery, extra []s
 	if timestamp {
 		spec.CheckKey = timeKey(q.Sort == SortPushed)
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Repo]{}, fmt.Errorf("read repositories: %w", err)
-	}
-	page, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[Repo]{}, fmt.Errorf("list repositories: %w", err)
-	}
-	return page, nil
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 func boolInt(b bool) int {

@@ -192,9 +192,6 @@ func TestDriverIsModerncs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close() //nolint:errcheck // a test's rows
-	if _, ok := r.(innerRows); !ok {
-		t.Errorf("%T lacks a column type method stmtRows forwards", r)
-	}
 	if _, ok := r.(driver.RowsNextResultSet); ok {
 		t.Errorf("%T has result sets; stmtRows must forward them", r)
 	}

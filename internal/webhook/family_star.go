@@ -2,7 +2,6 @@ package webhook
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -31,10 +30,7 @@ func starsErased() Rule {
 		if p.Visibility != orgdomain.Private {
 			return nil, nil
 		}
-		n, err := c.Orgs.Stars(ctx, p.Repo)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", c.event, err)
-		}
+		n := c.Orgs.Stars(ctx, p.Repo)
 		return func(ctx context.Context) error {
 			for range n {
 				if err := c.oweIn(ctx, p.Repo, Notice{Action: deleted, Withheld: starLost}); err != nil {
@@ -49,18 +45,12 @@ func starsErased() Rule {
 // starsLost withholds deleted for each star of the user's that the write takes.
 func starsLost[P write.Payload](user func(P) string) Rule {
 	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
-		was, err := c.Orgs.StarredBy(ctx, user(p))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", c.event, err)
-		}
+		was := c.Orgs.StarredBy(ctx, user(p))
 		if len(was) == 0 {
 			return nil, nil
 		}
 		return func(ctx context.Context) error {
-			now, err := c.Orgs.StarredBy(ctx, user(p))
-			if err != nil {
-				return fmt.Errorf("%s: %w", c.event, err)
-			}
+			now := c.Orgs.StarredBy(ctx, user(p))
 			for _, repo := range was {
 				if slices.Contains(now, repo) {
 					continue

@@ -53,10 +53,7 @@ func (s *service) ActionsGetGithubActionsDefaultWorkflowPermissionsRepository(ct
 	if err != nil {
 		return nil, err
 	}
-	now, err := s.reader.WorkflowPermissions(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("workflow permissions: %w", err)
-	}
+	now := s.reader.WorkflowPermissions(ctx, r.ID)
 	return workflowPermissions(now), nil
 }
 
@@ -64,9 +61,6 @@ func (s *service) ActionsGetGithubActionsDefaultWorkflowPermissionsRepository(ct
 // 409 for more than the organisation lets its repositories have.
 func (s *service) ActionsSetGithubActionsDefaultWorkflowPermissionsRepository(ctx context.Context, req *oas.ActionsSetDefaultWorkflowPermissions, p oas.ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryParams) (oas.ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.actionsSettings(ctx, x, p.Owner, p.Repo, x.requireAccepted)
 	if err != nil {
 		return nil, err
@@ -77,8 +71,8 @@ func (s *service) ActionsSetGithubActionsDefaultWorkflowPermissionsRepository(ct
 	set := workflowPermissionsSet(*req)
 	set.Repo = r.FullName()
 	if set.Default != nil || set.Approve != nil {
-		if err := s.command(x, v, set, refusals{notAllowed: x.needRepoAdmin, cases: []refusalCase{{
-			err: orgdomain.ErrWorkflowPermissionsHeld, answer: func() error { return x.fail(http.StatusConflict, msgHeldByOrg) },
+		if err := s.command(x, v, set, refusals{NotAllowed: x.needRepoAdmin, Cases: []refusalCase{{
+			Err: orgdomain.ErrWorkflowPermissionsHeld, Answer: func() error { return x.fail(http.StatusConflict, msgHeldByOrg) },
 		}}}); err != nil {
 			return nil, err
 		}
@@ -117,9 +111,6 @@ func (s *service) ActionsGetGithubActionsDefaultWorkflowPermissionsOrganization(
 // ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization is PUT of the same: 204.
 func (s *service) ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization(ctx context.Context, req oas.OptActionsSetDefaultWorkflowPermissions, p oas.ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return err
-	}
 	o, err := s.orgWebhooks(ctx, x, p.Org, x.requireAccepted)
 	if err != nil {
 		return err
@@ -129,5 +120,5 @@ func (s *service) ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization(
 	if set.Default == nil && set.Approve == nil {
 		return nil
 	}
-	return s.command(x, v, set, refusals{notAllowed: x.notFound})
+	return s.command(x, v, set, refusals{NotAllowed: x.notFound})
 }

@@ -33,9 +33,6 @@ func (s *service) checkReadRepo(ctx context.Context, x *exchange, v auth.Viewer,
 }
 
 func (s *service) checkWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	if x.cred.Installation == nil {
 		return orgdb.Repo{}, x.fail(http.StatusForbidden, msgCheckAppRequired)
 	}

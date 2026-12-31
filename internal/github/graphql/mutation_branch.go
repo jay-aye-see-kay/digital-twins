@@ -17,15 +17,11 @@ import (
 // conflict or an authorEmail (one of the viewer's verified addresses) isn't
 // known, so each is not implemented rather than a guessed message.
 func (m mutationResolver) MergeBranch(ctx context.Context, input model.MergeBranchInput) (*model.MergeBranchPayload, error) {
-	const mutation = "MergeBranch"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
 	}
-	if err := refWriteRepo(ctx, repo, mutation); err != nil {
+	if err := refWriteRepo(ctx, repo); err != nil {
 		return nil, err
 	}
 	if input.AuthorEmail != nil {
@@ -38,16 +34,16 @@ func (m mutationResolver) MergeBranch(ctx context.Context, input model.MergeBran
 	if input.CommitMessage != nil {
 		p.CommitMessage = *input.CommitMessage
 	}
-	err = m.r.command(ctx, "Mutation.mergeBranch", p, refusals{
-		cases: append(protectedChange("Mutation.mergeBranch"), []refusalCase{
-			{err: prdomain.ErrNothingToMerge, answer: unknown("with nothing to merge")},
-			{err: prdomain.ErrBaseMissing, answer: unknown("into a base that isn't there")},
-			{err: prdomain.ErrHeadMissing, answer: unknown("of a head that isn't there")},
-			{err: prdomain.ErrBranchConflict, answer: unknown("that conflicts")},
+	err = m.r.command(ctx, p, refusals{
+		Cases: append(protectedChange(ctx), []refusalCase{
+			{Err: prdomain.ErrNothingToMerge, Answer: unknown("with nothing to merge")},
+			{Err: prdomain.ErrBaseMissing, Answer: unknown("into a base that isn't there")},
+			{Err: prdomain.ErrHeadMissing, Answer: unknown("of a head that isn't there")},
+			{Err: prdomain.ErrBranchConflict, Answer: unknown("that conflicts")},
 		}...),
-		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
-		invalid:    unknown("that the domain refuses"),
-		reference:  unknown("naming what the repository doesn't have"),
+		NotAllowed: func() error { return noPermission(ctx) },
+		Invalid:    unknown("that the domain refuses"),
+		Reference:  unknown("naming what the repository doesn't have"),
 	})
 	if err != nil {
 		return nil, err

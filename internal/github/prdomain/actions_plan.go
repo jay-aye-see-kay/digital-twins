@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -30,71 +31,21 @@ import (
 // What time does to a run is beside them (actions_limits.go), and so is what other runs and
 // jobs of its concurrency groups do (actions_concurrency.go).
 
-// JobWhen is when a job runs, once the jobs it needs are over, after the
-// status functions its if: may call. "" is WhenSuccess.
-type JobWhen string
+// JobWhen is when a job runs, once the jobs it needs are over. "" is WhenSuccess.
+type JobWhen = workflowplan.When
 
-// The conditions a planned job may have. WhenNever is the twin's word for an
-// if: that is false whatever the needs did (a deploy job on a pull request).
+// The conditions a planned job may have.
 const (
-	WhenSuccess      JobWhen = "success"       // success(), what GitHub applies when none is called
-	WhenAlways       JobWhen = "always"        // always()
-	WhenFailure      JobWhen = "failure"       // failure()
-	WhenNotCancelled JobWhen = "not_cancelled" // !cancelled()
-	WhenNever        JobWhen = "never"
+	WhenSuccess      = workflowplan.WhenSuccess
+	WhenAlways       = workflowplan.WhenAlways
+	WhenFailure      = workflowplan.WhenFailure
+	WhenNotCancelled = workflowplan.WhenNotCancelled
+	WhenNever        = workflowplan.WhenNever
 )
 
-// PlannedJob is a job of a workflow run, as the run's request plans it.
-type PlannedJob struct {
-	// Key is the job's name in the file (jobs.<job_id>), which Needs of
-	// others name. The jobs of a matrix share one.
-	Key string `json:"key"`
-	// Name is what GitHub shows, and the job's check run's name.
-	Name string `json:"name"`
-	// MatrixName is the name of a matrix's jobs before the matrix is expanded,
-	// with its ${{ matrix.x }} as the file has it: the same for each job of the
-	// key. A matrix GitHub skips is never expanded, and is one job of this name.
-	// Left out for a job of no matrix; a matrix that has to be skipped and lacks
-	// it is refused then (checkFollowing).
-	MatrixName string `json:"matrix_name,omitempty"`
-	// MatrixLabels are, beside it, the labels before the matrix is expanded, where they
-	// name it: ${{ matrix.os }}. The same for each job of the key.
-	MatrixLabels []string `json:"matrix_labels,omitempty"`
-	// Matrix has the values of its matrix that are the job's, by their names (os, os.name).
-	// Only a runner rule asks for them.
-	Matrix map[string]string `json:"matrix,omitempty"`
-	// Labels are its runs-on. Only a job GitHub skips may have none (observed); a
-	// write that would queue one without is refused (checkFollowing).
-	Labels []string `json:"labels,omitempty"`
-	// Needs are the keys of the jobs that have to be over first.
-	Needs []string `json:"needs,omitempty"`
-	When  JobWhen  `json:"when,omitempty"`
-	// If is when it runs, where no word of When says it: an expression in GitHub's
-	// language, of the status functions and of what the jobs it needs came to,
-	// needs.<job_id>.result and needs.<job_id>.outputs. As in a file, one without a status
-	// function is asked only if success() holds too.
-	If string `json:"if,omitempty"`
-	// ContinueOnError keeps the job's failure from failing the run.
-	ContinueOnError bool `json:"continue_on_error,omitempty"`
-	// FailFast is whether a matrix's other jobs are cancelled once this one fails, the
-	// same for each job of the key. Left out it is true, GitHub's default.
-	FailFast *bool `json:"fail_fast,omitempty"`
-	// TimeoutMinutes is how long the job may run: 0 is GitHub's default
-	// (DefaultJobTimeout).
-	TimeoutMinutes int `json:"timeout_minutes,omitempty"`
-	// MaxParallel is how many jobs of its matrix are let at once, the same for each job of
-	// the key, 0 for all (`max-parallel`).
-	MaxParallel int `json:"max_parallel,omitempty"`
-	// Concurrency is the group it waits for its turn in, nil for none.
-	Concurrency *Concurrency `json:"concurrency,omitempty"`
-	// Permissions are what its token may do (`permissions:` of the job, else of the
-	// workflow), by the App permissions' names, pull_requests, each at read or write. One
-	// that isn't there is none, so {} is a token that may do nothing, and left out they are
-	// the repository's defaults (orgdomain.JobPermissions).
-	Permissions map[string]string `json:"permissions,omitzero"`
-	// Environment is what the job deploys to, nil for none (actions_environment.go).
-	Environment *JobEnvironment `json:"environment,omitempty"`
-}
+// PlannedJob is a job of a workflow run, as the run's request plans it: a file's, or one that somebody
+// tells.
+type PlannedJob workflowplan.Job
 
 func (j PlannedJob) failsFast() bool { return j.FailFast == nil || *j.FailFast }
 
@@ -601,10 +552,10 @@ func (j PlannedJob) checkAlone() error {
 	if err := orgdomain.CheckJobPermissions(j.Permissions); err != nil {
 		return fmt.Errorf("job %q: %w", j.Name, err)
 	}
-	if err := j.Environment.check(j.Name); err != nil {
+	if err := checkEnvironment(j.Environment, j.Name); err != nil {
 		return err
 	}
-	return j.Concurrency.check(fmt.Sprintf("job %q", j.Name))
+	return checkGroup(j.Concurrency, fmt.Sprintf("job %q", j.Name))
 }
 
 // checkNeeds refuses a need of a job that isn't there, and jobs that need each

@@ -26,7 +26,7 @@ const (
 // setupDelay is how long after its creation GitHub finishes creating a
 // repository made in this write (repo_setup_delay).
 func setupDelay(tx statedb.Tx) time.Duration {
-	s := statedb.Must(consistency.Load(tx.Context(), tx))
+	s := consistency.Load(tx.DB)
 	return time.Duration(s.RepoSetupDelay) * time.Second
 }
 

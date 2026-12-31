@@ -87,10 +87,7 @@ func (s *service) user(ctx context.Context, x *exchange, v auth.Viewer, unauthDo
 	if err := x.requireAuth(v, unauthDocs); err != nil {
 		return orgdb.Account{}, err
 	}
-	kind, err := s.reader.ViewerKind(ctx, v)
-	if err != nil {
-		return orgdb.Account{}, fmt.Errorf("viewer: %w", err)
-	}
+	kind := s.reader.ViewerKind(ctx, v)
 	if kind != orgdb.KindUser {
 		return orgdb.Account{}, x.bot()
 	}
@@ -115,11 +112,7 @@ func (s *service) org(ctx context.Context, x *exchange, v auth.Viewer, login str
 
 // simpleUsers builds a list of accounts.
 func (x *exchange) simpleUsers(accounts []orgdb.Account) ([]oas.SimpleUser, error) {
-	objs := make([]*obj, len(accounts))
-	for i, a := range accounts {
-		objs[i] = x.simpleUser(a.Actor)
-	}
-	return decodeAll[oas.SimpleUser](objs)
+	return decodeEach[oas.SimpleUser](accounts, func(a orgdb.Account) *obj { return x.simpleUser(a.Actor) })
 }
 
 // repo finds a repository as the viewer sees it, or answers 404.

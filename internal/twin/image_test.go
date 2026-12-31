@@ -34,14 +34,13 @@ func everythingOf(t *testing.T, tw *Twin) (all everything) {
 	t.Helper()
 	all.Status = statusOf(t, tw)
 	var err error
-	if all.Deliveries, err = tw.Webhooks(); err != nil {
+	if all.Deliveries, err = tw.Outbox().ReadDeliveries(); err != nil {
 		t.Fatal(err)
 	}
 	if err = tw.Exclusive(func() error {
-		var err2 error
-		all.Items, err = tw.Feed().Seen(context.Background(), feed.Of{}, 0)
-		all.Rows, err2 = tw.state.Dump(context.Background())
-		return errors.Join(err, err2)
+		all.Items = tw.Feed().Seen(context.Background(), feed.Of{}, 0)
+		all.Rows, err = tw.state.Dump(context.Background())
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -114,12 +113,12 @@ func TestABusyWorldGoesOn(t *testing.T) {
 		t.Helper()
 		var said []any
 		if err := tw.Exclusive(func() error {
-			rule, err := tw.MatchFault(ctx, faults.Request{Method: "GET", Path: "/zen"})
+			rule := tw.MatchFault(ctx, faults.Request{Method: "GET", Path: "/zen"})
 			b, spent := tw.Limits().Spend(alice, ratelimit.Core, 1)
-			phrase, err2 := tw.Draws().IntN(1000)
-			token, err3 := tw.Draws().Token(ctx)
+			phrase, err := tw.Draws().IntN(1000)
+			token, err2 := tw.Draws().Token(ctx)
 			said = append(said, rule != nil, b, spent, phrase, token)
-			return errors.Join(err, err2, err3)
+			return errors.Join(err, err2)
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -133,7 +132,7 @@ func TestABusyWorldGoesOn(t *testing.T) {
 	ask(first)
 	ask(first)
 	write(first, "one")
-	if sent, err := first.Deliver(ctx, 1); err != nil || len(sent.Sent) != 1 || sent.Settled {
+	if sent, err := first.Outbox().Deliver(ctx, 1); err != nil || len(sent.Sent) != 1 || sent.Settled {
 		t.Fatalf("%+v, %v", sent, err)
 	}
 
@@ -153,7 +152,7 @@ func TestABusyWorldGoesOn(t *testing.T) {
 	}
 	for _, tw := range []*Twin{first, second} {
 		write(tw, "two")
-		if done, err := tw.Deliver(ctx, 0); err != nil || !done.Settled || len(done.Sent) == 0 {
+		if done, err := tw.Outbox().Deliver(ctx, 0); err != nil || !done.Settled || len(done.Sent) == 0 {
 			t.Errorf("%+v, %v", done, err)
 		}
 		if _, err := tw.AdvanceClock(2 * time.Hour); err != nil {

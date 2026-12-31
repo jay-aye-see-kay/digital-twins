@@ -158,7 +158,7 @@ func TestAppMergeContentsAlone(t *testing.T) {
 
 // TestAppPermissionInABatch: a write of several causes whose App the check
 // refuses is FORBIDDEN, as one of a single cause is (commandWrite). The gate
-// refuses first in every mutation served, so this asks the appender itself.
+// refuses first in every mutation served, so this asks writeAll itself.
 func TestAppPermissionInABatch(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)
@@ -174,7 +174,7 @@ func TestAppPermissionInABatch(t *testing.T) {
 	}))
 	reachedOf(ctx)[world.RepoShop] = true
 	twintest.WantNoWrite(t, f.tw, func() {
-		_, _, err := r.writeAll(ctx, merges)(merge, prdomain.HeadRefDeleted{Repo: world.RepoShop, Number: 1})
+		_, _, err := r.writeAll(ctx)(merge, prdomain.HeadRefDeleted{Repo: world.RepoShop, Number: 1})
 		if !errors.Is(err, ErrForbidden) || !strings.Contains(fmt.Sprint(err), noGrantMessage) {
 			t.Errorf("refused with %v", err)
 		}

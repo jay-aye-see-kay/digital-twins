@@ -133,7 +133,7 @@ func (r *Resolver) invitationNode(ctx context.Context, id string) (found model.N
 		if scope := (*gqlerror.Error)(nil); errors.As(err, &scope) {
 			return nil, true, err
 		}
-		return nil, true, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return nil, true, nodeFail(err, id)
 	}
 	return found, true, nil
 }

@@ -45,9 +45,6 @@ func (s *service) ReposGetAllTopics(ctx context.Context, params oas.ReposGetAllT
 // repo, or public_repo for a public repository (believed, as for a create).
 func (s *service) ReposReplaceAllTopics(ctx context.Context, req *oas.ReposReplaceAllTopicsReq, params oas.ReposReplaceAllTopicsParams) (oas.ReposReplaceAllTopicsRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -68,8 +65,8 @@ func (s *service) ReposReplaceAllTopics(ctx context.Context, req *oas.ReposRepla
 	if err := s.command(x, v, p, refusals{
 		// Maintain and archiving are checked above, so the check refusing
 		// beyond them is a twin bug answered as the permission.
-		notAllowed: needMaintain,
-		invalid:    func() error { return x.topicsInvalid(req.Names) },
+		NotAllowed: needMaintain,
+		Invalid:    func() error { return x.topicsInvalid(req.Names) },
 	}); err != nil {
 		return nil, err
 	}

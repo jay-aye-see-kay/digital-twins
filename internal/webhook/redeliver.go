@@ -153,7 +153,7 @@ func (o *Outbox) hookOf(ctx context.Context, d Delivery) (orgdb.Webhook, error) 
 // redeliver is the delivery that was asked for: the one it names, with an ID and a
 // due time of its own, and the same GUID and request. What went wrong with that one
 // doesn't with this one, but a fault rule may fire again.
-func (o *Outbox) redeliver(ctx context.Context, w write.Write, a Asking) ([]outbox.Call, error) {
+func (o *Outbox) redeliver(w write.Write, a Asking) ([]outbox.Call, error) {
 	d, err := o.redeliverable(a)
 	if err != nil {
 		return nil, err
@@ -164,5 +164,5 @@ func (o *Outbox) redeliver(ctx context.Context, w write.Write, a Asking) ([]outb
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRule, err)
 	}
-	return o.disturbed(ctx, []outbox.Call{{URL: d.URL, InsecureSSL: d.InsecureSSL, Headers: d.Headers, Body: d.Body, Due: w.At, To: d.To, About: raw}})
+	return o.disturbed([]outbox.Call{{URL: d.URL, InsecureSSL: d.InsecureSSL, Headers: d.Headers, Body: d.Body, Due: w.At, To: d.To, About: raw}})
 }

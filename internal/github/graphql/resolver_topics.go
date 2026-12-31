@@ -199,10 +199,9 @@ func (r *Resolver) repoTopicNode(ctx context.Context, id string) (model.Node, er
 // maintain, or an archived repository, FORBIDDEN; a repositoryId the viewer
 // can't see NOT_FOUND as node(id:) words it.
 func (m mutationResolver) UpdateTopics(ctx context.Context, input model.UpdateTopicsInput) (*model.UpdateTopicsPayload, error) {
-	const mutation = "UpdateTopics"
 	// GitHub answers a viewer below maintain before it looks at the names
 	// (believed); the rule itself is the domain's.
-	repo, err := m.r.writableRepo(ctx, input.RepositoryID, mutation, orgdomain.Maintain)
+	repo, err := m.r.writableRepo(ctx, input.RepositoryID, orgdomain.Maintain)
 	if err != nil {
 		return nil, err
 	}
@@ -220,9 +219,9 @@ func (m mutationResolver) UpdateTopics(ctx context.Context, input model.UpdateTo
 		return nil, forbidden(msgArchived)
 	}
 	p := orgdomain.RepoTopicsReplaced{Repo: repo.FullName(), Names: orgdomain.TopicNames(input.TopicNames)}
-	if err := m.r.command(ctx, "Mutation.updateTopics", p, refusals{
-		notAllowed: func() error { return noPermission(v, mutation) },
-		invalid: func() error {
+	if err := m.r.command(ctx, p, refusals{
+		NotAllowed: func() error { return noPermission(ctx) },
+		Invalid: func() error {
 			return unprocessable("A repository cannot have more than %d topics.", orgdomain.MaxTopics)
 		},
 	}); err != nil {

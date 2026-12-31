@@ -23,10 +23,7 @@ func TestIssueTypesProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := rd.IssueTypes(ctx, acme.ID, false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := rd.IssueTypes(ctx, acme.ID, false)
 	defaults := orgdomain.DefaultIssueTypes()
 	if len(got) != len(defaults) {
 		t.Fatalf("a new organisation's types: %d, want %d", len(got), len(defaults))
@@ -54,11 +51,11 @@ func TestIssueTypesProject(t *testing.T) {
 	if !epic.UpdatedAt.Equal(up.At) || !epic.CreatedAt.Equal(wr.At) {
 		t.Errorf("Epic's times: %s and %s, want %s and %s", epic.CreatedAt, epic.UpdatedAt, wr.At, up.At)
 	}
-	if enabled, err := rd.IssueTypes(ctx, acme.ID, true); err != nil || len(enabled) != len(defaults) {
-		t.Errorf("enabled types: %d, %v; want the %d defaults", len(enabled), err, len(defaults))
+	if enabled := rd.IssueTypes(ctx, acme.ID, true); len(enabled) != len(defaults) {
+		t.Errorf("enabled types: %d; want the %d defaults", len(enabled), len(defaults))
 	}
-	if all, err := rd.IssueTypes(ctx, acme.ID, false); err != nil || all[len(all)-1].ID != epic.ID {
-		t.Errorf("all types: %+v, %v; want Epic last", all, err)
+	if all := rd.IssueTypes(ctx, acme.ID, false); all[len(all)-1].ID != epic.ID {
+		t.Errorf("all types: %+v; want Epic last", all)
 	}
 	w.do("alice", orgdomain.IssueTypeDeleted{Org: "acme", ID: epic.ID})
 	if _, err := rd.IssueTypeByID(ctx, acme.ID, epic.ID); !errors.Is(err, orgdb.ErrNotFound) {
