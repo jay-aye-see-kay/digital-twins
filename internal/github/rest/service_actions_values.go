@@ -158,12 +158,12 @@ func actionsValueOf(x *exchange, e orgdb.ActionsEntry, err error) (orgdb.Actions
 // documented answer and are refused by name.
 func (x *exchange) actionsRefusals(what string, forbidden func() error, taken func() error) refusals {
 	return refusals{
-		notAllowed: forbidden, exists: taken, reference: x.notFound,
-		invalid: x.unrecorded("a " + what + " that GitHub's documentation doesn't allow"),
-		cases: []refusalCase{
-			{err: orgdomain.ErrActionsNotSelected, answer: func() error { return x.fail(http.StatusConflict, msgActionsNotSelected) }},
-			{err: orgdomain.ErrActionsLimit, answer: x.unrecorded("a " + what + " over a limit that GitHub documents, without its answer")},
-			{err: orgdomain.ErrActionsSelection, answer: x.unrecorded("selected repositories with another visibility than selected, or that aren't the organization's")},
+		NotAllowed: forbidden, Exists: taken, Reference: x.notFound,
+		Invalid: x.unrecorded("a " + what + " that GitHub's documentation doesn't allow"),
+		Cases: []refusalCase{
+			{Err: orgdomain.ErrActionsNotSelected, Answer: func() error { return x.fail(http.StatusConflict, msgActionsNotSelected) }},
+			{Err: orgdomain.ErrActionsLimit, Answer: x.unrecorded("a " + what + " over a limit that GitHub documents, without its answer")},
+			{Err: orgdomain.ErrActionsSelection, Answer: x.unrecorded("selected repositories with another visibility than selected, or that aren't the organization's")},
 		},
 	}
 }

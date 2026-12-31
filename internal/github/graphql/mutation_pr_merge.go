@@ -167,16 +167,16 @@ func (m mutationResolver) UpdatePullRequestBranch(ctx context.Context, input mod
 		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
 	}
 	rf := pullRefusals(ctx, input.PullRequestID)
-	rf.notAllowed = ni("an update of a pull request's branch the domain refuses")
-	rf.invalid = ni("an update of a pull request's branch the domain refuses as invalid")
-	rf.reference = ni("updating a pull request whose head or base branch is gone")
-	rf.cases = []refusalCase{
-		{err: prdomain.ErrNothingToMerge, answer: ni("updating a head branch already up to date with its base")},
-		{err: prdomain.ErrBranchConflict, answer: ni("updating a head branch that conflicts with its base")},
-		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+	rf.NotAllowed = ni("an update of a pull request's branch the domain refuses")
+	rf.Invalid = ni("an update of a pull request's branch the domain refuses as invalid")
+	rf.Reference = ni("updating a pull request whose head or base branch is gone")
+	rf.Cases = []refusalCase{
+		{Err: prdomain.ErrNothingToMerge, Answer: ni("updating a head branch already up to date with its base")},
+		{Err: prdomain.ErrBranchConflict, Answer: ni("updating a head branch that conflicts with its base")},
+		{Err: prdomain.ErrBranchProtected, Detail: func(err error) error {
 			return ni("updating a head branch its rule refuses (" + prdomain.ProtectionWords(err) + ")")()
 		}},
-		{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
+		{Err: prdomain.ErrProtectionUnmodelled, Detail: func(err error) error {
 			return notImplementedArg("Mutation." + field + ": " + prdomain.ProtectionCase(err))
 		}},
 	}
@@ -227,15 +227,15 @@ func (m mutationResolver) RevertPullRequest(ctx context.Context, input model.Rev
 		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
 	}
 	rf := pullRefusals(ctx, input.PullRequestID)
-	rf.exists = ni("a revert whose branch " + branch + " is there already")
-	rf.reference = ni("reverting a pull request whose base branch is gone")
-	rf.invalid = ni("a revert the domain refuses as invalid (a branch name, a root commit)")
-	rf.cases = []refusalCase{
-		{err: prdomain.ErrRevertConflict, answer: ni("a revert that conflicts with the base branch")},
-		{err: prdomain.ErrNothingToRevert, answer: ni("a revert that changes nothing")},
-		{err: prdomain.ErrRefConflict, answer: ni("a revert branch beside a ref of the same path")},
-		{err: prdomain.ErrRefUnmodelled, answer: ni("a revert branch a pull request already names")},
-		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+	rf.Exists = ni("a revert whose branch " + branch + " is there already")
+	rf.Reference = ni("reverting a pull request whose base branch is gone")
+	rf.Invalid = ni("a revert the domain refuses as invalid (a branch name, a root commit)")
+	rf.Cases = []refusalCase{
+		{Err: prdomain.ErrRevertConflict, Answer: ni("a revert that conflicts with the base branch")},
+		{Err: prdomain.ErrNothingToRevert, Answer: ni("a revert that changes nothing")},
+		{Err: prdomain.ErrRefConflict, Answer: ni("a revert branch beside a ref of the same path")},
+		{Err: prdomain.ErrRefUnmodelled, Answer: ni("a revert branch a pull request already names")},
+		{Err: prdomain.ErrBranchProtected, Detail: func(err error) error {
 			if prdomain.RulesetRefused(err) {
 				return unprocessable("%s", prdomain.RulesetWords(err))
 			}
@@ -337,15 +337,15 @@ func autoMergeRefusals(ctx context.Context, id string) refusals {
 	named := func(err error) error {
 		return notImplementedArg("Mutation." + field + ": " + prdomain.AutoMergeCase(err))
 	}
-	rf.notAllowed = func() error {
+	rf.NotAllowed = func() error {
 		return notImplementedArg("Mutation." + field + ": GitHub's answer to a pull request auto-merge can't wait for")
 	}
-	rf.cases = []refusalCase{
-		{err: prdomain.ErrAutoMergeUnmodelled, detail: named},
-		{err: prdomain.ErrReviewUnmodelled, detail: func(err error) error {
+	rf.Cases = []refusalCase{
+		{Err: prdomain.ErrAutoMergeUnmodelled, Detail: named},
+		{Err: prdomain.ErrReviewUnmodelled, Detail: func(err error) error {
 			return notImplementedArg("Mutation." + field + " " + reviewwrite.WhyUnknown(prdomain.UnknownOf(err)))
 		}},
-		{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
+		{Err: prdomain.ErrProtectionUnmodelled, Detail: func(err error) error {
 			return notImplementedArg("Mutation." + field + ": " + prdomain.ProtectionCase(err))
 		}},
 	}

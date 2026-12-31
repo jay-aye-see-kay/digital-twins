@@ -32,7 +32,7 @@ func (s *service) ChecksCreate(ctx context.Context, req *oas.ChecksCreateReq, pa
 	// The check still checks head_sha in the actual git store; the REST
 	// store used to check annotation paths also has synthetic merge objects.
 	refused := x.checkWriteRefusals()
-	refused.reference = unknownSHA
+	refused.Reference = unknownSHA
 	p := checkCreatePayload(r.FullName(), req)
 	if err := s.checkAnnotationPaths(ctx, x, v, r, p.HeadSHA, p.Output); err != nil {
 		return nil, err
@@ -126,17 +126,17 @@ func (x *exchange) checkWriteRefusals() refusals {
 		}
 	}
 	return refusals{
-		reference:  x.notFound,
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgArchived) },
-		invalid:    func() error { return x.fail(http.StatusUnprocessableEntity, msgValidationFailed) },
-		cases: []refusalCase{
-			{err: prdomain.ErrCheckNeedsApp, answer: func() error { return x.fail(http.StatusForbidden, msgCheckAppRequired) }},
-			{err: prdomain.ErrCheckPermission, answer: x.bot},
-			{err: prdomain.ErrCheckRunApp, answer: x.notFound},
-			{err: prdomain.ErrCheckIncomplete, answer: invalid("conclusion", "A conclusion is required for a completed check run.")},
-			{err: prdomain.ErrCheckConclusionStale, answer: invalid("conclusion", "Only GitHub can set a check run's conclusion to stale.")},
-			{err: prdomain.ErrCheckTooManyAnnotations, answer: invalid("output.annotations", "At most 50 annotations are allowed per request.")},
-			{err: prdomain.ErrCheckUnmodelled, detail: func(err error) error { return x.notImplemented(err.Error()) }},
+		Reference:  x.notFound,
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgArchived) },
+		Invalid:    func() error { return x.fail(http.StatusUnprocessableEntity, msgValidationFailed) },
+		Cases: []refusalCase{
+			{Err: prdomain.ErrCheckNeedsApp, Answer: func() error { return x.fail(http.StatusForbidden, msgCheckAppRequired) }},
+			{Err: prdomain.ErrCheckPermission, Answer: x.bot},
+			{Err: prdomain.ErrCheckRunApp, Answer: x.notFound},
+			{Err: prdomain.ErrCheckIncomplete, Answer: invalid("conclusion", "A conclusion is required for a completed check run.")},
+			{Err: prdomain.ErrCheckConclusionStale, Answer: invalid("conclusion", "Only GitHub can set a check run's conclusion to stale.")},
+			{Err: prdomain.ErrCheckTooManyAnnotations, Answer: invalid("output.annotations", "At most 50 annotations are allowed per request.")},
+			{Err: prdomain.ErrCheckUnmodelled, Detail: func(err error) error { return x.notImplemented(err.Error()) }},
 		},
 	}
 }

@@ -46,7 +46,7 @@ func (s *service) jwtApp(ctx context.Context) (orgdb.App, error) {
 	if slug == "" {
 		// The router only runs a JWT operation for a JWT or for no
 		// credential (apps_auth.go).
-		return orgdb.App{}, fmt.Errorf("%w: a JWT operation without a JWT", errUnmapped)
+		return orgdb.App{}, fmt.Errorf("%w: a JWT operation without a JWT", orgdomain.ErrUnmapped)
 	}
 	a, err := s.reader.AppBySlug(ctx, slug)
 	if err != nil {
@@ -280,9 +280,9 @@ func (s *service) suspension(ctx context.Context, id int64, makes func(app, org 
 	}
 	var undocumented []refusalCase
 	for _, open := range []error{orgdomain.ErrAlreadySuspended, orgdomain.ErrNotSuspended, orgdomain.ErrOthersSuspension} {
-		undocumented = append(undocumented, refusalCase{err: open, answer: func() error { return x.notImplemented(open.Error()) }})
+		undocumented = append(undocumented, refusalCase{Err: open, Answer: func() error { return x.notImplemented(open.Error()) }})
 	}
-	return s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), makes(a.Slug, in.Account.Login), refusals{cases: undocumented})
+	return s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), makes(a.Slug, in.Account.Login), refusals{Cases: undocumented})
 }
 
 // installationOn answers the three lookups of the App's installation on an
@@ -419,7 +419,7 @@ func (s *service) AppsCreateInstallationAccessToken(ctx context.Context, req oas
 	bot := a.Slug + orgdomain.BotSuffix
 	issued := orgdomain.TokenIssued{Token: token, Login: bot, Installation: in.ID, Repositories: repos, Permissions: perms, ExpiresAt: &expires}
 	if err := s.command(x, auth.Viewer(bot), issued, refusals{
-		notAllowed: unprocessable(msgTokenRepos), reference: unprocessable(msgTokenRepos),
+		NotAllowed: unprocessable(msgTokenRepos), Reference: unprocessable(msgTokenRepos),
 	}); err != nil {
 		return nil, err
 	}

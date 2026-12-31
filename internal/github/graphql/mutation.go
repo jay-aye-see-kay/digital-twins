@@ -54,10 +54,6 @@ func unprocessable(format string, args ...any) error {
 	return newError(errUnprocessable, typeUnprocessable, format, args...)
 }
 
-// errUnmapped means the check refused a mutation in a way the resolver has
-// no GitHub answer for: a twin bug, never a guess.
-var errUnmapped = errors.New("the domain refused a mutation its resolver doesn't map")
-
 // errNoWriter means the resolver was built without a writer, so it serves
 // reads only: a mutation is a twin wiring bug, not a domain refusal.
 var errNoWriter = errors.New("the resolver has no writer")
@@ -116,66 +112,11 @@ func requireReach(ctx context.Context, ps ...write.Payload) error {
 	return nil
 }
 
-// refusals map the check's refusal of a mutation (orgdomain.RefusalOf's
-// kinds) to GitHub's error. A nil one leaves that refusal unmapped.
-type refusals struct {
-	notAllowed func() error // write.ErrNotAllowed
-	exists     func() error // write.ErrExists
-	invalid    func() error // write.ErrInvalid
-	reference  func() error // write.ErrReference
-	// blocked is orgdomain.ErrBlocked; nil leaves it to invalid, which it
-	// is wrapped beside.
-	blocked func() error
-	// cases answer particular refusals (matched with errors.Is) ahead of
-	// the kinds: a domain sentinel wrapped beside a kind's.
-	cases []refusalCase
-}
-
-// refusalCase is a mutation's answer to one sentinel the check refuses with:
-// answer, or detail with the refusal itself (a check write's unmodelled
-// case names what it is).
-type refusalCase struct {
-	err    error
-	answer func() error
-	detail func(error) error
-}
-
-// answerTo is the answer to err, of kind k: a case first, then the kind's.
-func (rf refusals) answerTo(err error, k orgdomain.Refusal) func() error {
-	for _, c := range rf.cases {
-		if errors.Is(err, c.err) {
-			if c.detail != nil {
-				return func() error { return c.detail(err) }
-			}
-			return c.answer
-		}
-	}
-	return rf.answer(k)
-}
-
-// answer is the mutation's answer to a refusal of kind k, or nil if it maps
-// none.
-func (rf refusals) answer(k orgdomain.Refusal) func() error {
-	switch k {
-	case orgdomain.RefusedBlocked:
-		if rf.blocked != nil {
-			return rf.blocked
-		}
-		return rf.invalid
-	case orgdomain.RefusedFlagged: // no mutation answers a flag its own way
-		return rf.notAllowed
-	case orgdomain.RefusedNotAllowed:
-		return rf.notAllowed
-	case orgdomain.RefusedExists:
-		return rf.exists
-	case orgdomain.RefusedInvalid:
-		return rf.invalid
-	case orgdomain.RefusedReference:
-		return rf.reference
-	case orgdomain.NotRefused:
-	}
-	return nil
-}
+// refusals map the check's refusal of a mutation to GitHub's error.
+type (
+	refusals    = orgdomain.Refusals
+	refusalCase = orgdomain.RefusalCase
+)
 
 // writeGate is asked of every mutation before its resolver (gate.around), and by
 // a viewerCan* field of the mutation it speaks for: auth.MayWrite, the one rule for
@@ -432,16 +373,7 @@ func (r *Resolver) commandAll(ctx context.Context, ps []write.Payload, rfs []ref
 	if err == nil || failed < 0 {
 		return writes, err
 	}
-	return nil, rfs[failed].refused(ctx, err)
-}
-
-// refused is the mutation's answer to err, the check's refusal of a write of a
-// batch (commandAll's, or a shared command's).
-func (rf refusals) refused(ctx context.Context, err error) error {
-	if answer := rf.answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
-		return answer()
-	}
-	return fmt.Errorf("%w: %s: %w", errUnmapped, fieldName(ctx), err)
+	return nil, rfs[failed].Of(fieldName(ctx), err)
 }
 
 // writeAll is the one write function for the mutation, all or none
@@ -466,7 +398,7 @@ func (r *Resolver) writeAll(ctx context.Context) pullwrite.WriteAll {
 			return nil, -1, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // whatever the mutation
 		case errors.Is(err, prdomain.ErrQueueUnmodelled):
 			return nil, -1, notImplementedArg(field + ": " + prdomain.QueueCase(err))
-		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
+		case !orgdomain.Refused(err) || failed < 0 || failed >= len(ps):
 			return nil, -1, fmt.Errorf("twin: %w", err)
 		}
 		return nil, failed, err

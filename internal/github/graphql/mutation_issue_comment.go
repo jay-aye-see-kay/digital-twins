@@ -109,10 +109,10 @@ func appWrite(ctx context.Context, field, author string, locked bool) error {
 // commentRefusals are what a comment mutation answers the check's refusals.
 func commentRefusals(ctx context.Context, id, what string) refusals {
 	return refusals{
-		notAllowed: func() error { return noPermission(ctx) },
-		reference:  func() error { return nodeMissing(id) },
-		invalid:    func() error { return notImplementedArg("Mutation." + fieldName(ctx) + " " + what) },
-		blocked: func() error {
+		NotAllowed: func() error { return noPermission(ctx) },
+		Reference:  func() error { return nodeMissing(id) },
+		Invalid:    func() error { return notImplementedArg("Mutation." + fieldName(ctx) + " " + what) },
+		Blocked: func() error {
 			return notImplementedArg("Mutation." + fieldName(ctx) + " by a user the repository's owner blocked")
 		},
 	}
@@ -189,10 +189,10 @@ func (m mutationResolver) AddComment(ctx context.Context, input model.AddComment
 	rf := commentRefusals(ctx, input.SubjectID, "with a blank body")
 	// A blank body is UNPROCESSABLE with a null payload (captured: issues-graphql
 	// 059).
-	rf.invalid = func() error { return unprocessable("Body cannot be blank") }
+	rf.Invalid = func() error { return unprocessable("Body cannot be blank") }
 	// The check refuses a comment on a locked conversation, and on an archived
 	// repository, with ErrNotAllowed: only the lock is recorded.
-	rf.notAllowed = func() error {
+	rf.NotAllowed = func() error {
 		if s.archived {
 			return notImplementedArg("Mutation.addComment on an archived repository")
 		}
@@ -310,7 +310,7 @@ func (m mutationResolver) MinimizeComment(ctx context.Context, input model.Minim
 		return nil, err
 	}
 	rf := commentRefusals(ctx, input.SubjectID, "with a classifier the twin refuses")
-	rf.exists = func() error { return errNothingToDo }
+	rf.Exists = func() error { return errNothingToDo }
 	p := prdomain.CommentMinimized{Repo: c.Repo, Number: c.Number, Comment: c.ID, Classifier: prdomain.Classifier(strings.ToLower(string(input.Classifier)))}
 	if err := swallow(m.r.command(ctx, p, rf)); err != nil {
 		return nil, err
@@ -332,7 +332,7 @@ func (m mutationResolver) UnminimizeComment(ctx context.Context, input model.Unm
 		return nil, err
 	}
 	rf := commentRefusals(ctx, input.SubjectID, "")
-	rf.invalid = func() error { return errNothingToDo } // it isn't minimized
+	rf.Invalid = func() error { return errNothingToDo } // it isn't minimized
 	p := prdomain.CommentUnminimized{Repo: c.Repo, Number: c.Number, Comment: c.ID}
 	if err := swallow(m.r.command(ctx, p, rf)); err != nil {
 		return nil, err
@@ -367,7 +367,7 @@ func (m mutationResolver) PinIssueComment(ctx context.Context, input model.PinIs
 		func(c prdb.IssueComment) write.Payload {
 			return prdomain.IssueCommentPinned{Repo: c.Repo, Number: c.Number, Comment: c.ID}
 		},
-		func(rf *refusals) { rf.exists = func() error { return errNothingToDo } })
+		func(rf *refusals) { rf.Exists = func() error { return errNothingToDo } })
 	if err != nil {
 		return nil, err
 	}
@@ -381,7 +381,7 @@ func (m mutationResolver) UnpinIssueComment(ctx context.Context, input model.Unp
 		func(c prdb.IssueComment) write.Payload {
 			return prdomain.IssueCommentUnpinned{Repo: c.Repo, Number: c.Number, Comment: c.ID}
 		},
-		func(rf *refusals) { rf.invalid = func() error { return errNothingToDo } }) // it isn't pinned
+		func(rf *refusals) { rf.Invalid = func() error { return errNothingToDo } }) // it isn't pinned
 	if err != nil {
 		return nil, err
 	}

@@ -65,8 +65,8 @@ func (m mutationResolver) CreateRepository(ctx context.Context, input model.Crea
 		IsTemplate: input.Template != nil && *input.Template,
 	}
 	if err := m.r.command(ctx, p, refusals{
-		notAllowed: func() error { return noPermission(ctx) },
-		exists:     func() error { return unprocessable("Name already exists on this account") },
+		NotAllowed: func() error { return noPermission(ctx) },
+		Exists:     func() error { return unprocessable("Name already exists on this account") },
 	}); err != nil {
 		return nil, err
 	}

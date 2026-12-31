@@ -134,25 +134,25 @@ func checkRefusals(field string, reference func() error) refusals {
 		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
 	}
 	return refusals{
-		reference:  reference,
-		notAllowed: unknown("a check write the repository doesn't allow"),
-		invalid:    unknown("an input the domain refuses"),
-		exists:     unknown("a check suite that already exists"),
-		cases: []refusalCase{
-			{err: prdomain.ErrCheckNeedsApp, answer: func() error { return forbidden(msgCheckAppRequired) }},
-			{err: prdomain.ErrCheckPermission, answer: integrationForbidden},
-			{err: prdomain.ErrCheckRerequestApp, answer: integrationForbidden},
-			{err: prdomain.ErrCheckRunApp, answer: reference},
-			{err: prdomain.ErrCheckIncomplete, answer: func() error {
+		Reference:  reference,
+		NotAllowed: unknown("a check write the repository doesn't allow"),
+		Invalid:    unknown("an input the domain refuses"),
+		Exists:     unknown("a check suite that already exists"),
+		Cases: []refusalCase{
+			{Err: prdomain.ErrCheckNeedsApp, Answer: func() error { return forbidden(msgCheckAppRequired) }},
+			{Err: prdomain.ErrCheckPermission, Answer: integrationForbidden},
+			{Err: prdomain.ErrCheckRerequestApp, Answer: integrationForbidden},
+			{Err: prdomain.ErrCheckRunApp, Answer: reference},
+			{Err: prdomain.ErrCheckIncomplete, Answer: func() error {
 				return unprocessable("A conclusion is required for a completed check run.")
 			}},
-			{err: prdomain.ErrCheckConclusionStale, answer: func() error {
+			{Err: prdomain.ErrCheckConclusionStale, Answer: func() error {
 				return unprocessable("Only GitHub can set a check run's conclusion to stale.")
 			}},
-			{err: prdomain.ErrCheckTooManyAnnotations, answer: func() error {
+			{Err: prdomain.ErrCheckTooManyAnnotations, Answer: func() error {
 				return unprocessable("At most %d annotations are allowed per request.", prdomain.MaxAnnotationsPerRequest)
 			}},
-			{err: prdomain.ErrCheckUnmodelled, detail: func(err error) error {
+			{Err: prdomain.ErrCheckUnmodelled, Detail: func(err error) error {
 				// Name the case, not the write's wrapping of it.
 				_, what, _ := strings.Cut(err.Error(), prdomain.ErrCheckUnmodelled.Error()+": ")
 				return notImplementedArg("Mutation." + field + ": " + what)
@@ -319,13 +319,13 @@ func (m mutationResolver) RerequestCheckSuite(ctx context.Context, input model.R
 		return nil, fmt.Errorf("twin: check suite %d: %w", n, err)
 	}
 	rf := checkRefusals(field, missing)
-	rf.notAllowed = func() error { return noPermission(ctx) }
+	rf.NotAllowed = func() error { return noPermission(ctx) }
 	var p write.Payload = prdomain.CheckSuiteRerequested{Repo: repo.FullName(), Suite: n}
 	if was.WorkflowRun != nil && auth.CredentialFrom(ctx).Installation == nil {
 		p = prdomain.WorkflowRunRerequested{Repo: repo.FullName(), Run: was.WorkflowRun.ID}
 		// The words of GitHub's refusals here aren't known: each is named.
-		rf.cases = append([]refusalCase{{err: prdomain.ErrWorkflowDisabled, detail: rerunRefused(field)}}, rf.cases...)
-		rf.cases = append(rf.cases, refusalCase{err: write.ErrInvalid, detail: rerunRefused(field)})
+		rf.Cases = append([]refusalCase{{Err: prdomain.ErrWorkflowDisabled, Detail: rerunRefused(field)}}, rf.Cases...)
+		rf.Cases = append(rf.Cases, refusalCase{Err: write.ErrInvalid, Detail: rerunRefused(field)})
 	}
 	if err := m.r.command(ctx, p, rf); err != nil {
 		return nil, err
@@ -370,7 +370,7 @@ func (m mutationResolver) UpdateCheckSuitePreferences(ctx context.Context, input
 	v := viewerOf(ctx)
 	if len(p.AutoTriggerChecks) > 0 {
 		rf := checkRefusals(field, func() error { return notImplementedArg("Mutation." + field + " naming an App the twin doesn't know") })
-		rf.notAllowed = func() error { return noPermission(ctx) }
+		rf.NotAllowed = func() error { return noPermission(ctx) }
 		if err := m.r.command(ctx, p, rf); err != nil {
 			return nil, err
 		}

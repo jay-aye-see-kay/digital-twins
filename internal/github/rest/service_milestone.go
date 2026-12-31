@@ -186,9 +186,9 @@ func (s *service) IssuesCreateMilestone(ctx context.Context, req *oas.IssuesCrea
 		create.DueOn = &due
 	}
 	w, err := s.commandWrite(x, v, create, refusals{
-		notAllowed: x.notFound,
-		exists:     x.milestoneTaken,
-		invalid:    x.unrecorded("a milestone title or due date it refuses"),
+		NotAllowed: x.notFound,
+		Exists:     x.milestoneTaken,
+		Invalid:    x.unrecorded("a milestone title or due date it refuses"),
 	})
 	if err != nil {
 		return nil, err
@@ -250,10 +250,10 @@ func (s *service) IssuesUpdateMilestone(ctx context.Context, req oas.OptIssuesUp
 	}
 	if ch := milestoneChange(r.FullName(), cur, req.Value); ch != nil {
 		err = s.command(x, v, *ch, refusals{
-			notAllowed: x.notFound,
-			exists:     x.milestoneTaken,
-			invalid:    x.unrecorded("a milestone title or due date it refuses"),
-			reference:  x.notFound,
+			NotAllowed: x.notFound,
+			Exists:     x.milestoneTaken,
+			Invalid:    x.unrecorded("a milestone title or due date it refuses"),
+			Reference:  x.notFound,
 		})
 		if err != nil {
 			return nil, err
@@ -278,7 +278,7 @@ func (s *service) IssuesDeleteMilestone(ctx context.Context, params oas.IssuesDe
 	if err != nil {
 		return nil, err
 	}
-	err = s.command(x, v, prdomain.MilestoneDeleted{Repo: r.FullName(), Number: m.Number}, refusals{notAllowed: x.notFound, reference: x.notFound})
+	err = s.command(x, v, prdomain.MilestoneDeleted{Repo: r.FullName(), Number: m.Number}, refusals{NotAllowed: x.notFound, Reference: x.notFound})
 	if err != nil {
 		return nil, err
 	}

@@ -188,9 +188,9 @@ func (x *exchange) webhookLimit() error {
 // document gives GitHub's, but for one too many; alike is one like another. Who, where and which webhook
 // are answered before.
 func (x *exchange) webhookRefusals(alike string) refusals {
-	return refusals{cases: []refusalCase{
-		{err: write.ErrExists, answer: x.unrecorded(alike)},
-		{err: orgdomain.ErrWebhookLimit, answer: x.webhookLimit},
+	return refusals{Cases: []refusalCase{
+		{Err: write.ErrExists, Answer: x.unrecorded(alike)},
+		{Err: orgdomain.ErrWebhookLimit, Answer: x.webhookLimit},
 		x.named(write.ErrInvalid),
 	}}
 }
@@ -489,7 +489,7 @@ func (s *service) ReposRedeliverWebhookDelivery(ctx context.Context, params oas.
 	}
 	p := orgdomain.RepoWebhookRedeliveryRequested{Repo: r.FullName(), ID: h.ID, Delivery: int64(params.DeliveryID)}
 	refused := x.redeliveryRefusals()
-	refused.cases = append(refused.cases, x.named(orgdomain.ErrWebhookArchived))
+	refused.Cases = append(refused.Cases, x.named(orgdomain.ErrWebhookArchived))
 	if err := s.command(x, auth.ViewerFrom(ctx), p, refused); err != nil {
 		return nil, err
 	}

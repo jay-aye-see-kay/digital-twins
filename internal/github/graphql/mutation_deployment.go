@@ -30,15 +30,15 @@ const msgDeploymentActive = "We cannot delete an active deployment unless it is 
 func deploymentRefusals(ctx context.Context, cases ...refusalCase) refusals {
 	field := "Mutation." + fieldName(ctx)
 	return refusals{
-		cases: append(cases,
-			refusalCase{err: prdomain.ErrDeploymentUnmodelled, detail: func(err error) error {
+		Cases: append(cases,
+			refusalCase{Err: prdomain.ErrDeploymentUnmodelled, Detail: func(err error) error {
 				return notImplementedArg(field + ": " + prdomain.DeploymentCase(err))
 			}},
-			refusalCase{err: prdomain.ErrDeploymentContexts, answer: func() error {
+			refusalCase{Err: prdomain.ErrDeploymentContexts, Answer: func() error {
 				return notImplementedArg(field + " of a commit whose required contexts aren't all successful: GitHub's answer over GraphQL isn't known")
 			}},
 		),
-		notAllowed: func() error { return noPermission(ctx) },
+		NotAllowed: func() error { return noPermission(ctx) },
 	}
 }
 
@@ -203,7 +203,7 @@ func (m mutationResolver) DeleteDeployment(ctx context.Context, input model.Dele
 		return nil, err
 	}
 	err = m.r.command(ctx, prdomain.DeploymentDeleted{Repo: repo.FullName(), Deployment: d.ID},
-		deploymentRefusals(ctx, refusalCase{err: prdomain.ErrDeploymentActive, answer: func() error { return unprocessable("%s", msgDeploymentActive) }}))
+		deploymentRefusals(ctx, refusalCase{Err: prdomain.ErrDeploymentActive, Answer: func() error { return unprocessable("%s", msgDeploymentActive) }}))
 	if err != nil {
 		return nil, err
 	}

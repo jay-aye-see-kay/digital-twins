@@ -75,8 +75,8 @@ func (m mutationResolver) UpdateTeamsRepository(ctx context.Context, input model
 	if len(slugs) > 0 {
 		p := orgdomain.TeamsRepoGranted{Org: repo.Owner.Login, Teams: slugs, Repo: repo.FullName(), Permission: perm}
 		if err := m.r.command(ctx, p, refusals{
-			notAllowed: func() error { return noPermission(ctx) },
-			invalid:    func() error { return unprocessable("Could not give the teams access to %s.", repo.FullName()) },
+			NotAllowed: func() error { return noPermission(ctx) },
+			Invalid:    func() error { return unprocessable("Could not give the teams access to %s.", repo.FullName()) },
 		}); err != nil {
 			return nil, err
 		}
@@ -136,9 +136,9 @@ func (m mutationResolver) UpdateTeamReviewAssignment(ctx context.Context, input 
 	}
 	if !same {
 		if err := m.r.command(ctx, p, refusals{
-			notAllowed: func() error { return noPermission(ctx) },
-			invalid:    func() error { return unprocessable("Invalid review assignment settings for %s.", t.Slug) },
-			reference:  func() error { return unprocessable("Excluded members must be members of %s.", t.Slug) },
+			NotAllowed: func() error { return noPermission(ctx) },
+			Invalid:    func() error { return unprocessable("Invalid review assignment settings for %s.", t.Slug) },
+			Reference:  func() error { return unprocessable("Excluded members must be members of %s.", t.Slug) },
 		}); err != nil {
 			return nil, err
 		}

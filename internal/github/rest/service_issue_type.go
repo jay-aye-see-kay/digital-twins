@@ -117,8 +117,8 @@ func issueTypeList(ts []orgdb.IssueType) []oas.NilIssueType {
 // rather than guessed (ogen's enum check catches a colour first).
 func issueTypeRefusals(x *exchange) refusals {
 	return refusals{
-		exists:  func() error { return x.notImplemented("GitHub's answer to an issue type name already taken") },
-		invalid: func() error { return x.notImplemented("GitHub's answer to an issue type name it refuses") },
+		Exists:  func() error { return x.notImplemented("GitHub's answer to an issue type name already taken") },
+		Invalid: func() error { return x.notImplemented("GitHub's answer to an issue type name it refuses") },
 	}
 }
 
@@ -191,7 +191,7 @@ func (s *service) OrgsUpdateIssueType(ctx context.Context, req *oas.IssueTypeReq
 		p.Color = &color
 	}
 	r := issueTypeRefusals(x)
-	r.reference = x.notFound
+	r.Reference = x.notFound
 	if err := s.command(x, v, p, r); err != nil {
 		return nil, err
 	}
@@ -214,7 +214,7 @@ func (s *service) OrgsDeleteIssueType(ctx context.Context, params oas.OrgsDelete
 	if err != nil {
 		return nil, err
 	}
-	if err := s.command(x, v, orgdomain.IssueTypeDeleted{Org: o.Login, ID: t.ID}, refusals{reference: x.notFound}); err != nil {
+	if err := s.command(x, v, orgdomain.IssueTypeDeleted{Org: o.Login, ID: t.ID}, refusals{Reference: x.notFound}); err != nil {
 		return nil, err
 	}
 	return &oas.OrgsDeleteIssueTypeNoContent{}, nil

@@ -53,7 +53,7 @@ func linkRefusals(ctx context.Context, id string, exists error) refusals {
 func linkRefusalsOf(ctx context.Context, id, what string, exists error) refusals {
 	rf := commentRefusals(ctx, id, what)
 	if exists != nil {
-		rf.exists = func() error { return exists }
+		rf.Exists = func() error { return exists }
 	}
 	return rf
 }

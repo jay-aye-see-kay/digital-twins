@@ -46,11 +46,11 @@ func threadRefusals(ctx context.Context, id string) refusals {
 		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
 	}
 	return refusals{
-		notAllowed: func() error { return noPermission(ctx) },
-		reference:  func() error { return nodeMissing(id) },
-		invalid:    ni("a write the domain refuses as invalid"),
-		exists:     ni("a write of what is already so"),
-		blocked:    ni("a write by a user the repository's owner blocked"),
+		NotAllowed: func() error { return noPermission(ctx) },
+		Reference:  func() error { return nodeMissing(id) },
+		Invalid:    ni("a write the domain refuses as invalid"),
+		Exists:     ni("a write of what is already so"),
+		Blocked:    ni("a write by a user the repository's owner blocked"),
 	}
 }
 
@@ -223,7 +223,7 @@ func (m mutationResolver) DeletePullRequestReviewComment(ctx context.Context, in
 	refused := threadRefusals(ctx, input.ID)
 	// A reply the viewer can't see (another actor's pending one) is refused as
 	// one it can.
-	refused.cases = []refusalCase{{err: prdomain.ErrThreadReplied, answer: func() error { return unsupportedArg(field, reviewwrite.CommentDeletion(c, true)) }}}
+	refused.Cases = []refusalCase{{Err: prdomain.ErrThreadReplied, Answer: func() error { return unsupportedArg(field, reviewwrite.CommentDeletion(c, true)) }}}
 	if err := m.r.command(ctx, payload, refused); err != nil {
 		return nil, err
 	}

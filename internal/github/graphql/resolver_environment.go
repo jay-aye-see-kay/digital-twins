@@ -215,11 +215,11 @@ func environmentRefusals(ctx context.Context) refusals {
 		return notImplementedArg(field + " that the environment's rules refuse: GitHub's answer isn't known")
 	}
 	return refusals{
-		cases: []refusalCase{{err: prdomain.ErrEnvironmentUnmodelled, detail: func(err error) error {
+		Cases: []refusalCase{{Err: prdomain.ErrEnvironmentUnmodelled, Detail: func(err error) error {
 			return notImplementedArg(field + ": " + prdomain.EnvironmentCase(err))
 		}}},
-		notAllowed: func() error { return noPermission(ctx) },
-		invalid:    unknown, reference: unknown,
+		NotAllowed: func() error { return noPermission(ctx) },
+		Invalid:    unknown, Reference: unknown,
 	}
 }
 

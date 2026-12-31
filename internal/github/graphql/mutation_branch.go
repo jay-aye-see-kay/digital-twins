@@ -35,15 +35,15 @@ func (m mutationResolver) MergeBranch(ctx context.Context, input model.MergeBran
 		p.CommitMessage = *input.CommitMessage
 	}
 	err = m.r.command(ctx, p, refusals{
-		cases: append(protectedChange(ctx), []refusalCase{
-			{err: prdomain.ErrNothingToMerge, answer: unknown("with nothing to merge")},
-			{err: prdomain.ErrBaseMissing, answer: unknown("into a base that isn't there")},
-			{err: prdomain.ErrHeadMissing, answer: unknown("of a head that isn't there")},
-			{err: prdomain.ErrBranchConflict, answer: unknown("that conflicts")},
+		Cases: append(protectedChange(ctx), []refusalCase{
+			{Err: prdomain.ErrNothingToMerge, Answer: unknown("with nothing to merge")},
+			{Err: prdomain.ErrBaseMissing, Answer: unknown("into a base that isn't there")},
+			{Err: prdomain.ErrHeadMissing, Answer: unknown("of a head that isn't there")},
+			{Err: prdomain.ErrBranchConflict, Answer: unknown("that conflicts")},
 		}...),
-		notAllowed: func() error { return noPermission(ctx) },
-		invalid:    unknown("that the domain refuses"),
-		reference:  unknown("naming what the repository doesn't have"),
+		NotAllowed: func() error { return noPermission(ctx) },
+		Invalid:    unknown("that the domain refuses"),
+		Reference:  unknown("naming what the repository doesn't have"),
 	})
 	if err != nil {
 		return nil, err

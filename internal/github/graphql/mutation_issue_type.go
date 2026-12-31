@@ -29,9 +29,9 @@ func issueTypeColor(c model.IssueTypeColor) orgdomain.IssueTypeColor {
 // issueTypeMutationRefusals are the check's refusals of a type's name.
 func issueTypeMutationRefusals(ctx context.Context) refusals {
 	return refusals{
-		notAllowed: func() error { return noPermission(ctx) },
-		exists:     func() error { return notImplementedArg(mutationName(ctx) + " with an issue type name already taken") },
-		invalid:    func() error { return notImplementedArg(mutationName(ctx) + " with an issue type name GitHub refuses") },
+		NotAllowed: func() error { return noPermission(ctx) },
+		Exists:     func() error { return notImplementedArg(mutationName(ctx) + " with an issue type name already taken") },
+		Invalid:    func() error { return notImplementedArg(mutationName(ctx) + " with an issue type name GitHub refuses") },
 	}
 }
 
@@ -96,8 +96,8 @@ func (m mutationResolver) DeleteIssueType(ctx context.Context, input model.Delet
 		return nil, err
 	}
 	if err := m.r.command(ctx, orgdomain.IssueTypeDeleted{Org: org.Login, ID: t.ID}, refusals{
-		notAllowed: func() error { return noPermission(ctx) },
-		reference: func() error {
+		NotAllowed: func() error { return noPermission(ctx) },
+		Reference: func() error {
 			return notFound("Could not resolve to a node with the global id of '%s'.", input.IssueTypeID)
 		},
 	}); err != nil {

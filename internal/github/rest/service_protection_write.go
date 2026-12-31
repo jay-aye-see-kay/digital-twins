@@ -287,10 +287,10 @@ func (x *exchange) ruleRefusals() refusals {
 	named := func(err error) error {
 		return x.notImplemented("GitHub's answer to a protection rule with this: " + err.Error())
 	}
-	return refusals{cases: []refusalCase{
-		{err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection},
-		{err: write.ErrReference, detail: named}, // a user, team or App that isn't there
-		{err: write.ErrInvalid, detail: named},   // a context that is blank or too long
+	return refusals{Cases: []refusalCase{
+		{Err: prdomain.ErrProtectionUnmodelled, Detail: x.unmodelledProtection},
+		{Err: write.ErrReference, Detail: named}, // a user, team or App that isn't there
+		{Err: write.ErrInvalid, Detail: named},   // a context that is blank or too long
 	}}
 }
 

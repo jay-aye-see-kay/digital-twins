@@ -93,7 +93,7 @@ func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateR
 		return nil, err
 	}
 	if out.Result == pullwrite.ReviewRefused {
-		return nil, x.domainRefused(x.createReviewRefusals(out.State), out.Refusal)
+		return nil, x.createReviewRefusals(out.State).Of(x.op.id, out.Refusal)
 	}
 	return s.reviewAnswer(ctx, x, v, out.Review)
 }
@@ -102,7 +102,7 @@ func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateR
 // review with the verdict state, "" for a pending one.
 func (x *exchange) createReviewRefusals(state prdomain.ReviewState) refusals {
 	return refusals{
-		cases: []refusalCase{{err: prdomain.ErrOwnPull, answer: func() error {
+		Cases: []refusalCase{{Err: prdomain.ErrOwnPull, Answer: func() error {
 			if state != prdomain.Approved {
 				return x.unrecorded("the author requesting changes on their own pull request")()
 			}
@@ -110,10 +110,10 @@ func (x *exchange) createReviewRefusals(state prdomain.ReviewState) refusals {
 			x.problem.errorTexts = []string{msgOwnApproval}
 			return err
 		}}},
-		notAllowed: x.unrecorded("a review of a locked pull request without write"),
-		invalid:    x.unrecorded("a review it refuses (nothing in it, or a comment off the diff, without a body or with a bad side or range)"),
-		reference:  x.unrecorded("a review naming something that isn't there"),
-		exists:     x.unrecorded("a review by someone with a pending review on the pull request"),
+		NotAllowed: x.unrecorded("a review of a locked pull request without write"),
+		Invalid:    x.unrecorded("a review it refuses (nothing in it, or a comment off the diff, without a body or with a bad side or range)"),
+		Reference:  x.unrecorded("a review naming something that isn't there"),
+		Exists:     x.unrecorded("a review by someone with a pending review on the pull request"),
 	}
 }
 

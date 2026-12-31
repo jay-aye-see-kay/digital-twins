@@ -220,8 +220,8 @@ func (m mutationResolver) UpdateTopics(ctx context.Context, input model.UpdateTo
 	}
 	p := orgdomain.RepoTopicsReplaced{Repo: repo.FullName(), Names: orgdomain.TopicNames(input.TopicNames)}
 	if err := m.r.command(ctx, p, refusals{
-		notAllowed: func() error { return noPermission(ctx) },
-		invalid: func() error {
+		NotAllowed: func() error { return noPermission(ctx) },
+		Invalid: func() error {
 			return unprocessable("A repository cannot have more than %d topics.", orgdomain.MaxTopics)
 		},
 	}); err != nil {

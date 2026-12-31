@@ -410,14 +410,14 @@ func (w rulesetWrite) record(ctx context.Context, p write.Payload, says prdomain
 func (w rulesetWrite) refusals(ctx context.Context, says prdomain.Ruleset) refusals {
 	named := func(err error) error { return w.refuse("with this ruleset: %s", err) }
 	return refusals{
-		notAllowed: func() error { return noPermission(ctx) },
-		cases: []refusalCase{
-			{err: prdomain.ErrRulesetUnmodelled, detail: func(err error) error { return w.refuse("with %s", prdomain.RulesetCase(err)) }},
-			{err: write.ErrExists, answer: func() error { return unprocessable(rulewrite.MsgRulesetName) }},
-			{err: prdomain.ErrTooManyRulesets, answer: func() error { return unprocessable(rulewrite.MsgTooManyRulesets) }},
-			{err: prdomain.ErrQueueWildcard, answer: func() error { return unprocessable(rulewrite.MsgQueueWildcard) }},
-			{err: prdomain.ErrQueueUnavailable, answer: func() error { return unprocessable(rulewrite.MsgQueueUnavailable) }},
-			{err: prdomain.ErrBypassAppNotInstalled, detail: func(err error) error {
+		NotAllowed: func() error { return noPermission(ctx) },
+		Cases: []refusalCase{
+			{Err: prdomain.ErrRulesetUnmodelled, Detail: func(err error) error { return w.refuse("with %s", prdomain.RulesetCase(err)) }},
+			{Err: write.ErrExists, Answer: func() error { return unprocessable(rulewrite.MsgRulesetName) }},
+			{Err: prdomain.ErrTooManyRulesets, Answer: func() error { return unprocessable(rulewrite.MsgTooManyRulesets) }},
+			{Err: prdomain.ErrQueueWildcard, Answer: func() error { return unprocessable(rulewrite.MsgQueueWildcard) }},
+			{Err: prdomain.ErrQueueUnavailable, Answer: func() error { return unprocessable(rulewrite.MsgQueueUnavailable) }},
+			{Err: prdomain.ErrBypassAppNotInstalled, Detail: func(err error) error {
 				slug, ok := rulewrite.BypassAppOf(err, says)
 				if !ok {
 					return named(err)
@@ -428,8 +428,8 @@ func (w rulesetWrite) refusals(ctx context.Context, says prdomain.Ruleset) refus
 				}
 				return unprocessable("%s", rulewrite.MsgBypassApp(a.Name))
 			}},
-			{err: write.ErrReference, detail: named}, // an App that isn't there, of a required check
-			{err: write.ErrInvalid, detail: named},   // a value the documents rule out
+			{Err: write.ErrReference, Detail: named}, // an App that isn't there, of a required check
+			{Err: write.ErrInvalid, Detail: named},   // a value the documents rule out
 		},
 	}
 }

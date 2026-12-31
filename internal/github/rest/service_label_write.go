@@ -91,9 +91,9 @@ func (s *service) IssuesCreateLabel(ctx context.Context, req *oas.IssuesCreateLa
 		return nil, x.labelInvalid(codeInvalid, "color")
 	}
 	err = s.command(x, v, prdomain.LabelCreated{Repo: r.FullName(), Name: req.Name, Color: color, Description: req.Description.Or("")}, refusals{
-		notAllowed: x.notFound,
-		exists:     func() error { return x.labelInvalid(codeAlreadyExists, "name") },
-		invalid:    x.unrecorded("a label name or description it refuses"),
+		NotAllowed: x.notFound,
+		Exists:     func() error { return x.labelInvalid(codeAlreadyExists, "name") },
+		Invalid:    x.unrecorded("a label name or description it refuses"),
 	})
 	if err != nil {
 		return nil, err
@@ -161,10 +161,10 @@ func (s *service) IssuesUpdateLabel(ctx context.Context, req oas.OptIssuesUpdate
 	name := cur.Name
 	if ch := labelChange(r.FullName(), cur, req.Value); ch != nil {
 		err = s.command(x, v, *ch, refusals{
-			notAllowed: x.notFound,
-			exists:     func() error { return x.labelInvalid(codeAlreadyExists, "name") },
-			invalid:    x.unrecorded("a label name or description it refuses"),
-			reference:  x.notFound,
+			NotAllowed: x.notFound,
+			Exists:     func() error { return x.labelInvalid(codeAlreadyExists, "name") },
+			Invalid:    x.unrecorded("a label name or description it refuses"),
+			Reference:  x.notFound,
 		})
 		if err != nil {
 			return nil, err
@@ -193,7 +193,7 @@ func (s *service) IssuesDeleteLabel(ctx context.Context, params oas.IssuesDelete
 	if err != nil {
 		return err
 	}
-	return s.command(x, v, prdomain.LabelDeleted{Repo: r.FullName(), Label: cur.Name}, refusals{notAllowed: x.notFound, reference: x.notFound})
+	return s.command(x, v, prdomain.LabelDeleted{Repo: r.FullName(), Label: cur.Name}, refusals{NotAllowed: x.notFound, Reference: x.notFound})
 }
 
 // labelTarget is the issue (or pull request) a label write is on, for a
@@ -326,7 +326,7 @@ func (s *service) labelingCauses(ctx context.Context, x *exchange, v auth.Viewer
 	for _, n := range want {
 		if !have[orgdomain.Fold(n)] {
 			causes = append(causes, cause{payload: prdomain.IssueLabeled{Repo: is.Repo, Number: is.Number, Label: n}, refusals: refusals{
-				reference: x.unrecorded("a label it refuses"),
+				Reference: x.unrecorded("a label it refuses"),
 			}})
 		}
 	}
@@ -402,7 +402,7 @@ func (s *service) IssuesRemoveLabel(ctx context.Context, params oas.IssuesRemove
 	if found == nil {
 		return nil, x.fail(http.StatusNotFound, msgNoSuchLabel)
 	}
-	err = s.command(x, v, prdomain.IssueUnlabeled{Repo: is.Repo, Number: is.Number, Label: found.Name}, refusals{reference: x.notFound})
+	err = s.command(x, v, prdomain.IssueUnlabeled{Repo: is.Repo, Number: is.Number, Label: found.Name}, refusals{Reference: x.notFound})
 	if err != nil {
 		return nil, err
 	}

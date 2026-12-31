@@ -81,10 +81,10 @@ func (x *exchange) teamUnprocessable(message string) error {
 func (x *exchange) teamRefusals(field string) refusals {
 	invalid := func() error { return x.teamInvalid("invalid", field, "") }
 	return refusals{
-		notAllowed: x.teamNeedsAdmin,
-		exists:     func() error { return x.teamUnprocessable(msgTeamNameTaken) },
-		invalid:    invalid,
-		reference:  invalid,
+		NotAllowed: x.teamNeedsAdmin,
+		Exists:     func() error { return x.teamUnprocessable(msgTeamNameTaken) },
+		Invalid:    invalid,
+		Reference:  invalid,
 	}
 }
 
@@ -239,13 +239,13 @@ func (s *service) TeamsCreate(ctx context.Context, req *oas.TeamsCreateReq, para
 // so what the domain can't find is a maintainer who isn't an active member.
 func (x *exchange) teamCreateRefusals(o orgdb.Org) refusals {
 	ref := x.teamRefusals(teamNameField)
-	ref.notAllowed = func() error {
+	ref.NotAllowed = func() error {
 		if mayCreateTeams(o) {
 			return x.fail(http.StatusForbidden, msgTeamNeedsAdmin)
 		}
 		return x.fail(http.StatusForbidden, msgTeamCreateNotAllowed)
 	}
-	ref.reference = func() error { return x.teamInvalid("invalid", "maintainers", "") }
+	ref.Reference = func() error { return x.teamInvalid("invalid", "maintainers", "") }
 	return ref
 }
 
@@ -554,7 +554,7 @@ func (s *service) inviteToTeam(ctx context.Context, x *exchange, v auth.Viewer, 
 		return nil, x.fail(http.StatusForbidden, fmt.Sprintf(msgInvitationLimitFmt, limit))
 	}
 	ref := x.invitationRefusals()
-	ref.exists, ref.reference = nil, nil
+	ref.Exists, ref.Reference = nil, nil
 	if err := s.command(x, v, orgdomain.MemberInvited{Org: o.Login, Invitee: u.Login, Role: orgdomain.RoleMember, Teams: []string{t.Slug}}, ref); err != nil {
 		return nil, err
 	}

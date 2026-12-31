@@ -87,19 +87,19 @@ func (m mutationResolver) DequeuePullRequest(ctx context.Context, input model.De
 func queueRefusals(ctx context.Context, id string) refusals {
 	rf := pullRefusals(ctx, id)
 	field := "Mutation." + fieldName(ctx)
-	rf.notAllowed = func() error {
+	rf.NotAllowed = func() error {
 		return notImplementedArg(field + ": GitHub's answer to a caller without write (docs/merge-queue.md Q62)")
 	}
-	rf.cases = []refusalCase{
-		{err: prdomain.ErrReviewUnmodelled, detail: func(err error) error {
+	rf.Cases = []refusalCase{
+		{Err: prdomain.ErrReviewUnmodelled, Detail: func(err error) error {
 			return notImplementedArg(field + " " + reviewwrite.WhyUnknown(prdomain.UnknownOf(err)))
 		}},
-		{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
+		{Err: prdomain.ErrProtectionUnmodelled, Detail: func(err error) error {
 			return notImplementedArg(field + ": " + prdomain.ProtectionCase(err))
 		}},
 	}
 	for _, known := range []error{prdomain.ErrAlreadyQueued, prdomain.ErrQueueHead, prdomain.ErrMergeConflicts, prdomain.ErrBranchProtected} {
-		rf.cases = append(rf.cases, refusalCase{err: known, detail: func(err error) error {
+		rf.Cases = append(rf.Cases, refusalCase{Err: known, Detail: func(err error) error {
 			message, _ := prdomain.EnqueueRefusal(err)
 			return unprocessable("%s", message)
 		}})

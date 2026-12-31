@@ -86,25 +86,18 @@ func besidePayload(ctx context.Context, err error) {
 // blocked viewer, whose answers weren't recorded.
 func issueRefusals(ctx context.Context, id string) refusals {
 	return refusals{
-		notAllowed: func() error { return noPermission(ctx) },
-		reference:  func() error { return nodeMissing(id) },
-		invalid: func() error {
+		NotAllowed: func() error { return noPermission(ctx) },
+		Reference:  func() error { return nodeMissing(id) },
+		Invalid: func() error {
 			return notImplementedArg("Mutation." + fieldName(ctx) + " with an input the twin refuses")
 		},
 		// The repository's owner blocked the viewer (review fixes for 091:
 		// the check refuses a blocked user's issue_opened; no capture
 		// blocked anyone, so GitHub's answer isn't known).
-		blocked: func() error {
+		Blocked: func() error {
 			return notImplementedArg("Mutation." + fieldName(ctx) + " by a user the repository's owner blocked")
 		},
 	}
-}
-
-func lowerFirst(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToLower(s[:1]) + s[1:]
 }
 
 // repoOfNode is the repository a repositoryId names, as the viewer sees it.
@@ -747,7 +740,7 @@ func (m mutationResolver) DeleteIssue(ctx context.Context, input model.DeleteIss
 		return nil, err
 	}
 	rf := issueRefusals(ctx, input.IssueID)
-	rf.notAllowed = func() error { return nodeMissing(input.IssueID) }
+	rf.NotAllowed = func() error { return nodeMissing(input.IssueID) }
 	if err := m.r.command(ctx, prdomain.IssueDeleted{Repo: is.Repo, Number: is.Number}, rf); err != nil {
 		return nil, err
 	}

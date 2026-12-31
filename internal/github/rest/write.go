@@ -54,81 +54,12 @@ import (
 // message. A refusal an operation doesn't map is a twin bug, a 500, never a
 // guess. A refused write writes nothing and leaves the clock where it was.
 
-// refusals map the check's refusal of a write (orgdomain.RefusalOf's
-// kinds) to the operation's GitHub answer. Each returns the operation's
-// error (an exchange.fail and the like); a nil one leaves that refusal
-// unmapped.
-type refusals struct {
-	notAllowed func() error // write.ErrNotAllowed: a rule says no
-	exists     func() error // write.ErrExists: the name or thing is taken
-	invalid    func() error // write.ErrInvalid: a value the check refuses
-	reference  func() error // write.ErrReference: something named isn't there
-	// blocked is orgdomain.ErrBlocked, a refusal because of a block (card
-	// 078); nil leaves it to invalid, which it is wrapped beside.
-	blocked func() error
-	// flagged is orgdomain.ErrFlagged, a refusal because the account is
-	// flagged; nil leaves it to notAllowed, which it is wrapped beside.
-	flagged func() error
-	// cases are answers to particular refusals, by sentinel, ahead of the
-	// kinds above: the first whose error the refusal wraps answers it (card
-	// 107: a ref's "Update is not a fast forward" and "Object is not a
-	// commit" are both a domain's ErrInvalid or ErrNotAllowed).
-	cases []refusalCase
-}
-
-// refusalCase answers a refusal that wraps err.
-type refusalCase struct {
-	err    error
-	answer func() error
-	// detail is used instead of answer when the domain's reason is needed
-	// to form the response.
-	detail func(error) error
-}
-
-// answerTo is the operation's answer to the refusal err, of kind k: a case
-// it wraps, else the kind's.
-func (r refusals) answerTo(err error, k orgdomain.Refusal) func() error {
-	for _, c := range r.cases {
-		if errors.Is(err, c.err) {
-			if c.detail != nil {
-				return func() error { return c.detail(err) }
-			}
-			return c.answer
-		}
-	}
-	return r.answer(k)
-}
-
-// answer is the operation's answer to a refusal of kind k, or nil if it
-// maps none.
-func (r refusals) answer(k orgdomain.Refusal) func() error {
-	switch k {
-	case orgdomain.RefusedBlocked:
-		if r.blocked != nil {
-			return r.blocked
-		}
-		return r.invalid
-	case orgdomain.RefusedFlagged:
-		if r.flagged != nil {
-			return r.flagged
-		}
-		return r.notAllowed
-	case orgdomain.RefusedNotAllowed:
-		return r.notAllowed
-	case orgdomain.RefusedExists:
-		return r.exists
-	case orgdomain.RefusedInvalid:
-		return r.invalid
-	case orgdomain.RefusedReference:
-		return r.reference
-	case orgdomain.NotRefused:
-	}
-	return nil
-}
-
-// errUnmapped means the check refused a write in a way its operation has no
-// GitHub answer for: the operation should have checked first, or mapped it.
-var errUnmapped = errors.New("the domain refused a write its operation doesn't map")
+// refusals map the check's refusal of a write to the operation's GitHub answer (an
+// exchange.fail and the like).
+type (
+	refusals    = orgdomain.Refusals
+	refusalCase = orgdomain.RefusalCase
+)
 
 // writeGate comes before every operation's handler, and asks of a write, which is one whose row
 // in the operations table (optable) says how it treats an App, who may make it at all (mayWrite).
@@ -226,16 +157,7 @@ func (s *service) commandAll(x *exchange, v auth.Viewer, causes []cause) ([]writ
 	if err == nil || failed < 0 {
 		return writes, err
 	}
-	return nil, x.domainRefused(causes[failed].refusals, err)
-}
-
-// domainRefused is the operation's answer to err, the check's refusal of a write of a batch
-// (commandAll's, or a shared command's).
-func (x *exchange) domainRefused(r refusals, err error) error {
-	if answer := r.answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
-		return answer()
-	}
-	return fmt.Errorf("%w: %s: %w", errUnmapped, x.op.id, err)
+	return nil, causes[failed].refusals.Of(x.op.id, err)
 }
 
 // writeAll is the one write function for a write that passed its gate, all
@@ -261,7 +183,7 @@ func (s *service) writeAll(x *exchange, v auth.Viewer) pullwrite.WriteAll {
 			return nil, -1, x.notImplemented(prdomain.OwnersCase(err)) // whatever the operation
 		case errors.Is(err, prdomain.ErrQueueUnmodelled):
 			return nil, -1, x.notImplemented(prdomain.QueueCase(err))
-		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
+		case !orgdomain.Refused(err) || failed < 0 || failed >= len(ps):
 			return nil, -1, fmt.Errorf("write: %w", err)
 		}
 		return nil, failed, err

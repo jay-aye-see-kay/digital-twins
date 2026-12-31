@@ -60,7 +60,7 @@ func checkOid(ctx context.Context, oid string) error {
 func protectedChange(ctx context.Context) []refusalCase {
 	field := "Mutation." + fieldName(ctx)
 	return []refusalCase{
-		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+		{Err: prdomain.ErrBranchProtected, Detail: func(err error) error {
 			switch {
 			case prdomain.RulesetRefused(err):
 				return unprocessable("%s", prdomain.RulesetWords(err))
@@ -69,7 +69,7 @@ func protectedChange(ctx context.Context) []refusalCase {
 			}
 			return unprocessable("%s", prdomain.ProtectionWords(err))
 		}},
-		{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error { return notImplementedArg(field + ": " + prdomain.ProtectionCase(err)) }},
+		{Err: prdomain.ErrProtectionUnmodelled, Detail: func(err error) error { return notImplementedArg(field + ": " + prdomain.ProtectionCase(err)) }},
 	}
 }
 
@@ -79,17 +79,17 @@ func refRefusals(ctx context.Context, full string) refusals {
 		return func() error { return notImplementedArg("Mutation." + fieldName(ctx) + " " + what) }
 	}
 	return refusals{
-		cases: append(protectedChange(ctx), []refusalCase{
-			{err: prdomain.ErrRefUnmodelled, answer: unknown("on a pull request's branch, the default branch or refs/pull/")},
-			{err: prdomain.ErrNotFastForward, answer: unknown("that isn't a fast-forward, without force")},
-			{err: prdomain.ErrNotCommit, answer: unknown("to an object that isn't a commit")},
+		Cases: append(protectedChange(ctx), []refusalCase{
+			{Err: prdomain.ErrRefUnmodelled, Answer: unknown("on a pull request's branch, the default branch or refs/pull/")},
+			{Err: prdomain.ErrNotFastForward, Answer: unknown("that isn't a fast-forward, without force")},
+			{Err: prdomain.ErrNotCommit, Answer: unknown("to an object that isn't a commit")},
 		}...),
-		notAllowed: func() error { return noPermission(ctx) },
-		exists: func() error {
+		NotAllowed: func() error { return noPermission(ctx) },
+		Exists: func() error {
 			return unprocessable("A ref named \"%s\" already exists in the repository.", full)
 		},
-		invalid:   unknown("with a ref the domain refuses"),
-		reference: unknown("to an object the repository doesn't have, or of a ref that is gone"),
+		Invalid:   unknown("with a ref the domain refuses"),
+		Reference: unknown("to an object the repository doesn't have, or of a ref that is gone"),
 	}
 }
 

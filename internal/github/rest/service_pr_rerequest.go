@@ -54,10 +54,10 @@ func (s *service) PullsRerequestReviewers(ctx context.Context, req oas.OptPullsR
 	}
 	repo := p.Repository.FullName()
 	user := refusals{
-		notAllowed: x.unrecorded("rerequesting a review of a user who can no longer see the repository"),
-		invalid:    x.unrecorded("rerequesting a review of the pull request's author"),
-		reference:  x.unrecorded("rerequesting a review of someone who isn't a user"),
-		exists:     x.unrecorded("rerequesting a review of a user already asked"),
+		NotAllowed: x.unrecorded("rerequesting a review of a user who can no longer see the repository"),
+		Invalid:    x.unrecorded("rerequesting a review of the pull request's author"),
+		Reference:  x.unrecorded("rerequesting a review of someone who isn't a user"),
+		Exists:     x.unrecorded("rerequesting a review of a user already asked"),
 	}
 	causes := make([]cause, 0, len(reviewers)+len(teams))
 	for _, login := range reviewers {
@@ -90,10 +90,10 @@ func (s *service) PullsRerequestReviewers(ctx context.Context, req oas.OptPullsR
 // one no review was made for or that is asked now.
 func (s *service) teamRerequests(ctx context.Context, x *exchange, v auth.Viewer, p prdb.Pull, teams []string, asked map[string]bool) ([]cause, error) {
 	rf := refusals{
-		notAllowed: x.unrecorded("rerequesting a review of a team without access to the repository"),
-		invalid:    x.unrecorded("asking a team with review assignment on, whose members GitHub asks in its place"),
-		reference:  x.unrecorded("rerequesting a review of a team the caller can't see"),
-		exists:     x.unrecorded("rerequesting a review of a team already asked"),
+		NotAllowed: x.unrecorded("rerequesting a review of a team without access to the repository"),
+		Invalid:    x.unrecorded("asking a team with review assignment on, whose members GitHub asks in its place"),
+		Reference:  x.unrecorded("rerequesting a review of a team the caller can't see"),
+		Exists:     x.unrecorded("rerequesting a review of a team already asked"),
 	}
 	out := make([]cause, 0, len(teams))
 	for _, slug := range teams {

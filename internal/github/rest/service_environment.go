@@ -67,13 +67,13 @@ func (s *service) environmentWriteRepo(ctx context.Context, x *exchange, v auth.
 
 func (s *service) environmentRefusals(x *exchange, cases ...refusalCase) refusals {
 	return refusals{
-		cases: append(cases,
-			refusalCase{err: prdomain.ErrEnvironmentUnmodelled, detail: func(err error) error { return x.notImplemented(prdomain.EnvironmentCase(err)) }},
-			refusalCase{err: prdomain.ErrEnvironmentPlan, answer: x.unrecorded("an environment protection that the repository's plan doesn't have")},
+		Cases: append(cases,
+			refusalCase{Err: prdomain.ErrEnvironmentUnmodelled, Detail: func(err error) error { return x.notImplemented(prdomain.EnvironmentCase(err)) }},
+			refusalCase{Err: prdomain.ErrEnvironmentPlan, Answer: x.unrecorded("an environment protection that the repository's plan doesn't have")},
 		),
-		notAllowed: x.unrecorded("an environment write the domain doesn't allow"),
-		invalid:    x.unrecorded("an environment the domain refuses: GitHub's 422 isn't recorded"),
-		reference:  x.notFound,
+		NotAllowed: x.unrecorded("an environment write the domain doesn't allow"),
+		Invalid:    x.unrecorded("an environment the domain refuses: GitHub's 422 isn't recorded"),
+		Reference:  x.notFound,
 	}
 }
 
@@ -368,8 +368,8 @@ func (s *service) ReposCreateDeploymentBranchPolicy(ctx context.Context, req *oa
 	if t, ok := req.Type.Get(); ok {
 		p.Target = prdomain.PolicyTarget(t)
 	}
-	refused := s.environmentRefusals(x, refusalCase{err: prdomain.ErrNoCustomPolicies, answer: x.notFound})
-	refused.exists = x.unrecorded("a name pattern the environment has already: GitHub's 303")
+	refused := s.environmentRefusals(x, refusalCase{Err: prdomain.ErrNoCustomPolicies, Answer: x.notFound})
+	refused.Exists = x.unrecorded("a name pattern the environment has already: GitHub's 303")
 	w, err := s.commandWrite(x, v, p, refused)
 	if err != nil {
 		return nil, err
@@ -389,7 +389,7 @@ func (s *service) ReposUpdateDeploymentBranchPolicy(ctx context.Context, req *oa
 		return nil, err
 	}
 	refused := s.environmentRefusals(x)
-	refused.exists = x.unrecorded("a name pattern the environment has already")
+	refused.Exists = x.unrecorded("a name pattern the environment has already")
 	p := prdomain.DeploymentBranchPolicyUpdated{Repo: r.FullName(), Environment: params.EnvironmentName, Policy: int64(params.BranchPolicyID), Name: req.Name}
 	if err := s.command(x, v, p, refused); err != nil {
 		return nil, err

@@ -262,7 +262,7 @@ func (s *service) IssuesAddAssignees(ctx context.Context, req oas.OptIssuesAddAs
 	for i, a := range accounts {
 		causes[i] = cause{
 			payload:  prdomain.IssueAssigned{Repo: is.Repo, Number: is.Number, User: a.Login},
-			refusals: refusals{notAllowed: x.needRepoAdmin, reference: x.notFound, exists: x.notFound},
+			refusals: refusals{NotAllowed: x.needRepoAdmin, Reference: x.notFound, Exists: x.notFound},
 		}
 	}
 	if _, err := s.commandAll(x, v, causes); err != nil {
@@ -297,7 +297,7 @@ func (s *service) IssuesRemoveAssignees(ctx context.Context, req oas.OptIssuesRe
 		}
 		causes = append(causes, cause{
 			payload:  prdomain.IssueUnassigned{Repo: is.Repo, Number: is.Number, User: login},
-			refusals: refusals{notAllowed: x.needRepoAdmin, reference: x.notFound},
+			refusals: refusals{NotAllowed: x.needRepoAdmin, Reference: x.notFound},
 		})
 	}
 	if _, err := s.commandAll(x, v, causes); err != nil {

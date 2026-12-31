@@ -292,11 +292,11 @@ func (s *service) ReposCreateFork(ctx context.Context, req oas.OptNilReposCreate
 		return nil, err
 	}
 	if err := s.command(x, v, p, refusals{
-		blocked:    x.blockedSocial,
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgForkNeedsOrg) },
-		exists:     func() error { return x.notImplemented("a fork into an account that has a repository of its name") },
+		Blocked:    x.blockedSocial,
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgForkNeedsOrg) },
+		Exists:     func() error { return x.notImplemented("a fork into an account that has a repository of its name") },
 		// The source's own owner: GitHub's answer isn't known.
-		invalid: func() error { return x.notImplemented("a fork into the account that owns the source") },
+		Invalid: func() error { return x.notImplemented("a fork into the account that owns the source") },
 	}); err != nil {
 		return nil, err
 	}
@@ -352,10 +352,10 @@ func (s *service) ReposCreateUsingTemplate(ctx context.Context, req *oas.ReposCr
 		return nil, err
 	}
 	if err := s.command(x, v, p, refusals{
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgNeedOrgAdmin) },
-		exists:     func() error { return x.notImplemented("a repository from a template with a name the account has") },
-		invalid:    func() error { return x.notImplemented("a repository from one that isn't a template") },
-		reference:  func() error { return x.notImplemented("a repository from a template for an owner that isn't there") },
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgNeedOrgAdmin) },
+		Exists:     func() error { return x.notImplemented("a repository from a template with a name the account has") },
+		Invalid:    func() error { return x.notImplemented("a repository from one that isn't a template") },
+		Reference:  func() error { return x.notImplemented("a repository from a template for an owner that isn't there") },
 	}); err != nil {
 		return nil, err
 	}

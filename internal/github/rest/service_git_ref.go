@@ -183,7 +183,7 @@ func (s *service) refNamed(ctx context.Context, x *exchange, v auth.Viewer, repo
 // refUnmodelled is the answer to a ref write the twin doesn't model (a pull
 // request's branch, the default branch, refs/pull/).
 func (x *exchange) refUnmodelled() refusalCase {
-	return refusalCase{err: prdomain.ErrRefUnmodelled, answer: func() error {
+	return refusalCase{Err: prdomain.ErrRefUnmodelled, Answer: func() error {
 		return x.notImplemented("a ref write on a pull request's branch, the default branch or refs/pull/")
 	}}
 }
@@ -212,11 +212,11 @@ func (s *service) GitCreateRef(ctx context.Context, req *oas.GitCreateRefReq, pa
 		return func() error { return x.fail(http.StatusUnprocessableEntity, msg) }
 	}
 	err = s.command(x, v, prdomain.RefCreated{Repo: r.FullName(), Ref: req.Ref, SHA: req.Sha}, refusals{
-		cases:      append(x.protectedCreation(failed(msgRefFailed)), x.refUnmodelled()),
-		notAllowed: x.notFound,
-		exists:     failed(msgRefExists),
-		invalid:    failed(msgRefFailed),
-		reference:  failed(msgObjectMissing),
+		Cases:      append(x.protectedCreation(failed(msgRefFailed)), x.refUnmodelled()),
+		NotAllowed: x.notFound,
+		Exists:     failed(msgRefExists),
+		Invalid:    failed(msgRefFailed),
+		Reference:  failed(msgObjectMissing),
 	})
 	if err != nil {
 		return nil, err
@@ -253,7 +253,7 @@ func (s *service) GitUpdateRef(ctx context.Context, req *oas.GitUpdateRefReq, pa
 	}
 	full := "refs/" + params.Ref
 	if strings.HasPrefix(full, pullRefsPrefix) {
-		return nil, x.refUnmodelled().answer()
+		return nil, x.refUnmodelled().Answer()
 	}
 	cur, repoID, ok, err := s.refNamed(ctx, x, v, r.FullName(), full)
 	switch {
@@ -269,14 +269,14 @@ func (s *service) GitUpdateRef(ctx context.Context, req *oas.GitUpdateRefReq, pa
 		return func() error { return x.fail(http.StatusUnprocessableEntity, msg) }
 	}
 	err = s.command(x, v, prdomain.RefUpdated{Repo: r.FullName(), Ref: full, SHA: req.Sha, Force: req.Force.Or(false)}, refusals{
-		cases: append(x.protectedChange(http.StatusUnprocessableEntity, ""),
+		Cases: append(x.protectedChange(http.StatusUnprocessableEntity, ""),
 			x.refUnmodelled(),
-			refusalCase{err: prdomain.ErrNotFastForward, answer: failed(msgNotFastForward)},
-			refusalCase{err: prdomain.ErrNotCommit, answer: failed(msgObjectNotCommit)},
+			refusalCase{Err: prdomain.ErrNotFastForward, Answer: failed(msgNotFastForward)},
+			refusalCase{Err: prdomain.ErrNotCommit, Answer: failed(msgObjectNotCommit)},
 		),
-		notAllowed: x.notFound,
-		invalid:    x.unrecorded("a ref update it refuses"),
-		reference:  failed(msgObjectMissing),
+		NotAllowed: x.notFound,
+		Invalid:    x.unrecorded("a ref update it refuses"),
+		Reference:  failed(msgObjectMissing),
 	})
 	if err != nil {
 		return nil, err
@@ -303,7 +303,7 @@ func (s *service) GitDeleteRef(ctx context.Context, params oas.GitDeleteRefParam
 	}
 	full := "refs/" + params.Ref
 	if strings.HasPrefix(full, pullRefsPrefix) {
-		return nil, x.refUnmodelled().answer()
+		return nil, x.refUnmodelled().Answer()
 	}
 	missing := func() error { return x.fail(http.StatusUnprocessableEntity, msgRefMissing) }
 	p, err := s.pulls.RefDeletion(ctx, v, r.FullName(), full)
@@ -311,11 +311,11 @@ func (s *service) GitDeleteRef(ctx context.Context, params oas.GitDeleteRefParam
 		return nil, fmt.Errorf("ref delete: %w", err)
 	}
 	err = s.command(x, v, p, refusals{
-		cases: append(x.protectedChange(http.StatusUnprocessableEntity, ""), x.refUnmodelled(),
+		Cases: append(x.protectedChange(http.StatusUnprocessableEntity, ""), x.refUnmodelled(),
 			// The tag of a published release (docs/domain-releases.md).
-			refusalCase{err: prdomain.ErrReleaseUnmodelled, detail: func(err error) error { return x.notImplemented(prdomain.ReleaseCase(err)) }}),
-		notAllowed: x.notFound,
-		reference:  missing,
+			refusalCase{Err: prdomain.ErrReleaseUnmodelled, Detail: func(err error) error { return x.notImplemented(prdomain.ReleaseCase(err)) }}),
+		NotAllowed: x.notFound,
+		Reference:  missing,
 	})
 	if err != nil {
 		return nil, err

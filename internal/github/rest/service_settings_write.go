@@ -100,7 +100,7 @@ const (
 // noMergeMethod is the case of a settings write's refusals for
 // orgdomain.ErrNoMergeMethod: message is the operation's 422 message.
 func (x *exchange) noMergeMethod(message string) refusalCase {
-	return refusalCase{err: orgdomain.ErrNoMergeMethod, answer: func() error { return x.validationFailed(message, noMergeMethodError()) }}
+	return refusalCase{Err: orgdomain.ErrNoMergeMethod, Answer: func() error { return x.validationFailed(message, noMergeMethodError()) }}
 }
 
 // commitFieldError is the 422 for a title and message GitHub doesn't pair
@@ -280,22 +280,22 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 		if err := s.command(x, v, p, refusals{
 			// The admin is checked above, so what the check refuses beyond
 			// it is an organisation keeping visibility to its owners.
-			notAllowed: func() error { return x.fail(http.StatusForbidden, msgVisibilityOwners) },
-			invalid: func() error {
+			NotAllowed: func() error { return x.fail(http.StatusForbidden, msgVisibilityOwners) },
+			Invalid: func() error {
 				return x.validationFailed(msgValidationFailed, commitFieldError(u.settings.RepoSettingsChange))
 			},
-			cases: []refusalCase{x.noMergeMethod(msgValidationFailed), {err: orgdomain.ErrRulesStranded, answer: func() error {
+			Cases: []refusalCase{x.noMergeMethod(msgValidationFailed), {Err: orgdomain.ErrRulesStranded, Answer: func() error {
 				return x.notImplemented("making a repository private whose protection rules its plan doesn't have there")
-			}}, {err: orgdomain.ErrLinearHistoryStranded, answer: func() error {
+			}}, {Err: orgdomain.ErrLinearHistoryStranded, Answer: func() error {
 				return x.notImplemented("allowing neither squash nor rebase merges where a protection rule or a ruleset requires a linear history")
-			}}, {err: orgdomain.ErrAutoMergeStranded, answer: func() error {
+			}}, {Err: orgdomain.ErrAutoMergeStranded, Answer: func() error {
 				return x.notImplemented("turning off auto-merge, or a merge method, that an open pull request waits to be merged with")
-			}}, {err: orgdomain.ErrQueueStranded, answer: func() error {
+			}}, {Err: orgdomain.ErrQueueStranded, Answer: func() error {
 				return x.notImplemented("another default branch while pull requests are in a merge queue (Q40), or one that would have two (Q3)")
 			}}},
 			// GitHub's 422 for a default branch that doesn't exist (captured:
 			// org-writes repo-2 006).
-			reference: func() error {
+			Reference: func() error {
 				msg := "The branch " + req.Value.DefaultBranch.Value + " was not found. Please push that ref first or create it via the Git Data API."
 				return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceRepository, Code: codeInvalid, Field: "default_branch", Message: msg})
 			},
@@ -428,7 +428,7 @@ func (s *service) OrgsUpdate(ctx context.Context, req oas.OptOrgsUpdateReq, para
 		p = settings
 	}
 	if p != nil {
-		if err := s.command(x, v, p, refusals{notAllowed: x.notFound}); err != nil {
+		if err := s.command(x, v, p, refusals{NotAllowed: x.notFound}); err != nil {
 			return nil, err
 		}
 	}

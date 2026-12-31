@@ -34,8 +34,8 @@ func (m mutationResolver) ChangeUserStatus(ctx context.Context, input model.Chan
 		}
 	}
 	if err := m.r.command(ctx, p, refusals{
-		notAllowed: func() error { return noPermission(ctx) },
-		invalid: func() error {
+		NotAllowed: func() error { return noPermission(ctx) },
+		Invalid: func() error {
 			return unprocessable("You can only limit your status to an organization you belong to.")
 		},
 	}); err != nil {

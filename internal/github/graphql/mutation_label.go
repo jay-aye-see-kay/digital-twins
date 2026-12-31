@@ -62,7 +62,7 @@ func (r *Resolver) labelOfID(ctx context.Context, id string) (orgdb.Repo, prdb.L
 // not implemented for an input the check refuses beyond a taken name.
 func labelRefusals(ctx context.Context, id string) refusals {
 	rf := commentRefusals(ctx, id, "with a label name, colour or description it refuses")
-	rf.exists = func() error { return unprocessable(msgLabelTaken) }
+	rf.Exists = func() error { return unprocessable(msgLabelTaken) }
 	return rf
 }
 

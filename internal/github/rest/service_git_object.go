@@ -123,10 +123,10 @@ func (s *service) objectRepo(ctx context.Context, x *exchange, v auth.Viewer, ow
 // capture shows.
 func (x *exchange) objectRefusals() refusals {
 	return refusals{
-		notAllowed: x.notFound,
-		exists:     x.unrecorded("a git object that exists"),
-		invalid:    x.unrecorded("this object"),
-		reference:  x.unrecorded("an object that names one that isn't there"),
+		NotAllowed: x.notFound,
+		Exists:     x.unrecorded("a git object that exists"),
+		Invalid:    x.unrecorded("this object"),
+		Reference:  x.unrecorded("an object that names one that isn't there"),
 	}
 }
 

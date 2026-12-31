@@ -121,7 +121,7 @@ func (s *service) ReactionsCreateForRelease(ctx context.Context, req *oas.Reacti
 		}
 	}
 	w, err := s.commandWrite(x, v, prdomain.ReleaseReactionAdded{Repo: r.FullName(), Release: rel.ID, Content: content},
-		refusals{notAllowed: x.notFound, reference: x.notFound, invalid: x.unrecorded("a reaction to a release that it refuses")})
+		refusals{NotAllowed: x.notFound, Reference: x.notFound, Invalid: x.unrecorded("a reaction to a release that it refuses")})
 	if err != nil {
 		return nil, err
 	}
@@ -154,5 +154,5 @@ func (s *service) ReactionsDeleteForRelease(ctx context.Context, params oas.Reac
 		return x.needRepoAdmin()
 	}
 	return s.command(x, v, prdomain.ReleaseReactionRemoved{Repo: r.FullName(), Release: rel.ID, Content: rc.Content},
-		refusals{notAllowed: x.needRepoAdmin, reference: x.notFound})
+		refusals{NotAllowed: x.needRepoAdmin, Reference: x.notFound})
 }

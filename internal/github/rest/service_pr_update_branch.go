@@ -79,13 +79,13 @@ func (s *service) PullsUpdateBranch(ctx context.Context, req oas.OptNilPullsUpda
 	}
 	merge := pullwrite.UpdateBranchMerge(p)
 	if err := s.command(x, v, merge, refusals{
-		cases: append(x.protectedMerge("updating a head branch"),
-			refusalCase{err: prdomain.ErrNothingToMerge, answer: x.unrecorded("updating a head branch already up to date with its base")},
-			refusalCase{err: prdomain.ErrBranchConflict, answer: x.unrecorded("updating a head branch that conflicts with its base")},
+		Cases: append(x.protectedMerge("updating a head branch"),
+			refusalCase{Err: prdomain.ErrNothingToMerge, Answer: x.unrecorded("updating a head branch already up to date with its base")},
+			refusalCase{Err: prdomain.ErrBranchConflict, Answer: x.unrecorded("updating a head branch that conflicts with its base")},
 		),
-		notAllowed: x.unrecorded("an update of a pull request's branch the domain refuses"),
-		invalid:    x.unrecorded("an update of a pull request's branch the domain refuses as invalid"),
-		reference:  x.unrecorded("updating a pull request whose head or base branch is gone"),
+		NotAllowed: x.unrecorded("an update of a pull request's branch the domain refuses"),
+		Invalid:    x.unrecorded("an update of a pull request's branch the domain refuses as invalid"),
+		Reference:  x.unrecorded("updating a pull request whose head or base branch is gone"),
 	}); err != nil {
 		return nil, err
 	}

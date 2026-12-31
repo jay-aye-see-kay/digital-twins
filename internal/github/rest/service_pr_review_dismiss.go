@@ -65,10 +65,10 @@ func (s *service) PullsDismissReview(ctx context.Context, req *oas.PullsDismissR
 		return nil, x.unsupported(u)
 	}
 	if err := s.command(x, v, prdomain.ReviewDismissed{Repo: p.Repository.FullName(), Number: p.Number, Review: r.ID, Message: req.Message}, refusals{
-		cases:      []refusalCase{{err: prdomain.ErrProtectionUnmodelled, detail: x.unmodelledProtection}},
-		notAllowed: x.unrecorded("dismissing a review the domain refuses (without write, or a comment-only review)"),
-		invalid:    x.unrecorded("a dismissal the domain refuses (already dismissed, or no message)"),
-		reference:  x.unrecorded("dismissing a review that isn't there"),
+		Cases:      []refusalCase{{Err: prdomain.ErrProtectionUnmodelled, Detail: x.unmodelledProtection}},
+		NotAllowed: x.unrecorded("dismissing a review the domain refuses (without write, or a comment-only review)"),
+		Invalid:    x.unrecorded("a dismissal the domain refuses (already dismissed, or no message)"),
+		Reference:  x.unrecorded("dismissing a review that isn't there"),
 	}); err != nil {
 		return nil, err
 	}

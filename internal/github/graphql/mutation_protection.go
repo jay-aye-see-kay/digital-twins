@@ -288,13 +288,13 @@ func isOn(b *bool) bool { return b != nil && *b }
 func (w ruleWrite) refusals(ctx context.Context, pattern string) refusals {
 	named := func(err error) error { return w.refuse("with this rule: %s", err) }
 	return refusals{
-		notAllowed: func() error { return noPermission(ctx) },
-		exists:     func() error { return unprocessable("Name already protected: %s", pattern) }, // T (B2)
-		cases: []refusalCase{
-			{err: prdomain.ErrProtectionPlan, answer: func() error { return forbidden(msgProtectionPlan) }},
-			{err: prdomain.ErrProtectionUnmodelled, detail: w.unmodelled},
-			{err: write.ErrInvalid, detail: named},   // a pattern, a count or a context GitHub's answer to isn't known (B29)
-			{err: write.ErrReference, detail: named}, // nothing the input named by ID
+		NotAllowed: func() error { return noPermission(ctx) },
+		Exists:     func() error { return unprocessable("Name already protected: %s", pattern) }, // T (B2)
+		Cases: []refusalCase{
+			{Err: prdomain.ErrProtectionPlan, Answer: func() error { return forbidden(msgProtectionPlan) }},
+			{Err: prdomain.ErrProtectionUnmodelled, Detail: w.unmodelled},
+			{Err: write.ErrInvalid, Detail: named},   // a pattern, a count or a context GitHub's answer to isn't known (B29)
+			{Err: write.ErrReference, Detail: named}, // nothing the input named by ID
 		},
 	}
 }

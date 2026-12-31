@@ -238,17 +238,17 @@ func (s *service) releaseRefusals(x *exchange, r orgdb.Repo) refusals {
 		}
 	}
 	return refusals{
-		cases: append([]refusalCase{
-			{err: prdomain.ErrReleaseUnmodelled, detail: func(err error) error { return x.notImplemented(prdomain.ReleaseCase(err)) }},
-			{err: prdomain.ErrReleaseTagTaken, answer: field("already_exists", "tag_name")},
-			{err: prdomain.ErrReleaseTarget, answer: field("invalid", "target_commitish")},
-			{err: prdomain.ErrReleaseTag, answer: x.unrecorded("a release whose tag_name is empty or no name git takes")},
-			{err: prdomain.ErrReleaseLatest, answer: x.unrecorded("make_latest \"true\" for a prerelease")},
-			{err: prdomain.ErrRefConflict, answer: x.unrecorded("a release whose tag can't sit beside another ref")},
-			{err: prdomain.ErrWorkflowFiles, answer: x.unrecorded("a release by a job's token whose tag would bring in a workflow file")},
+		Cases: append([]refusalCase{
+			{Err: prdomain.ErrReleaseUnmodelled, Detail: func(err error) error { return x.notImplemented(prdomain.ReleaseCase(err)) }},
+			{Err: prdomain.ErrReleaseTagTaken, Answer: field("already_exists", "tag_name")},
+			{Err: prdomain.ErrReleaseTarget, Answer: field("invalid", "target_commitish")},
+			{Err: prdomain.ErrReleaseTag, Answer: x.unrecorded("a release whose tag_name is empty or no name git takes")},
+			{Err: prdomain.ErrReleaseLatest, Answer: x.unrecorded("make_latest \"true\" for a prerelease")},
+			{Err: prdomain.ErrRefConflict, Answer: x.unrecorded("a release whose tag can't sit beside another ref")},
+			{Err: prdomain.ErrWorkflowFiles, Answer: x.unrecorded("a release by a job's token whose tag would bring in a workflow file")},
 		}, x.protectedCreation(x.unrecorded("a release whose tag a ruleset keeps its maker from making"))...),
-		notAllowed: func() error { return s.releaseNeedsPush(x, r) },
-		reference:  x.notFound,
+		NotAllowed: func() error { return s.releaseNeedsPush(x, r) },
+		Reference:  x.notFound,
 	}
 }
 

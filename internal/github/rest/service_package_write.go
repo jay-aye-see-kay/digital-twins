@@ -50,7 +50,7 @@ func (s *service) packageWrite(ctx context.Context, x *exchange, owner packageOw
 // packageCommand writes a delete or a restore. What GitHub refuses in words
 // nothing documents, and what nothing says of, the domain declines by name.
 func (s *service) packageCommand(x *exchange, v auth.Viewer, p write.Payload) error {
-	return s.command(x, v, p, refusals{cases: []refusalCase{{err: pkgdomain.ErrDeclined, detail: func(err error) error {
+	return s.command(x, v, p, refusals{Cases: []refusalCase{{Err: pkgdomain.ErrDeclined, Detail: func(err error) error {
 		what := err.Error()
 		if _, named, ok := strings.Cut(what, pkgdomain.ErrDeclined.Error()+": "); ok {
 			what = named

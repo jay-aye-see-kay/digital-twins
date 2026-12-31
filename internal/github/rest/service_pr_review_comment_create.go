@@ -160,10 +160,10 @@ func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, 
 	w, err := s.commandWrite(x, v, prdomain.ReviewSubmitted{
 		Repo: p.Repository.FullName(), Number: p.Number, State: prdomain.Commented, Commit: commit, Comments: []prdomain.InlineComment{comment},
 	}, refusals{
-		notAllowed: x.unrecorded("a review comment on a locked pull request without write"),
-		invalid:    x.unrecorded("a review comment it refuses (a blank body, or a place off the diff or with a bad side or range)"),
-		reference:  x.unrecorded("a review comment naming something that isn't there"),
-		exists:     x.unrecorded("a review comment by someone with a pending review on the pull request"),
+		NotAllowed: x.unrecorded("a review comment on a locked pull request without write"),
+		Invalid:    x.unrecorded("a review comment it refuses (a blank body, or a place off the diff or with a bad side or range)"),
+		Reference:  x.unrecorded("a review comment naming something that isn't there"),
+		Exists:     x.unrecorded("a review comment by someone with a pending review on the pull request"),
 	})
 	if err != nil {
 		return nil, err

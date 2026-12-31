@@ -69,17 +69,17 @@ func reviewRefusals(field string, state prdomain.ReviewState) refusals {
 		return func() error { return notImplementedArg("Mutation." + field + ": GitHub's answer to " + what) }
 	}
 	rf := refusals{
-		notAllowed: ni("a review write the domain refuses the viewer (a locked pull request without write, or someone else's review)"),
-		exists:     ni("a review by someone with a pending review on the pull request"),
-		invalid:    ni("a review write the domain refuses (nothing in it, a comment off the diff, or a bad side or range)"),
-		reference:  ni("a review write naming something that isn't there"),
-		blocked:    ni("a review write by a user the repository's owner blocked"),
+		NotAllowed: ni("a review write the domain refuses the viewer (a locked pull request without write, or someone else's review)"),
+		Exists:     ni("a review by someone with a pending review on the pull request"),
+		Invalid:    ni("a review write the domain refuses (nothing in it, a comment off the diff, or a bad side or range)"),
+		Reference:  ni("a review write naming something that isn't there"),
+		Blocked:    ni("a review write by a user the repository's owner blocked"),
 	}
 	switch state {
 	case prdomain.Approved:
-		rf.cases = []refusalCase{{err: prdomain.ErrOwnPull, answer: func() error { return unprocessable("%s", msgOwnApproval) }}}
+		rf.Cases = []refusalCase{{Err: prdomain.ErrOwnPull, Answer: func() error { return unprocessable("%s", msgOwnApproval) }}}
 	case prdomain.ChangesRequested:
-		rf.cases = []refusalCase{{err: prdomain.ErrOwnPull, answer: func() error { return unprocessable("%s", msgOwnChanges) }}}
+		rf.Cases = []refusalCase{{Err: prdomain.ErrOwnPull, Answer: func() error { return unprocessable("%s", msgOwnChanges) }}}
 	case prdomain.Commented:
 	}
 	return rf
@@ -336,7 +336,7 @@ func (r *Resolver) review(ctx context.Context, field string, p prdb.Pull, ask pu
 		return 0, notImplementedArg("Mutation." + field + " with event DISMISS")
 	case pullwrite.ReviewRefused:
 	}
-	return 0, reviewRefusals(field, out.State).refused(ctx, out.Refusal)
+	return 0, reviewRefusals(field, out.State).Of(field, out.Refusal)
 }
 
 // reviewThreads are addPullRequestReview's threads as the comments of the
@@ -507,7 +507,7 @@ func (m mutationResolver) DismissPullRequestReview(ctx context.Context, input mo
 	}
 	payload := prdomain.ReviewDismissed{Repo: p.Repo, Number: p.Number, Review: rv.ID, Message: input.Message}
 	rf := reviewRefusals(field, "")
-	rf.cases = []refusalCase{{err: prdomain.ErrProtectionUnmodelled, detail: func(err error) error {
+	rf.Cases = []refusalCase{{Err: prdomain.ErrProtectionUnmodelled, Detail: func(err error) error {
 		return notImplementedArg("Mutation." + field + ": " + prdomain.ProtectionCase(err))
 	}}}
 	if err := m.r.command(ctx, payload, rf); err != nil {

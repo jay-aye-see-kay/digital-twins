@@ -299,10 +299,10 @@ func theDelivery(x *exchange, all []webhook.Delivery, id int) (webhook.Delivery,
 // redeliveryRefusals answer a redelivery that can't be: a delivery there isn't,
 // or another webhook's, and what no document says GitHub does.
 func (x *exchange) redeliveryRefusals() refusals {
-	return refusals{reference: x.notFound, notAllowed: x.notFound, cases: []refusalCase{x.named(webhook.ErrUndocumented)}}
+	return refusals{Reference: x.notFound, NotAllowed: x.notFound, Cases: []refusalCase{x.named(webhook.ErrUndocumented)}}
 }
 
 // named answers a refusal that wraps err with a 501 of its own words.
 func (x *exchange) named(err error) refusalCase {
-	return refusalCase{err: err, detail: func(err error) error { return x.notImplemented(err.Error()) }}
+	return refusalCase{Err: err, Detail: func(err error) error { return x.notImplemented(err.Error()) }}
 }

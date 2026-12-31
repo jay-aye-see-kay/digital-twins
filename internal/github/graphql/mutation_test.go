@@ -123,7 +123,7 @@ func TestMutationWithoutWriter(t *testing.T) {
 
 	ctx := gqlgen.WithFieldContext(t.Context(), &gqlgen.FieldContext{Field: gqlgen.CollectedField{Field: &ast.Field{Name: "createRepository"}}})
 	err := (&Resolver{}).command(ctx, orgdomain.RepoCreated{Owner: "acme", Name: "x"}, refusals{})
-	if !errors.Is(err, errNoWriter) || errors.Is(err, errUnmapped) {
+	if !errors.Is(err, errNoWriter) || errors.Is(err, orgdomain.ErrUnmapped) {
 		t.Errorf("error = %v, want errNoWriter", err)
 	}
 }

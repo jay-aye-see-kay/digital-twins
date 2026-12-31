@@ -63,8 +63,8 @@ func (s *service) PullsDeletePendingReview(ctx context.Context, params oas.Pulls
 		return nil, err
 	}
 	if err := s.command(x, v, prdomain.ReviewDeleted{Repo: p.Repository.FullName(), Number: p.Number, Review: r.ID}, refusals{
-		notAllowed: x.unrecorded("deleting a review the domain refuses (a submitted review)"),
-		reference:  x.unrecorded("deleting a review that isn't there"),
+		NotAllowed: x.unrecorded("deleting a review the domain refuses (a submitted review)"),
+		Reference:  x.unrecorded("deleting a review that isn't there"),
 	}); err != nil {
 		return nil, err
 	}

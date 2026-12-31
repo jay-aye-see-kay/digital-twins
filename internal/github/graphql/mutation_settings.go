@@ -94,7 +94,7 @@ func (r *Resolver) writeRepo(ctx context.Context, repo orgdb.Repo, p write.Paylo
 		if _, unarchive := p.(orgdomain.RepoUnarchived); repo.Archived && !unarchive {
 			return nil, forbidden(msgArchived)
 		}
-		if err := r.command(ctx, p, refusals{notAllowed: func() error { return noPermission(ctx) }}); err != nil {
+		if err := r.command(ctx, p, refusals{NotAllowed: func() error { return noPermission(ctx) }}); err != nil {
 			return nil, err
 		}
 	}
@@ -108,7 +108,7 @@ func (r *Resolver) writeRepo(ctx context.Context, repo orgdb.Repo, p write.Paylo
 // writeOrg writes an organisation mutation's write and reads it back.
 func (r *Resolver) writeOrg(ctx context.Context, o orgdb.Org, p write.Payload) (*model.Organization, error) {
 	v := viewerOf(ctx)
-	if err := r.command(ctx, p, refusals{notAllowed: func() error { return noPermission(ctx) }}); err != nil {
+	if err := r.command(ctx, p, refusals{NotAllowed: func() error { return noPermission(ctx) }}); err != nil {
 		return nil, err
 	}
 	after, err := r.reader.OrgByID(ctx, v, o.ID)

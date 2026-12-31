@@ -192,12 +192,12 @@ func (s *service) ReposGetReleaseAsset(ctx context.Context, params oas.ReposGetR
 // clients report it).
 func (s *service) assetRefusals(x *exchange, r orgdb.Repo) refusals {
 	out := s.releaseRefusals(x, r)
-	out.cases = append([]refusalCase{
-		{err: prdomain.ErrReleaseAssetTaken, answer: func() error {
+	out.Cases = append([]refusalCase{
+		{Err: prdomain.ErrReleaseAssetTaken, Answer: func() error {
 			return x.validationFailed(msgValidationFailed, fieldError{Resource: resourceReleaseAsset, Code: "already_exists", Field: fieldName})
 		}},
-		{err: prdomain.ErrReleaseAsset, answer: x.unrecorded("an asset without a name or a content type")},
-	}, out.cases...)
+		{Err: prdomain.ErrReleaseAsset, Answer: x.unrecorded("an asset without a name or a content type")},
+	}, out.Cases...)
 	return out
 }
 

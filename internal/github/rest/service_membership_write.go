@@ -166,15 +166,15 @@ func (x *exchange) invitationInvalid(code, field, message string) error {
 // value the check refuses.
 func (x *exchange) invitationRefusals() refusals {
 	return refusals{
-		blocked: func() error { return x.validationFailed(msgBlockedCollaborator) },
-		exists: func() error {
+		Blocked: func() error { return x.validationFailed(msgBlockedCollaborator) },
+		Exists: func() error {
 			// captured: org-writes 031
 			return x.invitationInvalid(codeUnprocessable, invitationData, msgAlreadyMember)
 		},
-		invalid: func() error {
+		Invalid: func() error {
 			return x.invitationInvalid("invalid", invitationData, "")
 		},
-		reference: func() error {
+		Reference: func() error {
 			return x.invitationInvalid("invalid", "team_ids", "")
 		},
 	}
@@ -373,11 +373,11 @@ func (s *service) OrgsSetMembershipForUser(ctx context.Context, req oas.OptOrgsS
 	}
 	if ok {
 		err = s.command(x, v, orgdomain.MemberRoleChanged{Org: o.Login, Member: u.Login, Role: role}, refusals{
-			notAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
+			NotAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
 		})
 	} else {
 		ref := x.invitationRefusals()
-		ref.exists, ref.reference = nil, nil
+		ref.Exists, ref.Reference = nil, nil
 		err = s.command(x, v, orgdomain.MemberInvited{Org: o.Login, Invitee: u.Login, Role: role}, ref)
 	}
 	if err != nil {
@@ -424,7 +424,7 @@ func (s *service) OrgsRemoveMembershipForUser(ctx context.Context, params oas.Or
 		}
 	}
 	if err := s.command(x, v, orgdomain.MemberRemoved{Org: o.Login, Member: u.Login}, refusals{
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
 	}); err != nil {
 		return nil, err
 	}
@@ -462,7 +462,7 @@ func (s *service) OrgsRemoveMember(ctx context.Context, params oas.OrgsRemoveMem
 		return nil, err
 	}
 	if err := s.command(x, v, orgdomain.MemberRemoved{Org: o.Login, Member: u.Login}, refusals{
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
 	}); err != nil {
 		return nil, err
 	}
@@ -491,10 +491,10 @@ func (s *service) OrgsUpdateMembershipForAuthenticatedUser(ctx context.Context, 
 		return nil, x.notFound()
 	case m.State == orgdb.StatePending:
 		if err := s.command(x, v, orgdomain.InvitationAccepted{Org: m.Org.Login, Invitee: a.Login}, refusals{
-			notAllowed: x.notFound,
-			blocked:    func() error { return x.fail(http.StatusForbidden, msgBlockedCollaborator) },
+			NotAllowed: x.notFound,
+			Blocked:    func() error { return x.fail(http.StatusForbidden, msgBlockedCollaborator) },
 			// captured: org-lifecycle 003, the flagged charlie
-			flagged: func() error {
+			Flagged: func() error {
 				return x.fail(http.StatusUnprocessableEntity, "You cannot accept this invitation because your account has been flagged. If you believe this is a mistake, please contact support.")
 			},
 		}); err != nil {
@@ -637,7 +637,7 @@ func (s *service) OrgsConvertMemberToOutsideCollaborator(ctx context.Context, re
 		return nil, x.fail(http.StatusForbidden, msgNotAMember)
 	}
 	if err := s.command(x, v, orgdomain.MemberConvertedToOutsideCollaborator{Org: o.Login, Member: u.Login}, refusals{
-		notAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
+		NotAllowed: func() error { return x.fail(http.StatusForbidden, msgLastOwner) },
 	}); err != nil {
 		return nil, err
 	}

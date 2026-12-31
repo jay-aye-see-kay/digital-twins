@@ -59,7 +59,7 @@ REST's are in `internal/github/rest/write.go` and GraphQL's in `internal/github/
 | --- | --- |
 | [The operations table](../internal/github/optable/optable.go) | A row for each operation, mutations included: the scopes and App permissions it accepts, how it treats an App ([App writers](app-writers.md#what-the-code-does-now)), and the types it writes, by which [the replay](fidelity.md#writes) sends the recorded request. GraphQL's own part is `mutationWrites` |
 | `auth.MayWrite` | The one rule for who may write at all, asked by both APIs' `writeGate`. REST's comes before every handler of an operation whose row says how it treats an App, and GraphQL's is part of [the field gate](graphql-codegen.md#decision), before every mutation's resolver. `TestEveryWritePassesTheWriteGate` sends every served write as an App |
-| `command`, `refusals` | The operation's one write, and its answer to each kind of refusal. `orgdomain.RefusalOf` classifies a refusal once, for both APIs |
+| `command`, `refusals` | The operation's one write, and its answer to each kind of refusal, by one type for both APIs (`orgdomain.Refusals`) |
 | `commandAll`, `cause` | Several writes as one, each with its own refusals |
 | `notBlocked` | Whether the caller is [blocked](domain.md#a-blocked-users-writes-to-issues-and-pull-requests), by `blocks.Refused` |
 | `x.requireAccepted`, `x.requireScope` | The token's scope: by the operation's row, or named by the operation where the header doesn't say it (`TestScopeChecksAgreeWithTheTable` lists those). A mutation's are in `fieldScopes` |

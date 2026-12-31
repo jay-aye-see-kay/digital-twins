@@ -103,7 +103,7 @@ func (m mutationResolver) AddStar(ctx context.Context, input model.AddStarInput)
 		return nil, err
 	}
 	out, err := m.r.writeRepoRelation(ctx, repo, orgdomain.RepoStarred{Repo: repo.FullName()},
-		refusals{exists: done, blocked: blockedSocial})
+		refusals{Exists: done, Blocked: blockedSocial})
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func (m mutationResolver) RemoveStar(ctx context.Context, input model.RemoveStar
 		return nil, err
 	}
 	out, err := m.r.writeRepoRelation(ctx, repo, orgdomain.RepoUnstarred{Repo: repo.FullName()},
-		refusals{reference: done})
+		refusals{Reference: done})
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +150,7 @@ func (m mutationResolver) UpdateSubscription(ctx context.Context, input model.Up
 	// The domain's only ErrInvalid for a state from the table is "already
 	// so".
 	out, err := m.r.writeRepoRelation(ctx, repo, orgdomain.RepoSubscriptionSet{Repo: repo.FullName(), State: state},
-		refusals{invalid: done, blocked: blockedSocial})
+		refusals{Invalid: done, Blocked: blockedSocial})
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +185,7 @@ func (m mutationResolver) updateIssueSubscription(ctx context.Context, input mod
 	if cur != state {
 		if err := m.r.command(ctx,
 			prdomain.IssueSubscriptionSet{Repo: is.Repo, Number: is.Number, State: state},
-			refusals{notAllowed: func() error { return noPermission(ctx) }, reference: done, invalid: done}); err != nil {
+			refusals{NotAllowed: func() error { return noPermission(ctx) }, Reference: done, Invalid: done}); err != nil {
 			return nil, err
 		}
 	}
@@ -223,13 +223,13 @@ func (r *Resolver) follow(ctx context.Context, target string, followed bool) err
 	v := string(viewerOf(ctx))
 	if followed {
 		return r.command(ctx, orgdomain.UserFollowed{Login: v, Target: target}, refusals{
-			exists:  done,
-			invalid: func() error { return unprocessable(orgdomain.FollowSelfMessage) },
-			blocked: blockedSocial,
+			Exists:  done,
+			Invalid: func() error { return unprocessable(orgdomain.FollowSelfMessage) },
+			Blocked: blockedSocial,
 		})
 	}
 	// Unfollowing someone not followed, or yourself, changes nothing.
-	return r.command(ctx, orgdomain.UserUnfollowed{Login: v, Target: target}, refusals{reference: done, invalid: done})
+	return r.command(ctx, orgdomain.UserUnfollowed{Login: v, Target: target}, refusals{Reference: done, Invalid: done})
 }
 
 // followUser follows or unfollows the user an ID names, after the write
