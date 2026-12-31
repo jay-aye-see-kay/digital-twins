@@ -132,6 +132,7 @@ type planner struct {
 	checker
 
 	context Context
+	github  Value // context's, as every expression reads it
 	spent   *int
 	names   bool            // only the jobs' names are asked for (Names)
 	fates   map[string]fate // by job
@@ -141,12 +142,12 @@ type planner struct {
 }
 
 func newPlanner(c Context) *planner {
-	return &planner{context: c, spent: new(int), fates: map[string]fate{}, jobs: map[string][]Job{}}
+	return &planner{context: c, github: c.github(), spent: new(int), fates: map[string]fate{}, jobs: map[string][]Job{}}
 }
 
 func (p *planner) evaluator(needs Value) *evaluator {
 	return &evaluator{spent: p.spent, contexts: map[string]Value{
-		ctxGitHub: p.context.github(), ctxInputs: p.context.Inputs, ctxVars: p.context.Vars, ctxNeeds: needs,
+		ctxGitHub: p.github, ctxInputs: p.context.Inputs, ctxVars: p.context.Vars, ctxNeeds: needs,
 	}}
 }
 
