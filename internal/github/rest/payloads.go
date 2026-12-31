@@ -261,5 +261,4 @@ func (s *service) payloadSender(ctx context.Context, x *exchange, login string) 
 // momentClock is stopped at the moment of a payload's cause.
 type momentClock struct{ at time.Time }
 
-func (c momentClock) Now() time.Time          { return c.at }
-func (c momentClock) Before(t time.Time) bool { return c.at.Before(t) }
+func (c momentClock) Now() time.Time { return c.at }

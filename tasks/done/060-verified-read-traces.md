@@ -52,7 +52,7 @@ See [agreement scaling](../../docs/agreement-scaling.md). Prototype: branch `inv
 
 Done 2026-12-03. After each change step, `check` now skips each comparison whose read traces still hold, and `verify` proves the skip by cross-checking every comparison it would have skipped. That made every viewer affordable, so the viewer sample is gone: `check` compares every viewer at every step. Under `-short`, change-step requests fell from 56,624 to 26,437 (−53%), at the same `check` time. That misses the card's 75%, which assumed the sample's matrix. On the same every-viewer matrix untraced (`verify`'s 147,758), the fall is −82%.
 
-`verify`'s cross-check passes on the full matrix and on the exhaustive one. The bypass test, `TestCrossCheckCatchesAnUntracedInput`, shows it failing on an untraced clock input. `mise run mutants` passes, and `check` kills every mutant `verify` kills (27 realistic, 2 adversarial) at every one of the 200 seeds scored. See [api-agreement.md](../../docs/api-agreement.md#read-traces), [projection.md](../../docs/state.md#read-traces) and [mutation.md](../../docs/mutation.md).
+`verify`'s cross-check passes on the full matrix and on the exhaustive one. The bypass test, `TestCrossCheckCatchesAnUntracedInput`, shows it failing on an untraced clock input. `mise run mutants` passes, and `check` kills every mutant `verify` kills (27 realistic, 2 adversarial) at every one of the 200 seeds scored. See [api-agreement.md](../../docs/api-agreement.md), [projection.md](../../docs/state.md) and [mutation.md](../../docs/mutation.md).
 
 **How traces work.**
 

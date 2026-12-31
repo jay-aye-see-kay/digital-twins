@@ -32,7 +32,7 @@ func connOf(t *testing.T, db *sql.DB, fn func(*stmtConn)) {
 
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db := openDB("file::memory:?_pragma=foreign_keys(1)", nil)
+	db := openDB("file::memory:?_pragma=foreign_keys(1)")
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(0)

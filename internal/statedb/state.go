@@ -109,8 +109,7 @@ type State struct {
 	file    string // Make
 	byType  map[write.Type]known
 	db      *sql.DB
-	reads   *reads     // every statement of a read or a rule (reads.go)
-	slot    *traceSlot // the trace of the request being read, if any (trace.go)
+	reads   *reads // every statement of a read or a rule (reads.go)
 
 	// applied is the number of the last write, and last its time.
 	applied int64
@@ -172,7 +171,7 @@ func Make(file string, from *Image, modules ...Module) (*State, error) {
 
 // unopened is a state of the modules that has no database yet.
 func unopened(modules []Module) (*State, error) {
-	p := &State{modules: modules, schema: schemaHash(modules), byType: map[write.Type]known{}, slot: &traceSlot{}}
+	p := &State{modules: modules, schema: schemaHash(modules), byType: map[write.Type]known{}}
 	for i, m := range modules {
 		for _, c := range m.Writes {
 			typ := c.Payload.WriteType()
@@ -198,7 +197,7 @@ func unopened(modules []Module) (*State, error) {
 // opened is the state with its database, which says what the last write was. One of
 // other modules is closed, and refused.
 func (p *State) opened(db *sql.DB) (*State, error) {
-	p.db, p.reads = db, &reads{db: db, slot: p.slot, kept: &Kept{by: map[any]any{}}}
+	p.db, p.reads = db, &reads{db: db, kept: &Kept{by: map[any]any{}}}
 	var schema string
 	err := db.QueryRowContext(context.Background(), `SELECT schema, applied_seq, last_at FROM meta`).Scan(&schema, &p.applied, ScanTime(&p.last))
 	switch {
@@ -220,10 +219,10 @@ func (p *State) connect() *sql.DB {
 	// the single-writer rule. Outside a write, rows must be fully read (and closed) before the
 	// next statement runs. The connection keeps the statements it runs (conn.go).
 	if p.file == "" {
-		return oneConn(openDB("file::memory:?_pragma=foreign_keys(1)", p.slot))
+		return oneConn(openDB("file::memory:?_pragma=foreign_keys(1)"))
 	}
 	// Nobody opens a file again, so nothing has to survive a crash, nor be shared.
-	return oneConn(openDB(uri(p.file, "_pragma=foreign_keys(1)&_pragma=synchronous(0)&_pragma=locking_mode(exclusive)"), p.slot))
+	return oneConn(openDB(uri(p.file, "_pragma=foreign_keys(1)&_pragma=synchronous(0)&_pragma=locking_mode(exclusive)")))
 }
 
 // readClockSchema makes the read clock: the moment the current read is made at, set by

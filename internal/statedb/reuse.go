@@ -114,7 +114,7 @@ func (p *State) reused(ctx context.Context, img *Image) (*sql.DB, error) {
 		}
 	}
 	if idle := takeIdle(img); idle != nil {
-		from := &idleConnector{conn: idle, driver: driverOf(), slot: p.slot}
+		from := &idleConnector{conn: idle, driver: driverOf()}
 		db := oneConn(sql.OpenDB(from))
 		// Connect now: until then the connection isn't database/sql's to close.
 		if err := onConn(ctx, db, func(*stmtConn) error { return nil }); err != nil {
@@ -140,7 +140,6 @@ func (p *State) reused(ctx context.Context, img *Image) (*sql.DB, error) {
 type idleConnector struct {
 	conn   *idleConn
 	driver driver.Driver
-	slot   *traceSlot
 }
 
 // Connect hands the connection over. A second would be an empty database, which
@@ -151,7 +150,7 @@ func (c *idleConnector) Connect(context.Context) (driver.Conn, error) {
 		return nil, fmt.Errorf("%w: the reused connection is gone", ErrDatabase)
 	}
 	c.conn = nil
-	return &stmtConn{inner: idle.inner, slot: c.slot, idle: idle.stmts, nIdle: idle.n, home: idle.img}, nil
+	return &stmtConn{inner: idle.inner, idle: idle.stmts, nIdle: idle.n, home: idle.img}, nil
 }
 
 func (c *idleConnector) Driver() driver.Driver { return c.driver }

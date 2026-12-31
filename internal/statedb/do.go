@@ -164,14 +164,6 @@ func (p *State) Joined(fn func(tx Tx) error) error {
 	return fn(Tx{DB{context.Background(), p.reads}, p})
 }
 
-// Untraced is the transaction as whoever records beside a request's read trace has it
-// (engine.Held.UseUp): what it reads is no input of the request's, and what it writes
-// none of its answer's.
-func (tx Tx) Untraced() Tx {
-	tx.ctx = context.WithValue(tx.ctx, untracedKey{}, true)
-	return tx
-}
-
 // nested is Atomically inside another, as a savepoint.
 func (p *State) nested(ctx context.Context, tx Tx, fn func(tx Tx) error) error {
 	run := func(queries ...string) func() error {

@@ -28,8 +28,6 @@ type fixedClock time.Time
 
 func (c fixedClock) Now() time.Time { return time.Time(c) }
 
-func (c fixedClock) Before(t time.Time) bool { return time.Time(c).Before(t) }
-
 // newHandler is the REST handler over the base world, with the simulated
 // time the REST API versions follow set to now (the twin's own clock, which
 // dates writes, is the fixture's).

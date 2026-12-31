@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
@@ -74,7 +73,7 @@ func execs(t *testing.T, p *statedb.State, queries ...string) {
 }
 
 // asFresh fails unless the state is what one of the plain image is: the
-// same rows, a read clock not yet set and no trace, and the same again after
+// same rows, a read clock not yet set, and the same again after
 // the same writes, good and bad. It writes to it.
 func asFresh(t *testing.T, got *statedb.State, plain *statedb.Image) {
 	t.Helper()
@@ -164,10 +163,9 @@ func writeUses() []use {
 func otherUses() []use {
 	ctx := context.Background()
 	return []use{
-		{"the read clock and a trace", func(t *testing.T, p *statedb.State) {
+		{"the read clock", func(t *testing.T, p *statedb.State) {
 			t.Helper()
 			p.Bind(func() time.Time { return time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC) })
-			p.Trace(readtrace.New())
 			count(t, p, "a_users")
 		}},
 		{"a write outside a tick", func(t *testing.T, p *statedb.State) {

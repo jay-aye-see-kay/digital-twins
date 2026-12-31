@@ -29,11 +29,8 @@ import (
 // closed (running it would reset them), so a connection keeps a list of idle
 // statements per text: one in use is off the list, and a nested query of the
 // same text gets a statement of its own. Nobody prepares one by itself (Prepare).
-//
-// The connection is also where read traces see every statement (trace.go):
-// slot is the state's trace of the request being served, if any.
-func openDB(dsn string, slot *traceSlot) *sql.DB {
-	return sql.OpenDB(stmtConnector{dsn: dsn, driver: driverOf(), slot: slot})
+func openDB(dsn string) *sql.DB {
+	return sql.OpenDB(stmtConnector{dsn: dsn, driver: driverOf()})
 }
 
 func driverOf() driver.Driver { return &sqlite.Driver{} }
@@ -57,7 +54,6 @@ const maxIdleStatements = 4096
 type stmtConnector struct {
 	dsn    string
 	driver driver.Driver
-	slot   *traceSlot
 }
 
 func (c stmtConnector) Connect(context.Context) (driver.Conn, error) {
@@ -65,12 +61,7 @@ func (c stmtConnector) Connect(context.Context) (driver.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: open: %w", ErrDatabase, err)
 	}
-	sc, err := newStmtConn(inner)
-	if err != nil {
-		return nil, err
-	}
-	sc.slot = c.slot
-	return sc, nil
+	return newStmtConn(inner)
 }
 
 func (c stmtConnector) Driver() driver.Driver { return c.driver }
@@ -111,7 +102,6 @@ func newStmtConn(c driver.Conn) (*stmtConn, error) {
 // NamedValueChecker, so neither does this).
 type stmtConn struct {
 	inner innerConn
-	slot  *traceSlot // nil in tests that make a connection alone
 
 	// home is the image the connection goes back to when it is closed, inside
 	// whose transaction it runs meanwhile (reuse.go). Nil for any other, which
@@ -201,7 +191,6 @@ func (c *stmtConn) give(query string, s innerStmt) error {
 
 // ExecContext runs query on a kept statement.
 func (c *stmtConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
-	c.slot.wrote(ctx, query)
 	s, err := c.take(ctx, query)
 	if err != nil {
 		return nil, err
@@ -225,15 +214,13 @@ func (c *stmtConn) ExecContext(ctx context.Context, query string, args []driver.
 func (c *stmtConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	s, err := c.take(ctx, query)
 	if err != nil {
-		c.slot.failed(ctx, query, err)
 		return nil, err
 	}
 	r, err := s.QueryContext(ctx, args)
 	if err != nil {
-		c.slot.failed(ctx, query, err)
 		return nil, errors.Join(err, c.drop(s)) // as ExecContext
 	}
-	return c.slot.observe(ctx, query, args, &stmtRows{Rows: r, conn: c, query: query, stmt: s}), nil
+	return &stmtRows{Rows: r, conn: c, query: query, stmt: s}, nil
 }
 
 // Close closes the connection, or leaves it for the next state of the
@@ -263,8 +250,7 @@ func (c *stmtConn) discard() error {
 	return errors.Join(errs...)
 }
 
-// Prepare refuses: the connection keeps the statements it runs, and a read trace wouldn't
-// see the runs of others.
+// Prepare refuses: the connection keeps the statements it runs, and nobody needs others.
 func (c *stmtConn) Prepare(query string) (driver.Stmt, error) {
 	return nil, fmt.Errorf("%w: a statement prepared by itself: %s", errors.ErrUnsupported, query)
 }

@@ -17,12 +17,10 @@ type reads struct {
 	// statement is then its own, and sees what it has written, and one may run while the rows
 	// of another are open.
 	conn *sql.Conn
-	// slot is the trace of the request being served, if any: each statement
-	// this runs is marked as the read path's, so its rows go to the trace
-	// (trace.go).
-	slot *traceSlot
 	// kept is what the modules keep of db in memory (kept.go).
 	kept *Kept
+	// watch is told of every query, for a test (Watch), or nil.
+	watch func(query string, args []any)
 }
 
 var _ ReadDB = (*reads)(nil)
@@ -37,30 +35,32 @@ func (r *reads) on() interface {
 	return r.db
 }
 
-// asked is ctx for a query, marked as the read path's when a request is traced.
-func (r *reads) asked(ctx context.Context) context.Context {
+// Watch has f told of every query that a read or a rule makes of the state from now on, or if f is
+// nil nobody. It is for a test of what is asked.
+func Watch(db DB, f func(query string, args []any)) { db.c.watch = f }
+
+// asked is ctx for a query.
+func (r *reads) asked(ctx context.Context, query string, args []any) context.Context {
+	if r.watch != nil {
+		r.watch(query, args)
+	}
 	if ctx.Done() != nil {
 		ctx = context.WithoutCancel(ctx)
-	}
-	if t := r.slot.current(); t != nil && ctx.Value(untracedKey{}) == nil {
-		return observing(ctx, t)
 	}
 	return ctx
 }
 
 func (r *reads) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	return r.on().QueryContext(r.asked(ctx), query, args...)
+	return r.on().QueryContext(r.asked(ctx, query, args), query, args...)
 }
 
 func (r *reads) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
-	return r.on().QueryRowContext(r.asked(ctx), query, args...)
+	return r.on().QueryRowContext(r.asked(ctx, query, args), query, args...)
 }
 
-// setReadClock writes the moment that reads are made at, which is the one write that a
-// traced request may make.
+// setReadClock writes the moment that reads are made at.
 func (r *reads) setReadClock(ctx context.Context, at string) error {
-	ctx = context.WithValue(context.WithoutCancel(ctx), untracedKey{}, true)
-	if _, err := r.on().ExecContext(ctx, `UPDATE temp.read_clock SET now = ?`, at); err != nil {
+	if _, err := r.on().ExecContext(context.WithoutCancel(ctx), `UPDATE temp.read_clock SET now = ?`, at); err != nil {
 		return fmt.Errorf("%w: set the read clock: %w", ErrDatabase, err)
 	}
 	return nil

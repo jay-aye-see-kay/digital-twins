@@ -51,17 +51,6 @@ linters:
         - pattern: ^time\.(Sleep|After|AfterFunc|Tick|NewTimer|NewTicker)$
           pkg: ^time$
           msg: no wall-clock waits; advance the simulated clock (internal/clock)
-        # Read traces (card 060): an API handler reads the clock and the
-        # budgets only through what the twin hands the server (twin.Clock,
-        # twin.Limits), which record each read in the request's trace. A read
-        # past them would be an input no trace sees. Scoped to the handlers
-        # below (exclusions).
-        - pattern: ^clock\.Clock\..*$
-          pkg: /internal/clock$
-          msg: "read traces: an API handler reads the clock through twin.Clock, which records each read in the request's trace (card 060)"
-        - pattern: ^ratelimit\.(Limiter|Clocked)\..*$
-          pkg: /internal/ratelimit$
-          msg: "read traces: an API handler spends budgets through twin.Limits, which records each read in the request's trace (card 060)"
 
     wrapcheck:
       extra-ignore-sigs:
@@ -120,7 +109,6 @@ linters:
             - "**/internal/genfile/**"
             - "**/internal/msgpack/**"
             - "**/internal/statedb/*.go"
-            - "**/internal/readtrace/**"
             - "**/internal/restdesc/**"
             - "**/internal/rng/**"
             - "!**/internal/statedb/*_test.go" # tested with GitHub's domains
@@ -133,7 +121,6 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/genfile
             - github.com/jay-aye-see-kay/digital-twins/internal/msgpack
             - github.com/jay-aye-see-kay/digital-twins/internal/statedb$
-            - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
             - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
           deny:
@@ -157,7 +144,6 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/msgpack
             - github.com/jay-aye-see-kay/digital-twins/internal/npmdoc
             - github.com/jay-aye-see-kay/digital-twins/internal/statedb$
-            - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
             - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
             - github.com/jay-aye-see-kay/digital-twins/internal/testaddr
@@ -185,7 +171,6 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/npm/
             - github.com/jay-aye-see-kay/digital-twins/internal/npmdoc
             - github.com/jay-aye-see-kay/digital-twins/internal/statedb$
-            - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
             - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
             - github.com/jay-aye-see-kay/digital-twins/internal/testinput
@@ -249,15 +234,6 @@ linters:
       - path: ^examples/[^/]+/main\.go$
         linters: [forbidigo]
         text: use the simulated clock|no wall-clock waits
-      # The read-trace rule is for the API's handlers (non-test code under
-      # internal/github and internal/server); tests build handlers without a
-      # twin, and the twin owns the clock and budgets it wraps.
-      - path-except: internal/(github|server)/
-        linters: [forbidigo]
-        text: "read traces:"
-      - path: _test\.go$|internal/github/prdb/prtest/
-        linters: [forbidigo]
-        text: "read traces:"
       # Tests spell out GitHub's literal values (versions, field names, bodies)
       # so a failure reads like the recording it checks; constants would hide them.
       - path: _test\.go$

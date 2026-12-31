@@ -23,11 +23,9 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
@@ -85,9 +83,6 @@ type Shell struct {
 	// changed is closed at the next change, for who waits for one (Held.Changes).
 	// Nil while nobody does.
 	changed chan struct{}
-	// trace is the read trace of the API request being served, if it has
-	// one (Traced).
-	trace atomic.Pointer[readtrace.Trace]
 }
 
 // New builds a twin's shell, and with a clock given makes what has fallen due by its now. Held is for the package that makes the twin, and isn't to be handed on.
@@ -154,6 +149,17 @@ func (s *Shell) Exclusive(fn func() error) error {
 	}
 	return s.whole(func(statedb.Tx) error { return fn() })
 }
+
+// Clock is the twin's clock as API handlers read it. It has no way to move it: that is
+// SetClock's and AdvanceClock's.
+type Clock struct{ s *Shell }
+
+// Clock is the clock as API handlers read it. Only use it inside Exclusive: reading one that
+// runs changes it.
+func (s *Shell) Clock() Clock { return Clock{s} }
+
+// Now is the clock's now.
+func (c Clock) Now() time.Time { return c.s.clock.Now() }
 
 // ClockState is how a clock stands.
 type ClockState struct {

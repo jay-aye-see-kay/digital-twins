@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
@@ -34,12 +33,7 @@ func (h Held) CatchUp() error { return h.s.catchUp() }
 // A refusal is the module's own error (write.ErrInvalid, ErrReference, ErrExists,
 // ErrNotAllowed, wrapped), with the index of the draft in failed, and nothing has changed.
 // statedb.ErrFault is a fault of the twin's, and nothing has changed either.
-//
-// A request that writes can't be verified by its read trace: its answer depends
-// on the state before it and changes the state after, so the trace is marked
-// incomplete.
 func (h Held) Do(drafts ...write.Draft) (done []write.Write, failed int, err error) {
-	h.incomplete("the request wrote")
 	return h.s.do(drafts)
 }
 
@@ -47,7 +41,6 @@ func (h Held) Do(drafts ...write.Draft) (done []write.Write, failed int, err err
 // for a handler that has to answer for the state of things before it has read all of a
 // write, or together with what is wrong with the request itself (docs/server.md, "Refusals").
 func (h Held) Judge(d write.Draft) error {
-	h.incomplete("the request asked what a write would come to")
 	w := h.s.numbered(h.s.clock.Now(), d)
 	if err := w.Valid(); err != nil {
 		return err
@@ -55,12 +48,6 @@ func (h Held) Judge(d write.Draft) error {
 	return h.s.state.Ask(context.Background(), func(db statedb.DB) error {
 		return h.s.state.Check(db, w)
 	})
-}
-
-func (h Held) incomplete(why string) {
-	if tr := h.Trace(); tr != nil {
-		tr.Incomplete(why)
-	}
 }
 
 // StepUntil has a clock that steps go on, by whole steps, until a time: for a write that the
@@ -96,10 +83,6 @@ func (h Held) Changes() <-chan struct{} {
 
 // Wake says there was a change that no write says.
 func (h Held) Wake() { h.s.wake() }
-
-// Trace is the read trace of the request being served, or nil: where a twin
-// records an input a request reads that isn't the state's or the clock's.
-func (h Held) Trace() *readtrace.Trace { return h.s.trace.Load() }
 
 // wake says there was a change. The caller holds the lock.
 func (s *Shell) wake() {

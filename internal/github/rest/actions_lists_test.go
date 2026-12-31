@@ -19,7 +19,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
@@ -272,19 +272,25 @@ func TestActionsRunsCounted(t *testing.T) {
 			t.Errorf("%s: Link %s", c.path, link)
 		}
 	}
-	statements := func(query string) int {
-		tr := readtrace.New()
-		if err := f.tw.Traced(tr, func() error {
+	statements := func(query string) int { // the same one again for another run isn't counted
+		asked := map[string]bool{}
+		watch := func(told func(string, []any)) error {
+			return f.tw.Ask(t.Context(), func(db statedb.DB) error { statedb.Watch(db, told); return nil })
+		}
+		if err := f.tw.Exclusive(func() error {
+			if err := watch(func(query string, args []any) { asked[fmt.Sprint(query, args)] = true }); err != nil {
+				return err
+			}
 			w := httptest.NewRecorder()
 			f.h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, runsPath+"?"+query, nil))
 			if w.Code != http.StatusOK {
 				t.Errorf("%s: %d", query, w.Code)
 			}
-			return nil
+			return watch(nil)
 		}); err != nil {
 			t.Fatal(err)
 		}
-		return len(tr.Reads())
+		return len(asked)
 	}
 	if few, many := statements("event=schedule&per_page=2"), statements("event=schedule&per_page=100"); few != many || few == 0 {
 		t.Errorf("a page of 2 took %d statements and one of 100 %d", few, many)

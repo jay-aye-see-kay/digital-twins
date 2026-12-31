@@ -11,7 +11,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb/prtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
@@ -34,10 +33,9 @@ func TestAskedAfterEveryWriteScansLittle(t *testing.T) {
 	asked := map[string]int{}
 	module := prdb.Module()
 	w.RedoEach(writes, func(write.Write) {
-		tr := readtrace.New()
-		w.Rows.Trace(tr)
-		defer w.Rows.Trace(nil)
 		if err := w.Rows.Ask(context.Background(), func(db statedb.DB) error {
+			statedb.Watch(db, func(query string, args []any) { asked[query] = len(args) })
+			defer statedb.Watch(db, nil)
 			for _, asks := range module.FollowUps {
 				asks(db, func(write.Draft) bool { return true })
 			}
@@ -47,9 +45,6 @@ func TestAskedAfterEveryWriteScansLittle(t *testing.T) {
 			return nil
 		}); err != nil {
 			t.Fatal(err)
-		}
-		for _, r := range tr.Reads() {
-			asked[r.Query] = len(r.Args)
 		}
 	})
 	if len(asked) < 30 {

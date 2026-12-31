@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -68,9 +67,6 @@ func (c *sharedCache) serve(r *http.Request, buf *origin.Buffer, status int) err
 	}
 	if s.AnonymousCache == 0 {
 		return nil
-	}
-	if tr := readtrace.From(ctx); tr != nil {
-		tr.Incomplete("the shared cache depends on the requests before it")
 	}
 	return c.twin.UseUp(func(tx statedb.Tx) error {
 		return c.share(tx, key, r.Method, buf, status, time.Duration(s.AnonymousCache)*time.Second)
