@@ -179,7 +179,7 @@ func mergingNow(db statedb.DB, w write.Write, a orgdb.RepoAccess, pr mergingPull
 	if m.Checks, err = layerChecks(ctx, db, a.ID, layers, pr.headSHA, ts(w)); err != nil {
 		return m, err
 	}
-	votes, err := votesOf(ctx, db, pr.id)
+	votes, err := votesOf(ctx, db, scope{`id = ?1`, []any{pr.id}})
 	if err != nil {
 		return m, err
 	}

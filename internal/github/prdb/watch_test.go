@@ -27,7 +27,7 @@ func Columns() map[string]func(writetypes.Row) bool {
 
 // columnOf is the column that says when a system runs, "" for one without.
 func columnOf(system string) string {
-	return map[string]string{"checks_gate": "gate", "repo_size": "size", "effective_rules": "rules", "branch_layers": "rules", "reviews": "rules"}[system]
+	return map[string]string{"checks_gate": "gate", "repo_size": "size", "branch_layers": "rules", "reviews": "rules"}[system]
 }
 
 // Seen is what modules of EverywhereSeen have seen: which types there were, which cells'
@@ -115,7 +115,6 @@ func writes(column string) []watch {
 		return []watch{{"repos", []string{"size"}, ""}}
 	}
 	return []watch{
-		{"effective_rules", nil, ""},
 		{"branch_layers", nil, ""},
 		{"pulls", []string{"review_decision", "review_asked", "review_unknown"}, ""},
 		{"reviews", []string{"dismissed"}, ""},

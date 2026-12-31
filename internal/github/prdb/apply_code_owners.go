@@ -35,7 +35,6 @@ func runCodeOwners(tx statedb.Tx, w write.Write) {
 func pullsAskingOwners(tx statedb.Tx, w write.Write) []int64 {
 	const open = `SELECT id FROM pulls WHERE NOT is_draft AND ` + pullIsOpen + ` AND `
 	named := func(id int64) []int64 { return statedb.All(tx.DB, statedb.Column[int64], open+`id = ?`, id) }
-	var repo, branch string
 	switch p := w.Payload.(type) {
 	case prdomain.PROpened:
 		return named(w.Seq)
@@ -48,18 +47,11 @@ func pullsAskingOwners(tx statedb.Tx, w write.Write) []int64 {
 			return nil
 		}
 		return named(pullIDOf(tx, p.Repo, p.Number))
-	case prdomain.MergeGroupMerged:
-		repo, branch = p.Repo, p.Branch
-	case prdomain.PRMerged: // its base may be another's head
-		repo = p.Repo
-		branch = statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo))
-	default:
-		var ok bool
-		if repo, branch, ok = prdomain.MovedBranchOf(p); !ok {
-			return nil
-		}
 	}
-	id := repoIDOf(tx, repo)
+	id, branch, ok := landedOn(tx, w)
+	if !ok {
+		return nil
+	}
 	return statedb.All(tx.DB, statedb.Column[int64], open+`head_repo_id = ? AND head_branch = ? AND NOT head_deleted ORDER BY repo_id, number`, id, branch)
 }
 

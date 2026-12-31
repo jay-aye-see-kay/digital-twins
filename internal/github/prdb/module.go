@@ -151,10 +151,9 @@ func seen(c statedb.Change) statedb.Change {
 //     repository (not a fork) gets GitHub's default labels. They react to the
 //     organisation domain's writes, so they run for those; the rest run only
 //     for this module's writes. repo_size: the size of a repository a write
-//     added commits to (size.go). effective_rules: the protection rule each
-//     branch gets (apply_rule.go, card 166). branch_layers: what holds each
+//     added commits to (size.go). branch_layers: what holds each
 //     branch, by where it comes from (apply_layers.go, card 225), which reviews
-//     and checks_gate read. repo_size and those two run after the types that the
+//     and checks_gate read. repo_size and it run after the types that the
 //     write type table says.
 //     merge_queue: the entries, their groups and the groups' branches, whose
 //     layers it works out again (apply_queue.go, card 255).
@@ -239,8 +238,7 @@ func systems(bumps map[write.Type]rule, everywhere bool) []statedb.System {
 		{Name: "initial_commits", Run: runInitialCommits},
 		{Name: "default_labels", Run: runDefaultLabels},
 		{Name: "repo_size", Runs: types.Runs(func(r writetypes.Row) bool { return r.Size }), Run: narrow(runRepoSize)},
-		{Name: "effective_rules", Runs: rules, Run: own(runEffectiveRules)},
-		{Name: "branch_layers", Runs: rules, Run: runBranchLayers},
+		{Name: "branch_layers", Runs: rules, Run: narrow(runBranchLayers)},
 		{Name: "merge_queue", Run: own(narrow(runMergeQueue))},
 		{Name: "pull_git", Run: own(narrow(runPullGit))},
 		{Name: "code_owners", Run: own(runCodeOwners)},
@@ -248,7 +246,7 @@ func systems(bumps map[write.Type]rule, everywhere bool) []statedb.System {
 		{Name: "threads", Run: own(runThreads)},
 		{Name: "counts", Run: own(narrow(runCounts))},
 		{Name: "total_comments", Run: own(runTotalComments)},
-		{Name: "reviews", Runs: rules, Run: runReviews},
+		{Name: "reviews", Runs: rules, Run: narrow(runReviews)},
 		{Name: "updated_at", Run: runBumps(bumps)},
 		{Name: "mergeable", Run: own(runMergeability)},
 		{Name: "latest_push", Run: narrow(runLatestPush)},

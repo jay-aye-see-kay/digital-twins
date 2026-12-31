@@ -141,9 +141,9 @@ func layerScope(w write.Write) (string, bool) {
 }
 
 // gateIn are the pull requests whose gate a write can change, if there are any.
-func gateIn(tx statedb.Tx, w write.Write, everywhere bool) (in gatePulls, ok bool) {
+func gateIn(tx statedb.Tx, w write.Write, everywhere bool) (in scope, ok bool) {
 	if everywhere {
-		return gatePulls{where: `TRUE`}, true
+		return everyPull(), true
 	}
 	repo, ok := gateScope(w)
 	if repo == "" {
@@ -170,18 +170,20 @@ func runChecksGate(tx statedb.Tx, w write.Write, everywhere bool) {
 }
 
 // gateAgain works out the gate of these.
-func gateAgain(tx statedb.Tx, w write.Write, in gatePulls) {
+func gateAgain(tx statedb.Tx, w write.Write, in scope) {
 	type openPull struct {
 		id, repoID                   int64
 		base                         string
-		head, beforeHead, beforeBase sql.NullString
+		head                         sql.NullString
+		before, beforeHead           sql.NullString // until when it shows, and what
+		beforeBase                   sql.NullString
 	}
 	now := ts(w)
 	pulls := statedb.All(tx.DB, func(r *sql.Rows) (openPull, error) {
 		var x openPull
-		return x, r.Scan(&x.id, &x.repoID, &x.base, &x.head, &x.beforeHead, &x.beforeBase)
-	}, `SELECT id, repo_id, base_branch, head_sha, CASE WHEN before_visible_at > ?1 THEN before_head_sha END, before_base_branch FROM pulls
-		WHERE `+pullIsOpen+` AND `+in.where+` ORDER BY id`, append([]any{now}, in.args...)...)
+		return x, r.Scan(&x.id, &x.repoID, &x.base, &x.head, &x.before, &x.beforeHead, &x.beforeBase)
+	}, `SELECT id, repo_id, base_branch, head_sha, before_visible_at, before_head_sha, before_base_branch FROM pulls
+		WHERE `+pullIsOpen+` AND `+in.where+` ORDER BY id`, in.args...)
 	for _, p := range pulls {
 		if !p.head.Valid {
 			panic(fmt.Sprintf("pull request %d has no head commit", p.id))
@@ -190,7 +192,7 @@ func gateAgain(tx statedb.Tx, w write.Write, in gatePulls) {
 		tx.Exec(`UPDATE pulls SET checks_gate = ?, conversations_open = ?, signatures = ?, base_locked = `+
 			lockRule("pulls", "base_branch")+`, checks_behind = base_in_head IS 0 AND `+
 			strictChecksRule("pulls", "base_branch")+` WHERE id = ?`, append(is, p.id)...)
-		if !p.beforeHead.Valid {
+		if p.before.String <= now || !p.beforeHead.Valid {
 			continue
 		}
 		if !p.beforeBase.Valid {

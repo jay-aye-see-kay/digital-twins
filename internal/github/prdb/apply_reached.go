@@ -31,13 +31,9 @@ const countReached = `UPDATE repos SET open_issues = (SELECT COUNT(*) FROM issue
 // mergeReached merges the open pull requests whose head the write, which is applied, brought
 // into their base, each with a merge's two writes after those the cause made.
 func mergeReached(tx statedb.Tx, w write.Write) {
-	name, branch, number, ok := prdomain.LandedOn(w.Payload)
+	repo, branch, ok := landedOn(tx, w)
 	if !ok {
 		return
-	}
-	repo := repoIDOf(tx, name)
-	if number != 0 {
-		branch = statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE repo_id = ? AND number = ?`, repo, number)
 	}
 	type spanned struct {
 		id   int64

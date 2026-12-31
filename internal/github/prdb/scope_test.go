@@ -25,7 +25,7 @@ import (
 // narrowed are the tables that the systems which skip something write.
 func narrowed() []string {
 	return []string{
-		"pulls", "issues", "repos", "effective_rules", "branch_layers", "ref_moves", "latest_pushes", "touched_refs", "pull_commits", "pull_files", "pull_moves", "merge_queue_entries",
+		"pulls", "issues", "repos", "branch_layers", "ref_moves", "latest_pushes", "touched_refs", "pull_commits", "pull_files", "pull_moves", "merge_queue_entries",
 	}
 }
 

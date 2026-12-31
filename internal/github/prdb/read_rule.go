@@ -20,7 +20,7 @@ func (r *Reader) BranchRules(ctx context.Context, v Viewer, repoID int64) ([]Bra
 // BranchRule is the rule that applies to a branch of a repository the viewer
 // can see, one that exists or is a pull request's base; false when none does.
 func (r *Reader) BranchRule(ctx context.Context, v Viewer, repoID int64, branch string) (BranchRule, bool, error) {
-	return firstRule(r.branchRules(ctx, v, repoID, `AND id IN (SELECT rule_id FROM effective_rules WHERE repo_id = ? AND branch = ?)`, repoID, branch))
+	return firstRule(r.branchRules(ctx, v, repoID, `AND id IN (SELECT rule_id FROM branch_layers WHERE repo_id = ? AND branch = ?)`, repoID, branch))
 }
 
 // BranchRuleByID is a rule by its database ID, for node(id:); false when
@@ -46,7 +46,7 @@ func (r *Reader) RuleBranches(ctx context.Context, v Viewer, b BranchRule) (map[
 	if _, err := e.repo(ctx, b.RepoID); err != nil {
 		return nil, err
 	}
-	names, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT branch FROM effective_rules WHERE rule_id = ?`, b.ID)
+	names, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT branch FROM branch_layers WHERE repo_id = ? AND rule_id = ?`, b.RepoID, b.ID)
 	if err != nil {
 		return nil, err
 	}

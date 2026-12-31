@@ -207,14 +207,14 @@ func (x queuedPull) deleteBranch(tx statedb.Tx) {
 // runMergeQueue is the merge_queue system: planQueues after what can move a queue.
 func runMergeQueue(tx statedb.Tx, w write.Write, everywhere bool) {
 	if everywhere || prdomain.MovesQueues(w.Payload) {
-		planQueues(tx, w)
+		planQueues(tx, w, everywhere)
 	}
 }
 
 // planQueues brings every queue to where the write
 // leaves it. A group's branch is one like any other, so its layers are worked out
 // again.
-func planQueues(tx statedb.Tx, w write.Write) {
+func planQueues(tx statedb.Tx, w write.Write, everywhere bool) {
 	entries := queuedPulls(tx.DB, `TRUE`)
 	left := []write.Type{prdomain.TypePRDequeued, prdomain.TypeMergeGroupMerged, prdomain.TypeMergeGroupRefused} // their branches are gone already
 	if len(entries) == 0 && !slices.Contains(left, w.Type()) {
@@ -228,8 +228,7 @@ func planQueues(tx statedb.Tx, w write.Write) {
 		planQueue(tx, w, entries[:n])
 		entries = entries[n:]
 	}
-	runEffectiveRules(tx, w)
-	runBranchLayers(tx, w)
+	runBranchLayers(tx, w, everywhere)
 }
 
 // planQueue is planQueues for one queue with these entries.

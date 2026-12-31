@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
@@ -28,6 +29,7 @@ func tellingStories() map[string]func() *story.World {
 		"git's pushes":       gitsPushes,
 		"who counts":         whoCounts,
 		"who owns":           whoOwns,
+		"who pushed last":    whoPushedLast,
 		"the organisation's": theOrganisations,
 	}
 }
@@ -298,6 +300,41 @@ func whoOwns() *story.World {
 	return w
 }
 
+// whoPushedLast has bases move that ask for an approval of the last push, or a code owner's, in
+// each way that changes what a pull request into them has or spans while its head stays.
+func whoPushedLast() *story.World {
+	w, api, pr := askedWorld(prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, LastPush: true}, Deletions: true})
+	// The base takes in the first of two commits: whether that is a push isn't known (B9).
+	api.CreateRef("refs/heads/part", "feature")
+	api.Branch("feature").By("bob").Push(story.Commit("More").File("more.txt", "m\n"))
+	pr.By("carol").Approve("")
+	api.MoveRef("refs/heads/main", "part", false)
+	pr.By("carol").Approve("")
+	// One into a branch that goes, whose files have owners: an open one moves, a closed one stays.
+	api.Protect("feature", prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{CodeOwners: true}, Deletions: true})
+	for _, on := range []string{"open", "closed"} {
+		api.Branch(on).From("feature").By("bob").Push(story.Commit("On it").File(on+".go", "o\n"))
+		up := api.OpenPR("bob", "On it, "+on).Head(on).Base("feature")
+		up.Number()
+		if up.By("carol").Approve(""); on == "closed" {
+			up.Close()
+		}
+	}
+	pr.By("alice").Merge(gitmodel.Squash)
+	pr.By("alice").DeleteHeadBranch()
+	// And one that nothing has any more but a pull request as it was before a push that is on its way.
+	api.CreateRef("refs/heads/old", "main").Protect("old", prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, Deletions: true})
+	api.Branch("late").From("main").By("bob").Push(story.Commit("Late").File("late.txt", "l\n"))
+	late := api.OpenPR("bob", "Late").Head("late").Base("old")
+	late.Number()
+	w.Delays(consistency.Settings{PushVisibilityDelay: 60})
+	api.Branch("late").By("bob").Push(story.Commit("Later").File("late.txt", "later\n"))
+	late.Edit(nil, nil, new("main"))
+	api.DeleteRef("refs/heads/old")
+	late.By("carol").Approve("")
+	return w
+}
+
 // theOrganisations are the organisation domain's writes that change nothing of a pull
 // request, and that no other story here has.
 func theOrganisations() *story.World {
@@ -347,7 +384,6 @@ func theOrganisations() *story.World {
 	return w
 }
 
-// gitsPushes has git bring files with a branch it makes, and with one that it moves.
 // actionsConfiguration is the configuration of Actions (docs/actions-config.md), which
 // none of the narrow systems reads.
 func actionsConfiguration(do func(string, write.Payload), repo string) {
@@ -368,6 +404,7 @@ func actionsConfiguration(do func(string, write.Payload), repo string) {
 	do("alice", orgdomain.ActionsSettingsChanged{Org: "acme", RetentionDays: new(60)})
 }
 
+// gitsPushes has git bring files with a branch it makes, and with one that it moves.
 func gitsPushes() *story.World {
 	w, api, _ := askedWorld(prdomain.ProtectionRule{})
 	by := gitmodel.Signature{Name: "Bob", Email: "bob@example.com", When: w.Now()}

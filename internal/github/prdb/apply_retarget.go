@@ -33,7 +33,7 @@ const evAutoBaseChanged = "automatic_base_change_succeeded"
 // retargetedWhere selects the pull requests (as pulls.id) the cause with the
 // sequence in its one argument retargeted.
 const retargetedWhere = `id IN (SELECT i.pull_id FROM issue_events e JOIN issues i ON i.id = e.issue_id
-	WHERE e.seq = ? AND e.kind = '` + evAutoBaseChanged + `')`
+	WHERE e.seq = ?1 AND e.kind = '` + evAutoBaseChanged + `')`
 
 // retarget is one open pull request a cause moves: from its old base to the
 // new one.

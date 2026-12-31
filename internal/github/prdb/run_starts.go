@@ -97,7 +97,7 @@ func runRunStarts(tx statedb.Tx, w write.Write) {
 		return
 	}
 	if p, ok := w.Payload.(prdomain.WorkflowRunsDismissed); ok { // which its change forgot
-		missingChanged(tx, w, gatePulls{where: `repo_id = (SELECT id FROM repos WHERE full_name_key = ?2)`, args: []any{key(p.Repo)}})
+		missingChanged(tx, w, scope{`repo_id = ?1`, []any{repoIDOf(tx, p.Repo)}})
 		return
 	}
 	if p, ok := w.Payload.(prdomain.WorkflowRunsDue); ok {
@@ -115,9 +115,7 @@ func runRunStarts(tx statedb.Tx, w write.Write) {
 		return
 	}
 	// A run that couldn't be started is missing on whatever is at its commit.
-	missingChanged(tx, w, gatePulls{
-		where: `id IN (SELECT p.id FROM runs_not_started n JOIN pulls p ON p.repo_id = n.repo_id AND p.head_sha = n.sha WHERE n.seq = ?2)`, args: []any{w.Seq},
-	})
+	missingChanged(tx, w, scope{`id IN (SELECT p.id FROM runs_not_started n JOIN pulls p ON p.repo_id = n.repo_id AND p.head_sha = n.sha WHERE n.seq = ?1)`, []any{w.Seq}})
 }
 
 // forgetNotStarted forgets the runs that couldn't be started where the harness has turned that
@@ -128,14 +126,14 @@ func forgetNotStarted(tx statedb.Tx, w write.Write) {
 			continue
 		}
 		tx.ExecAll(`DELETE FROM runs_not_started WHERE repo_id = ?`, repo)
-		missingChanged(tx, w, gatePulls{where: `repo_id = ?2`, args: []any{repo}})
+		missingChanged(tx, w, scope{`repo_id = ?1`, []any{repo}})
 	}
 }
 
 // missingChanged has what the missing runs hold worked out again: the gate of these pull requests,
 // and what the entries of the merge queues wait for, whose groups may be what a run is missing on.
-func missingChanged(tx statedb.Tx, w write.Write, in gatePulls) {
-	planQueues(tx, w)
+func missingChanged(tx statedb.Tx, w write.Write, in scope) {
+	planQueues(tx, w, false)
 	gateAgain(tx, w, in)
 }
 
