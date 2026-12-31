@@ -27,19 +27,6 @@ import (
 // (reported; rest.msgDeploymentActive).
 const msgDeploymentActive = "We cannot delete an active deployment unless it is the only deployment in a given environment."
 
-// deploymentWriteRepo is the repository a deployment mutation writes to, once
-// the viewer may: write permission, which an App has as deployments write
-// (the check checks it), else FORBIDDEN.
-func deploymentWriteRepo(ctx context.Context, repo orgdb.Repo, mutation string) error {
-	if !isBot(viewerOf(ctx)) && !repo.Permission.AtLeast(orgdomain.Write) {
-		return noPermission(viewerOf(ctx), mutation)
-	}
-	if repo.Archived {
-		return notImplementedArg("Mutation." + lowerFirst(mutation) + " on an archived repository")
-	}
-	return nil
-}
-
 func deploymentRefusals(ctx context.Context, mutation string, cases ...refusalCase) refusals {
 	field := "Mutation." + lowerFirst(mutation)
 	return refusals{
@@ -71,7 +58,7 @@ func (r *Resolver) writableDeployment(ctx context.Context, id, mutation string) 
 	if err != nil {
 		return repo, d, fail(err, missing)
 	}
-	return repo, d, deploymentWriteRepo(ctx, repo, mutation)
+	return repo, d, r.mayWriteRepo(ctx, mutation, repo, id, orgdomain.Write)
 }
 
 // CreateDeployment is REST's repos/create-deployment, of a ref named by its
@@ -96,7 +83,7 @@ func (m mutationResolver) CreateDeployment(ctx context.Context, input model.Crea
 	if refRepo.ID != repo.ID {
 		return nil, notImplementedArg("Mutation.createDeployment with a ref of another repository")
 	}
-	if err := deploymentWriteRepo(ctx, repo, mutation); err != nil {
+	if err := m.r.mayWriteRepo(ctx, mutation, repo, input.RepositoryID, orgdomain.Write); err != nil {
 		return nil, err
 	}
 	prefix, name := refSplit(g.Name)

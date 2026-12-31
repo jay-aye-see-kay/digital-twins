@@ -209,16 +209,6 @@ func (r *Resolver) environmentNode(ctx context.Context, id string) (model.Node, 
 // FORBIDDEN as for the other mutations, and what the check refuses is not
 // implemented, as REST's 422s are.
 
-func (r *Resolver) environmentAdmin(ctx context.Context, repo orgdb.Repo, mutation string) error {
-	if !isBot(viewerOf(ctx)) && !repo.Permission.AtLeast(orgdomain.Admin) {
-		return noPermission(viewerOf(ctx), mutation)
-	}
-	if repo.Archived {
-		return notImplementedArg("Mutation." + lowerFirst(mutation) + " on an archived repository")
-	}
-	return nil
-}
-
 func environmentRefusals(ctx context.Context, mutation string) refusals {
 	field := "Mutation." + lowerFirst(mutation)
 	unknown := func() error {
@@ -281,7 +271,7 @@ func (m mutationResolver) CreateEnvironment(ctx context.Context, input model.Cre
 	if err != nil {
 		return nil, err
 	}
-	if err := m.r.environmentAdmin(ctx, repo, mutation); err != nil {
+	if err := m.r.mayWriteRepo(ctx, mutation, repo, input.RepositoryID, orgdomain.Admin); err != nil {
 		return nil, err
 	}
 	if _, err := m.r.pulls.Environment(ctx, viewerOf(ctx), repo.ID, input.Name); errors.Is(err, prdb.ErrNotFound) {
@@ -315,7 +305,7 @@ func (r *Resolver) writableEnvironment(ctx context.Context, id, mutation string)
 	if err != nil {
 		return repo, e, fail(err, missing)
 	}
-	return repo, e, r.environmentAdmin(ctx, repo, mutation)
+	return repo, e, r.mayWriteRepo(ctx, mutation, repo, id, orgdomain.Admin)
 }
 
 // UpdateEnvironment changes what its input names of an environment's wait
