@@ -75,7 +75,7 @@ func withEffects(extra map[string][]write.Type) map[string][]write.Type {
 // As run's, only the writes pr-bumps sends claim their writes (sent):
 // updateIssue's issue_labeled mustn't take the lab's REST label acts.
 func replayWith(claims map[string][]write.Type, wrap func(http.Handler) http.Handler) ([]StepResult, error) {
-	plan, err := lab.NewPlan()
+	plan, err := labPlan()
 	if err != nil {
 		return nil, fmt.Errorf("plan: %w", err)
 	}

@@ -102,10 +102,13 @@ func Run(ctx context.Context, root string) (*Report, error) {
 	return run(ctx, root, table.Effects(), nil)
 }
 
+// labPlan is the lab, told once a process: nobody changes its plan.
+var labPlan = sync.OnceValues(lab.NewPlan) //nolint:gochecknoglobals // the lab is always the same
+
 // run is Run with the table of implemented writes and a wrapper for the
 // twin's handler given, so a test can implement a write without the server.
 func run(ctx context.Context, root string, effects map[string][]write.Type, wrap func(http.Handler) http.Handler) (*Report, error) {
-	plan, err := lab.NewPlan()
+	plan, err := labPlan()
 	if err != nil {
 		return nil, fmt.Errorf("%w: lab world: %w", ErrReplay, err)
 	}
