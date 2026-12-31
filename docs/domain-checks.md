@@ -45,7 +45,7 @@ The actor is always recorded. A repository the actor can't see is unknown (`ErrR
 
 | Write | Actor needs | Notes |
 | --- | --- | --- |
-| `status_posted` (repo, sha, state, context, description, target URL) | write (a user, or an App with `statuses:write`) | **Built** (in `prdomain`: it needs the git store; [checks](checks.md)). The SHA must be a commit of the repository (422 otherwise); at most 1000 statuses per SHA and context, contexts ignoring case (the 1001st is a 422) |
+| `status_posted` (repo, sha, state, context, description, target URL) | write (a user, or an App with `statuses:write`) | **Built** (in `prdomain`: it needs the git store; [checks](checks.md)). The SHA must be a commit of the repository (422 otherwise), or a pull request's test merge, as for a check suite, a check run or a deployment (**believed**: [capture](../tasks/backlog/capture-pull-extras.md)); at most 1000 statuses per SHA and context, contexts ignoring case (the 1001st is a 422) |
 | `check_suite_created` (repo, head SHA, App) | an App installation with `checks:write` | **Built**. One per App per head SHA in a repository. The twin returns the existing suite on a duplicate request; whether GitHub ever creates a second suite remains open (C4) |
 | `workflow_run_requested` (repo, workflow path and name, event, SHA, branch, title, jobs) | who triggered it: anyone who can read the repository; through a story only | **Built**. A suite of Actions', one per run. [Its model](actions.md#causes) |
 | `workflow_run_cancel_requested` (run, force) | a user with write, an App with `actions:write`; the twin when [the run is out of time](actions.md#what-the-clock-does) | **Built**. The jobs it ends are [writes of the twin's](actions.md#cancelling) |

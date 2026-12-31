@@ -41,9 +41,10 @@ func checksWriter(db statedb.DB, w write.Write, repo string) (orgdb.RepoAccess, 
 	return grantAccess(db, w, repo, "checks", fmt.Errorf("%w: %q on %s", prdomain.ErrCheckPermission, w.Actor, repo))
 }
 
-// hasCommit refuses a commit that the repository hasn't got.
+// hasCommit refuses a commit that the repository hasn't got. A pull request's test merge is one it
+// has, as commitBySHA reads it: a CI system that builds refs/pull/N/merge reports on that (believed).
 func hasCommit(db statedb.DB, a orgdb.RepoAccess, sha, named string) error {
-	if !db.Has(`SELECT 1 FROM git_commits WHERE repo_id = ? AND sha = ?`, a.ID, sha) {
+	if !db.Has(`SELECT 1 FROM git_commits WHERE repo_id = ?1 AND sha = ?2 UNION ALL SELECT 1 FROM test_merges WHERE repo_id = ?1 AND sha = ?2`, a.ID, sha) {
 		return fmt.Errorf("%w: commit %s in %s", write.ErrReference, sha, named)
 	}
 	return nil

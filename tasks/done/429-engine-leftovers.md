@@ -63,4 +63,4 @@ Each only if it proves right and simpler or faster; what doesn't is dropped, wit
 - **Column names and types, which the SQLite driver reads for each query** (425's profile). `modernc.org/sqlite` does it as it makes the rows (`newRows`), whether anybody asks or not, with no option against it. Ours only forwarded them, so taking that away saves lines and no time. The mend is upstream: do it when first asked.
 - **The `errors.Is(err, ErrNotFound)` and then `err != nil` of handlers.** Most could be one check now, but it is the same two lines for whoever reads them, and holds if a reader refuses something more.
 
-**For later**: [a status on a test merge](../backlog/status-on-a-test-merge.md) is a 500, as it was before.
+**For later**: a status on a test merge is a 500, as it was before (fixed since: `TestConsumerReportsOnTestMerge`).

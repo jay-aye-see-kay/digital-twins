@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
@@ -46,7 +47,7 @@ func checkDeploymentCreated(db statedb.DB, w write.Write, p prdomain.DeploymentC
 	}
 	if p.Merges() {
 		store := loadStore(db, a.ID)
-		if tip, ok := store.Tip(a.DefaultBranch); ok && !store.IsAncestor(tip.SHA, p.SHA) {
+		if tip, ok := store.Tip(a.DefaultBranch); ok && !contains(db, a.ID, store, p.SHA, tip.SHA) {
 			return prdomain.UnmodelledDeployment("auto_merge of %s into %s, which is behind it: the merge GitHub makes, or its 409 for a conflict, isn't modelled (send \"auto_merge\": false)", a.DefaultBranch, p.Ref)
 		}
 	}
@@ -55,6 +56,16 @@ func checkDeploymentCreated(db statedb.DB, w write.Write, p prdomain.DeploymentC
 	}
 	contexts := deploymentContexts(db, a.ID, p.SHA, ts(w))
 	return p.Meets(contexts)
+}
+
+// contains says whether an ancestor is behind a commit, which may be a pull request's test merge:
+// the store hasn't got that, but has its parents.
+func contains(db statedb.DB, repoID int64, store *gitmodel.Store, sha, ancestor string) bool {
+	var base, head string
+	if db.Get(`SELECT base_sha, head_sha FROM test_merges WHERE repo_id = ? AND sha = ?`, []any{repoID, sha}, &base, &head) {
+		return store.IsAncestor(ancestor, base) || store.IsAncestor(ancestor, head)
+	}
+	return store.IsAncestor(ancestor, sha)
 }
 
 // deploymentContexts are a commit's contexts as a deployment verifies them (believed;
