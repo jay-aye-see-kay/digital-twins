@@ -8,6 +8,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
@@ -35,7 +36,8 @@ var errJobs = errors.New("the kept jobs of a run aren't what a load gives")
 // CheckKeptJobs compares the jobs that are kept of every run that isn't over with its rows.
 func CheckKeptJobs(db statedb.DB) error {
 	for _, suite := range statedb.All(db, statedb.Column[int64], `SELECT suite_id FROM running`) {
-		if kept, read := jobsNow(db, suite), readJobs(db, suite); !reflect.DeepEqual(kept, read) {
+		run, _ := runNow(db, suite, time.Time{})
+		if kept, read := run.Jobs, readJobs(db, suite); !reflect.DeepEqual(kept, read) {
 			return fmt.Errorf("%w: %d: %+v, want %+v", errJobs, suite, kept, read)
 		}
 	}

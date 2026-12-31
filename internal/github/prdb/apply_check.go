@@ -316,6 +316,8 @@ func applyCheckRunUpdated(tx statedb.Tx, w write.Write, p prdomain.CheckRunUpdat
 	}
 	if p.StartedAt != nil {
 		set["started_at"] = statedb.FormatTime(*p.StartedAt)
+	} else if p.Runner != nil { // a job starts as it gets one
+		set["started_at"] = ts(w)
 	}
 	if p.DetailsURL != nil {
 		set["details_url"] = *p.DetailsURL

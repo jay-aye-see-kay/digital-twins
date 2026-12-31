@@ -73,7 +73,6 @@ func runOwed(tx statedb.Tx, w write.Write) {
 
 // followOwed offers what is owed.
 func followOwed(db statedb.DB, offer func(write.Draft) (goOn bool)) {
-	_, now := db.LastWrite()
 	for _, d := range statedb.All(db, func(r *sql.Rows) (d write.Draft, err error) {
 		var kind, repo string
 		var number int
@@ -89,8 +88,10 @@ func followOwed(db statedb.DB, offer func(write.Draft) (goOn bool)) {
 		FROM owed w LEFT JOIN pulls p ON p.id = w.pull_id LEFT JOIN actors a ON a.id = p.merged_by_id LEFT JOIN repos r ON r.id = p.repo_id LEFT JOIN actors o ON o.id = r.owner_id
 		ORDER BY w.id`) {
 		// A queue lands several at once, and the deletion of one's head can leave another's to be kept.
-		if p, ok := d.Payload.(prdomain.HeadRefDeleted); ok && checkHeadRefDeleted(db, write.Write{At: now, Actor: d.Actor}, p) != nil {
-			continue
+		if p, ok := d.Payload.(prdomain.HeadRefDeleted); ok {
+			if _, now := db.LastWrite(); checkHeadRefDeleted(db, write.Write{At: now, Actor: d.Actor}, p) != nil {
+				continue
+			}
 		}
 		if !offer(d) {
 			return

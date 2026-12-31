@@ -46,7 +46,9 @@ type happened struct {
 // whatHappened takes what the rows say of the write alone, until the next.
 func whatHappened(tx statedb.Tx, w write.Write) happened {
 	h := happened{db: tx.DB, write: w, was: takeBefore(tx)}
-	h.over = statedb.All(tx.DB, statedb.Column[int64], `DELETE FROM running WHERE over RETURNING suite_id`)
+	if tx.Has(`SELECT 1 FROM running WHERE over`) { // as nearly never
+		h.over = statedb.All(tx.DB, statedb.Column[int64], `DELETE FROM running WHERE over RETURNING suite_id`)
+	}
 	slices.Sort(h.over)
 	return h
 }

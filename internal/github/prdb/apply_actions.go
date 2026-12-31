@@ -304,8 +304,7 @@ func headsOfRun(db statedb.DB, repo int64, p prdomain.WorkflowRunRequested) []sq
 }
 
 // reportJob records what a report on an Actions job has that no other App's run
-// does: its steps, its log, its artifacts, and the runner it was given, when it also started
-// unless the report says when.
+// does: its steps, its log, its artifacts, and the runner it was given.
 func reportJob(tx statedb.Tx, w write.Write, p prdomain.CheckRunUpdated) {
 	r := p.Runner
 	if p.Conclusion != "" {
@@ -322,10 +321,6 @@ func reportJob(tx statedb.Tx, w write.Write, p prdomain.CheckRunUpdated) {
 	}
 	tx.Exec(`INSERT INTO job_runners (run_id, id, name, group_id, group_name) VALUES (?, ?, ?, ?, ?)`,
 		p.Run, r.ID, r.Name, r.GroupID, r.GroupName)
-	if p.StartedAt != nil {
-		return
-	}
-	tx.Exec(`UPDATE check_runs SET started_at = ? WHERE id = ?`, ts(w), p.Run)
 }
 
 // cancelSteps ends the steps of a job that was cancelled with no more said of them, as

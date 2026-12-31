@@ -63,14 +63,16 @@ func waitersChange(name, what, row string) string {
 func runNow(db statedb.DB, suite int64, at time.Time) (r prdomain.RunNow, ok bool) {
 	r = prdomain.RunNow{At: at, Suite: suite, Holds: map[string]prdomain.GroupMember{}}
 	var repo int64
-	if !db.Get(`SELECT s.repo_id, o.login || '/' || p.name, r.run_id, s.head_sha, COALESCE(s.head_branch, ''), a.attempt, a.started_at, by.login, a.stop, a.waits, a.evicted
+	var version int
+	if !db.Get(`SELECT s.repo_id, o.login || '/' || p.name, r.run_id, s.head_sha, COALESCE(s.head_branch, ''), a.attempt, a.started_at, by.login, a.stop, a.waits, a.evicted,
+			COALESCE((SELECT version FROM running WHERE suite_id = r.suite_id AND NOT over), 0)
 		FROM workflow_runs r JOIN workflow_attempts a ON a.suite_id = r.suite_id AND a.attempt = r.run_attempt
 			JOIN check_suites s ON s.id = r.suite_id JOIN repos p ON p.id = s.repo_id JOIN actors o ON o.id = p.owner_id JOIN actors by ON by.id = a.actor_id WHERE r.suite_id = ?`, []any{suite},
-		&repo, &r.Repo, &r.Run, &r.SHA, &r.Ref, &r.Attempt, statedb.ScanTime(&r.Asked), &r.By, &r.Stop, &r.Waits, &r.Evicted) {
+		&repo, &r.Repo, &r.Run, &r.SHA, &r.Ref, &r.Attempt, statedb.ScanTime(&r.Asked), &r.By, &r.Stop, &r.Waits, &r.Evicted, &version) {
 		return r, false
 	}
 	r.Plan = statedb.Must(workflowPlan(db.Context(), db, suite))
-	r.Jobs = jobsNow(db, suite)
+	r.Jobs = jobsNow(db, suite, version)
 	for _, j := range r.Plan {
 		if j.Concurrency == nil {
 			continue
@@ -93,9 +95,9 @@ type keptJobs map[int64]struct {
 
 // jobsNow are the jobs of a run's latest attempt that exist, by their place in its plan. A report of
 // one asks for them several times, before it is made and after, so they are kept until one changes.
-func jobsNow(db statedb.DB, suite int64) (jobs map[int]prdomain.JobNow) {
-	var version int
-	if !db.Get(`SELECT version FROM running WHERE suite_id = ? AND NOT over`, []any{suite}, &version) {
+// version is that of its row of running, 0 for a run that is over.
+func jobsNow(db statedb.DB, suite int64, version int) (jobs map[int]prdomain.JobNow) {
+	if version == 0 {
 		return readJobs(db, suite)
 	}
 	keepJobs(db, func(kept keptJobs) {
