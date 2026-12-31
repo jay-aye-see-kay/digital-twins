@@ -607,7 +607,7 @@ func (r *Reader) Commits(ctx context.Context, v Viewer, pullID int64, page state
 	return mapPaged(paged, func(sha string) (PullCommit, error) {
 		c := e.commit(ctx, ref.RepoID, sha)
 		c.NodeRepoID = headRepo
-		return PullCommit{PullRef: ref, Commit: c}, err
+		return PullCommit{PullRef: ref, Commit: c}, nil
 	})
 }
 
