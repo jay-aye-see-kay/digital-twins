@@ -11,7 +11,7 @@ import (
 const size = 8
 
 // What the downloads API asks: of what was told, days that aren't over among it. Which of them an
-// answer may show is its reader's to say (Delay).
+// answer may show is for who asks (Delay).
 
 // Delay is how many seconds after midnight a day's counts land.
 func Delay(db statedb.DB) int64 {

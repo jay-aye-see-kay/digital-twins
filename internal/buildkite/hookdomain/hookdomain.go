@@ -28,7 +28,7 @@ func Module() statedb.Module {
 			statedb.Found(checkServiceEnabled, applyServiceEnabled),
 			statedb.Found(checkServiceDisabled, applyServiceDisabled),
 			statedb.Found(checkServiceDeleted, applyServiceDeleted),
-			statedb.Checked(checkDeliveryAttempted, nil),
+			statedb.Checked(checkDeliveryAttempted, nil), // what came of it is the outbox's to keep
 		},
 	}
 }
