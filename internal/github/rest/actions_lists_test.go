@@ -243,8 +243,8 @@ func TestActionsRunsAreTheirOwn(t *testing.T) {
 func TestActionsRunsCounted(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	head := statusHead(t, f)
 	const more = 2600
+	head := str(t, f.get(alice, "/repos/acme/api/commits/main").object(t), "sha") // no pull request's, whose gate would read all of them after each
 	for range more {
 		f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/many.yml", Name: "Many", Event: "schedule", SHA: head, Branch: "rework-config", Title: "T", Jobs: []prdomain.PlannedJob{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
 	}
