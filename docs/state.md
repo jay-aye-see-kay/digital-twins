@@ -97,7 +97,7 @@ func checkWorkflowRunCancelRequested(db statedb.DB, w write.Write, p prdomain.Wo
 }
 ```
 
-**The change** marks the attempt as asked to stop, and no more. It has no error to give. **A system** (`run_steps`) sees that the run changed and keeps whether it has something to do now, and when time next brings something on. **The follow-up** (`followRuns`) then offers what that is, one write at a time: a queued job cancelled, then the next. **The deadline** (`runsDue`) offers the end of the job that never answers, at the time it runs out.
+**The change** marks the attempt as asked to stop, and no more. It has no error to give. **A system** (`run_steps`) sees that the run changed and keeps its status, whether it has something to do now, and when time next brings something on. **The follow-up** (`followRuns`) then offers what that is, one write at a time: a queued job cancelled, then the next. **The deadline** (`runsDue`) offers the end of the job that never answers, at the time it runs out.
 
 All of them, and the check of what a runner reports, ask one function, `runNow`, and one pure rule on it, `RunNow.Next` or `RunNow.Due`. That is the point of the pattern: **one function for each question**, whoever asks.
 

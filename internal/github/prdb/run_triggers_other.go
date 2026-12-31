@@ -681,31 +681,23 @@ type ranNow struct {
 	first                  string // who triggered it
 	number, attempt        int
 	chained                int
-	stop                   prdomain.Stop
-	waits                  bool
+	status, conclusion     string
 }
 
 func runAt(db statedb.DB, suite int64) (r ranNow, ok bool) {
 	r.suite = suite
-	return r, db.Get(`SELECT wr.run_id, s.repo_id, wr.workflow_name, w.path, wr.event, COALESCE(s.head_branch, ''), s.head_sha, wr.display_title, b.login, f.login, wr.run_number, wr.run_attempt, wr.chained, a.stop, a.waits
+	return r, db.Get(`SELECT wr.run_id, s.repo_id, wr.workflow_name, w.path, wr.event, COALESCE(s.head_branch, ''), s.head_sha, wr.display_title, b.login, f.login, wr.run_number, wr.run_attempt, wr.chained, a.status, a.conclusion
 		FROM workflow_runs wr JOIN check_suites s ON s.id = wr.suite_id JOIN workflows w ON w.id = wr.workflow_id JOIN workflow_attempts a ON a.suite_id = wr.suite_id AND a.attempt = wr.run_attempt
 			JOIN actors b ON b.id = a.actor_id JOIN actors f ON f.id = s.trigger_actor_id WHERE wr.suite_id = ?`, []any{suite},
-		&r.id, &r.repo, &r.name, &r.path, &r.event, &r.branch, &r.sha, &r.title, &r.by, &r.first, &r.number, &r.attempt, &r.chained, &r.stop, &r.waits)
+		&r.id, &r.repo, &r.name, &r.path, &r.event, &r.branch, &r.sha, &r.title, &r.by, &r.first, &r.number, &r.attempt, &r.chained, &r.status, &r.conclusion)
 }
 
 // runFields are the workflow run of a workflow_run, and its workflow.
 func runFields(db statedb.DB, repo orgdb.RepoAccess, r ranNow) []workflowplan.Field {
 	text, number := workflowplan.Text, func(n int64) workflowplan.Value { return workflowplan.Number(float64(n)) }
-	jobs := statedb.Must(runJobs(db.Context(), db, r.suite))
-	plan := statedb.Must(workflowPlan(db.Context(), db, r.suite))
-	status, end := plan.State(jobs, r.stop, r.waits)
-	conclusion := workflowplan.Null()
-	if end != "" {
-		conclusion = text(string(end))
-	}
 	run := []workflowplan.Field{
 		field("id", number(r.id)), field("check_suite_id", number(r.suite)), field("name", text(r.name)), field("path", text(r.path)),
-		field("event", text(r.event)), field("status", text(string(status))), field("conclusion", conclusion),
+		field("event", text(r.event)), field("status", text(r.status)), field("conclusion", textOrNull(r.conclusion)),
 		field("head_branch", text(r.branch)), field("head_sha", text(r.sha)), field("run_attempt", number(int64(r.attempt))), field("run_number", number(int64(r.number))),
 		field("display_title", text(r.title)), field("html_url", text(webURL(repo, "actions/runs", r.id))),
 		field("actor", accountValue(db, r.first)), field("triggering_actor", accountValue(db, r.by)), field("repository", repoValue(repo)),

@@ -3,7 +3,6 @@ package prdb
 import (
 	"cmp"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -248,9 +247,8 @@ func (s *starting) note(tx statedb.Tx, repo int64, n prdomain.NotStarted) {
 			return
 		}
 	}
-	told := statedb.Must(json.Marshal(n)) //nolint:musttag // the twin's own, read back as it was written
 	s.noted = true
-	tx.Exec(`INSERT INTO runs_not_started (seq, repo_id, sha, none, told) VALUES (?, ?, ?, ?, ?)`, s.write.Seq, repo, n.SHA, n.None, string(told))
+	tx.Exec(`INSERT INTO runs_not_started (seq, repo_id, sha, none, told) VALUES (?, ?, ?, ?, ?)`, s.write.Seq, repo, n.SHA, n.None, inJSON(n))
 }
 
 // missing is a run of a workflow that isn't started for the trigger.

@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"encoding/json"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
@@ -71,8 +70,7 @@ func noteBefore(tx statedb.Tx, w write.Write) {
 	default:
 		return
 	}
-	told := statedb.Must(json.Marshal(was)) //nolint:musttag // the twin's own, read back as it was written
-	tx.Exec(`INSERT INTO was_before (told) VALUES (?)`, string(told))
+	tx.Exec(`INSERT INTO was_before (told) VALUES (?)`, inJSON(was))
 }
 
 func takeBefore(tx statedb.Tx) (was wasBefore) {

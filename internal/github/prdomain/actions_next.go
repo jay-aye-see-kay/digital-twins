@@ -71,8 +71,13 @@ func (r RunNow) jobs() RunJobs {
 // Over says that the run has completed, and that nothing is left to say of its deployments.
 func (r RunNow) Over() bool { return r.completed() && r.deploying() == nil }
 
+// State is the run's status and conclusion (Plan.State).
+func (r RunNow) State() (CheckStatus, CheckConclusion) {
+	return r.Plan.State(r.jobs(), r.Stop, r.Waits)
+}
+
 func (r RunNow) completed() bool {
-	status, _ := r.Plan.State(r.jobs(), r.Stop, r.Waits)
+	status, _ := r.State()
 	return status == CheckCompleted
 }
 

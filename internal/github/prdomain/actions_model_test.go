@@ -47,6 +47,7 @@ func (j *modelJob) outcome() string {
 }
 
 type modelRun struct {
+	past  []string // how each attempt before this one ended
 	jobs  []*modelJob
 	stop  string
 	ended int
@@ -229,15 +230,19 @@ func randomPlan(r *rng.Source) prdomain.Plan {
 	return slices.Concat(groups...)
 }
 
-// checkModel compares the run as the domain has it with the model.
-func (a *actionsLog) checkModel(m *modelRun, attempt int, did []string) {
+// checkModel compares the run as the domain has it with the model, and what is kept of every attempt.
+func (a *actionsLog) checkModel(m *modelRun, did []string) {
 	a.t.Helper()
+	kept := a.Strings(`SELECT trim(status || ' ' || conclusion) FROM workflow_attempts WHERE suite_id = ? ORDER BY attempt`, a.suite)
+	if want := append(slices.Clone(m.past), strings.TrimSpace(m.state())); !slices.Equal(kept, want) {
+		a.t.Fatalf("after %s\nthe attempts are kept as %q, want %q", strings.Join(did, ", "), kept, want)
+	}
 	s := a.domain.CheckSuites("acme/api")[a.suite]
 	status, conclusion := s.Plan.State(s.Jobs, s.Stop, s.Waits)
 	line := func(place int, phase, end string, mine, whole bool) string {
 		return fmt.Sprintf(" %d:%s/%s/%t/%t", place, phase, end, mine, whole)
 	}
-	got, want := fmt.Sprintf("%d %s %s", s.Attempt, status, conclusion), fmt.Sprintf("%d %s", attempt, m.state())
+	got, want := fmt.Sprintf("%d %s %s", s.Attempt, status, conclusion), fmt.Sprintf("%d %s", len(m.past)+1, m.state())
 	var gotSb230 strings.Builder
 	var wantSb230 strings.Builder
 	for i, j := range m.jobs {
@@ -267,16 +272,17 @@ func TestRunsBesideAModel(t *testing.T) {
 		conds := randomConds(r, p)
 		a, m := playRun(t, p), newModelRun(p, conds)
 		m.settle()
-		attempt, did := 1, []string{"requested"}
+		did := []string{"requested"}
 		past := map[int64]checkRow{}
-		a.checkModel(m, attempt, did)
+		a.checkModel(m, did)
 		for range 60 {
 			var what string
-			if over := strings.HasPrefix(m.state(), "completed"); over && attempt > 5 {
+			if over := strings.HasPrefix(m.state(), "completed"); over && len(m.past) > 4 {
 				break
 			} else if over {
+				ended := m.state()
 				if what = a.rerunBeside(m, r, past); !strings.HasPrefix(what, "refused") {
-					attempt++
+					m.past = append(m.past, ended)
 				}
 			} else {
 				what = a.stepBeside(m, r, p)
@@ -291,7 +297,7 @@ func TestRunsBesideAModel(t *testing.T) {
 			seen[kind]++
 			did = append(did, what)
 			m.settle()
-			a.checkModel(m, attempt, did)
+			a.checkModel(m, did)
 		}
 
 		for id, was := range past {

@@ -51,9 +51,8 @@ func writeRulesetVersion(tx statedb.Tx, w write.Write, rulesetID int64, repo str
 	if p := r.Rules.PullRequest; p != nil && p.Reviews.Dismissers != nil {
 		may = listedActors(*p.Reviews.Dismissers)
 	}
-	kept := func(v any) string { return string(statedb.Must(json.Marshal(v))) }
 	tx.Exec(`INSERT INTO ruleset_versions (id, ruleset_id, repo_id, actor_id, at, says, bypass_ids, dismisser_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		w.Seq, rulesetID, repoID, by, ts(w), kept(r.Kept()), kept(idsNamed(tx.DB, owner, r.Bypass)), kept(idsNamed(tx.DB, owner, may)))
+		w.Seq, rulesetID, repoID, by, ts(w), inJSON(r.Kept()), inJSON(idsNamed(tx.DB, owner, r.Bypass)), inJSON(idsNamed(tx.DB, owner, may)))
 }
 
 // idsNamed are the database IDs of whoever is named, 0 for a role or the

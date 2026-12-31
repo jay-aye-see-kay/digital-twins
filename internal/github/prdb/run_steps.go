@@ -34,7 +34,7 @@ func runStepFeature() feature {
 		// Whatever writes what a run's next step follows from says so, so that no code that
 		// does can leave it out.
 		`CREATE TRIGGER running_asked AFTER INSERT ON workflow_attempts BEGIN INSERT INTO running (suite_id) VALUES (new.suite_id) ON CONFLICT DO UPDATE SET changed = 1; END`,
-		changes("asked", "UPDATE ON workflow_attempts", "new.suite_id", ""),
+		changes("asked", "UPDATE OF stop, waits, evicted ON workflow_attempts", "new.suite_id", ""),
 		changes("job_made", "INSERT ON check_runs", "new.suite_id", "WHEN new.job IS NOT NULL "),
 		changes("job", "UPDATE ON check_runs", "new.suite_id", "WHEN new.job IS NOT NULL "),
 		changes("group_come", "INSERT ON concurrency_members", "new.suite_id", ""),
@@ -75,8 +75,8 @@ func runNow(db statedb.DB, suite int64, at time.Time) (r prdomain.RunNow, ok boo
 		prdomain.JobNow
 	}
 	for _, j := range statedb.All(db, func(row *sql.Rows) (j placed, err error) {
-		var queued, began, told, since, outputs *string
-		if err := row.Scan(&j.place, &j.ID, &j.Attempt, &j.Status, &j.Conclusion, &j.Copied, &j.Unexpanded, &queued, &began, &told, &j.Evicted, &j.Entered, &outputs, &j.Ended, &since, &j.Reviewed, &j.Deployment, &j.Deleted, &j.Protected, &j.Deployed, &j.EnvironmentURL); err != nil {
+		var queued, began, told, since *string
+		if err := row.Scan(&j.place, &j.ID, &j.Attempt, &j.Status, &j.Conclusion, &j.Copied, &j.Unexpanded, &queued, &began, &told, &j.Evicted, &j.Entered, statedb.ScanJSON(&j.Outputs), &j.Ended, &since, &j.Reviewed, &j.Deployment, &j.Deleted, &j.Protected, &j.Deployed, &j.EnvironmentURL); err != nil {
 			return j, err
 		}
 		for text, into := range map[*string]*time.Time{queued: &j.Queued, began: &j.Began, told: &j.Told, since: &j.Since} {
@@ -86,11 +86,7 @@ func runNow(db statedb.DB, suite int64, at time.Time) (r prdomain.RunNow, ok boo
 				}
 			}
 		}
-		if outputs == nil {
-			return j, nil
-		}
-		j.Outputs = map[string]string{}
-		return j, unmarshalList(*outputs, &j.Outputs)
+		return j, nil
 	}, `SELECT c.job, c.id, c.attempt, c.status, COALESCE(c.conclusion, ''), c.copy_of IS NOT NULL, c.unexpanded, c.queued_at, c.began_at, c.told_at, c.evicted,
 			EXISTS (SELECT 1 FROM concurrency_members m WHERE m.run_id = c.id), COALESCE(c.outputs, IIF(c.no_outputs, '{}', NULL)), COALESCE(c.ended_seq, 0),
 			c.waiting_since, c.reviewed, c.deployment_id, c.deployment_id <> 0 AND NOT EXISTS (SELECT 1 FROM deployments d WHERE d.id = c.deployment_id), COALESCE((SELECT NOT d.latest_only FROM deployments d WHERE d.id = c.deployment_id), 0), c.deployed, c.environment_url
@@ -115,8 +111,8 @@ func runNow(db statedb.DB, suite int64, at time.Time) (r prdomain.RunNow, ok boo
 	return r, true
 }
 
-// runRunSteps is the run_steps system: it looks at the runs that the write changed, and tells the
-// runner rules of their jobs. One that is over leaves its concurrency group, which changes the next.
+// runRunSteps is the run_steps system: it looks at the runs that the write changed, writes what state
+// they are in, and tells the runner rules of their jobs. One that is over leaves its concurrency group, which changes the next.
 func runRunSteps(tx statedb.Tx, w write.Write) {
 	switch w.Payload.(type) {
 	case prdomain.WorkflowRunDeleted, orgdomain.RepoDeleted:
@@ -126,6 +122,8 @@ func runRunSteps(tx statedb.Tx, w write.Write) {
 	for tx.Get(`SELECT suite_id FROM running WHERE changed ORDER BY id LIMIT 1`, nil, &suite) {
 		r, ok := runNow(tx.DB, suite, w.At)
 		tellRunners(tx, w, r)
+		status, conclusion := r.State()
+		tx.ExecAll(`UPDATE workflow_attempts SET status = ?, conclusion = ? WHERE suite_id = ? AND attempt = ?`, string(status), string(conclusion), suite, r.Attempt)
 		if !ok || r.Over() {
 			tx.Exec(`UPDATE running SET changed = 0, acts = 0, due = NULL, over = 1 WHERE suite_id = ?`, suite)
 			leaveGroup(tx, w, suite)

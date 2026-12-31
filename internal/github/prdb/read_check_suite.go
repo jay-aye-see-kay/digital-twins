@@ -104,7 +104,7 @@ func (e *env) suitesOf(ctx context.Context, rows []checkSuiteRow) ([]CheckSuite,
 	for i, x := range rows {
 		suites[i] = x.suite.ID
 	}
-	runs, err := suiteRuns(ctx, e.db, suites, latestAttempt)
+	runs, err := latestRuns(ctx, e.db, suites)
 	if err != nil {
 		return nil, err
 	}
@@ -122,54 +122,27 @@ func (e *env) suitesOf(ctx context.Context, rows []checkSuiteRow) ([]CheckSuite,
 	return out, nil
 }
 
-// suiteRunsNow are a suite's check runs as read now: the latest of each name, and
-// for GitHub Actions' its jobs by their place in the plan.
-type suiteRunsNow struct {
-	latest []prdomain.SuiteRun
-	jobs   prdomain.RunJobs
-	names  map[string]bool
-}
-
 // latestAttempt asks for the latest attempt of each workflow run, whatever its number.
 const latestAttempt = 0
 
-// suiteRuns are the check runs of each of the suites, of a workflow run those of one
-// attempt.
-func suiteRuns(ctx context.Context, q statedb.Querier, suites []int64, attempt int) (map[int64]*suiteRunsNow, error) {
-	of := `c.superseded = 0 AND ?1 = 0`
-	if attempt != latestAttempt {
-		of = `c.attempt = ?1`
+// latestRuns are the check runs of each of the suites as read now, the latest of each name, and of a
+// workflow run those of its latest attempt.
+func latestRuns(ctx context.Context, q statedb.Querier, suites []int64) (map[int64][]prdomain.SuiteRun, error) {
+	type named struct {
+		suite int64
+		name  string
 	}
-	out := make(map[int64]*suiteRunsNow, len(suites))
-	for _, id := range suites {
-		out[id] = &suiteRunsNow{jobs: prdomain.RunJobs{}, names: map[string]bool{}}
-	}
+	seen, out := map[named]bool{}, make(map[int64][]prdomain.SuiteRun, len(suites))
 	_, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) {
-		var (
-			suite      int64
-			name       string
-			place      sql.NullInt64
-			run        prdomain.SuiteRun
-			conclusion sql.NullString
-		)
-		if err := rows.Scan(&suite, &name, &place, &run.Status, &conclusion, &run.Copied, &run.Unexpanded); err != nil {
-			return struct{}{}, err
+		var of named
+		var run prdomain.SuiteRun
+		err := rows.Scan(&of.suite, &of.name, &run.Status, &run.Conclusion)
+		if !seen[of] {
+			seen[of], out[of.suite] = true, append(out[of.suite], run)
 		}
-		run.Conclusion = prdomain.CheckConclusion(conclusion.String)
-		s := out[suite]
-		if !s.names[name] {
-			s.names[name] = true
-			s.latest = append(s.latest, run)
-		}
-		if at := int(place.Int64); place.Valid {
-			if _, later := s.jobs[at]; !later {
-				s.jobs[at] = run
-			}
-		}
-		return struct{}{}, nil
-	}, `SELECT c.suite_id, c.name, c.job, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END, CASE WHEN `+staleNow+` THEN 'stale' ELSE c.conclusion END,
-			c.copy_of IS NOT NULL OR COALESCE(c.attempt < (SELECT wr.run_attempt FROM workflow_runs wr WHERE wr.suite_id = c.suite_id), 0) AND ?1 = 0, c.unexpanded
-		FROM check_runs c WHERE `+of+` AND c.suite_id IN (SELECT value FROM json_each(?2)) ORDER BY c.id DESC`, attempt, idList(suites))
+		return struct{}{}, err
+	}, `SELECT c.suite_id, c.name, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END, CASE WHEN `+staleNow+` THEN 'stale' ELSE COALESCE(c.conclusion, '') END
+		FROM check_runs c WHERE c.superseded = 0 AND c.suite_id IN `+inList+` ORDER BY c.id DESC`, idList(suites))
 	return out, err
 }
 
@@ -189,7 +162,7 @@ func idList(ids []int64) string {
 	return string(append(out, ']'))
 }
 
-func (x checkSuiteRow) finish(ctx context.Context, e *env, runs *suiteRunsNow, run *WorkflowRun) (CheckSuite, error) {
+func (x checkSuiteRow) finish(ctx context.Context, e *env, latest []prdomain.SuiteRun, run *WorkflowRun) (CheckSuite, error) {
 	s := x.suite
 	repo, err := e.repo(ctx, s.RepoID) // already read by checkEnv
 	if err != nil {
@@ -199,12 +172,12 @@ func (x checkSuiteRow) finish(ctx context.Context, e *env, runs *suiteRunsNow, r
 	if s.App, err = e.app(ctx, x.appID); err != nil {
 		return CheckSuite{}, err
 	}
-	s.LatestRunsCount, s.WorkflowRun = len(runs.latest), run
+	s.LatestRunsCount, s.WorkflowRun = len(latest), run
 	if run != nil {
-		s.Status, s.Conclusion = run.Plan.State(runs.jobs, run.Stop, run.Waits)
+		s.Status, s.Conclusion = run.Status, run.Conclusion
 		return s, nil
 	}
-	s.Status, s.Conclusion = prdomain.SuiteState(runs.latest, x.rerequested)
+	s.Status, s.Conclusion = prdomain.SuiteState(latest, x.rerequested)
 	return s, nil
 }
 

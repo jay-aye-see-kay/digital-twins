@@ -379,7 +379,7 @@ func (r *Reader) PendingDeployments(ctx context.Context, v Viewer, repoID, runID
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (waiting, error) {
 		var w waiting
 		return w, rows.Scan(&w.job, &w.environment, &w.since)
-	}, `SELECT c.id, o.environment, c.waiting_since FROM check_runs c
+	}, `SELECT c.id, o.says ->> '$.environment.name', c.waiting_since FROM check_runs c
 		JOIN workflow_runs wr ON wr.suite_id = c.suite_id
 		JOIN workflow_plan_jobs o ON o.suite_id = c.suite_id AND o.pos = c.job
 		WHERE wr.run_id = ? AND c.status = 'waiting' AND c.attempt = wr.run_attempt ORDER BY o.pos`, runID)

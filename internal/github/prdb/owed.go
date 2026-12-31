@@ -2,9 +2,6 @@ package prdb
 
 import (
 	"database/sql"
-	"encoding/json"
-	"errors"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -34,12 +31,7 @@ func owedFeature() feature {
 
 // oweRun has the twin start a run once those that are owed before it are.
 func oweRun(tx statedb.Tx, actor string, p prdomain.WorkflowRunRequested, with prdomain.RunHand) {
-	run, err := json.Marshal(p)
-	hand, notHand := json.Marshal(with) //nolint:musttag // the twin's own, read back as it was written
-	if err = errors.Join(err, notHand); err != nil {
-		panic(fmt.Sprintf("a run to start: %v", err))
-	}
-	tx.Exec(`INSERT INTO owed (kind, actor, run, hand) VALUES ('start run', ?, ?, ?)`, actor, string(run), string(hand))
+	tx.Exec(`INSERT INTO owed (kind, actor, run, hand) VALUES ('start run', ?, ?, ?)`, actor, inJSON(p), inJSON(with))
 }
 
 // owedRuns are the runs that the twin starts next.
