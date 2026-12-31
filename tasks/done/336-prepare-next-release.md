@@ -72,7 +72,7 @@ The card stays in `ready/` until the last box is ticked: the gate on GitHub's ma
 **For others**
 
 - [Milestones](../milestones.md) still has milestone 9 as "Started", with the Actions API and webhooks to come. That is untrue, and not this card's to change.
-- [149](149-attest-release-artifacts.md) speaks of four archives; there are twelve.
+- [149](../ready/149-attest-release-artifacts.md) speaks of four archives; there are twelve.
 - `ghcr.io/jay-aye-see-kay/buildkite-twin` and `npm-twin` have to be made public by hand before the note's `docker run` lines work for anybody else.
 
 **Assertions changed**: none of an answer. Buildkite's command tests that rested on the step clock say `-clock step`; the repair's tests run the one program.

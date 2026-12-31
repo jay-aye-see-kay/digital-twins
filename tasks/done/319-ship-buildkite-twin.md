@@ -18,7 +18,7 @@ The next release has `buildkite-twin` for every platform `github-twin` has, as a
 
 ## Out of scope
 
-- Tagging or publishing anything. Signing ([149](149-attest-release-artifacts.md)). One image with both.
+- Tagging or publishing anything. Signing ([149](../ready/149-attest-release-artifacts.md)). One image with both.
 
 ## Done when
 

@@ -87,7 +87,7 @@ With two at a time: 166; 167; 168 and 170; 169 and 176; 171 and 178; 172 and 173
 **For the main session**, files this card didn't edit:
 
 - `AGENTS.md`, under Domains, after domain-checks: `- [domain-branch-protection](docs/domain-branch-protection.md): the rule by pattern, what it does to merges and pushes, bypass, CODEOWNERS`.
-- `tasks/milestones.md`, row 6: `| 6 | [Branch protection](../docs/milestones-scope.md#milestone-6-branch-protection), then rulesets and the merge queue | Carded | The cards, then captures, which need admin | [166](ready/166-branch-rule-model.md) to [179](ready/179-strict-review-rules.md); backlog [rulesets](backlog/repository-rulesets.md), [merge queue](backlog/merge-queue-cards.md), [auto-merge](done/222-auto-merge.md) |`.
+- `tasks/milestones.md`, row 6: `| 6 | [Branch protection](../docs/milestones-scope.md#milestone-6-branch-protection), then rulesets and the merge queue | Carded | The cards, then captures, which need admin | [166](166-branch-rule-model.md) to [179](179-strict-review-rules.md); backlog [rulesets](backlog/repository-rulesets.md), [merge queue](../backlog/merge-queue-cards.md), [auto-merge](222-auto-merge.md) |`.
 
 **What this makes out of date elsewhere**: 165's `branch_protection_rule` webhook can use the three events once 166 is in, and its last card needs 171 and 172. 147's and 148's runbook D (required checks under admin) is steps 1, 2 and 4 of capture-branch-protection.
 

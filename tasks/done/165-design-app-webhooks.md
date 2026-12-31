@@ -60,8 +60,8 @@ No GitHub calls: the lab's admin is flagged and an appeal is open, so every lab 
 
 **Lines for files this card may not edit:**
 
-- `AGENTS.md`, the index, under Engine: `- [webhooks](docs/webhooks.md): deliveries to an App, sending and settling (designed, not built)`. Its Goal still lists webhooks under "Later".
-- `tasks/milestones.md`, row 7: status "Designed, an App's slice carded", next "Implementation", cards `[180](ready/180-scope-webhooks-milestone.md) to [192](ready/192-example-reviewer-app.md), backlog [webhooks](backlog/webhooks.md)`.
+- `AGENTS.md`, the index, under Engine: `- [webhooks](../backlog/webhooks.md): deliveries to an App, sending and settling (designed, not built)`. Its Goal still lists webhooks under "Later".
+- `tasks/milestones.md`, row 7: status "Designed, an App's slice carded", next "Implementation", cards `[180](180-scope-webhooks-milestone.md) to [192](192-example-reviewer-app.md), backlog [webhooks](../backlog/webhooks.md)`.
 - `docs/milestones-scope.md` and `internal/scope`: card 180.
 
 **For 164's cards:** 191 and 192 need the rule's create, change and delete as events, and an App merging under protection. If CODEOWNERS or a rule requests reviews as an effect of another event, 184 has to announce those requests too.

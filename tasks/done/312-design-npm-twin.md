@@ -51,7 +51,7 @@ The note has what the owner wants: publishing, and asking about packages (metada
 
 **Not found**: a package unpublished whole (four names tried). What is left of one is an open question.
 
-**For other cards**: [card 311](../ready/311-script-runner-rules.md) takes a rule's window and hits out of GitHub's faults, and npm's card 17 would be the third user. The pinned `npm` is 11.19.1, and dist-tags by a trusted publisher need 11.21.
+**For other cards**: [card 311](311-script-runner-rules.md) takes a rule's window and hits out of GitHub's faults, and npm's card 17 would be the third user. The pinned `npm` is 11.19.1, and dist-tags by a trusted publisher need 11.21.
 
 No existing assertion was changed, nor what the agreement suite selects, samples or skips.
 
