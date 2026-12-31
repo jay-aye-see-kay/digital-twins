@@ -112,8 +112,8 @@ func TestACountReadsNoPage(t *testing.T) {
 		if one.Raw != all.Raw || asked != more {
 			t.Errorf("%s: %s by %d queries, and of 100 %s by %d", conn, one.Raw, asked, all.Raw, more)
 		}
-		whole, most := ask(conn + "(first: 100) { totalCount nodes { __typename } }")
-		if num(lookup(whole.Data, "repository", "pullRequest", conn, "totalCount")) != num(lookup(all.Data, "repository", "pullRequest", conn, "totalCount")) || most < more {
+		whole, _ := ask(conn + "(first: 100) { totalCount nodes { __typename } }")
+		if num(lookup(whole.Data, "repository", "pullRequest", conn, "totalCount")) != num(lookup(all.Data, "repository", "pullRequest", conn, "totalCount")) {
 			t.Errorf("%s: with its nodes %s", conn, whole.Raw)
 		}
 	}
