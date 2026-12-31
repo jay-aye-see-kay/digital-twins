@@ -479,7 +479,10 @@ type stringReader struct {
 // Read implements io.Reader.
 func (s *stringReader) Read(p []byte) (int, error) {
 	n := 0
-	for n < len(p) && !s.done {
+	for !s.done {
+		if n += s.plain(p[n:]); n == len(p) {
+			break
+		}
 		c, err := s.body.next()
 		if err != nil {
 			return n, err
@@ -503,6 +506,20 @@ func (s *stringReader) Read(p []byte) (int, error) {
 		return 0, io.EOF
 	}
 	return n, nil
+}
+
+// plain reads what is there already up to the first character that isn't itself: nearly
+// all of a tarball's text, for which a call for each would take most of a publish's time.
+func (s *stringReader) plain(p []byte) int {
+	in := s.body.in
+	ready, _ := in.Peek(min(len(p), in.Buffered())) // no more than there is, so it never fails
+	n := 0
+	for n < len(ready) && ready[n] > ' ' && ready[n] != '"' && ready[n] != '\\' {
+		n++
+	}
+	copy(p, ready[:n])
+	_, _ = in.Discard(n)
+	return n
 }
 
 // escape is the character of an escape, after its backslash.
