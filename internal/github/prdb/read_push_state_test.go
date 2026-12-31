@@ -75,6 +75,13 @@ func samePush(got, want prdb.LatestPush) bool {
 		got.Was.Default() == want.Was.Default()
 }
 
+// differ are the refs that aren't the same in another state.
+func differ(refs, other map[string]prdb.RefState) map[string]prdb.RefState {
+	out := maps.Clone(refs)
+	maps.DeleteFunc(out, func(name string, is prdb.RefState) bool { was, ok := other[name]; return ok && was == is })
+	return out
+}
+
 // latestPushCheck follows the refs of every repository, and what last moved them.
 type latestPushCheck struct {
 	t      *testing.T
@@ -104,6 +111,13 @@ func (c *latestPushCheck) after(w write.Write) error {
 			}
 		}
 		c.had[repo] = commits
+		before, after, err := c.reader.RefsMoved(c.t.Context(), repo, w.Seq)
+		if err != nil {
+			return err
+		}
+		if wantBefore, wantAfter := differ(was.Refs, now.Refs), differ(now.Refs, was.Refs); !maps.Equal(before.Refs, wantBefore) || !maps.Equal(after.Refs, wantAfter) {
+			c.t.Errorf("%s: write %d (%s) moved in %s %v to %v, want %v to %v", c.name, w.Seq, w.Type(), repo, before.Refs, after.Refs, wantBefore, wantAfter)
+		}
 		if !maps.Equal(was.Refs, now.Refs) {
 			was.Seq = w.Seq - 1 // whenever it was last looked at
 			c.latest[repo] = prdb.LatestPush{Seq: w.Seq, Type: w.Type(), Actor: w.Actor, Together: prdomain.WrittenTogether(w.Payload), Was: was, Now: now}
@@ -120,7 +134,7 @@ func (c *latestPushCheck) after(w write.Write) error {
 	return nil
 }
 
-// TestLatestPush holds LatestPush to PushState: after every write that moves a
+// TestLatestPush holds LatestPush and RefsMoved to PushState: after every write that moves a
 // ref, it is that write, and its states are those before the write and after, and
 // so it stays until the next.
 func TestLatestPush(t *testing.T) {

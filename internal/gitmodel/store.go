@@ -27,6 +27,8 @@ type Store struct {
 	early []*Commit
 	// more finds commits that the store doesn't hold until they are asked for (FindMore).
 	more func(prefix string) []*Commit
+	// pulls are the refs of pull requests, which are found once somebody asks for one (FindPullRefs).
+	pulls func() map[string]string
 }
 
 // NewStore returns an empty store.

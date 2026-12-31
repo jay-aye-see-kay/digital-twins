@@ -138,9 +138,7 @@ func sameTestMerges(ctx context.Context, db statedb.Querier, id int64, store *gi
 	}
 	for i, c := range all[max(0, len(all)-3):] {
 		read := store.Clone()
-		if err := withPullRefs(ctx, db, id, read); err != nil {
-			return err
-		}
+		withPullRefs(ctx, db, id, read)
 		asked := []string{c.SHA, c.Tree, leafOf(c)}[i]
 		if got, ok := read.Object(asked); !ok || got.SHA != asked {
 			return fmt.Errorf("%w: object %s of test merge %s isn't found", errStores, asked, c.SHA)

@@ -35,9 +35,7 @@ func (r *Reader) GitObjects(ctx context.Context, v Viewer, repo string) (GitObje
 	if err != nil {
 		return GitObjects{}, err
 	}
-	if err := withPullRefs(ctx, e.db, repoID, store); err != nil {
-		return GitObjects{}, err
-	}
+	withPullRefs(ctx, e.db, repoID, store)
 	return GitObjects{RepoID: repoID, Store: store}, nil
 }
 

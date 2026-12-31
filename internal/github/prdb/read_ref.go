@@ -33,6 +33,11 @@ type GitRefs struct {
 // merge_commit_sha names it now (card 137, read_testmerge.go). An unknown
 // or hidden repository is ErrNotFound.
 func (r *Reader) GitRefs(ctx context.Context, v Viewer, repo string) (GitRefs, error) {
+	return r.GitRefsUnder(ctx, v, repo, "")
+}
+
+// GitRefsUnder are those of them whose names begin with a prefix.
+func (r *Reader) GitRefsUnder(ctx context.Context, v Viewer, repo, prefix string) (GitRefs, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
 		return GitRefs{}, err
@@ -44,31 +49,28 @@ func (r *Reader) GitRefs(ctx context.Context, v Viewer, repo string) (GitRefs, e
 	branches, err := queryAll(ctx, e.db, func(rows *sql.Rows) (GitRef, error) {
 		g := GitRef{Kind: KindCommit}
 		return g, rows.Scan(&g.Name, &g.SHA)
-	}, `SELECT 'refs/heads/' || name, tip_sha FROM git_branches WHERE repo_id = ?`, repoID)
+	}, `SELECT 'refs/heads/' || name, tip_sha FROM git_branches WHERE repo_id = ?1 AND substr('refs/heads/' || name, 1, length(?2)) = ?2`, repoID, prefix)
 	if err != nil {
 		return GitRefs{}, err
 	}
 	direct, err := queryAll(ctx, e.db, func(rows *sql.Rows) (GitRef, error) {
 		var g GitRef
 		return g, rows.Scan(&g.Name, &g.SHA, &g.Kind)
-	}, `SELECT name, sha, kind FROM git_refs WHERE repo_id = ?`, repoID)
-	if err != nil {
-		return GitRefs{}, err
-	}
-	heads, err := pullHeads(ctx, e.db, repoID)
-	if err != nil {
-		return GitRefs{}, err
-	}
-	merges, err := pullMerges(ctx, e.db, repoID)
+	}, `SELECT name, sha, kind FROM git_refs WHERE repo_id = ?1 AND substr(name, 1, length(?2)) = ?2`, repoID, prefix)
 	if err != nil {
 		return GitRefs{}, err
 	}
 	refs := slices.Concat(branches, direct)
-	for n, sha := range heads {
-		refs = append(refs, GitRef{Name: pullHeadRef(n), SHA: sha, Kind: KindCommit})
-	}
-	for n, sha := range merges {
-		refs = append(refs, GitRef{Name: pullMergeRef(n), SHA: sha, Kind: KindCommit})
+	if strings.HasPrefix(gitmodel.PullsPrefix, prefix) || strings.HasPrefix(prefix, gitmodel.PullsPrefix) {
+		pulls, err := pullRefs(ctx, e.db, repoID)
+		if err != nil {
+			return GitRefs{}, err
+		}
+		for name, sha := range pulls {
+			if strings.HasPrefix(name, prefix) {
+				refs = append(refs, GitRef{Name: name, SHA: sha, Kind: KindCommit})
+			}
+		}
 	}
 	slices.SortFunc(refs, func(a, b GitRef) int { return strings.Compare(a.Name, b.Name) })
 	return GitRefs{RepoID: repoID, Refs: refs}, nil
