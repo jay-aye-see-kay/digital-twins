@@ -204,11 +204,10 @@ func (s *service) AppsGetWebhookDelivery(ctx context.Context, params oas.AppsGet
 // wholeDelivery is one of a webhook's deliveries, with its request and the
 // consumer's response.
 func (s *service) wholeDelivery(x *exchange, all []webhook.Delivery, id int) (*oas.HookDelivery, error) {
-	i := slices.IndexFunc(all, func(d webhook.Delivery) bool { return d.ID == int64(id) })
-	if i < 0 || all[i].State == webhook.Dropped { // GitHub has no sign of that one
-		return nil, x.notFound()
+	d, err := theDelivery(x, all, id)
+	if err != nil {
+		return nil, err
 	}
-	d := all[i]
 	switch {
 	case d.Reason != "":
 		return nil, x.notImplemented(fmt.Sprintf("delivery %d, as %s%s", d.ID, d.Reason, seeDelivery))
@@ -293,6 +292,15 @@ func (s *service) AppsRedeliverWebhookDelivery(ctx context.Context, params oas.A
 		return nil, err
 	}
 	return &oas.Accepted{}, nil
+}
+
+// theDelivery is the one with the ID, or a 404.
+func theDelivery(x *exchange, all []webhook.Delivery, id int) (webhook.Delivery, error) {
+	i := slices.IndexFunc(all, func(d webhook.Delivery) bool { return d.ID == int64(id) })
+	if i < 0 || all[i].State == webhook.Dropped { // GitHub has no sign of that one
+		return webhook.Delivery{}, x.notFound()
+	}
+	return all[i], nil
 }
 
 // redeliveryRefusals answer a redelivery that can't be: a delivery there isn't,

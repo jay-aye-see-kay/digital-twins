@@ -137,6 +137,14 @@ func TestRepositoryWebhook(t *testing.T) {
 	if got := app.received(); !slices.Contains(got, "push") {
 		t.Errorf("meanwhile the App got %q", got)
 	}
+
+	// Archived, there is still no delivery of another's, before what it can't do (W96).
+	repo := strings.TrimSuffix(ledgerHooks, "/hooks")
+	h.owner(http.MethodPatch, repo, `{"archived":true}`, http.StatusOK, nil)
+	h.owner(http.MethodPost, h.path(fmt.Sprintf("/deliveries/%d/attempts", pushed[0].ID)), "", http.StatusNotFound, nil)
+	h.owner(http.MethodPost, h.path(fmt.Sprintf("/deliveries/%d/attempts", push.ID)), "", http.StatusNotImplemented, nil)
+	h.owner(http.MethodPatch, repo, `{"archived":false}`, http.StatusOK, nil)
+
 	h.owner(http.MethodDelete, h.path(""), "", http.StatusNoContent, nil)
 	h.owner(http.MethodGet, h.path("/deliveries"), "", http.StatusNotFound, nil)
 	if got := h.ci.received(); len(got) != 0 {

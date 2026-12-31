@@ -489,7 +489,11 @@ func (s *service) ReposRedeliverWebhookDelivery(ctx context.Context, params oas.
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.deliveriesOf(x, h.ID); err != nil {
+	all, err := s.deliveriesOf(x, h.ID)
+	if err == nil {
+		_, err = theDelivery(x, all, params.DeliveryID) // before that the repository is archived
+	}
+	if err != nil {
 		return nil, err
 	}
 	p := orgdomain.RepoWebhookRedeliveryRequested{Repo: r.FullName(), ID: h.ID, Delivery: int64(params.DeliveryID)}
