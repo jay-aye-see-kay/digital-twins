@@ -110,7 +110,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		_, _ = fmt.Fprintf(stderr, "npm-twin %s\n", engine.Version)
 		return nil
 	}
-	worlds, err := command.Begin("npm-twin", &o.From, func(at command.Place) (command.World, error) { //nolint:contextcheck // a world is nobody's request
+	worlds, err := command.Begin("npm-twin", &o.From, func(at command.Place) (command.World, error) {
 		t, err := o.newTwin(stderr, at)
 		if err != nil {
 			return command.World{}, err
