@@ -158,7 +158,7 @@ func TestAppMergeContentsAlone(t *testing.T) {
 
 // TestAppPermissionInABatch: a write of several causes whose App the check
 // refuses is FORBIDDEN, as one of a single cause is (commandWrite). The gate
-// refuses first in every mutation served, so this asks the appender itself.
+// refuses first in every mutation served, so this asks writeAll itself.
 func TestAppPermissionInABatch(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)

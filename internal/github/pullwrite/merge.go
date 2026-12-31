@@ -83,7 +83,7 @@ const (
 	MergeNotLinear
 	// MergeHeadGone, MergeInvalid and MergeNotAllowed are the check's
 	// refusals for none of the reasons above, by kind
-	// (orgdomain.RefusalOf): what is decided before them leaves none the
+	// (orgdomain.Refusals): what is decided before them leaves none the
 	// APIs can reach.
 	MergeHeadGone
 	MergeInvalid
