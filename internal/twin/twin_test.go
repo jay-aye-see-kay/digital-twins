@@ -156,7 +156,7 @@ func TestConcurrentUseIsSerialised(t *testing.T) {
 				err := tw.Exclusive(func() error {
 					_ = tw.Rand().IntN(10)
 					_ = tw.Clock().Now()
-					_, err := tw.Reader().ViewerForToken(context.Background(), "alice-token")
+					_, err := tw.Reader().CredentialForToken(context.Background(), "alice-token")
 					return err
 				})
 				if err != nil {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // What the webhook rules read of plain issues, labels and milestones
@@ -143,20 +144,12 @@ func (r *Reader) MilestoneState(ctx context.Context, repo string, number int) (M
 	if err != nil {
 		return Milestone{}, err
 	}
-	type row struct{ repo, id int64 }
-	found, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
-		var x row
-		return x, rows.Scan(&x.repo, &x.id)
-	}, `SELECT m.repo_id, m.id FROM milestones m JOIN repos r ON r.id = m.repo_id WHERE r.full_name_key = ? AND m.number = ?`, key(repo), number)
+	found, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT m.id FROM milestones m JOIN repos r ON r.id = m.repo_id WHERE r.full_name_key = ? AND m.number = ?`, key(repo), number)
 	if err != nil {
 		return Milestone{}, err
 	}
 	if len(found) == 0 {
 		return Milestone{}, fmt.Errorf("%w: milestone %d in %s", ErrNotFound, number, repo)
 	}
-	m, err := e.milestone(ctx, IssueRef{RepoID: found[0].repo, Repo: repo}, found[0].id)
-	if err != nil {
-		return Milestone{}, err
-	}
-	return *m, nil
+	return e.milestone(ctx, found[0])
 }

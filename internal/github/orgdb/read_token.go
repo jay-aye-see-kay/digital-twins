@@ -155,26 +155,9 @@ func GrantOf(ctx context.Context, v Viewer) *Grant {
 	return nil
 }
 
-// ViewerForToken is who a bearer token acts as: the holder's login, as the
-// Viewer the other reads take. A token nobody issued is ErrNotFound. The
-// server maps that to GitHub's 401 "Bad credentials", and an absent token to
-// the anonymous Viewer, which is the empty one.
-func (r *Reader) ViewerForToken(ctx context.Context, token string) (Viewer, error) {
-	c, err := r.CredentialForToken(ctx, token)
-	return c.Viewer, err
-}
-
 // TokenTaken says whether a token was ever issued with the string, revoked since or not.
 func (r *Reader) TokenTaken(ctx context.Context, token string) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read token: %w", err)
-	}
-	var taken bool
-	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tokens WHERE token = ?)`, token).Scan(&taken); err != nil {
-		return false, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
-	return taken, nil
+	return value[bool](ctx, r.db, `SELECT EXISTS (SELECT 1 FROM tokens WHERE token = ?)`, token)
 }
 
 // CredentialForToken is the token's holder and grant, or ErrNotFound for a
@@ -183,29 +166,11 @@ func (r *Reader) TokenTaken(ctx context.Context, token string) (bool, error) {
 // expiry, and one of a suspended installation as such: the caller has the
 // clock, and GitHub's answer.
 func (r *Reader) CredentialForToken(ctx context.Context, token string) (Credential, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Credential{}, fmt.Errorf("read token: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (tokenRow, error) {
-		var x tokenRow
-		var scopes sql.NullString
-		if err := rows.Scan(&x.c.Viewer, &x.kind, &scopes, &x.c.ClientID, &x.inst, &x.expires, &x.permsT, &x.reposT,
-			&x.org, &x.app, &x.sel, &x.suspended, &x.job, &x.ended); err != nil {
-			return x, err
-		}
-		if scopes.Valid {
-			x.c.OAuth = true
-			x.c.Scopes = []string{}
-			if scopes.String != "" {
-				x.c.Scopes = strings.Split(scopes.String, ", ")
-			}
-		}
-		return x, nil
-	}, `SELECT a.login, a.kind, t.scopes, t.oauth_client_id, i.id, it.expires_at, it.permissions_told, it.repos_told,
+	x, err := lookup(ctx, r.db, "token", scanToken, `SELECT a.login, a.kind, t.scopes, t.oauth_client_id,
+			COALESCE(i.id, 0), it.expires_at, COALESCE(it.permissions_told, 0), COALESCE(it.repos_told, 0),
 			COALESCE(o.login, (SELECT jo.login FROM installation_token_repos tr JOIN repos r ON r.id = tr.repo_id JOIN actors jo ON jo.id = r.owner_id
-				WHERE tr.token = it.token AND it.job_id IS NOT NULL)),
-			ap.slug, i.selection, i.suspended_at IS NOT NULL, it.job_id, COALESCE(it.ended, 0)
+				WHERE tr.token = it.token AND it.job_id IS NOT NULL), ''),
+			COALESCE(ap.slug, ''), COALESCE(i.selection, ''), i.suspended_at IS NOT NULL, COALESCE(it.job_id, 0), COALESCE(it.ended, 0)
 		FROM tokens t JOIN actors a ON a.id = t.actor_id
 		LEFT JOIN installation_tokens it ON it.token = t.token
 		LEFT JOIN installations i ON i.id = it.installation_id
@@ -215,26 +180,19 @@ func (r *Reader) CredentialForToken(ctx context.Context, token string) (Credenti
 	if err != nil {
 		return Credential{}, err
 	}
-	if len(rows) == 0 {
-		return Credential{}, fmt.Errorf("%w: token", ErrNotFound)
-	}
-	x := rows[0]
-	if x.kind != KindBot {
+	switch {
+	case x.kind != KindBot:
 		return x.c, nil
-	}
-	if x.job.Valid {
-		x.c.Installation, err = x.jobGrant(ctx, db, token)
-		return x.c, err
-	}
-	if !x.inst.Valid {
+	case x.g.Job != 0 && (x.ended || x.g.Org == ""): // its job is over, or its repository gone
+		return Credential{}, fmt.Errorf("%w: the token of job %d", ErrNotFound, x.g.Job)
+	case x.g.Job != 0:
+		x.g.App, x.g.Selection = orgdomain.ActionsApp, string(orgdomain.SelectionSelected)
+	case x.g.Installation == 0:
 		return Credential{}, fmt.Errorf("%w: the token's installation", ErrNotFound)
 	}
-	g, err := x.grant(ctx, db, token)
-	if err != nil {
-		return Credential{}, err
-	}
-	x.c.Installation = g
-	return x.c, nil
+	x.g.Token = token
+	x.c.Installation, err = x.grant(ctx, r.db)
+	return x.c, err
 }
 
 // Narrowed is what an installation token was narrowed to, as it was told: some of its
@@ -255,57 +213,62 @@ func Narrowed(db statedb.DB, token string) (permissions map[string]*string, repo
 	return permissions, repositories
 }
 
-// tokenRow is a token's row: its holder and, for a bot's, its installation.
+// tokenRow is a token's row: its holder and, for a bot's, its grant as far as the row says it.
 type tokenRow struct {
-	c       Credential
-	kind    string
-	inst    sql.NullInt64
-	expires sql.NullString
-	permsT  sql.NullBool
-	reposT  sql.NullBool
-	org     sql.NullString
-	app     sql.NullString
-	sel     sql.NullString
-	// suspended is whether the installation is.
-	suspended bool
-	// job is whose token it is, for a GitHub Actions job's, and ended whether that is over.
-	job   sql.NullInt64
+	c    Credential
+	kind string
+	g    Grant
+	// permissions and repos are whether it was narrowed to some.
+	permissions, repos bool
+	// ended is whether the job is over whose token it is, if it is one's.
 	ended bool
 }
 
-// grant is a bot's token's grant: its installation, expiry, and the
-// permissions and repositories it was narrowed to, or the installation's.
-func (x tokenRow) grant(ctx context.Context, db statedb.Querier, token string) (*Grant, error) {
+func scanToken(scan scanFunc) (tokenRow, error) {
+	var x tokenRow
+	var scopes *string
+	err := scan(&x.c.Viewer, &x.kind, &scopes, &x.c.ClientID,
+		&x.g.Installation, statedb.ScanMaybeTime(&x.g.ExpiresAt), &x.permissions, &x.repos, &x.g.Org,
+		&x.g.App, &x.g.Selection, &x.g.Suspended, &x.g.Job, &x.ended)
+	if scopes != nil {
+		x.c.OAuth, x.c.Scopes = true, []string{}
+		if *scopes != "" {
+			x.c.Scopes = strings.Split(*scopes, ", ")
+		}
+	}
+	return x, err
+}
+
+// grant is a bot's token's: with the permissions and the repositories that it was narrowed
+// to, or its installation's. A job's token has no installation, and is always narrowed.
+func (x tokenRow) grant(ctx context.Context, db statedb.Querier) (*Grant, error) {
+	g := x.g
+	var told map[string]string
 	var err error
-	g := &Grant{Token: token, Installation: x.inst.Int64, Org: x.org.String, App: x.app.String, Selection: x.sel.String, Suspended: x.suspended}
-	if x.expires.Valid {
-		at, err := statedb.ParseTime(x.expires.String)
-		if err != nil {
-			return nil, fmt.Errorf("token expiry: %w", err)
+	if x.permissions {
+		if told, err = levels(ctx, db, `SELECT name, level FROM installation_token_permissions WHERE token = ? ORDER BY name`, g.Token); err != nil {
+			return nil, err
 		}
-		g.ExpiresAt = &at
 	}
-	if g.Permissions, err = levels(ctx, db, `SELECT name, level FROM installation_permissions WHERE installation_id = ? ORDER BY name`, g.Installation); err != nil {
-		return nil, err
+	if g.Job != 0 {
+		g.Installed, g.Permissions = told, told
+	} else {
+		if g.Installed, err = levels(ctx, db, `SELECT name, level FROM installation_permissions WHERE installation_id = ? ORDER BY name`, g.Installation); err != nil {
+			return nil, err
+		}
+		g.Permissions = g.Installed
+		if x.permissions {
+			g.Permissions = orgdomain.Capped(told, g.Installed)
+		}
 	}
-	g.Installed = g.Permissions
-	if x.permsT.Bool {
-		told, err := levels(ctx, db, `SELECT name, level FROM installation_token_permissions WHERE token = ? ORDER BY name`, token)
+	if x.repos {
+		repos, err := queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM installation_token_repos WHERE token = ? ORDER BY repo_id`, g.Token)
 		if err != nil {
 			return nil, err
 		}
-		g.Permissions = orgdomain.Capped(told, g.Permissions)
+		g.Repos = append([]int64{}, repos...) // none if they are all deleted: it reaches none
 	}
-	if x.reposT.Bool {
-		g.Repos, err = queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM installation_token_repos WHERE token = ? ORDER BY repo_id`, token)
-		if err != nil {
-			return nil, err
-		}
-		if g.Repos == nil {
-			g.Repos = []int64{} // narrowed to repositories since deleted: it reaches none
-		}
-	}
-	return g, nil
+	return &g, nil
 }
 
 // levels reads name and level rows as a map.

@@ -123,19 +123,11 @@ func WorkflowPermissionsOf(ctx context.Context, q statedb.Querier, repo int64) (
 // WorkflowPermissions are those the repository with the ID has now. Who may ask is the
 // caller's to say.
 func (r *Reader) WorkflowPermissions(ctx context.Context, repo int64) (orgdomain.WorkflowPermissions, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return orgdomain.WorkflowPermissions{}, fmt.Errorf("read workflow permissions: %w", err)
-	}
-	return WorkflowPermissionsOf(ctx, db, repo)
+	return WorkflowPermissionsOf(ctx, r.db, repo)
 }
 
 // OrgWorkflowPermissions are an organisation's, by its login, as WorkflowPermissions.
 func (r *Reader) OrgWorkflowPermissions(ctx context.Context, org string) (orgdomain.WorkflowPermissions, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return orgdomain.WorkflowPermissions{}, fmt.Errorf("read workflow permissions: %w", err)
-	}
-	_, now, err := orgWorkflowPermissions(ctx, db, `o.login_key = ?`, key(org))
+	_, now, err := orgWorkflowPermissions(ctx, r.db, `o.login_key = ?`, key(org))
 	return now, err
 }

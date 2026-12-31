@@ -158,10 +158,10 @@ After the change, every module's systems run in the order listed in `module.go`,
 
 One that a large repository made slow does less, in two ways:
 
-1. **`System.Runs`** lists every type with whether it runs after it. `statedb.New` refuses a type that isn't there. GitHub's come from the [write type table](writes.md#adding-a-write-type) (`gate`, `size`, `rules`).
+1. **`System.Runs`** lists every type with whether it runs after it. `statedb.New` refuses a type that isn't there. GitHub's come from the [write type table](writes.md#adding-a-write-type) (`gate`, `size`, `rules`, `access`).
 2. **[`scope.go`](../internal/github/prdb/scope.go)** says what it needn't look at. A write that it doesn't know has it look at everything. `merge_queue` goes by `prdomain.MovesQueues`, as the webhooks do.
 
-`TestNarrowSystemsMissNothing` runs a second twin that skips nothing beside the first, and compares. Tell a new type in `scope_stories_test.go`, and what a system newly reads or writes in `watch_test.go`.
+`TestNarrowSystemsMissNothing` runs a second twin that skips nothing beside the first, and compares. Tell a new type in `scope_stories_test.go`, and what a system newly reads or writes in `watch_test.go`. `TestNobodyKeepsWhatWasTaken` does the same for who may do what, in random worlds of people, teams, Apps and packages. **A token's access is no system's**: its rows are written with it and dropped with it (`addTokenAccess`), so a job that starts and ends costs no more in a large organisation.
 
 ### updatedAt bump rules
 
@@ -191,6 +191,8 @@ There is no index. A search reads every row that the viewer can see, and `intern
 ### What is kept in memory
 
 `statedb.KeptBy` keeps a value for one database, dropped if a write rolls back. Keep what no later write changes: a repository's commits and objects (`store.go`), workflow files by their text, a workflow run's plan, and who has a commit in the history of a commit (`read_assoc.go`). `TestKeptStoresAreAsLoaded` checks the first. What later writes do change is kept only if one function makes all of those changes, and a test compares it with the rows after each: a build's jobs (`derive` of [Buildkite's](../internal/buildkite/builddomain/derive.go)), as most writes are a report of one job of thousands.
+
+**What one request has read** is kept for the rest of it (`prdb.Memo`), by viewer, and only while no write and no move of the clock comes between: pull requests, repositories, accounts, commits. What a reader gives is so shared by all that ask, and nobody changes what its slices and pointers lead to. `TestMemoAnswersAsAFreshRead` checks it.
 
 ## Deleting a repository
 

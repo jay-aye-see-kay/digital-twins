@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"slices"
 
@@ -140,22 +139,10 @@ type Webhook struct {
 // What it is subscribed to is App.Events, or for what an installation gets,
 // Installation.Events.
 func (r *Reader) AppWebhook(ctx context.Context, slug string) (Webhook, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Webhook{}, fmt.Errorf("read App webhook: %w", err)
-	}
-	var h Webhook
-	var secret sql.NullString
-	err = db.QueryRowContext(ctx, `SELECT id, url, content_type, secret, insecure_ssl, active FROM app_webhooks WHERE app_id = `+appIDOf, key(slug)).
-		Scan(&h.ID, &h.URL, &h.ContentType, &secret, &h.InsecureSSL, &h.Active)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Webhook{}, fmt.Errorf("%w: a webhook of App %q", ErrNotFound, slug)
-	}
-	if err != nil {
-		return Webhook{}, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
-	h.Secret = nullable(secret)
-	return h, nil
+	return lookup(ctx, r.db, fmt.Sprintf("a webhook of App %q", slug), func(scan scanFunc) (Webhook, error) {
+		var h Webhook
+		return h, scan(&h.ID, &h.URL, &h.ContentType, &h.Secret, &h.InsecureSSL, &h.Active)
+	}, `SELECT id, url, content_type, secret, insecure_ssl, active FROM app_webhooks WHERE app_id = `+appIDOf, key(slug))
 }
 
 // HookedApp is an App that has a webhook.
@@ -170,16 +157,9 @@ const hookedAppColumns = `ap.id, ap.slug, h.id, h.url, h.content_type, h.secret,
 
 // HookedApps are the Apps that have a webhook, active or not, by App ID.
 func (r *Reader) HookedApps(ctx context.Context) ([]HookedApp, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read App webhooks: %w", err)
-	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (HookedApp, error) {
+	return queryAll(ctx, r.db, func(rows *sql.Rows) (HookedApp, error) {
 		var a HookedApp
-		var secret sql.NullString
-		err := rows.Scan(&a.AppID, &a.Slug, &a.Hook.ID, &a.Hook.URL, &a.Hook.ContentType, &secret, &a.Hook.InsecureSSL, &a.Hook.Active)
-		a.Hook.Secret = nullable(secret)
-		return a, err
+		return a, rows.Scan(&a.AppID, &a.Slug, &a.Hook.ID, &a.Hook.URL, &a.Hook.ContentType, &a.Hook.Secret, &a.Hook.InsecureSSL, &a.Hook.Active)
 	}, `SELECT `+hookedAppColumns+` ORDER BY ap.id`)
 }
 
@@ -217,11 +197,7 @@ func (r *Reader) InstallationCredential(ctx context.Context, id int64) (Credenti
 // InstalledRepos are the repositories the installation covers, private ones
 // included, by ID.
 func (r *Reader) InstalledRepos(ctx context.Context, id int64) ([]InstalledRepo, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read installation: %w", err)
-	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (InstalledRepo, error) {
+	return queryAll(ctx, r.db, func(rows *sql.Rows) (InstalledRepo, error) {
 		var x InstalledRepo
 		var visibility string
 		err := rows.Scan(&x.ID, &x.Owner, &x.Name, &visibility)
@@ -235,18 +211,7 @@ func (r *Reader) InstalledRepos(ctx context.Context, id int64) ([]InstalledRepo,
 // RepoID is the ID of the repository "owner/name", whoever can read it, or
 // ErrNotFound: for the twin's own bookkeeping, never to answer a viewer.
 func (r *Reader) RepoID(ctx context.Context, fullName string) (int64, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("read repository: %w", err)
-	}
-	ids, err := queryAll(ctx, db, statedb.Column[int64], `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
-	if err != nil {
-		return 0, err
-	}
-	if len(ids) == 0 {
-		return 0, fmt.Errorf("%w: repository %q", ErrNotFound, fullName)
-	}
-	return ids[0], nil
+	return lookup(ctx, r.db, fmt.Sprintf("repository %q", fullName), scanValue[int64], `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
 }
 
 // InstalledRepo is a repository as an installation's webhook payloads show it.
@@ -266,11 +231,8 @@ func (r InstalledRepo) NodeID() string { return ids.Node(ids.Repository, r.ID) }
 // and automatic (orgdomain.AppEvents), whether or not its webhook is active;
 // none for an App without a webhook.
 func webhookEvents(ctx context.Context, db statedb.Querier, appID int64, permissions map[string]string) ([]string, error) {
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
-		var name sql.NullString // NULL: a webhook subscribed to nothing
-		err := rows.Scan(&name)
-		return name.String, err
-	}, `SELECT e.name FROM app_webhooks h LEFT JOIN app_webhook_events e ON e.app_id = h.app_id WHERE h.app_id = ? ORDER BY e.name`, appID)
+	// '' is a webhook subscribed to nothing.
+	rows, err := queryAll(ctx, db, statedb.Column[string], `SELECT COALESCE(e.name, '') FROM app_webhooks h LEFT JOIN app_webhook_events e ON e.app_id = h.app_id WHERE h.app_id = ? ORDER BY e.name`, appID)
 	if err != nil {
 		return nil, err
 	}

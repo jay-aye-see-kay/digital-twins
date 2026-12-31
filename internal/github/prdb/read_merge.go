@@ -3,7 +3,6 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -34,14 +33,9 @@ func (r *Reader) MergeRequest(ctx context.Context, v Viewer, p Pull, uuid string
 	if err != nil {
 		return MergeRequest{}, err
 	}
-	type row struct {
-		m      MergeRequest
-		bypass int
-		at     string
-	}
-	rows, err := queryAll(ctx, e.db, func(rs *sql.Rows) (row, error) {
-		var x row
-		return x, rs.Scan(&x.m.UUID, &x.m.Requester, &x.m.Method, &x.m.Action, &x.m.ExpectedHeadSHA, &x.bypass, &x.m.MergeCommitSHA, &x.at)
+	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (MergeRequest, error) {
+		var m MergeRequest
+		return m, rows.Scan(&m.UUID, &m.Requester, &m.Method, &m.Action, &m.ExpectedHeadSHA, &m.BypassRules, &m.MergeCommitSHA, statedb.ScanTime(&m.At))
 	}, `SELECT m.uuid, a.login, m.method, m.action, m.expected_head_sha, m.bypass_rules, COALESCE(m.merge_commit_sha, ''), m.at
 		FROM merge_requests m JOIN actors a ON a.id = m.requester_id
 		WHERE m.pull_id = ? AND m.uuid = ?`, p.ID, uuid)
@@ -51,10 +45,5 @@ func (r *Reader) MergeRequest(ctx context.Context, v Viewer, p Pull, uuid string
 	if len(rows) == 0 {
 		return MergeRequest{}, ErrNotFound
 	}
-	m := rows[0].m
-	m.BypassRules = rows[0].bypass != 0
-	if m.At, err = statedb.ParseTime(rows[0].at); err != nil {
-		return MergeRequest{}, fmt.Errorf("%w: merge request %s: %w", statedb.ErrDatabase, uuid, err)
-	}
-	return m, nil
+	return rows[0], nil
 }

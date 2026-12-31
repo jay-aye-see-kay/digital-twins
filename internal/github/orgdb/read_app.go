@@ -60,44 +60,24 @@ type Suspension struct {
 	By Actor
 }
 
-const appColumns = `ap.id, ap.slug, ap.name, ap.description, o.id, o.kind, o.login, ` + legacyOwner + `, d.client_id, d.url, d.public_key,
+const appColumns = `ap.id, ap.slug, ap.name, ap.description, ` + noActor + `, COALESCE(d.client_id, ''), d.url, d.public_key,
 	d.permissions_told, d.public, ap.created_at, ap.updated_at`
+
+// noActor is an actor joined as o, or for none the zero Actor.
+const noActor = `COALESCE(o.id, 0), COALESCE(o.kind, ''), COALESCE(o.login, ''), COALESCE(` + legacyOwner + `, 0)`
 
 const appFrom = ` FROM apps ap LEFT JOIN actors o ON o.id = ap.owner_id JOIN app_details d ON d.app_id = ap.id`
 
 func (r *Reader) apps(ctx context.Context, cond string, args ...any) ([]App, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read App: %w", err)
-	}
 	type row struct {
 		a    App
 		told bool
 	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (row, error) {
+	rows, err := queryAll(ctx, r.db, func(rows *sql.Rows) (row, error) {
 		var x row
-		var desc, url, key, client, ownerKind, ownerLogin sql.NullString
-		var ownerID sql.NullInt64
-		var ownerLegacy sql.NullBool
-		var created, updated string
-		if err := rows.Scan(&x.a.ID, &x.a.Slug, &x.a.Name, &desc, &ownerID, &ownerKind, &ownerLogin, &ownerLegacy,
-			&client, &url, &key, &x.told, &x.a.Public, &created, &updated); err != nil {
-			return x, err
-		}
-		x.a.Description, x.a.URL, x.a.PublicKey = nullable(desc), nullable(url), nullable(key)
-		x.a.ClientID = client.String
-		x.a.Owner = Actor{ID: ownerID.Int64, Kind: ownerKind.String, Login: ownerLogin.String, Legacy: ownerLegacy.Bool}
-		if !ownerID.Valid {
-			x.a.Owner, x.a.Events = GitHubOrganization(), builtinEvents(x.a.ID)
-		}
-		var err error
-		if x.a.CreatedAt, err = statedb.ParseTime(created); err != nil {
-			return x, fmt.Errorf("%w: App created_at: %w", statedb.ErrDatabase, err)
-		}
-		if x.a.UpdatedAt, err = statedb.ParseTime(updated); err != nil {
-			return x, fmt.Errorf("%w: App updated_at: %w", statedb.ErrDatabase, err)
-		}
-		return x, nil
+		err := rows.Scan(&x.a.ID, &x.a.Slug, &x.a.Name, &x.a.Description, &x.a.Owner.ID, &x.a.Owner.Kind, &x.a.Owner.Login, &x.a.Owner.Legacy,
+			&x.a.ClientID, &x.a.URL, &x.a.PublicKey, &x.told, &x.a.Public, statedb.ScanTime(&x.a.CreatedAt), statedb.ScanTime(&x.a.UpdatedAt))
+		return x, err
 	}, `SELECT `+appColumns+appFrom+` WHERE `+cond+` ORDER BY ap.id`, args...)
 	if err != nil {
 		return nil, err
@@ -105,95 +85,66 @@ func (r *Reader) apps(ctx context.Context, cond string, args ...any) ([]App, err
 	out := make([]App, len(rows))
 	for i, x := range rows {
 		if x.told {
-			if x.a.Permissions, err = levels(ctx, db, `SELECT name, level FROM app_permissions WHERE app_id = ? ORDER BY name`, x.a.ID); err != nil {
+			if x.a.Permissions, err = levels(ctx, r.db, `SELECT name, level FROM app_permissions WHERE app_id = ? ORDER BY name`, x.a.ID); err != nil {
 				return nil, err
 			}
 		}
-		if x.a.Events == nil {
-			if x.a.Events, err = webhookEvents(ctx, db, x.a.ID, x.a.Permissions); err != nil {
-				return nil, err
-			}
+		if x.a.Owner.ID == 0 { // a built-in App's
+			x.a.Owner, x.a.Events = GitHubOrganization(), builtinEvents(x.a.ID)
+		} else if x.a.Events, err = webhookEvents(ctx, r.db, x.a.ID, x.a.Permissions); err != nil {
+			return nil, err
 		}
 		out[i] = x.a
 	}
 	return out, nil
 }
 
-// AppBySlug is the App with the slug, or ErrNotFound.
-func (r *Reader) AppBySlug(ctx context.Context, slug string) (App, error) {
-	apps, err := r.apps(ctx, `ap.slug_key = ?`, key(slug))
+// app is the one App that cond is of, or ErrNotFound, which says what.
+func (r *Reader) app(ctx context.Context, what, cond string, args ...any) (App, error) {
+	apps, err := r.apps(ctx, cond, args...)
 	if err != nil {
 		return App{}, err
 	}
 	if len(apps) == 0 {
-		return App{}, fmt.Errorf("%w: App %q", ErrNotFound, slug)
+		return App{}, fmt.Errorf("%w: App %s", ErrNotFound, what)
 	}
 	return apps[0], nil
+}
+
+// AppBySlug is the App with the slug, or ErrNotFound.
+func (r *Reader) AppBySlug(ctx context.Context, slug string) (App, error) {
+	return r.app(ctx, strconv.Quote(slug), `ap.slug_key = ?`, key(slug))
 }
 
 // AppByID is the App with the database ID (its bot's account ID), or
 // ErrNotFound: what a check run or suite shows as its app (card 140).
 func (r *Reader) AppByID(ctx context.Context, id int64) (App, error) {
-	apps, err := r.apps(ctx, `ap.id = ?`, id)
-	if err != nil {
-		return App{}, err
-	}
-	if len(apps) == 0 {
-		return App{}, fmt.Errorf("%w: App %d", ErrNotFound, id)
-	}
-	return apps[0], nil
+	return r.app(ctx, strconv.FormatInt(id, 10), `ap.id = ?`, id)
 }
 
 // AppByIssuer is the App a JWT's iss names: its ID, or its client ID
 // (GitHub takes either), or ErrNotFound.
 func (r *Reader) AppByIssuer(ctx context.Context, iss string) (App, error) {
-	cond, arg := `d.client_id = ?`, any(iss)
 	if id, err := strconv.ParseInt(iss, 10, 64); err == nil {
-		cond, arg = `ap.id = ?`, id
+		return r.AppByID(ctx, id)
 	}
-	apps, err := r.apps(ctx, cond, arg)
-	if err != nil {
-		return App{}, err
-	}
-	if len(apps) == 0 {
-		return App{}, fmt.Errorf("%w: App %q", ErrNotFound, iss)
-	}
-	return apps[0], nil
+	return r.app(ctx, strconv.Quote(iss), `d.client_id = ?`, iss)
 }
 
 func (r *Reader) installations(ctx context.Context, cond string, args ...any) ([]Installation, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read installation: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Installation, error) {
+	rows, err := queryAll(ctx, r.db, func(rows *sql.Rows) (Installation, error) {
 		var in Installation
-		var created, updated string
-		var suspended, byKind, byLogin sql.NullString
-		var byID sql.NullInt64
-		var byLegacy sql.NullBool
-		a, err := scanAccount(rows.Scan, &in.ID, &in.AppID, &in.AppSlug, &in.ClientID, &in.Selection, &created, &updated,
-			&suspended, &byID, &byKind, &byLogin, &byLegacy)
-		if err != nil {
-			return in, err
-		}
+		var suspended *time.Time
+		var by Actor
+		a, err := scanAccountAnd(rows.Scan, &in.ID, &in.AppID, &in.AppSlug, &in.ClientID, &in.Selection, statedb.ScanTime(&in.CreatedAt), statedb.ScanTime(&in.UpdatedAt),
+			statedb.ScanMaybeTime(&suspended), &by.ID, &by.Kind, &by.Login, &by.Legacy)
 		in.Account = a
-		if in.CreatedAt, err = statedb.ParseTime(created); err != nil {
-			return in, fmt.Errorf("%w: installation created_at: %w", statedb.ErrDatabase, err)
+		if suspended != nil {
+			in.Suspension = &Suspension{At: *suspended, By: by}
 		}
-		if in.UpdatedAt, err = statedb.ParseTime(updated); err != nil {
-			return in, fmt.Errorf("%w: installation updated_at: %w", statedb.ErrDatabase, err)
-		}
-		if suspended.Valid {
-			at, err := statedb.ParseTime(suspended.String)
-			if err != nil {
-				return in, fmt.Errorf("%w: installation suspended_at: %w", statedb.ErrDatabase, err)
-			}
-			in.Suspension = &Suspension{At: at, By: Actor{ID: byID.Int64, Kind: byKind.String, Login: byLogin.String, Legacy: byLegacy.Bool}}
-		}
-		return in, nil
-	}, `SELECT `+accountColumns+`, i.id, ap.id, ap.slug, d.client_id, i.selection, i.created_at, i.updated_at,
-			i.suspended_at, o.id, o.kind, o.login, `+legacyOwner+`
+		return in, err
+	}, `SELECT `+accountColumns+`, i.id, ap.id, ap.slug, COALESCE(d.client_id, ''), i.selection, i.created_at, i.updated_at,
+			i.suspended_at, `+noActor+`
 		FROM installations i JOIN apps ap ON ap.id = i.app_id JOIN app_details d ON d.app_id = ap.id
 		JOIN actors a ON a.id = i.org_id LEFT JOIN actors o ON o.id = i.suspended_by
 		WHERE `+cond+` ORDER BY i.id`, args...)
@@ -201,11 +152,11 @@ func (r *Reader) installations(ctx context.Context, cond string, args ...any) ([
 		return nil, err
 	}
 	for i := range rows {
-		if rows[i].Permissions, err = levels(ctx, db,
+		if rows[i].Permissions, err = levels(ctx, r.db,
 			`SELECT name, level FROM installation_permissions WHERE installation_id = ? ORDER BY name`, rows[i].ID); err != nil {
 			return nil, err
 		}
-		if rows[i].Events, err = webhookEvents(ctx, db, rows[i].AppID, rows[i].Permissions); err != nil {
+		if rows[i].Events, err = webhookEvents(ctx, r.db, rows[i].AppID, rows[i].Permissions); err != nil {
 			return nil, err
 		}
 	}
@@ -252,15 +203,11 @@ func SelectedRepos(db statedb.DB, installation int64) []string {
 // organisation to their IDs, for narrowing a token; a name not there is
 // absent.
 func (r *Reader) InstallationRepoIDs(ctx context.Context, installation int64) (map[string]int64, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read installation: %w", err)
-	}
 	type nr struct {
 		name string
 		id   int64
 	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (nr, error) {
+	rows, err := queryAll(ctx, r.db, func(rows *sql.Rows) (nr, error) {
 		var x nr
 		return x, rows.Scan(&x.name, &x.id)
 	}, `SELECT r.name, r.id FROM repos r JOIN installations i ON i.org_id = r.owner_id WHERE i.id = ? ORDER BY r.id`, installation)

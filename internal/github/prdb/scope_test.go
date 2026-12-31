@@ -26,6 +26,7 @@ import (
 func narrowed() []string {
 	return []string{
 		"pulls", "issues", "repos", "effective_rules", "branch_layers", "ref_moves", "latest_pushes", "touched_refs", "pull_commits", "pull_files", "pull_moves", "merge_queue_entries",
+		"repo_permissions",
 	}
 }
 
@@ -36,9 +37,9 @@ func (w *twin) besideEverywhere(what string) (compare func()) {
 	return w.beside(what, prdb.Everywhere())
 }
 
-func (w *twin) beside(what string, everywhere statedb.Module) (compare func()) {
+func (w *twin) beside(what string, everywhere prdb.Narrowed) (compare func()) {
 	w.t.Helper()
-	other := prtest.NewOf(w.t, orgdb.Module(), consistency.Module(), everywhere, faults.Module(), prdb.RunnerRules())
+	other := prtest.NewOf(w.t, everywhere.Orgs, consistency.Module(), everywhere.Pulls, faults.Module(), prdb.RunnerRules())
 	all := other.Rows
 	other.Redo(w.Writes(), nil)
 	w.After = func(wr write.Write) {
@@ -92,27 +93,36 @@ func quiet() map[prdb.Cell]string {
 		bare    = "nobody can have made a rule, a ruleset or a pull request in a new repository"
 		nobody  = "somebody new may write nowhere"
 		planned = "what a repository has of rules, its plan has: a change that would take them away is refused"
+		itself  = "a token's rows are written with it, and dropped"
+		asked   = "who is only asked to be a member may do nothing yet"
 	)
 	return map[prdb.Cell]string{
-		{Type: prdomain.TypeCommitReverted, Column: "gate"}:          nobodys,
-		{Type: prdomain.TypeRefCreated, Column: "gate"}:              nobodys,
-		{Type: prdomain.TypeRefDeleted, Column: "gate"}:              nobodys,
-		{Type: prdomain.TypePRClosed, Column: "gate"}:                "a closed pull request keeps its gate",
-		{Type: prdomain.TypeReviewStarted, Column: "gate"}:           pending,
-		{Type: prdomain.TypeReviewCommentDrafted, Column: "gate"}:    pending,
-		{Type: prdomain.TypeReviewDeleted, Column: "gate"}:           pending,
-		{Type: orgdomain.TypeRepoDeleted, Column: "gate"}:            all,
-		{Type: orgdomain.TypeRepoDeleted, Column: "rules"}:           all,
-		{Type: orgdomain.TypeRepoDeleted, Column: "size"}:            "each repository of a network has its own files",
-		{Type: prdomain.TypeFileDeleted, Column: "size"}:             "it makes no version of a file, and those there were stay",
-		{Type: orgdomain.TypeRepoCreated, Column: "rules"}:           bare,
-		{Type: orgdomain.TypeRepoForked, Column: "rules"}:            bare,
-		{Type: orgdomain.TypeRepoGenerated, Column: "rules"}:         bare,
-		{Type: orgdomain.TypeUserCreated, Column: "rules"}:           nobody,
-		{Type: orgdomain.TypeOrgCreated, Column: "rules"}:            nobody,
-		{Type: orgdomain.TypeAppRegistered, Column: "rules"}:         nobody,
-		{Type: orgdomain.TypeOrgPlanSet, Column: "rules"}:            planned,
-		{Type: orgdomain.TypeRepoVisibilityChanged, Column: "rules"}: planned,
+		{Type: prdomain.TypeCommitReverted, Column: "gate"}:            nobodys,
+		{Type: prdomain.TypeRefCreated, Column: "gate"}:                nobodys,
+		{Type: prdomain.TypeRefDeleted, Column: "gate"}:                nobodys,
+		{Type: prdomain.TypePRClosed, Column: "gate"}:                  "a closed pull request keeps its gate",
+		{Type: prdomain.TypeReviewStarted, Column: "gate"}:             pending,
+		{Type: prdomain.TypeReviewCommentDrafted, Column: "gate"}:      pending,
+		{Type: prdomain.TypeReviewDeleted, Column: "gate"}:             pending,
+		{Type: orgdomain.TypeRepoDeleted, Column: "gate"}:              all,
+		{Type: orgdomain.TypeRepoDeleted, Column: "rules"}:             all,
+		{Type: orgdomain.TypeRepoDeleted, Column: "size"}:              "each repository of a network has its own files",
+		{Type: prdomain.TypeFileDeleted, Column: "size"}:               "it makes no version of a file, and those there were stay",
+		{Type: orgdomain.TypeRepoCreated, Column: "rules"}:             bare,
+		{Type: orgdomain.TypeRepoForked, Column: "rules"}:              bare,
+		{Type: orgdomain.TypeRepoGenerated, Column: "rules"}:           bare,
+		{Type: orgdomain.TypeUserCreated, Column: "rules"}:             nobody,
+		{Type: orgdomain.TypeOrgCreated, Column: "rules"}:              nobody,
+		{Type: orgdomain.TypeAppRegistered, Column: "rules"}:           nobody,
+		{Type: orgdomain.TypeOrgPlanSet, Column: "rules"}:              planned,
+		{Type: orgdomain.TypeRepoVisibilityChanged, Column: "rules"}:   planned,
+		{Type: orgdomain.TypeOrgCreated, Column: "access"}:             "a new organisation has no repository",
+		{Type: orgdomain.TypeMemberInvited, Column: "access"}:          asked,
+		{Type: orgdomain.TypeOrgInvitationCancelled, Column: "access"}: asked,
+		{Type: orgdomain.TypeTokenIssued, Column: "access"}:            itself,
+		{Type: orgdomain.TypeTokenRevoked, Column: "access"}:           itself,
+		{Type: prdomain.TypeJobTokenIssued, Column: "access"}:          itself,
+		{Type: prdomain.TypeCheckRunUpdated, Column: "access"}:         itself,
 	}
 }
 
@@ -223,6 +233,8 @@ func everyCellIsSeen(t *testing.T, seen *prdb.Seen) {
 			switch yes := says(table[typ]); {
 			case yes && !here[typ]:
 				t.Errorf("%s | %s: another module's write, which changes nothing that the systems read", typ, column)
+			case yes && !matters && cell == prdb.Cell{Type: orgdomain.TypeRepoDeleted, Column: "access"}:
+				// It matters to a package that had its access from there, as pkgdb's tests have it.
 			case yes && !matters:
 				t.Errorf("%s | %s: the systems changed nothing after any, so nothing would find a wrong no: tell a story in scope_stories_test.go where they do, or say no", typ, column)
 			case !yes && matters:
@@ -243,23 +255,21 @@ func everyCellIsSeen(t *testing.T, seen *prdb.Seen) {
 // what narrowInWorlds compares differ after the write that the cell was seen to matter to.
 func turnedCellsAreFound(t *testing.T, seen *prdb.Seen, told map[string][]write.Write) {
 	t.Helper()
-	modules := func(pr statedb.Module) *prtest.Twin {
-		return prtest.NewOf(t, orgdb.Module(), consistency.Module(), pr, faults.Module(), prdb.RunnerRules())
-	}
 	at := map[prdb.Sight][]prdb.Cell{}
 	for cell, sight := range seen.Changed {
 		sight.Tables = ""
 		at[sight] = append(at[sight], cell)
 	}
-	turned := 0
+	tried := 0
 	for name, writes := range told {
-		plain := modules(prdb.Module())
+		plain := prtest.New(t)
 		for i := range writes {
 			// After the write itself, which the twin may have made: what follows it can hide the no.
 			plain.RedoEach(writes[i:i+1], func(w write.Write) {
 				for _, cell := range at[prdb.Sight{World: name, Seq: w.Seq}] {
 					want, got := dumped(t, plain.Rows, narrowed()...), ""
-					p := modules(prdb.Turned(cell))
+					turned := prdb.Turned(cell)
+					p := prtest.NewOf(t, turned.Orgs, consistency.Module(), turned.Pulls, faults.Module(), prdb.RunnerRules())
 					p.RedoEach(writes[:i+1], func(now write.Write) {
 						if now.Seq == w.Seq {
 							got = dumped(t, p.Rows, narrowed()...)
@@ -268,13 +278,13 @@ func turnedCellsAreFound(t *testing.T, seen *prdb.Seen, told map[string][]write.
 					if got == want {
 						t.Errorf("%s | no %s passes write %d of %q", cell.Type, cell.Column, w.Seq, name)
 					}
-					turned++
+					tried++
 				}
 			})
 		}
 	}
-	if turned != len(seen.Changed) {
-		t.Errorf("turned %d cells of %d", turned, len(seen.Changed))
+	if tried != len(seen.Changed) {
+		t.Errorf("turned %d cells of %d", tried, len(seen.Changed))
 	}
 }
 

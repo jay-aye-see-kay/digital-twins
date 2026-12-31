@@ -2,8 +2,8 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -118,74 +118,35 @@ func teamColumnArgs(v Viewer) []any { return []any{key(string(v)), key(string(v)
 
 func teamArgs(ctx context.Context, v Viewer) []any { return []any{key(string(v)), AccessKey(ctx, v)} }
 
-func scanTeam(scan func(dest ...any) error, extra ...any) (Team, error) {
-	var (
-		t                     Team
-		desc                  sql.NullString
-		privacy, notify, role string
-		parent                sql.NullInt64
-		created, updated      string
-		owner                 int
-		algorithm             string
-	)
-	dest := append([]any{&t.ID, &t.Org.ID, &t.Org.Kind, &t.Org.Login, &t.Org.Legacy, &t.Name, &t.Slug, &desc, &privacy, &notify, &t.DefaultPermission,
-		&parent, &created, &updated, &t.Review.Enabled, &algorithm, &t.Review.MemberCount, &t.Review.NotifyTeam,
-		&t.MembersCount, &t.ReposCount, &role, &owner}, extra...)
-	if err := scan(dest...); err != nil {
-		return Team{}, err
-	}
-	t.Description = nullable(desc)
-	t.Privacy, t.Notifications = orgdomain.TeamPrivacy(privacy), orgdomain.TeamNotifications(notify)
-	t.ViewerRole, t.ViewerIsOwner = orgdomain.TeamRole(role), owner != 0
-	t.Review.Algorithm = orgdomain.TeamReviewAlgorithm(algorithm)
-	if parent.Valid {
-		t.ParentID = &parent.Int64
-	}
-	var err error
-	if t.CreatedAt, err = statedb.ParseTime(created); err != nil {
-		return Team{}, fmt.Errorf("%w: team %d created_at: %w", statedb.ErrDatabase, t.ID, err)
-	}
-	if t.UpdatedAt, err = statedb.ParseTime(updated); err != nil {
-		return Team{}, fmt.Errorf("%w: team %d updated_at: %w", statedb.ErrDatabase, t.ID, err)
-	}
-	return t, nil
+func scanTeam(scan scanFunc) (Team, error) { return scanTeamAnd(scan) }
+
+// scanTeamAnd is scanTeam of a row that goes on with extra.
+func scanTeamAnd(scan scanFunc, extra ...any) (Team, error) {
+	var t Team
+	dest := append([]any{&t.ID, &t.Org.ID, &t.Org.Kind, &t.Org.Login, &t.Org.Legacy, &t.Name, &t.Slug, &t.Description, &t.Privacy, &t.Notifications, &t.DefaultPermission,
+		&t.ParentID, statedb.ScanTime(&t.CreatedAt), statedb.ScanTime(&t.UpdatedAt),
+		&t.Review.Enabled, &t.Review.Algorithm, &t.Review.MemberCount, &t.Review.NotifyTeam,
+		&t.MembersCount, &t.ReposCount, &t.ViewerRole, &t.ViewerIsOwner}, extra...)
+	return t, scan(dest...)
 }
 
 // teamList runs a paginated listing of teams t.
-func (r *Reader) teamList(ctx context.Context, v Viewer, what string, conds []string, args []any, page statedb.PageArgs) (statedb.Paged[Team], error) {
-	spec := statedb.Spec[Team]{
+func (r *Reader) teamList(ctx context.Context, v Viewer, conds []string, args []any, page statedb.PageArgs) (statedb.Paged[Team], error) {
+	return paginate(ctx, r, r.teamSpec(ctx, v, conds, args, page))
+}
+
+func (r *Reader) teamSpec(ctx context.Context, v Viewer, conds []string, args []any, page statedb.PageArgs) statedb.Spec[Team] {
+	return statedb.Spec[Team]{
 		Select: teamColumns, SelectArgs: teamColumnArgs(v), From: teamFrom,
 		Where: append(conds, teamVisible), Args: append(args, teamArgs(ctx, v)...),
-		ID: teamIDColumn, Page: page,
-		Scan: func(scan func(dest ...any) error) (Team, error) { return scanTeam(scan) },
+		ID: teamIDColumn, Page: page, Scan: scanTeam,
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Team]{}, fmt.Errorf("read %s: %w", what, err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[Team]{}, fmt.Errorf("list %s: %w", what, err)
-	}
-	return out, nil
 }
 
 // team looks one team up by a condition on teams t, as the viewer sees it.
 func (r *Reader) team(ctx context.Context, v Viewer, what, cond string, args ...any) (Team, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Team{}, fmt.Errorf("read team: %w", err)
-	}
-	all := append(append(teamColumnArgs(v), args...), teamArgs(ctx, v)...)
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Team, error) { return scanTeam(rows.Scan) },
-		`SELECT `+teamColumns+` `+teamFrom+` WHERE `+cond+` AND `+teamVisible, all...)
-	if err != nil {
-		return Team{}, err
-	}
-	if len(rows) == 0 {
-		return Team{}, fmt.Errorf("%w: %s", ErrNotFound, what)
-	}
-	return rows[0], nil
+	return lookup(ctx, r.db, what, scanTeam, `SELECT `+teamColumns+` `+teamFrom+` WHERE `+cond+` AND `+teamVisible,
+		slices.Concat(teamColumnArgs(v), args, teamArgs(ctx, v))...)
 }
 
 // TeamExists says whether the organisation has a team with the slug,
@@ -193,30 +154,13 @@ func (r *Reader) team(ctx context.Context, v Viewer, what, cond string, args ...
 // (captured: org-users' missing team's "repo", org-writes teams-1 011's
 // hidden one's five), so the REST layer needs it past the viewer's sight.
 func (r *Reader) TeamExists(ctx context.Context, org, slug string) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read team: %w", err)
-	}
-	var n int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM teams t WHERE t.org_id = `+orgByLogin+` AND t.slug_key = ?`,
-		key(org), key(slug)).Scan(&n); err != nil {
-		return false, fmt.Errorf("team exists: %w", err)
-	}
-	return n > 0, nil
+	return value[bool](ctx, r.db, `SELECT EXISTS (SELECT 1 FROM teams t WHERE t.org_id = `+orgByLogin+` AND t.slug_key = ?)`, key(org), key(slug))
 }
 
 // TeamIDExists says whether there is a team with the ID, whoever asks: what tells
 // a team hidden from the viewer from one deleted since.
 func (r *Reader) TeamIDExists(ctx context.Context, id int64) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read team: %w", err)
-	}
-	var n int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM teams WHERE id = ?`, id).Scan(&n); err != nil {
-		return false, fmt.Errorf("team exists: %w", err)
-	}
-	return n > 0, nil
+	return value[bool](ctx, r.db, `SELECT EXISTS (SELECT 1 FROM teams WHERE id = ?)`, id)
 }
 
 // TeamQuery is one page of an organisation's teams, and its filters
@@ -278,24 +222,12 @@ func (r *Reader) Teams(ctx context.Context, v Viewer, org string, q TeamQuery) (
 			args = append(args, key(m))
 		}
 	}
-	spec := statedb.Spec[Team]{
-		Select: teamColumns, SelectArgs: teamColumnArgs(v), From: teamFrom,
-		Where: append(conds, teamVisible), Args: append(args, teamArgs(ctx, v)...),
-		ID: teamIDColumn, Descending: q.Descending, Page: q.Page,
-		Scan: func(scan func(dest ...any) error) (Team, error) { return scanTeam(scan) },
-	}
+	spec := r.teamSpec(ctx, v, conds, args, q.Page)
+	spec.Descending = q.Descending
 	if q.ByName {
 		spec.Key = "t.name"
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Team]{}, fmt.Errorf("read teams: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[Team]{}, fmt.Errorf("list teams: %w", err)
-	}
-	return out, nil
+	return paginate(ctx, r, spec)
 }
 
 // Team is an organisation's team by slug, or ErrNotFound if there is none or
@@ -315,21 +247,21 @@ func (r *Reader) TeamByID(ctx context.Context, v Viewer, id int64) (Team, error)
 // its own children, or with all every team under it.
 func (r *Reader) ChildTeams(ctx context.Context, v Viewer, parent Team, all bool, page statedb.PageArgs) (statedb.Paged[Team], error) {
 	if all {
-		return r.teamList(ctx, v, "child teams", []string{`t.id IN ` + descendants, `t.id <> ?`}, []any{parent.ID, parent.ID}, page)
+		return r.teamList(ctx, v, []string{`t.id IN ` + descendants, `t.id <> ?`}, []any{parent.ID, parent.ID}, page)
 	}
-	return r.teamList(ctx, v, "child teams", []string{`t.parent_id = ?`}, []any{parent.ID}, page)
+	return r.teamList(ctx, v, []string{`t.parent_id = ?`}, []any{parent.ID}, page)
 }
 
 // Ancestors lists the teams above a team that the viewer may see, ordered by
 // ID (believed).
 func (r *Reader) Ancestors(ctx context.Context, v Viewer, t Team, page statedb.PageArgs) (statedb.Paged[Team], error) {
-	return r.teamList(ctx, v, "ancestor teams", []string{`t.id IN ` + ancestors, `t.id <> ?`}, []any{t.ID, t.ID}, page)
+	return r.teamList(ctx, v, []string{`t.id IN ` + ancestors, `t.id <> ?`}, []any{t.ID, t.ID}, page)
 }
 
 // ViewerTeams lists the teams the viewer is in, themselves, across every
 // organisation, ordered by ID (GET /user/teams).
 func (r *Reader) ViewerTeams(ctx context.Context, v Viewer, page statedb.PageArgs) (statedb.Paged[Team], error) {
-	return r.teamList(ctx, v, "the viewer's teams", []string{
+	return r.teamList(ctx, v, []string{
 		`EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = t.id AND tm.user_id = ` + viewerUser + `)`,
 	}, []any{key(string(v))}, page)
 }
@@ -404,25 +336,17 @@ func (r *Reader) TeamMembers(ctx context.Context, t Team, q TeamMemberQuery) (st
 	spec := statedb.Spec[TeamMember]{
 		Select: accountColumns + `, ` + teamRole + `, NOT ` + immediate, SelectArgs: []any{t.ID, t.ID, t.ID},
 		From: fromActors, Where: conds, Args: args, ID: accountID, Descending: q.Descending, Page: q.Page,
-		Scan: func(scan func(dest ...any) error) (TeamMember, error) {
-			var role string
-			var inherited int
-			a, err := scanAccount(scan, &role, &inherited)
-			return TeamMember{Account: a, Role: orgdomain.TeamRole(role), Inherited: inherited != 0}, err
+		Scan: func(scan scanFunc) (TeamMember, error) {
+			var m TeamMember
+			a, err := scanAccountAnd(scan, &m.Role, &m.Inherited)
+			m.Account = a
+			return m, err
 		},
 	}
 	if q.ByLogin {
 		spec.Key = "a.login_key"
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[TeamMember]{}, fmt.Errorf("read team members: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[TeamMember]{}, fmt.Errorf("list team members: %w", err)
-	}
-	return out, nil
+	return paginate(ctx, r, spec)
 }
 
 // TeamMembershipOf is a user's role in a team, through a child team too:
@@ -451,15 +375,7 @@ func (r *Reader) TeamMembershipOf(ctx context.Context, t Team, user string) (Acc
 }
 
 func (r *Reader) isOwner(ctx context.Context, orgID, userID int64) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read membership: %w", err)
-	}
-	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT COUNT(*) FROM memberships WHERE org_id = ? AND user_id = ? AND state = 'active' AND role = 'admin'`, orgID, userID)
-	if err != nil {
-		return false, err
-	}
-	return n[0] != 0, nil
+	return value[bool](ctx, r.db, `SELECT EXISTS (SELECT 1 FROM memberships WHERE org_id = ? AND user_id = ? AND state = 'active' AND role = 'admin')`, orgID, userID)
 }
 
 // TeamRepo is a repository a team has, as the viewer sees it, and the team's
@@ -479,21 +395,13 @@ func (r *Reader) TeamRepos(ctx context.Context, v Viewer, t Team, page statedb.P
 		From:   `FROM team_repos tr JOIN repos r ON r.id = tr.repo_id JOIN actors o ON o.id = r.owner_id` + ViewerJoin,
 		Where:  []string{`tr.team_id = ?`, repoVisible}, Args: []any{AccessKey(ctx, v), t.ID},
 		ID: "r.id", Page: page,
-		Scan: func(scan func(dest ...any) error) (TeamRepo, error) {
-			var perm string
-			repo, err := scanRepo(func(dest ...any) error { return scan(append(dest, &perm)...) })
-			return TeamRepo{Repo: repo, TeamPermission: orgdomain.Permission(perm)}, err
+		Scan: func(scan scanFunc) (TeamRepo, error) {
+			var given orgdomain.Permission
+			repo, err := scanRepo(func(dest ...any) error { return scan(append(dest, &given)...) })
+			return TeamRepo{Repo: repo, TeamPermission: given}, err
 		},
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[TeamRepo]{}, fmt.Errorf("read team repositories: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[TeamRepo]{}, fmt.Errorf("list team repositories: %w", err)
-	}
-	return out, nil
+	return paginate(ctx, r, spec)
 }
 
 // TeamRepoPermission is a team's permission on a repository the viewer can
@@ -506,18 +414,14 @@ func (r *Reader) TeamRepoPermission(ctx context.Context, v Viewer, t Team, fullN
 	if err != nil {
 		return orgdomain.None, err
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return orgdomain.None, fmt.Errorf("read team permission: %w", err)
-	}
-	perms, err := queryAll(ctx, db, statedb.Column[string], `SELECT permission FROM team_repos WHERE repo_id = ? AND team_id IN `+ancestors, repo.ID, t.ID)
+	perms, err := queryAll(ctx, r.db, statedb.Column[orgdomain.Permission], `SELECT permission FROM team_repos WHERE repo_id = ? AND team_id IN `+ancestors, repo.ID, t.ID)
 	if err != nil {
 		return orgdomain.None, err
 	}
 	best := orgdomain.None
 	for _, p := range perms {
-		if q := orgdomain.Permission(p); q.Rank() > best.Rank() {
-			best = q
+		if p.Rank() > best.Rank() {
+			best = p
 		}
 	}
 	if best == orgdomain.None {
@@ -552,35 +456,19 @@ func (r *Reader) RepoTeams(ctx context.Context, v Viewer, fullName string, page 
 		From:  `FROM team_repos tr JOIN teams t ON t.id = tr.team_id JOIN actors o ON o.id = t.org_id`,
 		Where: []string{`tr.repo_id = ?`, teamVisible}, Args: append([]any{repo.ID}, teamArgs(ctx, v)...),
 		ID: teamIDColumn, Page: page,
-		Scan: func(scan func(dest ...any) error) (RepoTeam, error) {
-			var perm string
-			t, err := scanTeam(scan, &perm)
-			return RepoTeam{Team: t, Permission: orgdomain.Permission(perm)}, err
+		Scan: func(scan scanFunc) (RepoTeam, error) {
+			var given orgdomain.Permission
+			t, err := scanTeamAnd(scan, &given)
+			return RepoTeam{Team: t, Permission: given}, err
 		},
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[RepoTeam]{}, fmt.Errorf("read repository teams: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[RepoTeam]{}, fmt.Errorf("list repository teams: %w", err)
-	}
-	return out, nil
+	return paginate(ctx, r, spec)
 }
 
 // TeamGrant is the team's own grant on the repository, not its ancestors',
 // None for none, for a write that has found both as the viewer (card 077).
 func (r *Reader) TeamGrant(ctx context.Context, t Team, repoID int64) (orgdomain.Permission, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return orgdomain.None, fmt.Errorf("read team grant: %w", err)
-	}
-	perms, err := queryAll(ctx, db, statedb.Column[string], `SELECT permission FROM team_repos WHERE team_id = ? AND repo_id = ?`, t.ID, repoID)
-	if err != nil || len(perms) == 0 {
-		return orgdomain.None, err
-	}
-	return orgdomain.Permission(perms[0]), nil
+	return value[orgdomain.Permission](ctx, r.db, `SELECT COALESCE((SELECT permission FROM team_repos WHERE team_id = ? AND repo_id = ?), 'none')`, t.ID, repoID)
 }
 
 // TeamReviewAssignment is the team's whole review assignment as last set:
@@ -588,30 +476,20 @@ func (r *Reader) TeamGrant(ctx context.Context, t Team, repoID int64) (orgdomain
 // for a write that has found the team as the viewer and changes nothing if
 // it sets them again.
 func (r *Reader) TeamReviewAssignment(ctx context.Context, t Team) (orgdomain.TeamReviewSettings, []string, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return orgdomain.TeamReviewSettings{}, nil, fmt.Errorf("read team review assignment: %w", err)
-	}
-	all, err := queryAll(ctx, db, func(rows *sql.Rows) (orgdomain.TeamReviewSettings, error) {
+	set, err := lookup(ctx, r.db, fmt.Sprintf("team %d", t.ID), func(scan scanFunc) (orgdomain.TeamReviewSettings, error) {
 		var s orgdomain.TeamReviewSettings
-		var algorithm string
-		err := rows.Scan(&s.Enabled, &algorithm, &s.MemberCount, &s.NotifyTeam, &s.CountMembersAlreadyRequested,
+		return s, scan(&s.Enabled, &s.Algorithm, &s.MemberCount, &s.NotifyTeam, &s.CountMembersAlreadyRequested,
 			&s.IncludeChildTeamMembers, &s.RemoveTeamRequest)
-		s.Algorithm = orgdomain.TeamReviewAlgorithm(algorithm)
-		return s, err
 	}, `SELECT review_enabled, review_algorithm, review_member_count, review_notify_team, review_count_requested,
 		review_include_children, review_remove_request FROM teams WHERE id = ?`, t.ID)
 	if err != nil {
 		return orgdomain.TeamReviewSettings{}, nil, err
 	}
-	if len(all) == 0 {
-		return orgdomain.TeamReviewSettings{}, nil, fmt.Errorf("%w: team %d", ErrNotFound, t.ID)
-	}
-	excluded, err := queryAll(ctx, db, statedb.Column[string], `SELECT a.login_key FROM team_review_excluded x JOIN actors a ON a.id = x.user_id WHERE x.team_id = ? ORDER BY a.login_key`, t.ID)
+	excluded, err := queryAll(ctx, r.db, statedb.Column[string], `SELECT a.login_key FROM team_review_excluded x JOIN actors a ON a.id = x.user_id WHERE x.team_id = ? ORDER BY a.login_key`, t.ID)
 	if err != nil {
 		return orgdomain.TeamReviewSettings{}, nil, err
 	}
-	return all[0], excluded, nil
+	return set, excluded, nil
 }
 
 // RepoExists says whether a repository by this full name exists, whoever
@@ -619,13 +497,5 @@ func (r *Reader) TeamReviewAssignment(ctx context.Context, t Team) (orgdomain.Te
 // that doesn't exist and none for one hidden from the caller (captured:
 // git-rest 075 and 044), so the REST layer needs it past the viewer's sight.
 func (r *Reader) RepoExists(ctx context.Context, fullName string) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read repository: %w", err)
-	}
-	var n int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM repos WHERE full_name_key = ?`, key(fullName)).Scan(&n); err != nil {
-		return false, fmt.Errorf("repository exists: %w", err)
-	}
-	return n > 0, nil
+	return value[bool](ctx, r.db, `SELECT EXISTS (SELECT 1 FROM repos WHERE full_name_key = ?)`, key(fullName))
 }

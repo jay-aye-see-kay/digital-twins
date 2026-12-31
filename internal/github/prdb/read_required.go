@@ -32,7 +32,7 @@ func (r *Reader) RequiredChecks(ctx context.Context, v Viewer, repoID int64, bra
 	if !ok {
 		return nil, false, nil
 	}
-	checks, err = e.requiredChecks(ctx, map[int64]orgdb.App{}, `branch_layer_checks WHERE repo_id = ? AND branch = ? ORDER BY ruleset_id, rule_id, position`, repoID, branch)
+	checks, err = e.requiredChecks(ctx, `branch_layer_checks WHERE repo_id = ? AND branch = ? ORDER BY ruleset_id, rule_id, position`, repoID, branch)
 	return checks, err == nil, err
 }
 

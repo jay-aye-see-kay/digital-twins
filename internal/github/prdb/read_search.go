@@ -3,7 +3,6 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -167,25 +166,9 @@ func (e *env) namesByIssue(ctx context.Context, query string, args ...any) (map[
 // ID, as the viewer reads them, or ErrNotFound if there is no such
 // repository or the viewer can't read it: what a label search covers.
 func (r *Reader) SearchableLabels(ctx context.Context, v Viewer, repoID int64) ([]Label, error) {
-	e, err := r.env(ctx, v)
+	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
 		return nil, err
 	}
-	visible, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT r.id FROM repos r JOIN actors o ON o.id = r.owner_id`+orgdb.ViewerJoin+` WHERE `+orgdb.RepoVisible+` AND r.id = ?`,
-		orgdb.AccessKey(ctx, v), repoID)
-	if err != nil {
-		return nil, err
-	}
-	if len(visible) == 0 {
-		return nil, fmt.Errorf("%w: repository %d", ErrNotFound, repoID)
-	}
-	rp, err := e.repo(ctx, repoID)
-	if err != nil {
-		return nil, err
-	}
-	all, err := e.labels(ctx, repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ? ORDER BY l.id`, repoID)
-	if err != nil {
-		return nil, err
-	}
-	return all, nil
+	return e.labels(ctx, repoID, e.repos[repoID].FullName(), `FROM labels l WHERE l.repo_id = ? ORDER BY l.id`, repoID)
 }
