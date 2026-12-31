@@ -32,7 +32,7 @@ The suites are the proof; this is the random look at what they miss.
 ## Done when
 
 - [x] No unexplained difference.
-- [ ] By the main session: `mise run verify` and `mise run fidelity` pass.
+- [x] By the main session: `mise run verify` and `mise run fidelity` pass.
 
 ## Outcome of the first half: the comparison and the attack
 
@@ -48,7 +48,7 @@ The same random requests went to main's binary and to this one, from the example
 | Buildkite | 180,000 | All 69, each with success, and 241 that aren't served |
 | npm | 880,000 | All 72 routes, on both origins |
 
-Most were before [413](../done/413-no-more-events.md) came in; 14,000 of GitHub's are of the two together, started by `--example-world` and set up by `/__control`.
+Most were before [413](413-no-more-events.md) came in; 14,000 of GitHub's are of the two together, started by `--example-world` and set up by `/__control`.
 
 **Made alike before comparing**: `/_twin/` and `/__control/` in the twin's own words; `append <type>: `, which began main's refusals; what main names in the order of a Go map (the reports in a deployment's 409, the pull request that a branch is the base of). Left as it is: redelivering an old webhook of an archived repository is a 501 that names W96, where main's names W10.
 
@@ -64,7 +64,7 @@ Most were before [413](../done/413-no-more-events.md) came in; 14,000 of GitHub'
 ### Attacked, with nothing more found
 
 - **Up to ten clients at once** on race builds of all three, a third of the requests given up half way, restores between: no race, no 500, sound databases.
-- **What [416](../done/416-speed.md) keeps**: a build that works out every kept value again and compares, and asks for deadlines where `Shell.quiet` says there are none, over 100,000 requests, 500 refused batches and a full disk. Nothing was stale. Without the drop on a rollback, that build fails at once.
+- **What [416](416-speed.md) keeps**: a build that works out every kept value again and compares, and asks for deadlines where `Shell.quiet` says there are none, over 100,000 requests, 500 refused batches and a full disk. Nothing was stale. Without the drop on a rollback, that build fails at once.
 - **Every table before and after 6,000 refused writes**: only what a request uses up had changed. An upload that is cut off leaves nothing.
 - **One twin went on and another was put back** 1,800 times, in memory and on disk: the same answers and rows.
 - **300 requests failed by a full disk**: each left nothing, and the twin went on. `webhooks/deliver` is a transaction for each delivery, so it can send one twice then.
@@ -75,7 +75,7 @@ Most were before [413](../done/413-no-more-events.md) came in; 14,000 of GitHub'
 
 1. **DP20**: a `deployment_status` for a job whose run is gone. Withheld now. Or sent, with `workflow`, `workflow_run` and `check_run` null.
 2. **A repository of an empty template**: 201, with `pushed_at` as it was made, as any new one has. Or refused by name, as no page speaks of it.
-3. **`rerequestReviews` of the pull request's author** says "the check refused a mutation its resolver doesn't map", on main too. Left, or given GitHub's words once captured.
+3. **`rerequestReviews` of the pull request's author** is `NOT_IMPLEMENTED` now, as `requestReviews` is, until [captured](../backlog/capture-graphql-pull-lifecycle.md).
 
 ### For who goes on
 
@@ -97,7 +97,7 @@ Most were before [413](../done/413-no-more-events.md) came in; 14,000 of GitHub'
 - `prdb` writes the default branch in `repos` too, as it is renamed.
 - Old names: `Twin.Writer().Append`, `command.Seeded`, `eventlog`'s errors, `s.append`, and `events_….go` for what is `writes_….go` since 417.
 
-**The note** is [`v0.0.11.md`](../../docs/releases/v0.0.11.md). Its commands, flags, variables and paths were tried on built binaries, v0.0.10's beside this one's. Not tried: `--tmpfs` in Docker, and a 500 over GraphQL, which [418](../done/418-a-fault-leaves-nothing.md)'s tests have. What a consumer will miss without it: **an old variable, such as `GITHUB_TWIN_SEED_FILE`, stops nothing**, and the twin starts empty.
+**The note** is [`v0.0.11.md`](../../docs/releases/v0.0.11.md). Its commands, flags, variables and paths were tried on built binaries, v0.0.10's beside this one's. Not tried: `--tmpfs` in Docker, and a 500 over GraphQL, which [418](418-a-fault-leaves-nothing.md)'s tests have. What a consumer will miss without it: **an old variable, such as `GITHUB_TWIN_SEED_FILE`, stops nothing**, and the twin starts empty.
 
 **Cards**: six of the backlog and five reviews of 2026-12-27 deleted, as they were done or about code that is gone; the lists for Actions, Buildkite, the merge queue and npm cut to what is left, as two of them said that none was done; [249](../done/249-design-buildkite-twin.md) moved to `done/`. The milestones and their order are as they are after the merge.
 
@@ -125,3 +125,13 @@ Lines of Go without generated ones, at `b19d6a12`, before [420](420-one-way-to-s
 - **420** changes the write type table: step 4 of ["Adding a write type"](../../docs/writes.md#adding-a-write-type) is then its version, and `state.md`'s two excerpts of code may need its style.
 - **422**, if Jack says yes, takes `state.md`'s "Read traces" with it.
 - `docs/actions.md` has 29,000 words and `buildkite.md` 25,000. Nobody has asked whether they could be half.
+
+### The last comparison, by the main session
+
+Once more after [420](../done/420-one-way-to-say-a-write.md) and 421: 680,000 random requests to GitHub's twin, 139,000 to Buildkite's and 440,000 to npm's, on new seeds, set up by the APIs and `/__control`. Found, and mended with a test each:
+
+- **A fault where there was none**, since 418 has a GraphQL error in our own words fail the request: `userContentEdits` and `onBehalfOf` of a review or a comment that the same mutation deleted, `rerequestReviews` of the author, and the deployment and environment mutations by an App's token, which on main refused every App.
+- **No such delivery** is a 404 in an archived repository too. It was a 501 here, since the check there comes first.
+- **Two tests that could fail by chance**: `TestReorderedOnAWallClock`, whose sender could wake between two writes that were one batch on main, and npm's server tests, which shared connections that other tests close.
+
+`gen`, `verify`, `fidelity` (0 unexplained) and all 3,209 tests passed, and the mutation gate with main's kills.

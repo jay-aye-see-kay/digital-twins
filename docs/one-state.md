@@ -1,6 +1,6 @@
 # Decision: one state, no event log
 
-> Each twin keeps one copy of its world, in SQLite. A write is one transaction that checks, changes and derives, or is rolled back. The event log, its replay and all that protected it are gone. Decided 2026-12-30 and carried out in cards [394](../tasks/done/394-engine-and-npm.md) to [415](../tasks/ready/415-one-state-review.md), released in [v0.0.11](releases/v0.0.11.md).
+> Each twin keeps one copy of its world, in SQLite. A write is one transaction that checks, changes and derives, or is rolled back. The event log, its replay and all that protected it are gone. Decided 2026-12-30 and carried out in cards [394](../tasks/done/394-engine-and-npm.md) to [415](../tasks/done/415-one-state-review.md), released in [v0.0.11](releases/v0.0.11.md).
 
 ## Why
 

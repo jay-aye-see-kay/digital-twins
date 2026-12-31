@@ -238,6 +238,8 @@ func TestRequestReviewsGraphQL(t *testing.T) {
 	} {
 		wantNI(t, f, world.Alice, c.query, c.field, c.why)
 	}
+	f.tell(write.By("alice", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Body: "x"}))
+	wantNI(t, f, world.Alice, fmt.Sprintf(rerequest, pr3, `, userIds: ["`+alice+`"]`), "rerequestReviews", "the author, who commented")
 	// A member's review ends the team's request, so it can be asked again.
 	f.tell(write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Body: "x"}))
 	twintest.WantWrites(t, f.tw, func() { r = f.ask(world.Alice, fmt.Sprintf(rerequest, pr3, `, teamIds: ["`+team+`"]`)) },

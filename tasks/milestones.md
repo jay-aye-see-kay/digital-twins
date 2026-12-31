@@ -18,13 +18,13 @@ A milestone is at 100% when its block in `mise run fidelity` reads MET ([how it 
 | 8 | [Packages](../docs/milestones-scope.md#milestone-8-packages): REST and the registries, container first, then npm | [Implemented](../docs/packages.md) for containers and npm, mostly believed, not MET | Captures | [218](done/218-probe-public-registries.md) to [220](ready/220-milestone-eight-check.md), [280](done/280-registry-replay.md); backlog [package registries](backlog/package-registries.md) |
 | 9 | [Actions](../docs/milestones-scope.md#milestone-9-actions): runs and jobs, webhooks, writes, workflow files, then logs, tokens and artifacts | Built from the documentation, not MET: [what is built](../docs/actions.md#what-is-built) is believed until captured | Captures, and [what is refused by name](../docs/actions.md#refusals) | [Actions cards](backlog/actions-cards.md); done [296](done/296-actions-run-plans.md) to [393](done/393-job-waits-for-its-environment.md) |
 | 10 | [Releases](../docs/milestones-scope.md#milestone-10-releases): a repository's releases, their tags, then assets, webhooks and GraphQL | Built from the documentation, [all believed](../docs/domain-releases.md), not MET | [Captures](backlog/capture-releases.md) | done [357](done/357-release-model-rest.md) to [362](done/362-example-generates-notes.md) |
-| 11 | [One state](../docs/one-state.md): the event log goes, then snapshots and `/__control` | Done, once 415 has merged it | [What the reviews leave](ready/415-one-state-review.md) | [394](done/394-engine-and-npm.md) to [415](ready/415-one-state-review.md) |
+| 11 | [One state](../docs/one-state.md): the event log goes, then snapshots and `/__control` | Done | Nothing | [394](done/394-engine-and-npm.md) to [415](done/415-one-state-review.md) |
 
 Later, not planned yet: Copilot data. The [Buildkite](../docs/buildkite.md) and [npm](../docs/npm.md) twins have no milestones: each design says what is built.
 
-**Order now.** One state (11) was alone on the way from 2026-12-30, cards [394](done/394-engine-and-npm.md) to [421](ready/421-the-tests-time.md); the last is [415](ready/415-one-state-review.md), the merge. After it, no order is set, and it is Jack's to set:
+**Order now.** One state (11) was alone on the way from 2026-12-30, cards [394](done/394-engine-and-npm.md) to [421](ready/421-the-tests-time.md); the last was [415](done/415-one-state-review.md), the merge. No order is set after it, and it is Jack's to set:
 
-- **What waits for him**: [422](ready/422-read-traces.md), and the [questions of 414](ready/414-one-state-check.md#for-jack).
+- **What waits for him**: [422](ready/422-read-traces.md), and the [questions of 414](done/414-one-state-check.md#for-jack).
 - **What waits for the test org**, which only his machine reaches, and for the lab's admin: the captures and checks of 1 to 5 ([046](ready/046-test-org-personas.md) to [148](ready/148-milestone-five-check.md)), [219](ready/219-capture-private-packages.md), [220](ready/220-milestone-eight-check.md).
 - **What any machine can do**: [149](ready/149-attest-release-artifacts.md), and [backlog](backlog/) lists such as [npm's second slice](backlog/npm-cards.md) and [Slack's twin](backlog/slack-cards.md).
 

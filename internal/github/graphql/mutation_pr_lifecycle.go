@@ -679,6 +679,9 @@ func (r *Resolver) rerequests(ctx context.Context, field string, p prdb.Pull, no
 			notAllowed: func() error {
 				return notImplementedArg("Mutation." + field + ": GitHub's answer to rerequesting a user who can no longer see the repository")
 			},
+			invalid: func() error {
+				return notImplementedArg("Mutation." + field + ": GitHub's answer to asking the pull request's author to review it")
+			},
 			blocked: func() error {
 				return notImplementedArg("Mutation." + field + ": GitHub's answer to a rerequest by a user the repository's owner blocked")
 			},

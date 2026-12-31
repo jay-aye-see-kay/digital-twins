@@ -1,6 +1,6 @@
 # 422: `check` without read traces
 
-Depends on: [415](415-one-state-review.md), and Jack's yes
+Depends on: [415](../done/415-one-state-review.md), and Jack's yes
 
 ## Goal
 
