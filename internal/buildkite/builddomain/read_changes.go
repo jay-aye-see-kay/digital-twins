@@ -1,9 +1,7 @@
 package builddomain
 
 import (
-	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
@@ -33,47 +31,27 @@ type JobChange struct {
 
 // Changes is what the last write did to builds, by its number: empty for one that is about
 // none.
-func (r *Reader) Changes(ctx context.Context, seq int64) ([]BuildChange, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("the last changes: %w", err)
+func Changes(db statedb.DB, seq int64) (all []BuildChange) {
+	type row struct {
+		build int64
+		JobChange
 	}
-	var out []BuildChange
 	of := map[int64][]JobChange{}
-	_, err = statedb.QueryAll(ctx, db, func(r *sql.Rows) (any, error) {
-		var (
-			build, job  int64
-			was, state  string
-			could, once bool
-			kindOfAStep *string
-		)
-		if err := r.Scan(&build, &job, &was, &state, &could, &once, &kindOfAStep); err != nil {
-			return nil, err
+	for _, c := range statedb.All(db, func(r *sql.Rows) (c row, err error) {
+		var could bool
+		err = r.Scan(&c.build, &c.Job, &c.Was, &c.State, &could, &c.Again, &c.Kind)
+		c.Opened = could && (c.State == jobs.Unblocked || c.State == jobs.UnblockedFailed)
+		return c, err
+	}, `SELECT c.build_id, c.job_id, c.was, c.state, c.was_unblockable, c.was_runnable, coalesce(j.kind, '')
+		FROM state_changes c LEFT JOIN jobs j ON j.id = c.job_id WHERE c.seq = ? ORDER BY c.id`, seq) {
+		if c.Job == 0 {
+			all = append(all, BuildChange{Build: c.build, Was: jobs.BuildState(c.Was), State: jobs.BuildState(c.State)})
+			continue
 		}
-		if job == 0 {
-			out = append(out, BuildChange{Build: build, Was: jobs.BuildState(was), State: jobs.BuildState(state)})
-			return nil, nil //nolint:nilnil // it is in out
-		}
-		j := JobChange{Job: job, Was: jobs.State(was), State: jobs.State(state), Again: once}
-		if kindOfAStep != nil {
-			j.Kind = steps.Kind(*kindOfAStep)
-		}
-		j.Opened = could && (j.State == jobs.Unblocked || j.State == jobs.UnblockedFailed)
-		of[build] = append(of[build], j)
-		return nil, nil //nolint:nilnil // as above
-	}, `SELECT c.build_id, c.job_id, c.was, c.state, c.was_unblockable, c.was_runnable, j.kind
-		FROM state_changes c LEFT JOIN jobs j ON j.id = c.job_id WHERE c.seq = ? ORDER BY c.id`, seq)
-	if err != nil {
-		return nil, fmt.Errorf("the last changes: %w", err)
+		of[c.build] = append(of[c.build], c.JobChange)
 	}
-	for i := range out {
-		out[i].Jobs = of[out[i].Build]
+	for i := range all {
+		all[i].Jobs = of[all[i].Build]
 	}
-	return out, nil
-}
-
-// LastNamed is the last agent of an organisation, by its slug, that had a name, whether
-// or not it has gone since, or orgdomain.ErrNotFound.
-func (r *Reader) LastNamed(ctx context.Context, organization, name string) (Agent, error) {
-	return only(r.agents(ctx, conditions{[]string{`a.organization_id = (SELECT id FROM organizations WHERE slug = ?)`, `a.name = ?`}, []any{organization, name}}, statedb.PageArgs{Size: 1}))
+	return all
 }

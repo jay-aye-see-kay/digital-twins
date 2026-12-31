@@ -50,16 +50,9 @@ func (s *service) listBuilds(ctx context.Context, f builddomain.Filter) ([]oas.B
 	}
 	with.atWork = f.AtWork
 	p := x.page()
-	got, err := s.Read.Builds.Builds(ctx, x.token.Organization.ID, f, p.args())
-	if err != nil {
-		return nil, fmt.Errorf("list: %w", err)
-	}
+	got := builddomain.Builds(x.db, x.token.Organization.ID, f, p.args())
 	x.link(p, got.Total)
-	all, err := s.builds(ctx, got.Items, with)
-	if err != nil {
-		return nil, err
-	}
-	return representAll[oas.Build](all)
+	return representAll[oas.Build](x.builds(got.Items, with))
 }
 
 // buildStates are what a list of builds can be asked for by.
@@ -166,7 +159,7 @@ func (s *service) BuildsGetBuild(ctx context.Context, params oas.BuildsGetBuildP
 			return nil, x.notImplemented("the job state `" + state + "`, which no page has")
 		}
 	}
-	return s.answerBuild(ctx, b, with)
+	return represent[oas.Build](x.builds([]builddomain.Build{b}, with)[0])
 }
 
 // buildRequest is the body of a build's creation.
@@ -232,47 +225,38 @@ func (s *service) BuildsCreateBuild(ctx context.Context, params oas.BuildsCreate
 	// Buildkite's own Go client, and bk with it, send an empty author with every build that
 	// has none, so one is as none (believed).
 	if in.Author != nil && (in.Author.Name != nil || in.Author.Email != nil) {
-		author, f, err := s.author(ctx, in.Author.Name, in.Author.Email)
-		if err != nil {
-			return nil, err
-		}
+		author, f := x.author(in.Author.Name, in.Author.Email)
 		made.Author, faults = author, append(faults, f...)
 	}
 	w, err := s.writeUnless(ctx, wrong{after: faults}, made)
 	if err != nil {
 		return nil, err
 	}
-	return s.answerMade(ctx, w.Seq)
+	return x.answerMade(w.Seq)
 }
 
 // answerMade answers a write with the build that it made or changed.
-func (s *service) answerMade(ctx context.Context, id int64) (*oas.Build, error) {
-	b, err := s.Read.Builds.ByID(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("read it back: %w", err)
-	}
-	return s.answerBuild(ctx, b, parts{jobs: true, pipeline: true})
+func (x *exchange) answerMade(id int64) (*oas.Build, error) {
+	return represent[oas.Build](x.builds([]builddomain.Build{builddomain.BuildByID(x.db, id)}, parts{jobs: true, pipeline: true})[0])
 }
 
 // author is the address of who is to be shown as a build's creator: a member, as the
 // answer has an ID, and no page shows it for somebody who has none.
-func (s *service) author(ctx context.Context, name, email *string) (string, []fault, error) {
+func (x *exchange) author(name, email *string) (string, []fault) {
 	const unknown = "it isn't a member's, and no page says what a build shows of somebody else"
 	if email == nil {
-		return "", []fault{{"author.email", "no page says what an author without one is", true}}, nil
+		return "", []fault{{"author.email", "no page says what an author without one is", true}}
 	}
-	user, err := s.Read.Who.Member(ctx, exchangeFrom(ctx).token.Organization.ID, *email)
+	user, there := orgdomain.MemberByEmail(x.db, x.token.Organization.ID, *email)
 	switch {
-	case errors.Is(err, orgdomain.ErrNotFound):
-		return "", []fault{{"author.email", unknown, true}}, nil
-	case err != nil:
-		return "", nil, fmt.Errorf("a build's author: %w", err)
+	case !there:
+		return "", []fault{{"author.email", unknown, true}}
 	case name != nil && *name != user.Name:
-		return "", []fault{{"author.name", "it isn't the name of the member with that address, and no page says which is shown", true}}, nil
-	case orgdomain.Fold(user.Email) == orgdomain.Fold(exchangeFrom(ctx).token.User.Email):
-		return "", nil, nil // "Default value: the user making the API request"
+		return "", []fault{{"author.name", "it isn't the name of the member with that address, and no page says which is shown", true}}
+	case orgdomain.Fold(user.Email) == orgdomain.Fold(x.token.User.Email):
+		return "", nil // "Default value: the user making the API request"
 	}
-	return user.Email, nil, nil
+	return user.Email, nil
 }
 
 func (s *service) BuildsCancelBuild(ctx context.Context, params oas.BuildsCancelBuildParams) (*oas.Build, error) {
@@ -285,7 +269,7 @@ func (s *service) BuildsCancelBuild(ctx context.Context, params oas.BuildsCancel
 	if _, err := s.write(ctx, builddomain.BuildCanceled{BuildRef: ref}); err != nil {
 		return nil, err
 	}
-	return s.answerMade(ctx, b.ID)
+	return x.answerMade(b.ID)
 }
 
 // build is a pipeline's build with a number, or the 404. A text that isn't a number is
@@ -300,22 +284,13 @@ func (s *service) build(ctx context.Context, slug, number string) (pipedomain.Pi
 	if err != nil || strconv.Itoa(n) != number {
 		return p, builddomain.Build{}, x.fail(http.StatusNotFound, msgNoBuild)
 	}
-	b, err := s.Read.Builds.Build(ctx, p.ID, n)
-	return p, b, x.found(err, msgNoBuild)
-}
-
-func (s *service) answerBuild(ctx context.Context, b builddomain.Build, with parts) (*oas.Build, error) {
-	all, err := s.builds(ctx, []builddomain.Build{b}, with)
-	if err != nil {
-		return nil, err
-	}
-	return represent[oas.Build](all[0])
+	b, there := builddomain.BuildNumbered(x.db, p.ID, n)
+	return p, b, x.found(there, msgNoBuild)
 }
 
 // builds are the bodies of some builds. What they have in common is read once: their
 // pipelines, and all their jobs together.
-func (s *service) builds(ctx context.Context, list []builddomain.Build, with parts) ([]object, error) {
-	x := exchangeFrom(ctx)
+func (x *exchange) builds(list []builddomain.Build, with parts) []object {
 	buildIDs, pipelineIDs := make([]int64, len(list)), []int64{}
 	for i, b := range list {
 		buildIDs[i] = b.ID
@@ -323,28 +298,15 @@ func (s *service) builds(ctx context.Context, list []builddomain.Build, with par
 			pipelineIDs = append(pipelineIDs, b.PipelineID)
 		}
 	}
-	pipelines, err := s.Read.Pipelines.ByID(ctx, pipelineIDs)
-	if err != nil {
-		return nil, fmt.Errorf("the builds' pipelines: %w", err)
-	}
-	counts, err := s.Read.Builds.Counts(ctx, pipelineIDs)
-	if err != nil {
-		return nil, err
-	}
-	shown := map[int64]object{}
+	pipelines, counts, shown := pipedomain.PipelinesByID(x.db, pipelineIDs...), builddomain.CountsOf(x.db, pipelineIDs...), map[int64]object{}
 	for id, p := range pipelines {
 		shown[id] = x.pipelineSummary(p, counts[id])
 	}
 	var jobsOf map[int64][]builddomain.Job
 	if with.jobs || with.counts {
-		if jobsOf, err = s.Read.Builds.JobsOf(ctx, buildIDs, with.atWork, with.retried); err != nil {
-			return nil, err
-		}
+		jobsOf = builddomain.JobsOf(x.db, buildIDs, with.atWork, with.retried)
 	}
-	agents, err := s.agentsOf(ctx, slices.Concat(slices.Collect(maps.Values(jobsOf))...))
-	if err != nil {
-		return nil, err
-	}
+	agents := x.agentsOf(slices.Concat(slices.Collect(maps.Values(jobsOf))...))
 	all := make([]object, len(list))
 	for i, b := range list {
 		at := x.buildAddress(pipelines[b.PipelineID], b)
@@ -366,11 +328,11 @@ func (s *service) builds(ctx context.Context, list []builddomain.Build, with par
 			all[i]["job_state_counts"] = object{"total": len(jobsOf[b.ID]), "states": states}
 		}
 	}
-	return all, nil
+	return all
 }
 
 // agentsOf are the agents that have or had some jobs, by their IDs.
-func (s *service) agentsOf(ctx context.Context, list []builddomain.Job) (map[int64]builddomain.Agent, error) {
+func (x *exchange) agentsOf(list []builddomain.Job) map[int64]builddomain.Agent {
 	var ids []int64
 	for _, j := range list {
 		if j.Agent != nil {
@@ -378,7 +340,7 @@ func (s *service) agentsOf(ctx context.Context, list []builddomain.Job) (map[int
 		}
 	}
 	slices.Sort(ids)
-	return s.Read.Builds.AgentsByID(ctx, slices.Compact(ids))
+	return builddomain.AgentsByID(x.db, slices.Compact(ids)...)
 }
 
 // address is where a build is, in the API and among Buildkite's pages.
@@ -419,7 +381,7 @@ func (s *service) BuildsRebuildBuild(ctx context.Context, params oas.BuildsRebui
 	if err != nil {
 		return nil, err
 	}
-	return s.answerMade(ctx, w.Seq)
+	return exchangeFrom(ctx).answerMade(w.Seq)
 }
 
 // failures are what jobs can be retried together for, as the page has them, in its order.
@@ -471,15 +433,9 @@ func (s *service) BuildsRetryFailedJobsForBuild(ctx context.Context, params oas.
 	if _, err := s.record(ctx, builddomain.JobsRetried{BuildRef: ref, Jobs: failed}); err != nil && !refusal.Has(err, builddomain.NothingToRetry) {
 		return nil, x.refused(err, wrong{})
 	}
-	if b, err = s.Read.Builds.ByID(ctx, b.ID); err != nil {
-		return nil, fmt.Errorf("read it back: %w", err)
-	}
-	bodies, err := s.builds(ctx, []builddomain.Build{b}, parts{jobs: true, pipeline: true})
-	if err != nil {
-		return nil, err
-	}
-	bodies[0]["retried_jobs_count"] = len(failed)
-	return represent[oas.Build](bodies[0])
+	body := x.builds([]builddomain.Build{builddomain.BuildByID(x.db, b.ID)}, parts{jobs: true, pipeline: true})[0]
+	body["retried_jobs_count"] = len(failed)
+	return represent[oas.Build](body)
 }
 
 // kindsOf reads a list of failures: all of them if "this property is omitted (or its value
@@ -501,12 +457,8 @@ func kindsOf(text string) (kinds, unknown []string) {
 // the domain would have retried, but for how many jobs a build has at most: that refuses
 // all of them.
 func (s *service) retriable(ctx context.Context, ref builddomain.BuildRef, b builddomain.Build, kinds []string) ([]int, error) {
-	all, err := s.Read.Builds.JobsOf(ctx, []int64{b.ID}, false, false)
-	if err != nil {
-		return nil, err
-	}
 	var out []int
-	for _, j := range all[b.ID] {
+	for _, j := range builddomain.JobsOf(exchangeFrom(ctx).db, []int64{b.ID}, false, false)[b.ID] {
 		if !slices.ContainsFunc(kinds, func(kind string) bool { return failedAs(j, kind) }) {
 			continue
 		}

@@ -2,7 +2,6 @@ package builddomain_test
 
 import (
 	"cmp"
-	"context"
 	"database/sql"
 	"fmt"
 	"reflect"
@@ -137,25 +136,14 @@ func (b *told) see(t *testing.T, w write.Write) {
 	b.was = now
 }
 
-func (b *told) check(t *testing.T, r *builddomain.Reader) {
+func (b *told) check(t *testing.T, db statedb.DB) {
 	t.Helper()
-	ctx := context.Background()
-	got, err := r.ByID(ctx, b.id)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := builddomain.BuildByID(db, b.id)
 	if got.State != b.was.State || got.REST != b.was.REST() || got.Finishes != b.finishes || got.Canceled != b.told.Canceled || got.Closed != b.told.Closed ||
 		!reflect.DeepEqual([]*time.Time{got.StartedAt, got.FailingAt, got.FinishedAt}, []*time.Time{b.started, b.failing, b.finished}) {
 		t.Fatalf("build %d is kept as %+v, and is %+v", b.ref.Build, got, b)
 	}
-	latest, err := r.JobsOf(ctx, []int64{b.id}, false, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	whole, err := r.JobsOf(ctx, []int64{b.id}, false, true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	latest, whole := builddomain.JobsOf(db, []int64{b.id}, false, false), builddomain.JobsOf(db, []int64{b.id}, false, true)
 	want := slices.DeleteFunc(slices.Clone(b.all), func(j *toldJob) bool { return j == nil })
 	if len(latest[b.id]) != len(b.jobs) || len(whole[b.id]) != len(want) {
 		t.Fatalf("build %d has %d jobs of %d, and is to have %d of %d", b.ref.Build, len(latest[b.id]), len(whole[b.id]), len(b.jobs), len(want))
@@ -369,10 +357,10 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one stor
 			seen[b.was.State]++
 		}
 		return tw.Exclusive(func() error {
-			for _, b := range changed {
-				b.check(t, tw.Builds())
-			}
 			return tw.Ask(t.Context(), func(db statedb.DB) error {
+				for _, b := range changed {
+					b.check(t, db)
+				}
 				kept, err := builddomain.CheckLately(db)
 				mostKept = max(mostKept, kept)
 				return err
@@ -449,10 +437,12 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit // one stor
 	}
 	defer again.Close() //nolint:errcheck // a test's
 	if err := again.Exclusive(func() error {
-		for _, b := range order {
-			b.check(t, again.Builds())
-		}
-		return nil
+		return again.Ask(t.Context(), func(db statedb.DB) error {
+			for _, b := range order {
+				b.check(t, db)
+			}
+			return nil
+		})
 	}); err != nil {
 		t.Fatal(err)
 	}

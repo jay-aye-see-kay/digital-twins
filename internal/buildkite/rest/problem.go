@@ -9,6 +9,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Buildkite's messages. How sure each is: docs/buildkite.md, "Refusals of the API".
@@ -34,6 +35,8 @@ var ErrProblem = errors.New("refused")
 // exchange is one request as its operation sees it.
 type exchange struct {
 	op operation
+	// db is the state, as the request finds it and with what it writes.
+	db statedb.DB
 	// token is the caller's.
 	token orgdomain.Token
 	// api is the origin the API's addresses are rooted at.
@@ -79,12 +82,12 @@ func (x *exchange) notImplemented(what string) error {
 	return ErrProblem
 }
 
-// found is err, or a 404 in words if it says that there is no such thing.
-func (x *exchange) found(err error, message string) error {
-	if errors.Is(err, orgdomain.ErrNotFound) {
+// found is a 404 in words of what isn't there.
+func (x *exchange) found(there bool, message string) error {
+	if !there {
 		return x.fail(http.StatusNotFound, message)
 	}
-	return err
+	return nil
 }
 
 type exchangeKey struct{}

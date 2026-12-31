@@ -69,7 +69,7 @@ A follow-up or a deadline that its own check refuses is a fault of the twin's, n
 | **The feature**: its tables, and for each type its check, its change and its `updatedAt` rule | `prdb/apply_<thing>.go`, with a line in `features()` |
 | **Checks** | Beside the change if short. If long, or if several types ask it, in `check_<subject>.go` |
 | **What a write brings on** | A `followX` or `xDue` function beside its rule, with a line in `module.go` |
-| **Reads** for the APIs | `prdb/read_<thing>.go`, methods of `Reader` |
+| **Reads** for the APIs | `prdb/read_<thing>.go`, methods of `Reader`. Buildkite's and npm's are [functions of a `DB`](#reads-as-a-rule-asks) |
 
 The packages are in `internal/github`, and `orgdomain` goes with `orgdb`, `pkgdomain` with `pkgdb` as `prdomain` does with `prdb`: **a `domain` is what can be said without the rows, and a `db` its rows.** A small domain, as each of Buildkite's and npm's, is one package of both.
 
@@ -171,10 +171,14 @@ Each type of `orgdb` and `prdb` has a rule beside its check and its change: what
 
 ### Reads see only what is visible
 
-The database is reached only through `State.Read`, at the clock's now. A value that GitHub shows late ([consistency](consistency.md)) is written with the time from which it shows, and SQL compares it with `statedb.ReadNow`. Only reads use that. A check, a change and a system use the write's own time, `w.At`.
+The database is reached only through `State.Read`, which `State.Ask` has too, at the clock's now. A value that GitHub shows late ([consistency](consistency.md)) is written with the time from which it shows, and SQL compares it with `statedb.ReadNow`. Only reads use that. A check, a change and a system use the write's own time, `w.At`.
 
 - **Who reads** is a key bound in SQL (`orgdb.AccessKey`): a login, or a token's own. A repository is visible if it is public or the key has a `repo_permissions` row. Hidden and missing are the same `ErrNotFound`.
 - **Lists** go through one engine, `statedb.Paginate`: keyset cursors in GitHub's own format (`cursor:v2:` and a MessagePack `[key, id]`), and REST's `page` as an offset over the same order. Files, commits and labels page by position (`PaginatePositions`).
+
+### Reads as a rule asks
+
+In Buildkite's and npm's twins a read is a function of a `statedb.DB`, as a check's questions are: `pkgdomain.Tags(db, p)`. The handler of an API asks for the `DB` once for a request (`Shell.Ask`) and has it with what else it knows of the request. A read then says what there is, or that there is nothing, and has no error: one that fails is a fault, which ends the request with the twin's own 500 and all of it rolled back. A list whose cursor a client sends has the error of that alone.
 
 ### Pinned reads
 

@@ -65,8 +65,8 @@ func jobsOf(db statedb.DB, build int64) []jobRow {
 
 func jobRows(db statedb.DB, where string, id int64) []jobRow {
 	return statedb.All(db, func(r *sql.Rows) (j jobRow, err error) {
-		err = r.Scan(&j.id, &j.build, &j.number, &j.place, statedb.ScanJSON(&j.rule), &j.report.Accepted, pipedomain.MaybeTime(&j.startedAt), &j.report.Exit, &j.report.Late,
-			&j.report.Unblocked, &j.report.Canceled, pipedomain.MaybeTime(&j.timedOutAt), &j.report.Expired, &j.report.Retrying,
+		err = r.Scan(&j.id, &j.build, &j.number, &j.place, statedb.ScanJSON(&j.rule), &j.report.Accepted, statedb.ScanMaybeTime(&j.startedAt), &j.report.Exit, &j.report.Late,
+			&j.report.Unblocked, &j.report.Canceled, statedb.ScanMaybeTime(&j.timedOutAt), &j.report.Expired, &j.report.Retrying,
 			&j.was.State, &j.was.SoftFailed, &j.was.Unblockable, &j.was.Turn, &j.runnableAt, &j.finishedAt, &j.timeout, &j.expiry, statedb.ScanTime(&j.created))
 		j.report.Started, j.report.TimedOut, j.report.Turn = j.startedAt != nil, j.timedOutAt != nil, j.was.Turn
 		return j, err

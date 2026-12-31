@@ -1,9 +1,6 @@
 package builddomain
 
 import (
-	"context"
-	"encoding/json"
-	"fmt"
 	"slices"
 	"time"
 
@@ -11,9 +8,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
-
-// jobAtWork are the states of a job that is an agent's now (jobs.State.AtWork).
-const jobAtWork = `state IN ('accepted', 'running', 'canceling', 'timing_out')`
 
 // ConnectionState is whether an agent is there, in REST's words.
 type ConnectionState string
@@ -67,68 +61,67 @@ type AgentFilter struct {
 }
 
 // Agents are an organisation's that are connected or stopping, the newest first.
-func (r *Reader) Agents(ctx context.Context, organization int64, f AgentFilter, page statedb.PageArgs) (statedb.Paged[Agent], error) {
-	c := conditions{[]string{`a.organization_id = ?`, `a.disconnected_at IS NULL`, `a.lost_at IS NULL`}, []any{organization}}
+func Agents(db statedb.DB, organization int64, f AgentFilter, page statedb.PageArgs) statedb.Paged[Agent] {
+	c := conditions{[]string{`a.organization_id = ?`, here}, []any{organization}}
 	for _, by := range []struct{ column, value string }{{`a.name`, f.Name}, {`a.hostname`, f.Hostname}, {`a.version`, f.Version}, {`q.uuid`, f.Queue}} {
 		if by.value != "" {
 			c.and(by.column+` = ?`, by.value)
 		}
 	}
-	return r.agents(ctx, c, page)
+	return orgdomain.Page(db, agentsWhere(c), page)
 }
 
-// Agent is an organisation's agent with a UUID, wherever it is now, or
-// orgdomain.ErrNotFound.
-func (r *Reader) Agent(ctx context.Context, organization int64, uuid string) (Agent, error) {
-	return only(r.agents(ctx, conditions{[]string{`a.organization_id = ?`, agentUUID}, []any{organization, uuid}}, statedb.PageArgs{Size: 1}))
+const agentUUID = `a.uuid = ?`
+
+// AgentByUUID is an organisation's agent with a UUID, wherever it is now.
+func AgentByUUID(db statedb.DB, organization int64, uuid string) (Agent, bool) {
+	return orgdomain.First(db, agentsWhere(conditions{[]string{`a.organization_id = ?`, agentUUID}, []any{organization, uuid}}))
 }
 
 // AgentsByID are some agents, by their IDs.
-func (r *Reader) AgentsByID(ctx context.Context, agents []int64) (map[int64]Agent, error) {
+func AgentsByID(db statedb.DB, agents ...int64) map[int64]Agent {
 	out := make(map[int64]Agent, len(agents))
 	if len(agents) == 0 {
-		return out, nil
+		return out
 	}
-	got, err := r.agents(ctx, conditions{[]string{`a.id IN (SELECT value FROM json_each(?))`}, []any{pipedomain.IDs(agents)}}, statedb.PageArgs{Size: len(agents)})
-	for _, a := range got.Items {
+	for _, a := range orgdomain.Page(db, agentsWhere(conditions{[]string{`a.id IN (SELECT value FROM json_each(?))`}, []any{pipedomain.IDs(agents)}}), statedb.PageArgs{Size: len(agents)}).Items {
 		out[a.ID] = a
 	}
-	return out, err
+	return out
 }
 
-// agentUUID asks for one agent.
-const agentUUID = `a.uuid = ?`
+// LastNamed is the last agent of an organisation, by its slug, that had a name, whether
+// or not it has gone since. There is one.
+func LastNamed(db statedb.DB, organization, name string) Agent {
+	return orgdomain.The(db, agentsWhere(conditions{[]string{`a.organization_id = (SELECT id FROM organizations WHERE slug = ?)`, `a.name = ?`}, []any{organization, name}}))
+}
 
-func (r *Reader) agents(ctx context.Context, c conditions, page statedb.PageArgs) (statedb.Paged[Agent], error) {
-	return list(ctx, r, statedb.Spec[Agent]{
+func agentsWhere(c conditions) statedb.Spec[Agent] {
+	return statedb.Spec[Agent]{
 		Select: `a.id, a.uuid, a.name, c.uuid, q.uuid, q.key, a.tags, a.priority, a.hostname, a.ip_address, a.version, a.os, a.arch,
 			a.connected_at, a.stopping_at, a.disconnected_at, a.lost_at, a.paused_until,
 			(SELECT max(finished_at) FROM jobs WHERE agent_id = a.id AND finished_at IS NOT NULL),
-			(SELECT max(id) FROM jobs WHERE agent_id = a.id AND ` + jobAtWork + `), (SELECT max(build_id) FROM jobs WHERE agent_id = a.id AND ` + jobAtWork + `),
+			(SELECT max(j.id) FROM jobs j WHERE j.agent_id = a.id AND ` + atWork + `), (SELECT max(j.build_id) FROM jobs j WHERE j.agent_id = a.id AND ` + atWork + `),
 			u.id IS NOT NULL, coalesce(u.id, 0), coalesce(u.uuid, ''), coalesce(u.email, ''), coalesce(u.name, ''), coalesce(u.created_at, a.connected_at)`,
 		From:  `FROM agents a JOIN clusters c ON c.id = a.cluster_id JOIN queues q ON q.id = a.queue_id LEFT JOIN users u ON u.id = a.creator_id`,
-		Where: c.where, Args: c.args, ID: `a.id`, Descending: true, Page: page,
+		Where: c.where, Args: c.args, ID: `a.id`, Descending: true,
 		Scan: func(scan func(dest ...any) error) (Agent, error) {
 			var (
 				a     Agent
 				u     orgdomain.User
-				tags  string
 				known bool
 			)
 			if err := scan(slices.Concat([]any{
-				&a.ID, &a.UUID, &a.Name, &a.Cluster, &a.Queue, &a.QueueKey, &tags, &a.Priority, &a.Hostname, &a.IPAddress, &a.Version, &a.OS, &a.Arch,
-				orgdomain.Time(&a.ConnectedAt), pipedomain.MaybeTime(&a.StoppingAt), pipedomain.MaybeTime(&a.DisconnectedAt), pipedomain.MaybeTime(&a.LostAt),
-				pipedomain.MaybeTime(&a.PausedUntil), pipedomain.MaybeTime(&a.LastJobFinishedAt), &a.Job, &a.Build, &known,
-			}, orgdomain.UserScan(&u))...); err != nil {
+				&a.ID, &a.UUID, &a.Name, &a.Cluster, &a.Queue, &a.QueueKey, statedb.ScanJSON(&a.Tags), &a.Priority, &a.Hostname, &a.IPAddress, &a.Version, &a.OS, &a.Arch,
+				statedb.ScanTime(&a.ConnectedAt), statedb.ScanMaybeTime(&a.StoppingAt), statedb.ScanMaybeTime(&a.DisconnectedAt), statedb.ScanMaybeTime(&a.LostAt),
+				statedb.ScanMaybeTime(&a.PausedUntil), statedb.ScanMaybeTime(&a.LastJobFinishedAt), &a.Job, &a.Build, &known,
+			}, u.Columns())...); err != nil {
 				return a, err
 			}
 			if known {
 				a.Creator = &u
 			}
-			if err := json.Unmarshal([]byte(tags), &a.Tags); err != nil {
-				return a, fmt.Errorf("%w: an agent: %w", statedb.ErrDatabase, err)
-			}
 			return a, nil
 		},
-	})
+	}
 }

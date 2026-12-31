@@ -83,22 +83,14 @@ func agentNamed(db statedb.DB, organization, name string) (a agent, there bool) 
 	if name == "" {
 		return a, false
 	}
-	var paused *string
+	var paused *time.Time
 	there = db.Get(`SELECT a.id, a.cluster_id, a.queue_id, a.tags, a.stopping_at IS NOT NULL, `+busy+`, a.paused_until
 		FROM agents a WHERE a.organization_id = (SELECT id FROM organizations WHERE slug = ?) AND a.name = ? AND `+here, []any{organization, name},
-		&a.id, &a.cluster, &a.queue, statedb.ScanJSON(&a.tags), &a.stopping, &a.busy, &paused)
-	a.pausedUntil = maybeTime(paused)
-	return a, there
-}
-
-// maybeTime is a time as a column has it that may be null: zero then.
-func maybeTime(text *string) (at time.Time) {
-	if text != nil {
-		if err := statedb.ScanTime(&at).Scan(*text); err != nil {
-			panic(err)
-		}
+		&a.id, &a.cluster, &a.queue, statedb.ScanJSON(&a.tags), &a.stopping, &a.busy, statedb.ScanMaybeTime(&paused))
+	if paused != nil {
+		a.pausedUntil = *paused
 	}
-	return at
+	return a, there
 }
 
 // job is the job that the agent has, if it has one.
