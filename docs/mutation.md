@@ -40,7 +40,7 @@ What this costs is a diagnosis: `scores.txt` lists the failing cells and tests o
 
 ## Running it
 
-    MUTANTS_I_AM_MAIN=1 mise run mutants   # what has changed; about 12 minutes on 8 cores if everything has
+    MUTANTS_I_AM_MAIN=1 mise run mutants   # what has changed; about 15 minutes on 8 cores if everything has
     MUTANTS_I_AM_MAIN=1 mise run mutants -- -j 2   # fewer packages at once (each is about 2 cores and up to 3 GB; the default is half the cores)
     MUTANTS_I_AM_MAIN=1 mise run mutants -- -only rest-fork-false   # some, and their scores; doesn't write scores.txt
     MUTANTS_I_AM_MAIN=1 mise run mutants -- -fresh   # keep nothing: run all of it again

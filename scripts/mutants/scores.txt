@@ -1,78 +1,51 @@
 Agreement mutation scores, written by mise run mutants (scripts/mutants, docs/mutation.md). Don't edit by hand.
 
 The exhaustive matrix is 600576 cells. Requests after a change, by tier (the base world, 122570, runs whole in every tier):
-  exhaustive 1481834, verify 473957, check at seed 1 82186
-After a change check compares verify's cells but the 170622 of 202928 whose read traces held, of which the canary compares 5318 at seed 1.
+  exhaustive 1481834, verify 473957, check 40201
 
-ran: the packages that a mutant ran on, all of them or the one shard that settles its scores: a cell fails there that every tier compares, at every seed. The failing cells and the notes are of what ran.
+ran: the packages that a mutant ran on, all of them or the one shard that settles its scores: a cell fails there that every tier compares. The failing cells and the notes are of what ran.
 
-Killed of 30 realistic: exhaustive 27, verify 27, check at seed 1 27, check over 200 seeds 27.0 expected
-Killed of 3 adversarial: exhaustive 3, verify 2, check at seed 1 2, check over 200 seeds 2.0 expected
+Killed of 30 realistic: exhaustive 27, verify 27, check 27
+Killed of 3 adversarial: exhaustive 3, verify 2, check 2
 
-mutant                            class        exhaustive  verify  check s=1  check 200 seeds  ran      failing cells
-rest-archived-false               rest         K           K       K          100.0%           teams    UnderChange:10 UnderChange:11 UnderChange:12; 3 viewer kinds
-rest-archived-readers             rest         K           K       K          100.0%           teams    UnderChange:10 UnderChange:11 UnderChange:12; app installation, member with maintain
-rest-fork-false                   rest         K           K       K          100.0%           org      UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; member with a public membership
-rest-link-last                    rest         K           K       K          100.0%           teams    base world
-rest-merge-methods-admin          rest         K           K       K          100.0%           org      base world
-rest-needs-push-readers           rest         -           -       -            0.0%           all      none
-rest-org-location                 rest         K           K       K          100.0%           org      UnderChange:07 UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; 12 viewer kinds
-rest-page-offset                  rest         K           K       K          100.0%           teams    base world
-rest-permissions-maintain         rest         K           K       K          100.0%           stars    base world
-rest-pr-maintainer                rest         K           K       K          100.0%           pull     UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; member with a public membership
-rest-pr-updated                   rest         K           K       K          100.0%           pull     base world
-rest-private-readers              rest         K           K       K          100.0%           teams    base world
-rest-review-association           rest         K           K       K          100.0%           reviews  base world
-gql-archived-false                graphql      K           K       K          100.0%           teams    UnderChange:10 UnderChange:11 UnderChange:12; 3 viewer kinds
-gql-archived-readers              graphql      K           K       K          100.0%           teams    UnderChange:10 UnderChange:11 UnderChange:12; app installation
-gql-association                   graphql      K           K       K          100.0%           pull     base world
-gql-can-administer-write          graphql      K           K       K          100.0%           teams    base world
-gql-cross-repo-private            graphql      K           K       K          100.0%           pull     UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; member with a public membership
-gql-fork-false                    graphql      K           K       K          100.0%           org      UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; member with a public membership
-gql-org-updated                   graphql      K           K       K          100.0%           org      base world
-gql-pageinfo-stop                 graphql      K           K       K          100.0%           teams    base world
-gql-permission-write-read         graphql      K           K       K          100.0%           teams    base world
-gql-reactions-total-page          graphql      K           K       K          100.0%           reviews  base world
-proj-check-member-pending         proj-rest    K           K       K          100.0%           org      base world
-proj-installation-order           proj-rest    K           K       K          100.0%           org      base world
-proj-membership-self              proj-rest    K           K       K          100.0%           org      base world
-proj-viewer-repos-pending         proj-rest    K           K       K          100.0%           org      base world
-proj-fork-count-public            proj-shared  -           -       -            0.0%           all      none
-proj-shared-private-fork          proj-shared  -           -       -            0.0%           all      none
-proj-tiebreak-asc                 proj-shared  K           K       K          100.0%           org      base world
-adv-gql-location-members          adversarial  K           K       K          100.0%           org      UnderChange:07 UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; 6 viewer kinds
-adv-rest-location-members         adversarial  K           K       K          100.0%           org      UnderChange:07 UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; 6 viewer kinds
-adv-rest-private-filter-archived  adversarial  K           -       -            0.0%           all      UnderChange:10 UnderChange:11 UnderChange:12; 4 viewer kinds
+mutant                            class        exhaustive  verify  check  ran      failing cells
+rest-archived-false               rest         K           K       K      teams    UnderChange:10 UnderChange:11 UnderChange:12; 3 viewer kinds
+rest-archived-readers             rest         K           K       K      teams    UnderChange:10 UnderChange:11 UnderChange:12; app installation, member with maintain
+rest-fork-false                   rest         K           K       K      org      UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; member with a public membership
+rest-link-last                    rest         K           K       K      teams    base world
+rest-merge-methods-admin          rest         K           K       K      org      base world
+rest-needs-push-readers           rest         -           -       -      all      none
+rest-org-location                 rest         K           K       K      org      UnderChange:07 UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; 12 viewer kinds
+rest-page-offset                  rest         K           K       K      teams    base world
+rest-permissions-maintain         rest         K           K       K      stars    base world
+rest-pr-maintainer                rest         K           K       K      pull     UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; member with a public membership
+rest-pr-updated                   rest         K           K       K      pull     base world
+rest-private-readers              rest         K           K       K      teams    base world
+rest-review-association           rest         K           K       K      reviews  base world
+gql-archived-false                graphql      K           K       K      teams    UnderChange:10 UnderChange:11 UnderChange:12; 3 viewer kinds
+gql-archived-readers              graphql      K           K       K      teams    UnderChange:10 UnderChange:11 UnderChange:12; app installation
+gql-association                   graphql      K           K       K      pull     base world
+gql-can-administer-write          graphql      K           K       K      teams    base world
+gql-cross-repo-private            graphql      K           K       K      pull     UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; member with a public membership
+gql-fork-false                    graphql      K           K       K      org      UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; member with a public membership
+gql-org-updated                   graphql      K           K       K      org      base world
+gql-pageinfo-stop                 graphql      K           K       K      teams    base world
+gql-permission-write-read         graphql      K           K       K      teams    base world
+gql-reactions-total-page          graphql      K           K       K      reviews  base world
+proj-check-member-pending         proj-rest    K           K       K      org      base world
+proj-installation-order           proj-rest    K           K       K      org      base world
+proj-membership-self              proj-rest    K           K       K      org      base world
+proj-viewer-repos-pending         proj-rest    K           K       K      org      base world
+proj-fork-count-public            proj-shared  -           -       -      all      none
+proj-shared-private-fork          proj-shared  -           -       -      all      none
+proj-tiebreak-asc                 proj-shared  K           K       K      org      base world
+adv-gql-location-members          adversarial  K           K       K      org      UnderChange:07 UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; 6 viewer kinds
+adv-rest-location-members         adversarial  K           K       K      org      UnderChange:07 UnderChange:08 UnderChange:09 UnderChange:10 UnderChange:11 UnderChange:12; 6 viewer kinds
+adv-rest-private-filter-archived  adversarial  K           -       -      all      UnderChange:10 UnderChange:11 UnderChange:12; 4 viewer kinds
 
 Notes:
-  rest-merge-methods-admin: a permission threshold one level too high: fields hidden from writers.
-    failed outside the matrix (every tier): TestAgreementUnderChange/repository/before_the_changes.
   rest-needs-push-readers: the wrong refusal (403 for 404) for a viewer below a permission, leaking that a private repository exists.
     known gap: REST's 403 agrees with GraphQL's FORBIDDEN, so only the observed 404 rule shows it; killed outside agreement by rest's TestCollaborators, TestGhCLI and fidelity's TestReplay (before card 061 agreement caught it only because restHidesBelowPush went stale; backlog: required-differences).
-  rest-permissions-maintain: a role mapped to the wrong level, for a role no persona holds.
-    failed outside the matrix (every tier): TestAgreementUnderChange/user's_starred_repositories/before_the_changes; TestAgreementUnderChange/user's_watched_repositories/before_the_changes.
-  rest-pr-updated: the wrong timestamp rendered: a derived field read from its neighbour.
-    failed outside the matrix (every tier): TestAgreementUnderChange/pull_request/before_the_changes.
-  rest-private-readers: a field that depends on the viewer when it shouldn't: wrong for one permission level.
-    failed outside the matrix (every tier): TestAgreementUnderChange/team_repositories/before_the_changes.
-  rest-review-association: one value of an enum mapped wrong in one rendering.
-    failed outside the matrix (every tier): TestAgreementUnderChange/pull_request_reviews/before_the_changes; TestAgreementUnderChange/pull_request_reviews_by_ID/before_the_changes.
-  gql-association: one value of an enum mapped wrong in one rendering.
-    failed outside the matrix (every tier): TestAgreementUnderChange/pull_request/before_the_changes.
-  gql-can-administer-write: a permission threshold one level too low: a capability granted to writers.
-    failed outside the matrix (every tier): TestAgreementUnderChange/repository_teams/before_the_changes.
-  gql-org-updated: the wrong timestamp rendered: a derived field read from its neighbour.
-    failed outside the matrix (every tier): TestAgreementUnderChange/organization/before_the_changes.
-  gql-permission-write-read: one value of an enum mapped to its neighbour.
-    failed outside the matrix (every tier): TestAgreementUnderChange/repository_teams/before_the_changes; TestAgreementUnderChange/team_repositories/before_the_changes.
-  gql-reactions-total-page: a connection's totalCount counts the page, not the list.
-    failed outside the matrix (every tier): TestAgreementUnderChange/comments_of_each_review/before_the_changes.
-  proj-check-member-pending: a SQL filter that drops a state condition: a pending invitee is a member.
-    failed outside the matrix (every tier): TestAgreementUnderChange/member_check/before_the_changes.
-  proj-installation-order: a list in the wrong order.
-    failed outside the matrix (every tier): TestAgreementUnderChange/installation_repositories/before_the_changes.
-  proj-membership-self: a visibility rule that drops its exception: a pending invitee can't read their own membership (card 065 made the self-read the rule).
-    failed outside the matrix (every tier): TestAgreementUnderChange/membership_role/before_the_changes.
   proj-fork-count-public: a count with an extra filter, in a read both APIs use.
     known gap: state code both APIs share: both are wrong the same way; killed outside agreement by orgdb's TestForksAreCountedAndKeepTheirSourcesVisibility (card 061).
   proj-shared-private-fork: a visibility rule wrong in the model both APIs render: a private fork reads as public (a control).
