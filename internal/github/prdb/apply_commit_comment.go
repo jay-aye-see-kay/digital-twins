@@ -54,9 +54,9 @@ func commitCommentFeature() feature {
 		// What they bump: a commit comment is the commit's, on no issue or pull request, and moves
 		// none (believed); an edit moves the comment's own updated_at, which its handler sets.
 		writes: []change{
-			{statedb.Checked(checkCommitCommentPosted, applyCommitCommentPosted), none(statedb.Believed, why)},
-			{statedb.Checked(checkCommitCommentEdited, applyCommitCommentEdited), none(statedb.Believed, why)},
-			{statedb.Checked(checkCommitCommentDeleted, applyCommitCommentDeleted), none(statedb.Believed, why)},
+			{statedb.Checked(checkCommitCommentPosted, applyCommitCommentPosted), none(orgdb.Believed, why)},
+			{statedb.Checked(checkCommitCommentEdited, applyCommitCommentEdited), none(orgdb.Believed, why)},
+			{statedb.Checked(checkCommitCommentDeleted, applyCommitCommentDeleted), none(orgdb.Believed, why)},
 			// A reaction moves nothing, on any subject (captured for an issue's; believed here).
 			{statedb.Checked(func(db statedb.DB, w write.Write, p prdomain.CommitCommentReactionAdded) error {
 				return checkCommitCommentReaction(db, w, p.Repo, p.Comment, p.Content, true)
@@ -64,13 +64,13 @@ func commitCommentFeature() feature {
 				user := actorIDOf(tx, w.Actor)
 				tx.Exec(`INSERT INTO commit_comment_reactions (id, comment_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)`,
 					w.Seq, p.Comment, user, string(p.Content), ts(w))
-			}), none(statedb.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
+			}), none(orgdb.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
 			{statedb.Checked(func(db statedb.DB, w write.Write, p prdomain.CommitCommentReactionRemoved) error {
 				return checkCommitCommentReaction(db, w, p.Repo, p.Comment, p.Content, false)
 			}, func(tx statedb.Tx, w write.Write, p prdomain.CommitCommentReactionRemoved) {
 				user := actorIDOf(tx, w.Actor)
 				tx.Exec(`DELETE FROM commit_comment_reactions WHERE comment_id = ? AND user_id = ? AND content = ?`, p.Comment, user, string(p.Content))
-			}), none(statedb.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
+			}), none(orgdb.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
 		},
 	}
 }

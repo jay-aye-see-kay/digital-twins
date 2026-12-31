@@ -148,7 +148,7 @@ func applyBranchPolicyDeleted(tx statedb.Tx, _ write.Write, p prdomain.Deploymen
 
 // environmentFeature is card 371's: environments.
 func environmentFeature() feature {
-	moves := none(statedb.Believed, "domain-deployments.md: an environment is a repository's setting, and moves no issue or pull request")
+	moves := none(orgdb.Believed, "domain-deployments.md: an environment is a repository's setting, and moves no issue or pull request")
 	return feature{
 		tables: environmentTables(),
 		writes: []change{

@@ -246,7 +246,7 @@ func TestEveryBumpRuleSaysWhy(t *testing.T) {
 		switch {
 		case r.Bumps == "" || r.Source == "":
 			t.Errorf("%s: rule %+v says neither what it bumps nor where it comes from", typ, r)
-		case !slices.Contains([]statedb.Status{statedb.Known, statedb.Captured, statedb.Observed, statedb.Believed}, r.Status):
+		case !slices.Contains([]orgdb.Status{orgdb.Known, orgdb.Captured, orgdb.Observed, orgdb.Believed}, r.Status):
 			t.Errorf("%s: rule has status %q", typ, r.Status)
 		}
 	}

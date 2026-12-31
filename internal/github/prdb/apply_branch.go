@@ -218,36 +218,36 @@ func branchFeature() feature {
 	return feature{
 		writes: []change{
 			{statedb.Checked(checkBranchRenamed, applyBranchRenamed), rule{
-				Bumps: "the open pull requests it retargeted (based on it), not those whose head it is", Status: statedb.Believed,
+				Bumps: "the open pull requests it retargeted (based on it), not those whose head it is", Status: orgdb.Believed,
 				Source: "domain-pull-requests.md retargets: a retarget by a rename is a base change (card 135); a head renamed records nothing",
 				rows:   rowsOf(func(statedb.Tx, prdomain.BranchRenamed) []bump { return nil }), // but movedBump
 			}},
-			{statedb.Checked(checkCommitReverted, applyCommitReverted), none(statedb.Believed, "domain-git.md branches: a revert's commit goes on a new branch, which no pull request is from yet")},
+			{statedb.Checked(checkCommitReverted, applyCommitReverted), none(orgdb.Believed, "domain-git.md branches: a revert's commit goes on a new branch, which no pull request is from yet")},
 			{statedb.Checked(checkBranchesMerged, applyBranchesMerged), rule{
-				Bumps: "the open pull requests whose head is the base, as commits_pushed", Status: statedb.Believed,
+				Bumps: "the open pull requests whose head is the base, as commits_pushed", Status: orgdb.Believed,
 				Source: "domain-git.md branches: a merge moves its base as a push does",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.BranchesMerged) []bump {
 					return []bump{pushedPullsBump(p.Repo, p.Base)}
 				}),
 			}},
 			{statedb.Checked(checkForkSynced, applyForkSynced), rule{
-				Bumps: pushedHeadBumps, Status: statedb.Believed,
+				Bumps: pushedHeadBumps, Status: orgdb.Believed,
 				Source: "domain-git.md syncing a fork: a sync moves its branch as a push does",
 				rows:   rowsOf(func(_ statedb.Tx, p prdomain.ForkSynced) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
 			}},
 			// A contents write is the push of its one commit (card 111).
 			{statedb.Checked(checkFileWrite[prdomain.FileCommitted], applyFileWrite[prdomain.FileCommitted]), rule{
-				Bumps: pushedHeadBumps, Status: statedb.Captured,
+				Bumps: pushedHeadBumps, Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: commits_pushed (pr-bumps' pushes are contents API writes)",
 				rows:   rowsOf(func(_ statedb.Tx, p prdomain.FileCommitted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
 			}},
 			{statedb.Checked(checkFileWrite[prdomain.FileDeleted], applyFileWrite[prdomain.FileDeleted]), rule{
-				Bumps: pushedHeadBumps, Status: statedb.Believed,
+				Bumps: pushedHeadBumps, Status: orgdb.Believed,
 				Source: "domain-git.md contents: a delete is a push of its commit",
 				rows:   rowsOf(func(_ statedb.Tx, p prdomain.FileDeleted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
 			}},
 			{statedb.Checked(checkFileWrite[prdomain.BranchCommitted], applyFileWrite[prdomain.BranchCommitted]), rule{
-				Bumps: pushedHeadBumps, Status: statedb.Believed,
+				Bumps: pushedHeadBumps, Status: orgdb.Believed,
 				Source: "domain-git.md contents: createCommitOnBranch is a push of its commit",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.BranchCommitted) []bump {
 					return []bump{pushedPullsBump(p.Repo, p.Branch)}

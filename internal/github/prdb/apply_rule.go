@@ -93,9 +93,9 @@ func ruleFeature() feature {
 		// What they bump: a rule moves no pull request's updatedAt (captured for its review part
 		// changed, review-decision; believed for the rest of it).
 		writes: []change{
-			{statedb.Checked(checkRuleCreated, applyRuleCreated), none(statedb.Captured, source)},
-			{statedb.Checked(checkRuleEdited, applyRuleEdited), none(statedb.Captured, source)},
-			{statedb.Checked(checkRuleDeleted, applyRuleDeleted), none(statedb.Captured, source)},
+			{statedb.Checked(checkRuleCreated, applyRuleCreated), none(orgdb.Captured, source)},
+			{statedb.Checked(checkRuleEdited, applyRuleEdited), none(orgdb.Captured, source)},
+			{statedb.Checked(checkRuleDeleted, applyRuleDeleted), none(orgdb.Captured, source)},
 		},
 	}
 }

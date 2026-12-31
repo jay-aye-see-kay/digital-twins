@@ -250,13 +250,13 @@ func issueLinkFeature() feature {
 		// the parent, the sub-issues and the blocked issue read the same updated_at after as
 		// before; pins: believed).
 		writes: []change{
-			{statedb.Checked(checkSubIssueAdded, applySubIssueAdded), none(statedb.Captured, why)},
-			{statedb.Checked(checkSubIssueRemoved, applySubIssueRemoved), none(statedb.Captured, why)},
-			{statedb.Checked(checkSubIssueReprioritized, applySubIssueReprioritized), none(statedb.Captured, why)},
-			{statedb.Checked(checkBlockedByAdded, applyBlockedByAdded), none(statedb.Captured, why)},
-			{statedb.Checked(checkBlockedByRemoved, applyBlockedByRemoved), none(statedb.Captured, why)},
-			{statedb.Checked(checkIssuePinned, applyIssuePinned), none(statedb.Believed, why)},
-			{statedb.Checked(checkIssueUnpinned, applyIssueUnpinned), none(statedb.Believed, why)},
+			{statedb.Checked(checkSubIssueAdded, applySubIssueAdded), none(orgdb.Captured, why)},
+			{statedb.Checked(checkSubIssueRemoved, applySubIssueRemoved), none(orgdb.Captured, why)},
+			{statedb.Checked(checkSubIssueReprioritized, applySubIssueReprioritized), none(orgdb.Captured, why)},
+			{statedb.Checked(checkBlockedByAdded, applyBlockedByAdded), none(orgdb.Captured, why)},
+			{statedb.Checked(checkBlockedByRemoved, applyBlockedByRemoved), none(orgdb.Captured, why)},
+			{statedb.Checked(checkIssuePinned, applyIssuePinned), none(orgdb.Believed, why)},
+			{statedb.Checked(checkIssueUnpinned, applyIssueUnpinned), none(orgdb.Believed, why)},
 		},
 	}
 }

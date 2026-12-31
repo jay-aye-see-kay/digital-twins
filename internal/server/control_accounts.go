@@ -144,17 +144,17 @@ func (c *ownControl) account(r *http.Request, login string) (any, error) {
 // hold these tokens (control.Tokens). who is the holder in words, which has the account of an
 // installation: its App's bot has the one login everywhere.
 func (c *ownControl) tokens(db statedb.DB, who, login string, installation int64, tokens map[string]json.RawMessage) ([]control.Write, error) {
-	return control.Tokens(who, tokens, func(token string) (holder string, t tokenJSON, err error) {
+	return control.Tokens(who, tokens, func(token string) (holder string, t tokenJSON) {
 		is, err := c.twin.Reader().CredentialForToken(db.Context(), token)
-		if errors.Is(err, orgdb.ErrNotFound) {
-			return "", t, nil
+		if err != nil { // nobody has it
+			return "", t
 		}
 		holder, t.Scopes, t.rest.OAuthClientID = string(is.Viewer), is.Scopes, is.ClientID
 		if g := is.Installation; g != nil {
 			holder, t.rest.ExpiresAt = botAt(holder, g.Org), g.ExpiresAt
 			t.Permissions, t.Repositories = orgdb.Narrowed(db, token)
 		}
-		return holder, t, err
+		return holder, t
 	}, func(token string, t tokenJSON) write.Payload {
 		p := t.rest
 		p.Token, p.Login, p.Installation, p.Repositories = token, login, installation, t.Repositories

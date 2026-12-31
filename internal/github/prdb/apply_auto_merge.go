@@ -30,7 +30,7 @@ const (
 func autoMergeFeature() feature {
 	believed := func(row string) rule {
 		r := pull(false, row)
-		r.Status = statedb.Believed
+		r.Status = orgdb.Believed
 		return r
 	}
 	return feature{

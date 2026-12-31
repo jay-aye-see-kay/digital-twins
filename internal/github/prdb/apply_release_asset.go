@@ -19,7 +19,7 @@ import (
 // asset; its bytes are the blob store's, by its digest.
 
 func releaseAssetFeature() feature {
-	quiet := none(statedb.Believed, "domain-releases.md: an asset is its release's, and no pull request's")
+	quiet := none(orgdb.Believed, "domain-releases.md: an asset is its release's, and no pull request's")
 	return feature{
 		tables: []string{
 			`CREATE TABLE release_assets (

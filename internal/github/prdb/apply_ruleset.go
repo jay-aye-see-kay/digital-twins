@@ -3,6 +3,7 @@ package prdb
 import (
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -109,9 +110,9 @@ func rulesetFeature() feature {
 	return feature{
 		tables: rulesetTables(),
 		writes: []change{
-			{statedb.Checked(checkRulesetCreated, applyRulesetCreated), none(statedb.Believed, source)},
-			{statedb.Checked(checkRulesetEdited, applyRulesetEdited), none(statedb.Believed, source)},
-			{statedb.Checked(checkRulesetDeleted, applyRulesetDeleted), none(statedb.Believed, source)},
+			{statedb.Checked(checkRulesetCreated, applyRulesetCreated), none(orgdb.Believed, source)},
+			{statedb.Checked(checkRulesetEdited, applyRulesetEdited), none(orgdb.Believed, source)},
+			{statedb.Checked(checkRulesetDeleted, applyRulesetDeleted), none(orgdb.Believed, source)},
 		},
 	}
 }

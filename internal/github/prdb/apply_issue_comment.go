@@ -1,6 +1,7 @@
 package prdb
 
 import (
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
@@ -19,10 +20,10 @@ func issueCommentFeature() feature {
 			// Card 094. Believed: nothing bumps the comment or its issue. The
 			// capture of a pin (issues-rest 125 and 126) shows the comment's
 			// updated_at unmoved; no capture read the issue after one.
-			{statedb.Checked(checkIssueCommentPinned, applyIssueCommentPinned), none(statedb.Believed, "domain-issues.md updatedAt: a pin, an unpin, a minimize")},
-			{statedb.Checked(checkIssueCommentUnpinned, applyIssueCommentUnpinned), none(statedb.Believed, "domain-issues.md updatedAt: a pin, an unpin, a minimize")},
-			{statedb.Checked(checkCommentMinimized, applyCommentMinimized), none(statedb.Believed, "domain-issues.md updatedAt: a pin, an unpin, a minimize")},
-			{statedb.Checked(checkCommentUnminimized, applyCommentUnminimized), none(statedb.Believed, "domain-issues.md updatedAt: a pin, an unpin, a minimize")},
+			{statedb.Checked(checkIssueCommentPinned, applyIssueCommentPinned), none(orgdb.Believed, "domain-issues.md updatedAt: a pin, an unpin, a minimize")},
+			{statedb.Checked(checkIssueCommentUnpinned, applyIssueCommentUnpinned), none(orgdb.Believed, "domain-issues.md updatedAt: a pin, an unpin, a minimize")},
+			{statedb.Checked(checkCommentMinimized, applyCommentMinimized), none(orgdb.Believed, "domain-issues.md updatedAt: a pin, an unpin, a minimize")},
+			{statedb.Checked(checkCommentUnminimized, applyCommentUnminimized), none(orgdb.Believed, "domain-issues.md updatedAt: a pin, an unpin, a minimize")},
 		},
 	}
 }

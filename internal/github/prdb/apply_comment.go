@@ -3,6 +3,7 @@ package prdb
 import (
 	"slices"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -18,7 +19,7 @@ func commentFeature() feature {
 		writes: []change{
 			{statedb.Checked(checkIssueCommentPosted, applyIssueCommentPosted), pull(false, "issue_comment_posted, on an open, closed or merged pull request")},
 			{statedb.Checked(checkIssueCommentEdited, applyIssueCommentEdited), rule{
-				Bumps: "the pull request and the comment", Status: statedb.Captured,
+				Bumps: "the pull request and the comment", Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: issue_comment_edited; the comment's own is its last edit",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.IssueCommentEdited) []bump {
 					return []bump{pullBump(p.Repo, p.Number), rowBump("issue_comments", p.Comment)}
@@ -26,37 +27,37 @@ func commentFeature() feature {
 			}},
 			{statedb.Checked(checkIssueCommentDeleted, applyIssueCommentDeleted), pull(false, "issue_comment_deleted")},
 			{statedb.Checked(checkReviewSubmitted, applyReviewSubmitted), pull(true, "review_submitted, any state, and a reply in a thread")},
-			{statedb.Checked(checkReviewStarted, applyReviewStarted), none(statedb.Captured, "domain-pull-requests.md updatedAt: review_started (a pending review, 12 s)")},
-			{statedb.Checked(checkReviewDeleted, applyReviewDeleted), none(statedb.Captured, "domain-pull-requests.md updatedAt: review_deleted (a pending review, 13 s)")},
+			{statedb.Checked(checkReviewStarted, applyReviewStarted), none(orgdb.Captured, "domain-pull-requests.md updatedAt: review_started (a pending review, 12 s)")},
+			{statedb.Checked(checkReviewDeleted, applyReviewDeleted), none(orgdb.Captured, "domain-pull-requests.md updatedAt: review_deleted (a pending review, 13 s)")},
 			// Card 122b. Believed: a comment added to a pending review bumps
 			// nothing, as starting one doesn't (captured); no capture adds one.
-			{statedb.Checked(checkReviewCommentDrafted, applyReviewCommentDrafted), none(statedb.Believed, "domain-pull-requests.md updatedAt: review_comment_drafted (believed, as review_started)")},
+			{statedb.Checked(checkReviewCommentDrafted, applyReviewCommentDrafted), none(orgdb.Believed, "domain-pull-requests.md updatedAt: review_comment_drafted (believed, as review_started)")},
 			{statedb.Checked(checkReviewDismissed, applyReviewDismissed), rule{
-				Bumps: "the pull request (delayed) and the review", Delayed: true, Status: statedb.Captured,
+				Bumps: "the pull request (delayed) and the review", Delayed: true, Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: review_dismissed; the review's updatedAt becomes the dismissal's time",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.ReviewDismissed) []bump {
 					return []bump{pullBump(p.Repo, p.Number), rowBump("reviews", p.Review)}
 				}),
 			}},
 			{statedb.Checked(checkReviewEdited, applyReviewEdited), rule{
-				Bumps: "the pull request (delayed) and the review", Delayed: true, Status: statedb.Captured,
+				Bumps: "the pull request (delayed) and the review", Delayed: true, Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: review_edited (03:52:04, read at 03:52:10: the review's updatedAt was the edit's; the pull request's moved to it by 03:52:17)",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.ReviewEdited) []bump {
 					return []bump{pullBump(p.Repo, p.Number), rowBump("reviews", p.Review)}
 				}),
 			}},
-			{statedb.Checked(checkThreadResolved, applyThreadResolved), none(statedb.Captured, "domain-pull-requests.md updatedAt: review_thread_resolved (30 s)")},
-			{statedb.Checked(checkThreadUnresolved, applyThreadUnresolved), none(statedb.Captured, "domain-pull-requests.md updatedAt: review_thread_unresolved (14 s)")},
+			{statedb.Checked(checkThreadResolved, applyThreadResolved), none(orgdb.Captured, "domain-pull-requests.md updatedAt: review_thread_resolved (30 s)")},
+			{statedb.Checked(checkThreadUnresolved, applyThreadUnresolved), none(orgdb.Captured, "domain-pull-requests.md updatedAt: review_thread_unresolved (14 s)")},
 			{statedb.Checked(checkReviewCommentEdited, applyReviewCommentEdited), rule{
-				Bumps: "the comment, not the pull request", Status: statedb.Captured,
+				Bumps: "the comment, not the pull request", Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: review_comment_edited (no bump, 30 s); the comment's own is its last edit",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.ReviewCommentEdited) []bump {
 					return []bump{rowBump("review_comments", p.Comment)}
 				}),
 			}},
 			{statedb.Checked(checkReviewCommentDeleted, applyReviewCommentDeleted), pull(true, "review_comment_deleted")},
-			{statedb.Checked(checkReactionAdded, applyReactionAdded), none(statedb.Captured, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
-			{statedb.Checked(checkReactionRemoved, applyReactionRemoved), none(statedb.Captured, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
+			{statedb.Checked(checkReactionAdded, applyReactionAdded), none(orgdb.Captured, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
+			{statedb.Checked(checkReactionRemoved, applyReactionRemoved), none(orgdb.Captured, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
 		},
 	}
 }

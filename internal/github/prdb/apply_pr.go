@@ -19,12 +19,12 @@ func pullFeature() feature {
 	return feature{
 		tables: slices.Concat(pullTables(), pullChildTables()),
 		writes: []change{
-			{statedb.Checked(checkPROpened, applyPROpened), none(statedb.Captured, "domain-pull-requests.md updatedAt: pr_opened sets it to createdAt")},
+			{statedb.Checked(checkPROpened, applyPROpened), none(orgdb.Captured, "domain-pull-requests.md updatedAt: pr_opened sets it to createdAt")},
 			{statedb.Checked(checkPREdited, applyPREdited), pull(false, "pr_edited (title, body; a base change is believed)")},
 			{statedb.Checked(checkPRClosed, applyPRClosed), pull(false, "pr_closed")},
 			{statedb.Checked(checkPRReopened, applyPRReopened), pull(false, "pr_reopened")},
 			{statedb.Checked(checkPRMerged, applyPRMerged), rule{
-				Bumps: "the pull request; and the open pull requests whose head is its base, as a merge is a push to the base", Status: statedb.Captured,
+				Bumps: "the pull request; and the open pull requests whose head is its base, as a merge is a push to the base", Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: pr_merged (squash, captured); the pull requests headed at its base are believed, as for commits_pushed",
 				rows: rowsOf(func(tx statedb.Tx, m prdomain.PRMerged) []bump {
 					repoID := repoIDOf(tx, m.Repo)
@@ -37,7 +37,7 @@ func pullFeature() feature {
 			{statedb.Checked(checkPRReviewRequested, applyPRReviewRequested), pull(false, "pr_review_requested")},
 			{statedb.Checked(checkPRReviewRequestRemoved, applyPRReviewRequestRemoved), pull(false, "pr_review_request_removed")},
 			{statedb.Checked(checkHeadRefDeleted, applyHeadRefDeleted), rule{
-				Bumps: "the pull request; and the open pull requests it retargeted onto its base", Status: statedb.Captured,
+				Bumps: "the pull request; and the open pull requests it retargeted onto its base", Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: head_ref_deleted (captured); the pull requests retargeted are believed, as for a base change",
 				rows: rowsOf(func(_ statedb.Tx, d prdomain.HeadRefDeleted) []bump {
 					return []bump{pullBump(d.Repo, d.Number)} // and movedBump

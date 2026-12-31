@@ -36,7 +36,7 @@ func actionsLogsFeature() feature {
 	) STRICT`,
 		},
 		writes: []change{
-			{statedb.Checked(checkWorkflowRunLogsDeleted, applyWorkflowRunLogsDeleted), none(statedb.Believed, "a run's logs are no part of the run, its suite or a pull request")},
+			{statedb.Checked(checkWorkflowRunLogsDeleted, applyWorkflowRunLogsDeleted), none(orgdb.Believed, "a run's logs are no part of the run, its suite or a pull request")},
 		},
 	}
 }

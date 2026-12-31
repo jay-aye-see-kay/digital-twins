@@ -64,7 +64,7 @@ func subscriptionFeature() feature {
 		// What they bump (card 101): a thread subscription moves nothing (believed: no capture
 		// shows one moving an updated_at, and a repository's watch doesn't bump the repository's).
 		writes: []change{
-			{statedb.Checked(checkIssueSubscriptionSet, applyIssueSubscriptionSet), none(statedb.Believed, why)},
+			{statedb.Checked(checkIssueSubscriptionSet, applyIssueSubscriptionSet), none(orgdb.Believed, why)},
 		},
 	}
 }

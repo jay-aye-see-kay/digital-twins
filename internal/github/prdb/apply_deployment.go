@@ -131,7 +131,7 @@ func applyDeploymentDeleted(tx statedb.Tx, _ write.Write, p prdomain.DeploymentD
 
 // deploymentFeature is card 370's: deployments and their statuses.
 func deploymentFeature() feature {
-	moves := none(statedb.Believed, "domain-deployments.md: a deployment is a commit's, and moves no issue or pull request")
+	moves := none(orgdb.Believed, "domain-deployments.md: a deployment is a commit's, and moves no issue or pull request")
 	return feature{
 		tables: deploymentTables(),
 		writes: []change{

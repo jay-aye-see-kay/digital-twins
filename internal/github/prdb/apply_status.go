@@ -76,7 +76,7 @@ func statusFeature() feature {
 		// What they bump (card 139): a status is on a commit, not on a pull request, and moves
 		// nothing (believed: docs/domain-checks.md C9).
 		writes: []change{
-			{statedb.Checked(checkStatusPosted, applyStatusPosted), none(statedb.Believed, "domain-checks.md statuses: a status is the commit's (C9)")},
+			{statedb.Checked(checkStatusPosted, applyStatusPosted), none(orgdb.Believed, "domain-checks.md statuses: a status is the commit's (C9)")},
 		},
 	}
 }

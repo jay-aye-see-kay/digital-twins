@@ -40,7 +40,7 @@ func actionsArtifactsFeature() feature {
 			`CREATE INDEX workflow_artifacts_by_repo ON workflow_artifacts (repo_id, id)`,
 		},
 		writes: []change{
-			{statedb.Checked(checkWorkflowArtifactDeleted, applyWorkflowArtifactDeleted), none(statedb.Believed, "an artifact is no part of the run, its suite or a pull request")},
+			{statedb.Checked(checkWorkflowArtifactDeleted, applyWorkflowArtifactDeleted), none(orgdb.Believed, "an artifact is no part of the run, its suite or a pull request")},
 		},
 	}
 }

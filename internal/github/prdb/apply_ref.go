@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -26,9 +27,9 @@ func refFeature() feature {
 		// What they bump, for refs written directly (card 107): a branch's ref moved is a push
 		// without new commits.
 		writes: []change{
-			{statedb.Checked(checkRefCreated, applyRefCreated), none(statedb.Believed, "domain-git.md refs: no pull request is from a branch that doesn't exist yet")},
+			{statedb.Checked(checkRefCreated, applyRefCreated), none(orgdb.Believed, "domain-git.md refs: no pull request is from a branch that doesn't exist yet")},
 			{statedb.Checked(checkRefUpdated, applyRefUpdated), rule{
-				Bumps: pushedHeadBumps, Status: statedb.Believed,
+				Bumps: pushedHeadBumps, Status: orgdb.Believed,
 				Source: "domain-git.md refs: a branch's ref moved is a push",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.RefUpdated) []bump {
 					if repo, branch, ok := prdomain.MovedBranchOf(p); ok {
@@ -37,7 +38,7 @@ func refFeature() feature {
 					return nil
 				}),
 			}},
-			{statedb.Checked(checkRefDeleted, applyRefDeleted), none(statedb.Believed, "domain-git.md refs: no pull request names a branch deleted directly")},
+			{statedb.Checked(checkRefDeleted, applyRefDeleted), none(orgdb.Believed, "domain-git.md refs: no pull request names a branch deleted directly")},
 		},
 	}
 }

@@ -361,14 +361,14 @@ func gitFeature() feature {
 		// none.
 		writes: []change{
 			{statedb.Checked(checkCommitsPushed, applyCommitsPushed), rule{
-				Bumps: "the open pull requests whose head is the branch, at the push's time (not the commits' dates)", Status: statedb.Captured,
+				Bumps: "the open pull requests whose head is the branch, at the push's time (not the commits' dates)", Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: commits_pushed and a force push; a push to the base is believed not to bump",
 				rows:   rowsOf(func(_ statedb.Tx, p prdomain.CommitsPushed) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
 			}},
-			{statedb.Checked(checkGitObject[prdomain.BlobCreated], applyGitObject[prdomain.BlobCreated]), none(statedb.Believed, "domain-git.md objects: an object no ref names moves no branch")},
-			{statedb.Checked(checkGitObject[prdomain.TreeCreated], applyGitObject[prdomain.TreeCreated]), none(statedb.Believed, "domain-git.md objects: an object no ref names moves no branch")},
-			{statedb.Checked(checkGitObject[prdomain.CommitCreated], applyGitObject[prdomain.CommitCreated]), none(statedb.Believed, "domain-git.md objects: an object no ref names moves no branch")},
-			{statedb.Checked(checkGitObject[prdomain.TagCreated], applyGitObject[prdomain.TagCreated]), none(statedb.Believed, "domain-git.md objects: an object no ref names moves no branch")},
+			{statedb.Checked(checkGitObject[prdomain.BlobCreated], applyGitObject[prdomain.BlobCreated]), none(orgdb.Believed, "domain-git.md objects: an object no ref names moves no branch")},
+			{statedb.Checked(checkGitObject[prdomain.TreeCreated], applyGitObject[prdomain.TreeCreated]), none(orgdb.Believed, "domain-git.md objects: an object no ref names moves no branch")},
+			{statedb.Checked(checkGitObject[prdomain.CommitCreated], applyGitObject[prdomain.CommitCreated]), none(orgdb.Believed, "domain-git.md objects: an object no ref names moves no branch")},
+			{statedb.Checked(checkGitObject[prdomain.TagCreated], applyGitObject[prdomain.TagCreated]), none(orgdb.Believed, "domain-git.md objects: an object no ref names moves no branch")},
 		},
 	}
 }

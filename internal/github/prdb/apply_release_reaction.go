@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -34,13 +35,13 @@ func releaseReactionFeature() feature {
 				user := actorIDOf(tx, w.Actor)
 				tx.Exec(`INSERT INTO release_reactions (id, release_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)`,
 					w.Seq, p.Release, user, string(p.Content), ts(w))
-			}), none(statedb.Believed, why)},
+			}), none(orgdb.Believed, why)},
 			{statedb.Checked(func(db statedb.DB, w write.Write, p prdomain.ReleaseReactionRemoved) error {
 				return checkReleaseReaction(db, w, p.Repo, p.Release, p.Content, false)
 			}, func(tx statedb.Tx, w write.Write, p prdomain.ReleaseReactionRemoved) {
 				user := actorIDOf(tx, w.Actor)
 				tx.Exec(`DELETE FROM release_reactions WHERE release_id = ? AND user_id = ? AND content = ?`, p.Release, user, string(p.Content))
-			}), none(statedb.Believed, why)},
+			}), none(orgdb.Believed, why)},
 		},
 	}
 }

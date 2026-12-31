@@ -1,6 +1,7 @@
 package prdb
 
 import (
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
@@ -64,8 +65,8 @@ func fileViewFeature() feature {
 		// What they bump (card 125): a file's viewed mark is the reader's own and moves nothing
 		// (believed: no capture shows one; it isn't a change to the pull request).
 		writes: []change{
-			{statedb.Checked(checkPRFileViewed, applyFileViewed), none(statedb.Believed, why)},
-			{statedb.Checked(checkPRFileUnviewed, applyFileUnviewed), none(statedb.Believed, why)},
+			{statedb.Checked(checkPRFileViewed, applyFileViewed), none(orgdb.Believed, why)},
+			{statedb.Checked(checkPRFileUnviewed, applyFileUnviewed), none(orgdb.Believed, why)},
 		},
 	}
 }

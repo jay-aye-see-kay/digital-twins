@@ -56,10 +56,10 @@ func releaseFeature() feature {
 	return feature{
 		tables: releaseTables(),
 		writes: []change{
-			{statedb.Checked(checkReleaseCreated, applyReleaseCreated), none(statedb.Believed, releaseBumps)},
-			{statedb.Checked(checkReleaseEdited, applyReleaseEdited), none(statedb.Believed, releaseBumps)},
-			{statedb.Checked(checkReleasePublished, applyReleasePublished), none(statedb.Believed, releaseBumps)},
-			{statedb.Checked(checkReleaseDeleted, applyReleaseDeleted), none(statedb.Believed, releaseBumps)},
+			{statedb.Checked(checkReleaseCreated, applyReleaseCreated), none(orgdb.Believed, releaseBumps)},
+			{statedb.Checked(checkReleaseEdited, applyReleaseEdited), none(orgdb.Believed, releaseBumps)},
+			{statedb.Checked(checkReleasePublished, applyReleasePublished), none(orgdb.Believed, releaseBumps)},
+			{statedb.Checked(checkReleaseDeleted, applyReleaseDeleted), none(orgdb.Believed, releaseBumps)},
 		},
 	}
 }

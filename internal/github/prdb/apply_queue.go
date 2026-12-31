@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -51,10 +52,10 @@ func mergeQueueFeature() feature {
 	) STRICT`,
 		},
 		writes: []change{
-			{statedb.Checked(checkPREnqueued, applyPREnqueued), none(statedb.Believed, source)},
-			{statedb.Checked(checkPRDequeued, applyPRDequeued), none(statedb.Believed, source)},
+			{statedb.Checked(checkPREnqueued, applyPREnqueued), none(orgdb.Believed, source)},
+			{statedb.Checked(checkPRDequeued, applyPRDequeued), none(orgdb.Believed, source)},
 			{statedb.Checked(checkMergeGroupMerged, applyMergeGroupMerged), rule{
-				Bumps: "each pull request it lands; and the open pull requests whose head is its branch, as for pr_merged", Status: statedb.Believed,
+				Bumps: "each pull request it lands; and the open pull requests whose head is its branch, as for pr_merged", Status: orgdb.Believed,
 				Source: "merge-queue.md graphql: updatedAt is moved by the merge",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.MergeGroupMerged) []bump {
 					out := make([]bump, 0, 1+len(p.Numbers))
@@ -64,8 +65,8 @@ func mergeQueueFeature() feature {
 					return append(out, headPullsBump(p.Repo, p.Branch))
 				}),
 			}},
-			{statedb.Checked(checkMergeGroupRefused, applyMergeGroupRefused), none(statedb.Believed, source)},
-			{statedb.Checked(checkMergeGroupTimedOut, applyMergeGroupTimedOut), none(statedb.Believed, source)},
+			{statedb.Checked(checkMergeGroupRefused, applyMergeGroupRefused), none(orgdb.Believed, source)},
+			{statedb.Checked(checkMergeGroupTimedOut, applyMergeGroupTimedOut), none(orgdb.Believed, source)},
 		},
 	}
 }

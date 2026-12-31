@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -26,7 +27,7 @@ func issueFeature() feature {
 		// card 089); a plain issue's are captured where issues-rest and new-repos show them,
 		// believed (the pull request's rule) elsewhere.
 		writes: []change{
-			{statedb.Checked(checkIssueOpened, applyIssueOpened), none(statedb.Captured, "domain-issues.md updatedAt: issue_opened sets it to createdAt, labels given included (new-repos 068); a milestone given moves its updated_at (issues-rest 012)")},
+			{statedb.Checked(checkIssueOpened, applyIssueOpened), none(orgdb.Captured, "domain-issues.md updatedAt: issue_opened sets it to createdAt, labels given included (new-repos 068); a milestone given moves its updated_at (issues-rest 012)")},
 			{statedb.Checked(checkIssueEdited, applyIssueEdited), issue("domain-issues.md updatedAt: issue_edited (issues-rest 031 to 045)")},
 			{statedb.Checked(checkIssueClosed, applyIssueClosed), issue("domain-issues.md updatedAt: issue_closed (issues-rest 054)")},
 			{statedb.Checked(checkIssueReopened, applyIssueReopened), issue("domain-issues.md updatedAt: issue_reopened (issues-rest 065)")},
@@ -54,7 +55,7 @@ func issueFeature() feature {
 // assignee changing, which the captures fit as well, isn't told apart.
 func assignment(added bool) rule {
 	return rule{
-		Bumps: "the issue, when it has one assignee after an add or none after a removal", Status: statedb.Believed,
+		Bumps: "the issue, when it has one assignee after an add or none after a removal", Status: orgdb.Believed,
 		Source: "domain-issues.md updatedAt: issue_assigned and issue_unassigned (issues-rest 176 to 183, 516 to 523; pr-bumps 85, 93)",
 		rows: rowsOf(func(tx statedb.Tx, pe prdomain.IssueEvent) []bump {
 			repo, number := pe.Issue()

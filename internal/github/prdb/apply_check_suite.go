@@ -3,6 +3,7 @@ package prdb
 import (
 	"database/sql"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -109,10 +110,10 @@ func checkSuiteFeature() feature {
 		// What they bump (card 141): suites and preferences are a commit's and a repository's, not
 		// a pull request's (believed: docs/domain-checks.md C9).
 		writes: []change{
-			{statedb.Checked(checkCheckSuiteCreated, applyCheckSuiteCreated), none(statedb.Believed, why)},
-			{statedb.Checked(checkCheckSuiteRerequested, applyCheckSuiteRerequested), none(statedb.Believed, why)},
-			{statedb.Checked(checkCheckRunRerequested, applyCheckRunRerequested), none(statedb.Believed, why)},
-			{statedb.Checked(checkCheckSuitePreferencesSet, applyCheckSuitePreferencesSet), none(statedb.Believed, "a repository's check settings move no pull request")},
+			{statedb.Checked(checkCheckSuiteCreated, applyCheckSuiteCreated), none(orgdb.Believed, why)},
+			{statedb.Checked(checkCheckSuiteRerequested, applyCheckSuiteRerequested), none(orgdb.Believed, why)},
+			{statedb.Checked(checkCheckRunRerequested, applyCheckRunRerequested), none(orgdb.Believed, why)},
+			{statedb.Checked(checkCheckSuitePreferencesSet, applyCheckSuitePreferencesSet), none(orgdb.Believed, "a repository's check settings move no pull request")},
 		},
 	}
 }

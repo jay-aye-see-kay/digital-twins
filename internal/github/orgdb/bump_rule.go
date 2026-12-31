@@ -1,4 +1,4 @@
-package statedb
+package orgdb
 
 // Status says how well a rule the state implements is established: the
 // terms of docs/domain.md "How to read this", plus captured.
@@ -17,17 +17,17 @@ const (
 	Believed Status = "believed"
 )
 
-// BumpRule describes, for one write type, the updatedAt rule a module
+// BumpRule describes, for one write type, the updatedAt rule that this package or prdb
 // implements (card 013): what the write bumps, in words, how well that is
-// established and where the rule comes from. Each module keeps a table of
+// established and where the rule comes from. Each keeps a table of
 // these with one entry per write type it owns, beside the code that does the
 // bumping, so the rule is in one place and a new write type can't forget it.
 type BumpRule struct {
 	// Bumps says what the write bumps, in words: "nothing" for none.
 	Bumps string
 	// Delayed says GitHub makes the bump readable only some seconds later
-	// (docs/domain-pull-requests.md "updatedAt"). The twin bumps at once
-	// either way until the delayed-bumps toggle exists.
+	// (docs/domain-pull-requests.md "updatedAt"), as the twin does when it is told to
+	// (consistency.Settings.UpdatedAtDelay).
 	Delayed bool
 	Status  Status
 	// Source is the doc row the rule implements, or why it bumps nothing.

@@ -1,6 +1,7 @@
 package prdb
 
 import (
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
@@ -48,9 +49,9 @@ func issueMoveFeature() feature {
 		// What they bump (card 092): a deleted issue has nothing left to bump; a transferred one is
 		// bumped where it went (believed).
 		writes: []change{
-			{statedb.Checked(checkIssueDeleted, applyIssueDeleted), none(statedb.Believed, "domain-issues.md updatedAt: issue_deleted leaves nothing to bump")},
+			{statedb.Checked(checkIssueDeleted, applyIssueDeleted), none(orgdb.Believed, "domain-issues.md updatedAt: issue_deleted leaves nothing to bump")},
 			{statedb.Checked(checkIssueTransferred, applyIssueTransferred), rule{
-				Bumps: "the issue, where it went", Status: statedb.Believed,
+				Bumps: "the issue, where it went", Status: orgdb.Believed,
 				Source: "domain-issues.md updatedAt: issue_transferred",
 				rows: rowsOf(func(tx statedb.Tx, t prdomain.IssueTransferred) []bump {
 					number := statedb.One[int](tx.DB, `SELECT i.number FROM gone_issues g JOIN issues i ON i.id = g.issue_id
