@@ -7,13 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-func npmPackument(t *testing.T, name string) (p pkgproj.Packument, read string) {
+func npmPackument(t *testing.T, name string) (p pkgdb.Packument, read string) {
 	t.Helper()
 	n, err := pkgdomain.ParseName(pkgdomain.NPM, name)
 	if err != nil {
@@ -21,8 +22,8 @@ func npmPackument(t *testing.T, name string) (p pkgproj.Packument, read string) 
 	}
 	tw := packagesTwin(t)
 	if err := tw.Exclusive(func() error {
-		if p, err = tw.Packages().Packument(t.Context(), orgproj.Viewer(world.Owner), n); err != nil {
-			return err //nolint:wrapcheck // for the test to report
+		if p, err = tw.Packages().Packument(t.Context(), orgdb.Viewer(world.Owner), n); err != nil {
+			return err
 		}
 		read, err = readers(t.Context(), tw, pkgdomain.NPM, name)
 		return err
@@ -72,17 +73,10 @@ func TestNPMPackagesStory(t *testing.T) {
 // tarballs writes the story's npm tarballs to files, by name and version.
 func tarballs(t *testing.T) map[string]string {
 	t.Helper()
-	w, err := world.Tell(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	events, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
+	writes := twintest.Told(t, world.StoryPackages)
 	dir, out := t.TempDir(), map[string]string{}
-	for _, ev := range events {
-		if p, ok := ev.Payload.(pkgdomain.NPMVersionPublished); ok {
+	for _, w := range writes {
+		if p, ok := w.Payload.(pkgdomain.NPMVersionPublished); ok {
 			file := filepath.Join(dir, strings.NewReplacer("@", "", "/", "-").Replace(p.Package)+"-"+p.Version+".tgz")
 			if err := os.WriteFile(file, p.Tarball.Data, 0o600); err != nil {
 				t.Fatal(err)
@@ -100,7 +94,7 @@ func tool(t *testing.T, dir, name string, args ...string) string {
 	if err != nil {
 		t.Skipf("no %s here", name)
 	}
-	cmd := exec.CommandContext(t.Context(), path, args...) //nolint:gosec // G204: the tests' own programs
+	cmd := exec.CommandContext(t.Context(), path, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "npm_config_cache="+t.TempDir(), "npm_config_update_notifier=false")
 	out, err := cmd.CombinedOutput()
@@ -115,7 +109,7 @@ func TestNPMTarballsUnpackWithTar(t *testing.T) {
 	for version, file := range tarballs(t) {
 		dir := t.TempDir()
 		tool(t, dir, "tar", "-xzf", file)
-		data, err := os.ReadFile(filepath.Join(dir, "package", "package.json")) //nolint:gosec // G304: the test's own directory
+		data, err := os.ReadFile(filepath.Join(dir, "package", "package.json"))
 		if err != nil || !strings.HasPrefix(string(data), `{"name":"@acme/`) {
 			t.Errorf("%s: package.json %q, %v", version, data, err)
 		}

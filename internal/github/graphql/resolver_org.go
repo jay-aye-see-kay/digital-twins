@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // The Organization fields the organisation domain serves
@@ -26,14 +26,14 @@ func (organizationResolver) AvatarURL(_ context.Context, obj *model.Organization
 // settings is the organisation's owner-only settings, or FORBIDDEN for anyone
 // else (observed 2026-11-29 for membersCanForkPrivateRepositories, a
 // non-owner member and a non-member alike; believed for the rest).
-func (o organizationResolver) settings(ctx context.Context, obj *model.Organization, field string) (orgproj.OrgSettings, error) {
+func (o organizationResolver) settings(ctx context.Context, obj *model.Organization, field string) (orgdb.OrgSettings, error) {
 	v := viewerOf(ctx)
 	org, err := o.r.reader.Org(ctx, v, obj.Login)
 	if err != nil {
-		return orgproj.OrgSettings{}, fail(err, "Could not resolve to an Organization with the login of '"+obj.Login+"'.")
+		return orgdb.OrgSettings{}, fail(err, "Could not resolve to an Organization with the login of '"+obj.Login+"'.")
 	}
 	if org.Settings == nil {
-		return orgproj.OrgSettings{}, forbidden("%s does not have the right permission to view %s.", v, field)
+		return orgdb.OrgSettings{}, forbidden("%s does not have the right permission to view %s.", v, field)
 	}
 	return *org.Settings, nil
 }
@@ -54,8 +54,8 @@ func (o organizationResolver) RequiresTwoFactorAuthentication(ctx context.Contex
 // The IP allow list and notification delivery settings are owner-only, like
 // the other settings (believed: GitHub ties them to administering the
 // organisation), and DISABLED, their only value on the Free plan, which the
-// twin's organisations are on: they need GitHub Enterprise Cloud. No event
-// sets them (REST's TestConstantsNameTheirLimit guards the event list).
+// twin's organisations are on: they need GitHub Enterprise Cloud. No write
+// sets them (REST's constants.go says what sees to that).
 
 func (o organizationResolver) IPAllowListEnabledSetting(ctx context.Context, obj *model.Organization) (model.IPAllowListEnabledSettingValue, error) {
 	if _, err := o.settings(ctx, obj, "ipAllowListEnabledSetting"); err != nil {
@@ -87,7 +87,7 @@ func (o organizationResolver) NotificationDeliveryRestrictionEnabledSetting(ctx 
 func (organizationResolver) DescriptionHTML(ctx context.Context, obj *model.Organization) (*string, error) {
 	d := obj.Description
 	if d == nil {
-		return nil, nil //nolint:nilnil // no description: null, without an error
+		return nil, nil
 	}
 	text, err := plainDescription("Organization.descriptionHTML", *d)
 	if err != nil {
@@ -136,7 +136,7 @@ func (o organizationResolver) MembersWithRole(ctx context.Context, obj *model.Or
 		return nil, cursorError(fail(err, "Could not resolve to an Organization with the login of '"+obj.Login+"'."), p)
 	}
 	nodes, edges := mapPage(page,
-		func(m orgproj.Member) *model.User { return userModel(m.Account) },
+		func(m orgdb.Member) *model.User { return userModel(m.Account) },
 		func(cursor string, n *model.User) *model.OrganizationMemberEdge {
 			return &model.OrganizationMemberEdge{Cursor: cursor, Node: n}
 		})
@@ -168,7 +168,7 @@ func (o organizationResolver) PendingMembers(ctx context.Context, obj *model.Org
 	}
 	v := viewerOf(ctx)
 	page, err := o.r.reader.PendingMembers(ctx, v, obj.Login, p)
-	if errors.Is(err, orgproj.ErrForbidden) {
+	if errors.Is(err, orgdb.ErrForbidden) {
 		// believed: GitHub's wording for a field the viewer may not read
 		return nil, forbidden("%s does not have the right permission to view pendingMembers.", v)
 	}

@@ -44,7 +44,7 @@ type Step struct {
 	// Persona is who sent it: a test-org persona, "anon" or "invalid".
 	Persona string `json:"persona"`
 	// Kind is "read" (replayed and compared) or "write" (a cause: the twin
-	// is read-only, so the story holds it as an event instead).
+	// is read-only, so the story holds it as a write instead).
 	Kind string `json:"kind"`
 	// At is when GitHub answered (its Date header), in RFC 3339. It is an
 	// input, not a compared value: the replay sets the twin's clock to it.

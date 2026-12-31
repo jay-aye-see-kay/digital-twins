@@ -14,7 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 )
 
 type fixedClock time.Time
@@ -28,7 +28,7 @@ func (tokens) CredentialForToken(_ context.Context, token string) (auth.Credenti
 	if token == "alice-token" {
 		return auth.Credential{Viewer: "alice"}, nil
 	}
-	return auth.Credential{}, fmt.Errorf("%w: token", orgproj.ErrNotFound)
+	return auth.Credential{}, fmt.Errorf("%w: token", orgdb.ErrNotFound)
 }
 
 func newAuth() *auth.Authenticator {

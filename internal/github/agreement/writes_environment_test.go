@@ -6,7 +6,9 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestEnvironmentMutationsReadBackAcrossAPIs (card 375): an environment made,
@@ -48,7 +50,7 @@ func TestEnvironmentMutationsReadBackAcrossAPIs(t *testing.T) {
 // each read back as the list has it and by itself, in each REST version, as
 // every kind of viewer who can see the repository. The environment entities
 // hold the reads against GraphQL; a name pattern GraphQL hasn't got.
-func TestEnvironmentWritesReadBack(t *testing.T) { //nolint:funlen // the life of an environment, in each version
+func TestEnvironmentWritesReadBack(t *testing.T) {
 	t.Parallel()
 	w := newRefWriter(t)
 	w.en.prepareRESTVersions()
@@ -124,7 +126,7 @@ func TestDeploymentReviewsReadBack(t *testing.T) {
 	env := num(obj(w.cl.get(w.owen, repo+"/environments/gate").body)["id"])
 	main := str(obj(obj(w.cl.get(w.owen, repo+"/git/ref/heads/main").body)["object"])["sha"])
 	for i, version := range []string{"2022-11-28", "2026-03-10"} {
-		w.en.appendEvents(fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/gate%d.yml","name":"Gate","event":"workflow_dispatch","sha":%q,"branch":"main","title":"Gate","jobs":[{"key":"ship","name":"ship","labels":["x"],"environment":{"name":"gate"}}]}}`, world.RepoAPI, i, main))
+		w.en.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: fmt.Sprintf(".github/workflows/gate%d.yml", i), Name: "Gate", Event: "workflow_dispatch", SHA: main, Branch: "main", Title: "Gate", Jobs: prdomain.Plan{{Key: "ship", Name: "ship", Labels: []string{"x"}, Environment: &prdomain.JobEnvironment{Name: "gate"}}}}))
 		runs := list(obj(w.cl.get(w.owen, fmt.Sprintf("%s/actions/workflows/gate%d.yml/runs", repo, i)).body)["workflow_runs"])
 		if len(runs) != 1 || obj(runs[0])["status"] != "waiting" {
 			t.Fatalf("the run that waits: %v", runs)

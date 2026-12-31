@@ -4,7 +4,7 @@
 
 Recorded in the `diffs` and `diff-lines` captures and replayed by the [fidelity replay](fidelity.md), so these rules are known, not believed: every patch GitHub showed there is the twin's, byte for byte.
 
-A changed file's counts, patch and status feed REST's `pulls/list-files`, GraphQL's `files`, the PR's `additions`, `deletions` and `changedFiles`, a review comment's `diff_hunk`, and where a thread's line moves after a push. They are all derived from the commits a push carries ([pull request events](pull-request-events.md)), so they have to be git's answers, not just plausible ones.
+A changed file's counts, patch and status feed REST's `pulls/list-files`, GraphQL's `files`, the PR's `additions`, `deletions` and `changedFiles`, a review comment's `diff_hunk`, and where a thread's line moves after a push. They are all derived from the commits a push carries ([the git domain](domain-git.md#two-ways-in-one-store)), so they have to be git's answers, not just plausible ones.
 
 ## What GitHub runs
 
@@ -42,7 +42,7 @@ Similarity is git's estimate: the content is cut into spans at each newline or e
 - **Too large**: GitHub shows a patch only under two caps: **fewer than 3000 changes** (additions plus deletions) and **fewer than 102,400 bytes** (100 KiB). Past either, the file keeps its counts and has no patch. Both were recorded at the edge: 2999 changes and 102,399 bytes shown, 3000 changes (added or rewritten) and 102,400 bytes not. On cli/cli, too, a 3133-line file and patches from 105,175 bytes had none.
 - **Empty**: an empty added file has no `patch` (observed).
 - **Modes**: a file's mode is part of the diff, as git shows it ([git domain](domain-git.md#diffs-of-modes)). A mode change alone is a modified file with 0 additions, 0 deletions and no hunks; a symlink's content is its target (with no newline); a submodule's is `Subproject commit <sha>`. Only regular files are renamed by similarity, and an exact rename keeps the type. What REST's `status` says for a mode or type change (the spec lists `changed`) isn't observed, so the twin says `modified`.
-- **Content**: a seed carries file content as text (`content`, which must be UTF-8 so JSON keeps the exact bytes) or as base64 (`content_base64`, for any bytes). The story builder's `Binary` picks the right one.
+- **Content**: a write carries file content as text (`content`, which must be UTF-8 so JSON keeps the exact bytes) or as base64 (`content_base64`, for any bytes). The story builder's `Binary` picks the right one.
 
 ## The whole diff and patch
 
@@ -66,4 +66,4 @@ A pull request's diff and patch media types ([REST pull requests](rest-pull-requ
 ## Not modelled
 
 - Copies, `.gitattributes` (diff drivers, `binary`, custom headings) and `diff.renameLimit` settings: GitHub's repositories may set these, and the twin uses git's defaults.
-- `pull_git` recomputes every open pull request's files on every pull request event. That's fine at test scale ([backlog](../tasks/backlog/pull-git-recompute.md)).
+- `pull_git` works the files out again of the open pull requests that a write can have changed ([`scope.go`](../internal/github/prdb/scope.go)).

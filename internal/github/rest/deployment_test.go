@@ -6,8 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // deploymentsOf are a repository's deployments as listed, each as
@@ -57,7 +59,7 @@ func tellDeployments(t *testing.T, f *fixture) {
 // Deployments read back over REST (card 370): newest first,
 // bob's first deployment to staging made inactive by alice's, the filters,
 // one by its ID with its statuses, and a private repository's hidden.
-func TestDeploymentReads(t *testing.T) { //nolint:funlen // one world of deployments, read part by part
+func TestDeploymentReads(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	tellDeployments(t, f)
@@ -151,8 +153,8 @@ func TestDeploymentReads(t *testing.T) { //nolint:funlen // one world of deploym
 }
 
 // Creating a deployment (card 370): GitHub's defaults, the commit's contexts
-// verified, and each refusal appending nothing.
-func TestCreateDeployment(t *testing.T) { //nolint:funlen // each default and each refusal of one operation
+// verified, and each refusal writing nothing.
+func TestCreateDeployment(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	main, head := f.branchSHA(alice, "acme/api", "main"), statusHead(t, f)
@@ -185,7 +187,7 @@ func TestCreateDeployment(t *testing.T) { //nolint:funlen // each default and ea
 	// context is verified unless the request names some, or none. It is behind
 	// main, which GitHub would first merge into it.
 	var conflict reply
-	twintest.WantNothingAppended(t, f.tw, func() { conflict = post(alice, `{"ref":"rework-config","auto_merge":false}`) })
+	twintest.WantNoWrite(t, f.tw, func() { conflict = post(alice, `{"ref":"rework-config","auto_merge":false}`) })
 	wantStatus(t, conflict, http.StatusConflict, "Conflict: Commit status checks failed for rework-config.")
 	errs, _ := conflict.object(t)["errors"].([]any)
 	if len(errs) != 1 {
@@ -195,7 +197,7 @@ func TestCreateDeployment(t *testing.T) { //nolint:funlen // each default and ea
 	if fmt.Sprint(e["contexts"]) != "[map[context:ci/build state:success] map[context:ci/lint state:failure]]" || e["resource"] != "Deployment" || e["field"] != "required_contexts" || e["code"] != "invalid" {
 		t.Errorf("409's error: %v", e)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		conflict = post(alice, `{"ref":"rework-config","auto_merge":false,"required_contexts":["CI/Lint"]}`)
 	})
 	wantStatus(t, conflict, http.StatusConflict, "")
@@ -225,14 +227,14 @@ func TestCreateDeployment(t *testing.T) { //nolint:funlen // each default and ea
 	}
 	for _, c := range cases {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = post(c.login, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = post(c.login, c.body) })
 		if r.Status != c.status {
 			t.Errorf("%s: %d, want %d: %s", c.name, r.Status, c.status, r.Raw)
 		}
 	}
 	wantStatus(t, post(alice, `{"ref":"`+old+`","required_contexts":[],"auto_merge":false}`), http.StatusCreated, "")
 	var hidden reply
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		hidden = f.send(http.MethodPost, dana, "/repos/acme/ops/deployments", `{"ref":"main"}`)
 	})
 	wantStatus(t, hidden, http.StatusNotFound, "Not Found")
@@ -242,7 +244,7 @@ func TestCreateDeployment(t *testing.T) { //nolint:funlen // each default and ea
 // deployment's environment and time, a success makes the earlier successful
 // deployments to the environment inactive unless told not to, and only a
 // deployment that isn't active is deleted while there are others.
-func TestDeploymentStatusesAndDelete(t *testing.T) { //nolint:funlen // the life of a few deployments, step by step
+func TestDeploymentStatusesAndDelete(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	deploy := func(body string) string {
@@ -323,7 +325,7 @@ func TestDeploymentStatusesAndDelete(t *testing.T) { //nolint:funlen // the life
 	}
 	for _, c := range refused {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, c.login, c.path+"/statuses", c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, c.login, c.path+"/statuses", c.body) })
 		if r.Status != c.status {
 			t.Errorf("%s: %d, want %d: %s", c.name, r.Status, c.status, r.Raw)
 		}
@@ -332,15 +334,15 @@ func TestDeploymentStatusesAndDelete(t *testing.T) { //nolint:funlen // the life
 	// Deleting: an active one is refused, one without a status isn't modelled, an inactive one goes.
 	var r reply
 	status(third, `{"state":"success"}`)
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, alice, prod, "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, alice, prod, "") })
 	wantStatus(t, r, http.StatusUnprocessableEntity, "Validation Failed")
 	if errs, _ := r.object(t)["errors"].([]any); len(errs) != 1 || errs[0] != msgDeploymentActive {
 		t.Errorf("422: %s", r.Raw)
 	}
 	fresh := deploy(`{"ref":"main","environment":"qa"}`)
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, alice, fresh, "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, alice, fresh, "") })
 	wantStatus(t, r, http.StatusNotImplemented, "")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, dana, first, "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, dana, first, "") })
 	wantStatus(t, r, http.StatusNotImplemented, "")
 	wantStatus(t, f.send(http.MethodDelete, alice, first, ""), http.StatusNoContent, "")
 	wantStatus(t, f.get(alice, first), http.StatusNotFound, "Not Found")
@@ -353,9 +355,9 @@ func TestDeploymentStatusesAndDelete(t *testing.T) { //nolint:funlen // the life
 func TestAppDeploys(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"shipit","name":"Ship it","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"shipit","org":"acme","repository_selection":"all","permissions":{"metadata":"read","deployments":"write"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"ship-token","login":"shipit[bot]"}}`)
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "shipit", Name: "Ship it", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "shipit", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"deployments": "write", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "ship-token", Login: "shipit[bot]"}))
 	r := f.send(http.MethodPost, "token:ship-token", "/repos/acme/ops/deployments", `{"ref":"main","environment":"qa"}`)
 	wantStatus(t, r, http.StatusCreated, "")
 	d := r.object(t)
@@ -367,7 +369,7 @@ func TestAppDeploys(t *testing.T) {
 	wantStatus(t, f.get("token:ship-token", path+"/statuses"), http.StatusOK, "")
 	// The CI App has statuses and checks, and no deployments.
 	var refused reply
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		refused = f.send(http.MethodPost, "token:"+world.CIAppToken, "/repos/acme/api/deployments", `{"ref":"main"}`)
 	})
 	wantStatus(t, refused, http.StatusForbidden, "Resource not accessible by integration")

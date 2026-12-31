@@ -3,7 +3,7 @@ package story
 import (
 	"maps"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // App is a GitHub App owned by an organisation in the story. Its bot,
@@ -23,7 +23,7 @@ func (o *Org) App(slug, name string) *App {
 	return a
 }
 
-func (a *App) create() { a.id = a.org.w.emitEvent(a.org.actor, a.registered).Seq }
+func (a *App) create() { a.id = a.org.w.does(a.org.actor, a.registered).Seq }
 
 // ID is the App's database ID, the sequence of its registration: 0 until it
 // is registered, at the next step.

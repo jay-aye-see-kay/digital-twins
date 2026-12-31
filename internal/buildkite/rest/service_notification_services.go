@@ -12,13 +12,12 @@ import (
 	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const msgNoService = "No notification service found" // believed, as the others are
@@ -32,7 +31,7 @@ func (s *service) NotificationServicesListNotificationServices(ctx context.Conte
 	}
 	got, err := s.Read.Hooks.Services(ctx, x.token.Organization.ID, window)
 	switch {
-	case errors.Is(err, projection.ErrCursor):
+	case errors.Is(err, statedb.ErrCursor):
 		return nil, x.fail(http.StatusBadRequest, "Invalid cursor")
 	case err != nil:
 		return nil, fmt.Errorf("list: %w", err)
@@ -61,7 +60,7 @@ func (s *service) NotificationServicesGetNotificationService(ctx context.Context
 	return s.answerNotificationService(ctx, params.UUID)
 }
 
-func (s *service) notificationService(ctx context.Context, uuid string) (hookproj.Service, error) {
+func (s *service) notificationService(ctx context.Context, uuid string) (hookdomain.NotificationService, error) {
 	x := exchangeFrom(ctx)
 	got, err := s.Read.Hooks.Service(ctx, x.token.Organization.ID, uuid)
 	return got, x.found(err, msgNoService)
@@ -77,7 +76,7 @@ func (s *service) answerNotificationService(ctx context.Context, uuid string) (*
 
 // notificationService is a webhook as the page's example of one has it. Its token is
 // there in full, "so that callers can verify webhook tokens or HMAC signatures".
-func (x *exchange) notificationService(s hookproj.Service) object {
+func (x *exchange) notificationService(s hookdomain.NotificationService) object {
 	states := object{}
 	for _, state := range hookdomain.BuildStates() {
 		states[state] = s.BuildStates[state]
@@ -124,14 +123,14 @@ func (x *exchange) serviceBody(creating bool) (in serviceRequest, err error) {
 		return in, x.refuse([]fault{{Field: "provider", Words: "can't be changed"}})
 	}
 	if creating {
-		return in, x.refused(refusal.Because(hookdomain.CheckProvider(*in.Provider)...), wrong{}) // as its event does first
+		return in, x.refused(refusal.Because(hookdomain.CheckProvider(*in.Provider)...), wrong{}) // as its write does first
 	}
 	return in, nil
 }
 
 // options are what a request says, twice: as an event names pipelines, clusters and
 // queues, and as the API does. scope is that which its UUIDs are of. What a UUID is that the
-// organisation hasn't has the empty name, which the domain refuses. The faults are of what
+// organisation hasn't has the empty name, which the check refuses. The faults are of what
 // no event has.
 func (s *service) options(ctx context.Context, in serviceRequest, scope hookdomain.Scope, creating bool) (named, shown hookdomain.Options, faults []fault, err error) {
 	named, queues, faults := in.Settings.webhook(creating)
@@ -143,7 +142,7 @@ func (s *service) options(ctx context.Context, in serviceRequest, scope hookdoma
 	}
 	for _, uuid := range queues {
 		cluster, key, err := s.Read.Pipelines.QueueNamed(ctx, organization, uuid)
-		if err != nil && !errors.Is(err, orgproj.ErrNotFound) {
+		if err != nil && !errors.Is(err, orgdomain.ErrNotFound) {
 			return named, shown, nil, fmt.Errorf("a service's queue: %w", err)
 		}
 		named.Queues, shown.Queues = append(named.Queues, hookdomain.QueueRef{Cluster: cluster, Queue: key}), append(shown.Queues, hookdomain.QueueRef{Queue: uuid})
@@ -154,7 +153,7 @@ func (s *service) options(ctx context.Context, in serviceRequest, scope hookdoma
 	list, listed := []string{}, append([]string{}, in.ScopeUUIDs...)
 	for _, uuid := range in.ScopeUUIDs {
 		name, err := s.target(ctx, organization, scope, uuid)
-		if err != nil && !errors.Is(err, orgproj.ErrNotFound) {
+		if err != nil && !errors.Is(err, orgdomain.ErrNotFound) {
 			return named, shown, nil, fmt.Errorf("a service's scope: %w", err)
 		}
 		list = append(list, name)
@@ -167,14 +166,14 @@ func (s *service) options(ctx context.Context, in serviceRequest, scope hookdoma
 	return named, shown, faults, nil
 }
 
-// target is what an event calls a pipeline or a cluster that a scope is about.
+// target is what a write calls a pipeline or a cluster that a scope is about.
 func (s *service) target(ctx context.Context, organization int64, scope hookdomain.Scope, uuid string) (string, error) {
 	if scope == hookdomain.ScopeSomeClusters {
 		c, err := s.Read.Pipelines.Cluster(ctx, organization, uuid)
-		return c.Name, err //nolint:wrapcheck // options wraps it
+		return c.Name, err
 	}
 	p, err := s.Read.Pipelines.PipelineByUUID(ctx, organization, uuid)
-	return p.Slug, err //nolint:wrapcheck // as above
+	return p.Slug, err
 }
 
 // webhook is the settings of a webhook, but for its queues, which are UUIDs.
@@ -224,11 +223,11 @@ func (s *service) NotificationServicesCreateNotificationService(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	ev, err := s.appendUnless(ctx, wrong{before: faults}, hookdomain.ServiceCreated{Organization: x.token.Organization.Slug, Provider: *in.Provider, Options: named})
+	w, err := s.writeUnless(ctx, wrong{before: faults}, hookdomain.ServiceCreated{Organization: x.token.Organization.Slug, Provider: *in.Provider, Options: named})
 	if err != nil {
 		return nil, err
 	}
-	return s.answerNotificationService(ctx, ids.UUID(ev.At, ev.Seq, 0))
+	return s.answerNotificationService(ctx, ids.UUID(w.At, w.Seq, 0))
 }
 
 // NotificationServicesUpdateNotificationService changes "only the fields in the
@@ -263,7 +262,7 @@ func (s *service) NotificationServicesUpdateNotificationService(ctx context.Cont
 	}
 	if len(faults) > 0 || !reflect.DeepEqual(now, was) {
 		ref := hookdomain.ServiceRef{Organization: x.token.Organization.Slug, Service: got.Number}
-		if _, err := s.appendUnless(ctx, wrong{before: faults}, hookdomain.ServiceUpdated{ServiceRef: ref, Options: named}); err != nil {
+		if _, err := s.writeUnless(ctx, wrong{before: faults}, hookdomain.ServiceUpdated{ServiceRef: ref, Options: named}); err != nil {
 			return nil, err
 		}
 	}
@@ -275,29 +274,29 @@ func (s *service) NotificationServicesDeleteNotificationService(ctx context.Cont
 	if err != nil {
 		return err
 	}
-	_, err = s.append(ctx, hookdomain.ServiceDeleted{Organization: exchangeFrom(ctx).token.Organization.Slug, Service: got.Number})
+	_, err = s.write(ctx, hookdomain.ServiceDeleted{Organization: exchangeFrom(ctx).token.Organization.Slug, Service: got.Number})
 	return err
 }
 
 // NotificationServicesEnableNotificationService turns a service on. One that is on
 // already stays so (believed), and records nothing.
 func (s *service) NotificationServicesEnableNotificationService(ctx context.Context, params oas.NotificationServicesEnableNotificationServiceParams) (*oas.NotificationService, error) {
-	return s.turn(ctx, params.UUID, func(r hookdomain.ServiceRef) eventlog.Payload { return hookdomain.ServiceEnabled{ServiceRef: r} }, hookdomain.AlreadyEnabled)
+	return s.turn(ctx, params.UUID, func(r hookdomain.ServiceRef) write.Payload { return hookdomain.ServiceEnabled{ServiceRef: r} }, hookdomain.AlreadyEnabled)
 }
 
 func (s *service) NotificationServicesDisableNotificationService(ctx context.Context, params oas.NotificationServicesDisableNotificationServiceParams) (*oas.NotificationService, error) {
-	return s.turn(ctx, params.UUID, func(r hookdomain.ServiceRef) eventlog.Payload { return hookdomain.ServiceDisabled{ServiceRef: r} }, hookdomain.AlreadyDisabled)
+	return s.turn(ctx, params.UUID, func(r hookdomain.ServiceRef) write.Payload { return hookdomain.ServiceDisabled{ServiceRef: r} }, hookdomain.AlreadyDisabled)
 }
 
-// turn is a service turned on or off. already is the domain's refusal of one that is so.
-func (s *service) turn(ctx context.Context, uuid string, event func(hookdomain.ServiceRef) eventlog.Payload, already refusal.Kind) (*oas.NotificationService, error) {
+// turn is a service turned on or off. already is the check's refusal of one that is so.
+func (s *service) turn(ctx context.Context, uuid string, makes func(hookdomain.ServiceRef) write.Payload, already refusal.Kind) (*oas.NotificationService, error) {
 	x := exchangeFrom(ctx)
 	got, err := s.notificationService(ctx, uuid)
 	if err != nil {
 		return nil, err
 	}
 	ref := hookdomain.ServiceRef{Organization: x.token.Organization.Slug, Service: got.Number}
-	if _, err := s.record(ctx, event(ref)); err != nil && !refusal.Has(err, already) {
+	if _, err := s.record(ctx, makes(ref)); err != nil && !refusal.Has(err, already) {
 		return nil, x.refused(err, wrong{})
 	}
 	return s.answerNotificationService(ctx, uuid)

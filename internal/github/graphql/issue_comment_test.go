@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -25,7 +25,7 @@ func TestAddComment(t *testing.T) {
 	f := newBase(t)
 	issue := issueID(t, f, "api", 14)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addComment(input: {subjectId: %q, body: "Same here.", clientMutationId: "c"}) {
 			clientMutationId commentEdge { cursor node { `+commentFields+` } } subject { ... on Issue { number comments { totalCount } } } } }`, issue))
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.IssueCommentPosted{Repo: "acme/api", Number: 14, Body: "Same here."}})
@@ -45,7 +45,7 @@ func TestAddComment(t *testing.T) {
 	// A pull request's conversation is the same mutation, and it names the
 	// pull request, not an issue (not implemented).
 	pr := str(obj(obj(obj(f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { id } } }`).Data)["repository"])["pullRequest"])["id"])
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Erin, fmt.Sprintf(`mutation { addComment(input: {subjectId: %q, body: "From outside."}) { commentEdge { node { authorAssociation pullRequest { number } } } subject { ... on PullRequest { number } } } }`, pr))
 	}, twintest.Want{Actor: world.Erin, Payload: prdomain.IssueCommentPosted{Repo: "acme/api", Number: 3, Body: "From outside."}})
 	r.want(t, `{"addComment":{"commentEdge":{"node":{"authorAssociation":"NONE","pullRequest":{"number":3}}},"subject":{"number":3}}}`)
@@ -62,12 +62,12 @@ func TestAddCommentRefusals(t *testing.T) {
 	issue := issueID(t, f, "api", 14)
 	f.ask(world.Bob, fmt.Sprintf(`mutation { lockLockable(input: {lockableId: %q}) { clientMutationId } }`, issue)).want(t, `{"lockLockable":{"clientMutationId":null}}`)
 	// Captured (issues-graphql 48): a locked conversation, null payload.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask(world.Dana, fmt.Sprintf(`mutation { addComment(input: {subjectId: %q, body: "x"}) { clientMutationId } }`, issue)).
 			wantError(t, "UNPROCESSABLE", `["addComment"]`, "Unable to create comment because issue is locked")
 	})
 	f.ask(world.Bob, fmt.Sprintf(`mutation { addComment(input: {subjectId: %q, body: "A collaborator."}) { clientMutationId } }`, issue)).want(t, `{"addComment":{"clientMutationId":null}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask(world.Bob, fmt.Sprintf(`mutation { addComment(input: {subjectId: %q, body: ""}) { clientMutationId } }`, issue)).
 			wantError(t, "UNPROCESSABLE", `["addComment"]`, "Body cannot be blank")
 		f.ask(world.Bob, `mutation { addComment(input: {subjectId: "I_nope", body: "x"}) { clientMutationId } }`).
@@ -92,11 +92,11 @@ func TestIssueCommentUpdateDeleteMinimizePin(t *testing.T) {
 
 	// Edit: the author, or an admin; not a reader who didn't write it
 	// (captured: charlie, issues-graphql 61).
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask(world.Erin, fmt.Sprintf(`mutation { updateIssueComment(input: {id: %q, body: "Nope."}) { clientMutationId } }`, id)).
 			wantError(t, "FORBIDDEN", `["updateIssueComment"]`, "erin does not have the correct permissions to execute `UpdateIssueComment`")
 	})
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		f.ask(world.Dana, fmt.Sprintf(`mutation { updateIssueComment(input: {id: %q, body: "Edited."}) { issueComment { body editor { login } } } }`, id)).
 			want(t, `{"updateIssueComment":{"issueComment":{"body":"Edited.","editor":{"login":"dana"}}}}`)
 	}, twintest.Want{Actor: world.Dana, Payload: prdomain.IssueCommentEdited{Repo: "acme/api", Number: 14, Comment: commentDatabaseID(t, f, id), Body: "Edited."}})
@@ -114,19 +114,19 @@ func TestIssueCommentUpdateDeleteMinimizePin(t *testing.T) {
 
 	// Pin: write only (captured: charlie refused, 67); the pin shows on the
 	// comment and on its issue.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask(world.Dana, fmt.Sprintf(`mutation { pinIssueComment(input: {issueCommentId: %q}) { clientMutationId } }`, id)).
 			wantError(t, "FORBIDDEN", `["pinIssueComment"]`, "dana does not have the correct permissions to execute `PinIssueComment`")
 	})
 	f.ask(world.Bob, fmt.Sprintf(`mutation { pinIssueComment(input: {issueCommentId: %q}) { issueComment { id isPinned pinnedBy { login } viewerCanPin viewerCanUnpin } } }`, id)).
 		want(t, fmt.Sprintf(`{"pinIssueComment":{"issueComment":{"id":%q,"isPinned":true,"pinnedBy":{"login":"bob"},"viewerCanPin":false,"viewerCanUnpin":true}}}`, id))
-	twintest.WantNothingAppended(t, f.tw, func() { // the pinned one again
+	twintest.WantNoWrite(t, f.tw, func() { // the pinned one again
 		f.ask(world.Bob, fmt.Sprintf(`mutation { pinIssueComment(input: {issueCommentId: %q}) { issueComment { isPinned } } }`, id)).want(t, `{"pinIssueComment":{"issueComment":{"isPinned":true}}}`)
 	})
 	f.ask(world.Dana, `{ repository(owner: "acme", name: "api") { issue(number: 14) { pinnedIssueComment { pinnedBy { login } issueComment { body } issue { number } } } } }`).
 		want(t, `{"repository":{"issue":{"pinnedIssueComment":{"pinnedBy":{"login":"bob"},"issueComment":{"body":"An admin's edit."},"issue":{"number":14}}}}}`)
 	other := commentID(t, f, world.Dana, issue, "Second.")
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask(world.Bob, fmt.Sprintf(`mutation { pinIssueComment(input: {issueCommentId: %q}) { clientMutationId } }`, other)).
 			wantError(t, "NOT_IMPLEMENTED", `["pinIssueComment"]`, "not implemented: Mutation.pinIssueComment on an issue that has another comment pinned")
 	})
@@ -141,13 +141,13 @@ func minimizeAndDelete(t *testing.T, f *fixture, id string) {
 	t.Helper()
 	// Minimize: the author or write; the reason is the classifier in
 	// GitHub's spelling (the schema's: off-topic).
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask(world.Erin, fmt.Sprintf(`mutation { minimizeComment(input: {subjectId: %q, classifier: SPAM}) { clientMutationId } }`, id)).
 			wantError(t, "FORBIDDEN", `["minimizeComment"]`, "erin does not have the correct permissions to execute `MinimizeComment`")
 	})
 	f.ask(world.Dana, fmt.Sprintf(`mutation { minimizeComment(input: {subjectId: %q, classifier: OFF_TOPIC}) { minimizedComment { isMinimized minimizedReason ... on IssueComment { viewerCanMinimize viewerCanUnminimize } } } }`, id)).
 		want(t, `{"minimizeComment":{"minimizedComment":{"isMinimized":true,"minimizedReason":"off-topic","viewerCanMinimize":false,"viewerCanUnminimize":true}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() { // already hidden
+	twintest.WantNoWrite(t, f.tw, func() { // already hidden
 		f.ask(world.Dana, fmt.Sprintf(`mutation { minimizeComment(input: {subjectId: %q, classifier: SPAM}) { minimizedComment { minimizedReason } } }`, id)).
 			want(t, `{"minimizeComment":{"minimizedComment":{"minimizedReason":"off-topic"}}}`)
 	})
@@ -155,7 +155,7 @@ func minimizeAndDelete(t *testing.T, f *fixture, id string) {
 		want(t, `{"unminimizeComment":{"unminimizedComment":{"isMinimized":false,"minimizedReason":null}}}`)
 
 	// Delete: the author or write; gone is NOT_FOUND (captured: 68 and 69).
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask(world.Erin, fmt.Sprintf(`mutation { deleteIssueComment(input: {id: %q}) { clientMutationId } }`, id)).
 			wantError(t, "FORBIDDEN", `["deleteIssueComment"]`, "erin does not have the correct permissions to execute `DeleteIssueComment`")
 	})

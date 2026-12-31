@@ -2,12 +2,15 @@ package main
 
 import (
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerMergesIntoAQueueWithGh drives the real CLI against a local twin whose main
@@ -19,10 +22,10 @@ import (
 // requires a merge queue, no merge strategy is required. If required checks have not yet
 // passed, auto-merge will be enabled. If required checks have passed, the pull request
 // will be added to the merge queue."). Nothing is captured.
-func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerMergesIntoAQueueWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
+	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -30,16 +33,13 @@ func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one w
 	})
 	issueGhTokens(t, addr)
 	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
-	event := func(actor, typ, payload string) string {
-		return fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/api",%s}}`, actor, typ, payload)
-	}
-	events := append(make([]string, 0, 5), event("owen", "repo_settings_changed", `"allow_auto_merge":true`))
+	drafts := append(make([]write.Draft, 0, 5), write.By("owen", orgdomain.RepoSettingsChanged{Repo: world.RepoAPI, AllowAutoMerge: new(true)}))
 	for _, branch := range []string{"ready", "waits"} {
-		events = append(events,
-			event("alice", "commits_pushed", `"branch":"`+branch+`","from":"main","commits":[{"message":"Add `+branch+`","files":[{"path":"`+branch+`.txt","content":"x\n"}]}]`),
-			event("alice", "pr_opened", `"title":"Add `+branch+`","base":"main","head":"`+branch+`"`))
+		drafts = append(drafts,
+			write.By("alice", prdomain.CommitsPushed{Repo: world.RepoAPI, Branch: branch, From: "main", Commits: []prdomain.PushedCommit{{Message: "Add " + branch, Files: []prdomain.File{{Path: branch + ".txt", Content: "x\n"}}}}}),
+			write.By("alice", prdomain.PROpened{Repo: world.RepoAPI, Title: "Add " + branch, Base: "main", Head: branch}))
 	}
-	g.postFixture("/_twin/events", http.StatusOK, strings.Join(events, "\n"))
+	g.tell(drafts...)
 	type pull struct {
 		Number    int
 		State     string
@@ -55,17 +55,17 @@ func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one w
 		made[p.Head.Ref] = p
 	}
 	ready, waits := made["ready"], made["waits"]
-	passed := func(p pull) string {
-		return event("bob", "status_posted", `"sha":"`+p.Head.SHA+`","state":"success","context":"ci/build"`)
+	passed := func(p pull) write.Draft {
+		return write.By("bob", prdomain.StatusPosted{Repo: world.RepoAPI, SHA: p.Head.SHA, State: prdomain.StatusSuccess, Context: "ci/build"})
 	}
-	approved := func(p pull) string {
-		return event("bob", "review_submitted", fmt.Sprintf(`"number":%d,"state":"approved"`, p.Number))
+	approved := func(p pull) write.Draft {
+		return write.By("bob", prdomain.ReviewSubmitted{Repo: world.RepoAPI, Number: p.Number, State: prdomain.Approved})
 	}
-	g.postFixture("/_twin/events", http.StatusOK, strings.Join([]string{
+	g.tell(
 		approved(ready), approved(waits), passed(ready),
-		event("owen", "repository_ruleset_created", `"ruleset":{"name":"queue","enforcement":"active","include":["~DEFAULT_BRANCH"],"rules":{"checks":{"required":[{"context":"ci/build"}]},`+
-			`"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":5,"max_merge":5,"check_timeout":60}}}`),
-	}, "\n"))
+		write.By("owen", prdomain.RepositoryRulesetCreated{Repo: world.RepoAPI, Ruleset: twintest.JSON[prdomain.Ruleset](t, `{"name":"queue","enforcement":"active","include":["~DEFAULT_BRANCH"],"rules":{"checks":{"required":[{"context":"ci/build"}]},`+
+			`"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":5,"max_merge":5,"check_timeout":60}}}`)}),
+	)
 
 	merge := func(p pull, flags ...string) []string {
 		return append([]string{"pr", "merge", strconv.Itoa(p.Number), "-R", world.RepoAPI}, flags...)
@@ -92,6 +92,6 @@ func TestConsumerMergesIntoAQueueWithGh(t *testing.T) { //nolint:funlen // one w
 	if now.AutoMerge == nil || now.AutoMerge.EnabledBy.Login != world.Alice {
 		t.Errorf("auto-merge of one that waits: %+v", now)
 	}
-	g.postFixture("/_twin/events", http.StatusOK, passed(waits))
+	g.tell(passed(waits))
 	queued(waits, true)
 }

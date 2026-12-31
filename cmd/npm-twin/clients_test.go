@@ -12,9 +12,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
-)
 
-const exampleWorld = "../../internal/npm/world/base.jsonl"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command/commandtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
 
 // errOutside is what whoever asks anybody but the twin gets.
 var errOutside = errors.New("not the twin")
@@ -32,7 +36,7 @@ func serveCommand(t *testing.T, args ...string) serving {
 	ctx, stop := context.WithCancel(t.Context())
 	ready, done := make(chan addresses, 1), make(chan error, 1)
 	go func() {
-		done <- run(ctx, append([]string{"-addr", "127.0.0.1:0", "-downloads-addr", "127.0.0.1:0"}, args...), none, io.Discard, func(at addresses) { ready <- at })
+		done <- run(ctx, append([]string{"--addr", "127.0.0.1:0", "--downloads-addr", "127.0.0.1:0"}, args...), none, io.Discard, func(at addresses) { ready <- at })
 	}()
 	s := serving{t: t}
 	select {
@@ -66,10 +70,22 @@ func (s serving) confined(others ...string) *http.Client {
 	return &http.Client{Transport: transport}
 }
 
+// tell has somebody do what there is no request for.
+func (s serving) tell(actor string, p write.Payload) {
+	s.t.Helper()
+	commandtest.Tell(s.t, s.registry, func(from *statedb.Image) (*engine.Shell, error) {
+		tw, err := twin.New(twin.Config{From: from})
+		if err != nil {
+			return nil, err
+		}
+		return tw.Shell, nil
+	}, write.By(actor, p))
+}
+
 // harness asks the control plane something, which it has to take, and is its answer.
 func (s serving) harness(method, path, body string) string {
 	s.t.Helper()
-	req, err := http.NewRequestWithContext(s.t.Context(), method, s.registry+"/_twin/"+path, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(s.t.Context(), method, s.registry+"/__control/"+path, strings.NewReader(body))
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -79,24 +95,20 @@ func (s serving) harness(method, path, body string) string {
 	}
 	defer resp.Body.Close() //nolint:errcheck // a test's
 	answer, err := io.ReadAll(resp.Body)
-	if err != nil || resp.StatusCode != http.StatusOK {
-		s.t.Fatalf("/_twin/%s: %d %s, %v", path, resp.StatusCode, answer, err)
+	if err != nil || resp.StatusCode/100 != 2 {
+		s.t.Fatalf("/__control/%s: %d %s, %v", path, resp.StatusCode, answer, err)
 	}
 	return string(answer)
 }
 
-// types are how many events of each type there are.
-func (s serving) types() map[string]int {
+// writes is how many there were.
+func (s serving) writes() (n int) {
 	s.t.Helper()
-	out := map[string]int{}
-	for line := range strings.Lines(s.harness(http.MethodGet, "events", "")) {
-		var ev struct {
-			Type string `json:"type"`
-		}
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			s.t.Fatal(err)
-		}
-		out[ev.Type]++
+	var status struct {
+		Seq int `json:"seq"`
 	}
-	return out
+	if err := json.Unmarshal([]byte(s.harness(http.MethodGet, "status", "")), &status); err != nil {
+		s.t.Fatal(err)
+	}
+	return status.Seq
 }

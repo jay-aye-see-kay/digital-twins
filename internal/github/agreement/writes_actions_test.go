@@ -7,8 +7,11 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/sealedbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // actionsWriter tells of workflow runs on acme/api, writes to them over REST and reads
@@ -34,8 +37,7 @@ func newActionsWriter(t *testing.T) actionsWriter {
 func (w actionsWriter) run() int64 {
 	w.t.Helper()
 	main := str(obj(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/git/ref/heads/main").body)["object"])["sha"])
-	w.en.appendEvents(fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/w.yml","name":"W","event":"push","sha":%q,"branch":"main","title":"W",`+
-		`"jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]},{"key":"report","name":"report","labels":["ubuntu-latest"],"when":"always"}]}}`, world.RepoAPI, main))
+	w.en.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: ".github/workflows/w.yml", Name: "W", Event: "push", SHA: main, Branch: "main", Title: "W", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"ubuntu-latest"}}, {Key: "report", Name: "report", Labels: []string{"ubuntu-latest"}, When: prdomain.WhenAlways}}}))
 	runs := list(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/runs").body)["workflow_runs"])
 	return int64(num(obj(runs[0])["id"]))
 }
@@ -140,7 +142,11 @@ func TestActionsRerunsReadBackAcrossAPIs(t *testing.T) {
 		w.send(http.MethodPost, runs+"force-cancel", version, http.StatusAccepted)
 		for _, again := range []string{"rerun", "rerun-failed-jobs", "job"} {
 			if again == "job" {
-				first := obj(list(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/"+runs+"jobs").body)["jobs"])[0])
+				jobs := list(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/"+runs+"jobs").body)["jobs"])
+				if len(jobs) == 0 {
+					t.Fatal("the run has no jobs")
+				}
+				first := obj(jobs[0])
 				w.send(http.MethodPost, fmt.Sprintf("jobs/%.0f/rerun", num(first["id"])), version, http.StatusCreated)
 			} else {
 				w.send(http.MethodPost, runs+again, version, http.StatusCreated)
@@ -158,7 +164,7 @@ func TestDispatchesReadBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	w := newActionsWriter(t)
 	// on: [workflow_dispatch, repository_dispatch], with one job.
-	w.en.appendEvents(fmt.Sprintf(`{"actor":"owen","type":"file_committed","payload":{"repo":%q,"branch":"main","path":".github/workflows/hand.yml","message":"By hand","content_base64":"b246IFt3b3JrZmxvd19kaXNwYXRjaCwgcmVwb3NpdG9yeV9kaXNwYXRjaF0Kam9iczoge2E6IHtydW5zLW9uOiB4LCBzdGVwczogW3tydW46IGF9XX19Cg=="}}`, world.RepoAPI))
+	w.en.tell(write.By("owen", prdomain.FileCommitted{Repo: world.RepoAPI, Branch: "main", Path: ".github/workflows/hand.yml", ContentBase64: "b246IFt3b3JrZmxvd19kaXNwYXRjaCwgcmVwb3NpdG9yeV9kaXNwYXRjaF0Kam9iczoge2E6IHtydW5zLW9uOiB4LCBzdGVwczogW3tydW46IGF9XX19Cg==", Message: "By hand"}))
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
 		for path, sent := range map[string]struct {
 			body string
@@ -181,7 +187,7 @@ func TestDispatchesReadBackAcrossAPIs(t *testing.T) {
 func TestWorkflowPermissionsReadBack(t *testing.T) {
 	t.Parallel()
 	w := newActionsWriter(t)
-	w.en.appendEvents(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-org","login":"owen","scopes":["admin:org","repo"]}}`)
+	w.en.tell(write.By("owen", orgdomain.TokenIssued{Token: "owen-org", Login: "owen", Scopes: []string{"admin:org", "repo"}}))
 	owner := world.Viewer{Kind: "an owner with admin:org", Login: world.Owner, Token: "owen-org"}
 	for i, version := range []string{"2022-11-28", "2026-03-10"} {
 		body := []string{`{"default_workflow_permissions":"write","can_approve_pull_request_reviews":true}`, `{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}`}[i]
@@ -204,7 +210,7 @@ func TestWorkflowPermissionsReadBack(t *testing.T) {
 func TestVariablesReadBack(t *testing.T) {
 	t.Parallel()
 	w := newActionsWriter(t)
-	w.en.appendEvents(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-vars","login":"owen","scopes":["admin:org","repo"]}}`)
+	w.en.tell(write.By("owen", orgdomain.TokenIssued{Token: "owen-vars", Login: "owen", Scopes: []string{"admin:org", "repo"}}))
 	owner := world.Viewer{Kind: "an owner with admin:org", Login: world.Owner, Token: "owen-vars"}
 	repoID := num(obj(w.cl.get(owner, "/repos/"+world.RepoAPI).body)["id"])
 	for i, version := range []string{"2022-11-28", "2026-03-10"} {
@@ -254,10 +260,10 @@ func TestVariablesReadBack(t *testing.T) {
 // TestSecretsReadBack (card 381): the secrets of a repository and of an organisation,
 // sealed for the key that the API gives, each write followed by the read that shows it, in
 // each REST version. GraphQL has none of it.
-func TestSecretsReadBack(t *testing.T) { //nolint:funlen // every write of a secret, and the read after it
+func TestSecretsReadBack(t *testing.T) {
 	t.Parallel()
 	w := newActionsWriter(t)
-	w.en.appendEvents(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-secrets","login":"owen","scopes":["admin:org","repo"]}}`)
+	w.en.tell(write.By("owen", orgdomain.TokenIssued{Token: "owen-secrets", Login: "owen", Scopes: []string{"admin:org", "repo"}}))
 	owner := world.Viewer{Kind: "an owner with admin:org", Login: world.Owner, Token: "owen-secrets"}
 	repoID := num(obj(w.cl.get(owner, "/repos/"+world.RepoAPI).body)["id"])
 	sealed := func(under, value, more string) string {
@@ -319,7 +325,7 @@ func TestSecretsReadBack(t *testing.T) { //nolint:funlen // every write of a sec
 func TestActionsEnabledReadBack(t *testing.T) {
 	t.Parallel()
 	w := newActionsWriter(t)
-	w.en.appendEvents(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-policy","login":"owen","scopes":["admin:org","repo"]}}`)
+	w.en.tell(write.By("owen", orgdomain.TokenIssued{Token: "owen-policy", Login: "owen", Scopes: []string{"admin:org", "repo"}}))
 	owner := world.Viewer{Kind: "an owner with admin:org", Login: world.Owner, Token: "owen-policy"}
 	repoID := num(obj(w.cl.get(owner, "/repos/"+world.RepoAPI).body)["id"])
 	repo, org := "/repos/"+world.RepoAPI+"/actions/permissions", "/orgs/"+world.Org+"/actions/permissions"
@@ -364,7 +370,7 @@ func TestActionsEnabledReadBack(t *testing.T) {
 func TestActionsSettingsReadBack(t *testing.T) {
 	t.Parallel()
 	w := newActionsWriter(t)
-	w.en.appendEvents(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-settings","login":"owen","scopes":["admin:org","repo"]}}`)
+	w.en.tell(write.By("owen", orgdomain.TokenIssued{Token: "owen-settings", Login: "owen", Scopes: []string{"admin:org", "repo"}}))
 	owner := world.Viewer{Kind: "an owner with admin:org", Login: world.Owner, Token: "owen-settings"}
 	for i, version := range []string{"2022-11-28", "2026-03-10"} {
 		days := float64(40 - 10*i)

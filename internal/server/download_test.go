@@ -52,7 +52,7 @@ func downloadServer(t *testing.T, override bool) (string, *http.Client) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, world.BaseJSONL())
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: twintest.Base(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func downloadServer(t *testing.T, override bool) (string, *http.Client) {
 	if override {
 		opts = append(opts, WithAPIURL(origin))
 	}
-	srv.Config.Handler, err = New(tw, opts...)
+	srv.Config.Handler, err = New(tw.Twin, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

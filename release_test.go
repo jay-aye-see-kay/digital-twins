@@ -8,14 +8,13 @@ import (
 )
 
 // TestEveryTwinIsReleased: scripts/release/twins.txt, which the release scripts and
-// workflows read, names every command that is a twin, by the name's end, with the seed
-// of its image, and each has what its image is made and tested with.
+// workflows read, names every command that is a twin, by the name's end, and each has what its image is made and tested with.
 func TestEveryTwinIsReleased(t *testing.T) {
 	t.Parallel()
 
 	read := func(path string) string {
 		t.Helper()
-		b, err := os.ReadFile(path) //nolint:gosec // G304: a file of this repository
+		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -28,13 +27,12 @@ func TestEveryTwinIsReleased(t *testing.T) {
 	}
 	listed := map[string]bool{}
 	for line := range strings.Lines(table) {
-		cells := strings.Fields(line)
-		if len(cells) != 2 || listed[cells[0]] {
-			t.Fatalf("%s: %q isn't a twin's command, once, and its image's seed", file, line)
+		twin := strings.TrimSpace(line)
+		if listed[twin] {
+			t.Fatalf("%s has %q twice", file, twin)
 		}
-		twin, seed := cells[0], cells[1]
 		listed[twin] = true
-		for _, path := range []string{"cmd/" + twin + "/main.go", "docker/" + twin + "/Dockerfile", seed} {
+		for _, path := range []string{"cmd/" + twin + "/main.go", "docker/" + twin + "/Dockerfile"} {
 			if _, err := os.Stat(path); err != nil {
 				t.Errorf("%s has %s: %v", file, twin, err)
 			}

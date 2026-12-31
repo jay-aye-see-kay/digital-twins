@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Commit statuses (card 139, docs/checks.md): a commit's Status, whoever
@@ -23,7 +23,7 @@ func (r *Resolver) StatusContext() exec.StatusContextResolver { return statusCon
 
 // Status is the commit's statuses combined: null when it has none (believed,
 // docs/domain-checks.md C3), else the combined state and the latest status
-// of each context (prproj.Combine, as REST's combined status).
+// of each context (prdb.Combine, as REST's combined status).
 func (cr commitResolver) Status(ctx context.Context, obj *model.Commit) (*model.Status, error) {
 	repoID, sha, err := ids.ParseCommitNode(obj.ID)
 	if err != nil {
@@ -34,9 +34,9 @@ func (cr commitResolver) Status(ctx context.Context, obj *model.Commit) (*model.
 		return nil, fail(err, "Could not resolve to a Commit.")
 	}
 	if len(all) == 0 {
-		return nil, nil //nolint:nilnil // a commit without statuses has a null status
+		return nil, nil
 	}
-	combined := prproj.Combine(all)
+	combined := prdb.Combine(all)
 	state, err := statusState(combined.State)
 	if err != nil {
 		return nil, err
@@ -63,7 +63,7 @@ func statusState(s prdomain.StatusState) (model.StatusState, error) {
 
 // statusContextModel is a status as GraphQL shows it, on its commit:
 // updatedAt is its createdAt, as a status never changes.
-func statusContextModel(st prproj.Status, commit *model.Commit) (*model.StatusContext, error) {
+func statusContextModel(st prdb.Status, commit *model.Commit) (*model.StatusContext, error) {
 	state, err := statusState(st.State)
 	if err != nil {
 		return nil, err
@@ -87,7 +87,7 @@ func (statusResolver) Context(_ context.Context, obj *model.Status, name string)
 			return c, nil
 		}
 	}
-	return nil, nil //nolint:nilnil // no status has that context
+	return nil, nil
 }
 
 type statusContextResolver struct {

@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutRepository is what an edited repository's payload says besides the
@@ -30,42 +30,42 @@ const (
 )
 
 // repository is the repository event. A deletion is an organisation's own webhooks'
-// alone: "GitHub Apps and repository webhooks will not receive this event". No event renames a repository or transfers one.
+// alone: "GitHub Apps and repository webhooks will not receive this event". No write renames a repository or transfers one.
 func repository() Family {
-	return Family{Event: "repository", Causes: map[eventlog.Type]Rule{
+	return Family{Event: "repository", Causes: map[write.Type]Rule{
 		orgdomain.TypeRepoCreated:    onRepo(created),
 		orgdomain.TypeRepoGenerated:  onRepo(created),
 		orgdomain.TypeRepoForked:     withheld(created, repoForked),
 		orgdomain.TypeRepoArchived:   onRepo("archived"),
 		orgdomain.TypeRepoUnarchived: onRepo("unarchived"),
-		orgdomain.TypeRepoDeleted: before(func(ctx context.Context, t *Tick, p orgdomain.RepoDeleted) (After, error) {
-			id, err := t.Orgs.RepoID(ctx, p.Repo)
+		orgdomain.TypeRepoDeleted: before(func(ctx context.Context, c *Cause, p orgdomain.RepoDeleted) (After, error) {
+			id, err := c.Orgs.RepoID(ctx, p.Repo)
 			if err != nil {
 				return nil, fmt.Errorf("repository: %w", err)
 			}
-			return nil, t.Owe(ctx, Notice{Action: deleted, To: Repository(id).OrgHooks()})
+			return nil, c.Owe(ctx, Notice{Action: deleted, To: Repository(id).OrgHooks()})
 		}),
 		orgdomain.TypeRepoSettingsChanged: repoEdited(""),
 		orgdomain.TypeRepoTopicsReplaced:  repoEdited(""),
 		prdomain.TypeBranchRenamed:        repoEdited(repoBranchNow),
-		orgdomain.TypeRepoVisibilityChanged: after(func(ctx context.Context, t *Tick, p orgdomain.RepoVisibilityChanged) error {
+		orgdomain.TypeRepoVisibilityChanged: after(func(ctx context.Context, c *Cause, p orgdomain.RepoVisibilityChanged) error {
 			action := "privatized"
 			if p.Visibility == orgdomain.Public {
 				action = "publicized"
 			}
-			return t.oweIn(ctx, p.Repo, Notice{Action: action})
+			return c.oweIn(ctx, p.Repo, Notice{Action: action})
 		}),
 	}}
 }
 
 // onRepo owes an action that says nothing besides the repository.
 func onRepo(action string) Rule {
-	return after(func(ctx context.Context, t *Tick, p eventlog.Payload) error {
+	return after(func(ctx context.Context, c *Cause, p write.Payload) error {
 		name, err := repoOf(p)
 		if err != nil {
 			return err
 		}
-		return t.oweIn(ctx, name, Notice{Action: action})
+		return c.oweIn(ctx, name, Notice{Action: action})
 	})
 }
 
@@ -73,17 +73,17 @@ func onRepo(action string) Rule {
 // branch, description, or homepage of a repository was changed." Any other
 // setting owes nothing. reason, if there is one, withholds it.
 func repoEdited(reason string) Rule {
-	return before(func(ctx context.Context, t *Tick, p eventlog.Payload) (After, error) {
+	return before(func(ctx context.Context, c *Cause, p write.Payload) (After, error) {
 		name, err := repoOf(p)
 		if err != nil {
 			return nil, err
 		}
-		was, err := t.repoState(ctx, name)
+		was, err := c.repoState(ctx, name)
 		if err != nil {
 			return nil, err
 		}
 		return func(ctx context.Context) error {
-			now, err := t.repoState(ctx, name)
+			now, err := c.repoState(ctx, name)
 			if err != nil {
 				return err
 			}
@@ -95,12 +95,12 @@ func repoEdited(reason string) Rule {
 			if reason == "" && len(was.Topics) == 0 && len(now.Topics) > 0 {
 				n.Withheld = repoHadNone
 			}
-			return t.oweIn(ctx, name, n)
+			return c.oweIn(ctx, name, n)
 		}, nil
 	})
 }
 
-func repoChanges(was, now orgproj.RepoState) []RepositoryChange {
+func repoChanges(was, now orgdb.RepoState) []RepositoryChange {
 	var out []RepositoryChange
 	if was.DefaultBranch != now.DefaultBranch {
 		out = append(out, RepositoryChange{"default_branch", was.DefaultBranch})
@@ -119,10 +119,10 @@ func repoChanges(was, now orgproj.RepoState) []RepositoryChange {
 	return out
 }
 
-func (t *Tick) repoState(ctx context.Context, repo string) (orgproj.RepoState, error) {
-	s, err := t.Orgs.RepoState(ctx, repo)
+func (c *Cause) repoState(ctx context.Context, repo string) (orgdb.RepoState, error) {
+	s, err := c.Orgs.RepoState(ctx, repo)
 	if err != nil {
-		return orgproj.RepoState{}, fmt.Errorf("%s: %w", t.event, err)
+		return orgdb.RepoState{}, fmt.Errorf("%s: %w", c.event, err)
 	}
 	return s, nil
 }

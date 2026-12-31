@@ -1,14 +1,14 @@
 package rest
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Branch protection's required status checks on their own (card 168,
@@ -25,11 +25,7 @@ func checksFixture(t *testing.T, required ...prdomain.RequiredCheck) (f *fixture
 	sha := f.branchSHA(world.Owner, "acme/api", "main")
 	wantStatus(t, f.send(http.MethodPost, "token:"+world.CIAppToken, "/repos/acme/api/check-runs", fmt.Sprintf(`{"name":"ran","head_sha":%q}`, sha)), http.StatusCreated, "")
 	ciID = int64(num(t, f.get(world.Owner, "/apps/"+world.CIApp).object(t), "id"))
-	raw, err := json.Marshal(map[string]any{"actor": world.Owner, "type": "branch_protection_rule_edited", "payload": rulePayload(required...)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.append(string(raw))
+	f.tell(write.By(world.Owner, rulePayload(required...)))
 	return f, ciID
 }
 
@@ -41,9 +37,9 @@ func rulePayload(required ...prdomain.RequiredCheck) prdomain.BranchProtectionRu
 }
 
 // TestContextsWrites: each body the contexts writes take, what it answers and
-// the event it is: the names as an object or a bare array; added after what is
+// the write it is: the names as an object or a bare array; added after what is
 // there, whose place and App stay; set afresh; and removed. Each new name is
-// pinned to the App that ran it, and the event says so.
+// pinned to the App that ran it, and the write says so.
 func TestContextsWrites(t *testing.T) {
 	t.Parallel()
 	contexts := protectionPath("acme/api", "main") + contextsPart
@@ -78,9 +74,9 @@ func TestContextsWrites(t *testing.T) {
 			var r reply
 			send := func() { r = f.send(c.method, world.Owner, contexts, c.body) }
 			if c.same {
-				twintest.WantNothingAppended(t, f.tw, send)
+				twintest.WantNoWrite(t, f.tw, send)
 			} else {
-				twintest.WantAppended(t, f.tw, send, twintest.Want{Actor: world.Owner, Payload: rulePayload(c.want...)})
+				twintest.WantWrites(t, f.tw, send, twintest.Want{Actor: world.Owner, Payload: rulePayload(c.want...)})
 			}
 			if r.Status != http.StatusOK || r.Raw != c.answer {
 				t.Errorf("answered %d %s, want %s", r.Status, r.Raw, c.answer)
@@ -127,7 +123,7 @@ func TestContextsRefused(t *testing.T) {
 	} {
 		for _, method := range c.methods {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(method, world.Owner, contexts, c.body) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(method, world.Owner, contexts, c.body) })
 			if r.Status != c.status || c.message != "" && str(t, r.object(t), "message") != c.message {
 				t.Errorf("%s %s: %d %s, want %d %q", method, c.body, r.Status, r.Raw, c.status, c.message)
 			}
@@ -172,7 +168,7 @@ func TestChecksPart(t *testing.T) {
 
 		off := prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}
 		var r reply
-		twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, part, "", h...) }, twintest.Want{Actor: world.Owner, Payload: off})
+		twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, part, "", h...) }, twintest.Want{Actor: world.Owner, Payload: off})
 		if r.Status != http.StatusNoContent || r.Raw != "" {
 			t.Errorf("%s, DELETE: %d %q", version, r.Status, r.Raw)
 		}
@@ -180,7 +176,7 @@ func TestChecksPart(t *testing.T) {
 		wantStatus(t, f.get(world.Owner, protectionPath("acme/api", "main"), h...), http.StatusOK, "")
 		for _, c := range protectionCalls() {
 			if c.part == checksPart || c.part == contextsPart {
-				twintest.WantNothingAppended(t, f.tw, func() {
+				twintest.WantNoWrite(t, f.tw, func() {
 					wantStatus(t, f.send(c.method, world.Owner, protectionPath("acme/api", "main")+c.part, c.body, h...), http.StatusNotFound, "Required status checks not enabled")
 				})
 			}
@@ -210,7 +206,7 @@ func TestChecksPartBodies(t *testing.T) {
 		{`{"strict":null}`, http.StatusNotImplemented, ""},
 	} {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, part, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, part, c.body) })
 		if r.Status != c.status || c.message != "" && str(t, r.object(t), "message") != c.message {
 			t.Errorf("%s: %d %s, want %d %q", c.body, r.Status, r.Raw, c.status, c.message)
 		}

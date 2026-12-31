@@ -6,14 +6,12 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // notice is one webhook event, before it is known who hears it.
@@ -29,7 +27,7 @@ type notice struct {
 }
 
 // clusters are those of the pipelines that a service is about.
-func (n notice) clusters(s hookproj.Service) []string {
+func (n notice) clusters(s hookdomain.NotificationService) []string {
 	var out []string
 	for _, p := range s.Targets.Pipelines {
 		if c := n.clusterOf[p]; c != "" {
@@ -39,38 +37,38 @@ func (n notice) clusters(s hookproj.Service) []string {
 	return out
 }
 
-// noticesOf are the webhook events that an event is told as, in the order they are sent.
-// Those of builds and jobs come from what the event changed, and so whatever event it was.
-func (o *Outbox) noticesOf(ctx context.Context, ev eventlog.Event) ([]notice, error) {
-	if ref, event := agentOf(ev.Payload); event != "" {
+// noticesOf are the webhook events that a write is told as, in the order they are sent.
+// Those of builds and jobs come from what the write changed, and so whatever write it was.
+func (o *Outbox) noticesOf(ctx context.Context, w write.Write) ([]notice, error) {
+	if ref, event := agentOf(w.Payload); event != "" {
 		first, err := o.agentNotice(ctx, ref.Organization, ref.Agent, event)
 		if err != nil {
 			return nil, err
 		}
-		rest, err := o.buildNotices(ctx, ev)
+		rest, err := o.buildNotices(ctx, w)
 		return append([]notice{first}, rest...), err // a lost agent's job ends because of it
 	}
-	switch p := ev.Payload.(type) {
+	switch p := w.Payload.(type) {
 	case hookdomain.ServiceCreated:
-		return o.ping(ctx, p.Organization, func(s hookproj.Service) bool { return s.ID == ev.Seq }, "")
+		return o.ping(ctx, p.Organization, func(s hookdomain.NotificationService) bool { return s.ID == w.Seq }, "")
 	case hookdomain.ServiceUpdated:
-		return o.ping(ctx, p.Organization, func(s hookproj.Service) bool { return s.Number == p.Service }, "")
+		return o.ping(ctx, p.Organization, func(s hookdomain.NotificationService) bool { return s.Number == p.Service }, "")
 	case hookdomain.ServiceEnabled:
-		return o.ping(ctx, p.Organization, func(s hookproj.Service) bool { return s.Number == p.Service }, "whether a webhook that is enabled is sent a ping isn't documented (K65)")
+		return o.ping(ctx, p.Organization, func(s hookdomain.NotificationService) bool { return s.Number == p.Service }, "whether a webhook that is enabled is sent a ping isn't documented (K65)")
 	}
-	return o.buildNotices(ctx, ev)
+	return o.buildNotices(ctx, w)
 }
 
 // ping is the notice that a service's settings have changed, for that service. One that
 // is disabled is sent nothing.
-func (o *Outbox) ping(ctx context.Context, slug string, is func(hookproj.Service) bool, withheld string) ([]notice, error) {
-	organization, err := o.organization(ctx, func(o orgproj.Organization) bool { return o.Slug == slug })
+func (o *Outbox) ping(ctx context.Context, slug string, is func(hookdomain.NotificationService) bool, withheld string) ([]notice, error) {
+	organization, err := o.organization(ctx, func(o orgdomain.Organization) bool { return o.Slug == slug })
 	if err != nil {
 		return nil, err
 	}
 	all, err := o.world.Hooks.Enabled(ctx, organization.ID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	for _, s := range all {
 		if is(s) {
@@ -80,19 +78,19 @@ func (o *Outbox) ping(ctx context.Context, slug string, is func(hookproj.Service
 	return nil, nil
 }
 
-func (o *Outbox) organization(ctx context.Context, is func(orgproj.Organization) bool) (orgproj.Organization, error) {
+func (o *Outbox) organization(ctx context.Context, is func(orgdomain.Organization) bool) (orgdomain.Organization, error) {
 	all, err := o.world.Who.Organizations(ctx)
 	if err != nil {
-		return orgproj.Organization{}, err //nolint:wrapcheck // it says what it is
+		return orgdomain.Organization{}, err
 	}
 	if i := slices.IndexFunc(all, is); i >= 0 {
 		return all[i], nil
 	}
-	return orgproj.Organization{}, fmt.Errorf("an organization: %w", orgproj.ErrNotFound)
+	return orgdomain.Organization{}, fmt.Errorf("an organization: %w", orgdomain.ErrNotFound)
 }
 
 func (o *Outbox) agentNotice(ctx context.Context, slug, name, event string) (notice, error) {
-	organization, err := o.organization(ctx, func(o orgproj.Organization) bool { return o.Slug == slug })
+	organization, err := o.organization(ctx, func(o orgdomain.Organization) bool { return o.Slug == slug })
 	if err != nil {
 		return notice{}, err
 	}
@@ -100,12 +98,12 @@ func (o *Outbox) agentNotice(ctx context.Context, slug, name, event string) (not
 	if err != nil {
 		return notice{}, fmt.Errorf("an agent: %w", err)
 	}
-	if agent.State() == buildproj.Stopped { // "This happens when an agent is instructed to stop from the API"
+	if agent.State() == builddomain.Stopped { // "This happens when an agent is instructed to stop from the API"
 		event = hookdomain.EventAgentStopped
 	}
 	clusterOf, err := o.world.Pipelines.ClustersOf(ctx, organization.ID)
 	if err != nil {
-		return notice{}, err //nolint:wrapcheck // it says what it is
+		return notice{}, err
 	}
 	return notice{about: Subject{Event: event, Organization: organization, Agent: &agent}, clusterOf: clusterOf}, nil
 }
@@ -117,10 +115,10 @@ type told struct {
 	withheld string
 }
 
-// told is what an event of a type did to a build, as webhook events, each once: first that
+// told is what a write of a type did to a build, as webhook events, each once: first that
 // a new build is scheduled, then the jobs that were opened, began or ended, then what the
 // build has come to, then the jobs that can now be run (twin).
-func tellings(cause eventlog.Type, c buildproj.BuildChange) []told {
+func tellings(cause write.Type, c builddomain.BuildChange) []told {
 	var out, scheduled []told
 	if c.Was == "" {
 		out = append(out, told{hookdomain.EventBuildScheduled, -1, ""})
@@ -156,7 +154,7 @@ func tellings(cause eventlog.Type, c buildproj.BuildChange) []told {
 // entered is the webhook event of the state that a build has come to, or empty if it was in it
 // before. One that was blocked goes on as somebody opens a block, so if it is blocked still
 // it has come to a block again (K60).
-func entered(cause eventlog.Type, c buildproj.BuildChange, opened bool) (event, withheld string) {
+func entered(cause write.Type, c builddomain.BuildChange, opened bool) (event, withheld string) {
 	if c.Was == c.State && (c.State != jobs.BuildBlocked || !opened) {
 		return "", ""
 	}
@@ -180,14 +178,14 @@ func entered(cause eventlog.Type, c buildproj.BuildChange, opened bool) (event, 
 }
 
 // buildNotices are those of the builds that the event changed, and of their jobs.
-func (o *Outbox) buildNotices(ctx context.Context, ev eventlog.Event) ([]notice, error) {
-	changes, err := o.world.Builds.Changes(ctx)
+func (o *Outbox) buildNotices(ctx context.Context, w write.Write) ([]notice, error) {
+	changes, err := o.world.Builds.Changes(ctx, w.Seq)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	var out []notice
 	for _, c := range changes {
-		all := tellings(ev.Type(), c)
+		all := tellings(w.Type(), c)
 		if len(all) == 0 {
 			continue
 		}
@@ -197,13 +195,13 @@ func (o *Outbox) buildNotices(ctx context.Context, ev eventlog.Event) ([]notice,
 		}
 		pipelines, err := o.world.Pipelines.ByID(ctx, []int64{build.PipelineID})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		pipeline, ok := pipelines[build.PipelineID]
 		if !ok {
-			return nil, fmt.Errorf("%w: a build's pipeline", projection.ErrDatabase)
+			return nil, fmt.Errorf("%w: a build's pipeline", statedb.ErrDatabase)
 		}
-		organization, err := o.organization(ctx, func(o orgproj.Organization) bool { return o.ID == pipeline.OrganizationID })
+		organization, err := o.organization(ctx, func(o orgdomain.Organization) bool { return o.ID == pipeline.OrganizationID })
 		if err != nil {
 			return nil, err
 		}

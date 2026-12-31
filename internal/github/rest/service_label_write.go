@@ -11,12 +11,12 @@ import (
 
 	"github.com/go-faster/jx"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // A repository's labels made, changed and deleted, and an issue's labels
@@ -47,19 +47,19 @@ func (x *exchange) labelInvalid(code, field string) error {
 // none (captured: charlie, outside, on a public repository, on both
 // resources' creates; the other writes are believed the same). An archived
 // repository is read-only (believed, as card 073's writes).
-func (s *service) labelRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (orgproj.Repo, error) {
+func (s *service) labelRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (orgdb.Repo, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	if !r.Permission.AtLeast(orgdomain.Triage) {
-		return orgproj.Repo{}, x.notFound()
+		return orgdb.Repo{}, x.notFound()
 	}
 	if r.Archived {
-		return orgproj.Repo{}, x.fail(http.StatusForbidden, msgArchived)
+		return orgdb.Repo{}, x.fail(http.StatusForbidden, msgArchived)
 	}
 	return r, nil
 }
@@ -110,21 +110,21 @@ func (s *service) IssuesCreateLabel(ctx context.Context, req *oas.IssuesCreateLa
 
 // labelOf is the label a write names, in the repository the viewer may
 // change: 404 for none.
-func (s *service) labelOf(ctx context.Context, x *exchange, v auth.Viewer, repo, name string) (prproj.Label, error) {
+func (s *service) labelOf(ctx context.Context, x *exchange, v auth.Viewer, repo, name string) (prdb.Label, error) {
 	l, err := s.pulls.RepoLabel(ctx, v, repo, name)
-	if errors.Is(err, prproj.ErrNotFound) {
-		return prproj.Label{}, x.notFound()
+	if errors.Is(err, prdb.ErrNotFound) {
+		return prdb.Label{}, x.notFound()
 	}
 	if err != nil {
-		return prproj.Label{}, fmt.Errorf("label: %w", err)
+		return prdb.Label{}, fmt.Errorf("label: %w", err)
 	}
 	return l, nil
 }
 
 // labelChange is what an update body changes in a label: only a field that
-// differs, so a client restating the label appends nothing and bumps
-// nothing (as an issue's PATCH). The event is nil when nothing differs.
-func labelChange(repo string, cur prproj.Label, req oas.IssuesUpdateLabelReq) *prdomain.LabelChanged {
+// differs, so a client restating the label writes nothing and bumps
+// nothing (as an issue's PATCH). The write is nil when nothing differs.
+func labelChange(repo string, cur prdb.Label, req oas.IssuesUpdateLabelReq) *prdomain.LabelChanged {
 	ch := prdomain.LabelChanged{Repo: repo, Label: cur.Name}
 	if n, ok := req.NewName.Get(); ok && n != cur.Name {
 		ch.Name = &n
@@ -203,26 +203,26 @@ func (s *service) IssuesDeleteLabel(ctx context.Context, params oas.IssuesDelete
 // viewer with triage: 404 for one who can't see it, 403 "Must have admin
 // rights to Repository." for one who can and may not (captured: charlie, 403,
 // on a public repository's issue).
-func (s *service) labelTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prproj.Issue, error) {
+func (s *service) labelTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Issue, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	is, err := s.issue(ctx, x, v, owner, repo, number)
 	if err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	if !is.Repository.Permission.AtLeast(orgdomain.Triage) {
-		return prproj.Issue{}, x.needRepoAdmin()
+		return prdb.Issue{}, x.needRepoAdmin()
 	}
 	if err := x.issueWritable(is.Repository, is.Pull == nil); err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	return is, nil
 }
 
 // issueLabelsOf are the names of the labels an issue carries, in order.
-func (s *service) issueLabelsOf(ctx context.Context, v auth.Viewer, is prproj.Issue) ([]prproj.Label, error) {
-	page, err := s.pulls.Labels(ctx, v, is.ID, prproj.LabelsByCreated, false, childPage())
+func (s *service) issueLabelsOf(ctx context.Context, v auth.Viewer, is prdb.Issue) ([]prdb.Label, error) {
+	page, err := s.pulls.Labels(ctx, v, is.ID, prdb.LabelsByCreated, false, childPage())
 	if err != nil {
 		return nil, fmt.Errorf("labels: %w", err)
 	}
@@ -230,7 +230,7 @@ func (s *service) issueLabelsOf(ctx context.Context, v auth.Viewer, is prproj.Is
 }
 
 // labelsAnswer is an issue's labels as the answer to a write.
-func (s *service) labelsAnswer(ctx context.Context, x *exchange, v auth.Viewer, is prproj.Issue) ([]oas.Label, error) {
+func (s *service) labelsAnswer(ctx context.Context, x *exchange, v auth.Viewer, is prdb.Issue) ([]oas.Label, error) {
 	objs, err := s.labels(ctx, x, v, is.ID)
 	if err != nil {
 		return nil, err
@@ -304,11 +304,11 @@ func (x *exchange) labelNamesOf(list []any) ([]string, error) {
 	})
 }
 
-// labelingCauses are the events that give the issue exactly the labels in
+// labelingCauses are the writes that give the issue exactly the labels in
 // want, in the order set does them (captured: issues-rest 138): the labels
 // taken off, those the repository lacks made, then those put on. add leaves
 // the issue's other labels alone.
-func (s *service) labelingCauses(ctx context.Context, x *exchange, v auth.Viewer, is prproj.Issue, want []string, replace bool) ([]cause, error) {
+func (s *service) labelingCauses(ctx context.Context, x *exchange, v auth.Viewer, is prdb.Issue, want []string, replace bool) ([]cause, error) {
 	cur, err := s.issueLabelsOf(ctx, v, is)
 	if err != nil {
 		return nil, err
@@ -339,7 +339,7 @@ func (s *service) labelingCauses(ctx context.Context, x *exchange, v auth.Viewer
 	return causes, nil
 }
 
-// writeLabels is add and set: the body's labels, the events that give the
+// writeLabels is add and set: the body's labels, the writes that give the
 // issue them (labelingCauses), and the issue's labels after.
 func (s *service) writeLabels(ctx context.Context, owner, repo string, number int, body jx.Raw, replace bool) ([]oas.Label, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
@@ -399,7 +399,7 @@ func (s *service) IssuesRemoveLabel(ctx context.Context, params oas.IssuesRemove
 	if err != nil {
 		return nil, err
 	}
-	var found *prproj.Label
+	var found *prdb.Label
 	for i := range cur {
 		if strings.EqualFold(cur[i].Name, params.Name) {
 			found = &cur[i]
@@ -460,7 +460,7 @@ func (s *service) IssuesListLabelsOnIssue(ctx context.Context, params oas.Issues
 		return nil, err
 	}
 	x.lastModified = is.UpdatedAt
-	page, err := s.pulls.Labels(ctx, v, is.ID, prproj.LabelsByCreated, false, pg.args())
+	page, err := s.pulls.Labels(ctx, v, is.ID, prdb.LabelsByCreated, false, pg.args())
 	if err != nil {
 		return nil, fmt.Errorf("labels: %w", err)
 	}

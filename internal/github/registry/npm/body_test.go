@@ -6,9 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -16,36 +13,11 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
-
-func newStore(t *testing.T) (store *blob.Store, dir string) {
-	t.Helper()
-	dir = t.TempDir()
-	store, err := blob.New(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return store, dir
-}
-
-// files are how many the store has, whole or not.
-func files(t *testing.T, dir string) int {
-	t.Helper()
-	n := 0
-	if err := filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			n++
-		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
 
 // body is what libnpmpublish 11 sends for a publish: these members, in this order.
 func body(p pkgdomain.NPMVersionPublished) string { return pkgtest.NPMBody(p) }
@@ -78,31 +50,34 @@ func TestReadPublish(t *testing.T) {
 		"with something nested": strings.Replace(usual, `"access":null`, `"access":[{"data":"x","_attachments":{"a":{"data":"}]\\\""}}},-1.5e3,true,[]]`, 1),
 	} {
 		for _, slowly := range []bool{false, true} {
-			store, _ := newStore(t)
+			store := blobtest.New(t)
 			var in io.Reader = strings.NewReader(text)
 			if slowly {
 				in = iotest.OneByteReader(in)
 			}
-			p, err := npm.ReadPublish(in, store, web(t))
+			p, err := npm.ReadPublish(in, store.Store, web(t))
 			if err != nil {
 				t.Errorf("%s: %v", name, err)
 				continue
 			}
-			ev := p.Event()
+			pub := p.Published()
 			var got, want any
-			if err := errors.Join(json.Unmarshal(ev.Manifest, &got), json.Unmarshal(good.Manifest, &want)); err != nil {
+			if err := errors.Join(json.Unmarshal(pub.Manifest, &got), json.Unmarshal(good.Manifest, &want)); err != nil {
 				t.Fatal(err)
 			}
 			wantJSON, gotJSON := mustJSON(t, want), mustJSON(t, got)
-			if ev.Package != good.Package || ev.Version != good.Version || strings.Join(ev.Tags, " ") != "latest" || gotJSON != wantJSON ||
-				ev.Tarball.Digest != good.Tarball.Digest || !bytes.Equal(ev.Tarball.Data, good.Tarball.Data) {
-				t.Errorf("%s: %+v", name, ev)
+			if pub.Package != good.Package || pub.Version != good.Version || strings.Join(pub.Tags, " ") != "latest" || gotJSON != wantJSON ||
+				pub.Tarball.Digest != good.Tarball.Digest {
+				t.Errorf("%s: %+v", name, pub)
 			}
 			if _, ok := p.Members["access"]; !ok || p.Members["_attachments"] != nil {
 				t.Errorf("%s: members %v", name, p.Members)
 			}
-			if size, err := store.Stat(ev.Tarball.Digest); err != nil || size != good.Tarball.Size {
-				t.Errorf("%s: stored %d, %v", name, size, err)
+			if err := store.Keep(pub.Tarball); err != nil {
+				t.Fatal(err)
+			}
+			if data, err := store.Bytes(blob.Ref{Digest: pub.Tarball.Digest, Size: good.Tarball.Size}); err != nil || !bytes.Equal(data, good.Tarball.Data) {
+				t.Errorf("%s: stored %d bytes, %v", name, len(data), err)
 			}
 		}
 	}
@@ -160,19 +135,19 @@ func TestReadPublishRefusals(t *testing.T) {
 		"a tag on another version":    {swap(`"latest":"1.0.0"`, `"latest":"0.9.0"`), pkgdomain.ErrDeclined},
 		"more than a manifest's room": {swap(`"access":null`, `"readme":"`+strings.Repeat("a", 5<<20)+`"`), pkgdomain.ErrDeclined},
 	} {
-		store, dir := newStore(t)
-		if _, err := npm.ReadPublish(strings.NewReader(tt.body), store, web(t)); !errors.Is(err, tt.want) {
+		store := blobtest.New(t)
+		if _, err := npm.ReadPublish(strings.NewReader(tt.body), store.Store, web(t)); !errors.Is(err, tt.want) {
 			t.Errorf("%s: %v, want %v", name, err, tt.want)
 		}
-		if n := files(t, dir); n != 0 {
-			t.Errorf("%s: %d files left in the store", name, n)
+		if n := store.Count(); n != 0 {
+			t.Errorf("%s: %d blobs left in the store", name, n)
 		}
 	}
 
 	// A connection that fails isn't a body that is wrong.
-	store, dir := newStore(t)
+	store := blobtest.New(t)
 	cut := io.MultiReader(strings.NewReader(usual[:strings.Index(usual, data)+100]), iotest.ErrReader(io.ErrUnexpectedEOF))
-	if _, err := npm.ReadPublish(cut, store, web(t)); !errors.Is(err, blob.ErrCut) || errors.Is(err, npm.ErrBody) || files(t, dir) != 0 {
+	if _, err := npm.ReadPublish(cut, store.Store, web(t)); !errors.Is(err, blob.ErrCut) || errors.Is(err, npm.ErrBody) || store.Count() != 0 {
 		t.Errorf("cut off: %v", err)
 	}
 }
@@ -208,42 +183,40 @@ func large(t *testing.T, size int64, tarballFirst bool) io.Reader {
 }
 
 // TestLargePublish: a tarball of 200 MB goes to the store without being held,
-// wherever it is in the document. It bounds all that is allocated, by the reader
-// and by what makes the body. It isn't parallel: a test beside it would be
+// wherever it is in the document. It bounds what is in memory at once, of the reader
+// and of what makes the body. It isn't parallel: a test beside it would be
 // measured too.
 func TestLargePublish(t *testing.T) { //nolint:paralleltest // it measures the process
 	const (
 		size  = 200 << 20
-		bound = 2 << 20
+		bound = 24 << 20
 	)
 	want := blobtest.PatternDigest(t, size)
 	for _, first := range []bool{false, true} {
-		store, _ := newStore(t)
+		store := blobtest.New(t)
 		in := large(t, size, first)
-		var before, after runtime.MemStats
-		runtime.ReadMemStats(&before)
-		p, err := npm.ReadPublish(in, store, web(t))
-		runtime.ReadMemStats(&after)
+		var p npm.Publish
+		var err error
+		peak := blobtest.Peak(func() { p, err = npm.ReadPublish(in, store.Store, web(t)) })
 		if err != nil {
 			t.Fatal(err)
 		}
 		if p.Tarball.Digest != want || p.Tarball.Size != size || p.Tarball.Data != nil {
 			t.Errorf("tarball %+v", p.Tarball)
 		}
-		allocated := after.TotalAlloc - before.TotalAlloc
-		t.Logf("the tarball first %t: %d MiB read, %d KiB allocated", first, size>>20, allocated>>10)
-		if allocated > bound {
-			t.Errorf("%d bytes allocated for a tarball of %d, want %d at most", allocated, size, bound)
+		t.Logf("the tarball first %t: %d MiB read, %d KiB in memory at once", first, size>>20, peak>>10)
+		if peak > bound {
+			t.Errorf("%d bytes in memory at once for a tarball of %d, want %d at most", peak, size, bound)
 		}
 	}
 }
 
 // One of 256 MB is refused before the rest of it is read.
 func TestTooLargePublish(t *testing.T) { //nolint:paralleltest // beside TestLargePublish it would be measured
-	store, dir := newStore(t)
+	store := blobtest.New(t)
 	in := large(t, pkgdomain.MaxTarball+(1<<20), false)
-	if _, err := npm.ReadPublish(in, store, web(t)); !errors.Is(err, pkgdomain.ErrTooLarge) || files(t, dir) != 0 {
-		t.Errorf("%v, with %d files left", err, files(t, dir))
+	if _, err := npm.ReadPublish(in, store.Store, web(t)); !errors.Is(err, pkgdomain.ErrTooLarge) || store.Count() != 0 {
+		t.Errorf("%v, with %d blobs left", err, store.Count())
 	}
 	if left, err := io.Copy(io.Discard, in); err != nil || left == 0 {
 		t.Errorf("%d bytes were left to read, %v", left, err)

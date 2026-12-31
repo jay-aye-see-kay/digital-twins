@@ -5,8 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 096: an issue's assignees and reactions, who could be assigned, and
@@ -32,7 +34,7 @@ func TestAssigneeMutations(t *testing.T) {
 	// (captured: 085); the payload reads them back.
 	add("bob", dana, alice).wantData(t, `{"addAssigneesToAssignable":{"assignable":{"number":14,"assignees":{"totalCount":2,"nodes":[{"login":"alice"},{"login":"dana"}]}}}}`)
 	// Adding who is assigned changes nothing (believed).
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		add("bob", alice).wantData(t, `{"addAssigneesToAssignable":{"assignable":{"number":14,"assignees":{"totalCount":2,"nodes":[{"login":"alice"},{"login":"dana"}]}}}}`)
 	})
 	f.ask("bob", fmt.Sprintf(`mutation { removeAssigneesFromAssignable(input: {assignableId: %q, assigneeIds: [%q, %q]}) { assignable { ... on Issue { %s } } } }`, issue, alice, bob, logins)).
@@ -45,7 +47,7 @@ func TestAssigneeMutations(t *testing.T) {
 	// Someone without triage is FORBIDDEN, before the users are looked at
 	// (captured: charlie, 089); a user who can't be assigned, or who isn't
 	// there, is NOT_FOUND (captured for a flagged outsider, 088).
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("dana", fmt.Sprintf(`mutation { addAssigneesToAssignable(input: {assignableId: %q, assigneeIds: [%q]}) { clientMutationId } }`, issue, erin)).
 			wantError(t, "FORBIDDEN", `["addAssigneesToAssignable"]`, "dana does not have the correct permissions to execute `AddAssigneesToAssignable`")
 		f.ask("bob", fmt.Sprintf(`mutation { addAssigneesToAssignable(input: {assignableId: %q, assigneeIds: [%q]}) { clientMutationId } }`, issue, erin)).
@@ -115,7 +117,7 @@ func TestReactionMutations(t *testing.T) {
 		t.Errorf("the reactors: %v", groups[0])
 	}
 	// The same again changes nothing and answers the first (captured: 092).
-	twintest.WantNothingAppended(t, f.tw, func() { add("alice", "THUMBS_UP").wantData(t, r.Raw[len(`{"data":`):len(r.Raw)-1]) })
+	twintest.WantNoWrite(t, f.tw, func() { add("alice", "THUMBS_UP").wantData(t, r.Raw[len(`{"data":`):len(r.Raw)-1]) })
 	// Someone who only reads reacts too (captured: charlie, 093); another
 	// viewer hasn't reacted.
 	add("erin", "HEART")
@@ -130,7 +132,7 @@ func TestReactionMutations(t *testing.T) {
 	// FORBIDDEN (captured: 097).
 	f.ask("alice", fmt.Sprintf(`mutation { removeReaction(input: {subjectId: %q, content: THUMBS_UP}) { reaction { content } subject { ... on Issue { reactions { totalCount } } } } }`, issue)).
 		wantData(t, `{"removeReaction":{"reaction":{"content":"THUMBS_UP"},"subject":{"reactions":{"totalCount":1}}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("alice", fmt.Sprintf(`mutation { removeReaction(input: {subjectId: %q, content: THUMBS_UP}) { clientMutationId } }`, issue)).
 			wantError(t, "FORBIDDEN", `["removeReaction"]`, "alice does not have the correct permissions to execute `RemoveReaction`")
 		f.ask("alice", `mutation { addReaction(input: {subjectId: "I_nope", content: EYES}) { clientMutationId } }`).
@@ -171,9 +173,9 @@ func TestReactionInLockedConversation(t *testing.T) {
 			`{"reactors":{"totalCount":0,"nodes":[],"edges":[]}},{"reactors":{"totalCount":0,"nodes":[],"edges":[]}}]}}}`)
 	pull := firstID(f.ask("bob", `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { id } } }`).Data)
 	comment := firstID(f.ask("bob", `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { comments(first: 1) { nodes { id } } } } }`).Data)
-	f.append(`{"actor":"` + world.Owner + `","type":"issue_locked","payload":{"repo":"acme/api","number":14}}
-{"actor":"` + world.Owner + `","type":"issue_locked","payload":{"repo":"acme/api","number":3}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	f.tell(write.By(world.Owner, prdomain.IssueLocked{Repo: "acme/api", Number: 14}),
+		write.By(world.Owner, prdomain.IssueLocked{Repo: "acme/api", Number: 3}))
+	twintest.WantNoWrite(t, f.tw, func() {
 		for _, who := range []string{"erin", "alice", world.Owner} {
 			for _, id := range []string{issue, pull, comment} {
 				f.ask(who, fmt.Sprintf(`mutation { addReaction(input: {subjectId: %q, content: EYES}) { clientMutationId } }`, id)).

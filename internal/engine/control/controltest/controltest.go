@@ -14,7 +14,7 @@ import (
 )
 
 // SlowBody checks that a client which sends its body slowly doesn't hold the twin:
-// that /_twin/status answers while the request is half sent. It gives the answer to
+// that /__control/status answers while the request is half sent. It gives the answer to
 // the whole request, once sent.
 //
 // The request asks for a 100 Continue, which net/http sends as the server begins to
@@ -48,7 +48,7 @@ func SlowBody(t *testing.T, url, method, path, authorization, body string) (stat
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/_twin/status", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/__control/status", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

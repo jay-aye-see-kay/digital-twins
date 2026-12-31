@@ -9,7 +9,7 @@ import (
 )
 
 // A commit's statuses (card 139): REST's combined status against GraphQL's
-// Commit.status, the same rule both ways (prproj.Combine): the combined
+// Commit.status, the same rule both ways (prdb.Combine): the combined
 // state and the latest status of each context, in the same order.
 
 var statusContextCols = []column{

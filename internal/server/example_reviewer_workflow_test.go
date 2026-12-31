@@ -22,9 +22,13 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/examples/reviewer/app"
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testaddr"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // breakEnv has TestReviewerApp run an App that lacks one of its checks
@@ -58,7 +62,7 @@ func TestReviewerApp(t *testing.T) { //nolint:tparallel // its subtests are step
 	}
 	t.Run("the-same-again", func(t *testing.T) {
 		if again := playReviewer(t, host, ""); again != first {
-			t.Errorf("run again, the log is\n%s\nwas\n%s", again, first)
+			t.Errorf("run again, the writes are\n%s\nwas\n%s", again, first)
 		}
 	})
 }
@@ -78,7 +82,7 @@ func TestReviewerAppNeedsItsChecks(t *testing.T) {
 	} {
 		t.Run(broken, func(t *testing.T) {
 			t.Parallel()
-			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestReviewerApp$", "-test.v") //nolint:gosec // G204: this very binary
+			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestReviewerApp$", "-test.v")
 			cmd.Env = append(os.Environ(), breakEnv+"="+broken)
 			out, err := cmd.CombinedOutput()
 			if err == nil {
@@ -97,8 +101,7 @@ func TestReviewerAppNeedsItsChecks(t *testing.T) {
 	}
 }
 
-// playReviewer plays the scenario once and is the log it leaves, or nothing if a
-// step failed.
+// playReviewer plays the scenario once and is all that was written, or nothing if a step failed.
 func playReviewer(t *testing.T, host *reviewerHost, broken string) string {
 	t.Helper()
 	s := newReviewerStory(t, host, broken)
@@ -120,7 +123,6 @@ func playReviewer(t *testing.T, host *reviewerHost, broken string) string {
 		{"nobody-gets-past", s.bypasses},
 		{"merges", s.merges},
 		{"reads-the-same-everywhere", s.readsTheSame},
-		{"replays-silently", s.replays},
 	} {
 		ok := t.Run(step.name, func(t *testing.T) {
 			s.t, s.f = t, &fixture{t: t, twin: s.f.twin, srv: s.f.srv}
@@ -130,7 +132,8 @@ func playReviewer(t *testing.T, host *reviewerHost, broken string) string {
 			return "" // the rest start from what this step should have left
 		}
 	}
-	return f.do(http.MethodGet, "/_twin/events", "", "").body
+	host.down()
+	return f.written()
 }
 
 // reviewerHost is where the App runs: one address, at which it is up or down,
@@ -257,13 +260,10 @@ func newReviewerStory(t *testing.T, host *reviewerHost, broken string) *reviewer
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	img := twintest.Of(t, w)
 	host.heard = nil
 	s := &reviewerStory{t: t, host: host, broken: broken, dir: t.TempDir()}
-	s.f = serveEvents(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), WithGitDir(t.TempDir()))
+	s.f = serveImage(t, img, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), WithGitDir(t.TempDir()))
 	t.Cleanup(host.down) // before the twin it calls
 	return s
 }
@@ -390,7 +390,7 @@ func storyEvents() []string {
 	}
 }
 
-// told are the deliveries of the story's events since it was last asked, but for
+// told are the deliveries of the story's writes since it was last asked, but for
 // those of what the App did itself, which it is told of too.
 func (s *reviewerStory) told() []string {
 	var out []string
@@ -553,7 +553,7 @@ func (s *reviewerStory) runsAgain() {
 			s.does(world.Bob, http.MethodPost, fmt.Sprintf("%s/check-runs/%.0f/rerequest", ledgerAPI, asObject(latest())["id"]), "")
 		}},
 		{"check_run requested_action", func() {
-			tell(s.t, s.f, fmt.Sprintf(`{"actor":"bob","type":"check_run_action_requested","payload":{"repo":"acme/ledger","run":%.0f,"identifier":"again"}}`, asObject(latest())["id"]))
+			s.f.tell(write.By("bob", prdomain.CheckRunActionRequested{Repo: "acme/ledger", Run: numberOf(asObject(latest())["id"]), Identifier: "again"}))
 		}},
 		{"check_suite rerequested", func() {
 			s.does(world.Bob, http.MethodPost, fmt.Sprintf("%s/check-suites/%.0f/rerequest", ledgerAPI, asObject(asObject(latest())["check_suite"])["id"]), "")
@@ -599,7 +599,7 @@ func (s *reviewerStory) oldHead() {
 	want := scene{Merge: "clean", Runs: []string{"success"}, Says: "Nothing to settle in HEAD.", Threads: []string{"resolved", "resolved"}, Verdicts: []string{"DISMISSED 1", "DISMISSED 2", "APPROVED 4"}}
 	s.wantScene(want)
 
-	readerDecode(s.t, s.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"1m"}`), http.StatusOK, &struct{}{})
+	readerDecode(s.t, s.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"1m"}`), http.StatusOK, &struct{}{})
 	s.settled()
 	if late := s.host.heard[len(s.host.heard)-1]; late.body.PullRequest.Head.SHA != old && s.broken == "" {
 		s.t.Errorf("the last delivery is %s of %s, want of %s", late.name, late.body.PullRequest.Head.SHA, old)
@@ -1014,26 +1014,6 @@ func (s *reviewerStory) readsTheSame() {
 	}
 }
 
-// 9. The saved log has the same world, the same deliveries and the same faults,
-// and calls nobody.
-func (s *reviewerStory) replays() {
-	s.host.down()
-	from := len(s.host.heard)
-	s.host.up(s.t, http.NotFoundHandler(), "")
-	defer s.host.down()
-	checkFaultReplay(s.t, s.f, &hookApp{t: s.t})
-	again := serveEventsAs(s.t, s.f.srv.URL, []byte(s.f.do(http.MethodGet, "/_twin/events", "", "").body), s.f.twin.ReadClock().Now)
-	if was, is := s.everything(s.f, "2022-11-28"), s.everything(again, "2022-11-28"); !reflect.DeepEqual(was, is) {
-		s.t.Errorf("replayed, it is\n%+v\nwas\n%+v", is, was)
-	}
-	if was, is := s.threads(s.f), s.threads(again); !reflect.DeepEqual(was, is) {
-		s.t.Errorf("replayed, the threads are\n%+v\nwere\n%+v", is, was)
-	}
-	if got := s.host.heard[from:]; len(got) != 0 {
-		s.t.Errorf("the replay calls the App: %d", len(got))
-	}
-}
-
 // TestReviewerFinishesWhatFailed: GitHub fails the App halfway through a review,
 // so it answers 500. The merge stays held by the check it left unfinished. The
 // next time it looks around, it finishes that run, rather than start another, and
@@ -1104,7 +1084,7 @@ func TestReviewerLooksAgainAtANewBase(t *testing.T) {
 func TestReviewerPointsItsWebhook(t *testing.T) {
 	t.Parallel()
 	s := newReviewerStory(t, newReviewerHost(t), "")
-	tell(t, s.f, `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","url":"http://127.0.0.1:9/old"}}`)
+	s.f.tell(write.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", URL: new("http://127.0.0.1:9/old")}))
 	s.number = world.LedgerPull
 	s.startApp()
 	s.says(world.Bob, "Hello")

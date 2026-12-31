@@ -2,15 +2,17 @@ package agreement
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // withoutConditions is a trace with tr's statements and none of its Go-side
@@ -83,7 +85,7 @@ func TestCrossCheckCatchesAnUntracedInput(t *testing.T) {
 }
 
 // TestTraceRecordsTheCommentMemo: a review comment read twice in one
-// request is read once (prproj.Memo, card 062), and the request's trace has
+// request is read once (prdb.Memo, card 062), and the request's trace has
 // the rows of that one read, so an edit to the comment stops it holding.
 func TestTraceRecordsTheCommentMemo(t *testing.T) {
 	t.Parallel()
@@ -100,14 +102,14 @@ func TestTraceRecordsTheCommentMemo(t *testing.T) {
 	prURL, _ := first["pull_request_url"].(string)
 	number := prURL[strings.LastIndex(prURL, "/")+1:]
 
-	ctx := prproj.WithMemo(context.Background())
+	ctx := prdb.WithMemo(context.Background())
 	tr := readtrace.New()
 	var bodies []string
 	if err := en.tw.Traced(tr, func() error {
 		for range 2 {
-			c, err := en.tw.Pulls().ReviewCommentByID(ctx, prproj.Viewer(owner.Login), id)
+			c, err := en.tw.Pulls().ReviewCommentByID(ctx, prdb.Viewer(owner.Login), id)
 			if err != nil {
-				return err //nolint:wrapcheck // a test
+				return err
 			}
 			bodies = append(bodies, c.Body)
 		}
@@ -120,8 +122,8 @@ func TestTraceRecordsTheCommentMemo(t *testing.T) {
 	}
 	again := readtrace.New()
 	if err := en.tw.Traced(again, func() error {
-		_, err := en.tw.Pulls().ReviewCommentByID(context.Background(), prproj.Viewer(owner.Login), id)
-		return err //nolint:wrapcheck // a test
+		_, err := en.tw.Pulls().ReviewCommentByID(context.Background(), prdb.Viewer(owner.Login), id)
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +141,7 @@ func TestTraceRecordsTheCommentMemo(t *testing.T) {
 	if why := verify(); why != "" {
 		t.Fatalf("the trace doesn't hold where it was made: %s", why)
 	}
-	en.appendEvents(fmt.Sprintf(`{"actor":%q,"type":"review_comment_edited","payload":{"repo":"acme/api","number":%s,"comment":%d,"body":"edited"}}`+"\n", author, number, id))
+	en.tell(write.By(author, prdomain.ReviewCommentEdited{Repo: "acme/api", Number: numberOf(t, number), Comment: id, Body: "edited"}))
 	if why := verify(); !strings.Contains(why, "the rows of") {
 		t.Errorf("after the comment is edited: %q", why)
 	}
@@ -172,7 +174,7 @@ func TestACellBeyondVerifyComesOutAsItDid(t *testing.T) {
 		t.Errorf("after it failed: %+v", x)
 	}
 	en.memo, en.states = nil, nil
-	en.appendEvents(`{"actor":"alice","type":"user_profile_changed","payload":{"login":"alice","bio":"New"}}`)
+	en.tell(write.By("alice", orgdomain.UserProfileChanged{Login: "alice", Bio: new("New")}))
 	x := look()
 	if x.same {
 		t.Error("what it read changed, and it would come out as it did")

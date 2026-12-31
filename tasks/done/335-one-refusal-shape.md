@@ -8,7 +8,7 @@ A write is judged once, by the domain, and the API says its refusal in the servi
 
 ## Context
 
-Findings 7, 8 and 9 of [the tech health review](../ideas/tech-health-2026-12-27.md): Buildkite's REST checks a write from the projection and the domain checks it again from its own state, so a disagreement is a 500; HTTP statuses stand in the domain; and `Refusal` types sit where npm's twin can't import them. GitHub's `command` maps the domain's refusal instead. npm's writes come next and would copy it.
+Findings 7, 8 and 9 of the tech health review: Buildkite's REST checks a write from the projection and the domain checks it again from its own state, so a disagreement is a 500; HTTP statuses stand in the domain; and `Refusal` types sit where npm's twin can't import them. GitHub's `command` maps the domain's refusal instead. npm's writes come next and would copy it.
 
 ## In scope
 
@@ -64,7 +64,7 @@ Findings 7, 8 and 9 of [the tech health review](../ideas/tech-health-2026-12-27.
 
 ### Merged with cards 331, 332, 333 and 337
 
-- **Card 333's list of what three systems skip (`besidePulls`) is a third column, `rules`**, so whether a system runs is said in one place. What a system looks at once it runs stays its own, in `scope.go`: [which decides what](../../docs/projection.md#systems-that-look-narrowly).
+- **Card 333's list of what three systems skip (`besidePulls`) is a third column, `rules`**, so whether a system runs is said in one place. What a system looks at once it runs stays its own, in `scope.go`: [which decides what](../../docs/state.md#systems-that-look-narrowly).
 - **333's test now holds the table too.** Its second projection runs every system after every event, the gate over every open pull request and the size over every repository.
 - **It found a fault, from before this card**: a commit made over the API, and a branch or tag that `git push` creates or moves with new commits, didn't change the repository's `size` until some later push did. They do at once now (`size` of `commit_created`, `ref_created` and `ref_updated`; `TestSizeOfWhatGitPushes`). So GitHub's `size` and `diskUsage` differ from before after those three, and that alone.
 - `workflow_artifact_deleted` has its cells: none of the three systems but `rules` runs for it. Card 332 brought no event type.

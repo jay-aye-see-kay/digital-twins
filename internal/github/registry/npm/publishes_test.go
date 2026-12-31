@@ -1,21 +1,22 @@
 package npm_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
 	"os"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -65,13 +66,13 @@ func TestConsumerPublishesToNPM(t *testing.T) {
 		t.Errorf("a member who may only read: %s", a)
 	}
 	if after := f.twin.Status().Seq; after != before {
-		t.Errorf("%d events for a refusal", after-before)
+		t.Errorf("%d writes for a refusal", after-before)
 	}
 	if a := f.put(at(world.NPMLabel), "alice-publishes", sent); a.status != http.StatusCreated || a.body != `{"ok":true}` {
 		t.Fatalf("a member who may write: %s", a)
 	}
 	if after := f.twin.Status().Seq; after != before+1 {
-		t.Errorf("%d events for a publish", after-before)
+		t.Errorf("%d writes for a publish", after-before)
 	}
 
 	var was struct {
@@ -115,12 +116,12 @@ func TestConsumerPublishesToNPM(t *testing.T) {
 		t.Errorf("the same version again: %s", a)
 	}
 	if after := f.twin.Status().Seq; after != before {
-		t.Errorf("%d events for a version that exists", after-before)
+		t.Errorf("%d writes for a version that exists", after-before)
 	}
 }
 
 // Each viewer's answer to a publish of a version and to a tag, for a package that
-// is public, inherited, private or not there. What is refused leaves no event and
+// is public, inherited, private or not there. What is refused leaves no write and
 // no blob.
 func TestWhoPublishes(t *testing.T) {
 	t.Parallel()
@@ -152,13 +153,13 @@ func TestWhoPublishes(t *testing.T) {
 				{"a version", at(name), body(pkgtest.NPM(name, version, "", version+name)), http.StatusCreated},
 				{"a tag", tagAt(name, "mine"), `"` + version + `"`, http.StatusOK},
 			} {
-				seq, stored := f.twin.Status().Seq, files(t, f.dir)
+				seq, stored := f.twin.Status().Seq, f.twin.Stored(t)
 				a := f.put(r.path, bearer, r.body)
 				var ok bool
-				events := 0
+				writes := 0
 				switch want[j] {
 				case yes:
-					ok, events = a.status == r.made, 1
+					ok, writes = a.status == r.made, 1
 				case role:
 					ok = a.status == http.StatusForbidden && a.body == saysWrite
 				case "token":
@@ -169,8 +170,8 @@ func TestWhoPublishes(t *testing.T) {
 				if !ok {
 					t.Errorf("%q, %s of %s: %s, want %s", bearer, r.what, name, a, want[j])
 				}
-				if got := f.twin.Status().Seq - seq; got != int64(events) || events == 0 && files(t, f.dir) != stored {
-					t.Errorf("%q, %s of %s: %d events, and %d files more", bearer, r.what, name, got, files(t, f.dir)-stored)
+				if got := f.twin.Status().Seq - seq; got != int64(writes) || writes == 0 && f.twin.Stored(t) != stored {
+					t.Errorf("%q, %s of %s: %d writes, and %d blobs more", bearer, r.what, name, got, f.twin.Stored(t)-stored)
 				}
 			}
 		}
@@ -178,25 +179,25 @@ func TestWhoPublishes(t *testing.T) {
 }
 
 // refuses checks that an owner's PUT is refused with the status and words, and
-// leaves no event, and no more than so many files in the store.
+// leaves no write, and no more than so many blobs.
 func (f *registryOf) refuses(what, path, content string, status int, says string, stored int) {
 	f.t.Helper()
-	seq, had := f.twin.Status().Seq, files(f.t, f.dir)
+	seq, had := f.twin.Status().Seq, f.twin.Stored(f.t)
 	a := f.put(path, "owen-publishes", content)
 	if a.status != status || !strings.HasPrefix(a.body, `{"error":"`) || !strings.Contains(a.body, says) {
 		f.t.Errorf("%s: %s, want %d and %s", what, a, status, says)
 	}
 	if after := f.twin.Status().Seq; after != seq {
-		f.t.Errorf("%s: %d events", what, after-seq)
+		f.t.Errorf("%s: %d writes", what, after-seq)
 	}
 	// Two of them may be of the same bytes.
-	if got := files(f.t, f.dir) - had; got > stored {
-		f.t.Errorf("%s: %d files more, want %d at most", what, got, stored)
+	if got := f.twin.Stored(f.t) - had; got > stored {
+		f.t.Errorf("%s: %d blobs more, want %d at most", what, got, stored)
 	}
 }
 
-// What is wrong with a publish is said in the registry's shape, and appends
-// nothing. Its tarball is stored only where the log is what refused it.
+// What is wrong with a publish is said in the registry's shape, and writes
+// nothing. Its tarball is stored only where the check is what refused it.
 func TestPublishRefusals(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
@@ -262,8 +263,8 @@ func TestAPublishIsCutOff(t *testing.T) {
 	f := newRegistry(t)
 	sent := body(pkgtest.NPM(world.NPMLabel, "3.0.0", "", strings.Repeat("a line\n", 5000)))
 	half := int64(len(sent) / 2)
-	f.script(faultdomain.Rule{Method: http.MethodPut, Path: "/@acme/label", Effect: faultdomain.CutOff, Bytes: &half, Times: new(1)})
-	seq, stored := f.twin.Status().Seq, files(t, f.dir)
+	f.script(faults.Rule{Method: http.MethodPut, Path: "/@acme/label", Effect: faults.CutOff, Bytes: &half, Times: new(1)})
+	seq, stored := f.twin.Status().Seq, f.twin.Stored(t)
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, f.srv.URL+at(world.NPMLabel), strings.NewReader(sent))
 	if err != nil {
 		t.Fatal(err)
@@ -272,8 +273,8 @@ func TestAPublishIsCutOff(t *testing.T) {
 	if res, err := http.DefaultTransport.RoundTrip(req); err == nil {
 		t.Errorf("an answer: %d, %v", res.StatusCode, res.Body.Close())
 	}
-	if after := f.twin.Status().Seq; after != seq || files(t, f.dir) != stored {
-		t.Errorf("%d events, and %d files more", after-seq, files(t, f.dir)-stored)
+	if after := f.twin.Status().Seq; after != seq || f.twin.Stored(t) != stored {
+		t.Errorf("%d writes, and %d blobs more", after-seq, f.twin.Stored(t)-stored)
 	}
 	if a := f.put(at(world.NPMLabel), "owen-publishes", sent); a.status != http.StatusCreated {
 		t.Errorf("again: %s", a)
@@ -320,7 +321,7 @@ func TestDistTags(t *testing.T) {
 			t.Errorf("%s %s of %.20s: %s, want %d and %s", tt.method, tt.path, tt.body, a, tt.status, tt.says)
 		}
 		if recorded := f.twin.Status().Seq - seq; recorded != 1 && a.status == http.StatusOK || recorded != 0 && a.status != http.StatusOK {
-			t.Errorf("%s %s of %.20s: %d events", tt.method, tt.path, tt.body, recorded)
+			t.Errorf("%s %s of %.20s: %d writes", tt.method, tt.path, tt.body, recorded)
 		}
 	}
 	tags(`{"latest":"1.0.0","next":"2.0.0-beta.1","old":"1.0.0"}`)
@@ -348,7 +349,7 @@ func TestAPublishIsCheckedAtItsEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	if a := <-done; a.status != http.StatusForbidden || a.body != saysWrite || f.twin.Status().Seq != seq {
-		t.Errorf("%s, and %d events", a, f.twin.Status().Seq-seq)
+		t.Errorf("%s, and %d writes", a, f.twin.Status().Seq-seq)
 	}
 }
 
@@ -372,7 +373,7 @@ func TestPublishesAtOnce(t *testing.T) {
 		t.Errorf("%v", statuses)
 	}
 	if after := f.twin.Status().Seq; after != seq+1 {
-		t.Errorf("%d events", after-seq)
+		t.Errorf("%d writes", after-seq)
 	}
 }
 
@@ -403,32 +404,28 @@ func TestLargePublishByRoute(t *testing.T) { //nolint:paralleltest // it measure
 		t.Errorf("it is at %s", location)
 	}
 
-	seq, stored := f.twin.Status().Seq, files(t, f.dir)
+	seq, stored := f.twin.Status().Seq, f.twin.Stored(t)
 	in = large(t, pkgdomain.MaxTarball, true)
 	if a := f.sendBody(http.MethodPut, at("@acme/web"), "owen-publishes", in); a.status != http.StatusRequestEntityTooLarge || a.body != saysTooLarge {
 		t.Errorf("one of 256 MB: %s", a)
 	}
-	if after := f.twin.Status().Seq; after != seq || files(t, f.dir) != stored {
-		t.Errorf("one of 256 MB: %d events, and %d files more", after-seq, files(t, f.dir)-stored)
+	if after := f.twin.Status().Seq; after != seq || f.twin.Stored(t) != stored {
+		t.Errorf("one of 256 MB: %d writes, and %d blobs more", after-seq, f.twin.Stored(t)-stored)
 	}
 }
 
-// The same requests to the same world make the same log.
+// The same requests to the same world make the same writes.
 func TestPublishesAreDeterministic(t *testing.T) {
 	t.Parallel()
-	logs := make([]string, 0, 2)
+	writes := make([][]write.Write, 0, 2)
 	for range 2 {
 		f := newRegistry(t)
 		f.put(at(world.NPMLabel), "owen-publishes", publishFixture(t))
 		f.put(tagAt(world.NPMLabel, "old"), "owen-publishes", `"1.0.0"`)
 		f.send(http.MethodDelete, tagAt(world.NPMLabel, "stable"), "owen-publishes")
-		var log bytes.Buffer
-		if err := f.twin.Save(&log); err != nil {
-			t.Fatal(err)
-		}
-		logs = append(logs, log.String())
+		writes = append(writes, f.twin.WritesAfter(0))
 	}
-	if logs[0] != logs[1] {
-		t.Error("the same requests made two logs")
+	if !reflect.DeepEqual(writes[0], writes[1]) {
+		t.Error("the same requests made other writes")
 	}
 }

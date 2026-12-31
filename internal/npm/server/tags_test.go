@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const tagged = `{"ok":"dist-tags updated"}`
@@ -31,44 +31,44 @@ func line() *story.World {
 	return w
 }
 
-// one is the only event that something made.
-func (f *fixture) one(what string, do func()) eventlog.Event {
+// one is the only write that something made.
+func (f *fixture) one(what string, do func()) write.Write {
 	f.t.Helper()
-	before := f.twin.Status().Seq
+	before := f.seq()
 	do()
-	events := f.twin.EventsAfter(before)
-	if len(events) != 1 {
-		f.t.Fatalf("%s made %d events: %+v", what, len(events), events)
+	writes := f.wrote(before)
+	if len(writes) != 1 {
+		f.t.Fatalf("%s made %d writes: %+v", what, len(writes), writes)
 	}
-	return events[0]
+	return writes[0]
 }
 
-// none has something make no event.
+// none has something make no write.
 func (f *fixture) none(what string, do func()) {
 	f.t.Helper()
-	before := f.twin.Status().Seq
+	before := f.seq()
 	do()
-	if events := f.twin.EventsAfter(before); len(events) > 0 {
-		f.t.Errorf("%s made events: %+v", what, events)
+	if writes := f.wrote(before); len(writes) > 0 {
+		f.t.Errorf("%s made writes: %+v", what, writes)
 	}
 }
 
 // TestConsumerMovesTagsAndDeprecates is what a CI job does after a release, by npm's own
 // client: it moves dist-tags, and deprecates old versions and thinks better of it. Each is
-// one event.
-func TestConsumerMovesTagsAndDeprecates(t *testing.T) { //nolint:funlen // one job, step by step
+// one write.
+func TestConsumerMovesTagsAndDeprecates(t *testing.T) {
 	t.Parallel()
 	f := serve(t, line(), manual(t))
 	npm := npmtest.New(t, f.url, "bob-ci")
-	does := func(want eventlog.Payload, says string, args ...string) {
+	does := func(want write.Payload, says string, args ...string) {
 		t.Helper()
-		ev := f.one(fmt.Sprint(args), func() {
+		w := f.one(fmt.Sprint(args), func() {
 			if out := npm.Must("npm", append(args, "--loglevel=notice")...); !strings.Contains(out, says) {
 				t.Errorf("npm %v: %s", args, out)
 			}
 		})
-		if ev.Actor != "bob" || !reflect.DeepEqual(ev.Payload, want) {
-			t.Errorf("npm %v: %+v, want %+v", args, ev, want)
+		if w.Actor != "bob" || !reflect.DeepEqual(w.Payload, want) {
+			t.Errorf("npm %v: %+v, want %+v", args, w, want)
 		}
 	}
 	refused := func(words string, args ...string) {
@@ -137,7 +137,7 @@ func TestConsumerMovesTagsAndDeprecates(t *testing.T) { //nolint:funlen // one j
 }
 
 // TestDistTagsOverHTTP is what npm's client keeps from the registry, or another would send.
-func TestDistTagsOverHTTP(t *testing.T) { //nolint:funlen // a table
+func TestDistTagsOverHTTP(t *testing.T) {
 	t.Parallel()
 	f := serve(t, line(), manual(t))
 	const missing = `"Not Found"`
@@ -146,7 +146,7 @@ func TestDistTagsOverHTTP(t *testing.T) { //nolint:funlen // a table
 		what, method, path, body string
 		status                   int
 		raw                      string
-		events                   int64
+		writes                   int64
 		tags                     string // from then on, if it says
 	}{
 		{"a new one", "PUT", "/next", `"2.0.0-rc.1"`, 201, tagged, 1, `{"latest":"2.0.0","next":"2.0.0-rc.1"}`},
@@ -171,13 +171,13 @@ func TestDistTagsOverHTTP(t *testing.T) { //nolint:funlen // a table
 		{"latest", "DELETE", "/latest", "", 400, says(`must have a "latest" dist-tag`), 0, ""},
 		{"put back, which is last", "PUT", "/next", `"1.0.0"`, 201, tagged, 1, `{"latest":"1.0.0","a!b":"1.0.0","next":"1.0.0"}`},
 	} {
-		before := f.twin.Status().Seq
+		before := f.seq()
 		got := f.send(c.method, tagsOf("@acme/web")+c.path, "Bearer bob-ci", c.body)
 		if got.status != c.status || !strings.Contains(got.raw, c.raw) || strings.HasPrefix(c.raw, "{") && got.raw != c.raw {
 			t.Errorf("%s: %d %s, want %d %s", c.what, got.status, got.raw, c.status, c.raw)
 		}
-		if made := f.twin.Status().Seq - before; made != c.events {
-			t.Errorf("%s: %d events, want %d", c.what, made, c.events)
+		if made := f.seq() - before; made != c.writes {
+			t.Errorf("%s: %d writes, want %d", c.what, made, c.writes)
 		}
 		if c.tags != "" {
 			f.want(c.what+", then the list", f.send(http.MethodGet, tagsOf("@acme/web"), "", ""), 200, c.tags)
@@ -212,7 +212,7 @@ func TestDistTagsOverHTTP(t *testing.T) { //nolint:funlen // a table
 
 // TestWhatAChangeMoves: modified, the _rev, the ETag and Last-Modified follow a tag and a
 // deprecation, and no version's time does. What is refused, or is so already, moves none.
-func TestWhatAChangeMoves(t *testing.T) { //nolint:funlen // a table
+func TestWhatAChangeMoves(t *testing.T) {
 	t.Parallel()
 	f := serve(t, line().Publish("bob", pack("@acme/other", "1.0.0"), story.Public), manual(t))
 	type state struct{ etag, short, last, rev, modified, times string }
@@ -249,7 +249,7 @@ func TestWhatAChangeMoves(t *testing.T) { //nolint:funlen // a table
 		{"undone", func() answer { return f.deprecate("bob-ci", "@acme/web", "", "1.0.0") }, true},
 		{"a tag taken off", func() answer { return f.send(http.MethodDelete, tagsOf("@acme/web")+"/lts", "Bearer bob-ci", "") }, true},
 	} {
-		if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil {
+		if _, err := f.twin.AdvanceClock(time.Hour); err != nil {
 			t.Fatal(err)
 		}
 		before := look("@acme/web")
@@ -314,9 +314,9 @@ func TestWhoChangesAPackage(t *testing.T) {
 			} {
 				what := user + " " + c.what + " " + name
 				if want == "" {
-					ev := f.one(what, func() { f.want(what, c.do(), c.done, c.words) })
-					if ev.Actor != user {
-						t.Errorf("%s, by %s", what, ev.Actor)
+					w := f.one(what, func() { f.want(what, c.do(), c.done, c.words) })
+					if w.Actor != user {
+						t.Errorf("%s, by %s", what, w.Actor)
 					}
 					continue
 				}
@@ -419,12 +419,12 @@ func TestWhatATokenChanges(t *testing.T) {
 		t.Errorf("a stage-only token's publish: %d %s", got.status, got.raw)
 	}
 	if f.stored() != files {
-		t.Errorf("%d files are stored, and there were %d", f.stored(), files)
+		t.Errorf("%d blobs are stored, and there were %d", f.stored(), files)
 	}
 }
 
-// TestASeedsChangesAreJudged as a request's are, and the harness may do what anybody may.
-func TestASeedsChangesAreJudged(t *testing.T) {
+// TestAStorysChangesAreJudged as a request's are, and the harness may do what anybody may.
+func TestAStorysChangesAreJudged(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		w     *story.World
@@ -442,12 +442,12 @@ func TestASeedsChangesAreJudged(t *testing.T) {
 		"of one that isn't there":    {line().Deprecate("bob", "@acme/web", "x", "1.0.0", "9.0.0"), pkgdomain.ErrNoVersion},
 		"one that changes nothing":   {line().Deprecate("bob", "@acme/web", "", "1.0.0"), pkgdomain.ErrUnchanged},
 	} {
-		if _, err := c.w.JSONL(); !errors.Is(err, c.wants) {
+		if err := c.w.Err(); !errors.Is(err, c.wants) {
 			t.Errorf("%s: %v, want %v", name, err, c.wants)
 		}
 	}
 	w := line().Tag("twin", "@acme/web", "beta", "1.0.0").Deprecate("twin", "@acme/web", "x", "1.0.0", "1.1.0").Deprecate("twin", "@acme/web", "x", "1.0.0", "2.0.0").Untag("twin", "@acme/web", "beta")
-	if _, err := w.JSONL(); err != nil {
+	if err := w.Err(); err != nil {
 		t.Errorf("by the harness: %v", err)
 	}
 }

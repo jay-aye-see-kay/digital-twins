@@ -9,39 +9,39 @@ import (
 
 	gqlgen "github.com/99designs/gqlgen/graphql"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // A mutation is a command handler, as a REST write is
-// (docs/event-log.md#writes, internal/github/rest/write.go): the write gate
-// (writeGate), the viewer's permission against the projection (NOT_FOUND for
-// what it can't see), the input, one event through the one append function
-// (Writer) with the domain's refusals mapped to GitHub's error types, and
-// the payload read back from the projection. A mutation's error is an execution error at the
+// (docs/writes.md#writes, internal/github/rest/write.go): the write gate
+// (writeGate), the viewer's permission against the state (NOT_FOUND for
+// what it can't see), the input, one write through the one write function
+// (Writer) with the check's refusals mapped to GitHub's error types, and
+// the payload read back from the state. A mutation's error is an execution error at the
 // mutation's path, beside "data": {"createRepository": null} (gqlgen nulls
 // the nullable payload). Scopes are checked before the operation runs, as
 // for any field (fieldScopes).
 //
 // gqlgen runs a mutation's root fields one after the other, in document
-// order, as the spec says, so two writes in one operation append in order.
+// order, as the spec says, so two writes in one operation write in order.
 //
 // This file is the plumbing every mutation shares: writeGate first, then
 // command with its refusals. Each domain's mutations are in a file of their
 // own, mutation_<domain>.go (mutation_repo.go's createRepository is the
 // example to copy).
 
-// Writer is the one append function as a mutation reaches it (twin.Writer).
+// Writer is the one write function as a mutation reaches it (twin.Writer).
 type Writer interface {
-	Append(c orgproj.Credential, p eventlog.Payload) (eventlog.Event, error)
-	// AppendAll appends several, all or nothing, at the same second, and
+	Write(c orgdb.Credential, p write.Payload) (write.Write, error)
+	// WriteAll writes several, all or nothing, at the same second, and
 	// says which payload a refusal was of (card 091; updateRefs, card 107).
-	AppendAll(c orgproj.Credential, ps ...eventlog.Payload) ([]eventlog.Event, int, error)
+	WriteAll(c orgdb.Credential, ps ...write.Payload) ([]write.Write, int, error)
 }
 
 // typeUnprocessable is GitHub's error type for a mutation whose input the
@@ -55,7 +55,7 @@ func unprocessable(format string, args ...any) error {
 	return newError(errUnprocessable, typeUnprocessable, format, args...)
 }
 
-// errUnmapped means the domain refused a mutation in a way the resolver has
+// errUnmapped means the check refused a mutation in a way the resolver has
 // no GitHub answer for: a twin bug, never a guess.
 var errUnmapped = errors.New("the domain refused a mutation its resolver doesn't map")
 
@@ -63,9 +63,9 @@ var errUnmapped = errors.New("the domain refused a mutation its resolver doesn't
 // reads only: a mutation is a twin wiring bug, not a domain refusal.
 var errNoWriter = errors.New("the resolver has no writer")
 
-// errUnreached means a mutation by an App's installation token would append
+// errUnreached means a mutation by an App's installation token would write
 // to a repository nobody checked the token reaches (checkRepoReach): a twin
-// bug, as an event doesn't record its token's narrowing, so the domain can't
+// bug, as a write doesn't record its token's narrowing, so the domain can't
 // refuse it.
 var errUnreached = errors.New("a mutation by an App's installation token didn't check that the token reaches the repository")
 
@@ -94,11 +94,11 @@ func reachUnchecked(field string) bool {
 	return false
 }
 
-// requireReach refuses to append for an installation token whose reach on
+// requireReach refuses to write for an installation token whose reach on
 // each payload's repository this request hasn't checked, as REST's command
 // refuses a write that skipped its gate. A payload that names no repository
 // is refused too.
-func requireReach(ctx context.Context, ps ...eventlog.Payload) error {
+func requireReach(ctx context.Context, ps ...write.Payload) error {
 	if auth.CredentialFrom(ctx).Installation == nil || reachUnchecked(gqlgen.GetFieldContext(ctx).Field.Name) {
 		return nil
 	}
@@ -111,19 +111,19 @@ func requireReach(ctx context.Context, ps ...eventlog.Payload) error {
 			}
 		}
 		if !reached[repo] {
-			return fmt.Errorf("%w: %s on %q", errUnreached, p.EventType(), repo)
+			return fmt.Errorf("%w: %s on %q", errUnreached, p.WriteType(), repo)
 		}
 	}
 	return nil
 }
 
-// refusals map the domain's refusal of a mutation (orgdomain.RefusalOf's
+// refusals map the check's refusal of a mutation (orgdomain.RefusalOf's
 // kinds) to GitHub's error. A nil one leaves that refusal unmapped.
 type refusals struct {
-	notAllowed func() error // eventlog.ErrNotAllowed
-	exists     func() error // eventlog.ErrExists
-	invalid    func() error // eventlog.ErrInvalid
-	reference  func() error // eventlog.ErrReference
+	notAllowed func() error // write.ErrNotAllowed
+	exists     func() error // write.ErrExists
+	invalid    func() error // write.ErrInvalid
+	reference  func() error // write.ErrReference
 	// blocked is orgdomain.ErrBlocked; nil leaves it to invalid, which it
 	// is wrapped beside.
 	blocked func() error
@@ -132,7 +132,7 @@ type refusals struct {
 	cases []refusalCase
 }
 
-// refusalCase is a mutation's answer to one sentinel the domain refuses with:
+// refusalCase is a mutation's answer to one sentinel the check refuses with:
 // answer, or detail with the refusal itself (a check write's unmodelled
 // case names what it is).
 type refusalCase struct {
@@ -403,49 +403,49 @@ var (
 	pullsAndContentsWrite = auth.Permissions{{permPulls: levelWrite, "contents": levelWrite}} //nolint:gochecknoglobals // a constant set
 )
 
-// command appends a mutation's one event, caused by the viewer and stamped
-// with the clock's now. The projection has applied it when command returns.
-func (r *Resolver) command(ctx context.Context, field string, p eventlog.Payload, rf refusals) error {
-	_, err := r.commandEvent(ctx, field, p, rf)
+// command writes a mutation's one write, caused by the viewer and stamped
+// with the clock's now. The state has applied it when command returns.
+func (r *Resolver) command(ctx context.Context, field string, p write.Payload, rf refusals) error {
+	_, err := r.commandWrite(ctx, field, p, rf)
 	return err
 }
 
-// commandEvent is command, returning the event appended (a create reads
-// what it made by the event's sequence).
-func (r *Resolver) commandEvent(ctx context.Context, field string, p eventlog.Payload, rf refusals) (eventlog.Event, error) {
+// commandWrite is command, returning the write made (a create reads
+// what it made by the write's sequence).
+func (r *Resolver) commandWrite(ctx context.Context, field string, p write.Payload, rf refusals) (write.Write, error) {
 	if r.writer == nil {
-		return eventlog.Event{}, fmt.Errorf("%w: %s", errNoWriter, field)
+		return write.Write{}, fmt.Errorf("%w: %s", errNoWriter, field)
 	}
 	if err := requireReach(ctx, p); err != nil {
-		return eventlog.Event{}, err
+		return write.Write{}, err
 	}
-	ev, err := r.writer.Append(auth.CredentialFrom(ctx), p)
+	w, err := r.writer.Write(auth.CredentialFrom(ctx), p)
 	if err == nil {
-		return ev, nil
+		return w, nil
 	}
-	if errors.Is(err, prdomain.ErrAppPermission) {
-		return eventlog.Event{}, integrationForbidden() // whatever the mutation says of a person
+	if errors.Is(err, orgdomain.ErrAppPermission) {
+		return write.Write{}, integrationForbidden() // whatever the mutation says of a person
 	}
 	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {
-		return eventlog.Event{}, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // whatever the mutation
+		return write.Write{}, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // whatever the mutation
 	}
 	if errors.Is(err, prdomain.ErrQueueUnmodelled) {
-		return eventlog.Event{}, notImplementedArg(field + ": " + prdomain.QueueCase(err))
+		return write.Write{}, notImplementedArg(field + ": " + prdomain.QueueCase(err))
 	}
 	k := orgdomain.RefusalOf(err)
 	if k == orgdomain.NotRefused {
-		return eventlog.Event{}, fmt.Errorf("twin: %w", err)
+		return write.Write{}, fmt.Errorf("twin: %w", err)
 	}
 	if answer := rf.answerTo(err, k); answer != nil {
-		return eventlog.Event{}, answer()
+		return write.Write{}, answer()
 	}
-	return eventlog.Event{}, fmt.Errorf("%w: %s: %w", errUnmapped, field, err)
+	return write.Write{}, fmt.Errorf("%w: %s: %w", errUnmapped, field, err)
 }
 
 // noPermission is GitHub's FORBIDDEN for a user who may not run a mutation
 // (believed: GitHub's wording for other mutations' refusals; org-writes.sh's
 // GraphQL block records createRepository's).
-func noPermission(login orgproj.Viewer, mutation string) error {
+func noPermission(login orgdb.Viewer, mutation string) error {
 	return forbidden("%s does not have the correct permissions to execute `%s`", login, mutation)
 }
 
@@ -467,11 +467,11 @@ type mutationResolver struct {
 func (r *Resolver) ownerOf(ctx context.Context, id string) (string, error) {
 	kind, n, err := ids.ParseNode(id)
 	if err == nil && (kind == ids.User || kind == ids.Organization) {
-		var a orgproj.Account
-		if a, err = r.reader.AccountByID(ctx, n, orgproj.KindUser, orgproj.KindOrganization); err == nil {
+		var a orgdb.Account
+		if a, err = r.reader.AccountByID(ctx, n, orgdb.KindUser, orgdb.KindOrganization); err == nil {
 			return a.Login, nil
 		}
-		if !errors.Is(err, orgproj.ErrNotFound) {
+		if !errors.Is(err, orgdb.ErrNotFound) {
 			return "", fmt.Errorf("twin: %w", err)
 		}
 	}

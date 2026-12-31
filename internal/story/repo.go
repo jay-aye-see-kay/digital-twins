@@ -3,12 +3,12 @@ package story
 import (
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // Repo is a repository in the story. Until the next step it is only being
 // described (Private, AutoInit, ...); after that it exists, and changes are
-// events (Collaborator, SetVisibility, Archive).
+// writes (Collaborator, SetVisibility, Archive).
 type Repo struct {
 	w       *World
 	actor   string
@@ -69,7 +69,7 @@ func (r *Repo) Describe(description string) *Repo {
 	return r
 }
 
-// By sets who acts for the repository's events from now on, including its
+// By sets who acts for the repository's writes from now on, including its
 // creation if that is still waiting: an organisation owner or a repository
 // admin, for most.
 func (r *Repo) By(actor string) *Repo {
@@ -77,7 +77,7 @@ func (r *Repo) By(actor string) *Repo {
 	return r
 }
 
-// At sets the time of the next event, the creation if it is still waiting.
+// At sets the time of the next write, the creation if it is still waiting.
 func (r *Repo) At(t time.Time) *Repo {
 	r.w.setCursor(t)
 	return r

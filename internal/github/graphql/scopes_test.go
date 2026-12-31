@@ -3,6 +3,9 @@ package graphql
 import (
 	"fmt"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // scopeMessage is GitHub's INSUFFICIENT_SCOPES message, word for word
@@ -14,7 +17,7 @@ func scopeMessage(field, need, granted string) string {
 // narrow is alice with gh's default scopes: no user, read:user or
 // user:email, as the lab's personas have.
 func narrow(f *fixture) string {
-	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-narrow","login":"alice","scopes":["repo","read:org","gist"]}}`)
+	f.tell(write.By("alice", orgdomain.TokenIssued{Token: "alice-narrow", Login: "alice", Scopes: []string{"repo", "read:org", "gist"}}))
 	return "token:alice-narrow"
 }
 
@@ -89,7 +92,7 @@ func TestCommitEmailsNeedEmailScopes(t *testing.T) {
 		r.wantData(t, `null`)
 		r.wantError(t, "INSUFFICIENT_SCOPES", `null`, scopeMessage(field, "['user:email', 'read:user']", "['gist', 'read:org', 'repo']"))
 	}
-	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-email","login":"alice","scopes":["repo","user:email"]}}`)
+	f.tell(write.By("alice", orgdomain.TokenIssued{Token: "alice-email", Login: "alice", Scopes: []string{"repo", "user:email"}}))
 	f.ask("token:alice-email", `{ repository(owner: "acme", name: "api") { viewerDefaultCommitEmail } }`).
 		want(t, `{"repository":{"viewerDefaultCommitEmail":"alice@acme.test"}}`)
 }

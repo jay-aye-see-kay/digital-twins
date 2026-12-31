@@ -5,8 +5,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The tests in this file are the GraphQL rows of docs/domain.md's visibility
@@ -61,7 +63,7 @@ func (f *fixture) list(viewer, query, key string, path ...any) []string {
 }
 
 // idCursor is the cursor of a connection ordered by database ID.
-func idCursor(id int64) string { return projection.Cursor{ID: id}.Encode() }
+func idCursor(id int64) string { return statedb.Cursor{ID: id}.Encode() }
 
 // ---- Organization ----
 
@@ -194,7 +196,7 @@ func TestMembersWithRole(t *testing.T) {
 func TestAnAppWithoutPermissionSeesWhatAnOutsiderDoes(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"app_installation_changed","payload":{"app":"acme-reader","org":"acme","repository_selection":"selected","repositories":["api"],"permissions":{"contents":"read","metadata":"read"}}}`)
+	f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "acme-reader", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"api"}, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
 	f.ask(world.AppBot, `{ organization(login: "acme") { membersWithRole(first: 100) { totalCount } } }`).
 		wantError(t, "FORBIDDEN", `["organization","membersWithRole"]`, "Resource not accessible by integration")
 	f.ask(world.AppBot, `{ organization(login: "acme") { repositories(first: 100) { nodes { name } } } }`).

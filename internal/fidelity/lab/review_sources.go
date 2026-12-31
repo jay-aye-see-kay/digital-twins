@@ -5,7 +5,7 @@ import "time"
 const diffsChapter = "diffs"
 
 // reviewSource attributes the lab's review submissions to the operation that
-// caused each act, as captured by the scripts. A submission event also models
+// caused each act, as captured by the scripts. A submission write also models
 // replies, standalone comments and submitting pending reviews: its payload or
 // type alone cannot tell replay which operation owns it. Times identify acts
 // within a chapter, not requests to be matched by time during replay.

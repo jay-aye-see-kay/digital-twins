@@ -25,11 +25,12 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // env is the base world behind the real HTTP server, on a manual clock so a
 // test decides when time moves. Everything the tests do to it, they do over
-// HTTP: reads over REST and GraphQL, writes through the /_twin control plane.
+// HTTP: reads over REST and GraphQL, writes too, but for those that a test tells the twin (appendEvents).
 //
 // The requests go to the server's handler in process, not over a socket: the
 // handler (routing, authentication, faults, rate limits, both APIs) is the
@@ -38,7 +39,7 @@ import (
 type env struct {
 	t  *testing.T
 	h  http.Handler
-	tw *twin.Twin // for verifying read traces (traces.go), which reads it directly
+	tw *twintest.Twin // for verifying read traces (traces.go), which reads it directly
 	// checks holds the fixture's write results, including the suite IDs.
 	checks checkRunFixture
 	// at is the number of change steps made, for the cell recorder and the
@@ -59,8 +60,8 @@ type env struct {
 // API URLs name.
 const origin = "http://127.0.0.1:8090"
 
-// epoch is where the clock starts: after the base world's last event
-// (2025-04-15), so the whole seed is visible and a test's events come later.
+// epoch is where the clock starts: after the base world's last write
+// (2025-04-15), so the whole world is visible and a test's writes come later.
 func epoch() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 func newEnv(t *testing.T) *env {
@@ -87,12 +88,12 @@ func newEnvFor(t, owner *testing.T, changes ...func(*twin.Config)) *env {
 	for _, change := range changes {
 		change(&cfg)
 	}
-	base := world.BaseJSONL()
-	tw, err := twintest.SeededOn(cfg, base, base) // the same twin as from the seed, from an image
+	cfg.From = twintest.Base(t)
+	tw, err := twintest.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := server.New(tw)
+	h, err := server.New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +121,7 @@ func withWebhooks(r webhook.Renderer) func(*twin.Config) {
 
 // twins lends out twins of the base world, each after the first n of a list
 // of steps, so that a comparison borrows a twin instead of building one.
-// Building a twin replays the whole seed, and once there were a twin for
+// Once there was a twin for
 // each entity and each change test that was a fifth of the time (card 055).
 // A comparison only reads, which changes nothing it or a later one compares
 // (budgets are raised, the clock is manual), so a returned twin is as good
@@ -274,7 +275,7 @@ func (c *client) serve(method, path, token, version, body string) (int, http.Hea
 	// Not t.Context(): parallel subtests outlive the test that made the env.
 	ctx := context.WithoutCancel(t.Context())
 	var tr *readtrace.Trace
-	if !strings.HasPrefix(path, "/_twin") {
+	if !strings.HasPrefix(path, "/__control") {
 		tr = readtrace.New()
 		ctx = readtrace.With(ctx, tr)
 	}
@@ -300,7 +301,7 @@ func decoded(status int, header http.Header, data []byte) response {
 	return out
 }
 
-// control sends a /_twin request and fails the test unless it succeeds.
+// control sends a /__control request and fails the test unless it succeeds.
 func (e *env) control(method, path, body string) response {
 	e.t.Helper()
 	r := e.client(e.t, "", 0).send(method, path, "", "", body)
@@ -310,17 +311,16 @@ func (e *env) control(method, path, body string) response {
 	return r
 }
 
-// appendEvents appends JSONL events through POST /_twin/events. The clock
-// stamps any line that has no "at".
-func (e *env) appendEvents(jsonl string) {
+// tell does writes, each now and by itself.
+func (e *env) tell(drafts ...write.Draft) {
 	e.t.Helper()
-	e.control(http.MethodPost, "/_twin/events", jsonl)
+	e.tw.Tell(e.t, drafts...)
 }
 
 // advance moves the clock forward by d (whole seconds).
 func (e *env) advance(d time.Duration) {
 	e.t.Helper()
-	e.control(http.MethodPost, "/_twin/clock", fmt.Sprintf(`{"advance": %q}`, d.String()))
+	e.control(http.MethodPost, "/__control/clock", fmt.Sprintf(`{"advance": %q}`, d.String()))
 }
 
 // client reads the twin over REST and GraphQL, asking for pages of pageSize

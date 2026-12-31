@@ -6,20 +6,20 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Teams (card 070): Organization.team and teams, and a Team's own
-// connections. Who may see a team is orgproj.Reader's (teamVisible); see
+// connections. Who may see a team is orgdb.Reader's (teamVisible); see
 // docs/graphql-organisation.md "Teams".
 
-// Team resolves a Team's fields that read the projection.
+// Team resolves a Team's fields that read the state.
 func (r *Resolver) Team() exec.TeamResolver { return teamResolver{r: r} }
 
 // teamModel is a team. Its web pages are under the organisation's
@@ -27,7 +27,7 @@ func (r *Resolver) Team() exec.TeamResolver { return teamResolver{r: r} }
 // believed for the edit, members, repositories and teams pages, from the
 // schema's descriptions). combinedSlug is "org/slug" (the schema's "The slug
 // corresponding to the organization and team").
-func teamModel(t orgproj.Team) *model.Team {
+func teamModel(t orgdb.Team) *model.Team {
 	path := "/orgs/" + t.Org.Login + "/teams/" + t.Slug
 	privacy := model.TeamPrivacyVisible
 	if t.Privacy == orgdomain.TeamSecret {
@@ -65,7 +65,7 @@ func teamModel(t orgproj.Team) *model.Team {
 }
 
 // teamConnection is a page of teams.
-func teamConnection(page projection.Paged[orgproj.Team]) *model.TeamConnection {
+func teamConnection(page statedb.Paged[orgdb.Team]) *model.TeamConnection {
 	nodes, edges := mapPage(page, teamModel,
 		func(cursor string, n *model.Team) *model.TeamEdge { return &model.TeamEdge{Cursor: cursor, Node: n} })
 	return &model.TeamConnection{Edges: edges, Nodes: nodes, PageInfo: pageInfo(page), TotalCount: page.Total}
@@ -76,8 +76,8 @@ func teamConnection(page projection.Paged[orgproj.Team]) *model.TeamConnection {
 // as Organization.repository's missing name isn't captured either).
 func (o organizationResolver) Team(ctx context.Context, obj *model.Organization, slug string) (*model.Team, error) {
 	t, err := o.r.reader.Team(ctx, viewerOf(ctx), obj.Login, slug)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return nil, nil //nolint:nilnil // no such team: null, without an error
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("team %s/%s: %w", obj.Login, slug, err)
@@ -100,7 +100,7 @@ func (o organizationResolver) Teams(ctx context.Context, obj *model.Organization
 	case role != nil:
 		return nil, notImplementedArg("Organization.teams(role:)")
 	}
-	q := orgproj.TeamQuery{Members: userLogins, Page: p}
+	q := orgdb.TeamQuery{Members: userLogins, Page: p}
 	if rootTeamsOnly != nil {
 		q.RootOnly = *rootTeamsOnly
 	}
@@ -121,7 +121,7 @@ func (o organizationResolver) Teams(ctx context.Context, obj *model.Organization
 		q.Descending = orderBy.Direction == model.OrderDirectionDesc
 	}
 	page, err := o.r.reader.Teams(ctx, viewerOf(ctx), obj.Login, q)
-	if errors.Is(err, orgproj.ErrForbidden) {
+	if errors.Is(err, orgdb.ErrForbidden) {
 		return &model.TeamConnection{Edges: []*model.TeamEdge{}, Nodes: []*model.Team{}, PageInfo: &model.PageInfo{}}, nil
 	}
 	if err != nil {
@@ -138,11 +138,11 @@ type teamResolver struct {
 }
 
 // load reads the team again, as the viewer sees it.
-func (tr teamResolver) load(ctx context.Context, obj *model.Team) (orgproj.Team, error) {
+func (tr teamResolver) load(ctx context.Context, obj *model.Team) (orgdb.Team, error) {
 	org, slug, _ := strings.Cut(obj.CombinedSlug, "/")
 	t, err := tr.r.reader.Team(ctx, viewerOf(ctx), org, slug)
 	if err != nil {
-		return orgproj.Team{}, fail(err, "Could not resolve to a Team with the slug of '"+obj.Slug+"'.")
+		return orgdb.Team{}, fail(err, "Could not resolve to a Team with the slug of '"+obj.Slug+"'.")
 	}
 	return t, nil
 }
@@ -215,9 +215,9 @@ func (tr teamResolver) Members(ctx context.Context, obj *model.Team, after, befo
 	if err != nil {
 		return nil, err
 	}
-	q := orgproj.TeamMemberQuery{Page: p}
+	q := orgdb.TeamMemberQuery{Page: p}
 	if membership != nil {
-		q.Membership = orgproj.TeamMembership(strings.ToLower(string(*membership)))
+		q.Membership = orgdb.TeamMembership(strings.ToLower(string(*membership)))
 	}
 	if role != nil {
 		q.Role = teamRoleOf(*role)
@@ -239,7 +239,7 @@ func (tr teamResolver) Members(ctx context.Context, obj *model.Team, after, befo
 	if err != nil {
 		return nil, cursorError(err, p)
 	}
-	nodes, edges := mapPage(page, func(m orgproj.TeamMember) *model.User { return userModel(m.Account) },
+	nodes, edges := mapPage(page, func(m orgdb.TeamMember) *model.User { return userModel(m.Account) },
 		func(cursor string, n *model.User) *model.TeamMemberEdge {
 			return &model.TeamMemberEdge{Cursor: cursor, Node: n}
 		})
@@ -316,17 +316,17 @@ func (r *Resolver) teamNode(ctx context.Context, id string) (model.Node, error) 
 
 // teamByNode is the team a T_ ID names, as the viewer sees it, or
 // node(id:)'s NOT_FOUND.
-func (r *Resolver) teamByNode(ctx context.Context, id string) (orgproj.Team, error) {
+func (r *Resolver) teamByNode(ctx context.Context, id string) (orgdb.Team, error) {
 	_, orgID, teamID, err := ids.ParseRepoNode(id)
 	if err != nil {
-		return orgproj.Team{}, notFound("Could not resolve to a node with the global id of '%s'", id)
+		return orgdb.Team{}, notFound("Could not resolve to a node with the global id of '%s'", id)
 	}
 	t, err := r.reader.TeamByID(ctx, viewerOf(ctx), teamID)
 	if err == nil && t.Org.ID != orgID {
-		err = orgproj.ErrNotFound
+		err = orgdb.ErrNotFound
 	}
 	if err != nil {
-		return orgproj.Team{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Team{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 	}
 	return t, nil
 }
@@ -356,7 +356,7 @@ func (tr teamResolver) MemberStatuses(ctx context.Context, obj *model.Team, afte
 	if err != nil {
 		return nil, err
 	}
-	q := orgproj.StatusQuery{Team: t.ID, Page: p}
+	q := orgdb.StatusQuery{Team: t.ID, Page: p}
 	if orderBy != nil {
 		q.Ascending = orderBy.Direction == model.OrderDirectionAsc
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,8 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -23,22 +22,26 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// reviewerSeed is a seed file whose reviewer App has its webhook at the URL.
-func reviewerSeed(t *testing.T, hookURL string) string {
+// awaited asks again until something is so, for a minute at most.
+func awaited(t *testing.T, is func() bool) {
 	t.Helper()
-	w, err := world.AppReviewer(hookURL)
-	if err != nil {
-		t.Fatal(err)
+	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
+	defer stop()
+	for !is() {
+		if ctx.Err() != nil || t.Failed() {
+			t.Fatal("gave up waiting")
+		}
 	}
-	events, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
+}
+
+// checked is whether all of a commit's check runs, of which there are some, are over.
+func checked(t *testing.T, repo, ref string) bool {
+	t.Helper()
+	var checks struct {
+		CheckRuns []struct{ Status string } `json:"check_runs"`
 	}
-	seed := filepath.Join(t.TempDir(), "seed.jsonl")
-	if err := os.WriteFile(seed, events, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return seed
+	request(t, http.MethodGet, repo+"/commits/"+ref+"/check-runs", world.Token(world.Alice), "", http.StatusOK, &checks)
+	return len(checks.CheckRuns) > 0 && !slices.ContainsFunc(checks.CheckRuns, func(c struct{ Status string }) bool { return c.Status != "completed" })
 }
 
 // request sends JSON and decodes the answer into out, if it isn't nil. It
@@ -146,7 +149,7 @@ func TestConsumerReviewsOnAWallClock(t *testing.T) {
 	t.Parallel()
 	app := &reviewer{t: t, queue: make(chan event, 10)}
 	srv := httptest.NewServer(app)
-	addr, _, stop := runInBackground(t, "-seed-file", reviewerSeed(t, srv.URL+"/webhook"), "-clock", "wall")
+	addr, _, stop := runInBackground(t, reviewerWorld(t, srv.URL+"/webhook", true)...)
 	app.api = "http://" + addr
 	worked := make(chan struct{})
 	go func() {
@@ -156,23 +159,14 @@ func TestConsumerReviewsOnAWallClock(t *testing.T) {
 		}
 	}()
 
-	var before, after struct {
-		Seq     int64
-		Settled bool
-		Event   struct {
-			Type    string
-			Payload struct{ Conclusion string }
-		}
+	var after struct {
+		Settled  bool
 		Withheld []struct{ Event string }
 	}
-	request(t, http.MethodGet, app.api+"/_twin/status", "", "", http.StatusOK, &before)
 	const ledger = "/repos/" + world.RepoLedger
 	request(t, http.MethodPut, app.api+ledger+"/contents/notes.md", world.Token(world.Alice), `{"message":"Take notes","content":"bm90ZXMK","branch":"skip-voided"}`, http.StatusCreated, nil)
-	request(t, http.MethodPost, app.api+"/_twin/webhooks/wait", "", fmt.Sprintf(`{"until":{"type":"check_run_updated","after":%d},"timeout":60}`, before.Seq), http.StatusOK, &after)
-	if after.Event.Type != "check_run_updated" || after.Event.Payload.Conclusion != "success" {
-		t.Errorf("waited for %+v", after.Event)
-	}
-	request(t, http.MethodPost, app.api+"/_twin/webhooks/wait", "", `{"settled":true,"timeout":60}`, http.StatusOK, &after)
+	awaited(t, func() bool { return checked(t, app.api+ledger, "skip-voided") })
+	request(t, http.MethodPost, app.api+"/__control/webhooks/wait", "", `{"timeout":60}`, http.StatusOK, &after)
 	if !after.Settled {
 		t.Errorf("%+v", after)
 	}
@@ -204,12 +198,12 @@ func goroutines() string {
 }
 
 // TestStoppingHangsUpOnTheApp stops the command (what SIGTERM does) while an App
-// has a delivery that it doesn't answer: the twin's own on a wall clock, a
-// deliver's on a step clock. The App is hung up on, who asked is told, and nothing
+// has a delivery that it doesn't answer: the twin's own while the clock runs,
+// else a deliver's. The App is hung up on, who asked is told, and nothing
 // of the twin's still runs. Not parallel, as it looks at every goroutine there is.
 func TestStoppingHangsUpOnTheApp(t *testing.T) { //nolint:paralleltest // it looks at all goroutines
-	for _, clockMode := range []string{"wall", "step"} {
-		t.Run(clockMode, func(t *testing.T) {
+	for _, run := range []string{"true", "false"} {
+		t.Run(run, func(t *testing.T) {
 			reached, hungUp := make(chan struct{}), make(chan struct{})
 			srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				_, _ = io.Copy(io.Discard, r.Body) // or net/http doesn't see the twin go
@@ -218,17 +212,17 @@ func TestStoppingHangsUpOnTheApp(t *testing.T) { //nolint:paralleltest // it loo
 				close(hungUp)
 			}))
 			defer srv.Close()
-			addr, _, stop := runInBackground(t, "-seed-file", reviewerSeed(t, srv.URL), "-clock", clockMode)
+			addr, _, stop := runInBackground(t, reviewerWorld(t, srv.URL, run == "true")...)
 			api := "http://" + addr
 			request(t, http.MethodPost, api+"/repos/"+world.RepoLedger+"/issues/1/comments", world.Token(world.Alice), `{"body":"Ready?"}`, http.StatusCreated, nil)
 			answered := make(chan struct{})
 			go func() {
 				defer close(answered)
-				if clockMode == "wall" {
+				if run == "true" {
 					return // nobody asked for it
 				}
 				var refusal struct{ Message string }
-				request(t, http.MethodPost, api+"/_twin/webhooks/deliver", "", "", http.StatusServiceUnavailable, &refusal)
+				request(t, http.MethodPost, api+"/__control/webhooks/deliver", "", "", http.StatusServiceUnavailable, &refusal)
 				if !strings.Contains(refusal.Message, "deliveries were stopped") {
 					t.Errorf("deliver was told %q", refusal.Message)
 				}

@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/render"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // An issue comment's fields beyond the core ones, and what an issue reads of
@@ -89,7 +89,7 @@ func (ic issueCommentResolver) UserContentEdits(ctx context.Context, obj *model.
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "userContentEdits"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.ContentEdit], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.ContentEdit], error) {
 			return ic.r.pulls.CommentContentEdits(ctx, v, c.ID, p)
 		},
 		plainConn[model.UserContentEditEdge, model.UserContentEditConnection](infallible(contentEditModel)))
@@ -99,7 +99,7 @@ func (ic issueCommentResolver) UserContentEdits(ctx context.Context, obj *model.
 // updatedAt are the edit's time, and nothing deletes an edit, so deletedAt
 // and deletedBy are null (believed: no capture read a history). Not served:
 // id and diff.
-func contentEditModel(e prproj.ContentEdit) *model.UserContentEdit {
+func contentEditModel(e prdb.ContentEdit) *model.UserContentEdit {
 	at := timestamp(e.EditedAt)
 	return &model.UserContentEdit{CreatedAt: at, EditedAt: at, UpdatedAt: at, Editor: actorModel(e.Editor)}
 }
@@ -107,13 +107,13 @@ func contentEditModel(e prproj.ContentEdit) *model.UserContentEdit {
 // commentViewer is the viewer's standing with a comment: who they are on its
 // repository, and whether its issue is locked.
 type commentViewer struct {
-	c        prproj.IssueComment
-	viewer   orgproj.Viewer
+	c        prdb.IssueComment
+	viewer   orgdb.Viewer
 	author   bool
 	perm     orgdomain.Permission
 	archived bool
 	locked   bool
-	repo     orgproj.Repo
+	repo     orgdb.Repo
 }
 
 func (ic issueCommentResolver) standing(ctx context.Context, obj *model.IssueComment) (commentViewer, error) {
@@ -296,16 +296,16 @@ func (ir issueResolver) Comments(ctx context.Context, obj *model.Issue, after, b
 	if err != nil {
 		return nil, err
 	}
-	var q *prproj.CommentQuery
+	var q *prdb.CommentQuery
 	if orderBy != nil {
 		if orderBy.Field != model.IssueCommentOrderFieldUpdatedAt {
 			return nil, notImplementedArg(fmt.Sprintf("Issue.comments(orderBy: %s)", orderBy.Field))
 		}
-		q = &prproj.CommentQuery{Sort: prproj.CommentsByUpdated, Descending: orderBy.Direction == model.OrderDirectionDesc}
+		q = &prdb.CommentQuery{Sort: prdb.CommentsByUpdated, Descending: orderBy.Direction == model.OrderDirectionDesc}
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "comments"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.IssueComment], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.IssueComment], error) {
 			if q != nil {
 				q.Page = p
 				return ir.r.pulls.IssueCommentsOf(ctx, v, id, *q)
@@ -324,7 +324,7 @@ func (ir issueResolver) UserContentEdits(ctx context.Context, obj *model.Issue, 
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "userContentEdits"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.ContentEdit], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.ContentEdit], error) {
 			return ir.r.pulls.IssueContentEdits(ctx, v, id, p)
 		},
 		plainConn[model.UserContentEditEdge, model.UserContentEditConnection](infallible(contentEditModel)))
@@ -343,7 +343,7 @@ func (ir issueResolver) PinnedIssueComment(ctx context.Context, obj *model.Issue
 		return nil, fail(err, "Could not resolve to an Issue.")
 	}
 	if !ok {
-		return nil, nil //nolint:nilnil // null: nothing is pinned
+		return nil, nil
 	}
 	return &model.PinnedIssueComment{
 		Issue: obj, IssueComment: issueCommentModel(c),
@@ -354,16 +354,16 @@ func (ir issueResolver) PinnedIssueComment(ctx context.Context, obj *model.Issue
 // IssueComments is User.issueComments: the comments the user wrote, in the
 // repositories the viewer can read, by ID or by UPDATED_AT.
 func (u userResolver) IssueComments(ctx context.Context, obj *model.User, after, before *string, first, last *int, orderBy *model.IssueCommentOrder) (*model.IssueCommentConnection, error) {
-	q := prproj.CommentQuery{}
+	q := prdb.CommentQuery{}
 	if orderBy != nil {
 		if orderBy.Field != model.IssueCommentOrderFieldUpdatedAt {
 			return nil, notImplementedArg(fmt.Sprintf("User.issueComments(orderBy: %s)", orderBy.Field))
 		}
-		q = prproj.CommentQuery{Sort: prproj.CommentsByUpdated, Descending: orderBy.Direction == model.OrderDirectionDesc}
+		q = prdb.CommentQuery{Sort: prdb.CommentsByUpdated, Descending: orderBy.Direction == model.OrderDirectionDesc}
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "issueComments"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.IssueComment], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.IssueComment], error) {
 			q.Page = p
 			return u.r.pulls.UserIssueComments(ctx, v, obj.Login, q)
 		},

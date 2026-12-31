@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 const (
@@ -21,7 +21,7 @@ const (
 
 // A check run's repository is visible under the normal repo rules, and
 // classic OAuth tokens need repo for private reads (operation descriptions).
-func (s *service) checkReadRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
+func (s *service) checkReadRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
 		return r, err
@@ -32,12 +32,12 @@ func (s *service) checkReadRepo(ctx context.Context, x *exchange, v auth.Viewer,
 	return r, nil
 }
 
-func (s *service) checkWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
+func (s *service) checkWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	if x.cred.Installation == nil {
-		return orgproj.Repo{}, x.fail(http.StatusForbidden, msgCheckAppRequired)
+		return orgdb.Repo{}, x.fail(http.StatusForbidden, msgCheckAppRequired)
 	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
@@ -118,7 +118,7 @@ func (s *service) ChecksListForRef(ctx context.Context, params oas.ChecksListFor
 	if err != nil {
 		return nil, err
 	}
-	filter := prproj.CheckRunFilter{Name: params.CheckName.Value, Status: prdomain.CheckStatus(params.Status.Value), AppID: appID, All: all}
+	filter := prdb.CheckRunFilter{Name: params.CheckName.Value, Status: prdomain.CheckStatus(params.Status.Value), AppID: appID, All: all}
 	runs, err := s.pulls.CheckRunsForRef(ctx, v, r.ID, c.SHA, filter)
 	if err != nil {
 		return nil, checkReadError(x, err)
@@ -148,7 +148,7 @@ func (s *service) ChecksListForSuite(ctx context.Context, params oas.ChecksListF
 	if err != nil {
 		return nil, err
 	}
-	filter := prproj.CheckRunFilter{Name: params.CheckName.Value, Status: prdomain.CheckStatus(params.Status.Value), All: all}
+	filter := prdb.CheckRunFilter{Name: params.CheckName.Value, Status: prdomain.CheckStatus(params.Status.Value), All: all}
 	runs, err := s.pulls.CheckRunsForSuite(ctx, v, r.ID, int64(params.CheckSuiteID), filter)
 	if err != nil {
 		return nil, checkReadError(x, err)
@@ -163,7 +163,7 @@ func (s *service) ChecksListForSuite(ctx context.Context, params oas.ChecksListF
 	}}, nil
 }
 
-func (s *service) checkRun(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, id int64) (prproj.CheckRun, error) {
+func (s *service) checkRun(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, id int64) (prdb.CheckRun, error) {
 	run, err := s.pulls.CheckRun(ctx, v, r.ID, id)
 	if err != nil {
 		return run, checkReadError(x, err)
@@ -172,13 +172,13 @@ func (s *service) checkRun(ctx context.Context, x *exchange, v auth.Viewer, r or
 }
 
 func checkReadError(x *exchange, err error) error {
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return x.notFound()
 	}
 	return fmt.Errorf("check runs: %w", err)
 }
 
-func (s *service) checkRunPage(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, runs []prproj.CheckRun, pg pagination) ([]oas.CheckRun, error) {
+func (s *service) checkRunPage(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, runs []prdb.CheckRun, pg pagination) ([]oas.CheckRun, error) {
 	page := checkPage(runs, pg)
 	items := make([]oas.CheckRun, 0, len(page))
 	for _, run := range page {

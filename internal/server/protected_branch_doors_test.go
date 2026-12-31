@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -21,7 +20,7 @@ const (
 // request pull, over both APIs.
 type doors struct {
 	owner, who lifecycleClient
-	tw         *twin.Twin
+	tw         *twintest.Twin
 	pull       string // its path
 	node       string // its node ID
 	old        string // a commit steady left behind
@@ -182,7 +181,7 @@ type door struct {
 
 // all are the doors, for someone an update answers with these words ("" for
 // one they may make) and a forced one with those.
-func (d *doors) all(update, force string) []door { //nolint:funlen // a table, a row per door
+func (d *doors) all(update, force string) []door {
 	var gone string // the blob of a file to delete
 	return []door{
 		{"update-ref", heldAs("422", "", update), func() func() string {
@@ -320,7 +319,7 @@ func TestProtectedBranchDoors(t *testing.T) {
 				if door.want == "" {
 					got = write()
 				} else {
-					twintest.WantNothingAppended(t, d.tw, func() { got = write() })
+					twintest.WantNoWrite(t, d.tw, func() { got = write() })
 				}
 				if got != door.want {
 					t.Errorf("%s: %q, want %q", door.name, got, door.want)

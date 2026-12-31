@@ -29,13 +29,13 @@ func startReviewer(t *testing.T, api, hookURL string) (stop func() string) {
 	binary, key := filepath.Join(dir, "reviewer"), filepath.Join(dir, "reviewer.pem")
 	const example = "github.com/jay-aye-see-kay/digital-twins/examples/reviewer"
 	testinput.Built(t, example)
-	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, example).CombinedOutput(); err != nil { //nolint:gosec // G204: this repository's own example
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, example).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	if err := os.WriteFile(key, []byte(appkey.PrivatePEM(appkey.For(world.Reviewer))), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), binary, "-api", api, "-app", world.WriterClientID(world.Reviewer), "-key", key, "-webhook-url", hookURL) //nolint:gosec // G204: what was just built
+	cmd := exec.CommandContext(t.Context(), binary, "--api", api, "--app", world.WriterClientID(world.Reviewer), "--key", key, "--webhook-url", hookURL)
 	cmd.Env = append(os.Environ(), "REVIEWER_WEBHOOK_SECRET="+world.ReviewerHookSecret)
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
@@ -79,11 +79,11 @@ func startReviewer(t *testing.T, api, hookURL string) (stop func() string) {
 // exactly is in internal/server's TestReviewerApp. Offline and believed, not a
 // recording:
 // https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks#respond-within-10-seconds
-func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull request, step by step
+func TestReviewerAppOnAWallClock(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	hookURL := "http://" + testaddr.Free(t) + "/webhook"
-	addr, _, stopTwin := runInBackground(t, "-seed-file", reviewerSeed(t, hookURL), "-clock", "wall")
+	addr, _, stopTwin := runInBackground(t, reviewerWorld(t, hookURL, true)...)
 	api := "http://" + addr
 	ledger := api + "/repos/" + world.RepoLedger
 	alice, bob, owen := world.Token(world.Alice), world.Token(world.Bob), world.Token(world.Owner)
@@ -97,13 +97,28 @@ func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull req
 	stopApp := startReviewer(t, api, hookURL)
 
 	// after does something, and waits until the App has done its part.
-	after := func(do func(), until string) {
+	after := func(do func(), done func() bool) {
 		t.Helper()
-		var status struct{ Seq int64 }
-		request(t, http.MethodGet, api+"/_twin/status", "", "", http.StatusOK, &status)
 		do()
-		request(t, http.MethodPost, api+"/_twin/webhooks/wait", "", fmt.Sprintf(`{"until":{"type":%q,"after":%d},"timeout":60}`, until, status.Seq), http.StatusOK, nil)
-		request(t, http.MethodPost, api+"/_twin/webhooks/wait", "", `{"settled":true,"timeout":60}`, http.StatusOK, nil)
+		awaited(t, done)
+		request(t, http.MethodPost, api+"/__control/webhooks/wait", "", `{"timeout":60}`, http.StatusOK, nil)
+	}
+	feesChecked := func() bool { return checked(t, ledger, "fees") }
+	// said is what the App says in the conversation, which it edits.
+	said := func() string {
+		t.Helper()
+		var comments []struct {
+			Body string
+			User struct{ Login string }
+		}
+		request(t, http.MethodGet, ledger+"/issues/2/comments", bob, "", http.StatusOK, &comments)
+		var out strings.Builder
+		for _, c := range comments {
+			if c.User.Login == world.Reviewer+"[bot]" {
+				out.WriteString(c.Body)
+			}
+		}
+		return out.String()
 	}
 	wantPull := func(state, by string) {
 		t.Helper()
@@ -120,7 +135,7 @@ func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull req
 	dir := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // G204: the test's own git, against its own twin
+		cmd := exec.CommandContext(t.Context(), "git", args...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "HOME="+dir, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_TERMINAL_PROMPT=0",
 			"GIT_AUTHOR_NAME=Alice", "GIT_AUTHOR_EMAIL=alice@example.com", "GIT_COMMITTER_NAME=Alice", "GIT_COMMITTER_EMAIL=alice@example.com")
@@ -142,16 +157,17 @@ func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull req
 	after(func() {
 		push("TODO: agree on a fee")
 		request(t, http.MethodPost, ledger+"/pulls", alice, `{"title":"Charge a fee","head":"fees","base":"main"}`, http.StatusCreated, nil)
-	}, "check_run_updated")
+	}, feesChecked)
 	wantPull("blocked", "")
 	request(t, http.MethodPut, ledger+"/pulls/2/merge", owen, `{}`, http.StatusMethodNotAllowed, nil)
 
-	after(func() { push("The fee is 1%") }, "check_run_updated")
+	after(func() { push("The fee is 1%") }, feesChecked)
 	wantPull("clean", "")
 
+	before := said()
 	after(func() {
 		request(t, http.MethodPost, ledger+"/issues/2/comments", bob, `{"body":"/merge"}`, http.StatusCreated, nil)
-	}, "issue_comment_edited")
+	}, func() bool { return said() != before })
 	wantPull("unknown", world.Reviewer+"[bot]")
 	checkReviewerHeard(t, api)
 
@@ -176,11 +192,10 @@ func checkReviewerHeard(t *testing.T, api string) {
 			}
 		}
 	}
-	request(t, http.MethodGet, api+"/_twin/webhooks", "", "", http.StatusOK, &all)
+	request(t, http.MethodGet, api+"/__control/webhooks", "", "", http.StatusOK, &all)
 	var own []string
 	for _, d := range all.Deliveries {
 		switch {
-		case d.State == "past":
 		case d.State == "withheld" && d.Event+" "+d.Action == "pull_request_review dismissed" && strings.Contains(d.Reason, "W5"):
 		case d.State != "attempted" || d.Attempt.StatusCode != http.StatusAccepted:
 			t.Errorf("%s %s is %s: %d %s", d.Event, d.Action, d.State, d.Attempt.StatusCode, d.Reason)

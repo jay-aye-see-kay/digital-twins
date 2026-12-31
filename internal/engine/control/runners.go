@@ -2,23 +2,17 @@ package control
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // RunnersPath is where a twin's runner rules are (docs/runners.md).
-const RunnersPath = "/_twin/runners"
-
-// ErrNoRunners means the twin's log has no domain of runner rules with the outcome
-// its control plane was made for: a mistake in the twin's code.
-var ErrNoRunners = errors.New("the twin has no such runner rules")
+const RunnersPath = "/__control/runners"
 
 type runnerRuleJSON[O any] struct {
 	ID int64  `json:"id"`
@@ -41,10 +35,10 @@ type runnerJobJSON struct {
 	Held string `json:"held,omitempty"`
 }
 
-func runnerJob[O any](j runners.Waiting[O]) runnerJobJSON {
-	out := runnerJobJSON{Job: j.ID, Names: append([]string{}, j.Names...), Labels: append([]string{}, j.Labels...), State: "waiting", Held: j.Held}
+func runnerJob[O any](j runners.Waiting[O], held string) runnerJobJSON {
+	out := runnerJobJSON{Job: j.ID, Names: append([]string{}, j.Names...), Labels: append([]string{}, j.Labels...), State: "waiting", Held: held}
 	if j.Next != nil {
-		out.State, out.Rule, out.Next = "taken", j.Next.Rule, projection.FormatTime(j.Next.At)
+		out.State, out.Rule, out.Next = "taken", j.Next.Rule, statedb.FormatTime(j.Next.At)
 	}
 	if j.Started {
 		out.State = "running"
@@ -52,45 +46,30 @@ func runnerJob[O any](j runners.Waiting[O]) runnerJobJSON {
 	return out
 }
 
-// Runners are the methods of RunnersPath for a twin whose jobs end with an O: the
-// rules in force with the jobs that aren't over, one more, and none. held is the twin's own, and outcome an example
-// of an O as JSON, for the refusal of a body.
-func Runners[O any](s *engine.Shell, held engine.Held, outcome string) (map[string]http.HandlerFunc, error) {
-	var domain *runners.Domain[O]
-	for _, d := range held.Domains() {
-		if r, ok := d.(*runners.Domain[O]); ok {
-			domain = r
-		}
-	}
-	if domain == nil {
-		return nil, ErrNoRunners
-	}
+// Runners are the endpoints of RunnersPath (Rules) for a twin whose jobs end with an O: they
+// answer the rules in force and the jobs that aren't over. outcome is an example of an O as JSON, for the refusal of a body. why says why the service
+// wouldn't have what is due of a job now (runners.Next's could), "" if it would.
+func Runners[O any](s *engine.Shell, outcome string, why func(db statedb.DB, due runners.Due[O]) string) map[string]http.HandlerFunc {
 	want := `a runner rule, such as {"name": "build", "labels": ["linux"], "times": 1, "start_after": 5, "run_for": 30, "outcome": ` + outcome + `}`
-	return map[string]http.HandlerFunc{
-		http.MethodGet: Reads(func(context.Context) (any, error) {
-			out, jobs := []runnerRuleJSON[O]{}, []runnerJobJSON{}
-			err := s.Exclusive(func() error {
-				for _, r := range domain.Rules() {
-					out = append(out, runnerRuleJSON[O]{r.ID, projection.FormatTime(r.At), r.Rule, r.Matched, r.Fired})
-				}
-				for _, j := range domain.Jobs() {
-					jobs = append(jobs, runnerJob(j))
-				}
-				return nil
-			})
-			if err != nil {
-				return nil, fmt.Errorf("list runner rules: %w", err)
+	read := func(ctx context.Context) (any, error) {
+		out, jobs := []runnerRuleJSON[O]{}, []runnerJobJSON{}
+		err := s.Ask(ctx, func(db statedb.DB) error {
+			for _, r := range runners.Rules[O](db) {
+				out = append(out, runnerRuleJSON[O]{r.ID, statedb.FormatTime(r.At), r.Rule, r.Matched, r.Fired})
 			}
-			return map[string]any{"rules": out, "jobs": jobs}, nil
-		}),
-		http.MethodPost: Causes(s, want, func(body *json.Decoder) (*string, eventlog.Payload, error) {
-			var req struct {
-				At *string `json:"at"`
-				runners.Rule[O]
+			for _, j := range runners.Jobs[O](db) {
+				held := ""
+				if j.Next != nil {
+					held = why(db, *j.Next)
+				}
+				jobs = append(jobs, runnerJob(j, held))
 			}
-			err := body.Decode(&req)
-			return req.At, runners.Scripted[O]{Rule: req.Rule}, err //nolint:wrapcheck // Causes says what it is
-		}),
-		http.MethodDelete: Clears(s, runners.Cleared{}),
-	}, nil
+			return nil
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list runner rules: %w", err)
+		}
+		return map[string]any{"rules": out, "jobs": jobs}, nil
+	}
+	return Rules(s, read, want, func(r runners.Rule[O]) (write.Payload, error) { return runners.Scripted[O]{Rule: r}, nil }, runners.Cleared{})
 }

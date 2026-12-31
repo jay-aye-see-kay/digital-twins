@@ -61,7 +61,7 @@ func TestConsumerPushIsProtected(t *testing.T) {
 	fix := git("rev-parse", "HEAD")
 
 	for who, token := range map[string]string{"alice": alice, "an App": apps.Token(world.Mender, world.Org, apptest.Ask{}).Token} {
-		twintest.WantNothingAppended(t, f.twin, func() {
+		twintest.WantNoWrite(t, f.twin, func() {
 			if got := refusedPush(t, dir, env, remote(token), "main"); got != ghPush {
 				t.Errorf("%s's push says\n%s\nwant\n%s", who, got, ghPush)
 			}
@@ -90,7 +90,7 @@ func TestConsumerPushIsProtected(t *testing.T) {
 // remote's own lines and each ref's, trimmed.
 func refusedPush(t *testing.T, dir string, env []string, args ...string) string {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "git", append([]string{"push"}, args...)...) //nolint:gosec // the test's own git arguments, not user input.
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"push"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "HOME="+dir), env...)
 	out, err := cmd.CombinedOutput()

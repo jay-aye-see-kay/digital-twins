@@ -8,7 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerDeploysByAWorkflow is an ordinary client workflow over the real HTTP server
@@ -23,9 +26,9 @@ import (
 // https://docs.github.com/en/actions/concepts/workflows-and-actions/deployment-environments
 // (believed, and for the statuses observed on public repositories: no capture has a job
 // that deploys; docs/domain-deployments.md#a-jobs-environment).
-func TestConsumerDeploysByAWorkflow(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerDeploysByAWorkflow(t *testing.T) {
 	t.Parallel()
-	f := serveEvents(t, world.BaseJSONL(), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
+	f := serveImage(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 	d := deployTool{t: t, f: f}
 	d.as(world.Owner, http.MethodPost, "/hooks", `{"config":{"url":"http://127.0.0.1:9/","content_type":"json"},"events":["deployment","deployment_status"]}`, http.StatusCreated)
 	const file = "name: Ship\non: push\njobs: {ship: {runs-on: x, environment: {name: staging, url: '${{ steps.a.outputs.page }}'}, steps: [{id: a, run: ship}]}}\n"
@@ -46,7 +49,7 @@ func TestConsumerDeploysByAWorkflow(t *testing.T) { //nolint:funlen // one workf
 	}
 	report := func(job float64, what string) {
 		t.Helper()
-		tell(t, f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%.0f,%s}}`, job, what))
+		f.report(world.RepoAPI, int64(job), what)
 	}
 	statuses := func(deployment any) string {
 		t.Helper()
@@ -108,7 +111,18 @@ func TestConsumerDeploysByAWorkflow(t *testing.T) { //nolint:funlen // one workf
 	if got := d.active("staging"); got.ID == first["id"] || got.State != "ACTIVE" {
 		t.Errorf("staging after the second: %+v", got)
 	}
-	checkWebhookReplay(t, f)
+
+	// A run that is deleted leaves its deployment, whose next status can't say which job it is of.
+	run := asObject(d.as(world.Alice, http.MethodGet, fmt.Sprintf("/actions/jobs/%.0f", job), "", http.StatusOK))["run_id"]
+	d.as(world.Owner, http.MethodDelete, fmt.Sprintf("/actions/runs/%.0f", run), "", http.StatusNoContent)
+	job, _ = push("more.txt", "more\n")
+	report(job, `"status":"in_progress","runner":{"id":1,"name":"runner 1","group_id":1,"group_name":"Default"}`)
+	seq := f.twin.Status().Seq
+	report(job, `"conclusion":"success"`)
+	owed := owedAfter(t, f, seq)
+	if len(owed) != 2 || owed[0].State != "owed" || owed[1].State != "withheld" || !strings.Contains(owed[1].Reason, "DP20") {
+		t.Errorf("once the second's run is deleted: %q, %+v", names(owed), owed)
+	}
 }
 
 // heardOf are the deliveries a step made of a job's deployments, each as "event action
@@ -150,9 +164,9 @@ func (d deployTool) heardOf(step func()) []string {
 // and the three operations under
 // https://docs.github.com/en/rest/actions/workflow-runs (believed, and for the statuses
 // observed on a public repository: docs/domain-deployments.md#a-jobs-environment).
-func TestConsumerApprovesADeployment(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerApprovesADeployment(t *testing.T) {
 	t.Parallel()
-	f := serveEvents(t, world.BaseJSONL(), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
+	f := serveImage(t, twintest.Base(t), time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 	d := deployTool{t: t, f: f}
 	d.as(world.Owner, http.MethodPost, "/hooks", `{"config":{"url":"http://127.0.0.1:9/","content_type":"json"},"events":["workflow_job","deployment_review"]}`, http.StatusCreated)
 	bob := d.as(world.Owner, http.MethodGet, "/collaborators/bob/permission", "", http.StatusOK)
@@ -229,9 +243,7 @@ func TestConsumerApprovesADeployment(t *testing.T) { //nolint:funlen // one work
 	if r := f.do(http.MethodPost, pending, world.Token(world.Alice), review); r.status != http.StatusNotImplemented {
 		t.Errorf("a review by who may not: %d %s", r.status, r.body)
 	}
-	if r := f.do(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%.0f,"status":"in_progress",%s}}`, job["id"], jobRunner)); r.status != http.StatusUnprocessableEntity {
-		t.Errorf("a runner taking a job that waits: %d %s", r.status, r.body)
-	}
+	f.refuses(write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: numberOf(job["id"]), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}), "is waiting")
 	var approved []map[string]any
 	if got := heard(func() {
 		readerDecode(t, f.do(http.MethodPost, pending, world.Token(world.Bob), review), http.StatusOK, &approved)
@@ -251,10 +263,9 @@ func TestConsumerApprovesADeployment(t *testing.T) { //nolint:funlen // one work
 	if len(none) != 0 || len(reviews) != 1 || reviews[0]["state"] != "approved" || reviews[0]["comment"] != "Ship it" || asObject(reviews[0]["user"])["login"] != world.Bob {
 		t.Errorf("after the review: pending %v, reviews %v", none, reviews)
 	}
-	tell(t, f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%.0f,"status":"in_progress",%s}}`, job["id"], jobRunner))
-	tell(t, f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%.0f,"conclusion":"success"}}`, job["id"]))
+	f.tell(write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: numberOf(job["id"]), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}}))
+	f.tell(write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: numberOf(job["id"]), Conclusion: prdomain.ConclusionSuccess}))
 	if got := states(); got != "success in_progress queued waiting" {
 		t.Errorf("once it is over: %s", got)
 	}
-	checkWebhookReplay(t, f)
 }

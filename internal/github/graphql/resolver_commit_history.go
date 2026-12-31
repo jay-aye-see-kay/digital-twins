@@ -8,16 +8,16 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // A commit's history and changes, and a ref compared with another, over
 // GraphQL (card 109, docs/domain-git.md#history): the same walks REST's
-// list-commits and compare-commits make (prproj.Reader.History,
-// prproj.GitObjects.Compare). No git-graphql recording exists yet (card
+// list-commits and compare-commits make (prdb.Reader.History,
+// prdb.GitObjects.Compare). No git-graphql recording exists yet (card
 // 051), so all of it is believed:
 //
 //   - history is git log from the commit, newest first, with positional
@@ -33,18 +33,18 @@ import (
 
 // commitGit is the repository's git database and the commit a Commit model
 // names, as the viewer sees them.
-func (cr commitResolver) commitGit(ctx context.Context, obj *model.Commit) (prproj.GitObjects, *gitmodel.Commit, error) {
+func (cr commitResolver) commitGit(ctx context.Context, obj *model.Commit) (prdb.GitObjects, *gitmodel.Commit, error) {
 	_, c, err := cr.commitRepo(ctx, obj)
 	if err != nil {
-		return prproj.GitObjects{}, nil, err
+		return prdb.GitObjects{}, nil, err
 	}
 	g, err := cr.r.pulls.GitObjects(ctx, viewerOf(ctx), c.Repo)
 	if err != nil {
-		return prproj.GitObjects{}, nil, fail(err, "Could not resolve to a Repository.")
+		return prdb.GitObjects{}, nil, fail(err, "Could not resolve to a Repository.")
 	}
 	gc, ok := g.Store.Commit(c.SHA)
 	if !ok {
-		return prproj.GitObjects{}, nil, fmt.Errorf("%w: commit %s isn't in the git database", ErrUnexpected, c.SHA)
+		return prdb.GitObjects{}, nil, fmt.Errorf("%w: commit %s isn't in the git database", ErrUnexpected, c.SHA)
 	}
 	return g, gc, nil
 }
@@ -55,7 +55,7 @@ func (cr commitResolver) History(ctx context.Context, obj *model.Commit, after *
 	if err != nil {
 		return nil, err
 	}
-	f := prproj.HistoryFilter{}
+	f := prdb.HistoryFilter{}
 	if path != nil {
 		f.Path = *path
 	}
@@ -81,8 +81,8 @@ func (cr commitResolver) History(ctx context.Context, obj *model.Commit, after *
 		return nil, fail(err, "Could not resolve to a Repository.")
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "history"), true,
-		func(p projection.PageArgs) (projection.Paged[string], error) {
-			return projection.PaginatePositions(shas, p)
+		func(p statedb.PageArgs) (statedb.Paged[string], error) {
+			return statedb.PaginatePositions(shas, p)
 		},
 		plainConn[model.CommitEdge, model.CommitHistoryConnection](func(sha string) (*model.Commit, error) {
 			return cr.r.commitByOid(ctx, g.RepoID, sha)
@@ -113,7 +113,7 @@ func gitTimestamp(arg string, s *string) (time.Time, error) {
 }
 
 // changes are the commit's files against its first parent.
-func (cr commitResolver) changes(ctx context.Context, obj *model.Commit) ([]prproj.File, error) {
+func (cr commitResolver) changes(ctx context.Context, obj *model.Commit) ([]prdb.File, error) {
 	g, c, err := cr.commitGit(ctx, obj)
 	if err != nil {
 		return nil, err
@@ -165,7 +165,7 @@ func (rr refResolver) Compare(ctx context.Context, obj *model.Ref, headRef strin
 	base, okB := g.Commit(ref.SHA)
 	head, okH := g.Commit(headRef)
 	if !okB || !okH {
-		return nil, nil //nolint:nilnil // null, as for a ref that isn't there
+		return nil, nil
 	}
 	cmp, ok := g.Compare(base, head)
 	if !ok {
@@ -227,8 +227,8 @@ func (cr comparisonResolver) Commits(ctx context.Context, obj *model.Comparison,
 		return nil, err
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "commits"), true,
-		func(p projection.PageArgs) (projection.Paged[string], error) {
-			return projection.PaginatePositions(cmp.Ahead, p)
+		func(p statedb.PageArgs) (statedb.Paged[string], error) {
+			return statedb.PaginatePositions(cmp.Ahead, p)
 		},
 		connModel[string, model.Commit, model.CommitEdge, model.ComparisonCommitConnection]{
 			node: func(sha string) (*model.Commit, error) { return cr.r.commitByOid(ctx, g.RepoID, sha) },

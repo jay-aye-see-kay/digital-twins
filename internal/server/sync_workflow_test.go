@@ -9,14 +9,16 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // syncQuery is deliberately shaped like a consumer's response, not a
-// projection read. GraphQL can return errors alongside data and neither is
+// read of the state. GraphQL can return errors alongside data and neither is
 // safe to silently discard during a sync.
 func syncQuery(t *testing.T, f *fixture, query string, variables any, data any) {
 	t.Helper()
@@ -53,15 +55,12 @@ func syncQueryAs(t *testing.T, f *fixture, token, query string, variables any, d
 
 func TestConsumerPullRequestSync(t *testing.T) {
 	t.Parallel()
-	seed, err := world.StoryJSONL("page-edge-pulls")
-	if err != nil {
-		t.Fatal(err)
-	}
+	img := twintest.Stories(t, "page-edge-pulls")
 	clk, err := clock.NewStep(start(), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.SeededOn(twin.Config{Clock: clk, Rand: rng.New(1)}, world.BaseJSONL(), seed)
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +69,7 @@ func TestConsumerPullRequestSync(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	h, err := New(tw)
+	h, err := New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,12 +78,10 @@ func TestConsumerPullRequestSync(t *testing.T) {
 	f := &fixture{t: t, twin: tw, srv: srv}
 
 	// Exercise edited metadata in the list and on an existing populated review.
-	const edits = `{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/pages","number":100,"body":"Edited sync body"}}
-{"actor":"bob","type":"review_edited","payload":{"repo":"acme/api","number":3,"review":85,"body":"Edited review body"}}
-{"actor":"bob","type":"review_comment_edited","payload":{"repo":"acme/api","number":3,"comment":85001,"body":"Edited review comment"}}`
-	if r := f.do(http.MethodPost, "/_twin/events", "", edits); r.status != http.StatusOK {
-		t.Fatalf("append edits: %d %s", r.status, r.body)
-	}
+	f.tell(
+		write.By("alice", prdomain.PREdited{Repo: "acme/pages", Number: 100, Body: new("Edited sync body")}),
+		write.By("bob", prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: 85, Body: "Edited review body"}),
+		write.By("bob", prdomain.ReviewCommentEdited{Repo: "acme/api", Number: 3, Comment: 85001, Body: "Edited review comment"}))
 
 	checkSyncPages(t, f)
 	checkSyncNested(t, f)

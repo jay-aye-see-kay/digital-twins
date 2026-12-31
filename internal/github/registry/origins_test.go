@@ -18,7 +18,7 @@ func TestOriginsAnswerNotImplemented(t *testing.T) {
 		containerSays = `{"errors":[{"code":"UNSUPPORTED","message":"not implemented by the twin: `
 		npmSays       = `{"error":"not implemented by the twin: `
 	)
-	hosts := map[string]http.Handler{"container": container.New(f.twin, ""), "npm": npm.New(f.twin, "")}
+	hosts := map[string]http.Handler{"container": container.New(f.twin.Twin, ""), "npm": npm.New(f.twin.Twin, "")}
 	for _, c := range []struct {
 		host, method, path string
 		status             int
@@ -29,12 +29,12 @@ func TestOriginsAnswerNotImplemented(t *testing.T) {
 		{"container", http.MethodHead, "/v2/_catalog", 501, "application/json", containerSays + `HEAD /v2/_catalog"}]}` + "\n"},
 		{"container", http.MethodGet, "/v2//x/../y", 501, "application/json", containerSays + `GET /v2//x/../y"}]}` + "\n"},
 		{"container", http.MethodGet, "/-/ping", 501, "application/json", containerSays + `GET /-/ping"}]}` + "\n"},
-		{"container", http.MethodGet, "/_twin/status", 501, "application/json", containerSays + `GET /_twin/status"}]}` + "\n"},
+		{"container", http.MethodGet, "/__control/status", 501, "application/json", containerSays + `GET /__control/status"}]}` + "\n"},
 		{"npm", http.MethodGet, "/-/ping", 200, "", ""},
 		{"npm", http.MethodPost, "/-/ping", 501, "text/plain; charset=utf-8", npmSays + `POST /-/ping"}` + "\n"},
 		{"npm", http.MethodGet, "/-/whoami", 501, "text/plain; charset=utf-8", npmSays + `GET /-/whoami"}` + "\n"},
 		{"npm", http.MethodDelete, "/@acme%2fweb", 501, "text/plain; charset=utf-8", npmSays + `DELETE /@acme%2fweb"}` + "\n"},
-		{"npm", http.MethodGet, "/_twin/status", 501, "text/plain; charset=utf-8", npmSays + `GET /_twin/status"}` + "\n"},
+		{"npm", http.MethodGet, "/__control/status", 501, "text/plain; charset=utf-8", npmSays + `GET /__control/status"}` + "\n"},
 	} {
 		w := httptest.NewRecorder()
 		hosts[c.host].ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), c.method, c.path, nil))

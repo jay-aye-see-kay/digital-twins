@@ -8,11 +8,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // jwt is the base world App's JWT, as a consumer makes one: issued a minute
@@ -72,11 +73,11 @@ func TestAnAppAuthenticatesAndReads(t *testing.T) {
 
 	// The token: an hour's life, the installation's permissions.
 	var made reply
-	evs := twintest.Appended(t, f.tw, func() {
+	writes := twintest.Wrote(t, f.tw, func() {
 		made = f.send(http.MethodPost, jwt, "/app/installations/"+instID+"/access_tokens", "")
 	})
-	if len(evs) != 1 || evs[0].Actor != world.AppBot || evs[0].Type() != orgdomain.TypeTokenIssued {
-		t.Errorf("appended %v", evs)
+	if len(writes) != 1 || writes[0].Actor != world.AppBot || writes[0].Type() != orgdomain.TypeTokenIssued {
+		t.Errorf("wrote %v", writes)
 	}
 	wantStatus(t, made, http.StatusCreated, "")
 	body := made.object(t)
@@ -106,14 +107,14 @@ func TestAnAppAuthenticatesAndReads(t *testing.T) {
 	}
 
 	// Revoked: a 204, then the token is unknown.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodDelete, "token:"+tok, "/installation/token", "")
 	}, twintest.Want{Actor: world.AppBot, Payload: orgdomain.TokenRevoked{Token: tok}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	wantStatus(t, f.get("token:"+tok, "/repos/acme/ops"), http.StatusUnauthorized, "Bad credentials")
 
 	// A user's token can't revoke itself here (captured: org-apps 036).
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodDelete, world.Owner, "/installation/token", "")
 	})
 	wantStatus(t, r, http.StatusForbidden, "You must authenticate with an installation access token in order to revoke it")
@@ -199,7 +200,7 @@ func TestJWTRefusals(t *testing.T) {
 
 // TestInstallationTokenNarrowing: a token asked for fewer repositories or
 // permissions has only those; one asked for more than the installation holds
-// is refused, and nothing is appended.
+// is refused, and nothing is written.
 func TestInstallationTokenNarrowing(t *testing.T) {
 	f := newBase(t)
 	jwt := f.jwt(f.clientID(t))
@@ -213,7 +214,7 @@ func TestInstallationTokenNarrowing(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, jwt, path, c.body) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, jwt, path, c.body) })
 			wantStatus(t, r, http.StatusUnprocessableEntity, c.message)
 		})
 	}
@@ -237,7 +238,7 @@ func TestInstallationTokenNarrowing(t *testing.T) {
 	}
 	wantStatus(t, f.get(world.AppBot, "/orgs/acme/members"), http.StatusOK, "")
 	// A list across repositories holds only what the token reaches (the
-	// projection reads as the token: security review H3).
+	// state reads as the token: security review H3).
 	r = f.get(tok, "/orgs/acme/repos")
 	wantStatus(t, r, http.StatusOK, "")
 	if strings.Contains(r.Raw, `"acme/ops"`) || !strings.Contains(r.Raw, `"acme/api"`) {
@@ -254,7 +255,7 @@ func TestInstallationTokenExpires(t *testing.T) {
 	wantStatus(t, r, http.StatusCreated, "")
 	tok := "token:" + fmt.Sprint(r.object(t)["token"])
 	wantStatus(t, f.get(tok, "/repos/acme/api"), http.StatusOK, "")
-	if _, _, err := f.tw.AdvanceClock(time.Hour); err != nil {
+	if _, err := f.tw.AdvanceClock(time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	wantStatus(t, f.get(tok, "/repos/acme/api"), http.StatusUnauthorized, "Bad credentials")
@@ -265,18 +266,18 @@ func TestInstallationTokenExpires(t *testing.T) {
 func TestAppWritesWithItsPermissions(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.AppBot, "/repos/acme/api", `{"description":"by the bot"}`)
 	})
 	wantStatus(t, r, http.StatusForbidden, "Resource not accessible by integration")
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"builder","name":"Builder","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"builder","org":"acme","repository_selection":"all","permissions":{"administration":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"builder-token","login":"builder[bot]"}}`)
-	evs := twintest.Appended(t, f.tw, func() {
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "builder", Name: "Builder", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "builder", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}))
+	writes := twintest.Wrote(t, f.tw, func() {
 		r = f.send(http.MethodPatch, "token:builder-token", "/repos/acme/api", `{"description":"by the bot"}`)
 	})
-	if len(evs) != 1 || evs[0].Actor != "builder[bot]" {
-		t.Errorf("appended %v", evs)
+	if len(writes) != 1 || writes[0].Actor != "builder[bot]" {
+		t.Errorf("wrote %v", writes)
 	}
 	wantStatus(t, r, http.StatusOK, "")
 	if r.object(t)["description"] != "by the bot" {

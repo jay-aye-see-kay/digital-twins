@@ -14,7 +14,7 @@ An organisation's issue types can be listed, created, updated and deleted over R
 
 - Issue types belong to the organisation, not to issues: on the Free plan an organisation has GitHub's defaults (`Task`, `Bug`, `Feature`) and its owners manage them. A user account has none: `GET /user/issue-types` answers 403 "Must have admin rights to Repository." (card 050, captured), which is why its create, update and delete are `out` ([milestone scopes](../../docs/milestones-scope.md#milestone-2-issues)).
 - Recorded: `issues-rest`'s "issue types" section (create, update, assign to an issue, delete; both versions) and `issues-graphql`'s "issue types" (`createIssueType` refused for want of a scope, `updateIssueType`, `deleteIssueType`, `Organization.issueTypes`, `Repository.issueTypes`). The values are under `causeM2` in `declarations_050_milestone2.go`.
-- The write pattern: [event log: the pieces every write uses](../../docs/event-log.md#the-pieces-every-write-uses), and [server: Apps](../../docs/server.md#apps) for `botWrites` and `mutationWrites`. An organisation-level write as an App is `organization_administration` or `issue_types` (believed from the description's permissions; check `x-github` in `specs/github`).
+- The write pattern: [event log: the pieces every write uses](../../docs/writes.md#the-pieces-every-write-uses), and [server: Apps](../../docs/server.md#apps) for `botWrites` and `mutationWrites`. An organisation-level write as an App is `organization_administration` or `issue_types` (believed from the description's permissions; check `x-github` in `specs/github`).
 
 ## In scope
 

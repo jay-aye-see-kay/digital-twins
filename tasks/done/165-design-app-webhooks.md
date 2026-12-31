@@ -10,7 +10,7 @@ How the twin delivers webhooks is decided and written down, and the slice of mil
 
 Jack's target (2026-12-23): develop a GitHub App at work, an AI reviewer, against the twin. A real App waits to be told "pull request opened", "commits pushed" or "re-run requested"; the twin never calls anything today. Order agreed: branch protection ([card 164](164-scope-branch-protection.md), running at the same time in another worktree), then this slice of webhooks, then the whole scenario, then release v0.0.6. The rest of milestone 7 (every other domain's payloads, organisation and repository hooks if they aren't needed here) stays in milestone 7.
 
-Start from backlog [webhooks](../backlog/webhooks.md), [App writers](../../docs/app-writers.md), [server](../../docs/server.md#apps) and [the event log](../../docs/event-log.md). Precedent for a scoping card: [138](../done/138-scope-checks-milestone.md). Jack authorised the main session (2026-12-23) to move and prioritise cards in `ready/`; this card writes its implementation cards there directly.
+Start from backlog [webhooks](../backlog/webhooks.md), [App writers](../../docs/app-writers.md), [server](../../docs/server.md#apps) and [the event log](../../docs/writes.md). Precedent for a scoping card: [138](../done/138-scope-checks-milestone.md). Jack authorised the main session (2026-12-23) to move and prioritise cards in `ready/`; this card writes its implementation cards there directly.
 
 This is the twin's first outbound call, so the delivery design is the real decision. AGENTS.md's rules hold: a deterministic simulation, a single writer, no goroutine-order dependence, no wall clock outside `internal/clock`, any run replays exactly from its seed and event log, and outbound access stays under the test's control.
 
@@ -60,8 +60,8 @@ No GitHub calls: the lab's admin is flagged and an appeal is open, so every lab 
 
 **Lines for files this card may not edit:**
 
-- `AGENTS.md`, the index, under Engine: `- [webhooks](docs/webhooks.md): deliveries to an App, sending and settling (designed, not built)`. Its Goal still lists webhooks under "Later".
-- `tasks/milestones.md`, row 7: status "Designed, an App's slice carded", next "Implementation", cards `[180](ready/180-scope-webhooks-milestone.md) to [192](ready/192-example-reviewer-app.md), backlog [webhooks](backlog/webhooks.md)`.
+- `AGENTS.md`, the index, under Engine: `- [webhooks](../backlog/webhooks.md): deliveries to an App, sending and settling (designed, not built)`. Its Goal still lists webhooks under "Later".
+- `tasks/milestones.md`, row 7: status "Designed, an App's slice carded", next "Implementation", cards `[180](180-scope-webhooks-milestone.md) to [192](192-example-reviewer-app.md), backlog [webhooks](../backlog/webhooks.md)`.
 - `docs/milestones-scope.md` and `internal/scope`: card 180.
 
 **For 164's cards:** 191 and 192 need the rule's create, change and delete as events, and an App merging under protection. If CODEOWNERS or a rule requests reviews as an effect of another event, 184 has to announce those requests too.

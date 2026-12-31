@@ -8,9 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Who may push, over REST (card 175,
@@ -20,32 +22,31 @@ import (
 
 // moreWriters gives alice write, a team without children write (movers), and
 // installs an App that may push (shipper).
-const moreWriters = `{"actor":"owen","type":"collaborator_permission_changed","payload":{"repo":"acme/api","user":"alice","permission":"write"}}
-{"actor":"owen","type":"team_created","payload":{"org":"acme","name":"Movers","privacy":"closed"}}
-{"actor":"owen","type":"team_repo_added","payload":{"org":"acme","team":"movers","repo":"acme/api","permission":"write"}}
-{"actor":"owen","type":"app_registered","payload":{"slug":"shipper","name":"Shipper","owner":"acme","url":"https://acme.test/shipper","permissions":{"contents":"write","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"shipper","org":"acme","repository_selection":"all","permissions":{"contents":"write","metadata":"read"}}}`
+func moreWriters() []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "alice", Permission: orgdomain.Write}),
+		write.By("owen", orgdomain.TeamCreated{Org: "acme", Name: "Movers", Privacy: orgdomain.TeamClosed}),
+		write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "movers", Repo: "acme/api", Permission: orgdomain.Write}),
+		write.By("owen", orgdomain.AppRegistered{Slug: "shipper", Name: "Shipper", Owner: "acme", URL: "https://acme.test/shipper", Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
+		write.By("owen", orgdomain.AppInstalled{App: "shipper", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
+	}
+}
 
 // pushersFixture is the base world with main's rule restricting pushes to who.
 func pushersFixture(t *testing.T, who prdomain.ActorList) *fixture {
 	t.Helper()
 	f := newBase(t)
-	f.append(moreWriters)
-	f.append(pushersEvent(t, "main", who))
+	f.tell(moreWriters()...)
+	f.tell(pushersWrite("main", who))
 	return f
 }
 
-func pushersEvent(t *testing.T, pattern string, who prdomain.ActorList) string {
-	t.Helper()
-	typ := "created"
+func pushersWrite(pattern string, who prdomain.ActorList) write.Draft {
+	rule := prdomain.ProtectionRule{Pushers: &who}
 	if pattern == "main" { // the base world's
-		typ = "edited"
+		return write.By(world.Owner, prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: pattern, Rule: rule})
 	}
-	raw, err := json.Marshal(prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: pattern, Rule: prdomain.ProtectionRule{Pushers: &who}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return `{"actor":"owen","type":"branch_protection_rule_` + typ + `","payload":` + string(raw) + `}`
+	return write.By(world.Owner, prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: pattern, Rule: rule})
 }
 
 // named are a list's logins or slugs.
@@ -73,7 +74,7 @@ func restricting(who string) string {
 func TestProtectionRestrictions(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(moreWriters)
+	f.tell(moreWriters()...)
 	main := protectionPath("acme/api", "main")
 	off := func(when string) {
 		t.Helper()
@@ -125,7 +126,7 @@ func TestProtectionRestrictions(t *testing.T) {
 	wantStatus(t, f.send(http.MethodPut, world.Owner, main, noProtection), http.StatusOK, "")
 	off("null")
 	wantStatus(t, f.send(http.MethodPut, world.Owner, main, strings.TrimSuffix(restricting(`{"users":[],"teams":[]}`), "}")+`,"block_creations":true}`), http.StatusOK, "")
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		wantStatus(t, f.send(http.MethodDelete, world.Owner, main+pushersPart, ""), http.StatusNoContent, "")
 	},
 		twintest.Want{Actor: world.Owner, Payload: prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main"}})
@@ -186,9 +187,9 @@ func TestRestrictionLists(t *testing.T) {
 			var r reply
 			send := func() { r = f.send(c.method, world.Owner, path, c.body) }
 			if c.want == nil {
-				twintest.WantNothingAppended(t, f.tw, send)
+				twintest.WantNoWrite(t, f.tw, send)
 			} else {
-				twintest.WantAppended(t, f.tw, send, twintest.Want{Actor: world.Owner, Payload: prdomain.BranchProtectionRuleEdited{
+				twintest.WantWrites(t, f.tw, send, twintest.Want{Actor: world.Owner, Payload: prdomain.BranchProtectionRuleEdited{
 					Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Pushers: c.want},
 				}})
 			}
@@ -208,8 +209,8 @@ func TestRestrictionLists(t *testing.T) {
 func TestRestrictionListsRefused(t *testing.T) {
 	t.Parallel()
 	f := pushersFixture(t, prdomain.ActorList{Users: []string{"bob"}, Teams: []string{"movers"}, Apps: []string{"shipper"}})
-	f.append(`{"actor":"owen","type":"collaborator_permission_changed","payload":{"repo":"acme/api","user":"alice","permission":"admin"}}
-{"actor":"owen","type":"team_repo_added","payload":{"org":"acme","team":"security","repo":"acme/api","permission":"write"}}`)
+	f.tell(write.By("owen", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "alice", Permission: orgdomain.CreatorGrant}),
+		write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "security", Repo: "acme/api", Permission: orgdomain.Write}))
 	path := protectionPath("acme/api", "main")
 	const unprocessable, named = http.StatusUnprocessableEntity, http.StatusNotImplemented
 	const cantWrite = `, who can't write to acme/api`
@@ -244,7 +245,7 @@ func TestRestrictionListsRefused(t *testing.T) {
 			want = unimplemented + want
 		}
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, as, path+pushersPart+c.part, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, as, path+pushersPart+c.part, c.body) })
 		if r.Status != c.status || str(t, r.object(t), "message") != want {
 			t.Errorf("%s %s %s: %d %s, want %d %q", c.method, c.part, c.body, r.Status, r.Raw, c.status, want)
 		}
@@ -255,18 +256,17 @@ func TestRestrictionListsRefused(t *testing.T) {
 func TestTooManyPushers(t *testing.T) {
 	t.Parallel()
 	f := pushersFixture(t, prdomain.ActorList{Teams: []string{"movers"}, Apps: []string{"shipper"}})
-	lines, many := make([]string, 0, prdomain.MaxPushers), make([]string, 0, prdomain.MaxPushers)
+	many := make([]string, 0, prdomain.MaxPushers)
 	for i := range prdomain.MaxPushers - 1 {
 		login := fmt.Sprintf("crowd-%d", i)
 		many = append(many, login)
-		lines = append(lines, fmt.Sprintf(`{"actor":%[1]q,"type":"user_created","payload":{"login":%[1]q}}`, login))
+		f.tell(write.By(login, orgdomain.UserCreated{Login: login}))
 	}
-	f.append(strings.Join(lines, "\n"))
 	raw, err := json.Marshal(many)
 	if err != nil {
 		t.Fatal(err)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		wantStatus(t, f.send(http.MethodPut, world.Owner, protectionPath("acme/api", "main")+pushersPart+"/users", string(raw)), http.StatusNotImplemented,
 			unimplemented+"branch protection: pushers naming 101 users, teams and Apps (GitHub allows 100)")
 	})
@@ -279,7 +279,7 @@ func TestRestrictionsPartlyShown(t *testing.T) {
 	t.Parallel()
 	f := pushersFixture(t, prdomain.ActorList{Users: []string{"bob"}, Apps: []string{"shipper"}})
 	path := protectionPath("acme/api", "main")
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		wantStatus(t, f.send(http.MethodPut, world.Owner, path, restricting(`{"users":["bob"],"teams":[]}`)), http.StatusNotImplemented, "")
 	})
 	wantStatus(t, f.send(http.MethodPut, world.Owner, path, restricting(`{"users":["bob"],"teams":["engineering"],"apps":[]}`)), http.StatusOK, "")
@@ -294,7 +294,7 @@ func TestRestrictionsUnderAWildcard(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	path := protectionPath("acme/api", "fix-typo") + pushersPart
-	f.append(pushersEvent(t, "fix-*", prdomain.ActorList{Users: []string{"bob"}}))
+	f.tell(pushersWrite("fix-*", prdomain.ActorList{Users: []string{"bob"}}))
 	r := f.get(world.Owner, path)
 	wantStatus(t, r, http.StatusOK, "")
 	if r.object(t)["users_url"] != "http://twin.test"+path+"/users" || len(subs(t, r.object(t), "users")) != 1 {
@@ -311,7 +311,7 @@ func TestRestrictionsUnderAWildcard(t *testing.T) {
 func TestRestrictedDoors(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(moreWriters)
+	f.tell(moreWriters()...)
 	const refs = "/repos/acme/api/git/refs"
 	tip := str(t, sub(t, f.get(world.Bob, "/repos/acme/api/git/ref/heads/main").object(t), "object"), "sha")
 	parent, ok := subs(t, f.get(world.Bob, "/repos/acme/api/commits/main").object(t), "parents")[0].(map[string]any)
@@ -323,18 +323,14 @@ func TestRestrictedDoors(t *testing.T) {
 	}
 	wantStatus(t, create(world.Bob, "rel/1"), http.StatusCreated, "")
 	wantStatus(t, create(world.Bob, "spare"), http.StatusCreated, "")
-	raw, err := json.Marshal(prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "rel/*", Rule: prdomain.ProtectionRule{
+	f.tell(write.By(world.Owner, prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "rel/*", Rule: prdomain.ProtectionRule{
 		Pushers: &prdomain.ActorList{Users: []string{"alice"}}, BlockCreations: true,
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":` + string(raw) + `}`)
+	}}))
 	const words = "You're not authorized to push to this branch."
 	contents := func(branch string) string {
 		return fmt.Sprintf(`{"message":"Add z","content":"aGkK","branch":%q}`, branch)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		for _, r := range []reply{create(world.Bob, "rel/2"), f.send(http.MethodPost, world.Bob, "/repos/acme/api/branches/spare/rename", `{"new_name":"rel/3"}`)} {
 			if r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, words) {
 				t.Errorf("a creation: %d %s", r.Status, r.Raw)

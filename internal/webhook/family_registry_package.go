@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutPackage is what a registry_package or a package payload is about: the version that was
@@ -27,16 +27,16 @@ const (
 // package's registry. A dist-tag that npm moves is in silent.
 func registryPackage() Family { return Family{Event: "registry_package", Causes: packageCauses()} }
 
-// packageCauses are the events that publish a version, for each of the two webhook
+// packageCauses are the writes that publish a version, for each of the two webhook
 // events GitHub has for it.
-func packageCauses() map[eventlog.Type]Rule {
-	return map[eventlog.Type]Rule{
-		pkgdomain.TypeContainerManifestPushed: after(func(ctx context.Context, t *Tick, p pkgdomain.ContainerManifestPushed) error {
-			return t.owePublished(ctx, pkgdomain.Container, p.Package, p.Manifest.Digest.String(), p.Tag)
+func packageCauses() map[write.Type]Rule {
+	return map[write.Type]Rule{
+		pkgdomain.TypeContainerManifestPushed: after(func(ctx context.Context, c *Cause, p pkgdomain.ContainerManifestPushed) error {
+			return c.owePublished(ctx, pkgdomain.Container, p.Package, p.Manifest.Digest.String(), p.Tag)
 		}),
 		// Its payload has no place for a dist-tag.
-		pkgdomain.TypeNPMVersionPublished: after(func(ctx context.Context, t *Tick, p pkgdomain.NPMVersionPublished) error {
-			return t.owePublished(ctx, pkgdomain.NPM, p.Package, p.Version, "")
+		pkgdomain.TypeNPMVersionPublished: after(func(ctx context.Context, c *Cause, p pkgdomain.NPMVersionPublished) error {
+			return c.owePublished(ctx, pkgdomain.NPM, p.Package, p.Version, "")
 		}),
 	}
 }
@@ -44,14 +44,14 @@ func packageCauses() map[eventlog.Type]Rule {
 // owePublished owes a version's publish to the webhooks on the package's linked
 // repository. The renderer withholds it from one that may not be able to read the
 // package (K5).
-func (t *Tick) owePublished(ctx context.Context, kind pkgdomain.Kind, name, version, tag string) error {
+func (c *Cause) owePublished(ctx context.Context, kind pkgdomain.Kind, name, version, tag string) error {
 	n, err := pkgdomain.ParseName(kind, name)
 	if err != nil {
-		return fmt.Errorf("%s: %w", t.event, err)
+		return fmt.Errorf("%s: %w", c.event, err)
 	}
-	did, err := t.Packages.Published(ctx, n, version, t.Event.Seq)
+	did, err := c.Packages.Published(ctx, n, version, c.Write.Seq)
 	if err != nil {
-		return fmt.Errorf("%s: %w", t.event, err)
+		return fmt.Errorf("%s: %w", c.event, err)
 	}
 	notice := Notice{Action: "published", To: Owner(n.Owner), About: AboutPackage{Package: n, VersionID: did.VersionID, Tag: tag}}
 	if did.RepoID != nil {
@@ -65,5 +65,5 @@ func (t *Tick) owePublished(ctx context.Context, kind pkgdomain.Kind, name, vers
 	case did.RepoID == nil:
 		notice.Withheld = packageUnlinked
 	}
-	return t.Owe(ctx, notice)
+	return c.Owe(ctx, notice)
 }

@@ -1,15 +1,17 @@
 package engine
 
 import (
-	"fmt"
+	"context"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Held is the twin to who holds it: the package that makes the twin, which keeps
-// it to itself. Its methods but Lock, EventTypes and Domains are only for between Lock
+// it to itself. Its methods but Lock are only for between Lock
 // and Unlock, or inside Shell.Exclusive.
 type Held struct{ s *Shell }
 
@@ -20,110 +22,70 @@ func (h Held) Lock() { h.s.mu.Lock() }
 // Unlock lets the twin go.
 func (h Held) Unlock() { h.s.mu.Unlock() }
 
-// Healthy releases what the clock has reached, and fails with ErrBroken if the
-// twin is broken. Exclusive has done it.
-func (h Held) Healthy() error { return h.s.healthy() }
+// CatchUp makes what has fallen due by the clock's now. Exclusive has done it.
+func (h Held) CatchUp() error { return h.s.catchUp() }
 
-// Append is the one append function to a command handler, or to a twin that
-// records what it did itself. It appends one event stamped with the clock's now (a
-// step clock then steps), through eventlog.Log.Append, so the domains check it
-// exactly as they check a seeded event, and the projection has applied it when
-// Append returns: the handler answers from a read after it.
+// Do does writes in order, all of them or none, as one request of somebody's, or as the
+// twin itself. Each happens now, all in one second, unless it has a time of its own
+// (write.Draft), and the clock then steps once. The writes are those asked for, and
+// not what they brought on. The handler answers from a read after it: what the step makes
+// due comes after the answer.
 //
-// A refused event is returned as the log's error (eventlog.ErrInvalid,
-// ErrReference, ErrExists, ErrNotAllowed, wrapped), and nothing is appended or
-// moved. A broken log is ErrBroken.
+// A refusal is the module's own error (write.ErrInvalid, ErrReference, ErrExists,
+// ErrNotAllowed, wrapped), with the index of the draft in failed, and nothing has changed.
+// statedb.ErrFault is a fault of the twin's, and nothing has changed either.
 //
 // A request that writes can't be verified by its read trace: its answer depends
 // on the state before it and changes the state after, so the trace is marked
 // incomplete.
-func (h Held) Append(d eventlog.Draft) (eventlog.Event, error) {
-	if tr := h.Trace(); tr != nil {
-		tr.Incomplete("the request wrote an event")
-	}
-	if _, err := h.s.admits([]eventlog.Draft{d}); err != nil {
-		return eventlog.Event{}, fmt.Errorf("append %s: %w", d.Payload.EventType(), err)
-	}
-	ev, err := h.s.log.Append(d)
-	if err != nil {
-		return eventlog.Event{}, fmt.Errorf("append %s: %w", d.Payload.EventType(), h.s.failure(err))
-	}
-	return ev, nil
+func (h Held) Do(drafts ...write.Draft) (done []write.Write, failed int, err error) {
+	h.incomplete("the request wrote")
+	return h.s.do(drafts)
 }
 
-// Judge is what Append would answer to the draft now: nil, or its error. It records nothing
-// and doesn't step the clock. It is for a handler that has to answer for the state of
-// things before it has read all of a write, or together with what is wrong with the
-// request itself (docs/server.md, "Refusals").
-func (h Held) Judge(d eventlog.Draft) error {
-	if tr := h.Trace(); tr != nil {
-		tr.Incomplete("the request asked the domains")
+// Judge is what Do would refuse a write for now: nil, or its error. It changes nothing. It is
+// for a handler that has to answer for the state of things before it has read all of a
+// write, or together with what is wrong with the request itself (docs/server.md, "Refusals").
+func (h Held) Judge(d write.Draft) error {
+	h.incomplete("the request asked what a write would come to")
+	w := h.s.numbered(h.s.clock.Now(), d)
+	if err := w.Valid(); err != nil {
+		return err
 	}
-	if _, err := h.s.admits([]eventlog.Draft{d}); err != nil {
-		return fmt.Errorf("judge %s: %w", d.Payload.EventType(), err)
-	}
-	if err := h.s.log.Judge(d); err != nil {
-		return fmt.Errorf("judge %s: %w", d.Payload.EventType(), h.s.failure(err))
-	}
-	return nil
+	return h.s.state.Ask(context.Background(), func(db statedb.DB) error {
+		return h.s.state.Check(db, w)
+	})
 }
 
-// AppendAll appends several events all or nothing (eventlog.Log.AppendBatch:
-// rehearsed first, so a refusal leaves the log and the clock as they were): one
-// request that the twin keeps as several causes. Every event is stamped with the
-// clock's now, the same second, and a step clock steps once for the request, as
-// for one event. On a refusal, failed is the index of the draft refused (-1 for a
-// failure that isn't one draft's).
-//
-// A batch that passed its rehearsal can still fail part way, by an observer
-// failing, which breaks the twin: then the events appended before the failure are
-// returned with the error, and the clock steps for them, since the log keeps them.
-func (h Held) AppendAll(drafts []eventlog.Draft) (events []eventlog.Event, failed int, err error) {
+func (h Held) incomplete(why string) {
 	if tr := h.Trace(); tr != nil {
-		tr.Incomplete("the request wrote events")
+		tr.Incomplete(why)
 	}
-	defer h.s.clock.Hold()()
-	// The drafts have a time of their own, before which the log releases only what
-	// is earlier; as a live write they come after what is due this second (Append).
-	if err := h.s.healthy(); err != nil {
-		return nil, -1, err
-	}
-	now := h.s.clock.Now()
-	for i := range drafts {
-		drafts[i].At = now
-	}
-	if i, err := h.s.admits(drafts); err != nil {
-		return nil, i, fmt.Errorf("append %d events: %w", len(drafts), err)
-	}
-	events, failed, err = h.s.log.AppendBatch(drafts)
-	if len(events) > 0 {
-		// Stamped from now and recorded, even if a later one failed.
-		h.s.clock.Advance()
-	}
-	if err != nil {
-		return events, failed, fmt.Errorf("append %d events: %w", len(drafts), h.s.failure(err))
-	}
-	return events, -1, nil
 }
 
-// After are the recorded events with a sequence number above seq.
-func (h Held) After(seq int64) []eventlog.Event { return h.s.log.After(seq) }
+// StepUntil has a clock that steps go on, by whole steps, until a time: for a write that the
+// service takes so long to answer. One that doesn't step stays, as it is the harness's to
+// move. What falls due meanwhile comes after the answer, as Do's step has it.
+func (h Held) StepUntil(at time.Time) {
+	for c := h.s.clock; c.Now().Before(at); {
+		was := c.Now()
+		if c.Advance(); !c.Now().After(was) {
+			return
+		}
+	}
+}
 
-// Seq is the sequence number of the last event recorded, 0 for none.
-func (h Held) Seq() int64 { return int64(h.s.log.Len()) }
+// Clock is the twin's clock, to read. A request's own handler reads it through Shell.Clock.
+func (h Held) Clock() *clock.Clock { return h.s.clock }
 
-// EventTypes are the log's, fixed as the twin is made: asking needs no hold.
-func (h Held) EventTypes() []eventlog.Type { return h.s.proj.EventTypes() }
+// Seq is the number of the last write, 0 for none.
+func (h Held) Seq() int64 { return h.s.state.Applied() }
 
-// Domains are the log's (eventlog.Log.Domains), fixed as the twin is made: asking
-// needs no hold, and asking anything of one does.
-func (h Held) Domains() []eventlog.Domain { return h.s.log.Domains() }
+// NextDue is when time alone brings on something next, if anything.
+func (h Held) NextDue() (at time.Time, ok bool, err error) { return h.s.nextDue() }
 
-// NextDue is when the next scheduled event or deadline is due, if there is one.
-func (h Held) NextDue() (time.Time, bool) { return h.s.log.NextDue() }
-
-// Changes is closed at the next change that something may be waiting for: an
-// event recorded or scheduled, the twin broken, or what Wake was called for. Ask
+// Changes is closed at the next change that something may be waiting for: a
+// write, or what Wake was called for. Ask
 // for it in the same hold of the twin as what was looked at.
 func (h Held) Changes() <-chan struct{} {
 	if h.s.changed == nil {
@@ -132,11 +94,11 @@ func (h Held) Changes() <-chan struct{} {
 	return h.s.changed
 }
 
-// Wake says there was a change that no event says.
+// Wake says there was a change that no write says.
 func (h Held) Wake() { h.s.wake() }
 
 // Trace is the read trace of the request being served, or nil: where a twin
-// records an input a request reads that isn't the projection's or the clock's.
+// records an input a request reads that isn't the state's or the clock's.
 func (h Held) Trace() *readtrace.Trace { return h.s.trace.Load() }
 
 // wake says there was a change. The caller holds the lock.
@@ -145,13 +107,4 @@ func (s *Shell) wake() {
 		close(s.changed)
 		s.changed = nil
 	}
-}
-
-// waker wakes who waits at every event, and is the last of the log's observers.
-type waker struct{ s *Shell }
-
-// Observe implements eventlog.Observer.
-func (w waker) Observe(eventlog.Event) error {
-	w.s.wake()
-	return nil
 }

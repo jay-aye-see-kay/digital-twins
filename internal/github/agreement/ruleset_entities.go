@@ -6,7 +6,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Rulesets (card 231): REST's repos/get-repo-rulesets and
@@ -16,25 +20,18 @@ import (
 
 // tellRulesets gives the checks shard's world its rulesets: two with rules on
 // acme/api's main, where a protection rule is too (so R18's refusal doesn't come
-// up), which between them have every type the domain takes and every parameter;
+// up), which between them have every type the check takes and every parameter;
 // one on a branch that isn't there, which names a team that not everyone sees; one
 // without rules that names who gets past it, and on another repository a disabled
 // one. Every optional parameter is sent, since what one left out reads back as is
 // refused by name over GraphQL (R16).
 func tellRulesets(en *env) {
 	en.t.Helper()
-	made := func(actor, repo, says string) string {
-		return `{"actor":"` + actor + `","type":"repository_ruleset_created","payload":{"repo":"` + repo + `","ruleset":{` + says + `}}}` + "\n"
-	}
-	en.appendEvents(made(world.Owner, world.RepoAPI, `"name":"trunk","enforcement":"active","include":["~DEFAULT_BRANCH"],"exclude":["refs/heads/old/*"],"rules":{`+
-		`"pull_request":{"reviews":{"approvals":2,"dismiss_stale":true,"code_owners":true,"last_push":true,"dismissers":{"users":["bob"]}},"conversations":true,"methods":["squash","rebase"],"extra_approval":true},`+
-		`"checks":{"strict":true,"required":[{"context":"ci/docs"},{"context":"gate","app_id":`+fmt.Sprintf("%.0f", en.checks.appID)+`}],"not_on_create":true},`+
-		`"creation":true,"deletion":true,"non_fast_forward":true,"linear_history":true,"signatures":true,"update":{"fetch_and_merge":true}}`) +
-		made(world.Owner, world.RepoAPI, `"name":"Keep main","enforcement":"active","include":["refs/heads/ma*","refs/heads/release"],"rules":{`+
-			`"pull_request":{"reviews":{},"extra_approval":false},"checks":{"required":[{"context":"ci/build"}],"not_on_create":false},"deletion":true,"update":{"fetch_and_merge":false}}`) +
-		made(world.Owner, world.RepoAPI, `"name":"next","enforcement":"active","include":["refs/heads/next"],"rules":{"pull_request":{"reviews":{"approvals":1,"dismissers":{"teams":["`+world.TeamEng+`"]}},"methods":["merge"],"extra_approval":false},"update":{"fetch_and_merge":false}}`) +
-		made(world.Owner, world.RepoAPI, `"name":"open","enforcement":"active","include":["~ALL"],"rules":{},"bypass":[{"role":"admin","mode":"always"},{"team":"platform","mode":"pull_request"},{"app":"`+world.CIApp+`","mode":"always"},{"user":"bob","mode":"pull_request"}]`) +
-		made(world.Frank, world.RepoDotfiles, `"name":"off","enforcement":"disabled","include":["~ALL"],"rules":{"deletion":true}`))
+	en.tell(write.By(world.Owner, prdomain.RepositoryRulesetCreated{Repo: world.RepoAPI, Ruleset: prdomain.Ruleset{Name: "trunk", Enforcement: prdomain.EnforcementActive, Include: []string{"~DEFAULT_BRANCH"}, Exclude: []string{"refs/heads/old/*"}, Rules: prdomain.RulesetRules{PullRequest: &prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Approvals: 2, DismissStale: true, CodeOwners: true, LastPush: true, Dismissers: &prdomain.ActorList{Users: []string{"bob"}}}, Conversations: true, Methods: []gitmodel.MergeMethod{gitmodel.Squash, gitmodel.Rebase}, ExtraApproval: new(true)}, Checks: &prdomain.RulesetChecks{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/docs"}, {Context: "gate", AppID: new(int64(en.checks.appID))}}, NotOnCreate: new(true)}, Deletion: true, NonFastForward: true, LinearHistory: true, Signatures: true, Creation: true, Update: &prdomain.UpdateRule{FetchAndMerge: new(true)}}}}),
+		write.By(world.Owner, prdomain.RepositoryRulesetCreated{Repo: world.RepoAPI, Ruleset: prdomain.Ruleset{Name: "Keep main", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/ma*", "refs/heads/release"}, Rules: prdomain.RulesetRules{PullRequest: &prdomain.PullRequestRule{ExtraApproval: new(false)}, Checks: &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "ci/build"}}, NotOnCreate: new(false)}, Deletion: true, Update: &prdomain.UpdateRule{FetchAndMerge: new(false)}}}}),
+		write.By(world.Owner, prdomain.RepositoryRulesetCreated{Repo: world.RepoAPI, Ruleset: prdomain.Ruleset{Name: "next", Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/next"}, Rules: prdomain.RulesetRules{PullRequest: &prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Approvals: 1, Dismissers: &prdomain.ActorList{Teams: []string{world.TeamEng}}}, Methods: []gitmodel.MergeMethod{gitmodel.MergeCommit}, ExtraApproval: new(false)}, Update: &prdomain.UpdateRule{FetchAndMerge: new(false)}}}}),
+		write.By(world.Owner, prdomain.RepositoryRulesetCreated{Repo: world.RepoAPI, Ruleset: prdomain.Ruleset{Name: "open", Enforcement: prdomain.EnforcementActive, Include: []string{"~ALL"}, Bypass: []prdomain.BypassActor{{Role: orgdomain.CreatorGrant, Mode: prdomain.BypassAlways}, {Team: "platform", Mode: prdomain.BypassPullRequest}, {App: world.CIApp, Mode: prdomain.BypassAlways}, {User: "bob", Mode: prdomain.BypassPullRequest}}}}),
+		write.By(world.Frank, prdomain.RepositoryRulesetCreated{Repo: world.RepoDotfiles, Ruleset: prdomain.Ruleset{Name: "off", Enforcement: prdomain.EnforcementDisabled, Include: []string{"~ALL"}, Rules: prdomain.RulesetRules{Deletion: true}}}))
 }
 
 var rulesetItemCols = []column{

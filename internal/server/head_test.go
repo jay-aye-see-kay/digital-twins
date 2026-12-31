@@ -11,10 +11,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // newLater is newManual once both API versions exist.
@@ -194,11 +196,11 @@ func TestHeadRootLength(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, []byte(seed))
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: people(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(tw, WithAPIURL("https://api.github.com"))
+	h, err := New(tw.Twin, WithAPIURL("https://api.github.com"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,12 +238,10 @@ func TestHeadSharedCache(t *testing.T) {
 	t.Parallel()
 	f := newManual(t)
 	const path = "/repos/acme/web"
-	f.do(http.MethodPost, "/_twin/consistency", "", `{"anonymous_cache":60}`)
+	f.do(http.MethodPut, "/__control/consistency", "", `{"anonymous_cache":60}`)
 	turn := func(visibility string) {
 		t.Helper()
-		if r := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"alice","type":"repo_visibility_changed","payload":{"repo":"acme/web","visibility":"`+visibility+`"}}`); r.status != http.StatusOK {
-			t.Fatalf("%s: %d %s", visibility, r.status, r.body)
-		}
+		f.tell(write.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Visibility(visibility)}))
 	}
 	if r := f.ask(http.MethodHead, path, ""); r.status != http.StatusOK {
 		t.Fatalf("HEAD: %d, want 200", r.status)

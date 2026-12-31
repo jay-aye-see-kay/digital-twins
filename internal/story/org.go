@@ -3,7 +3,7 @@ package story
 import (
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // Org is an organisation in the story. By default its owner, the user who
@@ -51,14 +51,14 @@ func (o *Org) By(owner string) *Org {
 	return o
 }
 
-// At sets the time of the next event, the creation if it is still waiting.
+// At sets the time of the next write, the creation if it is still waiting.
 func (o *Org) At(t time.Time) *Org {
 	o.w.setCursor(t)
 	return o
 }
 
 // Member makes login a member: an owner invites them and they accept, two
-// events. The user must exist.
+// writes. The user must exist.
 func (o *Org) Member(login string) *Member {
 	o.w.settle()
 	o.w.emit(o.actor, orgdomain.MemberInvited{Org: o.login, Invitee: login, Role: orgdomain.RoleMember})

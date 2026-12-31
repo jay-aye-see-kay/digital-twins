@@ -6,10 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Branch protection over REST (card 167,
@@ -18,20 +20,24 @@ import (
 // is an owner, bob has write on both, dana sees only acme/api.
 
 const (
-	noProtection   = `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null}`
-	oneApproval    = `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":{"required_approving_review_count":1},"restrictions":null}`
-	reviewsPart    = "/required_pull_request_reviews"
-	checksPart     = "/required_status_checks"
-	contextsPart   = checksPart + "/contexts"
-	enforcePart    = "/enforce_admins"
-	signedPart     = "/required_signatures"
-	pushersPart    = "/restrictions"
-	unimplemented  = "not implemented: "
-	noAppGrant     = "Resource not accessible by integration"
-	onTeam         = `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}`
+	noProtection  = `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null}`
+	oneApproval   = `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":{"required_approving_review_count":1},"restrictions":null}`
+	reviewsPart   = "/required_pull_request_reviews"
+	checksPart    = "/required_status_checks"
+	contextsPart  = checksPart + "/contexts"
+	enforcePart   = "/enforce_admins"
+	signedPart    = "/required_signatures"
+	pushersPart   = "/restrictions"
+	unimplemented = "not implemented: "
+	noAppGrant    = "Resource not accessible by integration"
+
 	needsAdmin     = "Must have admin rights to Repository."
 	msgPlainAbsent = "Not Found"
 )
+
+func onTeam() []write.Draft {
+	return []write.Draft{write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10})}
+}
 
 func protectionPath(repo, branch string) string {
 	return "/repos/" + repo + "/branches/" + branch + "/protection"
@@ -77,7 +83,7 @@ func protectionCalls() []struct{ method, part, body string } {
 }
 
 // refusedOnAll sends them all and wants each refused with nothing
-// appended: a read as read says, a write as write says.
+// written: a read as read says, a write as write says.
 func (f *fixture) refusedOnAll(login, repo, branch string, read, write answer) {
 	f.t.Helper()
 	for _, c := range protectionCalls() {
@@ -86,7 +92,7 @@ func (f *fixture) refusedOnAll(login, repo, branch string, read, write answer) {
 			want = read
 		}
 		var r reply
-		twintest.WantNothingAppended(f.t, f.tw, func() { r = f.send(c.method, login, protectionPath(repo, branch)+c.part, c.body) })
+		twintest.WantNoWrite(f.t, f.tw, func() { r = f.send(c.method, login, protectionPath(repo, branch)+c.part, c.body) })
 		if r.Status != want.status || str(f.t, r.object(f.t), "message") != want.message {
 			f.t.Errorf("%s %s as %q: %d %s, want %d %s", c.method, protectionPath(repo, branch)+c.part, login, r.Status, r.Raw, want.status, want.message)
 		}
@@ -104,7 +110,7 @@ type answer struct {
 func TestProtectionWho(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(onTeam)
+	f.tell(onTeam()...)
 	wantStatus(t, f.send(http.MethodPut, world.Owner, protectionPath("acme/ops", "main"), oneApproval), http.StatusOK, "")
 	absent, forbidden := answer{http.StatusNotFound, msgPlainAbsent}, answer{http.StatusForbidden, needsAdmin}
 	anonymous := answer{http.StatusUnauthorized, "Requires authentication"}
@@ -142,9 +148,9 @@ func TestProtectionApps(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppWriters(t)
 	for slug, grant := range map[string]string{"ruler": "write", "looker": "read"} {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme","permissions":{"administration":%[2]q,"contents":"read","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"selected","repositories":["shop","api"],"permissions":{"administration":%[2]q,"contents":"read","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"%[1]s-token","login":"%[1]s[bot]"}}`, slug, grant))
+		f.tell(write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", Permissions: map[string]string{"administration": grant, "contents": "read", "metadata": "read"}}),
+			write.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop", "api"}, Permissions: map[string]string{"administration": grant, "contents": "read", "metadata": "read"}}),
+			write.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}))
 	}
 	const ruler, looker = "token:ruler-token", "token:looker-token"
 	noGrant, absent := answer{http.StatusForbidden, noAppGrant}, answer{http.StatusNotFound, msgPlainAbsent}
@@ -152,10 +158,10 @@ func TestProtectionApps(t *testing.T) {
 	for _, repo := range []string{world.RepoShop, world.RepoAPI} {
 		main := protectionPath(repo, "main")
 		var r reply
-		evs := twintest.Appended(t, f.tw, func() { r = f.send(http.MethodPut, ruler, main, oneApproval) })
+		writes := twintest.Wrote(t, f.tw, func() { r = f.send(http.MethodPut, ruler, main, oneApproval) })
 		wantStatus(t, r, http.StatusOK, "")
-		if len(evs) != 1 || evs[0].Actor != "ruler[bot]" {
-			t.Errorf("%s: appended %v", repo, evs)
+		if len(writes) != 1 || writes[0].Actor != "ruler[bot]" {
+			t.Errorf("%s: wrote %v", repo, writes)
 		}
 		if got := f.get(looker, main); got.Status != http.StatusOK || got.Raw != r.Raw {
 			t.Errorf("%s as an App that reads: %d %s, want %s", repo, got.Status, got.Raw, r.Raw)
@@ -167,7 +173,7 @@ func TestProtectionApps(t *testing.T) {
 		wantStatus(t, f.send(http.MethodDelete, ruler, main, ""), http.StatusNoContent, "")
 	}
 
-	apps := apptest.New(t, f.tw, func(method, path, bearer, body string) (int, string) {
+	apps := apptest.New(t, f.tw.Twin, func(method, path, bearer, body string) (int, string) {
 		r := f.send(method, "token:"+bearer, path, body)
 		return r.Status, r.Raw
 	})
@@ -190,7 +196,7 @@ func TestProtectionPlan(t *testing.T) {
 	f.refusedOnAll(world.Bob, "acme/ops", "main", answer{http.StatusNotFound, msgPlainAbsent}, answer{http.StatusForbidden, needsAdmin})
 	wantStatus(t, f.get(world.Owner, protectionPath("acme/api", "main")), http.StatusOK, "")
 
-	f.append(onTeam)
+	f.tell(onTeam()...)
 	unprotected, noReviews := answer{http.StatusNotFound, "Branch not protected"}, "Required pull request reviews not enabled"
 	ops := protectionPath("acme/ops", "main")
 	wantStatus(t, f.get(world.Owner, ops), unprotected.status, unprotected.message)
@@ -209,10 +215,10 @@ func TestProtectionPlan(t *testing.T) {
 func TestProtectionWithoutARule(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(onTeam)
+	f.tell(onTeam()...)
 	noBranch := answer{http.StatusNotFound, "Branch not found"}
 	for _, repo := range []string{"acme/api", "acme/ops"} {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":%q,"pattern":"gone/*","rule":{"reviews":{"approvals":1}}}}`, repo))
+		f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: repo, Pattern: "gone/*", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}))
 		f.refusedOnAll(world.Owner, repo, "no-such-branch", noBranch, noBranch)
 		f.refusedOnAll(world.Owner, repo, "gone%2F%2A", noBranch, noBranch)
 
@@ -228,8 +234,8 @@ func TestProtectionWithoutARule(t *testing.T) {
 			}
 		}
 	}
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
+	twintest.WantNoWrite(t, f.tw, func() {
 		wantStatus(t, f.send(http.MethodPut, world.Owner, protectionPath("acme/api", "main"), oneApproval), http.StatusForbidden, msgArchived)
 	})
 }
@@ -282,14 +288,14 @@ func TestProtectionShape(t *testing.T) {
 	}
 }
 
-// TestProtectionEvents: each write is one event with the whole rule, and one
+// TestProtectionWrites: each write is one event with the whole rule, and one
 // that changes nothing is none.
-func TestProtectionEvents(t *testing.T) {
+func TestProtectionWrites(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	main := protectionPath("acme/api", "main")
 	reviewed := func(r prdomain.ReviewRule) prdomain.ProtectionRule { return prdomain.ProtectionRule{Reviews: &r} }
-	event := func(p any) twintest.Want {
+	makes := func(p any) twintest.Want {
 		switch p := p.(type) {
 		case prdomain.BranchProtectionRuleCreated:
 			return twintest.Want{Actor: world.Owner, Payload: p}
@@ -298,7 +304,7 @@ func TestProtectionEvents(t *testing.T) {
 		case prdomain.BranchProtectionRuleDeleted:
 			return twintest.Want{Actor: world.Owner, Payload: p}
 		}
-		t.Fatalf("no such event: %T", p)
+		t.Fatalf("no such write: %T", p)
 		return twintest.Want{}
 	}
 	const repo = "acme/api"
@@ -320,9 +326,9 @@ func TestProtectionEvents(t *testing.T) {
 		var r reply
 		send := func() { r = f.send(c.method, world.Owner, c.path, c.body) }
 		if c.want == nil {
-			twintest.WantNothingAppended(t, f.tw, send)
+			twintest.WantNoWrite(t, f.tw, send)
 		} else {
-			twintest.WantAppended(t, f.tw, send, event(c.want))
+			twintest.WantWrites(t, f.tw, send, makes(c.want))
 		}
 		if r.Status/100 != 2 {
 			t.Errorf("%s: %d %s", c.name, r.Status, r.Raw)
@@ -375,7 +381,7 @@ func TestProtectionBodies(t *testing.T) {
 		{checks(`{"strict":true,"checks":[{"context":"a","app_id":null}]}`), http.StatusNotImplemented, ""},
 	} {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, main, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, main, c.body) })
 		if r.Status != c.status || c.message != "" && str(t, r.object(t), "message") != c.message {
 			t.Errorf("%s: %d %s, want %d %q", c.body, r.Status, r.Raw, c.status, c.message)
 		}
@@ -424,7 +430,7 @@ func TestProtectionRequiredChecks(t *testing.T) {
 	for _, part := range []string{`"contexts":[%q]`, `"checks":[{"context":%q}]`} {
 		want(fmt.Sprintf(part, "reported"), ciID)
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = send(fmt.Sprintf(part, "by-app")) })
+		twintest.WantNoWrite(t, f.tw, func() { r = send(fmt.Sprintf(part, "by-app")) })
 		wantStatus(t, r, http.StatusNotImplemented, unimplemented+`which App GitHub pins the required check "by-app" to: an App has reported it only as a commit status (give its app_id in checks, or -1 for any)`)
 	}
 	want(`"checks":[{"context":"reported","app_id":-1}]`, nil)
@@ -441,7 +447,7 @@ func TestProtectionUnderAWildcard(t *testing.T) {
 	const fix = "fix-typo"
 	path := protectionPath("acme/api", fix)
 	wantStatus(t, f.get(world.Owner, path), http.StatusNotFound, "Branch not protected")
-	f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"fix-*","rule":{"reviews":{"approvals":3}}}}`)
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "fix-*", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 3}}}))
 	wild := f.get(world.Owner, path)
 	wantStatus(t, wild, http.StatusOK, "")
 	if o := wild.object(t); o["url"] != "http://twin.test"+path || sub(t, o, "required_pull_request_reviews")["required_approving_review_count"] != 3.0 {
@@ -450,13 +456,13 @@ func TestProtectionUnderAWildcard(t *testing.T) {
 	wantStatus(t, f.get(world.Owner, path+reviewsPart), http.StatusOK, "")
 	for _, c := range protectionCalls() {
 		if c.method != http.MethodGet && (c.method != http.MethodPut || c.part != "") {
-			twintest.WantNothingAppended(t, f.tw, func() {
+			twintest.WantNoWrite(t, f.tw, func() {
 				wantStatus(t, f.send(c.method, world.Owner, path+c.part, c.body), http.StatusNotImplemented,
 					unimplemented+`changing the protection of a branch whose rule is a wildcard, "fix-*"`)
 			})
 		}
 	}
-	twintest.WantAppended(t, f.tw, func() { wantStatus(t, f.send(http.MethodPut, world.Owner, path, noProtection), http.StatusOK, "") },
+	twintest.WantWrites(t, f.tw, func() { wantStatus(t, f.send(http.MethodPut, world.Owner, path, noProtection), http.StatusOK, "") },
 		twintest.Want{Actor: world.Owner, Payload: prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: fix}})
 	wantStatus(t, f.get(world.Owner, path+reviewsPart), http.StatusNotFound, "Required pull request reviews not enabled")
 	wantStatus(t, f.send(http.MethodDelete, world.Owner, path, ""), http.StatusNoContent, "")

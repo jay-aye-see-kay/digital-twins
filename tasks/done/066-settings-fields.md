@@ -44,7 +44,7 @@ Done 2026-12-08, offline from `captures/` and the specs. It finishes the WIP com
   - `orgs.settings` and `repos.settings` are JSON columns written whole and changed by `changeJSON`. `base_permission` is a generated column.
   - New `repos.network_id` (for `network_count`) and `repos.size`. Size is derived by the pull request module's new `repo_size` system (`prproj/size.go`): the distinct file contents in KB, rounded up, recomputed over the fork network after an event that can add commits.
   - `projection.Spec.Sum` and `Paged.Sum` give a listing's sum beside its total (`totalDiskUsage`).
-  - The reasoning is in [projection](../../docs/projection.md) "Decisions".
+  - The reasoning is in [projection](../../docs/state.md) "Decisions".
 - **REST.**
   - `orgs/get` serves every field of the description in its three tiers: everyone, member (with nulls for the owner-only values) and owner (`orgFull`, `memberSettings`, `ownerSettings`).
   - `repos/get` and the repository lists serve the settings, `size`, `license` (a null constant), `network_count`, `temp_clone_token`, `custom_properties` (`{}` for an organisation's repository) and `security_and_analysis`. The merge group goes to push viewers only, and `use_squash_pr_title_as_default` is on 2022-11-28 only.
@@ -74,7 +74,7 @@ Done 2026-12-08, offline from `captures/` and the specs. It finishes the WIP com
   - REST `settings_test.go`: `TestOrgSettingsTiers`, `TestRepoSettingsFields`, `TestForkNetworkFields`.
   - GraphQL `settings_test.go`.
   - Updated shape tests.
-- **Docs.** [REST organisation](../../docs/rest-organisation.md), [GraphQL organisation](../../docs/graphql-organisation.md), [projection](../../docs/projection.md), [API agreement](../../docs/api-agreement.md) and [fidelity](../../docs/fidelity.md).
+- **Docs.** [REST organisation](../../docs/rest-organisation.md), [GraphQL organisation](../../docs/graphql-organisation.md), [projection](../../docs/state.md), [API agreement](../../docs/api-agreement.md) and [fidelity](../../docs/fidelity.md).
 - **Believed, not captured.** Each would be confirmed by:
   - every GraphQL field here, including who sees it (no recording asks for any of them): the 13 `Repository` fields, `totalDiskUsage` and `organizationBillingEmail`, as an owner, a member, a reader and a non-member;
   - a changed value for each setting (every lab setting is still its default): card 073's `org-writes.sh`, then a read of `orgs/get` and `repos/get`;

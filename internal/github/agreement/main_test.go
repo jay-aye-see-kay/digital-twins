@@ -23,7 +23,7 @@ var errWriteUnsent = errors.New("agreement: no writes test sends")
 
 // everyWriteSent is the check that exempts writes from the coverage lists
 // (coverage_test.go): every write the twin implements (the operations table's
-// rows with events) was sent by some test of this package, a writes test
+// rows with writes) was sent by some test of this package, a writes test
 // (writes_<domain>_test.go) that reads what it did back through both APIs.
 // Only a whole run can tell, so with -run, -skip or -list it says nothing.
 func everyWriteSent() error {

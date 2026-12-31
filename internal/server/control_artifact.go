@@ -13,9 +13,12 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
+
+// artifactsPath is where a job's artifacts are left, whose zip is the body.
+const artifactsPath = "/__control/runner/artifacts"
 
 // What is wrong with a request to have a job leave an artifact.
 var (
@@ -41,21 +44,28 @@ func (c *ownControl) jobArtifact(w http.ResponseWriter, r *http.Request) {
 		control.Fail(w, fmt.Errorf("%w: want the job's ID and a name, such as ?job=292&name=junit&retention_days=5, and the zip as the body: %w", control.ErrBadRequest, err))
 		return
 	}
-	data, err := io.ReadAll(r.Body)
+	// Of any size, and as slow as it comes: the twin is held for a chunk at a time.
+	zip, err := c.twin.Blobs().Upload()
 	if err != nil {
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			err = fmt.Errorf("%w. Put a larger one at /_twin/blobs/{digest}, and name it in the job's report", err)
-		}
+		control.Fail(w, err)
+		return
+	}
+	defer zip.Cancel() //nolint:errcheck // the twin's own fault, which whoever wrote has met too
+	if _, err := io.Copy(zip, r.Body); err != nil {
 		control.Fail(w, fmt.Errorf("%w: read the zip: %w", control.ErrBadRequest, err))
 		return
 	}
-	a, repo, err := c.twin.JobArtifact(r.Context(), job, prdomain.JobArtifact{Name: name, RetentionDays: days}, data)
+	if err := zip.Flush(); err != nil {
+		control.Fail(w, err)
+		return
+	}
+	a, repo, err := c.twin.JobArtifact(r.Context(), job, prdomain.JobArtifact{Name: name, RetentionDays: days}, zip)
 	if err != nil {
 		control.Fail(w, err)
 		return
 	}
 	control.WriteJSON(w, http.StatusCreated, jobArtifactJSON{
-		ID: a.ID, Name: a.Name, Digest: a.Digest, Size: a.Size, ExpiresAt: projection.FormatTime(a.ExpiresAt), Repository: repo, Job: job,
+		ID: a.ID, Name: a.Name, Digest: a.Digest, Size: a.Size, ExpiresAt: statedb.FormatTime(a.ExpiresAt), Repository: repo, Job: job,
 	})
 }
 
@@ -99,7 +109,7 @@ type runArtifactJSON struct {
 	URL     string `json:"archive_download_url,omitempty"`
 }
 
-// runArtifacts is GET /_twin/actions/artifacts?job=<ID>: what the jobs of the job's run have
+// runArtifacts is GET /__control/runner/artifacts?job=<ID>: what the jobs of the job's run have
 // left so far, the newest first. GitHub tells a runner so in a protocol of its own
 // (docs/actions.md#artifacts).
 func (c *ownControl) runArtifacts(w http.ResponseWriter, r *http.Request) {
@@ -119,7 +129,7 @@ func (c *ownControl) runArtifacts(w http.ResponseWriter, r *http.Request) {
 	}{Artifacts: []runArtifactJSON{}}
 	for _, a := range list {
 		item := runArtifactJSON{ID: a.ID, Name: a.Name, Size: a.Size, Digest: a.Digest.String(), Expired: a.Expired(now)}
-		if c.artifacts != nil && !item.Expired {
+		if !item.Expired {
 			item.URL = "http://" + r.Host + c.artifacts.Link(a.ID, a.Name, now)
 		}
 		out.Artifacts = append(out.Artifacts, item)

@@ -16,20 +16,21 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ErrReplay means the replay itself failed (the twin wouldn't start, or the
 // control plane refused the clock), as opposed to finding divergences.
 var ErrReplay = errors.New("replay failed")
 
-// A World is what a recording replays against: a seed that holds the
-// scenario's history with GitHub's times, and the token each persona sends.
+// A World is what a recording replays against: the scenario's history with
+// GitHub's times, and the token each persona sends.
 type World struct {
-	Seed []byte
+	Writes []write.Draft
 	// Tokens maps a capture's persona to the bearer token the twin knows
 	// it by. A persona missing from it sends no Authorization header.
 	Tokens map[string]string
@@ -42,19 +43,12 @@ type World struct {
 	// capture sent the one GitHub made.
 	Minted map[string]bool
 	// Faults are fault rules (docs/faults.md) scripted through
-	// POST /_twin/faults before the first step, so a step can compare a
+	// POST /__control/faults before the first step, so a step can compare a
 	// scripted fault with an error GitHub was captured giving.
 	Faults []string
 	// Wrap, when set, wraps the twin's handler, so a test can stand in for a
 	// write operation the twin doesn't implement yet (TestWriteMovesToReplay).
 	Wrap func(http.Handler) http.Handler
-	// Feed holds back every line of Seed dated after the first step, and
-	// appends it through the control plane when the clock reaches it, in
-	// between the steps. It is how the twin's own writes and the lab's
-	// events become one stream in time order (docs/fidelity.md#writes):
-	// events refer to what they create by sequence number, so a live write
-	// has to take the place in the order its lab act would have.
-	Feed bool
 	// Implements says whether the twin implements a write operation (REST's
 	// operationId, GraphQL's Mutation.field). A step whose answer is "not
 	// implemented" for one of them fails the replay: the table of
@@ -85,8 +79,8 @@ const WhereRequest = "request"
 // each to the origin it names, with the twin's clock set to the moment GitHub
 // answered it (sentAt), and compares
 // every response with GitHub's. A write is sent like a read, as its persona,
-// at its time: if the twin implements it, it makes the event; if not, it
-// answers "not implemented" and the world's seed holds the event the lab
+// at its time: if the twin implements it, it makes the write; if not, it
+// answers "not implemented" and the world has the write the lab
 // told in its place (docs/fidelity.md#writes). topic names a step's area from
 // its cause.
 func Replay(ctx context.Context, rec *Recording, world World, topic func(Step) string) ([]StepResult, error) {
@@ -100,14 +94,14 @@ func Replay(ctx context.Context, rec *Recording, world World, topic func(Step) s
 	}
 	defer r.close()
 	for _, rule := range world.Faults {
-		if err := r.control(ctx, "/_twin/faults", rule); err != nil {
+		if err := r.control(ctx, "/__control/faults", rule); err != nil {
 			return nil, err
 		}
 	}
 	b := newBinder()
 	var out []StepResult
 	for _, s := range rec.Steps {
-		if err := r.feed(ctx, s); err != nil {
+		if err := r.feed(s); err != nil {
 			return nil, fmt.Errorf("%s step %d: %w", rec.Header.Recording, s.N, err)
 		}
 		res, err := r.step(ctx, b, s)
@@ -125,10 +119,10 @@ func Replay(ctx context.Context, rec *Recording, world World, topic func(Step) s
 		}
 		out = append(out, res)
 	}
-	if err := r.feedRest(ctx); err != nil {
-		return nil, fmt.Errorf("%s: %w", rec.Header.Recording, err)
+	if len(world.Faults) > 0 {
+		return out, nil // the rules have taken numbers, which moves those that the rest of the lab refers to
 	}
-	if err := r.noDrops(ctx); err != nil {
+	if err := r.feedRest(); err != nil {
 		return nil, fmt.Errorf("%s: %w", rec.Header.Recording, err)
 	}
 	return out, nil
@@ -149,21 +143,14 @@ type replayer struct {
 	tokens     map[string]string
 	jwts       map[string]func(at time.Time) (string, error)
 	minted     map[string]bool
-	made       string     // the installation token the twin last made (World.Minted)
-	now        time.Time  // the twin's clock, as this replayer last set it
-	later      []feedLine // lab lines held back, in order (World.Feed)
+	made       string        // the installation token the twin last made (World.Minted)
+	now        time.Time     // the twin's clock, as this replayer last set it
+	later      []write.Draft // the lab's writes held back, in order (newReplayer)
 	implements func(op string) bool
 	refused    map[int]string // World.Refused
 
-	registries  map[string]*httptest.Server // by origin, those the recording uses
-	removeBlobs func()                      // the registries' bytes
-	declined    map[int]string              // by step, what a registry said it doesn't implement
-}
-
-// A feedLine is one seed line held back until the clock reaches its time.
-type feedLine struct {
-	at   time.Time
-	line []byte // without its "seq", which an appended event must not have
+	registries map[string]*httptest.Server // by origin, those the recording uses
+	declined   map[int]string              // by step, what a registry said it doesn't implement
 }
 
 // ErrOffline means the replay was about to send a request somewhere other
@@ -185,29 +172,37 @@ func (t twinOnly) RoundTrip(req *http.Request) (*http.Response, error) {
 	return t.next.RoundTrip(req) //nolint:wrapcheck // the twin's own answer, passed through
 }
 
+// newReplayer starts a twin with the world's writes up to the first step. Those after it are done
+// when the clock reaches each, in between the steps (feed). It is how the twin's own writes and
+// the lab's become one stream in time order (docs/fidelity.md#writes): a write refers to what
+// another made by its sequence number, so a live write has to take the place in the order its lab
+// act would have.
 func newReplayer(world World, start time.Time, rec *Recording) (*replayer, error) {
-	clk, err := clock.NewManual(start)
+	head := slices.IndexFunc(world.Writes, func(d write.Draft) bool { return d.At.After(start) })
+	if head < 0 {
+		head = len(world.Writes)
+	}
+	began := start
+	if head > 0 {
+		began = world.Writes[0].At
+	}
+	clk, err := clock.NewManual(began)
 	if err != nil {
 		return nil, fmt.Errorf("%w: clock: %w", ErrReplay, err)
 	}
-	seed, later, err := splitSeed(world, start)
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1)})
 	if err != nil {
-		return nil, err
-	}
-	blobs, removeBlobs, err := openBlobs(rec)
-	if err != nil {
-		return nil, err
-	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: blobs})
-	if err != nil {
-		removeBlobs()
 		return nil, fmt.Errorf("%w: twin: %w", ErrReplay, err)
+	}
+	if _, i, err := tw.Do(world.Writes[:head]...); err != nil {
+		return nil, errors.Join(fmt.Errorf("%w: write %d of the world: %w", ErrReplay, i+1, err), tw.Close())
+	}
+	if _, err := tw.SetClock(start); err != nil {
+		return nil, errors.Join(fmt.Errorf("%w: clock: %w", ErrReplay, err), tw.Close())
 	}
 	h, err := server.New(tw, server.WithAPIURL(githubAPI))
 	if err != nil {
-		err = errors.Join(fmt.Errorf("%w: server: %w", ErrReplay, err), tw.Close())
-		removeBlobs()
-		return nil, err
+		return nil, errors.Join(fmt.Errorf("%w: server: %w", ErrReplay, err), tw.Close())
 	}
 	if world.Wrap != nil {
 		h = world.Wrap(h)
@@ -227,8 +222,8 @@ func newReplayer(world World, start time.Time, rec *Recording) (*replayer, error
 	}
 	return &replayer{
 		tw: tw, srv: srv, client: client, tokens: world.Tokens, jwts: world.JWTs, minted: world.Minted,
-		now: start, later: later, implements: world.Implements, refused: world.Refused,
-		registries: registries, removeBlobs: removeBlobs, declined: map[int]string{},
+		now: start, later: world.Writes[head:], implements: world.Implements, refused: world.Refused,
+		registries: registries, declined: map[int]string{},
 	}, nil
 }
 
@@ -238,7 +233,6 @@ func (r *replayer) close() {
 		s.Close()
 	}
 	_ = r.tw.Close()
-	r.removeBlobs()
 }
 
 func (r *replayer) step(ctx context.Context, b *binder, s Step) (StepResult, error) {
@@ -427,7 +421,7 @@ func (r *replayer) setClock(ctx context.Context, t time.Time) error {
 		return nil
 	}
 	r.now = t
-	return r.control(ctx, "/_twin/clock", fmt.Sprintf(`{"set": %q}`, t.Format(time.RFC3339)))
+	return r.control(ctx, "/__control/clock", fmt.Sprintf(`{"set": %q}`, t.Format(time.RFC3339)))
 }
 
 // control posts body to a control endpoint, which must accept it.
@@ -587,105 +581,37 @@ func standIn(b *binder, s string) (string, string) {
 	}), ""
 }
 
-// splitSeed is the part of the world's seed to load at the start, and the
-// lines to feed later. Without Feed, all of it is loaded, and the twin
-// schedules what is dated after the first step.
-func splitSeed(world World, start time.Time) ([]byte, []feedLine, error) {
-	if !world.Feed {
-		return world.Seed, nil, nil
-	}
-	var head bytes.Buffer
-	var later []feedLine
-	for i, line := range bytes.Split(bytes.TrimSuffix(world.Seed, []byte("\n")), []byte("\n")) {
-		var m map[string]json.RawMessage
-		if err := json.Unmarshal(line, &m); err != nil {
-			return nil, nil, fmt.Errorf("%w: seed line %d: %w", ErrReplay, i+1, err)
-		}
-		var at time.Time
-		if err := json.Unmarshal(m["at"], &at); err != nil {
-			return nil, nil, fmt.Errorf("%w: seed line %d: at: %w", ErrReplay, i+1, err)
-		}
-		if len(later) == 0 && !at.After(start) {
-			head.Write(append(line, '\n'))
-			continue
-		}
-		delete(m, "seq")
-		kept, err := json.Marshal(m)
-		if err != nil {
-			return nil, nil, fmt.Errorf("%w: seed line %d: %w", ErrReplay, i+1, err)
-		}
-		later = append(later, feedLine{at: at, line: kept})
-	}
-	return head.Bytes(), later, nil
-}
-
-// feed appends the held-back lab lines the step's moment has reached, so the
+// feed does the held-back writes of the lab that the step's moment has reached, so the
 // twin's state at the step is the lab's and the twin's own writes', in time
-// order. A read sees every line up to its second. A write comes before the
-// lines of its own second: if the twin makes it, it takes the place of its
-// lab act, and what the lab told in that second comes after it.
-func (r *replayer) feed(ctx context.Context, s Step) error {
+// order. A read sees all up to its second. A write comes before the lab's
+// of its own second: if the twin makes it, it takes the place of its
+// lab act, and what the lab told in that second comes after it. Each moves the clock
+// to its own time, so they come before the step moves it.
+func (r *replayer) feed(s Step) error {
 	at, err := sentAt(s)
 	if err != nil {
 		return err
 	}
-	if err := r.setClock(ctx, at); err != nil {
-		return err
-	}
-	return r.feedUntil(ctx, func(t time.Time) bool {
+	return r.feedUntil(func(t time.Time) bool {
 		return t.Before(at) || (s.Kind != KindWrite && t.Equal(at))
 	})
 }
 
-// feedRest appends every line left, each as the clock reaches it. Told all at once they
-// would be scheduled, and the log tries the whole of itself again for each that is.
-func (r *replayer) feedRest(ctx context.Context) error {
-	for len(r.later) > 0 {
-		at := r.later[0].at
-		if err := r.setClock(ctx, at); err != nil {
-			return err
-		}
-		if err := r.feedUntil(ctx, func(t time.Time) bool { return !t.After(at) }); err != nil {
-			return err
-		}
-	}
-	return nil
+// feedRest does every write left: one that is refused
+// refers to what a step should have made, and didn't.
+func (r *replayer) feedRest() error {
+	return r.feedUntil(func(time.Time) bool { return true })
 }
 
-func (r *replayer) feedUntil(ctx context.Context, due func(time.Time) bool) error {
-	var batch bytes.Buffer
-	n := 0
-	for n < len(r.later) && due(r.later[n].at) {
-		batch.Write(append(r.later[n].line, '\n'))
-		n++
+func (r *replayer) feedUntil(due func(time.Time) bool) error {
+	n := slices.IndexFunc(r.later, func(d write.Draft) bool { return !due(d.At) })
+	if n < 0 {
+		n = len(r.later)
 	}
-	if n == 0 {
-		return nil
+	if _, i, err := r.tw.Do(r.later[:n]...); err != nil {
+		return fmt.Errorf("%w: the lab's %s at %s: %w", ErrReplay, r.later[i].Payload.WriteType(), r.later[i].At.Format(time.RFC3339), err)
 	}
 	r.later = r.later[n:]
-	return r.control(ctx, "/_twin/events", batch.String())
-}
-
-// noDrops fails if the twin dropped a scheduled event when its time came:
-// something the seed refers to wasn't there, which is how a lab act left out
-// for an operation the twin doesn't make shows.
-func (r *replayer) noDrops(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.srv.URL+"/_twin/dropped", nil)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrReplay, err)
-	}
-	res, err := r.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrReplay, err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	raw, _ := io.ReadAll(res.Body)
-	var body struct {
-		Dropped []json.RawMessage `json:"dropped"`
-	}
-	if err := json.Unmarshal(raw, &body); err != nil || len(body.Dropped) > 0 {
-		return fmt.Errorf("%w: the twin dropped scheduled events: %s", ErrReplay, clip(string(raw)))
-	}
 	return nil
 }
 

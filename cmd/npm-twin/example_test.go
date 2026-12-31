@@ -18,6 +18,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/examples/npm/release"
 	"github.com/jay-aye-see-kay/digital-twins/examples/npm/stats"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 )
@@ -63,7 +64,7 @@ func (s serving) between(do func(w http.ResponseWriter, r *http.Request, body []
 // and somebody else deprecates a version as it does.
 func TestConsumerReleasesFromCI(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "-seed-file", exampleWorld)
+	s := serveCommand(t, "--example-world")
 	const other, because = "Has a hole: use 2.3.0", "Use 2.2.0 or later"
 	var published, stale, sent atomic.Int64
 	url := s.between(func(w http.ResponseWriter, r *http.Request, body []byte) bool {
@@ -77,11 +78,11 @@ func TestConsumerReleasesFromCI(t *testing.T) {
 			_, _ = io.WriteString(w, `{"name":"@acme/web","dist-tags":{"latest":"2.2.0"},"versions":{"2.2.0":{"name":"@acme/web","version":"2.2.0"}},"time":{}}`)
 			return true
 		case r.Method == http.MethodPut && bytes.Contains(body, []byte(because)) && sent.Add(1) == 1:
-			s.harness(http.MethodPost, "events", `{"actor":"owen","type":"versions_deprecated","payload":{"package":"@acme/web","versions":{"2.2.0":"`+other+`"}}}`)
+			s.tell(world.Owen, pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: map[string]string{"2.2.0": other}})
 		}
 		return false
 	}, nil)
-	before := s.types()
+	before := s.writes()
 	waits := 0
 	settings := release.Settings{
 		Registry: url + "/", Token: world.CIToken, NPM: npmtest.New(t, url, "").Program(),
@@ -102,11 +103,8 @@ func TestConsumerReleasesFromCI(t *testing.T) {
 	if got, err = release.Run(t.Context(), settings, order); err != nil || !reflect.DeepEqual(got, release.Result{Name: world.Web, Version: "2.3.0"}) {
 		t.Errorf("run again: %+v, %v", got, err)
 	}
-	after := s.types()
-	for kind, more := range map[string]int{"version_published": 1, "dist_tag_set": 1, "versions_deprecated": 2} { // the other's too
-		if after[kind] != before[kind]+more {
-			t.Errorf("%d %s, and %d before", after[kind], kind, before[kind])
-		}
+	if n := s.writes() - before; n != 4 { // a version, a dist-tag, and two deprecations, of which one is the other's
+		t.Errorf("%d writes", n)
 	}
 
 	// A package that isn't there yet, and what a job with a token that has ended is told.
@@ -166,9 +164,9 @@ func (s serving) reads2025(year []stats.Report, names []string) {
 // TestConsumerWatchesAYear: the dashboard's backend of examples/npm, with no way out but to
 // the twin, reads the example world's year, hears of a release by asking with an ETag, and
 // has its downloads once the day is over.
-func TestConsumerWatchesAYear(t *testing.T) { //nolint:funlen // one story
+func TestConsumerWatchesAYear(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "-seed-file", exampleWorld)
+	s := serveCommand(t, "--example-world")
 	client := s.confined()
 	counted := statuses{client.Transport, map[int]int{}}
 	client.Transport = counted

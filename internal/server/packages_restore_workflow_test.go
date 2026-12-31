@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerRestoresAVersion is a cleanup tool that deletes an image it
@@ -21,16 +23,13 @@ import (
 // Source:
 // https://docs.github.com/en/packages/learn-github-packages/deleting-and-restoring-a-package
 // (believed: no capture deletes a package yet).
-func TestConsumerRestoresAVersion(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestConsumerRestoresAVersion(t *testing.T) {
 	t.Parallel()
 	d := newDeployer(t) // whose token, dana's, only reads
 	const cleaner, repository = "cleaner", "acme/depot/server"
 	const versions = "/orgs/acme/packages/container/depot%2Fserver/versions"
-	issued := d.do(http.MethodPost, "/_twin/events", "", `{"actor":"owen","type":"token_issued","payload":{"token":"`+cleaner+`","login":"owen","scopes":["read:packages","write:packages","delete:packages"]}}`)
-	if issued.status >= http.StatusMultipleChoices {
-		t.Fatalf("a token: %d %s", issued.status, issued.body)
-	}
-	registry := httptest.NewServer(container.New(d.twin, ""))
+	d.tell(write.By("owen", orgdomain.TokenIssued{Token: cleaner, Login: "owen", Scopes: []string{"read:packages", "write:packages", "delete:packages"}}))
+	registry := httptest.NewServer(container.New(d.twin.Twin, ""))
 	defer registry.Close()
 	bearer := signInToPull(t, registry, deployer, repository)
 	byTag := func() reply {
@@ -97,7 +96,7 @@ func TestConsumerRestoresAVersion(t *testing.T) { //nolint:funlen // one story, 
 	ask(http.MethodDelete, version, http.StatusNoContent)
 	advance := func(by string) {
 		t.Helper()
-		if r := d.do(http.MethodPost, "/_twin/clock", "", `{"advance":"`+by+`"}`); r.status != http.StatusOK {
+		if r := d.do(http.MethodPost, "/__control/clock", "", `{"advance":"`+by+`"}`); r.status != http.StatusOK {
 			t.Fatalf("the clock: %d %s", r.status, r.body)
 		}
 	}
@@ -118,12 +117,12 @@ func TestConsumerRestoresAVersion(t *testing.T) { //nolint:funlen // one story, 
 // with its dist-tag. Then the whole package goes, and comes back.
 //
 // Source: as above (believed).
-func TestConsumerRestoresAnNPMVersion(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestConsumerRestoresAnNPMVersion(t *testing.T) {
 	t.Parallel()
 	d := newDeployer(t)
 	const cleaner, label = "cleaner", "/orgs/acme/packages/npm/label"
-	tell(t, d.fixture, ownerEvent("token_issued", `{"token":"`+cleaner+`","login":"owen","scopes":["write:packages","delete:packages"]}`))
-	registry := httptest.NewServer(npm.New(d.twin, ""))
+	d.tell(write.By("owen", orgdomain.TokenIssued{Token: cleaner, Login: "owen", Scopes: []string{"write:packages", "delete:packages"}}))
+	registry := httptest.NewServer(npm.New(d.twin.Twin, ""))
 	defer registry.Close()
 	ask := func(path string) reply {
 		return fromRegistry(t, registry, path, func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+deployer) })

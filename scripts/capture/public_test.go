@@ -26,7 +26,7 @@ func askPublic(t *testing.T, srv *httptest.Server, dir string, steps ...string) 
 			t.Skipf("%s is not on PATH", tool)
 		}
 	}
-	cmd := exec.CommandContext(t.Context(), "bash", append([]string{"public.sh", publicRun}, steps...)...) //nolint:gosec // G204: the repository's own script
+	cmd := exec.CommandContext(t.Context(), "bash", append([]string{"public.sh", publicRun}, steps...)...)
 	cmd.Env = append(os.Environ(), "PUBLIC_GO=YES", "PUBLIC_RAW="+filepath.Join(dir, "raw"),
 		"CAPTURE_ROOT="+filepath.Join(dir, "captures"), "CAPTURE_TWIN="+srv.URL, "CAPTURE_GH=false", "GITHUB_TOKEN=ghp_never")
 	out, err := cmd.CombinedOutput()
@@ -147,7 +147,7 @@ var (
 // checkPublicFile checks one file, and says whether it is a request.
 func checkPublicFile(t *testing.T, f string) bool {
 	t.Helper()
-	b, err := os.ReadFile(f) //nolint:gosec // G304: the repository's own files
+	b, err := os.ReadFile(f)
 	if err != nil {
 		t.Fatal(err)
 	}

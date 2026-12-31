@@ -3,7 +3,7 @@
 // the same URL for the same thing whichever API it asks.
 //
 //   - API URLs (REST's url fields and every template, and the Link header)
-//     are rooted at the twin's own origin (origin.URL): the -api-url flag if set,
+//     are rooted at the twin's own origin (origin.URL): the --api-url flag if set,
 //     else the origin the request reached (honouring X-Forwarded-Proto). GitHub puts
 //     api.github.com in them, and a client that follows one (octokit follows
 //     rel="next" verbatim) must come back to the twin. GraphQL has no API-URL

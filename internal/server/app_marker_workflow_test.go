@@ -11,10 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // An App's marker comment on a pull request (card 154,
@@ -348,14 +350,14 @@ func findMarker(c conversation) (marked, bool) {
 	return c.Comments[i], true
 }
 
-// lastEvent is the event a write just appended, which must be by the bot.
-func lastEvent(t *testing.T, f *fixture, write func()) eventlog.Event {
+// lastWrite is the write a write just wrote, which must be by the bot.
+func lastWrite(t *testing.T, f *fixture, write func()) write.Write {
 	t.Helper()
-	evs := twintest.Appended(t, f.twin, write)
-	if len(evs) != 1 || evs[0].Actor != "gate[bot]" {
-		t.Fatalf("appended %+v, want one event by gate[bot]", evs)
+	writes := twintest.Wrote(t, f.twin, write)
+	if len(writes) != 1 || writes[0].Actor != "gate[bot]" {
+		t.Fatalf("wrote %+v, want one write by gate[bot]", writes)
 	}
-	return evs[0]
+	return writes[0]
 }
 
 // markerApp is a consumer: an App that keeps one marker comment, writing over
@@ -385,7 +387,7 @@ func (m *markerApp) run(body string, want func(marker marked) []marked) marked {
 	old, found := findMarker(was)
 	var wrote marked
 	var a answer
-	ev := lastEvent(t, f, func() {
+	wr := lastWrite(t, f, func() {
 		if found {
 			wrote, a = m.api.update(t, f, token, world.RepoShop, commentsOf(t, f, world.RepoShop, 1)[old.Body], body)
 		} else {
@@ -395,20 +397,20 @@ func (m *markerApp) run(body string, want func(marker marked) []marked) marked {
 	if a.refused != "" {
 		t.Fatalf("the marker was refused: %+v", a)
 	}
-	created := ev.At
+	created := wr.At
 	if found {
 		created = old.Created
-		if wrote.NodeID != old.NodeID || !ev.At.After(old.Updated) {
-			t.Errorf("edited %+v at %s into %+v", old, ev.At, wrote)
+		if wrote.NodeID != old.NodeID || !wr.At.After(old.Updated) {
+			t.Errorf("edited %+v at %s into %+v", old, wr.At, wrote)
 		}
 	}
-	if w := (marked{wrote.NodeID, body, "Bot", world.Gate, created, ev.At}); wrote != w || wrote.NodeID == "" {
+	if w := (marked{wrote.NodeID, body, "Bot", world.Gate, created, wr.At}); wrote != w || wrote.NodeID == "" {
 		t.Errorf("the write answered %+v, want %+v", wrote, w)
 	}
-	if !ev.At.After(was.Updated) {
-		t.Errorf("written at %s, when the pull request was updated at %s", ev.At, was.Updated)
+	if !wr.At.After(was.Updated) {
+		t.Errorf("written at %s, when the pull request was updated at %s", wr.At, was.Updated)
 	}
-	wantConversation(t, f, token, want(wrote), ev.At)
+	wantConversation(t, f, token, want(wrote), wr.At)
 	return wrote
 }
 
@@ -417,12 +419,12 @@ func (m *markerApp) remove(marker marked, left ...marked) {
 	t, f := m.t, m.f
 	t.Helper()
 	token, id := m.token(), commentsOf(t, f, world.RepoShop, 1)[marker.Body]
-	ev := lastEvent(t, f, func() {
+	w := lastWrite(t, f, func() {
 		if a := m.api.remove(t, f, token, world.RepoShop, id); a.refused != "" {
 			t.Fatalf("the delete was refused: %+v", a)
 		}
 	})
-	wantConversation(t, f, token, left, ev.At)
+	wantConversation(t, f, token, left, w.At)
 	if r := f.do(http.MethodGet, fmt.Sprintf("/repos/acme/shop/issues/comments/%d", id.id), token, ""); r.status != http.StatusNotFound {
 		t.Errorf("the deleted comment: %d %s", r.status, r.body)
 	}
@@ -444,8 +446,7 @@ func wantConversation(t *testing.T, f *fixture, token string, comments []marked,
 // TestAppMarkerLifecycle: each run of an App, with a token of its own, finds
 // its marker comment by author and body or posts it, and edits it in place;
 // then it removes it. What it writes over one API both read back, and a
-// person's comments stay as they were. The log replays when every token that
-// wrote is revoked.
+// person's comments stay as they were.
 func TestAppMarkerLifecycle(t *testing.T) {
 	t.Parallel()
 	for name, api := range commentAPIs() {
@@ -475,58 +476,48 @@ func TestAppMarkerLifecycle(t *testing.T) {
 			if again := app.run(markerTag+" again", func(m marked) []marked { return []marked{human, bob, m} }); again.NodeID == last.NodeID {
 				t.Errorf("a new marker has the deleted one's ID %s", again.NodeID)
 			}
-			checkMarkerReplay(t, f, app.tokens)
+			checkMarkerTokens(t, f, app.tokens)
 		})
 	}
 }
 
-// checkMarkerReplay revokes the tokens that wrote, and replays the log.
-func checkMarkerReplay(t *testing.T, f *fixture, tokens []string) {
+// checkMarkerTokens revokes the tokens that wrote, which no write says.
+func checkMarkerTokens(t *testing.T, f *fixture, tokens []string) {
 	t.Helper()
 	for _, tok := range tokens {
 		if r := f.do(http.MethodDelete, "/installation/token", tok, ""); r.status != http.StatusNoContent {
 			t.Fatalf("revoke: %d %s", r.status, r.body)
 		}
 	}
-	for line := range strings.Lines(f.do(http.MethodGet, "/_twin/events", "", "").body) {
-		if strings.Contains(line, `"type":"issue_comment_`) && strings.Contains(line, "ghs_") {
-			t.Errorf("a comment's event holds a token: %s", line)
+	for _, w := range f.wrote("issue_comment_") {
+		if said := fmt.Sprintf("%+v", w); strings.Contains(said, "ghs_") {
+			t.Errorf("a comment's write holds a token: %s", said)
 		}
-	}
-	owner := world.Token(world.Owner)
-	was := readEverywhere(t, f, owner)
-	again := checkReplay(t, f, owner, []string{shopConversation, shopPull, "/repos/acme/shop/issues/1/timeline"})
-	if got := readEverywhere(t, again, owner); !reflect.DeepEqual(got, was) {
-		t.Errorf("the replay reads %+v\nwant %+v", got, was)
-	}
-}
-
-// tell appends events by the control plane.
-func tell(t *testing.T, f *fixture, jsonl string) {
-	t.Helper()
-	if r := f.do(http.MethodPost, "/_twin/events", "", jsonl); r.status != http.StatusOK && r.status != http.StatusCreated {
-		t.Fatalf("append: %d %s", r.status, r.body)
 	}
 }
 
 // filerApp is an App that comments with issues:write alone, on acme/shop.
-const filerApp = `{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme","url":"https://acme.test/filer","permissions":{"issues":"write","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"filer","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`
+func filerApp() []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.AppRegistered{Slug: "filer", Name: "Filer", Owner: "acme", URL: "https://acme.test/filer", Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		write.By("owen", orgdomain.AppInstalled{App: "filer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop"}, Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "filer-token", Login: "filer[bot]"}),
+	}
+}
 
 // posted tells a comment by the actor, and is its ID.
 func posted(t *testing.T, f *fixture, actor, repo string, number int, body string) commentID {
 	t.Helper()
-	tell(t, f, fmt.Sprintf(`{"actor":%q,"type":"issue_comment_posted","payload":{"repo":%q,"number":%d,"body":%q}}`, actor, repo, number, body))
+	f.tell(write.By(actor, prdomain.IssueCommentPosted{Repo: repo, Number: number, Body: body}))
 	return commentsOf(t, f, repo, number)[body]
 }
 
 // wantRefusal asserts a write was refused, of the kind and with words in its
-// message, and appended nothing.
+// message, and written nothing.
 func wantRefusal(t *testing.T, f *fixture, api commentAPI, kind, words string, write func() answer) {
 	t.Helper()
 	var got answer
-	twintest.WantNothingAppended(t, f.twin, func() { got = write() })
+	twintest.WantNoWrite(t, f.twin, func() { got = write() })
 	want := api.refusal(kind)
 	if got.refused != want.refused || !strings.HasPrefix(got.message, want.message) || !strings.Contains(got.message, words) {
 		t.Errorf("answered %+v, want %+v with %q", got, want, words)
@@ -543,7 +534,7 @@ func TestAppMarkerOwnership(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newMarkerWriters(t)
-			tell(t, f, filerApp)
+			f.tell(filerApp()...)
 			narrow := apptest.Ask{Repositories: []string{"shop"}, Permissions: map[string]string{"pull_requests": "write"}}
 			for _, c := range []struct{ name, app, token string }{
 				{"a fresh token", world.Gate, apps.Token(world.Gate, world.Org, apptest.Ask{}).Token},
@@ -596,7 +587,7 @@ func refusedEdits(t *testing.T, f *fixture, api commentAPI, token, repo string, 
 	wantRefusal(t, f, api, kind, words, func() answer { return api.remove(t, f, token, repo, on) })
 }
 
-// TestAppMarkerRefusals: what an App may not do to a conversation appends
+// TestAppMarkerRefusals: what an App may not do to a conversation writes
 // nothing, whether it posts, edits or deletes, its own comment included.
 func TestAppMarkerRefusals(t *testing.T) {
 	t.Parallel()
@@ -604,7 +595,7 @@ func TestAppMarkerRefusals(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newMarkerWriters(t)
-			tell(t, f, filerApp)
+			f.tell(filerApp()...)
 			ask := func(slug string, ask apptest.Ask) string { return apps.Token(slug, world.Org, ask).Token }
 			gate := ask(world.Gate, apptest.Ask{})
 			shop := posted(t, f, "gate[bot]", world.RepoShop, 1, "on shop")
@@ -638,7 +629,7 @@ func TestAppMarkerRefusals(t *testing.T) {
 				refusedEdits(t, f, api, gate, world.RepoShop, gone, kindHidden, "")
 			})
 			t.Run("locked", func(t *testing.T) {
-				tell(t, f, `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
+				f.tell(write.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
 				wantRefusal(t, f, api, kindUnsupported, "locked conversation", func() answer { _, a := api.create(t, f, gate, world.RepoShop, 1, "x"); return a })
 				refusedEdits(t, f, api, gate, world.RepoShop, shop, kindUnsupported, "locked conversation")
 			})
@@ -658,7 +649,7 @@ func refusedBlank(t *testing.T, f *fixture, api commentAPI, token string, own co
 		token string
 		on    commentID
 	}{{token, own}, {world.Token(world.Bob), posted(t, f, world.Bob, world.RepoShop, 1, "bob's")}} {
-		twintest.WantNothingAppended(t, f.twin, func() {
+		twintest.WantNoWrite(t, f.twin, func() {
 			if _, a := api.create(t, f, by.token, world.RepoShop, 1, ""); a != create {
 				t.Errorf("posting it: %+v, want %+v", a, create)
 			}
@@ -706,7 +697,7 @@ func TestAppMarkerModeration(t *testing.T) {
 func TestAppMarkerSubject(t *testing.T) {
 	t.Parallel()
 	f, apps := newMarkerWriters(t)
-	tell(t, f, filerApp)
+	f.tell(filerApp()...)
 	query := fmt.Sprintf(`mutation { addComment(input: {subjectId: %q, body: "x"}) { commentEdge { node { body } } subject { ... on PullRequest { number comments { totalCount } } } } }`,
 		issueNode(t, f, world.RepoShop, 1))
 	for _, c := range []struct{ token, subject, errors string }{
@@ -714,10 +705,10 @@ func TestAppMarkerSubject(t *testing.T) {
 		{"filer-token", "null", `"type":"FORBIDDEN","path":["addComment","subject"]`},
 	} {
 		var r reply
-		evs := twintest.Appended(t, f.twin, func() { r = f.query(c.token, query) })
-		if want := `{"addComment":{"commentEdge":{"node":{"body":"x"}},"subject":` + c.subject + `}}`; len(evs) != 1 || !strings.Contains(r.body, want) ||
+		writes := twintest.Wrote(t, f.twin, func() { r = f.query(c.token, query) })
+		if want := `{"addComment":{"commentEdge":{"node":{"body":"x"}},"subject":` + c.subject + `}}`; len(writes) != 1 || !strings.Contains(r.body, want) ||
 			!strings.Contains(r.body, c.errors) || strings.Contains(r.body, `"errors"`) != (c.errors != "") {
-			t.Errorf("appended %d events and answered %s\nwant %s with error %q", len(evs), r.body, want, c.errors)
+			t.Errorf("wrote %d writes and answered %s\nwant %s with error %q", len(writes), r.body, want, c.errors)
 		}
 	}
 }

@@ -17,7 +17,7 @@ import (
 // into the repository (git checks a tree's and a tag's form as it does).
 func (g *gitRepo) hashObject(kind string, body []byte) string {
 	g.t.Helper()
-	cmd := exec.CommandContext(context.Background(), "git", "hash-object", "-w", "--stdin", "-t", kind) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd := exec.CommandContext(context.Background(), "git", "hash-object", "-w", "--stdin", "-t", kind)
 	cmd.Dir = g.dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + g.dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
 	cmd.Stdin = bytes.NewReader(body)

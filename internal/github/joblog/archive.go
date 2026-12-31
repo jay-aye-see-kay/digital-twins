@@ -10,7 +10,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 )
 
 // Omitted are the files of GitHub's archive that the twin's hasn't, for the header that
@@ -26,7 +26,7 @@ type File struct {
 
 // Archive is the files of a run's archive: for each job that ran, its whole log at the top
 // and, where the runner told them apart, a file for each step in the job's folder.
-func Archive(jobs []prproj.JobLog, over bool, now time.Time) ([]File, error) {
+func Archive(jobs []prdb.JobLog, over bool, now time.Time) ([]File, error) {
 	if !over {
 		return nil, fmt.Errorf("%w: the workflow run isn't over", ErrNone)
 	}
@@ -87,7 +87,7 @@ func fileName(name string) string {
 }
 
 // WriteArchive writes the files as a zip, whose bytes depend on nothing else.
-func WriteArchive(w io.Writer, store *blob.Store, files []File) error {
+func WriteArchive(w io.Writer, store blob.Source, files []File) error {
 	z := zip.NewWriter(w)
 	for _, f := range files {
 		to, err := z.CreateHeader(&zip.FileHeader{Name: f.Name, Method: zip.Deflate, Modified: f.Parts[0].At.UTC()})

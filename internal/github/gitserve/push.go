@@ -19,15 +19,15 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitrepo"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Pushes (card 114, docs/git.md#pushes). A push is a command handler like
@@ -39,7 +39,7 @@ import (
 //     the quarantined objects, then declines, so nothing moves. The answer
 //     is thrown away.
 //  2. Answering: the twin turns the updates into events (one per ref, the
-//     objects verbatim) and appends them, all or nothing. Receive-pack runs
+//     objects verbatim) and writes them, all or nothing. Receive-pack runs
 //     again with a hook that accepts, or that prints the twin's refusal and
 //     declines, and that answer is the client's.
 //
@@ -47,15 +47,14 @@ import (
 // and 226, protectedAnswer): GH006 or GH013, and its reason for the ref, which
 // only a proc-receive hook can give.
 //
-// So refs move in the bare repository only for events the log took, and the
-// next request writes the repository from the projection anyway. A push
-// that receive-pack refuses before its hook (a bad pack, a stale old value)
-// is answered from the first run.
+// So refs move in the bare repository only for events the twin took, and the next request writes
+// the repository from the state anyway. A push that receive-pack refuses before its hook (a
+// bad pack, a stale old value) is answered from the first run.
 
-// Appender is the twin's append function as a write handler has it:
+// Writer is the twin's write function as a write handler has it:
 // twin.Writer.
-type Appender interface {
-	AppendAll(c orgproj.Credential, ps ...eventlog.Payload) (events []eventlog.Event, failed int, err error)
+type Writer interface {
+	WriteAll(c orgdb.Credential, ps ...write.Payload) (writes []write.Write, failed int, err error)
 }
 
 // hook is the pre-receive hook, chosen by TWIN_PUSH_MODE. In "accept" it prints
@@ -106,8 +105,8 @@ var contentsWrite = auth.Permissions{{"contents": "write"}} //nolint:gochecknogl
 // credentials, without write a 403 naming the viewer, and an archived
 // repository read-only (all believed: not captured). A fork's reader gets
 // through, since a maintainer of a pull request's base may push to its head
-// (the domain decides).
-func mayPush(w *buffer, c auth.Credential, repo orgproj.Repo) bool {
+// (the check decides).
+func mayPush(w *buffer, c auth.Credential, repo orgdb.Repo) bool {
 	switch {
 	case c.Viewer == "":
 		w.Header().Set("WWW-Authenticate", `Basic realm="GitHub"`)
@@ -195,7 +194,7 @@ func (h *Handler) writeHook() error {
 
 // push serves a POST to git-receive-pack (the advertisement goes straight
 // to the backend).
-func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.Credential, snap prproj.GitSnapshot, name string, body []byte) error {
+func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.Credential, snap prdb.GitSnapshot, name string, body []byte) error {
 	repoDir := filepath.Join(h.dir, name)
 	if err := os.RemoveAll(h.pushDir()); err != nil {
 		return fmt.Errorf("%w: %w", ErrServe, err)
@@ -204,11 +203,11 @@ func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.C
 		return fmt.Errorf("%w: %w", ErrServe, err)
 	}
 	recorded := newBuffer()
-	h.backend(recorded, r, name, receivePack, body, h.receiveEnv("record"))
+	answered := h.backend(recorded, r, name, receivePack, body, h.receiveEnv("record"))
 	lines, err := os.ReadFile(filepath.Join(h.pushDir(), "commands"))
 	if errors.Is(err, fs.ErrNotExist) {
 		recorded.copyTo(w) // refused before the hook, or nothing to do
-		return nil
+		return answered
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrServe, err)
@@ -221,8 +220,8 @@ func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.C
 	if err != nil {
 		return err
 	}
-	refused, err := h.record(c, cmds, func(cmds []command) []eventlog.Payload {
-		return h.pushEvents(ctx, snap.Repo.FullName(), repoDir, cmds, objs)
+	refused, err := h.record(c, cmds, func(cmds []command) []write.Payload {
+		return h.pushWrites(ctx, snap.Repo.FullName(), repoDir, cmds, objs)
 	})
 	switch {
 	case err != nil:
@@ -237,20 +236,18 @@ func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.C
 				return err
 			}
 		}
-		h.backend(w, r, name, receivePack, body, h.receiveEnv("accept"))
-		return nil
+		return h.backend(w, r, name, receivePack, body, h.receiveEnv("accept"))
 	}
 	if err := h.tell("message", refusedMessage(snap.Repo.FullName(), refused)); err != nil {
 		return err
 	}
 	if !slices.ContainsFunc(refused, refusedRef.protected) {
-		h.backend(w, r, name, receivePack, body, h.receiveEnv("refuse"))
-		return nil
+		return h.backend(w, r, name, receivePack, body, h.receiveEnv("refuse"))
 	}
 	return h.protectedAnswer(w, r, name, body, cmds, refused)
 }
 
-// refusedRef is a ref the log refused to move, and why.
+// refusedRef is a ref the twin refused to move, and why.
 type refusedRef struct {
 	ref string
 	err error
@@ -269,18 +266,17 @@ func (r refusedRef) reason() string {
 	return reasonProtected
 }
 
-// record appends the events of a push, all or nothing, or finds every ref the
-// log refuses, in the client's order: a refusal names one event, so the push is
-// tried again without it, beside an event that can't be taken, which keeps the
-// rest from being.
-func (h *Handler) record(c auth.Credential, cmds []command, events func([]command) []eventlog.Payload) ([]refusedRef, error) {
+// record makes the writes of a push, all or nothing, or finds every ref the
+// twin refuses, in the client's order: a refusal names one write, so the push is tried again
+// without it, beside a write that can't be taken, which keeps the rest from being.
+func (h *Handler) record(c auth.Credential, cmds []command, writes func([]command) []write.Payload) ([]refusedRef, error) {
 	var refused []refusedRef
 	for len(cmds) > 0 {
-		ps := events(cmds)
+		ps := writes(cmds)
 		if len(refused) > 0 {
 			ps = append(ps, prdomain.RefDeleted{}) // of no repository
 		}
-		_, failed, err := h.writer.AppendAll(c, ps...)
+		_, failed, err := h.writer.WriteAll(c, ps...)
 		switch {
 		case err == nil:
 			return nil, nil
@@ -328,18 +324,17 @@ func refusedMessage(repo string, refused []refusedRef) string {
 	return b.String()
 }
 
-// bypassNotice is what a push that got past rulesets is told, after the log took
-// it: a line for each branch and tag, and what it would have been refused for, as a
-// refusal has it (docs/rulesets.md#the-words, believed). Protection's own
-// exemptions print nothing (R11). Where part of it isn't known, the twin says so in
-// its own words: the push is taken all the same (R131). One exempt from a ruleset is
-// told nothing of it.
-func (h *Handler) bypassNotice(ctx context.Context, c auth.Credential, repo orgproj.Repo, cmds []command) (string, error) {
+// bypassNotice is what a push that got past rulesets is told, after the twin took it: a line for
+// each branch and tag, and what it would have been refused for, as a refusal has it
+// (docs/rulesets.md#the-words, believed). Protection's own exemptions print nothing (R11). Where
+// part of it isn't known, the twin says so in its own words: the push is taken all the same (R131).
+// One exempt from a ruleset is told nothing of it.
+func (h *Handler) bypassNotice(ctx context.Context, c auth.Credential, repo orgdb.Repo, cmds []command) (string, error) {
 	var b strings.Builder
-	pushed := make([]prproj.PushedRef, 0, len(cmds))
+	pushed := make([]prdb.PushedRef, 0, len(cmds))
 	sha := func(s string) string { return strings.TrimPrefix(s, zeroSHA) }
 	for _, cmd := range cmds {
-		pushed = append(pushed, prproj.PushedRef{Ref: cmd.ref, Old: sha(cmd.old), New: sha(cmd.new)})
+		pushed = append(pushed, prdb.PushedRef{Ref: cmd.ref, Old: sha(cmd.old), New: sha(cmd.new)})
 	}
 	for _, p := range pushed {
 		past, err := h.pulls.Bypassed(ctx, c.Viewer, repo, p, pushed)
@@ -398,8 +393,7 @@ func (h *Handler) protectedAnswer(w *buffer, r *http.Request, name string, body 
 	if err := gitrepo.Borrow(filepath.Join(h.pushDir(), name), filepath.Join(h.dir, name)); err != nil {
 		return fmt.Errorf("%w: %w", ErrServe, err)
 	}
-	h.backend(w, r, filepath.Base(h.pushDir())+"/"+name, receivePack, body, h.receiveEnv(modeProtected))
-	return nil
+	return h.backend(w, r, filepath.Base(h.pushDir())+"/"+name, receivePack, body, h.receiveEnv(modeProtected))
 }
 
 // procReport is all a proc-receive hook says (git's githooks(5)): its version,
@@ -420,10 +414,9 @@ func procReport(cmds []command, reasons map[string]string) string {
 	return b.String()
 }
 
-// refusal reports whether the log refused an event, which the client is
-// told, rather than failed.
+// refusal reports whether the twin refused a write, which the client is told, rather than failed.
 func refusal(err error) bool {
-	for _, e := range []error{eventlog.ErrInvalid, eventlog.ErrReference, eventlog.ErrExists, eventlog.ErrNotAllowed} {
+	for _, e := range []error{write.ErrInvalid, write.ErrReference, write.ErrExists, write.ErrNotAllowed} {
 		if errors.Is(err, e) {
 			return true
 		}
@@ -446,11 +439,11 @@ func parseCommands(data []byte) ([]command, error) {
 	return out, nil
 }
 
-// pushEvents are a push's events: one per ref, in the client's order, the
+// pushWrites are a push's writes: one per ref, in the client's order, the
 // objects the twin doesn't have yet riding on the first that isn't a
 // deletion, and each saying how many came together.
-func (h *Handler) pushEvents(ctx context.Context, repo, repoDir string, cmds []command, objs []prdomain.PushedObject) []eventlog.Payload {
-	out := make([]eventlog.Payload, 0, len(cmds))
+func (h *Handler) pushWrites(ctx context.Context, repo, repoDir string, cmds []command, objs []prdomain.PushedObject) []write.Payload {
+	out := make([]write.Payload, 0, len(cmds))
 	for _, c := range cmds {
 		if c.new == zeroSHA {
 			out = append(out, prdomain.RefDeleted{Repo: repo, Ref: c.ref})
@@ -472,13 +465,12 @@ func (h *Handler) pushEvents(ctx context.Context, repo, repoDir string, cmds []c
 	return out
 }
 
-// pushedObjects are the objects a push brings the log, by ID: those the recording run
-// kept, and those its refs reach that git left out of what it kept because the
-// repository on disk has them. The log may not: the disk also holds the pull requests'
-// test merges (prproj.GitSnapshot.TestMerges), old ones too, and a client that merges a
-// base into a head makes the test merge's own tree. What the log has (a thin pack's
-// bases) is left out.
-func (h *Handler) pushedObjects(ctx context.Context, snap prproj.GitSnapshot, repoDir string, cmds []command) ([]prdomain.PushedObject, error) {
+// pushedObjects are the objects a push brings the twin, by ID: those the recording run kept, and
+// those its refs reach that git left out of what it kept because the repository on disk has them.
+// The twin's rows may not: the disk also holds the pull requests' test merges
+// (prdb.GitSnapshot.TestMerges), old ones too, and a client that merges a base into a head makes
+// the test merge's own tree. What the rows have (a thin pack's bases) is left out.
+func (h *Handler) pushedObjects(ctx context.Context, snap prdb.GitSnapshot, repoDir string, cmds []command) ([]prdomain.PushedObject, error) {
 	have := map[string]bool{}
 	for _, c := range snap.Commits {
 		for o := range c.Objects {

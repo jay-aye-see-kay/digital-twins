@@ -1,14 +1,14 @@
 package graphql
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Reviews and comments on a commit other than the head over GraphQL (card
@@ -31,11 +31,8 @@ func pushOver11(t *testing.T, f *fixture) string {
 	if !strings.Contains(text, metrics) {
 		t.Fatalf("routes.go at #11's head: %s", r.Raw)
 	}
-	content, err := json.Marshal(strings.Replace(text, metrics, "\tmux.Handle(\"/metrics\", Metrics(prometheus.DefaultRegisterer))\n\tmux.Handle(\"/debug\", Debug())\n", 1))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"rework-routes","commits":[{"message":"Register metrics, serve /debug","files":[{"path":"routes.go","content":` + string(content) + `}]}]}}`)
+	content := strings.Replace(text, metrics, "\tmux.Handle(\"/metrics\", Metrics(prometheus.DefaultRegisterer))\n\tmux.Handle(\"/debug\", Debug())\n", 1)
+	f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "rework-routes", Commits: []prdomain.PushedCommit{{Message: "Register metrics, serve /debug", Files: []prdomain.File{{Path: "routes.go", Content: content}}}}}))
 	if head() == first {
 		t.Fatal("the push didn't move #11's head")
 	}
@@ -55,7 +52,7 @@ func TestReviewOnEarlierCommitGraphQL(t *testing.T) {
 	first := pushOver11(t, f)
 	pr11 := pullNodeID(t, f, "api", 11)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReview(input: {pullRequestId: %q, commitOID: %q, threads: [{path: "routes.go", line: 9, body: "Follows"}]}) {
 			pullRequestReview { id databaseId commit { oid } comments(first: 5) { nodes { %s } } } } }`, pr11, first, commitFields))
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewStarted{Repo: "acme/api", Number: 11, Commit: first,
@@ -71,7 +68,7 @@ func TestReviewOnEarlierCommitGraphQL(t *testing.T) {
 		t.Errorf("the comment that follows: %s", r.Raw)
 	}
 
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReviewComment(input: {pullRequestReviewId: %q, commitOID: %q, path: "routes.go", position: 4, body: "Changed since"}) {
 			comment { %s } } }`, str(review["id"]), first, commitFields))
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewCommentDrafted{Repo: "acme/api", Number: 11, Review: int64(num(review["databaseId"])), Commit: first,
@@ -83,7 +80,7 @@ func TestReviewOnEarlierCommitGraphQL(t *testing.T) {
 	}
 
 	// A commit that isn't one of the pull request's is NOT_IMPLEMENTED.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Bob, fmt.Sprintf(`mutation { addPullRequestReviewComment(input: {pullRequestReviewId: %q, commitOID: "0123456789abcdef0123456789abcdef01234567", path: "routes.go", position: 4, body: "x"}) { clientMutationId } }`, str(review["id"])))
 	})
 	wantNotImplemented(t, r, "addPullRequestReviewComment")

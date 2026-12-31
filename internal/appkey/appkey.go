@@ -2,7 +2,7 @@
 // name (card 081). The twin never sees a real App key: a story registers an
 // App with the public half of a key made here, and a test (or a consumer, from
 // the PEM file the base world ships) signs the App's JWTs with the private
-// half. The same name always gives the same key, on any machine, so seeds and
+// half. The same name always gives the same key, on any machine, so worlds and
 // recordings stay byte for byte the same.
 //
 // The primes come from the twin's seeded source (internal/rng), seeded by a

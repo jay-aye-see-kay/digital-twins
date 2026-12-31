@@ -2,12 +2,10 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,12 +13,13 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const opsRelease = `name: Release
@@ -62,17 +61,17 @@ type handedJob struct {
 // TestJobIsHandedToARunner: a tag pushed with git starts the run of a workflow for tags,
 // and whoever plays a runner is handed each job as GitHub hands one: the workflow file, and
 // the contexts that GitHub works out, with what the twin doesn't know of them named. That
-// the twin gives them at /_twin/actions/job is its own way (docs/actions.md#handing-a-job-to-a-runner);
+// the twin gives them at /__control/runner/job is its own way (docs/actions.md#handing-a-job-to-a-runner);
 // what `github` has for a tag is documented. Offline, no recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context
-func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one run, step by step
+func TestJobIsHandedToARunner(t *testing.T) { //nolint:gocognit // one run, step by step
 	t.Parallel()
 	gittest.Require(t)
 	clk, err := clock.NewStep(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	const ops = "/repos/" + world.RepoOps
 	alice := world.Token(world.Alice)
 	dir := t.TempDir()
@@ -128,8 +127,8 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 		t.Helper()
 		var h handedJob
 		var said string
-		twintest.WantNothingAppended(t, f.twin, func() {
-			r := f.do(http.MethodGet, fmt.Sprintf("/_twin/actions/job?job=%d", job), "", "")
+		twintest.WantNoWrite(t, f.twin, func() {
+			r := f.do(http.MethodGet, fmt.Sprintf("/__control/runner/job?job=%d", job), "", "")
 			said = r.body
 			readerDecode(t, r, http.StatusOK, &h)
 		})
@@ -181,10 +180,7 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 	}
 
 	// The builds end, one with an output and one that nobody tells of its own.
-	bot := func(job int64, more string) {
-		t.Helper()
-		tell(t, f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%d,%s}}`, world.RepoOps, job, more))
-	}
+	bot := func(job int64, more string) { t.Helper(); f.report(world.RepoOps, job, more) }
 	runner := `"runner":{"id":1,"name":"r-1","group_id":1,"group_name":"Default"}`
 	bot(ids["build (linux)"], `"status":"in_progress",`+runner)
 	bot(ids["build (linux)"], `"conclusion":"success","outputs":{"file":"ops-linux.tgz"}`)
@@ -204,30 +200,8 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 		t.Errorf("handed %+v", h)
 	}
 
-	// A saved log hands the same: the twin works the contexts out again as it loads.
-	before, err := f.twin.JobHandOff(t.Context(), ids["release"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	again, err := clock.NewStep(clk.Now(), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := twintest.Seeded(twin.Config{Clock: again, Rand: rng.New(1)}, []byte(saved))
-	if err != nil {
-		t.Fatal(err)
-	}
-	after, err := loaded.JobHandOff(t.Context(), ids["release"])
-	if err := errors.Join(err, loaded.Close()); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(before, after) {
-		t.Errorf("a saved log hands %+v, and the twin that saved it %+v", after, before)
-	}
-
 	// What isn't handed.
-	twintest.WantNothingAppended(t, f.twin, func() {
+	twintest.WantNoWrite(t, f.twin, func() {
 		for what, c := range map[string]struct {
 			query string
 			want  int
@@ -238,18 +212,18 @@ func TestJobIsHandedToARunner(t *testing.T) { //nolint:funlen,gocognit // one ru
 			"a job and more":   {fmt.Sprintf("?job=%d&run=1", ids["release"]), http.StatusBadRequest, "?job=292"},
 			"a job that isn't": {"?job=999999", http.StatusUnprocessableEntity, "job 999999"},
 		} {
-			if r := f.do(http.MethodGet, "/_twin/actions/job"+c.query, "", ""); r.status != c.want || !strings.Contains(r.body, c.says) {
+			if r := f.do(http.MethodGet, "/__control/runner/job"+c.query, "", ""); r.status != c.want || !strings.Contains(r.body, c.says) {
 				t.Errorf("%s: %d %s", what, r.status, r.body)
 			}
 		}
 	})
 
 	// A run that somebody told, with its plan: nobody worked its contexts out.
-	tell(t, f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/told.yml","name":"Told","event":"push","sha":%q,"branch":"main","title":"Told","jobs":[{"key":"a","name":"a","labels":["x"]}]}}`, world.RepoOps, sha))
+	f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoOps, Path: ".github/workflows/told.yml", Name: "Told", Event: "push", SHA: sha, Branch: "main", Title: "Told", Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
 	readerDecode(t, f.do(http.MethodGet, ops+"/actions/runs", alice, ""), http.StatusOK, &runs)
 	run = runs.WorkflowRuns[0].ID
-	twintest.WantNothingAppended(t, f.twin, func() {
-		r := f.do(http.MethodGet, fmt.Sprintf("/_twin/actions/job?job=%d", jobs()["a"]), "", "")
+	twintest.WantNoWrite(t, f.twin, func() {
+		r := f.do(http.MethodGet, fmt.Sprintf("/__control/runner/job?job=%d", jobs()["a"]), "", "")
 		if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "didn't start the run from a workflow file") {
 			t.Errorf("a told run's job: %d %s", r.status, r.body)
 		}

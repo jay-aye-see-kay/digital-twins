@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -26,12 +27,12 @@ import (
 const pull3 = "/repos/acme/api/pulls/3"
 
 // TestPullUpdate: a title, a body, a close and a reopen are each the
-// domain's event, answered with the pull request as pulls/get reads it, and
-// restating the pull request appends nothing.
+// domain's write, answered with the pull request as pulls/get reads it, and
+// restating the pull request writes nothing.
 func TestPullUpdate(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull3, `{"title":"Rework config loading"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull3, `{"title":"Rework config loading"}`) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PREdited{Repo: "acme/api", Number: 3, Title: new("Rework config loading")}})
 	wantStatus(t, r, http.StatusOK, "")
 	got := r.object(t)
@@ -42,7 +43,7 @@ func TestPullUpdate(t *testing.T) {
 		t.Errorf("the 200 isn't pulls/get's body:\n%s\n%s", r.Raw, back.Raw)
 	}
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull3, `{"body":"Loads it once."}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull3, `{"body":"Loads it once."}`) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PREdited{Repo: "acme/api", Number: 3, Body: new("Loads it once.")}})
 	wantStatus(t, r, http.StatusOK, "")
 	if r.object(t)["body"] != "Loads it once." {
@@ -52,11 +53,11 @@ func TestPullUpdate(t *testing.T) {
 	// The same values again, a maintainer_can_modify and a base as they
 	// are, and no body at all: nothing.
 	for _, body := range []string{`{"title":"Rework config loading","body":"Loads it once.","state":"open"}`, `{"base":"main","maintainer_can_modify":false}`, `{}`, ""} {
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull3, body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull3, body) })
 		wantStatus(t, r, http.StatusOK, "")
 	}
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull3, `{"state":"closed"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull3, `{"state":"closed"}`) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRClosed{Repo: "acme/api", Number: 3}})
 	wantStatus(t, r, http.StatusOK, "")
 	got = r.object(t)
@@ -66,10 +67,10 @@ func TestPullUpdate(t *testing.T) {
 	if is := f.get(world.Alice, "/repos/acme/api/issues/3").object(t); is["state"] != "closed" || str(t, sub(t, is, "closed_by"), "login") != world.Alice {
 		t.Errorf("the issue facet after the close: %v %v", is["state"], is["closed_by"])
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull3, `{"state":"closed"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull3, `{"state":"closed"}`) })
 	wantStatus(t, r, http.StatusOK, "")
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull3, `{"state":"open"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Alice, pull3, `{"state":"open"}`) },
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PRReopened{Repo: "acme/api", Number: 3}})
 	wantStatus(t, r, http.StatusOK, "")
 	if got := r.object(t); got["state"] != "open" || got["closed_at"] != nil {
@@ -78,7 +79,7 @@ func TestPullUpdate(t *testing.T) {
 
 	// An edit and a close in one request: the edit first, at the same
 	// second.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Alice, pull3, `{"title":"Rework configuration loading","state":"closed"}`)
 	},
 		twintest.Want{Actor: world.Alice, Payload: prdomain.PREdited{Repo: "acme/api", Number: 3, Title: new("Rework configuration loading")}},
@@ -97,14 +98,14 @@ func TestPullUpdate(t *testing.T) {
 func TestPullUpdateOthersPullRequest(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, "/repos/acme/api/pulls/5", `{"state":"open"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, "/repos/acme/api/pulls/5", `{"state":"open"}`) },
 		twintest.Want{Actor: world.Owner, Payload: prdomain.PRReopened{Repo: "acme/api", Number: 5}})
 	wantStatus(t, r, http.StatusOK, "")
 	if got := r.object(t); got["state"] != "open" || str(t, sub(t, got, "user"), "login") != world.Alice {
 		t.Errorf("reopened by the owner: %s", r.Raw)
 	}
 	// A merged pull request is closed in REST's terms already.
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, "/repos/acme/api/pulls/1", `{"state":"closed"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, "/repos/acme/api/pulls/1", `{"state":"closed"}`) })
 	wantStatus(t, r, http.StatusOK, "")
 	if got := r.object(t); got["merged"] != true || got["state"] != "closed" {
 		t.Errorf("merged: %s", r.Raw)
@@ -113,7 +114,7 @@ func TestPullUpdateOthersPullRequest(t *testing.T) {
 
 // forkWorld is acme/api forked to dave/api, and acme/api#1 from dave:fix,
 // which lets maintainers push; alice owns acme.
-func forkWorld(t *testing.T) []byte {
+func forkWorld(t *testing.T) *twin.Image {
 	t.Helper()
 	w := story.New(time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC))
 	w.User("alice").Token("alice-token", "repo", "read:org")
@@ -122,11 +123,7 @@ func forkWorld(t *testing.T) []byte {
 	w.Do("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
 	w.Repo("dave/api").Branch("fix").From("main").By("dave").Push(story.Commit("Fix").File("fix.txt", "fix\n"))
 	w.Repo("acme/api").OpenPR("dave", "Fix").Head("fix").HeadIn("dave/api").MaintainerCanModify().Number()
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return seed
+	return twintest.Of(t, w)
 }
 
 // TestPullUpdateForkHead: a fork's pull request that lets maintainers push
@@ -156,7 +153,7 @@ func TestPullUpdateForkHead(t *testing.T) {
 }
 
 // TestPullUpdateRefusals: GitHub's documented answers where the twin knows
-// them (401, 404), and not implemented, appending nothing, for what it
+// them (401, 404), and not implemented, writing nothing, for what it
 // doesn't model or no capture shows.
 func TestPullUpdateRefusals(t *testing.T) {
 	f := newBase(t)
@@ -244,7 +241,7 @@ type capturedExchange struct {
 
 func readCapture(t *testing.T, path string) capturedExchange {
 	t.Helper()
-	raw, err := os.ReadFile(path) //nolint:gosec // G304: a fixed capture path of this package's tests
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

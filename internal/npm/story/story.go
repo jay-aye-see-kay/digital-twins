@@ -1,5 +1,5 @@
 // Package story is a fluent builder of stories about npm: the small worlds that tests and
-// seeds are made of.
+// the example world are made of.
 //
 //	w := story.New(t0)
 //	w.User("alice", "alice@acme.test").User("bob", "bob@acme.test")
@@ -8,16 +8,16 @@
 //	w.Session("alice", "alice-session")
 //	w.Granular("bob", "bob-ci", orgdomain.ReadWrite, "@acme")
 //	w.Publish("bob", npmpack.Package{Name: "@acme/web", Version: "1.0.0"}, story.Public)
-//	seed, err := w.JSONL()
+//	img, err := w.Image()
 //
-// It has no rules of its own. Every step appends an event to a real log with the twin's
-// domains, so what the twin would refuse, the story does. The first failure is kept, and
+// It has no rules of its own. Every step is a write to the engine with the twin's
+// modules, so what the twin would refuse, the story does. The first failure is kept, and
 // every later step does nothing: Err and what reads the story out report it.
 //
 // Time is a cursor: it begins at the time given to New and moves one second on after each
-// event. At and Wait move it, and Step changes the second.
+// write. At and Wait move it, and Step changes the second.
 //
-// Each step is caused by who would cause it. Do appends any event as anybody, for what has
+// Each step is caused by who would cause it. Do has anybody do anything, for what has
 // no method here.
 package story
 
@@ -28,51 +28,57 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// ErrStory means the story can't be told. It wraps the log's own error.
+// ErrStory means the story can't be told. It wraps the module's own error.
 var ErrStory = storyline.ErrStory
 
 // World is a story being told. Create one with New.
 type World struct{ line *storyline.Line }
 
 // New begins a story at a time: whole seconds in UTC.
-func New(start time.Time) *World { return &World{storyline.New(start, twin.Domains)} }
+func New(start time.Time) *World {
+	return &World{storyline.New(start, twin.Modules(pkgdomain.NewTarballs())...)}
+}
 
-// Do appends an event as an actor.
-func (w *World) Do(actor string, p eventlog.Payload) *World {
-	w.line.Append(actor, p)
+// Do has an actor do something.
+func (w *World) Do(actor string, p write.Payload) *World {
+	w.line.Tell(actor, p)
 	return w
 }
 
-// At sets the time of the next event.
+// At sets the time of the next write.
 func (w *World) At(t time.Time) *World {
 	w.line.At(t)
 	return w
 }
 
-// Wait moves the time of the next event on.
+// Wait moves the time of the next write on.
 func (w *World) Wait(d time.Duration) *World {
 	w.line.Wait(d)
 	return w
 }
 
-// Step sets how far time moves after each event: 0 for the same second.
+// Step sets how far time moves after each write: 0 for the same second.
 func (w *World) Step(d time.Duration) *World {
 	w.line.Step(d)
 	return w
 }
 
 // Err is the first failure, or nil.
-func (w *World) Err() error { return w.line.Err() } //nolint:wrapcheck // the story's own failure
+func (w *World) Err() error { return w.line.Err() }
 
-// JSONL is the story as a seed.
-func (w *World) JSONL() ([]byte, error) { return w.line.JSONL() } //nolint:wrapcheck // the story's own failure
+// Writes are what was told so far.
+func (w *World) Writes() []write.Write { return w.line.Writes() }
+
+// Image is the world that the story comes to, for a twin to go on from.
+func (w *World) Image() (*statedb.Image, error) { return w.line.Image() }
 
 // User has a person sign up.
 func (w *World) User(name, email string) *World {
@@ -141,16 +147,16 @@ func Tagged(tags ...string) func(*pkgdomain.VersionPublished) {
 	return func(p *pkgdomain.VersionPublished) { p.Tags = tags }
 }
 
-// Publish publishes a version as a user, whose tarball is small enough to be in its event.
+// Publish publishes a version as a user, whose tarball is small enough to be in its write.
 func (w *World) Publish(by string, p npmpack.Package, how ...func(*pkgdomain.VersionPublished)) *World {
 	packed, err := p.Pack("http://registry.test")
 	if err != nil {
 		w.line.Fail(fmt.Errorf("%w: %s: %w", ErrStory, p.Name, err))
 		return w
 	}
-	ev := pkgdomain.VersionPublished{Package: p.Name, Version: p.Version, Manifest: packed.Manifest, Tarball: blob.NewRef(packed.Tarball)}
+	payload := pkgdomain.VersionPublished{Package: p.Name, Version: p.Version, Manifest: packed.Manifest, Tarball: blob.NewRef(packed.Tarball)}
 	for _, do := range how {
-		do(&ev)
+		do(&payload)
 	}
-	return w.Do(by, ev)
+	return w.Do(by, payload)
 }

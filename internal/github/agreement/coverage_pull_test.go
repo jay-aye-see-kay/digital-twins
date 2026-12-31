@@ -20,7 +20,7 @@ var pullGQLUnmatched = []reasoned{
 	{"PullRequest.latestOpinionatedReviews", "GraphQL only: a subset of the reviews REST lists, which the reviews entity compares"},
 	{"PullRequest.lastEditedAt", "GraphQL only: REST's pull request has no edit time"},
 	// REST exposes created_at and updated_at but not publication or edit
-	// history. TestPullReviewMetadata checks these against the event history.
+	// history. TestPullReviewMetadata checks these against the write history.
 	{"PullRequest.publishedAt", "GraphQL only: REST has no publication time"},
 	{"PullRequest.editor", "GraphQL only: REST has no last editor"},
 	{"PullRequest.includesCreatedEdit", "GraphQL only: REST has no edit history"},

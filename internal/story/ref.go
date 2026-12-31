@@ -1,9 +1,7 @@
 package story
 
 import (
-	"fmt"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // Refs made, moved and deleted directly (card 107). A target names what the
@@ -36,36 +34,4 @@ func (r *RepoRef) DeleteRef(full string) *RepoRef {
 	r.w.settle()
 	r.w.emit(r.actor, prdomain.RefDeleted{Repo: r.name, Ref: full})
 	return r
-}
-
-// refSHA is where a ref points after every event so far; it fails the story for a ref
-// that isn't there.
-func (w *World) refSHA(repo, ref string) (string, bool) {
-	pd, ok := w.domain("find " + ref + " of " + repo + " in")
-	if !ok {
-		return "", false
-	}
-	sha, ok := pd.RefSHA(repo, ref)
-	if !ok {
-		w.fail(fmt.Errorf("%w: %s has no ref %s", ErrStory, repo, ref))
-	}
-	return sha, ok
-}
-
-// domain is the story's log's own pull request domain, with every event so far applied,
-// for a step that needs what they made: to read, never to change, and it moves on with
-// the story. It fails the story if there is none.
-func (w *World) domain(what string) (*prdomain.Domain, bool) {
-	w.settle()
-	log, err := w.line.Log()
-	if err != nil {
-		return nil, false
-	}
-	for _, d := range log.Domains() {
-		if pd, ok := d.(*prdomain.Domain); ok {
-			return pd, true
-		}
-	}
-	w.fail(fmt.Errorf("%w: no pull request domain to %s", ErrStory, what))
-	return nil, false
 }

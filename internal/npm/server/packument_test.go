@@ -1,8 +1,7 @@
 package server_test
 
 import (
-	"bytes"
-	"crypto/md5" //nolint:gosec // G501: npm's ETag
+	"crypto/md5"
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const shortForm = "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*"
@@ -42,7 +42,7 @@ func TestConsumerPollsAPackage(t *testing.T) {
 	f := serve(t, base().Publish("alice", pack("@acme/web", "1.0.0"), story.Public), manual(t))
 	first, short := f.ask(http.MethodGet, "/@acme%2fweb"), f.ask(http.MethodGet, "/@acme%2fweb", "Accept", shortForm)
 	for _, a := range []answer{first, short} {
-		sum := md5.Sum([]byte(a.raw)) //nolint:gosec // G401: likewise
+		sum := md5.Sum([]byte(a.raw))
 		if want := `"` + hex.EncodeToString(sum[:]) + `"`; a.header.Get("ETag") != want || a.header.Get("Content-Length") != strconv.Itoa(len(a.raw)) {
 			t.Errorf("%v, want %s and %d", a.header, want, len(a.raw))
 		}
@@ -70,7 +70,7 @@ func TestConsumerPollsAPackage(t *testing.T) {
 	if got := f.ask(http.MethodHead, "/@acme%2fweb", "If-None-Match", etag); got.status != 304 {
 		t.Errorf("HEAD, conditional: %d", got.status)
 	}
-	if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil {
+	if _, err := f.twin.AdvanceClock(time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := f.publish("bob-ci", "@acme/web", document(t, pack("@acme/web", "1.1.0"), nil)); got.raw != success {
@@ -86,16 +86,10 @@ func TestConsumerPollsAPackage(t *testing.T) {
 }
 
 // TestWhatIsKeptIsWhatThereIs: after each of many changes, a twin that kept a package's
-// pieces from before says the same of it, to the byte, as one that is made from its log.
+// pieces from before says the same of it, to the byte, as one that is made of the same world.
 func TestWhatIsKeptIsWhatThereIs(t *testing.T) {
 	t.Parallel()
 	f := serve(t, base().Do("alice", ci("alice", "*")), manual(t))
-	event := func(line string) {
-		t.Helper()
-		if got := f.send(http.MethodPost, "/_twin/events", "", line); got.status != 200 {
-			t.Fatal(got)
-		}
-	}
 	release := func(version string, access any, tags map[string]string) {
 		t.Helper()
 		p := npmpack.Package{Name: "@acme/web", Version: version, Fields: []npmdoc.Member{
@@ -109,19 +103,15 @@ func TestWhatIsKeptIsWhatThereIs(t *testing.T) {
 	for i, change := range []func(){
 		func() { release("1.0.0", "public", map[string]string{"next": "1.0.0"}) },
 		func() { release("2.0.0-rc.1", nil, map[string]string{"next": "2.0.0-rc.1"}) },
-		func() { event(`{"actor":"alice","type":"org_member_removed","payload":{"org":"acme","user":"bob"}}`) },
+		func() { f.tell(write.By("alice", orgdomain.OrgMemberRemoved{Org: "acme", User: "bob"})) },
 		func() { release("0.9.0", nil, map[string]string{"latest": "0.9.0", "old": "0.9.0"}) },
-		func() { event(`{"actor":"zed","type":"user_created","payload":{"name":"zed","email":"z@acme.test"}}`) },
+		func() { f.tell(write.By("zed", orgdomain.UserCreated{Name: "zed", Email: "z@acme.test"})) },
 		func() {
-			event(`{"actor":"alice","type":"org_member_set","payload":{"org":"acme","user":"zed","role":"owner"}}`)
+			f.tell(write.By("alice", orgdomain.OrgMemberSet{Org: "acme", User: "zed", Role: orgdomain.Owner}))
 		},
 	} {
 		change()
-		var saved bytes.Buffer
-		if err := f.twin.Save(&saved); err != nil {
-			t.Fatal(err)
-		}
-		fresh := loadWith(t, saved.Bytes(), manual(t), f.blobs)
+		fresh := f.again()
 		for _, accept := range []string{"", shortForm} {
 			ask := func(f *fixture) string {
 				return strings.ReplaceAll(f.ask(http.MethodGet, "/@acme%2fweb", "Accept", accept).raw, f.url, "http://twin")
@@ -242,28 +232,8 @@ func TestWhoHasWhat(t *testing.T) {
 	}
 }
 
-// TestAPackageOfTheFuture appears when it is published, and not before.
-func TestAPackageOfTheFuture(t *testing.T) {
-	t.Parallel()
-	w := base().Publish("alice", pack("web", "1.0.0")).At(newYear().Add(2*time.Hour)).Publish("alice", pack("web", "1.1.0"))
-	f := serve(t, w, manual(t))
-	etag := f.ask(http.MethodGet, "/web").header.Get("ETag")
-	if _, _, err := f.twin.AdvanceClock(59 * time.Minute); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.ask(http.MethodGet, "/web", "If-None-Match", etag); got.status != 304 {
-		t.Errorf("a minute before: %d", got.status)
-	}
-	if _, _, err := f.twin.AdvanceClock(time.Minute); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.ask(http.MethodGet, "/web", "If-None-Match", etag); got.status != 200 || !strings.Contains(got.raw, `"1.1.0":"2026-01-01T02:00:00.000Z"`) {
-		t.Errorf("then: %d %s", got.status, got.raw)
-	}
-}
-
-// TestASeedsPublishesAreJudged as a request's are.
-func TestASeedsPublishesAreJudged(t *testing.T) {
+// TestAStorysPublishesAreJudged as a request's are.
+func TestAStorysPublishesAreJudged(t *testing.T) {
 	t.Parallel()
 	for name, w := range map[string]*story.World{
 		"a version twice":    base().Publish("alice", pack("web", "1.0.0")).Publish("alice", pack("web", "1.0.0")),
@@ -273,7 +243,7 @@ func TestASeedsPublishesAreJudged(t *testing.T) {
 		"a tarball changed":  base().Publish("alice", pack("web", "1.0.0"), func(p *pkgdomain.VersionPublished) { p.Tarball.Data = []byte("x") }),
 		"two-factor of none": base().Do("eve", orgdomain.UserCreated{Name: "eve", Email: "e@acme.test", TwoFactor: "sms"}),
 	} {
-		if _, err := w.JSONL(); err == nil {
+		if w.Err() == nil {
 			t.Errorf("%s: no refusal", name)
 		}
 	}

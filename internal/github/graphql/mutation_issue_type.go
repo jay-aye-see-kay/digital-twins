@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // The issue type mutations (card 090): createIssueType, updateIssueType and
@@ -17,7 +17,7 @@ import (
 // delete of a deleted type (NOT_FOUND), and a token without admin:org or
 // user refused before it runs (INSUFFICIENT_SCOPES, fieldScopes). Believed:
 // a member who isn't an owner is FORBIDDEN (noPermission); a user as the
-// owner, and a name or colour the domain refuses, are not implemented
+// owner, and a name or colour the check refuses, are not implemented
 // (GitHub's answers weren't recorded).
 
 // issueTypeColor is the domain's colour of GraphQL's, which takes either
@@ -26,7 +26,7 @@ func issueTypeColor(c model.IssueTypeColor) orgdomain.IssueTypeColor {
 	return orgdomain.IssueTypeColor(strings.ToLower(string(c)))
 }
 
-// issueTypeMutationRefusals are the domain's refusals of a type's name.
+// issueTypeMutationRefusals are the check's refusals of a type's name.
 func issueTypeMutationRefusals(ctx context.Context, mutation string) refusals {
 	return refusals{
 		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
@@ -87,7 +87,7 @@ func (m mutationResolver) UpdateIssueType(ctx context.Context, input model.Updat
 }
 
 // issueTypeRead reads a type just written back, nil if it is gone.
-func (r *Resolver) issueTypeRead(ctx context.Context, org orgproj.Org, id int64) *model.IssueType {
+func (r *Resolver) issueTypeRead(ctx context.Context, org orgdb.Org, id int64) *model.IssueType {
 	t, err := r.reader.IssueTypeByID(ctx, org.ID, id)
 	if err != nil {
 		return nil

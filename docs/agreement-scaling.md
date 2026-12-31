@@ -12,7 +12,7 @@ Four investigations after card 055 measured the suite. Their prototypes are on t
   - 24% of all requests repeat one already made in the same state.
 - **Coverage was never 100%.** 30 realistic mutants (injected bugs) were run against the suite.
   - The exhaustive matrix kills 24.
-  - The other six are design gaps no amount of testing finds: projection code both APIs share, declared differences that are too broad, no persona with maintain or triage, and `Link rel="last"` not compared.
+  - The other six are design gaps no amount of testing finds: the state's code both APIs share, declared differences that are too broad, no persona with maintain or triage, and `Link rel="last"` not compared.
   - The `-short` sample kills 22.6 on average over seeds. Card 055's rule "the owner sees all a change can show" is false: alice's private fork is invisible to the owner. Adding each step's actors to the sample kills all 24 at every seed.
 - **Go's test cache can't skip the suite.** A test result is keyed on the test binary, and agreement links 33 of 41 packages. Every change to the twin's Go code re-ran it (26 of the last 40 commits). Splitting it into packages pays as process parallelism, not cache hits. Per-domain servers would have saved a re-run in 2 of those 26 commits.
 - **Separate processes get round the locks.** Inside one process, modernc's allocator lock and gqlgen's field gate cap parallelism at about 6 Ps. Separate processes avoid both: 9 processes of 2 Ps ran 3–4× faster than one.
@@ -36,7 +36,7 @@ Four investigations after card 055 measured the suite. Their prototypes are on t
    - declared differences conditioned on the viewer;
    - maintain and triage personas;
    - `rel="last"` compared;
-   - projection-level tests for shared code.
+   - the state's tests for shared code.
 6. **The rest of `check`** (card 062): the other packages a typical change re-runs, about 120–150 s of package time.
 
 ## Not doing

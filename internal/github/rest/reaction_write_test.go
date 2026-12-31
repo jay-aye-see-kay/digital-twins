@@ -124,7 +124,7 @@ func TestReactionInLockedConversation(t *testing.T) {
 		wantStatus(t, f.send(http.MethodPut, world.Owner, "/repos/acme/api/issues/"+n+"/lock", ""), http.StatusNoContent, "")
 	}
 	const want = "not implemented: GitHub's answer to a reaction made or taken back in a locked conversation (GitHub's docs: reactions are disabled there for all users)"
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		for _, who := range []string{world.Erin, world.Alice, world.Owner} {
 			for _, path := range []string{"/repos/acme/api/issues/14/reactions", cp + "/reactions", "/repos/acme/api/issues/3/reactions", rp + "/reactions"} {
 				r := f.send(http.MethodPost, who, path, `{"content":"+1"}`)

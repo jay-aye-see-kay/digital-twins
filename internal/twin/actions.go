@@ -1,12 +1,14 @@
 package twin
 
 import (
-	"fmt"
+	"context"
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Actions is what the control plane shows of the workflow runs that the twin starts.
@@ -20,39 +22,18 @@ type Actions struct {
 	Standing   []prdomain.StandingDismissal
 }
 
-// Actions reads it. It is the log's domains' to say, as it is of the twin and not of GitHub.
-func (t *Twin) Actions() (Actions, error) {
-	var out Actions
-	err := t.Exclusive(func() error {
-		for _, d := range t.held.Domains() {
-			switch d := d.(type) {
-			case *orgdomain.Domain:
-				out.Starts, out.Repositories = d.RunsSwitch()
-			case *prdomain.Domain:
-				out.NotStarted, out.Standing = d.AllNotStarted(), d.StandingDismissals()
-			}
-		}
+// Actions reads it. Only use it inside Exclusive.
+func (t *Twin) Actions(ctx context.Context) (out Actions, err error) {
+	err = t.Ask(ctx, func(db statedb.DB) error {
+		out.Starts, out.Repositories = orgdb.RunSwitches(db)
+		out.NotStarted, out.Standing = prdb.NotStarted(db), prdb.StandingDismissals(db)
 		return nil
 	})
-	if err != nil {
-		return Actions{}, fmt.Errorf("workflow runs: %w", err)
-	}
-	return out, nil
+	return out, err
 }
 
-// RunnerRules are the methods of control.RunnersPath: rules that run GitHub Actions' jobs
+// RunnerRules are the endpoints of control.RunnersPath: rules that run GitHub Actions' jobs
 // (docs/actions.md#rules-that-run-jobs).
-func (t *Twin) RunnerRules() (map[string]http.HandlerFunc, error) {
-	return control.Runners[prdomain.JobOutcome](t.Shell, t.held, `{"conclusion": "failure", "log": "FAIL\n"}`)
-}
-
-// notStarted are a repository's runs that weren't started, for the lists that would have
-// them (prproj.Reader.KnowNotStarted).
-func (t *Twin) notStarted(repo string) []prdomain.NotStarted {
-	for _, d := range t.held.Domains() {
-		if pulls, ok := d.(*prdomain.Domain); ok {
-			return pulls.NotStarted(repo)
-		}
-	}
-	return nil
+func (t *Twin) RunnerRules() map[string]http.HandlerFunc {
+	return control.Runners(t.Shell, `{"conclusion": "failure", "log": "FAIL\n"}`, prdb.RuleHeld)
 }

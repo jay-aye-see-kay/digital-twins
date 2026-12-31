@@ -6,11 +6,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const month = 30 * 24 * time.Hour
@@ -37,7 +37,7 @@ jobs:
 // Apart is how long a month has from one of so many pushes to the next.
 func Apart(pushes int) time.Duration { return (month / time.Duration(pushes)).Truncate(time.Second) }
 
-// MonthlyRules are how the jobs of Month go, as bodies of /_twin/runners: one test in ten
+// MonthlyRules are how the jobs of Month go, as bodies of /__control/runners: one test in ten
 // fails, those of macOS take longer, and each leaves a log by its steps and a report.
 func MonthlyRules() []string {
 	const steps = `"steps":[{"name":"Set up job","run_for":2,"log":"Runner ready\n"},{"name":"Run make test",%s"log":%q},{"name":"Complete job","run_for":0,"always":true,"log":"Cleaning up\n"}],
@@ -64,7 +64,7 @@ func Month(pushes int, rules bool) (*story.World, error) {
 			if err := json.Unmarshal([]byte(body), &rule); err != nil {
 				return nil, fmt.Errorf("a month's rule: %w", err)
 			}
-			w.Do(eventlog.HarnessActor, rule)
+			w.Do(write.HarnessActor, rule)
 		}
 	}
 	w.Wait(orgdomain.SetupTime)

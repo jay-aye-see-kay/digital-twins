@@ -2,11 +2,11 @@
 
 > How the twin models a branch's merge queue (milestone 6): entries, the groups it builds and their branches, required checks on a group, what the queue does by itself and when on the simulated clock, webhooks, REST and GraphQL, refusals, and the open questions. Built for a ruleset's queue and for protection's own.
 
-It extends [branch protection](domain-branch-protection.md) and [rulesets](rulesets.md), whose layers and blocks it asks, [checks](domain-checks.md), and [auto-merge](domain-pull-requests.md#auto-merge), whose way of making an event it uses. The labels D, T, I and W are [branch protection's](domain-branch-protection.md#how-to-read-this); **Q*n*** is an [open question](#open-questions) here. Everything was read 2026-12-24 and is in [Sources](#sources). **Nothing about the merge queue is captured.**
+It extends [branch protection](domain-branch-protection.md) and [rulesets](rulesets.md), whose layers and blocks it asks, [checks](domain-checks.md), and [auto-merge](domain-pull-requests.md#auto-merge), whose way of making a write it uses. The labels D, T, I and W are [branch protection's](domain-branch-protection.md#how-to-read-this); **Q*n*** is an [open question](#open-questions) here. Everything was read 2026-12-24 and is in [Sources](#sources). **Nothing about the merge queue is captured.**
 
 ## What is built
 
-- A branch's queue, by a ruleset or by [branch protection](#turning-it-on), `ALLGREEN` or `HEADGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing is GraphQL's mutation, with `jump` too, REST's [`merge-async`](#refusals), [auto-merge](#getting-in-and-out), a seed's or `/_twin/events`'; dequeuing, GraphQL's, a seed's or `/_twin/events`'.
+- A branch's queue, by a ruleset or by [branch protection](#turning-it-on), `ALLGREEN` or `HEADGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing is GraphQL's mutation, with `jump` too, REST's [`merge-async`](#refusals), [auto-merge](#getting-in-and-out), a story's; dequeuing, GraphQL's or a story's.
 - What the rule [holds](#what-the-rule-holds) of a merge or a push, over every API and git.
 - The [reads](#reading-it) of both APIs, but for the two estimates.
 - Its [webhooks](#webhooks), and with them [a CI and a merge bot](#a-worked-example) that run a queue by themselves.
@@ -47,7 +47,7 @@ Two layers that ask for a queue on one branch, with different parameters, are re
 
 A repository can't be made private, nor its organisation moved to a plan without private queues, while it has a queue of either kind and would lose the right to it, as for [protection's rules](domain-branch-protection.md): by name. Nor can it be given another default branch while pull requests are queued (Q40), or one that would then have two queues that differ (Q3).
 
-**By branch protection**, "Require merge queue" is a setting of GitHub's web page only: no request or response of either API has it (D spec, schema). So only a seed or `/_twin/events` can say it, as `merge_queue` in a [protection rule's event](domain-branch-protection.md#causes), with the shape a ruleset's event has:
+**By branch protection**, "Require merge queue" is a setting of GitHub's web page only: no request or response of either API has it (D spec, schema). So only a story can say it, as `merge_queue` in a [protection rule's write](domain-branch-protection.md#causes), with the shape a ruleset's write has:
 
 ```json
 {
@@ -82,7 +82,7 @@ A bypass actor of that ruleset gets past in the modes [any rule](rulesets.md#who
 
 ## Causes
 
-| Event | Actor | Cause |
+| Write | Actor | Cause |
 | --- | --- | --- |
 | `pr_enqueued{repo, number, sha, jump, async, auto}` | Who asked, or auto-merge's enabler | Added to the queue; `sha` is the head expected, `async` what an asynchronous merge asked for. With `auto` it is made by the twin |
 | `pr_dequeued{repo, number}` | Who asked | Taken out by hand |
@@ -90,17 +90,17 @@ A bypass actor of that ruleset gets past in the modes [any rule](rulesets.md#who
 | `merge_group_timed_out{repo, number}` | `github-merge-queue[bot]`, made by the twin | The entry's checks didn't report in time |
 | `merge_group_refused{repo, number}` | `github-merge-queue[bot]`, made by the twin | The entry was to land, but [its requirements](#which-entries-land) aren't met any more |
 
-Everything else is **derived**, in the tick, by one pure function of the queue's parameters, its entries, the base's tip and what has been reported (`prdomain.PlanQueue`). The domain (`runQueues`) and the projection (its `merge_queue` system) both call it, as they do `Decide`: which entries have a group, the group's commit and branch, each entry's state and position, and who is removed and why. A removal for a failed check or a conflict is an effect of the event that decided it, as [the end of an auto-merge](domain-pull-requests.md#auto-merge) is, and no event of its own.
+Everything else is **derived**, with the write, by one pure function of the queue's parameters, its entries, the base's tip and what has been reported (`prdomain.PlanQueue`), which the `merge_queue` system calls: which entries have a group, the group's commit and branch, each entry's state and position, and who is removed and why. A removal for a failed check or a conflict is an effect of the write that decided it, as [the end of an auto-merge](domain-pull-requests.md#auto-merge) is, and no write of its own.
 
-- **One event lands several entries.** GitHub moves the base once, to the commit of the last group that lands, and sends one push (T _buildkite_). An event for each would send a `push` for each, and a deployment that runs on pushes to `main` would run too often. Each entry's effects are those of a `pr_merged`, by the same code, in the queue's order; IDs come from the event's sequence and the entry's place in it.
-- **A refusal at the landing is an event**, unlike other removals: what is asked then can change by anything, or by time alone, so no one event decides it.
-- **No API can make the last three**, nor `auto`. A seed may have them, and they are then checked to be the bot's, what the twin would have made, and not before their time.
+- **One write lands several entries.** GitHub moves the base once, to the commit of the last group that lands, and sends one push (T _buildkite_). A write for each would send a `push` for each, and a deployment that runs on pushes to `main` would run too often. Each entry's effects are those of a `pr_merged`, by the same code, in the queue's order; IDs come from the write's sequence and the entry's place in it.
+- **A refusal at the landing is a write**, unlike other removals: what is asked then can change by anything, or by time alone, so no one write decides it.
+- **No API can make the last three**, nor `auto`. A story may have them, and they are then checked to be the bot's, what the twin would have made, and not before their time.
 - **The head branches** are deleted right after the landing, where the repository says so, by a `head_ref_deleted` each, as whoever enqueued it.
 - **The bot** is a built-in App, as [GitHub Actions](domain-checks.md#identifiers) is: slug `github-merge-queue` (D _bot_). Its ID, name and date are the twin's own (Q6), and what it says of itself or is allowed is refused by name.
 
 ## How it runs
 
-After each event, in this order, until nothing changes:
+After each write, in this order, until nothing changes:
 
 1. **Leave.** Entries that can't be in the queue any more go: merged by a bypass, or the queue itself turned off.
 2. **Build.** From the front, up to `max_entries_to_build` entries have a group: this entry's commit on the group ahead's, or on the base's tip for the first. A group whose parent and head haven't changed is kept, with its checks. Any other is destroyed and built again, on a new commit, and needs new checks.
@@ -123,10 +123,10 @@ So entries land first in, first out (D _managing_), and only the front entries a
 
 ### Required checks on a group
 
-**The twin runs no CI, and simulates none.** A group's checks are statuses and check runs that somebody reports on its commit, by the APIs or, for GitHub Actions, [a seed or `/_twin/events`](domain-checks.md#causes), as for any commit. A workflow on `merge_group` [has its run started](actions.md#what-a-workflow-file-starts), whose jobs wait for a runner's reports. That is what a consumer under test does on `merge_group`, and answering for it would hide the mistake the docs warn of: CI that doesn't run on the event, so the check never reports (D _managing_).
+**The twin runs no CI, and simulates none.** A group's checks are statuses and check runs that somebody reports on its commit, by the APIs or, for GitHub Actions, [a harness](domain-checks.md#causes), as for any commit. A workflow on `merge_group` [has its run started](actions.md#what-a-workflow-file-starts), whose jobs wait for a runner's reports. That is what a consumer under test does on `merge_group`, and answering for it would hide the mistake the docs warn of: CI that doesn't run on the write, so the check never reports (D _managing_).
 
 - Which contexts, from which App, and what passes are [the merge gate's](domain-checks.md#derived-state) rule. The checks of the pull request's own head don't count for its group, which is another commit.
-- **Without any required check** there is nothing to wait for: an entry lands in the tick that enqueued it, unless the minimum holds it (I).
+- **Without any required check** there is nothing to wait for: an entry lands with the write that enqueued it, unless the minimum holds it (I).
 - A context that isn't required changes nothing.
 - A check run isn't read [stale](domain-checks.md) on a group: the queue's own timeout, 6 hours at most, comes long before the 14 days (twin).
 
@@ -163,20 +163,18 @@ At the landing the pull request's own requirements are asked once more, of nobod
 
 GraphQL's words are T (_aether_, _joust_, _chuggy_, _ejects_), and which webhook word goes with which is I, from their names. The groups behind one that is taken out are `invalidated` (D spec).
 
-Refused by name while a pull request is queued, before anything is appended (Q13): closing it, making it a draft, giving it a new base, a push to its head in a fork, renaming or deleting its base or head, and an edit of the queue's parameters. No source says what any does.
+Refused by name while a pull request is queued, before anything is written (Q13): closing it, making it a draft, giving it a new base, a push to its head in a fork, renaming or deleting its base or head, and an edit of the queue's parameters. No source says what any does.
 
 ## Time
 
-Two things in a queue happen because time passed and nothing else did: a group's checks time out, and the wait for a minimum ends. [Auto-merge's hook](event-log.md#an-event-the-twin-makes) can't say either, as it is asked only after an event.
-
-**Decision: a deadline is a follow-up with a time of its own**, made by the log: [how, in what order and why once](event-log.md#a-deadline) (built, `eventlog.Waker`). The queue's `Wake` answers with the earliest of these:
+Two things in a queue happen because time passed and nothing else did: a group's checks time out, and the wait for a minimum ends. Each is a [deadline](state.md#what-a-write-brings-on) ([`check_queue.go`](../internal/github/prdb/check_queue.go)):
 
 | Deadline | Counted from | Then |
 | --- | --- | --- |
 | `check_response_timeout_minutes` | The group's building (I, Q14); one built again starts again | `merge_group_timed_out`, for the frontmost entry with a check that has no conclusion. It has failed: as [any failure](#which-entries-land), it goes when it is in front |
 | `min_entries_to_merge_wait_minutes` | The front entry's enqueuing | `merge_group_merged` |
 
-**With no CI at all**, then, a queue with required checks stands still on a manual clock, until the harness reports or moves the clock past the timeout, and every entry is removed in its turn. On the step clock, a second a write, no timeout comes in an ordinary test. On a wall clock it takes the real hour.
+**With no CI at all**, then, a queue with required checks stands still on a simulated clock, until the harness reports or moves the clock past the timeout, and every entry is removed in its turn. At a second a write, no timeout comes in an ordinary test. While the clock runs it takes the real hour.
 
 ## Getting in and out
 
@@ -189,7 +187,7 @@ Two things in a queue happen because time passed and nothing else did: a group's
 
 **Auto-merge** on a branch with a queue adds the pull request to the queue where it would have merged it (D _merging_): the follow-up is a `pr_enqueued` with `auto`, by the enabler. `autoMergeRequest` is null from then on (T _joust_), and one thrown out of the queue isn't enabled again (I). The method asked for is kept in the request until then and ignored by the queue (D schema; T _avoozl_), so one the repository or a rule doesn't allow is taken (I). Enabling needs Allow auto-merge, as elsewhere (T _avoozl_, _cli_), though the web page's button doesn't (D _merging_).
 
-- **On one that is ready**, enabling adds it to the queue there and then (D _gh_; Q16): a `pr_enqueued` by who asked, and no auto-merge event. So `gh pr merge` is one call, ready or not. `viewerCanEnableAutoMerge` is true for it.
+- **On one that is ready**, enabling adds it to the queue there and then (D _gh_; Q16): a `pr_enqueued` by who asked, and no auto-merge write. So `gh pr merge` is one call, ready or not. `viewerCanEnableAutoMerge` is true for it.
 - It is ready when the queue would take it: `BEHIND` holds nothing, and what is refused by name when enqueuing is when enabling.
 - Nothing on the timeline says that auto-merge ended (I), and [the webhook](#webhooks) that would is withheld by name (Q83).
 - **The queue turned off** while one waits leaves an ordinary auto-merge, with the method asked for, which waits if that isn't allowed (I, Q84).
@@ -224,7 +222,7 @@ Two things in a queue happen because time passed and nothing else did: a group's
 
 - 202 `pending`, with `merge_method` and `merge_action` as sent, or `default` (D spec; Q80), then the result `enqueued`, which never changes after (D spec), and is gone after 24 hours as any. Its message is `Pull request was added to the merge queue.` (T _avoozl_), where the description's example has `Pull request is in the merge queue.` (Q18).
 - Queued already: 200, `enqueued`, `Pull request is already in the merge queue.` (D spec).
-- One that can't be queued is a 202 and then `failed`, `Pull request could not be added to the merge queue: …` (T _avoozl_). A refused attempt is no event, so it is refused by name, as [every failing asynchronous merge](rest-pull-requests.md#writes) is.
+- One that can't be queued is a 202 and then `failed`, `Pull request could not be added to the merge queue: …` (T _avoozl_). A refused attempt is no write, so it is refused by name, as [every failing asynchronous merge](rest-pull-requests.md#writes) is.
 - `bypass_rules` with one that would enqueue is refused by name (Q81).
 - `direct_merge` on such a branch merges for whoever bypasses the rule and says so with `bypass_rules`, and is refused by name for the rest. `merge_queue` on a branch without one is refused by name (Q18).
 
@@ -249,20 +247,20 @@ There is no operation for a queue (D spec). It shows in the ruleset's rule and `
 | `solo` | False: nothing in either API asks for it (D schema) |
 | `estimatedTimeToMerge`, `nextEntryEstimatedTimeToMerge` | Not implemented: GitHub's own forecast, whose rule no document gives. Out of the first slice in [scope](scope/graphql.txt) |
 | `AddedToMergeQueueEvent` | `actor` and `enqueuer` are who asked (I). `enqueuer` is a `User`, so for an App it is refused by name (Q19) |
-| Both events' `mergeQueue` | The queue of the branch it was then, whatever base the pull request has now; refused by name where that branch has none any more (Q60) |
+| Both writes' `mergeQueue` | The queue of the branch it was then, whatever base the pull request has now; refused by name where that branch has none any more (Q60) |
 | `RemovedFromMergeQueueEvent` | [`reason`](#what-takes-an-entry-out); there for **every** exit, a merge too (T _axiom_, _aether_). `actor` is who dequeued it, else the bot (T _avoozl_). `beforeCommit` is the group's commit, null where there was none (T _chuggy_ for the null; I). `enqueuer` is who took it out, by the schema's description (D), and not who enqueued it: refused by name but for a `manual` one by a user (Q19) |
 
 - **The mutations' answers.** `enqueuePullRequest` has the entry [as it was asked for](#the-group): `QUEUED`, no commits, even where nothing had to be waited for and `pullRequest` in the same answer reads merged. One that jumps is at position 1. `dequeuePullRequest` has it as it last stood, with its position, state and commits (Q61).
 - **`mergeStateStatus`** says nothing of the queue: one that is ready reads `CLEAN` (T _pitboss_, _fabrikant_), a queued one what it would otherwise, `BEHIND` included (T _cfagent_). Two reports expect `BLOCKED` (Q20).
 - **`updatedAt`** isn't moved by entering or leaving (T _kenn_), but is by the merge.
-- **Node IDs** are the twin's own: `MQ_` of the repository and the branch, `MQE_` of the repository and the event that added it. `node(id:)` finds a queue while the branch has one, an entry while it is queued, and the two events always; else `NOT_FOUND`.
+- **Node IDs** are the twin's own: `MQ_` of the repository and the branch, `MQE_` of the repository and the write that added it. `node(id:)` finds a queue while the branch has one, an entry while it is queued, and the two writes always; else `NOT_FOUND`.
 - **An App** reads the queue as anyone who sees the repository, but for a pull request, which needs its own permission (I, Q63).
 
 ## Webhooks
 
 Built (`webhook/family_merge_group.go`), as [any event's](webhooks.md) are, whatever the event that moved the queue: `prdomain.MovesQueues` says which types can, and a test holds it to what happens.
 
-| Event | Actions | Notes |
+| Write | Actions | Notes |
 | --- | --- | --- |
 | `merge_group` | `checks_requested` | One for each group built, and built again. Needs Merge queues: read, and is an App's alone: no repository's or organisation's own webhook can subscribe (D spec) |
 |  | `destroyed`, with `reason` | One for each group that goes: `merged` as it lands, `dequeued` as its pull request leaves for any other reason, `invalidated` as that stays and is built again or not (D spec; what else but an entry ahead leaving, I, Q71) |
@@ -277,7 +275,7 @@ Built (`webhook/family_merge_group.go`), as [any event's](webhooks.md) are, what
 - **Sender**: the bot for a landing's `push` (D _bot_, T _bot feedback_), and for `merge_group`, a group's `push`, every `dequeued` nobody asked for and the `closed` of a landing (I, Q22), whoever's report or merge brought it on. Who asked, for `enqueued` and a manual `dequeued`.
 - **Order** (twin): `push`, the base's first and then the groups' branches, deleted before made; `pull_request` by number, each one's `closed` before its `dequeued`; then `merge_group`'s `destroyed` before any `checks_requested`, both in the queue's order. Reports have both orders of `closed` and `dequeued` (T _legion merge_, _tico_), so a consumer must take either.
 - **A landing's commits** aren't `distinct` in its `push`, as their groups' branches brought them (I, from the schema's description; Q72).
-- **A group that comes and goes in one event** is never seen, and nothing is sent of it (twin): one whose commit already has a failed check, for example.
+- **A group that comes and goes in one write** is never seen, and nothing is sent of it (twin): one whose commit already has a failed check, for example.
 - The `check_suite` that the push of a group's branch makes for an App is withheld by name with W36's, [any branch's made without a push](webhooks.md#open-questions).
 
 ## A worked example

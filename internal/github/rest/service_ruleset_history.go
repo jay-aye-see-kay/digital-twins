@@ -8,12 +8,12 @@ import (
 
 	"github.com/go-faster/jx"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // The rules of a branch, and a ruleset's versions (card 229,
@@ -61,7 +61,7 @@ func paged[T any](x *exchange, all []T, perPage, page, path string) ([]T, error)
 // branchRules are the rules of the rulesets that match a branch, by ruleset, in
 // the order one shows its own (R12). The key order is the description's
 // example's.
-func branchRules(r orgproj.Repo, matching []prproj.Ruleset, dismissers dismissersOf) ([]*obj, error) {
+func branchRules(r orgdb.Repo, matching []prdb.Ruleset, dismissers dismissersOf) ([]*obj, error) {
 	out := []*obj{}
 	for _, rs := range matching {
 		rules, err := rulesShown(rs.Says.Rules, dismissers)
@@ -81,23 +81,23 @@ func branchRules(r orgproj.Repo, matching []prproj.Ruleset, dismissers dismisser
 // readsHistory finds a ruleset for a read of its history, which takes what a
 // write does (docs/rulesets.md#rest). Someone who may not is answered as for a
 // read of branch protection.
-func (s *service) readsHistory(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, id int) (orgproj.Repo, prproj.Ruleset, error) {
+func (s *service) readsHistory(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, id int) (orgdb.Repo, prdb.Ruleset, error) {
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
-		return orgproj.Repo{}, prproj.Ruleset{}, err
+		return orgdb.Repo{}, prdb.Ruleset{}, err
 	}
 	if err := s.administers(ctx, x, r, false); err != nil {
-		return orgproj.Repo{}, prproj.Ruleset{}, err
+		return orgdb.Repo{}, prdb.Ruleset{}, err
 	}
 	if err := s.planHasRulesets(ctx, x, r); err != nil {
-		return orgproj.Repo{}, prproj.Ruleset{}, err
+		return orgdb.Repo{}, prdb.Ruleset{}, err
 	}
 	rs, err := s.rulesetByID(ctx, x, v, r, id)
 	return r, rs, err
 }
 
 // ReposGetRepoRulesetHistory is GET
-// /repos/{owner}/{repo}/rulesets/{ruleset_id}/history: a version for each event
+// /repos/{owner}/{repo}/rulesets/{ruleset_id}/history: a version for each write
 // that left the ruleset, the newest first, as the description's example has them.
 func (s *service) ReposGetRepoRulesetHistory(ctx context.Context, params oas.ReposGetRepoRulesetHistoryParams) (oas.ReposGetRepoRulesetHistoryRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
@@ -151,7 +151,7 @@ func (s *service) ReposGetRepoRulesetVersion(ctx context.Context, params oas.Rep
 
 // rulesetVersion is a version as the history lists it. One an App left is
 // refused by name (R60).
-func (x *exchange) rulesetVersion(version prproj.RulesetVersion) (*obj, error) {
+func (x *exchange) rulesetVersion(version prdb.RulesetVersion) (*obj, error) {
 	if version.By.Kind != actorUser {
 		return nil, x.notImplemented("the actor of a ruleset's version that an App made (R60)")
 	}
@@ -162,7 +162,7 @@ func (x *exchange) rulesetVersion(version prproj.RulesetVersion) (*obj, error) {
 
 // rulesetState is the ruleset a version holds, with what the description's
 // example has: no node ID, links or times.
-func (x *exchange) rulesetState(r orgproj.Repo, version prproj.RulesetVersion) (*obj, error) {
+func (x *exchange) rulesetState(r orgdb.Repo, version prdb.RulesetVersion) (*obj, error) {
 	return x.rulesetBody(r, version.Ruleset, rulesetShown{bypassActors: true}, func(l prdomain.ActorList) ([]*obj, error) {
 		if len(l.Apps) > 0 {
 			return nil, x.dismisserApp()

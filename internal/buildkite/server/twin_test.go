@@ -1,13 +1,19 @@
 package server_test
 
 import (
+	"fmt"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestASlowBodyHoldsNothing: a client that sends its body slowly holds nobody else
@@ -15,8 +21,7 @@ import (
 func TestASlowBodyHoldsNothing(t *testing.T) {
 	t.Parallel()
 	f := at(t)
-	const event = `{"actor":"z@x","type":"user_created","payload":{"email":"z@x","name":"Z"}}`
-	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/_twin/events", "", event); status != http.StatusOK || !strings.Contains(answer, `"email":"z@x"`) {
+	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/__control/clock", "", `{"advance":"1h"}`); status != http.StatusOK || !strings.Contains(answer, `"now":"2026-01-01T02:00:18Z"`) {
 		t.Errorf("%d %s", status, answer)
 	}
 	const queue = `{"key":"slow"}`
@@ -35,10 +40,9 @@ func TestDateIsTheClocks(t *testing.T) {
 	t.Parallel()
 	f := at(t)
 	for _, c := range []struct{ method, path string }{
-		{http.MethodGet, "/_twin/events"},
-		{http.MethodGet, "/_twin/status"},
-		{http.MethodPost, "/_twin/clock"},
-		{http.MethodGet, "/_twin/nothing"},
+		{http.MethodGet, "/__control/status"},
+		{http.MethodPost, "/__control/clock"},
+		{http.MethodGet, "/__control/nothing"},
 		{http.MethodGet, "/v2/user"},
 		{http.MethodGet, "/v2/nothing"},
 		{http.MethodDelete, "/v2/access-token"},
@@ -62,28 +66,6 @@ func TestPathsAreTakenAsAsked(t *testing.T) {
 	}
 	if got := f.send(http.MethodGet, "/v2/user/", "Bearer alice-token", ""); got.status != http.StatusOK {
 		t.Errorf("one slash at the end: %d", got.status)
-	}
-}
-
-// TestBrokenTwin: once the projection can't follow the log, no request gets an answer
-// from what it held.
-func TestBrokenTwin(t *testing.T) {
-	t.Parallel()
-	f := at(t)
-	if err := f.twin.Close(); err != nil { // the next event finds no database
-		t.Fatal(err)
-	}
-	if got := f.send(http.MethodPost, "/_twin/limits", "", `{"organization":"acme","rest":1}`); got.status != http.StatusInternalServerError {
-		t.Fatalf("the event: %d %s", got.status, got.raw)
-	}
-	for _, path := range []string{"/v2/user", "/v2/nothing"} {
-		got := f.send(http.MethodGet, path, "Bearer alice-token", "")
-		if got.status != http.StatusInternalServerError || !strings.HasPrefix(got.raw, `{"message":"twin broken: `) {
-			t.Errorf("%s: %d %s", path, got.status, got.raw)
-		}
-	}
-	if got := f.send(http.MethodGet, "/_twin/status", "", ""); got.status != http.StatusOK || strings.Contains(got.raw, `"broken":null`) {
-		t.Errorf("its status: %d %s", got.status, got.raw)
 	}
 }
 
@@ -123,10 +105,118 @@ func TestAddressesInAnyCase(t *testing.T) {
 func TestOneLimitKeepsTheOther(t *testing.T) {
 	t.Parallel()
 	f := serve(t, base().
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", RESTUser: new(7)}).
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(9)}).
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "other", REST: new(5)}).
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "other", RESTUser: new(3)}), manual(t))
-	f.want(f.send(http.MethodGet, "/_twin/limits", "", ""),
-		`{"limits":[{"organization":"acme","rest":9,"rest_user":7},{"organization":"other","rest":5,"rest_user":3}]}`)
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", RESTUser: new(7)}).
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(9)}).
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "other", REST: new(5)}).
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "other", RESTUser: new(3)}), manual(t))
+	for token, want := range map[string]string{"alice-token": "9 7", "bob-elsewhere": "5 3"} {
+		h := f.send(http.MethodGet, "/v2/access-token", "Bearer "+token, "").header
+		if got := h.Get("Ratelimit-Limit") + " " + h.Get("Ratelimit-User-Limit"); got != want {
+			t.Errorf("%s: %s, want %s", token, got, want)
+		}
+	}
+}
+
+// TestABusyWorldGoesOn: a twin with webhooks owed, one that failed, a rule half used, a job that
+// it runs and a rate limit half spent, dumped and loaded, answers what comes next as the first
+// does, and sends the same.
+func TestABusyWorldGoesOn(t *testing.T) {
+	t.Parallel()
+	h, bot := hearing(t), receive(t)
+	h.hook(allEvents(bot.url), "")
+	bot.answer = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }
+	h.deliver()
+	bot.heard()
+	bot.answer = nil
+	h.rule(`{"times":3,"run_for":60,"outcome":{"exit_status":0,"log":"fine"}}`)
+	const gated = pipelines + "/gated/builds"
+	h.tell("builds/create-build", gated, all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
+	h.tell("builds/create-build", builds, all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
+	h.advance(20 * time.Second)
+
+	img, err := h.twin.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := loadConfig(t, twin.Config{From: statedb.ImageOf(img.Bytes())})
+	link := orgJobs + fmt.Sprint(jobsOf(t, h.ask("builds/get-build", builds+"/1", all, http.StatusOK).object(t))[0]["id"]) + "/log"
+	second.ask("builds/get-build", builds+"/1", all, http.StatusOK)
+	steps := []struct{ method, path, body string }{
+		{http.MethodGet, "/v2/access-token", ""},
+		{http.MethodGet, "/__control/webhooks", ""},
+		{http.MethodPost, "/__control/webhooks/deliver", `{"max":2}`},
+		{http.MethodPost, "/__control/clock", `{"advance":"50s"}`},
+		{http.MethodGet, link, ""},
+		{http.MethodPost, gated, `{"commit":"HEAD","branch":"main"}`},
+		{http.MethodPost, "/__control/clock", `{"advance":"2h"}`},
+		{http.MethodPost, "/__control/webhooks/deliver", ""},
+		{http.MethodGet, "/v2/builds?per_page=100", ""},
+		{http.MethodGet, control.RunnersPath, ""},
+		{http.MethodGet, "/__control/status", ""},
+	}
+	for _, s := range steps {
+		ask := func(f *fixture) string {
+			got := f.send(s.method, s.path, "Bearer "+all, s.body)
+			sent := bot.heard()
+			said := append(make([]string, 0, 1+len(sent)), fmt.Sprintf("%d %v %s", got.status, got.header, got.raw))
+			for _, one := range sent {
+				one.header.Del("Content-Length") // the two servers' addresses may not be as long
+				said = append(said, fmt.Sprintf("sent %v %s", one.header, one.raw))
+			}
+			return strings.ReplaceAll(strings.ReplaceAll(strings.Join(said, "\n"), f.url, "http://twin"), h.url, "http://twin") // what was made before the dump has the first's
+		}
+		if a, b := ask(h.fixture), ask(second); a != b || strings.HasPrefix(a, "5") {
+			t.Errorf("%s %s: the first answers\n%s\nand the second\n%s", s.method, s.path, a, b)
+		}
+	}
+	was, is := strings.Split(h.everything(), "\n"), strings.Split(second.everything(), "\n")
+	for i := range min(len(was), len(is)) {
+		if a, b := strings.ReplaceAll(was[i], h.url, "http://twin"), strings.ReplaceAll(strings.ReplaceAll(is[i], second.url, "http://twin"), h.url, "http://twin"); a != b {
+			t.Fatalf("the first has\n%s\nand the second\n%s", a, b)
+		}
+	}
+	if len(was) != len(is) {
+		t.Errorf("the first has %d rows, and the second %d", len(was), len(is))
+	}
+}
+
+// everything is all that the twin's state has.
+func (f *fixture) everything() string {
+	f.t.Helper()
+	img, err := f.twin.Image()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	state, err := engine.NewState(img, twin.Modules()...)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer state.Close() //nolint:errcheck // a test's
+	all, err := state.Dump(f.t.Context())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return all
+}
+
+// TestAFaultLeavesNothing: a request to the API whose write fails, and one to /__control whose
+// second does, is the twin's own 500, and leaves nothing: not what it spent, nor the first write.
+func TestAFaultLeavesNothing(t *testing.T) {
+	t.Parallel()
+	f := at(t)
+	for _, c := range []struct {
+		nth                       int
+		method, path, token, body string
+	}{
+		{2, http.MethodPut, "/__control/orgs/umbrella", "", `{"owner":"` + alice + `","name":"Umbrella","clusters":{"Default cluster":{"default_queue":"default"}}}`},
+		{1, http.MethodDelete, "/v2/access-token", "Bearer alice-token", ""},
+	} {
+		f.writes.LeavesNothing(t, c.nth, f.everything, func() (int, string) {
+			got := f.send(c.method, c.path, c.token, c.body)
+			if mark := got.header.Get("X-Twin-Fault"); mark != "" {
+				t.Errorf("its mark is sent: %s", mark)
+			}
+			return got.status, got.raw
+		})
+	}
 }

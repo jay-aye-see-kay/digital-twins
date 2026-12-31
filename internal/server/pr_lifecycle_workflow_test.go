@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerPullRequestLifecycle is an ordinary client workflow over the
@@ -62,7 +63,7 @@ func TestConsumerPullRequestLifecycle(t *testing.T) {
 		kinds = append(kinds, fmt.Sprint(e["event"]))
 	}
 	if n := len(kinds); n < 3 || !slices.Equal(kinds[n-3:], []string{"renamed", "closed", "reopened"}) {
-		t.Errorf("the issue's last events: %v", kinds)
+		t.Errorf("the issue's last writes: %v", kinds)
 	}
 }
 
@@ -74,14 +75,14 @@ func newLifecycleClient(t *testing.T) lifecycleClient {
 }
 
 // newLifecycleTwin is newLifecycleClient with the twin behind it, for a test
-// that asks what its writes appended.
-func newLifecycleTwin(t *testing.T, opts ...Option) (lifecycleClient, *twin.Twin) {
+// that asks what its writes written.
+func newLifecycleTwin(t *testing.T, opts ...Option) (lifecycleClient, *twintest.Twin) {
 	t.Helper()
 	clk, err := clock.NewStep(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, world.BaseJSONL())
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: twintest.Base(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,19 +91,38 @@ func newLifecycleTwin(t *testing.T, opts ...Option) (lifecycleClient, *twin.Twin
 			t.Error(err)
 		}
 	})
-	h, err := New(tw, opts...)
+	h, err := New(tw.Twin, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return lifecycleClient{t: t, srv: srv, token: world.Token(world.Alice)}, tw
+	return lifecycleClient{t: t, srv: srv, token: world.Token(world.Alice), twin: tw}, tw
 }
 
 type lifecycleClient struct {
 	t     *testing.T
 	srv   *httptest.Server
 	token string
+	twin  *twintest.Twin
+}
+
+// written and wrote are fixture's.
+func (c lifecycleClient) written() string { return c.twin.Written() }
+func (c lifecycleClient) wrote(typed string) []write.Write {
+	return (&fixture{twin: c.twin}).wrote(typed)
+}
+
+// refuses is fixture's.
+func (c lifecycleClient) refuses(d write.Draft, words string) {
+	c.t.Helper()
+	(&fixture{t: c.t, twin: c.twin}).refuses(d, words)
+}
+
+// tell is fixture's.
+func (c lifecycleClient) tell(drafts ...write.Draft) []write.Write {
+	c.t.Helper()
+	return c.twin.Tell(c.t, drafts...)
 }
 
 func (c lifecycleClient) do(method, path, body string, headers ...string) reply {

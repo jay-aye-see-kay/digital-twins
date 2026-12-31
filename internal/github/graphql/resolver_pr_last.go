@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The last of milestone 4's GraphQL fields (card 130b,
@@ -24,7 +24,7 @@ const manualLinks = " (manually linked issues and pull requests aren't modelled:
 
 // ClosingIssuesReferences are the plain issues the body says it closes, by
 // GitHub's closing keywords, while the pull request is against the default
-// branch (prproj's closing_refs), oldest first or by orderBy, in the
+// branch (prdb's closing_refs), oldest first or by orderBy, in the
 // repositories the viewer can read. Every link is a keyword's, so
 // excludeUserLinked changes nothing; userLinkedOnly is not implemented.
 func (pr pullRequestResolver) ClosingIssuesReferences(ctx context.Context, obj *model.PullRequest, after, before *string, _ *bool, first, last *int, orderBy *model.IssueOrder, userLinkedOnly *bool) (*model.IssueConnection, error) {
@@ -38,7 +38,7 @@ func (pr pullRequestResolver) ClosingIssuesReferences(ctx context.Context, obj *
 	}
 	a := newIssueListArgs(first, last, after, before, nil, nil, orderBy, nil)
 	a.field = "closingIssuesReferences"
-	conn, err := pr.r.issueConnection(ctx, coord, prproj.IssueScope{}, a, func(q *prproj.PullQuery) { q.ClosedByPull = id })
+	conn, err := pr.r.issueConnection(ctx, coord, prdb.IssueScope{}, a, func(q *prdb.PullQuery) { q.ClosedByPull = id })
 	return conn, err
 }
 
@@ -57,32 +57,32 @@ func (ir issueResolver) ClosedByPullRequestsReferences(ctx context.Context, obj 
 	if err != nil {
 		return nil, err
 	}
-	q := prproj.PullQuery{ClosingIssue: id}
+	q := prdb.PullQuery{ClosingIssue: id}
 	if includeClosedPrs == nil || !*includeClosedPrs {
 		q.States = []prdomain.State{prdomain.Open}
 	}
 	if orderByState != nil && *orderByState {
-		q.Sort = prproj.SortState
+		q.Sort = prdb.SortState
 	}
-	return ir.r.pullConnection(ctx, prArgs(first, last, after, before, "closedByPullRequestsReferences"), q, func(q prproj.PullQuery) (projection.Paged[prproj.Pull], error) {
+	return ir.r.pullConnection(ctx, prArgs(first, last, after, before, "closedByPullRequestsReferences"), q, func(q prdb.PullQuery) (statedb.Paged[prdb.Pull], error) {
 		return ir.r.pulls.PullsAcross(ctx, viewerOf(ctx), q)
 	})
 }
 
 // OnBehalfOf are the teams the review was made for: those asked to review
 // the pull request when it was submitted that the reviewer is in, directly
-// or through a child team, which the viewer may see, by ID (prproj's
+// or through a child team, which the viewer may see, by ID (prdb's
 // review_teams). A pending review was made for none yet.
 func (rr reviewResolver) OnBehalfOf(ctx context.Context, obj *model.PullRequestReview, after, before *string, first, last *int) (*model.TeamConnection, error) {
 	p, err := prArgs(first, last, after, before, "onBehalfOf").page(ctx)
 	if err != nil {
 		return nil, err
 	}
-	id, err := entityIDOf(obj.ID, ids.PullRequestReview)
+	rv, err := rr.review(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
-	page, err := rr.r.pulls.ReviewTeams(ctx, viewerOf(ctx), id, p)
+	page, err := rr.r.pulls.ReviewTeams(ctx, viewerOf(ctx), rv.ID, p)
 	if err != nil {
 		return nil, cursorError(err, p)
 	}
@@ -98,7 +98,7 @@ func (rr reviewResolver) OnBehalfOf(ctx context.Context, obj *model.PullRequestR
 func (r *Resolver) requestedReviewersEdge(ctx context.Context, users []string) (*model.UserEdge, error) {
 	switch len(users) {
 	case 0:
-		return nil, nil //nolint:nilnil // only teams were asked: no user's edge
+		return nil, nil
 	case 1:
 	default:
 		return &model.UserEdge{}, nil
@@ -107,7 +107,7 @@ func (r *Resolver) requestedReviewersEdge(ctx context.Context, users []string) (
 	if err != nil {
 		return nil, fmt.Errorf("%w: the user asked: %w", ErrUnexpected, err)
 	}
-	return &model.UserEdge{Cursor: projection.Cursor{ID: a.ID}.Encode(), Node: userModel(a)}, nil
+	return &model.UserEdge{Cursor: statedb.Cursor{ID: a.ID}.Encode(), Node: userModel(a)}, nil
 }
 
 // payloadEdge serves a review request payload's requestedReviewersEdge.
@@ -157,7 +157,7 @@ func (rerequestReviewsPayloadResolver) RequestedReviewersEdge(_ context.Context,
 	return payloadEdge("RerequestReviewsPayload.requestedReviewersEdge", obj.RequestedReviewersEdge)
 }
 
-// reviewerSeen serves the requestedReviewer of a request or its event. None is
+// reviewerSeen serves the requestedReviewer of a request or its write. None is
 // a team that an App's installation can't see: null, with FORBIDDEN, as GitHub
 // answers one without Members: read (docs/domain-pull-requests.md#a-teams-request).
 func reviewerSeen(who model.RequestedReviewer) (model.RequestedReviewer, error) {

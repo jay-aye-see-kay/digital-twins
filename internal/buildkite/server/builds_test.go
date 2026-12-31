@@ -1,8 +1,6 @@
 package server_test
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -15,7 +13,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -41,7 +40,7 @@ func built(t *testing.T, tell func(w *story.World, acme *story.Organization)) pi
 	w := base().
 		Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()}).
 		Do(alice, orgdomain.APITokenIssued{Token: "reads", User: alice, Organization: "acme", Description: "Reads", Scopes: []string{"read_builds", "read_agents", "read_artifacts", "read_build_logs", "read_job_env"}}).
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(10000), RESTUser: new(10000)})
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(10000), RESTUser: new(10000)})
 	acme := w.TheOrganization("acme", alice)
 	acme.Cluster("Linux", "small", "big").Pipeline("CI", "Linux", repo, ciSteps).Pipeline("First", "Linux", repo, "steps: [{command: make}]")
 	if tell != nil {
@@ -50,7 +49,7 @@ func built(t *testing.T, tell func(w *story.World, acme *story.Organization)) pi
 	return pipedFixture{fixture: serve(t, w, manual(t))}
 }
 
-// report tells the harness's events of a job, over /_twin/events.
+// report has a job of ci be accepted, started, or over with an exit status.
 func (h pipedFixture) report(build, job int, what string) {
 	h.t.Helper()
 	exit := ""
@@ -58,10 +57,7 @@ func (h pipedFixture) report(build, job int, what string) {
 	if kind == "" {
 		kind, exit = "job_finished", `,"exit_status":`+what
 	}
-	got := h.send(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":{"organization":"acme","pipeline":"ci","build":%d,"job":%d%s}}`, kind, build, job, exit))
-	if got.status != http.StatusOK {
-		h.t.Fatalf("%s of job %d: %d %s", what, job, got.status, got.raw)
-	}
+	h.tellWrite("twin", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"ci","build":%d,"job":%d%s}`, build, job, exit))
 }
 
 func (h pipedFixture) run(build, job, exit int) {
@@ -131,7 +127,7 @@ func TestConsumerRunsABuild(t *testing.T) {
 	}
 	advance := func() {
 		t.Helper()
-		if _, _, err := h.twin.AdvanceClock(time.Minute); err != nil {
+		if _, err := h.twin.AdvanceClock(time.Minute); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -219,29 +215,25 @@ func TestCancelingABuild(t *testing.T) {
 	}
 }
 
-// TestSameEvent: a build made over REST and one from a seed are one event, to the
+// TestSameWrite: a build made over REST and one of no request are one event, to the
 // letter, and give the same build.
-func TestSameEvent(t *testing.T) {
+func TestSameWrite(t *testing.T) {
 	t.Parallel()
 	last := func(h pipedFixture) (string, string) {
 		t.Helper()
-		var log bytes.Buffer
-		if err := h.twin.Save(&log); err != nil {
-			t.Fatal(err)
-		}
-		lines := strings.Split(strings.TrimSpace(log.String()), "\n")
-		return lines[len(lines)-1], strings.ReplaceAll(h.ask("builds/get-build", builds+"/1", all, http.StatusOK).raw, h.url, "")
+		return controltest.Lines(h.wrote(h.seq() - 1)...), strings.ReplaceAll(h.ask("builds/get-build", builds+"/1", all, http.StatusOK).raw, h.url, "")
 	}
 	api := built(t, nil)
 	api.tell("builds/create-build", builds, all, `{"commit":"HEAD","branch":"main","message":"Try","clean_checkout":true,"ignore_pipeline_branch_filters":false,"env":{"A":"b"},"meta_data":{}}`, http.StatusCreated)
-	seeded := built(t, func(w *story.World, _ *story.Organization) {
-		w.At(newYear().Add(time.Hour+18*time.Second)).Do(alice, builddomain.BuildCreated{
-			Organization: "acme", Pipeline: "ci", Commit: "HEAD", Branch: "main", Message: new("Try"), CleanCheckout: true, Env: map[string]string{"A": "b"},
-		})
-	})
+	told := built(t, nil)
+	if err := told.makes(alice, builddomain.BuildCreated{
+		Organization: "acme", Pipeline: "ci", Commit: "HEAD", Branch: "main", Message: new("Try"), CleanCheckout: true, Env: map[string]string{"A": "b"},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	event, shown := last(api)
-	if e, s := last(seeded); e != event || s != shown || !strings.Contains(event, `"type":"build_created"`) {
-		t.Errorf("over REST\n%s\n%s\nfrom a seed\n%s\n%s", event, shown, e, s)
+	if e, s := last(told); e != event || s != shown || !strings.Contains(event, " build_created ") {
+		t.Errorf("over REST\n%s\n%s\nfrom no request\n%s\n%s", event, shown, e, s)
 	}
 }
 
@@ -259,7 +251,7 @@ func TestBadBuilds(t *testing.T) {
 		}
 		w.Do(alice, pipedomain.PipelineArchived{Organization: "acme", Pipeline: "archived"})
 	})
-	before := h.twin.Status().Seq
+	before := h.seq()
 	invalid := func(errors string) string { return `{"message":"Validation Failed","errors":[` + errors + `]}` }
 	for _, c := range []struct {
 		pipeline, body string
@@ -289,8 +281,8 @@ func TestBadBuilds(t *testing.T) {
 			t.Errorf("%s of %s: %s", c.body, c.pipeline, got.raw)
 		}
 	}
-	if after := h.twin.Status().Seq; after != before {
-		t.Errorf("refusals made %d events", after-before)
+	if after := h.seq(); after != before {
+		t.Errorf("refusals made %d writes", after-before)
 	}
 	for pipeline, body := range map[string]string{
 		"filtered": `{"commit":"a","branch":"rel/1"}`, "off": `{"commit":"a","branch":"b","message":"[ci skip]","ignore_pipeline_branch_filters":true}`,
@@ -335,7 +327,7 @@ func (h pipedFixture) names(operation, path string) string {
 	return strings.Join(out, " ")
 }
 
-func TestListBuilds(t *testing.T) { //nolint:funlen // a table
+func TestListBuilds(t *testing.T) {
 	t.Parallel()
 	h := listed(t)
 	const list, whole = "/v2/organizations/acme/builds", "first#4 first#3 first#2 first#1 ci#3 ci#2 ci#1"
@@ -406,8 +398,8 @@ func TestListBuilds(t *testing.T) { //nolint:funlen // a table
 			t.Errorf("deleting %s: %s", pipeline, got.raw)
 		}
 	}
-	if got := h.event(alice, "pipeline_deleted", `{"organization":"acme","pipeline":"first"}`); got.status != http.StatusOK {
-		t.Fatalf("%d %s", got.status, got.raw)
+	if err := h.makes(alice, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "first"}); err != nil {
+		t.Fatal(err)
 	}
 	h.tell("pipelines/update-pipeline", ci, all, `{"name":"Checks"}`, http.StatusOK)
 	if got := h.names("builds/list-builds", "/v2/builds"); got != "checks#3 checks#2 checks#1" {
@@ -553,25 +545,6 @@ func TestDeepPages(t *testing.T) {
 	got := h.send(http.MethodGet, "/v2/organizations/acme/builds?page=34", "Bearer reads", "")
 	if got.header.Get("Ratelimit-Deepbuildslist-Limit") != "2000" || got.header.Get("Ratelimit-Deepbuildslist-Remaining") != "1997" {
 		t.Errorf("its headers: %v", got.header)
-	}
-}
-
-// TestSeedOfBuildsLoads: the log of what the API and the harness did is a seed that
-// gives the same bodies.
-func TestSeedOfBuildsLoads(t *testing.T) {
-	t.Parallel()
-	h := listed(t)
-	h.tell("builds/create-build", builds, all, `{"commit":"HEAD","branch":"new"}`, http.StatusCreated)
-	h.run(4, 0, 1)
-	h.ask("builds/cancel-build", pipelines+"/first/builds/3/cancel", all, http.StatusOK)
-	var log bytes.Buffer
-	if err := h.twin.Save(&log); err != nil {
-		t.Fatal(err)
-	}
-	again := load(t, log.Bytes(), manual(t))
-	was, is := h.send(http.MethodGet, "/v2/builds", "Bearer "+all, ""), again.send(http.MethodGet, "/v2/builds", "Bearer "+all, "")
-	if is.status != http.StatusOK || strings.ReplaceAll(is.raw, again.url, h.url) != was.raw || !json.Valid([]byte(was.raw)) {
-		t.Errorf("%s\nwant\n%s", is.raw, was.raw)
 	}
 }
 

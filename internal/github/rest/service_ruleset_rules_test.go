@@ -9,15 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// The rules, read from a body into an event and shown from one, beneath the
+// The rules, read from a body into a write and shown from one, beneath the
 // domain's refusal of those no card has built yet (card 227).
 
 // translator reads and shows a ruleset's rules on acme/api as owen, with no
@@ -27,7 +27,7 @@ type translator struct {
 	f    *fixture
 	s    *service
 	x    *exchange
-	repo orgproj.Repo
+	repo orgdb.Repo
 }
 
 func newTranslator(t *testing.T) *translator {
@@ -50,7 +50,7 @@ func (tr *translator) refused(err error) string {
 }
 
 func (tr *translator) read(rules string) (prdomain.RulesetRules, error) {
-	c, err := tr.s.rulesetChange(tr.t.Context(), tr.x, auth.Viewer(world.Owner), tr.repo, []byte(`{"rules":`+rules+`}`), prproj.Ruleset{})
+	c, err := tr.s.rulesetChange(tr.t.Context(), tr.x, auth.Viewer(world.Owner), tr.repo, []byte(`{"rules":`+rules+`}`), prdb.Ruleset{})
 	if err != nil {
 		return prdomain.RulesetRules{}, err
 	}
@@ -77,9 +77,9 @@ func pullRule(more string) string {
 	return `[{"type":"pull_request","parameters":{` + plainPull + more + `}}]`
 }
 
-// TestRulesetRulesBothWays: each rule from a body into an event and back into an
+// TestRulesetRulesBothWays: each rule from a body into a write and back into an
 // answer, which fits the description of both versions.
-func TestRulesetRulesBothWays(t *testing.T) { //nolint:funlen // a table
+func TestRulesetRulesBothWays(t *testing.T) {
 	t.Parallel()
 	tr := newTranslator(t)
 	bob, eng := tr.f.userID(world.Bob), tr.f.teamID("engineering")

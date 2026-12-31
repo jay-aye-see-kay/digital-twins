@@ -3,7 +3,7 @@ package world
 import (
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
@@ -11,9 +11,9 @@ import (
 // tellPulls adds the pull requests to the base world, and three plain issues
 // among the last of them (issues.go): twenty pull requests across
 // five repositories, from 2025-04-16 to 2025-06-03, in the order things
-// happen (the log never goes back in time). docs/base-world.md has the cast,
-// so later cards can say "acme/api#5". Each pull request has a purpose; where
-// one exists to exercise a rule, the doc says which.
+// happen (a story never goes back in time). docs/base-world.md has the cast, so later cards can say
+// "acme/api#5". Each pull request has a purpose; where one exists to exercise a rule, the doc says
+// which.
 //
 // The files are small and real-looking, so patches and review comments read
 // like a project. A pull request's story only touches files nothing else
@@ -81,7 +81,7 @@ func (p *pulls) open(pr *story.PR) *story.PR {
 	return pr
 }
 
-// aliceID is her database ID: her user_created event's sequence.
+// aliceID is her database ID: her user_created write's sequence.
 const aliceID = 4
 
 // acme/api gets labels, milestones, a review rule and a scaffold pushed
@@ -265,9 +265,9 @@ func (p *pulls) ops1() {
 	opsPR1.By(Alice).Merge(gitmodel.Squash)
 }
 
-// api#7 has a burst of events in one second.
+// api#7 has a burst of writes in one second.
 func (p *pulls) api7() {
-	// api#7: events in the same second. Ties are normal on GitHub, and the ID
+	// api#7: writes in the same second. Ties are normal on GitHub, and the ID
 	// is what orders them.
 	p.hour(time.May, 5, 10, 30)
 	p.api(Alice).Branch("request-logging").From("main").Push(story.Commit("Log each request").File("middleware.go", requestLog))

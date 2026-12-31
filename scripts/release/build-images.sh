@@ -10,12 +10,11 @@ cd "$(dirname "$0")/../.."
 version=${1:?usage: build-images.sh VERSION DIR}
 dir=${2:?usage: build-images.sh VERSION DIR}
 
-while read -r twin seed <&3; do
+while read -r twin <&3; do
   ctx=$dir/$twin
   mkdir -p "$ctx"
   install -m 644 "docker/$twin/Dockerfile" "$ctx/Dockerfile"
-  install -m 644 "$seed" "$ctx/base.jsonl"
-  CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$ctx/$twin" "./cmd/$twin"
+  CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-s -w -X github.com/jay-aye-see-kay/digital-twins/internal/engine.Version=$version" -o "$ctx/$twin" "./cmd/$twin"
   docker buildx build --load -t "$twin:smoke" "$ctx"
   scripts/release/smoke-image.sh "$twin" "$twin:smoke" "$version"
 done 3<scripts/release/twins.txt

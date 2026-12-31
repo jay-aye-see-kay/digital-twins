@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -10,12 +9,14 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -37,32 +38,32 @@ func TestPayloadBuildersAreWebhookEvents(t *testing.T) {
 
 // TestPayloadEnvelope is the frame around an event about a repository: the
 // repository and organisation fit GitHub's schemas, and are what a GET with the installation's token answers.
-func TestPayloadEnvelope(t *testing.T) { //nolint:funlen // one payload, part by part
+func TestPayloadEnvelope(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppReviewer(t)
 	token := apps.Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 
 	const origin = "http://twin.test" // where f's requests go
 	var o *obj
-	var in orgproj.Installation
+	var in orgdb.Installation
 	err := f.tw.Exclusive(func() error {
 		ctx := t.Context()
 		var err error
 		if in, err = f.tw.Reader().AppInstallationOn(ctx, world.Reviewer, world.Org); err != nil {
-			return err //nolint:wrapcheck // a test
+			return err
 		}
 		c, err := f.tw.Reader().InstallationCredential(ctx, in.ID)
 		if err != nil {
-			return err //nolint:wrapcheck // a test
+			return err
 		}
 		repo, err := f.tw.Reader().RepoID(ctx, world.RepoLedger)
 		if err != nil {
-			return err //nolint:wrapcheck // a test
+			return err
 		}
 		p := webhook.Payload{Event: "test", Action: "made", Sender: world.Alice, Credential: c, Installation: &in, Repo: repo}
 		x := &exchange{version: Version20221128, api: origin, viewer: c.Viewer, cred: c}
 		s := &service{reader: f.tw.Reader(), pulls: f.tw.Pulls()}
-		o, err = s.payload(orgproj.WithCredential(ctx, c), x, p, func(context.Context, *service, *exchange, webhook.Payload) (*obj, error) {
+		o, err = s.payload(orgdb.WithCredential(ctx, c), x, p, func(context.Context, *service, *exchange, webhook.Payload) (*obj, error) {
 			return newObj().set("test", 1), nil
 		})
 		return err
@@ -135,20 +136,16 @@ func TestInstallationReadsItsOwnReach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var seed bytes.Buffer
-	for _, line := range []string{
-		`"alice","type":"user_created","payload":{"login":"alice"}`,
-		`"alice","type":"org_created","payload":{"login":"one"}`,
-		`"alice","type":"org_created","payload":{"login":"two"}`,
-		`"alice","type":"repo_created","payload":{"owner":"one","name":"a","visibility":"private"}`,
-		`"alice","type":"repo_created","payload":{"owner":"two","name":"b","visibility":"private"}`,
-		`"alice","type":"app_registered","payload":{"slug":"both","name":"Both","owner":"one","public":true,"permissions":{"metadata":"read"},"webhook":{"url":"http://127.0.0.1:1/","content_type":"json"}}`,
-		`"alice","type":"app_installed","payload":{"app":"both","org":"one","repository_selection":"all","permissions":{"metadata":"read"}}`,
-		`"alice","type":"app_installed","payload":{"app":"both","org":"two","repository_selection":"all","permissions":{"metadata":"read"}}`,
-	} {
-		seed.WriteString(`{"at":"2026-01-01T00:00:00Z","actor":` + line + "}\n")
+	w := story.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), story.WithStep(0))
+	w.User("alice")
+	w.Org("one", "alice").Repo("a").Private()
+	w.Org("two", "alice").Repo("b").Private()
+	metadata := map[string]string{"metadata": "read"}
+	w.Do("alice", orgdomain.AppRegistered{Slug: "both", Name: "Both", Owner: "one", Public: true, Permissions: metadata, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:1/", ContentType: "json"}})
+	for _, org := range []string{"one", "two"} {
+		w.Do("alice", orgdomain.AppInstalled{App: "both", Org: org, Selection: orgdomain.SelectionAll, Permissions: metadata})
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: &seed, Webhooks: webhooktest.Checked(t, NewPayloads("http://twin.test"))})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: twintest.Of(t, w), Webhooks: webhooktest.Checked(t, NewPayloads("http://twin.test"))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,14 +159,14 @@ func TestInstallationReadsItsOwnReach(t *testing.T) {
 		for org, want := range map[string][2]bool{"one": {true, false}, "two": {false, true}} {
 			in, err := r.AppInstallationOn(t.Context(), "both", org)
 			if err != nil {
-				return err //nolint:wrapcheck // a test
+				return err
 			}
 			c, err := r.InstallationCredential(t.Context(), in.ID)
 			if err != nil {
-				return err //nolint:wrapcheck // a test
+				return err
 			}
 			for i, repo := range []string{"one/a", "two/b"} {
-				_, err := r.Repo(orgproj.WithCredential(t.Context(), c), c.Viewer, repo)
+				_, err := r.Repo(orgdb.WithCredential(t.Context(), c), c.Viewer, repo)
 				if (err == nil) != want[i] {
 					t.Errorf("as %s's installation, %s: %v", org, repo, err)
 				}

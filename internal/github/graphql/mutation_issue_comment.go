@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The issue comment mutations (card 094, docs/domain-issues.md#issue-comments):
@@ -34,7 +34,7 @@ import (
 //
 // Believed: writing what is already so (minimizing a minimized comment,
 // showing a shown one, pinning the pinned one, unpinning one that isn't)
-// answers as a write and changes nothing; what the domain refuses for any
+// answers as a write and changes nothing; what the check refuses for any
 // other reason, a blank body or a second pinned comment, is NOT_IMPLEMENTED.
 
 // errNothingToDo marks a refusal that means the comment is already as the
@@ -43,17 +43,17 @@ var errNothingToDo = errors.New("already so")
 
 // commentOfNode is the issue comment an IC_ node ID names, as the viewer
 // sees it.
-func (r *Resolver) commentOfNode(ctx context.Context, id string) (prproj.IssueComment, error) {
+func (r *Resolver) commentOfNode(ctx context.Context, id string) (prdb.IssueComment, error) {
 	kind, repoID, n, err := ids.ParseRepoNode(id)
 	if err != nil || kind != ids.IssueComment {
-		return prproj.IssueComment{}, nodeMissing(id)
+		return prdb.IssueComment{}, nodeMissing(id)
 	}
 	c, err := r.pulls.IssueCommentByID(ctx, viewerOf(ctx), n)
 	if err == nil && c.RepoID != repoID {
-		err = prproj.ErrNotFound
+		err = prdb.ErrNotFound
 	}
 	if err != nil {
-		return prproj.IssueComment{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return prdb.IssueComment{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 	}
 	return c, nil
 }
@@ -65,7 +65,7 @@ func (r *Resolver) commentOfNode(ctx context.Context, id string) (prproj.IssueCo
 // serve (docs/app-writers.md#refusals; believed). id is the node the mutation
 // named, on the issue it is on, and author who wrote the comment it changes
 // ("" for a new one). A person's write passes.
-func (r *Resolver) appMayComment(ctx context.Context, field, id string, on prproj.IssueRef, author string) error {
+func (r *Resolver) appMayComment(ctx context.Context, field, id string, on prdb.IssueRef, author string) error {
 	g := auth.CredentialFrom(ctx).Installation
 	if g == nil {
 		return nil
@@ -106,7 +106,7 @@ func appWrite(ctx context.Context, field, author string, locked bool) error {
 	return nil
 }
 
-// commentRefusals are what a comment mutation answers the domain's refusals.
+// commentRefusals are what a comment mutation answers the check's refusals.
 func commentRefusals(ctx context.Context, mutation, id, what string) refusals {
 	return refusals{
 		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
@@ -130,12 +130,12 @@ func (r *Resolver) commentRead(ctx context.Context, id int64) (*model.IssueComme
 // commentSubject is the issue or pull request an addComment names.
 type commentSubject struct {
 	repo     string
-	on       prproj.IssueRef
+	on       prdb.IssueRef
 	number   int
 	issueID  int64
 	archived bool
 	// in is its repository, as the viewer sees it, and author who opened it.
-	in     orgproj.Repo
+	in     orgdb.Repo
 	author blocks.Blocker
 	read   func() (model.Node, error)
 }
@@ -155,7 +155,7 @@ func (r *Resolver) commentSubjectOfNode(ctx context.Context, id string) (comment
 	case err == nil && kind == ids.PullRequest:
 		p, err := r.pulls.PullByID(ctx, v, n)
 		if err == nil && p.RepoID != repoID {
-			err = prproj.ErrNotFound
+			err = prdb.ErrNotFound
 		}
 		if err != nil {
 			return commentSubject{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
@@ -194,7 +194,7 @@ func (m mutationResolver) AddComment(ctx context.Context, input model.AddComment
 	// A blank body is UNPROCESSABLE with a null payload (captured: issues-graphql
 	// 059).
 	rf.invalid = func() error { return unprocessable("Body cannot be blank") }
-	// The domain refuses a comment on a locked conversation, and on an archived
+	// The check refuses a comment on a locked conversation, and on an archived
 	// repository, with ErrNotAllowed: only the lock is recorded.
 	rf.notAllowed = func() error {
 		if s.archived {
@@ -202,16 +202,16 @@ func (m mutationResolver) AddComment(ctx context.Context, input model.AddComment
 		}
 		return unprocessable("Unable to create comment because issue is locked")
 	}
-	ev, err := m.r.commandEvent(ctx, "Mutation.addComment", prdomain.IssueCommentPosted{Repo: s.repo, Number: s.number, Body: input.Body}, rf)
+	w, err := m.r.commandWrite(ctx, "Mutation.addComment", prdomain.IssueCommentPosted{Repo: s.repo, Number: s.number, Body: input.Body}, rf)
 	if err != nil {
 		return nil, err
 	}
 	v := viewerOf(ctx)
-	c, err := m.r.pulls.IssueCommentByID(ctx, v, ev.Seq)
+	c, err := m.r.pulls.IssueCommentByID(ctx, v, w.Seq)
 	if err != nil {
 		return nil, fmt.Errorf("twin: the comment just written: %w", err)
 	}
-	last, err := m.r.pulls.IssueComments(ctx, v, s.issueID, projection.PageArgs{Size: 1, Backward: true})
+	last, err := m.r.pulls.IssueComments(ctx, v, s.issueID, statedb.PageArgs{Size: 1, Backward: true})
 	if err != nil || len(last.Cursors) != 1 {
 		return nil, fmt.Errorf("twin: the new comment's cursor: %w", err)
 	}
@@ -227,7 +227,7 @@ func (m mutationResolver) AddComment(ctx context.Context, input model.AddComment
 
 // mayChangeOwn refuses a change of a viewer's own comment, short of its deletion, where the
 // repository's owner has blocked them (notBlocked). Another's needs a role.
-func (r *Resolver) mayChangeOwn(ctx context.Context, mutation string, c prproj.IssueComment) error {
+func (r *Resolver) mayChangeOwn(ctx context.Context, mutation string, c prdb.IssueComment) error {
 	v := viewerOf(ctx)
 	if !authored(v, c.Author.Login) {
 		return nil
@@ -237,7 +237,7 @@ func (r *Resolver) mayChangeOwn(ctx context.Context, mutation string, c prproj.I
 		return fmt.Errorf("twin: the comment's repository: %w", err)
 	}
 	if repo.Archived {
-		return nil // the domain refuses it
+		return nil // the check refuses it
 	}
 	return r.notBlocked(ctx, lowerFirst(mutation), repo)
 }
@@ -294,10 +294,10 @@ func (m mutationResolver) DeleteIssueComment(ctx context.Context, input model.De
 // minimizableOfNode is the issue comment a minimizeComment or
 // unminimizeComment subject names. Other minimizable things (a review
 // comment, a commit's, a discussion's, a gist's) are not implemented.
-func (r *Resolver) minimizableOfNode(ctx context.Context, mutation, id string) (prproj.IssueComment, error) {
+func (r *Resolver) minimizableOfNode(ctx context.Context, mutation, id string) (prdb.IssueComment, error) {
 	kind, _, _, err := ids.ParseRepoNode(id)
 	if err == nil && kind != ids.IssueComment {
-		return prproj.IssueComment{}, notImplementedArg("Mutation." + lowerFirst(mutation) + " on a " + string(kind))
+		return prdb.IssueComment{}, notImplementedArg("Mutation." + lowerFirst(mutation) + " on a " + string(kind))
 	}
 	return r.commentOfNode(ctx, id)
 }
@@ -366,7 +366,7 @@ func (m mutationResolver) UnminimizeComment(ctx context.Context, input model.Unm
 
 // pinChange makes a pin or an unpin of the comment a node ID names, and
 // reads it back. already is how the domain says the comment is as asked.
-func (m mutationResolver) pinChange(ctx context.Context, mutation, nodeID, what string, event func(c prproj.IssueComment) eventlog.Payload, already func(*refusals)) (*model.IssueComment, error) {
+func (m mutationResolver) pinChange(ctx context.Context, mutation, nodeID, what string, makes func(c prdb.IssueComment) write.Payload, already func(*refusals)) (*model.IssueComment, error) {
 	if err := m.r.writeGate(ctx); err != nil {
 		return nil, err
 	}
@@ -376,7 +376,7 @@ func (m mutationResolver) pinChange(ctx context.Context, mutation, nodeID, what 
 	}
 	rf := commentRefusals(ctx, mutation, nodeID, what)
 	already(&rf)
-	if err := swallow(m.r.command(ctx, "Mutation."+lowerFirst(mutation), event(c), rf)); err != nil {
+	if err := swallow(m.r.command(ctx, "Mutation."+lowerFirst(mutation), makes(c), rf)); err != nil {
 		return nil, err
 	}
 	return m.r.commentRead(ctx, c.ID)
@@ -387,7 +387,7 @@ func (m mutationResolver) pinChange(ctx context.Context, mutation, nodeID, what 
 // pinning another while one is pinned is not implemented.
 func (m mutationResolver) PinIssueComment(ctx context.Context, input model.PinIssueCommentInput) (*model.PinIssueCommentPayload, error) {
 	out, err := m.pinChange(ctx, "PinIssueComment", input.IssueCommentID, "on an issue that has another comment pinned",
-		func(c prproj.IssueComment) eventlog.Payload {
+		func(c prdb.IssueComment) write.Payload {
 			return prdomain.IssueCommentPinned{Repo: c.Repo, Number: c.Number, Comment: c.ID}
 		},
 		func(rf *refusals) { rf.exists = func() error { return errNothingToDo } })
@@ -401,7 +401,7 @@ func (m mutationResolver) PinIssueComment(ctx context.Context, input model.PinIs
 // comment that isn't pinned stays so.
 func (m mutationResolver) UnpinIssueComment(ctx context.Context, input model.UnpinIssueCommentInput) (*model.UnpinIssueCommentPayload, error) {
 	out, err := m.pinChange(ctx, "UnpinIssueComment", input.IssueCommentID, "",
-		func(c prproj.IssueComment) eventlog.Payload {
+		func(c prdb.IssueComment) write.Payload {
 			return prdomain.IssueCommentUnpinned{Repo: c.Repo, Number: c.Number, Comment: c.ID}
 		},
 		func(rf *refusals) { rf.invalid = func() error { return errNothingToDo } }) // it isn't pinned

@@ -1,12 +1,12 @@
 # Base world
 
-> The curated world the twin starts from: who is who, which token is which viewer, the story builder that tells it, and the stories layered on it: boundaries, [App writers](#app-writers), [an App reviewer](#app-reviewer), [code owners](#code-owners) and [packages](#packages).
+> The example world of `github-twin`: who is who, which token is which viewer, its pull requests, and the stories that can be told on top of it: boundaries, [App writers](#app-writers), [an App reviewer](#app-reviewer), [code owners](#code-owners) and [packages](#packages).
 
-`acme` is a small organisation with a handful of people and three repositories, shaped like the [test org](test-org.md) so that recordings and the twin cover the same kinds of viewer, with the twin's own names. It is told with the story builder in Go ([`internal/world`](../internal/world/base.go)), committed as a JSONL seed ([`internal/world/base.jsonl`](../internal/world/base.jsonl)) and loaded like any seed:
+`acme` is a small organisation with a handful of people and three repositories, shaped like the [test org](test-org.md) so that recordings and the twin cover the same kinds of viewer, with the twin's own names:
 
-    go run ./cmd/github-twin -seed-file internal/world/base.jsonl
+    go run ./cmd/github-twin --example-world
 
-The seed is generated, never edited by hand. `mise run gen` regenerates it (it runs `go generate ./internal/world/...`), and `TestBaseSeedIsCurrent` fails when it is stale. The default clock starts at the seed's last event, so all of it is visible. It has [pull requests](#pull-requests), and [boundary stories](#boundary-stories) are layered on top.
+The clock starts at its last write, so all of it is visible. It is told in Go ([`internal/world`](../internal/world/base.go), with the [story builder](../internal/story/doc.go)) as the twin starts, and is the same each time. A [world of your own](your-own-world.md) is better for a test: small, and changed by nobody else.
 
 ## Who is who
 
@@ -22,14 +22,14 @@ The seed is generated, never edited by hand. `mise run gen` regenerates it (it r
 | `dave` | Outside collaborator | Not a member; write on `acme/billing` | planned: `charlie` or a temporarily removed `bravo` |
 | `erin` | Non-member | Nothing | the authenticated non-member (`charlie`), as `ghtwin-outsider` was never created |
 | `frank` | User account that owns repositories | Nothing | none |
-| `acme-reader[bot]` | App installation | Installed on all repositories, read on contents, issues, members, metadata and pull requests (it could write pull requests until the seed's last two events) | `ghtwin-app-reader` |
+| `acme-reader[bot]` | App installation | Installed on all repositories, read on contents, issues, members, metadata and pull requests (it could write pull requests until this world's last two writes) | `ghtwin-app-reader` |
 | `acme-ci[bot]` | CI App installation | Installed on all `acme` repositories with `checks:write`, `statuses:write` and `metadata:read` | none |
-| `github-actions[bot]` | GitHub Actions, the built-in App | In every world without a registration event; it acts through the seed and `/_twin/events`, by the twin, which makes a workflow run's jobs, and by a job that a harness gave [its token](actions.md#job-tokens) | the lab's Actions runs (card 147) |
+| `github-actions[bot]` | GitHub Actions, the built-in App | In every world without a registration event; it acts through the twin, which makes a workflow run's jobs, through what a harness says of them, and by a job that a harness gave [its token](actions.md#job-tokens) | the lab's Actions runs (card 147) |
 | anonymous | No credential | n/a | n/a |
 
 ## Organisation and repositories
 
-`acme` is a Free plan org (the plan numbers are believed), with the base permission `read`, two-factor authentication required, and members unable to create repositories, as in the test org. Every user has two-factor on (an authenticator app) but Bob, who uses SMS (`filter=2fa_insecure` lists him), and Frank and Erin, who have it off; those states are told last, so they don't move any other event's ID. After them come the profiles, also last for the same reason: alice filled in everything (a bio, company Acme, Wellington, a blog, a Twitter username, pronouns, hireable, and a public primary address `alice@acme.test` with a second verified one), bob some of it (a bio, company, Auckland, not hireable, a private primary `bob@acme.test`), and frank a blog, a Twitter username, a private primary and an unverified old address. Everyone else's profile is empty, and every user has the derived noreply address. Last of all, frank gives `frank/dotfiles` the topics `dotfiles` and `shell` and `frank/notes` the topic `notes`; the organisation's repositories have none, so their `updated_at` orders, which the connection tests pin, are as they were. Then the follows, keys and social accounts, told last, after the profiles and the teams, by the story builder's `Existing` handles: bob, erin and frank follow alice, alice follows bob and owen, mia follows frank, dana follows `acme`, and tom followed alice and stopped; alice has an Ed25519 authentication key (Laptop) and a signing key, bob an RSA key, and frank an ECDSA key after removing an older Ed25519 one; alice links x.com, LinkedIn and Mastodon (hachyderm.io) accounts, bob a blog (generic), and frank Bluesky after taking down Twitter. No base-world token has a key scope, so `GET /user/keys` and `/user/ssh_signing_keys` are 404 to them, as on GitHub; a test that reads them issues its own token. `owen` created it, then the members joined, and `carol` was invited. Her invitation is from April 2025 and GitHub's expire after seven days, so the very last event is the harness setting the invitation lifetime to 0, never: she stays pending at whatever clock a test runs, and a test that wants expiry sets a lifetime through `/_twin/limits` ([rate limits](rate-limits.md#invitations)).
+`acme` is a Free plan org (the plan numbers are believed), with the base permission `read`, two-factor authentication required, and members unable to create repositories, as in the test org. Every user has two-factor on (an authenticator app) but Bob, who uses SMS (`filter=2fa_insecure` lists him), and Frank and Erin, who have it off; those states are told last, so they don't move any other write's ID. After them come the profiles, also last for the same reason: alice filled in everything (a bio, company Acme, Wellington, a blog, a Twitter username, pronouns, hireable, and a public primary address `alice@acme.test` with a second verified one), bob some of it (a bio, company, Auckland, not hireable, a private primary `bob@acme.test`), and frank a blog, a Twitter username, a private primary and an unverified old address. Everyone else's profile is empty, and every user has the derived noreply address. Last of all, frank gives `frank/dotfiles` the topics `dotfiles` and `shell` and `frank/notes` the topic `notes`; the organisation's repositories have none, so their `updated_at` orders, which the connection tests pin, are as they were. Then the follows, keys and social accounts, told last, after the profiles and the teams, by the story builder's `Existing` handles: bob, erin and frank follow alice, alice follows bob and owen, mia follows frank, dana follows `acme`, and tom followed alice and stopped; alice has an Ed25519 authentication key (Laptop) and a signing key, bob an RSA key, and frank an ECDSA key after removing an older Ed25519 one; alice links x.com, LinkedIn and Mastodon (hachyderm.io) accounts, bob a blog (generic), and frank Bluesky after taking down Twitter. No base-world token has a key scope, so `GET /user/keys` and `/user/ssh_signing_keys` are 404 to them, as on GitHub; a test that reads them issues its own token. `owen` created it, then the members joined, and `carol` was invited. Her invitation is from April 2025 and GitHub's expire after seven days, so the very last write is the harness setting the invitation lifetime to 0, never: she stays pending at whatever clock a test runs, and a test that wants expiry sets a lifetime through `/__control/invitation-limits` ([rate limits](rate-limits.md#invitations)).
 
 | Repository | Visibility | Permissions | Test org stand-in |
 | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ The seed is generated, never edited by hand. `mise run gen` regenerates it (it r
 | `frank/dotfiles` | public | `frank` admin, read for the rest | none |
 | `frank/notes` | private | `frank` admin, `alice` write; hidden from everyone else | none |
 
-All have an initial commit on `main` (a README, made by the creator when the repository was created: real git objects, [pull request events](pull-request-events.md#git)). There is no second public repository (`sandbox-b`) yet; a card that needs one adds it. What each viewer sees of each repository is `TestEachViewerSeesWhatItsKindShould`.
+All have an initial commit on `main` (a README, made by the creator when the repository was created: [real git objects](domain-git.md#commits-the-twin-makes)). There is no second public repository (`sandbox-b`) yet; a card that needs one adds it. What each viewer sees of each repository is `TestEachViewerSeesWhatItsKindShould`.
 
 **Stars and watches** (told last, after the follows, keys and social accounts, on 2025-06-03, so no other event's ID moves): `alice`, `bob`, `erin` and `frank` star `acme/api` (`dana` stars it and takes it back), `alice` stars the private `acme/ops` (which only acme's members see in her list), `dave` `acme/billing`, and `erin` and `alice` `frank/dotfiles`; `frank/notes` has none. A star bumps its repository's `updated_at`, so acme's are starred in the order they were last updated before (api, ops, billing) and keep it. `alice` watches `acme/api` and `acme/ops`, `dave` `acme/billing` and `frank` `frank/dotfiles`; `bob` ignores `acme/api`, which is no watch. Nobody is subscribed automatically ([stars and watching](domain.md#stars-and-watching)). The story builder's `Star`, `Unstar`, `Watch`, `Ignore` and `Unwatch` tell them.
 
@@ -57,7 +57,7 @@ Members of acme see `engineering` and `platform`; only `owen` and `mia` see `sec
 
 ## Tokens
 
-Every viewer has a bearer token, issued by a `token_issued` event at the end of the seed. They are obviously fake (`fake-token-<login>`), so they can sit in docs and scripts, and nothing else accepts them:
+Every viewer has a bearer token, issued at the end. They are obviously fake (`fake-token-<login>`), so they can sit in docs and scripts, and nothing else accepts them:
 
 | Viewer | Token |
 | --- | --- |
@@ -68,9 +68,9 @@ Every viewer has a bearer token, issued by a `token_issued` event at the end of 
 
 A user's token has gh's default scopes plus `user` (`gist, read:org, repo, user`), and the owner's also `admin:org` and `delete_repo` (`world.Scopes`), so every implemented field reads for the viewer it's meant for, and only the owner passes GraphQL's `admin:org` check ([token scopes](server.md#token-scopes)). A test that needs a narrower token issues its own. The bot's token has none.
 
-`acme-reader` is registered with a homepage, the permissions it asks for, and a public key. Its RSA key is derived from the App's slug (`internal/appkey`), so every run has the same key and nothing secret is committed: `go run ./cmd/app-key acme-reader` prints the private key in PEM, for signing the App's JWT by hand (`world.AppKey()` in tests). It reviewed `acme/api#3` when its installation had `pull_requests:write`; owen took that down to read in the seed's last two events, so every test meets it read-only. The bot's fixed token stands in for an installation token; one made through `POST /app/installations/{id}/access_tokens` expires an hour after it is made ([server: Apps](server.md#apps)).
+`acme-reader` is registered with a homepage, the permissions it asks for, and a public key. Its RSA key is derived from the App's slug (`internal/appkey`), so every run has the same key and nothing secret is committed: `go run ./cmd/app-key acme-reader` prints the private key in PEM, for signing the App's JWT by hand (`world.AppKey()` in tests). It reviewed `acme/api#3` when its installation had `pull_requests:write`; owen took that down to read in the last two writes, so every test meets it read-only. The bot's fixed token stands in for an installation token; one made through `POST /app/installations/{id}/access_tokens` expires an hour after it is made ([server: Apps](server.md#apps)).
 
-`acme-ci` is installed at the end of the base seed, so earlier event IDs stay put. It uses the same slug-based fixture key derivation: `go run ./cmd/app-key acme-ci` prints its private key for local use, and tests can use `world.CIAppKey()` or the fixed installation token `world.CIAppToken`. The fixture seeds no check runs of its own.
+`acme-ci` is installed at the end. It uses the same slug-based fixture key derivation: `go run ./cmd/app-key acme-ci` prints its private key for local use, and tests can use `world.CIAppKey()` or the fixed installation token `world.CIAppToken`. It has reported no check runs of its own.
 
 **GitHub Actions**: `acme/api` has a CI workflow, `world.CIWorkflow` (`.github/workflows/ci.yml`, named `CI`), which ran twice on the head of `acme/api#11` (`rework-routes`), as a workflow on both `push` and `pull_request` does: run 1 for alice's push (titled with the commit's subject, `Serve /metrics`) and run 2 for the pull request (titled with its title). Each has a `build` job (four steps, the first taking a second) and a `lint` job (three steps), all passing, with a [log](actions.md#logs) for each step, and each `build` leaves a JUnit report, the [artifact](actions.md#artifacts) `world.TestReport`. `main` and `acme/api#3` have no Actions checks; #3 keeps its statuses. The twin queues the jobs, and the story plays their runner: `w.Repo("acme/api").Workflow(world.CIWorkflow, "CI").By("alice").Plans("build", "lint")`, then `.Run(sha, "pull_request").Job("build").Steps(...).Logs(...).Artifacts(...).Starts().Succeeds()` ([checks](checks.md#github-actions)). No commit of the base world has the file, so none of its pushes [starts a run](actions.md#what-a-workflow-file-starts); of one that does, `.Started(sha, "push")` is the run.
 
@@ -80,29 +80,9 @@ A user's token has gh's default scopes plus `user` (`gist, read:org, repo, user`
 
 Dates are fixed, all in 2025 and in the order things happen: `frank` joins in January, `mia` and `tom` last, on 2025-03-31, `acme` is created on 2025-04-07, the repositories on 04-08, the reader App on 04-14 and its and the users' tokens on 04-15.
 
-## The story builder
-
-[`internal/story`](../internal/story/doc.go) is the fluent builder. It has no rules of its own: every step appends an event to a real `eventlog.Log` with the organisation domain's validation, the same as the seed loader and the control plane, so a story GitHub would refuse fails, wrapping the log's own sentinel (`errors.Is(err, eventlog.ErrReference)`). The examples in its tests are the documentation:
-
-```go
-w := story.New(t0)
-w.User("alice")
-acme := w.Org("acme", "alice")
-acme.Member("bob").Public()
-acme.Repo("api").Private().Collaborator("bob", orgdomain.Write)
-seed, err := w.JSONL()
-```
-
-- **The first failure is kept** and every later step does nothing, so one mistake isn't buried under the errors it causes. `Err`, `Events`, `Log`, `Save` and `JSONL` report it; `Check(t)` fails a test at once.
-- **A creation waits for its modifiers.** `User`, `Org`, `Repo` and `App` return handles that hold their event back, so `Repo("api").Private().AutoInit()` creates one private repository, not a public one that is then changed. The event is emitted at the next step or when the story is read out, so events stay in the order the code is written. A creation modifier after that fails the story.
-- **Time is a cursor.** It starts at the time given to `New`, advances one second per event (`Step(0)` for same-second ties), and `At` and `Wait` move it. The log refuses a backwards move. There is no clock, so a story dated in the future is recorded: scheduling happens when a seed is loaded under a clock.
-- **Actors default to the right person**: a user as themselves, an organisation's steps as its owner (`By` changes it), an App's token as the harness. `Do(actor, payload)` appends any event as any actor, which is how causes without a method of their own are written.
-
-The pull request domain adds handles the same way, told with `w.Repo("acme/api")` (see [pull requests](#pull-requests)): `OpenPR` and `PR(n)`, and for issues `OpenIssue(author, title)` (staged like a creation: `Body`, `WithLabels`, `WithAssignees`, `InMilestone`) and `Issue(n).By(actor)`, whose facet methods (`Label`, `Milestone`, `Assign`, `Lock`, `Comment`, `React` and their opposites) work on a plain issue or a pull request alike, with `Edit`, `Close(reason)`, `CloseAsDuplicate` and `Reopen` for a plain issue ([issues](domain-issues.md)), and its domain is in `domains.All` (`internal/domains`), the one list the twin and the builder both use.
-
 ## Pull requests
 
-Twenty pull requests, told in [`pulls.go`](../internal/world/pulls.go) from 2025-04-16 to 2025-06-03, after the tokens (the pull requests are the last events, so the default clock starts at 2025-06-03 09:30). The files are small Go and Markdown ([`pulls_files.go`](../internal/world/pulls_files.go)), so patches and review comments read like a project. A comment is placed on a line by its text, so editing a file doesn't leave it on the wrong line. The story only changes in one pull request files that nothing else merged in parallel changes, because the twin merges without finding conflicts. Their mergeability is the twin's own test merge.
+Twenty pull requests, told in [`pulls.go`](../internal/world/pulls.go) from 2025-04-16 to 2025-06-03, after the tokens (the pull requests are the last writes, so the default clock starts at 2025-06-03 09:30). The files are small Go and Markdown ([`pulls_files.go`](../internal/world/pulls_files.go)), so patches and review comments read like a project. A comment is placed on a line by its text, so editing a file doesn't leave it on the wrong line. The story only changes in one pull request files that nothing else merged in parallel changes, because the twin merges without finding conflicts. Their mergeability is the twin's own test merge.
 
 Every repository has GitHub's ten default labels (`bug` among them); `acme/api` adds its own (`feature`, `docs`, `wip`, `release`), milestones `v1.0` (closed on 05-20) and `v1.1`, and a review rule on `main` (one approval, stale approvals dismissed). Main starts with a scaffold of alice's that owen pushes straight to it, as an admin the rule doesn't hold, so pull requests modify files. Authors are alice and bob (write), dave (write on billing as an outside collaborator) and frank (his own repositories). Others act as reviewers and commenters: dana (base read, so her approval doesn't count towards a rule), erin (a non-member, on public repositories), owen, and the App's bot (read).
 
@@ -129,7 +109,7 @@ Every repository has GitHub's ten default labels (`bug` among them); `acme/api` 
 | `frank/dotfiles#1` Add a fish config | frank | merged (squash) 06-02 | A user-owned public repository; erin comments and reacts |
 | `frank/notes#1` Meeting notes (April) | frank | open | A user-owned private repository; alice (a direct grant) approves |
 
-So later cards can say "acme/api#5" (closed, rejected), "acme/api#3" (the busy open one), "acme/api#9" (dismissed review), "acme/billing#1" (an outside collaborator, a private repository, an unresolved thread). `TestBasePullRequestCast` and `TestBaseWorldCoversWhatItPromises` in `internal/projection/prproj` pin the table and the variety above.
+So later cards can say "acme/api#5" (closed, rejected), "acme/api#3" (the busy open one), "acme/api#9" (dismissed review), "acme/billing#1" (an outside collaborator, a private repository, an unresolved thread). `TestBasePullRequestCast` and `TestBaseWorldCoversWhatItPromises` in `internal/github/prdb` pin the table and the variety above.
 
 ### Plain issues
 
@@ -145,28 +125,11 @@ Three plain issues ([`issues.go`](../internal/world/issues.go)), told among the 
 
 ## Boundary stories
 
-Small targeted stories, each layered on the base world, that put a consumer at a boundary where syncs break. Each is told in [`stories.go`](../internal/world/stories.go) in a public repository of its own in `acme` (created by owen, alice and bob given write), dated after the base world and after the story before it, so `world.Tell(names...)` tells the base world and any of them together. Each also has a generated seed file of its own in [`internal/world/stories/`](../internal/world/stories/), which the binary loads as the base world and that story:
+Small targeted stories, each told on top of the base world, that put a consumer at a boundary where syncs break. Each has a public repository of its own in `acme` (created by owen, alice and bob given write), and is dated after the base world and after the story before it, so any of them can be told together:
 
-    go run ./cmd/github-twin -seed-file internal/world/stories/sync-window.jsonl
+    go run ./cmd/github-twin --stories sync-window,backfill
 
-### How a story file is read
-
-A story's file holds only the story's own events, under a header that names the seed it is layered on, so a change to the base world rewrites `base.jsonl` and no story:
-
-    {"extends":"../base.jsonl"}
-    {"at":"2025-09-01T07:00:00Z","actor":"owen","type":"repo_created","payload":{...}}
-
-Every reader joins the two into the one seed the story tells ([`internal/seedfile`](../internal/seedfile/seedfile.go)): the base's lines, then the story's, each numbered (`seq`) as the line it now is. That is byte for byte what `world.Tell(name)` saves, so the log, its sequence numbers, IDs and times are the same whichever way it is read (`TestStorySeedsAreCurrent`, `TestStoryFilesLoadToTheLogTheWholeSeedGave`).
-
-- **The binary** reads the file named by `extends`, relative to the story's own file, so `-seed-file` takes a story's path as it takes any seed's. A line number in a load error counts from the base's first line.
-- **Go code** calls `world.StoryJSONL(name)`, which joins the embedded story to the embedded base world and returns the whole seed.
-- **Anything that reads one file and can't join two** (`POST /_twin/events`, `twin.Config.Seed`, a tool of your own) is refused on the header line, which is no event. `go run ./internal/world/gen -full <directory>` writes each story whole, base world and all, as the files used to be.
-
-What the header guards, and what it leaves alone:
-
-- **The base's file, by name.** With no `base.jsonl` where the header says, the story doesn't load (`seedfile.ErrBase`). A base must be a flat seed: one level.
-- **The base's length, only for a story that needs it.** IDs are made from sequence numbers, so a story whose events name something by ID is right only after exactly as many events as it was told after. Such a file's header has `"after"`, the number of the base's events, and on a base of another length it is refused by name (`seedfile.ErrStale`); loaded anyway it would be a valid log with, say, replies in the wrong threads. `page-edge-nested` is the only one: its replies carry `reply_to`. Its file is rewritten when the base world gains or loses an event, and no other story's is. The generator finds such a story by telling it a second time, one event later, and seeing whether what it tells changed (`world.StoryFile`).
-- **Not the base's content.** No hash, on purpose: it would rewrite every story with every change to the base world. A story names what it needs of the base world (a login, a repository), and the log refuses an event whose reference is gone, or that is dated before the base's last, on its line, as for any seed.
+They are in [`stories.go`](../internal/world/stories.go), and Go tests have them by `world.Tell(names...)`.
 
 | Story | Repository | What it sets up |
 | --- | --- | --- |
@@ -174,10 +137,10 @@ What the header guards, and what it leaves alone:
 | `page-edge-nested` | `acme/nested` | #1 has exactly 100, and #2 exactly 101, commits (one push), files, issue comments, reviews, review threads, comments in one review and comments in one thread. bob's review comments on every file; alice replies in its first thread n−1 times (each reply is a review), so REST's review comments of the pull request are 2n−1 |
 | `sync-window` | `acme/sync` | Eight pull requests; #1 is updated a second before `SyncEdge()` (2025-08-04 12:00:00), #2 at it, #3 a second after, and #7, #5, #8, #4 and #6 in that order in the one second of `SyncTie()`, with five comments on #6 in that second |
 | `backfill` | `acme/backfill` | Seven pull requests opened on 2025-09-01 at 09:00:00, 09:59:59, 11:00:00 (two in that second), 11:30, 14:59:59 and 15:00:00: the 10, 12 and 13 o'clock hours are empty. #1 is commented on at 13:30, so windows by `updatedAt` differ from windows by `createdAt` |
-| `pagination-under-change` | `acme/churn` | Six pull requests a second apart, #6 with five files and five comments. Nothing changes in the story: its tests change an earlier page between pages through `/_twin/events` |
+| `pagination-under-change` | `acme/churn` | Six pull requests a second apart, #6 with five files and five comments. Nothing changes in the story: its tests change an earlier page between pages |
 | `old-commit-dates` | `acme/history` | #1's commits are authored and committed in 2019, authored in 2020 and committed at the push, and authored at the push but committed in 2021; a second push brings a commit dated 2018 |
 
-The tests ([`stories_test.go`](../internal/world/stories_test.go)) load each committed seed into the binary's handler over HTTP and read it as a consumer does, with alice's token, through both APIs, following `rel="next"` and `endCursor` to the end. They assert what a sync relies on, and cite the evidence for each rule:
+The tests ([`stories_test.go`](../internal/world/stories_test.go)) read each over HTTP as a consumer does, with alice's token, through both APIs, following `rel="next"` and `endCursor` to the end. They assert what a sync relies on, and cite the evidence for each rule:
 
 - **Page edges.** A page that is exactly full has no next page: no `Link` at all on a single full REST page, no `rel="next"` on the last, `hasNextPage: false` (captured at page sizes 1 and 2 in `ties`; at 100 it is the same arithmetic, believed). 101 is a full page and one, with nothing lost or repeated, on every nested connection and its REST list, and the two APIs list the same items in the same order. `per_page` over 100 is 100 with `per_page` kept in the `Link` (captured, `page-cap`); `first: 101` is `EXCESSIVE_PAGINATION` (captured, `reads`); `last: 100` of 101 has a previous page.
 - **Sync windows and ties.** Walked newest and oldest first in pages of 1, 2 and 3, ties break by ID in the sort's direction whatever order the bumps came in, on both APIs (captured, `ties`); a sync that stops at the first pull request before the edge has everything at or after it. `since` keeps a comment at the edge, drops one a second before, and rounds a fraction up (observed, [REST pull requests](rest-pull-requests.md#query-parameters)); same-second comments come back by ascending ID. That is captured for a pull request's own comments and GraphQL (`ties`), but on the repository-wide `issues/comments` list it is the twin's choice: GitHub's same-second order there follows no rule (captured, `edges` 116–123; a declared divergence in the [fidelity replay](fidelity.md)).
@@ -189,7 +152,7 @@ Not covered: reactions at 100 and 101 (a pull request can have at most eight rea
 
 ## App writers
 
-`app-writers` ([`appwriters.go`](../internal/world/appwriters.go)) is a story like those above, but it sets up identities, not a boundary: Apps that automate pull requests, for [App writers](app-writers.md) and its [worked example](app-writers.md#a-review-gate). Its seed is `internal/world/stories/app-writers.jsonl`.
+`app-writers` ([`appwriters.go`](../internal/world/appwriters.go)) is a story like those above, but it sets up identities, not a boundary: Apps that automate pull requests, for [App writers](app-writers.md) and its [worked example](app-writers.md#a-review-gate).
 
 | App | Grants, besides `metadata:read` | Differs from `gate` in |
 | --- | --- | --- |
@@ -208,9 +171,9 @@ All belong to `acme` and are installed there on **selected** repositories, `acme
 | `acme/vault`    | private    | Not selected: hidden                                             |
 | `globex/portal` | private    | Only `gate`'s other installation reaches it                      |
 
-The last three have an open pull request #1 each. `acme/shop#1` changes `price.go` and adds `price_test.go`. `release` left `main` a commit ago, so changing the base to it adds `CHANGELOG.md` to the diff and leaves the head. Around it: bob (a member with write) is asked to review and hasn't, dana (base read) left a comment-only review with a thread, dave (an outside collaborator with read) commented, and erin can't see it. There is no verdict and no branch rule: a test that needs either adds it. The story's last event puts `acme` on the Team plan, as a private repository has [branch protection](domain-branch-protection.md#causes) only on a paid one.
+The last three have an open pull request #1 each. `acme/shop#1` changes `price.go` and adds `price_test.go`. `release` left `main` a commit ago, so changing the base to it adds `CHANGELOG.md` to the diff and leaves the head. Around it: bob (a member with write) is asked to review and hasn't, dana (base read) left a comment-only review with a thread, dave (an outside collaborator with read) commented, and erin can't see it. There is no verdict and no branch rule: a test that needs either adds it. The story's last write puts `acme` on the Team plan, as a private repository has [branch protection](domain-branch-protection.md#causes) only on a paid one.
 
-**Tokens.** The seed has none for these Apps. [`apptest`](../internal/github/apptest/apptest.go) makes them as a consumer does, by exchanging the App's JWT:
+**Tokens.** There are none for these Apps. [`apptest`](../internal/github/apptest/apptest.go) makes them as a consumer does, by exchanging the App's JWT:
 
 ```go
 f, apps := newAppWriters(t) // in the REST, GraphQL and server test packages
@@ -225,20 +188,20 @@ Each call is a new token, good for an hour on the simulated clock. `apps.Token(w
 
 ## App reviewer
 
-`app-reviewer` ([`appreviewer.go`](../internal/world/appreviewer.go)) is for an App driven by its [webhook](webhooks.md). Its seed is `internal/world/stories/app-reviewer.jsonl`.
+`app-reviewer` ([`appreviewer.go`](../internal/world/appreviewer.go)) is for an App driven by its [webhook](webhooks.md).
 
 - **The App**, `reviewer` (`world.Reviewer`), is private to `acme` and installed there on `acme/ledger` alone, with checks, contents and pull requests write, issues and metadata read. It subscribes to every event those let it have.
-- **Its webhook** is active and sends JSON, signed with `world.ReviewerHookSecret`, to `http://127.0.0.1:8181/webhook` in the seed. `world.AppReviewer(url)` tells the same story with another URL, such as a test's own listener's.
+- **Its webhook** is active and sends JSON, signed with `world.ReviewerHookSecret`, to `http://127.0.0.1:8181/webhook`. `world.AppReviewer(url)` tells the same story with another URL, such as a test's own listener's.
 - **`acme/ledger`** is private. alice and bob have write. #1 is alice's open pull request, changing `balance.go`; nobody is asked to review it or has.
 - **acme is on the Team plan**, told last, as a private repository's branch protection needs it. The story protects nothing: its owner does, over the API.
 
-The seed has no token for it: `apptest`'s `Token` makes one as above, and `JWT` signs as the App itself.
+There is no token for it: `apptest`'s `Token` makes one as above, and `JWT` signs as the App itself.
 
 [`examples/reviewer`](webhooks.md#a-worked-example) is an App to run against it.
 
 ## Code owners
 
-`code-owners` ([`codeowners.go`](../internal/world/codeowners.go)) shows [CODEOWNERS](domain-branch-protection.md#codeowners) end to end. Its seed is `internal/world/stories/code-owners.jsonl`.
+`code-owners` ([`codeowners.go`](../internal/world/codeowners.go)) shows [CODEOWNERS](domain-branch-protection.md#codeowners) end to end.
 
 **`acme/checkout`** is public. alice, bob and dana have write, and so has the `engineering` team. `main` is protected: one approval, and a code owner's review. Its `.github/CODEOWNERS`:
 
@@ -265,7 +228,7 @@ mia has write too, through `platform`, `engineering`'s child team. Her review of
 
 ## Packages
 
-`packages` ([`packages.go`](../internal/world/packages.go)) has [container and npm packages](packages.md) to pull, install, read and delete. Its seed is `internal/world/stories/packages.jsonl`, with every blob in it.
+`packages` ([`packages.go`](../internal/world/packages.go)) has [container and npm packages](packages.md) to pull, install, read and delete.
 
 **`acme/depot`** is private. alice and bob have write, and other members read through the base permission.
 
@@ -291,14 +254,12 @@ Each is read by [another rule](packages.md#who-may-do-what), and [`TestPackagesS
 | `@acme/label` | public | Anyone with a token; with none it is refused by name, where GitHub answers [401](packages.md#installing) |
 | `@acme/pallet` | private | As `acme/depot/server` |
 
-No token here has a packages scope, so to pull what isn't public, or to read any over REST, a test issues one that has (a `token_issued` event with `read:packages`). REST refuses by name to list acme's packages to a member unless they ask for `visibility=private` or `public`, because of `acme/handbook` ([K2](packages.md#open-questions)).
+No token here has a packages scope, so to pull what isn't public, or to read any over REST, give somebody one that has `read:packages` ([accounts](server.md#accounts)). REST refuses by name to list acme's packages to a member unless they ask for `visibility=private` or `public`, because of `acme/handbook` ([K2](packages.md#open-questions)).
 
 ## Decisions
 
-- **The builder validates through the log, not a copy of its rules**, and builds with no clock, so it needs no schedule or release step.
 - **Three repositories, five with frank's.** The test org's four repositories become `api`, `ops` and `billing` (public, private, and private with an outside collaborator); a second public repository can be added when a card needs it.
 - **A maintainer and a triager** (`mia` and `tom`), so the levels between write and admin and between read and write have a viewer: without them no comparison sees a `maintain` or `triage` flag, and a bug there goes unseen. Maintain is on the public repository and triage on a private one, so one is above push where everyone can read and the other below push where few can. Their rules are believed (GitHub's docs on repository roles): no persona in the test org has either level yet, and card 046's new ones don't either.
 - **The pull requests come after everything else**, so the organisation domain's world is unchanged and its tests' dates still hold; one effect is that repositories' `pushed_at` now moves (a push or a merge), which the pushed-sort tests follow.
-- **The seed lives in `internal/world`** and is embedded (`world.BaseJSONL`), so tests in other packages can load it without finding a path. The file is for humans and the binary.
-- **A story is layered, not a world of its own**: it starts from the base world and adds one repository, so the cast, tokens and viewers are the same everywhere, and a story's tests don't depend on another's. A story's file doesn't repeat the base world: it [extends it](#how-a-story-file-is-read), so adding to the base world rewrites one file, not every story's, and two cards that both add to it conflict in one place.
+- **A story is layered, not a world of its own**: it starts from the base world and adds one repository, so the cast, tokens and viewers are the same everywhere, and a story's tests don't depend on another's.
 - **Names are the twin's own, not `ghtwin-*`**: recordings normalise logins anyway, and a world you can talk about ("alice's PR in acme/api") is the goal. The mapping is in the tables above.

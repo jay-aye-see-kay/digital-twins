@@ -17,49 +17,46 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-const seed = `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}
-{"at":"2026-01-01T00:00:01Z","actor":"alice","type":"token_issued","payload":{"token":"alice-token","login":"alice","scopes":["repo"]}}
-`
-
-// fixture is a twin with a blob store, its API's origin and a registry's, whose
+// fixture is a twin, its API's origin and a registry's, whose
 // handler is the test's.
 type fixture struct {
 	t        *testing.T
-	twin     *twin.Twin
-	blobs    *blob.Store
+	twin     *twintest.Twin
 	origin   *registry.Origin
 	api, reg *httptest.Server
 }
 
 func newFixture(t *testing.T, handler func(f *fixture) http.HandlerFunc) *fixture {
 	t.Helper()
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
 	clk, err := clock.NewManual(time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(seed), Blobs: store})
+	w := story.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	w.User("alice").Token("alice-token", "repo")
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: twintest.Of(t, w)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := server.New(tw)
+	api, err := server.New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{t: t, twin: tw, blobs: store}
+	f := &fixture{t: t, twin: tw}
 	f.origin = registry.New(tw, registry.Config{
-		Name:   faultdomain.RegistryContainer,
+		Name:   faults.RegistryContainer,
 		Number: 7,
 		Header: http.Header{"X-Constant": {"yes"}},
 		Fail: func(w http.ResponseWriter, message string) {
@@ -72,7 +69,7 @@ func newFixture(t *testing.T, handler func(f *fixture) http.HandlerFunc) *fixtur
 	t.Cleanup(func() {
 		f.reg.Close()
 		f.api.Close()
-		if err := errors.Join(tw.Close(), store.Close()); err != nil {
+		if err := tw.Close(); err != nil {
 			t.Error(err)
 		}
 	})
@@ -120,10 +117,7 @@ func (f *fixture) apiAnswers(when string) {
 	if a := f.do(http.MethodGet, f.api.URL+"/users/alice", "alice-token", ""); a.status != http.StatusOK {
 		f.t.Errorf("%s: a read is %d %s", when, a.status, a.body)
 	}
-	event := `{"actor":"alice","type":"token_issued","payload":{"token":"` + strings.ReplaceAll(when, " ", "-") + `","login":"alice","scopes":[]}}`
-	if a := f.do(http.MethodPost, f.api.URL+"/_twin/events", "", event); a.status != http.StatusOK {
-		f.t.Errorf("%s: a write is %d %s", when, a.status, a.body)
-	}
+	f.twin.Tell(f.t, write.By("alice", orgdomain.TokenIssued{Token: strings.ReplaceAll(when, " ", "-"), Login: "alice", Scopes: []string{}}))
 }
 
 // A client that has read the start of a long answer, and reads no more for now,
@@ -136,13 +130,11 @@ func TestASlowPullHoldsNothingUp(t *testing.T) {
 	f := newFixture(t, func(f *fixture) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			f.origin.Run(w, r, func(*http.Request) (origin.Answer, error) {
-				return origin.Blob(f.blobs, d, http.Header{"Content-Type": {"application/octet-stream"}})
+				return f.origin.Blob(f.twin.Blobs(), d, http.Header{"Content-Type": {"application/octet-stream"}}), nil
 			})
 		}
 	})
-	if err := f.blobs.Put(d, int64(len(want)), bytes.NewReader(want)); err != nil {
-		t.Fatal(err)
-	}
+	f.twin.Store(t, bytes.NewReader(want))
 
 	res := f.open(http.MethodGet, f.reg.URL, "", nil)
 	defer res.Body.Close() //nolint:errcheck // a test's response body
@@ -182,12 +174,12 @@ func TestASlowPushHoldsNothingUp(t *testing.T) {
 	arrived := make(chan struct{})
 	f := newFixture(t, func(f *fixture) http.HandlerFunc {
 		receive := func(w http.ResponseWriter, r *http.Request) {
-			u, err := f.blobs.Upload()
+			u, err := f.twin.Blobs().Upload()
 			if err != nil {
 				t.Error(err)
 				return
 			}
-			defer u.Cancel()
+			defer u.Cancel() //nolint:errcheck // a test
 			if _, err := io.CopyN(u, r.Body, int64(len(first))); err != nil {
 				t.Error(err)
 			}
@@ -195,12 +187,18 @@ func TestASlowPushHoldsNothingUp(t *testing.T) {
 			if _, err := io.Copy(u, r.Body); err != nil {
 				t.Error(err)
 			}
-			if err := u.Commit(u.Digest()); err != nil {
+			if err := u.Flush(); err != nil {
 				t.Error(err)
 			}
 			f.origin.Run(w, r, func(*http.Request) (origin.Answer, error) {
-				ref, err := f.blobs.Ref(u.Digest())
-				return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(ref.Data) }, err //nolint:wrapcheck // a test's own
+				var data []byte
+				err := f.twin.UseUp(func(tx statedb.Tx) (err error) {
+					if err = blob.Keep(tx, u.Ref()); err == nil {
+						data, err = blob.In(tx.DB).Bytes(blob.Ref{Digest: u.Ref().Digest, Size: u.Size()})
+					}
+					return err
+				})
+				return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }, err
 			})
 		}
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -238,9 +236,9 @@ func TestADecisionThatFails(t *testing.T) {
 			_, err := io.ReadAll(r.Body)
 			return nil, err //nolint:wrapcheck // a test's own
 		}, "twin error: " + origin.ErrBody.Error()},
-		"a broken twin": {func(*http.Request) (origin.Answer, error) {
-			return nil, fmt.Errorf("%w: %w", twin.ErrBroken, errTrouble)
-		}, "twin broken: "},
+		"a fault": {func(*http.Request) (origin.Answer, error) {
+			return nil, fmt.Errorf("%w: %w", statedb.ErrFault, errTrouble)
+		}, "twin error: the twin is at fault: "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -256,13 +254,15 @@ func TestADecisionThatFails(t *testing.T) {
 	}
 }
 
-// brokenTwin refuses, as a twin whose log is broken does.
+// brokenTwin refuses, as a twin that is at fault does.
 type brokenTwin struct{}
 
-func (brokenTwin) Exclusive(func() error) error { return twin.ErrBroken }
+func (brokenTwin) UseUp(func(tx statedb.Tx) error) error { return nil }
 
-func (brokenTwin) MatchFault(context.Context, faultdomain.Request) (*faultproj.Rule, error) {
-	return nil, twin.ErrBroken
+func (brokenTwin) Exclusive(func() error) error { return statedb.ErrFault }
+
+func (brokenTwin) MatchFault(context.Context, faults.Request) (*faults.InForce, error) {
+	return nil, statedb.ErrFault
 }
 
 func (brokenTwin) ReadClock() twin.ClockState {
@@ -275,7 +275,7 @@ func TestABrokenTwinAnswersNothing(t *testing.T) {
 	w := httptest.NewRecorder()
 	o.Front(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the handler ran") })).
 		ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
-	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(w.Body.String(), "twin broken: ") {
+	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(w.Body.String(), "twin error: the twin is at fault") {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 	if got := w.Header().Get("Date"); got != "Thu, 01 Jan 2026 01:00:00 GMT" {

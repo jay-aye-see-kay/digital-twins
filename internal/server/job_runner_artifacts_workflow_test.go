@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/jobrunner"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -93,7 +94,7 @@ jobs:
 // artifact that isn't there fail their step by name. The inputs and what they mean are the
 // actions' own, read in their repositories; nothing is recorded. Offline.
 // https://docs.github.com/en/actions/tutorials/store-and-share-data
-func TestRunnerPassesArtifacts(t *testing.T) { //nolint:funlen // one run, step by step
+func TestRunnerPassesArtifacts(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	if _, err := exec.LookPath("bash"); err != nil {
@@ -103,7 +104,7 @@ func TestRunnerPassesArtifacts(t *testing.T) { //nolint:funlen // one run, step 
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk, Blobs: newLogStore(t, t.TempDir())}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	const ops = "/repos/" + world.RepoOps
 	alice := world.Token(world.Alice)
 	dir := t.TempDir()
@@ -207,7 +208,7 @@ func TestRunnerPassesArtifacts(t *testing.T) { //nolint:funlen // one run, step 
 		"no job":           {"", http.StatusBadRequest, "?job=292"},
 		"a job that isn't": {"?job=999999", http.StatusUnprocessableEntity, "job 999999"},
 	} {
-		if r := f.do(http.MethodGet, "/_twin/actions/artifacts"+c.query, "", ""); r.status != c.want || !strings.Contains(r.body, c.says) {
+		if r := f.do(http.MethodGet, "/__control/runner/artifacts"+c.query, "", ""); r.status != c.want || !strings.Contains(r.body, c.says) {
 			t.Errorf("%s: %d %s", what, r.status, r.body)
 		}
 	}

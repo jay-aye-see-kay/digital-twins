@@ -12,8 +12,11 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // An App's reviews (card 155, docs/app-writers.md#reviews), over the public
@@ -24,7 +27,7 @@ const (
 	approve        = "APPROVE"
 	requestChanges = "REQUEST_CHANGES"
 	justComment    = "COMMENT"
-	// pending is no event: the review isn't submitted.
+	// pending is no write: the review isn't submitted.
 	pending = ""
 
 	stateApproved  = "APPROVED"
@@ -255,7 +258,7 @@ func (g graphReviews) inline(t *testing.T, f *fixture, token, event, body string
 	}
 	// The deprecated comments are the same input by another name, line 5 the
 	// fourth position.
-	twintest.WantNothingAppended(t, f.twin, func() {
+	twintest.WantNoWrite(t, f.twin, func() {
 		if _, old := g.write(t, f, token, "addPullRequestReview", fmt.Sprintf(`pullRequestId: %q, comments: [{path: "price.go", position: 4, body: "x"}]`, pull)+optional(event, body)); old != a {
 			t.Errorf("with comments: %+v, with threads: %+v", old, a)
 		}
@@ -372,24 +375,24 @@ func reviewID(t *testing.T, f *fixture, token, node string) commentID {
 	return commentID{}
 }
 
-// accepted runs a write with a token, which must append one event, by the App's
+// accepted runs a write with a token, which must make one write, by the App's
 // bot through its installation. The token is made before the write is watched.
 func accepted[T any](t *testing.T, f *fixture, slug, token string, write func(token string) (T, answer)) (T, time.Time) {
 	t.Helper()
 	var r T
 	var a answer
-	evs := twintest.Appended(t, f.twin, func() { r, a = write(token) })
-	if a.refused != "" || len(evs) != 1 || evs[0].Actor != slug+"[bot]" || evs[0].Installation == 0 {
-		t.Fatalf("answered %+v, and appended %+v: want one event by %s[bot]", a, evs, slug)
+	writes := twintest.Wrote(t, f.twin, func() { r, a = write(token) })
+	if a.refused != "" || len(writes) != 1 || writes[0].Actor != slug+"[bot]" || writes[0].Installation == 0 {
+		t.Fatalf("answered %+v, and written %+v: want one write by %s[bot]", a, writes, slug)
 	}
-	return r, evs[0].At
+	return r, writes[0].At
 }
 
 // told tells a review of acme/shop#1 by the actor, and is its IDs as they see
 // it (who must be a person, or an App whose token is given).
-func told(t *testing.T, f *fixture, actor, token, typ, payload string) commentID {
+func told(t *testing.T, f *fixture, actor, token string, review write.Payload) commentID {
 	t.Helper()
-	tell(t, f, fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/shop","number":1%s}}`, actor, typ, payload))
+	f.tell(write.By(actor, review))
 	all := readReviews(t, f, token).Reviews
 	return reviewID(t, f, token, all[len(all)-1].NodeID)
 }
@@ -403,9 +406,7 @@ func shopHead(t *testing.T, f *fixture) string {
 }
 
 const (
-	pushShop = `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/shop","branch":"bulk-discount","commits":[{"message":"Round down","files":[{"path":"round.go","content":"package shop\n"}]}]}}`
-	askTeam  = `{"actor":"owen","type":"team_repo_added","payload":{"org":"acme","team":"engineering","repo":"acme/shop","permission":"read"}}
-{"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/shop","number":1,"team":"engineering"}}`
+
 	// Words of the refusals App reviews have of their own.
 	needsContents = "without contents:write on both the token and its installation"
 	notLet        = "GitHub's answer to dismissing a review without being one of those the rule lets"
@@ -414,9 +415,21 @@ const (
 	narrowedToken = "whose contents permission is narrowed below its installation's"
 )
 
+// pushShop has alice push a file to acme/shop#1.
+func pushShop(file string) []write.Draft {
+	return []write.Draft{write.By("alice", prdomain.CommitsPushed{Repo: "acme/shop", Branch: "bulk-discount", Commits: []prdomain.PushedCommit{{Message: "Round down", Files: []prdomain.File{{Path: file + ".go", Content: "package shop\n"}}}}})}
+}
+
+func askTeam() []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/shop", Permission: orgdomain.Read}),
+		write.By("alice", prdomain.PRReviewRequested{Repo: "acme/shop", Number: 1, Team: "engineering"}),
+	}
+}
+
 // reviewRule gives a branch of acme/shop, which has no rule, one of reviews.
-func reviewRule(branch string, approvals int, stale bool) string {
-	return fmt.Sprintf(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/shop","pattern":%q,"rule":{"reviews":{"approvals":%d,"dismiss_stale":%t}}}}`, branch, approvals, stale)
+func reviewRule(branch string, approvals int, stale bool) []write.Draft {
+	return []write.Draft{write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: branch, Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: approvals, DismissStale: stale}}})}
 }
 
 // dismissals are acme/shop#1's dismissals over REST, as "actor: message",
@@ -486,8 +499,7 @@ func wantStanding(t *testing.T, f *fixture, decision string, latest, opinions []
 // TestAppReviewSubmission: two Apps review at once, again and again, with a
 // new token each time. Every review keeps its state, author, commit and time
 // on both APIs; the latest verdict of the App that can push decides, a comment
-// changes nothing, and nobody's review request ends. The log replays once the
-// tokens are revoked.
+// changes nothing, and nobody's review request ends.
 func TestAppReviewSubmission(t *testing.T) {
 	t.Parallel()
 	eachReviewAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api reviewAPI) { //nolint:thelper // the test itself, run per API
@@ -522,7 +534,7 @@ func TestAppReviewSubmission(t *testing.T) {
 		if rest, graph := timelineReviews(t, f); !reflect.DeepEqual(rest, want) || !reflect.DeepEqual(graph, want) {
 			t.Errorf("the timeline's reviews: REST %+v\nGraphQL %+v\nwant %+v", rest, graph, want)
 		}
-		checkReviewReplay(t, f, tokens)
+		checkReviewTokens(t, f, tokens)
 	})
 }
 
@@ -555,27 +567,19 @@ func timelineReviews(t *testing.T, f *fixture) (rest, graph []reviewed) {
 	return rest, graph
 }
 
-// checkReviewReplay revokes the tokens that wrote, and replays the log. It
-// returns the replay.
-func checkReviewReplay(t *testing.T, f *fixture, tokens []string) *fixture {
+// checkReviewTokens revokes the tokens that wrote, which no write says.
+func checkReviewTokens(t *testing.T, f *fixture, tokens []string) {
 	t.Helper()
 	for _, tok := range tokens {
 		if r := f.do(http.MethodDelete, "/installation/token", tok, ""); r.status != http.StatusNoContent {
 			t.Fatalf("revoke: %d %s", r.status, r.body)
 		}
 	}
-	for line := range strings.Lines(f.do(http.MethodGet, "/_twin/events", "", "").body) {
-		if strings.Contains(line, `"type":"review_`) && strings.Contains(line, "ghs_") {
-			t.Errorf("a review's event holds a token: %s", line)
+	for _, w := range f.wrote("review_") {
+		if said := fmt.Sprintf("%+v", w); strings.Contains(said, "ghs_") {
+			t.Errorf("a review's write holds a token: %s", said)
 		}
 	}
-	owner := world.Token(world.Owner)
-	was := readReviews(t, f, owner)
-	again := checkReplay(t, f, owner, []string{shopPull, shopPull + "/reviews", shopPull + "/comments", "/repos/acme/shop/issues/1/timeline"})
-	if got := readReviews(t, again, owner); !reflect.DeepEqual(got, was) {
-		t.Errorf("the replay reads %+v\nwant %+v", got, was)
-	}
-	return again
 }
 
 // wantHidden asserts nobody but its App reads a pending review: not the other
@@ -670,7 +674,7 @@ func TestAppPendingReviewDiscarded(t *testing.T) {
 		mender := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 		head, before := shopHead(t, f), readReviews(t, f, mender)
 		second, id := startDraft(t, f, apps, api)
-		tell(t, f, pushShop)
+		f.tell(pushShop("round")...)
 		wantRefusal(t, f, api, kindUnsupported, "an earlier commit than the head", func() answer {
 			_, a := api.submit(t, f, mender, id, justComment, "x")
 			return a
@@ -725,7 +729,7 @@ func TestAppReviewEdit(t *testing.T) {
 }
 
 // TestAppReviewDismissal: an App that can push dismisses its own verdict and
-// others', with a reason, and the event has its bot as the actor. No push and
+// others', with a reason, and the write has its bot as the actor. No push and
 // no rule is involved: TestAppReviewStale has those.
 func TestAppReviewDismissal(t *testing.T) {
 	t.Parallel()
@@ -752,13 +756,13 @@ func TestAppReviewDismissal(t *testing.T) {
 		danas := reviewID(t, f, token(world.Mender), all[0].NodeID)
 		wantRefusal(t, f, api, kindUnsupported, "comment-only", func() answer { _, a := api.dismiss(t, f, mender, danas, "x"); return a })
 
-		owens := told(t, f, world.Owner, world.Token(world.Owner), "review_submitted", `,"state":"approved"`)
+		owens := told(t, f, world.Owner, world.Token(world.Owner), prdomain.ReviewSubmitted{Repo: world.RepoShop, Number: 1, State: prdomain.Approved})
 		if got, _ := accepted(t, f, world.Mender, token(world.Mender), func(token string) (reviewed, answer) { return api.dismiss(t, f, token, owens, "Too soon") }); got.Login != world.Owner || got.State != stateDismissed {
 			t.Errorf("a person's, dismissed: %+v", got)
 		}
 		wantStanding(t, f, "", []string{"mender DISMISSED", "owen DISMISSED"}, nil)
 		wantDismissals(t, f, "mender CHANGES_REQUESTED: Fixed", "mender APPROVED: Too soon")
-		checkReviewReplay(t, f, nil)
+		checkReviewTokens(t, f, nil)
 	})
 }
 
@@ -791,13 +795,14 @@ func TestAppReviewStale(t *testing.T) {
 		was, _ := accepted(t, f, world.Mender, mender, func(token string) (reviewed, answer) {
 			return api.review(t, f, token, world.RepoShop, 1, approve, "")
 		})
-		tell(t, f, pushShop)
+		f.tell(pushShop("round")...)
 		all := wantStanding(t, f, stateApproved, []string{"mender APPROVED"}, []string{"mender APPROVED"}).Reviews
 		if all[len(all)-1] != was || was.Commit == shopHead(t, f) {
 			t.Errorf("after a push: %+v, want %+v", all, was)
 		}
 		wantDismissals(t, f)
-		tell(t, f, reviewRule("main", 0, true)+"\n"+strings.ReplaceAll(pushShop, "round", "again"))
+		f.tell(reviewRule("main", 0, true)...)
+		f.tell(pushShop("again")...)
 		wantStanding(t, f, "", []string{"mender DISMISSED"}, nil)
 		wantDismissals(t, f, "alice APPROVED: ")
 	})
@@ -807,11 +812,11 @@ func TestAppReviewStale(t *testing.T) {
 // contents:write, and stewardApp its registration and installation.
 const steward = "steward"
 
-func stewardApp() string {
-	const grants = `"permissions":{"metadata":"read","contents":"read","administration":"write","pull_requests":"write"}`
-	return fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":"steward","name":"Steward","owner":"acme","url":"https://acme.test/steward","client_id":%q,"public_key":%q,%s}}
-{"actor":"owen","type":"app_installed","payload":{"app":"steward","org":"acme","repository_selection":"all",%s}}`,
-		world.WriterClientID(steward), appkey.PublicPEM(appkey.For(steward)), grants, grants)
+func stewardApp() []write.Draft {
+	return []write.Draft{
+		write.By("owen", orgdomain.AppRegistered{Slug: "steward", Name: "Steward", Owner: "acme", ClientID: world.WriterClientID(steward), URL: "https://acme.test/steward", PublicKey: appkey.PublicPEM(appkey.For(steward)), Permissions: map[string]string{"administration": "write", "contents": "read", "metadata": "read", "pull_requests": "write"}}),
+		write.By("owen", orgdomain.AppInstalled{App: "steward", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "contents": "read", "metadata": "read", "pull_requests": "write"}}),
+	}
 }
 
 // TestAppVerdictRefusals: a verdict whose effect isn't known is refused by
@@ -822,24 +827,24 @@ func TestAppVerdictRefusals(t *testing.T) {
 	t.Parallel()
 	narrowed := apptest.Ask{Permissions: map[string]string{"pull_requests": "write", "contents": "read"}}
 	away := apptest.Ask{Permissions: map[string]string{"pull_requests": "write"}}
-	one, none := reviewRule("main", 1, false), reviewRule("main", 0, true)
-	bobs := strings.Replace(one, `"approvals":1`, `"approvals":1,"dismissers":{"users":["bob"]}`, 1)
+	one, none := []write.Draft{write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}})}, []write.Draft{write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{DismissStale: true}}})}
+	bobs := []write.Draft{write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, Dismissers: &prdomain.ActorList{Users: []string{"bob"}}}}})}
 	for _, c := range []struct {
 		name, app string
 		ask       apptest.Ask
-		then      string // told first
+		then      []write.Draft // told first
 		// How each is refused; "" if it isn't.
 		approval, objection, dismissal string
 	}{
-		{"contents:read", world.Gate, apptest.Ask{}, "", noApproval, noObjection, needsContents},
+		{"contents:read", world.Gate, apptest.Ask{}, nil, noApproval, noObjection, needsContents},
 		{"contents:read, approvals required", world.Gate, apptest.Ask{}, one, "", noObjection, needsContents},
 		{"contents:read, a rule that needs none", world.Gate, apptest.Ask{}, none, noApproval, noObjection, needsContents},
-		{"contents narrowed to read", world.Mender, narrowed, "", narrowedToken, narrowedToken, needsContents},
+		{"contents narrowed to read", world.Mender, narrowed, nil, narrowedToken, narrowedToken, needsContents},
 		{"contents narrowed to read, approvals required", world.Mender, narrowed, one, narrowedToken, narrowedToken, needsContents},
-		{"contents narrowed away", world.Mender, away, "", narrowedToken, narrowedToken, needsContents},
+		{"contents narrowed away", world.Mender, away, nil, narrowedToken, narrowedToken, needsContents},
 		{"contents:read narrowed away, approvals required", world.Gate, away, one, narrowedToken, narrowedToken, needsContents},
 		{"contents:read with administration:write", steward, apptest.Ask{}, stewardApp(), noApproval, noObjection, needsContents},
-		{"… approvals required", steward, apptest.Ask{}, stewardApp() + "\n" + one, noApproval, noObjection, needsContents},
+		{"… approvals required", steward, apptest.Ask{}, append(stewardApp(), one...), noApproval, noObjection, needsContents},
 		{"contents:write, approvals required", world.Mender, apptest.Ask{}, one, "", "", ""},
 		{"contents:write, a rule that needs none", world.Mender, apptest.Ask{}, none, "", "", ""},
 		{"contents:write, a rule that lets bob dismiss", world.Mender, apptest.Ask{}, bobs, "", "", notLet},
@@ -848,9 +853,9 @@ func TestAppVerdictRefusals(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			eachReviewAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api reviewAPI) { //nolint:thelper // the test itself, run per API
-				owens := told(t, f, world.Owner, world.Token(world.Owner), "review_submitted", `,"state":"approved"`)
-				if c.then != "" {
-					tell(t, f, c.then)
+				owens := told(t, f, world.Owner, world.Token(world.Owner), prdomain.ReviewSubmitted{Repo: world.RepoShop, Number: 1, State: prdomain.Approved})
+				if c.then != nil {
+					f.tell(c.then...)
 				}
 				token, api := apps.Token(c.app, world.Org, c.ask).Token, forToken(api, c.ask)
 				refused := func(words string, write func() (reviewed, answer)) {
@@ -889,17 +894,16 @@ func TestAppVerdictRefusals(t *testing.T) {
 // where the rule doesn't say who may, or names it; the approval stops counting.
 func TestAppDismissalUnderARule(t *testing.T) {
 	t.Parallel()
-	one := reviewRule("main", 1, false)
-	for name, rule := range map[string]string{
-		"nobody named": one,
-		"named":        strings.Replace(one, `"approvals":1`, `"approvals":1,"dismissers":{"apps":["mender"]}`, 1),
+	for name, dismissers := range map[string]*prdomain.ActorList{
+		"nobody named": nil,
+		"named":        {Apps: []string{"mender"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			eachReviewAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api reviewAPI) { //nolint:thelper // the test itself, run per API
-				tell(t, f, rule)
+				f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, Dismissers: dismissers}}}))
 				owen := world.Token(world.Owner)
-				owens := told(t, f, world.Owner, owen, "review_submitted", `,"state":"approved"`)
+				owens := told(t, f, world.Owner, owen, prdomain.ReviewSubmitted{Repo: world.RepoShop, Number: 1, State: prdomain.Approved})
 				if got := readReviews(t, f, owen).Decision; got != stateApproved {
 					t.Fatalf("approved by owen: %q", got)
 				}
@@ -936,10 +940,10 @@ func TestAppReviewRefusals(t *testing.T) {
 		}
 
 		// The App's own pull request: a person's refusal, whatever its contents.
-		tell(t, f, `{"actor":"mender[bot]","type":"pr_opened","payload":{"repo":"acme/shop","title":"Release","head":"release","base":"main"}}`)
+		f.tell(write.By("mender[bot]", prdomain.PROpened{Repo: "acme/shop", Title: "Release", Base: "main", Head: "release"}))
 		const own = 3
 		narrowed := ask(world.Mender, apptest.Ask{Permissions: map[string]string{"pull_requests": "write"}})
-		twintest.WantNothingAppended(t, f.twin, func() {
+		twintest.WantNoWrite(t, f.twin, func() {
 			for _, token := range []string{mender, narrowed} {
 				a := review(token, world.RepoShop, own, approve)()
 				if want := (answer{"422", "Unprocessable Entity"}); a != want && a != (answer{"UNPROCESSABLE", "Review Can not approve your own pull request"}) {
@@ -959,7 +963,7 @@ func TestAppReviewRefusals(t *testing.T) {
 		})
 		id := reviewID(t, f, mender, draft.NodeID)
 
-		tell(t, f, `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`)
+		f.tell(write.By("owen", prdomain.IssueLocked{Repo: "acme/shop", Number: 1}))
 		wantRefusal(t, f, api, kindUnsupported, "locked conversation", review(gate, world.RepoShop, 1, justComment))
 		wantRefusal(t, f, api, kindUnsupported, "locked conversation", func() answer { _, a := api.discard(t, f, mender, id); return a })
 	})
@@ -971,7 +975,7 @@ func TestAppReviewRefusals(t *testing.T) {
 func TestAppReviewPeople(t *testing.T) {
 	t.Parallel()
 	eachReviewAPI(t, func(t *testing.T, f *fixture, _ apptest.Issuer, api reviewAPI) { //nolint:thelper // the test itself, run per API
-		tell(t, f, reviewRule("main", 1, false))
+		f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}}))
 		bob := world.Token(world.Bob)
 		got, a := api.review(t, f, bob, world.RepoShop, 1, approve, "")
 		if a.refused != "" || readReviews(t, f, bob).Decision != stateApproved {

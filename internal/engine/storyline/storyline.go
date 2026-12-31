@@ -1,53 +1,120 @@
-// Package storyline is what the story builders of every twin have under them: the log
-// that a story's events are appended to, and the cursor that says when the next one
-// happens. Who does what, and in which words, is the twin's own builder's.
+// Package storyline is what the story builders of every twin have under them: a twin with
+// nobody asking it anything, that a story's writes are done to, and the cursor that says
+// when the next one happens. Who does what, and in which words, is the twin's own builder's.
 package storyline
 
 import (
-	"bytes"
+	"context"
 	"errors"
 	"fmt"
-	"io"
+	"runtime"
+	"slices"
+	"sync"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// ErrStory means the story can't be told: a step was refused by the log's
-// validation (the error also wraps the log's own sentinel), or the builder
+// ErrStory means the story can't be told: a step was refused by the twin's
+// modules (the error also wraps their own sentinel), or the builder
 // was used wrongly. The message names the step.
 var ErrStory = errors.New("invalid story")
 
-// DefaultStep is how far the cursor moves after each event, as the default
-// fixed-step clock does.
+// DefaultStep is how far the cursor moves after each step, as the default
+// clock with a step does.
 const DefaultStep = time.Second
 
 // Line is a story as it is told. Create one with New. Its first failure is kept, and
 // every later step then does nothing: Err, and what reads the story out, report it. It
 // isn't safe for concurrent use.
 type Line struct {
-	log    *eventlog.Log
+	twin   *engine.Shell
+	writes []write.Write
+	all    *[]write.Write // apart from the line, which its twin must not hold (open)
 	cursor time.Time
 	step   time.Duration
-	stands *time.Time // where a twin of the story begins, nil for its end
 	err    error
+
+	modules []statedb.Module
+	// here is the image that copies go on from, until the next write (Copy), which several may ask
+	// for at once.
+	here   *statedb.Image
+	copies sync.Mutex
 }
 
-// New starts a story whose first event is at start: whole seconds in UTC, or the story
-// fails. The domains are the twin's, so what it would refuse, the story does.
-func New(start time.Time, domains eventlog.Factory) *Line {
-	l := &Line{cursor: start, step: DefaultStep}
+// New starts a story whose first write is at start: whole seconds in UTC, or the story
+// fails. The modules are the twin's, so what it would refuse, the story does.
+func New(start time.Time, modules ...statedb.Module) *Line {
+	l := &Line{cursor: start, step: DefaultStep, all: &[]write.Write{}, modules: modules}
 	if start.IsZero() {
 		l.Failf("no start time")
 		return l
 	}
-	log, err := eventlog.New(nil, domains)
+	clk, err := clock.NewManual(start)
+	if err == nil {
+		err = l.open(statedb.ReusingEmpty(), engine.Config{Clock: clk, Rand: rng.New(0)})
+	}
 	if err != nil {
 		l.Fail(fmt.Errorf("%w: %w", ErrStory, err))
-		return l
 	}
-	l.log = log
 	return l
+}
+
+// Copy is a story with a twin of its own that goes on from where this one, which New started, has
+// come to. Many of one story cost less than telling it as often. A story that nobody goes on
+// telling may be copied by several at once.
+func (l *Line) Copy() *Line {
+	c := &Line{writes: l.Writes(), cursor: l.cursor, step: l.step, err: l.err, modules: l.modules}
+	if c.err != nil {
+		return c
+	}
+	l.copies.Lock()
+	defer l.copies.Unlock()
+	if l.here == nil {
+		img, err := l.twin.Image()
+		if err != nil {
+			c.Fail(fmt.Errorf("%w: %w", ErrStory, err))
+			return c
+		}
+		l.here = img.Reusing()
+	}
+	all := l.All()
+	c.all = &all
+	if err := c.open(l.here, engine.Config{}); err != nil {
+		c.Fail(fmt.Errorf("%w: %w", ErrStory, err))
+	}
+	return c
+}
+
+// On starts a story that is told to a twin there is, from its clock's now. Nobody else asks
+// the twin anything until it is told.
+func On(twin *engine.Shell) *Line {
+	return &Line{twin: twin, cursor: twin.ReadClock().Now, step: DefaultStep}
+}
+
+// open has the story's twin go on from an image, with the clock and the random source of cfg.
+func (l *Line) open(from *statedb.Image, cfg engine.Config) (err error) {
+	if cfg.State, err = engine.NewState(from, l.modules...); err != nil {
+		return err
+	}
+	all := l.all
+	keep := func(_ statedb.Tx, w write.Write) (func() error, error) {
+		return func() error {
+			*all = append(*all, w)
+			return nil
+		}, nil
+	}
+	cfg.Around = []statedb.Around{keep}
+	if l.twin, _, err = engine.New(cfg); err != nil {
+		return err
+	}
+	// Whoever tells a story closes nothing, and SQLite's memory isn't Go's.
+	runtime.AddCleanup(l, func(twin *engine.Shell) { _ = twin.Close() }, l.twin)
+	return nil
 }
 
 // Err is the first failure, or nil.
@@ -65,33 +132,34 @@ func (l *Line) Failf(format string, args ...any) {
 	l.Fail(fmt.Errorf("%w: %s", ErrStory, fmt.Sprintf(format, args...)))
 }
 
-// Append appends an event at the cursor, moves the cursor on, and is the event as the
-// log recorded it. Once the story has failed it is the zero event.
-func (l *Line) Append(actor string, p eventlog.Payload) eventlog.Event {
-	return l.AppendDraft(eventlog.Draft{Actor: actor, Payload: p})
+// Tell does a write at the cursor, moves the cursor on, and is the write as the
+// twin has it. Once the story has failed it is the zero write.
+func (l *Line) Tell(actor string, p write.Payload) write.Write {
+	return l.TellDraft(write.Draft{Actor: actor, Payload: p})
 }
 
-// AppendDraft is Append, of a draft that says more than who and what. Its time is the
+// TellDraft is Tell, of a draft that says more than who and what. Its time is the
 // cursor's.
-func (l *Line) AppendDraft(d eventlog.Draft) eventlog.Event {
+func (l *Line) TellDraft(d write.Draft) write.Write {
 	if l.err != nil {
-		return eventlog.Event{}
+		return write.Write{}
 	}
-	d.At = l.cursor
-	ev, err := l.log.Append(d)
+	d.At, l.here = l.cursor, nil
+	done, _, err := l.twin.Do(d)
 	if err != nil {
-		l.Fail(fmt.Errorf("%w: %s by %q at %s: %w", ErrStory, d.Payload.EventType(), d.Actor, l.cursor.Format(time.RFC3339), err))
-		return eventlog.Event{}
+		l.Fail(fmt.Errorf("%w: %s by %q at %s: %w", ErrStory, d.Payload.WriteType(), d.Actor, l.cursor.Format(time.RFC3339), err))
+		return write.Write{}
 	}
+	l.writes = append(l.writes, done...)
 	l.cursor = l.cursor.Add(l.step)
-	return ev
+	return done[0]
 }
 
-// Now is the time of the next event.
+// Now is the time of the next write.
 func (l *Line) Now() time.Time { return l.cursor }
 
-// At sets the time of the next event. The log refuses that event if it is before one
-// already recorded.
+// At sets the time of the next write. That write is refused if it is before one
+// already told.
 func (l *Line) At(t time.Time) {
 	if t.IsZero() {
 		l.Failf("At: no time")
@@ -100,7 +168,7 @@ func (l *Line) At(t time.Time) {
 	l.cursor = t
 }
 
-// Wait moves the time of the next event on.
+// Wait moves the time of the next write on.
 func (l *Line) Wait(d time.Duration) {
 	if d < 0 {
 		l.Failf("Wait(%s): the story can't go back in time", d)
@@ -109,7 +177,7 @@ func (l *Line) Wait(d time.Duration) {
 	l.At(l.cursor.Add(d))
 }
 
-// Step sets how far time moves after each event: 0 puts later ones in the same second.
+// Step sets how far time moves after each write: 0 puts later ones in the same second.
 func (l *Line) Step(d time.Duration) {
 	if d < 0 {
 		l.Failf("Step(%s): a negative step", d)
@@ -118,54 +186,29 @@ func (l *Line) Step(d time.Duration) {
 	l.step = d
 }
 
-// Stand has a twin of the story begin at its last event so far. What is told after it is
-// still to come there, and has happened for a twin whose clock is later.
-func (l *Line) Stand() {
-	events := l.Events()
-	if len(events) == 0 {
-		l.Failf("Stand: nothing has happened")
-		return
-	}
-	l.stands = &events[len(events)-1].At
-}
+// Writes are those told so far, in a story that has failed too, without what the twin made
+// of them by itself.
+func (l *Line) Writes() []write.Write { return slices.Clone(l.writes) }
 
-// Events are those told so far, in a story that has failed too.
-func (l *Line) Events() []eventlog.Event {
-	if l.log == nil {
-		return nil
-	}
-	return l.log.Events()
-}
+// All are Writes with what the twin made of them by itself, of a story that has a twin of its own
+// (New) and that hasn't failed.
+func (l *Line) All() []write.Write { return slices.Clone(*l.all) }
 
-// Log is the log the story has built, or the error if the story failed.
-func (l *Line) Log() (*eventlog.Log, error) {
-	if l.err != nil {
-		return nil, l.err
-	}
-	return l.log, nil
-}
-
-// Save writes the story as a seed, one event a line. The same story always gives the
-// same bytes.
-func (l *Line) Save(out io.Writer) error {
+// Ask has fn ask the state that the story has come to, for a step that needs an ID of what
+// was made (statedb.State.Ask).
+func (l *Line) Ask(fn func(db statedb.DB) error) error {
 	if l.err != nil {
 		return l.err
 	}
-	save := l.log.Save
-	if l.stands != nil {
-		save = func(w io.Writer) error { return l.log.SaveStanding(w, *l.stands) }
-	}
-	if err := save(out); err != nil {
-		return fmt.Errorf("save story: %w", err)
-	}
-	return nil
+	// With no Exclusive, which would first make what falls due at this very second: a story's own
+	// writes of the second come before that.
+	return l.twin.Ask(context.Background(), fn)
 }
 
-// JSONL is the story as a seed.
-func (l *Line) JSONL() ([]byte, error) {
-	var b bytes.Buffer
-	if err := l.Save(&b); err != nil {
-		return nil, err
+// Image is the world that the story has built, for a twin to go on from.
+func (l *Line) Image() (*statedb.Image, error) {
+	if l.err != nil {
+		return nil, l.err
 	}
-	return b.Bytes(), nil
+	return l.twin.Image()
 }

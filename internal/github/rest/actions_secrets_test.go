@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/sealedbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // secretBody is the body that sets a secret: its value sealed for the public key at path,
@@ -37,7 +38,7 @@ func secretBody(t *testing.T, f actionsWorld, viewer, keyPath, value, more strin
 // both versions. The bodies and the statuses of a success are documented, as is who reads
 // the key; that GitHub takes what it can't open is believed, with the refusals:
 // https://docs.github.com/en/rest/actions/secrets
-func TestRepoSecrets(t *testing.T) { //nolint:gocognit,funlen // one repository's secrets, from none to none, in two versions
+func TestRepoSecrets(t *testing.T) { //nolint:gocognit // one repository's secrets, from none to none, in two versions
 	t.Parallel()
 	const reader, noGrant = "Must have admin rights to Repository.", "Resource not accessible by integration"
 	const path, keyPath = "/repos/acme/api/actions/secrets", "/repos/acme/api/actions/secrets/public-key"
@@ -45,7 +46,7 @@ func TestRepoSecrets(t *testing.T) { //nolint:gocognit,funlen // one repository'
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(variablesApps)
+			f.tell(variablesApps()...)
 			send := func(method, viewer, path, body string, status int, message string) reply {
 				t.Helper()
 				r := f.send(method, viewer, path, body, "X-GitHub-Api-Version", version)
@@ -94,7 +95,7 @@ func TestRepoSecrets(t *testing.T) { //nolint:gocognit,funlen // one repository'
 			_, id, _ := strings.Cut(hunter, `"key_id"`)
 			foreign = box + `"key_id"` + id
 
-			twintest.WantAppended(t, f.tw, func() {
+			twintest.WantWrites(t, f.tw, func() {
 				if r := send(http.MethodPut, "token:alice-token", path+"/deploy_key", hunter, http.StatusCreated, ""); strings.TrimSpace(r.Raw) != "{}" {
 					t.Errorf("a new secret is answered %s, want {}", r.Raw)
 				}
@@ -103,7 +104,7 @@ func TestRepoSecrets(t *testing.T) { //nolint:gocognit,funlen // one repository'
 			if first["name"] != "DEPLOY_KEY" || first["created_at"] != first["updated_at"] || len(first) != 3 {
 				t.Errorf("the secret: %v", first)
 			}
-			twintest.WantAppended(t, f.tw, func() {
+			twintest.WantWrites(t, f.tw, func() {
 				if r := send(http.MethodPut, "token:keeper-token", path+"/DEPLOY_KEY", foreign, http.StatusNoContent, ""); r.Raw != "" {
 					t.Errorf("a secret that was there is answered %q", r.Raw)
 				}
@@ -133,14 +134,14 @@ func TestRepoSecrets(t *testing.T) { //nolint:gocognit,funlen // one repository'
 // repositories, and those that a repository may read. As TestRepoSecrets; the 409s are the
 // description's, but for listing the repositories of one that isn't "selected", which is
 // believed.
-func TestOrgSecrets(t *testing.T) { //nolint:funlen,gocognit // one organisation's secrets, from none to none, in two versions
+func TestOrgSecrets(t *testing.T) { //nolint:gocognit // one organisation's secrets, from none to none, in two versions
 	t.Parallel()
 	const path, keyPath, notSelected = "/orgs/acme/actions/secrets", "/orgs/acme/actions/secrets/public-key", "Visibility is not set to selected"
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(variablesApps)
+			f.tell(variablesApps()...)
 			send := func(method, viewer, path, body string, status int, message string) reply {
 				t.Helper()
 				r := f.send(method, viewer, path, body, "X-GitHub-Api-Version", version)
@@ -214,7 +215,7 @@ func TestOrgSecrets(t *testing.T) { //nolint:funlen,gocognit // one organisation
 			if public, private := shared("api"), shared("vault"); public != "CHOSEN EVERYWHERE" || private != "CHOSEN EVERYWHERE INSIDE" {
 				t.Errorf("shared with the public repository %q, with the private one %q", public, private)
 			}
-			f.append(`{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"free","space":1,"private_repos":1,"seats":5}}`)
+			f.tell(write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "free", Space: 1, PrivateRepos: 1, Seats: 5}))
 			if public, private := shared("api"), shared("vault"); public != "CHOSEN EVERYWHERE" || private != "" {
 				t.Errorf("on the Free plan: shared with the public repository %q, with the private one %q", public, private)
 			}

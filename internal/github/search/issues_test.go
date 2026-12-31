@@ -7,17 +7,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // issue is a plain issue of acme/api for the tests of issue search.
-func issue(id int64, title string, mod func(*prproj.SearchIssue)) prproj.SearchIssue {
-	d := prproj.SearchIssue{
+func issue(id int64, title string, mod func(*prdb.SearchIssue)) prdb.SearchIssue {
+	d := prdb.SearchIssue{
 		ID: id, Number: int(id),
-		Repository: orgproj.Repo{Name: "api", Owner: orgproj.Actor{Login: "acme"}},
-		Author:     orgproj.Account{Actor: orgproj.Actor{Login: "dana"}},
+		Repository: orgdb.Repo{Name: "api", Owner: orgdb.Actor{Login: "acme"}},
+		Author:     orgdb.Account{Actor: orgdb.Actor{Login: "dana"}},
 		Title:      title, State: prdomain.Open,
 		CreatedAt: time.Date(2026, 1, 1, 0, int(id), 0, 0, time.UTC)}
 	d.UpdatedAt = d.CreatedAt
@@ -30,20 +30,20 @@ func issue(id int64, title string, mod func(*prproj.SearchIssue)) prproj.SearchI
 // qualifierFixture is three items: an open issue with labels, an assignee
 // and comments, a closed one with a milestone and a mention, and a merged
 // pull request.
-func qualifierFixture() []prproj.SearchIssue {
+func qualifierFixture() []prdb.SearchIssue {
 	body := "Crashes when the cache is cold"
 	closed := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
-	return []prproj.SearchIssue{
-		issue(1, "Fix the cache", func(d *prproj.SearchIssue) {
+	return []prdb.SearchIssue{
+		issue(1, "Fix the cache", func(d *prdb.SearchIssue) {
 			d.Body, d.Labels, d.Assignees = &body, []string{"Bug", "help wanted"}, []string{"bob"}
 			d.Comments, d.CommentBodies = 2, []string{"seen in staging", "also on prod"}
 		}),
-		issue(2, "Document the API", func(d *prproj.SearchIssue) {
+		issue(2, "Document the API", func(d *prdb.SearchIssue) {
 			d.State, d.StateReason, d.ClosedAt = prdomain.Closed, prdomain.NotPlanned, &closed
-			d.Milestone = &prproj.Milestone{Title: "v1.0"}
+			d.Milestone = &prdb.Milestone{Title: "v1.0"}
 			d.Mentions = []string{"erin"}
 		}),
-		issue(3, "A pull request", func(d *prproj.SearchIssue) { d.State, d.Pull = prdomain.Merged, &prproj.Pull{} }),
+		issue(3, "A pull request", func(d *prdb.SearchIssue) { d.State, d.Pull = prdomain.Merged, &prdb.Pull{} }),
 	}
 }
 
@@ -167,18 +167,18 @@ func TestIssueQueryErrors(t *testing.T) {
 func TestIssueStatusQualifier(t *testing.T) {
 	for _, c := range []struct {
 		query string
-		state prproj.RollupState
+		state prdb.RollupState
 		want  bool
 	}{
-		{"STATUS:Success", prproj.RollupSuccess, true},
-		{"status:failure", prproj.RollupFailure, true},
-		{"status:pending", prproj.RollupPending, true},
-		{"status:failure", prproj.RollupError, false},
+		{"STATUS:Success", prdb.RollupSuccess, true},
+		{"status:failure", prdb.RollupFailure, true},
+		{"status:pending", prdb.RollupPending, true},
+		{"status:failure", prdb.RollupError, false},
 		{"status:pending", "", false},
 		{"-status:success", "", true},
-		{"-status:success", prproj.RollupSuccess, false},
-		{"status:success -status:pending", prproj.RollupSuccess, true},
-		{"status:success status:pending", prproj.RollupSuccess, false},
+		{"-status:success", prdb.RollupSuccess, false},
+		{"status:success -status:pending", prdb.RollupSuccess, true},
+		{"status:success status:pending", prdb.RollupSuccess, false},
 	} {
 		q, err := ParseIssues(c.query, "bob")
 		if err != nil {
@@ -208,14 +208,14 @@ func TestSortQualifier(t *testing.T) {
 }
 
 func TestSortIssues(t *testing.T) {
-	mk := func() []prproj.SearchIssue {
-		return []prproj.SearchIssue{
-			issue(1, "a", func(d *prproj.SearchIssue) { d.TotalComments = 3 }),
-			issue(2, "b", func(d *prproj.SearchIssue) { d.TotalComments = 1 }),
-			issue(3, "c", func(d *prproj.SearchIssue) { d.TotalComments = 3 }),
+	mk := func() []prdb.SearchIssue {
+		return []prdb.SearchIssue{
+			issue(1, "a", func(d *prdb.SearchIssue) { d.TotalComments = 3 }),
+			issue(2, "b", func(d *prdb.SearchIssue) { d.TotalComments = 1 }),
+			issue(3, "c", func(d *prdb.SearchIssue) { d.TotalComments = 3 }),
 		}
 	}
-	ids := func(s []prproj.SearchIssue) []int64 {
+	ids := func(s []prdb.SearchIssue) []int64 {
 		return slices.Collect(func(yield func(int64) bool) {
 			for _, d := range s {
 				if !yield(d.ID) {
@@ -248,7 +248,7 @@ func TestSortIssues(t *testing.T) {
 
 func TestLabelSearch(t *testing.T) {
 	desc := "A capture label"
-	labels := []prproj.Label{
+	labels := []prdb.Label{
 		{ID: 1, Name: "cap-a-a", Description: &desc},
 		{ID: 2, Name: "bug"},
 		{ID: 3, Name: "cap-new-a"},

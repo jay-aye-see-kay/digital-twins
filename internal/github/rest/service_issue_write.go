@@ -12,16 +12,16 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // An issue's writes (card 091, docs/domain-issues.md#writes): a plain
@@ -219,7 +219,7 @@ func (x *exchange) unrecorded(what string) func() error {
 // does issues=read. Believed, from GitHub's docs on the two permissions (no
 // capture has an installation token writing an issue); unreachable while the
 // operations table has these writes unmodelled.
-func (x *exchange) plainIssueWriteHidden(ctx context.Context, is prproj.Issue) error {
+func (x *exchange) plainIssueWriteHidden(ctx context.Context, is prdb.Issue) error {
 	g := auth.CredentialFrom(ctx).Installation
 	if is.Pull == nil && g != nil && !issuesWrite.Permits(g.Permissions) {
 		return x.bot()
@@ -233,7 +233,7 @@ var issuesWrite = auth.Permissions{{"issues": "write"}} //nolint:gochecknoglobal
 // issueWritable is the checks before an issue write on a repository: 410
 // for a plain issue's write where issues are off (believed), 403 for an
 // archived one (believed, as card 073's writes).
-func (x *exchange) issueWritable(r orgproj.Repo, plain bool) error {
+func (x *exchange) issueWritable(r orgdb.Repo, plain bool) error {
 	switch {
 	case plain && !r.HasIssues:
 		return x.fail(http.StatusGone, msgIssuesDisabled)
@@ -284,7 +284,7 @@ func (s *service) newLabels(ctx context.Context, x *exchange, v auth.Viewer, rep
 	for _, n := range names {
 		_, err := s.pulls.RepoLabel(ctx, v, repo, n)
 		switch {
-		case errors.Is(err, prproj.ErrNotFound):
+		case errors.Is(err, prdb.ErrNotFound):
 			out = append(out, cause{
 				payload:  prdomain.LabelCreated{Repo: repo, Name: n, Color: prdomain.DefaultLabelColor},
 				refusals: refusals{invalid: x.unrecorded("a label name it refuses"), notAllowed: x.unrecorded("a label made by someone who can't create one")},
@@ -376,14 +376,14 @@ func (s *service) IssuesCreate(ctx context.Context, req *oas.IssuesCreateReq, pa
 		// no capture blocked anyone).
 		blocked: x.unrecorded("a blocked user opening an issue"),
 	}})
-	evs, err := s.commandAll(x, v, causes)
+	writes, err := s.commandAll(x, v, causes)
 	if err != nil {
 		return nil, err
 	}
-	return s.newIssue(ctx, x, v, evs[len(evs)-1].Seq)
+	return s.newIssue(ctx, x, v, writes[len(writes)-1].Seq)
 }
 
-// newIssue is the 201 of the issue the event seq opened: it, and its Location.
+// newIssue is the 201 of the issue the write seq opened: it, and its Location.
 func (s *service) newIssue(ctx context.Context, x *exchange, v auth.Viewer, seq int64) (*oas.IssueHeaders, error) {
 	is, err := s.pulls.IssueByID(ctx, v, ids.Child(seq, 1))
 	if err != nil {
@@ -401,8 +401,8 @@ func (s *service) newIssue(ctx context.Context, x *exchange, v auth.Viewer, seq 
 }
 
 // createFacets puts a create body's labels, assignees, milestone and type
-// in the event, and returns the causes that make its new labels.
-func (s *service) createFacets(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, req *oas.IssuesCreateReq, open *prdomain.IssueOpened) ([]cause, error) {
+// in the write, and returns the causes that make its new labels.
+func (s *service) createFacets(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, req *oas.IssuesCreateReq, open *prdomain.IssueOpened) ([]cause, error) {
 	labels, err := labelNames(x, req.Labels, func(l oas.IssuesCreateReqLabelsItem) (string, bool) {
 		if l.Type == oas.StringIssuesCreateReqLabelsItem {
 			return l.String, true
@@ -436,11 +436,11 @@ func (s *service) createFacets(ctx context.Context, x *exchange, v auth.Viewer, 
 }
 
 // checkAssignees is GitHub's 422 for assignees who can't be assigned
-// (prdomain's rule, read from the projection: Reader.Unassignable). A
+// (prdomain's rule, read from the state: Reader.Unassignable). A
 // create names them in a message, with the list as the value (captured:
 // issues-rest 015); an update gives the first login alone as the value
 // (captured: 040).
-func (s *service) checkAssignees(ctx context.Context, x *exchange, r orgproj.Repo, logins []string, create bool) error {
+func (s *service) checkAssignees(ctx context.Context, x *exchange, r orgdb.Repo, logins []string, create bool) error {
 	if len(logins) == 0 {
 		return nil
 	}
@@ -459,21 +459,21 @@ func (s *service) checkAssignees(ctx context.Context, x *exchange, r orgproj.Rep
 
 // issueUpdate is a PATCH body as the causes it makes, worked out against
 // the issue as it is: a field at its current value causes nothing, so a
-// client restating the issue appends nothing and bumps nothing (captured:
+// client restating the issue writes nothing and bumps nothing (captured:
 // issues-rest 036, the same body again, and 049). GitHub's one PATCH is one
-// event per cause in the twin, appended together: edit, type, milestone,
+// write per cause in the twin, written together: edit, type, milestone,
 // labels, assignees, then the state. causes are a plain issue's, and a pull
 // request's facets alone (pullwrite.Update makes the rest).
 type issueUpdate struct {
 	s      *service
 	x      *exchange
 	v      auth.Viewer
-	is     prproj.Issue
+	is     prdb.Issue
 	req    oas.IssuesUpdateReq
 	causes []cause
 }
 
-func (u *issueUpdate) add(p eventlog.Payload, r refusals) {
+func (u *issueUpdate) add(p write.Payload, r refusals) {
 	u.causes = append(u.causes, cause{payload: p, refusals: r})
 }
 
@@ -520,11 +520,11 @@ func (s *service) IssuesUpdate(ctx context.Context, req oas.OptIssuesUpdateReq, 
 	if !u.plain() {
 		write = u.updatePull
 	}
-	evs, err := write(ctx, title)
+	writes, err := write(ctx, title)
 	if err != nil {
 		return nil, err
 	}
-	if len(evs) > 0 {
+	if len(writes) > 0 {
 		if is, err = s.issue(ctx, x, v, params.Owner, params.Repo, params.IssueNumber); err != nil {
 			return nil, err
 		}
@@ -544,7 +544,7 @@ func (s *service) IssuesUpdate(ctx context.Context, req oas.OptIssuesUpdateReq, 
 // theirs or they have a role to update it with (notBlocked): anyone else is refused, or
 // ignored, as they are without a block. writer wrote it, and edits says the update is of
 // what they wrote, which an author's block is about too.
-func (s *service) mayUpdate(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, writer string, edits bool, author blocks.Blocker) error {
+func (s *service) mayUpdate(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, writer string, edits bool, author blocks.Blocker) error {
 	perm := r.Permission
 	if !strings.EqualFold(writer, string(v)) && !perm.AtLeast(orgdomain.Triage) {
 		return nil
@@ -556,8 +556,8 @@ func (s *service) mayUpdate(ctx context.Context, x *exchange, v auth.Viewer, r o
 }
 
 // mayAssign refuses to assign logins, none of them assigned now, by someone one of them has
-// blocked (notBlocked), before anything of the write is appended. The viewer has the role to.
-func (s *service) mayAssign(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, logins []string) error {
+// blocked (notBlocked), before anything of the write is written. The viewer has the role to.
+func (s *service) mayAssign(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, logins []string) error {
 	if len(logins) == 0 {
 		return nil
 	}
@@ -590,7 +590,7 @@ func (u *issueUpdate) title() (*string, error) {
 }
 
 // updateIssue updates a plain issue.
-func (u *issueUpdate) updateIssue(ctx context.Context, title *string) ([]eventlog.Event, error) {
+func (u *issueUpdate) updateIssue(ctx context.Context, title *string) ([]write.Write, error) {
 	u.edit(title)
 	if err := u.facets(ctx); err != nil {
 		return nil, err
@@ -601,10 +601,10 @@ func (u *issueUpdate) updateIssue(ctx context.Context, title *string) ([]eventlo
 
 // updatePull updates a pull request (pullwrite.Update, as pulls/update). Its state_reason
 // is ignored (believed).
-func (u *issueUpdate) updatePull(ctx context.Context, title *string) ([]eventlog.Event, error) {
-	ask := pullwrite.PullUpdate{Title: title, Facets: func() ([]eventlog.Payload, error) {
+func (u *issueUpdate) updatePull(ctx context.Context, title *string) ([]write.Write, error) {
+	ask := pullwrite.PullUpdate{Title: title, Facets: func() ([]write.Payload, error) {
 		err := u.facets(ctx)
-		ps := make([]eventlog.Payload, len(u.causes))
+		ps := make([]write.Payload, len(u.causes))
 		for i, c := range u.causes {
 			ps[i] = c.payload
 		}
@@ -616,9 +616,9 @@ func (u *issueUpdate) updatePull(ctx context.Context, title *string) ([]eventlog
 	if st, ok := u.req.State.Get(); ok {
 		ask.State = prdomain.State(st)
 	}
-	out, err := pullwrite.Update(*u.is.Pull, ask, u.s.appender(u.x, u.v))
+	out, err := pullwrite.Update(*u.is.Pull, ask, u.s.writeAll(u.x, u.v))
 	if err != nil || out.Result == pullwrite.Updated {
-		return out.Events, err //nolint:wrapcheck // the append function's answer, or a facet's
+		return out.Writes, err
 	}
 	return nil, u.pullRefusal(out)
 }
@@ -782,7 +782,7 @@ func (u *issueUpdate) labels(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	page, err := u.s.pulls.Labels(ctx, u.v, u.is.ID, prproj.LabelsByCreated, false, childPage())
+	page, err := u.s.pulls.Labels(ctx, u.v, u.is.ID, prdb.LabelsByCreated, false, childPage())
 	if err != nil {
 		return fmt.Errorf("labels: %w", err)
 	}
@@ -969,19 +969,19 @@ func (s *service) IssuesUnlock(ctx context.Context, params oas.IssuesUnlockParam
 // lockable is the issue a lock or unlock names, for someone with write:
 // 404 for one the viewer can't see (captured: issues-rest 090), 403 for one
 // they may see but not lock (captured: 088), before whether it is locked.
-func (s *service) lockable(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prproj.Issue, error) {
+func (s *service) lockable(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Issue, error) {
 	is, err := s.issue(ctx, x, v, owner, repo, number)
 	if err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	if err := x.issueWritable(is.Repository, is.Pull == nil); err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	if err := x.plainIssueWriteHidden(ctx, is); err != nil {
-		return prproj.Issue{}, err
+		return prdb.Issue{}, err
 	}
 	if !is.Repository.Permission.AtLeast(orgdomain.Write) {
-		return prproj.Issue{}, x.needRepoAdmin()
+		return prdb.Issue{}, x.needRepoAdmin()
 	}
 	return is, nil
 }

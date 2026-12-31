@@ -11,10 +11,6 @@ creates "3 branches, 2 pull requests, a protection rule with a queue and a webho
 leaves "closed and merged pull requests"
 start
 UPDATE='mutation Update($id: ID!) { updateBranchProtectionRule(input: {branchProtectionRuleId: $id, requiredApprovingReviewCount: 1}) { clientMutationId } }'
-rule() { # <admins included> : the event a twin has for what the website does
-  j --arg r "$O/$CAPTURE_REPO" --arg b "$BASE" --argjson a "$1" '{repo: $r, pattern: $b, rule: {reviews: {approvals: 1}, enforce_admins: $a, deletions: true,
-    merge_queue: {method: "squash", grouping: "ALLGREEN", max_build: 5, min_merge: 1, min_merge_wait: 5, max_merge: 5, check_timeout: 60}}}'
-}
 look() { # the rule, and whether the branch still has a queue
   ask owner GET "$R/branches/$BASE/protection"
   queue
@@ -33,8 +29,7 @@ must 200 || exit 0
 undo owner DELETE "$R/branches/$BASE/protection"
 
 step a "Q111" "a queue in its rule, without admins"
-by_hand "Q4 Q5 Q110 Q111 Q112" "on the website, tick 'Require merge queue' in the protection rule of $BASE, and save" \
-  "$(login_of owner)" branch_protection_rule_edited "$(rule false)" || exit 0
+by_hand "Q4 Q5 Q110 Q111 Q112" "on the website, tick 'Require merge queue' in the protection rule of $BASE, and save" || exit 0
 look
 heard
 
@@ -49,8 +44,7 @@ if by_hand "Q5" "on the website, let the reviewer ($(login_of reviewer)) bypass 
 merge_pull owner "$ONE"
 
 step d "Q111" "admins included, and an admin's merge"
-if by_hand "Q111" "on the website, tick 'Do not allow bypassing the above settings' in that rule" \
-  "$(login_of owner)" branch_protection_rule_edited "$(rule true)"; then
+if by_hand "Q111" "on the website, tick 'Do not allow bypassing the above settings' in that rule"; then
   merge_pull owner "$TWO"
   heard
 fi

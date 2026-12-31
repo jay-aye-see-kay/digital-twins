@@ -9,10 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgnpm"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgnpm"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ownPackageHooks is a repository's webhook and an organisation's, both told of
@@ -27,7 +30,7 @@ func newOwnPackageHooks(t *testing.T, repoEvents string) ownPackageHooks {
 	t.Helper()
 	h := ownPackageHooks{packageHooks: newPackageHooks(t, newHookApp(t).srv.URL), receiver: newHookApp(t)}
 	h.receiver.secret = "for packages"
-	tell(t, h.f, ownerEvent("token_issued", fmt.Sprintf(`{"token":%q,"login":"owen","scopes":["admin:org_hook"]}`, orgHooksToken)))
+	h.f.tell(write.By("owen", orgdomain.TokenIssued{Token: orgHooksToken, Login: "owen", Scopes: []string{"admin:org_hook"}}))
 	hook := func(hooks, token, events string) int64 {
 		var made struct{ ID int64 }
 		readerDecode(t, h.f.do(http.MethodPost, hooks, token, fmt.Sprintf(`{"name":"web","config":{"url":%q,"content_type":"json","secret":%q},"events":%s}`, h.receiver.srv.URL+hooks, h.receiver.secret, events)), http.StatusCreated, &made)
@@ -79,7 +82,7 @@ func takeOnly(t *testing.T, name string, has, lacks map[string]any, members []st
 func TestOwnWebhooksToldOfPackages(t *testing.T) {
 	t.Parallel()
 	h := newOwnPackageHooks(t, `["package"]`)
-	registry := httptest.NewServer(npm.New(h.f.twin, ""))
+	registry := httptest.NewServer(npm.New(h.f.twin.Twin, ""))
 	t.Cleanup(registry.Close)
 	want := []string{"reviewer registry_package published owed", "repo package published owed", "org package published owed"}
 	image := ofLedger(t, "1")
@@ -125,7 +128,6 @@ func TestOwnWebhooksToldOfPackages(t *testing.T) {
 			}
 		}
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestOwnWebhooksWithheldPackages: what registry_package can't tell an App by name,
@@ -151,15 +153,12 @@ func TestOwnWebhooksWithheldPackages(t *testing.T) {
 		}
 	}
 	// What an App may not be able to read, the owner can (W90).
-	tell(t, h.f, ownerEvent("package_inheritance_changed", `{"type":"container","package":"`+ledgerImage+`","inherits":false}`))
-	tell(t, h.f, ownerEvent("package_access_granted", `{"type":"container","package":"`+ledgerImage+`","user":"alice","role":"write"}`))
+	h.f.tell(write.By("owen", pkgdomain.PackageInheritanceChanged{Kind: pkgdomain.Container, Package: ledgerImage}))
+	h.f.tell(write.By("owen", pkgdomain.PackageAccessGranted{Kind: pkgdomain.Container, Package: ledgerImage, User: "alice", Role: pkgdomain.RoleWrite}))
 	if got, _ := h.owed(h.push(packager, ledgerImage+":2", ofLedger(t, "2"))); !slices.Equal(got, []string{"reviewer registry_package published withheld", "repo package published owed", "org package published owed"}) {
 		t.Errorf("not inheriting: %q", got)
 	}
-	if r := h.f.do(http.MethodPost, "/_twin/events", "", ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["package"]}`)); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, `an App can't subscribe to the webhook event \"package\"`) {
-		t.Errorf("an App subscribed: %d %s", r.status, r.body)
-	}
-	checkWebhookReplayStates(t, h.f)
+	h.f.refuses(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"package"}}), `an App can't subscribe to the webhook event "package"`)
 }
 
 // TestWebhookOfEveryEventToldOfPackagesTwice: a webhook subscribed to all events is

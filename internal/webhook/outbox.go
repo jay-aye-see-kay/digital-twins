@@ -2,77 +2,73 @@ package webhook
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // timeout is how long GitHub gives a consumer to answer.
-const timeout = hookdomain.TimeoutSeconds * time.Second
+const timeout = hooks.TimeoutSeconds * time.Second
 
-// Outbox is the twin's outbox with GitHub's rules: every delivery the log has
-// caused. It watches the log through two observers, one on each side of the
-// projection (Before, and the outbox itself after), so that a rule reads the world
-// before its event and after it. Like the projection, it belongs to the twin's
-// single writer.
+// Outbox is the twin's outbox with GitHub's rules: every delivery that writes have
+// caused. The engine tells it of each (outbox.Outbox.Around), and a rule reads the world
+// before its write and after it.
 type Outbox struct {
 	*outbox.Outbox
 
-	pass      pass
 	world     World
 	renderer  Renderer
 	catalogue *catalogue
-	// rules and settings are the harness's faults and delay (fault.go), and hits
-	// what each rule has done to the deliveries.
-	rules    *faultproj.Reader
-	settings *consistproj.Reader
-	hits     faultproj.Counts
-
-	// hooked is false until the log has a webhook, whosever. Until
-	// then an event costs a few type assertions.
-	hooked bool
+	// rules and settings are the harness's faults and delay (fault.go).
+	rules    *faults.Reader
+	settings *consistency.Reader
+	state    *statedb.State
 }
 
 var _ outbox.Rules = (*Outbox)(nil)
 
-// New is an empty outbox over the projection, to be sent as cfg says, but for how
+// New is the outbox of a state, to be sent as cfg says, but for how
 // long a consumer has, which is GitHub's. It fails if the catalogue doesn't
-// cover the projection's event types. Every delivery is past until Loaded.
-func New(proj *projection.Projection, world World, r Renderer, cfg outbox.Config) (*Outbox, error) {
-	c, err := catalogueOf(proj.EventTypes())
+// cover the state's write types.
+func New(state *statedb.State, world World, r Renderer, cfg outbox.Config) (*Outbox, error) {
+	c, err := catalogueOf(state.WriteTypes())
 	if err != nil {
 		return nil, err
 	}
 	o := &Outbox{
-		pass: pass{proj: proj}, world: world, renderer: r, catalogue: c,
-		rules: faultproj.NewReader(proj), settings: consistproj.NewReader(proj), hits: faultproj.Counts{},
+		world: world, renderer: r, catalogue: c, state: state,
+		rules: faults.NewReader(state), settings: consistency.NewReader(state),
 	}
 	cfg.Timeout = timeout
-	if o.Outbox, err = outbox.New(o, cfg); err != nil {
-		return nil, err //nolint:wrapcheck // it names the config
+	if o.Outbox, err = outbox.New(state, o, cfg); err != nil {
+		return nil, err
 	}
 	return o, nil
 }
 
-// Deliveries are all of them, oldest first. Their bodies are the outbox's own:
-// don't change them.
-func (o *Outbox) Deliveries() []Delivery { return deliveriesOf(o.Calls()) }
+// DeliveriesTo are those to the webhook with the ID, an App's, a repository's or an
+// organisation's own, oldest first, for who holds the twin.
+func (o *Outbox) DeliveriesTo(hook int64) ([]Delivery, error) {
+	calls, err := o.CallsTo(hook)
+	return deliveriesOf(calls), err
+}
 
-// ReadDeliveries is Deliveries for who doesn't hold the twin.
+// ReadDeliveries are all of them, oldest first, for who doesn't hold the twin.
 func (o *Outbox) ReadDeliveries() ([]Delivery, error) {
 	calls, err := o.Read()
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what broke
+		return nil, err
 	}
 	return deliveriesOf(calls), nil
 }
@@ -85,45 +81,9 @@ func deliveriesOf(calls []outbox.Call) []Delivery {
 	return out
 }
 
-// observer is one side of the projection.
-type observer func(ev eventlog.Event) error
-
-// Observe implements eventlog.Observer.
-func (f observer) Observe(ev eventlog.Event) error { return f(ev) }
-
-// Before is the observer to subscribe before the projection.
-func (o *Outbox) Before() eventlog.Observer { return observer(o.before) }
-
-func (o *Outbox) before(ev eventlog.Event) error {
-	if !o.hooked {
-		if !makesWebhook(ev.Payload) {
-			return nil
-		}
-		o.hooked = true
-	}
-	return o.pass.before(&Tick{Event: ev, World: o.world, renderer: o.renderer}, o.catalogue.rules[ev.Type()])
-}
-
-// Quiet reports whether an outbox that has seen these events and no other is as
-// New made it: none of them gives anyone a webhook, before which an event
-// causes nothing, and none is about a delivery, which there then isn't. It is
-// how a twin knows that events it doesn't show its outbox (twin.Image) are
-// events the outbox would have made nothing of.
-func Quiet(events []eventlog.Event) bool {
-	for _, ev := range events {
-		if _, ok := ev.Payload.(hookdomain.DeliveryAttempted); ok || makesWebhook(ev.Payload) {
-			return false
-		}
-		if _, ok := AskingOf(ev.Actor, ev.Payload); ok {
-			return false
-		}
-	}
-	return true
-}
-
-// makesWebhook reports whether an event gives an App, a repository or an
+// makesWebhook reports whether a write gives an App, a repository or an
 // organisation a webhook.
-func makesWebhook(p eventlog.Payload) bool {
+func makesWebhook(p write.Payload) bool {
 	switch p := p.(type) {
 	case orgdomain.AppRegistered:
 		return p.Webhook != nil
@@ -133,75 +93,104 @@ func makesWebhook(p eventlog.Payload) bool {
 	return false
 }
 
-// Owes implements outbox.Rules: a redelivery someone asked for, or what the
-// catalogue says. An attempt owes nothing, whatever came of it: GitHub never tries
+// Owes implements outbox.Rules: a redelivery someone asked for, if there can be one, or
+// what the catalogue says. An attempt owes nothing, whatever came of it: GitHub never tries
 // again by itself.
-func (o *Outbox) Owes(ev eventlog.Event) (owed []outbox.Call, err error) {
-	if a, ok := AskingOf(ev.Actor, ev.Payload); ok {
-		return o.redeliver(ev, a)
+func (o *Outbox) Owes(w write.Write) (after func() ([]outbox.Call, error), err error) {
+	ctx := context.Background() // nobody's to cancel, as the write isn't
+	if a, ok := AskingOf(w.Actor, w.Payload); ok {
+		if err := o.redeliverableAt(ctx, a, w.At); err != nil {
+			return nil, err
+		}
+		return func() ([]outbox.Call, error) { return o.redeliver(ctx, w, a) }, nil
 	}
-	err = o.pass.after(ev, func(ctx context.Context, t *Tick) error {
-		owed, err = o.owed(ctx, t)
-		return err
-	})
-	return owed, err
+	if hooked, err := o.hooked(w.Payload); err != nil || !hooked {
+		return nil, err // nobody is told of anything
+	}
+	c := &Cause{Write: w, World: o.world, renderer: o.renderer}
+	rest, err := c.run(o.catalogue.rules[w.Type()])
+	if rest == nil {
+		return nil, err
+	}
+	return func() ([]outbox.Call, error) {
+		if err := rest(); err != nil {
+			return nil, err
+		}
+		return o.owed(ctx, c)
+	}, nil
 }
+
+// hooked is whether there is a webhook, whosever, once the write is done. While there is none,
+// that is all that a write costs here.
+func (o *Outbox) hooked(p write.Payload) (hooked bool, err error) {
+	if makesWebhook(p) {
+		return true, nil
+	}
+	err = o.state.Ask(context.Background(), func(db statedb.DB) error {
+		hooked = db.Has(`SELECT 1 FROM app_webhooks UNION ALL SELECT 1 FROM own_webhooks`)
+		return nil
+	})
+	return hooked, err
+}
+
+// Stamp implements outbox.Rules: nothing that GitHub sends says when.
+func (*Outbox) Stamp(outbox.Call, time.Time) []outbox.Header { return nil }
 
 // Attempt implements outbox.Rules.
 func (*Outbox) Attempt(call int64, o outbox.Outcome) outbox.Attempt {
-	p := hookdomain.DeliveryAttempted{Delivery: call, Duration: int64(o.Took / time.Second)}
+	p := hooks.DeliveryAttempted{Delivery: call, Duration: int64(o.Took / time.Second)}
 	switch o.End {
 	case outbox.TimedOut:
-		return hookdomain.TimedOut(call) // which has a duration of its own
+		return hooks.TimedOut(call) // which has a duration of its own
 	case outbox.Refused:
-		p.Status, p.StatusCode = hookdomain.StatusRefused, hookdomain.CodeNoConnection
+		p.Status, p.StatusCode = hooks.StatusRefused, hooks.CodeNoConnection
 	case outbox.Unresolved:
-		p.Status, p.StatusCode = hookdomain.StatusUnresolved, hookdomain.CodeNoConnection
+		p.Status, p.StatusCode = hooks.StatusUnresolved, hooks.CodeNoConnection
 	case outbox.Untrusted:
-		p.Status, p.StatusCode = hookdomain.StatusCertificate, hookdomain.CodeNoConnection
+		p.Status, p.StatusCode = hooks.StatusCertificate, hooks.CodeNoConnection
 	case outbox.Answered:
-		var headers []hookdomain.Header
+		var headers []hooks.Header
 		for _, h := range o.Headers {
-			headers = append(headers, hookdomain.Header(h))
+			headers = append(headers, hooks.Header(h))
 		}
-		p.Status, p.StatusCode = hookdomain.Answered(o.Code), o.Code
-		p.Response = hookdomain.NewResponse(headers, o.Body, o.Cut)
+		p.Status, p.StatusCode = hooks.Answered(o.Code), o.Code
+		p.Response = hooks.NewResponse(headers, o.Body, o.Cut)
 	case outbox.Broken: // nothing, as no document describes one (W20)
 	}
 	return p
 }
 
-// owed are a tick's deliveries in order, by family, notice and webhook, with their
+// owed are a write's deliveries in order, by family, notice and webhook, with their
 // GUIDs and requests, and what the harness has go wrong. A notice's place counts
 // even when it goes to nobody, so a GUID doesn't depend on which webhooks there
 // are.
-func (o *Outbox) owed(ctx context.Context, t *Tick) ([]outbox.Call, error) {
-	if !slices.ContainsFunc(t.notices, func(n notice) bool { return len(n.deliveries) > 0 }) {
+func (o *Outbox) owed(ctx context.Context, cause *Cause) ([]outbox.Call, error) {
+	if !slices.ContainsFunc(cause.notices, func(n notice) bool { return len(n.deliveries) > 0 }) {
 		return nil, nil
 	}
-	in, err := o.disorder(ctx)
-	if err != nil {
-		return nil, err
-	}
-	slices.SortStableFunc(t.notices, func(a, b notice) int { return a.family - b.family })
+	slices.SortStableFunc(cause.notices, func(a, b notice) int { return a.family - b.family })
 	var out []outbox.Call
-	for place, n := range t.notices {
-		guid := ids.WebhookGUID(t.Event.Seq, place+1)
+	for place, n := range cause.notices {
+		guid := ids.WebhookGUID(cause.Write.Seq, place+1)
 		for _, d := range n.deliveries {
-			out = append(out, o.disturb(call(guid, d), in))
+			c, err := call(guid, d)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, c)
 		}
 	}
-	return out, nil
+	return o.disturbed(ctx, out)
 }
 
-func hookConfig(h orgproj.Webhook) HookConfig {
+func hookConfig(h orgdb.Webhook) HookConfig {
 	return HookConfig{ID: h.ID, URL: h.URL, ContentType: string(h.ContentType), InsecureSSL: h.InsecureSSL}
 }
 
 const tooLarge = "GitHub doesn't deliver a payload over 25 MB"
 
 // call is a delivery as the outbox takes it: due as it is caused.
-func call(guid string, d draft) outbox.Call {
+func call(guid string, d draft) (outbox.Call, error) {
 	p := d.payload
 	about := Details{
 		GUID: guid, App: p.To.AppID, AppSlug: p.To.AppSlug, HookRepo: p.To.RepoID, HookOrg: p.To.OrgID, Repo: p.Repo, Event: p.Event, Action: p.Action,
@@ -210,12 +199,16 @@ func call(guid string, d draft) outbox.Call {
 	if p.Installation != nil {
 		about.Installation = p.Installation.ID
 	}
-	out := outbox.Call{URL: p.To.Hook.URL, InsecureSSL: p.To.Hook.InsecureSSL, Due: p.At, Reason: d.withheld, About: about}
+	raw, err := json.Marshal(about)
+	if err != nil {
+		return outbox.Call{}, fmt.Errorf("%w: %w", ErrRule, err)
+	}
+	out := outbox.Call{URL: p.To.Hook.URL, InsecureSSL: p.To.Hook.InsecureSSL, Due: p.At, Reason: d.withheld, To: about.Hook.ID, About: raw}
 	if n := len(d.body); n > maxPayload {
 		out.Reason = fmt.Sprintf("%s: this one is %d bytes", tooLarge, n)
 	}
 	if out.Reason == "" {
 		out.Headers, out.Body = request(p.To, p.Event, guid, d.body)
 	}
-	return out
+	return out, nil
 }

@@ -79,13 +79,13 @@ func runAll(ctx context.Context, o options, env []string, todo []mutant) ([]*tar
 	start := h.wall.Now()
 	var err error
 	if h.w, err = testkey.NewWorld(ctx, env); err != nil {
-		return nil, err //nolint:wrapcheck // it says what
+		return nil, err
 	}
 	defer h.w.Close()
 	// The files are looked at before anything reads them, so that one written
 	// to after is known.
 	if h.tree, err = testkey.NewTree(h.w); err != nil {
-		return nil, err //nolint:wrapcheck // it says what
+		return nil, err
 	}
 	h.exe = filepath.Join(h.w.Own, "wrapper")
 	if err := os.WriteFile(h.exe, []byte(wrapper), 0o700); err != nil { //nolint:gosec // G306: it is run

@@ -1,32 +1,37 @@
 // Command github-twin serves the GitHub digital twin: GraphQL and REST on one
-// host, like api.github.com, plus the /_twin control plane, and the package
+// host, like api.github.com, plus the /__control control plane, and the package
 // registries on origins of their own (serve.go). See README.md for how to run it
 // and docs/server.md for how it works.
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 func main() {
@@ -42,23 +47,19 @@ func main() {
 	}
 }
 
-// version is the release this binary was built as, set by the release build
-// with -ldflags "-X main.version=v0.0.N" (docs/releasing.md); "dev" otherwise.
-var version = "dev"
-
 // ErrUsage means a flag or environment variable has a bad value.
 var ErrUsage = command.ErrUsage
 
 // options is everything the command line decides.
 type options struct {
-	command.Seeded
+	command.From
 
 	addr       string
 	randomSeed uint64
 	apiURL     string
-	gitDir     string
-	blobDir    string
-	// hookAllow is -webhook-allow, checked by parseOptions.
+	// stories are told after the example world, separated by commas (world.Stories).
+	stories string
+	// hookAllow is --webhook-allow, checked by parseOptions.
 	hookAllow string
 	// The registries' origins (docs/packages.md#origins). One with no address
 	// isn't served.
@@ -69,9 +70,9 @@ type options struct {
 }
 
 // parseOptions reads flags, each defaulting to its environment variable
-// (GITHUB_TWIN_ADDR, GITHUB_TWIN_SEED_FILE, GITHUB_TWIN_CLOCK,
-// GITHUB_TWIN_CLOCK_START, GITHUB_TWIN_CLOCK_STEP, GITHUB_TWIN_RANDOM_SEED,
-// GITHUB_TWIN_API_URL, GITHUB_TWIN_GIT_DIR, GITHUB_TWIN_BLOB_DIR,
+// (GITHUB_TWIN_ADDR, GITHUB_TWIN_EXAMPLE_WORLD,
+// GITHUB_TWIN_CLOCK_START, GITHUB_TWIN_CLOCK_STEP, GITHUB_TWIN_CLOCK_RUN, GITHUB_TWIN_RANDOM_SEED,
+// GITHUB_TWIN_API_URL, GITHUB_TWIN_STORIES,
 // GITHUB_TWIN_WEBHOOK_ALLOW, and registryFlags') when set. A flag beats the environment.
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
 	env := command.Env{Prefix: "GITHUB_TWIN_", Get: getenv}
@@ -80,24 +81,23 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.SetOutput(stderr)
 	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8080"), "address to listen on (env GITHUB_TWIN_ADDR)")
 	fs.StringVar(&o.apiURL, "api-url", env.Or("API_URL", ""), "origin API URLs in REST bodies and Link headers are rooted at, such as http://twin:8080, for a twin behind a proxy that rewrites the host; default the origin each request reached, and in webhook payloads the address listened on (env GITHUB_TWIN_API_URL)")
-	fs.StringVar(&o.gitDir, "git-dir", env.Or("GIT_DIR", ""), "directory the bare repositories git clones are served from are written to; default a temporary directory removed on exit (env GITHUB_TWIN_GIT_DIR)")
-	fs.StringVar(&o.blobDir, "blob-dir", env.Or("BLOB_DIR", ""), "directory the packages' blobs too large for the event log are kept in; default a temporary directory removed on exit (env GITHUB_TWIN_BLOB_DIR)")
+	fs.StringVar(&o.stories, "stories", env.Or("STORIES", ""), "comma-separated `names` of stories to tell after the example world, such as app-reviewer,sync-window (docs/base-world.md; env GITHUB_TWIN_STORIES)")
 	fs.StringVar(&o.hookAllow, "webhook-allow", env.Or("WEBHOOK_ALLOW", ""), "comma-separated host[:port] targets webhook deliveries may be sent to besides loopback, such as app:3000 (env GITHUB_TWIN_WEBHOOK_ALLOW)")
 	registryFlags(fs, env, &o)
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
-	seed := fs.String("random-seed", env.Or("RANDOM_SEED", "1"), "seed of the random source, printed at startup so a run can be replayed (env GITHUB_TWIN_RANDOM_SEED)")
+	seed := fs.String("random-seed", env.Or("RANDOM_SEED", "1"), "seed of the random source, printed at startup so that a run can be had again (env GITHUB_TWIN_RANDOM_SEED)")
 	if err := o.Parse(fs, args, env); err != nil {
-		return options{}, err //nolint:wrapcheck // ErrUsage, which says what
+		return options{}, err
 	}
 	var err error
 	if o.randomSeed, err = strconv.ParseUint(*seed, 10, 64); err != nil {
-		return options{}, fmt.Errorf("%w: -random-seed: %w", ErrUsage, err)
+		return options{}, fmt.Errorf("%w: --random-seed: %w", ErrUsage, err)
 	}
 	if _, err := outbox.ParseTargets(o.hookAllow); err != nil {
-		return options{}, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
+		return options{}, fmt.Errorf("%w: --webhook-allow: %w", ErrUsage, err)
 	}
 	if (o.registryCert == "") != (o.registryKey == "") {
-		return options{}, fmt.Errorf("%w: -registry-tls-cert and -registry-tls-key go together", ErrUsage)
+		return options{}, fmt.Errorf("%w: --registry-tls-cert and --registry-tls-key go together", ErrUsage)
 	}
 	return o, nil
 }
@@ -112,31 +112,19 @@ func registryFlags(fs *flag.FlagSet, env command.Env, o *options) {
 	fs.StringVar(&o.registryKey, "registry-tls-key", env.Or("REGISTRY_TLS_KEY", ""), "PEM file of that certificate's private key (env GITHUB_TWIN_REGISTRY_TLS_KEY)")
 }
 
-// newTwin builds the twin from the options: the clock, the random source and
-// the seed file, if any. Webhook payloads have the origin of the twin, which is
-// listening on addr, and blobs is the store its log's blobs are in.
-func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*twin.Twin, error) {
+// newTwin builds the twin of a snapshot, or from the options: the clock, the random source and
+// the example world, if asked for. Webhook payloads have the origin of the twin, which is
+// listening on addr.
+func (o options) newTwin(stderr io.Writer, addr net.Addr, at command.Place) (*twin.Twin, error) {
 	allow, err := outbox.ParseTargets(o.hookAllow)
 	if err != nil {
-		return nil, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
+		return nil, fmt.Errorf("%w: --webhook-allow: %w", ErrUsage, err)
 	}
-	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: command.Logger(stderr), Refusals: command.Refusals(), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow, Blobs: blobs}
-	start := command.StartWithNoSeed()
-	if o.SeedFile != "" {
-		// A seed that extends another (a story's file, over the base world's)
-		// is read with it, as one seed: line numbers count from the base's
-		// first line.
-		seed, err := seedfile.Read(o.SeedFile)
-		if err != nil {
-			return nil, err //nolint:wrapcheck // seedfile names the file
+	cfg := twin.Config{From: at.From, DBFile: at.DBFile, Logger: command.Logger(stderr), LeaveOut: command.LeaveOut(), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow}
+	if at.From == nil {
+		if err := o.from(&cfg); err != nil {
+			return nil, err
 		}
-		if start, err = command.SeedEnd(seed); err != nil {
-			return nil, err //nolint:wrapcheck // it names the line
-		}
-		cfg.Seed = bytes.NewReader(seed)
-	}
-	if cfg.Clock, err = o.Clock(start); err != nil {
-		return nil, err //nolint:wrapcheck // ErrUsage, which says what
 	}
 	t, err := twin.New(cfg)
 	if err != nil {
@@ -145,47 +133,51 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*t
 	return t, nil
 }
 
-// repositories is the directory git clones are written to: -git-dir, made if
-// need be and kept, or a temporary one removed by cleanup.
-func (o options) repositories() (dir string, cleanup func(), err error) {
-	if o.gitDir != "" {
-		if err := os.MkdirAll(o.gitDir, 0o750); err != nil {
-			return "", nil, fmt.Errorf("git directory: %w", err)
+// from has a twin start as the options say.
+func (o options) from(cfg *twin.Config) (err error) {
+	cfg.Rand = rng.New(o.randomSeed)
+	var end time.Time
+	if o.ExampleWorld || o.stories != "" {
+		if cfg.From, end, err = o.example(*cfg); err != nil {
+			return err
 		}
-		return o.gitDir, func() {}, nil
 	}
-	dir, err = os.MkdirTemp("", "github-twin-git-")
-	if err != nil {
-		return "", nil, fmt.Errorf("git directory: %w", err)
-	}
-	return dir, func() { _ = os.RemoveAll(dir) }, nil
+	cfg.Clock, err = o.Clock(end)
+	return err
 }
 
-// openBlobs opens the blob store at -blob-dir, or at a temporary directory that cleanup
-// removes.
-func (o options) openBlobs() (store *blob.Store, cleanup func(), err error) {
-	store, cleanup, err = blob.OpenDir(o.blobDir, "github-twin-blobs-")
-	if err != nil {
-		return nil, nil, fmt.Errorf("blob directory: %w", err)
+// example is the example world, as a twin of this configuration has it, and when it ends.
+func (o options) example(cfg twin.Config) (img *twin.Image, end time.Time, err error) {
+	cfg.DBFile, cfg.Webhooks = "", nil // the command's own twin's, and what is history here is announced to nobody
+	if cfg.Clock, err = clock.NewManual(world.Began()); err != nil {
+		return nil, end, err
 	}
-	return store, cleanup, nil
+	t, err := twin.New(cfg)
+	if err != nil {
+		return nil, end, fmt.Errorf("the example world: %w", err)
+	}
+	defer t.Close() //nolint:errcheck // a failure costs memory
+	if err := world.TellIn(story.On(t.Shell), strings.FieldsFunc(o.stories, func(r rune) bool { return r == ',' })...); err != nil {
+		return nil, end, err
+	}
+	img, err = t.Image()
+	return img, t.ReadClock().Now, err
 }
 
 // logStartup says what is running: the version, the git found, where it listens
 // with the clock, random seed and log it starts from, and the registries.
-func (o options) logStartup(ctx context.Context, stderr io.Writer, at addresses, t *twin.Twin) {
-	_, _ = fmt.Fprintf(stderr, "github-twin: version %s\n", version)
+func (o options) logStartup(ctx context.Context, stderr io.Writer, at addresses, s twin.Status) {
+	_, _ = fmt.Fprintf(stderr, "github-twin: version %s\n", engine.Version)
 	_, _ = fmt.Fprintf(stderr, "github-twin: git: %s\n", gitserve.Found(ctx))
-	s := t.Status()
-	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s at %s, random seed %d, %d events, %d scheduled)\n",
-		at.api, s.Clock.Mode, s.Clock.Now.Format(time.RFC3339), s.RandomSeed, s.Seq, s.Pending)
+	_, _ = fmt.Fprintf(stderr, "github-twin: listening on http://%s (clock %s, random seed %d, %d writes)\n",
+		at.api, s.Clock, s.RandomSeed, s.Seq)
 	scheme := "http"
 	if o.registryCert != "" {
 		scheme = "https"
 	}
 	for _, r := range []struct{ name, addr string }{{"container", at.container}, {"npm", at.npm}} {
 		if r.addr == "" {
-			_, _ = fmt.Fprintf(stderr, "github-twin: %s registry: not served; -%s-addr serves it\n", r.name, r.name)
+			_, _ = fmt.Fprintf(stderr, "github-twin: %s registry: not served; --%s-addr serves it\n", r.name, r.name)
 			continue
 		}
 		_, _ = fmt.Fprintf(stderr, "github-twin: %s registry: listening on %s://%s\n", r.name, scheme, r.addr)
@@ -201,46 +193,51 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return err
 	}
 	if o.version {
-		_, _ = fmt.Fprintf(stderr, "github-twin %s\n", version)
+		_, _ = fmt.Fprintf(stderr, "github-twin %s\n", engine.Version)
 		return nil
 	}
 	cert, err := o.registryTLS()
 	if err != nil {
 		return err
 	}
-	// Listen before the twin is built: the payloads it renders as it loads its
-	// seed have the address in their URLs. Nothing is accepted until it serves.
+	// Listen before the twin is built: the payloads it renders have the address in their URLs. Nothing is accepted until it serves.
 	ls, err := o.listen(ctx)
 	if err != nil {
 		return err
 	}
-	defer ls.close() // for a return before serve, which closes them itself
-	blobs, closeBlobs, err := o.openBlobs()
+	defer ls.close()                                                                                     // for a return before serve, which closes them itself
+	worlds, err := command.Begin("github-twin", &o.From, func(at command.Place) (command.World, error) { //nolint:contextcheck // a world is nobody's request
+		return o.world(stderr, ls.api.Addr(), at)
+	})
 	if err != nil {
 		return err
 	}
-	defer closeBlobs()                                // after the twin is closed
-	t, err := o.newTwin(stderr, ls.api.Addr(), blobs) //nolint:contextcheck // twin.New takes no context: it rebuilds the projection through Projection.Observe, an eventlog.Observer, which has none to take
+	defer worlds.Close() //nolint:errcheck // shutting down; nothing to do about a failure
+	s, err := worlds.Status()
 	if err != nil {
 		return err
 	}
-	defer t.Close() //nolint:errcheck // shutting down; nothing to do about a failure
-	gitDir, cleanup, err := o.repositories()
-	if err != nil {
-		return err
-	}
-	defer cleanup()
-	handler, err := server.New(t, server.WithAPIURL(o.apiURL), server.WithGitDir(gitDir))
-	if err != nil {
-		return fmt.Errorf("build the server: %w", err)
-	}
-
-	o.logStartup(ctx, stderr, ls.addresses(), t)
-	errc := make(chan error, 1) // the sender's
-	stopWebhooks := command.KeepDelivering(ctx, t, errc)
-	defer stopWebhooks() // before the twin is closed
+	o.logStartup(ctx, stderr, ls.addresses(), s)
 	if ready != nil {
 		ready(ls.addresses())
 	}
-	return command.Serve(ctx, "github-twin", o.origins(ls, handler, t, cert), stderr, errc) //nolint:wrapcheck // it says what it did
+	return command.Serve(ctx, "github-twin", o.origins(ls, worlds.Origin, cert), stderr, worlds.Failed())
+}
+
+// world is a twin and its three origins, whether they are all served or not: the API's, the
+// container registry's and the npm registry's.
+func (o options) world(stderr io.Writer, addr net.Addr, at command.Place) (command.World, error) {
+	t, err := o.newTwin(stderr, addr, at)
+	if err != nil {
+		return command.World{}, err
+	}
+	// Beside the database, which has no repository's name, are those that git serves: a cache.
+	api, err := server.New(t, server.WithAPIURL(o.apiURL), server.WithGitDir(at.Dir))
+	if err != nil {
+		return command.World{}, errors.Join(fmt.Errorf("build the server: %w", err), t.Close())
+	}
+	return command.World{
+		Shell: t.Shell, KeepDelivering: t.KeepDelivering,
+		Origins: []http.Handler{api, container.New(t, o.containerURL), npm.New(t, o.npmURL)},
+	}, nil
 }

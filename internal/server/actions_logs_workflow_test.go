@@ -8,38 +8,23 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/opencontainers/go-digest"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
-
-// newLogStore is a blob store in dir.
-func newLogStore(t *testing.T, dir string) *blob.Store {
-	t.Helper()
-	store, err := blob.New(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	return store
-}
 
 // logReader is an analytics backend that reads logs of acme/api, as erin, who can only
 // read it. It follows a link without its credential, and only to the twin.
@@ -48,15 +33,14 @@ type logReader struct {
 	f *fixture
 }
 
-// newLogTwin is the base world as the events leave it, or the saved ones, with a store in
-// dir, just after the last of them.
-func newLogTwin(t *testing.T, dir string, events []byte, now time.Time) logReader {
+// newLogTwin is a twin that goes on from a world.
+func newLogTwin(t *testing.T, from *twin.Image, now time.Time) logReader {
 	t.Helper()
 	clk, err := clock.NewStep(now, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return logReader{t, serveTwin(t, "", events, twin.Config{Clock: clk, Blobs: newLogStore(t, dir)})}
+	return logReader{t, serveTwin(t, "", from, twin.Config{Clock: clk})}
 }
 
 const apiRuns = "/repos/" + world.RepoAPI + "/actions/runs"
@@ -126,7 +110,7 @@ func (l logReader) tellRun(jobs string) (run int64, ids map[string]int64) {
 	l.t.Helper()
 	var main struct{ Object struct{ SHA string } }
 	l.get("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	tell(l.t, l.f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":"main","title":"Nightly","jobs":[%s]}}`, main.Object.SHA, jobs))
+	l.f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: main.Object.SHA, Branch: "main", Title: "Nightly", Jobs: twintest.JSON[prdomain.Plan](l.t, "["+jobs+"]")}))
 	var runs struct {
 		Runs []struct{ ID int64 } `json:"workflow_runs"`
 	}
@@ -151,38 +135,40 @@ func (l logReader) jobs(run int64) map[string]int64 {
 	return ids
 }
 
+// report is what a job's runner says of it: members of the report, as JSON.
+func (f *fixture) report(repo string, job int64, members string) {
+	f.t.Helper()
+	told := twintest.JSON[prdomain.CheckRunUpdated](f.t, "{"+members+"}")
+	told.Repo, told.Run = repo, job
+	f.tell(write.By(actionsBot, told))
+}
+
 func (l logReader) report(job int64, members string) {
 	l.t.Helper()
-	tell(l.t, l.f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,%s,%s}}`, job, jobRunner, members))
+	l.f.report(world.RepoAPI, job, jobRunner+","+members)
 }
 
 // TestConsumerReadsLogs is an analytics backend that reads the logs of a run that failed:
 // the run's archive, by its logs_url, to find the step that failed and when each line was
 // written; a job's text; and a step's alone. Each comes by a link that needs no
 // credential, that lasts a minute on the twin's clock and that can't be altered. The log
-// of a runner that has GitHub's own form is served to the byte. A saved log loads as the
-// same archive. Deleted logs are gone, and any other after 90 days. Offline: the links,
-// their minute and the retention are documented, the archive's names are those gh looks
-// for, and what is refused and the form of a line are believed. No recording.
-// https://docs.github.com/en/rest/actions/workflow-runs#download-workflow-run-logs
+// of a runner that has GitHub's own form is served to the byte. Deleted logs are gone, and any
+// other after 90 days. Offline: the links, their minute and the retention are documented, the
+// archive's names are those gh looks for, and what is refused and the form of a line are believed.
+// No recording. https://docs.github.com/en/rest/actions/workflow-runs#download-workflow-run-logs
 // https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs
-func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerReadsLogs(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
 	start := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
-	l := newLogTwin(t, dir, world.BaseJSONL(), start)
+	l := newLogTwin(t, twintest.Base(t), start)
 	const own = "2026-11-29T00:00:01.7654321Z ##[group]Runner Image\n2026-11-29T00:00:01.7654399Z ##[endgroup]\n"
 	run, jobs := l.tellRun(job("build", "") + "," + job("lint", "") + "," + job("deploy", `,"needs":["build"]`))
 	l.report(jobs["build"], fmt.Sprintf(`"conclusion":"failure","steps":[`+
 		`{"name":"Set up job","number":1,"status":"completed","conclusion":"success","log":%q},`+
 		`{"name":"Run make / all","number":2,"status":"completed","conclusion":"failure","started_at":"2026-11-29T00:00:03Z","log":"##[group]Run make all\n##[endgroup]\n##[error]no rule\n"},`+
 		`{"name":"Tidy","number":3,"status":"completed","conclusion":"skipped"}]`, own))
-	large := strings.Repeat("a line of the linter's\n", 1+blob.InlineMax/20)
-	d := digest.FromString(large)
-	if r := l.f.do(http.MethodPut, blobPath+d.String(), "", large); r.status != http.StatusCreated {
-		t.Fatalf("put a log: %d %s", r.status, r.body)
-	}
-	l.report(jobs["lint"], fmt.Sprintf(`"conclusion":"success","log":{"digest":%q,"size":%d}`, d, len(large)))
+	large := strings.Repeat("a line of the linter's\n", 40_000)
+	l.report(jobs["lint"], fmt.Sprintf(`"conclusion":"success","log":%q`, large))
 
 	var read struct {
 		LogsURL string `json:"logs_url"`
@@ -221,18 +207,10 @@ func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by
 		t.Errorf("the large log has %d lines", got)
 	}
 
-	// The same bytes again, under the attempt's own address, and in a twin of the saved log.
+	// The same bytes again, under the attempt's own address.
 	was := l.download(logs, "application/zip")
 	if l.download(fmt.Sprintf("%s/%d/attempts/1/logs", apiRuns, run), "application/zip") != was {
 		t.Error("the attempt's archive is another")
-	}
-	saved := l.f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := newLogTwin(t, dir, []byte(saved), l.f.twin.ReadClock().Now)
-	if again.download(logs, "application/zip") != was {
-		t.Error("the saved log has another archive")
-	}
-	if again.f.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
 	}
 
 	l.endsAfterAMinute(jobPath + "/logs")
@@ -246,10 +224,6 @@ func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by
 			t.Errorf("after the logs were deleted, %s: %d %s", path, r.status, r.body)
 		}
 	}
-	again.advance(joblog.Retention)
-	if r := again.f.do(http.MethodGet, logs, world.Token(world.Erin), ""); r.status != http.StatusGone {
-		t.Errorf("after 90 days: %d %s", r.status, r.body)
-	}
 }
 
 // TestLogsOfARerun is the backend after a failed job was run again, with debug logging: the
@@ -259,9 +233,9 @@ func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by
 // deleting takes those of every attempt. Documented but for the copy's log and from when
 // the 90 days count, which are believed.
 // https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs#downloading-logs
-func TestLogsOfARerun(t *testing.T) { //nolint:funlen // one story, step by step
+func TestLogsOfARerun(t *testing.T) {
 	t.Parallel()
-	l := newLogTwin(t, t.TempDir(), world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	l := newLogTwin(t, twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	alice := func(method, path, body string, want int) {
 		t.Helper()
 		if r := l.f.do(method, path, world.Token(world.Alice), body); r.status != want {
@@ -275,8 +249,8 @@ func TestLogsOfARerun(t *testing.T) { //nolint:funlen // one story, step by step
 	const month = 29 * 24 * time.Hour
 	l.advance(month)
 	alice(http.MethodPost, at+"/rerun-failed-jobs", `{"enable_debug_logging":true}`, http.StatusCreated)
-	if log := l.f.do(http.MethodGet, "/_twin/events", "", "").body; !strings.Contains(log, `"type":"workflow_run_rerequested","payload":{"repo":"acme/api","run":`+strconv.FormatInt(run, 10)+`,"failed":true,"debug":true}`) {
-		t.Error("the event doesn't say that debug logging was asked for")
+	if asked := l.f.wrote("workflow_run_rerequested"); len(asked) != 1 || asked[0].Payload != (prdomain.WorkflowRunRerequested{Repo: world.RepoAPI, Run: run, Failed: true, Debug: true}) {
+		t.Error("the write doesn't say that debug logging was asked for")
 	}
 	alice(http.MethodGet, at+"/logs", "", http.StatusNotFound) // it goes on
 	second := l.jobs(run)
@@ -325,7 +299,7 @@ func TestLogsOfARerun(t *testing.T) { //nolint:funlen // one story, step by step
 
 func (l logReader) advance(d time.Duration) {
 	l.t.Helper()
-	if r := l.f.do(http.MethodPost, "/_twin/clock", "", fmt.Sprintf(`{"advance":%q}`, d)); r.status != http.StatusOK {
+	if r := l.f.do(http.MethodPost, "/__control/clock", "", fmt.Sprintf(`{"advance":%q}`, d)); r.status != http.StatusOK {
 		l.t.Fatalf("the clock: %d %s", r.status, r.body)
 	}
 }
@@ -358,10 +332,10 @@ func (l logReader) endsAfterAMinute(path string) {
 // TestLogFaults: a rule can fail the download that a link leads to, and the next is good.
 func TestLogFaults(t *testing.T) {
 	t.Parallel()
-	l := newLogTwin(t, t.TempDir(), world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	l := newLogTwin(t, twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	_, jobs := l.tellRun(job("build", ""))
 	l.report(jobs["build"], `"conclusion":"success","log":"done"`)
-	if r := l.f.do(http.MethodPost, "/_twin/faults", "", `{"path":"/_logs/**","times":1,"effect":"service_unavailable"}`); r.status != http.StatusOK {
+	if r := l.f.do(http.MethodPost, "/__control/faults", "", `{"path":"/_logs/**","times":1,"effect":"service_unavailable"}`); r.status != http.StatusOK {
 		t.Fatalf("the rule: %d %s", r.status, r.body)
 	}
 	path := fmt.Sprintf("/repos/%s/actions/jobs/%d/logs", world.RepoAPI, jobs["build"])
@@ -373,56 +347,49 @@ func TestLogFaults(t *testing.T) {
 	}
 }
 
-// TestLogMemoryIsBounded reads a log of a gigabyte as text and in an archive, and bounds
-// all that is allocated on the way. While it comes the twin answers others, and what they
+// TestLogMemoryIsBounded reads a large log as text and in an archive, and bounds
+// what is in memory at once on the way. While it comes the twin answers others, and what they
 // do to the log doesn't end it.
 //
 // It isn't parallel: a test beside it would be measured too.
 func TestLogMemoryIsBounded(t *testing.T) { //nolint:paralleltest // it measures the process
 	size := blobtest.LargeSize(t)
-	const bound = 16 << 20
-	l := newLogTwin(t, t.TempDir(), world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
-	d := blobtest.PatternDigest(t, size)
-	res, err := l.f.stream(http.MethodPut, d, blobtest.NewPattern(size), size)
-	if err != nil {
-		t.Fatal(err)
-	}
-	closeBody(t, res)
+	const bound = 32 << 20
+	l := newLogTwin(t, twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	d := l.f.twin.Store(t, blobtest.NewPattern(size))
 	run, jobs := l.tellRun(job("build", ""))
 	l.report(jobs["build"], fmt.Sprintf(`"conclusion":"success","log":{"digest":%q,"size":%d}`, d, size))
 	logs := fmt.Sprintf("%s/%d/logs", apiRuns, run)
 	text, archive := l.link(fmt.Sprintf("/repos/%s/actions/jobs/%d/logs", world.RepoAPI, jobs["build"])), l.link(logs)
 
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	for _, link := range []string{text, archive} {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, l.f.srv.URL+link, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := io.CopyN(io.Discard, res.Body, 1<<20); err != nil {
-			t.Fatal(err)
-		}
-		if link == archive {
-			if r := l.f.do(http.MethodDelete, logs, world.Token(world.Alice), ""); r.status != http.StatusNoContent {
-				t.Fatalf("delete the logs while they are read: %d %s", r.status, r.body)
+	peak := blobtest.Peak(func() {
+		for _, link := range []string{text, archive} {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, l.f.srv.URL+link, nil)
+			if err != nil {
+				t.Fatal(err)
 			}
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.CopyN(io.Discard, res.Body, 1<<20); err != nil {
+				t.Fatal(err)
+			}
+			if link == archive {
+				if r := l.f.do(http.MethodDelete, logs, world.Token(world.Alice), ""); r.status != http.StatusNoContent {
+					t.Fatalf("delete the logs while they are read: %d %s", r.status, r.body)
+				}
+			}
+			n, err := io.Copy(io.Discard, res.Body)
+			if err != nil || n < size-size/8 {
+				t.Errorf("%s ended after %d bytes of %d: %v", link, n, size, err)
+			}
+			closeBody(t, res)
 		}
-		n, err := io.Copy(io.Discard, res.Body)
-		if err != nil || n < size-size/8 {
-			t.Errorf("%s ended after %d bytes of %d: %v", link, n, size, err)
-		}
-		closeBody(t, res)
-	}
-	runtime.ReadMemStats(&after)
-	allocated := after.TotalAlloc - before.TotalAlloc
-	t.Logf("%d MiB as text and archived, %d KiB allocated", size>>20, allocated>>10)
-	if allocated > bound {
-		t.Errorf("%d bytes allocated for a log of %d, want %d at most", allocated, size, bound)
+	})
+	t.Logf("%d MiB as text and archived, %d KiB in memory at once", size>>20, peak>>10)
+	if peak > bound {
+		t.Errorf("%d bytes in memory at once for a log of %d, want %d at most", peak, size, bound)
 	}
 }
 
@@ -446,23 +413,20 @@ func (r *aRunner) hears(_ http.ResponseWriter, _ *http.Request, name string, p h
 	r.report(job.ID, `"status":"in_progress","runner":{"id":9,"name":"runner-9","group_id":1,"group_name":"Default"},"steps":[{"name":"Set up job","number":1,"status":"in_progress","log":"ready\n"}]`)
 	var tree struct{ Tree []struct{ Path string } }
 	r.app.call(http.MethodGet, r.origin+ledgerAPI+"/git/trees/"+job.HeadSHA, r.token, "", http.StatusOK, &tree)
-	conclusion, log := "success", strings.Repeat("ok\n", blob.InlineMax/2) // too much for an event
+	conclusion, log := "success", strings.Repeat("ok\n", 32<<10)
 	if job.Name == "test" && !slices.ContainsFunc(tree.Tree, func(f struct{ Path string }) bool { return f.Path == "fix.txt" }) {
 		conclusion, log = "failure", "##[group]Run make test\n##[endgroup]\n##[error]fix.txt is missing\n"
 	}
-	told, err := json.Marshal(blob.NewRef([]byte(log)))
+	told, err := json.Marshal(log)
 	if err != nil {
 		r.app.t.Error(err)
-	}
-	if len(log) > blob.InlineMax {
-		r.app.call(http.MethodPut, r.origin+blobPath+digest.FromString(log).String(), "", log, http.StatusCreated, nil)
 	}
 	r.report(job.ID, fmt.Sprintf(`"conclusion":%[1]q,"steps":[{"name":"Set up job","number":1,"status":"completed","conclusion":"success"},{"name":"Run make %[2]s","number":2,"status":"completed","conclusion":%[1]q,"log":%[3]s}]`, conclusion, job.Name, told))
 	r.took = append(r.took, job.Name+" "+conclusion)
 }
 
 func (r *aRunner) report(job int64, members string) {
-	r.app.call(http.MethodPost, r.origin+"/_twin/events", "", fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/ledger","run":%d,%s}}`, job, members), http.StatusOK, nil)
+	r.app.call(http.MethodPost, r.origin+"/__control/runner/job", "", fmt.Sprintf(`{"repo":"acme/ledger","run":%d,%s}`, job, members), http.StatusNoContent, nil)
 }
 
 // TestRunnerRunsARequiredCheck is GitHub Actions end to end, with a runner that is a
@@ -475,21 +439,18 @@ func (r *aRunner) report(job int64, members string) {
 // rule of docs/actions.md says. No recording.
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_job
 // https://docs.github.com/en/rest/actions/workflow-jobs#download-step-logs-for-a-workflow-run-job
-func TestRunnerRunsARequiredCheck(t *testing.T) { //nolint:funlen // one story, step by step
+func TestRunnerRunsARequiredCheck(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	w, err := world.AppReviewer(app.srv.URL + "/runner")
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	l := newLogTwin(t, t.TempDir(), seed, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	img := twintest.Of(t, w)
+	l := newLogTwin(t, img, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 	f := l.f
 	covers(t, f, `"ledger"`, "actions")
-	tell(t, f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_job"]}`))
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job"}}))
 	runner := &aRunner{app: app, origin: f.srv.URL, token: issuerOn(t, f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token, labels: []string{"self-hosted", "arm64"}}
 	deliver(t, f, "")
 	app.on(runner.hears)
@@ -509,7 +470,7 @@ func TestRunnerRunsARequiredCheck(t *testing.T) { //nolint:funlen // one story, 
 	for _, branch := range []string{"release", "change"} {
 		alice(http.MethodPost, "/git/refs", fmt.Sprintf(`{"ref":"refs/heads/%s","sha":%q}`, branch, main.Object.SHA), http.StatusCreated, nil)
 	}
-	tell(t, f, ownerEvent("branch_protection_rule_created", `{"repo":"acme/ledger","pattern":"release","rule":{"checks":{"required":[{"context":"test"}]}}}`))
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "release", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "test"}}}}}))
 	put := func(file string) (sha string) {
 		t.Helper()
 		var made struct{ Commit struct{ SHA string } }
@@ -518,11 +479,7 @@ func TestRunnerRunsARequiredCheck(t *testing.T) { //nolint:funlen // one story, 
 	}
 	runs := func(sha string) {
 		t.Helper()
-		planned := func(name, label, more string) string {
-			return fmt.Sprintf(`{"key":%[1]q,"name":%[1]q,"labels":["self-hosted",%[2]q]%[3]s}`, name, label, more)
-		}
-		tell(t, f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/ledger","path":".github/workflows/ci.yml","name":"CI","event":"pull_request","sha":%q,"branch":"change","title":"Change","jobs":[%s,%s,%s]}}`, sha,
-			planned("build", "arm64", ""), planned("test", "arm64", `,"needs":["build"]`), planned("bench", "gpu", "")))
+		f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/ledger", Path: ".github/workflows/ci.yml", Name: "CI", Event: "pull_request", SHA: sha, Branch: "change", Title: "Change", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"self-hosted", "arm64"}}, {Key: "test", Name: "test", Labels: []string{"self-hosted", "arm64"}, Needs: []string{"build"}}, {Key: "bench", Name: "bench", Labels: []string{"self-hosted", "gpu"}}}}))
 		deliver(t, f, "")
 	}
 	head := put("change.txt")

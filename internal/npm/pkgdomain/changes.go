@@ -1,21 +1,24 @@
 package pkgdomain
 
 import (
+	"crypto/md5" //nolint:gosec // G501: the form of a revision, and nothing rests on it
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What changes in a package once its versions are there. Each is by a user who may write
 // it, or by the harness.
 const (
-	TypeDistTagSet         eventlog.Type = "dist_tag_set"
-	TypeDistTagRemoved     eventlog.Type = "dist_tag_removed"
-	TypeVersionsDeprecated eventlog.Type = "versions_deprecated"
+	TypeDistTagSet         write.Type = "dist_tag_set"
+	TypeDistTagRemoved     write.Type = "dist_tag_removed"
+	TypeVersionsDeprecated write.Type = "versions_deprecated"
 )
 
 // DistTagSet is a dist-tag being put on a version, from another if it was on one.
@@ -25,27 +28,60 @@ type DistTagSet struct {
 	Version string `json:"version"`
 }
 
-// EventType implements eventlog.Payload.
-func (DistTagSet) EventType() eventlog.Type { return TypeDistTagSet }
+// WriteType implements write.Payload.
+func (DistTagSet) WriteType() write.Type { return TypeDistTagSet }
 
-func (p DistTagSet) check(d *Domain, ev eventlog.Event) error {
-	there, err := d.changed(ev, p.Package)
-	if err != nil {
+func checkDistTagSet(db statedb.DB, w write.Write, p DistTagSet) error {
+	if err := mayChange(db, w, p.Package); err != nil {
 		return err
 	}
 	if err := checkTag(p.Tag); err != nil {
 		return err
 	}
+	_, there := Published(db, p.Package, p.Version)
 	switch {
-	case there.versions[p.Version] == nil:
-		return fmt.Errorf("%w: %w: %s@%s", eventlog.ErrReference, ErrNoVersion, p.Package, p.Version)
-	case there.tags[p.Tag] == p.Version:
-		return fmt.Errorf("%w: %w: %q is on %s", eventlog.ErrInvalid, ErrUnchanged, p.Tag, p.Version)
+	case !there:
+		return fmt.Errorf("%w: %w: %s@%s", write.ErrReference, ErrNoVersion, p.Package, p.Version)
+	case tagged(db, p.Package, p.Tag) == p.Version:
+		return fmt.Errorf("%w: %w: %q is on %s", write.ErrInvalid, ErrUnchanged, p.Tag, p.Version)
 	}
 	return nil
 }
 
-func (p DistTagSet) apply(d *Domain, _ eventlog.Event) { d.packages[p.Package].tags[p.Tag] = p.Version }
+func applyDistTagSet(tx statedb.Tx, w write.Write, p DistTagSet) {
+	putTag(tx, touch(tx, w, p.Package), p.Tag, p.Version)
+}
+
+func putTag(tx statedb.Tx, id int64, tag, version string) {
+	tx.Exec(`INSERT INTO dist_tags (package_id, name, version_id) SELECT package_id, ?, id FROM versions WHERE package_id = ? AND version = ?
+		ON CONFLICT (package_id, name) DO UPDATE SET version_id = excluded.version_id`, tag, id, version)
+}
+
+// tagged is the version that a dist-tag is on, "" for none.
+func tagged(db statedb.DB, name, tag string) (version string) {
+	db.Get(`SELECT v.version FROM dist_tags t JOIN versions v ON v.id = t.version_id JOIN packages p ON p.id = t.package_id WHERE p.name = ? AND t.name = ?`,
+		[]any{name, tag}, &version)
+	return version
+}
+
+// touch is a package having changed by a command: its _rev, its modified, and what is kept
+// of it. It is the package's id.
+func touch(tx statedb.Tx, w write.Write, name string) (id int64) {
+	var changes int64
+	var rev string
+	tx.Get(`SELECT id, rev, changes FROM packages WHERE name = ?`, []any{name}, &id, &rev, &changes)
+	changes++
+	tx.Exec(`UPDATE packages SET modified_at = ?, rev = ?, changes = ?, changed = ? WHERE id = ?`,
+		statedb.FormatTime(w.At), revision(rev, name, changes, w), changes, w.Seq, id)
+	return id
+}
+
+// revision is the hash of a _rev, made from the one before it and the change. The write's
+// sequence isn't in it: a write of another package's moves that.
+func revision(before, name string, changes int64, w write.Write) string {
+	sum := md5.Sum(fmt.Appendf(nil, "%s %s %d %s %s", before, name, changes, w.Type(), statedb.FormatTime(w.At))) //nolint:gosec // G401: as above
+	return hex.EncodeToString(sum[:])
+}
 
 // DistTagRemoved is a dist-tag being taken off. A package always has npmdoc.LatestTag.
 type DistTagRemoved struct {
@@ -53,31 +89,31 @@ type DistTagRemoved struct {
 	Tag     string `json:"tag"`
 }
 
-// EventType implements eventlog.Payload.
-func (DistTagRemoved) EventType() eventlog.Type { return TypeDistTagRemoved }
+// WriteType implements write.Payload.
+func (DistTagRemoved) WriteType() write.Type { return TypeDistTagRemoved }
 
-func (p DistTagRemoved) check(d *Domain, ev eventlog.Event) error {
-	there, err := d.changed(ev, p.Package)
-	switch {
-	case err != nil:
+func checkDistTagRemoved(db statedb.DB, w write.Write, p DistTagRemoved) error {
+	if err := mayChange(db, w, p.Package); err != nil {
 		return err
+	}
+	switch {
 	case p.Tag == npmdoc.LatestTag:
-		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrLatest, p.Package)
-	case there.tags[p.Tag] == "":
-		return fmt.Errorf("%w: %w: %s has no tag %q", eventlog.ErrReference, ErrUnchanged, p.Package, p.Tag)
+		return fmt.Errorf("%w: %w: %s", write.ErrInvalid, ErrLatest, p.Package)
+	case tagged(db, p.Package, p.Tag) == "":
+		return fmt.Errorf("%w: %w: %s has no tag %q", write.ErrReference, ErrUnchanged, p.Package, p.Tag)
 	}
 	return nil
 }
 
-func (p DistTagRemoved) apply(d *Domain, _ eventlog.Event) {
-	delete(d.packages[p.Package].tags, p.Tag)
+func applyDistTagRemoved(tx statedb.Tx, w write.Write, p DistTagRemoved) {
+	tx.Exec(`DELETE FROM dist_tags WHERE package_id = ? AND name = ?`, touch(tx, w, p.Package), p.Tag)
 }
 
 func checkTag(tag string) error {
 	if npmdoc.ValidDistTag(tag) {
 		return nil
 	}
-	return fmt.Errorf("%w: %w: %q can't be in an address, or could be a range of versions", eventlog.ErrInvalid, ErrTag, tag)
+	return fmt.Errorf("%w: %w: %q can't be in an address, or could be a range of versions", write.ErrInvalid, ErrTag, tag)
 }
 
 // VersionsDeprecated is somebody saying that versions are deprecated, or no longer are.
@@ -88,31 +124,36 @@ type VersionsDeprecated struct {
 	Versions map[string]string `json:"versions"`
 }
 
-// EventType implements eventlog.Payload.
-func (VersionsDeprecated) EventType() eventlog.Type { return TypeVersionsDeprecated }
+// WriteType implements write.Payload.
+func (VersionsDeprecated) WriteType() write.Type { return TypeVersionsDeprecated }
 
-func (p VersionsDeprecated) check(d *Domain, ev eventlog.Event) error {
-	there, err := d.changed(ev, p.Package)
-	if err != nil {
+func checkVersionsDeprecated(db statedb.DB, w write.Write, p VersionsDeprecated) error {
+	if err := mayChange(db, w, p.Package); err != nil {
 		return err
 	}
 	changes := false
 	for _, number := range slices.Sorted(maps.Keys(p.Versions)) {
-		v := there.versions[number]
-		if v == nil {
-			return fmt.Errorf("%w: %w: %s@%s", eventlog.ErrReference, ErrNoVersion, p.Package, number)
+		var said string
+		if !db.Get(`SELECT v.deprecated FROM versions v JOIN packages p ON p.id = v.package_id WHERE p.name = ? AND v.version = ?`, []any{p.Package, number}, &said) {
+			return fmt.Errorf("%w: %w: %s@%s", write.ErrReference, ErrNoVersion, p.Package, number)
 		}
-		changes = changes || v.deprecated != p.Versions[number]
+		changes = changes || said != p.Versions[number]
 	}
 	if !changes {
-		return fmt.Errorf("%w: %w: what %s says of its versions is what they have", eventlog.ErrInvalid, ErrUnchanged, p.Package)
+		return fmt.Errorf("%w: %w: what %s says of its versions is what they have", write.ErrInvalid, ErrUnchanged, p.Package)
 	}
 	return nil
 }
 
-func (p VersionsDeprecated) apply(d *Domain, _ eventlog.Event) {
-	for number, message := range p.Versions {
-		d.packages[p.Package].versions[number].deprecated = message
+// applyVersionsDeprecated writes again the versions that are deprecated, or no longer are, in both forms.
+func applyVersionsDeprecated(tx statedb.Tx, w write.Write, p VersionsDeprecated) {
+	id := touch(tx, w, p.Package)
+	for _, number := range slices.Sorted(maps.Keys(p.Versions)) {
+		var text string
+		tx.Get(`SELECT full_text FROM versions WHERE package_id = ? AND version = ?`, []any{id, number}, &text)
+		full, short := pieces(saying(statedb.Must(npmdoc.ReadObject(json.RawMessage(text))), p.Versions[number]))
+		tx.Exec(`UPDATE versions SET changed = ?, full_text = ?, full_at = ?, short_text = ?, short_at = ?, deprecated = ? WHERE package_id = ? AND version = ?`,
+			w.Seq, full.Text, full.At, short.Text, short.At, p.Versions[number], id, number)
 	}
 }
 

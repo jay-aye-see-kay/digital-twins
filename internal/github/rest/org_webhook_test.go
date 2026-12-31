@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -18,9 +18,12 @@ const (
 	// hookOwner is the owner with a token that has the scope, which the base
 	// world's hasn't.
 	hookOwner = "token:org-hooks"
-	// hookScope issues it.
-	hookScope = `{"actor":"owen","type":"token_issued","payload":{"token":"org-hooks","login":"owen","scopes":["admin:org_hook"]}}`
 )
+
+// hookScope issues it.
+func hookScope() []write.Draft {
+	return []write.Draft{write.By("owen", orgdomain.TokenIssued{Token: "org-hooks", Login: "owen", Scopes: []string{"admin:org_hook"}})}
+}
 
 // TestOrgWebhooks: an organisation's own webhook made, read, changed and deleted by
 // an owner, in both versions, each write its own event. Believed, from GitHub's
@@ -31,14 +34,14 @@ func TestOrgWebhooks(t *testing.T) {
 	}
 }
 
-func orgWebhookLife(t *testing.T, version string) { //nolint:funlen // one life, step by step
+func orgWebhookLife(t *testing.T, version string) {
 	t.Helper()
 	f := newBase(t)
-	f.append(hookScope)
+	f.tell(hookScope()...)
 	var r reply
-	send := func(method, path, body string, status int, want eventlog.Payload) {
+	send := func(method, path, body string, status int, want write.Payload) {
 		t.Helper()
-		twintest.WantAppended(t, f.tw, func() {
+		twintest.WantWrites(t, f.tw, func() {
 			r = f.send(method, hookOwner, path, body, "X-GitHub-Api-Version", version)
 		}, twintest.Want{Actor: world.Owner, Payload: want})
 		wantStatus(t, r, status, "")
@@ -119,19 +122,19 @@ func orgWebhookLife(t *testing.T, version string) { //nolint:funlen // one life,
 // docs/webhooks.md W130), for each operation.
 func TestOrgWebhookAccess(t *testing.T) {
 	f := newBase(t)
-	f.append(hookScope + `
-{"actor":"owen","type":"token_issued","payload":{"token":"org-admin","login":"owen","scopes":["admin:org","repo"]}}
-{"actor":"alice","type":"token_issued","payload":{"token":"member","login":"alice","scopes":["admin:org_hook"]}}
-{"actor":"erin","type":"token_issued","payload":{"token":"outsider","login":"erin","scopes":["admin:org_hook"]}}
-{"actor":"owen","type":"organization_webhook_created","payload":{"org":"acme","webhook":{"url":"http://localhost:8182/kept","content_type":"json"},"events":["push"]}}`)
+	f.tell(write.By("owen", orgdomain.TokenIssued{Token: "org-hooks", Login: "owen", Scopes: []string{"admin:org_hook"}}),
+		write.By("owen", orgdomain.TokenIssued{Token: "org-admin", Login: "owen", Scopes: []string{"admin:org", "repo"}}),
+		write.By("alice", orgdomain.TokenIssued{Token: "member", Login: "alice", Scopes: []string{"admin:org_hook"}}),
+		write.By("erin", orgdomain.TokenIssued{Token: "outsider", Login: "erin", Scopes: []string{"admin:org_hook"}}),
+		write.By("owen", orgdomain.OrgWebhookCreated{Org: "acme", Webhook: orgdomain.Webhook{URL: "http://localhost:8182/kept", ContentType: orgdomain.HookJSON}, Events: []string{"push"}}))
 	for app, permissions := range map[string]string{
 		"reader": `{"metadata":"read","organization_hooks":"read"}`,
 		"writer": `{"metadata":"read","organization_hooks":"write"}`,
 		"other":  `{"metadata":"read","repository_hooks":"write"}`,
 	} {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":"hooks-%[1]s","name":"Hooks %[1]s","owner":"acme","permissions":%[2]s}}
-{"actor":"owen","type":"app_installed","payload":{"app":"hooks-%[1]s","org":"acme","repository_selection":"all","permissions":%[2]s}}
-{"actor":"twin","type":"token_issued","payload":{"token":"app-%[1]s","login":"hooks-%[1]s[bot]"}}`, app, permissions))
+		f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "hooks-" + app, Name: "Hooks " + app, Owner: "acme", Permissions: twintest.JSON[map[string]string](t, permissions)}),
+			write.By("owen", orgdomain.AppInstalled{App: "hooks-" + app, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: twintest.JSON[map[string]string](t, permissions)}),
+			write.By("twin", orgdomain.TokenIssued{Token: "app-" + app, Login: "hooks-" + app + "[bot]"}))
 	}
 	one := fmt.Sprintf("%s/%.0f", orgHooksPath, f.get(hookOwner, orgHooksPath).list(t)[0]["id"])
 	for i, c := range []struct {
@@ -178,7 +181,7 @@ func TestOrgWebhookAccess(t *testing.T) {
 // says so, and records nothing.
 func TestOrgWebhookRefusedByName(t *testing.T) {
 	f := newBase(t)
-	f.append(hookScope)
+	f.tell(hookScope()...)
 	r := f.send(http.MethodPost, hookOwner, orgHooksPath, `{"name":"web","active":false,"config":{"url":"http://localhost:8182/hook","content_type":"json"}}`)
 	wantStatus(t, r, http.StatusCreated, "")
 	one := fmt.Sprintf("%s/%.0f", orgHooksPath, r.object(t)["id"])
@@ -200,7 +203,7 @@ func TestOrgWebhookRefusedByName(t *testing.T) {
 		{"a config without its content type", http.MethodPatch, one, `{"config":{"url":"http://localhost:8184/"}}`, "W93"},
 		{"an inactive webhook pinged", http.MethodPost, one + "/pings", "", "W95"},
 	} {
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, hookOwner, c.path, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, hookOwner, c.path, c.body) })
 		if r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, c.says) {
 			t.Errorf("%s: %d %s, want a 501 with %q", c.name, r.Status, r.Raw, c.says)
 		}
@@ -213,7 +216,7 @@ func TestOrgWebhookRefusedByName(t *testing.T) {
 		{http.MethodPost, orgHooksPath, `{"name":"web","config":{}}`, "url"},
 		{http.MethodPatch, one, `{"config":{"secret":"x"}}`, "url"},
 	} {
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, hookOwner, c.path, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, hookOwner, c.path, c.body) })
 		if r.Status != http.StatusUnprocessableEntity || !strings.Contains(r.Raw, `\"`+c.missing+`\" wasn't supplied`) {
 			t.Errorf("%s without %s: %d %s", c.method, c.missing, r.Status, r.Raw)
 		}

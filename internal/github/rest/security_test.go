@@ -6,9 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Regression tests for the security review of card 081's installation
@@ -18,7 +20,7 @@ import (
 // installationOn is the ID of the App's installation on the organisation.
 func (f *fixture) installationOn(slug, org string) int64 {
 	f.t.Helper()
-	var in orgproj.Installation
+	var in orgdb.Installation
 	if err := f.tw.Exclusive(func() error {
 		var err error
 		in, err = f.tw.Reader().AppInstallationOn(f.t.Context(), slug, org)
@@ -36,20 +38,20 @@ func (f *fixture) installationOn(slug, org string) int64 {
 // on acme and on zeta has one bot, but a token made for the acme
 // installation reaches acme's repositories only: zeta's private one is a
 // 404 to read or write, absent from lists and search, and zeta's public one
-// readable but a 403 to write. zeta's own token writes it, and the event
+// readable but a 403 to write. zeta's own token writes it, and the write
 // names zeta's installation.
 func TestATokenReachesItsInstallationsAccountOnly(t *testing.T) {
 	f := newBase(t)
-	admin := `{"administration":"write","contents":"read","metadata":"read"}`
-	f.append(`{"actor":"frank","type":"org_created","payload":{"login":"zeta","name":"Zeta"}}
-{"actor":"frank","type":"repo_created","payload":{"owner":"zeta","name":"secret","visibility":"private","auto_init":true}}
-{"actor":"frank","type":"repo_created","payload":{"owner":"zeta","name":"open","visibility":"public","auto_init":true}}
-{"actor":"owen","type":"app_registered","payload":{"slug":"roamer","name":"Roamer","owner":"acme","public":true}}
-{"actor":"owen","type":"app_installed","payload":{"app":"roamer","org":"acme","repository_selection":"all","permissions":` + admin + `}}
-{"actor":"frank","type":"app_installed","payload":{"app":"roamer","org":"zeta","repository_selection":"all","permissions":` + admin + `}}`)
+	admin := map[string]string{"administration": "write", "contents": "read", "metadata": "read"}
+	f.tell(write.By("frank", orgdomain.OrgCreated{Login: "zeta", Name: "Zeta"}),
+		write.By("frank", orgdomain.RepoCreated{Owner: "zeta", Name: "secret", Visibility: orgdomain.Private, AutoInit: true}),
+		write.By("frank", orgdomain.RepoCreated{Owner: "zeta", Name: "open", Visibility: orgdomain.Public, AutoInit: true}),
+		write.By("owen", orgdomain.AppRegistered{Slug: "roamer", Name: "Roamer", Owner: "acme", Public: true}),
+		write.By("owen", orgdomain.AppInstalled{App: "roamer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: admin}),
+		write.By("frank", orgdomain.AppInstalled{App: "roamer", Org: "zeta", Selection: orgdomain.SelectionAll, Permissions: admin}))
 	acme, zeta := f.installationOn("roamer", "acme"), f.installationOn("roamer", "zeta")
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"acme-tok","login":"roamer[bot]","installation":%d}}
-{"actor":"twin","type":"token_issued","payload":{"token":"zeta-tok","login":"roamer[bot]","installation":%d}}`, acme, zeta))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "acme-tok", Login: "roamer[bot]", Installation: acme}),
+		write.By("twin", orgdomain.TokenIssued{Token: "zeta-tok", Login: "roamer[bot]", Installation: zeta}))
 	tok := "token:acme-tok"
 
 	wantStatus(t, f.get(tok, "/repos/acme/ops"), http.StatusOK, "")
@@ -62,17 +64,17 @@ func TestATokenReachesItsInstallationsAccountOnly(t *testing.T) {
 			t.Errorf("%s lists zeta/secret to acme's token: %.300s", path, r.Raw)
 		}
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		wantStatus(t, f.send(http.MethodPatch, tok, "/repos/zeta/secret", `{"description":"x"}`), http.StatusNotFound, "Not Found")
 		wantStatus(t, f.send(http.MethodPatch, tok, "/repos/zeta/open", `{"description":"x"}`), http.StatusForbidden, "Resource not accessible by integration")
 	})
 	wantStatus(t, f.send(http.MethodPatch, tok, "/repos/acme/ops", `{"description":"by acme's token"}`), http.StatusOK, "")
 
-	seq := f.tw.EventsAfter(0)
+	seq := f.tw.Status().Seq
 	wantStatus(t, f.send(http.MethodPatch, "token:zeta-tok", "/repos/zeta/secret", `{"description":"by zeta's token"}`), http.StatusOK, "")
-	evs := f.tw.EventsAfter(int64(len(seq)))
-	if len(evs) != 1 || evs[0].Actor != "roamer[bot]" || evs[0].Installation != zeta {
-		t.Errorf("zeta's token's write: %+v, want one event through installation %d", evs, zeta)
+	writes := f.tw.WritesAfter(seq)
+	if len(writes) != 1 || writes[0].Actor != "roamer[bot]" || writes[0].Installation != zeta {
+		t.Errorf("zeta's token's write: %+v, want one write through installation %d", writes, zeta)
 	}
 }
 
@@ -80,9 +82,8 @@ func TestATokenReachesItsInstallationsAccountOnly(t *testing.T) {
 // world's App is private, so frank can't install it on his organisation.
 func TestAPrivateAppInstallsOnItsOwnerOnly(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"frank","type":"org_created","payload":{"login":"zeta","name":"Zeta"}}`)
-	if _, _, err := f.tw.Append(strings.NewReader(`{"actor":"frank","type":"app_installed","payload":{"app":"` + world.App +
-		`","org":"zeta","repository_selection":"all","permissions":{"metadata":"read"}}}`)); err == nil {
+	f.tell(write.By("frank", orgdomain.OrgCreated{Login: "zeta", Name: "Zeta"}))
+	if _, _, err := f.tw.Do(write.By("frank", orgdomain.AppInstalled{App: world.App, Org: "zeta", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}})); err == nil {
 		t.Error("a private App was installed on another organisation")
 	}
 }
@@ -114,6 +115,6 @@ func TestANarrowedTokenLosesWhatItsInstallationLoses(t *testing.T) {
 	wantStatus(t, r, http.StatusCreated, "")
 	narrow := "token:" + fmt.Sprint(r.object(t)["token"])
 	wantStatus(t, f.get(narrow, "/orgs/acme/members"), http.StatusOK, "")
-	f.append(`{"actor":"owen","type":"app_installation_changed","payload":{"app":"acme-reader","org":"acme","repository_selection":"all","permissions":{"metadata":"read","contents":"read"}}}`)
+	f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "acme-reader", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read", "metadata": "read"}}))
 	wantStatus(t, f.get(narrow, "/orgs/acme/members"), http.StatusForbidden, "Resource not accessible by integration")
 }

@@ -15,7 +15,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The gh CLI as a consumer (card 041; docs/server.md "Pointing gh at the
@@ -96,35 +98,16 @@ func ghPath() (path, from string) {
 // or ghp_ (card 040).
 func ghToken(login string) string { return "gho_twin_" + login }
 
-// issueGhTokens issues each user's gho_ token through the control plane.
+// issueGhTokens issues each user's gho_ token, as gh's own OAuth App has them authorise it.
 func issueGhTokens(t *testing.T, addr string) {
 	t.Helper()
-	var lines bytes.Buffer
+	var tokens []write.Draft
 	for _, v := range world.Viewers() {
-		if v.Login == "" || v.Login == world.AppBot {
-			continue
+		if v.Login != "" && v.Login != world.AppBot {
+			tokens = append(tokens, write.By(orgdomain.HarnessActor, orgdomain.TokenIssued{Token: ghToken(v.Login), Login: v.Login, Scopes: world.Scopes(v.Login), OAuthClientID: "178c6fc778ccc68e1d6a"}))
 		}
-		line, err := json.Marshal(map[string]any{"actor": "twin", "type": "token_issued", "payload": map[string]any{
-			"token": ghToken(v.Login), "login": v.Login, "scopes": world.Scopes(v.Login), "oauth_client_id": "178c6fc778ccc68e1d6a",
-		}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		lines.Write(append(line, '\n'))
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr+"/_twin/events", &lines)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close() //nolint:errcheck // a test's response body
-	if res.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(res.Body)
-		t.Fatalf("issue tokens: %d %s", res.StatusCode, b)
-	}
+	tell(t, "http://"+addr, tokens...)
 }
 
 // ghViewer runs gh and git as one viewer, in a directory of its own.
@@ -187,7 +170,7 @@ func (g *ghViewer) run(name string, args ...string) (stdout, stderr string, err 
 	if name == g.gh && len(args) >= 2 && args[0] == "auth" && args[1] == "status" && !slices.Contains(args, "--hostname") {
 		g.t.Fatal("gh auth status without --hostname sends the token to api.github.com too")
 	}
-	cmd := exec.CommandContext(g.t.Context(), name, args...) //nolint:gosec // G204: the test's own gh and git, against its own twin
+	cmd := exec.CommandContext(g.t.Context(), name, args...)
 	cmd.Env, cmd.Dir = g.env, filepath.Join(g.dir, "work")
 	cmd.Stdin = strings.NewReader(g.stdin)
 	var o, e bytes.Buffer
@@ -712,7 +695,7 @@ func checkPull9(g *ghViewer, out string) {
 func TestGhCLI(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
+	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)

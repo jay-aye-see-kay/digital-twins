@@ -7,11 +7,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The follow, key and social account reads card 068 adds
@@ -42,7 +42,7 @@ func (s *service) follows(ctx context.Context, id int64) (follows, error) {
 // followList is one page of a follow list, or the operation's 404 for an
 // unknown account.
 func (s *service) followList(ctx context.Context, x *exchange, login, path string, perPage, page string,
-	list func(context.Context, string, projection.PageArgs) (projection.Paged[orgproj.Account], error),
+	list func(context.Context, string, statedb.PageArgs) (statedb.Paged[orgdb.Account], error),
 ) ([]oas.SimpleUser, oas.OptString, error) {
 	p, err := x.paginate(perPage, page)
 	if err != nil {
@@ -50,7 +50,7 @@ func (s *service) followList(ctx context.Context, x *exchange, login, path strin
 	}
 	got, err := list(ctx, login, p.args())
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, oas.OptString{}, x.notFound()
 	case err != nil:
 		return nil, oas.OptString{}, fmt.Errorf("follows: %w", err)
@@ -63,7 +63,7 @@ func (s *service) followList(ctx context.Context, x *exchange, login, path strin
 }
 
 // UsersListFollowersForAuthenticatedUser is GET /user/followers: the users
-// who follow the viewer, in the order they followed (orgproj.Reader.Followers).
+// who follow the viewer, in the order they followed (orgdb.Reader.Followers).
 func (s *service) UsersListFollowersForAuthenticatedUser(ctx context.Context, params oas.UsersListFollowersForAuthenticatedUserParams) (oas.UsersListFollowersForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	a, err := s.user(ctx, x, v, genericDocs)
@@ -150,26 +150,26 @@ func (s *service) UsersCheckFollowingForUser(ctx context.Context, params oas.Use
 // keyViewer is the viewer of one of the /user key reads: signed in, a user,
 // and with a token that has the scope, or the operation's 404 (captured for
 // every persona, none of whose tokens has a key scope).
-func (s *service) keyViewer(ctx context.Context, x *exchange, scope orgdomain.Scope) (orgproj.Account, error) {
+func (s *service) keyViewer(ctx context.Context, x *exchange, scope orgdomain.Scope) (orgdb.Account, error) {
 	a, err := s.user(ctx, x, auth.ViewerFrom(ctx), genericDocs)
 	if err != nil {
-		return orgproj.Account{}, err
+		return orgdb.Account{}, err
 	}
 	if !orgdomain.Grants(auth.CredentialFrom(ctx).Scopes, scope) {
-		return orgproj.Account{}, x.notFound()
+		return orgdb.Account{}, x.notFound()
 	}
 	return a, nil
 }
 
 // keyPage is one page of a user's keys for the use.
-func (s *service) keyPage(ctx context.Context, x *exchange, login, path string, use orgdomain.SSHKeyUse, perPage, page string) ([]orgproj.SSHKey, oas.OptString, error) {
+func (s *service) keyPage(ctx context.Context, x *exchange, login, path string, use orgdomain.SSHKeyUse, perPage, page string) ([]orgdb.SSHKey, oas.OptString, error) {
 	p, err := x.paginate(perPage, page)
 	if err != nil {
 		return nil, oas.OptString{}, err
 	}
 	got, err := s.reader.SSHKeys(ctx, login, use, p.args())
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, oas.OptString{}, x.notFound()
 	case err != nil:
 		return nil, oas.OptString{}, fmt.Errorf("ssh keys: %w", err)
@@ -181,12 +181,12 @@ func (s *service) keyPage(ctx context.Context, x *exchange, login, path string, 
 // unverified only when it asks the owner to approve it again after an audit
 // (GitHub's docs, "Reviewing your SSH keys"), which nothing in the model
 // does. Believed: no capture lists a key.
-func keyVerified(orgproj.SSHKey) bool { return true }
+func keyVerified(orgdb.SSHKey) bool { return true }
 
 // publicKey is GitHub's key: a viewer's own authentication key, with its
 // URL. last_used is null: nothing uses a key, as the twin serves no git over
 // SSH.
-func (x *exchange) publicKey(k orgproj.SSHKey) oas.Key {
+func (x *exchange) publicKey(k orgdb.SSHKey) oas.Key {
 	return oas.Key{
 		Key: string(k.Key), ID: k.ID, URL: x.api + "/user/keys/" + strconv.FormatInt(k.ID, 10), Title: k.Title,
 		CreatedAt: k.CreatedAt, Verified: keyVerified(k), ReadOnly: k.ReadOnly, LastUsed: oas.OptNilDateTime{Set: true, Null: true},
@@ -230,13 +230,13 @@ func (s *service) UsersGetPublicSSHKeyForAuthenticatedUser(ctx context.Context, 
 }
 
 // ownKey is the viewer's key with the ID, or the 404 for another's or none.
-func (s *service) ownKey(ctx context.Context, x *exchange, a orgproj.Account, id int64, use orgdomain.SSHKeyUse) (orgproj.SSHKey, error) {
+func (s *service) ownKey(ctx context.Context, x *exchange, a orgdb.Account, id int64, use orgdomain.SSHKeyUse) (orgdb.SSHKey, error) {
 	k, err := s.reader.SSHKeyByID(ctx, id, use)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound) || (err == nil && k.Owner.ID != a.ID):
-		return orgproj.SSHKey{}, x.notFound()
+	case errors.Is(err, orgdb.ErrNotFound) || (err == nil && k.Owner.ID != a.ID):
+		return orgdb.SSHKey{}, x.notFound()
 	case err != nil:
-		return orgproj.SSHKey{}, fmt.Errorf("ssh key: %w", err)
+		return orgdb.SSHKey{}, fmt.Errorf("ssh key: %w", err)
 	}
 	return k, nil
 }
@@ -261,13 +261,13 @@ func (s *service) UsersListPublicKeysForUser(ctx context.Context, params oas.Use
 // signingKey is a signing key as REST shows it, its created_at in local
 // time with milliseconds (captured: org-writes profile-1 018), as GitHub
 // renders an invitation's.
-func signingKey(k orgproj.SSHKey, zone *time.Location) oas.SSHSigningKey {
+func signingKey(k orgdb.SSHKey, zone *time.Location) oas.SSHSigningKey {
 	return oas.SSHSigningKey{Key: string(k.Key), ID: int(k.ID), Title: k.Title, CreatedAt: localTimestamp(k.CreatedAt, zone)}
 }
 
 // signingKeys is signingKey for each key, for the viewer (believed: a list
 // renders created_at as one key does; the captured lists were empty).
-func (s *service) signingKeys(ctx context.Context, x *exchange, keys []orgproj.SSHKey) ([]oas.SSHSigningKey, error) {
+func (s *service) signingKeys(ctx context.Context, x *exchange, keys []orgdb.SSHKey) ([]oas.SSHSigningKey, error) {
 	zone, err := s.zoneOf(ctx, x.viewer)
 	if err != nil {
 		return nil, err
@@ -338,7 +338,7 @@ func (s *service) socialPage(ctx context.Context, x *exchange, login, path, perP
 	}
 	got, err := s.reader.SocialAccounts(ctx, login, p.args())
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, oas.OptString{}, x.notFound()
 	case err != nil:
 		return nil, oas.OptString{}, fmt.Errorf("social accounts: %w", err)

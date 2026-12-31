@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // scopeException is a set of writes whose scope check is not their rows'
@@ -96,7 +96,7 @@ func writesWithoutScopeCheck() []scopeException {
 			"orgs/update-membership-for-authenticated-user",
 			"pulls/submit-review", "pulls/delete-pending-review",
 		}},
-		{"the packages check their own: every scope the header names, not any one (pkgproj.Allows)", []string{
+		{"the packages check their own: every scope the header names, not any one (pkgdb.Allows)", []string{
 			"packages/delete-package-for-org", "packages/delete-package-for-user", "packages/delete-package-for-authenticated-user",
 			"packages/delete-package-version-for-org", "packages/delete-package-version-for-user", "packages/delete-package-version-for-authenticated-user",
 			"packages/restore-package-for-org", "packages/restore-package-for-user", "packages/restore-package-for-authenticated-user",

@@ -27,9 +27,6 @@ func TestClass(t *testing.T) {
 		if got := (Delivery{State: outbox.Withheld, Reason: reason}).Class(); got != want {
 			t.Errorf("%s: %q, want %q", reason, got, want)
 		}
-		if got := (Delivery{State: outbox.Past, Reason: reason}).Class(); got != want {
-			t.Errorf("%s, after a load: %q, want %q", reason, got, want)
-		}
 	}
 	for _, d := range []Delivery{
 		{State: outbox.Attempted, Reason: "GitHub doesn't document it (W3)", Attempt: &Attempt{}},

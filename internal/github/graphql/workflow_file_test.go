@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestWorkflowFile: GraphQL's Workflow has its file's name and state, and a run the file
@@ -20,14 +22,14 @@ func TestWorkflowFile(t *testing.T) {
 	runID, workflowID := str(lookup(told, "id")), str(lookup(told, "workflow", "id"))
 	file := func(name, sha string) {
 		text := base64.StdEncoding.EncodeToString([]byte("name: " + name + "\non: push\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"))
-		f.append(fmt.Sprintf(`{"actor":%q,"type":"file_committed","payload":{"repo":"acme/api","branch":"main","path":%q,"message":"m","content_base64":%q%s}}`, world.Alice, world.CIWorkflow, text, sha))
+		f.tell(write.By(world.Alice, prdomain.FileCommitted{Repo: world.RepoAPI, Branch: "main", Path: world.CIWorkflow, Message: "m", ContentBase64: text, SHA: sha}))
 	}
 
 	// The base world tells of runs of a file that its commits don't have.
 	f.ask("dana", fmt.Sprintf(`{ node(id: %q) { ... on WorkflowRun { event file { path } } } }`, runID)).
 		wantError(t, "NOT_IMPLEMENTED", `["node","file"]`, "not implemented: WorkflowRun.file of a run whose commit doesn't have its file, "+world.CIWorkflow)
 
-	f.append(fmt.Sprintf(`{"actor":%q,"type":"branch_protection_rule_deleted","payload":{"repo":"acme/api","pattern":"main"}}`, world.Owner))
+	f.tell(write.By(world.Owner, prdomain.BranchProtectionRuleDeleted{Repo: "acme/api", Pattern: "main"}))
 	const workflow = `{ node(id: %q) { ... on Workflow { name state } } }`
 	file("Checks", "")
 	f.ask("dana", fmt.Sprintf(workflow, workflowID)).want(t, `{"node":{"name":"Checks","state":"ACTIVE"}}`)
@@ -53,13 +55,13 @@ func TestWorkflowFile(t *testing.T) {
 	// A name the twin can't tell is an error where it is asked for, and nowhere else.
 	blob := func() string {
 		r := f.ask("dana", fmt.Sprintf(`{ repository(owner: "acme", name: "api") { object(expression: "main:%s") { oid } } }`, world.CIWorkflow))
-		return fmt.Sprintf(`,"sha":%q`, str(lookup(r.Data, "repository", "object", "oid")))
+		return str(lookup(r.Data, "repository", "object", "oid"))
 	}
 	file("Odd\nnope: 1", blob())
 	f.ask("dana", fmt.Sprintf(`{ node(id: %q) { ... on Workflow { state } } }`, workflowID)).want(t, `{"node":{"state":"ACTIVE"}}`)
 	if r := f.ask("dana", fmt.Sprintf(workflow, workflowID)); len(r.Errors) != 1 || r.Errors[0]["type"] != "NOT_IMPLEMENTED" {
 		t.Errorf("a name that can't be told: %s", r.Raw)
 	}
-	f.append(fmt.Sprintf(`{"actor":%q,"type":"file_deleted","payload":{"repo":"acme/api","branch":"main","path":%q,"message":"m"%s}}`, world.Alice, world.CIWorkflow, blob()))
+	f.tell(write.By(world.Alice, prdomain.FileDeleted{Repo: world.RepoAPI, Branch: "main", Path: world.CIWorkflow, Message: "m", SHA: blob()}))
 	f.ask("dana", fmt.Sprintf(`{ node(id: %q) { ... on Workflow { state } } }`, workflowID)).want(t, `{"node":{"state":"DELETED"}}`)
 }

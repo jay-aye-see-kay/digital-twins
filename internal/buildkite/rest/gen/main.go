@@ -40,7 +40,7 @@ func run() error {
 	}
 	desc, err := restdesc.Parse(data)
 	if err != nil {
-		return err //nolint:wrapcheck // restdesc says what of the description
+		return err
 	}
 	served, hand, err := readServed(*servedFile, desc.Operations)
 	if err != nil {
@@ -52,21 +52,21 @@ func run() error {
 		return err
 	}
 	if _, err := genfile.Write(*trimmedFile, trimmed, 0o600); err != nil {
-		return err //nolint:wrapcheck // genfile names the file
+		return err
 	}
 	bodies, err := bodyTable(desc, served)
 	if err != nil {
 		return err
 	}
 	if _, err := genfile.Write(*bodiesFile, bodies, 0o600); err != nil {
-		return err //nolint:wrapcheck // genfile names the file
+		return err
 	}
 	table, err := routeTable(desc, served, hand)
 	if err != nil {
 		return err
 	}
 	_, err = genfile.Write(*routes, table, 0o600)
-	return err //nolint:wrapcheck // genfile names the file
+	return err
 }
 
 func routeTable(desc *restdesc.Description, served, hand []string) ([]byte, error) {

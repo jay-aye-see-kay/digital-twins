@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -13,7 +14,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
@@ -22,10 +22,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
-	harness = eventlog.HarnessActor
+	harness = write.HarnessActor
 
 	invalidDate = `{"error":"invalid date"}`
 	reversed    = `{"error":"end date > start date"}`
@@ -37,7 +38,7 @@ const (
 // count asks the downloads API, as nobody. What it answers has to be described.
 func (f *fixture) count(path string) answer {
 	f.t.Helper()
-	got := f.via(http.DefaultClient, http.MethodGet, f.downloads+path, "", "")
+	got := f.via(own, http.MethodGet, f.downloads+path, "", "")
 	if op, ok := route.New(route.Downloads).Match(http.MethodGet, path); ok && got.status < http.StatusInternalServerError {
 		got.header.Set("Content-Type", strings.TrimSuffix(got.header.Get("Content-Type"), "; charset=utf-8"))
 		f.described(op.ID, got)
@@ -103,7 +104,7 @@ func (f *fixture) setClock(at string) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if _, _, err := f.twin.SetClock(moment); err != nil {
+	if _, err := f.twin.SetClock(moment); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -192,9 +193,7 @@ func TestADayLandsLate(t *testing.T) {
 	f.counts("/downloads/point/last-day/web", http.StatusOK, point(16, "2026-12-24", "2026-12-24", "web"))
 	// As npm runs late, a harness may say so as it goes; and that it has caught up.
 	for delay, want := range map[int64]string{2 * 86400: point(4, "2026-12-22", "2026-12-22", "web"), 0: point(16, "2026-12-24", "2026-12-24", "web")} {
-		if got := f.send(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":"twin","type":"consistency_set","payload":{"downloads_delay":%d}}`, delay)); got.status != http.StatusOK {
-			t.Fatal(got)
-		}
+		f.tell(write.By("twin", countdomain.ConsistencySet{DownloadsDelay: new(delay)}))
 		f.counts("/downloads/point/last-day/web", http.StatusOK, want)
 	}
 }
@@ -242,14 +241,14 @@ func TestWhatIsAskedOf(t *testing.T) {
 		}
 	}
 	// It asks nobody who they are: not even who may read a package sees its counts.
-	f.want("by its owner", f.via(http.DefaultClient, http.MethodGet, f.downloads+"/downloads/point/last-day/@acme%2fclosed", "Bearer ann-session", ""), http.StatusNotFound, missing("@acme/closed"))
+	f.want("by its owner", f.via(own, http.MethodGet, f.downloads+"/downloads/point/last-day/@acme%2fclosed", "Bearer ann-session", ""), http.StatusNotFound, missing("@acme/closed"))
 	for _, period := range []string{"last-day", "last-month", "last-year", day, "x"} {
 		f.counts("/versions/web/"+period, http.StatusNotFound, `{"error":"Not Found","statusCode":404}`)
 	}
 	if got := f.count("/versions/@acme/web/last-week"); got.status != http.StatusNotImplemented {
 		t.Errorf("a slash as it is: %d %s", got.status, got.raw)
 	}
-	head := f.via(http.DefaultClient, http.MethodHead, f.downloads+"/downloads/point/last-day/web", "", "")
+	head := f.via(own, http.MethodHead, f.downloads+"/downloads/point/last-day/web", "", "")
 	if want := strconv.Itoa(len(point(4, day, day, "web"))); head.status != http.StatusOK || head.raw != "" || head.header.Get("Content-Length") != want {
 		t.Errorf("a HEAD: %d %q %v", head.status, head.raw, head.header)
 	}
@@ -292,20 +291,16 @@ func TestSeveralPackages(t *testing.T) {
 
 // TestATarballIsADownload: one that the twin served whole, of the version and the day, and
 // in no answer until that day is over.
-func TestATarballIsADownload(t *testing.T) { //nolint:funlen // two days, step by step
+func TestATarballIsADownload(t *testing.T) {
 	t.Parallel()
 	w := old().Publish("ann", pack("web", "1.1.0")).Session("ann", "ann-session").Do(harness, told("web", "2026-12-25", countdomain.All("1.0.0"), 20))
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := load(t, seed, on(t, "2026-12-25T23:59:58Z"))
+	f := serve(t, w, on(t, "2026-12-25T23:59:58Z"))
 	const tarball, closed = "/web/-/web-1.1.0.tgz", "/@acme%2fclosed/-/closed-1.0.0.tgz"
-	before := f.twin.Status().Seq
+	before := f.seq()
 	packument := f.ask(http.MethodGet, "/web")
 	whole := f.ask(http.MethodGet, tarball)
-	if whole.status != http.StatusOK || f.twin.Status().Seq != before+1 {
-		t.Fatalf("%d, and %d events", whole.status, f.twin.Status().Seq-before)
+	if whole.status != http.StatusOK || f.seq() != before+1 {
+		t.Fatalf("%d, and %d writes", whole.status, f.seq()-before)
 	}
 	for what, got := range map[string]answer{
 		"a HEAD":               f.ask(http.MethodHead, tarball),
@@ -315,15 +310,19 @@ func TestATarballIsADownload(t *testing.T) { //nolint:funlen // two days, step b
 		"none":                 f.ask(http.MethodGet, "/web/-/web-9.9.9.tgz"),
 		"what isn't to be had": f.ask(http.MethodGet, closed),
 	} {
-		if f.twin.Status().Seq != before+1 {
+		if f.seq() != before+1 {
 			t.Fatalf("%s is counted: %d", what, got.status)
 		}
 	}
 	f.ask(http.MethodGet, tarball, "Authorization", "Bearer nobodys")
 	f.ask(http.MethodGet, closed, "Authorization", "Bearer ann-session")
-	want := `{"seq":` + strconv.FormatInt(before+3, 10) + `,"at":"2026-12-25T23:59:58Z","actor":"ann","type":"tarball_downloaded","payload":{"package":"@acme/closed","version":"1.0.0"}}`
-	if saved := f.send(http.MethodGet, "/_twin/events", "", "").raw; strings.Count(saved, `"actor":"anonymous","type":"tarball_downloaded","payload":{"package":"web","version":"1.1.0"}`) != 2 || !strings.Contains(saved, want) {
-		t.Errorf("no %s in %s", want, saved[max(0, len(saved)-900):])
+	at := time.Date(2026, 12, 25, 23, 59, 58, 0, time.UTC)
+	web, private := countdomain.TarballDownloaded{Package: "web", Version: "1.1.0"}, countdomain.TarballDownloaded{Package: "@acme/closed", Version: "1.0.0"}
+	want := []write.Write{
+		{Seq: before + 1, At: at, Actor: orgdomain.Anonymous, Payload: web}, {Seq: before + 2, At: at, Actor: orgdomain.Anonymous, Payload: web}, {Seq: before + 3, At: at, Actor: "ann", Payload: private},
+	}
+	if got := f.wrote(before); !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, want %+v", got, want)
 	}
 	if again := f.ask(http.MethodGet, "/web"); again.raw != packument.raw {
 		t.Error("a download changed the packument")
@@ -342,12 +341,8 @@ func TestATarballIsADownload(t *testing.T) { //nolint:funlen // two days, step b
 		f.counts("/versions/web/last-week", http.StatusOK, `{"package":"web","downloads":{"1.0.0":20,"1.1.0":2}}`)
 	}
 	hold(f)
-	saved := f.send(http.MethodGet, "/_twin/events", "", "").raw
-	g := load(t, []byte(saved), on(t, "2026-12-26T00:00:00Z"))
+	g := f.again()
 	hold(g)
-	if again := g.send(http.MethodGet, "/_twin/events", "", "").raw; again != saved {
-		t.Error("a saved log saves otherwise")
-	}
 	g.setClock("2026-12-27T00:00:00Z")
 	g.counts("/versions/web/last-week", http.StatusOK, `{"package":"web","downloads":{"1.0.0":20,"1.1.0":3}}`)
 }
@@ -482,7 +477,7 @@ func TestCountsAsNpmWasSeenToHaveThem(t *testing.T) {
 	ids := map[string]bool{}
 	for _, a := range answers {
 		f.setClock(when(a).UTC().Format(time.RFC3339))
-		got := f.via(http.DefaultClient, a.Method, f.downloads+a.URL.RequestURI(), "", "")
+		got := f.via(own, a.Method, f.downloads+a.URL.RequestURI(), "", "")
 		want, cut := body(t, a.Number), got.raw
 		if strings.Contains(want, `"count":`) {
 			cut = ends(t, got.raw)
@@ -654,47 +649,36 @@ func years(packages int) *story.World {
 	return w
 }
 
-// TestAYearIsAnEvent for each package.
-func TestAYearIsAnEvent(t *testing.T) {
+// TestAYearIsOneWrite for each package.
+func TestAYearIsOneWrite(t *testing.T) {
 	t.Parallel()
-	seed, err := years(100).JSONL()
-	if err != nil {
+	w := years(100)
+	if err := w.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if lines, runs := strings.Count(string(seed), "\n"), strings.Count(string(seed), `"type":"downloads_counted"`); lines != 201 || runs != 100 {
-		t.Errorf("%d lines, %d of them runs", lines, runs)
+	told, runs := w.Writes(), 0
+	for _, wr := range told {
+		if _, ok := wr.Payload.(countdomain.DownloadsCounted); ok {
+			runs++
+		}
+	}
+	if len(told) != 201 || runs != 100 {
+		t.Errorf("%d writes, %d of them runs", len(told), runs)
 	}
 }
 
-// BenchmarkCounts is how long a seed with a year of a hundred packages takes to load, and
+// BenchmarkCounts is how long a story with a year of a hundred packages takes to tell, and
 // each way that a dashboard has to ask for it over HTTP.
 func BenchmarkCounts(b *testing.B) {
 	const packages = 100
-	seed, err := years(packages).JSONL()
-	if err != nil {
-		b.Fatal(err)
-	}
-	size, without := 0, []string{}
-	for line := range strings.Lines(string(seed)) {
-		if strings.Contains(line, `"downloads_counted"`) {
-			size += len(line)
-		} else {
-			without = append(without, line)
-		}
-	}
-	b.Logf("a log of %d bytes, %d of them downloads", len(seed), size)
-	at := func() *clock.Clock { return on(b, "2026-01-01T00:00:00Z") }
-	b.Run("load", func(b *testing.B) {
+	b.Run("tell", func(b *testing.B) {
 		for b.Loop() {
-			load(b, seed, at())
+			if err := years(packages).Err(); err != nil {
+				b.Fatal(err)
+			}
 		}
 	})
-	b.Run("load without the downloads", func(b *testing.B) {
-		for b.Loop() {
-			load(b, []byte(strings.Join(without, "")), at())
-		}
-	})
-	f := load(b, seed, at())
+	f := serve(b, years(packages), on(b, "2026-01-01T00:00:00Z"))
 	names := make([]string, packages)
 	for i := range names {
 		names[i] = "p" + strconv.Itoa(i)
@@ -710,7 +694,7 @@ func BenchmarkCounts(b *testing.B) {
 	} {
 		b.Run(name, func(b *testing.B) {
 			for b.Loop() {
-				if got := f.via(http.DefaultClient, http.MethodGet, f.downloads+path, "", ""); got.status != http.StatusOK {
+				if got := f.via(own, http.MethodGet, f.downloads+path, "", ""); got.status != http.StatusOK {
 					b.Fatal(got.status)
 				}
 			}
@@ -719,7 +703,7 @@ func BenchmarkCounts(b *testing.B) {
 	b.Run("a hundred ranges, one by one", func(b *testing.B) {
 		for b.Loop() {
 			for _, name := range names {
-				f.via(http.DefaultClient, http.MethodGet, f.downloads+"/downloads/range/last-year/"+name, "", "")
+				f.via(own, http.MethodGet, f.downloads+"/downloads/range/last-year/"+name, "", "")
 			}
 		}
 	})

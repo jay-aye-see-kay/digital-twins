@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // membershipWrite is one REST write of TestMembershipWritesReadBackAcrossAPIs,
@@ -66,7 +68,7 @@ func (w membershipWriter) agree() {
 func TestMembershipWritesReadBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	en := newEnv(t)
-	en.appendEvents(`{"actor":"frank","type":"token_issued","payload":{"token":"frank-write-org","login":"frank","scopes":["read:org","repo","write:org"]}}`)
+	en.tell(write.By("frank", orgdomain.TokenIssued{Token: "frank-write-org", Login: "frank", Scopes: []string{"read:org", "repo", "write:org"}}))
 	w := membershipWriter{t: t, en: en, cl: en.client(t, "", 100), org: world.Viewer{Kind: "frank with write:org", Login: "frank", Token: "frank-write-org"}}
 	owen, frank := viewerNamed("owen"), viewerNamed("frank")
 	w.agree()

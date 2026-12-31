@@ -8,7 +8,7 @@ A consumer can `git clone` and `git fetch` any repository it can see from the tw
 
 ## Context
 
-See "Git" in [AGENTS.md](../../AGENTS.md): don't emulate git, write real repositories and serve them with real git (`git http-backend`). Card 017 already holds every commit in the projection with real SHAs (`internal/gitmodel`, checked against the git binary; [pull request events](../../docs/pull-request-events.md#git)), so this card writes those objects to disk and serves them. The server ([docs/server.md](../../docs/server.md)) serialises the twin with one lock; the [URL rule](../../internal/github/urls/urls.go) says clones arrive with this card.
+See "Git" in [AGENTS.md](../../AGENTS.md): don't emulate git, write real repositories and serve them with real git (`git http-backend`). Card 017 already holds every commit in the projection with real SHAs (`internal/gitmodel`, checked against the git binary; [pull request events](../../docs/domain-git.md)), so this card writes those objects to disk and serves them. The server ([docs/server.md](../../docs/server.md)) serialises the twin with one lock; the [URL rule](../../internal/github/urls/urls.go) says clones arrive with this card.
 
 Observed 2026-11-30 against `github.com` with `curl`, anonymous and read-only: a public repository's `info/refs` (v0 and v2 advertisements, `.git` optional, owner and name case-insensitive), the 401 for a repository that doesn't exist, the 401 for a bad token, the 403 for dumb HTTP, and the refs a repository advertises (`refs/heads/*`, `refs/pull/N/head` for every pull request, `refs/pull/N/merge` for some).
 

@@ -11,8 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const ledgerEvents = "/repos/" + world.RepoLedger + "/events"
@@ -177,16 +180,14 @@ func TestPollEvents(t *testing.T) {
 // newFeeds is the base world long after its last event, on a step clock.
 func newFeeds(t *testing.T) *fixture {
 	t.Helper()
-	return serveEventsAs(t, "", world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	return serveImageAs(t, "", twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 }
 
 // star has the user star a repository afresh: one event of the feed, as taking
 // the star back, first, is none.
 func star(t *testing.T, f *fixture, user, repo string) {
 	t.Helper()
-	for _, typ := range []string{"repo_unstarred", "repo_starred"} {
-		tell(t, f, fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":%q}}`, user, typ, repo))
-	}
+	f.tell(write.By(user, orgdomain.RepoUnstarred{Repo: repo}), write.By(user, orgdomain.RepoStarred{Repo: repo}))
 }
 
 func openIssue(t *testing.T, f *fixture, user, repo string) (number any) {
@@ -197,7 +198,7 @@ func openIssue(t *testing.T, f *fixture, user, repo string) (number any) {
 }
 
 // TestEventsFeeds: which feed has what, by who asks.
-func TestEventsFeeds(t *testing.T) { //nolint:funlen // one world, step by step
+func TestEventsFeeds(t *testing.T) {
 	t.Parallel()
 	f := newFeeds(t)
 	star(t, f, world.Alice, world.RepoAPI)
@@ -246,13 +247,13 @@ func TestEventsFeeds(t *testing.T) { //nolint:funlen // one world, step by step
 
 	// A feed follows access as it is now, and a user's own leaves out what they
 	// can no longer read.
-	tell(t, f, `{"actor":"frank","type":"repo_visibility_changed","payload":{"repo":"frank/dotfiles","visibility":"private"}}`)
+	f.tell(write.By("frank", orgdomain.RepoVisibilityChanged{Repo: "frank/dotfiles", Visibility: orgdomain.Private}))
 	wantFeed(t, "everyone's, once frank/dotfiles is private", readFeed(t, f, "/events", ""), starred)
 	wantFeed(t, "everyone's, as frank reads it, who may still read his repository", readFeed(t, f, "/events", world.Token(world.Frank)), starred)
 	wantFeed(t, "alice's own then", readFeed(t, f, alice, world.Token(world.Alice)), issue, starred)
 	wantFeed(t, "frank's repository's", readFeed(t, f, "/repos/frank/dotfiles/events", world.Token(world.Frank)), starred)
 	// A repository made public: its feed goes back to when it was private.
-	tell(t, f, `{"actor":"owen","type":"repo_visibility_changed","payload":{"repo":"acme/ops","visibility":"public"}}`)
+	f.tell(write.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/ops", Visibility: orgdomain.Public}))
 	ops := "/repos/" + world.RepoOps + "/events"
 	wantFeed(t, "the owner's", readFeed(t, f, ops, world.Token(world.Owner)), "PublicEvent", issue)
 	if r := f.do(http.MethodGet, ops, "", ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "E6") {
@@ -268,7 +269,7 @@ func TestEventsFeeds(t *testing.T) { //nolint:funlen // one world, step by step
 	wantFeed(t, "the owner's own", readFeed(t, f, "/users/owen/events", world.Token(world.Owner)), "IssuesEvent reopened", "IssuesEvent closed", "PublicEvent")
 
 	// A flagged account's events are nobody's.
-	tell(t, f, `{"actor":"twin","type":"user_flagged","payload":{"login":"alice"}}`)
+	f.tell(write.By("twin", orgdomain.UserFlagged{Login: "alice"}))
 	wantFeed(t, "everyone's, without alice's", readFeed(t, f, "/events", ""), "IssuesEvent reopened", "IssuesEvent closed", "PublicEvent")
 	if r := f.do(http.MethodGet, alice, "", ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "E12") {
 		t.Errorf("a flagged user's: %d %s, want a 501 naming E12", r.status, r.body)
@@ -280,13 +281,9 @@ func TestEventsFeedLimits(t *testing.T) {
 	t.Parallel()
 	f := newFeeds(t)
 	const rounds = 160
-	lines := make([]string, 0, 4*rounds)
-	for range rounds {
-		for _, typ := range []string{"repo_unstarred", "repo_starred", "repo_unstarred", "repo_starred"} {
-			lines = append(lines, fmt.Sprintf(`{"actor":"erin","type":%q,"payload":{"repo":"frank/dotfiles"}}`, typ))
-		}
+	for range 2 * rounds {
+		star(t, f, "erin", "frank/dotfiles")
 	}
-	tell(t, f, strings.Join(lines, "\n"))
 	for path, want := range map[string]int{
 		"/events": 15, "/events?per_page=40": 40, "/events?per_page=abc": 15,
 		"/users/erin/events": 30, "/users/erin/events?per_page=500": 100, "/users/erin/events?per_page=40&page=8": 20, "/users/erin/events?page=10": 30,
@@ -318,43 +315,20 @@ func TestEventsFeedLimits(t *testing.T) {
 
 	advance := func(seconds int) {
 		t.Helper()
-		if r := f.do(http.MethodPost, "/_twin/clock", "", fmt.Sprintf(`{"advance":"%ds"}`, seconds)); r.status != http.StatusOK {
+		if r := f.do(http.MethodPost, "/__control/clock", "", fmt.Sprintf(`{"advance":"%ds"}`, seconds)); r.status != http.StatusOK {
 			t.Fatalf("clock: %d %s", r.status, r.body)
 		}
 	}
 	const day = 24 * 60 * 60
 	advance(30*day + 1000)
 	wantFeed(t, "after 30 days", readFeed(t, f, "/events", ""))
-	readerDecode(t, f.do(http.MethodPost, "/_twin/consistency", "", `{"events_delay":21600}`), http.StatusOK, &struct{}{})
+	readerDecode(t, f.do(http.MethodPut, "/__control/consistency", "", `{"events_delay":21600}`), http.StatusOK, &struct{}{})
 	star(t, f, world.Alice, world.RepoAPI)
-	readerDecode(t, f.do(http.MethodPost, "/_twin/consistency", "", `{"events_delay":0}`), http.StatusOK, &struct{}{})
+	readerDecode(t, f.do(http.MethodPut, "/__control/consistency", "", `{"events_delay":0}`), http.StatusOK, &struct{}{})
 	advance(21600 - 2) // and a second for the delay's reset
 	wantFeed(t, "just under 6 hours later", readFeed(t, f, "/events", ""))
 	advance(1)
 	wantFeed(t, "6 hours later", readFeed(t, f, "/events", ""), "WatchEvent started")
-}
-
-// TestEventsFeedOfALoadedLog: a saved log loaded later has the events of its
-// last 30 days, as they were, and none from before (the feed doesn't render
-// those: feed.New).
-func TestEventsFeedOfALoadedLog(t *testing.T) {
-	t.Parallel()
-	f := newFeeds(t)
-	star(t, f, world.Erin, "frank/dotfiles")
-	tell(t, f, `{"actor":"frank","type":"commits_pushed","payload":{"repo":"frank/dotfiles","branch":"main","commits":[{"message":"Alias","files":[{"path":"aliases","content":"alias g=git\n"}]}]}}`)
-	readerDecode(t, f.do(http.MethodPost, "/repos/acme/api/issues/1/comments", world.Token(world.Bob), `{"body":"Looks right"}`), http.StatusCreated, &struct{}{})
-	happened := []string{"IssueCommentEvent created", "PushEvent refs/heads/main", "WatchEvent started"}
-	was := f.do(http.MethodGet, "/events", "", "")
-	wantFeed(t, "as it happened", readFeed(t, f, "/events", ""), happened...)
-	saved := []byte(f.do(http.MethodGet, "/_twin/events", "", "").body)
-
-	loaded := serveEventsAs(t, "", saved, time.Date(2026, 12, 28, 23, 0, 0, 0, time.UTC))
-	wantFeed(t, "loaded just under 30 days later", readFeed(t, loaded, "/events", ""), happened...)
-	within := strings.ReplaceAll(loaded.do(http.MethodGet, "/events", "", "").body, loaded.srv.URL, f.srv.URL)
-	if within != was.body {
-		t.Errorf("loaded, the feed is\n%s\nand was\n%s", within, was.body)
-	}
-	wantFeed(t, "loaded after 30 days", readFeed(t, serveEventsAs(t, "", saved, time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)), "/events", ""))
 }
 
 // feedOmitted are the fields of the feed's schemas that the twin leaves out.
@@ -415,7 +389,7 @@ func TestEventsFeedLeavesOut(t *testing.T) {
 	h.commit("alice@example.com", "later.txt")
 	h.git("push", "--quiet", "origin", "later")
 	h.rest(world.Alice, http.MethodPost, repo+"/pulls", `{"title":"Later","head":"later","base":"main"}`)
-	tell(t, h.f, `{"actor":"bob","type":"repo_starred","payload":{"repo":"acme/ledger"}}`)
+	h.f.tell(write.By("bob", orgdomain.RepoStarred{Repo: "acme/ledger"}))
 	wantFeed(t, "a repository made", readFeed(t, h.f, "/repos/acme/fresh/events", world.Token(world.Owner)))
 
 	checkFeedSchemas(t, poller)
@@ -426,7 +400,7 @@ func TestEventsFeedLeavesOut(t *testing.T) {
 func checkFeedSchemas(t *testing.T, poller *feedPoller) {
 	t.Helper()
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
-		data, err := os.ReadFile("../../specs/github/api.github.com." + version + ".json") //nolint:gosec // G304: a fixed path under specs/github
+		data, err := os.ReadFile("../../specs/github/api.github.com." + version + ".json")
 		if err != nil {
 			t.Skipf("the pinned description isn't here (run specs/github/refresh.sh): %v", err)
 		}

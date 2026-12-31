@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -26,17 +26,17 @@ import (
 // Believed: the actors, the titles without a run-name, and that a schedule is on the minute.
 // No recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
-func TestConsumerRunsWorkflowsOnAnything(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerRunsWorkflowsOnAnything(t *testing.T) {
 	t.Parallel()
 	clk, err := clock.NewStep(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk, Blobs: newLogStore(t, t.TempDir())})
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk})
 	j := jobTokens{t, f}
 	alice, owner := world.Token(world.Alice), world.Token(world.Owner)
 	const api = "/repos/" + world.RepoOps
-	j.call("", http.MethodPost, control.RunnersPath, `{"run_for":60,"outcome":{"conclusion":"success"}}`, http.StatusOK)
+	j.call("", http.MethodPost, "/__control/runners", `{"run_for":60,"outcome":{"conclusion":"success"}}`, http.StatusOK)
 	files := map[string]string{
 		"ci":      "name: CI\non: push\njobs: {test: {runs-on: x, steps: [{run: make}]}}\n",
 		"deploy":  "name: Deploy\nrun-name: Deploy ${{ github.event.workflow_run.head_branch }}\non: {workflow_run: {workflows: [CI], types: [completed], branches: [main]}}\njobs: {ship: {if: github.event.workflow_run.conclusion == 'success', runs-on: x, steps: [{run: ship}]}}\n",
@@ -55,7 +55,7 @@ func TestConsumerRunsWorkflowsOnAnything(t *testing.T) { //nolint:funlen // one 
 	}
 	later := func(d string) {
 		t.Helper()
-		j.call("", http.MethodPost, "/_twin/clock", fmt.Sprintf(`{"advance":%q}`, d), http.StatusOK)
+		j.call("", http.MethodPost, "/__control/clock", fmt.Sprintf(`{"advance":%q}`, d), http.StatusOK)
 	}
 	seen := map[any]bool{}
 	want := func(what string, want ...string) {
@@ -89,7 +89,7 @@ func TestConsumerRunsWorkflowsOnAnything(t *testing.T) { //nolint:funlen // one 
 	later("48h")
 	want("two days", slices.Repeat([]string{"schedule by alice on main: Nightly"}, 4)...)
 	missing := func() []any {
-		list, _ := j.call("", http.MethodGet, "/_twin/actions", "", http.StatusOK)["not_started"].([]any)
+		list, _ := j.call("", http.MethodGet, "/__control/actions", "", http.StatusOK)["not_started"].([]any)
 		return list
 	}
 	if m := missing(); len(m) != 0 {

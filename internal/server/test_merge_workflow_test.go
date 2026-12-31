@@ -93,7 +93,7 @@ func runGit(t *testing.T, dir string, args ...string) string {
 // runGitEnv is runGit with more environment.
 func runGitEnv(t *testing.T, dir string, env []string, args ...string) string {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // the test's own git arguments, not user input.
+	cmd := exec.CommandContext(t.Context(), "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "HOME="+dir), env...)
 	out, err := cmd.CombinedOutput()

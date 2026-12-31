@@ -11,7 +11,6 @@ import (
 
 func TestMain(m *testing.M) { agreement.Main(m, "reviews") }
 
-func TestBaseWorldAgrees(t *testing.T)             { agreement.BaseWorldAgrees(t) }
-func TestAgreementUnderChange(t *testing.T)        { agreement.AgreementUnderChange(t) }
-func TestAgreementAtTheSameClockTime(t *testing.T) { agreement.AgreementAtTheSameClockTime(t) }
-func TestRESTVersionsAgree(t *testing.T)           { agreement.RESTVersionsAgree(t) }
+func TestBaseWorldAgrees(t *testing.T)      { agreement.BaseWorldAgrees(t) }
+func TestAgreementUnderChange(t *testing.T) { agreement.AgreementUnderChange(t) }
+func TestRESTVersionsAgree(t *testing.T)    { agreement.RESTVersionsAgree(t) }

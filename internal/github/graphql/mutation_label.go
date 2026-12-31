@@ -6,14 +6,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The label mutations (card 095, docs/domain-issues.md#labels-and-milestones):
@@ -40,26 +40,26 @@ const msgLabelTaken = "Name has already been taken"
 
 // labelOfNode is the label an LA_ node ID names, and its repository, as the
 // viewer sees them: NOT_FOUND for none.
-func (r *Resolver) labelOfID(ctx context.Context, id string) (orgproj.Repo, prproj.Label, error) {
+func (r *Resolver) labelOfID(ctx context.Context, id string) (orgdb.Repo, prdb.Label, error) {
 	kind, repoID, n, err := ids.ParseRepoNode(id)
 	if err != nil || kind != ids.Label {
-		return orgproj.Repo{}, prproj.Label{}, nodeMissing(id)
+		return orgdb.Repo{}, prdb.Label{}, nodeMissing(id)
 	}
 	v := viewerOf(ctx)
 	repo, err := r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return orgproj.Repo{}, prproj.Label{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Repo{}, prdb.Label{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 	}
 	l, err := r.pulls.RepoLabelByID(ctx, v, repo.FullName(), n)
 	if err != nil {
-		return orgproj.Repo{}, prproj.Label{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Repo{}, prdb.Label{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 	}
 	return repo, l, nil
 }
 
-// labelRefusals are what a label mutation answers the domain's
+// labelRefusals are what a label mutation answers the check's
 // refusals: FORBIDDEN for who may not, NOT_FOUND for what isn't there, and
-// not implemented for an input the domain refuses beyond a taken name.
+// not implemented for an input the check refuses beyond a taken name.
 func labelRefusals(ctx context.Context, mutation, id string) refusals {
 	rf := commentRefusals(ctx, mutation, id, "with a label name, colour or description it refuses")
 	rf.exists = func() error { return unprocessable(msgLabelTaken) }
@@ -102,9 +102,9 @@ func (m mutationResolver) CreateLabel(ctx context.Context, input model.CreateLab
 	return &model.CreateLabelPayload{ClientMutationID: input.ClientMutationID, Label: labelModel(l)}, nil
 }
 
-// labelChanged is the event an updateLabel input makes: only what differs,
+// labelChanged is the write an updateLabel input makes: only what differs,
 // nil for none.
-func labelChanged(repo string, cur prproj.Label, input model.UpdateLabelInput) *prdomain.LabelChanged {
+func labelChanged(repo string, cur prdb.Label, input model.UpdateLabelInput) *prdomain.LabelChanged {
 	ch := prdomain.LabelChanged{Repo: repo, Label: cur.Name}
 	if input.Name != nil && *input.Name != cur.Name {
 		ch.Name = input.Name
@@ -123,7 +123,7 @@ func labelChanged(repo string, cur prproj.Label, input model.UpdateLabelInput) *
 
 // UpdateLabel renames, recolours or redescribes a label (captured: all three
 // at once, 076). A name that is taken is UNPROCESSABLE (believed, as the
-// create's); what isn't changed makes no event.
+// create's); what isn't changed makes no write.
 func (m mutationResolver) UpdateLabel(ctx context.Context, input model.UpdateLabelInput) (*model.UpdateLabelPayload, error) {
 	const mutation = "UpdateLabel"
 	if err := m.r.writeGate(ctx); err != nil {
@@ -179,7 +179,7 @@ func (m mutationResolver) DeleteLabel(ctx context.Context, input model.DeleteLab
 // sees it, with its labels now (by name) and a way to read it again.
 type labelable struct {
 	commentSubject
-	have []prproj.Label
+	have []prdb.Label
 }
 
 // labelableOfNode finds it: FORBIDDEN for a viewer who can see it but has no
@@ -192,7 +192,7 @@ func (r *Resolver) labelableOfNode(ctx context.Context, id, mutation string) (la
 	if !s.in.Permission.AtLeast(orgdomain.Triage) {
 		return labelable{}, noPermission(viewerOf(ctx), mutation)
 	}
-	ls, err := r.pulls.Labels(ctx, viewerOf(ctx), s.issueID, prproj.LabelsByCreated, false, projection.PageArgs{Size: 1000})
+	ls, err := r.pulls.Labels(ctx, viewerOf(ctx), s.issueID, prdb.LabelsByCreated, false, statedb.PageArgs{Size: 1000})
 	if err != nil {
 		return labelable{}, fmt.Errorf("twin: %w", err)
 	}
@@ -241,19 +241,19 @@ func (l labelable) has(name string) bool {
 	return false
 }
 
-// relabel appends the events that take each of names off (remove) or put it
+// relabel makes the writes that take each of names off (remove) or put it
 // on the labelable, leaving out the ones already so.
 func (m mutationResolver) relabel(ctx context.Context, field, mutation, id string, l labelable, names []string, remove bool) error {
-	var events []eventlog.Payload
+	var payloads []write.Payload
 	for _, n := range names {
 		switch {
 		case remove && l.has(n):
-			events = append(events, prdomain.IssueUnlabeled{Repo: l.repo, Number: l.number, Label: n})
+			payloads = append(payloads, prdomain.IssueUnlabeled{Repo: l.repo, Number: l.number, Label: n})
 		case !remove && !l.has(n):
-			events = append(events, prdomain.IssueLabeled{Repo: l.repo, Number: l.number, Label: n})
+			payloads = append(payloads, prdomain.IssueLabeled{Repo: l.repo, Number: l.number, Label: n})
 		}
 	}
-	return m.r.issueWrites(ctx, field, commentRefusals(ctx, mutation, id, "with labels it refuses"), events)
+	return m.r.issueWrites(ctx, field, commentRefusals(ctx, mutation, id, "with labels it refuses"), payloads)
 }
 
 // AddLabelsToLabelable puts labels on an issue or a pull request (captured:

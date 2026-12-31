@@ -10,9 +10,11 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Who may push to a branch, and make one (card 175,
@@ -31,7 +33,7 @@ const mayNotPush = "You're not authorized to push to this branch."
 // Source: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#restrict-who-can-push-to-matching-branches.
 // Offline: the words are a third party's report of a push, the rest documented
 // or believed.
-func TestConsumerReleaseBranchesAreRestricted(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerReleaseBranchesAreRestricted(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	f, apps := newMarkerWriters(t, WithGitDir(t.TempDir()))
@@ -105,7 +107,7 @@ func TestConsumerReleaseBranchesAreRestricted(t *testing.T) { //nolint:funlen //
 	refused := func(who, to string) {
 		t.Helper()
 		want := fmt.Sprintf("remote: error: GH006: Protected branch update failed for refs/heads/%s.\nremote: error: %s\n! [remote rejected] main -> %s (protected branch hook declined)", to, mayNotPush, to)
-		twintest.WantNothingAppended(t, f.twin, func() {
+		twintest.WantNoWrite(t, f.twin, func() {
 			if got := refusedPush(t, dir, env, remote(who), "main:refs/heads/"+to); got != want {
 				t.Errorf("%s's push of %s says\n%s\nwant\n%s", who, to, got, want)
 			}
@@ -234,7 +236,7 @@ func TestMergesUnderARestriction(t *testing.T) {
 					}
 					continue
 				}
-				if twintest.WantNothingAppended(t, tw, do); got != c.words {
+				if twintest.WantNoWrite(t, tw, do); got != c.words {
 					t.Errorf("merge %d: %q, want %q", i, got, c.words)
 				}
 			}
@@ -252,10 +254,7 @@ func TestBranchesMadeUnderARestriction(t *testing.T) {
 	d.owner.object(d.owner.do(http.MethodPut, d.pull+"/merge", `{}`), http.StatusOK)
 	restrictName := func(branch string) { // it isn't there, so REST can't
 		t.Helper()
-		if _, line, err := d.tw.Append(strings.NewReader(ownerEvent("branch_protection_rule_created",
-			fmt.Sprintf(`{"repo":"acme/api","pattern":%q,"rule":{"pushers":{"users":["bob"]},"block_creations":true}}`, branch)))); err != nil {
-			t.Fatalf("the rule (line %d): %v", line, err)
-		}
+		d.owner.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: branch, Rule: prdomain.ProtectionRule{Pushers: &prdomain.ActorList{Users: []string{"bob"}}, BlockCreations: true}}))
 	}
 	const refuses = " its rule refuses (" + mayNotPush + ")"
 	for i, door := range []struct {
@@ -278,7 +277,7 @@ func TestBranchesMadeUnderARestriction(t *testing.T) {
 		branch := fmt.Sprintf("cut-%d", i)
 		restrictName(branch + "*") // a rename onto a name with its own rule is refused before
 		var got string
-		if twintest.WantNothingAppended(t, d.tw, func() { got = door.try(branch) }); got != door.want {
+		if twintest.WantNoWrite(t, d.tw, func() { got = door.try(branch) }); got != door.want {
 			t.Errorf("%s: %q, want %q", door.name, got, door.want)
 		}
 		alice := d.who
@@ -293,7 +292,7 @@ func TestBranchesMadeUnderARestriction(t *testing.T) {
 	restrictName("revert-" + n + "-steady")
 	revert := func() string { return d.graph("revertPullRequest", fmt.Sprintf(`pullRequestId: %q`, d.node)) }
 	var got string
-	if twintest.WantNothingAppended(t, d.tw, func() { got = revert() }); !strings.HasPrefix(got, "NOT_IMPLEMENTED") || !strings.Contains(got, mayNotPush) {
+	if twintest.WantNoWrite(t, d.tw, func() { got = revert() }); !strings.HasPrefix(got, "NOT_IMPLEMENTED") || !strings.Contains(got, mayNotPush) {
 		t.Errorf("revertPullRequest: %q", got)
 	}
 	d.who.token = world.Token(world.Bob)

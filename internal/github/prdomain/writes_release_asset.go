@@ -1,0 +1,137 @@
+package prdomain
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// A release's assets (card 358, docs/domain-releases.md#assets): files that
+// who can push uploads to a release, renames, labels and deletes, and that
+// who can read the release downloads. The bytes are in the blob store, by
+// their digest. Every rule is believed, from GitHub's pinned description and
+// pages; nothing of an asset is captured.
+
+// The asset write types.
+const (
+	TypeReleaseAssetUploaded   write.Type = "release_asset_uploaded"
+	TypeReleaseAssetEdited     write.Type = "release_asset_edited"
+	TypeReleaseAssetDeleted    write.Type = "release_asset_deleted"
+	TypeReleaseAssetDownloaded write.Type = "release_asset_downloaded"
+)
+
+// GitHub's limits on a release's assets ("Up to 1000 release assets may be
+// associated with a single release. Each file included in a release must be
+// under 2 GiB").
+const (
+	MaxReleaseAssets    = 1000
+	MaxReleaseAssetSize = 2 << 30
+)
+
+// Asset refusals, each wrapped beside package write's sentinel that classifies it.
+var (
+	// ErrReleaseAssetTaken is a name that another asset of the release has:
+	// "you'll receive an error and must delete the old file".
+	ErrReleaseAssetTaken = errors.New("the release has an asset of this name")
+	// ErrReleaseAsset is what can't be an asset: no name, no content type, no
+	// bytes that are there.
+	ErrReleaseAsset = errors.New("not an asset a release can have")
+)
+
+// plainAssetName is a file name that GitHub is believed to keep as it is.
+// It "renames asset filenames that have special characters, non-alphanumeric
+// characters, and leading or trailing periods", to what no page says, so any
+// other name is ErrReleaseUnmodelled.
+var plainAssetName = regexp.MustCompile(`^[A-Za-z0-9_-]([A-Za-z0-9._-]*[A-Za-z0-9_-])?$`)
+
+// ReleaseAssetUploaded is someone uploading a file to a release. Its ID is the
+// write's sequence, and its uploader the write's actor.
+type ReleaseAssetUploaded struct {
+	Repo    string `json:"repo"`
+	Release int64  `json:"release"`
+	Name    string `json:"name"`
+	// Label is "an alternate short description of the asset", nil for none.
+	Label *string `json:"label,omitempty"`
+	// ContentType is the upload's Content-Type header, as it was sent.
+	ContentType string `json:"content_type"`
+	// File is its bytes.
+	File blob.Ref `json:"file"`
+}
+
+// ReleaseAssetEdited is someone renaming an asset, or changing its label:
+// each that is set changes, and an empty label takes it away.
+type ReleaseAssetEdited struct {
+	Repo  string  `json:"repo"`
+	Asset int64   `json:"asset"`
+	Name  *string `json:"name,omitempty"`
+	Label *string `json:"label,omitempty"`
+}
+
+// ReleaseAssetDeleted is someone deleting an asset. Its name is free again.
+type ReleaseAssetDeleted struct {
+	Repo  string `json:"repo"`
+	Asset int64  `json:"asset"`
+}
+
+// ReleaseAssetDownloaded is one download of an asset: the twin sent its
+// bytes to somebody who followed a link to them, which counts
+// (download_count). GitHub doesn't know who that was, and nor does the twin:
+// its actor is the harness.
+type ReleaseAssetDownloaded struct {
+	Repo  string `json:"repo"`
+	Asset int64  `json:"asset"`
+}
+
+// WriteType implements write.Payload.
+func (ReleaseAssetUploaded) WriteType() write.Type { return TypeReleaseAssetUploaded }
+
+// WriteType implements write.Payload.
+func (ReleaseAssetEdited) WriteType() write.Type { return TypeReleaseAssetEdited }
+
+// WriteType implements write.Payload.
+func (ReleaseAssetDeleted) WriteType() write.Type { return TypeReleaseAssetDeleted }
+
+// WriteType implements write.Payload.
+func (ReleaseAssetDownloaded) WriteType() write.Type { return TypeReleaseAssetDownloaded }
+
+// Unstepped implements write.Unstepped: a read moves no clock.
+func (ReleaseAssetDownloaded) Unstepped() {}
+
+// Blobs implements blob.Namer: the file.
+func (p ReleaseAssetUploaded) Blobs() []blob.Ref { return []blob.Ref{p.File} }
+
+// AssetNameFits refuses a name that GitHub isn't known to keep as it is.
+func AssetNameFits(name string) error {
+	if name == "" {
+		return fmt.Errorf("%w: %w: no name", write.ErrInvalid, ErrReleaseAsset)
+	}
+	if !plainAssetName.MatchString(name) {
+		return fmt.Errorf("%w: %w: an asset called %q, which GitHub renames", write.ErrInvalid, ErrReleaseUnmodelled, name)
+	}
+	return nil
+}
+
+// Fits refuses an upload to a release that has so many assets, whose name is free, for its content
+// type, its size or its bytes.
+func (p ReleaseAssetUploaded) Fits(blobs blob.Source, assets int) error {
+	switch {
+	case p.ContentType == "":
+		return fmt.Errorf("%w: %w: no content type", write.ErrInvalid, ErrReleaseAsset)
+	case assets >= MaxReleaseAssets:
+		return fmt.Errorf("%w: %w: asset %d of a release, which can have %d", write.ErrInvalid, ErrReleaseUnmodelled, assets+1, MaxReleaseAssets)
+	case p.File.Size >= MaxReleaseAssetSize:
+		return fmt.Errorf("%w: %w: an asset of %d bytes, which must be under 2 GiB", write.ErrInvalid, ErrReleaseUnmodelled, p.File.Size)
+	case p.File.Size == 0:
+		return fmt.Errorf("%w: %w: an asset of no bytes", write.ErrInvalid, ErrReleaseUnmodelled)
+	}
+	switch err := blobs.Check(p.File); {
+	case errors.Is(err, blob.ErrMissing):
+		return fmt.Errorf("%w: the asset %q: %w", write.ErrReference, p.Name, err)
+	case err != nil:
+		return fmt.Errorf("%w: %w: %q: %w", write.ErrInvalid, ErrReleaseAsset, p.Name, err)
+	}
+	return nil
+}

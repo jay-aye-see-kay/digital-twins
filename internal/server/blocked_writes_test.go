@@ -9,12 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Every write to an issue or a pull request that someone blocked could make, side by side:
@@ -27,7 +29,7 @@ import (
 // over REST.
 type blockedAsk struct{ rest, graphql string }
 
-// A blockedWrite is a write and what comes of it: the answer, and the events appended.
+// A blockedWrite is a write and what comes of it: the answer, and the writes made.
 type blockedWrite struct {
 	name string
 	ask  blockedAsk
@@ -308,7 +310,7 @@ var blockedNeedRole = []string{ //nolint:gochecknoglobals // a constant list
 // the IDs of each. erin only reads it, unless she shares it.
 type blockedScene struct {
 	c          lifecycleClient
-	tw         *twin.Twin
+	tw         *twintest.Twin
 	repo       string
 	repoID     int64
 	number     int // the last issue's or pull request's
@@ -320,31 +322,31 @@ type blockedScene struct {
 func newBlockedScene(t *testing.T, owner, admin string, shared bool, blockers ...string) *blockedScene {
 	t.Helper()
 	c, tw := newLifecycleTwin(t)
-	appendTo(t, tw, `{"actor":"erin","type":"token_issued","payload":{"token":"erin-all","login":"erin","scopes":["repo","notifications"]}}`)
+	c.tell(write.By("erin", orgdomain.TokenIssued{Token: "erin-all", Login: "erin", Scopes: []string{"repo", "notifications"}}))
 	c.token = "erin-all"
 	repo := owner + "/blocks"
 	s := &blockedScene{c: c, tw: tw, repo: repo, node: map[string]string{}, rest: map[string]string{"repo": repo}}
-	s.repoID = s.say(admin, "repo_created", `"owner":%q,"name":"blocks","visibility":"public","auto_init":true`, owner)
+	s.repoID = s.say(admin, orgdomain.RepoCreated{Owner: owner, Name: "blocks", Visibility: orgdomain.Public, AutoInit: true})
 	s.node["repo"] = ids.Node(ids.Repository, s.repoID)
-	s.say(admin, "repo_settings_changed", `"repo":%q,"allow_auto_merge":true`, repo)
-	s.say(admin, "collaborator_added", `"repo":%q,"user":"bob","permission":"write"`, repo)
+	s.say(admin, orgdomain.RepoSettingsChanged{Repo: repo, AllowAutoMerge: new(true)})
+	s.say(admin, orgdomain.CollaboratorAdded{Repo: repo, User: "bob", Permission: orgdomain.Write})
 	s.push(world.Bob, repo, "release", "r.txt")
 	s.push(world.Bob, repo, "one", "one.txt")
 	s.push(world.Bob, repo, "two", "two.txt")
-	s.say(world.Erin, "repo_forked", `"source":%q,"owner":"erin","name":"blocks"`, repo)
+	s.say(world.Erin, orgdomain.RepoForked{Source: repo, Owner: "erin", Name: "blocks"})
 	s.tellIssues()
 	s.tellAssigned(admin)
 	s.tellPulls(admin)
 	s.tellHerPulls(admin)
 	if shared {
-		s.say(admin, "collaborator_added", `"repo":%q,"user":"erin","permission":"write"`, repo)
+		s.say(admin, orgdomain.CollaboratorAdded{Repo: repo, User: "erin", Permission: orgdomain.Write})
 	}
 	for _, blocker := range blockers {
 		by := blocker
 		if blocker == owner {
 			by = admin
 		}
-		s.say(by, "user_blocked", `"blocker":%q,"user":"erin"`, blocker)
+		s.say(by, orgdomain.UserBlocked{Blocker: blocker, User: "erin"})
 	}
 	return s
 }
@@ -356,19 +358,19 @@ func (s *blockedScene) tellIssues() {
 	said := s.comment(world.Bob, "comment", issue)
 	s.comment(world.Erin, "her-comment", issue)
 	hidden := s.comment(world.Erin, "her-hidden-comment", issue)
-	s.say(world.Erin, "comment_minimized", `"repo":%q,"number":%d,"comment":%d,"classifier":"resolved"`, s.repo, issue, hidden)
-	s.rest["her-reaction"] = strconv.FormatInt(s.say(world.Erin, "reaction_added", `"repo":%q,"number":%d,"subject":"issue","content":"+1"`, s.repo, issue), 10)
-	s.rest["her-heart"] = strconv.FormatInt(s.say(world.Erin, "reaction_added", `"repo":%q,"number":%d,"subject":"issue_comment","id":%d,"content":"heart"`, s.repo, issue, said), 10)
+	s.say(world.Erin, prdomain.CommentMinimized{Repo: s.repo, Number: issue, Comment: hidden, Classifier: prdomain.ClassifierResolved})
+	s.rest["her-reaction"] = strconv.FormatInt(s.say(world.Erin, prdomain.ReactionAdded{Repo: s.repo, Number: issue, Subject: prdomain.OnIssue, Content: prdomain.ThumbsUp}), 10)
+	s.rest["her-heart"] = strconv.FormatInt(s.say(world.Erin, prdomain.ReactionAdded{Repo: s.repo, Number: issue, Subject: prdomain.OnIssueComment, ID: said, Content: prdomain.Heart}), 10)
 	s.issue(world.Bob, "quiet", "Bob's other")
 	hers := s.issue(world.Erin, "hers", "Hers")
-	s.say(world.Erin, "issue_closed", `"repo":%q,"number":%d`, s.repo, s.issue(world.Erin, "her-closed", "Done"))
-	s.say(world.Erin, "issue_closed", `"repo":%q,"number":%d,"reason":"duplicate","duplicate_of":%d`, s.repo, s.issue(world.Erin, "her-duplicate", "Again"), hers)
+	s.say(world.Erin, prdomain.IssueClosed{Repo: s.repo, Number: s.issue(world.Erin, "her-closed", "Done")})
+	s.say(world.Erin, prdomain.IssueClosed{Repo: s.repo, Number: s.issue(world.Erin, "her-duplicate", "Again"), Reason: prdomain.Duplicate, DuplicateOf: hers})
 }
 
 // tellAssigned are admin's issues, one of them assigned to bob, and who can be.
 func (s *blockedScene) tellAssigned(admin string) {
 	s.issue(admin, "admins", "Admin's")
-	s.say(admin, "issue_assigned", `"repo":%q,"number":%d,"user":"bob"`, s.repo, s.issue(admin, "bobs", "For bob"))
+	s.say(admin, prdomain.IssueAssigned{Repo: s.repo, Number: s.issue(admin, "bobs", "For bob"), User: "bob"})
 	for _, login := range []string{world.Bob, world.Owner} {
 		s.node[login] = fmt.Sprint(s.c.object(s.c.do(http.MethodGet, "/users/"+login, ""), http.StatusOK)["node_id"])
 	}
@@ -377,16 +379,16 @@ func (s *blockedScene) tellAssigned(admin string) {
 // tellPulls are bob's pull requests: one that admin and erin have reviewed, and one with a
 // review of erin's pending, a file of which she has viewed.
 func (s *blockedScene) tellPulls(admin string) {
-	one := s.pull(world.Bob, "pull", "Bob's pull", `"base":"main","head":"one"`)
-	thread := ids.Child(s.say(admin, "review_submitted", `"repo":%q,"number":%d,"state":"commented","comments":[{"path":"one.txt","line":3,"body":"Why?"}]`, s.repo, one), 1)
+	one := s.pull(world.Bob, "pull", prdomain.PROpened{Title: "Bob's pull", Base: "main", Head: "one"})
+	thread := ids.Child(s.say(admin, prdomain.ReviewSubmitted{Repo: s.repo, Number: one, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Path: "one.txt", Line: 3, Body: "Why?"}}}), 1)
 	s.named(ids.ReviewThread, "thread", thread)
 	s.named(ids.ReviewComment, "thread-comment", thread)
-	review := s.say(world.Erin, "review_submitted", `"repo":%q,"number":%d,"state":"commented","body":"Hm.","comments":[{"path":"one.txt","line":2,"body":"This."}]`, s.repo, one)
+	review := s.say(world.Erin, prdomain.ReviewSubmitted{Repo: s.repo, Number: one, State: prdomain.Commented, Body: "Hm.", Comments: []prdomain.InlineComment{{Path: "one.txt", Line: 2, Body: "This."}}})
 	s.named(ids.PullRequestReview, "her-review", review)
 	s.named(ids.ReviewComment, "her-line", ids.Child(review, 1))
-	two := s.pull(world.Bob, "drafted-pull", "Bob's other pull", `"base":"main","head":"two"`)
-	s.named(ids.PullRequestReview, "her-pending", s.say(world.Erin, "review_started", `"repo":%q,"number":%d,"body":"Drafted."`, s.repo, two))
-	s.say(world.Erin, "pr_file_viewed", `"repo":%q,"number":%d,"path":"two.txt"`, s.repo, two)
+	two := s.pull(world.Bob, "drafted-pull", prdomain.PROpened{Title: "Bob's other pull", Base: "main", Head: "two"})
+	s.named(ids.PullRequestReview, "her-pending", s.say(world.Erin, prdomain.ReviewStarted{Repo: s.repo, Number: two, Body: "Drafted."}))
+	s.say(world.Erin, prdomain.PRFileViewed{Repo: s.repo, Number: two, Path: "two.txt"})
 	got := s.c.object(s.c.do(http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d", s.repo, one), ""), http.StatusOK)
 	s.rest["head"] = fmt.Sprint(field(s.c.t, got, "head")["sha"])
 }
@@ -394,30 +396,30 @@ func (s *blockedScene) tellPulls(admin string) {
 // tellHerPulls are erin's pull requests from her fork: one bob has reviewed, one closed, one
 // a draft, and one auto-merge waits for; and a branch with none.
 func (s *blockedScene) tellHerPulls(admin string) {
-	fork := func(branch, name, title, more string) int {
-		s.push(world.Erin, "erin/blocks", branch, branch+".txt")
-		return s.pull(world.Erin, name, title, fmt.Sprintf(`"head":%q,"head_repo":"erin/blocks","maintainer_can_modify":true,%s`, branch, more))
+	fork := func(name string, p prdomain.PROpened) int {
+		s.push(world.Erin, "erin/blocks", p.Head, p.Head+".txt")
+		p.HeadRepo, p.MaintainerCanModify = "erin/blocks", true
+		return s.pull(world.Erin, name, p)
 	}
-	hers := fork("hers", "her-pull", "Her pull", `"base":"main"`)
-	review := s.say(world.Bob, "review_submitted", `"repo":%q,"number":%d,"state":"commented","body":"Hm.","comments":[{"path":"hers.txt","line":1,"body":"Why?"},{"path":"hers.txt","line":2,"body":"Fine."}]`, s.repo, hers)
+	hers := fork("her-pull", prdomain.PROpened{Head: "hers", Title: "Her pull", Base: "main"})
+	review := s.say(world.Bob, prdomain.ReviewSubmitted{Repo: s.repo, Number: hers, State: prdomain.Commented, Body: "Hm.", Comments: []prdomain.InlineComment{{Path: "hers.txt", Line: 1, Body: "Why?"}, {Path: "hers.txt", Line: 2, Body: "Fine."}}})
 	s.named(ids.PullRequestReview, "review", review)
 	s.named(ids.ReviewThread, "open-thread", ids.Child(review, 1))
 	s.named(ids.ReviewComment, "open-comment", ids.Child(review, 1))
 	s.named(ids.ReviewThread, "resolved-thread", ids.Child(review, 2))
-	s.say(world.Bob, "review_thread_resolved", `"repo":%q,"number":%d,"thread":%d`, s.repo, hers, ids.Child(review, 2))
-	s.say(world.Erin, "pr_closed", `"repo":%q,"number":%d`, s.repo, fork("closed", "her-closed-pull", "Closed", `"base":"main"`))
-	fork("draft", "her-draft", "Draft", `"base":"main","draft":true`)
-	waiting := fork("waiting", "her-waiting", "Waiting", `"base":"release"`)
-	s.say(admin, "branch_protection_rule_created", `"repo":%q,"pattern":"release","rule":{"reviews":{"approvals":1}}`, s.repo)
-	s.say(world.Bob, "auto_merge_enabled", `"repo":%q,"number":%d,"method":"merge"`, s.repo, waiting)
+	s.say(world.Bob, prdomain.ReviewThreadResolved{Repo: s.repo, Number: hers, Thread: ids.Child(review, 2)})
+	s.say(world.Erin, prdomain.PRClosed{Repo: s.repo, Number: fork("her-closed-pull", prdomain.PROpened{Head: "closed", Title: "Closed", Base: "main"})})
+	fork("her-draft", prdomain.PROpened{Head: "draft", Title: "Draft", Base: "main", Draft: true})
+	waiting := fork("her-waiting", prdomain.PROpened{Head: "waiting", Title: "Waiting", Base: "release"})
+	s.say(admin, prdomain.BranchProtectionRuleCreated{Repo: s.repo, Pattern: "release", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}})
+	s.say(world.Bob, prdomain.AutoMergeEnabled{Repo: s.repo, Number: waiting, Method: gitmodel.MergeCommit})
 	s.push(world.Erin, "erin/blocks", "next", "next.txt")
 }
 
-// say appends an event, and is its sequence number.
-func (s *blockedScene) say(actor, typ, payload string, args ...any) int64 {
+// say does a write, and is its number.
+func (s *blockedScene) say(actor string, p write.Payload) int64 {
 	s.c.t.Helper()
-	appendTo(s.c.t, s.tw, fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{%s}}`, actor, typ, fmt.Sprintf(payload, args...)))
-	return s.tw.Status().Seq
+	return s.c.tell(write.By(actor, p))[0].Seq
 }
 
 // named names a thing by its IDs.
@@ -427,20 +429,21 @@ func (s *blockedScene) named(kind ids.Kind, name string, id int64) {
 
 func (s *blockedScene) issue(author, name, title string) int {
 	s.c.t.Helper()
-	s.named(ids.Issue, name, ids.Child(s.say(author, "issue_opened", `"repo":%q,"title":%q`, s.repo, title), 1))
+	s.named(ids.Issue, name, ids.Child(s.say(author, prdomain.IssueOpened{Repo: s.repo, Title: title}), 1))
 	return s.numbered(name)
 }
 
 func (s *blockedScene) comment(author, name string, number int) int64 {
 	s.c.t.Helper()
-	id := s.say(author, "issue_comment_posted", `"repo":%q,"number":%d,"body":"Hm."`, s.repo, number)
+	id := s.say(author, prdomain.IssueCommentPosted{Repo: s.repo, Number: number, Body: "Hm."})
 	s.named(ids.IssueComment, name, id)
 	return id
 }
 
-func (s *blockedScene) pull(author, name, title, more string) int {
+func (s *blockedScene) pull(author, name string, p prdomain.PROpened) int {
 	s.c.t.Helper()
-	s.named(ids.PullRequest, name, s.say(author, "pr_opened", `"repo":%q,"title":%q,%s`, s.repo, title, more))
+	p.Repo = s.repo
+	s.named(ids.PullRequest, name, s.say(author, p))
 	return s.numbered(name)
 }
 
@@ -453,10 +456,10 @@ func (s *blockedScene) numbered(name string) int {
 
 func (s *blockedScene) push(actor, repo, branch, path string) {
 	s.c.t.Helper()
-	s.say(actor, "commits_pushed", `"repo":%q,"branch":%q,"from":"main","commits":[{"message":"m","files":[{"path":%q,"content":"1\n2\n3\n"}]}]`, repo, branch, path)
+	s.say(actor, prdomain.CommitsPushed{Repo: repo, Branch: branch, From: "main", Commits: []prdomain.PushedCommit{{Message: "m", Files: []prdomain.File{{Path: path, Content: "1\n2\n3\n"}}}}})
 }
 
-// send makes the write one way, and is its answer and the events it appended.
+// send makes the write one way, and is its answer and the writes it written.
 func (s *blockedScene) send(t *testing.T, ask string, graphql bool) string {
 	t.Helper()
 	names := s.rest
@@ -484,10 +487,10 @@ func (s *blockedScene) send(t *testing.T, ask string, graphql bool) string {
 			got = strings.ReplaceAll(got, id, "ID")
 		}
 	}
-	events := s.tw.EventsAfter(before.Seq)
-	said := append(make([]string, 0, 1+len(events)), got)
-	for _, ev := range events {
-		said = append(said, "+"+string(ev.Type()))
+	writes := s.tw.WritesAfter(before.Seq)
+	said := append(make([]string, 0, 1+len(writes)), got)
+	for _, w := range writes {
+		said = append(said, "+"+string(w.Type()))
 	}
 	wantOneStep(t, before, s.tw.Status())
 	return strings.Join(said, " ")
@@ -687,8 +690,8 @@ func (s *blockedScene) viewerField(field, on string) string {
 func TestBlockedWritesHidden(t *testing.T) {
 	t.Parallel()
 	ok := sameBlocked(t, false, blockedWrites, func(s *blockedScene) {
-		s.say(world.Owner, "branch_protection_rule_deleted", `"repo":%q,"pattern":"release"`, s.repo) // a private one can't have it on this plan
-		s.say(world.Owner, "repo_visibility_changed", `"repo":%q,"visibility":"private"`, s.repo)
+		s.say(world.Owner, prdomain.BranchProtectionRuleDeleted{Repo: s.repo, Pattern: "release"}) // a private one can't have it on this plan
+		s.say(world.Owner, orgdomain.RepoVisibilityChanged{Repo: s.repo, Visibility: orgdomain.Private})
 	})
 	if len(ok) > 0 {
 		t.Errorf("answered in a repository she can't see: %v", ok)
@@ -699,12 +702,12 @@ func TestBlockedWritesHidden(t *testing.T) {
 // whether or not somebody is blocked.
 func TestBlockedWritesArchived(t *testing.T) {
 	t.Parallel()
-	archive := func(s *blockedScene) { s.say(world.Owner, "repo_archived", `"repo":%q`, s.repo) }
+	archive := func(s *blockedScene) { s.say(world.Owner, orgdomain.RepoArchived{Repo: s.repo}) }
 	sameBlocked(t, false, blockedWrites, archive)
 	sameBlocked(t, true, sharedWrites, archive)
 }
 
-// sameBlocked makes each write, none of which appends anything after a change to the scene, and
+// sameBlocked makes each write, none of which writes anything after a change to the scene, and
 // checks that the owner's block and bob's change nothing of the answer nobody's has. It is the
 // writes answered as made: those that ask for what is so.
 func sameBlocked(t *testing.T, shared bool, writes []blockedWrite, change func(*blockedScene)) (ok []string) {
@@ -748,7 +751,7 @@ func TestBlockedWritesAreAll(t *testing.T) {
 	if got := unasked(all); len(got) > 0 {
 		t.Errorf("no row of blockedWrites or sharedWrites writes %v to an issue or a pull request, nor has blockedNeedRole them", got)
 	}
-	// It sees a row go whose event is a branch's.
+	// It sees a row go whose write is a branch's.
 	without := slices.DeleteFunc(all, func(w blockedWrite) bool { return w.name == "update its branch" })
 	if got, want := unasked(without), []string{"Mutation.updatePullRequestBranch", "pulls/update-branch"}; !slices.Equal(got, want) {
 		t.Errorf("without a branch's update: %v, want %v", got, want)
@@ -796,14 +799,14 @@ func unasked(rows []blockedWrite) []string {
 }
 
 // toConversation says a write is to an issue or a pull request: by its name, as updating a
-// pull request's branch appends only a branch's event, or by one of its events. An
+// pull request's branch writes only a branch's write, or by one of its writes. An
 // organisation's issue types, made and changed, are neither.
 func toConversation(id string, row optable.Row) bool {
-	if len(row.Events) > 0 && (strings.HasPrefix(id, "pulls/") || strings.Contains(id, "PullRequest")) {
+	if len(row.Writes) > 0 && (strings.HasPrefix(id, "pulls/") || strings.Contains(id, "PullRequest")) {
 		return true
 	}
-	return slices.ContainsFunc(row.Events, func(typ eventlog.Type) bool {
-		if slices.Contains([]eventlog.Type{orgdomain.TypeIssueTypeCreated, orgdomain.TypeIssueTypeUpdated, orgdomain.TypeIssueTypeDeleted}, typ) {
+	return slices.ContainsFunc(row.Writes, func(typ write.Type) bool {
+		if slices.Contains([]write.Type{orgdomain.TypeIssueTypeCreated, orgdomain.TypeIssueTypeUpdated, orgdomain.TypeIssueTypeDeleted}, typ) {
 			return false
 		}
 		return slices.ContainsFunc([]string{"issue_", "pr_", "review_", "comment_", "reaction_", "auto_merge_", "sub_issue_", "blocked_by_"},

@@ -13,12 +13,15 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // newAppWriters is the app-writers story (docs/base-world.md#app-writers)
@@ -31,44 +34,40 @@ func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 // appWritersAt is newAppWriters with its clock at now.
 func appWritersAt(t *testing.T, now time.Time, opts ...Option) (*fixture, apptest.Issuer) {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryAppWriters)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := serveEvents(t, seed, now, opts...)
+	img := twintest.Stories(t, world.StoryAppWriters)
+	f := serveImage(t, img, now, opts...)
 	return f, issuerOn(t, f)
 }
 
 // issuerOn makes the Apps' tokens on a fixture.
 func issuerOn(t *testing.T, f *fixture) apptest.Issuer {
 	t.Helper()
-	return apptest.New(t, f.twin, func(method, path, bearer, body string) (int, string) {
+	return apptest.New(t, f.twin.Twin, func(method, path, bearer, body string) (int, string) {
 		r := f.do(method, path, bearer, body)
 		return r.status, r.body
 	})
 }
 
-// serveEvents serves a twin made from saved events, its clock at now and
+// serveImage serves a twin that goes on from a world, its clock at now and
 // stepping a second per write.
-func serveEvents(t *testing.T, events []byte, now time.Time, opts ...Option) *fixture {
+func serveImage(t *testing.T, from *twin.Image, now time.Time, opts ...Option) *fixture {
 	t.Helper()
-	return serveEventsAs(t, "", events, now, opts...)
+	return serveImageAs(t, "", from, now, opts...)
 }
 
-// serveEventsAs is serveEvents with webhook payloads whose URLs have the
-// origin, "" for the server's own: a replay on another port renders the same
-// bytes only with the first one's.
-func serveEventsAs(t *testing.T, origin string, events []byte, now time.Time, opts ...Option) *fixture {
+// serveImageAs is serveEvents with webhook payloads whose URLs have the
+// origin, "" for the server's own.
+func serveImageAs(t *testing.T, origin string, from *twin.Image, now time.Time, opts ...Option) *fixture {
 	t.Helper()
 	clk, err := clock.NewStep(now, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return serveTwin(t, origin, events, twin.Config{Clock: clk}, opts...)
+	return serveTwin(t, origin, from, twin.Config{Clock: clk}, opts...)
 }
 
 // serveTwin is serveEventsAs with the clock, and timers if any, of cfg.
-func serveTwin(t *testing.T, origin string, events []byte, cfg twin.Config, opts ...Option) *fixture {
+func serveTwin(t *testing.T, origin string, from *twin.Image, cfg twin.Config, opts ...Option) *fixture {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(nil) // it has its address, which the payloads need
 	if origin == "" {
@@ -76,12 +75,12 @@ func serveTwin(t *testing.T, origin string, events []byte, cfg twin.Config, opts
 	}
 	cfg.Rand, cfg.Webhooks = rng.New(1), webhooktest.Checked(t, rest.NewPayloads(origin), webhooktest.At(origin))
 	cfg.Feed = rest.NewFeedItems()
-	// Most stories begin with the base world, and are loaded from there.
-	tw, err := twintest.SeededOn(cfg, world.BaseJSONL(), events)
+	cfg.From = from
+	tw, err := twintest.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(tw, opts...)
+	h, err := New(tw.Twin, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +98,7 @@ func serveTwin(t *testing.T, origin string, events []byte, cfg twin.Config, opts
 // TestAppWriterIdentities is the app-writers fixture over the public server:
 // a person's pull request read by an App, repositories out of its reach, a
 // check run it may already write, and the same identities after a second
-// token, a narrowed one and a replay. Offline and believed, not a recording:
+// token and a narrowed one. Offline and believed, not a recording:
 // https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app
 func TestAppWriterIdentities(t *testing.T) {
 	t.Parallel()
@@ -147,19 +146,15 @@ func TestAppWriterIdentities(t *testing.T) {
 		t.Errorf("the second App isn't its own actor: %+v, %+v", run, other)
 	}
 	actors := make([]string, 0, 4)
-	for _, ev := range f.twin.EventsAfter(0) {
-		if ev.Type() == "check_run_created" && ev.Installation != 0 {
-			actors = append(actors, ev.Actor)
+	for _, w := range f.twin.WritesAfter(0) {
+		if w.Type() == "check_run_created" && w.Installation != 0 {
+			actors = append(actors, w.Actor)
 		}
 	}
 	if want := []string{"gate[bot]", "gate[bot]", "gate[bot]", "critic[bot]"}; !reflect.DeepEqual(actors, want) {
 		t.Errorf("the runs' actors %v, want %v", actors, want)
 	}
 
-	checkReplay(t, f, fresh.Token, []string{
-		shopPull, "/repos/" + world.RepoShop + "/commits/" + head + "/check-runs", "/repos/" + world.RepoVault,
-		"/users/gate%5Bbot%5D", "/installation/repositories",
-	})
 }
 
 const shopPull = "/repos/" + world.RepoShop + "/pulls/1"
@@ -205,35 +200,13 @@ func shopCheck(f *fixture, token, sha, name string) workflowCheckRun {
 	return run
 }
 
-// checkReplay serves the twin's saved events from a second twin, and checks it
-// has the same events in the same order and answers the token's reads alike.
-// It returns the second.
-func checkReplay(t *testing.T, f *fixture, token string, paths []string) *fixture {
-	t.Helper()
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := serveEvents(t, []byte(saved), f.twin.ReadClock().Now)
-	// The events themselves, not their saved text, which is the same for a value
-	// that saving loses.
-	if !reflect.DeepEqual(again.twin.EventsAfter(0), f.twin.EventsAfter(0)) {
-		t.Error("the replay's events differ, or their order does")
-	}
-	for _, path := range paths {
-		was, is := f.do(http.MethodGet, path, token, ""), again.do(http.MethodGet, path, token, "")
-		if was.status != is.status || was.body != strings.ReplaceAll(is.body, again.srv.URL, f.srv.URL) {
-			t.Errorf("GET %s after replay: %d %s\nwas %d %s", path, is.status, is.body, was.status, was.body)
-		}
-	}
-	return again
-}
-
 // TestAppNarrowedToNothing: a token asked for with an empty list or map holds
-// nothing, unlike one that leaves it out, and still does once the log is saved
-// and loaded. So does an App registered as asking for no permissions. Whether
-// GitHub reads an empty one so isn't known (docs/server.md#apps).
+// nothing, unlike one that leaves it out. So does an App registered as asking for no permissions.
+// Whether GitHub reads an empty one so isn't known (docs/server.md#apps).
 func TestAppNarrowedToNothing(t *testing.T) {
 	t.Parallel()
 	f, apps := newMarkerWriters(t)
-	tell(t, f, `{"actor":"owen","type":"app_registered","payload":{"slug":"bare","name":"Bare","owner":"acme","url":"https://acme.test/bare","permissions":{}}}`)
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "bare", Name: "Bare", Owner: "acme", URL: "https://acme.test/bare", Permissions: map[string]string{}}))
 	asks := map[string]struct {
 		ask  apptest.Ask
 		kind string
@@ -263,30 +236,22 @@ func TestAppNarrowedToNothing(t *testing.T) {
 		}
 	}
 	check(f, "live")
-	check(checkReplay(t, f, world.Token(world.Owner), nil), "replayed")
 }
 
-// TestAppWriterAttribution: a seeded comment, review, thread and reply by two
+// TestAppWriterAttribution: a comment, review, thread and reply by two
 // Apps and a person, each the same resource by the same author over REST and
-// GraphQL, to a fresh token as to the first, and after a replay. Believed
-// (docs/app-writers.md#who-wrote-it).
+// GraphQL, to a fresh token as to the first. Believed (docs/app-writers.md#who-wrote-it).
 func TestAppWriterAttribution(t *testing.T) {
 	t.Parallel()
 	f, apps := newAppWriters(t)
-	add := func(actor, typ, payload string) {
-		r := f.do(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/shop","number":1,%s}}`, actor, typ, payload))
-		if r.status != http.StatusOK && r.status != http.StatusCreated {
-			t.Fatalf("append: %d %s", r.status, r.body)
-		}
-	}
-	add("gate[bot]", "issue_comment_posted", `"body":"from gate"`)
-	add("critic[bot]", "issue_comment_posted", `"body":"from critic"`)
-	add(world.Bob, "issue_comment_posted", `"body":"from bob"`)
-	add("gate[bot]", "review_submitted", `"state":"commented","body":"a review","comments":[{"path":"price.go","line":5,"body":"a thread"}]`)
+	f.tell(write.By("gate[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "from gate"}))
+	f.tell(write.By("critic[bot]", prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "from critic"}))
+	f.tell(write.By(world.Bob, prdomain.IssueCommentPosted{Repo: "acme/shop", Number: 1, Body: "from bob"}))
+	f.tell(write.By("gate[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Body: "a review", Comments: []prdomain.InlineComment{{Path: "price.go", Line: 5, Body: "a thread"}}}))
 	first := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token
 	thread := inlineComments(f, first)
 	root := thread[len(thread)-1].ID
-	add("critic[bot]", "review_submitted", fmt.Sprintf(`"state":"commented","comments":[{"reply_to":%d,"body":"a reply"}]`, root))
+	f.tell(write.By("critic[bot]", prdomain.ReviewSubmitted{Repo: "acme/shop", Number: 1, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Body: "a reply", ReplyTo: root}}}))
 
 	rest, graph := restAuthors(f, first), graphAuthors(f, first)
 	if !reflect.DeepEqual(rest, graph) {
@@ -312,12 +277,6 @@ func TestAppWriterAttribution(t *testing.T) {
 	}
 	if got := graphAuthors(f, fresh); !reflect.DeepEqual(got, graph) {
 		t.Errorf("a fresh token asks %+v\nthe first asked %+v", got, graph)
-	}
-	again := checkReplay(t, f, fresh, []string{
-		shopConversation, "/repos/acme/shop/issues/comments", "/repos/acme/shop/issues/1/timeline", shopPull + "/reviews", shopPull + "/comments",
-	})
-	if got := graphAuthors(again, fresh); !reflect.DeepEqual(got, graph) {
-		t.Errorf("the replay asks %+v\nwant %+v", got, graph)
 	}
 }
 

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -60,7 +60,7 @@ func TestPullRequestDismissReview(t *testing.T) {
 	approval := submitted(t, f, "APPROVE", "Ship it.")
 	id := jsonNumber(approval["id"])
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Alice, dismissals7(approval), `{"message":"Approved before the logging change.","event":"DISMISS"}`)
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.ReviewDismissed{
 		Repo: "acme/api", Number: 7, Review: int64(approval["id"].(float64)), Message: "Approved before the logging change.", //nolint:forcetypeassert // a review's id is a number
@@ -110,7 +110,7 @@ func TestPullRequestDismissReview(t *testing.T) {
 }
 
 // TestPullRequestDismissReviewRequestForChanges: the reviewer's own request
-// for changes dismissed without event (the description leaves it optional),
+// for changes dismissed without write (the description leaves it optional),
 // as review-extras 106's change request but by its author.
 func TestPullRequestDismissReviewRequestForChanges(t *testing.T) {
 	t.Parallel()
@@ -127,7 +127,7 @@ func TestPullRequestDismissReviewRequestForChanges(t *testing.T) {
 // someone else's pending review as pulls/get-review's node 404) is answered
 // so, a body without message is the decoder's 422 (another event its 501), an
 // archived repository the 403 the other writes give, and every refusal no
-// capture shows is not implemented, naming it; nothing is appended, and
+// capture shows is not implemented, naming it; nothing is written, and
 // bob's approval stands for everyone.
 func TestPullRequestDismissReviewRefusals(t *testing.T) {
 	t.Parallel()
@@ -228,7 +228,7 @@ func TestPullRequestDismissReviewSpec(t *testing.T) {
 		t.Errorf("the body's properties: %v, required %v", got, schema.Required)
 	}
 	if got := schema.Properties["event"].Enum; !slices.Equal(got, []string{"DISMISS"}) {
-		t.Errorf("event's enum: %v", got)
+		t.Errorf("write's enum: %v", got)
 	}
 	if got := slices.Sorted(maps.Keys(op.Responses)); !slices.Equal(got, []string{"200", "404", "422"}) {
 		t.Errorf("the documented responses: %v", got)

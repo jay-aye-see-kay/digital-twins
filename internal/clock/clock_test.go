@@ -3,6 +3,7 @@ package clock_test
 import (
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
@@ -15,7 +16,7 @@ func TestManualClockMovesOnlyWhenTold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Advance() // what the log does after an append: nothing in manual mode
+	c.Advance() // what the engine does after a write: nothing in manual mode
 	if got := c.Now(); !got.Equal(t0()) {
 		t.Fatalf("Now = %s, want %s", got, t0())
 	}
@@ -31,8 +32,8 @@ func TestManualClockMovesOnlyWhenTold(t *testing.T) {
 	if got, want := c.Now(), t0().Add(time.Hour); !got.Equal(want) {
 		t.Fatalf("Now = %s, want %s", got, want)
 	}
-	if c.Mode() != clock.Manual {
-		t.Fatalf("Mode = %s", c.Mode())
+	if c.Runs() {
+		t.Error("it runs by itself")
 	}
 }
 
@@ -153,36 +154,65 @@ func TestWallClockFollowsTheSourceAndNeverGoesBack(t *testing.T) {
 	if got, want := c.Now(), t0().Add(10*time.Second); !got.Equal(want) {
 		t.Fatalf("Advance moved a wall clock to %s", got)
 	}
-	if err := c.Set(t0().Add(time.Hour)); !errors.Is(err, clock.ErrWallClock) {
-		t.Errorf("Set: err = %v, want ErrWallClock", err)
+	if !c.Runs() {
+		t.Error("it doesn't run")
 	}
-	if err := c.AdvanceBy(time.Second); !errors.Is(err, clock.ErrWallClock) {
-		t.Errorf("AdvanceBy: err = %v, want ErrWallClock", err)
-	}
-	if c.Mode() != clock.Wall {
-		t.Errorf("Mode = %s", c.Mode())
-	}
+}
+
+// TestRun: a clock that is let run goes on from where it is, at the speed of real time, and
+// can still be moved forward. One that is resumed goes on as it was.
+func TestRun(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) { // whose real time moves as it sleeps, and is of the year 2000
+		c, err := clock.NewStep(t0(), time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := func(what string, want time.Time) {
+			t.Helper()
+			if got := c.Now(); !got.Equal(want) {
+				t.Errorf("%s: %s, want %s", what, got, want)
+			}
+		}
+		time.Sleep(time.Hour)
+		c.Advance()
+		want("before", t0().Add(time.Minute))
+		c.Run()
+		if !c.Runs() || c.StepSize() != 0 {
+			t.Errorf("runs %t, by steps of %s", c.Runs(), c.StepSize())
+		}
+		time.Sleep(1500 * time.Millisecond)
+		c.Run()     // which it does
+		c.Advance() // and steps no more
+		want("a second and a half later", t0().Add(61*time.Second))
+		if d, ok := c.RealUntil(t0().Add(62 * time.Second)); !ok || d != 500*time.Millisecond {
+			t.Errorf("the next second is in %s, %t", d, ok)
+		}
+		if err := errors.Join(c.AdvanceBy(time.Hour), c.Set(t0().Add(2*time.Hour))); err != nil {
+			t.Error(err)
+		}
+		if err := c.Set(t0().Add(time.Hour)); !errors.Is(err, clock.ErrBackwards) {
+			t.Errorf("back: %v", err)
+		}
+		time.Sleep(time.Second)
+		want("moved", t0().Add(2*time.Hour+time.Second))
+		if c, err = clock.Resume(c.Now(), c.StepSize(), c.Runs()); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second)
+		want("resumed", t0().Add(2*time.Hour+2*time.Second))
+		if err := c.Set(time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)); err != nil {
+			t.Error(err)
+		}
+		time.Sleep(time.Minute)
+		want("at the end", time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC))
+	})
 }
 
 func TestRealWallClockReadsWholeSecondsInUTC(t *testing.T) {
 	got := clock.NewWall().Now()
 	if got.Nanosecond() != 0 || got.Location() != time.UTC || got.IsZero() {
 		t.Fatalf("Now = %s, want a real time in whole seconds and UTC", got)
-	}
-}
-
-func TestModeNamesAndStepSize(t *testing.T) {
-	for m, want := range map[clock.Mode]string{clock.Manual: "manual", clock.Step: "step", clock.Wall: "wall", 0: "mode(0)"} {
-		if got := m.String(); got != want {
-			t.Errorf("%d.String() = %q, want %q", int(m), got, want)
-		}
-	}
-	c, err := clock.NewStep(t0(), 5*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.StepSize() != 5*time.Second {
-		t.Errorf("StepSize = %s", c.StepSize())
 	}
 }
 
@@ -219,8 +249,8 @@ func TestClockStopsAtTheYear9999(t *testing.T) {
 	}
 }
 
-// TestHold: a held wall clock stays, and so does a copy made meanwhile, until who held it
-// first lets go. The others go as they do.
+// TestHold: a clock that runs, held, stays until who held it first lets go. A simulated one is
+// moved as ever.
 func TestHold(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -229,8 +259,8 @@ func TestHold(t *testing.T) {
 	start := now
 	now = now.Add(time.Minute)
 	c.Hold()()
-	if got, copied := c.Now(), c.CloneClock().Now(); !got.Equal(start) || !copied.Equal(start) {
-		t.Errorf("held at %s, the clock reads %s and its copy %s", start, got, copied)
+	if got := c.Now(); !got.Equal(start) {
+		t.Errorf("held at %s, the clock reads %s", start, got)
 	}
 	release()
 	if got := c.Now(); !got.Equal(now) {

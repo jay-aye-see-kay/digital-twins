@@ -5,13 +5,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestEnvironments: environments made, changed, read and deleted over GraphQL
 // (card 375): one a deployment made, one an administrator makes and protects,
 // the repository's list, a node by its ID and the latest completed deployment.
-func TestEnvironments(t *testing.T) { //nolint:funlen // the life of a few environments, step by step
+func TestEnvironments(t *testing.T) {
 	t.Parallel()
 	d := newDeployer(t)
 	first := d.deploy("alice", `environment: "staging"`)
@@ -27,7 +29,7 @@ func TestEnvironments(t *testing.T) { //nolint:funlen // the life of a few envir
 	}
 	// Made again, by another case of its name, it is the one there is.
 	var again reply
-	twintest.WantNothingAppended(t, d.f.tw, func() {
+	twintest.WantNoWrite(t, d.f.tw, func() {
 		again = d.f.ask("owen", fmt.Sprintf(`mutation { createEnvironment(input: {repositoryId: %q, name: "qa"}) { environment { id name } } }`, d.repo))
 	})
 	again.want(t, fmt.Sprintf(`{"createEnvironment":{"environment":{"id":%q,"name":"QA"}}}`, str(qa["id"])))
@@ -75,11 +77,36 @@ func TestEnvironments(t *testing.T) { //nolint:funlen // the life of a few envir
 	}
 	for _, c := range cases {
 		var r reply
-		twintest.WantNothingAppended(t, d.f.tw, func() { r = d.f.ask(c.login, c.query) })
+		twintest.WantNoWrite(t, d.f.tw, func() { r = d.f.ask(c.login, c.query) })
 		if len(r.Errors) != 1 || str(r.Errors[0]["type"]) != c.typ {
 			t.Errorf("%s: %s", c.name, r.Raw)
 		}
 	}
 	d.f.ask("owen", fmt.Sprintf(`mutation { deleteEnvironment(input: {id: %q}) { clientMutationId } }`, str(qa["id"]))).want(t, `{"deleteEnvironment":{"clientMutationId":null}}`)
 	d.f.ask("dana", `{ repository(owner: "acme", name: "api") { environment(name: "qa") { name } } }`).want(t, `{"repository":{"environment":null}}`)
+}
+
+// TestAnAppDeploys: an App's token does each deployment and environment mutation where it reaches,
+// and is FORBIDDEN on a public repository that it was narrowed away from.
+func TestAnAppDeploys(t *testing.T) {
+	t.Parallel()
+	d := newDeployer(t)
+	may := map[string]string{"administration": "write", "deployments": "write", "metadata": "read"}
+	d.f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "shipper", Name: "Shipper", Owner: "acme", URL: "https://example.test", Permissions: may}),
+		write.By("owen", orgdomain.AppInstalled{App: "shipper", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: may}))
+	in := d.f.installationOn("shipper")
+	d.f.tell(write.By("twin", orgdomain.TokenIssued{Token: "ships-api", Login: "shipper[bot]", Installation: in, Repositories: []string{"api"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "ships-ops", Login: "shipper[bot]", Installation: in, Repositories: []string{"ops"}}))
+	made := func(field, input, what string) string {
+		wantRefused(t, d.f, "token:ships-ops", field, input, typeForbidden, "Resource not accessible by integration")
+		return str(obj(mutate(d.f, "token:ships-api", field, input, what+" { id }")[what])["id"])
+	}
+	qa := made("createEnvironment", fmt.Sprintf(`repositoryId: %q, name: "QA"`, d.repo), "environment")
+	made("updateEnvironment", fmt.Sprintf(`environmentId: %q, waitTimer: 15`, qa), "environment")
+	shipped := made("createDeployment", fmt.Sprintf(`repositoryId: %q, refId: %q`, d.repo, d.ref), "deployment")
+	made("createDeploymentStatus", fmt.Sprintf(`deploymentId: %q, state: SUCCESS`, shipped), "deploymentStatus")
+	for field, id := range map[string]string{"deleteEnvironment": qa, "deleteDeployment": shipped} {
+		wantRefused(t, d.f, "token:ships-ops", field, fmt.Sprintf(`id: %q`, id), typeForbidden, "Resource not accessible by integration")
+		mutate(d.f, "token:ships-api", field, fmt.Sprintf(`id: %q`, id), "clientMutationId")
+	}
 }

@@ -12,6 +12,6 @@ Card 028 models what the persona tokens can show: `token_issued` carries scopes,
 - **Under an abstract fragment.** Captured: `repositoryOwner { ... on User { email } }` and `node(id:) { ... on User { email } }` skip the check. Believed: everything beneath such a fragment is skipped, nested object fields included.
 - **Order and cost.** Whether the node limit or the scope check comes first, and what a refused query costs beyond the 1 point every captured one cost.
 - **OAuth headers on refusals the twin makes itself**: rate limits (primary and secondary), scripted faults, 401s. Captured only on API answers.
-- **The persona whose scopes change.** GitHub reads scopes when the request arrives; a token's scopes can be edited in place. The twin's are fixed when issued (a `token_scopes_changed` event would model it).
+- **The persona whose scopes change.** GitHub reads scopes when the request arrives; a token's scopes can be edited in place. The twin's are fixed when issued (a `token_scopes_changed` write would model it).
 
 Recording plan: a fresh classic PAT per persona with `public_repo` only, one with `repo` but no `read:org`, and one with no scopes; rerun `scripts/capture/scopes.sh` with each, plus a GraphQL pass over `repository`, `membersWithRole` and `viewerPermission`.

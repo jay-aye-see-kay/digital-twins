@@ -29,7 +29,7 @@ func builtOf(t *testing.T, configuration string) (h pipedFixture, at string) {
 	return h, pipelines + "/p/builds/1"
 }
 
-// does tells the harness's events of jobs of P's first build, each a job's number and what
+// does tells the harness's writes of jobs of P's first build, each a job's number and what
 // it does: 0 accepted, 0 started, 0 1 for an exit status, or 0 ran 1 for all three.
 func (h pipedFixture) does(job int, whats ...string) {
 	h.t.Helper()
@@ -38,7 +38,7 @@ func (h pipedFixture) does(job int, whats ...string) {
 		if status, ok := strings.CutPrefix(what, "exit "); ok {
 			kind, more = "job_finished", `,"exit_status":`+status
 		}
-		h.tellEvent("twin", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"p","build":1,"job":%d%s}`, job, more), http.StatusOK)
+		h.tellWrite("twin", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"p","build":1,"job":%d%s}`, job, more))
 	}
 }
 
@@ -65,7 +65,7 @@ func (h pipedFixture) seconds(v any) string {
 // has a job that was retried: what each of the two says of the other is put together from
 // the words of the tables, the examples of a retry and the GraphQL schema
 // (https://buildkite.com/docs/pipelines/configure/retry).
-func TestConsumerFindsAFlakyTest(t *testing.T) { //nolint:funlen // one story
+func TestConsumerFindsAFlakyTest(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, "steps: [{command: test, key: test, label: Tests, retry: {automatic: {exit_status: 1, limit: 2}}}, wait, {command: deploy}]")
 	h.does(0, "accepted", "started")
@@ -127,7 +127,7 @@ func TestConsumerFindsAFlakyTest(t *testing.T) { //nolint:funlen // one story
 
 // TestConsumerRetriesAFailure is a backend that retries one job of a build that failed, and
 // then what else did (https://buildkite.com/docs/apis/rest-api/jobs#retry-a-job).
-func TestConsumerRetriesAFailure(t *testing.T) { //nolint:funlen // one story
+func TestConsumerRetriesAFailure(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, `steps:
   - {command: a, key: a}
@@ -179,11 +179,11 @@ func TestConsumerRetriesAFailure(t *testing.T) { //nolint:funlen // one story
 	retried("canceled, expired,timed_out", 0, "failed failed failed passed waiting_failed waiting_failed")
 	retried("soft_failed", 1, "failing failed scheduled passed waiting_failed waiting_failed") // which a still fails
 	h.does(6, "accepted", "started", "exit 1")
-	last := h.twin.Status().Seq
+	last := h.seq()
 	b = retried("", 2, "running scheduled scheduled passed waiting waiting") // both, and "its value is empty"
-	// One event, so nobody hears of a build that has one job retried and not the other.
-	if made := h.twin.EventsAfter(last); len(made) != 1 || made[0].Type() != builddomain.TypeJobsRetried {
-		t.Errorf("it took %d events", len(made))
+	// One write, so nobody hears of a build that has one job retried and not the other.
+	if made := h.wrote(last); len(made) != 1 || made[0].Type() != builddomain.TypeJobsRetried {
+		t.Errorf("it took %d writes", len(made))
 	}
 	if _, there := h.build(at)["retried_jobs_count"]; there {
 		t.Errorf("a build says how many of it were retried: %v", b)
@@ -224,7 +224,7 @@ func TestCancelAJob(t *testing.T) {
 	if got := states(t, h.build(at)); got != "running canceling canceled waiting waiting" {
 		t.Errorf("being cancelled: %s", got)
 	}
-	h.tellEvent("twin", "job_finished", `{"organization":"acme","pipeline":"p","build":1,"job":0,"exit_status":143,"signal":"SIGTERM","signal_reason":"cancel"}`, http.StatusOK)
+	h.tellWrite("twin", "job_finished", `{"organization":"acme","pipeline":"p","build":1,"job":0,"exit_status":143,"signal":"SIGTERM","signal_reason":"cancel"}`)
 	// "If you cancel a job, any subsequent wait steps with continue_on_failure: true do not
 	// execute."
 	b := h.build(at)
@@ -242,7 +242,7 @@ func TestCancelAJob(t *testing.T) {
 
 // TestConsumerUnblocksARelease is a backend that opens a block with its fields, which are the
 // build's meta-data from then on (https://buildkite.com/docs/apis/rest-api/jobs#unblock-a-job).
-func TestConsumerUnblocksARelease(t *testing.T) { //nolint:funlen // one story
+func TestConsumerUnblocksARelease(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, `steps:
   - {command: before}
@@ -461,7 +461,7 @@ func (h pipedFixture) twinJob(at string, i int) time.Time {
 		for id := int64(1); ; id++ {
 			j, err := h.twin.Builds().JobByID(h.t.Context(), id)
 			if err != nil {
-				return err //nolint:wrapcheck // the test says it
+				return err
 			}
 			if j.UUID == uuid {
 				out = *j.FinishedAt
@@ -484,7 +484,7 @@ func TestAReplacedRetry(t *testing.T) {
 	h.does(1, "accepted", "started", "exit 1")
 	failed := fmt.Sprint(jobsOf(t, h.build(at))[1]["id"])
 	retry := h.ask("jobs/retry-job", orgJobs+failed+"/retry", all, http.StatusOK).object(t)
-	h.tellEvent("twin", "steps_uploaded", `{"organization":"acme","pipeline":"p","build":1,"job":0,"definition":"[{command: new, key: flaky}]","replace":true}`, http.StatusOK)
+	h.tellWrite("twin", "steps_uploaded", `{"organization":"acme","pipeline":"p","build":1,"job":0,"definition":"[{command: new, key: flaky}]","replace":true}`)
 	b := h.build(at)
 	if got := states(t, b); got != "running running waiting" {
 		t.Errorf("replaced: %s", got)
@@ -510,16 +510,16 @@ func TestForcedStopOverREST(t *testing.T) {
 	of := func(more string) string {
 		return `{"organization":"acme","pipeline":"ci","build":2,"job":0` + more + `}`
 	}
-	h.tellEvent("agent:acme/ci-1", "job_accepted", of(""), http.StatusOK)
-	h.tellEvent("agent:acme/ci-1", "job_started", of(""), http.StatusOK)
+	h.tellWrite("agent:acme/ci-1", "job_accepted", of(""))
+	h.tellWrite("agent:acme/ci-1", "job_started", of(""))
 	list := h.ask("agents/list-agents", agents+"?name=ci-1", all, http.StatusOK).list(t)
 	h.ask("agents/stop-agent", agents+"/"+fmt.Sprint(list[0]["id"])+"/stop", all, http.StatusNoContent)
 	b := h.build(builds + "/2")
 	if got := states(t, b); !strings.HasPrefix(got, "canceling canceling canceled") || b["cancel_reason"] != nil {
 		t.Errorf("stopped: %s, %v", got, b["cancel_reason"])
 	}
-	h.tellEvent("agent:acme/ci-1", "job_finished", of(`,"exit_status":255,"signal_reason":"agent_stop"`), http.StatusOK)
-	h.tellEvent("agent:acme/ci-1", "agent_disconnected", `{"organization":"acme","agent":"ci-1"}`, http.StatusOK)
+	h.tellWrite("agent:acme/ci-1", "job_finished", of(`,"exit_status":255,"signal_reason":"agent_stop"`))
+	h.tellWrite("agent:acme/ci-1", "agent_disconnected", `{"organization":"acme","agent":"ci-1"}`)
 	if got := h.build(builds + "/2"); got["state"] != "canceled" || got["finished_at"] == nil {
 		t.Errorf("in the end: %v", got["state"])
 	}

@@ -6,17 +6,17 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // The deployment mutations (card 370, docs/domain-deployments.md):
 // createDeployment, createDeploymentStatus and deleteDeployment over the
-// events REST's deployment writes append. None is recorded, so what they
+// what REST's deployment writes make. None is recorded, so what they
 // answer is believed: someone without write is FORBIDDEN as for the other
 // mutations, an ID that names nothing is NOT_FOUND, and deleting an active
 // deployment is UNPROCESSABLE with REST's words (inferred). What GitHub
@@ -26,19 +26,6 @@ import (
 // msgDeploymentActive is REST's 422 for deleting an active deployment
 // (reported; rest.msgDeploymentActive).
 const msgDeploymentActive = "We cannot delete an active deployment unless it is the only deployment in a given environment."
-
-// deploymentWriteRepo is the repository a deployment mutation writes to, once
-// the viewer may: write permission, which an App has as deployments write
-// (the domain checks it), else FORBIDDEN.
-func deploymentWriteRepo(ctx context.Context, repo orgproj.Repo, mutation string) error {
-	if !isBot(viewerOf(ctx)) && !repo.Permission.AtLeast(orgdomain.Write) {
-		return noPermission(viewerOf(ctx), mutation)
-	}
-	if repo.Archived {
-		return notImplementedArg("Mutation." + lowerFirst(mutation) + " on an archived repository")
-	}
-	return nil
-}
 
 func deploymentRefusals(ctx context.Context, mutation string, cases ...refusalCase) refusals {
 	field := "Mutation." + lowerFirst(mutation)
@@ -57,21 +44,21 @@ func deploymentRefusals(ctx context.Context, mutation string, cases ...refusalCa
 
 // writableDeployment is the deployment a mutation names by ID, once the
 // viewer may write it.
-func (r *Resolver) writableDeployment(ctx context.Context, id, mutation string) (orgproj.Repo, prproj.Deployment, error) {
+func (r *Resolver) writableDeployment(ctx context.Context, id, mutation string) (orgdb.Repo, prdb.Deployment, error) {
 	kind, repoID, n, err := ids.ParseRepoNode(id)
 	if err != nil || kind != ids.Deployment {
-		return orgproj.Repo{}, prproj.Deployment{}, nodeMissing(id)
+		return orgdb.Repo{}, prdb.Deployment{}, nodeMissing(id)
 	}
 	missing := "Could not resolve to a node with the global id of '" + id + "'."
 	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), repoID)
 	if err != nil {
-		return repo, prproj.Deployment{}, fail(err, missing)
+		return repo, prdb.Deployment{}, fail(err, missing)
 	}
 	d, err := r.pulls.Deployment(ctx, viewerOf(ctx), repoID, n)
 	if err != nil {
 		return repo, d, fail(err, missing)
 	}
-	return repo, d, deploymentWriteRepo(ctx, repo, mutation)
+	return repo, d, r.mayWriteRepo(ctx, mutation, repo, id, orgdomain.Write)
 }
 
 // CreateDeployment is REST's repos/create-deployment, of a ref named by its
@@ -96,7 +83,7 @@ func (m mutationResolver) CreateDeployment(ctx context.Context, input model.Crea
 	if refRepo.ID != repo.ID {
 		return nil, notImplementedArg("Mutation.createDeployment with a ref of another repository")
 	}
-	if err := deploymentWriteRepo(ctx, repo, mutation); err != nil {
+	if err := m.r.mayWriteRepo(ctx, mutation, repo, input.RepositoryID, orgdomain.Write); err != nil {
 		return nil, err
 	}
 	prefix, name := refSplit(g.Name)
@@ -115,11 +102,11 @@ func (m mutationResolver) CreateDeployment(ctx context.Context, input model.Crea
 	if err != nil {
 		return nil, err
 	}
-	ev, err := m.r.commandEvent(ctx, "Mutation.createDeployment", p, deploymentRefusals(ctx, mutation))
+	w, err := m.r.commandWrite(ctx, "Mutation.createDeployment", p, deploymentRefusals(ctx, mutation))
 	if err != nil {
 		return nil, err
 	}
-	d, err := m.r.pulls.Deployment(ctx, viewerOf(ctx), repo.ID, ev.Seq)
+	d, err := m.r.pulls.Deployment(ctx, viewerOf(ctx), repo.ID, w.Seq)
 	if err != nil {
 		return nil, fmt.Errorf("twin: the deployment just created: %w", err)
 	}
@@ -194,7 +181,7 @@ func (m mutationResolver) CreateDeploymentStatus(ctx context.Context, input mode
 	if input.LogURL != nil && *input.LogURL != "" {
 		p.LogURL = input.LogURL
 	}
-	ev, err := m.r.commandEvent(ctx, "Mutation.createDeploymentStatus", p, deploymentRefusals(ctx, mutation))
+	w, err := m.r.commandWrite(ctx, "Mutation.createDeploymentStatus", p, deploymentRefusals(ctx, mutation))
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +193,7 @@ func (m mutationResolver) CreateDeploymentStatus(ctx context.Context, input mode
 	if err != nil {
 		return nil, err
 	}
-	st, err := m.r.pulls.DeploymentStatus(ctx, v, repo.ID, d.ID, ev.Seq)
+	st, err := m.r.pulls.DeploymentStatus(ctx, v, repo.ID, d.ID, w.Seq)
 	if err != nil {
 		return nil, fmt.Errorf("twin: the deployment status just created: %w", err)
 	}

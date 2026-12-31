@@ -8,69 +8,44 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types of what is reported of a job.
+// Write types of what is reported of a job.
 const (
-	TypeJobAccepted   eventlog.Type = "job_accepted"
-	TypeJobStarted    eventlog.Type = "job_started"
-	TypeJobLogWritten eventlog.Type = "job_log_written"
-	TypeJobFinished   eventlog.Type = "job_finished"
+	TypeJobAccepted   write.Type = "job_accepted"
+	TypeJobStarted    write.Type = "job_started"
+	TypeJobLogWritten write.Type = "job_log_written"
+	TypeJobFinished   write.Type = "job_finished"
 )
 
 // MaxLog is "the maximum file size of a job's log" (docs/buildkite.md, B6).
 const MaxLog = 1024 << 20
 
-// JobRef names a job of a build.
-type JobRef struct {
-	BuildRef
-
-	// Job is its number in the build: how many were made before it. It says nothing of
-	// where the job is listed, and an upload changes it for none. It has to be said.
-	Job *int `json:"job"`
-}
-
-// job is the build and its job.
-func (d *Domain) job(r JobRef) (*build, *job, error) {
-	b, err := d.build(r.BuildRef)
-	if err != nil {
-		return nil, nil, err
-	}
-	if r.Job == nil {
-		return nil, nil, fmt.Errorf("%w: which job of build %d isn't said", eventlog.ErrInvalid, r.Build)
-	}
-	if *r.Job < 0 || *r.Job >= len(b.made) {
-		return nil, nil, missing(NoJob, "build %d of %s has no job %d", r.Build, r.Pipeline, *r.Job)
-	}
-	j := b.made[*r.Job]
-	if j == nil {
-		return nil, nil, missing(NoJob, "job %d of build %d of %s was replaced by an upload", *r.Job, r.Build, r.Pipeline)
-	}
-	return b, j, nil
-}
-
 // reported is the build and its job, if whoever reports it may, and the job is in one
 // of the states it has to be in. The agent that took a job reports of it, and the
 // harness of any.
-func (d *Domain) reported(ev eventlog.Event, r JobRef, what string, from ...jobs.State) (*build, *job, error) {
-	b, j, err := d.job(r)
-	if err != nil {
-		return nil, nil, err
+func reported(db statedb.DB, w write.Write, r JobRef, what string, from ...jobs.State) (b build, j job, err error) {
+	if b, j, err = r.find(db); err != nil {
+		return b, j, err
 	}
-	switch a := d.agents[ev.Actor]; {
-	case ev.Actor == eventlog.HarnessActor:
-	case !strings.HasPrefix(ev.Actor, orgdomain.AgentPrefix):
-		return nil, nil, fmt.Errorf("%w: %q can't report of a job: agents do, and the harness", eventlog.ErrNotAllowed, ev.Actor)
-	case AgentName(r.Organization, ev.Actor) == "":
-		return nil, nil, fmt.Errorf("%w: %q is no agent of %s's", eventlog.ErrNotAllowed, ev.Actor, r.Organization)
-	case a == nil:
-		return nil, nil, fmt.Errorf("%w: %q isn't connected", eventlog.ErrReference, ev.Actor)
-	case j.now.State.AtWork() && j.agent != a:
-		return nil, nil, fmt.Errorf("%w: job %d isn't %q's", eventlog.ErrNotAllowed, *r.Job, ev.Actor)
+	name := AgentName(r.Organization, w.Actor)
+	a, there := agentNamed(db, r.Organization, name)
+	switch {
+	case w.Actor == write.HarnessActor:
+	case !strings.HasPrefix(w.Actor, orgdomain.AgentPrefix):
+		return b, j, fmt.Errorf("%w: %q can't report of a job: agents do, and the harness", write.ErrNotAllowed, w.Actor)
+	case name == "":
+		return b, j, fmt.Errorf("%w: %q is no agent of %s's", write.ErrNotAllowed, w.Actor, r.Organization)
+	case !there:
+		return b, j, fmt.Errorf("%w: %q isn't connected", write.ErrReference, w.Actor)
+	case j.state.AtWork() && (j.agent == nil || *j.agent != a.id):
+		return b, j, fmt.Errorf("%w: job %d isn't %q's", write.ErrNotAllowed, *r.Job, w.Actor)
 	}
-	if now := j.now.State; !slices.Contains(from, now) {
-		return nil, nil, fmt.Errorf("%w: job %d is %s, and can't be %s", eventlog.ErrInvalid, *r.Job, now, what)
+	if !slices.Contains(from, j.state) {
+		return b, j, fmt.Errorf("%w: job %d is %s, and can't be %s", write.ErrInvalid, *r.Job, j.state, what)
 	}
 	return b, j, nil
 }
@@ -78,61 +53,59 @@ func (d *Domain) reported(ev eventlog.Event, r JobRef, what string, from ...jobs
 // working are the states of a job whose command runs, or is being stopped.
 func working() []jobs.State { return []jobs.State{jobs.Running, jobs.Canceling, jobs.TimingOut} }
 
-func (d *Domain) report(r JobRef, change func(b *build, j *job)) {
-	if b, j, err := d.job(r); err == nil {
-		change(b, j)
-		d.derive(b)
-	}
+// report writes what was reported of the job.
+func (r JobRef) report(tx statedb.Tx, w write.Write, set string, args ...any) {
+	b, j := r.checked(tx)
+	tx.Exec(`UPDATE jobs SET `+set+` WHERE id = ?`, append(args, j.id)...)
+	derive(tx, w, b.id, cause{})
 }
 
 // JobAccepted is an agent taking a job that is scheduled. By the harness, it says
 // nothing of which agent did.
 type JobAccepted struct{ JobRef }
 
-// EventType implements eventlog.Payload.
-func (JobAccepted) EventType() eventlog.Type { return TypeJobAccepted }
+// WriteType implements write.Payload.
+func (JobAccepted) WriteType() write.Type { return TypeJobAccepted }
 
-func (p JobAccepted) check(d *Domain, ev eventlog.Event) error {
-	b, j, err := d.reported(ev, p.JobRef, "accepted", jobs.Scheduled)
+func checkJobAccepted(db statedb.DB, w write.Write, p JobAccepted) error {
+	b, j, err := reported(db, w, p.JobRef, "accepted", jobs.Scheduled)
 	if err != nil {
 		return err
 	}
-	if j.queue != "" && d.pipes.Dispatch(b.cluster).Queues[j.queue] {
-		return fmt.Errorf("%w: dispatch of queue %q is paused", eventlog.ErrInvalid, j.queue)
+	if j.paused {
+		return fmt.Errorf("%w: dispatch of queue %q is paused", write.ErrInvalid, j.queueKey)
 	}
-	if a := d.agents[ev.Actor]; a != nil {
-		return d.takes(a, b, j, ev.At)
+	if a, there := agentNamed(db, p.Organization, AgentName(p.Organization, w.Actor)); there {
+		return a.takes(b, j, w.At)
 	}
 	return nil
 }
 
-func (p JobAccepted) apply(d *Domain, ev eventlog.Event) {
-	d.report(p.JobRef, func(b *build, j *job) {
-		j.report.Accepted = true
-		if a := d.agents[ev.Actor]; a != nil {
-			j.agent, a.job, a.build = a, j, b
-			a.pipeline, _, _ = d.pipes.Buildable(p.Organization, p.Pipeline)
-		}
-		d.rules.Take(ev.At, b.id(j))
-		if due, ok := d.rules.Of(b.id(j)); ok && due.Outcome != nil && due.Outcome.ending().neverRan() {
-			d.rules.Start(ev.At, b.id(j)) // nobody will say that it did
-		}
-	})
+func applyJobAccepted(tx statedb.Tx, w write.Write, p JobAccepted) {
+	b, j := p.checked(tx)
+	a, there := agentNamed(tx.DB, p.Organization, AgentName(p.Organization, w.Actor))
+	tx.Exec(`UPDATE jobs SET accepted_at = ?, agent_id = iif(?, ?, NULL) WHERE id = ?`, statedb.FormatTime(w.At), there, a.id, j.id)
+	id := runnerJob(j.id)
+	runners.Take(tx, w.At, id)
+	if due, ok := runners.Of[Outcome](tx.DB, id); ok && due.Outcome != nil && due.Outcome.ending().neverRan() {
+		runners.Start(tx, w.At, id) // nobody will say that it did
+	}
+	derive(tx, w, b.id, cause{})
 }
 
 // JobStarted is an agent beginning a job that it took.
 type JobStarted struct{ JobRef }
 
-// EventType implements eventlog.Payload.
-func (JobStarted) EventType() eventlog.Type { return TypeJobStarted }
+// WriteType implements write.Payload.
+func (JobStarted) WriteType() write.Type { return TypeJobStarted }
 
-func (p JobStarted) check(d *Domain, ev eventlog.Event) error {
-	_, _, err := d.reported(ev, p.JobRef, "started", jobs.Accepted)
+func checkJobStarted(db statedb.DB, w write.Write, p JobStarted) error {
+	_, _, err := reported(db, w, p.JobRef, "started", jobs.Accepted)
 	return err
 }
 
-func (p JobStarted) apply(d *Domain, ev eventlog.Event) {
-	d.report(p.JobRef, func(b *build, j *job) { j.report.Started, j.started, b.told.Started = true, ev.At, true })
+func applyJobStarted(tx statedb.Tx, w write.Write, p JobStarted) {
+	p.report(tx, w, `started_at = ?, (uploads_env, unblocker_id) = (SELECT uploads_env, unblocker_id FROM builds WHERE id = jobs.build_id)`, statedb.FormatTime(w.At))
 }
 
 // JobLogWritten is a job that runs writing to its log: what it wrote since the last
@@ -144,36 +117,40 @@ type JobLogWritten struct {
 	Log blob.Content `json:"log"`
 }
 
-// EventType implements eventlog.Payload.
-func (JobLogWritten) EventType() eventlog.Type { return TypeJobLogWritten }
+// WriteType implements write.Payload.
+func (JobLogWritten) WriteType() write.Type { return TypeJobLogWritten }
 
 // Blobs implements blob.Namer.
 func (p JobLogWritten) Blobs() []blob.Ref { return []blob.Ref{p.Log.Ref} }
 
-func (p JobLogWritten) check(d *Domain, ev eventlog.Event) error {
-	_, j, err := d.reported(ev, p.JobRef, "writing a log", working()...)
+func checkJobLogWritten(db statedb.DB, w write.Write, p JobLogWritten) error {
+	_, j, err := reported(db, w, p.JobRef, "writing a log", working()...)
 	if err != nil {
 		return err
 	}
 	if p.Log.Digest == "" {
-		return fmt.Errorf("%w: there is no log", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: there is no log", write.ErrInvalid)
 	}
-	return d.checkLog(j, p.Log)
+	return checkLog(db, j.log, p.Log)
 }
 
-func (p JobLogWritten) apply(d *Domain, _ eventlog.Event) {
-	if _, j, err := d.job(p.JobRef); err == nil {
-		j.log += p.Log.Size
-	}
+func applyJobLogWritten(tx statedb.Tx, w write.Write, p JobLogWritten) {
+	_, j := p.checked(tx)
+	addLog(tx, w, j.id, p.Log)
 }
 
-// checkLog refuses what a job can't add to its log.
-func (d *Domain) checkLog(j *job, log blob.Content) error {
-	if err := d.checkContent(log); err != nil {
+func addLog(tx statedb.Tx, w write.Write, job int64, log blob.Content) {
+	tx.Exec(`INSERT INTO log_parts (id, job_id, digest, size, written_at) VALUES (?, ?, ?, ?, ?)`, w.Seq, job, string(log.Digest), log.Size, statedb.FormatTime(w.At))
+	tx.Exec(`UPDATE jobs SET log_size = log_size + ? WHERE id = ?`, log.Size, job)
+}
+
+// checkLog refuses what a job can't add to its log, of which there are so many bytes.
+func checkLog(db statedb.DB, there int64, log blob.Content) error {
+	if err := checkContent(db, log); err != nil {
 		return err
 	}
-	if j.log+log.Size > MaxLog { // "Pipelines cancels jobs whose logs exceed the per-job limit"
-		return fmt.Errorf("%w: %w: a log over 1,024 MiB, which cancels its job", eventlog.ErrInvalid, orgdomain.ErrNotImplemented)
+	if there+log.Size > MaxLog { // "Pipelines cancels jobs whose logs exceed the per-job limit"
+		return fmt.Errorf("%w: %w: a log over 1,024 MiB, which cancels its job", write.ErrInvalid, orgdomain.ErrNotImplemented)
 	}
 	return nil
 }
@@ -192,8 +169,8 @@ type JobFinished struct {
 	Log *blob.Content `json:"log,omitempty"`
 }
 
-// EventType implements eventlog.Payload.
-func (JobFinished) EventType() eventlog.Type { return TypeJobFinished }
+// WriteType implements write.Payload.
+func (JobFinished) WriteType() write.Type { return TypeJobFinished }
 
 // Blobs implements blob.Namer.
 func (p JobFinished) Blobs() []blob.Ref {
@@ -203,12 +180,12 @@ func (p JobFinished) Blobs() []blob.Ref {
 	return []blob.Ref{p.Log.Ref}
 }
 
-func (p JobFinished) check(d *Domain, ev eventlog.Event) error {
+func checkJobFinished(db statedb.DB, w write.Write, p JobFinished) error {
 	from := working()
 	if p.Ending().neverRan() {
 		from = append(from, jobs.Accepted)
 	}
-	_, j, err := d.reported(ev, p.JobRef, "finished", from...)
+	_, j, err := reported(db, w, p.JobRef, "finished", from...)
 	if err != nil {
 		return err
 	}
@@ -216,7 +193,7 @@ func (p JobFinished) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	if p.Log != nil {
-		if err := d.checkLog(j, *p.Log); err != nil {
+		if err := checkLog(db, j.log, *p.Log); err != nil {
 			return err
 		}
 	}
@@ -232,13 +209,10 @@ func (p JobFinished) Ending() Ending {
 	return Ending{Exit: p.ExitStatus, Signal: p.Signal, Reason: p.SignalReason}
 }
 
-func (p JobFinished) apply(d *Domain, ev eventlog.Event) {
-	b, j, err := d.job(p.JobRef)
-	if err != nil {
-		return
-	}
+func applyJobFinished(tx statedb.Tx, w write.Write, p JobFinished) {
+	b, j := p.checked(tx)
 	if p.Log != nil {
-		j.log += p.Log.Size
+		addLog(tx, w, j.id, *p.Log)
 	}
-	d.end(b, j, p.Ending(), ev.At)
+	b.end(tx, w, j, p.Ending())
 }

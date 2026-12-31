@@ -6,6 +6,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const checkSuitesPath = "/repos/acme/api/check-suites"
@@ -46,11 +49,11 @@ func TestCheckSuiteRESTLifecycle(t *testing.T) {
 			if read.Raw != create.Raw {
 				t.Errorf("GET and create differ: %s vs %s", read.Raw, create.Raw)
 			}
-			before := len(f.tw.EventsAfter(0))
+			before := len(f.tw.WritesAfter(0))
 			duplicate := f.send(http.MethodPost, checkWriter, checkSuitesPath, body, h...)
 			wantStatus(t, duplicate, http.StatusOK, "")
-			if duplicate.Raw != create.Raw || len(f.tw.EventsAfter(0)) != before {
-				t.Fatalf("an existing suite must be returned without an event: %s", duplicate.Raw)
+			if duplicate.Raw != create.Raw || len(f.tw.WritesAfter(0)) != before {
+				t.Fatalf("an existing suite must be returned without a write: %s", duplicate.Raw)
 			}
 			testSuiteRerequests(t, f, version, path, suite["id"], sha)
 			testSuiteCreateRefusals(t, f, h, body)
@@ -73,10 +76,10 @@ func checkSuitePRAndFlags(t *testing.T, suite map[string]any) {
 func testSuiteCreateRefusals(t *testing.T, f *fixture, headers []string, valid string) {
 	t.Helper()
 	addCheckApp(f, "rest-checks-reader", "read")
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"metadata-missing","name":"No homepage","owner":"acme","permissions":{"checks":"write"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"metadata-missing","org":"acme","repository_selection":"all","permissions":{"checks":"write"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"metadata-missing-token","login":"metadata-missing[bot]"}}`)
-	before := len(f.tw.EventsAfter(0))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "metadata-missing", Name: "No homepage", Owner: "acme", Permissions: map[string]string{"checks": "write"}}),
+		write.By("owen", orgdomain.AppInstalled{App: "metadata-missing", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": "write"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "metadata-missing-token", Login: "metadata-missing[bot]"}))
+	before := len(f.tw.WritesAfter(0))
 	for _, tc := range []struct {
 		actor, body string
 		status      int
@@ -89,8 +92,8 @@ func testSuiteCreateRefusals(t *testing.T, f *fixture, headers []string, valid s
 	} {
 		wantStatus(t, f.send(http.MethodPost, tc.actor, checkSuitesPath, tc.body, headers...), tc.status, "")
 	}
-	if len(f.tw.EventsAfter(0)) != before {
-		t.Fatal("refused create-suite appended an event")
+	if len(f.tw.WritesAfter(0)) != before {
+		t.Fatal("refused create-suite made a write")
 	}
 }
 
@@ -116,9 +119,9 @@ func testSuiteRerequests(t *testing.T, f *fixture, version, path string, id any,
 		t.Errorf("suite run link: %s", peers.Raw)
 	}
 	runPath := checkPath(t, run, "url")
-	before := len(f.tw.EventsAfter(0))
+	before := len(f.tw.WritesAfter(0))
 	wantStatus(t, f.send(http.MethodPost, secondCheckWriter, runPath+"/rerequest", "", h...), http.StatusForbidden, "")
-	if len(f.tw.EventsAfter(0)) != before {
+	if len(f.tw.WritesAfter(0)) != before {
 		t.Fatal("another App rerequested a run")
 	}
 	assertSuiteReset(t, f, "alice", runPath+"/rerequest", path, runPath, h)
@@ -164,7 +167,7 @@ func assertRerequestRefused(t *testing.T, f *fixture, target, suitePath, detail 
 	t.Helper()
 	before := f.get("", suitePath, h...)
 	wantStatus(t, before, http.StatusOK, "")
-	count := len(f.tw.EventsAfter(0))
+	count := len(f.tw.WritesAfter(0))
 	r := f.send(http.MethodPost, checkWriter, target+"/rerequest", "", h...)
 	wantStatus(t, r, http.StatusNotImplemented, "")
 	if message := str(t, r.object(t), "message"); !strings.Contains(message, detail) {
@@ -172,8 +175,8 @@ func assertRerequestRefused(t *testing.T, f *fixture, target, suitePath, detail 
 	}
 	after := f.get("", suitePath, h...)
 	wantStatus(t, after, http.StatusOK, "")
-	if len(f.tw.EventsAfter(0)) != count || after.Raw != before.Raw {
-		t.Fatalf("refusal changed the log or suite: %s vs %s", after.Raw, before.Raw)
+	if len(f.tw.WritesAfter(0)) != count || after.Raw != before.Raw {
+		t.Fatalf("refusal changed the suite: %s vs %s", after.Raw, before.Raw)
 	}
 }
 
@@ -247,7 +250,7 @@ func checkSuiteList(t *testing.T, response reply, count int, id any) {
 func testSuitePreferences(t *testing.T, f *fixture, headers []string, appID any) {
 	t.Helper()
 	path := checkSuitesPath + "/preferences"
-	before := len(f.tw.EventsAfter(0))
+	before := len(f.tw.WritesAfter(0))
 	setting := fmt.Sprintf(`{"app_id":%.0f,"setting":false}`, appID)
 	body := func(entries string) string { return `{"auto_trigger_checks":[` + entries + `]}` }
 	valid := body(setting)
@@ -262,8 +265,8 @@ func testSuitePreferences(t *testing.T, f *fixture, headers []string, appID any)
 	for _, empty := range []string{`{}`, `{"auto_trigger_checks":[]}`} {
 		wantStatus(t, f.send(http.MethodPatch, "owen", path, empty, headers...), http.StatusOK, "")
 	}
-	if len(f.tw.EventsAfter(0)) != before {
-		t.Fatal("refused or empty preferences request appended an event")
+	if len(f.tw.WritesAfter(0)) != before {
+		t.Fatal("refused or empty preferences request made a write")
 	}
 	resp := f.send(http.MethodPatch, "owen", path, valid, headers...)
 	wantStatus(t, resp, http.StatusOK, "")

@@ -148,4 +148,12 @@ func TestCreateUsingTemplate(t *testing.T) {
 	}
 	wantStatus(t, f.send(http.MethodPost, world.Dana, "/repos/acme/api/generate", `{"name":"kit"}`), http.StatusNotImplemented, "")
 	wantStatus(t, f.send(http.MethodPost, world.Dana, "/repos/acme/api/generate", `{"name":"kit2","owner":"acme"}`), http.StatusForbidden, "")
+
+	// Of a template with no commits comes an empty repository, pushed as it was made, as any new one.
+	wantStatus(t, f.send(http.MethodPost, world.Dana, "/user/repos", `{"name":"blank","is_template":true}`), http.StatusCreated, "")
+	r = f.send(http.MethodPost, world.Dana, "/repos/dana/blank/generate", `{"name":"blank2"}`)
+	wantStatus(t, r, http.StatusCreated, "")
+	if o := r.object(t); o["pushed_at"] != o["created_at"] || o["pushed_at"] == nil {
+		t.Errorf("made of nothing: %s", r.Raw)
+	}
 }

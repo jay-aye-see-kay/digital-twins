@@ -22,13 +22,13 @@ jobs: {notify: {runs-on: x, steps: [{run: make notify}]}}
 // below it is merged with it; then somebody pushes a pull request's branch to main with git.
 // A release bot, an App, hears of each as `closed` with `merged`, and reads who merged it,
 // when and by which commit over REST and GraphQL and on its timeline; a workflow on `closed`
-// runs for each. Main pushed back leaves them merged. The saved log loads the same.
+// runs for each. Main pushed back leaves them merged.
 //
 // Documented: that "a pull request can be marked as merged if its head branch commits become
 // reachable from the base branch outside that pull request", by another pull request or a
 // push. Believed: who and which commit. No recording.
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/about-pull-request-merges#indirect-merges
-func TestConsumerSeesAPullMergedAnotherWay(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerSeesAPullMergedAnotherWay(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	h := newPullHooks(t, "http://127.0.0.1:9/hook", WithGitDir(t.TempDir()))
@@ -93,11 +93,5 @@ func TestConsumerSeesAPullMergedAnotherWay(t *testing.T) { //nolint:funlen // on
 	}
 	if r := h.f.do(http.MethodPatch, ledgerAPI+"/pulls/"+pushed, world.Token(world.Alice), `{"state":"open"}`); r.status < http.StatusBadRequest {
 		t.Errorf("reopened: %d %s", r.status, r.body)
-	}
-	again := serveEventsAs(t, h.f.srv.URL, []byte(h.f.do(http.MethodGet, "/_twin/events", "", "").body), h.f.twin.ReadClock().Now)
-	for _, path := range []string{"/pulls/" + below, "/pulls/" + pushed, "/issues/" + pushed + "/timeline", "/actions/runs"} {
-		if was, is := h.f.do(http.MethodGet, ledgerAPI+path, world.Token(world.Alice), ""), again.do(http.MethodGet, ledgerAPI+path, world.Token(world.Alice), ""); was.status != http.StatusOK || was.body != strings.ReplaceAll(is.body, again.srv.URL, h.f.srv.URL) {
-			t.Errorf("%s of the saved log isn't as it was: %d", path, was.status)
-		}
 	}
 }

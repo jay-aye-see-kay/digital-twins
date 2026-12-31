@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
 )
 
 // npmHost is GitHub's npm registry, as containerHost is its containers'.
 const npmHost = "https://npm.pkg.github.com"
 
 // npmVersionPayload adds an npm version's own members to it.
-func (s *service) npmVersionPayload(ctx context.Context, x *exchange, b *obj, pkg pkgproj.Package, v pkgproj.Version, event string) error {
+func (s *service) npmVersionPayload(ctx context.Context, x *exchange, b *obj, pkg pkgdb.Package, v pkgdb.Version, event string) error {
 	n := pkg.FullName()
 	manifest, err := s.packages.NPMManifest(ctx, x.viewer, n, v.ID)
 	if err != nil {

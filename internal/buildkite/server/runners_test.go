@@ -1,8 +1,6 @@
 package server_test
 
 import (
-	"bytes"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +11,6 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
@@ -22,8 +19,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // rule scripts a runner rule.
@@ -42,19 +39,19 @@ func (h pipedFixture) held(why string, jobs int) {
 	}
 }
 
-// ran is what the log says that runners did since an event, each a job's number, what, and
+// ran is what runners did since a write, each a job's number, what, and
 // when: seconds after madeAt.
 func (h pipedFixture) ran(after int64) string {
 	h.t.Helper()
-	h.twin.Status()
-	events := h.twin.EventsAfter(after)
-	out := make([]string, 0, len(events))
-	for _, ev := range events {
+	h.seq()
+	writes := h.wrote(after)
+	out := make([]string, 0, len(writes))
+	for _, w := range writes {
 		var (
 			job  *int
 			what string
 		)
-		switch p := ev.Payload.(type) {
+		switch p := w.Payload.(type) {
 		case builddomain.JobAccepted:
 			job, what = p.Job, "accepted"
 		case builddomain.JobStarted:
@@ -67,36 +64,29 @@ func (h pipedFixture) ran(after int64) string {
 		default:
 			continue
 		}
-		if name := builddomain.AgentName("acme", ev.Actor); name != "" {
+		if name := builddomain.AgentName("acme", w.Actor); name != "" {
 			what += " by " + name
 		}
-		out = append(out, fmt.Sprintf("%d %s at %d", *job, what, int(ev.At.Sub(madeAt()).Seconds())))
+		out = append(out, fmt.Sprintf("%d %s at %d", *job, what, int(w.At.Sub(madeAt()).Seconds())))
 	}
 	return strings.Join(out, ", ")
 }
 
-// sameAgain loads the saved log into another twin, which has to go on as this one does.
+// sameAgain has a twin go on from an image of this one, as this one does.
 func (h pipedFixture) sameAgain(later time.Duration) {
 	h.t.Helper()
-	save := func(f *fixture) string {
+	is := func(f *fixture) string {
 		h.t.Helper()
-		return f.send(http.MethodGet, "/_twin/events", "", "").raw + f.send(http.MethodGet, control.RunnersPath, "", "").raw + f.send(http.MethodGet, "/_twin/status", "", "").raw
+		return f.send(http.MethodGet, control.RunnersPath, "", "").raw + f.send(http.MethodGet, "/__control/status", "", "").raw +
+			strings.ReplaceAll(f.send(http.MethodGet, "/v2/builds?per_page=100", "Bearer "+all, "").raw, f.url, "")
 	}
-	var log bytes.Buffer
-	if err := h.twin.Save(&log); err != nil {
-		h.t.Fatal(err)
-	}
-	clk, err := clock.NewManual(h.twin.ReadClock().Now)
+	img, err := h.twin.Image()
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	blobs, err := h.twin.Blobs()
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	again := pipedFixture{fixture: loadWith(h.t, log.Bytes(), clk, blobs)}
-	for _, when := range []string{"loaded", "and later"} {
-		if was, is := save(h.fixture), save(again.fixture); is != was {
+	again := pipedFixture{fixture: loadConfig(h.t, twin.Config{Clock: manual(h.t), From: statedb.ImageOf(img.Bytes())})}
+	for _, when := range []string{"at first", "and later"} {
+		if was, is := is(h.fixture), is(again.fixture); is != was {
 			h.t.Errorf("%s:\n%s\nwant\n%s", when, is, was)
 		}
 		h.advance(later)
@@ -108,7 +98,7 @@ func (h pipedFixture) sameAgain(later time.Duration) {
 // nobody telling the twin what its agents do: a harness has set rules. The build's first job
 // uploads the rest, its tests fail once and are retried by their step, and it leaves a log
 // and an artifact (https://buildkite.com/docs/pipelines/configure/dynamic-pipelines).
-func TestConsumerIsServedByARunnerRule(t *testing.T) { //nolint:funlen // one story
+func TestConsumerIsServedByARunnerRule(t *testing.T) {
 	t.Parallel()
 	h := built(t, func(_ *story.World, acme *story.Organization) {
 		acme.Pipeline("Up", "Linux", repo, "steps: [{label: ':pipeline:', command: buildkite-agent pipeline upload}]")
@@ -188,7 +178,7 @@ func TestRulesStopTheirJobs(t *testing.T) {
 	t.Parallel()
 	const stopping = "steps: [{command: a, key: a}, {command: b, key: b, timeout_in_minutes: 1, retry: {automatic: {signal_reason: cancel, limit: 1}}}, {command: c, key: c}, {command: d, key: d, timeout_in_minutes: 1}, {command: e, key: e}]"
 	h, at := builtOf(t, stopping)
-	last := h.twin.Status().Seq
+	last := h.seq()
 	h.rule(`{"name":"b","labels":["retry=0"],"start_after":1,"run_for":3600,"outcome":{"exit_status":0,"log":"never"}}`)
 	h.rule(`{"name":"b","start_after":1,"run_for":60,"outcome":{"exit_status":0}}`) // as long as it may
 	h.rule(`{"name":"d","start_after":1}`)
@@ -216,7 +206,7 @@ func TestRulesStopTheirJobs(t *testing.T) {
 	}
 	if got, want := h.ran(last), "0 accepted at 1, 0 started at 1, 1 accepted at 1, 1 started at 1, 2 accepted at 1, 2 started at 1, 3 accepted at 1, 3 started at 1, "+
 		"0 ended -1 cancel at 11, 1 ended -1 cancel at 61, 5 accepted at 62, 5 started at 62, 3 ended -1 cancel at 71, 5 ended 0 at 122, 2 ended -1 cancel at 611"; got != want {
-		t.Errorf("the log has\n%s\nwant\n%s", got, want)
+		t.Errorf("the writes are\n%s\nwant\n%s", got, want)
 	}
 	if left := h.ask("jobs/get-job-log", orgJobs+fmt.Sprint(list[0]["id"])+"/log", "reads", http.StatusOK).object(t)["content"]; left != "" {
 		t.Errorf("a stopped job's log: %q", left)
@@ -228,20 +218,20 @@ func TestRulesStopTheirJobs(t *testing.T) {
 // could take it, and it waits for one. Jobs go by "1. Job priority … 2. Date and time
 // scheduled … 3. Upload order", and of the agents that could take one first those with the
 // highest priority, and then who "most recently completed jobs successfully".
-func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
+func TestRulesAndAgents(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, "steps: [{command: a}, {command: b, priority: 2}, {command: c, agents: {queue: big}}, {command: d, priority: -1}, {command: e, agents: {os: mac}}]")
-	last := h.twin.Status().Seq
+	last := h.seq()
 	agent := func(name, more string) {
 		t.Helper()
-		h.tellEvent("twin", "agent_connected", `{"organization":"acme","cluster":"Linux","name":"`+name+`"`+more+`}`, http.StatusOK)
+		h.tellWrite("twin", "agent_connected", `{"organization":"acme","cluster":"Linux","name":"`+name+`"`+more+`}`)
 	}
 	does := func(want string) {
 		t.Helper()
 		if got := h.ran(last); got != want {
-			t.Errorf("the log has\n%s\nwant\n%s", got, want)
+			t.Errorf("the writes are\n%s\nwant\n%s", got, want)
 		}
-		last = h.twin.Status().Seq
+		last = h.seq()
 	}
 	h.rule(`{"runner":"ci-*","run_for":10,"outcome":{"exit_status":0}}`)
 	agent("other", "")
@@ -276,7 +266,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 
 	// A paused agent takes nothing until its pause is over, and then at once. One that is told to
 	// stop finishes what it has.
-	last = h.twin.Status().Seq
+	last = h.seq()
 	ids := map[string]string{}
 	for _, a := range h.ask("agents/list-agents", agents, "reads", http.StatusOK).list(t) {
 		ids[fmt.Sprint(a["name"])] = fmt.Sprint(a["id"])
@@ -302,7 +292,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 	agent("ci-4", "")
 	make1()
 	h.advance(time.Second)
-	h.tellEvent("twin", "agent_lost", `{"organization":"acme","agent":"ci-4"}`, http.StatusOK)
+	h.tellWrite("twin", "agent_lost", `{"organization":"acme","agent":"ci-4"}`)
 	h.advance(time.Minute)
 	does("0 accepted by ci-4 at 3735, 0 started by ci-4 at 3735")
 	h.sameAgain(time.Hour)
@@ -314,7 +304,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 func TestRulesAndAPausedQueue(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, "steps: [{command: a}, {command: b, priority: 1, depends_on: []}, wait, {command: c}, {command: d, priority: 1}]")
-	last := h.twin.Status().Seq
+	last := h.seq()
 	h.rule(`{"run_for":10,"outcome":{"exit_status":0}}`)
 	h.advance(5 * time.Second)
 	job := jobsOf(t, h.build(at))[0]
@@ -326,7 +316,7 @@ func TestRulesAndAPausedQueue(t *testing.T) {
 	h.advance(time.Hour)
 	if got, want := h.ran(last), "1 accepted at 0, 1 started at 0, 0 accepted at 0, 0 started at 0, 1 ended 0 at 10, 0 ended 0 at 10, "+
 		"4 accepted at 3605, 4 started at 3605, 3 accepted at 3605, 3 started at 3605, 4 ended 0 at 3615, 3 ended 0 at 3615"; got != want {
-		t.Errorf("the log has\n%s\nwant\n%s", got, want)
+		t.Errorf("the writes are\n%s\nwant\n%s", got, want)
 	}
 	h.sameAgain(time.Hour)
 }
@@ -343,15 +333,15 @@ func TestRetriesGoToAnAgent(t *testing.T) {
 				Pipeline("P", "Linux", repo, "steps: [{command: a, agents: {queue: own}, retry: {automatic: {limit: 2}}}]")
 			acme.Build("p", "main", "HEAD", "ci-2 did well").By("ci-2").Run(0, 0)
 		})
-		last := h.twin.Status().Seq
+		last := h.seq()
 		h.rule(`{"runner":"*","run_for":10,"outcome":{"exit_status":1}}`)
 		h.tell("builds/create-build", pipelines+"/p/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
 		h.advance(time.Minute)
-		h.twin.Status()
+		h.seq()
 		var by []string
-		for _, ev := range h.twin.EventsAfter(last) {
-			if ev.Type() == builddomain.TypeJobAccepted {
-				by = append(by, builddomain.AgentName("acme", ev.Actor))
+		for _, wr := range h.wrote(last) {
+			if wr.Type() == builddomain.TypeJobAccepted {
+				by = append(by, builddomain.AgentName("acme", wr.Actor))
 			}
 		}
 		if got := strings.Join(by, " "); got != want {
@@ -364,12 +354,12 @@ func TestRetriesGoToAnAgent(t *testing.T) {
 func TestJobsThatNeverRan(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, "steps: [{command: a, retry: {automatic: {signal_reason: agent_refused, exit_status: -1, limit: 1}}}]")
-	last := h.twin.Status().Seq
+	last := h.seq()
 	h.rule(`{"times":1,"run_for":5,"outcome":{"exit_status":-1,"signal_reason":"agent_refused"}}`)
 	h.rule(`{"run_for":5,"outcome":{"exit_status":0}}`)
 	h.advance(time.Minute)
 	if got := h.ran(last); got != "0 accepted at 0, 0 ended -1 agent_refused at 5, 1 accepted at 5, 1 started at 5, 1 ended 0 at 10" {
-		t.Errorf("the log has %s", got)
+		t.Errorf("the writes are %s", got)
 	}
 	if first := jobsOf(t, h.build(at+"?include_retried_jobs=true"))[0]; first["started_at"] != nil || first["state"] != "failed" {
 		t.Errorf("it is %v, started at %v", first["state"], first["started_at"])
@@ -443,7 +433,6 @@ func TestRulesThatCantBe(t *testing.T) {
 		{`{"exit_status":0,"artifacts":[{"path":"../x","mime_type":"a/b","content":"x"}]}`, 422, `artifact \"../x\"`},
 		{`{"exit_status":0,"artifacts":[{"path":"x","mime_type":"a/b"}]}`, 422, "artifacts[0] has no content"},
 		{`{"exit_status":-1,"signal_reason":"agent_refused","uploads":[{"definition":"[wait]"}]}`, 422, "never ran"},
-		{`{"exit_status":0,"log":"` + strings.Repeat("x", blob.InlineMax+1) + `"}`, 422, "are put at /_twin/blobs/{digest} first"},
 	} {
 		got := h.send(http.MethodPost, control.RunnersPath, "", `{"run_for":1,"outcome":`+c.outcome+`}`)
 		if got.status != c.status || !strings.Contains(got.raw, c.mention) {
@@ -452,28 +441,17 @@ func TestRulesThatCantBe(t *testing.T) {
 	}
 }
 
-// TestARulesLargeLog is named by its digest, once put in the store, for every job of the
-// rule. A load without it says so of the rule too.
+// TestARulesLargeLog is every job's of the rule, and one that is only named has to be there.
 func TestARulesLargeLog(t *testing.T) {
 	t.Parallel()
 	h, at := builtOf(t, "steps: [{command: a}, {command: b}]")
 	text := strings.Repeat("a long log\n", 10000)
 	sum := digest.FromString(text)
-	rule := fmt.Sprintf(`{"run_for":60,"outcome":{"exit_status":0,"log":{"digest":%q,"size":%d}}}`, sum, len(text))
-	if got := h.send(http.MethodPost, control.RunnersPath, "", rule); got.status != http.StatusUnprocessableEntity || !strings.Contains(got.raw, string(sum)) {
-		t.Errorf("before it is put: %d %s", got.status, got.raw)
+	named := fmt.Sprintf(`{"run_for":60,"outcome":{"exit_status":0,"log":{"digest":%q,"size":%d}}}`, sum, len(text))
+	if got := h.send(http.MethodPost, control.RunnersPath, "", named); got.status != http.StatusUnprocessableEntity || !strings.Contains(got.raw, string(sum)) {
+		t.Errorf("before it is there: %d %s", got.status, got.raw)
 	}
-	if got := h.send(http.MethodPut, "/_twin/blobs/"+string(sum), "", text); got.status != http.StatusCreated {
-		t.Fatalf("%d %s", got.status, got.raw)
-	}
-	h.rule(rule)
-	var saved bytes.Buffer
-	if err := h.twin.Save(&saved); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := twin.New(twin.Config{Clock: manual(t), Rand: rng.New(1), Seed: &saved, Blobs: store(t)}); !errors.Is(err, eventlog.ErrReference) || !strings.Contains(err.Error(), string(sum)) {
-		t.Errorf("loaded without it: %v", err)
-	}
+	h.rule(fmt.Sprintf(`{"run_for":60,"outcome":{"exit_status":0,"log":%q}}`, text))
 	h.advance(time.Minute)
 	for _, j := range jobsOf(t, h.build(at)) {
 		if got := h.accepting("text/plain", orgJobs+fmt.Sprint(j["id"])+"/log", ""); got.raw != text {
@@ -483,17 +461,19 @@ func TestARulesLargeLog(t *testing.T) {
 	h.sameAgain(time.Hour)
 }
 
-// served is a twin with a pipeline called P, on a clock, with no connection between it and
-// who asks (through).
-func served(t *testing.T, clk *clock.Clock) http.Handler {
+// withP is a world with a pipeline called P.
+func withP(t *testing.T) *statedb.Image {
 	t.Helper()
 	w := base().Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()})
 	w.TheOrganization("acme", alice).Cluster("Linux", "small").Pipeline("P", "Linux", repo, "steps: [{command: a}]")
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store(t)})
+	return imageOf(t, w)
+}
+
+// served is a twin of a world, on a clock, with no connection between it and who asks
+// (through).
+func served(t *testing.T, world *statedb.Image, clk *clock.Clock) http.Handler {
+	t.Helper()
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), From: world})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -532,7 +512,7 @@ func TestRulesOnOtherClocks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		h := served(t, clk)
+		h := served(t, withP(t), clk)
 		through(t, h, http.MethodPost, control.RunnersPath, one)
 		b := through(t, h, http.MethodPost, pipelines+"/p/builds", `{"commit":"HEAD","branch":"main"}`)
 		if got := states(t, b); got != "scheduled scheduled" {
@@ -544,9 +524,10 @@ func TestRulesOnOtherClocks(t *testing.T) {
 	})
 	t.Run("wall", func(t *testing.T) {
 		t.Parallel()
+		world := withP(t) // whose story lets go of its database when it likes, so not in the bubble
 		synctest.Test(t, func(t *testing.T) {
 			began := time.Now() //nolint:forbidigo // the bubble's
-			h := served(t, clock.NewWallFrom(func() time.Time {
+			h := served(t, world, clock.NewWallFrom(func() time.Time {
 				return madeAt().Add(time.Since(began)) //nolint:forbidigo // the bubble's
 			}))
 			through(t, h, http.MethodPost, control.RunnersPath, one)
@@ -561,7 +542,7 @@ func TestRulesOnOtherClocks(t *testing.T) {
 }
 
 // TestRulesAreHeardOf: a webhook hears of jobs that a rule runs as of any, once each and in
-// the log's order, and on a wall clock with nobody asking for anything.
+// the order of the writes, and on a wall clock with nobody asking for anything.
 func TestRulesAreHeardOf(t *testing.T) {
 	t.Parallel()
 	const rule = `{"start_after":1,"run_for":1,"outcome":{"exit_status":0,"log":"ok\n"}}`

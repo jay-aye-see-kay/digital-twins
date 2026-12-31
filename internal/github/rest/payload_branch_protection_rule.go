@@ -7,9 +7,9 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -83,13 +83,13 @@ func branchProtectionRulePayload(ctx context.Context, s *service, x *exchange, p
 
 // unnamedPushers says a rule lets someone push whose name in the payload isn't
 // known: the samples have a user's login alone.
-func unnamedPushers(r prproj.BranchRule) bool {
+func unnamedPushers(r prdb.BranchRule) bool {
 	return r.Pushers != nil && len(r.Pushers.Teams)+len(r.Pushers.Apps) > 0
 }
 
 // webhookRule is a rule in the webhook's shape. Required deployments are off, as no
 // rule of the twin's can have them, and no setting of either API turns on ignore_approvals_from_contributors.
-func webhookRule(r prproj.BranchRule, zone *time.Location) *obj {
+func webhookRule(r prdb.BranchRule, zone *time.Location) *obj {
 	level := func(on bool) string {
 		switch {
 		case !on:

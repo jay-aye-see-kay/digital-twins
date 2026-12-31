@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -25,9 +27,9 @@ func TestCheckSuiteWritesReadBackOverREST(t *testing.T) {
 			t.Parallel()
 			en := newEnv(t)
 			en.prepareRESTVersions()
-			en.appendEvents(`{"actor":"owen","type":"app_registered","payload":{"slug":"` + otherChecksApp + `","name":"Other CI","owner":"acme","url":"https://checks.example.test/","permissions":{"checks":"write","metadata":"read","contents":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"` + otherChecksApp + `","org":"acme","repository_selection":"all","permissions":{"checks":"write","metadata":"read","contents":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"` + otherChecksToken + `","login":"` + otherChecksApp + `[bot]"}}`)
+			en.tell(write.By("owen", orgdomain.AppRegistered{Slug: otherChecksApp, Name: "Other CI", Owner: "acme", URL: "https://checks.example.test/", Permissions: map[string]string{"checks": "write", "contents": "read", "metadata": "read"}}),
+				write.By("owen", orgdomain.AppInstalled{App: otherChecksApp, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"checks": "write", "contents": "read", "metadata": "read"}}),
+				write.By("twin", orgdomain.TokenIssued{Token: otherChecksToken, Login: otherChecksApp + "[bot]"}))
 			c := en.client(t, version, 1)
 			f := tellCheckSuiteWrites(c)
 			f.checkLists(c)

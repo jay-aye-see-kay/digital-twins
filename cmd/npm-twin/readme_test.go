@@ -13,14 +13,9 @@ import (
 
 // do runs the commands of a document as they are written there, but for the ports, on a twin
 // started as it says, with npm kept to the twin, in a directory, and is what is printed.
-func do(t *testing.T, s doccmds.Step, made, dir string) string {
+func do(t *testing.T, s doccmds.Step, dir string) string {
 	t.Helper()
-	if s.Before != "" {
-		if out, err := npmtest.New(t, "http://127.0.0.1:1", "").Run("bash", "-c", "cd '"+dir+"'\n"+doccmds.Prelude+s.Before); err != nil {
-			t.Fatalf("%v\n%s", err, out)
-		}
-	}
-	twin := serveCommand(t, s.In(made, "../..")...)
+	twin := serveCommand(t, s.Args...)
 	defer twin.stop() // the next step's is another
 	at := func(origin string) string { return strings.TrimPrefix(origin, "http://") }
 	script := strings.NewReplacer("localhost:8084", at(twin.registry), "localhost:8085", at(twin.downloads)).Replace(s.Script)
@@ -69,7 +64,7 @@ func TestREADME(t *testing.T) {
 	} {
 		t.Run(strings.Fields(steps[i].Script)[0], func(t *testing.T) {
 			t.Parallel()
-			printed := do(t, steps[i], "", root)
+			printed := do(t, steps[i], root)
 			for _, want := range wanted {
 				if !strings.Contains(printed, want) {
 					t.Errorf("no %q in\n%s", want, printed)
@@ -83,19 +78,13 @@ func TestREADME(t *testing.T) {
 func TestAWorldOfYourOwn(t *testing.T) {
 	t.Parallel()
 	steps := doccmds.Read(t, "../../docs/your-own-world.md", "## For the npm twin", "npm-twin")
-	if len(steps) != 2 {
+	if len(steps) != 1 {
 		t.Fatalf("the page starts %d twins", len(steps))
 	}
-	dir := t.TempDir()
-	for i, wanted := range [][]string{
-		{"+ @initech/hello@1.0.0", `{"start":"2026-01-06","end":"2026-01-08","package":"@initech/hello","downloads":[{"downloads":120,"day":"2026-01-06"},`},
-		{`"name":"@initech/hello"`},
-	} {
-		printed := do(t, steps[i], dir, dir)
-		for _, want := range wanted {
-			if !strings.Contains(printed, want) {
-				t.Errorf("step %d: no %s in\n%s", i+1, want, printed)
-			}
+	printed := do(t, steps[0], t.TempDir())
+	for _, want := range []string{"+ @initech/hello@1.0.0", `{"start":"2026-01-01","end":"2026-01-03","package":"@initech/hello","downloads":[{"downloads":120,"day":"2026-01-01"},`} {
+		if !strings.Contains(printed, want) {
+			t.Errorf("no %s in\n%s", want, printed)
 		}
 	}
 }

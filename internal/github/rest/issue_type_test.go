@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // issueTypes is a list of issue types' objects.
@@ -39,7 +40,7 @@ func issueTypeNames(t *testing.T, r reply) string {
 }
 
 // TestIssueTypesREST: an organisation's defaults to its members, an owner's
-// create, update and delete as single events, and a repository's enabled
+// create, update and delete as single writes, and a repository's enabled
 // types (card 090).
 func TestIssueTypesREST(t *testing.T) {
 	f := newBase(t)
@@ -59,7 +60,7 @@ func TestIssueTypesREST(t *testing.T) {
 	wantStatus(t, f.get("", "/orgs/acme/issue-types"), http.StatusUnauthorized, "Requires authentication")
 
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/issue-types", `{"name":"Epic","is_enabled":true,"description":"Big","color":"purple"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.IssueTypeCreated{Org: "acme", Name: "Epic", Description: "Big", Color: orgdomain.IssueTypePurple, Enabled: true}})
 	if r.Status != http.StatusOK || str(t, r.object(t), "name") != "Epic" || str(t, r.object(t), "color") != "purple" {
@@ -71,7 +72,7 @@ func TestIssueTypesREST(t *testing.T) {
 	}
 
 	path := fmt.Sprintf("/orgs/acme/issue-types/%d", id)
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Owner, path, `{"name":"Saga","is_enabled":false,"description":null}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.IssueTypeUpdated{Org: "acme", ID: int64(id), Name: new("Saga"), Description: new(""), Enabled: new(false)}})
 	o := r.object(t)
@@ -87,16 +88,16 @@ func TestIssueTypesREST(t *testing.T) {
 	}
 	wantStatus(t, f.get(world.Erin, "/repos/acme/billing/issue-types"), http.StatusNotFound, "Not Found")
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, path, "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, path, "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.IssueTypeDeleted{Org: "acme", ID: int64(id)}})
 	if r.Status != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", r.Status, r.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, path, "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, path, "") })
 	wantStatus(t, r, http.StatusNotFound, "Not Found")
 }
 
-// TestIssueTypeRefusalsREST: every refusal appends nothing.
+// TestIssueTypeRefusalsREST: every refusal writes nothing.
 func TestIssueTypeRefusalsREST(t *testing.T) {
 	f := newBase(t)
 	bug := issueTypes(t, f.get(world.Owner, "/orgs/acme/issue-types"))[1]
@@ -117,7 +118,7 @@ func TestIssueTypeRefusalsREST(t *testing.T) {
 	}
 	for _, c := range cases {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, c.login, c.path, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, c.login, c.path, c.body) })
 		if r.Status != c.status {
 			t.Errorf("%s: %d, want %d: %s", c.name, r.Status, c.status, r.Raw)
 			continue
@@ -138,9 +139,9 @@ func TestIssueTypeRefusalsREST(t *testing.T) {
 func TestIssueTypesToAnAppREST(t *testing.T) {
 	f := newBase(t)
 	wantStatus(t, f.get(world.AppBot, "/orgs/acme/issue-types"), http.StatusForbidden, "Resource not accessible by integration")
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"typer","name":"Typer","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"typer","org":"acme","repository_selection":"all","permissions":{"issue_types":"read","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"typer-token","login":"typer[bot]"}}`)
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "typer", Name: "Typer", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "typer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"issue_types": "read", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "typer-token", Login: "typer[bot]"}))
 	r := f.get("token:typer-token", "/orgs/acme/issue-types")
 	if r.Status != http.StatusNotImplemented {
 		t.Errorf("an App with issue_types:read: %d %s, want 501", r.Status, r.Raw)

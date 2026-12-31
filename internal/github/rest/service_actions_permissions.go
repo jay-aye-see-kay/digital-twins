@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // What the token of a workflow's jobs may do where the workflow doesn't say (card 325,
@@ -30,7 +30,7 @@ func workflowPermissions(w orgdomain.WorkflowPermissions) *oas.ActionsGetDefault
 // a person needs to administer it (believed: the page asks a token for administration),
 // with a scope for it (scope is the check), and an App the permission, on a repository its
 // installation covers.
-func (s *service) actionsSettings(ctx context.Context, x *exchange, owner, name string, scope scopeCheck) (orgproj.Repo, error) {
+func (s *service) actionsSettings(ctx context.Context, x *exchange, owner, name string, scope scopeCheck) (orgdb.Repo, error) {
 	r, err := s.repo(ctx, x, auth.ViewerFrom(ctx), owner, name)
 	if err != nil {
 		return r, err

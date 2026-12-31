@@ -1,22 +1,23 @@
 package builddomain
 
 import (
-	"container/heap"
 	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types of time.
+// Write types of time.
 const (
-	TypeTimeoutsSet          eventlog.Type = "timeouts_set"
-	TypeJobTimedOut          eventlog.Type = "job_timed_out"
-	TypeJobExpired           eventlog.Type = "job_expired"
-	TypeBuildLifetimeReached eventlog.Type = "build_lifetime_reached"
+	TypeTimeoutsSet          write.Type = "timeouts_set"
+	TypeJobTimedOut          write.Type = "job_timed_out"
+	TypeJobExpired           write.Type = "job_expired"
+	TypeBuildLifetimeReached write.Type = "build_lifetime_reached"
 )
 
 // MaxWait is how long a job waits for an agent, and a build lives, in minutes: 30 days,
@@ -44,11 +45,11 @@ type Settings struct {
 // DefaultSettings are those of an organisation that has changed none.
 func DefaultSettings() Settings { return Settings{Expiry: MaxWait, Lifetime: MaxWait} }
 
-func (d *Domain) settingsOf(organization string) Settings {
-	if s, ok := d.settings[organization]; ok {
-		return s
-	}
-	return DefaultSettings()
+func settingsOf(db statedb.DB, organization string) Settings {
+	s := DefaultSettings()
+	db.Get(`SELECT default_timeout, maximum_timeout, expiry, lifetime FROM timeouts WHERE organization_id = (SELECT id FROM organizations WHERE slug = ?)`, []any{organization},
+		&s.Timeouts.Default, &s.Timeouts.Maximum, &s.Expiry, &s.Lifetime)
+	return s
 }
 
 // TimeoutsSet is an administrator setting the organisation's timeouts, or Buildkite its
@@ -64,18 +65,18 @@ type TimeoutsSet struct {
 	Lifetime *int `json:"maximum_build_lifetime,omitempty"`
 }
 
-// EventType implements eventlog.Payload.
-func (TimeoutsSet) EventType() eventlog.Type { return TypeTimeoutsSet }
+// WriteType implements write.Payload.
+func (TimeoutsSet) WriteType() write.Type { return TypeTimeoutsSet }
 
-func (p TimeoutsSet) check(d *Domain, ev eventlog.Event) error {
-	if ev.Actor == eventlog.HarnessActor {
-		if err := d.org.RequireOrganization(p.Organization); err != nil {
-			return err //nolint:wrapcheck // it says what it is
+func checkTimeoutsSet(db statedb.DB, w write.Write, p TimeoutsSet) error {
+	if w.Actor == write.HarnessActor {
+		if err := orgdomain.RequireOrganization(db, p.Organization); err != nil {
+			return err
 		}
-	} else if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
-		return err //nolint:wrapcheck // as above
+	} else if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
+		return err
 	} else if p.Lifetime != nil {
-		return fmt.Errorf("%w: only the harness sets a lifetime, as Buildkite's support does", eventlog.ErrNotAllowed)
+		return fmt.Errorf("%w: only the harness sets a lifetime, as Buildkite's support does", write.ErrNotAllowed)
 	}
 	set := false
 	for _, one := range []struct {
@@ -91,21 +92,23 @@ func (p TimeoutsSet) check(d *Domain, ev eventlog.Event) error {
 		}
 		set = true
 		if *one.minutes < 1 || *one.minutes > one.most {
-			return fmt.Errorf("%w: %s is 1 to %d minutes", eventlog.ErrInvalid, one.name, one.most)
+			return fmt.Errorf("%w: %s is 1 to %d minutes", write.ErrInvalid, one.name, one.most)
 		}
 	}
 	if !set {
-		return fmt.Errorf("%w: no timeout is given", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: no timeout is given", write.ErrInvalid)
 	}
 	return nil
 }
 
-func (p TimeoutsSet) apply(d *Domain, _ eventlog.Event) {
-	d.settings[p.Organization] = p.Over(d.settingsOf(p.Organization))
+func applyTimeoutsSet(tx statedb.Tx, _ write.Write, p TimeoutsSet) {
+	s := p.over(settingsOf(tx.DB, p.Organization))
+	tx.Exec(`INSERT OR REPLACE INTO timeouts (organization_id, default_timeout, maximum_timeout, expiry, lifetime) SELECT id, ?, ?, ?, ? FROM organizations WHERE slug = ?`,
+		s.Timeouts.Default, s.Timeouts.Maximum, s.Expiry, s.Lifetime, p.Organization)
 }
 
-// Over is the settings after the event.
-func (p TimeoutsSet) Over(s Settings) Settings {
+// over is the settings once these are set.
+func (p TimeoutsSet) over(s Settings) Settings {
 	for _, one := range []struct{ to, from *int }{{&s.Timeouts.Default, p.Default}, {&s.Timeouts.Maximum, p.Maximum}, {&s.Expiry, p.Expiry}, {&s.Lifetime, p.Lifetime}} {
 		if one.from != nil {
 			*one.to = *one.from
@@ -114,78 +117,82 @@ func (p TimeoutsSet) Over(s Settings) Settings {
 	return s
 }
 
-// deadline is what time alone brings on next of a build, and when.
+// deadline is what time alone brings on of a build, and when: to one of its jobs, by what that
+// is doing, or to the build itself, whose lifetime ends.
 type deadline struct {
-	at   time.Time
-	what brings
-	job  *job // which it is about, but for a lifetime
+	at    time.Time
+	comes bool
+	job   *int // its number
+	order int  // of deadlines at one second a lesser comes first: so a job that expires as its build's lifetime ends has failed it (twin)
 }
 
-// brings is what time does. Of deadlines at one second the first here comes first: so a job
-// that expires as its build's lifetime ends has failed it (twin).
-type brings int
+// before is whether it is to come before another of the build's. Of several jobs' that are
+// alike the first job's in the build does.
+func (d deadline) before(o deadline) bool {
+	return d.comes && (!o.comes || d.at.Before(o.at) || d.at.Equal(o.at) && (o.job == nil || d.order < o.order))
+}
 
-const (
-	nothing brings = iota
-	stop           // of a job that timed out, and says nothing
-	timeout
-	expiry
-	lifetime
-)
+// deadline is what time alone brings on of a job that does something by now.
+func (r jobRow) deadline(now jobs.State) (d deadline) {
+	since := func(text string) time.Time {
+		at, err := statedb.ParseTime(text)
+		if err != nil {
+			panic(err)
+		}
+		return at
+	}
+	switch d = (deadline{comes: true, job: &r.number}); {
+	case now == jobs.TimingOut:
+		d.at = since(*r.timedOutAt).Add(StopGrace)
+	case now == jobs.Running && r.timeout > 0:
+		d.at, d.order = MinutesAfter(since(*r.startedAt), r.timeout), 1
+	case now == jobs.Scheduled:
+		d.at, d.order = MinutesAfter(since(r.created), r.expiry), 2
+	default:
+		return deadline{}
+	}
+	return d
+}
 
-// next is the build's first deadline, and of several jobs' at one second the first job's in
-// the build. Those that skip says are left out, if it isn't nil.
-func (b *build) next(skip func(deadline) bool) deadline {
-	var first deadline
-	offer := func(at time.Time, what brings, j *job) {
-		one := deadline{at, what, j}
-		if (first.what == nothing || at.Before(first.at) || what < first.what && at.Equal(first.at)) && (skip == nil || !skip(one)) {
-			first = one
+// deadlines are what time alone brings on: each build has what comes first of it.
+func deadlines(db statedb.DB, _ time.Time, offer func(time.Time, func() write.Draft) bool) {
+	for i := 0; ; i++ {
+		var (
+			build int64
+			at    time.Time
+		)
+		if !db.Get(`SELECT id, due_at FROM builds WHERE due_at IS NOT NULL ORDER BY due_at, id LIMIT 1 OFFSET ?`, []any{i}, &build, statedb.ScanTime(&at)) ||
+			!offer(at, func() write.Draft { return overdue(db, build) }) {
+			return
 		}
 	}
-	for _, j := range b.list {
-		switch j.now.State { //nolint:exhaustive // time does nothing to the others
-		case jobs.TimingOut:
-			offer(j.timedOut.Add(StopGrace), stop, j)
-		case jobs.Running:
-			if minutes := j.step.Command.Timeout; minutes > 0 {
-				offer(MinutesAfter(j.started, minutes), timeout, j)
-			}
-		case jobs.Scheduled:
-			offer(j.expires, expiry, j)
-		}
-	}
-	if b.ages() {
-		offer(b.lifetime, lifetime, nil)
-	}
-	return first
 }
 
-// draft is the deadline's event as Buildkite makes it.
-func (d deadline) draft(b BuildRef) eventlog.Draft {
-	return eventlog.Draft{Actor: eventlog.HarnessActor, Payload: d.event(b)}
-}
-
-// event is the deadline's, of a build by its name now.
-func (d deadline) event(b BuildRef) eventlog.Payload {
-	if d.what == lifetime {
-		return BuildLifetimeReached{b}
+// overdue is what the build's deadline brings on.
+func overdue(db statedb.DB, build int64) write.Draft {
+	var (
+		ref   JobRef
+		doing jobs.State
+	)
+	db.Get(`SELECT `+buildName+`, b.due_job, coalesce(j.state, '') FROM builds b`+ofBuild+` LEFT JOIN jobs j ON j.build_id = b.id AND j.number = b.due_job WHERE b.id = ?`,
+		[]any{build}, append(names(&ref.BuildRef), &ref.Job, &doing)...)
+	draft := write.Draft{Actor: write.HarnessActor}
+	switch doing { //nolint:exhaustive // time does nothing to the others
+	case jobs.Running:
+		draft.Payload = JobTimedOut{ref}
+	case jobs.Scheduled:
+		draft.Payload = JobExpired{ref}
+	case jobs.TimingOut:
+		draft.Payload = stopped(ref)
+	default:
+		draft.Payload = BuildLifetimeReached{ref.BuildRef}
 	}
-	ref := JobRef{BuildRef: b, Job: &d.job.number}
-	switch d.what {
-	case timeout:
-		return JobTimedOut{ref}
-	case expiry:
-		return JobExpired{ref}
-	case stop, lifetime, nothing:
-	}
-	// "Terminated with signal SIGTERM (because the job timed out). Exit status -1"
-	return JobFinished{JobRef: ref, ExitStatus: new(-1), Signal: "SIGTERM", SignalReason: ReasonCancel}
+	return draft
 }
 
 // ages is whether the end of its lifetime still does something to the build.
-func (b *build) ages() bool {
-	switch b.now.State {
+func ages(now jobs.BuildState) bool {
+	switch now {
 	case jobs.BuildScheduled, jobs.BuildRunning, jobs.BuildFailing, jobs.BuildBlocked:
 		return true
 	case jobs.BuildPassed, jobs.BuildFailed, jobs.BuildNotRun, jobs.BuildCanceling, jobs.BuildCanceled:
@@ -194,112 +201,25 @@ func (b *build) ages() bool {
 }
 
 // past is whether the build has reached its maximum lifetime.
-func (b *build) past(at time.Time) bool { return !at.Before(b.lifetime) }
-
-// line is the builds that have a deadline, the soonest first: container/heap's.
-type line []*build
-
-func (l *line) Len() int { return len(*l) }
-func (l *line) Less(i, j int) bool {
-	a, b := (*l)[i], (*l)[j]
-	if !a.due.at.Equal(b.due.at) {
-		return a.due.at.Before(b.due.at)
-	}
-	return a.order < b.order
-}
-func (l *line) Swap(i, j int) {
-	(*l)[i], (*l)[j] = (*l)[j], (*l)[i]
-	(*l)[i].place, (*l)[j].place = i, j
-}
-func (l *line) Push(v any) {
-	if b, ok := v.(*build); ok {
-		b.place = len(*l)
-		*l = append(*l, b)
-	}
-}
-func (l *line) Pop() any {
-	last := (*l)[len(*l)-1]
-	*l, last.place = (*l)[:len(*l)-1], -1
-	return last
-}
-
-// derive works out again what a build and its jobs are doing, and what time brings on.
-func (d *Domain) derive(b *build) {
-	b.derive()
-	d.tell(b)
-	b.due = b.next(nil)
-	switch waits := b.due.what != nothing; {
-	case b.place >= 0 && waits:
-		heap.Fix(&d.line, b.place)
-	case b.place >= 0:
-		heap.Remove(&d.line, b.place)
-	case waits:
-		heap.Push(&d.line, b)
-	}
-}
-
-var _ eventlog.Waker = (*Domain)(nil)
-
-// Wake implements eventlog.Waker. What a runner rule has a job do at a second comes before
-// what time brings on at it: a job that ends as its timeout does has made it (twin).
-func (d *Domain) Wake(skip eventlog.Skip) (time.Time, eventlog.Draft, bool) {
-	at, draft, ok := d.deadline(skip)
-	if due, does, rule := d.ruled(skip); rule && (!ok || !due.After(at)) {
-		return due, does, true
-	}
-	return at, draft, ok
-}
-
-// deadline is what time brings on next. Builds that went with their pipeline leave the line
-// here, as nothing else can tell them from the others.
-func (d *Domain) deadline(skip eventlog.Skip) (time.Time, eventlog.Draft, bool) {
-	for len(d.line) > 0 {
-		b := d.line[0]
-		if ref, there := d.refOf(b); there {
-			if draft := b.due.draft(ref); !skip(b.due.at, draft) {
-				return b.due.at, draft, true
-			}
-			return d.behind(skip)
-		}
-		heap.Pop(&d.line)
-	}
-	return time.Time{}, eventlog.Draft{}, false
-}
-
-// behind is the deadline that comes next once those that skip says are left out: a look at
-// every build, as the line has only the first of each.
-func (d *Domain) behind(skip eventlog.Skip) (at time.Time, next eventlog.Draft, ok bool) {
-	var first *build
-	for _, b := range d.line {
-		ref, there := d.refOf(b)
-		if !there {
-			continue
-		}
-		due := b.next(func(one deadline) bool { return skip(one.at, one.draft(ref)) })
-		if due.what != nothing && (!ok || due.at.Before(at) || due.at.Equal(at) && b.order < first.order) {
-			first, at, next, ok = b, due.at, due.draft(ref), true
-		}
-	}
-	return at, next, ok
-}
+func (b build) past(at time.Time) bool { return !at.Before(b.lifetime) }
 
 // ownAlone refuses somebody who tells what only Buildkite does.
-func ownAlone(ev eventlog.Event) error {
-	if ev.Actor == eventlog.HarnessActor {
+func ownAlone(w write.Write) error {
+	if w.Actor == write.HarnessActor {
 		return nil
 	}
-	return fmt.Errorf("%w: %s is Buildkite's own doing, and so the harness's to tell", eventlog.ErrNotAllowed, ev.Type())
+	return fmt.Errorf("%w: %s is Buildkite's own doing, and so the harness's to tell", write.ErrNotAllowed, w.Type())
 }
 
 // comes refuses a deadline that isn't one, or hasn't come.
-func comes(ev eventlog.Event, from time.Time, ok bool) error {
+func comes(w write.Write, from time.Time, ok bool) error {
 	switch {
 	case !ok:
-		return fmt.Errorf("%w: there is no %s to come", eventlog.ErrInvalid, ev.Type())
-	case ev.At.Before(from):
-		return fmt.Errorf("%w: %s comes at %s, by itself", eventlog.ErrInvalid, ev.Type(), from.Format(time.RFC3339))
+		return fmt.Errorf("%w: there is no %s to come", write.ErrInvalid, w.Type())
+	case w.At.Before(from):
+		return fmt.Errorf("%w: %s comes at %s, by itself", write.ErrInvalid, w.Type(), from.Format(time.RFC3339))
 	}
-	return ownAlone(ev)
+	return ownAlone(w)
 }
 
 // JobTimedOut is a job having run for as long as it may. Its agent is told to stop it, and
@@ -307,62 +227,59 @@ func comes(ev eventlog.Event, from time.Time, ok bool) error {
 // StopGrace.
 type JobTimedOut struct{ JobRef }
 
-// EventType implements eventlog.Payload.
-func (JobTimedOut) EventType() eventlog.Type { return TypeJobTimedOut }
+// WriteType implements write.Payload.
+func (JobTimedOut) WriteType() write.Type { return TypeJobTimedOut }
 
-func (p JobTimedOut) check(d *Domain, ev eventlog.Event) error {
-	_, j, err := d.job(p.JobRef)
+func checkJobTimedOut(db statedb.DB, w write.Write, p JobTimedOut) error {
+	_, j, err := p.find(db)
 	if err != nil {
 		return err
 	}
-	if j.now.State != jobs.Running || j.step.Command.Timeout == 0 {
-		return comes(ev, time.Time{}, false)
-	}
-	return comes(ev, MinutesAfter(j.started, j.step.Command.Timeout), true)
+	return comes(w, MinutesAfter(j.started, j.timeout), j.state == jobs.Running && j.timeout > 0)
 }
 
-func (p JobTimedOut) apply(d *Domain, ev eventlog.Event) {
-	d.report(p.JobRef, func(_ *build, j *job) { j.report.TimedOut, j.timedOut = true, ev.At })
+func applyJobTimedOut(tx statedb.Tx, w write.Write, p JobTimedOut) {
+	p.report(tx, w, `timed_out_at = ?`, statedb.FormatTime(w.At))
 }
 
 // JobExpired is a job that nobody has taken for so long that Buildkite gives it up.
 type JobExpired struct{ JobRef }
 
-// EventType implements eventlog.Payload.
-func (JobExpired) EventType() eventlog.Type { return TypeJobExpired }
+// WriteType implements write.Payload.
+func (JobExpired) WriteType() write.Type { return TypeJobExpired }
 
-func (p JobExpired) check(d *Domain, ev eventlog.Event) error {
-	_, j, err := d.job(p.JobRef)
+func checkJobExpired(db statedb.DB, w write.Write, p JobExpired) error {
+	_, j, err := p.find(db)
 	if err != nil {
 		return err
 	}
-	return comes(ev, j.expires, j.now.State == jobs.Scheduled)
+	return comes(w, j.expires, j.state == jobs.Scheduled)
 }
 
-func (p JobExpired) apply(d *Domain, _ eventlog.Event) {
-	d.report(p.JobRef, func(_ *build, j *job) { j.report.Expired = true })
-}
+func applyJobExpired(tx statedb.Tx, w write.Write, p JobExpired) { p.report(tx, w, `expired = 1`) }
 
 // BuildLifetimeReached is a build that isn't over reaching its maximum lifetime.
 type BuildLifetimeReached struct{ BuildRef }
 
-// EventType implements eventlog.Payload.
-func (BuildLifetimeReached) EventType() eventlog.Type { return TypeBuildLifetimeReached }
+// WriteType implements write.Payload.
+func (BuildLifetimeReached) WriteType() write.Type { return TypeBuildLifetimeReached }
 
-func (p BuildLifetimeReached) check(d *Domain, ev eventlog.Event) error {
-	b, err := d.build(p.BuildRef)
+func checkBuildLifetimeReached(db statedb.DB, w write.Write, p BuildLifetimeReached) error {
+	b, err := p.find(db)
 	if err != nil {
 		return err
 	}
-	return comes(ev, b.lifetime, b.ages())
+	return comes(w, b.lifetime, ages(b.state))
 }
 
-func (p BuildLifetimeReached) apply(d *Domain, _ eventlog.Event) {
-	if b, err := d.build(p.BuildRef); err == nil {
-		b.told.Closed = Closes(b.now.State, b.now.REST())
-		b.told.Canceled = !b.told.Closed
-		d.derive(b)
+func applyBuildLifetimeReached(tx statedb.Tx, w write.Write, p BuildLifetimeReached) {
+	b := p.checked(tx)
+	if Closes(b.state, b.rest) {
+		tx.Exec(`UPDATE builds SET closed = 1 WHERE id = ?`, b.id)
+	} else {
+		tx.Exec(cancelBuild, statedb.FormatTime(w.At), string(ReasonLifetime), b.id)
 	}
+	derive(tx, w, b.id, cause{})
 }
 
 // Closes says whether a build that reaches its lifetime ends as its blocked_state has it,

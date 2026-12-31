@@ -26,12 +26,13 @@ import (
 	"github.com/vektah/gqlparser/v2/lexer"
 	"github.com/vektah/gqlparser/v2/validator/rules"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 )
 
@@ -57,10 +58,10 @@ const typeNotImplemented = "NOT_IMPLEMENTED"
 // no token is a 403 (see package auth). Every query then spends its cost
 // from the viewer's GraphQL budget in meters (cost.go; nil spends nothing,
 // for tests that never reach a resolver that reads). A resolver reads the
-// viewer with auth.ViewerFrom, the projection through reader, and a
-// mutation appends through writer (mutation.go). The handler must run
+// viewer with auth.ViewerFrom, the state through reader, and a
+// mutation writes through writer (mutation.go). The handler must run
 // inside twin.Exclusive, like every read.
-func New(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, opts ...Option) (http.Handler, error) {
+func New(authn *auth.Authenticator, meters *budget.Meters, reader *orgdb.Reader, pulls *prdb.Reader, writer Writer, opts ...Option) (http.Handler, error) {
 	return newAPI(authn, meters, reader, pulls, writer, mutationWrites, opts...)
 }
 
@@ -84,7 +85,7 @@ func apiOrigin(ctx context.Context) string {
 
 // newAPI is New with how each mutation treats an App. Only New and this
 // package's tests call it, so the binary always serves mutationWrites.
-func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, writes map[string]mutationWrite, opts ...Option) (http.Handler, error) {
+func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgdb.Reader, pulls *prdb.Reader, writer Writer, writes map[string]mutationWrite, opts ...Option) (http.Handler, error) {
 	var cfg options
 	for _, o := range opts {
 		o(&cfg)
@@ -102,14 +103,14 @@ func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Re
 		if !ok || !authn.RequireToken(w, r, cred.Viewer) {
 			return
 		}
-		// The request's reads are memoised for its length (prproj.Memo).
-		ctx := withReached(prproj.WithMemo(auth.WithCredential(r.Context(), cred)))
+		// The request's reads are memoised for its length (prdb.Memo).
+		ctx := withReached(prdb.WithMemo(auth.WithCredential(r.Context(), cred)))
 		ctx = context.WithValue(ctx, originKey{}, origin.URL(r, cfg.apiURL))
 		setScopeHeaders(w.Header(), cred)
 		if meters != nil {
 			m, err := meters.For(ctx, r, cred)
 			if err != nil {
-				http.Error(w, "twin error: "+err.Error(), http.StatusInternalServerError)
+				writeFault(w, err)
 				return
 			}
 			ctx = budget.With(ctx, m)
@@ -128,7 +129,7 @@ func newHandler(resolvers exec.ResolverRoot, implemented map[string]bool) (http.
 	srv.AddTransport(postTransport{schema: es.Schema()})
 	srv.Use(extension.Introspection{})
 	r, _ := resolvers.(*Resolver) // a test's may be another
-	srv.AroundFields(gate{implemented: implemented, mu: &sync.Mutex{}, r: r}.around)
+	srv.AroundFields(gate{implemented: implemented, mu: &sync.Mutex{}, r: r}.guarded)
 	return srv, nil
 }
 
@@ -259,16 +260,34 @@ func (t postTransport) Do(w http.ResponseWriter, r *http.Request, ex gqlgen.Grap
 	}
 	warned := &legacyWarnings{}
 	responses, ctx := ex.DispatchOperation(withLegacyWarnings(withSpent(ctx, spent{cost: c, budget: b}), warned), oc)
-	resp := responses(ctx)
-	if c.dryRun {
-		resp = rateLimitOnly(resp, oc)
-	} else {
-		sayMissing(ctx, warned.addTo(resp), oc)
-	}
-	if timedOut(ctx, w, resp, oc) {
+	ran(ctx, w, responses(ctx), oc, c.dryRun, warned)
+}
+
+// writeFault answers with a fault of the twin's own, which leaves nothing of the request: so it
+// has no data, not even of a mutation before the one that failed. Its shape is REST's.
+func writeFault(w http.ResponseWriter, err error) {
+	control.WriteJSON(w, http.StatusInternalServerError, map[string]string{"message": origin.Fault(w, err), "status": "500"})
+}
+
+// ran writes what a query that ran came to. There is none if whoever asked has gone: gqlgen then
+// runs nothing.
+func ran(ctx context.Context, w http.ResponseWriter, resp *gqlgen.Response, oc *gqlgen.OperationContext, dryRun bool, warned *legacyWarnings) {
+	if resp == nil {
 		return
 	}
-	writeResponse(w, params.Query, resp)
+	if err := faultIn(resp.Errors); err != nil {
+		writeFault(w, err)
+		return
+	}
+	switch {
+	case dryRun:
+		resp = rateLimitOnly(resp, oc)
+	default:
+		sayMissing(ctx, warned.addTo(resp), oc)
+	}
+	if !timedOut(ctx, w, resp, oc) {
+		writeResponse(w, oc.RawQuery, resp)
+	}
 }
 
 // payer spends a query's cost from the viewer's budget and reports it in the
@@ -294,7 +313,7 @@ func (p payer) spend(cost int) (ratelimit.Budget, bool) {
 		}
 	}
 	if err != nil {
-		http.Error(p.w, "twin error: "+err.Error(), http.StatusInternalServerError)
+		writeFault(p.w, err)
 	}
 	return ratelimit.Budget{}, false
 }
@@ -425,7 +444,7 @@ func endOfQuery(query string) (ast.Position, bool) {
 func writeJSON(w http.ResponseWriter, out response) {
 	body, err := json.Marshal(out)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeFault(w, err)
 		return
 	}
 	_, _ = w.Write(body)

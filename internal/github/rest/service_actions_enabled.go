@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // Whether GitHub Actions is on (card 382, docs/actions-config.md#whether-actions-is-on):
@@ -124,7 +124,7 @@ func (s *service) ActionsSetGithubActionsPermissionsOrganization(ctx context.Con
 	return s.command(x, v, orgdomain.ActionsPermissionsSet{Org: o.Login, EnabledRepositories: string(req.EnabledRepositories)}, x.actionsPolicyRefusals())
 }
 
-// actionsPolicyRefusals answer the domain refusing a change of an organisation's policy:
+// actionsPolicyRefusals answer the check refusing a change of an organisation's policy:
 // its selected repositories where the policy isn't "selected" have no documented answer.
 func (x *exchange) actionsPolicyRefusals() refusals {
 	return refusals{
@@ -136,7 +136,7 @@ func (x *exchange) actionsPolicyRefusals() refusals {
 // selectedForActions is the organisation with its policy "selected", or the refusal by
 // name: the page says that "the organization permission policy for enabled_repositories
 // must be configured to selected", and not what is answered where it isn't (V15).
-func (s *service) selectedForActions(ctx context.Context, x *exchange, o orgproj.Org, err error) (orgproj.Org, []int64, error) {
+func (s *service) selectedForActions(ctx context.Context, x *exchange, o orgdb.Org, err error) (orgdb.Org, []int64, error) {
 	if err != nil {
 		return o, nil, err
 	}
@@ -163,10 +163,10 @@ func (s *service) ActionsListSelectedRepositoriesEnabledGithubActionsOrganizatio
 	if err != nil {
 		return nil, err
 	}
-	all := make([]orgproj.Repo, 0, len(ids))
+	all := make([]orgdb.Repo, 0, len(ids))
 	for _, id := range ids {
 		r, err := s.reader.RepoByID(ctx, v, id)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			continue // an App's installation that doesn't cover it
 		}
 		if err != nil {
@@ -244,7 +244,7 @@ func (s *service) selectForActions(ctx context.Context, org string, repoID int, 
 
 // actionsOn refuses by name what would start a run in a repository where Actions is off:
 // what GitHub answers a dispatch there isn't documented (V15).
-func (s *service) actionsOn(ctx context.Context, x *exchange, r orgproj.Repo) error {
+func (s *service) actionsOn(ctx context.Context, x *exchange, r orgdb.Repo) error {
 	now, err := s.reader.ActionsPermissions(ctx, r.ID)
 	if err != nil {
 		return fmt.Errorf("actions permissions: %w", err)

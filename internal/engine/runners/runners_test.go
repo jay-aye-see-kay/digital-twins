@@ -1,6 +1,8 @@
 package runners
 
 import (
+	"cmp"
+	"database/sql"
 	"errors"
 	"fmt"
 	"reflect"
@@ -10,35 +12,87 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// What a rule does over a log is internal/engine/control's TestRunner…: here is what
-// a twin may say to the domain, and in which order.
+// What a rule does in a twin is internal/engine/control's (toy_runners_test.go): here is what
+// a twin may say of its jobs, and in which order.
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
-func ready(Rule[int]) error { return nil }
+// desk is a state that has nothing but the rules and what is said to them.
+type desk struct {
+	t *testing.T
+	p *statedb.State
+}
 
-func scripted(d *Domain[int], seq int64, r Rule[int]) {
-	d.Apply(eventlog.Event{Seq: seq, At: start(), Actor: eventlog.HarnessActor, Payload: Scripted[int]{Rule: r}})
+func newDesk(t *testing.T) desk {
+	t.Helper()
+	p, err := statedb.New(Module(func(statedb.DB, Rule[int]) error { return nil }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	return desk{t, p}
+}
+
+// says has fn write to the state, or ask it.
+func (d desk) says(fn func(tx statedb.Tx)) {
+	d.t.Helper()
+	if err := d.p.Atomically(func(tx statedb.Tx) error {
+		fn(tx)
+		return nil
+	}); err != nil {
+		d.t.Fatal(err)
+	}
+}
+
+func (d desk) do(seq int64, p write.Payload) {
+	d.t.Helper()
+	if err := d.p.Atomically(func(tx statedb.Tx) error {
+		return d.p.Do(tx, write.Write{Seq: seq, At: start(), Actor: write.HarnessActor, Payload: p}, nil)
+	}); err != nil {
+		d.t.Fatal(err)
+	}
+}
+
+func (d desk) scripted(seq int64, r Rule[int]) {
+	d.t.Helper()
+	d.do(seq, Scripted[int]{Rule: r})
+}
+
+func (d desk) wait(at time.Time, jobs ...Job) {
+	d.t.Helper()
+	d.says(func(tx statedb.Tx) { Wait(tx, at, jobs...) })
+}
+
+func (d desk) rules() (all []InForce[int]) {
+	d.t.Helper()
+	d.says(func(tx statedb.Tx) { all = Rules[int](tx.DB) })
+	return all
 }
 
 // dues are what the rules have every job do next, the first due first.
-func dues(d *Domain[int]) []Due[int] {
-	out := make([]Due[int], 0, len(d.line))
-	for _, w := range d.line {
-		out = append(out, w.next())
-	}
+func (d desk) dues() []Due[int] {
+	d.t.Helper()
+	out := []Due[int]{}
+	d.says(func(tx statedb.Tx) {
+		out = append(out, statedb.All(tx.DB, func(row *sql.Rows) (Due[int], error) {
+			var g given[int]
+			err := g.scan(row.Scan)
+			return g.due, err
+		}, `SELECT `+givenColumns+fromGiven+`ORDER BY j.due, j.priority DESC, j.place, j.told`)...)
+	})
 	return out
 }
 
 // taken is which rule has each job, in the order they are due.
-func taken(d *Domain[int]) []string {
-	all := dues(d)
+func (d desk) taken() []string {
+	d.t.Helper()
+	all := d.dues()
 	out := make([]string, 0, len(all))
 	for _, due := range all {
 		out = append(out, fmt.Sprintf("%s by %d", due.Job, due.Rule))
@@ -83,26 +137,26 @@ func TestMatches(t *testing.T) {
 func TestRulesAndJobsInEitherOrder(t *testing.T) {
 	t.Parallel()
 	one := 1
-	script := func(d *Domain[int]) {
-		scripted(d, 11, Rule[int]{Name: "a*", Times: &one})
-		scripted(d, 12, Rule[int]{After: 1, Times: &one})
-		scripted(d, 13, Rule[int]{Name: "a*"})
+	script := func(d desk) {
+		d.scripted(11, Rule[int]{Name: "a*", Times: &one})
+		d.scripted(12, Rule[int]{After: 1, Times: &one})
+		d.scripted(13, Rule[int]{Name: "a*"})
 	}
-	wait := func(d *Domain[int]) {
+	wait := func(d desk) {
 		for _, id := range []string{"a1", "b1", "a2", "b2"} {
-			d.Wait(start(), Job{ID: id, Names: []string{id}})
+			d.wait(start(), Job{ID: id, Names: []string{id}})
 		}
 	}
-	rulesFirst, jobsFirst := New(ready, blob.InlineOnly{}), New(ready, blob.InlineOnly{})
+	rulesFirst, jobsFirst := newDesk(t), newDesk(t)
 	script(rulesFirst)
 	wait(rulesFirst)
 	wait(jobsFirst)
 	script(jobsFirst)
 	want := []string{"a1 by 11", "b1 by 12", "a2 by 13"}
-	if a, b := taken(rulesFirst), taken(jobsFirst); !slices.Equal(a, want) || !slices.Equal(b, want) {
+	if a, b := rulesFirst.taken(), jobsFirst.taken(); !slices.Equal(a, want) || !slices.Equal(b, want) {
 		t.Errorf("rules first %v, jobs first %v, want %v", a, b, want)
 	}
-	if a, b := rulesFirst.Rules(), jobsFirst.Rules(); !reflect.DeepEqual(a, b) {
+	if a, b := rulesFirst.rules(), jobsFirst.rules(); !reflect.DeepEqual(a, b) {
 		t.Errorf("rules first %+v, jobs first %+v", a, b)
 	}
 }
@@ -112,15 +166,15 @@ func TestRulesAndJobsInEitherOrder(t *testing.T) {
 func TestJobsToldTogether(t *testing.T) {
 	t.Parallel()
 	two := 2
-	d := New(ready, blob.InlineOnly{})
-	scripted(d, 1, Rule[int]{Times: &two})
+	d := newDesk(t)
+	d.scripted(1, Rule[int]{Times: &two})
 	jobs := []Job{{ID: "low"}, {ID: "high", Priority: 2}, {ID: "also high", Priority: 2}}
-	d.Wait(start(), jobs...)
-	d.Wait(start(), jobs...)
-	if got, want := taken(d), []string{"high by 1", "also high by 1"}; !slices.Equal(got, want) {
+	d.wait(start(), jobs...)
+	d.wait(start(), jobs...)
+	if got, want := d.taken(), []string{"high by 1", "also high by 1"}; !slices.Equal(got, want) {
 		t.Errorf("%v, want %v", got, want)
 	}
-	if h := d.Rules()[0].Hits; h != (rules.Hits{Matched: 3, Fired: 2}) {
+	if h := d.rules()[0].Hits; h != (rules.Hits{Matched: 3, Fired: 2}) {
 		t.Errorf("%+v", h)
 	}
 	if jobs[0].ID != "low" {
@@ -141,19 +195,35 @@ func TestWhoseStart(t *testing.T) {
 		{5 * time.Second, []Due[int]{{At: start().Add(15 * time.Second), Job: "a", Rule: 1, Ends: true, Outcome: &outcome, RunFor: 10}}},
 		{9 * time.Second, []Due[int]{{At: start().Add(19 * time.Second), Job: "a", Rule: 1, Ends: true, Outcome: &outcome, RunFor: 10}}},
 	} {
-		d := New(ready, blob.InlineOnly{})
-		scripted(d, 1, Rule[int]{StartAfter: 5, RunFor: &ten, Outcome: &outcome})
-		d.Wait(start(), Job{ID: "a"})
-		d.Stop(start(), "a") // it isn't running
-		d.Start(start().Add(tc.at), "a")
-		d.Start(start().Add(time.Minute), "a")
-		d.Start(start(), "b")
-		d.Stop(start(), "b")
-		d.Over("b")
-		if got := dues(d); !reflect.DeepEqual(got, tc.want) {
+		d := newDesk(t)
+		d.scripted(1, Rule[int]{StartAfter: 5, RunFor: &ten, Outcome: &outcome})
+		d.wait(start(), Job{ID: "a"})
+		d.says(func(tx statedb.Tx) {
+			Stop(tx, start(), "a") // it isn't running
+			Start(tx, start().Add(tc.at), "a")
+			Start(tx, start().Add(time.Minute), "a")
+			Start(tx, start(), "b")
+			Stop(tx, start(), "b")
+			Over(tx, "b")
+		})
+		if got := d.dues(); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("started after %s: %+v, want %+v", tc.at, got, tc.want)
 		}
 	}
+}
+
+// next is the first thing that the rules have a job do, once the last write was at a time.
+func (d desk) next(now time.Time, could func(Due[int]) (time.Time, bool)) string {
+	d.t.Helper()
+	got := ""
+	d.says(func(tx statedb.Tx) {
+		tx.Exec(`UPDATE meta SET last_at = ?`, statedb.FormatTime(now))
+		Next(tx.DB, time.Time{}, could, func(due Due[int]) bool {
+			got = fmt.Sprintf("%s by %s at %d", due.Job, due.Runner, int(due.At.Sub(start()).Seconds()))
+			return false
+		})
+	})
+	return got
 }
 
 // TestNext: what is due first, of what the service would have, and from when it would.
@@ -161,11 +231,11 @@ func TestWhoseStart(t *testing.T) {
 func TestNext(t *testing.T) {
 	t.Parallel()
 	at := func(s int) time.Time { return start().Add(time.Duration(s) * time.Second) }
-	d := New(ready, blob.InlineOnly{})
+	d := newDesk(t)
 	for _, id := range []string{"a", "b", "c", "d"} {
-		scripted(d, int64(id[0]), Rule[int]{Name: id, Runner: "r" + id, StartAfter: int64(id[0]-'a') * 10})
+		d.scripted(int64(id[0]), Rule[int]{Name: id, Runner: "r" + id, StartAfter: int64(id[0]-'a') * 10})
 	}
-	d.Wait(start(), Job{ID: "a", Names: []string{"a"}, Order: "2"}, Job{ID: "b", Names: []string{"b"}, Order: "1"}, Job{ID: "c", Names: []string{"c"}, Priority: 1}, Job{ID: "d", Names: []string{"d"}, Priority: 2})
+	d.wait(start(), Job{ID: "a", Names: []string{"a"}, Order: "2"}, Job{ID: "b", Names: []string{"b"}, Order: "1"}, Job{ID: "c", Names: []string{"c"}, Priority: 1}, Job{ID: "d", Names: []string{"d"}, Priority: 2})
 	for _, c := range []struct {
 		name string
 		now  int
@@ -183,70 +253,109 @@ func TestNext(t *testing.T) {
 		{"and one for longer", 25, map[string]int{"c": 40}, "b by rb at 25"},
 		{"all were", 60, map[string]int{"d": -1}, "c by rc at 60"},
 	} {
-		due, ok := d.Next(at(c.now), func(due Due[int]) (time.Time, bool) {
-			from, said := c.from[due.Job]
-			if !said {
-				return due.At, true
-			}
-			return at(from), from >= 0
-		})
-		got := ""
-		if ok {
-			got = fmt.Sprintf("%s by %s at %d", due.Job, due.Runner, int(due.At.Sub(start()).Seconds()))
-		}
-		if got != c.want {
+		if got := d.next(at(c.now), func(due Due[int]) (time.Time, bool) { return at(c.from[due.Job]), c.from[due.Job] >= 0 }); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
 }
 
-// TestNextIsTheFirst: over random jobs, rules and hindrances, Next is what a look at every job
-// gives: the one that can be soonest, and of several the one that a runner takes first.
-func TestNextIsTheFirst(t *testing.T) {
+// TestNextGoesOnInOrder: over random jobs, rules and lanes that the service holds up, Next
+// offers all that it would have, one after the other, as a look at every job has them: by when
+// each can be, and of several at once first the one that a runner takes first. Told until when to
+// look, it leaves out what isn't before that.
+func TestNextGoesOnInOrder(t *testing.T) { //nolint:gocognit // one story
 	t.Parallel()
-	for seed := range 500 {
+	at := func(s int) time.Time { return start().Add(time.Duration(s) * time.Second) }
+	for seed := range 200 {
 		r := rng.New(uint64(seed))
-		d := New(ready, blob.InlineOnly{})
+		d := newDesk(t)
 		for id := range 4 {
-			scripted(d, int64(id+1), Rule[int]{Name: strconv.Itoa(id), StartAfter: int64(r.IntN(6))})
+			d.scripted(int64(id+1), Rule[int]{Name: strconv.Itoa(id), StartAfter: int64(r.IntN(6)), RunFor: new(int64(3)), Outcome: new(1)})
 		}
-		at := func(s int) time.Time { return start().Add(time.Duration(s) * time.Second) }
 		from := map[string]int{}
+		for lane := range 3 {
+			from[strconv.Itoa(lane)] = r.IntN(16) - 4 // before 0 for never
+		}
+		held := map[string]bool{}
 		for n := range 12 {
 			id := strconv.Itoa(n)
-			d.Wait(at(r.IntN(4)), Job{ID: id, Names: []string{strconv.Itoa(r.IntN(5))}, Priority: r.IntN(2), Order: strconv.Itoa(r.IntN(2))})
-			from[id] = r.IntN(16) - 4 // before 0 for never
-			if r.IntN(4) == 0 {
-				d.Start(at(5), id)
-			}
-			if r.IntN(6) == 0 {
-				d.Over(strconv.Itoa(r.IntN(n + 1)))
+			d.wait(at(r.IntN(4)), Job{ID: id, Names: []string{strconv.Itoa(r.IntN(5))}, Priority: r.IntN(2), Order: strconv.Itoa(r.IntN(2)), Lane: strconv.Itoa(r.IntN(3))})
+			switch r.IntN(6) {
+			case 0:
+				d.says(func(tx statedb.Tx) { Start(tx, at(5), id) })
+			case 1:
+				d.says(func(tx statedb.Tx) { Over(tx, strconv.Itoa(r.IntN(n+1))) })
+			case 2:
+				held[id] = true
+				d.says(func(tx statedb.Tx) { Hold(tx, id) })
 			}
 		}
 		now := at(r.IntN(9))
-		could := func(due Due[int]) (time.Time, bool) { return at(from[due.Job]), from[due.Job] >= 0 }
-		var (
-			want  *work[int]
-			when  time.Time
-			found = "nothing"
-		)
-		for _, w := range d.jobs {
-			if w.by == nil || from[w.ID] < 0 {
-				continue
+		var until time.Time
+		if r.IntN(2) == 0 {
+			until = at(r.IntN(20))
+		}
+		type can struct {
+			known
+			at time.Time
+		}
+		var want []can
+		lanes := map[string]string{}
+		d.says(func(tx statedb.Tx) {
+			for told, j := range Jobs[int](tx.DB) {
+				lanes[j.ID] = j.Lane
+				if j.Next == nil || held[j.ID] && !j.Next.Ends || from[j.Lane] < 0 {
+					continue
+				}
+				soonest := j.Next.At
+				for _, bound := range []time.Time{now, at(from[j.Lane])} {
+					if bound.After(soonest) {
+						soonest = bound
+					}
+				}
+				if until.IsZero() || soonest.Before(until) {
+					want = append(want, can{known{Job: j.Job, told: int64(told)}, soonest})
+				}
 			}
-			can := later(later(w.due, now), at(from[w.ID]))
-			if want == nil || can.Before(when) || can.Equal(when) && w.rank(want) < 0 {
-				want, when = w, can
-				found = fmt.Sprint(w.ID, " at ", can)
+		})
+		slices.SortFunc(want, func(a, b can) int { return cmp.Or(a.at.Compare(b.at), rank(a.known, b.known)) })
+		words, got := make([]string, 0, len(want)), []string{}
+		for _, w := range want {
+			words = append(words, fmt.Sprint(w.ID, " at ", w.at))
+		}
+		d.says(func(tx statedb.Tx) {
+			tx.Exec(`UPDATE meta SET last_at = ?`, statedb.FormatTime(now))
+			Next(tx.DB, until, func(due Due[int]) (time.Time, bool) { return at(from[lanes[due.Job]]), from[lanes[due.Job]] >= 0 }, func(due Due[int]) bool {
+				got = append(got, fmt.Sprint(due.Job, " at ", due.At))
+				return true
+			})
+		})
+		if !slices.Equal(got, words) {
+			t.Fatalf("seed %d:\n%q\nwant\n%q", seed, got, words)
+		}
+	}
+}
+
+// TestNextScansNothing: with many jobs held up and many due later, the first of either is
+// found by an index alone, as something asks for it at every write.
+func TestNextScansNothing(t *testing.T) {
+	t.Parallel()
+	d := newDesk(t)
+	for _, query := range []string{
+		`SELECT line FROM runner_jobs WHERE line > 'a' ORDER BY line LIMIT 1`,
+		`SELECT told FROM runner_jobs INDEXED BY runner_jobs_due WHERE line = 'a' ORDER BY due, priority DESC, place, told LIMIT 1`,
+		`SELECT told FROM runner_jobs INDEXED BY runner_jobs_rank WHERE line = 'a' AND due <= 'b' ORDER BY priority DESC, place, told LIMIT 1`,
+	} {
+		d.says(func(tx statedb.Tx) {
+			for _, step := range statedb.All(tx.DB, func(row *sql.Rows) (step string, err error) {
+				var id, parent, unused int
+				return step, row.Scan(&id, &parent, &unused, &step)
+			}, `EXPLAIN QUERY PLAN `+query) {
+				if !strings.HasPrefix(step, "SEARCH") || !strings.Contains(step, "INDEX") {
+					t.Errorf("%s: %s", query, step)
+				}
 			}
-		}
-		got := "nothing"
-		if due, ok := d.Next(now, could); ok {
-			got = fmt.Sprint(due.Job, " at ", due.At)
-		}
-		if got != found {
-			t.Fatalf("seed %d: %s, want %s", seed, got, found)
-		}
+		})
 	}
 }
 
@@ -257,24 +366,29 @@ func TestShare(t *testing.T) {
 	t.Parallel()
 	const jobs = 5000
 	drawn := func(others int, r Rule[int]) []int {
-		d := New(ready, blob.InlineOnly{})
+		d := newDesk(t)
 		for id := range others {
-			scripted(d, int64(id+1), Rule[int]{Name: "another"})
+			d.scripted(int64(id+1), Rule[int]{Name: "another"})
 		}
 		mine := int64(others + 1)
-		scripted(d, mine, r)
-		scripted(d, mine+1, Rule[int]{})
+		d.scripted(mine, r)
+		d.scripted(mine+1, Rule[int]{})
 		var out []int
 		for n := range jobs {
 			id := strconv.Itoa(n)
-			d.Wait(start(), Job{ID: id})
-			switch due, ok := d.Of(id); {
+			d.wait(start(), Job{ID: id})
+			var due Due[int]
+			var ok bool
+			d.says(func(tx statedb.Tx) {
+				due, ok = Of[int](tx.DB, id)
+				Over(tx, id)
+			})
+			switch {
 			case !ok:
 				t.Fatalf("job %d has no rule", n)
 			case due.Rule == mine:
 				out = append(out, n)
 			}
-			d.Over(id)
 		}
 		return out
 	}
@@ -309,28 +423,28 @@ func TestShare(t *testing.T) {
 	}
 }
 
-// TestJobs: the control plane is shown the jobs that wait and those that a rule has, with why
-// one can't go on.
+// TestJobs: the control plane is shown the jobs that wait and those that a rule has.
 func TestJobs(t *testing.T) {
 	t.Parallel()
-	d := New(ready, blob.InlineOnly{})
-	d.Why(func(due Due[int]) string { return "not " + due.Job })
-	scripted(d, 1, Rule[int]{Name: "a", StartAfter: 5, RunFor: new(int64(2)), Outcome: new(7)})
+	d := newDesk(t)
+	d.scripted(1, Rule[int]{Name: "a", StartAfter: 5, RunFor: new(int64(2)), Outcome: new(7)})
 	for _, id := range []string{"b", "a", "c"} {
-		d.Wait(start(), Job{ID: id, Names: []string{id[:1]}})
+		d.wait(start(), Job{ID: id, Names: []string{id[:1]}})
 	}
-	d.Wait(start(), Job{ID: "a2", Names: []string{"a"}})
-	d.Start(start(), "c") // somebody else has
-	d.Start(start().Add(5*time.Second), "a2")
+	d.wait(start(), Job{ID: "a2", Names: []string{"a"}})
 	got := make([]string, 0, 3)
-	for _, w := range d.Jobs() {
-		line := fmt.Sprintf("%s started=%v held=%q", w.ID, w.Started, w.Held)
-		if w.Next != nil {
-			line += fmt.Sprintf(" by %d at %d", w.Next.Rule, int(w.Next.At.Sub(start()).Seconds()))
+	d.says(func(tx statedb.Tx) {
+		Start(tx, start(), "c") // somebody else has
+		Start(tx, start().Add(5*time.Second), "a2")
+		for _, w := range Jobs[int](tx.DB) {
+			line := fmt.Sprintf("%s started=%v", w.ID, w.Started)
+			if w.Next != nil {
+				line += fmt.Sprintf(" by %d at %d", w.Next.Rule, int(w.Next.At.Sub(start()).Seconds()))
+			}
+			got = append(got, line)
 		}
-		got = append(got, line)
-	}
-	want := []string{`b started=false held=""`, `a started=false held="not a" by 1 at 5`, `a2 started=true held="not a2" by 1 at 7`}
+	})
+	want := []string{`b started=false`, `a started=false by 1 at 5`, `a2 started=true by 1 at 7`}
 	if !slices.Equal(got, want) {
 		t.Errorf("%q, want %q", got, want)
 	}
@@ -341,18 +455,22 @@ func TestJobs(t *testing.T) {
 func TestTake(t *testing.T) {
 	t.Parallel()
 	for after, theRules := range map[int]bool{4: false, 5: true, 9: true} {
-		d := New(ready, blob.InlineOnly{})
-		scripted(d, 1, Rule[int]{StartAfter: 5, Outcome: new(7), RunFor: new(int64(1))})
-		d.Wait(start(), Job{ID: "a"}, Job{ID: "b"})
-		d.Take(start().Add(time.Duration(after)*time.Second), "a")
-		d.Take(start(), "nobody's")
-		d.Apply(eventlog.Event{Seq: 2, At: start(), Actor: eventlog.HarnessActor, Payload: Cleared{}})
-		scripted(d, 3, Rule[int]{})
-		due, ok := d.Of("a")
+		d := newDesk(t)
+		d.scripted(1, Rule[int]{StartAfter: 5, Outcome: new(7), RunFor: new(int64(1))})
+		d.wait(start(), Job{ID: "a"}, Job{ID: "b"})
+		d.says(func(tx statedb.Tx) {
+			Take(tx, start().Add(time.Duration(after)*time.Second), "a")
+			Take(tx, start(), "nobody's")
+		})
+		d.do(2, Cleared{})
+		d.scripted(3, Rule[int]{})
+		var due Due[int]
+		var ok bool
+		d.says(func(tx statedb.Tx) { due, ok = Of[int](tx.DB, "a") })
 		if ok != theRules || ok && (due.Rule != 1 || due.Ends) {
 			t.Errorf("taken after %d: %+v, %v", after, due, ok)
 		}
-		if h := d.Rules()[0].Hits; h != (rules.Hits{Matched: 1, Fired: 1}) { // the other job alone waits
+		if h := d.rules()[0].Hits; h != (rules.Hits{Matched: 1, Fired: 1}) { // the other job alone waits
 			t.Errorf("taken after %d: %+v", after, h)
 		}
 	}
@@ -385,7 +503,7 @@ func TestValidate(t *testing.T) {
 
 func wantInvalid(t *testing.T, err error, want string) {
 	t.Helper()
-	if !errors.Is(err, eventlog.ErrInvalid) || !strings.Contains(err.Error(), want) {
+	if !errors.Is(err, write.ErrInvalid) || !strings.Contains(err.Error(), want) {
 		t.Errorf("%v, want %q", err, want)
 	}
 }

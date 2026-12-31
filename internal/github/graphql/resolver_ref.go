@@ -8,14 +8,14 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // A repository's refs over GraphQL (card 107, docs/domain-git.md#refs): the
-// same refs REST's git/refs serves (prproj.GitRefs: the branches, the refs
+// same refs REST's git/refs serves (prdb.GitRefs: the branches, the refs
 // made directly and each pull request's refs/pull/N/head), as Ref objects.
 // None of it is recorded yet (card 051's git-graphql), so all of it is
 // believed:
@@ -53,7 +53,7 @@ func refSplit(full string) (prefix, name string) {
 
 // refModel is a ref of a repository as a Ref, split at prefix ("" for the
 // ref's own: refSplit).
-func refModel(repoID int64, g prproj.GitRef, prefix string) *model.Ref {
+func refModel(repoID int64, g prdb.GitRef, prefix string) *model.Ref {
 	name := strings.TrimPrefix(g.Name, prefix)
 	if prefix == "" {
 		prefix, name = refSplit(g.Name)
@@ -69,23 +69,23 @@ func defaultBranchModel(repoID int64, branch string) *model.Ref {
 // refOfNode is the ref a REF_ node ID names, and its repository, as the
 // viewer sees them: NOT_FOUND for a repository it can't see, and ok false
 // for a ref that is gone.
-func (r *Resolver) refOfNode(ctx context.Context, id string) (orgproj.Repo, prproj.GitRef, bool, error) {
+func (r *Resolver) refOfNode(ctx context.Context, id string) (orgdb.Repo, prdb.GitRef, bool, error) {
 	repoID, full, err := ids.ParseRefNode(id)
 	if err != nil {
-		return orgproj.Repo{}, prproj.GitRef{}, false, nodeMissing(id)
+		return orgdb.Repo{}, prdb.GitRef{}, false, nodeMissing(id)
 	}
 	v := viewerOf(ctx)
 	repo, err := r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return orgproj.Repo{}, prproj.GitRef{}, false, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Repo{}, prdb.GitRef{}, false, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 	}
 	refs, err := r.pulls.GitRefs(ctx, v, repo.FullName())
 	if err != nil {
-		return orgproj.Repo{}, prproj.GitRef{}, false, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return orgdb.Repo{}, prdb.GitRef{}, false, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 	}
-	i := slices.IndexFunc(refs.Refs, func(g prproj.GitRef) bool { return g.Name == full })
+	i := slices.IndexFunc(refs.Refs, func(g prdb.GitRef) bool { return g.Name == full })
 	if i < 0 {
-		return repo, prproj.GitRef{Name: full}, false, nil
+		return repo, prdb.GitRef{Name: full}, false, nil
 	}
 	return repo, refs.Refs[i], true, nil
 }
@@ -117,7 +117,7 @@ func (rr refResolver) Target(ctx context.Context, obj *model.Ref) (model.GitObje
 	if err != nil || !ok {
 		return nil, err
 	}
-	if g.Kind != prproj.KindCommit {
+	if g.Kind != prdb.KindCommit {
 		return nil, notImplementedArg("Ref.target of an annotated tag")
 	}
 	c, err := rr.r.pulls.Commit(ctx, viewerOf(ctx), repo.ID, g.SHA)
@@ -142,10 +142,10 @@ func (rr refResolver) Repository(ctx context.Context, obj *model.Ref) (*model.Re
 }
 
 // gitRefs are the repository's refs as the viewer sees them.
-func (rr repositoryResolver) gitRefs(ctx context.Context, obj *model.Repository) (prproj.GitRefs, error) {
+func (rr repositoryResolver) gitRefs(ctx context.Context, obj *model.Repository) (prdb.GitRefs, error) {
 	refs, err := rr.r.pulls.GitRefs(ctx, viewerOf(ctx), obj.NameWithOwner)
 	if err != nil {
-		return prproj.GitRefs{}, fail(err, "Could not resolve to a Repository with the name '"+obj.NameWithOwner+"'.")
+		return prdb.GitRefs{}, fail(err, "Could not resolve to a Repository with the name '"+obj.NameWithOwner+"'.")
 	}
 	return refs, nil
 }
@@ -158,11 +158,11 @@ func (rr repositoryResolver) Ref(ctx context.Context, obj *model.Repository, qua
 		return nil, err
 	}
 	for _, full := range []string{qualifiedName, headsPrefix + qualifiedName, tagsPrefix + qualifiedName} {
-		if i := slices.IndexFunc(refs.Refs, func(g prproj.GitRef) bool { return g.Name == full }); i >= 0 {
+		if i := slices.IndexFunc(refs.Refs, func(g prdb.GitRef) bool { return g.Name == full }); i >= 0 {
 			return refModel(refs.RepoID, refs.Refs[i], ""), nil
 		}
 	}
-	return nil, nil //nolint:nilnil // no such ref is null
+	return nil, nil
 }
 
 // Refs are the refs under a prefix, each named after it. A prefix that
@@ -183,7 +183,7 @@ func (rr repositoryResolver) Refs(ctx context.Context, obj *model.Repository, af
 	if err != nil {
 		return nil, err
 	}
-	var under []prproj.GitRef
+	var under []prdb.GitRef
 	for _, g := range refs.Refs {
 		if strings.HasPrefix(g.Name, refPrefix) {
 			under = append(under, g)
@@ -193,10 +193,10 @@ func (rr repositoryResolver) Refs(ctx context.Context, obj *model.Repository, af
 		slices.Reverse(under)
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "refs"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.GitRef], error) {
-			return projection.PaginatePositions(under, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.GitRef], error) {
+			return statedb.PaginatePositions(under, p)
 		},
-		plainConn[model.RefEdge, model.RefConnection](infallible(func(g prproj.GitRef) *model.Ref {
+		plainConn[model.RefEdge, model.RefConnection](infallible(func(g prdb.GitRef) *model.Ref {
 			return refModel(refs.RepoID, g, refPrefix)
 		})))
 }

@@ -1,0 +1,245 @@
+package prdb
+
+import (
+	"database/sql"
+	"fmt"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// mergeMove is why a pull request's test merge is made again, which decides
+// how long mergeable reads null after it.
+type mergeMove int
+
+const (
+	// moveOpened: opened, reopened, or given a new base (mergeable_delay).
+	moveOpened mergeMove = iota
+	// moveHead: its head branch moved, by a push or a merge into it
+	// (mergeable_push_delay).
+	moveHead
+	// moveBase: its base branch moved (mergeable_push_delay).
+	moveBase
+)
+
+// runMergeability is the mergeable system (cards 023 and 031). When a write
+// changes what a pull request's test merge is made of, it makes the test merge
+// again, as GitHub does in the background: head merged into the base branch's
+// tip by git's three-way merge (gitmodel.Store.TestMergeCommit), which
+// conflicts or makes a merge commit (test_merges, REST's merge_commit_sha,
+// GraphQL's potentialMergeCommit). It runs in the write; what GitHub's
+// background job looks like is the read side's: mergeable reads null (UNKNOWN)
+// until the write's time plus a consistency setting (docs/consistency.md).
+//
+// The causes, all captured (docs/domain-pull-requests.md "Mergeability"):
+//
+//   - opened or reopened: hidden for mergeable_delay (believed: a new base
+//     the same);
+//   - a push to its head branch: hidden for mergeable_push_delay from when
+//     the push reaches it (the push lag, lag.go), a known conflict too
+//     (merge-gate 124: UNKNOWN once, then the conflict again);
+//   - a push to its base branch: the same (merge-gate 049 to 052 and 080 to
+//     084: the old value, about a second of null, and the new test merge);
+//   - a merge into its head or base branch: the same, at once (believed: no
+//     capture reads a pull request whose branch a merge moved).
+//
+// While hidden, REST's merge_commit_sha is shown_merge_sha (captured): null
+// after an open or a reopen (pr-bumps 376; believed for a new base), the test
+// merge readable before after a head move (push-lag 039), the new one at once
+// after a base move that merges cleanly (merge-gate 049 and 051: before the
+// push reaches the pull request too), and the old one after a base move into
+// a conflict (080 and 082). With a delay of 0 nothing is hidden at any time a
+// read can be.
+//
+// movedAt is the one place a move's time is taken.
+func runMergeability(tx statedb.Tx, w write.Write) {
+	moved := mergeMoves(tx, w)
+	if len(moved) == 0 {
+		return
+	}
+	s := statedb.Must(consistency.Load(tx.Context(), tx))
+	lag := pushLag(tx, w)
+	stores := map[int64]*gitmodel.Store{}
+	for _, m := range moved {
+		store := stores[m.repoID]
+		if store == nil {
+			store = statedb.Must(loadStore(tx.Context(), tx, m.repoID))
+			stores[m.repoID] = store
+		}
+		delay := s.MergeableDelay
+		if m.move != moveOpened {
+			delay = s.MergeablePushDelay
+		}
+		testMerge(tx, store, m, w, lag, time.Duration(delay)*time.Second)
+	}
+}
+
+// movedAt is when the pull request sees the write's move: the write's time,
+// plus the push lag for a push (lag.go).
+func movedAt(w write.Write, lag time.Duration) time.Time { return w.At.Add(lag) }
+
+// movedPull is an open pull request whose test merge a write changed.
+type movedPull struct {
+	id, repoID int64
+	move       mergeMove
+}
+
+// mergeMoves are the open pull requests whose test merge the write changes,
+// and why.
+func mergeMoves(tx statedb.Tx, w write.Write) []movedPull {
+	var (
+		repo, branch string
+		number       int
+		move         = moveOpened
+	)
+	switch p := w.Payload.(type) {
+	case prdomain.PROpened:
+		return pullsWhere(tx, moveOpened, `id = ?`, w.Seq)
+	case prdomain.HeadRefDeleted:
+		// The pull requests it retargeted, as a base change (card 133c).
+		return pullsWhere(tx, moveOpened, retargetedWhere, w.Seq)
+	case prdomain.PRReopened:
+		repo, number = p.Repo, p.Number
+	case prdomain.PREdited:
+		if p.Base == nil {
+			return nil
+		}
+		repo, number = p.Repo, p.Number
+	case prdomain.BranchMove:
+		var ok bool
+		if repo, branch, ok = prdomain.MovedBranchOf(p); !ok {
+			return nil
+		}
+	case prdomain.MergeGroupMerged:
+		repo, branch = p.Repo, p.Branch
+	case prdomain.PRMerged:
+		base := statedb.One[string](tx.DB, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo))
+		repo, branch = p.Repo, base
+	default:
+		return nil
+	}
+	if branch == "" {
+		return pullsWhere(tx, move, pullIsOpen+` AND number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, number, key(repo))
+	}
+	heads := pullsWhere(tx, moveHead, headPullsWhere, branch, key(repo))
+	bases := pullsWhere(tx, moveBase, pullIsOpen+` AND base_branch = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, branch, key(repo))
+	return append(heads, bases...)
+}
+
+func pullsWhere(tx statedb.Tx, move mergeMove, where string, args ...any) []movedPull {
+	return statedb.All(tx.DB, func(r *sql.Rows) (movedPull, error) {
+		x := movedPull{move: move}
+		return x, r.Scan(&x.id, &x.repoID)
+	}, `SELECT id, repo_id FROM pulls WHERE `+where+` ORDER BY id`, args...)
+}
+
+// testMerge makes one pull request's test merge again at the time the write's
+// move reaches it.
+func testMerge(tx statedb.Tx, store *gitmodel.Store, m movedPull, w write.Write, lag, delay time.Duration) {
+	at := movedAt(w, lag)
+	var (
+		base, head, login        string
+		frozenMB                 sql.NullString
+		authorID                 int64
+		testSHA, shown, hiddenTo sql.NullString
+	)
+	tx.Row(`SELECT p.base_branch, p.head_branch, p.frozen_merge_base_sha, i.author_id, a.login,
+			p.test_merge_sha, p.shown_merge_sha, p.mergeable_hidden_until
+		FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = i.author_id WHERE p.id = ?`, []any{m.id}, &base, &head, &frozenMB, &authorID, &login, &testSHA, &shown, &hiddenTo)
+	frozenHead := crossHead(tx, m.id)
+	tip, ok := store.Tip(base)
+	headSHA, _, okHead := store.PullRange(base, head, frozenHead, frozenMB.String)
+	if !ok || !okHead {
+		panic(fmt.Sprintf("pull request %d has no head or base commit", m.id))
+	}
+	c, conflicts, err := store.TestMergeCommit(tip.SHA, headSHA, prdomain.ActorIdentity(login, authorID), prdomain.GitHubIdentity(), at)
+	if err != nil {
+		panic(err)
+	}
+	now := statedb.FormatTime(at)
+	visible := !hiddenTo.Valid || hiddenTo.String <= now
+	if visible {
+		shown = testSHA // null for a conflict, or before the first test merge
+	}
+	switch {
+	case m.move == moveOpened:
+		shown = sql.NullString{} // captured: null after a reopen (pr-bumps 376)
+	case m.move == moveBase && c != nil:
+		shown = sql.NullString{String: c.SHA, Valid: true} // captured: merge-gate 049 and 051
+	}
+	until := statedb.FormatTime(at.Add(delay))
+	var sha any
+	if c != nil {
+		sha = c.SHA
+		if m.move == moveBase {
+			// The new SHA is shown before the push reaches it, too.
+			tx.ExecAll(`UPDATE pulls SET before_merge_sha = ? WHERE id = ? AND before_visible_at > ?`, c.SHA, m.id, ts(w))
+		}
+		tx.ExecAll(`INSERT OR IGNORE INTO test_merges (repo_id, sha, tree_sha, message, author_name, author_email, authored_at,
+				committer_name, committer_email, committed_at, base_sha, head_sha) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			m.repoID, c.SHA, c.Tree, c.Message, c.Author.Name, c.Author.Email, c.Author.When.Format(gitTime),
+			c.Committer.Name, c.Committer.Email, c.Committer.When.Format(gitTime), tip.SHA, headSHA)
+	}
+	rebaseable := testRebase(tx, store, m, w, tip.SHA, headSHA)
+	// Whether the head has the base's tip, for a strict checks rule
+	// (card 145, gate.go).
+	inHead := store.IsAncestor(tip.SHA, headSHA)
+	tx.ExecAll(`UPDATE pulls SET conflicting = ?, rebaseable = ?, test_merge_sha = ?, shown_merge_sha = ?, mergeable_hidden_until = ?, base_in_head = ? WHERE id = ?`,
+		b2i(len(conflicts) > 0), b2i(rebaseable), sha, shown, until, b2i(inHead), m.id)
+}
+
+// testRebase is REST's rebaseable (GraphQL's canBeRebased) with the test
+// merge: whether GitHub's "Rebase and merge" can replay the pull request's
+// commits onto its base (gitmodel.Store.TestRebase; believed: GitHub's docs,
+// as a conflict reads false in the captures). After its base moves it is
+// false until its head moves or it is reopened or retargeted, whether the
+// new base conflicts or not (captured: merge-gate 049 to 076, rebaseable
+// false beside mergeable true after a push to the base that touched another
+// file; why isn't known), the new value read before the push reaches the
+// pull request, as the new test merge is.
+func testRebase(tx statedb.Tx, store *gitmodel.Store, m movedPull, w write.Write, base, head string) bool {
+	if m.move == moveBase {
+		tx.ExecAll(`UPDATE pulls SET before_rebaseable = 0 WHERE id = ? AND before_visible_at > ? AND before_rebaseable IS NOT NULL`, m.id, ts(w))
+		return false
+	}
+	return statedb.Must(store.TestRebase(base, head))
+}
+
+// headPullsWhere is the open pull requests whose head is a branch (its first
+// argument) of a repository (its second, a key): what a push to the branch
+// moves, in the repository itself or, for a fork, in its base.
+const headPullsWhere = pullIsOpen + ` AND head_branch = ? AND head_repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`
+
+// testMergeFeature is the test merges the mergeable system makes.
+func testMergeFeature() feature {
+	return feature{tables: testMergeTables()}
+}
+
+func testMergeTables() []string {
+	return []string{
+		// GitHub's test merges (refs/pull/N/merge): commits on no branch, so
+		// not in git_commits, which holds what was pushed. Its tree is the merged files', which
+		// aren't kept: a read makes the commit again from its parents and these fields
+		// (read_testmerge.go).
+		`CREATE TABLE test_merges (
+		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		sha TEXT NOT NULL,
+		tree_sha TEXT NOT NULL,
+		message TEXT NOT NULL,
+		author_name TEXT NOT NULL,
+		author_email TEXT NOT NULL,
+		authored_at TEXT NOT NULL,
+		committer_name TEXT NOT NULL,
+		committer_email TEXT NOT NULL,
+		committed_at TEXT NOT NULL,
+		base_sha TEXT NOT NULL,
+		head_sha TEXT NOT NULL,
+		PRIMARY KEY (repo_id, sha)
+	) STRICT, WITHOUT ROWID`,
+		`CREATE INDEX test_merges_by_tree ON test_merges (repo_id, tree_sha)`,
+	}
+}

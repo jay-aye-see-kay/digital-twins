@@ -7,8 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // statusHead is acme/api#3's head, where the base world's CI reported
@@ -75,7 +78,7 @@ func TestCommitStatusReads(t *testing.T) {
 }
 
 // Posting statuses (card 139): a writer's 201, read back by the combined
-// status; and every refusal appends nothing.
+// status; and every refusal writes nothing.
 func TestCreateCommitStatus(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -112,7 +115,7 @@ func TestCreateCommitStatus(t *testing.T) {
 	}
 	for _, c := range cases {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, c.login, c.path, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, c.login, c.path, c.body) })
 		if r.Status != c.status {
 			t.Errorf("%s: %d, want %d: %s", c.name, r.Status, c.status, r.Raw)
 		}
@@ -125,9 +128,9 @@ func TestAppPostsCommitStatus(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	head := statusHead(t, f)
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"ci","name":"CI","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"ci","org":"acme","repository_selection":"all","permissions":{"metadata":"read","statuses":"write"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"ci-token","login":"ci[bot]"}}`)
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "ci", Name: "CI", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "ci", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read", "statuses": "write"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "ci-token", Login: "ci[bot]"}))
 	r := f.send(http.MethodPost, "token:ci-token", "/repos/acme/api/statuses/"+head, `{"state":"failure","context":"ci/test","description":"3 failed"}`)
 	wantStatus(t, r, http.StatusCreated, "")
 	o := r.object(t)
@@ -142,7 +145,7 @@ func TestAppPostsCommitStatus(t *testing.T) {
 func TestCombinedStatusRequired(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"CI/Build"}]}}}}`)
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "CI/Build"}}}}}))
 	main := str(t, f.get(alice, "/repos/acme/api/commits/main").object(t), "sha")
 	for _, c := range []string{"ci/build", "ci/lint"} {
 		wantStatus(t, f.send(http.MethodPost, alice, "/repos/acme/api/statuses/"+main, `{"state":"success","context":"`+c+`"}`), http.StatusCreated, "")

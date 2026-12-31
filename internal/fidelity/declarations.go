@@ -130,7 +130,7 @@ func headerDeclarations() []Declared {
 // not value.
 func repoDeclarations() []Declared {
 	const (
-		size  = "a repository's size (REST's size, GraphQL's diskUsage) and an organisation's disk_usage (the sum of its repositories') are GitHub's storage on disk in KB, packed and compressed and recomputed some time after a push (a repository with one README read 0, then 4); the twin derives them from the bytes of the repository's file versions (prproj's repo_size), so the value can't match but its type is compared (docs/rest-organisation.md)"
+		size  = "a repository's size (REST's size, GraphQL's diskUsage) and an organisation's disk_usage (the sum of its repositories') are GitHub's storage on disk in KB, packed and compressed and recomputed some time after a push (a repository with one README read 0, then 4); the twin derives them from the bytes of the repository's file versions (prdb's repo_size), so the value can't match but its type is compared (docs/rest-organisation.md)"
 		token = "a private repository's temp_clone_token is a fresh random credential on every read (admin's two reads of cap-init a second apart differ); the twin's has the same shape, derived from the viewer and the repository, so the value can't match but its type is compared. Only where GitHub sent one: a public repository's is \"\", which the twin must match (docs/rest-organisation.md)"
 	)
 	// A body's size is a repository's only on the repository itself (its
@@ -175,7 +175,7 @@ func pullDeclarations() []Declared {
 		// review-decision 127 and 135: admin's approval (03:52:48) came before
 		// bravo's (03:53:28), though every other latestReviews and every
 		// latestOpinionatedReviews read was newest first.
-		Declared{Cause: causeLatestOrder, Reason: "latestReviews twice put an older review first (review-decision 127 and 135), where its other reads and every latestOpinionatedReviews read were newest first by submission; the twin orders newest first (prproj.LatestReviews)",
+		Declared{Cause: causeLatestOrder, Reason: "latestReviews twice put an older review first (review-decision 127 and 135), where its other reads and every latestOpinionatedReviews read were newest first by submission; the twin orders newest first (prdb.LatestReviews)",
 			Scenario: scReviewDecision, Steps: []int{127, 135}, Where: "body.data.repository.pullRequest.latestReviews.nodes*"},
 	)
 }

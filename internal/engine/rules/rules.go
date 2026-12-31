@@ -52,7 +52,7 @@ func (c Counts) Fire(id int64) {
 
 // Rule is a rule in force.
 type Rule interface {
-	// RuleID is the sequence number of the event that scripted it.
+	// RuleID is the sequence number of the write that scripted it.
 	RuleID() int64
 	InWindow(n int64) bool
 }

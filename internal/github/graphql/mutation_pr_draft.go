@@ -3,11 +3,11 @@ package graphql
 import (
 	"context"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The draft pair (milestone 4, docs/graphql-pull-requests.md#draft-and-ready):
@@ -22,7 +22,7 @@ import (
 // updatedAt. Who else may is the domain's rule, the author or write
 // (believed, docs/domain-pull-requests.md); a refusal is FORBIDDEN in
 // GitHub's wording for other mutations (believed). What no capture shows is
-// NOT_IMPLEMENTED before anything is appended: a pull request that isn't open
+// NOT_IMPLEMENTED before anything is written: a pull request that isn't open
 // (closed or merged), one already as asked (a draft converted, a ready one
 // marked), an archived repository's, a blocked viewer's, a node of another
 // type, and an App's installation token.
@@ -30,29 +30,29 @@ import (
 // draftSubject is the pull request a pullRequestId names, as the viewer sees
 // it: NOT_FOUND for an ID that names none the viewer can see (as lockable's),
 // NOT_IMPLEMENTED for another type's node.
-func (r *Resolver) draftSubject(ctx context.Context, field, id string) (prproj.Pull, error) {
+func (r *Resolver) draftSubject(ctx context.Context, field, id string) (prdb.Pull, error) {
 	kind, repoID, n, err := ids.ParseRepoNode(id)
 	switch {
 	case err != nil:
 		if _, _, perr := ids.ParseNode(id); perr == nil {
-			return prproj.Pull{}, notImplementedArg("Mutation." + field + " of a node that isn't a pull request")
+			return prdb.Pull{}, notImplementedArg("Mutation." + field + " of a node that isn't a pull request")
 		}
-		return prproj.Pull{}, nodeMissing(id)
+		return prdb.Pull{}, nodeMissing(id)
 	case kind != ids.PullRequest:
-		return prproj.Pull{}, notImplementedArg("Mutation." + field + " of a node that isn't a pull request")
+		return prdb.Pull{}, notImplementedArg("Mutation." + field + " of a node that isn't a pull request")
 	}
 	p, err := r.pulls.PullByID(ctx, viewerOf(ctx), n)
 	if err == nil && p.RepoID != repoID {
-		err = prproj.ErrNotFound
+		err = prdb.ErrNotFound
 	}
 	if err != nil {
-		return prproj.Pull{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
+		return prdb.Pull{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 	}
 	return p, nil
 }
 
 // draftToggle checks the pull request can be toggled to draft (true) or ready
-// (false) in a case a capture or the docs support, appends the event and
+// (false) in a case a capture or the docs support, makes the write and
 // reads the pull request back.
 func (r *Resolver) draftToggle(ctx context.Context, mutation, id string, draft bool) (*model.PullRequest, error) {
 	field := lowerFirst(mutation)
@@ -75,11 +75,11 @@ func (r *Resolver) draftToggle(ctx context.Context, mutation, id string, draft b
 	case p.IsDraft == draft:
 		return nil, notImplementedArg("Mutation." + field + " of a pull request that is already as asked")
 	}
-	var ev eventlog.Payload = prdomain.PRReadyForReview{Repo: p.Repo, Number: p.Number}
+	var payload write.Payload = prdomain.PRReadyForReview{Repo: p.Repo, Number: p.Number}
 	if draft {
-		ev = prdomain.PRConvertedToDraft{Repo: p.Repo, Number: p.Number}
+		payload = prdomain.PRConvertedToDraft{Repo: p.Repo, Number: p.Number}
 	}
-	if err := r.command(ctx, "Mutation."+field, ev, issueRefusals(ctx, mutation, id)); err != nil {
+	if err := r.command(ctx, "Mutation."+field, payload, issueRefusals(ctx, mutation, id)); err != nil {
 		return nil, err
 	}
 	return r.pullByID(ctx, p.ID)

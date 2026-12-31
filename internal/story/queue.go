@@ -1,7 +1,9 @@
 package story
 
 import (
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // QueueRef is a branch's merge queue (card 255):
@@ -60,15 +62,12 @@ func (q *QueueRef) Report(number int, context string, state prdomain.StatusState
 // Group is the commit of the group an entry has now, for a step that needs it. An
 // entry without one fails the story, and ok is false.
 func (q *QueueRef) Group(number int) (sha string, ok bool) {
-	pd, ok := q.repo.w.domain("find the merge queue of " + q.branch + " in " + q.repo.name + " in")
-	if !ok {
-		return "", false
-	}
-	for _, e := range pd.MergeQueue(q.repo.name, q.branch) {
-		if e.Number == number && e.Group != nil {
-			return e.Group.Commit, true
+	ok = q.repo.w.ask(func(db statedb.DB) error {
+		if !db.Get(`SELECT e.group_sha FROM merge_queue_entries e JOIN pulls p ON p.id = e.pull_id JOIN repos r ON r.id = p.repo_id
+			WHERE r.full_name_key = ? AND p.number = ? AND p.base_branch = ? AND e.group_sha IS NOT NULL`, []any{orgdomain.Fold(q.repo.name), number, q.branch}, &sha) {
+			return missing("#%d has no group in the merge queue of %s in %s", number, q.branch, q.repo.name)
 		}
-	}
-	q.repo.w.failf("#%d has no group in the merge queue of %s in %s", number, q.branch, q.repo.name)
-	return "", false
+		return nil
+	})
+	return sha, ok
 }

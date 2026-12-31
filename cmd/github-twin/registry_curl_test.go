@@ -38,7 +38,7 @@ type curlAt struct {
 
 func (c curlAt) run(args ...string) (string, error) {
 	c.t.Helper()
-	cmd := exec.CommandContext(c.t.Context(), c.path, append(c.args, args...)...) //nolint:gosec // G204: the test's own arguments
+	cmd := exec.CommandContext(c.t.Context(), c.path, append(c.args, args...)...)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + c.t.TempDir()}
 	out, err := cmd.CombinedOutput()
 	return string(out), err
@@ -60,22 +60,17 @@ func ghcrOverTLS(t *testing.T) (root string, trusting curlAt) {
 	openssl, curl := flakeTool(t, "openssl"), flakeTool(t, "curl")
 	dir := t.TempDir()
 	cert, key := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
-	if out, err := exec.CommandContext(t.Context(), openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2", //nolint:gosec // G204: the flake's openssl
+	if out, err := exec.CommandContext(t.Context(), openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2",
 		"-subj", "/CN=twin-test", "-addext", "subjectAltName=DNS:ghcr.io", "-keyout", key, "-out", cert).CombinedOutput(); err != nil {
 		t.Fatalf("openssl: %v\n%s", err, out)
 	}
-	seed := filepath.Join(dir, "seed.jsonl")
-	if err := os.WriteFile(seed, []byte(`{"seq":1,"at":"2026-12-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}
-{"seq":2,"at":"2026-12-01T00:00:00Z","actor":"alice","type":"token_issued","payload":{"token":"packager","login":"alice","scopes":["write:packages"]}}
-`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	at, _, stop := runOrigins(t, "-seed-file", seed, "-container-addr", "127.0.0.1:0", "-registry-tls-cert", cert, "-registry-tls-key", key)
+	at, _, stop := runOrigins(t, "--container-addr", "127.0.0.1:0", "--registry-tls-cert", cert, "--registry-tls-key", key)
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Error(err)
 		}
 	})
+	request(t, http.MethodPut, "http://"+at.api+"/__control/users/alice", "", `{"tokens":{"packager":{"scopes":["write:packages"]}}}`, http.StatusOK, nil)
 	_, port, err := net.SplitHostPort(at.container)
 	if err != nil {
 		t.Fatal(err)

@@ -31,7 +31,7 @@ func (m merger) commit(branch, from, path, content string) {
 	if _, err := gitWith(m.g.t, m.w, m.env, "checkout", "--quiet", branch); err != nil {
 		m.git("checkout", "--quiet", "-b", branch, from)
 	}
-	write(m.g.t, filepath.Join(m.w, path), content, 0o644)
+	writeFile(m.g.t, filepath.Join(m.w, path), content, 0o644)
 	m.git("add", "-A")
 	m.git("commit", "--quiet", "-m", "Write "+path+" on "+branch)
 }
@@ -144,7 +144,7 @@ func merges() map[string]func(m merger) {
 		"one that changes nothing": func(m merger) { m.merge("-s", "ours", "main") },
 		"a submodule": func(m merger) {
 			m.git("checkout", "--quiet", "main")
-			write(m.g.t, filepath.Join(m.w, ".gitmodules"), "[submodule \"lib\"]\n\tpath = lib\n\turl = https://example.test/lib.git\n", 0o644)
+			writeFile(m.g.t, filepath.Join(m.w, ".gitmodules"), "[submodule \"lib\"]\n\tpath = lib\n\turl = https://example.test/lib.git\n", 0o644)
 			m.git("add", ".gitmodules")
 			m.git("update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("ab", 20)+",lib")
 			m.git("commit", "--quiet", "-m", "Add lib")
@@ -178,7 +178,7 @@ func merges() map[string]func(m merger) {
 
 // TestPushMerges (card 328): what git merges into an open pull request's head can be
 // pushed, and reads the same everywhere. The first is the tree of the pull request's
-// own test merge, which the repository on disk has and the log doesn't.
+// own test merge, which the repository on disk has and no write brought.
 func TestPushMerges(t *testing.T) {
 	t.Parallel()
 	for name, does := range merges() {

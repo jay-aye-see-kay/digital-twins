@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -14,8 +15,11 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testaddr"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const deliveriesAPI = "/app/hook/deliveries"
@@ -128,8 +132,7 @@ func linkRel(link, rel string) string {
 // TestAppRedeliversWhatItMissed is an App that was down for three deliveries. It
 // comes back, runs GitHub's example script and gets them, but answers one of
 // them 500; the script's next run asks for that one again, a redelivery of a
-// redelivery, and the one after for nothing. The saved log then shows the same
-// and calls nobody. Offline and believed, not a recording:
+// redelivery, and the one after for nothing. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/using-webhooks/automatically-redelivering-failed-deliveries-for-a-github-app-webhook
 // https://docs.github.com/en/rest/apps/webhooks#list-deliveries-for-an-app-webhook
 func TestAppRedeliversWhatItMissed(t *testing.T) {
@@ -178,9 +181,7 @@ func TestAppRedeliversWhatItMissed(t *testing.T) {
 		}
 	}
 
-	list := checkSentAgain(t, f, jwt, missed)
-	checkSilentReplay(t, f, app)
-	checkSameList(t, f, jwt, list)
+	checkSentAgain(t, f, jwt, missed)
 }
 
 // checkSentAgain is the App's whole list: the three missed, and above them the
@@ -226,24 +227,6 @@ func checkSentAgain(t *testing.T, f *fixture, jwt string, missed []deliveryJSON)
 	return list
 }
 
-// checkSameList replays the log and compares the list, and each delivery in it.
-func checkSameList(t *testing.T, f *fixture, jwt string, list []deliveryItem) {
-	t.Helper()
-	again := serveEventsAs(t, f.srv.URL, []byte(f.do(http.MethodGet, "/_twin/events", "", "").body), f.twin.ReadClock().Now)
-	paths := append(make([]string, 0, 3+len(list)), deliveriesAPI, deliveriesAPI+"?status=success", deliveriesAPI+"?status=failure&per_page=1")
-	for _, d := range list {
-		paths = append(paths, fmt.Sprintf("%s/%d", deliveriesAPI, d.ID))
-	}
-	for _, path := range paths {
-		for _, version := range []string{restDefault, restNext} {
-			was, is := restComments(version).send(t, f, jwt, http.MethodGet, path, ""), restComments(version).send(t, again, jwt, http.MethodGet, path, "")
-			if was.status != http.StatusOK || is.status != was.status || is.body != was.body {
-				t.Errorf("%s, GET %s after a replay: %d %s\nwas %d %s", version, path, is.status, is.body, was.status, was.body)
-			}
-		}
-	}
-}
-
 func sameJSON(t *testing.T, a json.RawMessage, b string) bool {
 	t.Helper()
 	var x, y any
@@ -256,67 +239,39 @@ func sameJSON(t *testing.T, a json.RawMessage, b string) bool {
 	return reflect.DeepEqual(x, y)
 }
 
-// TestPastDeliveryRedelivered: a run stopped before it sent a delivery goes on
-// from its saved log on a wall clock, where nothing owes the delivery again and
-// a redelivery is the way to send it.
-func TestPastDeliveryRedelivered(t *testing.T) {
-	t.Parallel()
-	app := newHookApp(t)
-	stopped, _ := newAppReviewer(t, app.srv.URL)
-	start := stopped.twin.Status().Seq
-	reinstall(t, stopped)
-	saved := stopped.do(http.MethodGet, "/_twin/events", "", "").body
-	f := newWallTwinFrom(t, []byte(saved), stopped.twin.ReadClock().Now)
-	jwt := issuerOn(t, f.fixture).JWT(world.Reviewer)
-	past := owedAfter(t, f.fixture, start)
-	if got := names(past); len(past) != 2 || past[1].State != "past" {
-		t.Fatalf("loaded: %q", got)
-	}
-	if r := redeliver(f.fixture, jwt, past[1].ID); r.status != http.StatusAccepted {
-		t.Fatalf("%d %s", r.status, r.body)
-	}
-	waitFor(t, f.fixture, settled, http.StatusOK)
-	if got := app.received(); !slices.Equal(got, []string{"installation created"}) {
-		t.Errorf("the App got %q", got)
-	}
-	var list []deliveryItem
-	readerDecode(t, f.do(http.MethodGet, deliveriesAPI, jwt, ""), http.StatusOK, &list)
-	if len(list) != 1 || list[0].GUID != past[1].GUID || !list[0].Redelivery || list[0].Status != "OK" {
-		t.Errorf("listed: %+v", list)
-	}
-	if all := owedAfter(t, f.fixture, start); all[2].RedeliveryOf != past[1].ID || all[1].State != "past" {
-		t.Errorf("the control plane: %q, the redelivery of %d", names(all), all[2].RedeliveryOf)
-	}
-	checkSilentReplay(t, f.fixture, app)
-}
-
-// attemptedLog is a log of five deliveries, each attempted with another outcome,
-// and one that wasn't.
-func attemptedLog(t *testing.T) (f *fixture, jwt string, ids []int64) {
+// attempted is a twin that has sent an App five deliveries, each with another outcome, and owes
+// it one more. url is where the App hears.
+func attempted(t *testing.T) (f *fixture, jwt, url string, ids []int64) {
 	t.Helper()
-	was, _ := newAppReviewer(t, "http://127.0.0.1:1/hook")
-	start := was.twin.Status().Seq
+	heard := 0
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		switch heard++; heard {
+		case 1:
+			_, _ = io.WriteString(w, "done")
+		case 2:
+			w.WriteHeader(http.StatusFound)
+		case 3: // which times out, by the fault below
+		case 4:
+			panic(http.ErrAbortHandler) // no answer
+		case 5:
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte{0xff})
+		}
+	}))
+	t.Cleanup(app.Close)
+	f, _ = newAppReviewer(t, app.URL+"/hook")
+	if r := f.do(http.MethodPost, "/__control/faults", "", `{"webhook":{},"after":2,"times":1,"effect":"delivery_timeout"}`); r.status != http.StatusOK {
+		t.Fatalf("a fault: %d %s", r.status, r.body)
+	}
+	start := f.twin.Status().Seq
 	for range 3 {
-		reinstall(t, was)
+		reinstall(t, f)
 	}
-	var log strings.Builder
-	log.WriteString(was.do(http.MethodGet, "/_twin/events", "", "").body)
-	now := was.twin.ReadClock().Now
-	for i, outcome := range []string{
-		`"status":"OK","status_code":200,"duration":0,"response":{"headers":[{"name":"A","value":"1"}],"body":"done"}`,
-		`"status_code":302,"duration":0,"response":{}`,
-		`"status":"timed out","duration":10`,
-		`"duration":0`,
-		`"status":"invalid HTTP response","status_code":500,"duration":1,"response":{"body_base64":"/w=="}`,
-	} {
-		fmt.Fprintf(&log, `{"at":%q,"actor":"twin","type":"webhook_delivery_attempted","payload":{"delivery":%d,%s}}`+"\n",
-			now.Format(time.RFC3339), owedAfter(t, was, start)[i].ID, outcome)
-	}
-	f = serveEventsAs(t, was.srv.URL, []byte(log.String()), now)
+	deliver(t, f, `{"max":5}`)
 	for _, d := range owedAfter(t, f, start) {
 		ids = append(ids, d.ID)
 	}
-	return f, issuerOn(t, f).JWT(world.Reviewer), ids
+	return f, issuerOn(t, f).JWT(world.Reviewer), app.URL + "/hook", ids
 }
 
 // TestDeliveriesRefusedByName: a page or a delivery that would need what no
@@ -324,7 +279,7 @@ func attemptedLog(t *testing.T) (f *fixture, jwt string, ids []int64) {
 // served.
 func TestDeliveriesRefusedByName(t *testing.T) {
 	t.Parallel()
-	f, jwt, ids := attemptedLog(t)
+	f, jwt, _, ids := attempted(t)
 	at := func(query string, i int) string {
 		return fmt.Sprintf("%s?%scursor=%d", deliveriesAPI, query, ids[i])
 	}
@@ -352,7 +307,7 @@ func TestDeliveriesRefusedByName(t *testing.T) {
 		{one(2), 501, "(W3)"},
 		{one(3), 501, "(W20)"},
 		{one(4), 501, "W40"},
-		{one(5), 501, "is past: open question W39"},
+		{one(5), 501, "is owed: open question W39"},
 		{deliveriesAPI + "/7", 404, "Not Found"},
 		{deliveriesAPI + "/none", 404, "Not Found"},
 	} {
@@ -369,7 +324,7 @@ func TestDeliveriesRefusedByName(t *testing.T) {
 		t.Errorf("Link %s, want %s", link, want)
 	}
 	// None of that keeps one from being sent again.
-	for i := range ids {
+	for i := range ids[:5] {
 		if r := redeliver(f, jwt, ids[i]); r.status != http.StatusAccepted {
 			t.Errorf("redeliver number %d: %d %s", i, r.status, r.body)
 		}
@@ -379,13 +334,13 @@ func TestDeliveriesRefusedByName(t *testing.T) {
 // TestDeliveriesAreTheAppsOwn: who can't see an App's deliveries or ask for one.
 func TestDeliveriesAreTheAppsOwn(t *testing.T) {
 	t.Parallel()
-	f, _, ids := attemptedLog(t)
+	f, _, _, ids := attempted(t)
 	apps := issuerOn(t, f)
 	path := fmt.Sprintf("%s/%d", deliveriesAPI, ids[0])
 	const undecoded = "A JSON web token could not be decoded"
 	wantAll := func(who, bearer string, list, get, post int, words string) {
 		t.Helper()
-		log := f.do(http.MethodGet, "/_twin/events", "", "").body
+		log := f.written()
 		for _, c := range []struct {
 			method, path string
 			status       int
@@ -394,66 +349,68 @@ func TestDeliveriesAreTheAppsOwn(t *testing.T) {
 				t.Errorf("%s: %s %s: %d %s, want %d", who, c.method, c.path, r.status, r.body, c.status)
 			}
 		}
-		if now := f.do(http.MethodGet, "/_twin/events", "", "").body; now != log {
-			t.Errorf("%s: a refusal changed the log", who)
+		if now := f.written(); now != log {
+			t.Errorf("%s: a refusal is written", who)
 		}
 	}
 	token := apps.Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	wantAll("an installation token", token, 401, 401, 401, undecoded)
 	wantAll("the App's owner", world.Token(world.Owner), 401, 401, 401, undecoded)
 	wantAll("nobody", "", 401, 401, 401, "Requires authentication")
-	tell(t, f, fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":"courier","name":"Courier","owner":"acme","client_id":%q,"public_key":%q,"webhook":{"url":%q,"content_type":"json"}}}`,
-		world.WriterClientID(courier), appkey.PublicPEM(appkey.For(courier)), courierURL))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "courier", Name: "Courier", Owner: "acme", ClientID: world.WriterClientID(courier), PublicKey: appkey.PublicPEM(appkey.For(courier)), Webhook: &orgdomain.Webhook{URL: courierURL, ContentType: orgdomain.HookJSON}}))
 	wantAll("another App", apps.JWT(courier), 200, 404, 404, "Not Found")
 	wantAll("an App with no webhook", apps.JWT(world.Critic), 501, 501, 501, "the webhook deliveries of an App with no webhook")
 }
 
-// refusedRedelivery expects a redelivery to be refused with the words, leaving
-// the log as it was: over the API, and through the control plane as the App.
+// refusedRedelivery expects a redelivery to be refused with the words, and nothing written: over
+// the API, and told the twin as the App.
 func refusedRedelivery(t *testing.T, f *fixture, jwt, when string, id int64, words string) {
 	t.Helper()
-	log := f.do(http.MethodGet, "/_twin/events", "", "").body
+	log := f.written()
 	if r := redeliver(f, jwt, id); r.status != http.StatusNotImplemented || !strings.Contains(r.body, words) {
 		t.Errorf("%s: %d %s, want a 501 with %q", when, r.status, r.body, words)
 	}
-	refusedLines(t, f, when, fmt.Sprintf(redeliveryLine, "reviewer[bot]", id), words)
-	if now := f.do(http.MethodGet, "/_twin/events", "", "").body; now != log {
-		t.Errorf("%s: a refusal changed the log", when)
+	writesRefused(t, f, when, words, write.By("reviewer[bot]", hooks.RedeliveryRequested{Delivery: id}))
+	if now := f.written(); now != log {
+		t.Errorf("%s: a refusal is written", when)
 	}
 }
 
 // TestRedeliveryRefusals: what the twin refuses to send again.
 func TestRedeliveryRefusals(t *testing.T) {
 	t.Parallel()
-	f, jwt, ids := attemptedLog(t)
+	f, jwt, url, ids := attempted(t)
 	first := ids[0]
-	configure := func(member string) {
+	configure := func(to orgdomain.AppWebhookConfigured) {
 		t.Helper()
-		tell(t, f, `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer",`+member+`}}`)
+		to.App = world.Reviewer
+		f.tell(write.By("reviewer[bot]", to))
 	}
-	configure(`"secret":"another"`)
+	configure(orgdomain.AppWebhookConfigured{Secret: new("another")})
 	refusedRedelivery(t, f, jwt, "with another secret", first, "W10")
-	configure(`"secret":"` + world.ReviewerHookSecret + `","url":"http://127.0.0.1:2/hook"`)
+	configure(orgdomain.AppWebhookConfigured{Secret: new(world.ReviewerHookSecret), URL: new("http://127.0.0.1:2/hook")})
 	refusedRedelivery(t, f, jwt, "with another URL", first, "W10")
-	configure(`"url":"http://127.0.0.1:1/hook"`)
-	tell(t, f, `{"actor":"owen","type":"app_webhook_changed","payload":{"app":"reviewer","active":false}}`)
+	configure(orgdomain.AppWebhookConfigured{URL: &url})
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Active: new(false)}))
 	refusedRedelivery(t, f, jwt, "inactive", first, "W10")
-	tell(t, f, `{"actor":"owen","type":"app_webhook_changed","payload":{"app":"reviewer","active":true}}`)
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Active: new(true)}))
 	all := owedAfter(t, f, 0)
 	refusedRedelivery(t, f, jwt, "a ping withheld", all[len(all)-1].ID, "W9")
 
 	// As it was, it can be sent, and the new one not until it has been.
-	tell(t, f, fmt.Sprintf(redeliveryLine, "reviewer[bot]", first))
+	f.tell(write.By("reviewer[bot]", hooks.RedeliveryRequested{Delivery: first}))
 	all = owedAfter(t, f, 0)
 	refusedRedelivery(t, f, jwt, "not sent yet", all[len(all)-1].ID, "W39")
-	for name, line := range map[string]string{
-		"by a user":              fmt.Sprintf(redeliveryLine, world.Alice, first),
-		"by another App":         fmt.Sprintf(redeliveryLine, "critic[bot]", first),
-		"of none there is":       fmt.Sprintf(redeliveryLine, "reviewer[bot]", first+1),
-		"later":                  strings.Replace(fmt.Sprintf(redeliveryLine, "reviewer[bot]", first), "{", `{"at":"2026-12-02T00:00:00Z",`, 1),
-		"after a change, in one": `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","secret":"x"}}` + "\n" + fmt.Sprintf(redeliveryLine, "reviewer[bot]", first),
+	for name, drafts := range map[string][]write.Draft{
+		"by a user":        {write.By(world.Alice, hooks.RedeliveryRequested{Delivery: first})},
+		"by another App":   {write.By("critic[bot]", hooks.RedeliveryRequested{Delivery: first})},
+		"of none there is": {write.By("reviewer[bot]", hooks.RedeliveryRequested{Delivery: first + 1})},
+		"after a change, in one": {
+			write.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", Secret: new("x")}),
+			write.By("reviewer[bot]", hooks.RedeliveryRequested{Delivery: first}),
+		},
 	} {
-		refusedLines(t, f, name, line, "")
+		writesRefused(t, f, name, "", drafts...)
 	}
 }
 
@@ -461,7 +418,7 @@ func TestRedeliveryRefusals(t *testing.T) {
 // days after it was attempted, by the simulated clock, and not a second more.
 func TestThreeDaysOfDeliveries(t *testing.T) {
 	t.Parallel()
-	f, jwt, ids := attemptedLog(t)
+	f, jwt, _, ids := attempted(t)
 	apps, first := issuerOn(t, f), ids[0]
 	path := fmt.Sprintf("%s/%d", deliveriesAPI, first)
 	all := owedAfter(t, f, 0)
@@ -472,7 +429,7 @@ func TestThreeDaysOfDeliveries(t *testing.T) {
 	}
 	move := func(to time.Time) string {
 		t.Helper()
-		readerDecode(t, f.do(http.MethodPost, "/_twin/clock", "", fmt.Sprintf(`{"set":%q}`, to.Format(time.RFC3339))), http.StatusOK, &struct{}{})
+		readerDecode(t, f.do(http.MethodPost, "/__control/clock", "", fmt.Sprintf(`{"set":%q}`, to.Format(time.RFC3339))), http.StatusOK, &struct{}{})
 		jwt = apps.JWT(world.Reviewer)
 		return f.do(http.MethodGet, fmt.Sprintf("%s?cursor=%d", deliveriesAPI, first), jwt, "").body
 	}
@@ -488,18 +445,15 @@ func TestThreeDaysOfDeliveries(t *testing.T) {
 	refusedRedelivery(t, f, jwt, "over 3 days old", first, "W10")
 }
 
-// redeliveryLine is a redelivery asked for through the control plane.
-const redeliveryLine = `{"actor":%q,"type":"webhook_redelivery_requested","payload":{"delivery":%d}}`
-
-// refusedLines expects the control plane to refuse the lines, saying the words.
-func refusedLines(t *testing.T, f *fixture, when, lines, words string) {
+// writesRefused expects writes, all of them or none, to be refused with the words.
+func writesRefused(t *testing.T, f *fixture, when, words string, drafts ...write.Draft) {
 	t.Helper()
-	log := f.do(http.MethodGet, "/_twin/events", "", "").body
-	if r := f.do(http.MethodPost, "/_twin/events", "", lines); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, words) || strings.Contains(r.body, "%!") {
-		t.Errorf("told %s: %d %s, want a 422 with %q", when, r.status, r.body, words)
+	was := f.written()
+	if _, _, err := f.twin.Do(drafts...); err == nil || !strings.Contains(err.Error(), words) {
+		t.Errorf("told %s: %v, want %q", when, err, words)
 	}
-	if now := f.do(http.MethodGet, "/_twin/events", "", "").body; now != log {
-		t.Errorf("told %s: a refusal changed the log", when)
+	if now := f.written(); now != was {
+		t.Errorf("told %s: a refusal is written", when)
 	}
 }
 
@@ -509,7 +463,7 @@ func TestFormDelivery(t *testing.T) {
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusAccepted) }))
 	defer app.Close()
 	f, apps := newAppReviewer(t, app.URL)
-	tell(t, f, `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","content_type":"form"}}`)
+	f.tell(write.By("reviewer[bot]", orgdomain.AppWebhookConfigured{App: "reviewer", ContentType: new(orgdomain.HookForm)}))
 	start := f.twin.Status().Seq
 	reinstall(t, f)
 	deliver(t, f, "")

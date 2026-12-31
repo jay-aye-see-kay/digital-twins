@@ -13,9 +13,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -49,19 +50,15 @@ func TestNPMInstalls(t *testing.T) {
 
 	// With nothing kept, npm gets past a failure by itself, and not past a tarball
 	// that is cut off, which it had begun to unpack. The next install does.
-	f.script(faultdomain.Rule{Path: "/download/**", Effect: faultdomain.ServiceUnavailable, Times: new(1)})
+	f.script(faults.Rule{Path: "/download/**", Effect: faults.ServiceUnavailable, Times: new(1)})
 	half := int64(100)
-	f.script(faultdomain.Rule{Path: "/_blobs/*", Effect: faultdomain.CutOff, Bytes: &half, Times: new(1)})
+	f.script(faults.Rule{Path: "/_blobs/*", Effect: faults.CutOff, Bytes: &half, Times: new(1)})
 	if out, err := c.Run("npm", "ci", "--cache", t.TempDir()); err == nil || !strings.Contains(out, "ECONNRESET") {
 		t.Errorf("a tarball that is cut off: %v, %s", err, out)
 	}
 	c.Must("npm", "ci", "--cache", t.TempDir())
 	check("npm ci")
-	rules, err := f.twin.Faults(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range rules {
+	for _, r := range f.rules() {
 		if r.Fired != 1 {
 			t.Errorf("%s fired %d times", r.Effect, r.Fired)
 		}
@@ -82,13 +79,13 @@ func TestNPMCutOff(t *testing.T) {
 	half := int64(400)
 	cut := func(method string) {
 		t.Helper()
-		f.script(faultdomain.Rule{Method: method, Path: "/@acme/label", Effect: faultdomain.CutOff, Bytes: &half, Times: new(1)})
+		f.script(faults.Rule{Method: method, Path: "/@acme/label", Effect: faults.CutOff, Bytes: &half, Times: new(1)})
 	}
 	cut(http.MethodPut)
 	before := f.twin.Status().Seq
 	c.Must("npm", "publish")
 	if after := f.twin.Status().Seq; after != before+1 {
-		t.Errorf("a publish that was cut off once is %d events", after-before)
+		t.Errorf("a publish that was cut off once is %d writes", after-before)
 	}
 	cut(http.MethodGet)
 	if out, err := c.Run("npm", "view", world.NPMLabel, "version"); err == nil || !strings.Contains(out, "ECONNRESET") {
@@ -97,11 +94,7 @@ func TestNPMCutOff(t *testing.T) {
 	if got := c.Must("npm", "view", world.NPMLabel, "version"); got != "1.2.0\n" {
 		t.Errorf("and the next: %q", got)
 	}
-	rules, err := f.twin.Faults(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range rules {
+	for _, r := range f.rules() {
 		if r.Fired != 1 {
 			t.Errorf("%s of a %s fired %d times", r.Effect, r.Method, r.Fired)
 		}
@@ -220,7 +213,7 @@ func (f *registryOf) keepPublish(name string) func() []byte {
 func checkFixture(t *testing.T, sent []byte) {
 	t.Helper()
 	if path := os.Getenv("TWIN_NPM_CAPTURE"); path != "" {
-		if err := os.WriteFile(path, sent, 0o600); err != nil { //nolint:gosec // G703: the path asked for
+		if err := os.WriteFile(path, sent, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	} else if got, want := withoutBytes(t, sent), withoutBytes(t, []byte(publishFixture(t))); !reflect.DeepEqual(got, want) {
@@ -280,7 +273,7 @@ func TestNPMPublishes(t *testing.T) {
 			t.Errorf("%s, npm %v: %v, %s", refused.token, refused.args, err, out)
 		}
 		if after := f.twin.Status().Seq; after != before {
-			t.Errorf("%s, npm %v: %d events", refused.token, refused.args, after-before)
+			t.Errorf("%s, npm %v: %d writes", refused.token, refused.args, after-before)
 		}
 	}
 }
@@ -298,4 +291,15 @@ func TestNPMPublishesANewPackage(t *testing.T) {
 	if out, err := c.Run("npm", "publish", "--tag", "next", "--access", "public", "--force", "--fetch-retries=0"); err == nil || !strings.Contains(out, "(K39)") {
 		t.Errorf("--access public: %v, %s", err, out)
 	}
+}
+
+func (f *registryOf) rules() (rules []twin.FaultRule) {
+	f.t.Helper()
+	if err := f.twin.Exclusive(func() (err error) {
+		rules, err = f.twin.Faults(f.t.Context())
+		return err
+	}); err != nil {
+		f.t.Fatal(err)
+	}
+	return rules
 }

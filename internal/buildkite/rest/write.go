@@ -10,7 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ErrUnanswered means that a domain refused a write for a reason that no answer is known
@@ -113,48 +113,48 @@ func wordsOfMissing(field string) string {
 	return ""
 }
 
-// wrong is what only a request says and an event can't: a field that the twin doesn't
-// model, a value that no event has. It is told with what the domain finds wrong with the
-// event, in the order of a body's faults.
+// wrong is what only a request says and a write can't: a field that the twin doesn't
+// model, a value that no write has. It is told with what the check finds wrong with the
+// write, in the order of a body's faults.
 type wrong struct{ before, after []fault }
 
-// append records an event by the token's user, or answers why it can't be. The domain
+// write records a write by the token's user, or answers why it can't be. The domain
 // alone judges it, and refused has the answer.
-func (s *service) append(ctx context.Context, p eventlog.Payload) (eventlog.Event, error) {
-	ev, err := s.record(ctx, p)
-	return ev, exchangeFrom(ctx).refused(err, wrong{})
+func (s *service) write(ctx context.Context, p write.Payload) (write.Write, error) {
+	w, err := s.record(ctx, p)
+	return w, exchangeFrom(ctx).refused(err, wrong{})
 }
 
-// record is append for an operation that a refusal of some kind isn't the end of: the error
+// record is write for an operation that a refusal of some kind isn't the end of: the error
 // is the domain's, for refusal.Has, and what isn't expected is refused's.
 //
 // Every write is through here, so an operation whose page has no body is held to that here.
-func (s *service) record(ctx context.Context, p eventlog.Payload) (eventlog.Event, error) {
+func (s *service) record(ctx context.Context, p write.Payload) (write.Write, error) {
 	x := exchangeFrom(ctx)
 	if err := x.noBody(); err != nil {
-		return eventlog.Event{}, err
+		return write.Write{}, err
 	}
-	return s.Writer.Append(x.token.User.Email, p) //nolint:wrapcheck // refused does
+	return s.Writer.Write(x.token.User.Email, p)
 }
 
-// appendUnless is append unless the request itself is wrong. What the domain says of the
-// event is then told too, and nothing is recorded.
-func (s *service) appendUnless(ctx context.Context, own wrong, p eventlog.Payload) (eventlog.Event, error) {
+// writeUnless is write unless the request itself is wrong. What the domain says of the
+// write is then told too, and nothing is recorded.
+func (s *service) writeUnless(ctx context.Context, own wrong, p write.Payload) (write.Write, error) {
 	if len(own.before)+len(own.after) == 0 {
-		return s.append(ctx, p)
+		return s.write(ctx, p)
 	}
-	return eventlog.Event{}, exchangeFrom(ctx).refused(s.judge(ctx, p), own)
+	return write.Write{}, exchangeFrom(ctx).refused(s.judge(ctx, p), own)
 }
 
 // judge is what record would say, and records nothing.
-func (s *service) judge(ctx context.Context, p eventlog.Payload) error {
-	return s.Writer.Judge(exchangeFrom(ctx).token.User.Email, p) //nolint:wrapcheck // as above
+func (s *service) judge(ctx context.Context, p write.Payload) error {
+	return s.Writer.Judge(exchangeFrom(ctx).token.User.Email, p)
 }
 
 // stands answers why no write of a kind can be made of something as it stands, before its
-// body is read: p is the event with nothing of the body in it, and what the domain finds
+// body is read: p is the write with nothing of the body in it, and what the check finds
 // wrong with a field of it is left for when there is one.
-func (s *service) stands(ctx context.Context, p eventlog.Payload) error {
+func (s *service) stands(ctx context.Context, p write.Payload) error {
 	err := s.judge(ctx, p)
 	if reasons := refusal.Of(err); len(reasons) > 0 && reasons[0].Field != "" {
 		return nil

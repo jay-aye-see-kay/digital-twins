@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -52,11 +52,8 @@ func gateWorld(t *testing.T) *fixture {
 	api.Status(heads[5], "build").By("bob").Success()
 	api.Status(heads[6], "build").By("bob").Success()
 	api.Branch("release").By("alice").Push(story.Commit("Release moves").File("release.txt", "r2\n"))
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Of(t, w)
+	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 }
 
 // TestMergeStateStatusFromChecks: each pull request's mergeStateStatus.
@@ -70,7 +67,7 @@ func TestMergeStateStatusFromChecks(t *testing.T) {
 }
 
 // TestMergePullRequestOnChecks: mergePullRequest refuses what the rule
-// blocks, UNPROCESSABLE in REST's words, appending nothing; bob merges the
+// blocks, UNPROCESSABLE in REST's words, writing nothing; bob merges the
 // unstable #4 and the clean #6; alice, an admin, merges #5 past its
 // strict rule and #1 past its missing check.
 func TestMergePullRequestOnChecks(t *testing.T) {
@@ -87,7 +84,7 @@ func TestMergePullRequestOnChecks(t *testing.T) {
 	} {
 		var r reply
 		id := mergeNodeID(f, c.number)
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(bobTok, fmt.Sprintf(mergeMut, id, "")) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.ask(bobTok, fmt.Sprintf(mergeMut, id, "")) })
 		r.wantError(t, typeUnprocessable, `["mergePullRequest"]`, c.msg)
 	}
 	for _, c := range []struct {

@@ -44,7 +44,7 @@ func command(t *testing.T, args ...string) *exec.Cmd {
 	if err := exec.CommandContext(t.Context(), "bash", "-c", "((BASH_VERSINFO[0] >= 5))").Run(); err != nil {
 		t.Skip("bash is older than 5")
 	}
-	cmd := exec.CommandContext(t.Context(), "bash", args...) //nolint:gosec // G204: the repository's own scripts
+	cmd := exec.CommandContext(t.Context(), "bash", args...)
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(kv, "CAPTURE_") && !strings.HasPrefix(kv, "PLAN_") {
 			cmd.Env = append(cmd.Env, kv)
@@ -165,12 +165,11 @@ func TestConsumerRehearsesACapture(t *testing.T) {
 	cmd := command(t, "dry-run.sh", "10-rulesets-read")
 	const module = "github.com/jay-aye-see-kay/digital-twins/"
 	testinput.Built(t, module+"cmd/github-twin", module+"cmd/app-key")
-	testinput.Files(t, "../../../internal/world/base.jsonl")
 	cmd.Env = append(cmd.Env, "DRY_RUN_DIR="+work)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("dry-run.sh: %v\n%s", err, out)
 	}
-	data, err := os.ReadFile(filepath.Join(work, "summary.jsonl")) //nolint:gosec // G304: the test's own directory
+	data, err := os.ReadFile(filepath.Join(work, "summary.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}

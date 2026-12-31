@@ -74,7 +74,7 @@ func TestConsumerUpdatesPullRequestBranch(t *testing.T) {
 // the real HTTP server, as a merge bot uses octokit's pulls.mergeAsync and
 // polls pulls.getMergeAsyncResult: bob approves alice's acme/api#7, alice
 // asks for its merge (202 "pending" with a UUID), polls the UUID until it
-// isn't pending (at once: the twin merges in the request's tick) and reads
+// isn't pending (at once: the twin merges in the request's write) and reads
 // "merged" with a sha that is pulls/get's merge_commit_sha, main's ref and
 // GraphQL's mergeCommit. Asking again is the "already merged" 200.
 //

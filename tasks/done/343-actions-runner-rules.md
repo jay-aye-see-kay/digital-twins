@@ -31,7 +31,7 @@ The rules and their engine are cards [311](../done/311-script-runner-rules.md) a
 
 ## Outcome
 
-**A harness says once how jobs go, and every push, pull request, dispatch, merge group and re-run then has its whole run by itself.** `/_twin/runners` is GitHub's twin's too, over HTTP or as a `runner_scripted` event of a seed. What a rule may say, once for both twins, with what differs, is in [runner rules](../../docs/runners.md); what GitHub's has of its own in [rules that run jobs](../../docs/actions.md#rules-that-run-jobs). In code: [`actions_runners.go`](../../internal/eventlog/prdomain/actions_runners.go).
+**A harness says once how jobs go, and every push, pull request, dispatch, merge group and re-run then has its whole run by itself.** `/_twin/runners` is GitHub's twin's too, over HTTP or as a `runner_scripted` event of a seed. What a rule may say, once for both twins, with what differs, is in [runner rules](../../docs/runners.md); what GitHub's has of its own in [rules that run jobs](../../docs/actions.md#rules-that-run-jobs). In code: [`actions_runners.go`](../../internal/github/prdomain/actions_runners.go).
 
 **The conditions, by test**
 

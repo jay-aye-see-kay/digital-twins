@@ -18,12 +18,15 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // hookApp is a consumer: an App's webhook server, which checks each delivery's
@@ -179,7 +182,7 @@ func (a *hookApp) call(method, url, bearer, body string, want int, out any) {
 	}
 }
 
-const deliverPath = "/_twin/webhooks/deliver"
+const deliverPath = "/__control/webhooks/deliver"
 
 func deliver(t *testing.T, f *fixture, body string) deliverJSON {
 	t.Helper()
@@ -188,25 +191,16 @@ func deliver(t *testing.T, f *fixture, body string) deliverJSON {
 	return out
 }
 
-func installedOn(repos string) string {
-	return fmt.Sprintf(`{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":[%s],"permissions":{"metadata":"read"}}`, repos)
-}
-
-func ownerEvent(typ, payload string) string {
-	return fmt.Sprintf(`{"actor":"owen","type":%q,"payload":%s}`, typ, payload)
-}
-
 // reinstall uninstalls the reviewer App and installs it again: two deliveries.
 func reinstall(t *testing.T, f *fixture) {
 	t.Helper()
-	tell(t, f, ownerEvent("app_uninstalled", `{"app":"reviewer","org":"acme"}`))
-	tell(t, f, ownerEvent("app_installed", installedOn(`"ledger"`)))
+	f.tell(write.By("owen", orgdomain.AppUninstalled{App: "reviewer", Org: "acme"}))
+	f.tell(write.By("owen", orgdomain.AppInstalled{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"metadata": "read"}}))
 }
 
 // TestAppCalledBack is an App that, inside its webhook's handler and before it
 // answers, makes a token for the installation it is told of and uses the API
-// with it. One deliver sends all there is and ends settled; the saved log then
-// shows the same, and calls nobody. Offline and believed, not a recording:
+// with it. One deliver sends all there is and ends settled. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/using-webhooks/handling-webhook-deliveries
 // https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
 func TestAppCalledBack(t *testing.T) {
@@ -233,7 +227,7 @@ func TestAppCalledBack(t *testing.T) {
 			t.Errorf("the installation reaches %+v", reach)
 		}
 		var list webhooksJSON
-		app.call(http.MethodGet, f.srv.URL+"/_twin/webhooks", "", "", http.StatusOK, &list)
+		app.call(http.MethodGet, f.srv.URL+"/__control/webhooks", "", "", http.StatusOK, &list)
 		if last := list.Deliveries[len(list.Deliveries)-1]; last.State != "in_flight" || list.Settled {
 			t.Errorf("while it is handled: %s, settled %v", last.State, list.Settled)
 		}
@@ -253,7 +247,7 @@ func TestAppCalledBack(t *testing.T) {
 	if !out.Settled || out.NextDue != nil || out.Withheld == nil || len(out.Withheld)+len(out.Blocked) != 0 || out.Seq != after.Seq {
 		t.Errorf("not settled: %+v", out)
 	}
-	// Three events: the attempts, which don't move a step clock, and the token.
+	// Three writes: the attempts, which don't move a step clock, and the token.
 	if after.Seq != before.Seq+3 || after.Clock.Now.Sub(before.Clock.Now) != after.Clock.Step {
 		t.Errorf("from %+v to %+v", before, after)
 	}
@@ -266,31 +260,10 @@ func TestAppCalledBack(t *testing.T) {
 		slices.ContainsFunc(second.Response.Headers, isHeader("Date")) {
 		t.Errorf("the second attempt: %+v %+v", second, second.Response)
 	}
-	checkSilentReplay(t, f, app)
 }
 
-func isHeader(name string) func(hookdomain.Header) bool {
-	return func(h hookdomain.Header) bool { return h.Name == name }
-}
-
-// checkSilentReplay loads the saved log on another twin: the same deliveries,
-// attempts included, and no call to the App, asked or not.
-func checkSilentReplay(t *testing.T, f *fixture, app *hookApp) {
-	t.Helper()
-	app.on(func(_ http.ResponseWriter, _ *http.Request, name string, _ hookPayload) {
-		t.Errorf("a replay sent %s", name)
-	})
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := serveEventsAs(t, f.srv.URL, []byte(saved), f.twin.ReadClock().Now)
-	if was, is := f.do(http.MethodGet, "/_twin/webhooks", "", ""), again.do(http.MethodGet, "/_twin/webhooks", "", ""); was.body != is.body {
-		t.Errorf("replayed:\n%s\nwas\n%s", is.body, was.body)
-	}
-	if out := deliver(t, again, ""); len(out.Delivered) != 0 || !out.Settled {
-		t.Errorf("the replay delivers %q, settled %v", names(out.Delivered), out.Settled)
-	}
-	if now := again.do(http.MethodGet, "/_twin/events", "", "").body; now != saved {
-		t.Error("the replay's log differs")
-	}
+func isHeader(name string) func(hooks.Header) bool {
+	return func(h hooks.Header) bool { return h.Name == name }
 }
 
 // TestDeliveriesCauseDeliveries: what a handler causes is sent by the same
@@ -302,7 +275,7 @@ func TestDeliveriesCauseDeliveries(t *testing.T) {
 	app := newHookApp(t)
 	f, _ := newAppReviewer(t, app.srv.URL)
 	cause := func(repos string) {
-		app.call(http.MethodPost, f.srv.URL+"/_twin/events", "", ownerEvent("app_installation_changed", installedOn(repos)), http.StatusOK, nil)
+		app.call(http.MethodPut, f.srv.URL+"/__control/apps/reviewer/installations/acme", "", `{"repositories":[`+repos+`]}`, http.StatusOK, nil)
 	}
 	reinstall(t, f)
 	app.on(func(_ http.ResponseWriter, _ *http.Request, name string, _ hookPayload) {
@@ -324,7 +297,7 @@ func TestDeliveriesCauseDeliveries(t *testing.T) {
 			cause(`"ledger","api"`)
 		}
 	})
-	tell(t, f, ownerEvent("app_installation_changed", installedOn(`"ledger"`)))
+	f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"metadata": "read"}}))
 	out := deliver(t, f, `{"max":5}`)
 	if len(out.Delivered) != 5 || out.Settled || out.NextDue == nil || len(app.received()) != 5 {
 		t.Errorf("an App that never ends: %q, settled %v, next due %v", names(out.Delivered), out.Settled, out.NextDue)
@@ -332,33 +305,6 @@ func TestDeliveriesCauseDeliveries(t *testing.T) {
 	app.on(nil)
 	if out := deliver(t, f, ""); len(out.Delivered) != 1 || !out.Settled {
 		t.Errorf("once it ends: %q, settled %v", names(out.Delivered), out.Settled)
-	}
-}
-
-// TestARunCarriesOn: a run saved halfway is silent once loaded, until it is told
-// from which event to go on; and then sends what had no attempt and can be made.
-func TestARunCarriesOn(t *testing.T) {
-	t.Parallel()
-	app := newHookApp(t)
-	f, _ := newAppReviewer(t, app.srv.URL)
-	start := f.twin.Status().Seq
-	reinstall(t, f)
-	tell(t, f, `{"actor":"reviewer[bot]","type":"app_webhook_configured","payload":{"app":"reviewer","url":"`+app.srv.URL+`/b"}}`) // a ping withheld, W9
-	if out := deliver(t, f, `{"max":1}`); len(out.Delivered) != 1 || out.Settled || len(out.Withheld) != 1 {
-		t.Fatalf("half of it: %+v", out)
-	}
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := serveEventsAs(t, f.srv.URL, []byte(saved), f.twin.ReadClock().Now)
-	app.received()
-	if out := deliver(t, again, "{}"); len(out.Delivered)+len(app.received()) != 0 || !out.Settled {
-		t.Errorf("unasked: %+v", out)
-	}
-	if got, want := names(ofEvents(owedAfter(t, again, start), installationEvents())), []string{"reviewer installation deleted attempted", "reviewer installation created past", "reviewer ping past"}; !slices.Equal(got, want) {
-		t.Errorf("loaded: %q, want %q", got, want)
-	}
-	out := deliver(t, again, fmt.Sprintf(`{"from_sequence":%d}`, start+1))
-	if got := app.received(); !slices.Equal(got, []string{"installation created"}) || len(out.Delivered) != 1 || !out.Settled {
-		t.Errorf("from %d: the App got %q, settled %v", start+1, got, out.Settled)
 	}
 }
 
@@ -410,23 +356,34 @@ func TestDeliveriesThatFail(t *testing.T) {
 			t.Errorf("%+v", a)
 		}
 	})
-	t.Run("blocked", func(t *testing.T) {
-		t.Parallel()
-		// TestOutboundAccess in internal/webhook checks that no connection is
-		// tried. The address is one kept for documentation.
-		f, _ := newAppReviewer(t, "http://203.0.113.1/hook")
-		reinstall(t, f)
-		seq := f.twin.Status().Seq
-		for range 2 {
-			out := deliver(t, f, "")
-			if len(out.Delivered) != 0 || out.Settled || out.NextDue != nil || len(out.Blocked) != 2 || out.Seq != seq {
-				t.Fatalf("%+v", out)
-			}
-			if d := out.Blocked[0]; d.State != "blocked" || d.Attempt != nil || !strings.Contains(d.Reason, "-webhook-allow 203.0.113.1:80") {
-				t.Errorf("%+v", d)
-			}
+}
+
+// TestABlockedDelivery: one that may not be sent never settles, until the harness lets it go.
+func TestABlockedDelivery(t *testing.T) {
+	t.Parallel()
+	// TestOutboundAccess in internal/webhook checks that no connection is
+	// tried. The address is one kept for documentation.
+	f, _ := newAppReviewer(t, "http://203.0.113.1/hook")
+	reinstall(t, f)
+	seq := f.twin.Status().Seq
+	for range 2 {
+		out := deliver(t, f, "")
+		if len(out.Delivered) != 0 || out.Settled || out.NextDue != nil || len(out.Blocked) != 2 || out.Seq != seq {
+			t.Fatalf("%+v", out)
 		}
-	})
+		if d := out.Blocked[0]; d.State != "blocked" || d.Attempt != nil || !strings.Contains(d.Reason, "--webhook-allow 203.0.113.1:80") {
+			t.Errorf("%+v", d)
+		}
+	}
+	if r := f.do(http.MethodPost, "/__control/webhooks/wait", "", ""); r.status != http.StatusConflict || !strings.Contains(r.body, "DELETE /__control/webhooks lets them go") {
+		t.Errorf("a wait for them: %d %s", r.status, r.body)
+	}
+	if r := f.do(http.MethodDelete, "/__control/webhooks?state=blocked", "", ""); r.status != http.StatusOK || r.body != `{"settled":true,"next_due":null,"deliveries":[]}` {
+		t.Errorf("let go: %d %s", r.status, r.body)
+	}
+	if r := f.do(http.MethodPost, "/__control/webhooks/wait", "", ""); r.status != http.StatusOK || strings.Count(r.body, "webhook target not allowed") != 2 {
+		t.Errorf("a wait after that: %d %s", r.status, r.body)
+	}
 }
 
 // TestAHungDelivery: the harness gives up on a deliver whose App doesn't answer.
@@ -476,29 +433,26 @@ func TestDeliverRefusals(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppReviewer(t, "http://203.0.113.1/")
 	reinstall(t, f)
-	log := f.do(http.MethodGet, "/_twin/events", "", "").body
+	log := f.written()
 	for _, body := range []string{`{"max":0}`, `{"max":-1}`, `{"from_sequence":0}`, `{"most":1}`, `{} {}`, `[`} {
 		if r := f.do(http.MethodPost, deliverPath, "", body); r.status != http.StatusBadRequest || strings.Contains(r.body, "%!") {
 			t.Errorf("%s: %d %s", body, r.status, r.body)
 		}
 	}
 	owed := owedAfter(t, f, 0)
-	forged := fmt.Sprintf(`{"actor":"twin","type":"webhook_delivery_attempted","payload":{"delivery":%d,"duration":0}}`, owed[len(owed)-1].ID)
-	if r := f.do(http.MethodPost, "/_twin/events", "", forged); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "only the twin records") {
-		t.Errorf("an attempt appended: %d %s", r.status, r.body)
-	}
-	if now := f.do(http.MethodGet, "/_twin/events", "", "").body; now != log {
-		t.Error("a refusal changed the log")
+	f.refusal(write.By("twin", hooks.DeliveryAttempted{Delivery: owed[len(owed)-1].ID}))
+	if now := f.written(); now != log {
+		t.Error("a refusal is written")
 	}
 	if r := newManual(t).do(http.MethodPost, deliverPath, "", ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "webhooks are off") {
 		t.Errorf("without a renderer: %d %s", r.status, r.body)
 	}
-	tw, err := twin.New(twin.Config{Clock: clock.NewWall(), Rand: rng.New(1), Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://127.0.0.1"))})
+	tw, err := twintest.New(twin.Config{Clock: clock.NewWall(), Rand: rng.New(1), Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://127.0.0.1"))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tw.Close() //nolint:errcheck // nothing was written
-	if _, err := tw.Deliver(t.Context(), twin.DeliverOptions{}); !errors.Is(err, twin.ErrWallClockDelivers) || statusFor(err) != http.StatusConflict {
+	if _, err := tw.Deliver(t.Context(), 0); !errors.Is(err, twin.ErrDeliversItself) || statusFor(err) != http.StatusConflict {
 		t.Errorf("on a wall clock: %v", err)
 	}
 }

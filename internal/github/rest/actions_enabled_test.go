@@ -5,13 +5,16 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestActionsEnabled (card 382): whether Actions is on, of a repository and by its
 // organisation's policy, in both versions. The bodies and the 204s are documented; who gets
 // which refusal is believed, and what no page says the answer to is refused by name:
 // https://docs.github.com/en/rest/actions/permissions
-func TestActionsEnabled(t *testing.T) { //nolint:funlen,gocognit // one repository and its organisation, setting by setting, in two versions
+func TestActionsEnabled(t *testing.T) { //nolint:gocognit // one repository and its organisation, setting by setting, in two versions
 	t.Parallel()
 	const reader, noGrant = "Must have admin rights to Repository.", "Resource not accessible by integration"
 	const path, orgPath = "/repos/acme/api/actions/permissions", "/orgs/acme/actions/permissions"
@@ -19,11 +22,17 @@ func TestActionsEnabled(t *testing.T) { //nolint:funlen,gocognit // one reposito
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(actionsApps + `
-{"actor":"alice","type":"app_registered","payload":{"slug":"keeper","name":"keeper","owner":"acme","url":"https://acme.test/","permissions":{"administration":"write","organization_administration":"write","metadata":"read"}}}
-{"actor":"alice","type":"app_installed","payload":{"app":"keeper","org":"acme","repository_selection":"all","permissions":{"administration":"write","organization_administration":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"keeper-token","login":"keeper[bot]"}}
-{"actor":"alice","type":"token_issued","payload":{"token":"alice-org","login":"alice","scopes":["admin:org","repo"]}}`)
+			f.tell(write.By("alice", orgdomain.AppRegistered{Slug: "writer", Name: "writer", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
+				write.By("alice", orgdomain.AppInstalled{App: "writer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
+				write.By("twin", orgdomain.TokenIssued{Token: "writer-token", Login: "writer[bot]"}),
+				write.By("alice", orgdomain.AppRegistered{Slug: "watcher", Name: "watcher", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
+				write.By("alice", orgdomain.AppInstalled{App: "watcher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
+				write.By("twin", orgdomain.TokenIssued{Token: "watcher-token", Login: "watcher[bot]"}),
+				write.By("twin", orgdomain.TokenIssued{Token: "alice-public", Login: "alice", Scopes: []string{"public_repo"}}),
+				write.By("alice", orgdomain.AppRegistered{Slug: "keeper", Name: "keeper", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"administration": "write", "metadata": "read", "organization_administration": "write"}}),
+				write.By("alice", orgdomain.AppInstalled{App: "keeper", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read", "organization_administration": "write"}}),
+				write.By("twin", orgdomain.TokenIssued{Token: "keeper-token", Login: "keeper[bot]"}),
+				write.By("alice", orgdomain.TokenIssued{Token: "alice-org", Login: "alice", Scopes: []string{"admin:org", "repo"}}))
 			send := func(method, viewer, path, body string, status int, message string) reply {
 				t.Helper()
 				r := f.send(method, viewer, path, body, "X-GitHub-Api-Version", version)

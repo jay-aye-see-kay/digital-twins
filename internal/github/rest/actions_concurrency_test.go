@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -30,7 +30,7 @@ func groupsWorld(t *testing.T) actionsWorld {
 		for i := range jobs {
 			jobs[i].Name, jobs[i].Labels = jobs[i].Key, []string{"x"}
 		}
-		seq := f.event("alice", prdomain.WorkflowRunRequested{
+		seq := f.does("alice", prdomain.WorkflowRunRequested{
 			Repo: "acme/api", Path: ".github/workflows/deploy.yml", Name: "Deploy", Event: "push", SHA: head, Branch: "feature", Title: name, Concurrency: group, Jobs: jobs,
 		})
 		f.run[name] = ids.Child(seq, 2)
@@ -78,12 +78,12 @@ func TestActionsPending(t *testing.T) {
 // TestActionsConcurrencyGroups: the three operations, by the pinned descriptions' words, in
 // both versions. Nothing of them was seen of GitHub's.
 // https://docs.github.com/en/rest/actions/concurrency-groups
-func TestActionsConcurrencyGroups(t *testing.T) { //nolint:funlen,gocognit // one world, read each way
+func TestActionsConcurrencyGroups(t *testing.T) { //nolint:gocognit // one world, read each way
 	t.Parallel()
 	f := groupsWorld(t)
 	ci := groupsPath + "/" + url.PathEscape("CI-refs/heads/main")
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
-		data, err := os.ReadFile("../../../specs/github/api.github.com." + version + ".json") //nolint:gosec // G304: a fixed path under specs/github, the version is a constant of this test
+		data, err := os.ReadFile("../../../specs/github/api.github.com." + version + ".json")
 		if err != nil {
 			t.Skipf("the pinned description isn't here (run specs/github/refresh.sh): %v", err)
 		}
@@ -200,7 +200,7 @@ func TestActionsConcurrencyGroups(t *testing.T) { //nolint:funlen,gocognit // on
 	if names, in, _ := groups(ofRun); !slices.Equal(names, []string{"prod", "staging"}) || !slices.Equal(in, []string{"", ""}) {
 		t.Errorf("over, its groups are %q with %q", names, in)
 	}
-	if r := f.event(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: "acme/api", Run: f.job["holds/a"], Conclusion: prdomain.ConclusionCancelled}); r == 0 {
+	if r := f.does(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: "acme/api", Run: f.job["holds/a"], Conclusion: prdomain.ConclusionCancelled}); r == 0 {
 		t.Error("holds goes on")
 	}
 	if got := members(f.read(t, ci)); got != "waits in_progress" {
@@ -231,7 +231,7 @@ func TestActionsConcurrencyPages(t *testing.T) {
 	for i, name := range []string{"e", "b", "d", "a", "c", "B"} {
 		jobs[i] = prdomain.PlannedJob{Key: "j" + strconv.Itoa(i), Name: name, Labels: []string{"x"}, Concurrency: &prdomain.Concurrency{Group: name}}
 	}
-	seq := f.event("alice", prdomain.WorkflowRunRequested{
+	seq := f.does("alice", prdomain.WorkflowRunRequested{
 		Repo: "acme/api", Path: ".github/workflows/deploy.yml", Name: "Deploy", Event: "push", SHA: str(t, f.read(t, f.runPath("queued")), "head_sha"), Branch: "feature", Title: "x", Jobs: jobs,
 	})
 	page := func(path string) (string, string) {

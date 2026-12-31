@@ -6,8 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 082: the rest of milestone 1's Repository fields
@@ -48,13 +51,13 @@ func TestRepositoryRestFields(t *testing.T) {
 func TestArchivedAt(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	r := f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { isArchived archivedAt updatedAt viewerCanCreateIssues } }`)
 	repo := obj(lookup(r.Data, "repository"))
 	if repo["isArchived"] != true || str(repo["archivedAt"]) == "" || repo["archivedAt"] != repo["updatedAt"] || repo["viewerCanCreateIssues"] != false {
 		t.Errorf("archived: %s", r.Raw)
 	}
-	f.append(`{"actor":"owen","type":"repo_unarchived","payload":{"repo":"acme/api"}}`)
+	f.tell(write.By("owen", orgdomain.RepoUnarchived{Repo: "acme/api"}))
 	f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { isArchived archivedAt } }`).
 		want(t, `{"repository":{"isArchived":false,"archivedAt":null}}`)
 }
@@ -65,8 +68,8 @@ func TestArchivedAt(t *testing.T) {
 func TestIsInOrganization(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"dave","type":"repo_forked","payload":{"source":"acme/billing","owner":"dave","name":"billing"}}
-{"actor":"frank","type":"repo_created","payload":{"owner":"frank","name":"Frank","visibility":"public"}}`)
+	f.tell(write.By("dave", orgdomain.RepoForked{Source: "acme/billing", Owner: "dave", Name: "billing"}),
+		write.By("frank", orgdomain.RepoCreated{Owner: "frank", Name: "Frank", Visibility: orgdomain.Public}))
 	f.ask("dave", `{ repository(owner: "dave", name: "billing") { isPrivate isFork isInOrganization } }`).
 		want(t, `{"repository":{"isPrivate":true,"isFork":true,"isInOrganization":true}}`)
 	f.ask(world.Frank, `{ a: repository(owner: "frank", name: "dotfiles") { isInOrganization isUserConfigurationRepository }
@@ -79,7 +82,7 @@ func TestIsInOrganization(t *testing.T) {
 func TestVulnerabilityAlerts(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","dependabot_alerts_enabled_for_new_repositories":true}}`)
+	f.tell(write.By("owen", orgdomain.OrgSettingChanged{Org: "acme", DependabotAlertsForNewRepos: new(true)}))
 	f.ask(world.Erin, `{ repository(owner: "acme", name: "api") { hasVulnerabilityAlertsEnabled } }`).
 		want(t, `{"repository":{"hasVulnerabilityAlertsEnabled":true}}`)
 	f.ask(world.Frank, `{ repository(owner: "frank", name: "dotfiles") { hasVulnerabilityAlertsEnabled } }`).
@@ -96,15 +99,14 @@ func TestCommunityFiles(t *testing.T) {
 	const q = `{ repository(owner: "acme", name: "api") { isSecurityPolicyEnabled securityPolicyUrl } }`
 	// GitHub takes the policy from the owner's .github once that is set up
 	// (orgdomain.SetupTime: another write first).
-	f.append(`{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":".github","visibility":"public","auto_init":true}}
-{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"later","visibility":"public"}}
-{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/.github","branch":"main","commits":[{"message":"Policy","files":[{"path":"docs/Security.md","content":"Mail us\n"}]}]}}`)
+	f.tell(write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: ".github", Visibility: orgdomain.Public, AutoInit: true}),
+		write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "later", Visibility: orgdomain.Public}),
+		write.By("owen", prdomain.CommitsPushed{Repo: "acme/.github", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Policy", Files: []prdomain.File{{Path: "docs/Security.md", Content: "Mail us\n"}}}}}))
 	f.ask(world.Erin, q).want(t, `{"repository":{"isSecurityPolicyEnabled":true,"securityPolicyUrl":"https://github.com/acme/api/security/policy"}}`)
 	f.ask(world.Frank, `{ repository(owner: "frank", name: "dotfiles") { isSecurityPolicyEnabled securityPolicyUrl } }`).
 		want(t, `{"repository":{"isSecurityPolicyEnabled":false,"securityPolicyUrl":null}}`)
 
-	f.append(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Community","files":[` +
-		`{"path":".github/ISSUE_TEMPLATE/config.yml","content":"blank_issues_enabled: false\n"},{"path":".github/FUNDING.yml","content":"github: acme\n"}]}]}}`)
+	f.tell(write.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Community", Files: []prdomain.File{{Path: ".github/ISSUE_TEMPLATE/config.yml", Content: "blank_issues_enabled: false\n"}, {Path: ".github/FUNDING.yml", Content: "github: acme\n"}}}}}))
 	for field, msg := range map[string]string{
 		"contactLinks { name }": "Repository.contactLinks of a repository with an issue template config",
 		"isBlankIssuesEnabled":  "Repository.isBlankIssuesEnabled of a repository with an issue template config",
@@ -123,9 +125,9 @@ func TestCommunityFiles(t *testing.T) {
 func TestRepositoryDescriptionHTML(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"bare","visibility":"public"}}
-{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"linked","visibility":"public","description":"See https://acme.test"}}
-{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"quoted","visibility":"public","description":"Tom \"the\" tool's"}}`)
+	f.tell(write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "bare", Visibility: orgdomain.Public}),
+		write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "linked", Visibility: orgdomain.Public, Description: "See https://acme.test"}),
+		write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "quoted", Visibility: orgdomain.Public, Description: `Tom "the" tool's`}))
 	f.ask(world.Owner, `{ a: repository(owner: "acme", name: "bare") { descriptionHTML shortDescriptionHTML }
 		b: repository(owner: "acme", name: "quoted") { descriptionHTML shortDescriptionHTML short: shortDescriptionHTML(limit: 17) } }`).
 		want(t, `{"a":{"descriptionHTML":"<div></div>","shortDescriptionHTML":""},`+
@@ -207,12 +209,12 @@ func TestAssignableAndMentionableUsers(t *testing.T) {
 func TestRepositoryFieldsAsAnApp(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"meta","name":"Meta","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"meta","org":"acme","repository_selection":"all","permissions":{"metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"meta-token","login":"meta[bot]"}}
-{"actor":"owen","type":"app_registered","payload":{"slug":"filer","name":"Filer","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"filer","org":"acme","repository_selection":"all","permissions":{"issues":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`)
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "meta", Name: "Meta", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "meta", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "meta-token", Login: "meta[bot]"}),
+		write.By("owen", orgdomain.AppRegistered{Slug: "filer", Name: "Filer", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "filer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"issues": "write", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "filer-token", Login: "filer[bot]"}))
 	for _, field := range []string{"assignableUsers(first: 1)", "mentionableUsers(first: 1)", "suggestedActors(first: 1, capabilities: [CAN_BE_ASSIGNED])"} {
 		name, _, _ := strings.Cut(field, "(")
 		f.ask("token:meta-token", `{ repository(owner: "acme", name: "ops") { `+field+` { totalCount } } }`).
@@ -237,22 +239,22 @@ func TestViewerRepositoryDefaults(t *testing.T) {
 		`"viewerPossibleCommitEmails":["bob@acme.test","7+bob@users.noreply.github.com"],"viewerDefaultMergeMethod":"SQUASH","viewerCanCreateIssues":true}}`)
 	f.ask(world.Frank, `{ repository(owner: "frank", name: "dotfiles") { viewerDefaultCommitEmail viewerPossibleCommitEmails } }`).
 		want(t, `{"repository":{"viewerDefaultCommitEmail":"1+frank@users.noreply.github.com","viewerPossibleCommitEmails":["frank@fork.test","1+frank@users.noreply.github.com"]}}`)
-	f.append(`{"actor":"owen","type":"user_blocked","payload":{"blocker":"acme","user":"erin"}}`)
+	f.tell(write.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"}))
 	f.ask(world.Erin, `{ repository(owner: "acme", name: "api") { viewerCanCreateIssues } }`).want(t, `{"repository":{"viewerCanCreateIssues":false}}`)
 }
 
 // TestNoRepositoryFieldCause names the limit of card 082's constants
-// (convert.go, repoConstants): when an event can lock a repository, mirror
+// (convert.go, repoConstants): when a write can lock a repository, mirror
 // one, give it a social preview, turn sponsorships on, set its issue
 // creation policy or define issue fields, it fails, and the constant must
-// read the projection.
+// read the state.
 func TestNoRepositoryFieldCause(t *testing.T) {
 	t.Parallel()
-	for _, p := range orgdomain.New().Payloads() {
-		typ := string(p.EventType())
+	for _, p := range orgdb.Module().Payloads() {
+		typ := string(p.WriteType())
 		for _, word := range []string{"repo_lock", "mirror", "social_preview", "open_graph", "sponsor", "issue_creation", "issue_field"} {
 			if strings.Contains(typ, word) {
-				t.Errorf("event %q may change a repository constant: make it read the projection (convert.go repoConstants)", typ)
+				t.Errorf("write %q may change a repository constant: make it read the state (convert.go repoConstants)", typ)
 			}
 		}
 	}
@@ -261,7 +263,7 @@ func TestNoRepositoryFieldCause(t *testing.T) {
 		tag, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		for _, word := range []string{"issue_creation", "sponsorship", "lock", "mirror"} {
 			if strings.Contains(tag, word) {
-				t.Errorf("repo_settings_changed has %q: make convert.go's repoConstants read the projection", tag)
+				t.Errorf("repo_settings_changed has %q: make convert.go's repoConstants read the state", tag)
 			}
 		}
 	}

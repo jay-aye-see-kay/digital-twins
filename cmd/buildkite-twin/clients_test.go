@@ -3,19 +3,18 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
-)
 
-const (
-	exampleWorld = "../../internal/buildkite/world/base.jsonl"
-	// generous are an organisation's limits for a test that asks for more than Buildkite's
-	// 50 requests a minute, on a clock that the asking doesn't move.
-	generous = `{"organization":"acme","rest":100000,"rest_user":100000}`
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command/commandtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // twinsRefusal is the body of the twin's own refusal, which Buildkite's have the message of.
@@ -37,7 +36,7 @@ func serveCommand(t *testing.T, args ...string) serving {
 	ctx, stop := context.WithCancel(t.Context())
 	ready, done := make(chan string, 1), make(chan error, 1)
 	go func() {
-		done <- run(ctx, append([]string{"-addr", "127.0.0.1:0"}, args...), none, io.Discard, func(addr string) { ready <- addr })
+		done <- run(ctx, append([]string{"--addr", "127.0.0.1:0"}, args...), none, io.Discard, func(addr string) { ready <- addr })
 	}()
 	s := serving{t: t}
 	select {
@@ -57,10 +56,10 @@ func serveCommand(t *testing.T, args ...string) serving {
 	return s
 }
 
-// harness tells the control plane something, which it has to take.
-func (s serving) harness(path, body string) {
+// harness asks the control plane something, which it has to take, and is its answer.
+func (s serving) harness(method, path, body string) string {
 	s.t.Helper()
-	req, err := http.NewRequestWithContext(s.t.Context(), http.MethodPost, s.url+"/_twin/"+path, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(s.t.Context(), method, s.url+"/__control/"+path, strings.NewReader(body))
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -69,15 +68,30 @@ func (s serving) harness(path, body string) {
 		s.t.Fatal(err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // a test's
-	if answer, err := io.ReadAll(resp.Body); err != nil || resp.StatusCode != http.StatusOK {
-		s.t.Fatalf("/_twin/%s: %d %s, %v", path, resp.StatusCode, answer, err)
+	answer, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		s.t.Fatalf("/__control/%s: %d %s, %v", path, resp.StatusCode, answer, err)
 	}
+	return string(answer)
 }
 
-// tell has an event happen.
-func (s serving) tell(actor, kind, payload string) {
+// unlimited is for a test that asks for more than Buildkite's 50 requests a minute, on a clock
+// that the asking doesn't move.
+func (s serving) unlimited() {
 	s.t.Helper()
-	s.harness("events", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload))
+	s.harness(http.MethodPut, "rate-limits", `{"enabled":false}`)
+}
+
+// tell has somebody do what there is no request for.
+func (s serving) tell(actor string, p write.Payload) {
+	s.t.Helper()
+	commandtest.Tell(s.t, s.url, func(from *statedb.Image) (*engine.Shell, error) {
+		tw, err := twin.New(twin.Config{From: from, Webhooks: rest.NewWebhookBodies(s.url)})
+		if err != nil {
+			return nil, err
+		}
+		return tw.Shell, nil
+	}, write.By(actor, p))
 }
 
 // quoted is a text as JSON.

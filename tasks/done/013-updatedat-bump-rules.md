@@ -27,7 +27,7 @@ Incremental syncs window on the PR's `updatedAt`, so these rules matter most. Wh
 
 ## Outcome
 
-Built, described in [docs/projection.md](../../docs/projection.md#updatedat-bump-rules); the rules are [docs/domain-pull-requests.md "updatedAt"](../../docs/domain-pull-requests.md#updatedat), which the 2026-11-29 captures had already rewritten.
+Built, described in [docs/projection.md](../../docs/state.md#updatedat-bump-rules); the rules are [docs/domain-pull-requests.md "updatedAt"](../../docs/domain-pull-requests.md#updatedat), which the 2026-11-29 captures had already rewritten.
 
 - **One table per module.** `bumpRules` in `orgproj/bump.go` and `prproj/bump.go` has an entry for every event type the module owns, including the ones that bump nothing. Each entry is a `projection.BumpRule` (what it bumps in words, status known, captured, observed or believed, the doc row it comes from, and `Delayed`) plus the rows it names. Each module's `updated_at` system only applies the table. `prproj.BumpRules()` and `orgproj.BumpRules()` expose the table to tests.
 - **Brought into line with the captures.** Thread resolve and unresolve, and review comment edits, no longer bump the pull request (they did before). Reviews, dismissals and review comment deletes are marked `Delayed` but still bump at once.

@@ -7,6 +7,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Media types (media.go; docs/rest-pull-requests.md#media-types): each class
@@ -108,10 +111,10 @@ func TestBodyMediaTypes(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	const plain, html = "Opened by the capture script.", `<p dir="auto">Opened by the capture script.</p>`
-	f.append(`{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/api","number":3,"body":"` + plain + `"}}
-{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/api","number":1,"body":"One.\n\nTwo, @dana."}}
-{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/api","number":7,"body":"Some **bold** text."}}
-{"actor":"alice","type":"issue_edited","payload":{"repo":"acme/api","number":13,"body":"` + plain + `"}}`)
+	f.tell(write.By("alice", prdomain.PREdited{Repo: "acme/api", Number: 3, Body: new(plain)}),
+		write.By("alice", prdomain.PREdited{Repo: "acme/api", Number: 1, Body: new("One.\n\nTwo, @dana.")}),
+		write.By("alice", prdomain.PREdited{Repo: "acme/api", Number: 7, Body: new("Some **bold** text.")}),
+		write.By("alice", prdomain.IssueEdited{Repo: "acme/api", Number: 13, Body: new(plain)}))
 	for _, tc := range []struct {
 		path, param string
 		text, html  any
@@ -240,9 +243,9 @@ func TestPullPatch(t *testing.T) {
 func TestPullDiffAndPatchOfABinaryFile(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add notes","files":[{"path":"notes.txt","content":"one\ntwo\nthree\n"}]}]}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"move-notes","from":"main","commits":[{"message":"Move the notes","files":[{"path":"notes.txt","delete":true},{"path":"docs/notes.txt","content":"one\ntwo\nthree\n"},{"path":"logo.png","content_base64":"iVBORw0KGgoAAAAA"}]}]}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Move the notes","base":"main","head":"move-notes"}}`)
+	f.tell(write.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Add notes", Files: []prdomain.File{{Path: "notes.txt", Content: "one\ntwo\nthree\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "move-notes", From: "main", Commits: []prdomain.PushedCommit{{Message: "Move the notes", Files: []prdomain.File{{Path: "notes.txt", Delete: true}, {Path: "docs/notes.txt", Content: "one\ntwo\nthree\n"}, {Path: "logo.png", ContentBase64: "iVBORw0KGgoAAAAA"}}}}}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Move the notes", Base: "main", Head: "move-notes"}))
 	r := f.get(alice, "/repos/acme/api/pulls/15", accept("application/vnd.github.diff")...)
 	want := "diff --git a/notes.txt b/docs/notes.txt\nsimilarity index 100%\nrename from notes.txt\nrename to docs/notes.txt\n" +
 		"diff --git a/logo.png b/logo.png\nnew file mode 100644\nindex 0000000..c9576d5\nBinary files /dev/null and b/logo.png differ\n"
@@ -262,17 +265,17 @@ func TestPullDiffAndPatchOfABinaryFile(t *testing.T) {
 func TestPullDiffPastThreeHundredFiles(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	files := func(n int) string {
-		parts := make([]string, n)
-		for i := range parts {
-			parts[i] = fmt.Sprintf(`{"path":"many/f%03d.txt","content":"%d\n"}`, i, i)
+	files := func(n int) []prdomain.File {
+		out := make([]prdomain.File, n)
+		for i := range out {
+			out[i] = prdomain.File{Path: fmt.Sprintf("many/f%03d.txt", i), Content: fmt.Sprintf("%d\n", i)}
 		}
-		return strings.Join(parts, ",")
+		return out
 	}
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"three-hundred","from":"main","commits":[{"message":"Add 300 files","files":[` + files(300) + `]}]}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"300 files","base":"main","head":"three-hundred"}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"three-hundred-one","from":"main","commits":[{"message":"Add 301 files","files":[` + files(301) + `]}]}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"301 files","base":"main","head":"three-hundred-one"}}`)
+	f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "three-hundred", From: "main", Commits: []prdomain.PushedCommit{{Message: "Add 300 files", Files: files(300)}}}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "300 files", Base: "main", Head: "three-hundred"}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "three-hundred-one", From: "main", Commits: []prdomain.PushedCommit{{Message: "Add 301 files", Files: files(301)}}}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "301 files", Base: "main", Head: "three-hundred-one"}))
 	for _, media := range []string{"diff", "patch"} {
 		if r := f.get(alice, "/repos/acme/api/pulls/15", accept("application/vnd.github."+media)...); r.Status != http.StatusOK ||
 			strings.Count(r.Raw, "diff --git ") != 300 {

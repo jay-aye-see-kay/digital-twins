@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerCollectsRuns: a backend that keeps every run and job of a repository
@@ -21,10 +23,10 @@ func TestConsumerCollectsRuns(t *testing.T) {
 	readerDecode(t, c.do(http.MethodGet, "/repos/"+world.RepoAPI+"/pulls/11", ""), http.StatusOK, &pr)
 	request := func(event string) {
 		t.Helper()
-		tellEvent(c, world.Alice, "workflow_run_requested", map[string]any{
-			"repo": world.RepoAPI, "path": world.CIWorkflow, "name": "CI", "event": event, "sha": pr.Head.SHA, "branch": "rework-routes", "title": "Nightly",
-			"jobs": []any{map[string]any{"key": "build", "name": "build", "labels": []string{"ubuntu-latest"}}},
-		})
+		c.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
+			Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: event, SHA: pr.Head.SHA, Branch: "rework-routes", Title: "Nightly",
+			Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"ubuntu-latest"}}},
+		}))
 	}
 	for range 5 {
 		request("schedule")

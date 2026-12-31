@@ -2,8 +2,8 @@
 // organisations, who is a member, and the API access tokens they call with. Its
 // rules are in docs/buildkite.md, "Who there is".
 //
-// A user has no login on Buildkite, so an event's actor is the user's email
-// address, or the harness (eventlog.HarnessActor).
+// A user has no login on Buildkite, so a write's actor is the user's email
+// address, or the harness (write.HarnessActor).
 package orgdomain
 
 import (
@@ -11,10 +11,11 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// ErrNotImplemented means an event says what Buildkite allows and the twin doesn't
+// ErrNotImplemented means a write says what Buildkite allows and the twin doesn't
 // model yet. The message names it.
 var ErrNotImplemented = refusal.ErrNotImplemented
 
@@ -22,59 +23,61 @@ var ErrNotImplemented = refusal.ErrNotImplemented
 // agent called ci-1 (builddomain.AgentActor).
 const AgentPrefix = "agent:"
 
-// Domain checks the events of this package. Create one with New.
-type Domain struct {
-	users  map[string]bool            // by folded email address
-	orgs   map[string]map[string]bool // each slug's members, by folded email address
-	tokens map[string]*token          // by the token itself
-}
-
-type token struct {
-	user    string // folded
-	revoked bool
-}
-
-var _ eventlog.Domain = (*Domain)(nil)
-
-// New returns a Domain with nobody in it.
-func New() *Domain {
-	return &Domain{users: map[string]bool{}, orgs: map[string]map[string]bool{}, tokens: map[string]*token{}}
-}
-
-// payload is an event of this domain.
-type payload interface {
-	eventlog.Payload
-	check(d *Domain, ev eventlog.Event) error
-	apply(d *Domain, ev eventlog.Event)
-}
-
-func payloads() []payload {
-	return []payload{UserCreated{}, OrganizationCreated{}, MemberAdded{}, APITokenIssued{}, APITokenRevoked{}, RateLimitsSet{}}
-}
-
-// Payloads implements eventlog.Domain.
-func (*Domain) Payloads() []eventlog.Payload {
-	all := payloads()
-	out := make([]eventlog.Payload, len(all))
-	for i, p := range all {
-		out[i] = p
+// Module returns the module.
+func Module() statedb.Module {
+	return statedb.Module{
+		Name:   "organizations",
+		Schema: schema(),
+		Writes: []statedb.Change{
+			statedb.Checked(checkUserCreated, applyUserCreated),
+			statedb.Checked(checkOrganizationCreated, applyOrganizationCreated),
+			statedb.Checked(checkMemberAdded, applyMemberAdded),
+			statedb.Checked(checkAPITokenIssued, applyAPITokenIssued),
+			statedb.Checked(checkAPITokenRevoked, applyAPITokenRevoked),
+			statedb.Checked(checkRateLimitsSet, applyRateLimitsSet),
+		},
 	}
-	return out
 }
 
-// Check implements eventlog.Domain.
-func (d *Domain) Check(ev eventlog.Event) error {
-	p, ok := ev.Payload.(payload)
-	if !ok {
-		return fmt.Errorf("%w: %s", eventlog.ErrUnknownType, ev.Type())
-	}
-	return p.check(d, ev)
-}
-
-// Apply implements eventlog.Domain.
-func (d *Domain) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(payload); ok {
-		p.apply(d, ev)
+// schema has the tables. An id is the number of the write that made the thing, and orders
+// it; a uuid is what Buildkite shows (internal/buildkite/ids).
+func schema() []string {
+	return []string{
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY,
+			uuid TEXT NOT NULL UNIQUE,
+			email TEXT NOT NULL,
+			email_key TEXT NOT NULL UNIQUE, -- as Fold has it
+			name TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		) STRICT`,
+		`CREATE TABLE organizations (
+			id INTEGER PRIMARY KEY,
+			uuid TEXT NOT NULL UNIQUE,
+			slug TEXT NOT NULL UNIQUE,
+			name TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			rest_limit INTEGER, -- null is Buildkite's default
+			rest_user_limit INTEGER
+		) STRICT`,
+		`CREATE TABLE members (
+			organization_id INTEGER NOT NULL REFERENCES organizations (id),
+			user_id INTEGER NOT NULL REFERENCES users (id),
+			role TEXT NOT NULL,
+			PRIMARY KEY (organization_id, user_id)
+		) STRICT`,
+		`CREATE TABLE api_tokens (
+			id INTEGER PRIMARY KEY,
+			uuid TEXT NOT NULL UNIQUE,
+			token TEXT NOT NULL UNIQUE,
+			user_id INTEGER NOT NULL REFERENCES users (id),
+			organization_id INTEGER NOT NULL REFERENCES organizations (id),
+			description TEXT NOT NULL,
+			scopes TEXT NOT NULL, -- a JSON list
+			created_at TEXT NOT NULL,
+			expires_at TEXT,
+			revoked INTEGER NOT NULL DEFAULT 0 -- it stays, as only the harness gives its text again
+		) STRICT`,
 	}
 }
 
@@ -82,49 +85,74 @@ func (d *Domain) Apply(ev eventlog.Event) {
 // (believed).
 func Fold(email string) string { return strings.ToLower(email) }
 
+func isUser(db statedb.DB, email string) bool {
+	return db.Has(`SELECT 1 FROM users WHERE email_key = ?`, Fold(email))
+}
+
+// UserByEmail is what a user has, by their email address, and false for nobody's.
+func UserByEmail(db statedb.DB, email string) (uuid, name string, there bool) {
+	there = db.Get(`SELECT uuid, name FROM users WHERE email_key = ?`, []any{Fold(email)}, &uuid, &name)
+	return uuid, name, there
+}
+
+// OrganizationBySlug is what an organisation has, by its slug, and false for none.
+func OrganizationBySlug(db statedb.DB, slug string) (uuid, name string, there bool) {
+	there = db.Get(`SELECT uuid, name FROM organizations WHERE slug = ?`, []any{slug}, &uuid, &name)
+	return uuid, name, there
+}
+
+// Administrator is the first of an organisation's, for what one does and the harness tells of
+// without saying who. One that nobody is in has the harness.
+func Administrator(db statedb.DB, slug string) string {
+	email := write.HarnessActor
+	db.Get(`SELECT u.email FROM members m JOIN organizations o ON o.id = m.organization_id JOIN users u ON u.id = m.user_id WHERE o.slug = ? ORDER BY u.id LIMIT 1`, []any{slug}, &email)
+	return email
+}
+
+func isMember(db statedb.DB, slug, email string) bool {
+	return db.Has(`SELECT 1 FROM organizations o JOIN members m ON m.organization_id = o.id JOIN users u ON u.id = m.user_id WHERE o.slug = ? AND u.email_key = ?`,
+		slug, Fold(email))
+}
+
 // requireActor refuses an actor who is neither a user nor the harness.
-func (d *Domain) requireActor(ev eventlog.Event) error {
-	if ev.Actor != eventlog.HarnessActor && !d.users[Fold(ev.Actor)] {
-		return fmt.Errorf("%w: the actor %q is no user", eventlog.ErrReference, ev.Actor)
+func requireActor(db statedb.DB, w write.Write) error {
+	if w.Actor != write.HarnessActor && !isUser(db, w.Actor) {
+		return fmt.Errorf("%w: the actor %q is no user", write.ErrReference, w.Actor)
 	}
 	return nil
 }
 
-func (d *Domain) requireUser(email string) error {
-	if !d.users[Fold(email)] {
-		return fmt.Errorf("%w: user %q", eventlog.ErrReference, email)
+func requireUser(db statedb.DB, email string) error {
+	if !isUser(db, email) {
+		return fmt.Errorf("%w: user %q", write.ErrReference, email)
 	}
 	return nil
 }
 
-// requireMember refuses a user who isn't in the organisation, or an organisation
-// there isn't.
-func (d *Domain) requireMember(slug, email string) error {
-	members, ok := d.orgs[slug]
-	if !ok {
-		return fmt.Errorf("%w: organization %q", eventlog.ErrReference, slug)
+// RequireMember refuses a user who isn't in the organisation, or an organisation there
+// isn't.
+func RequireMember(db statedb.DB, slug, email string) error {
+	if err := RequireOrganization(db, slug); err != nil {
+		return err
 	}
-	if !members[Fold(email)] {
-		return fmt.Errorf("%w: %q is not a member of %s", eventlog.ErrReference, email, slug)
+	if !isMember(db, slug, email) {
+		return fmt.Errorf("%w: %q is not a member of %s", write.ErrReference, email, slug)
 	}
 	return nil
 }
-
-// RequireMember refuses somebody who isn't in the organisation.
-func (d *Domain) RequireMember(slug, email string) error { return d.requireMember(slug, email) }
 
 // RequireOrganization refuses an organisation there isn't.
-func (d *Domain) RequireOrganization(slug string) error {
-	if _, ok := d.orgs[slug]; !ok {
-		return fmt.Errorf("%w: organization %q", eventlog.ErrReference, slug)
+func RequireOrganization(db statedb.DB, slug string) error {
+	if !db.Has(`SELECT 1 FROM organizations WHERE slug = ?`, slug) {
+		return fmt.Errorf("%w: organization %q", write.ErrReference, slug)
 	}
 	return nil
 }
 
 // requireSelf refuses an actor who is neither the user nor the harness.
-func requireSelf(ev eventlog.Event, email, what string) error {
-	if ev.Actor != eventlog.HarnessActor && Fold(ev.Actor) != Fold(email) {
-		return fmt.Errorf("%w: %q can't %s for %q", eventlog.ErrNotAllowed, ev.Actor, what, email)
+func requireSelf(w write.Write, email, what string) error {
+	if w.Actor != write.HarnessActor && Fold(w.Actor) != Fold(email) {
+		return fmt.Errorf("%w: %q can't %s for %q", write.ErrNotAllowed, w.Actor, what, email)
 	}
 	return nil
 }
@@ -132,13 +160,12 @@ func requireSelf(ev eventlog.Event, email, what string) error {
 // RequireAdministrator refuses an actor who doesn't administer the organisation, the
 // harness among them: for what Buildkite always says who did, and only a user can
 // have. Every member administers, as no other role is modelled.
-func (d *Domain) RequireAdministrator(ev eventlog.Event, slug string) error {
-	members, ok := d.orgs[slug]
-	if !ok {
-		return fmt.Errorf("%w: organization %q", eventlog.ErrReference, slug)
+func RequireAdministrator(db statedb.DB, w write.Write, slug string) error {
+	if err := RequireOrganization(db, slug); err != nil {
+		return err
 	}
-	if !members[Fold(ev.Actor)] {
-		return fmt.Errorf("%w: %q doesn't administer %s", eventlog.ErrNotAllowed, ev.Actor, slug)
+	if !isMember(db, slug, w.Actor) {
+		return fmt.Errorf("%w: %q doesn't administer %s", write.ErrNotAllowed, w.Actor, slug)
 	}
 	return nil
 }

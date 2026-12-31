@@ -12,8 +12,13 @@ import (
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerFindsATagsDigest is a deploy tool that pins an image: it lists the
@@ -48,7 +53,7 @@ func TestConsumerFindsATagsDigest(t *testing.T) {
 		t.Errorf("%d versions of %d, tagged %v", versions, got.VersionCount, tagged)
 	}
 
-	registry := httptest.NewServer(container.New(d.twin, ""))
+	registry := httptest.NewServer(container.New(d.twin.Twin, ""))
 	defer registry.Close()
 	bearer := signInToPull(t, registry, deployer, "acme/depot/server")
 	for tag, name := range tagged {
@@ -68,18 +73,13 @@ type deployClient struct{ *fixture }
 
 func newDeployer(t *testing.T) deployClient {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryPackages)
+	img := twintest.Stories(t, world.StoryPackages)
+	clk, err := clock.NewManual(start())
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := loadBlobFixture(t, t.TempDir(), string(seed))
-	if err != nil {
-		t.Fatal(err)
-	}
-	issued := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"dana","type":"token_issued","payload":{"token":"`+deployer+`","login":"dana","scopes":["read:packages"]}}`)
-	if issued.status >= http.StatusMultipleChoices {
-		t.Fatalf("a token: %d %s", issued.status, issued.body)
-	}
+	f := serveTwin(t, "", img, twin.Config{Clock: clk})
+	f.tell(write.By("dana", orgdomain.TokenIssued{Token: deployer, Login: "dana", Scopes: []string{"read:packages"}}))
 	return deployClient{f}
 }
 

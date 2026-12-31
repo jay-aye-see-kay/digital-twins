@@ -83,7 +83,7 @@ A small program that takes queued jobs, runs their steps on the machine it is on
 
 **(b), as a command of its own, [`github-runner`](#the-runner).** It meets the sentence: with the twin and it running, a tag pushed with git becomes a release, with no step by hand and nothing canned. And it keeps the principle: the twin's binary still plays GitHub alone, and the runner is "a separate program", as decision 5 foresaw.
 
-- **Why not in the twin's binary**: running arbitrary programs can't be deterministic or replayed, which is why decision 1 rejected it. A run that a runner of ours executed is in the log as any reported run is, so a saved log replays without the runner.
+- **Why not in the twin's binary**: running arbitrary programs can't be deterministic or replayed, which is why decision 1 rejected it. A run that a runner of ours executed is told as any reported run is.
 - **Why a command, and not an example**: an example [uses a service's public surface alone](../.golangci.yml), to be copied out. A runner has to work out a step's expressions as GitHub does, and the twin has that already: a copy of it in an example would be a second set of GitHub's rules. So it is `cmd/github-runner`, on [`internal/jobrunner`](../internal/jobrunner/runner.go), which imports the expressions and nothing else of the twin's, and speaks to it over HTTP alone.
 - **Whether it ships** beside `github-twin` in a release is [the owner's](#for-the-owner). It is honest about a short list, and a consumer that needs GitHub's runner exactly needs (a).
 - **Starting it is not a manual step** of the flow: it is started once, as a self-hosted runner is registered once.
@@ -108,31 +108,31 @@ GitHub's runner fetches an action from the server it serves: `owner/repo@ref` as
 
 ### What the twin hands a runner
 
-GitHub hands a runner its job with the contexts worked out: `github`, `needs`, `matrix`, `strategy`, `inputs`. The twin works them out to plan a run, and keeps none. A runner that worked them out again would be a second implementation of GitHub's rules, outside the twin. So the twin gives them, in its own way, as it gives [the token](actions.md#job-tokens): [`GET /_twin/actions/job`](actions.md#handing-a-job-to-a-runner).
+GitHub hands a runner its job with the contexts worked out: `github`, `needs`, `matrix`, `strategy`, `inputs`. The twin works them out to plan a run, and keeps none. A runner that worked them out again would be a second implementation of GitHub's rules, outside the twin. So the twin gives them, in its own way, as it gives [the token](actions.md#job-tokens): [`GET /__control/runner/job`](actions.md#handing-a-job-to-a-runner).
 
 ## The runner
 
-`github-runner` ([`cmd/github-runner`](../cmd/github-runner/main.go)) is started once, beside a twin on a wall clock, and from then on every job that asks for its labels runs by itself:
+`github-runner` ([`cmd/github-runner`](../cmd/github-runner/main.go)) is started once, beside a twin whose clock runs, and from then on every job that asks for its labels runs by itself:
 
 ```sh
-github-twin -clock wall -blob-dir /tmp/blobs -seed-file world.jsonl
-github-runner -twin http://127.0.0.1:8080 -labels ubuntu-latest
+github-twin --clock-run --example-world
+github-runner --twin http://127.0.0.1:8080 --labels ubuntu-latest
 ```
 
 | Flag |  |
 | --- | --- |
-| `-twin` | The twin's address: its API, its git and its control plane |
-| `-labels` | Those it has. It takes a job whose `runs-on` are all among them, without their case (P, of a self-hosted runner). By default `self-hosted` and the machine's system and architecture, so that standing for `ubuntu-latest` is asked for by name |
-| `-name` | Its name in a job, `twin-runner` |
-| `-work` | Where it works: a folder for each job, with the workspace, `RUNNER_TEMP` and the tools' cache |
-| `-https-proxy` | Where a step's HTTPS goes: by default a port that nothing listens on, so that no step reaches GitHub itself by accident. Empty leaves it |
-| `-once` | Run what waits, and what comes of it, and end: for a twin whose clock a harness moves |
+| `--twin` | The twin's address: its API, its git and its control plane |
+| `--labels` | Those it has. It takes a job whose `runs-on` are all among them, without their case (P, of a self-hosted runner). By default `self-hosted` and the machine's system and architecture, so that standing for `ubuntu-latest` is asked for by name |
+| `--name` | Its name in a job, `twin-runner` |
+| `--work` | Where it works: a folder for each job, with the workspace, `RUNNER_TEMP` and the tools' cache |
+| `--https-proxy` | Where a step's HTTPS goes: by default a port that nothing listens on, so that no step reaches GitHub itself by accident. Empty leaves it |
+| `--once` | Run what waits, and what comes of it, and end: for a twin whose clock a harness moves |
 
-Everything it does is as [a harness that plays a runner](actions.md#where-other-things-meet-it) would: it is in the log as reports of `github-actions[bot]`, so a saved log replays without it. A [rule](runners.md) that matches a job takes it first, and [the clock](actions.md#what-the-clock-does) ends a job that takes too long, here too.
+Everything it does is as [a harness that plays a runner](actions.md#where-other-things-meet-it) would: reports by `github-actions[bot]`. A [rule](runners.md) that matches a job takes it first, and [the clock](actions.md#what-the-clock-does) ends a job that takes too long, here too.
 
 ### A worked example
 
-[`examples/release`](../examples/release/release.yml) is a workflow that releases by a tag: a checkout, a build, and `gh release create` with the two files that were built, by the job's own token with `contents: write`. The [README](../README.md#with-a-runner-a-release-by-a-tag) has the commands to try it, which a test runs as they are written (`TestREADMERelease`), and `TestTagPushReleases` is the same as a developer has it, step by step: the real `github-twin` on a wall clock, `github-runner` a process of its own, real `git` and `gh`, and an App that hears of the push, the run, its job and the release. Nobody tells the twin of a run, a job, a step or a release.
+[`examples/release`](../examples/release/release.yml) is a workflow that releases by a tag: a checkout, a build, and `gh release create` with the two files that were built, by the job's own token with `contents: write`. The [README](../README.md#with-a-runner-a-release-by-a-tag) has the commands to try it, which a test runs as they are written (`TestREADMERelease`), and `TestTagPushReleases` is the same as a developer has it, step by step: the real `github-twin` on a clock that runs, `github-runner` a process of its own, real `git` and `gh`, and an App that hears of the push, the run, its job and the release. Nobody tells the twin of a run, a job, a step or a release.
 
 - **The notes are generated** (`--generate-notes`): gh sends `generate_release_notes` with the draft it makes, and the twin writes [what GitHub would](domain-releases.md#generated-notes), here a first release's: the pull requests that the repository has merged, who wrote them, and the link to its commits. The title is given.
 - **With the REST calls** in place of gh, a token that may not, and what a release then starts, is `TestReleasesAndWorkflows`: [`on: release`](actions.md#releases).
@@ -143,16 +143,16 @@ Everything it does is as [a harness that plays a runner](actions.md#where-other-
 sequenceDiagram
     participant R as github-runner
     participant T as Twin
-    R->>T: POST /_twin/webhooks/wait: a check_run_created or check_run_updated
-    R->>T: GET /_twin/runners: the jobs that wait
-    R->>T: GET /_twin/actions/job: the file and the contexts
-    R->>T: POST /_twin/events: the job starts, on this runner
-    R->>T: POST /_twin/actions/token
+    R->>T: GET /__control/status: whether anything was written
+    R->>T: GET /__control/runners: the jobs that wait
+    R->>T: GET /__control/runner/job: the file and the contexts
+    R->>T: POST /__control/runner/job: the job starts, on this runner
+    R->>T: POST /__control/runner/token
     R->>T: git and GitHub's API, as the steps say, with the token
-    R->>T: POST /_twin/events: the steps, their logs, the outputs, the conclusion
+    R->>T: POST /__control/runner/job: the steps, their logs, the outputs, the conclusion
 ```
 
-All of it is the twin's own (twin), in place of GitHub's protocol for its runners, and each piece is [described with Actions](actions.md#where-other-things-meet-it). It waits for work without polling. One job runs at a time.
+All of it is the twin's own (twin), in place of GitHub's protocol for its runners, and each piece is [described with Actions](actions.md#where-other-things-meet-it). A report has `repo` and `run`, with a `status`, a `conclusion`, `steps`, `outputs`, a `log`, a `runner` and an `environment_url`, as far as the runner knows them. **`/__control/runner/` changes with the runner, and is no promise to anybody else.** It looks for work five times a second. One job runs at a time.
 
 ### What a job has
 
@@ -201,7 +201,7 @@ A job builds, and the job that needs it releases what was built: the first uploa
 | `repository` and `run-id` of another, `artifact-ids`, `skip-decompress`, a `digest-mismatch` but `error`, a `path` in `~` | Refused by name |
 | Output | `download-path` |
 
-**The twin tells a job's runner what its run's jobs left** (twin), as GitHub does in its own protocol: `GET /_twin/actions/artifacts?job=<ID>`, each with a link to its archive that needs no credential, [good for a minute](actions.md#artifacts). So a job needs no `actions: read` for it, as on GitHub. An upload is [the twin's own way](actions.md#artifacts) too, of 32 MB at most.
+**The twin tells a job's runner what its run's jobs left** (twin), as GitHub does in its own protocol: `GET /__control/runner/artifacts?job=<ID>`, each with a link to its archive that needs no credential, [good for a minute](actions.md#artifacts). So a job needs no `actions: read` for it, as on GitHub. An upload is [the twin's own way](actions.md#artifacts) too, of 32 MB at most.
 
 ### A job that is stopped
 

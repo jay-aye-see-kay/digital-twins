@@ -8,8 +8,7 @@ import (
 	"reflect"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 )
 
 // askVars is ask with variables, for a query that takes them.
@@ -39,7 +38,7 @@ func (f *fixture) askVars(login, query string, vars map[string]any) reply {
 	return out
 }
 
-// payload is a pull request event type and the names of every field in it,
+// payload is a pull request write type and the names of every field in it,
 // nested ones included.
 type payload struct {
 	typ    string
@@ -47,10 +46,10 @@ type payload struct {
 }
 
 func prPayloads() []payload {
-	payloads := prdomain.New(orgdomain.New()).Payloads()
+	payloads := prdb.Module().Payloads()
 	out := make([]payload, 0, len(payloads))
 	for _, p := range payloads {
-		out = append(out, payload{typ: string(p.EventType()), fields: fieldNames(reflect.TypeOf(p), map[reflect.Type]bool{})})
+		out = append(out, payload{typ: string(p.WriteType()), fields: fieldNames(reflect.TypeOf(p), map[reflect.Type]bool{})})
 	}
 	return out
 }

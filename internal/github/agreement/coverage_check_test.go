@@ -43,11 +43,11 @@ var checkRESTUnmatched = []reasoned{
 	{"actions/get-org-public-key", "as actions/list-repo-secrets"},
 	{"actions/list-selected-repos-for-org-secret", "as actions/list-repo-secrets"},
 	// card 382
-	{"actions/get-github-actions-permissions-repository", "GraphQL has none of Actions' settings; TestActionsEnabled in internal/github/rest, TestActionsOffStartsNoRun in internal/eventlog/prdomain, and TestActionsEnabledReadBack here"},
+	{"actions/get-github-actions-permissions-repository", "GraphQL has none of Actions' settings; TestActionsEnabled in internal/github/rest, TestActionsOffStartsNoRun in internal/github/prdomain, and TestActionsEnabledReadBack here"},
 	{"actions/get-github-actions-permissions-organization", "as actions/get-github-actions-permissions-repository"},
 	{"actions/list-selected-repositories-enabled-github-actions-organization", "as actions/get-github-actions-permissions-repository"},
 	// card 383
-	{"actions/get-artifact-and-log-retention-settings-repository", "GraphQL has none of Actions' settings; TestActionsRetentionAndApprovals in internal/github/rest, TestForkApprovalPolicy in internal/eventlog/prdomain, and TestActionsSettingsReadBack here"},
+	{"actions/get-artifact-and-log-retention-settings-repository", "GraphQL has none of Actions' settings; TestActionsRetentionAndApprovals in internal/github/rest, TestForkApprovalPolicy in internal/github/prdomain, and TestActionsSettingsReadBack here"},
 	{"actions/get-artifact-and-log-retention-settings-organization", "as actions/get-artifact-and-log-retention-settings-repository"},
 	{"actions/get-fork-pr-contributor-approval-permissions-repository", "as actions/get-artifact-and-log-retention-settings-repository"},
 	{"actions/get-fork-pr-contributor-approval-permissions-organization", "as actions/get-artifact-and-log-retention-settings-repository"},

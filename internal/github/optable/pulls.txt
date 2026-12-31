@@ -1,8 +1,8 @@
 # Milestone 4: pull requests, reviews, review comments and merges.
 # One row per operation; optable.go says what each column means.
 #   REST read:  operationId | scopes | scopes on a 404 | App permissions
-#   REST write: the same, then | how it treats an App | events it appends
-#   Mutation:   Mutation.name | events it appends
+#   REST write: the same, then | how it treats an App | types it writes
+#   Mutation:   Mutation.name | types it writes
 
 # Pull requests (docs/rest-pull-requests.md)
 pulls/list                                     | ""   | =    | pull_requests=read or public
@@ -20,10 +20,10 @@ pulls/get-review-comment                       | ""   | repo | pull_requests=rea
 reactions/list-for-pull-request-review-comment | ""   | -    | pull_requests=read or public
 
 # Pulled forward from milestone 4 with the reactions in issues.txt (card 096):
-# the same writes on a review comment, which share their event types
+# the same writes on a review comment, which share their write types
 # Scopes (captured: pr-bumps 255 and 263, "" on both 2xx; no 404 was).
-# Events: Pulled forward from milestone 4: the lab's review comment reaction
-# shares its event type with the others, so a replay that claimed the type
+# Writes: Pulled forward from milestone 4: the lab's review comment reaction
+# shares its write type with the others, so a replay that claimed the type
 # without these would lose its act (and shift every sequence number after it).
 reactions/create-for-pull-request-review-comment | "" | - | pull_requests=write | allowed    | reaction_added
 reactions/delete-for-pull-request-comment        | "" | - | pull_requests=write | allowed    | reaction_removed
@@ -35,7 +35,7 @@ reactions/delete-for-pull-request-comment        | "" | - | pull_requests=write 
 # review-extras, forks and graphql-shape) sends "". No 404 was captured.
 # Permissions: believed: GitHub's "Permissions required for GitHub Apps" lists
 # the update under pull requests.
-# Events: a pull request edited, closed and reopened. The lab's acts of these
+# Writes: a pull request edited, closed and reopened. The lab's acts of these
 # types are each a pulls/update PATCH in every recording that sends one
 # (pr-bumps, ties, edges, diffs, diff-lines, merge-gate, push-lag,
 # review-extras, review-decision, forks, graphql-shape).
@@ -49,7 +49,7 @@ pulls/update | "" | - | pull_requests=write | unmodelled | pr_edited, pr_closed,
 # graphql-shape 008) sends "". No 404 was captured.
 # Permissions: Believed, as for pulls/update: GitHub's "Permissions required
 # for GitHub Apps" lists the create under pull requests.
-# Events: A pull request opened: every lab act of the type in a recording that
+# Writes: A pull request opened: every lab act of the type in a recording that
 # sends one is one of its POSTs (graphql-shape's unrecorded earlier runs are
 # told in the setup chapter, which always stays).
 pulls/create | "" | - | pull_requests=write | unmodelled | pr_opened
@@ -65,7 +65,7 @@ Mutation.markPullRequestReadyForReview | pr_ready_for_review
 # (pr-bumps 109) send "". No 404 was captured.
 # Permissions: Believed, as for pulls/update: GitHub's "Permissions required
 # for GitHub Apps" lists requesting and removing reviewers under pull requests.
-# Events: Review requests asked and taken back: pr-bumps' are alpha's POST and
+# Writes: Review requests asked and taken back: pr-bumps' are alpha's POST and
 # DELETE for bravo; graphql-shape's POST asks bravo and a team together.
 pulls/request-reviewers          | "" | - | pull_requests=write | unmodelled | pr_review_requested
 pulls/remove-requested-reviewers | "" | - | pull_requests=write | unmodelled | pr_review_request_removed
@@ -75,12 +75,12 @@ pulls/remove-requested-reviewers | "" | - | pull_requests=write | unmodelled | p
 # Scopes: believed, not captured (backlog
 # rest-rerequest-and-associated-captures): "", as pulls/request-reviewers.
 # Permissions: Believed, as pulls/request-reviewers (card 127).
-# Events: no recording sends it; the type is claimed already by
+# Writes: no recording sends it; the type is claimed already by
 # pulls/request-reviewers.
 pulls/rerequest-reviewers | "" | - | pull_requests=write | unmodelled | pr_review_requested
 
 # Card 123: the lifecycle and review request mutations, on the events REST's
-# pulls/create, pulls/update and reviewer writes and updateIssue append. No
+# pulls/create, pulls/update and reviewer writes and updateIssue write. No
 # recording sends one, so they claim no lab act (each type is claimed already
 # by the REST operation or updateIssue).
 Mutation.createPullRequest     | pr_opened
@@ -103,11 +103,11 @@ Mutation.rerequestReviews      | pr_review_requested
 # was captured.
 # Permissions: Believed, as for pulls/update: GitHub's "Permissions required
 # for GitHub Apps" lists creating a review under pull requests.
-# Events: A review created: submitted with an event, pending without one.
+# Writes: A review created: submitted with a write, pending without one.
 # review_submitted is shared with replies, standalone comments and pending
 # submissions, so it claims only the acts lab/review_sources.go attributes to
 # pulls/create-review (claimed); every lab review_started act is review-extras'
-# two POSTs without an event (007 and 066).
+# two POSTs without a write (007 and 066).
 pulls/create-review | "" | - | pull_requests=write | allowed | review_submitted, review_started
 
 # A pending review submitted with a verdict, keeping its identity and its
@@ -116,7 +116,7 @@ pulls/create-review | "" | - | pull_requests=write | allowed | review_submitted,
 # unlike pulls/create-review. No 404 was captured.
 # Permissions: Believed, as for pulls/create-review: GitHub's "Permissions
 # required for GitHub Apps" lists submitting a review under pull requests.
-# Events: A pending review submitted: review_submitted naming it, claimed only
+# Writes: A pending review submitted: review_submitted naming it, claimed only
 # for the acts lab/review_sources.go attributes to pulls/submit-review
 # (review-extras 024).
 pulls/submit-review | public_repo, repo | - | pull_requests=write | allowed | review_submitted
@@ -127,7 +127,7 @@ pulls/submit-review | public_repo, repo | - | pull_requests=write | allowed | re
 # 106) sends "". No 404 was captured.
 # Permissions: Believed, as for pulls/create-review: GitHub's "Permissions
 # required for GitHub Apps" lists dismissing a review under pull requests.
-# Events: A review dismissed: every lab review_dismissed act in a recording
+# Writes: A review dismissed: every lab review_dismissed act in a recording
 # that sends one is its PUT (pr-bumps 351, review-decision 088, review-extras
 # 106); bump-timing's dismissal isn't replayed.
 pulls/dismiss-review | "" | - | pull_requests=write | allowed | review_dismissed
@@ -139,11 +139,11 @@ pulls/dismiss-review | "" | - | pull_requests=write | allowed | review_dismissed
 # Permissions: Believed, as for pulls/create-review: GitHub's "Permissions
 # required for GitHub Apps" lists deleting a pending review under pull
 # requests.
-# Events: A pending review deleted: the lab's one review_deleted act is
+# Writes: A pending review deleted: the lab's one review_deleted act is
 # review-extras' DELETE (079), of the pending review 066 started.
 pulls/delete-pending-review | public_repo, repo | - | pull_requests=write | allowed | review_deleted
 
-# Card 122: the review mutations, on the same events as REST's review writes.
+# Card 122: the review mutations, on the same writes as REST's review writes.
 # No recording sends one, so they claim no lab act.
 Mutation.addPullRequestReview     | review_submitted, review_started
 Mutation.submitPullRequestReview  | review_submitted
@@ -162,7 +162,7 @@ Mutation.updatePullRequestReview  | review_edited
 # Permissions: Believed, as for pulls/create-review: GitHub's "Permissions
 # required for GitHub Apps" lists creating a review comment under pull
 # requests.
-# Events: A review comment on its own: review_submitted with one comment,
+# Writes: A review comment on its own: review_submitted with one comment,
 # claimed only for the acts lab/review_sources.go attributes to
 # pulls/create-review-comment (review-extras 038 and 052).
 pulls/create-review-comment | "" | - | pull_requests=write | allowed | review_submitted
@@ -174,7 +174,7 @@ pulls/create-review-comment | "" | - | pull_requests=write | allowed | review_su
 # Permissions: Believed, as for pulls/create-review-comment: GitHub's
 # "Permissions required for GitHub Apps" lists replying to a review comment
 # under pull requests.
-# Events: A reply in a review comment's thread: review_submitted with one
+# Writes: A reply in a review comment's thread: review_submitted with one
 # comment answering it, claimed only for the acts lab/review_sources.go
 # attributes to pulls/create-reply-for-review-comment (pr-bumps 247;
 # bump-timing's 082 isn't replayed).
@@ -188,7 +188,7 @@ pulls/create-reply-for-review-comment | "" | - | pull_requests=write | allowed |
 # Permissions: Believed, as for pulls/create-review-comment: GitHub's
 # "Permissions required for GitHub Apps" lists editing and deleting a review
 # comment, and updating a review, under pull requests (card 126).
-# Events: a review comment edited and deleted, and a review's body edited. Each
+# Writes: a review comment edited and deleted, and a review's body edited. Each
 # lab act of these types in a recording that sends the operation is its
 # request: review_comment_edited is pr-bumps' PATCH (271), review_edited its
 # PUT (279) and review_comment_deleted its DELETE of alpha's reply (303);
@@ -222,9 +222,9 @@ Mutation.unmarkFileAsViewed             | pr_file_unviewed
 # captured.
 # Permissions: documented: GitHub's "Permissions required for GitHub Apps" lists
 # merging a pull request under contents, as repos/merge (read 2026-12-23).
-# Events: A pull request merged: every lab pr_merged act in a recording that
+# Writes: A pull request merged: every lab pr_merged act in a recording that
 # sends the PUT is one (merge-ok 021, 046 and 064, pr-bumps 388); merge-gate's
-# merges are all refused, and merge-ok 034's second merge appends nothing. The
+# merges are all refused, and merge-ok 034's second merge writes nothing. The
 # lab's merges stand at the responses' Dates, where the replay sends them, so
 # the twin's merge commits have the SHAs later lab acts name. Under
 # delete_branch_on_merge, the head branch's head_ref_deleted after it (card
@@ -242,16 +242,16 @@ pulls/merge | "" | - | contents=write | allowed | pr_merged, head_ref_deleted
 # (pullwrite.AppPushesHead); the header doesn't say so (believed). Its
 # description marks it enabledForGitHubApps false, which the page and that note
 # contradict, and they win.
-# Events: A pull request's branch updated with its base, and the asynchronous
+# Writes: A pull request's branch updated with its base, and the asynchronous
 # merge (card 121): no recording sends either.
 pulls/update-branch          | "" | - | pull_requests=write | allowed | branches_merged
 pulls/merge-async            | "" | - | contents=write | allowed | pr_merged, head_ref_deleted, pr_enqueued
 pulls/get-merge-async-result | "" | - | contents=write
 
 # Card 124: the merge mutations, on the events REST's pulls/merge and
-# pulls/update-branch append, and a revert's commit_reverted with the pull
+# pulls/update-branch write, and a revert's commit_reverted with the pull
 # request it opens. No recording sends one. Card 133b: under
-# delete_branch_on_merge a merge appends the head branch's head_ref_deleted
+# delete_branch_on_merge a merge writes the head branch's head_ref_deleted
 # after it (no lab repository turns it on).
 Mutation.mergePullRequest        | pr_merged, head_ref_deleted
 Mutation.updatePullRequestBranch | branches_merged
@@ -266,7 +266,7 @@ Mutation.revertPullRequest       | commit_reverted, pr_opened
 # Permissions: documented: GitHub's "Permissions required for GitHub Apps"
 # lists all of branch protection under administration.
 # App: an installation with administration:write is an admin of what it covers.
-# Events: the rule as it stands after. A PUT makes or changes a branch's own
+# Writes: the rule as it stands after. A PUT makes or changes a branch's own
 # rule. The lab's admin told each of these as the recordings' PUT, PATCH and
 # DELETE sent them; git-rest's were never told.
 repos/get-branch-protection                   | "" | - | administration=read
@@ -281,7 +281,7 @@ repos/delete-pull-request-review-protection   | "" | - | administration=write | 
 # Scopes: believed, as the rest of branch protection's: no recording has one.
 # Permissions: documented, as above.
 # App: as above.
-# Events: the rule as it stands after, with the App each check is pinned to.
+# Writes: the rule as it stands after, with the App each check is pinned to.
 repos/get-status-checks-protection            | "" | - | administration=read
 repos/update-status-check-protection          | "" | - | administration=write | allowed | branch_protection_rule_edited
 repos/remove-status-check-protection          | "" | - | administration=write | allowed | branch_protection_rule_edited
@@ -294,7 +294,7 @@ repos/remove-status-check-contexts            | "" | - | administration=write | 
 # Scopes: believed, as the rest of branch protection's: no recording has one.
 # Permissions: documented, as above.
 # App: as above.
-# Events: the rule as it stands after.
+# Writes: the rule as it stands after.
 repos/get-admin-branch-protection             | "" | - | administration=read
 repos/set-admin-branch-protection             | "" | - | administration=write | allowed | branch_protection_rule_edited
 repos/delete-admin-branch-protection          | "" | - | administration=write | allowed | branch_protection_rule_edited
@@ -303,13 +303,13 @@ repos/delete-admin-branch-protection          | "" | - | administration=write | 
 # Scopes: believed, as the rest of branch protection's: no recording has one.
 # Permissions: documented, as above.
 # App: as above.
-# Events: the rule as it stands after.
+# Writes: the rule as it stands after.
 repos/get-commit-signature-protection         | "" | - | administration=read
 repos/create-commit-signature-protection      | "" | - | administration=write | allowed | branch_protection_rule_edited
 repos/delete-commit-signature-protection      | "" | - | administration=write | allowed | branch_protection_rule_edited
 
 # Card 177: the branch protection mutations, on the events REST's protection
-# writes append. No recording sends one.
+# writes make. No recording sends one.
 Mutation.createBranchProtectionRule | branch_protection_rule_created
 Mutation.updateBranchProtectionRule | branch_protection_rule_edited
 Mutation.deleteBranchProtectionRule | branch_protection_rule_deleted
@@ -319,7 +319,7 @@ Mutation.deleteBranchProtectionRule | branch_protection_rule_deleted
 # Permissions: documented, as above.
 # App: as above. One that puts itself on the list gets nothing it hasn't: a
 # push still needs contents:write.
-# Events: the rule as it stands after.
+# Writes: the rule as it stands after.
 repos/get-access-restrictions                     | "" | - | administration=read
 repos/delete-access-restrictions                  | "" | - | administration=write | allowed | branch_protection_rule_edited
 repos/get-users-with-access-to-protected-branch   | "" | - | administration=read
@@ -341,14 +341,14 @@ repos/remove-app-access-restrictions              | "" | - | administration=writ
 # Apps"). Believed for the two reads, which an App with less is refused by name
 # rather than with GitHub's 403 (R13, installationGate).
 # App: an installation with administration:write is an admin of what it covers.
-# Events: the ruleset as it stands after.
+# Writes: the ruleset as it stands after.
 repos/get-repo-rulesets   | "" | - | administration=read
 repos/get-repo-ruleset    | "" | - | administration=read
 repos/create-repo-ruleset | "" | - | administration=write | allowed | repository_ruleset_created
 repos/update-repo-ruleset | "" | - | administration=write | allowed | repository_ruleset_edited
 repos/delete-repo-ruleset | "" | - | administration=write | allowed | repository_ruleset_deleted
 
-# Card 233: the ruleset mutations, on the events REST's writes append. No
+# Card 233: the ruleset mutations, on what REST's writes make. No
 # recording sends one.
 Mutation.createRepositoryRuleset | repository_ruleset_created
 Mutation.updateRepositoryRuleset | repository_ruleset_edited
@@ -363,11 +363,11 @@ repos/get-repo-ruleset-history | "" | - | administration=write
 repos/get-repo-ruleset-version | "" | - | administration=write
 
 # Card 222: auto-merge, which no recording sends. The merge it leads to is the
-# twin's own event, not the mutation's.
+# twin's own write, not the mutation's.
 Mutation.enablePullRequestAutoMerge  | auto_merge_enabled, pr_enqueued
 Mutation.disablePullRequestAutoMerge | auto_merge_disabled
 
 # Card 257: the merge queue, which no recording sends. What the queue then does is
-# the twin's own events, not the mutations'.
+# the twin's own writes, not the mutations'.
 Mutation.enqueuePullRequest | pr_enqueued
 Mutation.dequeuePullRequest | pr_dequeued

@@ -10,7 +10,7 @@ Moving, deleting or committing to a protected branch through the APIs is allowed
 
 ## Context
 
-[What a rule does to a branch](../../docs/domain-branch-protection.md#what-a-rule-does-to-a-branch): the violations, their order and words, and how each door wraps them. `git-rest` 252 to 263 and 579 to 590 recorded it: the refs API's 422s, contents' 409, an admin with `enforce_admins` on and off. Today [events_ref.go](../../internal/eventlog/prdomain/events_ref.go) ignores protection, contents and `createCommitOnBranch` refuse a writer by name, and `branches_merged` refuses any protected base.
+[What a rule does to a branch](../../docs/domain-branch-protection.md#what-a-rule-does-to-a-branch): the violations, their order and words, and how each door wraps them. `git-rest` 252 to 263 and 579 to 590 recorded it: the refs API's 422s, contents' 409, an admin with `enforce_admins` on and off. Today [events_ref.go](../../internal/github/prdomain/writes_ref.go) ignores protection, contents and `createCommitOnBranch` refuse a writer by name, and `branches_merged` refuses any protected base.
 
 ## In scope
 
@@ -35,7 +35,7 @@ Moving, deleting or committing to a protected branch through the APIs is allowed
 
 ## Outcome
 
-**Built.** One pure function, `prdomain.Violations` ([update.go](../../internal/eventlog/prdomain/update.go)), says what a branch's rule refuses an update, a creation or a deletion for: a pull request required, the required checks, a force push, a deletion. Every event that moves or deletes a branch asks it, whatever its source. The error is `ErrBranchProtected`, with the violations (`ProtectionWords` gives GitHub's message), and each API wraps it: the refs API's 422, contents' 409 with its prefix, GraphQL's `UNPROCESSABLE`, a named refusal for `POST /merges` and the two update-branches (B15). `force_pushes`, `deletions` and `force_pushers` are off the refused list; the first two are written and read over REST.
+**Built.** One pure function, `prdomain.Violations` ([update.go](../../internal/github/prdomain/update.go)), says what a branch's rule refuses an update, a creation or a deletion for: a pull request required, the required checks, a force push, a deletion. Every event that moves or deletes a branch asks it, whatever its source. The error is `ErrBranchProtected`, with the violations (`ProtectionWords` gives GitHub's message), and each API wraps it: the refs API's 422, contents' 409 with its prefix, GraphQL's `UNPROCESSABLE`, a named refusal for `POST /merges` and the two update-branches (B15). `force_pushes`, `deletions` and `force_pushers` are off the refused list; the first two are written and read over REST.
 
 `viewerCanEditFiles`, `viewerCanApplySuggestion` and `viewerCanDeleteHeadRef` are now false where the rule refuses the viewer, and "not implemented" only where the answer isn't known. `viewerCanUpdateBranch` stays "not implemented" where the rule refuses, as its mutation is.
 

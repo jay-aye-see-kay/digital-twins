@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -12,11 +11,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const flakyCI = `name: CI
@@ -50,29 +50,25 @@ func flakyRules() []string {
 // playing the runner: a harness has set rules. Its matrix fails by one test, so what needs it
 // is skipped and the merge is refused; an analytics backend reads the failed step's log, its
 // annotation and the test reports, and an App has heard of each job. The failed job is run
-// again and passes, the deploy follows, and the pull request merges. The saved log loads as the
-// same world, with the rules as they were. Offline: the rules are the twin's own, and what comes
-// of their reports is as each rule of docs/actions.md says. No recording.
+// again and passes, the deploy follows, and the pull request merges. Offline: the rules are the
+// twin's own, and what comes of their reports is as each rule of docs/actions.md says. No
+// recording.
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
-func TestConsumerIsServedByRules(t *testing.T) { //nolint:funlen,gocognit // one story, step by step
+func TestConsumerIsServedByRules(t *testing.T) { //nolint:gocognit // one story, step by step
 	t.Parallel()
 	app := newHookApp(t)
 	w, err := world.AppReviewer(app.srv.URL + "/ci")
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	img := twintest.Of(t, w)
 	clk, err := clock.NewStep(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	blobs := newLogStore(t, t.TempDir())
-	f := serveTwin(t, "", seed, twin.Config{Clock: clk, Blobs: blobs})
+	f := serveTwin(t, "", img, twin.Config{Clock: clk})
 	covers(t, f, `"ledger"`, "actions")
-	tell(t, f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_job","workflow_run"]}`))
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job", "workflow_run"}}))
 	deliver(t, f, "")
 	var heard []string
 	app.on(func(_ http.ResponseWriter, _ *http.Request, name string, p hookPayload) {
@@ -95,10 +91,10 @@ func TestConsumerIsServedByRules(t *testing.T) { //nolint:funlen,gocognit // one
 	}
 	later := func(d string) {
 		t.Helper()
-		ask("", http.MethodPost, "/_twin/clock", fmt.Sprintf(`{"advance":%q}`, d), http.StatusOK, nil)
+		ask("", http.MethodPost, "/__control/clock", fmt.Sprintf(`{"advance":%q}`, d), http.StatusOK, nil)
 	}
 	for _, rule := range flakyRules() {
-		ask("", http.MethodPost, control.RunnersPath, rule, http.StatusOK, nil)
+		ask("", http.MethodPost, "/__control/runners", rule, http.StatusOK, nil)
 	}
 	ask(world.Owner, http.MethodPost, ledgerAPI+"/rulesets", `{"name":"ci","enforcement":"active","conditions":{"ref_name":{"include":["refs/heads/main"],"exclude":[]}},"rules":[
 		{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,"required_status_checks":[{"context":"test (1.26)"},{"context":"deploy"}]}}]}`, http.StatusCreated, nil)
@@ -134,6 +130,9 @@ func TestConsumerIsServedByRules(t *testing.T) { //nolint:funlen,gocognit // one
 	state := func() string {
 		t.Helper()
 		ask(world.Alice, http.MethodGet, ledgerAPI+"/actions/runs", "", http.StatusOK, &runs)
+		if len(runs.WorkflowRuns) == 0 {
+			t.Fatal("no workflow runs")
+		}
 		run := runs.WorkflowRuns[0]
 		if run.Conclusion != nil {
 			return *run.Conclusion
@@ -219,25 +218,13 @@ func TestConsumerIsServedByRules(t *testing.T) { //nolint:funlen,gocognit // one
 	if !slices.Equal(heard, want) {
 		t.Errorf("the App heard\n%s\nwant\n%s", strings.Join(heard, "\n"), strings.Join(want, "\n"))
 	}
-	rules := f.do(http.MethodGet, control.RunnersPath, "", "").body
+	rules := f.do(http.MethodGet, "/__control/runners", "", "").body
 	for _, did := range []string{`"jobs":[]`, `"matched":1,"fired":1}`, `"matched":3,"fired":2}`, `"matched":4,"fired":1}`} {
 		if !strings.Contains(rules, did) {
 			t.Errorf("no %s in what the rules did: %s", did, rules)
 		}
 	}
 
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	if clk, err = clock.NewStep(clk.Now(), 0); err != nil {
-		t.Fatal(err)
-	}
-	again, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1), Blobs: blobs}, []byte(saved))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var same strings.Builder
-	if err := errors.Join(again.Save(&same), again.Close()); err != nil || same.String() != saved {
-		t.Errorf("the saved log loads as another (%v)", err)
-	}
 }
 
 // TestRulesOverTheControlPlane: a rule is refused with what is wrong with it, a job that no
@@ -247,24 +234,24 @@ func TestRulesOverTheControlPlane(t *testing.T) {
 	f := newLifecycleClient(t)
 	send := func(method, body string, want int, words string) {
 		t.Helper()
-		if r := f.do(method, control.RunnersPath, body); r.status != want || !strings.Contains(r.body, words) {
+		if r := f.do(method, "/__control/runners", body); r.status != want || !strings.Contains(r.body, words) {
 			t.Errorf("%s %s: %d %s, want %d with %s", method, body, r.status, r.body, want, words)
 		}
 	}
 	send(http.MethodPost, `{"run_for":1,"outcome":{"exit_status":0}}`, http.StatusBadRequest, `\"outcome\": {\"conclusion\": \"failure\"`)
 	send(http.MethodPost, `{"run_for":1,"outcome":{"conclusion":"failed"}}`, http.StatusUnprocessableEntity, `no runner ends a job as \"failed\"`)
-	send(http.MethodPost, `{"run_for":1,"outcome":{"conclusion":"success","log":{"digest":"sha256:`+strings.Repeat("0", 64)+`","size":70000}}}`, http.StatusUnprocessableEntity, "/_twin/blobs/")
-	send(http.MethodPost, `{"name":"build","start_after":3600,"run_for":1,"outcome":{"conclusion":"success"}}`, http.StatusOK, "runner_scripted")
+	send(http.MethodPost, `{"run_for":1,"outcome":{"conclusion":"success","log":{"digest":"sha256:`+strings.Repeat("0", 64)+`","size":70000}}}`, http.StatusUnprocessableEntity, "blob not found")
+	send(http.MethodPost, `{"name":"build","start_after":3600,"run_for":1,"outcome":{"conclusion":"success"}}`, http.StatusOK, `"rules":[{"id":`)
 	sha := headOf(t, f, "main")
-	tellEvent(f, world.Alice, "workflow_run_requested", map[string]any{
-		"repo": world.RepoAPI, "path": ".github/workflows/x.yml", "name": "X", "event": "push", "sha": sha, "branch": "main", "title": "X",
-		"jobs": []any{map[string]any{"key": "build", "name": "build", "labels": []string{"x"}}, map[string]any{"key": "lint", "name": "lint", "labels": []string{"x"}}},
-	})
+	f.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
+		Repo: world.RepoAPI, Path: ".github/workflows/x.yml", Name: "X", Event: "push", SHA: sha, Branch: "main", Title: "X",
+		Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"x"}}, {Key: "lint", Name: "lint", Labels: []string{"x"}}},
+	}))
 	send(http.MethodGet, "", http.StatusOK, `"names":["lint"],"labels":["x","repo=acme/api","workflow=.github/workflows/x.yml","workflow=x.yml","event=push","branch=main","attempt=1","workflow=X"],"state":"waiting"}`)
 	send(http.MethodGet, "", http.StatusOK, `"state":"taken","rule":`)
-	send(http.MethodDelete, "", http.StatusOK, "runners_cleared")
+	send(http.MethodDelete, "", http.StatusOK, `"rules":[]`)
 	send(http.MethodGet, "", http.StatusOK, `"rules":[]`)
-	if r := f.do(http.MethodGet, control.RunnersPath, ""); strings.Count(r.body, `"state":"waiting"`) != 2 {
+	if r := f.do(http.MethodGet, "/__control/runners", ""); strings.Count(r.body, `"state":"waiting"`) != 2 {
 		t.Errorf("once cleared: %s", r.body)
 	}
 }
@@ -274,7 +261,7 @@ func TestRulesOverTheControlPlane(t *testing.T) {
 func TestRulesComeAfterTheAnswer(t *testing.T) {
 	t.Parallel()
 	f := newLifecycleClient(t)
-	if r := f.do(http.MethodPost, control.RunnersPath, `{"run_for":0,"outcome":{"conclusion":"success"}}`); r.status != http.StatusOK {
+	if r := f.do(http.MethodPost, "/__control/runners", `{"run_for":0,"outcome":{"conclusion":"success"}}`); r.status != http.StatusOK {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
 	const ci = "on: push\njobs: {a: {runs-on: x, steps: [{run: a}]}, b: {needs: a, runs-on: x, steps: [{run: b}]}}\n"

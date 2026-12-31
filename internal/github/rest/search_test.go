@@ -8,6 +8,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // searchNames is a search's item names: full_name for repositories, login
@@ -213,7 +217,7 @@ func TestSearchQueryErrors(t *testing.T) {
 		t.Errorf("too long: %d %s", r.Status, r.Raw)
 	}
 	// What the twin doesn't model is not implemented, never ignored.
-	for _, q := range []string{"language:go", "license:mit", "api AND ops", "in:readme api", "is:internal", "stars:lots", "created:yesterday", "-org:acme", "\"open"} {
+	for _, q := range []string{"language:go", "license:mit", "api AND ops", "in:readme api", "is:internal", "stars:lots", "created:yesterday", "--org:acme", "\"open"} {
 		for _, op := range []string{"repositories", "users"} {
 			r := f.get(alice, "/search/"+op+"?q="+url.QueryEscape(q))
 			if op == "users" && q == "in:readme api" {
@@ -325,7 +329,7 @@ func TestSearchFlagged(t *testing.T) {
 	if got := searchUsers(t, f, alice, "alice"); !slices.Equal(got, []string{"alice"}) {
 		t.Fatalf("before the flag: %v", got)
 	}
-	f.append(`{"actor":"twin","type":"user_flagged","payload":{"login":"alice"}}`)
+	f.tell(write.By("twin", orgdomain.UserFlagged{Login: "alice"}))
 	for _, v := range []string{alice, erin, anon} {
 		if got := searchUsers(t, f, v, "alice"); len(got) != 0 {
 			t.Errorf("%s finds flagged alice: %v", v, got)
@@ -371,11 +375,11 @@ func TestSearchStarsDelay(t *testing.T) {
 	}
 	advance := func() {
 		t.Helper()
-		if _, _, err := f.tw.AdvanceClock(31 * time.Second); err != nil {
+		if _, err := f.tw.AdvanceClock(31 * time.Second); err != nil {
 			t.Fatal(err)
 		}
 	}
-	f.append(`{"actor":"twin","type":"consistency_set","payload":{"search_delay":30}}`)
+	f.tell(write.By("twin", consistency.ConsistencySet{SearchDelay: new(30)}))
 	wantStatus(t, f.send(http.MethodPut, "bob", "/user/starred/acme/ops", ""), http.StatusNoContent, "")
 	if got := find(); len(got) != 0 {
 		t.Fatalf("the star is indexed at once: %v", got)

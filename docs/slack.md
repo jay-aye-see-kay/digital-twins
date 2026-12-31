@@ -2,6 +2,8 @@
 
 > A design, not yet accepted by the owner, and nothing of it is built: what a twin of Slack on this engine is to be, headless, with a person as an actor like any other. The decisions for the owner, the surfaces, a workspace as causes and derived state, what the twin does by itself, what it sends to an app, how a person is played, a first slice, refusals, where the API's shape comes from, and what evidence needs.
 
+It was written before [one state](one-state.md): what it has a seed or an event say is for a call of `/__control` to say, when this twin is built.
+
 It is the fourth service, after the exploration in [more twins](../tasks/ideas/more-twins.md#slack), and follows [Buildkite's](buildkite.md) and [npm's](npm.md) designs in form. The cards are [Slack cards](../tasks/backlog/slack-cards.md).
 
 [How sure each rule is](labels.md) is a label beside it: **[D*n*]** is a page of Slack's documentation, **[A]** its archived descriptions, **[J]**, **[N]**, **[B]** and **[Y]** the source of its own SDKs, all in [Sources](#sources), which says when each was read and how much of it. **Remembered** is from memory with nothing read: a card reads it up before it relies on it.
@@ -21,15 +23,15 @@ None is accepted yet. Each has what is recommended, and why. [The five that most
 
 **2. A method that isn't served answers HTTP 200 and `{"ok": false, "error": "twin_not_implemented"}`.** Not a 501: Slack's own Node client tries one again for half an hour. [Why, and what is against it](#not-implemented).
 
-**3. In this repository, a binary of its own, a log of its own, one listener.** `slack-twin` beside the other three, its packages under `internal/slack`, on [the engine](server.md#the-engine), as [Buildkite's first two decisions](buildkite.md#decisions-to-make). The lint rule that keeps twins apart has a fourth.
+**3. In this repository, a binary of its own, a world of its own, one listener.** `slack-twin` beside the other three, its packages under `internal/slack`, on [the engine](server.md#the-engine), as [Buildkite's first two decisions](buildkite.md#decisions-to-make). The lint rule that keeps twins apart has a fourth.
 
 - _One listener_, where npm's twin has two: Slack has four hosts (`slack.com`, `hooks.slack.com`, `files.slack.com`, a websocket's), but a client is told only the first. Every other address reaches it inside an answer or a payload (`response_url`, `upload_url`, `url_private`, a websocket's `url`, an incoming webhook's `url`), so the twin writes its own origin there (twin). The SDKs take the first as one setting (`slackApiUrl`, `base_url`) [N] [Y].
 - _To change later_: a listener for each host is flags, and changes no event.
 
-**4. The twin plays Slack's half, and a person is an event.** Slack decides what a message's `ts` is, who is told of it, when a trigger has expired. An app is the consumer, and is never played. A person (posting, clicking a button, submitting a modal, running a command, opening the App Home) is an actor of the log like any other: the seed, the story builder or `POST /_twin/events` says what Alice did. There is no UI.
+**4. The twin plays Slack's half, and a person is an event.** Slack decides what a message's `ts` is, who is told of it, when a trigger has expired. An app is the consumer, and is never played. A person (posting, clicking a button, submitting a modal, running a command, opening the App Home) is an actor of the log like any other: a call of `/__control`, or our own tests' story builder, says what Alice did. There is no UI.
 
 - _Why_: as [Buildkite's fifth](buildkite.md#decisions-to-make), and [more twins](../tasks/ideas/more-twins.md#slack) had it already. A click is a cause: nothing derives it.
-- _Cost_: what a person sees is nobody's to check. An ephemeral message, a modal on a screen and the Home tab are state that only [`/_twin`](#a-person-headless) shows, in the twin's own words.
+- _Cost_: what a person sees is nobody's to check. An ephemeral message, a modal on a screen and the Home tab are state that only [`/__control`](#a-person-headless) shows, in the twin's own words.
 
 **5. A workspace is one team; the model has `team_id` everywhere; Enterprise Grid and Slack Connect are refused.** A log may hold several workspaces, as an app that is distributed is installed in many. Slice 1 serves one.
 
@@ -40,10 +42,10 @@ None is accepted yet. Each has what is recommended, and why. [The five that most
 
 - _Against_: a Bolt app's quickest start is Socket Mode, and its samples use it. But an app in production is on HTTP: Socket Mode apps "are not currently allowed in the public Slack Marketplace" [D6].
 
-**7. Standard limits by default, at the documented floor, on the real clock.** Each method's tier, a minute at a time, for each app in each workspace: 1, 20, 50 and 100 requests, and a 429 with `Retry-After` past it [D2]. No burst above them, since Slack doesn't say how much it allows. Anything else (a limit for abuse, a 429 out of turn, an error of Slack's servers) only by [an injected fault](#faults). And `slack-twin`'s clock is the real time unless `-clock` says otherwise, as [`buildkite-twin`'s](buildkite.md#rate-limits). [The rules](#rate-limits).
+**7. Standard limits by default, at the documented floor, on the real clock.** Each method's tier, a minute at a time, for each app in each workspace: 1, 20, 50 and 100 requests, and a 429 with `Retry-After` past it [D2]. No burst above them, since Slack doesn't say how much it allows. Anything else (a limit for abuse, a 429 out of turn, an error of Slack's servers) only by [an injected fault](#faults). And `slack-twin`'s clock runs, at the machine's time, unless it is told otherwise, as [`buildkite-twin`'s](buildkite.md#rate-limits). [The rules](#rate-limits).
 
-- _Why the clock_: Buildkite's lesson, and one more. A consumer told to wait 30 seconds waits by its own clock, and a step or manual clock doesn't move meanwhile. And an app checks that a request of Slack's is signed within five minutes of its own time [D7]: Bolt refuses one that isn't [B]. So on a clock that starts in 2026 and steps, no Bolt app would accept a delivery.
-- _A test that replays_ says `-clock manual` with `-clock-start` at the real time, moves the clock itself, and raises the limits at `/_twin/limits`.
+- _Why the clock_: Buildkite's lesson, and one more. A consumer told to wait 30 seconds waits by its own clock, and a simulated clock doesn't move meanwhile. And an app checks that a request of Slack's is signed within five minutes of its own time [D7]: Bolt refuses one that isn't [B]. So on a clock that starts in 2026 and steps, no Bolt app would accept a delivery.
+- _A test that replays_ says `--clock-run=false` with `--clock-start` at the real time, moves the clock itself, and turns the limits off at `/__control/rate-limits`.
 
 **8. A message's `ts` is its event's time to the microsecond, and one microsecond after the channel's last if that isn't later.** So it is unique in its channel [D23], ordered as the log is, the same on every replay, and unchanged by what a story adds to other channels. [Below](#a-messages-ts).
 
@@ -136,11 +138,11 @@ All [D1] unless said.
 - **An app that isn't on the Marketplace** and is installed outside its own organisation has Tier 1 and at most 15 messages for `conversations.history` and `conversations.replies`, if it was made after 2025-05-29 [D22]. An app has a `distribution` (`internal`, `unlisted`, `marketplace`), `internal` unless its `app_created` says otherwise (twin).
 - **Events sent**: 30,000 an hour for an app in a workspace, and past them `app_rate_limited` each minute [D4]. With [the events](#what-is-sent).
 - **Incoming webhooks**: one a second, as messages are.
-- **The counts aren't in the log**, as [the other twins'](rate-limits.md) aren't. `POST /_twin/limits` raises or lowers a tier or a method for an app, as an event, so a seed can have it.
+- **The counts are no writes**, as [the other twins'](rate-limits.md) aren't. `PUT /__control/rate-limits`, which turns the limits off and on in every twin, raises or lowers a tier or a method for an app too.
 
 ### Faults
 
-`/_twin/faults`, as [every twin's](faults.md): a rule matches a method by name (or a delivery by its kind), for the nth call, the next N, or from now on. Nothing is random, and no header of the consumer's asks for one.
+`/__control/faults`, as [every twin's](faults.md): a rule matches a method by name (or a delivery by its kind), for the nth call, the next N, or from now on. Nothing is random, and no header of the consumer's asks for one.
 
 | Effect | What is answered | How sure of the shape |
 | --- | --- | --- |
@@ -157,7 +159,7 @@ A secondary limit like GitHub's doesn't exist by name on Slack: "we reserve the 
 
 ```mermaid
 flowchart LR
-    P["a person, by the seed,<br/>a story or /_twin"] -->|"message_posted, reaction_added,<br/>action_taken, command_run, view_submitted"| W["the workspace:<br/>conversations, members,<br/>messages, threads"]
+    P["a person, by the seed,<br/>a story or /__control"] -->|"message_posted, reaction_added,<br/>action_taken, command_run, view_submitted"| W["the workspace:<br/>conversations, members,<br/>messages, threads"]
     A["an app, over the Web API,<br/>a response_url or a webhook"] -->|"the same events,<br/>by its bot or its user"| W
     C["the clock"] -->|"a scheduled message's time,<br/>a reminder's, a retry's"| W
     W --> R["which installed apps see it:<br/>subscription, scope, membership"]
@@ -213,8 +215,8 @@ Every event has its actor: a user, a bot's user, or the harness. Slice by slice;
 
 "`ts` is the unique (per-channel) timestamp" of a message [D23], sixteen digits with a point after the tenth: seconds and microseconds. It is the message's identity (with its channel), its time, and its place in the order.
 
-- **Made by the projection** (twin): the event's time in microseconds. If that isn't after the channel's last `ts`, one microsecond after that. The last `ts` is kept through a deletion, so none is used twice.
-- **So**: two messages of one second, on a step clock of 0, are `1767225600.000000` and `1767225600.000001`, in the log's order. Ordering by `ts` is ordering by sequence, in a channel. Timestamps never decrease, as [everywhere](../AGENTS.md#architecture-rules).
+- **Made by the state** (twin): the event's time in microseconds. If that isn't after the channel's last `ts`, one microsecond after that. The last `ts` is kept through a deletion, so none is used twice.
+- **So**: two messages of one second, on a clock whose step is 0, are `1767225600.000000` and `1767225600.000001`, in the log's order. Ordering by `ts` is ordering by sequence, in a channel. Timestamps never decrease, as [everywhere](../AGENTS.md#architecture-rules).
 - **It depends on the log alone**, and on the channel's own messages alone.
 - **A thread's replies have a `ts` of the channel's**, not the thread's: a reply is a message of the channel (believed, from `conversations.replies` taking the channel and the parent's `ts` [D22]).
 - **`event_ts`**, of an event sent that is no message (`reaction_added`), is its cause's time in microseconds; of a message, the message's `ts` (believed). `event_id` is `Ev` and the delivery's own number (twin).
@@ -264,7 +266,7 @@ Every event has its actor: a user, a bot's user, or the harness. Slice by slice;
 
 ## What the twin does by itself
 
-As [follow-ups](event-log.md#an-event-the-twin-makes) and [deadlines](event-log.md#a-deadline), which need no change in the engine.
+As [follow-ups](state.md#what-a-write-brings-on) and [deadlines](state.md#deadlines), which need no change in the engine.
 
 **In the same tick**, derived and not recorded: a message's `ts`, a thread's counts, who is told of what.
 
@@ -296,7 +298,7 @@ As [follow-ups](event-log.md#an-event-the-twin-makes) and [deadlines](event-log.
 | An upload URL never completed | Not said [D19] | Never (twin; L10) |
 | A websocket | "Refreshes regularly", `approximate_connection_time` 3600 in the example [D6] | A `disconnect` of reason `refresh_requested`, 10 seconds after a `warning` |
 
-On a manual clock three seconds pass only when the test says so, so a trigger lives until then: a test of an app that is slow moves the clock and sees `expired_trigger_id`.
+On a simulated clock three seconds pass only when the test says so, so a trigger lives until then: a test of an app that is slow moves the clock and sees `expired_trigger_id`.
 
 ## What is sent
 
@@ -333,7 +335,7 @@ All [D7] unless said.
 - **`X-Slack-Request-Timestamp`**: the time of sending, in seconds, off the twin's clock, made as the call is taken to be sent ([`Call.Stamp`](server.md#the-outbox), as Buildkite's).
 - **`X-Slack-Signature`**: `v0=` and the hex HMAC-SHA256, by the app's signing secret, of `v0:`, the timestamp, `:` and the body's bytes.
 - **`User-Agent`** `Slackbot 1.0 (+https://api.slack.com/robots)` (remembered).
-- **URL verification** [D5]: when an `app_created` or `app_changed` sets a request URL, the twin owes it `{"token", "challenge", "type": "url_verification"}`, signed. The answer must be a 200 with the challenge, as plain text, a form or JSON. Until it has come the URL isn't verified and no event is sent to it. On Slack the settings page won't save such a URL; here the event is recorded, and `/_twin/webhooks` shows why nothing is owed (twin).
+- **URL verification** [D5]: when an `app_created` or `app_changed` sets a request URL, the twin owes it `{"token", "challenge", "type": "url_verification"}`, signed. The answer must be a 200 with the challenge, as plain text, a form or JSON. Until it has come the URL isn't verified and no event is sent to it. On Slack the settings page won't save such a URL; here the event is recorded, and `/__control/webhooks` shows why nothing is owed (twin).
 - **`ssl_check=1`**: Slack sometimes posts it to a command's URL [D12]. The twin never does (twin): there is no certificate to check.
 
 ### Deliveries and retries
@@ -376,7 +378,7 @@ Slice 2. A person's act, an event of the log, owes the app a request; the app's 
 | Types in a menu with an external source | `options_asked` | `block_suggestion` | The options |
 
 - **A person can do only what is there.** `action_taken` on a message with no such `action_id`, a submission of a view that isn't open for that user, a command no installed app has: each fails the event's check by name, as a comment on a pull request that doesn't exist does. That is what stands in for the screen.
-- **An answer that isn't a 200 in time** is, for a command, the `operation_timeout` a person would be shown [D12]. Nobody is shown it: `/_twin/interactions` lists each act with what came of it.
+- **An answer that isn't a 200 in time** is, for a command, the `operation_timeout` a person would be shown [D12]. Nobody is shown it: `/__control/interactions` lists each act with what came of it.
 - **No retry** of an interaction or a command (believed: the pages name none, and a click isn't an event of the Events API).
 - **`response_url`**: the twin's own origin, `/actions/…` or `/commands/…`, signed, 30 minutes, 5 uses [D11]. A post there is a message as an incoming webhook's is, with `replace_original`, `delete_original` and `response_type`.
 - **`trigger_id`**: opaque, 3 seconds, one use, for `views.open` and `views.push`.
@@ -387,27 +389,29 @@ Slice 2. A person's act, an event of the log, owes the app a request; the app's 
 
 - **An incoming webhook** [D18]: `POST` of `{"text": …}`, or blocks, to the twin's `/services/T…/B…/…`, a secret in a path. It posts to the one channel it was made for, and can't choose another, a name or an icon. It answers the plain text `ok`, or a code as plain text (`invalid_payload`, `no_text`, `channel_is_archived`, `action_prohibited`, `no_service`) with a status that the page doesn't give for each (L10).
 - **A file's bytes** go to `/upload/v1/…` on the twin's origin, signed, and from there to [the blob store](packages.md#the-blob-store) outside the lock, as a package's do.
-- **OAuth v2** [D8]: `GET /oauth/v2/authorize` with `client_id`, `scope`, `user_scope`, `redirect_uri` and `state`. On Slack a person then reads and approves. Here the request is listed at `/_twin/authorizations` and answered with the twin's own page; the harness approves it as a user (`authorization_granted`), and that answers where the redirect goes, with `code` and `state`. Then `oauth.v2.access`, with the client's ID and secret as Basic authentication or as arguments, gives the tokens once. A test that needs no browser asks `/_twin` for the redirect directly.
+- **OAuth v2** [D8]: `GET /oauth/v2/authorize` with `client_id`, `scope`, `user_scope`, `redirect_uri` and `state`. On Slack a person then reads and approves. Here the request is listed at `/__control/authorizations` and answered with the twin's own page; the harness approves it as a user (`authorization_granted`), and that answers where the redirect goes, with `code` and `state`. Then `oauth.v2.access`, with the client's ID and secret as Basic authentication or as arguments, gives the tokens once. A test that needs no browser asks `/__control` for the redirect directly.
 - **Token kinds** [D9] [D10]: `xoxb-` a bot's, one for an installation; `xoxp-` a user's; `xapp-` the app's own, for `apps.connections.open` and `apps.event.authorizations.list`; under rotation `xoxe.xoxb-…` with a refresh token `xoxe-…`, 12 hours each, and the old refresh token revoked by the new. Configuration tokens (`xoxe.xoxp-` for manifests) and workflow tokens (`xwfp-`) aren't planned.
 
 ## A person, headless
 
-A person's acts are lines of the seed, calls of the story builder, or bodies of `POST /_twin/events`, with the person as `actor`:
+No call of Slack's API is a person at a client, so each act is a call of `/__control`, with the person as `actor`. Which paths it has is for its first card, by [the rules for one](server.md#control-plane). It must be able to say:
 
-    {"actor":"alice","type":"message_posted","payload":{"channel":"deploys","text":"<@deploybot> ship api","key":"ask"}}
-    {"actor":"bob","type":"reaction_added","payload":{"channel":"deploys","message":"ask","name":"eyes"}}
-    {"actor":"alice","type":"action_taken","payload":{"channel":"deploys","message":"plan","action_id":"approve"}}
-    {"actor":"alice","type":"command_run","payload":{"channel":"deploys","command":"/deploy","text":"api"}}
-    {"actor":"alice","type":"view_submitted","payload":{"view":"V000000002K","values":{"reason":{"text":{"value":"hotfix"}}}}}
-    {"actor":"alice","type":"home_opened","payload":{"app":"deploybot"}}
+| An act              | What it says                       |
+| ------------------- | ---------------------------------- |
+| A message           | The channel, the text, the thread  |
+| A reaction          | The message, the name              |
+| A click             | The message, the `action_id`       |
+| A command           | The channel, the command, its text |
+| A modal submitted   | The view, its values               |
+| The App Home opened | The app                            |
 
-A seed names people, channels and apps by their names, as the other twins' do; the API has IDs.
+People, channels and apps go by their names there; the API has IDs.
 
-In Go, `w.Team("acme").Channel("deploys").By("alice").Post("…").React("bob", "eyes")`, serialised to the same lines.
+In Go, `w.Team("acme").Channel("deploys").By("alice").Post("…").React("bob", "eyes")`, for our own tests.
 
 What a person would look at, and no API of Slack's gives an app, is on the control plane, in the twin's words:
 
-| `/_twin/…` | Shows |
+| `/__control/…` | Shows |
 | --- | --- |
 | `webhooks`, with `deliver` and `wait` | Every request owed to an app, its attempts and answers: [the outbox's](webhooks.md#driving-it) |
 | `interactions` | Each click, command and submission: the request it caused, and what the person would have seen (nothing, a message, a modal, an error) |
@@ -415,13 +419,13 @@ What a person would look at, and no API of Slack's gives an app, is on the contr
 | `ephemeral?user=&channel=` | The ephemeral messages a user was sent |
 | `authorizations` | OAuth requests waiting for a person |
 | `unserved` | Every [`twin_not_implemented`](#not-implemented) answered |
-| `limits`, `faults` | [Above](#rate-limits) |
+| `rate-limits`, `faults` | [Above](#rate-limits) |
 
 A person may also act through the Web API, with a user's token: that is an app acting for them, and a different path of Slack's (it needs scopes; a person in a client needs none).
 
 ## A first slice
 
-**A Bolt app, over HTTP, in a workspace with people: it hears a message or a mention in a channel it is in, answers in a thread, reacts, edits and deletes what it posted, and reads what it needs to do so. The people are played by the seed and by `/_twin/events`.**
+**A Bolt app, over HTTP, in a workspace with people: it hears a message or a mention in a channel it is in, answers in a thread, reacts, edits and deletes what it posted, and reads what it needs to do so. The people are played by `/__control`.**
 
 - **Served**, 21 methods: `api.test`, `auth.test`, `team.info`; `users.list`, `users.info`, `bots.info`; `conversations.list`, `.info`, `.members`, `.history`, `.replies`, `.create`, `.join`, `.invite`, and `users.conversations`; `chat.postMessage` (text, `thread_ts`, `reply_broadcast`), `chat.update`, `chat.delete`; `reactions.add`, `.remove`, `.get`. Every other method is routed and answers [`twin_not_implemented`](#not-implemented), as does every argument of these that isn't modelled (`blocks`, `attachments`, `metadata`, `as_user` and so on).
 - **Sent**, over HTTP: URL verification; `message` (the four subscriptions, with `message_changed`, `message_deleted` and `thread_broadcast`), `app_mention`, `reaction_added`, `reaction_removed`, `member_joined_channel`, `member_left_channel`; signed, retried, with the retry's headers.
@@ -429,7 +433,7 @@ A person may also act through the Web API, with a user's token: that is an app a
 - **A person can**: post, reply, edit, delete, react, join and leave.
 - **Checked with**: a consumer in Go to copy (`examples/slack`), which verifies signatures by hand; a Bolt for JavaScript app, pinned, started by a test against the twin on a real clock, which answers a mention in a thread and adds a reaction; and the Node SDK's `WebClient` for pagination and the 429. The Python SDK's would be a third, and the dev shell has no Python.
 
-**Why this and not more.** It is what nearly every app does first, it needs nothing of the engine that isn't there, and it exercises each hard rule once: `ts`, threads, scopes by kind of conversation, who is told of what, signatures on the real clock, retries. Interactivity is most of what makes Slack apps interesting, and comes second because it needs Block Kit validated, three more kinds of request and state that only `/_twin` can show. Text alone is thin, and honest.
+**Why this and not more.** It is what nearly every app does first, it needs nothing of the engine that isn't there, and it exercises each hard rule once: `ts`, threads, scopes by kind of conversation, who is told of what, signatures on the real clock, retries. Interactivity is most of what makes Slack apps interesting, and comes second because it needs Block Kit validated, three more kinds of request and state that only `/__control` can show. Text alone is thin, and honest.
 
 **Not in it, though near**: direct messages (`conversations.open`, `message.im`), which most bots also use, wait for slice 2's first card because who may open one with whom has rules of its own (`user_not_visible`, a bot with a bot); `chat.postEphemeral`; `users.lookupByEmail`, which needs `users:read.email` and nothing else new, and can ride with the users' card if it is quick.
 
@@ -553,7 +557,7 @@ For an argument of a served method that the twin doesn't model, the same, with `
 | HTTP 200, `ok: true`, and an empty answer | Nothing is noticed | Never: that is the fake |
 | **HTTP 200, `ok: false`, `twin_not_implemented`** | Raised at once, by every client, as a platform error with the code in its message | Taken |
 
-- **The risk** is a consumer that catches every platform error alike and goes on. Three things are against it: the code begins with `twin_`, which no error of the 384 pages does (a test of the index holds that); the header is there for a proxy or a log to see; and `GET /_twin/unserved` lists every such answer the twin has given, by method and argument, so a test can end by asking that there were none.
+- **The risk** is a consumer that catches every platform error alike and goes on. Three things are against it: the code begins with `twin_`, which no error of the 384 pages does (a test of the index holds that); the header is there for a proxy or a log to see; and `GET /__control/unserved` lists every such answer the twin has given, by method and argument, so a test can end by asking that there were none.
 - **`unknown_method` is for a name no page has** (believed: the code is documented [D22], and that Slack answers it with a 200 is remembered). A method that Slack has and the index hasn't got yet is then told as Slack's refusal, wrongly, until `refresh.sh update`: the same gap as a new endpoint of Buildkite's.
 - **The token is judged first** (twin): no token, or one the twin doesn't know, is `not_authed` or `invalid_auth` whatever the method, as those are the same for every method [D22]. Scopes aren't: which of a method's scopes is needed can depend on what it is asked about, so `twin_not_implemented` comes before any scope is looked at.
 - **It is never rate limited** (twin): it is the twin's answer and not Slack's, and has to be seen each time.

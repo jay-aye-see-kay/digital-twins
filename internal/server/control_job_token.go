@@ -1,13 +1,12 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // A job's token (card 325, docs/actions.md#job-tokens): how whoever plays a runner gets
@@ -32,15 +31,12 @@ type jobTokenJSON struct {
 }
 
 func (c *ownControl) jobToken(w http.ResponseWriter, r *http.Request) {
-	var req jobTokenRequest
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	err := dec.Decode(&req)
+	req, err := control.Body[jobTokenRequest](r)
 	if err == nil && req.Job <= 0 {
-		err = errNoJob
+		err = fmt.Errorf("%w: %w", control.ErrBadRequest, errNoJob)
 	}
 	if err != nil {
-		control.Fail(w, fmt.Errorf(`%w: want a job by its ID, such as {"job": 292}: %w`, control.ErrBadRequest, err))
+		control.Fail(w, control.Wants(`a job by its ID, such as {"job": 292}`, err))
 		return
 	}
 	g, repo, err := c.twin.JobToken(r.Context(), req.Job, req.Token)
@@ -49,6 +45,6 @@ func (c *ownControl) jobToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	control.WriteJSON(w, http.StatusCreated, jobTokenJSON{
-		Token: g.Token, ExpiresAt: projection.FormatTime(*g.ExpiresAt), Permissions: g.Permissions, Repository: repo, Job: g.Job,
+		Token: g.Token, ExpiresAt: statedb.FormatTime(*g.ExpiresAt), Permissions: g.Permissions, Repository: repo, Job: g.Job,
 	})
 }

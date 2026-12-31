@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerPrunesRuns is a retention job over an App's token: it turns a noisy
@@ -19,7 +21,7 @@ import (
 // but that a run's checks go with it, which is believed (A11), and no recording.
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/delete-a-workflow-run
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows
-func TestConsumerPrunesRuns(t *testing.T) { //nolint:funlen // one job, step by step
+func TestConsumerPrunesRuns(t *testing.T) {
 	t.Parallel()
 	h := newCancelHook(t)
 	const branch, flow = "skip-voided", ledgerAPI + "/actions/workflows/ci.yml"
@@ -60,7 +62,7 @@ func TestConsumerPrunesRuns(t *testing.T) { //nolint:funlen // one job, step by 
 	if got := rollup(old); !strings.Contains(got, "FAILURE") {
 		t.Fatalf("the old commit's checks: %s", got)
 	}
-	owed := h.f.do(http.MethodGet, "/_twin/webhooks", "", "").body
+	owed := h.f.do(http.MethodGet, "/__control/webhooks", "", "").body
 	start := h.f.twin.Status().Seq
 
 	do(http.MethodPut, flow+"/disable", http.StatusNoContent)
@@ -87,19 +89,15 @@ func TestConsumerPrunesRuns(t *testing.T) { //nolint:funlen // one job, step by 
 	if after := owedAfter(t, h.f, start); len(after) != 0 {
 		t.Errorf("sent %q of a workflow turned off and a run deleted", shown(after))
 	}
-	if now := h.f.do(http.MethodGet, "/_twin/webhooks", "", "").body; now != owed {
+	if now := h.f.do(http.MethodGet, "/__control/webhooks", "", "").body; now != owed {
 		t.Errorf("the deliveries before it are now %s\nand were %s", now, owed)
 	}
 
-	trigger := fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/ledger","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":%q,"title":"CI","jobs":[%s]}}`, recent, branch, job("noisy", ""))
-	if r := h.f.do(http.MethodPost, "/_twin/events", "", trigger); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "the workflow is disabled") {
-		t.Errorf("a trigger of a workflow that is off: %d %s", r.status, r.body)
-	}
+	h.f.refuses(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/ledger", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: recent, Branch: branch, Title: "CI", Jobs: prdomain.Plan{{Key: "noisy", Name: "noisy", Labels: []string{"self-hosted"}}}}), "the workflow is disabled")
 	h.report(recent, "noisy", `"conclusion":"success",`+jobRunner)
 	if got := rollup(recent); !strings.Contains(got, "SUCCESS") {
 		t.Errorf("a run that was going when its workflow was turned off: %s", got)
 	}
 	do(http.MethodPut, flow+"/enable", http.StatusNoContent)
 	h.plan(world.RepoLedger, "push", recent, branch, job("noisy", ""))
-	checkWebhookReplayStates(t, h.f)
 }

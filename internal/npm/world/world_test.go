@@ -1,7 +1,6 @@
 package world_test
 
 import (
-	"bytes"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
@@ -9,13 +8,10 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
@@ -23,27 +19,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
-func committed(t *testing.T) []byte {
-	t.Helper()
-	seed, err := os.ReadFile("base.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return seed
-}
-
-func TestBaseSeedIsCurrent(t *testing.T) {
-	t.Parallel()
-	want, err := world.Base().JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(committed(t), want) {
-		t.Error("internal/npm/world/base.jsonl is stale: run `mise run gen` and commit the result")
-	}
-}
-
-// served is a twin of the committed seed at the seed's end, by its two origins.
+// served is a twin of the world where that ends, by its two origins.
 type served struct {
 	t                   *testing.T
 	registry, downloads string
@@ -51,23 +27,22 @@ type served struct {
 
 func serve(t *testing.T) served {
 	t.Helper()
-	seed := committed(t)
-	lines := bytes.Split(bytes.TrimSpace(seed), []byte("\n"))
-	var last struct {
-		At time.Time `json:"at"`
-	}
-	if err := json.Unmarshal(lines[len(lines)-1], &last); err != nil {
-		t.Fatal(err)
-	}
-	clk, err := clock.NewManual(last.At)
+	w := world.Base()
+	img, err := w.Image()
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := blob.New(t.TempDir())
+	told := w.Writes()
+	clk, err := clock.NewManual(told[len(told)-1].At)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Blobs: store, Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	return serveTwin(t, twin.Config{Clock: clk, Rand: rng.New(1), From: img})
+}
+
+func serveTwin(t *testing.T, cfg twin.Config) served {
+	t.Helper()
+	tw, err := twin.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +52,6 @@ func serve(t *testing.T) served {
 		registry.Close()
 		downloads.Close()
 		_ = tw.Close()
-		_ = store.Close()
 	})
 	return served{t, registry.URL, downloads.URL}
 }
@@ -108,14 +82,6 @@ func (s served) read(token, url string, into any) {
 	status, _, body := s.get(token, url)
 	if err := json.Unmarshal(body, into); status != http.StatusOK || err != nil {
 		s.t.Fatalf("%s: %d %s, %v", url, status, body, err)
-	}
-}
-
-func TestBaseSavesToTheSameBytes(t *testing.T) {
-	t.Parallel()
-	s := serve(t)
-	if status, _, saved := s.get("", s.registry+"/_twin/events"); status != http.StatusOK || !bytes.Equal(saved, committed(t)) {
-		t.Errorf("%d, and other bytes than the seed's", status)
 	}
 }
 
@@ -252,7 +218,7 @@ func TestAYear(t *testing.T) {
 		now  string
 		some bool
 	}{{"2026-01-31T00:00:00Z", true}, {"2026-02-01T00:00:00Z", true}, {"2026-02-02T00:00:00Z", false}} {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, s.registry+"/_twin/clock", strings.NewReader(`{"set":"`+day.now+`"}`))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, s.registry+"/__control/clock", strings.NewReader(`{"set":"`+day.now+`"}`))
 		if err != nil {
 			t.Fatal(err)
 		}

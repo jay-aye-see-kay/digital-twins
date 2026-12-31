@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/jobrunner"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -71,7 +72,7 @@ jobs:
 // their commit and ref are documented; which activities an edit is, is believed. Offline,
 // no recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release
-func TestReleasesAndWorkflows(t *testing.T) { //nolint:funlen // one repository, step by step
+func TestReleasesAndWorkflows(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	for _, tool := range []string{"bash", "curl", "jq", "sed"} {
@@ -83,7 +84,7 @@ func TestReleasesAndWorkflows(t *testing.T) { //nolint:funlen // one repository,
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk, Blobs: newLogStore(t, t.TempDir())}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	const ops = "/repos/" + world.RepoOps
 	alice := world.Token(world.Alice)
 	dir := t.TempDir()
@@ -191,7 +192,7 @@ func TestReleasesAndWorkflows(t *testing.T) { //nolint:funlen // one repository,
 	rest(http.MethodDelete, fmt.Sprintf("/releases/%d", second), "", http.StatusNoContent)
 	want("a release deleted", said2("deleted", "x2", false))
 
-	if r := f.do(http.MethodGet, "/_twin/actions", "", ""); !strings.Contains(r.body, `"not_started":[]`) {
+	if r := f.do(http.MethodGet, "/__control/actions", "", ""); !strings.Contains(r.body, `"not_started":[]`) {
 		t.Errorf("runs are missing: %s", r.body)
 	}
 }

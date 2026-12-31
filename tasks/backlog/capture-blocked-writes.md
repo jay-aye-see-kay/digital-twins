@@ -7,7 +7,7 @@ Needs two people who aren't flagged, one of whom can be blocked: a throwaway pub
 Blocked by the repository's owner, an organisation and then a user, over REST and GraphQL, each with its status, message and `errors`:
 
 - `POST .../issues` and `createIssue`; `POST .../pulls` from a fork and `createPullRequest`; `POST .../issues/{n}/comments` and `addComment`.
-- `POST .../pulls/{n}/reviews` and `addPullRequestReview`, with an event and without; submitting a review pending since before the block; a comment on a line; a reply in a thread. Are these comments, as the twin reads the docs?
+- `POST .../pulls/{n}/reviews` and `addPullRequestReview`, with a write and without; submitting a review pending since before the block; a comment on a line; a reply in a thread. Are these comments, as the twin reads the docs?
 - What the docs are silent on: editing one's own issue, pull request, comment and review; closing and reopening one's own issue; reopening one's own pull request; draft and ready; resolving a thread on one's own pull request; hiding one's own comment; reacting to an issue and to a comment; marking a file viewed; subscribing and unsubscribing. Is any of them taken?
 - Taking back one's own reaction: is it "existing content", which they "can still delete"?
 - Deleting one's own comment, line's comment and pending review: the docs say it works.

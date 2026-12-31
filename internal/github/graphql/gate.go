@@ -10,10 +10,11 @@ import (
 	"sync"
 
 	gqlgen "github.com/99designs/gqlgen/graphql"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
@@ -74,7 +75,7 @@ func checkFields(schema *ast.Schema, implemented map[string]bool) error {
 //
 // It also runs one field at a time. gqlgen resolves the fields of a selection
 // in goroutines, but the twin is single-threaded: a resolver reads the
-// projection, and every read runs the log's release, which isn't safe to call
+// state, and every read runs the twin's release, which isn't safe to call
 // concurrently. The server holds the twin for the whole request (Twin.
 // Exclusive), so this is the only concurrency left, and the lock removes it.
 // A resolver must therefore never wait on another field's resolution (it
@@ -114,6 +115,15 @@ func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
 	return nil, notImplemented(ctx)
 }
 
+// guarded is around, with a panic made an error, and every error GitHub's or a fault (ownFault).
+func (g gate) guarded(ctx context.Context, next gqlgen.Resolver) (v any, err error) {
+	err = statedb.Caught(func() error {
+		v, err = g.around(ctx, next)
+		return err
+	})
+	return v, ownFault(err)
+}
+
 // userUnknown refuses a field of a User the twin only knows part of.
 func userUnknown(fc *gqlgen.FieldContext) error {
 	if err := botAsUser(fc); err != nil {
@@ -144,7 +154,7 @@ func botAsUser(fc *gqlgen.FieldContext) error {
 	return notImplementedArg("User." + fc.Field.Name + " of an App's bot")
 }
 
-// webFlowUnknown refuses a field of GitHub's web-flow account (orgproj.WebFlow)
+// webFlowUnknown refuses a field of GitHub's web-flow account (orgdb.WebFlow)
 // that no capture shows: its profile, its dates and what it owns.
 func webFlowUnknown(fc *gqlgen.FieldContext) error {
 	if fc.Object != "User" || fc.Parent == nil {

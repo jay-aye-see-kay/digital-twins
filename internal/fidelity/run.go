@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/genfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ErrStale means a recording no longer matches what its capture normalises
@@ -48,6 +48,10 @@ func Record(root string) error {
 }
 
 func recordingBytes(root string, s Scenario) ([]byte, error) {
+	at := s.RecordingPath(root)
+	if raw, ok := normalised.Load(at); ok {
+		return raw.([]byte), nil //nolint:forcetypeassert // stored below
+	}
 	c, err := LoadCapture(s.CaptureDir(root))
 	if err != nil {
 		return nil, err
@@ -56,8 +60,16 @@ func recordingBytes(root string, s Scenario) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("normalise %s: %w", s.Name, err)
 	}
-	return rec.JSONL()
+	raw, err := rec.JSONL()
+	if err == nil {
+		normalised.Store(at, raw)
+	}
+	return raw, err
 }
+
+// normalised are recordingBytes by the recording's path: a report reads each recording twice
+// and the tests more often, normalising one takes most of that, and no capture changes meanwhile.
+var normalised sync.Map //nolint:gochecknoglobals // what files say that nobody writes
 
 // CheckRecordings fails if any committed recording differs from what its
 // capture normalises to now.
@@ -92,7 +104,7 @@ func Run(ctx context.Context, root string) (*Report, error) {
 
 // run is Run with the table of implemented writes and a wrapper for the
 // twin's handler given, so a test can implement a write without the server.
-func run(ctx context.Context, root string, effects map[string][]eventlog.Type, wrap func(http.Handler) http.Handler) (*Report, error) {
+func run(ctx context.Context, root string, effects map[string][]write.Type, wrap func(http.Handler) http.Handler) (*Report, error) {
 	plan, err := lab.NewPlan()
 	if err != nil {
 		return nil, fmt.Errorf("%w: lab world: %w", ErrReplay, err)
@@ -116,9 +128,8 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 		}
 		// The lab without the acts of this capture that the twin's own
 		// writes make: the replay sends those, and feeds the rest of the
-		// lab in between (appending costs the twin a rehearsal each, so
-		// a capture with nothing left out keeps the scheduled seed). Only
-		// the writes this capture sends claim their events, so a write
+		// lab in between. Only
+		// the writes this capture sends claim their writes, so a write
 		// implemented in one API doesn't take the acts another capture
 		// tells with the other API's unimplemented write.
 		plan, tokens := plan, personas(rec)
@@ -128,9 +139,9 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 			}
 			tokens = lab.PackagesPersonas()
 		}
-		seed, left := plan.Without(s.Name, claimed(sent(rec, effects, matcher)))
+		writes, _ := plan.Without(s.Name, claimed(sent(rec, effects, matcher)))
 		world := World{
-			Seed: seed, Tokens: tokens, JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap, Feed: left,
+			Writes: writes, Tokens: tokens, JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap,
 			Implements: func(op string) bool { _, ok := effects[op]; return ok },
 			Refused:    RefusedWrites[s.Name],
 		}

@@ -1,57 +1,39 @@
-// Package twin assembles the GitHub twin: the engine (internal/engine: the event
-// log, the clock, the projection and the one lock) with GitHub's domains, their
-// projection, the webhooks and the events feed they cause, the fault rules'
-// counts, the rate-limit budgets and the seeded random source.
+// Package twin assembles the GitHub twin: the engine (internal/engine: the state, the
+// clock and the one lock) with GitHub's modules (internal/github/domains), the webhooks and the
+// events feed that writes cause, and what requests use up: the rate-limit budgets, the fault
+// rules' counts and the seeded random streams.
 //
-// The engine's lock is the twin's ("Concurrency" there): an API request runs
-// inside Exclusive, so a handler may use Reader, Clock and Rand freely.
-//
-//   - Deliver and KeepDelivering, which call an App's webhook, take it before
-//     and after each call and never hold it during one (internal/engine/outbox):
-//     the App may use the twin before it answers, and would wait for ever otherwise;
-//   - Wait takes it to look, and not while it waits.
-//
-// The twin starts no goroutine. On a wall clock its caller runs one,
-// KeepDelivering, which calls the Apps by itself and is a writer like any other:
-// it takes the lock. It is woken by what it might send (engine.Held.Changes), not
-// by a ticker, so an idle twin does nothing.
-//
-// Reader, Clock and Rand are only valid inside Exclusive (or a method of
-// Twin). Don't keep them past it or use them from another goroutine.
+// An API request runs inside Exclusive (docs/server.md#concurrency), so a handler may use Reader,
+// Clock and Draws freely, and only there: don't keep them past it. Deliver, KeepDelivering and
+// Wait, which call an App's webhook or wait for one, never hold the lock meanwhile, as the App may
+// use the twin before it answers. The twin starts no goroutine: its caller runs KeepDelivering.
 package twin
 
 import (
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/hookproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
 // The engine's own, by the names the twin's callers know them by.
 var (
-	ErrBroken  = engine.ErrBroken
-	ErrConfig  = engine.ErrConfig
-	ErrImage   = engine.ErrImage
-	ErrNoBlobs = engine.ErrNoBlobs
+	ErrConfig = engine.ErrConfig
+	ErrImage  = statedb.ErrImage
 )
 
 // The engine's own, as above.
@@ -61,7 +43,7 @@ type (
 	// ClockState is a clock's mode and step.
 	ClockState = engine.ClockState
 	// Image is a twin's world as it stood.
-	Image = engine.Image
+	Image = statedb.Image
 	// Status is a snapshot of the twin.
 	Status = engine.Status
 )
@@ -71,18 +53,13 @@ type (
 var ErrNoWebhooks = errors.New("webhooks are off: the twin was made without a payload renderer")
 
 // Config is what a twin is made from. The clock and the random source are
-// passed in: nothing in the twin reads the wall clock or a global generator.
+// passed in: nothing in the twin reads the machine's time or a global generator.
 type Config struct {
-	// Clock is the simulated clock, required. The twin takes it over: after
-	// New, only the twin may move it.
+	// Clock and Rand are the engine's (engine.Config): nil goes on with From's. The twin takes
+	// the clock over: after New, only the twin may move it. The API's random answers (GET
+	// /zen) are drawn from streams of Rand's (Draws).
 	Clock *clock.Clock
-	// Rand is the seeded source, required. The API's random answers (GET
-	// /zen) draw from its fork "api" (Draws); the generators for volume do
-	// later, from Rand().Fork(name).
-	Rand *rng.Source
-	// Seed is JSONL events to load at startup, or nil. A line dated after
-	// the clock's now is scheduled until the clock reaches it.
-	Seed io.Reader
+	Rand  *rng.Source
 	// RateLimits replaces GitHub's rate limits for some callers and
 	// resources (docs/rate-limits.md). Nil keeps GitHub's.
 	RateLimits []ratelimit.Override
@@ -97,34 +74,23 @@ type Config struct {
 	// WebhookAllow are the targets deliveries may be sent to besides loopback
 	// (docs/webhooks.md#outbound-access).
 	WebhookAllow []outbox.Target
-	// Blobs is the store of the bytes the log names by digest
-	// (docs/packages.md#the-blob-store). Its maker closes it, after the twin. Nil
-	// is none: an event can then name only inline blobs. The command always
-	// gives one.
-	Blobs *blob.Store
 	// Timers are the waits on real time: a webhook consumer's 10 seconds and the
-	// background sender's sleep, on a wall clock, and Wait's timeout, on any. Nil
+	// background sender's sleep, while the clock runs, and Wait's timeout, always. Nil
 	// is the machine's (clock.RealTimers); a test gives its own.
 	Timers clock.Timers
-	// From is a world built already (engine.Config.From), or nil. A twin with
-	// webhooks or the events feed starts from one only if its events leave both
-	// empty. It is for tests, and no flag of the command sets it.
-	//
-	// One difference from a load is left: a seed that New refuses because a rule of
-	// the webhook catalogue fails on one of the image's events, which the events
-	// feed runs for every event, loads from the image. An image is of a world that
-	// loads.
+	// From is a world built already (Shell.Image, story.World.Image) to go on from,
+	// or nil. It has the deliveries and the feed's items that its writes caused where it
+	// was made: a story's has none, and nor has that of a twin without the renderers.
 	From *Image
-	// Logger gets the twin's own diagnostics (a dropped scheduled event, the
-	// twin breaking). Nil discards them.
+	// DBFile is the file that the database is in, "" for in memory (statedb.Make).
+	DBFile string
+	// Logger gets the twin's own diagnostics. Nil discards them.
 	Logger *slog.Logger
-	// Refusals is what comes of an event that the twin makes itself and refuses
-	// (engine.Config). The command gives command.Refusals.
-	Refusals eventlog.Refusals
-
-	// domains replaces the log's domains, for this package's tests. Nil is
-	// GitHub's.
-	domains eventlog.Factory
+	// LeaveOut is the engine's. The command gives command.LeaveOut.
+	LeaveOut bool
+	// Around is the engine's, told after the twin's own, for a test that asks what a request
+	// wrote.
+	Around statedb.Around
 }
 
 // Twin is the assembled twin. Create one with New.
@@ -133,133 +99,88 @@ type Twin struct {
 
 	// held is the engine's inside, for this package alone.
 	held engine.Held
-	// answering is that a request of an API is being answered (Traced).
-	answering bool
 
-	clock *clock.Clock
-	rand  *rng.Source
-	// draws is rand's fork for the API's random answers (Draws).
-	draws  *rng.Source
-	proj   *projection.Projection
-	reader *orgproj.Reader
-	pulls  *prproj.Reader
+	state  *statedb.State
+	reader *orgdb.Reader
+	pulls  *prdb.Reader
 	// packages reads the packages (card 201).
-	packages *pkgproj.Reader
-	faults   *faultproj.Reader
+	packages *pkgdb.Reader
+	faults   *faults.Reader
 	// consistency reads the consistency settings (card 023).
-	consistency *consistproj.Reader
-	// outbox holds the webhook deliveries, nil without a renderer.
+	consistency *consistency.Reader
+	// outbox sends the webhook deliveries, nil without a renderer.
 	outbox *webhook.Outbox
-	// feed holds the events feed's items, nil without a renderer.
+	// feed reads the events feed, nil without a renderer.
 	feed *feed.Feed
-
-	// hits counts what each fault rule has matched and faulted, by rule ID.
-	// It depends on requests, not events, so it isn't in the log (faults.go).
-	// The outbox counts a webhook rule's.
-	hits faultproj.Counts
-	// limits are the rate-limit budgets, which requests spend; like hits,
-	// they aren't in the log (internal/ratelimit).
-	limits *ratelimit.Limiter
+	// limiter is the rate limits that the budgets are of (trace.go, Limits).
+	limiter *ratelimit.Limiter
 }
 
-// New builds a twin: GitHub's domains and projection on the engine
-// (engine.New), and what follows the log beside them.
+// New builds a twin: GitHub's modules on the engine (engine.New), and what is worked out
+// beside them.
 func New(cfg Config) (*Twin, error) {
-	if cfg.Clock == nil || cfg.Rand == nil {
-		return nil, fmt.Errorf("%w: a clock and a random source are required", ErrConfig)
+	state, err := engine.NewStateIn(cfg.DBFile, cfg.From, domains.Modules()...)
+	if err != nil {
+		return nil, err
 	}
-	var blobs blob.Source = blob.InlineOnly{}
-	if cfg.Blobs != nil {
-		blobs = cfg.Blobs
+	t := &Twin{limiter: ratelimit.New(cfg.RateLimits...), state: state}
+	around, err := t.around(cfg)
+	if err != nil {
+		return nil, errors.Join(err, state.Close())
 	}
-	build := cfg.domains
-	if build == nil {
-		build = domains.With(blobs)
-	}
-	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), hits: faultproj.Counts{}, limits: ratelimit.New(cfg.RateLimits...)}
-	var err error
 	t.Shell, t.held, err = engine.New(engine.Config{
-		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, From: cfg.From, Blobs: cfg.Blobs, Logger: cfg.Logger, Refusals: cfg.Refusals,
-		Domains: build,
-		Modules: []projection.Module{orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs), projection.Tableless("runners", runners.Types()...)},
-		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {
-			return t.around(p, cfg)
-		},
-		Admit: t.redeliverable,
+		Clock: cfg.Clock, Rand: cfg.Rand, State: state, Logger: cfg.Logger, LeaveOut: cfg.LeaveOut, Around: around,
 	})
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
-	t.pulls.KnowNotStarted(t.notStarted)
 	if t.outbox != nil {
-		t.outbox.Loaded(t.held)
+		t.outbox.Begin(t.held)
 	}
 	return t, nil
 }
 
-// around makes the readers of the projection, and what follows the log on each
-// side of the projection's tick, where it reads the world as an event finds it and
-// as it leaves it: the outbox (internal/webhook), and inside it the events feed
-// (internal/feed).
-func (t *Twin) around(p *projection.Projection, cfg Config) (before, after []eventlog.Observer, err error) {
-	t.proj = p
-	t.reader = orgproj.NewReader(p)
-	t.pulls = prproj.NewReader(p, t.reader)
-	t.packages = pkgproj.NewReader(p)
-	t.faults = faultproj.NewReader(p)
-	t.consistency = consistproj.NewReader(p)
-	if err := cfg.quiet(); err != nil {
-		return nil, nil, err
-	}
+// around makes the readers of the state, and who is told of every write: the events feed
+// (internal/feed), the outbox (internal/webhook), and a test's own.
+func (t *Twin) around(cfg Config) (all []statedb.Around, err error) {
+	p := t.state
+	t.reader = orgdb.NewReader(p)
+	t.pulls = prdb.NewReader(p, t.reader)
+	t.packages = pkgdb.NewReader(p)
+	t.faults = faults.NewReader(p)
+	t.consistency = consistency.NewReader(p)
 	world := webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}
-	if cfg.Webhooks != nil {
-		if t.outbox, err = webhook.New(p, world, cfg.Webhooks, outbox.Config{Clock: t.clock, Timers: cfg.Timers, Allow: cfg.WebhookAllow}); err != nil {
-			return nil, nil, fmt.Errorf("webhooks: %w", err)
-		}
-		before, after = append(before, t.outbox.Before()), append(after, t.outbox)
-	}
 	if cfg.Feed != nil {
-		if t.feed, err = feed.New(p, world, cfg.Feed, t.clock.Now()); err != nil {
-			return nil, nil, err //nolint:wrapcheck // it says what it is
+		if t.feed, err = feed.New(p, world, cfg.Feed); err != nil {
+			return nil, err
 		}
-		before, after = append(before, t.feed.Before()), append([]eventlog.Observer{t.feed.After()}, after...)
+		all = append(all, t.feed.Around)
 	}
-	return before, after, nil
+	if cfg.Webhooks != nil {
+		if t.outbox, err = webhook.New(p, world, cfg.Webhooks, outbox.Config{Timers: cfg.Timers, Allow: cfg.WebhookAllow}); err != nil {
+			return nil, fmt.Errorf("webhooks: %w", err)
+		}
+		all = append(all, t.outbox.Around)
+	}
+	return append(all, cfg.Around), nil
 }
 
-// quiet refuses an image whose events the outbox or the events feed would make
-// something of: a twin made from it isn't told of them, so both start empty. So
-// none may give anyone a webhook or be about a delivery, or be within the feed's
-// window.
-func (cfg Config) quiet() error {
-	if cfg.From == nil {
-		return nil
-	}
-	if cfg.Webhooks != nil && !webhook.Quiet(cfg.From.Events()) {
-		return fmt.Errorf("%w: an image carries no webhook deliveries, and its events may cause some", ErrConfig)
-	}
-	if cfg.Feed != nil && !feed.Outside(cfg.From.Events(), cfg.Clock.Now()) {
-		return fmt.Errorf("%w: an image carries no events feed, and its events are within the feed's window", ErrConfig)
-	}
-	return nil
+// Reader reads the organisation state. Only use it inside Exclusive.
+func (t *Twin) Reader() *orgdb.Reader { return t.reader }
+
+// Pulls reads the pull request state. Only use it inside Exclusive.
+func (t *Twin) Pulls() *prdb.Reader { return t.pulls }
+
+// Packages reads the package state. Only use it inside Exclusive.
+func (t *Twin) Packages() *pkgdb.Reader { return t.packages }
+
+// UseUp is engine.Held.UseUp, for the container registry, whose uploads and tokens are no writes.
+// Only use it inside Exclusive.
+func (t *Twin) UseUp(fn func(tx statedb.Tx) error) error {
+	return t.held.UseUp(fn)
 }
-
-// Reader reads the organisation projection. Only use it inside Exclusive.
-func (t *Twin) Reader() *orgproj.Reader { return t.reader }
-
-// Pulls reads the pull request projection. Only use it inside Exclusive.
-func (t *Twin) Pulls() *prproj.Reader { return t.pulls }
-
-// Packages reads the package projection. Only use it inside Exclusive.
-func (t *Twin) Packages() *pkgproj.Reader { return t.packages }
-
-// Rand is the seeded random source. Only draw from it inside Exclusive.
-func (t *Twin) Rand() *rng.Source { return t.rand }
 
 // Limits are the rate-limit budgets as API handlers spend them, each read
 // recorded in the request's read trace (trace.go). Only use them inside
 // Exclusive: requests spend them in the order the twin serialises them.
 func (t *Twin) Limits() Limits { return Limits{t: t} }
-
-// healthy is engine.Held.Healthy. The caller holds the twin.
-func (t *Twin) healthy() error { return t.held.Healthy() } //nolint:wrapcheck // it says what broke

@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
@@ -21,7 +21,8 @@ const maxRest = pkgdomain.MaxDocument + 64<<10
 // saying two things of its tarball.
 var ErrBody = errors.New("not an npm publish")
 
-// Publish is what a publish's body says, whose tarball is in the blob store.
+// Publish is what a publish's body says, whose tarball is an upload. End with Cancel, which
+// removes that if no write has taken it.
 type Publish struct {
 	// Name is the package's, with its scope.
 	Name    string
@@ -34,29 +35,34 @@ type Publish struct {
 	Tarball blob.Ref
 	// Members are all of the document's but _attachments, as sent: access is one.
 	Members map[string]json.RawMessage
+
+	Cancel func()
 }
 
-// Event is the publish as the log has it.
-func (p Publish) Event() pkgdomain.NPMVersionPublished {
+// Published is what it writes.
+func (p Publish) Published() pkgdomain.NPMVersionPublished {
 	return pkgdomain.NPMVersionPublished{Package: p.Name, Version: p.Version, Manifest: p.Manifest, Tags: p.Tags, Tarball: p.Tarball}
 }
 
 // ReadPublish reads the body of a publish to the package that its URL names,
-// sending its tarball to the store. It holds
+// sending its tarball to the state as it comes. It holds
 // what isn't the tarball, a little over pkgdomain.MaxDocument at most, so call it
-// without the twin's lock. Unless it returns no error the store is as it was.
+// without the twin's lock. Unless it returns no error nothing is left of it.
 //
-// The error is ErrBody; blob.ErrCut, if reading failed; blob.ErrStore;
+// The error is ErrBody; blob.ErrCut, if reading failed; statedb.ErrFault;
 // pkgdomain.ErrTooLarge; pkgdomain.ErrManifest, for a manifest that isn't its
 // version's or its tarball's; or pkgdomain.ErrDeclined, for what the twin doesn't
 // take, such as a body with no tarball (npm deprecate and unpublish, K15).
-func ReadPublish(r io.Reader, store *blob.Store, to pkgdomain.Name) (Publish, error) {
+func ReadPublish(r io.Reader, store blob.Store, to pkgdomain.Name) (Publish, error) {
 	doc, refused := npmdoc.Read(r, store, npmdoc.Limits{Attachments: 1, Attachment: pkgdomain.MaxTarball, Rest: maxRest})
 	if refused != nil {
 		return Publish{}, bodyRefusal(refused)
 	}
-	defer doc.Cancel()
-	return publish(doc, to)
+	p, err := publish(doc, to)
+	if p.Cancel = doc.Cancel; err != nil {
+		doc.Cancel()
+	}
+	return p, err
 }
 
 func declined(format string, args ...any) error {
@@ -142,8 +148,6 @@ func publish(doc *npmdoc.Document, to pkgdomain.Name) (Publish, error) {
 	if err := pkgdomain.CheckDist(contents.Dist, tarball.Dist); err != nil {
 		return out, fmt.Errorf("npm publish: %w", err)
 	}
-	if out.Tarball, err = tarball.Commit(); err != nil {
-		return out, fmt.Errorf("npm publish: %w", err)
-	}
+	out.Tarball = tarball.Ref()
 	return out, nil
 }

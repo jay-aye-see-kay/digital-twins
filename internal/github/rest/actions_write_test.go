@@ -7,19 +7,25 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // actionsApps are Apps on acme/api and acme/vault: writer may cancel, watcher may only
 // read, and rita has a token without the scope.
-const actionsApps = `{"actor":"alice","type":"app_registered","payload":{"slug":"writer","name":"writer","owner":"acme","url":"https://acme.test/","permissions":{"actions":"write","metadata":"read"}}}
-{"actor":"alice","type":"app_installed","payload":{"app":"writer","org":"acme","repository_selection":"all","permissions":{"actions":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"writer-token","login":"writer[bot]"}}
-{"actor":"alice","type":"app_registered","payload":{"slug":"watcher","name":"watcher","owner":"acme","url":"https://acme.test/","permissions":{"actions":"read","metadata":"read"}}}
-{"actor":"alice","type":"app_installed","payload":{"app":"watcher","org":"acme","repository_selection":"all","permissions":{"actions":"read","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"watcher-token","login":"watcher[bot]"}}
-{"actor":"twin","type":"token_issued","payload":{"token":"alice-public","login":"alice","scopes":["public_repo"]}}`
+func actionsApps() []write.Draft {
+	return []write.Draft{
+		write.By("alice", orgdomain.AppRegistered{Slug: "writer", Name: "writer", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
+		write.By("alice", orgdomain.AppInstalled{App: "writer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "writer-token", Login: "writer[bot]"}),
+		write.By("alice", orgdomain.AppRegistered{Slug: "watcher", Name: "watcher", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
+		write.By("alice", orgdomain.AppInstalled{App: "watcher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "watcher-token", Login: "watcher[bot]"}),
+		write.By("twin", orgdomain.TokenIssued{Token: "alice-public", Login: "alice", Scopes: []string{"public_repo"}}),
+	}
+}
 
 // TestActionsCancel: who may cancel a run, with which answers, in both versions. The
 // statuses are documented, the words of the refusals believed (A16):
@@ -32,7 +38,7 @@ func TestActionsCancel(t *testing.T) {
 			t.Run(version+" "+op, func(t *testing.T) {
 				t.Parallel()
 				f := newActionsWorld(t)
-				f.append(actionsApps)
+				f.tell(actionsApps()...)
 				vault := fmt.Sprintf("/repos/acme/vault/actions/runs/%d", f.run["vault"])
 				for _, c := range []struct {
 					viewer, path string
@@ -130,8 +136,8 @@ func TestActionsDelete(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(actionsApps)
-			f.run["release"] = ids.Child(f.event("alice", prdomain.WorkflowRunRequested{
+			f.tell(actionsApps()...)
+			f.run["release"] = ids.Child(f.does("alice", prdomain.WorkflowRunRequested{
 				Repo: "acme/api", Path: ".github/workflows/release.yml", Name: "Release", Event: "workflow_dispatch", SHA: str(t, f.read(t, f.runPath("main")), "head_sha"),
 				Branch: "main", Title: "Release", Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}},
 			}), 2)
@@ -194,7 +200,7 @@ func TestActionsSwitch(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(actionsApps)
+			f.tell(actionsApps()...)
 			before := f.read(t, workflowPath)
 			byID := checkPath(t, before, "url")
 			put := func(viewer, path string) reply {
@@ -210,7 +216,7 @@ func TestActionsSwitch(t *testing.T) {
 				{"token:alice-token", workflowPath + "/disable", "disabled_manually"},
 				{"token:writer-token", byID + "/enable", "active"},
 			} {
-				f.append(`{"actor":"twin","type":"token_issued","payload":{"token":"` + step.state + `","login":"erin","scopes":[]}}`) // a second goes by
+				f.tell(write.By("twin", orgdomain.TokenIssued{Token: step.state, Login: "erin", Scopes: []string{}})) // a second goes by
 				wantStatus(t, put(step.viewer, step.path), http.StatusNoContent, "")
 				now := f.read(t, byID)
 				if now["state"] != step.state || now["created_at"] != before["created_at"] || str(t, now, "updated_at") <= str(t, before, "updated_at") {
@@ -258,7 +264,7 @@ func TestActionsSwitchInFork(t *testing.T) {
 	}
 	path := file("ran.yml")
 	sha := str(t, sub(t, f.read(t, "/repos/dave/api/git/ref/heads/main"), "object"), "sha")
-	run := ids.Child(f.event("dave", prdomain.WorkflowRunRequested{
+	run := ids.Child(f.does("dave", prdomain.WorkflowRunRequested{
 		Repo: "dave/api", Path: ".github/workflows/ran.yml", Name: "Ran", Event: "push", SHA: sha, Branch: "main", Title: "Ran",
 		Jobs: prdomain.Plan{{Key: "a", Name: "a", When: prdomain.WhenNever}},
 	}), 2)
@@ -276,16 +282,22 @@ func TestWorkflowPermissions(t *testing.T) {
 	t.Parallel()
 	const reader, noGrant = "Must have admin rights to Repository.", "Resource not accessible by integration"
 	const path, orgPath = "/repos/acme/api/actions/permissions/workflow", "/orgs/acme/actions/permissions/workflow"
-	const write = `{"default_workflow_permissions":"write"}`
+	const toWrite = `{"default_workflow_permissions":"write"}`
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(actionsApps + `
-{"actor":"alice","type":"app_registered","payload":{"slug":"keeper","name":"keeper","owner":"acme","url":"https://acme.test/","permissions":{"administration":"write","metadata":"read"}}}
-{"actor":"alice","type":"app_installed","payload":{"app":"keeper","org":"acme","repository_selection":"all","permissions":{"administration":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"keeper-token","login":"keeper[bot]"}}
-{"actor":"alice","type":"token_issued","payload":{"token":"alice-org","login":"alice","scopes":["admin:org","repo"]}}`)
+			f.tell(write.By("alice", orgdomain.AppRegistered{Slug: "writer", Name: "writer", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
+				write.By("alice", orgdomain.AppInstalled{App: "writer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
+				write.By("twin", orgdomain.TokenIssued{Token: "writer-token", Login: "writer[bot]"}),
+				write.By("alice", orgdomain.AppRegistered{Slug: "watcher", Name: "watcher", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
+				write.By("alice", orgdomain.AppInstalled{App: "watcher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
+				write.By("twin", orgdomain.TokenIssued{Token: "watcher-token", Login: "watcher[bot]"}),
+				write.By("twin", orgdomain.TokenIssued{Token: "alice-public", Login: "alice", Scopes: []string{"public_repo"}}),
+				write.By("alice", orgdomain.AppRegistered{Slug: "keeper", Name: "keeper", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"administration": "write", "metadata": "read"}}),
+				write.By("alice", orgdomain.AppInstalled{App: "keeper", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}),
+				write.By("twin", orgdomain.TokenIssued{Token: "keeper-token", Login: "keeper[bot]"}),
+				write.By("alice", orgdomain.TokenIssued{Token: "alice-org", Login: "alice", Scopes: []string{"admin:org", "repo"}}))
 			set := func(viewer, path, body string, status int, message string) {
 				t.Helper()
 				wantStatus(t, f.send(http.MethodPut, viewer, path, body, "X-GitHub-Api-Version", version), status, message)
@@ -314,7 +326,7 @@ func TestWorkflowPermissions(t *testing.T) {
 				{"token:alice-token", orgPath, http.StatusNotFound, "Not Found"},
 				{"token:keeper-token", orgPath, http.StatusForbidden, noGrant},
 			} {
-				set(c.viewer, c.path, write, c.status, c.message)
+				set(c.viewer, c.path, toWrite, c.status, c.message)
 			}
 			set("token:alice-org", orgPath, `{}`, http.StatusNoContent, "")
 			has(orgPath, "read", false)

@@ -25,7 +25,7 @@ Behaviour. The pull request domain's packages and the rulesets docs, which other
 
 - `AGENTS.md`'s index and [packages](../../docs/packages.md) no longer call the registries a design; [milestones](../milestones.md) has milestone 8 as implemented for containers and npm, believed, with the cards that are left.
 - [server](../../docs/server.md)'s gh table: `gh repo view` works since card 111, and what `gh pr list --author` and `gh search prs` lack is gh's advanced search, as `gh_test.go` has it.
-- [domain](../../docs/domain.md): an empty repository's reads are served. [event log](../../docs/event-log.md) and [REST pull requests](../../docs/rest-pull-requests.md) named `botWrites` and `PullIssueComments`, which are gone.
+- [domain](../../docs/domain.md): an empty repository's reads are served. [event log](../../docs/writes.md) and [REST pull requests](../../docs/rest-pull-requests.md) named `botWrites` and `PullIssueComments`, which are gone.
 - `routes_gen.go`'s comment named `operations.txt`, as card 159 left it: the generator now names the operations table.
 - Ten comments that named a function, test or event under an old name (`twinOnlyHeaders`, `gqlType`, `canaryOneIn`, `labelRepoRefusals`, `viewerCanChangeUserPins`, `addPermissions`, `issueTypeBodyOps`, `accountURLs`, `InvitationLimitSet`, and `TestNoAutoMergeCause`, which card 222 removed).
 - Backlog: `teams-domain` (done by milestone 4 and card 178), `repository-contents-api` (cards 108, 109 and 111) and `agreement-mutation-check` (folded into card 057) are removed. Counts that had gone stale are taken out of `drop-recording-version`, `story-seed-deltas` and `package-registries`.
@@ -41,7 +41,7 @@ Found with three throwaway scripts: links and anchors in the docs and backlog (n
 | The domain and API docs (`rest-pull-requests`, `graphql-pull-requests`, `domain-pull-requests`, ...) | 20 to 36 each | Legitimate: a card updates one domain doc | Nothing |
 | `internal/fidelity/writes.go` | 18 | Was accidental; card 159 moved the write effects to the operations table. Three commits since | Nothing |
 | `internal/github/graphql/fields.txt`, `rest/fields.txt`, `optable/*.txt`, `gqlgen.yml` | 9 to 18 | Legitimate lists, union-merged but for `gqlgen.yml` | Nothing |
-| `internal/github/rest/constants.go`, `internal/webhook/silent.go`, the bump rules, `agreement/bump_test.go` | 10 to 17 each | Legitimate decisions, one per event type, but in five files found one failing test at a time | Backlog: [one row per event type](../backlog/event-type-table.md) |
+| `internal/github/rest/constants.go`, `internal/webhook/silent.go`, the bump rules, `agreement/bump_test.go` | 10 to 17 each | Legitimate decisions, one per event type, but in five files found one failing test at a time | Backlog: one row per event type |
 | `internal/github/rest/apps_auth.go` | 16 | Accidental: `jwtOp` listed the operations that take only an App's JWT, which the operations table's `jwt` already says, and a load check kept the two in step | **Fixed**: the table is the one list |
 | `internal/github/graphql/mutation.go` (`mutationWrites`) | 15 | Legitimate: a mutation's row, as REST's is in the table | Nothing; it could join the table's `Mutation.` rows one day |
 | `internal/github/agreement/coverage_test.go`, `shards.go` | 13, 8 | Was accidental; card 161 split them by domain. One commit since | Nothing |

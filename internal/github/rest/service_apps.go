@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The App operations (card 081, docs/server.md#apps). Most take
@@ -36,21 +36,21 @@ const installationTokenLife = time.Hour
 const maxTokenRepos = 500
 
 // jwtApp is the App the request's JWT authenticated.
-func (s *service) jwtApp(ctx context.Context) (orgproj.App, error) {
+func (s *service) jwtApp(ctx context.Context) (orgdb.App, error) {
 	c := auth.CredentialFrom(ctx)
 	slug := c.App
 	if c.Viewer == "" {
 		// No credential: the edge's 401 (captured: org-apps 032).
-		return orgproj.App{}, exchangeFrom(ctx).requireAuth("", restDocs)
+		return orgdb.App{}, exchangeFrom(ctx).requireAuth("", restDocs)
 	}
 	if slug == "" {
 		// The router only runs a JWT operation for a JWT or for no
 		// credential (apps_auth.go).
-		return orgproj.App{}, fmt.Errorf("%w: a JWT operation without a JWT", errUnmapped)
+		return orgdb.App{}, fmt.Errorf("%w: a JWT operation without a JWT", errUnmapped)
 	}
 	a, err := s.reader.AppBySlug(ctx, slug)
 	if err != nil {
-		return orgproj.App{}, fmt.Errorf("app: %w", err)
+		return orgdb.App{}, fmt.Errorf("app: %w", err)
 	}
 	return a, nil
 }
@@ -58,11 +58,11 @@ func (s *service) jwtApp(ctx context.Context) (orgproj.App, error) {
 // unrenderableApp names an App appObj can't serve.
 const unrenderableApp = "an App registered without its homepage or permissions"
 
-func renderable(a orgproj.App) bool { return a.URL != nil && a.Permissions != nil }
+func renderable(a orgdb.App) bool { return a.URL != nil && a.Permissions != nil }
 
 // appObj is the integration body: the App as GitHub shows it. count is
 // installations_count, sent only to the App itself (nil leaves it out).
-func (s *service) appObj(x *exchange, a orgproj.App, count *int) (*obj, error) {
+func (s *service) appObj(x *exchange, a orgdb.App, count *int) (*obj, error) {
 	if !renderable(a) {
 		return nil, x.notImplemented(unrenderableApp)
 	}
@@ -90,7 +90,7 @@ func (s *service) appObj(x *exchange, a orgproj.App, count *int) (*obj, error) {
 // times are local to a user, as an invitation's (localTimestamp), and UTC
 // with milliseconds to the App's JWT (captured: org-apps 003 and 004), which
 // fits the zone being the viewer's (zoneOf): an App has none.
-func (s *service) installationObj(ctx context.Context, x *exchange, in orgproj.Installation) (*obj, error) {
+func (s *service) installationObj(ctx context.Context, x *exchange, in orgdb.Installation) (*obj, error) {
 	zone := time.UTC
 	if x.cred.App == "" {
 		var err error
@@ -124,7 +124,7 @@ func (s *service) installationObj(ctx context.Context, x *exchange, in orgproj.I
 		set("suspended_at", suspendedAt), nil
 }
 
-func (s *service) installation(ctx context.Context, x *exchange, in orgproj.Installation) (*oas.Installation, error) {
+func (s *service) installation(ctx context.Context, x *exchange, in orgdb.Installation) (*oas.Installation, error) {
 	o, err := s.installationObj(ctx, x, in)
 	if err != nil {
 		return nil, err
@@ -160,7 +160,7 @@ func (s *service) AppsGetAuthenticated(ctx context.Context) (oas.NilIntegration,
 }
 
 // AppsGetBySlug is GET /apps/{app_slug}: 404 for an App the caller may not
-// see (orgproj.Reader.SeesApp).
+// see (orgdb.Reader.SeesApp).
 func (s *service) AppsGetBySlug(ctx context.Context, params oas.AppsGetBySlugParams) (oas.AppsGetBySlugRes, error) {
 	x, c := exchangeFrom(ctx), auth.CredentialFrom(ctx)
 	if x.strayJWT {
@@ -169,7 +169,7 @@ func (s *service) AppsGetBySlug(ctx context.Context, params oas.AppsGetBySlugPar
 		return nil, err
 	}
 	a, err := s.reader.AppBySlug(ctx, params.AppSlug)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
@@ -246,7 +246,7 @@ func (s *service) AppsGetInstallation(ctx context.Context, params oas.AppsGetIns
 		return nil, err
 	}
 	in, err := s.reader.AppInstallation(ctx, a.Slug, int64(params.InstallationID))
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
@@ -258,7 +258,7 @@ func (s *service) AppsGetInstallation(ctx context.Context, params oas.AppsGetIns
 // AppsSuspendInstallation is PUT /app/installations/{id}/suspended: the App
 // suspending its own installation (docs/server.md#apps).
 func (s *service) AppsSuspendInstallation(ctx context.Context, params oas.AppsSuspendInstallationParams) (oas.AppsSuspendInstallationRes, error) {
-	err := s.suspension(ctx, int64(params.InstallationID), func(app, org string) eventlog.Payload {
+	err := s.suspension(ctx, int64(params.InstallationID), func(app, org string) write.Payload {
 		return orgdomain.AppInstallationSuspended{App: app, Org: org}
 	})
 	if err != nil {
@@ -269,7 +269,7 @@ func (s *service) AppsSuspendInstallation(ctx context.Context, params oas.AppsSu
 
 // AppsUnsuspendInstallation is DELETE /app/installations/{id}/suspended.
 func (s *service) AppsUnsuspendInstallation(ctx context.Context, params oas.AppsUnsuspendInstallationParams) (oas.AppsUnsuspendInstallationRes, error) {
-	err := s.suspension(ctx, int64(params.InstallationID), func(app, org string) eventlog.Payload {
+	err := s.suspension(ctx, int64(params.InstallationID), func(app, org string) write.Payload {
 		return orgdomain.AppInstallationUnsuspended{App: app, Org: org}
 	})
 	if err != nil {
@@ -278,10 +278,10 @@ func (s *service) AppsUnsuspendInstallation(ctx context.Context, params oas.Apps
 	return &oas.AppsUnsuspendInstallationNoContent{}, nil
 }
 
-// suspension appends the event, which the App causes as itself, about its
+// suspension makes the write, which the App causes as itself, about its
 // installation with the ID: 404 for one that isn't its own, and a 501 for what no
 // document says of (orgdomain's open questions).
-func (s *service) suspension(ctx context.Context, id int64, event func(app, org string) eventlog.Payload) error {
+func (s *service) suspension(ctx context.Context, id int64, makes func(app, org string) write.Payload) error {
 	x := exchangeFrom(ctx)
 	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
 		return err
@@ -291,7 +291,7 @@ func (s *service) suspension(ctx context.Context, id int64, event func(app, org 
 		return err
 	}
 	in, err := s.reader.AppInstallation(ctx, a.Slug, id)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return x.notFound()
 	}
 	if err != nil {
@@ -301,19 +301,19 @@ func (s *service) suspension(ctx context.Context, id int64, event func(app, org 
 	for _, open := range []error{orgdomain.ErrAlreadySuspended, orgdomain.ErrNotSuspended, orgdomain.ErrOthersSuspension} {
 		undocumented = append(undocumented, refusalCase{err: open, answer: func() error { return x.notImplemented(open.Error()) }})
 	}
-	return s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), event(a.Slug, in.Account.Login), refusals{cases: undocumented})
+	return s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), makes(a.Slug, in.Account.Login), refusals{cases: undocumented})
 }
 
 // installationOn answers the three lookups of the App's installation on an
 // account or a repository: 404 if it isn't installed there (believed:
 // GitHub's docs give only the 200).
-func (s *service) installationOn(ctx context.Context, x *exchange, find func(slug string) (orgproj.Installation, error)) (*oas.Installation, error) {
+func (s *service) installationOn(ctx context.Context, x *exchange, find func(slug string) (orgdb.Installation, error)) (*oas.Installation, error) {
 	a, err := s.jwtApp(ctx)
 	if err != nil {
 		return nil, err
 	}
 	in, err := find(a.Slug)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
@@ -324,7 +324,7 @@ func (s *service) installationOn(ctx context.Context, x *exchange, find func(slu
 
 // AppsGetOrgInstallation is GET /orgs/{org}/installation.
 func (s *service) AppsGetOrgInstallation(ctx context.Context, params oas.AppsGetOrgInstallationParams) (*oas.Installation, error) {
-	return s.installationOn(ctx, exchangeFrom(ctx), func(slug string) (orgproj.Installation, error) {
+	return s.installationOn(ctx, exchangeFrom(ctx), func(slug string) (orgdb.Installation, error) {
 		return s.reader.AppInstallationOn(ctx, slug, params.Org)
 	})
 }
@@ -333,7 +333,7 @@ func (s *service) AppsGetOrgInstallation(ctx context.Context, params oas.AppsGet
 // installs Apps on organisations only, and an organisation's login is a
 // user's here, as on GET /users/{username} (believed).
 func (s *service) AppsGetUserInstallation(ctx context.Context, params oas.AppsGetUserInstallationParams) (*oas.Installation, error) {
-	return s.installationOn(ctx, exchangeFrom(ctx), func(slug string) (orgproj.Installation, error) {
+	return s.installationOn(ctx, exchangeFrom(ctx), func(slug string) (orgdb.Installation, error) {
 		return s.reader.AppInstallationOn(ctx, slug, params.Username)
 	})
 }
@@ -341,7 +341,7 @@ func (s *service) AppsGetUserInstallation(ctx context.Context, params oas.AppsGe
 // AppsGetRepoInstallation is GET /repos/{owner}/{repo}/installation: the
 // installation that covers the repository.
 func (s *service) AppsGetRepoInstallation(ctx context.Context, params oas.AppsGetRepoInstallationParams) (oas.AppsGetRepoInstallationRes, error) {
-	return s.installationOn(ctx, exchangeFrom(ctx), func(slug string) (orgproj.Installation, error) {
+	return s.installationOn(ctx, exchangeFrom(ctx), func(slug string) (orgdb.Installation, error) {
 		return s.reader.AppInstallationFor(ctx, slug, params.Owner+"/"+params.Repo)
 	})
 }
@@ -396,7 +396,7 @@ const (
 
 // AppsCreateInstallationAccessToken is POST
 // /app/installations/{id}/access_tokens: a command handler (write.go) that
-// appends the bot's token_issued, with the token drawn from the twin's
+// writes the bot's token_issued, with the token drawn from the twin's
 // seeded source, an hour's life on the clock, and the repositories and
 // permissions asked for, which may only narrow the installation's.
 func (s *service) AppsCreateInstallationAccessToken(ctx context.Context, req oas.OptAppsCreateInstallationAccessTokenReq, params oas.AppsCreateInstallationAccessTokenParams) (oas.AppsCreateInstallationAccessTokenRes, error) {
@@ -409,7 +409,7 @@ func (s *service) AppsCreateInstallationAccessToken(ctx context.Context, req oas
 		return nil, err
 	}
 	in, err := s.reader.AppInstallation(ctx, a.Slug, int64(params.InstallationID))
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.failDocs(http.StatusNotFound, "Not Found", docsTokenOp)
 	}
 	if err != nil {
@@ -452,7 +452,7 @@ func (s *service) AppsCreateInstallationAccessToken(ctx context.Context, req oas
 // and IDs, in the order asked, each once), nil for none asked, and
 // permissions, nil for none asked. A repository that isn't the
 // installation's organisation's is the 422.
-func (s *service) tokenAsk(ctx context.Context, x *exchange, in orgproj.Installation, req oas.OptAppsCreateInstallationAccessTokenReq) ([]string, map[string]string, error) {
+func (s *service) tokenAsk(ctx context.Context, x *exchange, in orgdb.Installation, req oas.OptAppsCreateInstallationAccessTokenReq) ([]string, map[string]string, error) {
 	if !req.Set {
 		return nil, nil, nil
 	}

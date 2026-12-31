@@ -2,7 +2,7 @@ package fidelity
 
 import (
 	"bytes"
-	"crypto/sha1" //nolint:gosec // npm's shasum
+	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
@@ -20,12 +20,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // syntheticPath is a recording of the twin itself, in the form a capture of the
@@ -45,29 +46,28 @@ type taker struct {
 	last    *httptest.ResponseRecorder
 }
 
-func newTaker(t *testing.T, seed []byte) *taker {
+func newTaker(t *testing.T, writes []write.Draft) *taker {
 	t.Helper()
-	clk, err := clock.NewManual(time.Date(2026, time.December, 25, 0, 0, 0, 0, time.UTC))
+	clk, err := clock.NewManual(writes[0].At)
 	if err != nil {
 		t.Fatal(err)
 	}
-	blobs, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = blobs.Close() })
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(2), Seed: bytes.NewReader(seed), Blobs: blobs})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(2)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tw.Close() })
-	api, err := server.New(tw, server.WithAPIURL(githubAPI))
+	tw.Tell(t, writes...)
+	if _, err := tw.SetClock(time.Date(2026, time.December, 25, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	api, err := server.New(tw.Twin, server.WithAPIURL(githubAPI))
 	if err != nil {
 		t.Fatal(err)
 	}
 	k := &taker{t: t, clk: clk, hosts: map[string]http.Handler{githubAPI: api}, capture: &Capture{Name: "synthetic-registries", Synthetic: true}}
 	for _, o := range registryOrigins() {
-		k.hosts[o.url] = o.serve(tw, o.url)
+		k.hosts[o.url] = o.serve(tw.Twin, o.url)
 	}
 	return k
 }
@@ -303,7 +303,7 @@ func takeNPM(k *taker) {
 
 	k.note("publishing")
 	tarball := []byte("a tarball, near enough")
-	one, five := sha1.Sum(tarball), sha512.Sum512(tarball) //nolint:gosec // npm's shasum
+	one, five := sha1.Sum(tarball), sha512.Sum512(tarball)
 	body := fmt.Appendf(nil, `{"_id":"@%[1]s/web","name":"@%[1]s/web","dist-tags":{"latest":"3.0.0"},"versions":{"3.0.0":{"name":"@%[1]s/web","version":"3.0.0","dist":{"shasum":%[2]q,"integrity":%[3]q,"tarball":"http://x/web.tgz"}}},"access":null,"_attachments":{"@%[1]s/web-3.0.0.tgz":{"content_type":"application/octet-stream","data":%[4]q,"length":%[5]d}}}`,
 		lab.Org, hex.EncodeToString(one[:]), "sha512-"+base64.StdEncoding.EncodeToString(five[:]), base64.StdEncoding.EncodeToString(tarball), len(tarball))
 	k.send("anon", "", "", http.MethodPut, web, body, [2]string{"content-type", "application/json"})
@@ -314,13 +314,13 @@ func takeNPM(k *taker) {
 	alpha(http.MethodGet, web, nil)
 }
 
-func packagesSeed(t *testing.T) []byte {
+func packagesLab(t *testing.T) []write.Draft {
 	t.Helper()
 	plan, err := lab.NewPackagesPlan()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return plan.Seed()
+	return plan.Writes()
 }
 
 func readSynthetic(t *testing.T) *Recording {
@@ -342,7 +342,7 @@ func readSynthetic(t *testing.T) *Recording {
 // TestSyntheticRecording makes a recording of the twin's registries, by way of a
 // capture, and checks that the one kept is it.
 func TestSyntheticRecording(t *testing.T) {
-	k := newTaker(t, packagesSeed(t))
+	k := newTaker(t, packagesLab(t))
 	alpha, layer := takePull(k)
 	takePush(k, alpha, layer)
 	takeAPI(k)
@@ -368,11 +368,11 @@ func TestSyntheticRecording(t *testing.T) {
 // replaySynthetic replays the synthetic recording, with a change to its steps,
 // against a twin whose tokens, tickets and upload sessions aren't those of the one
 // it was made from. It gives the divergences by step.
-func replaySynthetic(t *testing.T, seed []byte, change func([]Step)) map[int][]Divergence {
+func replaySynthetic(t *testing.T, writes []write.Draft, change func([]Step)) map[int][]Divergence {
 	t.Helper()
 	rec := readSynthetic(t)
 	change(rec.Steps)
-	results, err := Replay(t.Context(), rec, World{Seed: seed, Tokens: lab.PackagesPersonas(), JWTs: lab.JWTs()}, Area)
+	results, err := Replay(t.Context(), rec, World{Writes: writes, Tokens: lab.PackagesPersonas(), JWTs: lab.JWTs()}, Area)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +388,7 @@ func replaySynthetic(t *testing.T, seed []byte, change func([]Step)) map[int][]D
 // TestReplayRegistries shows that a registry's recording replays, and that the
 // replay sees what is wrong in one. It shows nothing of GitHub.
 func TestReplayRegistries(t *testing.T) {
-	seed, rec := packagesSeed(t), readSynthetic(t)
+	seed, rec := packagesLab(t), readSynthetic(t)
 	step := func(method, path string) int {
 		t.Helper()
 		i := slices.IndexFunc(rec.Steps, func(s Step) bool {
@@ -448,7 +448,7 @@ func TestSyntheticIsNoEvidence(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "recordings"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(s.RecordingPath(dir), raw, 0o600); err != nil { //nolint:gosec // G703: a directory of the test's
+	if err := os.WriteFile(s.RecordingPath(dir), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := loadRecording(dir, s); !errors.Is(err, ErrSynthetic) {
@@ -459,7 +459,7 @@ func TestSyntheticIsNoEvidence(t *testing.T) {
 		t.Fatalf("recordings: %v, %d", err, len(files))
 	}
 	for _, f := range files {
-		raw, err := os.ReadFile(f) //nolint:gosec // G304: a recording of the repository
+		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -621,7 +621,7 @@ func TestProtocolBlock(t *testing.T) {
 }
 
 // A replayed registry write takes its act's place, as an API write does.
-func TestRegistryWritesClaimTheirEvents(t *testing.T) {
+func TestRegistryWritesClaimTheirTypes(t *testing.T) {
 	t.Parallel()
 	got := slices.Sorted(maps.Keys(sent(readSynthetic(t), nil, nil)))
 	if want := "container/push-manifest npm/publish npm/remove-dist-tag npm/set-dist-tag"; strings.Join(got, " ") != want {

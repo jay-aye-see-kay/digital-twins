@@ -1,21 +1,22 @@
 package agreement
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
-// cast is who and what exists in the world, read from the event log over
-// GET /_twin/events (so a world that changes is re-read), plus a name of each
-// kind that doesn't exist, so "not found" is compared too.
+// cast is who and what exists in the world, read from what the twin wrote (so a world that changes
+// is re-read), plus a name of each kind that doesn't exist, so "not found" is compared too.
 type cast struct {
 	users, orgs, repos []string
 	// teams are "org/slug", every slug a team has had, with a missing one
@@ -31,10 +32,10 @@ type cast struct {
 	// milestones are "owner/name#number", each milestone made (card 095), a
 	// deleted one too: it reads as missing.
 	milestones []string
-	// checkRuns are "owner/name#id", one per creation event plus missing runs.
+	// checkRuns are "owner/name#id", one per creation write plus missing runs.
 	checkRuns []string
 	// checkSuites are "owner/name@ref#id", from fixture writes and Actions
-	// suite events, even when the viewer cannot read the ref's runs.
+	// suite writes, even when the viewer cannot read the ref's runs.
 	checkSuites []string
 	// workflowRuns, jobs and workflows are GitHub Actions', "owner/name#id" (card 300):
 	// each run and job made, and each workflow that a run named first, with one missing
@@ -88,87 +89,77 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 	named := map[string]bool{}     // the workflow files that have run
 	numbers := map[string]int{}    // the last number of each repository: plain issues and pull requests share it
 	milestones := map[string]int{} // the last milestone number of each repository
-	for line := range strings.SplitSeq(e.control("GET", "/_twin/events", "").raw, "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		var ev struct {
-			Seq     int64  `json:"seq"`
-			Type    string `json:"type"`
-			Actor   string `json:"actor"`
-			Payload struct {
-				Login string `json:"login"`
-				Owner string `json:"owner"`
-				Name  string `json:"name"`
-				Repo  string `json:"repo"`
-				Org   string `json:"org"` // a team's; Name is its (new) name
-				To    string `json:"to"`  // a transferred issue's repository
-				SHA   string `json:"sha"`
-				Path  string `json:"path"` // a workflow's
-				// Deployment is the deployment a status is of.
-				Deployment int64 `json:"deployment"`
-				// Release is the release an asset is of.
-				Release int64 `json:"release"`
-				// Environment is a deployment's, or a status's that renames it.
-				Environment string `json:"environment"`
-			} `json:"payload"`
-		}
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			e.t.Fatal(err)
-		}
-		switch ev.Type {
-		case "user_created":
-			c.users = append(c.users, ev.Payload.Login)
-		case "org_created":
-			c.orgs = append(c.orgs, ev.Payload.Login)
-		case "repo_created", "repo_forked":
-			c.repos = append(c.repos, ev.Payload.Owner+"/"+ev.Payload.Name)
-		case "team_created", "team_changed":
-			if p := ev.Payload; p.Name != "" {
-				c.teams = append(c.teams, p.Org+"/"+orgdomain.TeamSlug(p.Name))
+	at := func(repo string, id int64) string { return fmt.Sprintf("%s#%d", repo, id) }
+	for _, w := range slices.Concat(twintest.Told(e.t), e.tw.WritesAfter(0)) {
+		switch p := w.Payload.(type) {
+		case orgdomain.UserCreated:
+			c.users = append(c.users, p.Login)
+		case orgdomain.OrgCreated:
+			c.orgs = append(c.orgs, p.Login)
+		case orgdomain.RepoCreated:
+			c.repos = append(c.repos, p.Owner+"/"+p.Name)
+		case orgdomain.RepoForked:
+			c.repos = append(c.repos, p.Owner+"/"+p.Name)
+		case orgdomain.TeamCreated:
+			c.teams = append(c.teams, p.Org+"/"+orgdomain.TeamSlug(p.Name))
+		case orgdomain.TeamChanged:
+			if p.Name != nil {
+				c.teams = append(c.teams, p.Org+"/"+orgdomain.TeamSlug(*p.Name))
 			}
-		case "pr_opened":
-			numbers[ev.Payload.Repo]++
-			c.pulls = append(c.pulls, fmt.Sprintf("%s#%d", ev.Payload.Repo, numbers[ev.Payload.Repo]))
-		case "issue_opened":
-			numbers[ev.Payload.Repo]++
-			c.issues = append(c.issues, fmt.Sprintf("%s#%d", ev.Payload.Repo, numbers[ev.Payload.Repo]))
-		case "milestone_created":
-			milestones[ev.Payload.Repo]++
-			c.milestones = append(c.milestones, fmt.Sprintf("%s#%d", ev.Payload.Repo, milestones[ev.Payload.Repo]))
-		case "release_created":
-			c.releases = append(c.releases, fmt.Sprintf("%s#%d", ev.Payload.Repo, ev.Seq))
-		case "release_asset_uploaded":
-			c.releaseAssets = append(c.releaseAssets, fmt.Sprintf("%s#%d/%d", ev.Payload.Repo, ev.Payload.Release, ev.Seq))
-		case "deployment_created":
-			c.deployments = append(c.deployments, fmt.Sprintf("%s#%d", ev.Payload.Repo, ev.Seq))
-			c.environment(ev.Payload.Repo, ev.Payload.Environment)
-		case "deployment_status_created":
-			c.deploymentStatuses = append(c.deploymentStatuses, fmt.Sprintf("%s#%d/%d", ev.Payload.Repo, ev.Payload.Deployment, ev.Seq))
-			c.environment(ev.Payload.Repo, ev.Payload.Environment)
-		case "environment_configured":
-			c.environment(ev.Payload.Repo, ev.Payload.Name)
-		case "check_run_created":
-			c.checkRuns = append(c.checkRuns, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
-			if orgdomain.IsActions(ev.Actor) {
-				c.jobs = append(c.jobs, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
+		case prdomain.PROpened:
+			numbers[p.Repo]++
+			c.pulls = append(c.pulls, fmt.Sprintf("%s#%d", p.Repo, numbers[p.Repo]))
+		case prdomain.IssueOpened:
+			numbers[p.Repo]++
+			c.issues = append(c.issues, fmt.Sprintf("%s#%d", p.Repo, numbers[p.Repo]))
+		case prdomain.IssueTransferred:
+			numbers[p.To]++
+			c.issues = append(c.issues, fmt.Sprintf("%s#%d", p.To, numbers[p.To]))
+		case prdomain.MilestoneCreated:
+			milestones[p.Repo]++
+			c.milestones = append(c.milestones, fmt.Sprintf("%s#%d", p.Repo, milestones[p.Repo]))
+		case prdomain.ReleaseCreated:
+			c.releases = append(c.releases, at(p.Repo, w.Seq))
+		case prdomain.ReleaseAssetUploaded:
+			c.releaseAssets = append(c.releaseAssets, fmt.Sprintf("%s#%d/%d", p.Repo, p.Release, w.Seq))
+		case prdomain.DeploymentCreated:
+			c.deployments = append(c.deployments, at(p.Repo, w.Seq))
+			c.environment(p.Repo, p.Environment)
+		case prdomain.DeploymentStatusCreated:
+			c.deploymentStatuses = append(c.deploymentStatuses, fmt.Sprintf("%s#%d/%d", p.Repo, p.Deployment, w.Seq))
+			if p.Environment != nil {
+				c.environment(p.Repo, *p.Environment)
 			}
-		case "workflow_run_requested":
-			c.workflowRuns = append(c.workflowRuns, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Child(ev.Seq, 2)))
-			if file := ev.Payload.Repo + "/" + ev.Payload.Path; !named[file] {
+		case prdomain.EnvironmentConfigured:
+			c.environment(p.Repo, p.Name)
+		case prdomain.CheckRunCreated:
+			c.checkRuns = append(c.checkRuns, at(p.Repo, ids.Database(w.Seq)))
+			if orgdomain.IsActions(w.Actor) {
+				c.jobs = append(c.jobs, at(p.Repo, ids.Database(w.Seq)))
+			}
+		case prdomain.WorkflowRunRequested:
+			c.workflowRuns = append(c.workflowRuns, at(p.Repo, ids.Child(w.Seq, 2)))
+			if file := p.Repo + "/" + p.Path; !named[file] {
 				named[file] = true
-				c.workflows = append(c.workflows, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Child(ev.Seq, 3)))
+				c.workflows = append(c.workflows, at(p.Repo, ids.Child(w.Seq, 3)))
 			}
 			// A suite belongs to the triggering commit, even if its branch moves.
-			c.checkSuites = append(c.checkSuites, fmt.Sprintf("%s@%s#%d", ev.Payload.Repo, ev.Payload.SHA, ids.Child(ev.Seq, 1)))
-		case "repository_ruleset_created":
-			c.rulesets = append(c.rulesets, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
-		case "issue_transferred":
-			numbers[ev.Payload.To]++
-			c.issues = append(c.issues, fmt.Sprintf("%s#%d", ev.Payload.To, numbers[ev.Payload.To]))
+			c.checkSuites = append(c.checkSuites, fmt.Sprintf("%s@%s#%d", p.Repo, p.SHA, ids.Child(w.Seq, 1)))
+		case prdomain.RepositoryRulesetCreated:
+			c.rulesets = append(c.rulesets, at(p.Repo, ids.Database(w.Seq)))
 		}
 	}
 	return c
+}
+
+// numberOf is the number at the end of a subject, "acme/api#3", or by itself.
+func numberOf(t *testing.T, subject string) int {
+	t.Helper()
+	n, err := strconv.Atoi(subject[strings.Index(subject, "#")+1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 // viewerNamed finds a base-world viewer by login.
@@ -303,17 +294,16 @@ func (e entity) parts(all bool) []part {
 // check compares the entity's parts over both APIs on one twin, for every
 // viewer and subject, and fails on any difference that isn't declared
 // (verdict). With -agreement.exhaustive (the
-// mutation harness) every part is compared after a change too. inVerify
-// says whether verify compares the twin's state at all (not after a thenOnly
-// step), for the cell recorder. ch is the entity's read-trace records
+// mutation harness) every part is compared after a change too. ch is the
+// entity's read-trace records
 // through a change test (traces.go), or nil for none.
-func (e entity) check(t *testing.T, en *env, c cast, all bool, inVerify bool, ch *chain) {
+func (e entity) check(t *testing.T, en *env, c cast, all bool, ch *chain) {
 	t.Helper()
 	parts := e.parts(all || *exhaustive)
 	verified, checked := e.parts(all), e.parts(false)
 	reps := make([]outcomeReport, 0, len(parts))
 	for _, p := range parts {
-		p.verify = inVerify && slices.ContainsFunc(verified, p.same)
+		p.verify = slices.ContainsFunc(verified, p.same)
 		p.checks = slices.ContainsFunc(checked, p.same)
 		reps = append(reps, e.compare(t, en, c, p, ch))
 	}

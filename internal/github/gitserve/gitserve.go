@@ -43,11 +43,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitrepo"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
@@ -78,9 +79,9 @@ type Twin interface {
 // Handler serves git requests. Create one with New.
 type Handler struct {
 	twin   Twin
-	writer Appender
+	writer Writer
 	authn  *auth.Authenticator
-	pulls  *prproj.Reader
+	pulls  *prdb.Reader
 	dir    string
 	git    string
 	// maxBody caps a request body; the server's own cap applies first.
@@ -90,7 +91,7 @@ type Handler struct {
 // New returns a handler that writes repositories under dir (one bare
 // repository per repository ID) and serves them with the git binary on PATH.
 // If git isn't installed every request answers 500 saying so.
-func New(t Twin, w Appender, authn *auth.Authenticator, pulls *prproj.Reader, dir string) *Handler {
+func New(t Twin, w Writer, authn *auth.Authenticator, pulls *prdb.Reader, dir string) *Handler {
 	return &Handler{twin: t, writer: w, authn: authn, pulls: pulls, dir: dir, git: gitPath(), maxBody: 32 << 20}
 }
 
@@ -192,8 +193,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return h.serve(out, r, req, service, body)
 	})
-	if err != nil {
-		writeText(w, http.StatusInternalServerError, "text/plain", "twin error: "+err.Error()+"\n")
+	if err != nil && !errors.Is(err, origin.ErrAnswered) {
+		writeText(w, http.StatusInternalServerError, "text/plain", origin.Failure(err)+"\n")
 		return
 	}
 	out.writeTo(w)
@@ -202,7 +203,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // serve runs holding the twin.
 func (h *Handler) serve(w *buffer, r *http.Request, req Request, service string, body []byte) error {
 	c, err := h.viewer(r.Context(), r)
-	ctx := auth.WithCredential(r.Context(), c) // the projection reads as the token reaches
+	ctx := auth.WithCredential(r.Context(), c) // the state reads as the token reaches
 	v := c.Viewer
 	if errors.Is(err, auth.ErrBadCredentials) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="GitHub"`)
@@ -218,7 +219,7 @@ func (h *Handler) serve(w *buffer, r *http.Request, req Request, service string,
 		return err
 	}
 	snap, err := h.pulls.GitSnapshot(ctx, v, req.Repo)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		notFound(w, v, service, req.Rest)
 		return nil
 	}
@@ -241,8 +242,7 @@ func (h *Handler) serve(w *buffer, r *http.Request, req Request, service string,
 		return fmt.Errorf("%w: %s: %w", ErrServe, req.Repo, err)
 	}
 	if service != receivePack {
-		h.backend(w, r, name, req.Rest, body, nil)
-		return nil
+		return h.backend(w, r, name, req.Rest, body, nil)
 	}
 	if !gitPushes(ctx, h.git) {
 		return ErrOldGit
@@ -251,8 +251,7 @@ func (h *Handler) serve(w *buffer, r *http.Request, req Request, service string,
 		return err
 	}
 	if req.Rest == infoRefs {
-		h.backend(w, r, name, req.Rest, body, h.receiveEnv("refuse"))
-		return nil
+		return h.backend(w, r, name, req.Rest, body, h.receiveEnv("refuse"))
 	}
 	return h.push(ctx, w, r, c, snap, name, body)
 }
@@ -287,10 +286,10 @@ var contentsRead = auth.Permissions{{"contents": "read"}} //nolint:gochecknoglob
 // reaches reports whether the credential may clone a repository its viewer
 // can see (card 081): an installation token needs contents=read for a
 // private repository, which must be its installation's and one it was
-// narrowed to (the projection's read already hides any other, as the
+// narrowed to (the state's read already hides any other, as the
 // token's: auth.WithCredential); a public repository is anyone's to clone.
 // Believed: not captured.
-func reaches(c auth.Credential, repo orgproj.Repo) bool {
+func reaches(c auth.Credential, repo orgdb.Repo) bool {
 	g := c.Installation
 	if g == nil || repo.Visibility == orgdomain.Public {
 		return true
@@ -324,8 +323,8 @@ func notFound(w *buffer, v auth.Viewer, service, rest string) {
 // name under h.dir. The request is rewritten
 // to the repository's directory, and the body is the one read before the
 // twin was held. Its cache headers are made GitHub's (observed: no-store,
-// no-cache, nosniff, and no Expires).
-func (h *Handler) backend(w *buffer, r *http.Request, name, rest string, body []byte, env []string) {
+// no-cache, nosniff, and no Expires). A 500 of git's is the twin's own, and an error.
+func (h *Handler) backend(w *buffer, r *http.Request, name, rest string, body []byte, env []string) error {
 	inner := r.Clone(r.Context())
 	inner.URL = &url.URL{Path: "/" + name + "/" + rest, RawQuery: r.URL.RawQuery}
 	inner.RequestURI = inner.URL.RequestURI()
@@ -354,13 +353,17 @@ func (h *Handler) backend(w *buffer, r *http.Request, name, rest string, body []
 		w.Header().Set("Pragma", "no-cache")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 	}
+	if w.status >= http.StatusInternalServerError {
+		return origin.ErrAnswered
+	}
+	return nil
 }
 
 // toGitrepo is the snapshot as refs: refs/heads/<branch>,
 // refs/pull/<n>/head, refs/pull/<n>/merge (card 137) and every other ref
 // made directly, with HEAD naming
 // the default branch.
-func toGitrepo(s prproj.GitSnapshot) gitrepo.Snapshot {
+func toGitrepo(s prdb.GitSnapshot) gitrepo.Snapshot {
 	out := gitrepo.Snapshot{Head: s.Repo.DefaultBranch, Commits: slices.Concat(s.Commits, s.TestMerges), Objects: s.Objects}
 	for name, sha := range s.Branches {
 		out.Refs = append(out.Refs, gitrepo.Ref{Name: "refs/heads/" + name, SHA: sha})

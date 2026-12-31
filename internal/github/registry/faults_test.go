@@ -19,7 +19,7 @@ import (
 // script scripts a fault rule, which must be accepted.
 func (f *fixture) script(rule string) {
 	f.t.Helper()
-	if a := f.do(http.MethodPost, f.api.URL+"/_twin/faults", "", rule); a.status != http.StatusOK {
+	if a := f.do(http.MethodPost, f.api.URL+"/__control/faults", "", rule); a.status != http.StatusOK {
 		f.t.Fatalf("%s: %d %s", rule, a.status, a.body)
 	}
 }
@@ -32,7 +32,7 @@ func (f *fixture) matched() []int64 {
 			Matched int64 `json:"matched"`
 		} `json:"rules"`
 	}
-	a := f.do(http.MethodGet, f.api.URL+"/_twin/faults", "", "")
+	a := f.do(http.MethodGet, f.api.URL+"/__control/faults", "", "")
 	if err := json.Unmarshal([]byte(a.body), &out); err != nil {
 		f.t.Fatalf("%s: %v", a.body, err)
 	}
@@ -48,7 +48,7 @@ func (f *fixture) matched() []int64 {
 func TestARuleIsOfOneOrigin(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, func(*fixture) http.HandlerFunc { return nil })
-	docker, node := httptest.NewServer(container.New(f.twin, "")), httptest.NewServer(npm.New(f.twin, ""))
+	docker, node := httptest.NewServer(container.New(f.twin.Twin, "")), httptest.NewServer(npm.New(f.twin.Twin, ""))
 	defer docker.Close()
 	defer node.Close()
 	hosts := []string{f.api.URL, docker.URL, node.URL}
@@ -78,7 +78,7 @@ func TestARuleIsOfOneOrigin(t *testing.T) {
 func TestFaultShapes(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, func(*fixture) http.HandlerFunc { return nil })
-	hosts := map[string]http.Handler{"container": container.New(f.twin, ""), "npm": npm.New(f.twin, "")}
+	hosts := map[string]http.Handler{"container": container.New(f.twin.Twin, ""), "npm": npm.New(f.twin.Twin, "")}
 	for _, c := range []struct {
 		registry, effect string
 		status           int

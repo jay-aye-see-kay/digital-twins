@@ -6,17 +6,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 // newPages is a twin of acme/pages, whose 101 pull requests are "Page edge 1" on.
 func newPages(t *testing.T) *fixture {
 	t.Helper()
-	seed, err := world.StoryJSONL("page-edge-pulls")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return serveEvents(t, seed, start())
+	img := twintest.Stories(t, "page-edge-pulls")
+	return serveImage(t, img, start())
 }
 
 // queryTimeoutBody is GraphQL's timeout, in the nth request's answer.
@@ -47,7 +45,7 @@ func TestGraphQLErrorAtAPath(t *testing.T) {
 			`{"data":{"repository":null},"errors":[{"type":"RATE_LIMITED","path":["repository","pullRequests"],"locations":[{"line":1,"column":82}],"message":"Slow down."}]}`,
 		},
 	} {
-		f.do(http.MethodDelete, "/_twin/faults", "", "")
+		f.do(http.MethodDelete, "/__control/faults", "", "")
 		f.script(`{"operation":"Pulls","times":1,"effect":"graphql_error","error":` + tc.fault + `}`)
 		got := f.query(alice, query)
 		if got.status != http.StatusOK || got.body != tc.want {
@@ -165,7 +163,7 @@ func TestSizeRuleCountsNodes(t *testing.T) {
 		{"no items selected", last + `{ totalCount }`, 0},
 	} {
 		query := `query Sized { repository(owner: "acme", name: "pages") { ` + tc.fields + ` } }`
-		f.do(http.MethodDelete, "/_twin/faults", "", "")
+		f.do(http.MethodDelete, "/__control/faults", "", "")
 		plain := f.query(alice, query)
 		f.script(fmt.Sprintf(`{"operation":"Sized","effect":"query_timeout","over_nodes":%d}`, tc.nodes))
 		if got := f.query(alice, query); got.status != http.StatusOK || got.body != plain.body || strings.Contains(got.body, `"errors"`) {

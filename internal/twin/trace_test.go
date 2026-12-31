@@ -6,10 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // tracedRequest runs fn as a request traced into a new trace, and returns
@@ -48,17 +49,17 @@ func TestTracedRecordsEveryInput(t *testing.T) {
 	}{
 		{"a repository, then a new repository", func(tw *Twin) error {
 			_, err := tw.Reader().Repo(ctx, "alice", "acme/api")
-			return err //nolint:wrapcheck // a test
+			return err
 		}, func(t *testing.T, tw *Twin) {
 			t.Helper()
-			appendLines(t, tw, `{"actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"web","visibility":"public"}}`+"\n")
+			tell(t, tw, write.By("alice", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public}))
 		}, true, ""},
 		{"a repository, then it goes public", func(tw *Twin) error {
 			_, err := tw.Reader().Repo(ctx, "alice", "acme/api")
-			return err //nolint:wrapcheck // a test
+			return err
 		}, func(t *testing.T, tw *Twin) {
 			t.Helper()
-			appendLines(t, tw, `{"actor":"alice","type":"repo_visibility_changed","payload":{"repo":"acme/api","visibility":"public"}}`+"\n")
+			tell(t, tw, write.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Public}))
 		}, false, "the rows of"},
 		{"before a date, then a day on", func(tw *Twin) error {
 			tw.Clock().Before(release)
@@ -83,7 +84,7 @@ func TestTracedRecordsEveryInput(t *testing.T) {
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			t.Parallel()
-			tw := newTwin(t, clock.Manual, nil)
+			tw := newTwin(t)
 			tr := tracedRequest(t, tw, func() error { return x.read(tw) })
 			if why := verify(t, tw, tr); why != "" {
 				t.Fatalf("the trace doesn't hold where it was made: %s (%s)", why, tr)
@@ -100,7 +101,7 @@ func TestTracedRecordsEveryInput(t *testing.T) {
 func advance(d time.Duration) func(*testing.T, *Twin) {
 	return func(t *testing.T, tw *Twin) {
 		t.Helper()
-		if _, _, err := tw.AdvanceClock(d); err != nil {
+		if _, err := tw.AdvanceClock(d); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -122,22 +123,22 @@ func TestTraceIncompleteInputs(t *testing.T) {
 			return err
 		}, "rate-limit budget"},
 		{"every budget", func(tw *Twin) error {
-			tw.Limits().Overview(alice)
-			return nil
+			_, err := tw.Limits().Overview(alice)
+			return err
 		}, "rate-limit budget"},
 		{"a refusal", func(tw *Twin) error {
 			_, err := tw.Limits().Covers(alice, ratelimit.Core, 1<<40)
 			return err
 		}, "refused"},
 		{"a fault rule", func(tw *Twin) error {
-			_, err := tw.MatchFault(ctx, faultdomain.Request{Method: "GET", Path: "/x"})
+			_, err := tw.MatchFault(ctx, faults.Request{Method: "GET", Path: "/x"})
 			return err
 		}, "fault rule"},
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			t.Parallel()
-			tw := newTwin(t, clock.Manual, nil)
-			appendLines(t, tw, `{"actor":"twin","type":"fault_scripted","payload":{"path":"/x","effect":"timeout"}}`+"\n")
+			tw := newTwin(t)
+			tell(t, tw, write.By("twin", faults.FaultScripted{Path: "/x", Effect: faults.Timeout}))
 			tr := tracedRequest(t, tw, func() error { return x.read(tw) })
 			if !strings.Contains(tr.Why(), x.why) {
 				t.Errorf("incomplete %q, want it to say %q", tr.Why(), x.why)
@@ -150,7 +151,7 @@ func TestTraceIncompleteInputs(t *testing.T) {
 // are read as ever, and the trace of an earlier request is left alone.
 func TestUntracedRequestsRecordNothing(t *testing.T) {
 	t.Parallel()
-	tw := newTwin(t, clock.Manual, nil)
+	tw := newTwin(t)
 	tr := tracedRequest(t, tw, func() error { return nil })
 	if err := tw.Exclusive(func() error {
 		tw.Clock().Now()

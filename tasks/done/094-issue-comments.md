@@ -14,7 +14,7 @@ Issue comments can be posted, edited, deleted, pinned, unpinned, minimized and u
 
 - Recorded: `issues-rest`'s "comments" (create, edit, delete, get, list with `since` and paging, the repository list with sorts, pin and unpin; on a locked issue as a collaborator and a non-collaborator), `issues-graphql`'s "comments: add, update, minimize, pin, delete". On pull requests: `issues/create-comment` in `ties`, `pr-bumps` and `edges` (5,661 values, the largest milestone 2 cause outside card 050's scenarios), `update-comment` and `delete-comment` in `pr-bumps` and `edges`, and `get-comment` with a media type in `media-types`.
 - The comment causes exist (`issue_comment_posted`, `_edited`, `_deleted`; [issue comments](../../docs/domain-pull-requests.md#issue-comments)), as do the reads. A locked issue refuses a non-collaborator's comment with 403 "Unable to create comment because issue is locked." (captured).
-- The write pattern: [event log](../../docs/event-log.md#the-pieces-every-write-uses).
+- The write pattern: [event log](../../docs/writes.md#the-pieces-every-write-uses).
 
 ## In scope
 

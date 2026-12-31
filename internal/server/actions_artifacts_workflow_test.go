@@ -18,11 +18,14 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
-	artifactControl = "/_twin/actions/artifacts"
+	artifactControl = "/__control/runner/artifacts"
 	apiArtifacts    = "/repos/" + world.RepoAPI + "/actions/artifacts"
 	zipType         = "application/zip"
 )
@@ -127,16 +130,14 @@ func zipOf(t *testing.T, name, text string) string {
 // them, page by page, downloads each by a link that needs no credential and lasts a minute
 // on the twin's clock, checks the digest and counts the tests. The failed job is run again:
 // the first attempt's report stays beside the second's, and the newest of each name is the
-// run's. A saved log loads as the same archives. After 90 days there is nothing to download.
-// Offline: the operations, the minute, the digest and the retention are documented; that
-// lists are newest first and what a re-run leaves are believed. No recording.
-// https://docs.github.com/en/rest/actions/artifacts
+// run's. After 90 days there is nothing to download. Offline: the operations, the minute, the
+// digest and the retention are documented; that lists are newest first and what a re-run leaves are
+// believed. No recording. https://docs.github.com/en/rest/actions/artifacts
 // https://docs.github.com/en/actions/tutorials/store-and-share-data
-func TestConsumerReadsTestReports(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerReadsTestReports(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
 	start := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
-	l := newLogTwin(t, dir, world.BaseJSONL(), start)
+	l := newLogTwin(t, twintest.Base(t), start)
 	run, jobs := l.tellRun(job("unit", "") + "," + job("e2e", "") + "," + job("lint", ""))
 	const failing = `<testcase name="TestLogin"><failure message="no"/></testcase>`
 
@@ -156,25 +157,19 @@ func TestConsumerReadsTestReports(t *testing.T) { //nolint:funlen // one story, 
 	if made.Repository != world.RepoAPI || made.ExpiresAt.Sub(l.f.twin.ReadClock().Now).Round(time.Hour) != 30*24*time.Hour {
 		t.Errorf("the artifact made is %+v", made)
 	}
-	tell(t, l.f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,"conclusion":"failure"}}`, jobs["e2e"]))
-	// By digest, of any size.
+	l.f.tell(write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: jobs["e2e"], Conclusion: prdomain.ConclusionFailure}))
+	// In the report itself, of any size.
 	noise := make([]string, 6000)
 	for i := range noise {
 		noise[i] = fmt.Sprintf(`<property name="%s"/>`, digest.FromString(strconv.Itoa(i)).Encoded())
 	}
 	large := zipOf(t, "lint.xml", "<testsuites><!--"+strings.ReplaceAll(strings.Join(noise, ""), "--", "")+`--><testsuite name="s"><testcase name="TestLint"/></testsuite></testsuites>`)
-	d := digest.FromString(large)
-	if len(large) <= blob.InlineMax {
-		t.Fatalf("the large zip has %d bytes", len(large))
+	lint := func(zip blob.Ref) write.Draft {
+		return write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/api", Run: jobs["lint"], Conclusion: "success", Runner: &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}, Artifacts: []prdomain.JobArtifact{{Name: "junit-lint", Zip: &zip}}})
 	}
-	named := fmt.Sprintf(`"conclusion":"success","artifacts":[{"name":"junit-lint","zip":{"digest":%q,"size":%d}}]`, d, len(large))
-	if r := l.f.do(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%d,%s,%s}}`, jobs["lint"], jobRunner, named)); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "/_twin/blobs/{digest}") {
-		t.Errorf("one that isn't there: %d %s", r.status, r.body)
-	}
-	if r := l.f.do(http.MethodPut, blobPath+d.String(), "", large); r.status != http.StatusCreated {
-		t.Fatalf("put a zip: %d %s", r.status, r.body)
-	}
-	l.report(jobs["lint"], named)
+	whole := blob.NewRef([]byte(large))
+	l.f.refuses(lint(blob.Ref{Digest: whole.Digest, Size: whole.Size}), "blob not found")
+	l.f.tell(lint(whole))
 
 	const first = "TestAdd passed, TestLint passed, TestLogin failed, TestSub passed"
 	if got := l.outcomes(run); got != first {
@@ -205,20 +200,9 @@ func TestConsumerReadsTestReports(t *testing.T) { //nolint:funlen // one story, 
 		t.Errorf("the repository lists %v, want %v", names, want)
 	}
 
-	// The same world, from its log and its blobs.
-	saved := l.f.do(http.MethodGet, "/_twin/events", "", "")
-	again := newLogTwin(t, dir, []byte(saved.body), l.f.twin.ReadClock().Now)
-	if got := again.outcomes(run); got != second {
-		t.Errorf("loaded again %q, want %q", got, second)
-	}
-
 	alice(http.MethodDelete, fmt.Sprintf("%s/%d", apiRuns, run), http.StatusNoContent)
 	if left := l.artifacts(apiArtifacts); len(left) != 2 || left[0].Name != world.TestReport {
 		t.Errorf("with the run deleted the repository has %+v", left) // the base world's
-	}
-	again.advance(90 * 24 * time.Hour)
-	if got := again.outcomes(run); got != "" {
-		t.Errorf("after 90 days: %q", got)
 	}
 }
 
@@ -265,13 +249,13 @@ func (l logReader) linkEnds(path string) {
 }
 
 // TestArtifactControl: what the control plane refuses, before anything is recorded or
-// stored, and that a zip too large for its event is stored with it.
+// stored, and that a large zip is stored.
 func TestArtifactControl(t *testing.T) {
 	t.Parallel()
-	l := newLogTwin(t, t.TempDir(), world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	l := newLogTwin(t, twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	_, jobs := l.tellRun(job("build", "") + "," + job("lint", ""))
 	l.report(jobs["build"], `"status":"in_progress"`)
-	before := l.f.twin.Status().Seq
+	before, stored := l.f.twin.Status().Seq, l.f.twin.Stored(t)
 	var text strings.Builder
 	for i := range 3000 {
 		fmt.Fprintln(&text, digest.FromString(strconv.Itoa(i)))
@@ -291,7 +275,7 @@ func TestArtifactControl(t *testing.T) {
 		{build + "&name=a&retention_days=401", small, http.StatusUnprocessableEntity, "from 1 to 400"},
 		{build, small, http.StatusUnprocessableEntity, "is no name"},
 		{build + "&name=a", "<xml/>", http.StatusUnprocessableEntity, "isn't one"},
-		{build + "&name=a", strings.Repeat("a", blob.InlineMax+1), http.StatusUnprocessableEntity, "isn't one"},
+		{build + "&name=a", strings.Repeat("a", 1<<20), http.StatusUnprocessableEntity, "isn't one"},
 		{"?job=1&name=a", small, http.StatusUnprocessableEntity, "job 1"},
 		{fmt.Sprintf("?job=%d&name=a", jobs["lint"]), small, http.StatusUnprocessableEntity, "no runner has started it"},
 	} {
@@ -300,10 +284,10 @@ func TestArtifactControl(t *testing.T) {
 		}
 	}
 	if now := l.f.twin.Status().Seq; now != before {
-		t.Errorf("%d events were recorded", now-before)
+		t.Errorf("%d writes were recorded", now-before)
 	}
-	if r := l.f.do(http.MethodGet, blobPath+digest.FromString(strings.Repeat("a", blob.InlineMax+1)).String(), "", ""); r.status != http.StatusNotFound {
-		t.Errorf("what was refused is stored: %d", r.status)
+	if n := l.f.twin.Stored(t); n != stored {
+		t.Errorf("what was refused is stored: %d blobs, and there were %d", n, stored)
 	}
 	if r := l.f.do(http.MethodPost, artifactControl+build+"&name=a", "", large); r.status != http.StatusCreated {
 		t.Fatalf("a large one: %d %s", r.status, r.body)
@@ -322,7 +306,7 @@ func TestArtifactControl(t *testing.T) {
 // nowhere. A rule can fail a download, and the next is good.
 func TestArtifactIsSentWithoutTheTwin(t *testing.T) {
 	t.Parallel()
-	l := newLogTwin(t, t.TempDir(), world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	l := newLogTwin(t, twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	_, jobs := l.tellRun(job("build", ""))
 	var out bytes.Buffer
 	z := zip.NewWriter(&out)
@@ -343,7 +327,7 @@ func TestArtifactIsSentWithoutTheTwin(t *testing.T) {
 	}
 	a := l.artifacts(apiArtifacts)[0]
 	path := strings.TrimPrefix(a.DownloadURL, l.f.srv.URL)
-	if r := l.f.do(http.MethodPost, "/_twin/faults", "", `{"path":"/_artifacts/**","times":1,"effect":"service_unavailable"}`); r.status != http.StatusOK {
+	if r := l.f.do(http.MethodPost, "/__control/faults", "", `{"path":"/_artifacts/**","times":1,"effect":"service_unavailable"}`); r.status != http.StatusOK {
 		t.Fatalf("the rule: %d %s", r.status, r.body)
 	}
 	link := l.link(path)
@@ -376,7 +360,7 @@ func TestArtifactIsSentWithoutTheTwin(t *testing.T) {
 // https://docs.github.com/en/actions/tutorials/store-and-share-data#passing-data-between-jobs-in-a-workflow
 func TestJobReadsAnArtifact(t *testing.T) {
 	t.Parallel()
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	sha := j.head(world.RepoAPI, "main")
 	first := j.run(world.Alice, world.RepoAPI, "push", sha, "main", "")
 	j.report(world.RepoAPI, first, `"conclusion":"success",`+jobRunner+`,"artifacts":[{"name":"dist","files":{"app.js":"1"}}]`)

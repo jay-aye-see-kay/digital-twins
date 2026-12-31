@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // A repository's branches (card 110, docs/domain-git.md#branches): listed,
@@ -34,20 +34,20 @@ const (
 var errNothingToMerge = errors.New("nothing to merge")
 
 // branches are the branches of a repository the viewer can read.
-func (s *service) branches(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo) (prproj.Branches, error) {
+func (s *service) branches(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo) (prdb.Branches, error) {
 	b, err := s.pulls.Branches(ctx, v, r.FullName())
-	if errors.Is(err, prproj.ErrNotFound) {
-		return prproj.Branches{}, x.notFound()
+	if errors.Is(err, prdb.ErrNotFound) {
+		return prdb.Branches{}, x.notFound()
 	}
 	if err != nil {
-		return prproj.Branches{}, fmt.Errorf("branches: %w", err)
+		return prdb.Branches{}, fmt.Errorf("branches: %w", err)
 	}
 	return b, nil
 }
 
 // protectedKnown refuses by name to say whether branches are protected where one
 // of them has no protection rule but a ruleset holds it (R18).
-func (x *exchange) protectedKnown(b prproj.Branches, names ...string) error {
+func (x *exchange) protectedKnown(b prdb.Branches, names ...string) error {
 	for _, name := range names {
 		if b.RulesetOnly[name] {
 			return x.notImplemented("whether GitHub calls a branch protected that only a ruleset holds (" + name + ", R18)")
@@ -62,9 +62,9 @@ func (x *exchange) protectedKnown(b prproj.Branches, names ...string) error {
 // (believed, from GitHub's earlier docs of the field: off, non_admins,
 // everyone).
 // This summary schema has no strict field.
-func (s *service) branchProtection(ctx context.Context, v auth.Viewer, b prproj.Branches, name string) (*obj, error) {
+func (s *service) branchProtection(ctx context.Context, v auth.Viewer, b prdb.Branches, name string) (*obj, error) {
 	protected := b.Protected[name]
-	var rule prproj.BranchRule
+	var rule prdb.BranchRule
 	if protected {
 		var err error
 		rule, _, err = s.pulls.BranchRule(ctx, v, b.RepoID, name)
@@ -141,7 +141,7 @@ func (s *service) ReposListBranches(ctx context.Context, params oas.ReposListBra
 }
 
 // shortBranch is a branch as the list endpoint shows it.
-func (s *service) shortBranch(ctx context.Context, x *exchange, v auth.Viewer, b prproj.Branches, repoURL, name string, showProtection bool) (*obj, error) {
+func (s *service) shortBranch(ctx context.Context, x *exchange, v auth.Viewer, b prdb.Branches, repoURL, name string, showProtection bool) (*obj, error) {
 	if err := x.protectedKnown(b, name); err != nil {
 		return nil, err
 	}
@@ -162,7 +162,7 @@ func (s *service) shortBranch(ctx context.Context, x *exchange, v auth.Viewer, b
 // branchWithProtection is a branch as get-branch and rename-branch show it:
 // its tip as a listed commit, its links and its protection (captured:
 // git-rest 300 and 329, to a reader too: 301).
-func (s *service) branchWithProtection(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, b prproj.Branches, name string) (*oas.BranchWithProtection, error) {
+func (s *service) branchWithProtection(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, b prdb.Branches, name string) (*oas.BranchWithProtection, error) {
 	tip, ok := b.Store.Tip(name)
 	if !ok {
 		return nil, fmt.Errorf("%w: branch %s", errWrittenMissing, name)

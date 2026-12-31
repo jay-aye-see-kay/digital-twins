@@ -11,15 +11,15 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Card 108: a repository's git objects over GraphQL. Repository.object finds
 // one by oid or by a rev-parse expression, and each kind is modelled from
 // the object's bytes: a blob's content, a tree's entries, an annotated tag's
-// header, and a commit through the projection's commit read. A tree entry's
+// header, and a commit through the state's commit read. A tree entry's
 // object, a tag's target and a commit's tree are read lazily, so a query
 // pays only for the objects it asks for.
 
@@ -53,7 +53,7 @@ func (rr repositoryResolver) Object(ctx context.Context, obj *model.Repository, 
 	if oid != nil {
 		o, ok := g.Store.Object(*oid)
 		if !ok {
-			return nil, nil //nolint:nilnil // no such object is null
+			return nil, nil
 		}
 		return rr.r.objectModel(ctx, obj, g, o, "")
 	}
@@ -63,13 +63,13 @@ func (rr repositoryResolver) Object(ctx context.Context, obj *model.Repository, 
 	}
 	if rev == "HEAD" {
 		if obj.DefaultBranchRef == nil {
-			return nil, nil //nolint:nilnil // an empty repository's HEAD names nothing
+			return nil, nil
 		}
 		rev = obj.DefaultBranchRef.Name
 	}
 	o, ok := g.Resolve(rev)
 	if !ok {
-		return nil, nil //nolint:nilnil // a name that resolves to nothing is null
+		return nil, nil
 	}
 	if !hasPath {
 		return rr.r.objectModel(ctx, obj, g, o, "")
@@ -142,7 +142,7 @@ func walkPath(store *gitmodel.Store, o gitmodel.Object, path string) (gitmodel.O
 // below its commit's root, which its entries' paths start with ("" for the
 // root, or for a tree found by oid, whose entries' paths are then their
 // names: believed).
-func (r *Resolver) objectModel(ctx context.Context, repo *model.Repository, g prproj.GitObjects, o gitmodel.Object, dir string) (model.GitObject, error) {
+func (r *Resolver) objectModel(ctx context.Context, repo *model.Repository, g prdb.GitObjects, o gitmodel.Object, dir string) (model.GitObject, error) {
 	switch o.Kind {
 	case gitmodel.KindBlob:
 		return blobModel(repo, g.RepoID, o)
@@ -224,7 +224,7 @@ func fileExtension(name string) *string {
 }
 
 // tagModel is an annotated tag; its target is read lazily.
-func tagModel(repo *model.Repository, t prproj.Tag) *model.Tag {
+func tagModel(repo *model.Repository, t prdb.Tag) *model.Tag {
 	m := &model.Tag{
 		ID: ids.NodeGitObject(ids.Tag, t.RepoID, t.SHA), Oid: t.SHA, AbbreviatedOid: t.SHA[:7],
 		Name: t.Name, Message: &t.Message, Repository: repo,
@@ -249,7 +249,7 @@ func (tr treeEntryResolver) Object(ctx context.Context, obj *model.TreeEntry) (m
 	}
 	o, ok := g.Store.Object(obj.Oid)
 	if !ok {
-		return nil, nil //nolint:nilnil // a submodule's commit is null
+		return nil, nil
 	}
 	dir := ""
 	if obj.Path != nil {
@@ -281,20 +281,20 @@ func (tr tagResolver) Target(ctx context.Context, obj *model.Tag) (model.GitObje
 }
 
 // commitRepo is the repository of a commit model, and the commit as the
-// projection reads it.
-func (cr commitResolver) commitRepo(ctx context.Context, obj *model.Commit) (*model.Repository, prproj.Commit, error) {
+// state reads it.
+func (cr commitResolver) commitRepo(ctx context.Context, obj *model.Commit) (*model.Repository, prdb.Commit, error) {
 	repoID, sha, err := ids.ParseCommitNode(obj.ID)
 	if err != nil {
-		return nil, prproj.Commit{}, fmt.Errorf("%w: %q is not a commit's node ID", ErrUnexpected, obj.ID)
+		return nil, prdb.Commit{}, fmt.Errorf("%w: %q is not a commit's node ID", ErrUnexpected, obj.ID)
 	}
 	v := viewerOf(ctx)
 	c, err := cr.r.pulls.Commit(ctx, v, repoID, sha)
 	if err != nil {
-		return nil, prproj.Commit{}, fail(err, "Could not resolve to a Commit.")
+		return nil, prdb.Commit{}, fail(err, "Could not resolve to a Commit.")
 	}
 	repo, err := cr.r.reader.RepoByID(ctx, v, repoID)
 	if err != nil {
-		return nil, prproj.Commit{}, fail(err, "Could not resolve to a Repository.")
+		return nil, prdb.Commit{}, fail(err, "Could not resolve to a Repository.")
 	}
 	m, err := repoModel(repo, v)
 	return m, c, err
@@ -342,5 +342,5 @@ func (cr commitResolver) Signature(ctx context.Context, obj *model.Commit) (mode
 			return nil, notImplementedArg("Commit.signature of a signed commit")
 		}
 	}
-	return nil, nil //nolint:nilnil // an unsigned commit's signature is null
+	return nil, nil
 }

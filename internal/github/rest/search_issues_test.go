@@ -10,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Issue and label search (card 098, docs/domain-issues.md#search) on the
@@ -77,7 +80,7 @@ func TestSearchIssuesQualifiers(t *testing.T) {
 }
 
 // TestSearchReviewRequested exercises direct and team requests from the live
-// projection (believed: GitHub's Searching issues and pull requests docs).
+// state (believed: GitHub's Searching issues and pull requests docs).
 func TestSearchReviewRequested(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -109,7 +112,7 @@ func TestSearchReviewRequested(t *testing.T) {
 func TestSearchSecretTeamReviewRequested(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"team_repo_added","payload":{"org":"acme","team":"security","repo":"acme/api","permission":"read"}}`)
+	f.tell(write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "security", Repo: "acme/api", Permission: orgdomain.Read}))
 	wantStatus(t, f.send(http.MethodPost, world.Owner, reviewers7, `{"team_reviewers":["security"]}`), http.StatusCreated, "")
 	const scope = "repo:acme/api is:pr is:open "
 	for _, c := range []struct{ viewer, query, want string }{
@@ -131,8 +134,7 @@ func TestSearchStatusRESTInstallationPermissions(t *testing.T) {
 	f := newBase(t)
 	in := f.installationOn(world.CIApp, world.Org)
 	for _, g := range []string{"checks", "statuses"} {
-		f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":%q,"login":%q,"installation":%d,"permissions":{%q:"read"}}}`,
-			"status-search-"+g, world.CIApp+"[bot]", in, g))
+		f.tell(write.By("twin", orgdomain.TokenIssued{Token: "status-search-" + g, Login: world.CIApp + "[bot]", Installation: in, Permissions: map[string]string{g: "read"}}))
 	}
 
 	const base = "/search/issues?q="
@@ -358,7 +360,7 @@ func TestSearchLabels(t *testing.T) {
 func TestSearchIssuesDelay(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"twin","type":"consistency_set","payload":{"search_delay":30}}`)
+	f.tell(write.By("twin", consistency.ConsistencySet{SearchDelay: new(30)}))
 	r := f.send(http.MethodPost, world.Alice, "/repos/acme/api/issues", `{"title":"Searchable later"}`)
 	wantStatus(t, r, http.StatusCreated, "")
 	number := num(t, r.object(t), "number")
@@ -369,14 +371,14 @@ func TestSearchIssuesDelay(t *testing.T) {
 	if got := fmt.Sprint(numbers(t, f.get(world.Alice, "/repos/acme/api/issues?state=all&direction=asc&per_page=100"))); !strings.Contains(got, strconv.Itoa(number)) {
 		t.Errorf("the list lacks the issue: %s", got)
 	}
-	f.append(`{"actor":"twin","type":"consistency_set","payload":{"search_delay":0}}`)
-	if _, _, err := f.tw.AdvanceClock(26 * time.Second); err != nil {
+	f.tell(write.By("twin", consistency.ConsistencySet{SearchDelay: new(0)}))
+	if _, err := f.tw.AdvanceClock(26 * time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if got := find(); len(got) != 0 {
 		t.Errorf("found before the delay, though it was set to 0 since: %v", got)
 	}
-	if _, _, err := f.tw.AdvanceClock(3 * time.Second); err != nil {
+	if _, err := f.tw.AdvanceClock(3 * time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if got := fmt.Sprint(find()); got != fmt.Sprintf("[acme/api#%d]", number) {

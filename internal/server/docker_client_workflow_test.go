@@ -20,15 +20,15 @@ import (
 // Skipped where there is no daemon, or where the daemon can't reach the twin on
 // this machine's loopback. Offline and believed, not a recording; it isn't in the
 // contract registry, whose rows can't be skipped.
-func TestRealDockerPushesAndPulls(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestRealDockerPushesAndPulls(t *testing.T) {
 	t.Parallel()
 	docker := dockertest.New(t)
 	app := newHookApp(t)
 	h := newPackageHooks(t, app.srv.URL)
-	deliver(t, h.f, "") // the App's own events
+	deliver(t, h.f, "") // the App's own writes
 	app.received()
 	var asked atomic.Int64
-	registry := container.New(h.f.twin, "")
+	registry := container.New(h.f.twin.Twin, "")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked.Add(1)
 		registry.ServeHTTP(w, r)

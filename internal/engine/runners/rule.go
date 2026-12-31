@@ -1,35 +1,29 @@
-// Package runners is the event-log domain of runner rules: a harness's word for who
+// Package runners is the module of runner rules: a harness's word for who
 // runs a twin's jobs, and how each goes. "Jobs matching this start after 5 seconds
 // and end like so after 30". The twin plays the service, which makes jobs and never
 // runs one, so without a rule a job waits, as on the service with no runner.
 //
 // It knows no service. A twin tells it which jobs wait, are started and are over
-// (Domain.Wait, Start, Over), from its own domain's Apply, and makes its own events
-// of what is due (Domain.Next), from its own Wake. What a job ends with, its
+// (Wait, Start, Over), as its own module changes them, and makes its own writes
+// of what is due (Next), in a deadline of its own. What a job ends with, its
 // outcome, is a type of the twin's, O. docs/runners.md has the decisions.
 package runners
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types.
+// Write types.
 const (
-	TypeScripted eventlog.Type = "runner_scripted"
-	TypeCleared  eventlog.Type = "runners_cleared"
+	TypeScripted write.Type = "runner_scripted"
+	TypeCleared  write.Type = "runners_cleared"
 )
-
-// Types are the event types, for a twin's projection: no table is made of them
-// (projection.Tableless).
-func Types() []eventlog.Type { return []eventlog.Type{TypeScripted, TypeCleared} }
 
 // MaxSeconds is the longest a rule may wait before a job's start, or its end: a
 // year, well past what either service lets a job wait or run, so that a typo fails
@@ -46,11 +40,11 @@ type Rule[O any] struct {
 	Labels []string `json:"labels,omitempty"`
 	rules.Window
 	// Share is of how many of those in its window the rule is for, as a part of 1: 0.1 is one
-	// in ten, each drawn by itself (InForce.InWindow). Left out it is for all of them.
+	// in ten, each drawn by itself. Left out it is for all of them.
 	Share *float64 `json:"share,omitempty"`
 	// Seed draws others with the same Share. What is drawn depends on nothing but what the
 	// rule says and how many jobs it matched before: on no other rule, and not on the twin's
-	// own seed, which a saved log doesn't have.
+	// own seed.
 	Seed uint64 `json:"seed,omitempty"`
 	// Runner is the runner that takes them, by its name in the service's words, for a twin
 	// whose runners have names: a "*" in it stands for any text (Like). What a job then
@@ -95,11 +89,11 @@ func Like(pattern, s string) bool {
 	return strings.HasSuffix(s, parts[last])
 }
 
-// Validate reports what is wrong with the rule, wrapping eventlog.ErrInvalid. The
-// twin checks the rest (New).
+// Validate reports what is wrong with the rule, wrapping write.ErrInvalid. The
+// twin checks the rest (Module).
 func (r Rule[O]) Validate() error {
 	bad := func(format string, args ...any) error {
-		return fmt.Errorf("%w: runner rule: %s", eventlog.ErrInvalid, fmt.Sprintf(format, args...))
+		return fmt.Errorf("%w: runner rule: %s", write.ErrInvalid, fmt.Sprintf(format, args...))
 	}
 	switch {
 	case slices.Contains(r.Labels, ""):
@@ -120,22 +114,13 @@ func (r Rule[O]) Validate() error {
 	return nil
 }
 
-// draws is what the rule draws its share from.
-func (r Rule[O]) draws() *rng.Source {
-	if r.Share == nil {
-		return nil
-	}
-	said, _ := json.Marshal(r) //nolint:errchkjson // the event that scripted it was written so
-	return rng.New(r.Seed).Fork(string(said))
-}
-
-// Scripted adds a rule. Its sequence number is the rule's ID.
+// Scripted adds a rule. Its number is the rule's ID.
 type Scripted[O any] struct {
 	Rule[O]
 }
 
-// EventType implements eventlog.Payload.
-func (Scripted[O]) EventType() eventlog.Type { return TypeScripted }
+// WriteType implements write.Payload.
+func (Scripted[O]) WriteType() write.Type { return TypeScripted }
 
 // Blobs implements blob.Namer: those of the outcome, if it names any.
 func (p Scripted[O]) Blobs() []blob.Ref {
@@ -148,16 +133,16 @@ func (p Scripted[O]) Blobs() []blob.Ref {
 	return nil
 }
 
-// Unstepped implements eventlog.Unstepped: a rule isn't a write on the service, so
-// it doesn't move a step clock.
+// Unstepped implements write.Unstepped: a rule isn't a write on the service, so
+// it doesn't step the clock.
 func (Scripted[O]) Unstepped() {}
 
 // Cleared removes every rule scripted before it. A job no rule had started waits
 // again, and one that a rule started ends as that rule says.
 type Cleared struct{}
 
-// EventType implements eventlog.Payload.
-func (Cleared) EventType() eventlog.Type { return TypeCleared }
+// WriteType implements write.Payload.
+func (Cleared) WriteType() write.Type { return TypeCleared }
 
-// Unstepped implements eventlog.Unstepped.
+// Unstepped implements write.Unstepped.
 func (Cleared) Unstepped() {}

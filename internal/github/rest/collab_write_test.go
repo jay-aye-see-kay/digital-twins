@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // inviteErin has the owner invite erin to a repository and returns the
@@ -35,11 +36,11 @@ func idOf(t *testing.T, body map[string]any) int64 {
 // organisation is one CollaboratorInvited and a 201 with the invitation, as
 // the lists show it but without expired, and its URL in Location (captured:
 // org-reads 056); adding them again is the same invitation, with nothing
-// appended.
+// written.
 func TestAddCollaboratorInvites(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Owner, "/repos/acme/ops/collaborators/erin", `{"permission":"pull"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.CollaboratorInvited{Repo: "acme/ops", User: "erin", Permission: orgdomain.Read}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -69,14 +70,14 @@ func TestAddCollaboratorInvites(t *testing.T) {
 		t.Errorf("a pending invitee reads the repository: %d", got.Status)
 	}
 
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Owner, "/repos/acme/ops/collaborators/erin", `{"permission":"pull"}`)
 	})
 	wantStatus(t, r, http.StatusCreated, "")
 	if idOf(t, r.object(t)) != id {
 		t.Errorf("inviting again made another invitation: %s", r.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Owner, "/repos/acme/ops/collaborators/erin", `{"permission":"push"}`)
 	})
 	wantStatus(t, r, http.StatusNotImplemented, "")
@@ -88,7 +89,7 @@ func TestAddCollaboratorInvites(t *testing.T) {
 func TestAddCollaboratorGrants(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Owner, "/repos/acme/billing/collaborators/bob", `{"permission":"push"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.CollaboratorAdded{Repo: "acme/billing", User: "bob", Permission: orgdomain.Write}})
 	if r.Status != http.StatusNoContent || r.Raw != "" {
@@ -97,23 +98,23 @@ func TestAddCollaboratorGrants(t *testing.T) {
 	wantPermission(t, f, "acme/billing", "bob", "write")
 
 	// No body is GitHub's default, push.
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/repos/acme/billing/collaborators/bob", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/repos/acme/billing/collaborators/bob", "") })
 	wantStatus(t, r, http.StatusNoContent, "")
 
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Owner, "/repos/acme/billing/collaborators/bob", `{"permission":"maintain"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.CollaboratorPermissionChanged{Repo: "acme/billing", User: "bob", Permission: orgdomain.Maintain}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	wantPermission(t, f, "acme/billing", "bob", "maintain")
 
 	// An outside collaborator already has a grant, so it changes too.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Owner, "/repos/acme/billing/collaborators/dave", `{"permission":"triage"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.CollaboratorPermissionChanged{Repo: "acme/billing", User: "dave", Permission: orgdomain.Triage}})
 	wantStatus(t, r, http.StatusNoContent, "")
 
 	// A user's repository has write collaborators only, whatever was sent.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, "frank", "/repos/frank/dotfiles/collaborators/erin", `{"permission":"admin"}`)
 	}, twintest.Want{Actor: "frank", Payload: orgdomain.CollaboratorInvited{Repo: "frank/dotfiles", User: "erin", Permission: orgdomain.Write}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -152,7 +153,7 @@ func TestAddCollaboratorRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, c.login, "/repos/"+c.repo+"/collaborators/"+c.user, c.body) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, c.login, "/repos/"+c.repo+"/collaborators/"+c.user, c.body) })
 			wantStatus(t, r, c.status, c.message)
 		})
 	}
@@ -164,7 +165,7 @@ func TestAddCollaboratorRefusals(t *testing.T) {
 func TestRemoveCollaborator(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodDelete, world.Owner, "/repos/acme/billing/collaborators/dave", "")
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.CollaboratorRemoved{Repo: "acme/billing", User: "dave"}})
 	if r.Status != http.StatusNoContent || r.Raw != "" {
@@ -173,10 +174,10 @@ func TestRemoveCollaborator(t *testing.T) {
 	if got := f.get("dave", "/repos/acme/billing"); got.Status != http.StatusNotFound {
 		t.Errorf("a removed outside collaborator reads the private repository: %d", got.Status)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/repos/acme/billing/collaborators/dave", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/repos/acme/billing/collaborators/dave", "") })
 	wantStatus(t, r, http.StatusNoContent, "")
 
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodDelete, "alice", "/repos/acme/api/collaborators/alice", "")
 	}, twintest.Want{Actor: "alice", Payload: orgdomain.CollaboratorRemoved{Repo: "acme/api", User: "alice"}})
 	wantStatus(t, r, http.StatusNoContent, "")
@@ -194,7 +195,7 @@ func TestRemoveCollaborator(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, c.login, "/repos/"+c.repo+"/collaborators/"+c.user, "") })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, c.login, "/repos/"+c.repo+"/collaborators/"+c.user, "") })
 			wantStatus(t, r, c.status, "")
 		})
 	}
@@ -204,7 +205,7 @@ func TestRemoveCollaborator(t *testing.T) {
 // removing a collaborator cancels the invitations they sent (believed).
 func TestRemovingAnInviterCancelsTheirInvitations(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"collaborator_added","payload":{"repo":"acme/billing","user":"bob","permission":"admin"}}`)
+	f.tell(write.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/billing", User: "bob", Permission: orgdomain.CreatorGrant}))
 	r := f.send(http.MethodPut, "bob", "/repos/acme/billing/collaborators/erin", `{"permission":"pull"}`)
 	wantStatus(t, r, http.StatusCreated, "")
 	if got := f.get(world.Owner, "/repos/acme/billing/invitations").list(t); len(got) != 1 {
@@ -228,7 +229,7 @@ func TestInvitationLifecycle(t *testing.T) {
 	path := fmt.Sprintf("/repos/acme/ops/invitations/%d", id)
 
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Owner, path, `{"permissions":"maintain"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.CollaboratorInvitationChanged{Repo: "acme/ops", User: "erin", Permission: orgdomain.Maintain}})
 	wantStatus(t, r, http.StatusOK, "")
@@ -236,15 +237,15 @@ func TestInvitationLifecycle(t *testing.T) {
 		t.Errorf("body: %s", r.Raw)
 	}
 	for _, body := range []string{`{"permissions":"maintain"}`, `{}`, ""} {
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, path, body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, path, body) })
 		wantStatus(t, r, http.StatusOK, "")
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, path, `{"permissions":"moderate"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, path, `{"permissions":"moderate"}`) })
 	wantStatus(t, r, http.StatusNotImplemented, "")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, "alice", path, `{"permissions":"read"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, "alice", path, `{"permissions":"read"}`) })
 	wantStatus(t, r, http.StatusForbidden, msgNeedRepoAdmin)
 	// The ID must be one of the repository's.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Owner, fmt.Sprintf("/repos/acme/api/invitations/%d", id), `{"permissions":"read"}`)
 	})
 	wantStatus(t, r, http.StatusNotFound, "Not Found")
@@ -252,9 +253,9 @@ func TestInvitationLifecycle(t *testing.T) {
 	// Only the invitee may accept: anyone else is told there's no such
 	// invitation.
 	accept := fmt.Sprintf("/user/repository_invitations/%d", id)
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, "dave", accept, "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, "dave", accept, "") })
 	wantStatus(t, r, http.StatusNotFound, "Not Found")
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, "erin", accept, "")
 	}, twintest.Want{Actor: "erin", Payload: orgdomain.CollaboratorInvitationAccepted{Repo: "acme/ops", User: "erin"}})
 	if r.Status != http.StatusNoContent || r.Raw != "" {
@@ -272,7 +273,7 @@ func TestInvitationLifecycle(t *testing.T) {
 		{http.MethodDelete, world.Owner, path},
 		{http.MethodPatch, world.Owner, path},
 	} {
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, c.login, c.path, "") })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, c.login, c.path, "") })
 		wantStatus(t, r, http.StatusNotFound, "Not Found")
 	}
 }
@@ -283,16 +284,16 @@ func TestInvitationCancelAndDecline(t *testing.T) {
 	f := newBase(t)
 	var r reply
 	id := f.inviteErin("acme/billing", "")
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodDelete, world.Owner, fmt.Sprintf("/repos/acme/billing/invitations/%d", id), "")
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.CollaboratorInvitationRemoved{Repo: "acme/billing", User: "erin"}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	id = f.inviteErin("acme/billing", "")
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodDelete, world.Owner, fmt.Sprintf("/user/repository_invitations/%d", id), "")
 	})
 	wantStatus(t, r, http.StatusNotFound, "Not Found")
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodDelete, "erin", fmt.Sprintf("/user/repository_invitations/%d", id), "")
 	}, twintest.Want{Actor: "erin", Payload: orgdomain.CollaboratorInvitationDeclined{Repo: "acme/billing", User: "erin"}})
 	wantStatus(t, r, http.StatusNoContent, "")
@@ -310,7 +311,7 @@ func TestInvitationCancelAndDecline(t *testing.T) {
 func TestInvitationExpiry(t *testing.T) {
 	f := newBase(t)
 	id := f.inviteErin("acme/ops", "")
-	if _, _, err := f.tw.AdvanceClock(orgdomain.InvitationLifetime); err != nil {
+	if _, err := f.tw.AdvanceClock(orgdomain.InvitationLifetime); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.get("erin", "/user/repository_invitations").list(t); len(got) != 1 || got[0]["expired"] != true {
@@ -318,11 +319,11 @@ func TestInvitationExpiry(t *testing.T) {
 	}
 	path := fmt.Sprintf("/user/repository_invitations/%d", id)
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, "erin", path, "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, "erin", path, "") })
 	wantStatus(t, r, http.StatusNotFound, "Not Found")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/repos/acme/ops/collaborators/erin", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/repos/acme/ops/collaborators/erin", "") })
 	wantStatus(t, r, http.StatusNotImplemented, "")
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodDelete, "erin", path, "")
 	}, twintest.Want{Actor: "erin", Payload: orgdomain.CollaboratorInvitationDeclined{Repo: "acme/ops", User: "erin"}})
 	wantStatus(t, r, http.StatusNoContent, "")
@@ -334,13 +335,13 @@ func TestInvitationExpiry(t *testing.T) {
 func TestMemberBelowBasePermission(t *testing.T) {
 	f := newBase(t)
 	const path = "/repos/acme/ops/collaborators/"
-	f.append(`{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","default_repository_permission":"write"}}`)
+	f.tell(write.By("owen", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.Write)}))
 	for user, body := range map[string]string{
 		world.Dana: `{"permission":"pull"}`,   // no grant of her own yet
 		world.Bob:  `{"permission":"triage"}`, // a collaborator
 	} {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+user, body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+user, body) })
 		name := map[string]string{world.Dana: "read", world.Bob: "triage"}[user]
 		wantStatus(t, r, http.StatusUnprocessableEntity, "Cannot assign "+user+" permission of "+name)
 	}
@@ -358,12 +359,12 @@ func TestRepoInvitationLimit(t *testing.T) {
 		wantStatus(t, f.send(http.MethodDelete, world.Owner, fmt.Sprintf("/repos/acme/ops/invitations/%d", id), ""), http.StatusNoContent, "")
 	}
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/repos/acme/ops/collaborators/erin", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/repos/acme/ops/collaborators/erin", "") })
 	wantStatus(t, r, http.StatusUnprocessableEntity, msgValidationFailed)
 	wantStatus(t, f.send(http.MethodPut, world.Owner, "/repos/acme/ops/collaborators/dana", ""), http.StatusNoContent, "")
 	f.inviteErin("acme/api", "")
 	// A day on, the first no longer counts.
-	if _, _, err := f.tw.AdvanceClock(24 * time.Hour); err != nil {
+	if _, err := f.tw.AdvanceClock(24 * time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	f.inviteErin("acme/ops", "")
@@ -398,11 +399,11 @@ func TestRemovedCollaboratorIsUnassigned(t *testing.T) {
 // of a private repository, which isn't modelled; a public one's stays.
 func TestRemoveCollaboratorWithFork(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"org_setting_changed","payload":{"org":"acme","members_can_fork_private_repositories":true}}`)
-	f.append(`{"actor":"bob","type":"repo_forked","payload":{"source":"acme/ops","owner":"bob","name":"ops"}}`)
-	f.append(`{"actor":"alice","type":"repo_forked","payload":{"source":"acme/api","owner":"alice","name":"api"}}`)
+	f.tell(write.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanForkPrivateRepos: new(true)}))
+	f.tell(write.By("bob", orgdomain.RepoForked{Source: "acme/ops", Owner: "bob", Name: "ops"}))
+	f.tell(write.By("alice", orgdomain.RepoForked{Source: "acme/api", Owner: "alice", Name: "api"}))
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/repos/acme/ops/collaborators/bob", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/repos/acme/ops/collaborators/bob", "") })
 	wantStatus(t, r, http.StatusNotImplemented, "")
 	wantStatus(t, f.send(http.MethodDelete, world.Owner, "/repos/acme/api/collaborators/alice", ""), http.StatusNoContent, "")
 	wantStatus(t, f.get(world.Alice, "/repos/alice/api"), http.StatusOK, "")

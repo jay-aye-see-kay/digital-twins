@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -23,7 +23,7 @@ const (
 
 	LedgerPull = 1 // acme/ledger's open pull request, alice's
 
-	// ReviewerHookURL is where the committed seed's webhook points: loopback,
+	// ReviewerHookURL is where the story's webhook points: loopback,
 	// so nothing leaves the machine. AppReviewer takes another.
 	ReviewerHookURL = "http://127.0.0.1:8181/webhook"
 	// ReviewerHookSecret is its webhook's secret, which signs its deliveries.
@@ -37,7 +37,7 @@ func ReviewerPermissions() map[string]string {
 
 // AppReviewer is the base world and the app-reviewer story, its webhook
 // pointing at hookURL: a test's own listener, whose port it learns as it
-// starts. World.JSONL is its seed.
+// starts.
 func AppReviewer(hookURL string) (*story.World, error) {
 	w := Base()
 	tellAppReviewerTo(w, hookURL)
@@ -89,6 +89,6 @@ func tellAppReviewerTo(w *story.World, hookURL string) {
 	ledger.OpenPR(Alice, "Skip voided entries").Head("skip-voided").Body("A voided entry is zero.").Number()
 
 	// A private repository has branch protection on a paid plan only. Last, so
-	// that no other event's sequence moves.
+	// that no other write's sequence moves.
 	w.Do(orgdomain.HarnessActor, orgdomain.OrgPlanSet{Org: Org, Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10})
 }

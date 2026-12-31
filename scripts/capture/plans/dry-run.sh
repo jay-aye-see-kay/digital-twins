@@ -53,26 +53,14 @@ CONFIG
 
 for slug in $READER $WRITER; do
   "$WORK/app-key" "$slug" >"$WORK/keys/$slug.pem"
-  openssl rsa -in "$WORK/keys/$slug.pem" -pubout -out "$WORK/keys/$slug.pub" 2>/dev/null
 done
 grants='{"administration":"write","checks":"write","contents":"write","issues":"write","members":"read","merge_queues":"read","metadata":"read","pull_requests":"write","repository_hooks":"write","statuses":"write"}'
 events='["branch_protection_rule","create","delete","issue_comment","issues","label","merge_group","milestone","pull_request","pull_request_review","pull_request_review_comment","pull_request_review_thread","push","repository","repository_ruleset","status"]'
-{
-  for r in owner:owen author:alice reviewer:bob reader:dana outsider:erin; do
-    jq -nc --arg t "gho_dry_${r%%:*}" --arg l "${r#*:}" \
-      '{actor: "twin", type: "token_issued", payload: {token: $t, login: $l, scopes: (["gist", "repo", "user"] + (if $l == "owen" then ["admin:org", "admin:org_hook", "delete_repo"] else ["delete_repo", "read:org"] end)), oauth_client_id: "178c6fc778ccc68e1d6a"}}'
-  done
-  jq -nc '{actor: "owen", type: "repo_created", payload: {owner: "acme", name: "pages", visibility: "public", auto_init: true}}'
-  jq -nc '{actor: "owen", type: "repo_settings_changed", payload: {repo: "acme/api", allow_auto_merge: true}}'
-  jq -nc --arg s "$WRITER" --rawfile k "$WORK/keys/$WRITER.pub" --argjson p "$grants" --argjson e "$events" \
-    '{actor: "owen", type: "app_registered", payload: {slug: $s, name: $s, owner: "acme", client_id: "fake-client-cap-writer", public_key: $k, url: "https://example.com/cap-writer",
-      permissions: $p, events: $e, webhook: {url: "http://127.0.0.1:9/app", content_type: "json", secret: "fake-secret"}}}'
-  jq -nc --arg s "$WRITER" --argjson p "$grants" '{actor: "owen", type: "app_installed", payload: {app: $s, org: "acme", repository_selection: "all", permissions: $p}}'
-} >"$WORK/events.jsonl"
 
+put() { curl -sSf -o "$WORK/put.json" -X PUT --data-binary @- "$TWIN/__control/$1"; } # <path>, with the body from stdin
 serve() {
   : >"$1" # or the loop may read it before the background shell makes it
-  "$WORK/github-twin" -addr 127.0.0.1:0 -seed-file "$root/internal/world/base.jsonl" -clock wall 2>"$1" &
+  "$WORK/github-twin" --addr 127.0.0.1:0 --example-world --clock-run 2>"$1" &
   TWIN_PID=$!
   local addr=
   for _ in $(seq 1 200); do
@@ -85,10 +73,17 @@ serve() {
     cat "$1" >&2
     exit 1
   }
-  curl -sS --fail-with-body --data-binary @"$WORK/events.jsonl" "$TWIN/_twin/events" >"$WORK/seeded.json" || {
-    cat "$WORK/seeded.json" >&2
-    exit 1
-  }
+  for r in owner:owen author:alice reviewer:bob reader:dana outsider:erin; do
+    jq -nc --arg t "gho_dry_${r%%:*}" --arg l "${r#*:}" \
+      '{tokens: {($t): {scopes: (["gist", "repo", "user"] + (if $l == "owen" then ["admin:org", "admin:org_hook", "delete_repo"] else ["delete_repo", "read:org"] end))}}}' |
+      put "users/${r#*:}"
+  done
+  curl -sSf -o /dev/null -H "Authorization: Bearer gho_dry_owner" -d '{"name": "pages", "auto_init": true}' "$TWIN/orgs/acme/repos"
+  curl -sSf -o /dev/null -H "Authorization: Bearer gho_dry_owner" -X PATCH -d '{"allow_auto_merge": true}' "$TWIN/repos/acme/api"
+  jq -nc --arg s "$WRITER" --argjson p "$grants" --argjson e "$events" \
+    '{owner: "acme", name: $s, external_url: "https://example.com/cap-writer", permissions: $p, events: $e, webhook: {url: "http://127.0.0.1:9/app", content_type: "json", secret: "fake-secret"}}' |
+    put "apps/$WRITER"
+  jq -nc --argjson p "$grants" '{permissions: $p}' | put "apps/$WRITER/installations/acme"
   # The repository that the reading plans look at has a ruleset and a queue.
   jq -n '{name: "main", target: "branch", enforcement: "active", conditions: {ref_name: {include: ["~DEFAULT_BRANCH"], exclude: []}},
     rules: [{type: "deletion"}, {type: "merge_queue", parameters: {check_response_timeout_minutes: 5, grouping_strategy: "ALLGREEN", max_entries_to_build: 5, max_entries_to_merge: 5,
@@ -114,7 +109,7 @@ for name in "$@"; do
   mkdir -p "$WORK/$name"
   serve "$WORK/$name/twin.log"
   sed -n 's/^/client_id=/p' <<<"$(twin "/apps/$READER" | jq -r .id)" >"$WORK/keys/$READER.env"
-  echo client_id=fake-client-cap-writer >"$WORK/keys/$WRITER.env"
+  sed -n 's/^/client_id=/p' <<<"$(twin "/apps/$WRITER" | jq -r .client_id)" >"$WORK/keys/$WRITER.env"
   rc=0
   CAPTURE_TWIN=$TWIN CAPTURE_TWIN_KEYS=$WORK/keys CAPTURE_CONFIG=$WORK/config.env CAPTURE_ROOT=$WORK/$name \
     CAPTURE_UNDO_DIR=$WORK/$name CAPTURE_GH=/usr/bin/false PLAN_SUMMARY=$WORK/summary.jsonl \

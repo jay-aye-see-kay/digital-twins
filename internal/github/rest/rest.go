@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"net/http"
 	"strconv"
 	"strings"
@@ -26,7 +25,6 @@ import (
 	"github.com/ogen-go/ogen/openapi"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -35,13 +33,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/releaseasset"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ErrRouting means the route table and ogen's router disagree about a
@@ -62,7 +61,7 @@ type Clock interface {
 // choices (GET /zen's phrase). A twin's records each draw in the request's
 // read trace (twin.Draws).
 type Random interface {
-	IntN(n int) int
+	IntN(n int) (int, error)
 	// Token is the string of a new installation token, which none has or had.
 	Token(ctx context.Context) (string, error)
 	// Seed is 32 bytes for a name, of the twin's seed and the name alone: the same
@@ -70,30 +69,29 @@ type Random interface {
 	Seed(name string) [32]byte
 }
 
-// Writer is the one append function as a write operation reaches it
-// (twin.Writer): one event caused by the actor, stamped with the clock's now,
-// checked by the domains and applied to the projection before it returns, or
-// the domain's refusal. write.go is how an operation uses it.
+// Writer is the one write function as a write operation reaches it
+// (twin.Writer): one write caused by the actor, stamped with the clock's now,
+// checked by the domains and applied to the state before it returns, or
+// the check's refusal. write.go is how an operation uses it.
 type Writer interface {
-	Append(c orgproj.Credential, p eventlog.Payload) (eventlog.Event, error)
-	// AppendAll appends several, all or nothing, at the same second, and
+	Write(c orgdb.Credential, p write.Payload) (write.Write, error)
+	// WriteAll writes several, all or nothing, at the same second, and
 	// says which payload a refusal was of (card 091).
-	AppendAll(c orgproj.Credential, ps ...eventlog.Payload) ([]eventlog.Event, int, error)
+	WriteAll(c orgdb.Credential, ps ...write.Payload) ([]write.Write, int, error)
 }
 
 // Deliveries are the twin's webhook deliveries (twin.Deliveries), which the
-// projection doesn't hold: those of the webhook with the ID, an App's or a
+// state doesn't hold: those of the webhook with the ID, an App's or a
 // repository's or an organisation's own, oldest first, whatever their state. ok is
 // false for a twin that derives none.
 type Deliveries interface {
-	Of(hook int64) (of []webhook.Delivery, ok bool)
+	Of(hook int64) (of []webhook.Delivery, ok bool, err error)
 }
 
-// Feed is the twin's events feed (twin.Feed), which the projection doesn't hold:
-// the items a read may have now, whoever makes it, newest first. ok is false for
-// a twin that derives none.
+// Feed is the twin's events feed (feed.Feed).
 type Feed interface {
-	Seen() (items []feed.Item, ok bool)
+	Seen(ctx context.Context, of feed.Of, before int64) ([]feed.Item, error)
+	Bodies(ctx context.Context, items []feed.Item, version string) ([]json.RawMessage, error)
 }
 
 // Option is what a handler may be given besides what every one needs.
@@ -105,31 +103,22 @@ func WithDeliveries(d Deliveries) Option { return func(s *service) { s.deliverie
 
 // WithPackages serves the packages domain. Without it those operations are not
 // implemented, for a handler that is given the other two domains only.
-func WithPackages(r *pkgproj.Reader) Option { return func(s *service) { s.packages = r } }
+func WithPackages(r *pkgdb.Reader) Option { return func(s *service) { s.packages = r } }
 
 // WithFeed serves the events feed. Without it its operations are not
 // implemented, as for a twin that derives none.
 func WithFeed(f Feed) Option { return func(s *service) { s.feed = f } }
 
 // WithLogs gives links to the logs of GitHub Actions' jobs, which whoever serves the API
-// serves. Without it those operations are not implemented, as for a twin that has no
-// blob store.
+// serves. Without it those operations are not implemented.
 func WithLogs(l joblog.Links) Option { return func(s *service) { s.logs = &l } }
 
 // WithArtifacts gives links to the artifacts of workflow runs, as WithLogs does to logs.
 func WithArtifacts(l artifact.Links) Option { return func(s *service) { s.artifacts = &l } }
 
-// AssetStore is where an uploaded release asset's bytes are offered: kept if
-// the upload's event is recorded, and never there if it is refused
-// (blob.Store.Offer).
-type AssetStore interface {
-	Offer(data []byte) (r blob.Ref, withdraw func())
-}
-
-// WithReleaseAssets takes uploads of releases' assets into a store, and gives
-// links to download them, as WithLogs does to logs.
-func WithReleaseAssets(l releaseasset.Links, store AssetStore) Option {
-	return func(s *service) { s.assetLinks, s.assetStore = &l, store }
+// WithReleaseAssets gives links to download releases' assets, as WithLogs does to logs.
+func WithReleaseAssets(l releaseasset.Links) Option {
+	return func(s *service) { s.assetLinks = &l }
 }
 
 // Handler is the REST API as an http.Handler.
@@ -139,8 +128,8 @@ type Handler struct {
 	authn  *auth.Authenticator
 	meters *budget.Meters
 	routes *router
-	reader *orgproj.Reader
-	pulls  *prproj.Reader
+	reader *orgdb.Reader
+	pulls  *prdb.Reader
 	api    *oas.Server
 	// table is each operation's X-Accepted-OAuth-Scopes and what an
 	// installation token needs to call it.
@@ -156,7 +145,7 @@ type Handler struct {
 // decide what each viewer may see, and every write through writer. apiURL,
 // if not empty, is the origin API URLs are rooted at instead of the
 // request's.
-func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string, opts ...Option) (*Handler, error) {
+func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgdb.Reader, pulls *prdb.Reader, writer Writer, apiURL string, opts ...Option) (*Handler, error) {
 	table, err := loadTable()
 	if err != nil {
 		return nil, err
@@ -166,7 +155,7 @@ func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.M
 
 // newAPI is New with the operations table. Only New and this package's tests
 // call it, so the binary always serves the table as it is written.
-func newAPI(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string, table optable.Table, opts ...Option) (*Handler, error) {
+func newAPI(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgdb.Reader, pulls *prdb.Reader, writer Writer, apiURL string, table optable.Table, opts ...Option) (*Handler, error) {
 	h := &Handler{clock: clock, random: random, authn: authn, meters: meters, routes: allRoutes(), reader: reader, pulls: pulls, table: table, apiURL: apiURL}
 	s := &service{reader: reader, pulls: pulls, writer: writer, clock: clock, random: random, table: table}
 	for _, o := range opts {
@@ -236,7 +225,7 @@ func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, 
 	viewer := cred.Viewer
 	m, err := h.meters.For(r.Context(), r, cred)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: op.id, Status: "500"})
+		writeFault(w, op.id, err)
 		return
 	}
 	// The second hop models a content host, not another API call. An
@@ -251,7 +240,7 @@ func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, 
 	if !free {
 		if refused, err := m.RefuseExhausted(w, resource, 1); refused || err != nil {
 			if err != nil {
-				writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: op.id, Status: "500"})
+				writeFault(w, op.id, err)
 			}
 			return
 		}
@@ -269,7 +258,7 @@ func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, 
 	}
 	b, err := m.Spend(resource, cost)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: op.id, Status: "500"})
+		writeFault(w, op.id, err)
 		return
 	}
 	if op.id == octocatOp {
@@ -372,7 +361,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 	if rule, ok := faults.Deferred(ctx); ok {
 		// A scripted fault GitHub answers from inside the API, with the
 		// headers above (faults.InApp); the budget's are added after.
-		faults.Write(w, rule, faults.Request{Now: h.clock.Now(), RequestID: budget.RequestID(ctx)})
+		faults.Write(w, rule, faults.Call{Now: h.clock.Now(), RequestID: budget.RequestID(ctx)})
 		return
 	}
 	path = x.everyRefPath(path)
@@ -426,7 +415,7 @@ func (h *Handler) apiError(ctx context.Context, w http.ResponseWriter, _ *http.R
 		_ = x.notFound()
 		x.problem.write(w, x)
 	default:
-		writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: x.op.id, Status: "500"})
+		writeFault(w, x.op.id, err)
 	}
 }
 
@@ -441,10 +430,7 @@ func badPathParam(err error) bool {
 // doesn't know. Tests route every generated operation, so this shouldn't
 // happen.
 func (h *Handler) routingBug(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusInternalServerError, errorBody{
-		Message: fmt.Sprintf("twin error: %v: %s %s", ErrRouting, r.Method, r.URL.EscapedPath()),
-		Status:  "500",
-	})
+	writeFault(w, "", fmt.Errorf("%w: %s %s", ErrRouting, r.Method, r.URL.EscapedPath()))
 }
 
 // restDocs is the documentation_url GitHub puts on its generic errors.
@@ -472,6 +458,11 @@ func writeNotImplemented(w http.ResponseWriter, op operation) {
 		Operation:        op.id,
 		Status:           "501",
 	})
+}
+
+// writeFault is the twin's answer to a fault of its own, of the operation, if it is known.
+func writeFault(w http.ResponseWriter, operation string, err error) {
+	writeJSON(w, http.StatusInternalServerError, errorBody{Message: origin.Fault(w, err), Operation: operation, Status: "500"})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body errorBody) {

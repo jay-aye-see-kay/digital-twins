@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The pull request domain over GraphQL (card 018, docs/graphql-pull-requests.md):
@@ -60,13 +60,13 @@ func pullIDOf(nodeID string) (int64, error) {
 
 // pullIssueIDOf is the database ID of the issue facet of the pull request a
 // model of it holds: what its labels, assignees, comments and reactions hang
-// off (prproj.PullRef.IssueID).
+// off (prdb.PullRef.IssueID).
 func pullIssueIDOf(nodeID string) (int64, error) {
 	id, err := pullIDOf(nodeID)
 	if err != nil {
 		return 0, err
 	}
-	return prproj.PullRef{ID: id}.IssueID(), nil
+	return prdb.PullRef{ID: id}.IssueID(), nil
 }
 
 // entityIDOf is the database ID in the node ID of a model, of the kind.
@@ -97,7 +97,7 @@ func (rr repositoryResolver) PullRequest(ctx context.Context, obj *model.Reposit
 // the two branch names filter.
 func (rr repositoryResolver) PullRequests(ctx context.Context, obj *model.Repository, after, baseRefName, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error) {
 	q := pullQueryOf(baseRefName, headRefName, labels, orderBy, states)
-	return rr.r.pullConnection(ctx, prArgs(first, last, after, before, "pullRequests"), q, func(q prproj.PullQuery) (projection.Paged[prproj.Pull], error) {
+	return rr.r.pullConnection(ctx, prArgs(first, last, after, before, "pullRequests"), q, func(q prdb.PullQuery) (statedb.Paged[prdb.Pull], error) {
 		return rr.r.pulls.Pulls(ctx, viewerOf(ctx), obj.NameWithOwner, q)
 	})
 }
@@ -116,7 +116,7 @@ func (rr repositoryResolver) Labels(ctx context.Context, obj *model.Repository, 
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "labels"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.Label], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Label], error) {
 			return rr.r.pulls.RepoLabels(ctx, v, obj.NameWithOwner, sortBy, descending, p)
 		},
 		plainConn[model.LabelEdge, model.LabelConnection](infallible(labelModel)))
@@ -124,15 +124,15 @@ func (rr repositoryResolver) Labels(ctx context.Context, obj *model.Repository, 
 
 // labelOrder is a LabelOrder as the reader sorts: creation by default.
 // ISSUE_COUNT is not implemented.
-func labelOrder(orderBy *model.LabelOrder, issueCount string) (prproj.LabelSort, bool, error) {
+func labelOrder(orderBy *model.LabelOrder, issueCount string) (prdb.LabelSort, bool, error) {
 	if orderBy == nil {
-		return prproj.LabelsByCreated, false, nil
+		return prdb.LabelsByCreated, false, nil
 	}
-	sortBy := prproj.LabelsByCreated
+	sortBy := prdb.LabelsByCreated
 	switch orderBy.Field {
 	case model.LabelOrderFieldCreatedAt:
 	case model.LabelOrderFieldName:
-		sortBy = prproj.LabelsByName
+		sortBy = prdb.LabelsByName
 	case model.LabelOrderFieldIssueCount:
 		return "", false, notImplementedArg(issueCount)
 	}
@@ -175,14 +175,14 @@ func (pr pullRequestResolver) HeadRepositoryOwner(ctx context.Context, obj *mode
 	if err != nil {
 		return nil, fail(err, fmt.Sprintf(missingPull, obj.Number))
 	}
-	a, err := pr.r.reader.AccountByID(ctx, p.HeadOwner.ID, orgproj.KindUser, orgproj.KindOrganization)
+	a, err := pr.r.reader.AccountByID(ctx, p.HeadOwner.ID, orgdb.KindUser, orgdb.KindOrganization)
 	if err != nil {
 		return nil, fail(err, fmt.Sprintf("Could not resolve to a RepositoryOwner with the database id of %d.", p.HeadOwner.ID))
 	}
 	return pr.r.owner(ctx, a)
 }
 
-// ReviewDecision is the projection's reviewDecision (prproj decision.go):
+// ReviewDecision is the state's reviewDecision (prdb decision.go):
 // null without a rule requiring reviews until someone gives a verdict, and not
 // implemented where it turns on something that isn't known
 // (reviewwrite.WhyUnknown), or on a ruleset the viewer is exempt from (R161).
@@ -199,9 +199,9 @@ func (pr pullRequestResolver) ReviewDecision(ctx context.Context, obj *model.Pul
 		return nil, fail(err, fmt.Sprintf(missingPull, obj.Number))
 	}
 	if decision == nil {
-		return nil, nil //nolint:nilnil // null: no rule requiring reviews and no verdict
+		return nil, nil
 	}
-	if *decision == prproj.DecisionUnmodelled || *decision == prproj.DecisionUnmodelledUnmet {
+	if *decision == prdb.DecisionUnmodelled || *decision == prdb.DecisionUnmodelledUnmet {
 		p, err := pr.r.pulls.PullByID(ctx, viewerOf(ctx), id)
 		if err != nil {
 			return nil, fail(err, fmt.Sprintf(missingPull, obj.Number))
@@ -226,7 +226,7 @@ func (pr pullRequestResolver) Labels(ctx context.Context, obj *model.PullRequest
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "labels"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.Label], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Label], error) {
 			return pr.r.pulls.Labels(ctx, v, id, sortBy, descending, p)
 		},
 		plainConn[model.LabelEdge, model.LabelConnection](infallible(labelModel)))
@@ -239,7 +239,7 @@ func (pr pullRequestResolver) Files(ctx context.Context, obj *model.PullRequest,
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "files"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.File], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.File], error) {
 			return pr.r.pulls.Files(ctx, v, id, p)
 		},
 		plainConn[model.PullRequestChangedFileEdge, model.PullRequestChangedFileConnection](fileModel))
@@ -252,10 +252,10 @@ func (pr pullRequestResolver) Commits(ctx context.Context, obj *model.PullReques
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "commits"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.PullCommit], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.PullCommit], error) {
 			return pr.r.pulls.Commits(ctx, v, id, p)
 		},
-		plainConn[model.PullRequestCommitEdge, model.PullRequestCommitConnection](func(c prproj.PullCommit) (*model.PullRequestCommit, error) { return pullCommitModel(c, obj), nil }))
+		plainConn[model.PullRequestCommitEdge, model.PullRequestCommitConnection](func(c prdb.PullCommit) (*model.PullRequestCommit, error) { return pullCommitModel(c, obj), nil }))
 }
 
 // Comments lists the pull request's comments by ID, or with the one ordering
@@ -267,16 +267,16 @@ func (pr pullRequestResolver) Comments(ctx context.Context, obj *model.PullReque
 	if err != nil {
 		return nil, err
 	}
-	var q *prproj.CommentQuery
+	var q *prdb.CommentQuery
 	if orderBy != nil {
 		if orderBy.Field != model.IssueCommentOrderFieldUpdatedAt {
 			return nil, notImplementedArg(fmt.Sprintf("PullRequest.comments(orderBy: %s)", orderBy.Field))
 		}
-		q = &prproj.CommentQuery{Sort: prproj.CommentsByUpdated, Descending: orderBy.Direction == model.OrderDirectionDesc}
+		q = &prdb.CommentQuery{Sort: prdb.CommentsByUpdated, Descending: orderBy.Direction == model.OrderDirectionDesc}
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "comments"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.IssueComment], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.IssueComment], error) {
 			if q != nil {
 				q.Page = p
 				return pr.r.pulls.IssueCommentsOf(ctx, v, id, *q)
@@ -291,7 +291,7 @@ func (pr pullRequestResolver) Reviews(ctx context.Context, obj *model.PullReques
 	if err != nil {
 		return nil, err
 	}
-	q := prproj.ReviewQuery{}
+	q := prdb.ReviewQuery{}
 	if author != nil {
 		q.Author = *author
 	}
@@ -300,7 +300,7 @@ func (pr pullRequestResolver) Reviews(ctx context.Context, obj *model.PullReques
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "reviews"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.Review], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Review], error) {
 			q.Page = p
 			return pr.r.pulls.Reviews(ctx, v, id, q)
 		},
@@ -308,26 +308,26 @@ func (pr pullRequestResolver) Reviews(ctx context.Context, obj *model.PullReques
 }
 
 // LatestReviews is each reviewer's latest review, newest first
-// (prproj.LatestReviews).
+// (prdb.LatestReviews).
 func (pr pullRequestResolver) LatestReviews(ctx context.Context, obj *model.PullRequest, after, before *string, first, last *int) (*model.PullRequestReviewConnection, error) {
-	return pr.latest(ctx, obj, after, before, first, last, prproj.LatestQuery{}, "latestReviews")
+	return pr.latest(ctx, obj, after, before, first, last, prdb.LatestQuery{}, "latestReviews")
 }
 
 // LatestOpinionatedReviews is each reviewer's latest standing approval or
 // change request, newest first, of those with write if writersOnly.
 func (pr pullRequestResolver) LatestOpinionatedReviews(ctx context.Context, obj *model.PullRequest, after, before *string, first, last *int, writersOnly *bool) (*model.PullRequestReviewConnection, error) {
-	q := prproj.LatestQuery{Opinionated: true, WritersOnly: writersOnly != nil && *writersOnly}
+	q := prdb.LatestQuery{Opinionated: true, WritersOnly: writersOnly != nil && *writersOnly}
 	return pr.latest(ctx, obj, after, before, first, last, q, "latestOpinionatedReviews")
 }
 
-func (pr pullRequestResolver) latest(ctx context.Context, obj *model.PullRequest, after, before *string, first, last *int, q prproj.LatestQuery, field string) (*model.PullRequestReviewConnection, error) {
+func (pr pullRequestResolver) latest(ctx context.Context, obj *model.PullRequest, after, before *string, first, last *int, q prdb.LatestQuery, field string) (*model.PullRequestReviewConnection, error) {
 	id, err := pullIDOf(obj.ID)
 	if err != nil {
 		return nil, err
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, field), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.Review], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Review], error) {
 			q.Page = p
 			return pr.r.pulls.LatestReviews(ctx, v, id, q)
 		},
@@ -341,7 +341,7 @@ func (pr pullRequestResolver) ReviewThreads(ctx context.Context, obj *model.Pull
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "reviewThreads"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.Thread], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Thread], error) {
 			return pr.r.pulls.Threads(ctx, v, id, p)
 		},
 		plainConn[model.PullRequestReviewThreadEdge, model.PullRequestReviewThreadConnection](threadModel))
@@ -354,7 +354,7 @@ func (pr pullRequestResolver) Assignees(ctx context.Context, obj *model.PullRequ
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "assignees"), true,
-		func(p projection.PageArgs) (projection.Paged[orgproj.Account], error) {
+		func(p statedb.PageArgs) (statedb.Paged[orgdb.Account], error) {
 			return pr.r.pulls.Assignees(ctx, v, id, p)
 		},
 		plainConn[model.UserEdge, model.UserConnection](infallible(userModel)))
@@ -367,10 +367,10 @@ func (pr pullRequestResolver) ReviewRequests(ctx context.Context, obj *model.Pul
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "reviewRequests"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.ReviewRequest], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.ReviewRequest], error) {
 			return pr.r.pulls.ReviewRequests(ctx, v, id, p)
 		},
-		plainConn[model.ReviewRequestEdge, model.ReviewRequestConnection](func(q prproj.ReviewRequest) (*model.ReviewRequest, error) { return reviewRequestModel(q, obj), nil }))
+		plainConn[model.ReviewRequestEdge, model.ReviewRequestConnection](func(q prdb.ReviewRequest) (*model.ReviewRequest, error) { return reviewRequestModel(q, obj), nil }))
 }
 
 func (pr pullRequestResolver) Reactions(ctx context.Context, obj *model.PullRequest, after, before *string, content *model.ReactionContent, first, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error) {
@@ -404,7 +404,7 @@ type reactSubject struct {
 }
 
 func (r *Resolver) reactions(ctx context.Context, sub reactSubject, after, before *string, content *model.ReactionContent, first, last *int, orderBy *model.ReactionOrder) (*model.ReactionConnection, error) {
-	q := prproj.ReactionQuery{}
+	q := prdb.ReactionQuery{}
 	if content != nil {
 		c, err := reactionContentOf(*content)
 		if err != nil {
@@ -425,12 +425,12 @@ func (r *Resolver) reactions(ctx context.Context, sub reactSubject, after, befor
 		return nil, fail(err, "Could not resolve to a node.")
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "reactions"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.Reaction], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Reaction], error) {
 			q.Page = p
 			return r.pulls.Reactions(ctx, v, sub.issueID, sub.kind, sub.id, q)
 		},
-		connModel[prproj.Reaction, model.Reaction, model.ReactionEdge, model.ReactionConnection]{
-			node: func(rc prproj.Reaction) (*model.Reaction, error) { return reactionModel(rc, sub.model) },
+		connModel[prdb.Reaction, model.Reaction, model.ReactionEdge, model.ReactionConnection]{
+			node: func(rc prdb.Reaction) (*model.Reaction, error) { return reactionModel(rc, sub.model) },
 			edge: func(c string, n *model.Reaction) *model.ReactionEdge { return &model.ReactionEdge{Cursor: c, Node: n} },
 			assemble: func(nodes []*model.Reaction, edges []*model.ReactionEdge, total int, info *model.PageInfo) *model.ReactionConnection {
 				return &model.ReactionConnection{Nodes: nodes, Edges: edges, TotalCount: total, PageInfo: info, ViewerHasReacted: reacted}
@@ -458,7 +458,7 @@ func (r *Resolver) pullByID(ctx context.Context, id int64) (*model.PullRequest, 
 
 // reviewCommentsModel is how a connection of review comments is put together,
 // for a review's and a thread's alike.
-func reviewCommentsModel() connModel[prproj.ReviewComment, model.PullRequestReviewComment, model.PullRequestReviewCommentEdge, model.PullRequestReviewCommentConnection] {
+func reviewCommentsModel() connModel[prdb.ReviewComment, model.PullRequestReviewComment, model.PullRequestReviewCommentEdge, model.PullRequestReviewCommentConnection] {
 	return plainConn[model.PullRequestReviewCommentEdge, model.PullRequestReviewCommentConnection](infallible(reviewCommentModel))
 }
 
@@ -469,14 +469,14 @@ type issueCommentResolver struct {
 	r *Resolver
 }
 
-func (ic issueCommentResolver) comment(ctx context.Context, obj *model.IssueComment) (prproj.IssueComment, error) {
+func (ic issueCommentResolver) comment(ctx context.Context, obj *model.IssueComment) (prdb.IssueComment, error) {
 	id, err := entityIDOf(obj.ID, ids.IssueComment)
 	if err != nil {
-		return prproj.IssueComment{}, err
+		return prdb.IssueComment{}, err
 	}
 	c, err := ic.r.pulls.IssueCommentByID(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prproj.IssueComment{}, fail(err, "Could not resolve to a node with the global id of '"+obj.ID+"'.")
+		return prdb.IssueComment{}, fail(err, "Could not resolve to a node with the global id of '"+obj.ID+"'.")
 	}
 	return c, nil
 }
@@ -498,7 +498,7 @@ func (ic issueCommentResolver) PullRequest(ctx context.Context, obj *model.Issue
 		return nil, err
 	}
 	if !c.IsPull() {
-		return nil, nil //nolint:nilnil // null: a comment on a plain issue has no pull request
+		return nil, nil
 	}
 	return ic.r.pullByID(ctx, c.PullID)
 }
@@ -526,14 +526,14 @@ type reviewResolver struct {
 	r *Resolver
 }
 
-func (rr reviewResolver) review(ctx context.Context, obj *model.PullRequestReview) (prproj.Review, error) {
+func (rr reviewResolver) review(ctx context.Context, obj *model.PullRequestReview) (prdb.Review, error) {
 	id, err := entityIDOf(obj.ID, ids.PullRequestReview)
 	if err != nil {
-		return prproj.Review{}, err
+		return prdb.Review{}, err
 	}
 	rv, err := rr.r.pulls.ReviewByID(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prproj.Review{}, fail(err, "Could not resolve to a node with the global id of '"+obj.ID+"'.")
+		return prdb.Review{}, fail(err, "Could not resolve to a node with the global id of '"+obj.ID+"'.")
 	}
 	return rv, nil
 }
@@ -563,7 +563,7 @@ func (rr reviewResolver) Comments(ctx context.Context, obj *model.PullRequestRev
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "comments"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.ReviewComment], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.ReviewComment], error) {
 			return rr.r.pulls.ReviewComments(ctx, v, rv.ID, p)
 		}, reviewCommentsModel())
 }
@@ -591,14 +591,14 @@ type threadResolver struct {
 	r *Resolver
 }
 
-func (tr threadResolver) thread(ctx context.Context, obj *model.PullRequestReviewThread) (prproj.Thread, error) {
+func (tr threadResolver) thread(ctx context.Context, obj *model.PullRequestReviewThread) (prdb.Thread, error) {
 	id, err := entityIDOf(obj.ID, ids.ReviewThread)
 	if err != nil {
-		return prproj.Thread{}, err
+		return prdb.Thread{}, err
 	}
 	t, err := tr.r.pulls.ThreadByID(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prproj.Thread{}, fail(err, "Could not resolve to a node with the global id of '"+obj.ID+"'.")
+		return prdb.Thread{}, fail(err, "Could not resolve to a node with the global id of '"+obj.ID+"'.")
 	}
 	return t, nil
 }
@@ -622,7 +622,7 @@ func (tr threadResolver) Comments(ctx context.Context, obj *model.PullRequestRev
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "comments"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.ReviewComment], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.ReviewComment], error) {
 			return tr.r.pulls.ThreadComments(ctx, v, t.ID, p)
 		}, reviewCommentsModel())
 }
@@ -634,14 +634,14 @@ type reviewCommentResolver struct {
 	r *Resolver
 }
 
-func (cr reviewCommentResolver) comment(ctx context.Context, obj *model.PullRequestReviewComment) (prproj.ReviewComment, error) {
+func (cr reviewCommentResolver) comment(ctx context.Context, obj *model.PullRequestReviewComment) (prdb.ReviewComment, error) {
 	id, err := entityIDOf(obj.ID, ids.ReviewComment)
 	if err != nil {
-		return prproj.ReviewComment{}, err
+		return prdb.ReviewComment{}, err
 	}
 	c, err := cr.r.pulls.ReviewCommentByID(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prproj.ReviewComment{}, fail(err, "Could not resolve to a node with the global id of '"+obj.ID+"'.")
+		return prdb.ReviewComment{}, fail(err, "Could not resolve to a node with the global id of '"+obj.ID+"'.")
 	}
 	return c, nil
 }
@@ -674,7 +674,7 @@ func (cr reviewCommentResolver) ReplyTo(ctx context.Context, obj *model.PullRequ
 		return nil, err
 	}
 	if c.ReplyToID == 0 {
-		return nil, nil //nolint:nilnil // the root of a thread replies to nothing
+		return nil, nil
 	}
 	root, err := cr.r.pulls.ReviewCommentByID(ctx, viewerOf(ctx), c.ReplyToID)
 	if err != nil {
@@ -743,14 +743,14 @@ func (cr commitResolver) Parents(ctx context.Context, obj *model.Commit, after, 
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "parents"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.Commit], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Commit], error) {
 			return cr.r.pulls.Parents(ctx, v, repoID, sha, p)
 		},
 		plainConn[model.CommitEdge, model.CommitConnection](infallible(commitModel)))
 }
 
 // Authors lists a commit's authors by position: the git author first, then
-// each person its Co-authored-by trailers name (prproj.Reader.Authors).
+// each person its Co-authored-by trailers name (prdb.Reader.Authors).
 func (cr commitResolver) Authors(ctx context.Context, obj *model.Commit, after, before *string, first, last *int) (*model.GitActorConnection, error) {
 	repoID, sha, err := ids.ParseCommitNode(obj.ID)
 	if err != nil {
@@ -758,7 +758,7 @@ func (cr commitResolver) Authors(ctx context.Context, obj *model.Commit, after, 
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "authors"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.GitIdentity], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.GitIdentity], error) {
 			return cr.r.pulls.Authors(ctx, v, repoID, sha, p)
 		},
 		plainConn[model.GitActorEdge, model.GitActorConnection](infallible(gitActor)))
@@ -875,7 +875,7 @@ func (r *Resolver) issueCommentNode(ctx context.Context, n int64) (model.Node, i
 		// covers only pull requests' (believed, as REST's
 		// plainIssuesHidden; docs/domain-issues.md#visibility).
 		if err := r.requirePermissions(ctx, c.RepoID, needIssues); err != nil {
-			return nil, 0, fmt.Errorf("issue comment: %w", prproj.ErrNotFound)
+			return nil, 0, fmt.Errorf("issue comment: %w", prdb.ErrNotFound)
 		}
 	}
 	return issueCommentModel(c), c.RepoID, nil

@@ -1,0 +1,439 @@
+package prdomain
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// Write types for what a repository holds that pull requests use: labels,
+// milestones and the commits pushed to its branches.
+const (
+	TypeLabelCreated     write.Type = "label_created"
+	TypeLabelChanged     write.Type = "label_changed"
+	TypeLabelDeleted     write.Type = "label_deleted"
+	TypeMilestoneCreated write.Type = "milestone_created"
+	TypeMilestoneChanged write.Type = "milestone_changed"
+	TypeMilestoneDeleted write.Type = "milestone_deleted"
+	TypeCommitsPushed    write.Type = "commits_pushed"
+)
+
+// maxLabelName is GitHub's limit on a label's name (believed: 50 characters,
+// from its docs).
+const maxLabelName = 50
+
+// LabelCreated is someone with triage defining a label. A new repository
+// already has GitHub's default labels (DefaultLabels), so a label of one of
+// their names exists unless it was deleted.
+type LabelCreated struct {
+	Repo        string `json:"repo"`
+	Name        string `json:"name"`
+	Color       string `json:"color,omitempty"` // six hex digits; DefaultLabelColor if empty
+	Description string `json:"description,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (LabelCreated) WriteType() write.Type { return TypeLabelCreated }
+
+// ColorOrDefault is the label's colour, lower case.
+func (p LabelCreated) ColorOrDefault() string {
+	if p.Color == "" {
+		return DefaultLabelColor
+	}
+	return fold(p.Color)
+}
+
+// Fits is what is wrong with the label itself, or that its name is taken.
+func (p LabelCreated) Fits(taken bool) error {
+	if err := validLabelName(p.Name); err != nil {
+		return err
+	}
+	if err := validLabelColor(p.Color); p.Color != "" && err != nil {
+		return err
+	}
+	if err := validLabelDescription(p.Description); err != nil {
+		return err
+	}
+	if taken {
+		return labelTaken(p.Name, p.Repo)
+	}
+	return nil
+}
+
+func labelTaken(name, repo string) error {
+	return fmt.Errorf("%w: label %q in %s", write.ErrExists, name, repo)
+}
+
+func validLabelColor(c string) error {
+	if !ValidLabelColor(c) {
+		return fmt.Errorf("%w: label colour %q is not six hex digits", write.ErrInvalid, c)
+	}
+	return nil
+}
+
+func validLabelDescription(d string) error {
+	if len([]rune(d)) > MaxLabelDescription {
+		return fmt.Errorf("%w: label description of %d characters (the limit is %d)", write.ErrInvalid, len([]rune(d)), MaxLabelDescription)
+	}
+	return nil
+}
+
+func validLabelName(name string) error {
+	if name == "" || len([]rune(name)) > maxLabelName {
+		return fmt.Errorf("%w: label name %q must be 1 to %d characters", write.ErrInvalid, name, maxLabelName)
+	}
+	return nil
+}
+
+// LabelChanged is someone with triage renaming, recolouring or redescribing a
+// label. Only set fields change; every pull request that carries the label
+// shows the change.
+type LabelChanged struct {
+	Repo        string  `json:"repo"`
+	Label       string  `json:"label"` // its current name
+	Name        *string `json:"name,omitempty"`
+	Color       *string `json:"color,omitempty"`
+	Description *string `json:"description,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (LabelChanged) WriteType() write.Type { return TypeLabelChanged }
+
+// Fits is LabelCreated's, for a change; taken is that another label has the new name.
+func (p LabelChanged) Fits(taken bool) error {
+	if p.Name == nil && p.Color == nil && p.Description == nil {
+		return errChangesNothing
+	}
+	if p.Name != nil {
+		if err := validLabelName(*p.Name); err != nil {
+			return err
+		}
+	}
+	if taken {
+		return labelTaken(*p.Name, p.Repo)
+	}
+	if p.Color != nil {
+		if err := validLabelColor(*p.Color); err != nil {
+			return err
+		}
+	}
+	if p.Description != nil {
+		return validLabelDescription(*p.Description)
+	}
+	return nil
+}
+
+var errChangesNothing = fmt.Errorf("%w: changes nothing", write.ErrInvalid)
+
+// LabelDeleted is someone with triage deleting a label: every pull request
+// that carried it loses it, and its name is free again. Deleting one of the
+// default labels is the same.
+type LabelDeleted struct {
+	Repo  string `json:"repo"`
+	Label string `json:"label"` // its current name
+}
+
+// WriteType implements write.Payload.
+func (LabelDeleted) WriteType() write.Type { return TypeLabelDeleted }
+
+// MilestoneCreated is someone with triage defining a milestone. Its number is
+// the repository's next milestone number.
+type MilestoneCreated struct {
+	Repo        string     `json:"repo"`
+	Title       string     `json:"title"`
+	Description string     `json:"description,omitempty"`
+	DueOn       *time.Time `json:"due_on,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (MilestoneCreated) WriteType() write.Type { return TypeMilestoneCreated }
+
+var errNoMilestoneTitle = fmt.Errorf("%w: milestone with no title", write.ErrInvalid)
+
+func milestoneTaken(title, repo string) error {
+	return fmt.Errorf("%w: milestone %q in %s", write.ErrExists, title, repo)
+}
+
+// Fits is what is wrong with the milestone itself, or that its title is taken.
+func (p MilestoneCreated) Fits(taken bool) error {
+	switch {
+	case p.Title == "":
+		return errNoMilestoneTitle
+	case taken:
+		return milestoneTaken(p.Title, p.Repo)
+	}
+	return requireWholeSecond(p.DueOn, "milestone due date")
+}
+
+// MilestoneChanged is someone with triage editing or closing a milestone.
+type MilestoneChanged struct {
+	Repo        string          `json:"repo"`
+	Number      int             `json:"number"`
+	Title       *string         `json:"title,omitempty"`
+	Description *string         `json:"description,omitempty"`
+	DueOn       *time.Time      `json:"due_on,omitempty"`
+	State       *MilestoneState `json:"state,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (MilestoneChanged) WriteType() write.Type { return TypeMilestoneChanged }
+
+// Fits is MilestoneCreated's, for a change; taken is that another has the new title.
+func (p MilestoneChanged) Fits(taken bool) error {
+	switch {
+	case p.Title == nil && p.Description == nil && p.DueOn == nil && p.State == nil:
+		return errChangesNothing
+	case p.Title != nil && *p.Title == "":
+		return errNoMilestoneTitle
+	case taken:
+		return milestoneTaken(*p.Title, p.Repo)
+	case p.State != nil && *p.State != MilestoneOpen && *p.State != MilestoneClosed:
+		return fmt.Errorf("%w: milestone state %q (want open or closed)", write.ErrInvalid, *p.State)
+	}
+	return requireWholeSecond(p.DueOn, "milestone due date")
+}
+
+// MilestoneDeleted is someone with triage deleting a milestone: every issue
+// and pull request in it is taken out of it, and its number is not used
+// again. GitHub's own 422 for a milestone filter naming it afterwards is the
+// API's (captured: the issues capture, after pr-bumps deleted #1).
+type MilestoneDeleted struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+}
+
+// WriteType implements write.Payload.
+func (MilestoneDeleted) WriteType() write.Type { return TypeMilestoneDeleted }
+
+// Person is the name, email and date of a commit's author or committer. A
+// field left out is the default: the pushing actor's login and noreply
+// address, and the write's time (for a committer, the author's).
+type Person struct {
+	Name  string `json:"name,omitempty"`
+	Email string `json:"email,omitempty"`
+	// Date keeps its zone, which is part of the commit's hash.
+	Date *time.Time `json:"date,omitempty"`
+}
+
+// File is one file a commit writes or deletes. Content is text (UTF-8, which
+// JSON carries exactly); any other bytes, such as an image, go in
+// ContentBase64 instead, so a story round-trips byte for byte.
+type File struct {
+	Path          string `json:"path"`
+	Content       string `json:"content,omitempty"`
+	ContentBase64 string `json:"content_base64,omitempty"`
+	Delete        bool   `json:"delete,omitempty"`
+	// Mode is git's mode for the file: "100755" (executable), "120000" (a
+	// symlink, whose content is its target) or "160000" (a submodule, whose
+	// content is the SHA of the commit it pins). Left out, a file keeps its
+	// mode, and a new file is a regular one ("100644").
+	Mode string `json:"mode,omitempty"`
+}
+
+// Bytes is the file's content.
+func (f File) Bytes() string {
+	if f.ContentBase64 == "" {
+		return f.Content
+	}
+	b, err := base64.StdEncoding.DecodeString(f.ContentBase64)
+	if err != nil {
+		return "" // check refuses it, so this does not happen
+	}
+	return string(b)
+}
+
+func (f File) check(commit int) error {
+	switch {
+	case f.Content != "" && f.ContentBase64 != "":
+		return fmt.Errorf("%w: commit %d: %s has both content and content_base64", write.ErrInvalid, commit, f.Path)
+	case !utf8.ValidString(f.Content):
+		// encoding/json would replace the bytes, changing the commit's SHA.
+		return fmt.Errorf("%w: commit %d: %s: content isn't UTF-8; give other bytes as content_base64", write.ErrInvalid, commit, f.Path)
+	}
+	if _, err := base64.StdEncoding.DecodeString(f.ContentBase64); err != nil {
+		return fmt.Errorf("%w: commit %d: %s: content_base64: %w", write.ErrInvalid, commit, f.Path, err)
+	}
+	if m, ok := gitmodel.ParseMode(f.Mode); f.Mode != "" && (!ok || m == gitmodel.ModeTree || string(m) != f.Mode) {
+		return fmt.Errorf("%w: commit %d: %s: mode %q isn't a file's (100644, 100755, 120000 or 160000)", write.ErrInvalid, commit, f.Path, f.Mode)
+	}
+	return nil
+}
+
+// PushedCommit is one commit of a push: what git would record, with the
+// files it changes (relative to the commit before it) carried as content,
+// because changed files, patches and the positions of review comments are
+// derived from it (docs/domain-pull-requests.md "Pull request").
+type PushedCommit struct {
+	Message string `json:"message"`
+	// Author and Committer default to the pushing actor (their login and
+	// noreply address) at the write's time; a committer left out is the author.
+	Author    *Person `json:"author,omitempty"`
+	Committer *Person `json:"committer,omitempty"`
+	Files     []File  `json:"files,omitempty"`
+}
+
+// CommitsPushed is someone with write pushing commits to a branch, or a
+// maintainer of a pull request's base pushing to its head branch in a fork
+// that allows it (MaintainerCanModify; believed, from GitHub's docs). A push to
+// an existing branch fast-forwards it. A new branch starts at the tip of From.
+// A forced push resets an existing branch onto the tip of From (the twin's
+// way of saying "rebased onto"). In a repository with no branches, the first
+// push starts history with a parentless commit. Nothing can push to a new
+// repository before GitHub finishes creating it (orgdomain.RepoInfo.SetUpAt).
+//
+// The dates are the commits' own, not the clock's: a commit pushed today can be
+// years old. The state sets the repository's pushed_at to the write's
+// time, and recomputes the changed files, commits and outdated threads of
+// every open pull request with this branch as its head, in this repository
+// or, for a fork, in its network (whose base repositories fetch the head).
+type CommitsPushed struct {
+	Repo    string         `json:"repo"`
+	Branch  string         `json:"branch"`
+	From    string         `json:"from,omitempty"`
+	Force   bool           `json:"force,omitempty"`
+	Commits []PushedCommit `json:"commits"`
+	// SHA and Objects are the verbatim form, a git push's (writes_push.go):
+	// the branch moves to SHA, made from the objects the client sent.
+	SHA     string         `json:"sha,omitempty"`
+	Objects []PushedObject `json:"objects,omitempty"`
+	// Together is the write of several refs it came in.
+	Together *RefsTogether `json:"together,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (CommitsPushed) WriteType() write.Type { return TypeCommitsPushed }
+
+// Specs turns the pushed commits into what the git model plans, with the
+// pushing actor's identity (its login and ID) for whatever the write leaves
+// out.
+func (p CommitsPushed) Specs(actor gitmodel.Identity, at time.Time) []gitmodel.CommitSpec {
+	// A person left out is the fallback (the actor, or for a committer the
+	// author); a person with a field left out takes that field from it.
+	person := func(per *Person, fallback gitmodel.Signature) gitmodel.Signature {
+		if per == nil {
+			return fallback
+		}
+		out := fallback
+		if per.Name != "" {
+			out.Name = per.Name
+		}
+		if per.Email != "" {
+			out.Email = per.Email
+		}
+		if per.Date != nil {
+			out.When = *per.Date
+		}
+		return out
+	}
+	out := make([]gitmodel.CommitSpec, len(p.Commits))
+	for i, c := range p.Commits {
+		author := person(c.Author, gitmodel.Signature{Identity: actor, When: at})
+		spec := gitmodel.CommitSpec{Message: c.Message, Author: author, Committer: person(c.Committer, author)}
+		for _, f := range c.Files {
+			spec.Changes = append(spec.Changes, gitmodel.Change{Path: f.Path, Content: f.Bytes(), Delete: f.Delete, Mode: gitmodel.Mode(f.Mode)})
+		}
+		out[i] = spec
+	}
+	return out
+}
+
+// Valid is what is wrong with the push itself, whatever it is pushed to.
+func (p CommitsPushed) Valid() error {
+	if err := validBranch(p.Branch); err != nil {
+		return err
+	}
+	if err := p.Together.check(gitmodel.HeadsPrefix + p.Branch); err != nil {
+		return err
+	}
+	if p.SHA != "" {
+		if p.From != "" || len(p.Commits) > 0 {
+			return fmt.Errorf("%w: a push of objects names its tip (sha), not commits or a from branch", write.ErrInvalid)
+		}
+		return nil
+	}
+	if p.From != "" {
+		if err := validBranch(p.From); err != nil {
+			return err
+		}
+	}
+	if len(p.Commits) == 0 {
+		return fmt.Errorf("%w: a push of no commits", write.ErrInvalid)
+	}
+	return checkCommits(p.Commits)
+}
+
+// Lands is the commit that the push puts on its branch, and those that the twin makes for it,
+// none for a push that brings its own (writes_push.go), whose objects are then in store. The
+// error is why git wouldn't.
+func (p CommitsPushed) Lands(store *gitmodel.Store, by gitmodel.Identity, at time.Time) (tip string, made []*gitmodel.Commit, err error) {
+	if p.SHA != "" {
+		return p.SHA, nil, p.landsObjects(store)
+	}
+	made, err = store.PlanPush(p.Branch, p.From, p.Force, p.Specs(by, at))
+	if err != nil {
+		return "", nil, planError(err)
+	}
+	return made[len(made)-1].SHA, made, nil
+}
+
+// CheckPushTime is that for a push to a repository, which has no commit if it is empty.
+func CheckPushTime(info orgdomain.RepoInfo, repo, branch string, at time.Time, empty bool) error {
+	if at.Before(info.SetUpAt) {
+		// GitHub answers the creation only once it has set the repository up
+		// (captured 2026-12-02, new-repos: the response's Date is after its
+		// pushed_at), so no push can come before; and one would be dated
+		// before an auto_init repository's initial commit.
+		return NotSetUp("a push to", repo, at, info)
+	}
+	if empty && branch != info.DefaultBranch {
+		return fmt.Errorf("%w: the first push to empty %s must be to its default branch %q", write.ErrInvalid, repo, info.DefaultBranch)
+	}
+	return nil
+}
+
+// ErrNotSetUp is a write to a repository before GitHub has finished creating it. On GitHub
+// nobody can: the creation is answered later. Here it is a clock that stands still.
+var ErrNotSetUp = errors.New("the repository isn't set up yet")
+
+// NotSetUp refuses what is asked of a repository at a time before then.
+func NotSetUp(what, repo string, at time.Time, info orgdomain.RepoInfo) error {
+	return fmt.Errorf("%w: %w: %s %s at %s, before GitHub finishes creating it at %s: move the clock there (POST /__control/clock), or have no set-up (PUT /__control/consistency with repo_setup_delay 0) before it is created",
+		write.ErrInvalid, ErrNotSetUp, what, repo, at.UTC().Format(time.RFC3339), info.SetUpAt.UTC().Format(time.RFC3339))
+}
+
+// NotSetUpCase is what an ErrNotSetUp is about, for an API to name in its refusal.
+func NotSetUpCase(err error) string { return caseOf(err, ErrNotSetUp) }
+
+// checkCommits checks what a push's commits carry: a message, valid files and
+// dates in whole seconds.
+func checkCommits(commits []PushedCommit) error {
+	for i, c := range commits {
+		if c.Message == "" {
+			return fmt.Errorf("%w: commit %d has no message", write.ErrInvalid, i+1)
+		}
+		for _, f := range c.Files {
+			if err := f.check(i + 1); err != nil {
+				return err
+			}
+		}
+		for _, per := range []*Person{c.Author, c.Committer} {
+			if per != nil && per.Date != nil {
+				if err := wholeSeconds(*per.Date, "commit date"); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// planError is a git model error as a refusal.
+func planError(err error) error {
+	return fmt.Errorf("%w: %w", write.ErrInvalid, err)
+}

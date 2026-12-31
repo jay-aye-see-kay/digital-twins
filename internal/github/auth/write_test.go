@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 )
 
 // TestMayWrite is who may act as whom on a write (card 081): each kind of
@@ -16,7 +16,7 @@ func TestMayWrite(t *testing.T) {
 	user := auth.Credential{Viewer: "alice", OAuth: true}
 	jwt := auth.Credential{Viewer: "builder[bot]", App: "builder"}
 	token := func(perms map[string]string) auth.Credential {
-		return auth.Credential{Viewer: "builder[bot]", Installation: &orgproj.Grant{Token: "t", Permissions: perms}}
+		return auth.Credential{Viewer: "builder[bot]", Installation: &orgdb.Grant{Token: "t", Permissions: perms}}
 	}
 	writer, reader := token(map[string]string{"administration": "write"}), token(map[string]string{"administration": "read"})
 	loginOnly := auth.Credential{Viewer: "builder[bot]"}

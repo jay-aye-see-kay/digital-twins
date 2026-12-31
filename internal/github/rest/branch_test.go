@@ -1,13 +1,14 @@
 package rest
 
 import (
-	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Branches over REST (card 110), on the base world's acme/api: owen is an
@@ -66,7 +67,7 @@ func TestBranchRequiredStatusChecks(t *testing.T) {
 			if !ok {
 				t.Fatalf("no App ID: %s", app.Raw)
 			}
-			f.append(fmt.Sprintf(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"fix-typo","rule":{"checks":{"strict":true,"required":[{"context":"ci/lint"},{"context":"ci/build","app_id":%.0f}]}}}}`, appID))
+			f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "fix-typo", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/lint"}, {Context: "ci/build", AppID: new(int64(appID))}}}}}))
 
 			checks := map[string]any{
 				"enforcement_level": "non_admins",
@@ -158,7 +159,7 @@ func TestProtectionHoldsTheRepository(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	const rename = "/repos/acme/api/branches/fix-typo/rename"
-	f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"fix-*","rule":{"reviews":{"approvals":1}}}}`)
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "fix-*", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}))
 	wantStatus(t, f.refused(t, http.MethodPost, world.Bob, rename, `{"new_name":"typo"}`, http.StatusNotImplemented),
 		http.StatusNotImplemented, "not implemented: GitHub's answer to renaming a protected branch without admin")
 	wantStatus(t, f.refused(t, http.MethodPatch, world.Owner, "/repos/acme/api", `{"private":true}`, http.StatusNotImplemented),

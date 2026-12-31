@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // releaseReactionBumpCases are a reaction to a release, made and taken back (card 356):
@@ -15,13 +18,13 @@ func releaseReactionBumpCases() []bumpCase {
 	return []bumpCase{
 		{
 			name: "a release reacted to", typ: "release_reaction_added",
-			setup: `{"actor":"alice","type":"release_created","payload":{"repo":"acme/api","tag_name":"bump-reacted"}}`,
-			event: func(b *bumpRun) string {
-				return fmt.Sprintf(`{"actor":"dana","type":"release_reaction_added","payload":{"repo":"acme/api","release":%.0f,"content":"hooray"}}`, reacted(b))
+			setup: []write.Draft{write.By("alice", prdomain.ReleaseCreated{Repo: "acme/api", TagName: "bump-reacted"})},
+			writes: func(b *bumpRun) []write.Draft {
+				return []write.Draft{write.By("dana", prdomain.ReleaseReactionAdded{Repo: "acme/api", Release: int64(reacted(b)), Content: prdomain.Hooray})}
 			}, want: nothing,
 		},
-		{name: "and the reaction taken back", typ: "release_reaction_removed", event: func(b *bumpRun) string {
-			return fmt.Sprintf(`{"actor":"dana","type":"release_reaction_removed","payload":{"repo":"acme/api","release":%.0f,"content":"hooray"}}`, reacted(b))
+		{name: "and the reaction taken back", typ: "release_reaction_removed", writes: func(b *bumpRun) []write.Draft {
+			return []write.Draft{write.By("dana", prdomain.ReleaseReactionRemoved{Repo: "acme/api", Release: int64(reacted(b)), Content: prdomain.Hooray})}
 		}, want: nothing},
 	}
 }

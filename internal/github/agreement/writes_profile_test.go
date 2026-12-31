@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestProfileWritesReadBackAcrossAPIs (card 080): each profile write, made
@@ -16,7 +18,7 @@ import (
 func TestProfileWritesReadBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	en := newEnv(t)
-	en.appendEvents(`{"actor":"alice","type":"token_issued","payload":{"token":"alice-profile","login":"alice","scopes":["admin:public_key","admin:ssh_signing_key","user"]}}`)
+	en.tell(write.By("alice", orgdomain.TokenIssued{Token: "alice-profile", Login: "alice", Scopes: []string{"admin:public_key", "admin:ssh_signing_key", "user"}}))
 	alice := world.Viewer{Kind: "alice with the key scopes", Login: "alice", Token: "alice-profile"}
 	cl := en.client(t, "", 100)
 	who := []string{"alice", "bob", "erin", "owen"}

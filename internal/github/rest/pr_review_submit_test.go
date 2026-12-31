@@ -10,9 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Submitting a pending review over REST (milestone 4, pulls/submit-review),
@@ -20,7 +21,7 @@ import (
 // bob has write, dana base read.
 
 // startPending has login start a pending review on acme/api#7 over REST
-// (pulls/create-review without an event), body and one inline comment, and
+// (pulls/create-review without a write), body and one inline comment, and
 // returns the 200's review.
 func startPending(t *testing.T, f *fixture, login, body string) map[string]any {
 	t.Helper()
@@ -78,7 +79,7 @@ func TestPullRequestSubmitReview(t *testing.T) {
 	}
 
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Bob, one+"/events", `{"event":"REQUEST_CHANGES","body":"Submitted body"}`)
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewSubmitted{
 		Repo: "acme/api", Number: 7, Review: int64(pending["id"].(float64)), State: prdomain.ChangesRequested, Body: "Submitted body", //nolint:forcetypeassert // a review's id is a number
@@ -134,7 +135,7 @@ func TestPullRequestSubmitReviewKeepsBody(t *testing.T) {
 // TestPullRequestSubmitReviewRefusals: what the captures show (401, 404,
 // someone else's pending review as pulls/get-review's node 404) is answered
 // so, a missing event is the decoder's 422, and a request for changes with
-// no body is not implemented, naming it; nothing is appended.
+// no body is not implemented, naming it; nothing is written.
 func TestPullRequestSubmitReviewRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -168,7 +169,7 @@ func TestPullRequestSubmitReviewRefusals(t *testing.T) {
 // TestPullRequestSubmitReviewUnmodelled: the refusals of the pull request's
 // state and of its author's own pending review, none captured, are not
 // implemented, naming them, and an archived repository is the 403 the other
-// writes give; nothing is appended, and bob's pending review is still
+// writes give; nothing is written, and bob's pending review is still
 // pending and his alone.
 func TestPullRequestSubmitReviewUnmodelled(t *testing.T) {
 	t.Parallel()
@@ -203,8 +204,7 @@ func TestPullRequestSubmitReviewUnmodelled(t *testing.T) {
 
 	// The head moved since the review was started.
 	head, _ := f.get(world.Alice, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"` + fmt.Sprint(head["ref"]) +
-		`","commits":[{"message":"More","files":[{"path":"more.txt","content":"more\n"}]}]}}`)
+	f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: fmt.Sprint(head["ref"]), Commits: []prdomain.PushedCommit{{Message: "More", Files: []prdomain.File{{Path: "more.txt", Content: "more\n"}}}}}))
 	r = f.refused(t, http.MethodPost, world.Bob, events, comment, http.StatusNotImplemented)
 	if msg := str(t, r.object(t), "message"); !strings.Contains(msg, "earlier commit than the head") {
 		t.Errorf("after a push: %q", msg)
@@ -266,7 +266,7 @@ func TestPullRequestSubmitReviewSpec(t *testing.T) {
 		t.Errorf("the body's properties: %v, required %v", got, schema.Required)
 	}
 	if got := schema.Properties["event"].Enum; !slices.Equal(got, []string{"APPROVE", "REQUEST_CHANGES", "COMMENT"}) {
-		t.Errorf("event's enum: %v", got)
+		t.Errorf("write's enum: %v", got)
 	}
 	if got := slices.Sorted(maps.Keys(op.Responses)); !slices.Equal(got, []string{"200", "403", "404", "422"}) {
 		t.Errorf("the documented responses: %v", got)

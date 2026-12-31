@@ -5,10 +5,15 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const linkEvents = `["sub_issues","issue_dependencies"]`
@@ -21,7 +26,7 @@ func newLinkHooks(t *testing.T, hookURL, repos string) linkHooks {
 	t.Helper()
 	h := linkHooks{newPullHooks(t, hookURL)}
 	covers(t, h.f, repos)
-	tell(t, h.f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":`+linkEvents+`}`))
+	h.f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"sub_issues", "issue_dependencies"}}))
 	return h
 }
 
@@ -35,7 +40,10 @@ func (h linkHooks) issue(repo, title string) linkedIssue {
 	return linkedIssue{repo: repo, path: fmt.Sprintf("/repos/%s/issues/%v", repo, made["number"]), id: idOf(made), node: node}
 }
 
-func (i linkedIssue) number() string { return i.path[strings.LastIndex(i.path, "/")+1:] }
+func (i linkedIssue) number() int {
+	n, _ := strconv.Atoi(i.path[strings.LastIndex(i.path, "/")+1:])
+	return n
+}
 
 // told is what a step owes of the two events.
 func (h linkHooks) told(step func()) []deliveryJSON {
@@ -95,7 +103,7 @@ func (h linkHooks) checkLink(step string, d deliveryJSON, issues map[string]link
 // it: once at each end, with both issues as its token reads them then. Offline
 // and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#sub_issues
-func TestIssueLinkWebhooks(t *testing.T) { //nolint:funlen // a table
+func TestIssueLinkWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newLinkHooks(t, app.srv.URL, `"ledger","api"`)
@@ -151,7 +159,6 @@ func TestIssueLinkWebhooks(t *testing.T) { //nolint:funlen // a table
 		}
 		all = append(all, step.want...)
 	}
-	checkWebhookReplay(t, h.f)
 
 	app.received()
 	out := deliver(t, h.f, "")
@@ -173,20 +180,16 @@ func TestIssueLinkWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := linkHooks{newPullHooks(t, world.ReviewerHookURL)}
 	const triage, none = `{"metadata":"read","issues":"read"}`, `{"metadata":"read","pull_requests":"write"}`
-	register := func(slug, events, may string) string {
-		return ownerEvent("app_registered", fmt.Sprintf(`{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/%[1]s","permissions":%[2]s,"webhook":{"url":"http://127.0.0.1:9/%[1]s","content_type":"json"},"events":%[3]s}`, slug, may, events))
-	}
 	for _, event := range []string{"sub_issues", "issue_dependencies"} {
-		r := h.f.do(http.MethodPost, "/_twin/events", "", register("unable", `["`+event+`"]`, none))
-		if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, event) || !strings.Contains(r.body, "issues: read") {
-			t.Errorf("%s without issues: %d %s", event, r.status, r.body)
+		if said := h.f.refusal(write.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "unable", Owner: "acme", URL: "https://acme.test/unable", Permissions: map[string]string{"metadata": "read", "pull_requests": "write"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/unable", ContentType: orgdomain.HookJSON}, Events: []string{event}})); !strings.Contains(said, event) || !strings.Contains(said, "issues: read") {
+			t.Errorf("%s without issues: %s", event, said)
 		}
 	}
 	for _, app := range []struct{ slug, granted, repo string }{
 		{"on-ledger", triage, "ledger"}, {"on-api", triage, "api"}, {"held-back", none, "ledger"},
 	} {
-		tell(t, h.f, register(app.slug, linkEvents, `{"metadata":"read","issues":"read","pull_requests":"write"}`))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":[%q],"permissions":%s}`, app.slug, app.repo, app.granted)))
+		h.f.tell(write.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: map[string]string{"issues": "read", "metadata": "read", "pull_requests": "write"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: []string{"sub_issues", "issue_dependencies"}}))
+		h.f.tell(write.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
 	}
 	private, public := h.issue(world.RepoLedger, "Private"), h.issue(world.RepoAPI, "Public")
 	for _, step := range []struct {
@@ -216,8 +219,8 @@ func TestIssueLinkWebhooksWithheld(t *testing.T) {
 	h.as(http.MethodPost, first.path+"/sub_issues", `{"sub_issue_id":`+sub.id+`}`)()
 	h.as(http.MethodPost, sub.path+"/sub_issues", `{"sub_issue_id":`+below.id+`}`)()
 	h.as(http.MethodPost, sub.path+"/dependencies/blocked_by", `{"issue_id":`+far.id+`}`)()
-	event := func(typ, payload string) func() {
-		return func() { h.t.Helper(); tell(t, h.f, ownerEvent(typ, payload)) }
+	does := func(p write.Payload) func() {
+		return func() { h.t.Helper(); h.f.tell(write.By("owen", p)) }
 	}
 	for _, step := range []struct {
 		name string
@@ -227,18 +230,18 @@ func TestIssueLinkWebhooksWithheld(t *testing.T) {
 		{"another parent", h.as(http.MethodPost, second.path+"/sub_issues", `{"sub_issue_id":`+sub.id+`,"replace_parent":true}`), []string{
 			"sub_issues sub_issue_removed W180", "sub_issues parent_issue_removed W180", "sub_issues sub_issue_added", "sub_issues parent_issue_added",
 		}},
-		{"transferred", event("issue_transferred", `{"repo":"acme/ledger","number":`+below.number()+`,"to":"acme/api"}`), []string{
+		{"transferred", does(prdomain.IssueTransferred{Repo: "acme/ledger", Number: below.number(), To: "acme/api"}), []string{
 			"sub_issues sub_issue_removed W181", "sub_issues parent_issue_removed W181",
 		}},
-		{"deleted", event("issue_deleted", `{"repo":"acme/ledger","number":`+sub.number()+`}`), []string{
+		{"deleted", does(prdomain.IssueDeleted{Repo: "acme/ledger", Number: sub.number()}), []string{
 			"sub_issues sub_issue_removed W181", "sub_issues parent_issue_removed W181",
 			"issue_dependencies blocking_removed W181", "issue_dependencies blocked_by_removed W181",
 		}},
-		{"no link to lose", event("issue_deleted", `{"repo":"acme/ledger","number":`+first.number()+`}`), []string{}},
+		{"no link to lose", does(prdomain.IssueDeleted{Repo: "acme/ledger", Number: first.number()}), []string{}},
 		{"its repository deleted", func() {
 			h.as(http.MethodPost, second.path+"/sub_issues", `{"sub_issue_id":`+far.id+`}`)()
 			h.as(http.MethodPost, second.path+"/dependencies/blocked_by", `{"issue_id":`+far.id+`}`)()
-			event("repo_deleted", `{"repo":"acme/api"}`)()
+			does(orgdomain.RepoDeleted{Repo: "acme/api"})()
 		}, []string{
 			"sub_issues sub_issue_added", "sub_issues parent_issue_added", "issue_dependencies blocking_added", "issue_dependencies blocked_by_added",
 			"sub_issues sub_issue_removed W181", "issue_dependencies blocked_by_removed W181",
@@ -248,7 +251,6 @@ func TestIssueLinkWebhooksWithheld(t *testing.T) {
 			t.Errorf("%s: owed %q, want %q", step.name, got, step.want)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // TestIssueLinkWebhooksOfAUser: a user's repository has no organization, which

@@ -5,12 +5,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 222: auto-merge over GraphQL (docs/domain-pull-requests.md#auto-merge).
@@ -61,11 +63,8 @@ func autoWorld(t *testing.T) *fixture {
 		api.Status(api.RefSHA(p.branch), "build").By("bob").Success()
 	}
 	api.Status(api.RefSHA("unstable"), "lint").By("bob").Failure()
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Of(t, w)
+	return newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 }
 
 // TestEnablePullRequestAutoMergeGraphQL: enabled on a pull request its base's rule
@@ -75,18 +74,18 @@ func TestEnablePullRequestAutoMergeGraphQL(t *testing.T) {
 	f := autoWorld(t)
 	id := mergeNodeID(f, 1)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(bobTok, fmt.Sprintf(enableMut, id, `, mergeMethod: SQUASH, commitHeadline: "Waited", commitBody: ""`))
 	}, twintest.Want{Actor: "bob", Payload: prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 1, Method: gitmodel.Squash, CommitTitle: "Waited", CommitMessage: new("")}})
 	r.want(t, `{"enablePullRequestAutoMerge":{"clientMutationId":"e","actor":{"login":"bob"},"pullRequest":{"number":1,"state":"OPEN","autoMergeRequest":{
 		"authorEmail":null,"commitBody":"","commitHeadline":"Waited","enabledBy":{"__typename":"User","login":"bob"},"mergeMethod":"SQUASH","pullRequest":{"number":1}}}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(aliTok, fmt.Sprintf(enableMut, id, `, mergeMethod: REBASE`)) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.ask(aliTok, fmt.Sprintf(enableMut, id, `, mergeMethod: REBASE`)) })
 	if by := str(lookup(r.Data, "enablePullRequestAutoMerge", "pullRequest", "autoMergeRequest", "enabledBy", "login")); by != "bob" || len(r.Errors) != 0 {
 		t.Errorf("enabled again: %s", r.Raw)
 	}
 
 	// Withdrawn, and with nothing but the defaults: a merge commit, no texts.
-	twintest.WantAppended(t, f.tw, func() { r = f.ask(aliTok, fmt.Sprintf(disableMut, id, "")) },
+	twintest.WantWrites(t, f.tw, func() { r = f.ask(aliTok, fmt.Sprintf(disableMut, id, "")) },
 		twintest.Want{Actor: "alice", Payload: prdomain.AutoMergeDisabled{Repo: "acme/api", Number: 1}})
 	r.want(t, `{"disablePullRequestAutoMerge":{"clientMutationId":"d","actor":{"login":"alice"},"pullRequest":{"number":1,"autoMergeRequest":null}}}`)
 	f.ask(aliTok, fmt.Sprintf(enableMut, id, "")).
@@ -104,7 +103,7 @@ func TestEnablePullRequestAutoMergeGraphQL(t *testing.T) {
 }
 
 // TestAutoMergeRefusalsGraphQL: refused in GitHub's words where someone has quoted
-// them, and by name where nobody has, with nothing appended.
+// them, and by name where nobody has, with nothing written.
 func TestAutoMergeRefusalsGraphQL(t *testing.T) {
 	t.Parallel()
 	f := autoWorld(t)
@@ -112,11 +111,12 @@ func TestAutoMergeRefusalsGraphQL(t *testing.T) {
 		t.Helper()
 		id := mergeNodeID(f, number)
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.ask(login, fmt.Sprintf(enableMut, id, more)) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.ask(login, fmt.Sprintf(enableMut, id, more)) })
 		r.wantError(t, typeUnprocessable, `["enablePullRequestAutoMerge"]`, message)
 	}
-	set := func(settings string) {
-		f.append(`{"actor":"alice","type":"repo_settings_changed","payload":{"repo":"acme/api",` + settings + `}}`)
+	set := func(settings orgdomain.RepoSettingsChanged) {
+		settings.Repo = world.RepoAPI
+		f.tell(write.By("alice", settings))
 	}
 	refused(bobTok, 5, "", "Pull request Pull request is in clean status")
 	refused(aliTok, 6, "", "Pull request Pull request is in unstable status")
@@ -138,23 +138,23 @@ func TestAutoMergeRefusalsGraphQL(t *testing.T) {
 	wantNI(t, f, bobTok, fmt.Sprintf(disableMut, waits, ""), "disablePullRequestAutoMerge", "nothing to disable")
 	wantNI(t, f, bobTok, fmt.Sprintf(disableMut, waits, ", includeStack: true"), "disablePullRequestAutoMerge", "includeStack")
 
-	set(`"allow_merge_commit":false,"allow_squash_merge":false`)
+	set(orgdomain.RepoSettingsChanged{AllowMergeCommit: new(false), AllowSquashMerge: new(false)})
 	refused(bobTok, 1, "", "Merge method merge commits are not allowed on this repository")
 	wantNI(t, f, bobTok, fmt.Sprintf(enableMut, waits, ", mergeMethod: SQUASH"), "enablePullRequestAutoMerge", "a squash that isn't allowed")
-	set(`"allow_auto_merge":false`)
+	set(orgdomain.RepoSettingsChanged{AllowAutoMerge: new(false)})
 	refused(bobTok, 1, "", "Auto merge is not allowed for this repository")
-	set(`"allow_auto_merge":true,"allow_merge_commit":true`)
+	set(orgdomain.RepoSettingsChanged{AllowAutoMerge: new(true), AllowMergeCommit: new(true)})
 
-	f.append(`{"actor":"alice","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1},"linear_history":true,"pushers":{}}}}`)
+	f.tell(write.By("alice", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, LinearHistory: true, Pushers: &prdomain.ActorList{}}}))
 	refused(bobTok, 1, "", "Pull request User is not authorized for this protected branch")
 	wantNI(t, f, aliTok, fmt.Sprintf(enableMut, waits, ""), "enablePullRequestAutoMerge", "a merge commit under a linear history")
 
 	// Someone else's, without write; and a reader's own.
-	f.append(`{"actor":"alice","type":"auto_merge_enabled","payload":{"repo":"acme/api","number":1,"method":"rebase"}}
-{"actor":"alice","type":"auto_merge_enabled","payload":{"repo":"acme/api","number":7,"method":"rebase"}}`)
+	f.tell(write.By("alice", prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 1, Method: gitmodel.Rebase}),
+		write.By("alice", prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 7, Method: gitmodel.Rebase}))
 	wantNI(t, f, ritaTok, fmt.Sprintf(disableMut, waits, ""), "disablePullRequestAutoMerge", "a reader")
 	wantNI(t, f, ritaTok, `mutation { updatePullRequest(input: {pullRequestId: "`+mergeNodeID(f, 7)+`", baseRefName: "plain"}) { clientMutationId } }`, "updatePullRequest", "a new base without write")
-	twintest.WantAppended(t, f.tw, func() { f.ask(ritaTok, fmt.Sprintf(disableMut, mergeNodeID(f, 7), "")) },
+	twintest.WantWrites(t, f.tw, func() { f.ask(ritaTok, fmt.Sprintf(disableMut, mergeNodeID(f, 7), "")) },
 		twintest.Want{Actor: "rita", Payload: prdomain.AutoMergeDisabled{Repo: "acme/api", Number: 7}})
 }
 
@@ -173,16 +173,16 @@ func TestAutoMergeViewerFields(t *testing.T) {
 	for n := 2; n <= 6; n++ {
 		can(bobTok, n, false, false)
 	}
-	f.append(`{"actor":"bob","type":"auto_merge_enabled","payload":{"repo":"acme/api","number":1,"method":"merge"}}
-{"actor":"bob","type":"auto_merge_enabled","payload":{"repo":"acme/api","number":7,"method":"squash"}}`)
+	f.tell(write.By("bob", prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 1, Method: gitmodel.MergeCommit}),
+		write.By("bob", prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 7, Method: gitmodel.Squash}))
 	can(aliTok, 1, false, true)
 	can(ritaTok, 1, false, false)
 	can(ritaTok, 7, false, true)
 
 	// Rita's push disables it, and only the reason's words are known; a merged
 	// pull request keeps its request, with nothing to disable.
-	f.append(`{"actor":"rita","type":"commits_pushed","payload":{"repo":"rita/api","branch":"theirs","commits":[{"message":"More","files":[{"path":"more.txt","content":"m\n"}]}]}}
-{"actor":"alice","type":"pr_merged","payload":{"repo":"acme/api","number":1,"method":"merge"}}`)
+	f.tell(write.By("rita", prdomain.CommitsPushed{Repo: "rita/api", Branch: "theirs", Commits: []prdomain.PushedCommit{{Message: "More", Files: []prdomain.File{{Path: "more.txt", Content: "m\n"}}}}}),
+		write.By("alice", prdomain.PRMerged{Repo: "acme/api", Number: 1, Method: gitmodel.MergeCommit}))
 	can(aliTok, 1, false, false)
 	r := f.ask(bobTok, `{ repository(owner: "acme", name: "api") { merged: pullRequest(number: 1) { autoMergeRequest { mergeMethod } } pullRequest(number: 7) { autoMergeRequest { mergeMethod } timelineItems(last: 1, itemTypes: [AUTO_MERGE_DISABLED_EVENT]) { nodes { ... on AutoMergeDisabledEvent { disabler { login } reason reasonCode } } } } } }`)
 	r.wantData(t, `{"repository":{"merged":{"autoMergeRequest":{"mergeMethod":"MERGE"}},"pullRequest":{"autoMergeRequest":null,"timelineItems":{"nodes":[{"disabler":{"login":"bob"},"reason":"Head branch was pushed to by a user without write access","reasonCode":null}]}}}}`)

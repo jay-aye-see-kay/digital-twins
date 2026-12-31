@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -9,10 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What an App's verdict counts for (card 156,
@@ -27,8 +28,8 @@ type verdictWorld struct {
 	// people plays the Apps by people who stand as they do: bob has write, as
 	// mender has contents:write, and dana reads, as gate does.
 	people bool
-	// replay has the case replayed.
-	replay bool
+	// revoked has the tokens revoked before the merge.
+	revoked bool
 	// tokens are the installation tokens that wrote.
 	tokens []string
 	// rule is main's, as the case has made it.
@@ -57,9 +58,9 @@ func by(who, event string) step {
 	}
 }
 
-// happens is events told to the twin.
-func happens(jsonl string) step {
-	return func(t *testing.T, w *verdictWorld) { t.Helper(); tell(t, w.f, jsonl) }
+// happens is writes told to the twin.
+func happens(all ...write.Draft) step {
+	return func(t *testing.T, w *verdictWorld) { t.Helper(); w.f.tell(all...) }
 }
 
 // ruled has main's rule require so many approvals, whatever else it asks.
@@ -73,16 +74,13 @@ func ruled(approvals int) step {
 // protect changes main's rule, which the case's first change makes.
 func (w *verdictWorld) protect(t *testing.T, change func(*prdomain.ProtectionRule)) {
 	t.Helper()
-	typ := prdomain.TypeBranchProtectionRuleEdited
-	if w.rule == (prdomain.ProtectionRule{}) {
-		typ = prdomain.TypeBranchProtectionRuleCreated
-	}
+	isNew := w.rule == (prdomain.ProtectionRule{})
 	change(&w.rule)
-	rule, err := json.Marshal(w.rule)
-	if err != nil {
-		t.Fatal(err)
+	if isNew {
+		w.f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: w.rule}))
+		return
 	}
-	tell(t, w.f, fmt.Sprintf(`{"actor":"owen","type":%q,"payload":{"repo":"acme/shop","pattern":"main","rule":%s}}`, typ, rule))
+	w.f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/shop", Pattern: "main", Rule: w.rule}))
 }
 
 // onto moves the pull request to another base branch.
@@ -98,18 +96,17 @@ func onto(branch string) step {
 // granted changes what an App's installation holds: its contents, on the
 // repository named.
 func granted(app, org, contents, repo string) step {
-	perms := fmt.Sprintf(`{"checks":"write","contents":%q,"metadata":"read","pull_requests":"write"}`, contents)
+	perms := map[string]string{"checks": "write", "contents": contents, "metadata": "read", "pull_requests": "write"}
 	owner := world.Owner
 	if org == world.OtherOrg {
 		owner = world.Frank
 	}
-	return happens(fmt.Sprintf(`{"actor":"owen","type":"app_permissions_changed","payload":{"app":%q,"permissions":%s}}
-{"actor":%q,"type":"app_installation_changed","payload":{"app":%q,"org":%q,"repository_selection":"selected","repositories":[%q],"permissions":%s}}`,
-		app, perms, owner, app, org, repo, perms))
+	return happens(write.By("owen", orgdomain.AppPermissionsChanged{App: app, Permissions: perms}),
+		write.By(owner, orgdomain.AppInstallationChanged{App: app, Org: org, Selection: orgdomain.SelectionSelected, Repos: []string{repo}, Permissions: perms}))
 }
 
 func uninstalled(app string) step {
-	return happens(fmt.Sprintf(`{"actor":"owen","type":"app_uninstalled","payload":{"app":%q,"org":"acme"}}`, app))
+	return happens(write.By("owen", orgdomain.AppUninstalled{App: app, Org: "acme"}))
 }
 
 // dismissed is bob dismissing the last review.
@@ -226,8 +223,7 @@ type verdictCase struct {
 	refused           string
 }
 
-// run plays the case, reads it as several people, replays it without its
-// tokens if asked, and has bob merge.
+// run plays the case, reads it as several people, and has bob merge.
 func (c verdictCase) run(t *testing.T, w *verdictWorld) {
 	t.Helper()
 	for _, s := range c.steps {
@@ -255,18 +251,13 @@ func (c verdictCase) run(t *testing.T, w *verdictWorld) {
 		t.Errorf("dana reads %+v, the owner %+v", other, was)
 	}
 	worlds := []*fixture{w.f}
-	if w.replay {
+	if w.revoked {
 		for _, tok := range w.tokens { // 401 for one whose App is uninstalled
 			if r := w.f.do(http.MethodDelete, "/installation/token", tok, ""); r.status != http.StatusNoContent && r.status != http.StatusUnauthorized {
 				t.Fatalf("revoke: %d %s", r.status, r.body)
 			}
 		}
 		check(w.f, "its tokens revoked")
-		again := checkReplay(t, w.f, world.Token(world.Owner), []string{shopPull, shopPull + "/reviews"})
-		if got := check(again, "replayed"); !reflect.DeepEqual(got, was) {
-			t.Errorf("replayed %+v, was %+v", got, was)
-		}
-		worlds = append(worlds, again)
 	}
 	c.merges(t, w, worlds)
 }
@@ -285,7 +276,7 @@ func (c verdictCase) merges(t *testing.T, w *verdictWorld, worlds []*fixture) {
 		}
 		return
 	}
-	twintest.WantNothingAppended(t, w.f.twin, func() {
+	twintest.WantNoWrite(t, w.f.twin, func() {
 		for _, graph := range []bool{true, false} {
 			a := mergeAs(t, w.f, bob, graph)
 			code := map[bool]string{true: "UNPROCESSABLE", false: "405"}[graph]
@@ -309,11 +300,11 @@ func asPeople(verdicts []string) []string {
 	return out
 }
 
-// How runVerdicts plays its cases: by Apps, by Apps and then replayed, or by
-// the people who stand as they do.
+// How runVerdicts plays its cases: by Apps, by Apps whose tokens are then revoked, or by the people
+// who stand as they do.
 const (
 	once     = "once"
-	replayed = "replayed"
+	revoked  = "revoked"
 	byPeople = "by people"
 )
 
@@ -327,7 +318,7 @@ func runVerdicts(t *testing.T, cases []verdictCase, how string) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f, apps := newMarkerWriters(t)
-			c.run(t, &verdictWorld{f: f, apps: apps, api: api, people: how == byPeople, replay: how == replayed})
+			c.run(t, &verdictWorld{f: f, apps: apps, api: api, people: how == byPeople, revoked: how == revoked})
 		})
 	}
 }
@@ -341,8 +332,8 @@ func runVerdicts(t *testing.T, cases []verdictCase, how string) {
 // TestReviewDecisionUnderARule's and its neighbours'.
 func TestAppVerdictCounts(t *testing.T) {
 	t.Parallel()
-	stale := happens(reviewRule("main", 1, true))
-	push := happens(pushShop)
+	stale := happens(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}}}))
+	push := happens(pushShop("round")...)
 	menders, gates := []string{"mender APPROVED"}, []string{"gate APPROVED"}
 	objects := []string{"mender CHANGES_REQUESTED"}
 	shared := []verdictCase{
@@ -353,7 +344,7 @@ func TestAppVerdictCounts(t *testing.T) {
 		{"pushed, stale approvals dismissed", []step{stale, by(world.Mender, approve), push}, "REVIEW_REQUIRED", "BLOCKED", nil, nil, needsApproval},
 		{"its approval dismissed by a person", []step{ruled(1), by(world.Mender, approve), dismissed}, "REVIEW_REQUIRED", "BLOCKED", nil, nil, needsApproval},
 	}
-	t.Run("Apps", func(t *testing.T) { t.Parallel(); runVerdicts(t, shared, replayed) })
+	t.Run("Apps", func(t *testing.T) { t.Parallel(); runVerdicts(t, shared, revoked) })
 	t.Run("people", func(t *testing.T) { t.Parallel(); runVerdicts(t, shared, byPeople) })
 	runVerdicts(t, []verdictCase{
 		{"no rule, approved", []step{by(world.Mender, approve)}, stateApproved, "CLEAN", menders, menders, ""},
@@ -405,8 +396,8 @@ func TestAppVerdictLaterChanges(t *testing.T) {
 	split := []string{"mender CHANGES_REQUESTED", "owen APPROVED"}
 	owens := []string{"owen APPROVED"}
 	reduced, raised := granted(world.Mender, world.Org, "read", "shop"), granted(world.Mender, world.Org, "write", "shop")
-	releaseRule := happens(reviewRule("release", 1, false))
-	reinstalled := happens(`{"actor":"owen","type":"app_installed","payload":{"app":"mender","org":"acme","repository_selection":"all","permissions":{"metadata":"read","contents":"write","pull_requests":"write"}}}`)
+	releaseRule := happens(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "release", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}}))
+	reinstalled := happens(write.By("owen", orgdomain.AppInstalled{App: "mender", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read", "pull_requests": "write"}}))
 	mixed := func(then ...step) []step {
 		return append([]step{ruled(1), by(world.Mender, requestChanges), by(world.Owner, approve)}, then...)
 	}
@@ -442,18 +433,18 @@ func TestAppVerdictLaterChanges(t *testing.T) {
 		// Another organisation's installation of the App says nothing here.
 		{"not counted, its other installation raised", []step{ruled(1), by(world.Gate, approve), granted(world.Gate, world.OtherOrg, "write", "portal")}, "REVIEW_REQUIRED", "BLOCKED", gates, nil, needsApproval},
 	}, once)
-	// One of each kind of change, replayed: the log keeps what the verdict is judged by.
+	// One of each kind of change: no verdict goes with the token that wrote it.
 	runVerdicts(t, []verdictCase{
 		{"not counted, then onto no rule", []step{ruled(1), by(world.Gate, approve), onto("release")}, unknownDecision, "CLEAN", gates, nil, ""},
 		{"changes requested beside an approval, then reduced", mixed(reduced), unknownDecision, "UNKNOWN", split, owens, mergeUnclear},
 		{"changes requested, then uninstalled", mixed(uninstalled(world.Mender)), unknownDecision, "UNKNOWN", split, owens, mergeUnclear},
 		{"approved, then not selected", []step{ruled(1), by(world.Mender, approve), granted(world.Mender, world.Org, "write", "api")}, "REVIEW_REQUIRED", "BLOCKED", menders, nil, needsApproval},
-	}, replayed)
+	}, revoked)
 }
 
 // TestAppVerdictUnclearMerge: while a merge turns on an unknown verdict, each
 // way to ask for one as a writer, and an admin's asynchronous one, is refused
-// by name and appends nothing. An admin still merges past the rule.
+// by name and writes nothing. An admin still merges past the rule.
 func TestAppVerdictUnclearMerge(t *testing.T) {
 	t.Parallel()
 	f, apps := newMarkerWriters(t)
@@ -462,7 +453,7 @@ func TestAppVerdictUnclearMerge(t *testing.T) {
 		s(t, w)
 	}
 	bob, owner := world.Token(world.Bob), world.Token(world.Owner)
-	twintest.WantNothingAppended(t, f.twin, func() {
+	twintest.WantNoWrite(t, f.twin, func() {
 		for name, token := range map[string]string{"bob": bob, "the owner": owner} {
 			if r := f.do(http.MethodPut, shopPull+"/merge-async", token, `{}`); r.status != http.StatusNotImplemented || !strings.Contains(r.body, mergeUnclear) {
 				t.Errorf("%s merges asynchronously: %d %s", name, r.status, r.body)
@@ -479,7 +470,7 @@ func TestAppVerdictUnclearMerge(t *testing.T) {
 func TestAppVerdictOneBot(t *testing.T) {
 	t.Parallel()
 	eachReviewAPI(t, func(t *testing.T, f *fixture, apps apptest.Issuer, api reviewAPI) { //nolint:thelper // the test itself, run per API
-		tell(t, f, reviewRule("main", 1, false))
+		f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/shop", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: false}}}))
 		first := apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 		narrow := apps.Token(world.Mender, world.Org, apptest.Ask{Repositories: []string{"shop"}}).Token
 		nodes := make([]string, 0, 2)
@@ -494,14 +485,9 @@ func TestAppVerdictOneBot(t *testing.T) {
 		if got.Decision != stateApproved || !slices.Equal(got.Opinions, []string{"mender APPROVED"}) || nodes[0] == nodes[1] {
 			t.Errorf("%+v after %v", got, nodes)
 		}
-		var events []json.RawMessage
-		for line := range strings.Lines(f.do(http.MethodGet, "/_twin/events", "", "").body) {
-			if strings.Contains(line, `"type":"review_submitted"`) && strings.Contains(line, `"mender[bot]"`) {
-				events = append(events, json.RawMessage(line))
-			}
-		}
-		if len(events) != 2 {
-			t.Errorf("mender's events: %s", events)
+		writes := slices.DeleteFunc(f.wrote("review_submitted"), func(w write.Write) bool { return w.Actor != "mender[bot]" })
+		if len(writes) != 2 {
+			t.Errorf("mender's writes: %+v", writes)
 		}
 	})
 }

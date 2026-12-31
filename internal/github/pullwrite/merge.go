@@ -6,27 +6,27 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// AppendAll is the one append function as an API's write reaches it, behind
+// WriteAll is the one write function as an API's write reaches it, behind
 // that API's own gates (REST's service.appender, GraphQL's
 // Resolver.appender): all the payloads or none. failed is the index of the
-// payload the domain refused, err its refusal; it is -1 for any other
+// payload the check refused, err its refusal; it is -1 for any other
 // error, which is the write's answer as it is.
-type AppendAll func(ps ...eventlog.Payload) (evs []eventlog.Event, failed int, err error)
+type WriteAll func(ps ...write.Payload) (writes []write.Write, failed int, err error)
 
 // MergeResult is what came of a merge: Merged, or why not. Every way of
 // merging switches on all of them.
 type MergeResult int
 
 // The results, in the order they are decided. Everything after Merged
-// appended nothing.
+// wrote nothing.
 const (
 	// Merged is the merge made: MergeOutcome.Event is its pr_merged.
 	Merged MergeResult = iota + 1
@@ -82,7 +82,7 @@ const (
 	// MergeNotLinear is a merge commit where the base branch's rule asks for a
 	// linear history.
 	MergeNotLinear
-	// MergeHeadGone, MergeInvalid and MergeNotAllowed are the domain's
+	// MergeHeadGone, MergeInvalid and MergeNotAllowed are the check's
 	// refusals for none of the reasons above, by kind
 	// (orgdomain.RefusalOf): what is decided before them leaves none the
 	// APIs can reach.
@@ -120,8 +120,8 @@ var mergeReasons = []struct { //nolint:gochecknoglobals // a constant table
 // MergeOutcome is a merge's result, with what an API needs to answer it.
 type MergeOutcome struct {
 	Result MergeResult
-	// Event is the pr_merged appended, when Merged.
-	Event eventlog.Event
+	// Write is the pr_merged written, when Merged.
+	Write write.Write
 	// Unsupported names the case, in the words pulls/merge and
 	// mergePullRequest share, of MergeWithoutWrite, MergeClosed, MergeDraft
 	// and MergeUnsupported.
@@ -142,7 +142,7 @@ func (o MergeOutcome) RESTAnswer() (status int, message string) {
 	return status, message
 }
 
-// errMergeUnmapped means the domain refused a merge in a way that is no
+// errMergeUnmapped means the check refused a merge in a way that is no
 // MergeResult: a twin bug.
 var errMergeUnmapped = errors.New("the domain refused a merge for no reason a merge has")
 
@@ -157,7 +157,7 @@ var errMergeUnmapped = errors.New("the domain refused a merge for no reason a me
 // the caller's permission and the pull request's state; for an asynchronous
 // merge, asyncBypass; the head branch's deletion (MergeDeletion); then the
 // domain's own checks, in PRMerged's order, and the deletion's.
-func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, ask prdomain.PRMerged, appendAll AppendAll) (MergeOutcome, error) {
+func Merge(ctx context.Context, reader *prdb.Reader, v prdb.Viewer, p prdb.Pull, ask prdomain.PRMerged, writeAll WriteAll) (MergeOutcome, error) {
 	ask.Repo, ask.Number = p.Repository.FullName(), p.Number
 	if ask.Method == "" {
 		ask.Method = gitmodel.MergeCommit
@@ -169,7 +169,7 @@ func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj
 	if err != nil {
 		return MergeOutcome{}, err
 	}
-	var causes []eventlog.Payload
+	var causes []write.Payload
 	if u == nil {
 		if causes, u, err = mergeCauses(ctx, reader, v, p, ask); err != nil {
 			return MergeOutcome{}, fmt.Errorf("the merge's causes: %w", err)
@@ -178,10 +178,10 @@ func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj
 	if u != nil {
 		return MergeOutcome{Result: MergeUnsupported, Unsupported: u}, nil
 	}
-	evs, failed, err := appendAll(causes...)
+	writes, failed, err := writeAll(causes...)
 	switch {
 	case err == nil:
-		return MergeOutcome{Result: Merged, Event: evs[0]}, nil
+		return MergeOutcome{Result: Merged, Write: writes[0]}, nil
 	case failed < 0:
 		return MergeOutcome{}, err
 	case failed > 0 && errors.Is(err, prdomain.ErrRefUnmodelled):
@@ -209,7 +209,7 @@ func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj
 
 // approvalsAsked is the number of approvals the base branch's layers ask of a
 // merge by the viewer: the highest of those they don't get past.
-func approvalsAsked(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull) (int, error) {
+func approvalsAsked(ctx context.Context, reader *prdb.Reader, v prdb.Viewer, p prdb.Pull) (int, error) {
 	by, layers, err := reader.LayersFor(ctx, v, p.Repository, p.BaseBranch)
 	if err != nil {
 		return 0, fmt.Errorf("the review rule on %s: %w", p.BaseBranch, err)
@@ -219,9 +219,9 @@ func approvalsAsked(ctx context.Context, reader *prproj.Reader, v prproj.Viewer,
 }
 
 // unmergeable is why p isn't merged before anything else is looked at: the
-// cases the domain refuses too, but no capture shows GitHub's answer to, and
+// cases the check refuses too, but no capture shows GitHub's answer to, and
 // a pull request merged already, which GitHub does answer.
-func unmergeable(p prproj.Pull) (out MergeOutcome, refused bool) {
+func unmergeable(p prdb.Pull) (out MergeOutcome, refused bool) {
 	unrecorded := func(r MergeResult, what string) (MergeOutcome, bool) {
 		return MergeOutcome{Result: r, Unsupported: &reviewwrite.Unsupported{What: what, Unrecorded: true}}, true
 	}
@@ -238,7 +238,7 @@ func unmergeable(p prproj.Pull) (out MergeOutcome, refused bool) {
 	return MergeOutcome{}, false
 }
 
-// mergeRefused is the result of a merge the domain refused with err: its
+// mergeRefused is the result of a merge the check refused with err: its
 // own reason, else its kind.
 func mergeRefused(err error) (MergeResult, bool) {
 	for _, r := range mergeReasons {
@@ -265,7 +265,7 @@ func mergeRefused(err error) (MergeResult, bool) {
 // pulls/merge does, but whether GitHub's background run does unasked isn't known.
 // Each layer is asked for itself, though another may hold them too. nil for any
 // other merge.
-func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, ask prdomain.PRMerged) (*reviewwrite.Unsupported, error) {
+func asyncBypass(ctx context.Context, reader *prdb.Reader, v prdb.Viewer, p prdb.Pull, ask prdomain.PRMerged) (*reviewwrite.Unsupported, error) {
 	if ask.Async == nil || ask.Async.BypassRules {
 		return nil, nil //nolint:nilnil // not refused
 	}
@@ -277,7 +277,7 @@ func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 }
 
 // asyncUnasked is asyncBypass once the layers are read.
-func asyncUnasked(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, ask prdomain.PRMerged, by prdomain.RuleActor, layers []prdomain.Layer) (*reviewwrite.Unsupported, error) {
+func asyncUnasked(ctx context.Context, reader *prdb.Reader, v prdb.Viewer, p prdb.Pull, ask prdomain.PRMerged, by prdomain.RuleActor, layers []prdomain.Layer) (*reviewwrite.Unsupported, error) {
 	layers, _, _ = prdomain.Evaluated(by, layers) // of the rest there is nothing to bypass
 	// passed is the first layer that asks for this, unmet, and that the viewer gets
 	// past.
@@ -351,7 +351,7 @@ func asyncPast(l *prdomain.Layer, what string) *reviewwrite.Unsupported {
 }
 
 // asyncReviews is asyncBypass for what the layers ask of the reviews.
-func asyncReviews(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, by prdomain.RuleActor, layers []prdomain.Layer) (*reviewwrite.Unsupported, error) {
+func asyncReviews(ctx context.Context, reader *prdb.Reader, v prdb.Viewer, p prdb.Pull, by prdomain.RuleActor, layers []prdomain.Layer) (*reviewwrite.Unsupported, error) {
 	if !p.RequiresReview || p.Decision == prdomain.DecisionApproved {
 		return nil, nil //nolint:nilnil // not refused
 	}
@@ -381,32 +381,32 @@ func asyncReviews(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p
 	return nil, nil //nolint:nilnil // not refused
 }
 
-// MergeDeletion is the deletion a merge of p appends right after its
+// MergeDeletion is the deletion a merge of p writes right after its
 // pr_merged, in one batch, when the repository deletes head branches on
 // merge (delete_branch_on_merge, card 133b): the domain's head_ref_deleted,
 // by the merger, or nil when the branch stays. use is what else uses the
-// head branch (prproj.Reader.HeadBranchUse). A non-nil Unsupported is a
-// merge refused before appending.
+// head branch (prdb.Reader.HeadBranchUse). A non-nil Unsupported is a
+// merge refused before writing.
 //
-// The deletion is its own cause, not an effect the projection derives from
+// The deletion is its own cause, not an effect the state derives from
 // the merge: GitHub's timeline shows it as its own event by an actor
 // (head_ref_deleted, the same item the "Delete branch" button leaves), the
 // setting is a policy the button and the API follow rather than a rule of
 // the merge, and the domain already models what deleting a head branch does
 // (prdomain.HeadRefDeleted freezes every pull request from the branch).
-// So a seed tells a merge under the setting as two events, and the twin's
-// handlers append both.
+// So a story tells a merge under the setting as two events, and the twin's
+// handlers write both.
 //
 // Believed, from GitHub's docs ("Managing the automatic deletion of
 // branches") and not captured: the actor is the merger; a head in a fork and
 // the default branch are not deleted, and the merge goes ahead. An open pull
 // request based on the head branch is retargeted onto this one's base by the
-// deletion itself, which the domain decides (prdomain.HeadRefDeleted, card
+// deletion itself, which the check decides (prdomain.HeadRefDeleted, card
 // 133c): a retarget it can't make is refused as MergeRetargetUnmodelled. Not
 // implemented, as GitHub's answer isn't known: a head branch whose rule
 // doesn't allow deletions (B11), and one another open pull request also heads
 // (whether GitHub deletes it from under that one, closing it, or keeps it).
-func MergeDeletion(p prproj.Pull, use prproj.HeadBranchUse) (*prdomain.HeadRefDeleted, *reviewwrite.Unsupported) {
+func MergeDeletion(p prdb.Pull, use prdb.HeadBranchUse) (*prdomain.HeadRefDeleted, *reviewwrite.Unsupported) {
 	switch {
 	case !p.Repository.Settings.DeleteBranchOnMerge, p.IsCrossRepository, p.HeadDeleted,
 		p.HeadBranch == p.Repository.DefaultBranch:
@@ -419,13 +419,13 @@ func MergeDeletion(p prproj.Pull, use prproj.HeadBranchUse) (*prdomain.HeadRefDe
 	return &prdomain.HeadRefDeleted{Repo: p.Repository.FullName(), Number: p.Number}, nil
 }
 
-// mergeCauses is what a merge of p appends, in one batch: merge, and the
+// mergeCauses is what a merge of p writes, in one batch: merge, and the
 // head branch's deletion when the repository deletes it on merge
 // (MergeDeletion). A non-nil Unsupported refuses the merge before
-// appending.
-func mergeCauses(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, merge prdomain.PRMerged) ([]eventlog.Payload, *reviewwrite.Unsupported, error) {
+// writing.
+func mergeCauses(ctx context.Context, reader *prdb.Reader, v prdb.Viewer, p prdb.Pull, merge prdomain.PRMerged) ([]write.Payload, *reviewwrite.Unsupported, error) {
 	if !p.Repository.Settings.DeleteBranchOnMerge {
-		return []eventlog.Payload{merge}, nil, nil
+		return []write.Payload{merge}, nil, nil
 	}
 	use, err := reader.HeadBranchUse(ctx, v, p)
 	if err != nil {
@@ -436,13 +436,13 @@ func mergeCauses(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 	case u != nil:
 		return nil, u, nil
 	case del == nil:
-		return []eventlog.Payload{merge}, nil, nil
+		return []write.Payload{merge}, nil, nil
 	}
-	return []eventlog.Payload{merge, *del}, nil, nil
+	return []write.Payload{merge, *del}, nil, nil
 }
 
 // What a merge that deletes its head branch (MergeDeletion) refuses by name:
-// before appending, a head branch that its protection rule keeps from
+// before writing, a head branch that its protection rule keeps from
 // deletion, or that another open pull request also heads; and the deletion's
 // retarget of an open pull request based on the head branch that the domain
 // can't make (prdomain.ErrRefUnmodelled on the head_ref_deleted: it has no

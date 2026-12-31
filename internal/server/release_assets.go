@@ -5,11 +5,10 @@ import (
 	"net/http"
 	"regexp"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/releaseasset"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
@@ -19,7 +18,6 @@ import (
 type assetDownloads struct {
 	twin  *twin.Twin
 	links releaseasset.Links
-	store *blob.Store
 }
 
 // errAssetLink means a link isn't one of the twin's as it was made, or its time is over.
@@ -33,24 +31,20 @@ func (a *assetDownloads) answer(r *http.Request) (origin.Answer, error) {
 		return refuseLink(http.StatusForbidden, errAssetLink.Error()), nil
 	}
 	file, err := a.twin.Pulls().ReleaseAssetFile(r.Context(), id)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return refuseLink(http.StatusNotFound, "the asset was deleted since the link to it was made"), nil
 	}
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the twin's own failure, and it says what it read
-	}
-	answer, err := origin.Blob(a.store, file.Digest, http.Header{
-		"Content-Type": {releaseasset.ContentType}, "Content-Disposition": {disposition},
-	})
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
+		return nil, err
 	}
 	if r.Method == http.MethodGet {
 		if err := a.twin.CountAssetDownload(file.Repo, id); err != nil {
-			return nil, err //nolint:wrapcheck // as above
+			return nil, err
 		}
 	}
-	return answer, nil
+	return held(a.twin).Blob(a.twin.Blobs(), file.Digest, http.Header{
+		"Content-Type": {releaseasset.ContentType}, "Content-Disposition": {disposition},
+	}), nil
 }
 
 // The addresses of an asset on github.com: of a release by its tag, and of the latest
@@ -80,9 +74,9 @@ func (a *assetDownloads) page(r *http.Request) (origin.Answer, error) {
 	full, tag, name, _ := assetPage(r.URL.Path)
 	asset, err := a.named(r, full, tag, name)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound) && r.Header.Get("Authorization") != "":
+	case errors.Is(err, orgdb.ErrNotFound) && r.Header.Get("Authorization") != "":
 		return refuseLink(http.StatusNotImplemented, "not implemented: GitHub's answer to a download from github.com's address with a credential, of an asset that nobody without one is shown"), nil
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return refuseLink(http.StatusNotFound, "Not Found"), nil
 	case err != nil:
 		return nil, err
@@ -91,12 +85,12 @@ func (a *assetDownloads) page(r *http.Request) (origin.Answer, error) {
 	return func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, link, http.StatusFound) }, nil
 }
 
-func (a *assetDownloads) named(r *http.Request, full, tag, name string) (prproj.ReleaseAsset, error) {
+func (a *assetDownloads) named(r *http.Request, full, tag, name string) (prdb.ReleaseAsset, error) {
 	repo, err := a.twin.Reader().Repo(r.Context(), "", full)
 	if err != nil {
-		return prproj.ReleaseAsset{}, err //nolint:wrapcheck // page asks which it is
+		return prdb.ReleaseAsset{}, err
 	}
-	return a.twin.Pulls().ReleaseAssetNamed(r.Context(), "", repo.ID, tag, name) //nolint:wrapcheck // as above
+	return a.twin.Pulls().ReleaseAssetNamed(r.Context(), "", repo.ID, tag, name)
 }
 
 // assetPagesOr sends github.com's addresses of releases' assets to pages and

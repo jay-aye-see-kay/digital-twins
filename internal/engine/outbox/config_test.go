@@ -7,22 +7,14 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 )
 
 func TestConfigNeedsATimeout(t *testing.T) {
 	t.Parallel()
-	clk, err := clock.NewManual(time.Unix(0, 0).UTC())
-	if err != nil {
-		t.Fatal(err)
+	if _, err := New(nil, nil, Config{}); !errors.Is(err, ErrConfig) {
+		t.Error(err)
 	}
-	for name, cfg := range map[string]Config{"no timeout": {Clock: clk}, "no clock": {Timeout: time.Second}} {
-		if _, err := New(nil, cfg); !errors.Is(err, ErrConfig) {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	if _, err := New(nil, Config{Clock: clk, Timeout: time.Second}); err != nil {
+	if _, err := New(nil, nil, Config{Timeout: time.Second}); err != nil {
 		t.Error(err)
 	}
 }

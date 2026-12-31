@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The base world's follows, keys and social accounts (internal/world,
@@ -123,7 +126,7 @@ func TestKeys(t *testing.T) { // the key reads, public and the viewer's
 			t.Errorf("%s accepted scopes: %q", c.path, got)
 		}
 	}
-	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"keys","login":"alice","scopes":["read:public_key","write:ssh_signing_key"]}}`)
+	f.tell(write.By("alice", orgdomain.TokenIssued{Token: "keys", Login: "alice", Scopes: []string{"read:public_key", "write:ssh_signing_key"}}))
 	own := f.get("token:keys", "/user/keys")
 	keys := own.list(t)
 	want := map[string]any{

@@ -6,11 +6,11 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutMergeGroup is what a merge_group payload is about: the group's commit and
@@ -29,22 +29,22 @@ const (
 	groupInvalidated = "invalidated" // its pull request stays, and what it was built on has changed
 )
 
-// mergeGroup is the merge_group event: every group of a merge queue that an event has
-// destroyed and then every one it has built, whatever the event, found in the queues
-// before it and after. A group that comes and goes within one event is in neither.
+// mergeGroup is the merge_group event: every group of a merge queue that a write has
+// destroyed and then every one it has built, whatever the write, found in the queues
+// before it and after. A group that comes and goes within one write is in neither.
 // Its sender is the queue's bot (open question Q22).
-func mergeGroup() Family {
-	causes := map[eventlog.Type]Rule{}
-	for _, p := range new(prdomain.Domain).Payloads() {
+func mergeGroup(known []write.Payload) Family {
+	causes := map[write.Type]Rule{}
+	for _, p := range known {
 		if prdomain.MovesQueues(p) {
-			causes[p.EventType()] = groupsMoved(func(ctx context.Context, t *Tick, g groupMoves) error {
+			causes[p.WriteType()] = groupsMoved(func(ctx context.Context, c *Cause, g groupMoves) error {
 				for _, about := range g.destroyed {
-					if err := t.Owe(ctx, Notice{Action: "destroyed", To: Repository(g.repo).Apps(), About: about, Sender: orgdomain.MergeQueueBot}); err != nil {
+					if err := c.Owe(ctx, Notice{Action: "destroyed", To: Repository(g.repo).Apps(), About: about, Sender: orgdomain.MergeQueueBot}); err != nil {
 						return err
 					}
 				}
 				for _, about := range g.made {
-					if err := t.Owe(ctx, Notice{Action: "checks_requested", To: Repository(g.repo).Apps(), About: about, Sender: orgdomain.MergeQueueBot}); err != nil {
+					if err := c.Owe(ctx, Notice{Action: "checks_requested", To: Repository(g.repo).Apps(), About: about, Sender: orgdomain.MergeQueueBot}); err != nil {
 						return err
 					}
 				}
@@ -55,50 +55,50 @@ func mergeGroup() Family {
 	return Family{Event: "merge_group", Causes: causes}
 }
 
-// groupMoves are the groups an event has destroyed and built in a repository, each in
+// groupMoves are the groups a write has destroyed and built in a repository, each in
 // its queue's order.
 type groupMoves struct {
 	repo            int64
 	destroyed, made []AboutMergeGroup
 }
 
-// groupsMoved is the rule of an event that can move a merge queue
+// groupsMoved is the rule of a write that can move a merge queue
 // (prdomain.MovesQueues): owes runs after one that destroyed or built a group.
-func groupsMoved(owes func(ctx context.Context, t *Tick, g groupMoves) error) Rule {
-	return before(func(ctx context.Context, t *Tick, p eventlog.Payload) (After, error) {
+func groupsMoved(owes func(ctx context.Context, c *Cause, g groupMoves) error) Rule {
+	return before(func(ctx context.Context, c *Cause, p write.Payload) (After, error) {
 		repo, err := repoOf(p)
 		if err != nil {
 			return nil, err
 		}
-		was, err := t.Pulls.QueueStates(ctx, repo)
+		was, err := c.Pulls.QueueStates(ctx, repo)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", t.event, err)
+			return nil, fmt.Errorf("%s: %w", c.event, err)
 		}
 		if _, enqueued := p.(prdomain.PREnqueued); len(was) == 0 && !enqueued {
 			return nil, nil // nothing else puts a pull request in a queue
 		}
 		return func(ctx context.Context) error {
-			now, err := t.Pulls.QueueStates(ctx, repo)
+			now, err := c.Pulls.QueueStates(ctx, repo)
 			if err != nil {
-				return fmt.Errorf("%s: %w", t.event, err)
+				return fmt.Errorf("%s: %w", c.event, err)
 			}
-			left, err := t.Pulls.QueueRemovals(ctx, t.Event.Seq)
+			left, err := c.Pulls.QueueRemovals(ctx, c.Write.Seq)
 			if err != nil {
-				return fmt.Errorf("%s: %w", t.event, err)
+				return fmt.Errorf("%s: %w", c.event, err)
 			}
 			g := compareGroups(was, now, left)
 			if len(g.destroyed) == 0 && len(g.made) == 0 {
 				return nil
 			}
-			if g.repo, err = t.Orgs.RepoID(ctx, repo); err != nil {
-				return fmt.Errorf("%s: %w", t.event, err)
+			if g.repo, err = c.Orgs.RepoID(ctx, repo); err != nil {
+				return fmt.Errorf("%s: %w", c.event, err)
 			}
-			return owes(ctx, t, g)
+			return owes(ctx, c, g)
 		}, nil
 	})
 }
 
-func compareGroups(was, now []prproj.QueueState, left []prproj.QueueRemoval) groupMoves {
+func compareGroups(was, now []prdb.QueueState, left []prdb.QueueRemoval) groupMoves {
 	reasons := map[int64]string{}
 	for _, r := range left {
 		reasons[r.PullID] = groupDequeued
@@ -135,7 +135,7 @@ func compareGroups(was, now []prproj.QueueState, left []prproj.QueueRemoval) gro
 }
 
 // aboutGroup is the entry's group, zero for none.
-func aboutGroup(e prproj.QueueState) AboutMergeGroup {
+func aboutGroup(e prdb.QueueState) AboutMergeGroup {
 	if e.Group == nil {
 		return AboutMergeGroup{}
 	}
@@ -152,35 +152,35 @@ func isGroupRef(ref string) bool {
 	return ok && prdomain.IsQueueBranch(branch)
 }
 
-// groupRule is what an event owes for the branches of the groups it moved, given the
+// groupRule is what a write owes for the branches of the groups it moved, given the
 // repository's refs before it and after.
-type groupRule func(g groupMoves, was, now prproj.PushState) []Notice
+type groupRule func(g groupMoves, was, now prdb.PushState) []Notice
 
 func groupRefsMoved(owes groupRule) Rule {
-	return before(func(ctx context.Context, t *Tick, p eventlog.Payload) (After, error) {
+	return before(func(ctx context.Context, c *Cause, p write.Payload) (After, error) {
 		repo, err := repoOf(p)
 		if err != nil {
 			return nil, err
 		}
-		var was prproj.PushState
-		run, err := groupsMoved(func(ctx context.Context, t *Tick, g groupMoves) error {
-			now, err := t.Pulls.PushState(ctx, repo)
+		var was prdb.PushState
+		run, err := groupsMoved(func(ctx context.Context, c *Cause, g groupMoves) error {
+			now, err := c.Pulls.PushState(ctx, repo)
 			if err != nil {
-				return fmt.Errorf("%s: %w", t.event, err)
+				return fmt.Errorf("%s: %w", c.event, err)
 			}
 			for _, n := range owes(g, was, now) {
 				n.To = Repository(g.repo)
-				if err := t.Owe(ctx, n); err != nil {
+				if err := c.Owe(ctx, n); err != nil {
 					return err
 				}
 			}
 			return nil
-		})(ctx, t)
+		})(ctx, c)
 		if err != nil || run == nil {
 			return nil, err
 		}
-		if was, err = t.Pulls.PushState(ctx, repo); err != nil {
-			return nil, fmt.Errorf("%s: %w", t.event, err)
+		if was, err = c.Pulls.PushState(ctx, repo); err != nil {
+			return nil, fmt.Errorf("%s: %w", c.event, err)
 		}
 		return run, nil
 	})
@@ -188,18 +188,18 @@ func groupRefsMoved(owes groupRule) Rule {
 
 // groupPushes are the pushes of the branches of groups, by the queue's bot: those it
 // deletes and then those it makes, one after another, so that each is of what the
-// refs before it, the event's own included, didn't have.
-func groupPushes(g groupMoves, was, now prproj.PushState) []Notice {
+// refs before it, the write's own included, didn't have.
+func groupPushes(g groupMoves, was, now prdb.PushState) []Notice {
 	refs := maps.Clone(now.Refs)
 	for _, m := range g.made {
 		delete(refs, m.HeadRef)
 	}
 	for _, d := range g.destroyed {
-		refs[d.HeadRef] = prproj.RefState{SHA: d.HeadSHA}
+		refs[d.HeadRef] = prdb.RefState{SHA: d.HeadSHA}
 	}
 	out := make([]Notice, 0, len(g.destroyed)+len(g.made))
 	owe := func(ref, before, after string) {
-		then := prproj.PushState{DefaultBranch: now.DefaultBranch, Refs: maps.Clone(refs), Seq: was.Seq}
+		then := prdb.PushState{DefaultBranch: now.DefaultBranch, Refs: maps.Clone(refs), Seq: was.Seq}
 		out = append(out, Notice{About: AboutPush{Ref: ref, Before: before, After: after, Was: then}, Sender: orgdomain.MergeQueueBot})
 	}
 	for _, d := range g.destroyed {
@@ -208,7 +208,7 @@ func groupPushes(g groupMoves, was, now prproj.PushState) []Notice {
 	}
 	for _, m := range g.made {
 		owe(m.HeadRef, "", m.HeadSHA)
-		refs[m.HeadRef] = prproj.RefState{SHA: m.HeadSHA}
+		refs[m.HeadRef] = prdb.RefState{SHA: m.HeadSHA}
 	}
 	return out
 }

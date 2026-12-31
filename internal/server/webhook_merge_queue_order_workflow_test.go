@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // queueStep is something done to a queue, and what the App lander is owed for it.
@@ -57,7 +59,7 @@ func TestMergeQueueJumpWebhooks(t *testing.T) {
 	h.enqueue(world.Bob, n[1])
 	h.steps([]queueStep{
 		{"an owner jumps", func() {
-			tell(t, h.f, fmt.Sprintf(`{"actor":"owen","type":"pr_enqueued","payload":{"repo":"acme/api","number":%d,"jump":true}}`, n[2]))
+			h.f.tell(write.By("owen", prdomain.PREnqueued{Repo: "acme/api", Number: n[2], Jump: true}))
 		}, func() []string {
 			return []string{
 				at(gone, 0), at(gone, 1), at(pushed, 2), "push W51", "push W51", at("pull_request enqueued #%d by owen", 2),
@@ -90,7 +92,6 @@ func TestMergeQueueJumpWebhooks(t *testing.T) {
 			}
 		}},
 	})
-	checkWebhookReplay(t, h.f)
 }
 
 // TestAutoMergeEnqueuesWebhooks: a pull request that waits by auto-merge is added to
@@ -120,5 +121,4 @@ func TestAutoMergeEnqueuesWebhooks(t *testing.T) {
 			return []string{at("pull_request enqueued #%d by alice", ready), at(asksFor, ready), "check_suite requested W36"}
 		}},
 	})
-	checkWebhookReplay(t, h.f)
 }

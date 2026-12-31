@@ -11,10 +11,10 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/search"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Query.search (docs/graphql-pull-requests.md#search) finds what the viewer
@@ -39,10 +39,10 @@ const searchCursorPrefix = "cursor:"
 // (the schema's "a maximum of 1,000 results").
 const searchLimit = 1000
 
-// toSearchCursor turns a position cursor (projection.PositionCursor) into
+// toSearchCursor turns a position cursor (statedb.PositionCursor) into
 // GitHub's search cursor.
 func toSearchCursor(position string) (string, error) {
-	n, err := projection.DecodePosition(position)
+	n, err := statedb.DecodePosition(position)
 	if err != nil {
 		return "", fmt.Errorf("search cursor: %w", err)
 	}
@@ -54,29 +54,29 @@ func fromSearchCursor(c string) (string, error) {
 	raw, err := base64.StdEncoding.DecodeString(c)
 	rest, ok := strings.CutPrefix(string(raw), searchCursorPrefix)
 	if err != nil || !ok {
-		return "", fmt.Errorf("%w: %q", projection.ErrCursor, c)
+		return "", fmt.Errorf("%w: %q", statedb.ErrCursor, c)
 	}
 	n, err := strconv.Atoi(rest)
 	if err != nil || n < 0 {
-		return "", fmt.Errorf("%w: %q", projection.ErrCursor, c)
+		return "", fmt.Errorf("%w: %q", statedb.ErrCursor, c)
 	}
-	return projection.PositionCursor(n), nil
+	return statedb.PositionCursor(n), nil
 }
 
 // searchPositions pages what a search found by position, with search's cursors.
-func searchPositions[T any](found []T, p projection.PageArgs) (projection.Paged[T], error) {
+func searchPositions[T any](found []T, p statedb.PageArgs) (statedb.Paged[T], error) {
 	var err error
 	if p.After != "" {
 		if p.After, err = fromSearchCursor(p.After); err != nil {
-			return projection.Paged[T]{}, err
+			return statedb.Paged[T]{}, err
 		}
 	}
 	if p.Before != "" {
 		if p.Before, err = fromSearchCursor(p.Before); err != nil {
-			return projection.Paged[T]{}, err
+			return statedb.Paged[T]{}, err
 		}
 	}
-	page, err := projection.PaginatePositions(found[:min(len(found), searchLimit)], p)
+	page, err := statedb.PaginatePositions(found[:min(len(found), searchLimit)], p)
 	if err != nil {
 		return page, fmt.Errorf("search page: %w", err)
 	}
@@ -94,7 +94,7 @@ func searchPositions[T any](found []T, p projection.PageArgs) (projection.Paged[
 
 // searchNode is a found issue as the union's member: a pull request for a
 // pull request's issue, an Issue otherwise.
-func searchNode(d prproj.SearchIssue, v prproj.Viewer) (model.SearchResultItem, error) {
+func searchNode(d prdb.SearchIssue, v prdb.Viewer) (model.SearchResultItem, error) {
 	if d.Pull != nil {
 		return pullModel(*d.Pull, v)
 	}
@@ -122,8 +122,8 @@ func searchResults[T any](ctx context.Context, a connArgs, found []T, count func
 	node func(T) (model.SearchResultItem, error)) (*model.SearchResultItemConnection, error) {
 	a.field = "search"
 	return serve(ctx, a, true,
-		func(p projection.PageArgs) (projection.Paged[T], error) { return searchPositions(found, p) },
-		func(page projection.Paged[T], fault bool) (*model.SearchResultItemConnection, error) {
+		func(p statedb.PageArgs) (statedb.Paged[T], error) { return searchPositions(found, p) },
+		func(page statedb.Paged[T], fault bool) (*model.SearchResultItemConnection, error) {
 			c := &model.SearchResultItemConnection{PageInfo: pageInfo(page)}
 			count(c, page.Total)
 			if fault {
@@ -171,7 +171,7 @@ func (r *Resolver) searchIssues(ctx context.Context, a connArgs, query string) (
 	}
 	found, err := parsed.Find(ctx, r.pulls, v)
 	switch {
-	case errors.Is(err, prproj.ErrRollupState):
+	case errors.Is(err, prdb.ErrRollupState):
 		return nil, notImplementedArg("search(query:) with status: qualifier and " + err.Error())
 	case err != nil:
 		return nil, fail(err, "Could not resolve to a search result.")
@@ -185,7 +185,7 @@ func (r *Resolver) searchIssues(ctx context.Context, a connArgs, query string) (
 		func(c *model.SearchResultItemConnection, total int) {
 			c.IssueCount, c.IssueSearchType = total, &lexical
 		},
-		func(d prproj.SearchIssue) (model.SearchResultItem, error) { return searchNode(d, v) })
+		func(d prdb.SearchIssue) (model.SearchResultItem, error) { return searchNode(d, v) })
 }
 
 // searchRepos is search(type: REPOSITORY). REST refuses a flagged viewer's
@@ -210,10 +210,10 @@ func (r *Resolver) searchRepos(ctx context.Context, a connArgs, query string) (*
 			continue
 		}
 		owner, err := r.reader.Owner(ctx, sc.Name)
-		if err != nil && !errors.Is(err, orgproj.ErrNotFound) {
+		if err != nil && !errors.Is(err, orgdb.ErrNotFound) {
 			return nil, fmt.Errorf("search scope: %w", err)
 		}
-		if err == nil && owner.Kind != orgproj.KindOrganization {
+		if err == nil && owner.Kind != orgdb.KindOrganization {
 			return nil, notImplementedArg("search(query:) with org: naming a user") // as REST
 		}
 	}
@@ -221,14 +221,14 @@ func (r *Resolver) searchRepos(ctx context.Context, a connArgs, query string) (*
 	if err != nil {
 		return nil, fmt.Errorf("search repositories: %w", err)
 	}
-	found := slices.DeleteFunc(all, func(d orgproj.SearchRepo) bool { return !parsed.Match(d) })
+	found := slices.DeleteFunc(all, func(d orgdb.SearchRepo) bool { return !parsed.Match(d) })
 	sort, order := parsed.Sort()
 	if err := search.SortRepos(found, sort, order); err != nil {
 		return nil, searchFault(err)
 	}
 	return searchResults(ctx, a, found,
 		func(c *model.SearchResultItemConnection, total int) { c.RepositoryCount = total },
-		func(d orgproj.SearchRepo) (model.SearchResultItem, error) { return repoModel(d.Repo, v) })
+		func(d orgdb.SearchRepo) (model.SearchResultItem, error) { return repoModel(d.Repo, v) })
 }
 
 // searchUsers is search(type: USER): users and organisations, never bots or
@@ -242,13 +242,13 @@ func (r *Resolver) searchUsers(ctx context.Context, a connArgs, query string) (*
 	if err != nil {
 		return nil, fmt.Errorf("search users: %w", err)
 	}
-	found := slices.DeleteFunc(all, func(d orgproj.SearchAccount) bool { return !parsed.Match(d) })
+	found := slices.DeleteFunc(all, func(d orgdb.SearchAccount) bool { return !parsed.Match(d) })
 	sort, order := parsed.Sort()
 	search.SortUsers(found, sort, order)
 	return searchResults(ctx, a, found,
 		func(c *model.SearchResultItemConnection, total int) { c.UserCount = total },
-		func(d orgproj.SearchAccount) (model.SearchResultItem, error) {
-			if d.Kind != orgproj.KindOrganization {
+		func(d orgdb.SearchAccount) (model.SearchResultItem, error) {
+			if d.Kind != orgdb.KindOrganization {
 				return userModel(d.Account), nil
 			}
 			o, err := r.reader.OrgByID(ctx, viewerOf(ctx), d.ID)

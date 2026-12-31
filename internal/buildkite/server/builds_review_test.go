@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -21,9 +20,8 @@ func TestABuildKeepsItsCluster(t *testing.T) {
 			Do(alice, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Linux", Queue: "small"}).
 			Do(alice, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Mac", Queue: "big"})
 	})
-	const accept = `{"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"ci","build":1,"job":0}}`
-	if got := h.send(http.MethodPost, "/_twin/events", "", accept); got.status == http.StatusOK || !strings.Contains(got.raw, "paused") {
-		t.Errorf("a job of the paused queue: %d %s", got.status, got.raw)
+	if got := h.refusedWrite("twin", "job_accepted", `{"organization":"acme","pipeline":"ci","build":1,"job":0}`); !strings.Contains(got, "paused") {
+		t.Errorf("a job of the paused queue: %s", got)
 	}
 	h.report(1, 1, "accepted") // of Linux's big, though Mac's is paused
 }
@@ -44,9 +42,8 @@ func TestCodeBeforeTheTwinsRefusals(t *testing.T) {
 		if got := h.tell("builds/create-build", builds, all, body, http.StatusUnprocessableEntity).object(t); got["code"] != want {
 			t.Errorf("%s: %v, want %q", body, got, want)
 		}
-		event := fmt.Sprintf(`{"actor":%q,"type":"build_created","payload":{"organization":"acme","pipeline":"ci",%s}`, alice, body[1:]) + "}"
-		if got := h.send(http.MethodPost, "/_twin/events", "", event); !strings.Contains(got.raw, want+": ") {
-			t.Errorf("as an event: %d %s", got.status, got.raw)
+		if got := h.refusedWrite(alice, "build_created", `{"organization":"acme","pipeline":"ci",`+body[1:]); !strings.Contains(got, want+": ") {
+			t.Errorf("with no request: %s", got)
 		}
 	}
 	code(`{"commit":"HEAD","branch":"main","message":"[skip ci]"}`, "ci_skip")
@@ -104,26 +101,25 @@ func TestPartsOfASecond(t *testing.T) {
 	}
 }
 
-// TestEventsThatNameTooLittle: a build or a job that isn't said is no first one.
-func TestEventsThatNameTooLittle(t *testing.T) {
+// TestWritesThatNameTooLittle: a build or a job that isn't said is no first one.
+func TestWritesThatNameTooLittle(t *testing.T) {
 	t.Parallel()
 	h := built(t, func(_ *story.World, acme *story.Organization) { acme.Build("ci", "main", "HEAD", "Try") })
-	before := h.twin.Status().Seq
-	for _, event := range []string{
-		`"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"ci","build":1}`,
-		`"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"ci","build":1,"job":null}`,
-		`"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"ci","job":0}`,
-		`"actor":"twin","type":"job_accepted","payload":{"organization":"acme","build":1,"job":0}`,
-		`"actor":"twin","type":"job_accepted","payload":{"pipeline":"ci","build":1,"job":0}`,
-		`"actor":"` + alice + `","type":"build_canceled","payload":{"organization":"acme","pipeline":"ci"}`,
-		`"actor":"` + alice + `","type":"build_created","payload":{"organization":"acme","pipeline":"ci","commit":"HEAD"}`,
-		`"actor":"` + alice + `","type":"build_created","payload":{"organization":"acme","commit":"HEAD","branch":"main"}`,
+	before := h.seq()
+	for _, c := range []struct{ actor, kind, payload string }{
+		{"twin", "job_accepted", `{"organization":"acme","pipeline":"ci","build":1}`},
+		{"twin", "job_accepted", `{"organization":"acme","pipeline":"ci","build":1,"job":null}`},
+		{"twin", "job_accepted", `{"organization":"acme","pipeline":"ci","job":0}`},
+		{"twin", "job_accepted", `{"organization":"acme","build":1,"job":0}`},
+		{"twin", "job_accepted", `{"pipeline":"ci","build":1,"job":0}`},
+		{alice, "build_canceled", `{"organization":"acme","pipeline":"ci"}`},
+		{alice, "build_created", `{"organization":"acme","pipeline":"ci","commit":"HEAD"}`},
+		{alice, "build_created", `{"organization":"acme","commit":"HEAD","branch":"main"}`},
 	} {
-		if got := h.send(http.MethodPost, "/_twin/events", "", "{"+event+"}"); got.status == http.StatusOK {
-			t.Errorf("taken: %s", event)
-		}
+		h.refusedWrite(c.actor, c.kind, c.payload)
 	}
-	if after := h.twin.Status().Seq; after != before {
-		t.Errorf("%d events", after-before)
+
+	if after := h.seq(); after != before {
+		t.Errorf("%d writes", after-before)
 	}
 }

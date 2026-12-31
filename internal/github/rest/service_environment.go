@@ -9,13 +9,13 @@ import (
 
 	"github.com/go-faster/jx"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Environments and their name patterns (card 371,
@@ -26,7 +26,7 @@ import (
 // environmentReadRepo is the repository of an environment read: "Anyone with
 // read access to the repository can use this endpoint", with repo for a
 // private one (documented).
-func (s *service) environmentReadRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
+func (s *service) environmentReadRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
 		return r, err
@@ -39,12 +39,12 @@ func (s *service) environmentReadRepo(ctx context.Context, x *exchange, v auth.V
 
 // environmentWriteRepo is the repository of an environment write, which its
 // administrators make, and an App with administration at write.
-func (s *service) environmentWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
+func (s *service) environmentWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	if err := x.requireAccepted(x.notFound); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
@@ -80,9 +80,9 @@ func (s *service) environmentRefusals(x *exchange, cases ...refusalCase) refusal
 	}
 }
 
-func (s *service) environment(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, name string) (prproj.Environment, error) {
+func (s *service) environment(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, name string) (prdb.Environment, error) {
 	e, err := s.pulls.Environment(ctx, v, r.ID, name)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return e, x.notFound()
 	}
 	if err != nil {
@@ -98,14 +98,14 @@ func (s *service) environment(ctx context.Context, x *exchange, v auth.Viewer, r
 // order), and deployment_branch_policy null where any ref may deploy
 // (observed). GitHub's can_admins_bypass, which the pinned description
 // hasn't, isn't served.
-func (s *service) environmentObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, e prproj.Environment) (*obj, error) {
+func (s *service) environmentObj(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, e prdb.Environment) (*obj, error) {
 	rule := func(n int, kind string) *obj {
 		id := e.RuleID(n)
 		return newObj().set("id", id).set("node_id", ids.NodeInRepo(ids.DeploymentGate, r.ID, id)).set("type", kind)
 	}
 	rules := []*obj{}
 	if e.WaitTimer > 0 {
-		rules = append(rules, rule(prproj.RuleWaitTimer, "wait_timer").set("wait_timer", e.WaitTimer))
+		rules = append(rules, rule(prdb.RuleWaitTimer, "wait_timer").set("wait_timer", e.WaitTimer))
 	}
 	if len(e.Reviewers) > 0 {
 		reviewers := []*obj{}
@@ -116,11 +116,11 @@ func (s *service) environmentObj(ctx context.Context, x *exchange, v auth.Viewer
 			}
 			reviewers = append(reviewers, o)
 		}
-		rules = append(rules, rule(prproj.RuleReviewers, "required_reviewers").set("prevent_self_review", e.PreventSelfReview).set("reviewers", reviewers))
+		rules = append(rules, rule(prdb.RuleReviewers, "required_reviewers").set("prevent_self_review", e.PreventSelfReview).set("reviewers", reviewers))
 	}
 	var policy any
 	if e.Policy != prdomain.BranchPolicyAll {
-		rules = append(rules, rule(prproj.RuleBranchPolicy, "branch_policy"))
+		rules = append(rules, rule(prdb.RuleBranchPolicy, "branch_policy"))
 		policy = newObj().set("protected_branches", e.Policy == prdomain.BranchPolicyProtected).set("custom_branch_policies", e.Policy == prdomain.BranchPolicyCustom)
 	}
 	return newObj().set("id", e.ID).set("node_id", e.NodeID()).set("name", e.Name).
@@ -133,16 +133,16 @@ func (s *service) environmentObj(ctx context.Context, x *exchange, v auth.Viewer
 // environmentReviewer is a reviewer as an environment lists it. A team that
 // the viewer can't see isn't shown, by name: what GitHub lists then isn't
 // known.
-func (s *service) environmentReviewer(ctx context.Context, x *exchange, v auth.Viewer, rv prproj.EnvironmentReviewer) (*obj, error) {
+func (s *service) environmentReviewer(ctx context.Context, x *exchange, v auth.Viewer, rv prdb.EnvironmentReviewer) (*obj, error) {
 	if rv.UserID != 0 {
-		a, err := s.reader.AccountByID(ctx, rv.UserID, orgproj.KindUser)
+		a, err := s.reader.AccountByID(ctx, rv.UserID, orgdb.KindUser)
 		if err != nil {
 			return nil, fmt.Errorf("environment reviewer: %w", err)
 		}
 		return newObj().set("type", "User").set("reviewer", x.simpleUser(a.Actor)), nil
 	}
 	t, err := s.reader.TeamByID(ctx, v, rv.TeamID)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notImplemented("an environment whose reviewers include a team the viewer can't see")
 	}
 	if err != nil {
@@ -254,7 +254,7 @@ func (s *service) namedReviewer(ctx context.Context, x *exchange, v auth.Viewer,
 	}
 	if kind == oas.DeploymentReviewerTypeTeam {
 		t, err := s.reader.TeamByID(ctx, v, int64(id))
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return prdomain.EnvironmentReviewer{}, unknown()
 		}
 		if err != nil {
@@ -262,8 +262,8 @@ func (s *service) namedReviewer(ctx context.Context, x *exchange, v auth.Viewer,
 		}
 		return prdomain.EnvironmentReviewer{Team: t.Slug}, nil
 	}
-	a, err := s.reader.AccountByID(ctx, int64(id), orgproj.KindUser)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	a, err := s.reader.AccountByID(ctx, int64(id), orgdb.KindUser)
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return prdomain.EnvironmentReviewer{}, unknown()
 	}
 	if err != nil {
@@ -288,13 +288,13 @@ func (s *service) ReposDeleteAnEnvironment(ctx context.Context, params oas.Repos
 }
 
 // namePatternObj is a name pattern as REST shows it.
-func namePatternObj(n prproj.NamePattern) *obj {
+func namePatternObj(n prdb.NamePattern) *obj {
 	return newObj().set("id", n.ID).set("node_id", n.NodeID()).set("name", n.Name).set("type", string(n.Target))
 }
 
-func (s *service) namePatterns(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, environment string) ([]prproj.NamePattern, error) {
+func (s *service) namePatterns(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, environment string) ([]prdb.NamePattern, error) {
 	all, err := s.pulls.NamePatterns(ctx, v, r.ID, environment)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
@@ -303,7 +303,7 @@ func (s *service) namePatterns(ctx context.Context, x *exchange, v auth.Viewer, 
 	return all, nil
 }
 
-func (s *service) namePattern(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, environment string, id int) (*oas.DeploymentBranchPolicy, error) {
+func (s *service) namePattern(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, environment string, id int) (*oas.DeploymentBranchPolicy, error) {
 	all, err := s.namePatterns(ctx, x, v, r, environment)
 	if err != nil {
 		return nil, err
@@ -381,11 +381,11 @@ func (s *service) ReposCreateDeploymentBranchPolicy(ctx context.Context, req *oa
 	}
 	refused := s.environmentRefusals(x, refusalCase{err: prdomain.ErrNoCustomPolicies, answer: x.notFound})
 	refused.exists = x.unrecorded("a name pattern the environment has already: GitHub's 303")
-	ev, err := s.commandEvent(x, v, p, refused)
+	w, err := s.commandWrite(x, v, p, refused)
 	if err != nil {
 		return nil, err
 	}
-	return s.namePattern(ctx, x, v, r, e.Name, int(ev.Seq))
+	return s.namePattern(ctx, x, v, r, e.Name, int(w.Seq))
 }
 
 // ReposUpdateDeploymentBranchPolicy is PUT

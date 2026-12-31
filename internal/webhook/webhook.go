@@ -1,20 +1,20 @@
 // Package webhook derives the deliveries a webhook, a GitHub App's or a
-// repository's or an organisation's own, is owed from the event log (docs/webhooks.md).
+// repository's or an organisation's own, is owed by a write (docs/webhooks.md).
 //
-// A delivery is an effect, so it isn't an event. The Outbox works each one out
-// in the tick of the event that causes it, payload included, and keeps it
-// frozen: a pure function of the log, the origin the payloads' URLs have, and
-// where the load of the log ended. What the consumer answered comes from outside, so
-// that is an event (internal/eventlog/hookdomain).
+// A delivery is an effect, so it isn't a write. The Outbox works each one out
+// in the transaction of the write that causes it, payload included, and has it as a row,
+// frozen: a pure function of the writes and of the origin the payloads' URLs
+// have. What the consumer answered comes from outside, so
+// that is a write (internal/github/hooks).
 //
 // How a delivery is kept, sent, recorded and waited for is any twin's
-// (internal/engine/outbox). What is here is what of it is GitHub's: which events
+// (internal/engine/outbox). What is here is what of it is GitHub's: which writes
 // owe which webhook events to whom, the request and its signatures, GitHub's words
 // for an outcome, and redelivery, which is all that a failure leads to.
 //
-// The catalogue says what each event type owes (catalogue.go): a family per
+// The catalogue says what each write type owes (catalogue.go): a family per
 // webhook event, in its own file, and the types no webhook announces, which the
-// event type table names with why (internal/eventlog/typetable). A type with
+// write type table names with why (internal/github/writetypes). A type with
 // neither fails twin.New, and a test.
 //
 // Rendering is internal/github/rest's, behind Renderer, so that a payload's
@@ -31,19 +31,19 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 )
 
 var (
-	// ErrCatalogue means the catalogue doesn't cover the event types exactly
+	// ErrCatalogue means the catalogue doesn't cover the write types exactly
 	// once, or doesn't fit the table of webhook events. It is a mistake in the
-	// code, not in an event.
+	// code, not in a write.
 	ErrCatalogue = errors.New("webhook catalogue")
 	// ErrRule means a rule of the catalogue was given what it can't use, or is the
-	// outbox's own. It breaks the twin, as a failed tick does.
+	// outbox's own. It breaks the twin, as a failed write does.
 	ErrRule = outbox.ErrRule
 	// ErrAttempt is the outbox's own.
 	ErrAttempt = outbox.ErrAttempt
@@ -56,11 +56,11 @@ var (
 )
 
 // World is what a rule and a renderer read: the twin's own readers, at the
-// moment of the event, before it is applied or after.
+// moment of the write, before it is applied or after.
 type World struct {
-	Orgs     *orgproj.Reader
-	Pulls    *prproj.Reader
-	Packages *pkgproj.Reader
+	Orgs     *orgdb.Reader
+	Pulls    *prdb.Reader
+	Packages *pkgdb.Reader
 }
 
 // Renderer makes payloads (rest.NewPayloads). It must be a pure function of
@@ -82,27 +82,27 @@ type Recipient struct {
 	// RepoID is the repository whose own webhook it is, and OrgID the
 	// organisation, 0 for the others.
 	RepoID, OrgID int64
-	Hook          orgproj.Webhook
+	Hook          orgdb.Webhook
 }
 
 // Payload is what a payload is rendered from: one notice, to one webhook.
 type Payload struct {
 	// Event is the webhook event's name; Action is empty for one without.
 	Event, Action string
-	// Seq and At are the sequence and time of the event that caused it.
+	// Seq and At are the sequence and time of the write that caused it.
 	Seq int64
 	At  time.Time
-	// Sender is the login of who did it: the event's actor, or for what a merge
-	// queue makes of the event, its bot.
+	// Sender is the login of who did it: the write's actor, or for what a merge
+	// queue makes of the write, its bot.
 	Sender string
 	// To is the webhook it goes to, and Installation the installation it goes
 	// through, nil for a payload about the App's hook itself and for a
 	// repository's or an organisation's own webhook.
 	To           Recipient
-	Installation *orgproj.Installation
+	Installation *orgdb.Installation
 	// Credential is who the payload's objects are read as: the installation, the
 	// App, or for a repository's or an organisation's own webhook its owner.
-	Credential orgproj.Credential
+	Credential orgdb.Credential
 	// Repo is the ID of the repository it is about, 0 for none.
 	Repo int64
 	// Org is the login of the organisation whose Apps and own webhooks an event that isn't a
@@ -118,7 +118,6 @@ type State = outbox.State
 // The states (docs/webhooks.md#driving-it).
 const (
 	Owed      = outbox.Owed
-	Past      = outbox.Past
 	Withheld  = outbox.Withheld
 	InFlight  = outbox.InFlight
 	Attempted = outbox.Attempted
@@ -129,9 +128,10 @@ const (
 // HookConfig is the webhook's configuration as it was when a delivery was derived,
 // without its secret, which has signed the delivery already.
 type HookConfig struct {
-	ID               int64
-	URL, ContentType string
-	InsecureSSL      bool
+	ID          int64  `json:"id"`
+	URL         string `json:"url"`
+	ContentType string `json:"content_type"`
+	InsecureSSL bool   `json:"insecure_ssl"`
 }
 
 // Header is one header of a delivery's request.
@@ -140,23 +140,25 @@ type Header = outbox.Header
 // Details are what GitHub knows a delivery by.
 type Details struct {
 	// GUID is X-GitHub-Delivery, the same for every webhook the event goes to.
-	GUID string
+	GUID string `json:"guid"`
 	// App and AppSlug are the App it goes to, and HookRepo or HookOrg the
 	// repository or organisation whose own webhook it goes to: one of the three, 0
 	// and empty for those it isn't.
-	App               int64
-	AppSlug           string
-	HookRepo, HookOrg int64
+	App      int64  `json:"app"`
+	AppSlug  string `json:"app_slug"`
+	HookRepo int64  `json:"hook_repo"`
+	HookOrg  int64  `json:"hook_org"`
 	// Installation is the installation it goes through (0 for ping and for a
 	// repository's or an organisation's own webhook) and Repo the repository it is about (0 for none).
-	Installation int64
-	Repo         int64
+	Installation int64 `json:"installation"`
+	Repo         int64 `json:"repo"`
 	// Event and Action name it; Action is empty for an event without one.
-	Event, Action string
-	Hook          HookConfig
+	Event  string     `json:"event"`
+	Action string     `json:"action"`
+	Hook   HookConfig `json:"hook"`
 	// RedeliveryOf is the ID of the delivery this one sends again, 0 for one that
 	// isn't a redelivery. Its Seq is then the sequence of the asking.
-	RedeliveryOf int64
+	RedeliveryOf int64 `json:"redelivery_of"`
 }
 
 // Delivery is one webhook event for one webhook, frozen when it was caused: a call
@@ -177,10 +179,11 @@ const (
 	ClassStartNotTold = "start-not-told"
 	// ClassTooLarge is of a payload that GitHub doesn't deliver either.
 	ClassTooLarge = "too-large"
-	// ClassPastLimit is of the one that stands for those an event owes past what the twin
+	// ClassPastLimit is of the one that stands for those a write owes past what the twin
 	// has numbers for.
 	ClassPastLimit = "past-limit"
-	// ClassNotServed is of what the twin has no payload for, or can't represent.
+	// ClassNotServed is of what the twin has no payload for, or can't represent, and of what was
+	// blocked and let go.
 	ClassNotServed = "not-served"
 )
 
@@ -209,40 +212,36 @@ func (d Delivery) Class() string {
 	return ClassNotServed
 }
 
-// Sent is the delivery's Body, which it may not have by itself (outbox.Complete).
-func (d Delivery) Sent() ([]byte, error) {
-	err := outbox.Complete(&d.Call)
-	return d.Body, err //nolint:wrapcheck // it says which delivery
-}
-
 // DeliveryOf is the delivery that a call of the twin's outbox is.
 func DeliveryOf(c outbox.Call) Delivery {
 	d := Delivery{Call: c, Details: detailsOf(c)}
 	if c.Recorded != nil {
-		if p, ok := c.Recorded.Payload.(hookdomain.DeliveryAttempted); ok {
-			d.Attempt, d.Reason = &Attempt{Seq: c.Recorded.Seq, At: c.Recorded.At, DeliveryAttempted: p}, unsettled(p)
-		}
+		d.Attempt = &Attempt{Seq: c.Recorded.Seq, At: c.Recorded.At}
+		c.Recorded.Is(&d.Attempt.DeliveryAttempted)
+		d.Reason = unsettled(d.Attempt.DeliveryAttempted)
 	}
 	return d
 }
 
-func detailsOf(c outbox.Call) Details {
-	d, _ := c.About.(Details) // every one the rules owe has them
+func detailsOf(c outbox.Call) (d Details) {
+	if err := json.Unmarshal(c.About, &d); err != nil {
+		panic(fmt.Errorf("%w: what delivery %d is about: %w", ErrRule, c.ID, err)) // every one the rules owe has them (call)
+	}
 	return d
 }
 
 // Attempt is what a consumer answered to a delivery, and when.
 type Attempt struct {
-	// Seq and At are the event's: At is when the attempt ended.
+	// Seq and At are the write's: At is when the attempt ended.
 	Seq int64
 	At  time.Time
-	hookdomain.DeliveryAttempted
+	hooks.DeliveryAttempted
 }
 
 // unsettled is what no document says about an attempt's outcome.
-func unsettled(p hookdomain.DeliveryAttempted) string {
+func unsettled(p hooks.DeliveryAttempted) string {
 	switch {
-	case p.Status == hookdomain.StatusTimedOut:
+	case p.Status == hooks.StatusTimedOut:
 		return "GitHub doesn't document the status_code of a delivery that timed out (W3)"
 	case p.Status != "":
 		return ""

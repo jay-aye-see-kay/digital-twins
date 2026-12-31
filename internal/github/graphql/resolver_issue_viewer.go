@@ -4,16 +4,16 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/render"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The remaining Issue fields (card 101, docs/domain-issues.md): what the
@@ -32,7 +32,7 @@ import (
 // standingOf is the viewer's standing on the issue: the one set of rules the
 // write causes check (prdomain.Standing), read from the issue as the viewer
 // sees it.
-func (ir issueResolver) standingOf(ctx context.Context, obj *model.Issue) (prdomain.Standing, prproj.Issue, error) {
+func (ir issueResolver) standingOf(ctx context.Context, obj *model.Issue) (prdomain.Standing, prdb.Issue, error) {
 	v := viewerOf(ctx)
 	is, err := ir.issueOf(ctx, obj)
 	if err != nil {
@@ -42,7 +42,7 @@ func (ir issueResolver) standingOf(ctx context.Context, obj *model.Issue) (prdom
 }
 
 // issueStanding is the viewer's standing on an issue read as they see it.
-func issueStanding(v orgproj.Viewer, is prproj.Issue) prdomain.Standing {
+func issueStanding(v orgdb.Viewer, is prdb.Issue) prdomain.Standing {
 	return prdomain.Standing{
 		Perm: is.Repository.Permission, Author: authored(v, is.Author.Login),
 		Archived: is.Repository.Archived, Locked: is.Locked, SignedIn: v != "" && !isBot(v),
@@ -51,7 +51,7 @@ func issueStanding(v orgproj.Viewer, is prproj.Issue) prdomain.Standing {
 
 // unlessBlocked is can, which the issue's rules say of the field's write, or NOT_IMPLEMENTED
 // if they would take the write and somebody has blocked the viewer, as the write itself is.
-func (r *Resolver) unlessBlocked(ctx context.Context, can bool, repo orgproj.Repo, others ...blocks.Blocker) (bool, error) {
+func (r *Resolver) unlessBlocked(ctx context.Context, can bool, repo orgdb.Repo, others ...blocks.Blocker) (bool, error) {
 	if !can {
 		return false, nil
 	}
@@ -92,7 +92,7 @@ func (ir issueResolver) BodyText(_ context.Context, obj *model.Issue) (string, e
 // read (a documented constant; the field is nullable, and null is GitHub's
 // for a viewer with no thread history, believed).
 func (issueResolver) IsReadByViewer(_ context.Context, _ *model.Issue) (*bool, error) {
-	return nil, nil //nolint:nilnil // the twin has no notifications: nothing read, null
+	return nil, nil
 }
 
 // emptyIssues is a connection of issues with nothing in it: relatesTo (no
@@ -100,10 +100,10 @@ func (issueResolver) IsReadByViewer(_ context.Context, _ *model.Issue) (*bool, e
 // milestone 4's) and the tracked issues (task lists, which GitHub retired:
 // every repository's is empty, a documented constant). The arguments are
 // validated as any connection's are.
-func emptyIssues(ctx context.Context, a connArgs, node func(is prproj.Issue) (*model.Issue, error)) (*model.IssueConnection, error) {
+func emptyIssues(ctx context.Context, a connArgs, node func(is prdb.Issue) (*model.Issue, error)) (*model.IssueConnection, error) {
 	return serveConn(ctx, a, false,
-		func(projection.PageArgs) (projection.Paged[prproj.Issue], error) {
-			return projection.Paged[prproj.Issue]{}, nil
+		func(statedb.PageArgs) (statedb.Paged[prdb.Issue], error) {
+			return statedb.Paged[prdb.Issue]{}, nil
 		},
 		plainConn[model.IssueEdge, model.IssueConnection](node))
 }
@@ -114,7 +114,7 @@ func emptyIssues(ctx context.Context, a connArgs, node func(is prproj.Issue) (*m
 func (ir issueResolver) RelatesTo(ctx context.Context, obj *model.Issue, after, before *string, first, last *int, _ *model.IssueRelatesToOrder) (*model.IssueConnection, error) {
 	v := viewerOf(ctx)
 	return emptyIssues(ctx, connArgs{first: first, last: last, after: after, before: before, field: "relatesTo", named: true},
-		func(is prproj.Issue) (*model.Issue, error) { return issueModel(is, v) })
+		func(is prdb.Issue) (*model.Issue, error) { return issueModel(is, v) })
 }
 
 // TrackedIssues are the issues tracked in this one's task list, and
@@ -123,13 +123,13 @@ func (ir issueResolver) RelatesTo(ctx context.Context, obj *model.Issue, after, 
 func (ir issueResolver) TrackedIssues(ctx context.Context, obj *model.Issue, after, before *string, first, last *int) (*model.IssueConnection, error) {
 	v := viewerOf(ctx)
 	return emptyIssues(ctx, connArgs{first: first, last: last, after: after, before: before, field: "trackedIssues", named: true},
-		func(is prproj.Issue) (*model.Issue, error) { return issueModel(is, v) })
+		func(is prdb.Issue) (*model.Issue, error) { return issueModel(is, v) })
 }
 
 func (ir issueResolver) TrackedInIssues(ctx context.Context, obj *model.Issue, after, before *string, first, last *int) (*model.IssueConnection, error) {
 	v := viewerOf(ctx)
 	return emptyIssues(ctx, connArgs{first: first, last: last, after: after, before: before, field: "trackedInIssues", named: true},
-		func(is prproj.Issue) (*model.Issue, error) { return issueModel(is, v) })
+		func(is prdb.Issue) (*model.Issue, error) { return issueModel(is, v) })
 }
 
 // TrackedIssuesCount is 0: no issue tracks another (task lists are retired),
@@ -150,7 +150,7 @@ func (ir issueResolver) Participants(ctx context.Context, obj *model.Issue, afte
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "participants"), true,
-		func(p projection.PageArgs) (projection.Paged[orgproj.Account], error) {
+		func(p statedb.PageArgs) (statedb.Paged[orgdb.Account], error) {
 			return ir.r.pulls.IssueParticipants(ctx, v, id, p)
 		},
 		plainConn[model.UserEdge, model.UserConnection](infallible(userModel)))
@@ -190,7 +190,7 @@ func (ir issueResolver) ViewerCannotUpdateReasons(ctx context.Context, obj *mode
 
 // ViewerCanClose is whether the viewer may close the issue while it is open;
 // ViewerCanReopen whether they may reopen it while it is closed: its author,
-// or triage, as the domain's authorOrTriage.
+// or triage, as the check does (changedIssueIn).
 func (ir issueResolver) ViewerCanClose(ctx context.Context, obj *model.Issue) (bool, error) {
 	s, is, err := ir.standingOf(ctx, obj)
 	if err != nil {
@@ -301,10 +301,10 @@ func (ir issueResolver) ViewerCanSubscribe(ctx context.Context, obj *model.Issue
 // signed-in user (an anonymous viewer or an App's is null where a user's is
 // UNSUBSCRIBED, believed as the repository's, card 069's): nil when they
 // neither watch nor ignore the thread.
-func (ir issueResolver) threadSubscription(ctx context.Context, obj *model.Issue) (*prproj.Subscription, error) {
+func (ir issueResolver) threadSubscription(ctx context.Context, obj *model.Issue) (*prdb.Subscription, error) {
 	v := viewerOf(ctx)
 	if v == "" || isBot(v) {
-		return nil, nil //nolint:nilnil // the viewer has none to read: null
+		return nil, nil
 	}
 	id, err := entityIDOf(obj.ID, ids.Issue)
 	if err != nil {

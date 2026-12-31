@@ -7,7 +7,7 @@
 # TestValidationAcceptsGhQueries replays (oxfmt in `mise run verify` lays
 # it out). Run it again after a gh upgrade.
 #
-#   github-twin -addr 127.0.0.1:8090 -seed-file internal/world/base.jsonl &
+#   github-twin --addr 127.0.0.1:8090 --example-world &
 #   scripts/gh-queries.sh [port]
 #
 # It only ever talks to the twin: the host is github.localhost, reached

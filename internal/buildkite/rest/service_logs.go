@@ -13,9 +13,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/joblog"
 )
 
-// noStore is why a twin can't serve what it was told.
-const noStore = "logs and artifacts, by a twin that was made without a blob store"
-
 // The forms that a job's log and its environment have.
 const (
 	formJSON = "application/json"
@@ -53,12 +50,9 @@ func (s *service) log(ctx context.Context) (located, []joblog.Part, error) {
 	if err != nil {
 		return l, nil, err
 	}
-	if s.Blobs == nil {
-		return l, nil, exchangeFrom(ctx).notImplemented(noStore)
-	}
 	got, err := s.Read.Builds.Log(ctx, l.job.ID)
 	if err != nil {
-		return l, nil, err //nolint:wrapcheck // it says what it is
+		return l, nil, err
 	}
 	parts := make([]joblog.Part, len(got))
 	for i, p := range got {
@@ -82,8 +76,7 @@ func (s *service) jobLog(ctx context.Context) error {
 	}
 	url := l.api + "/jobs/" + l.job.UUID + "/log"
 	x.after = func(w http.ResponseWriter, r *http.Request) {
-		log := joblog.NewReader(s.Blobs, parts, 0)
-		defer log.Close() //nolint:errcheck // it reads
+		log := joblog.NewReader(s.Blobs.Source, parts, 0)
 		if form == formHTML {
 			s.logAsHTML(x, w, r, parts)
 			return
@@ -116,9 +109,8 @@ func whole(err error) {
 }
 
 func (s *service) logAsHTML(x *exchange, w http.ResponseWriter, r *http.Request, parts []joblog.Part) {
-	log := joblog.NewReader(s.Blobs, parts, 0)
+	log := joblog.NewReader(s.Blobs.Source, parts, 0)
 	control, err := joblog.Control(log)
-	_ = log.Close() // it reads
 	if err == nil && control != "" {
 		err = x.notImplemented("a log as HTML that has " + control + ": the page says that Buildkite's terminal-to-html renders it, and not what it makes of that. The other forms have it as it was written")
 	}
@@ -131,8 +123,7 @@ func (s *service) logAsHTML(x *exchange, w http.ResponseWriter, r *http.Request,
 	if r.Method == http.MethodHead {
 		return
 	}
-	log = joblog.NewReader(s.Blobs, parts, 0)
-	defer log.Close() //nolint:errcheck // it reads
+	log = joblog.NewReader(s.Blobs.Source, parts, 0)
 	whole(joblog.WriteHTML(w, log))
 }
 
@@ -167,8 +158,7 @@ func (s *service) logTail(x *exchange, parts []joblog.Part, asked string) error 
 		if r.Method == http.MethodHead {
 			return
 		}
-		log := joblog.NewReader(s.Blobs, parts, size-n)
-		defer log.Close() //nolint:errcheck // it reads
+		log := joblog.NewReader(s.Blobs.Source, parts, size-n)
 		_, err := io.Copy(w, log)
 		whole(err)
 	}

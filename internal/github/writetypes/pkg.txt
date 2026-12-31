@@ -1,0 +1,25 @@
+# The package domain's write types (internal/github/pkgdomain).
+# One row per write type; writetypes.go says what each column means.
+#   type | gate | size | rules | webhook
+
+# The package domain's writes (cards 201, 208 and 212), reviewed for both
+# groups of constants: a package is no account's or repository's field, and its link to a
+# repository is the package's.
+container_manifest_pushed                 | no gate | no size | no rules | family
+npm_version_published                     | no gate | no size | no rules | family
+npm_tag_set                               | no gate | no size | no rules | silent: whether a dist-tag moved or removed sends `registry_package`'s `updated` isn't documented (open question K17 in docs/packages.md)
+npm_tag_removed                           | no gate | no size | no rules | silent: whether a dist-tag moved or removed sends `registry_package`'s `updated` isn't documented (open question K17 in docs/packages.md)
+package_linked                            | no gate | no size | no rules | silent: GitHub documents no webhook for it
+package_unlinked                          | no gate | no size | no rules | silent: GitHub documents no webhook for it
+package_visibility_changed                | no gate | no size | no rules | silent: GitHub documents no webhook for it
+package_access_granted                    | no gate | no size | no rules | silent: GitHub documents no webhook for it
+package_access_removed                    | no gate | no size | no rules | silent: GitHub documents no webhook for it
+package_inheritance_changed               | no gate | no size | no rules | silent: GitHub documents no webhook for it
+org_package_settings_changed              | no gate | no size | no rules | silent: GitHub documents no webhook for it
+
+# A package is only `published` or `updated`, so one deleted sends nothing.
+package_deleted                           | no gate | no size | no rules | silent: GitHub documents no webhook for it
+package_restored                          | no gate | no size | no rules | silent: GitHub documents no webhook for it
+package_version_deleted                   | no gate | no size | no rules | silent: GitHub documents no webhook for it
+package_version_restored                  | no gate | no size | no rules | silent: GitHub documents no webhook for it
+package_downloads_recorded                | no gate | no size | no rules | silent: the harness's own, nothing on GitHub

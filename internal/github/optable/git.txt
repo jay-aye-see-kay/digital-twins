@@ -1,13 +1,13 @@
 # Milestone 3: a repository's refs, objects, commits, branches and contents.
 # One row per operation; optable.go says what each column means.
 #   REST read:  operationId | scopes | scopes on a 404 | App permissions
-#   REST write: the same, then | how it treats an App | events it appends
-#   Mutation:   Mutation.name | events it appends
+#   REST write: the same, then | how it treats an App | types it writes
+#   Mutation:   Mutation.name | types it writes
 
 # Git refs (card 107): a repository's refs read, made, moved and deleted
 # Scopes: captured, git-rest (a reader's 404s send the same).
 # Permissions: GitHub's App permissions page, contents.
-# Events: A branch that heads only closed pull requests is a head_ref_deleted.
+# Writes: A branch that heads only closed pull requests is a head_ref_deleted.
 git/get-ref            | repo | = | contents=read or public
 git/list-matching-refs | repo | = | contents=read or public
 git/create-ref         | repo | = | contents=write | unmodelled | ref_created
@@ -49,7 +49,7 @@ repos/list-pull-requests-associated-with-commit | "" | - | pull_requests=read or
 # Scopes: get-branch's 404 sent "" (captured: git-rest 302).
 # rename-branch's 404 for a missing branch sent repo (captured: git-rest 332).
 # merge's 404 for a missing head sent "" (captured: git-rest 335).
-# Events: a branch renamed, and one merged into another.
+# Writes: a branch renamed, and one merged into another.
 repos/list-branches  | "" | -    | contents=read or public
 repos/get-branch     | "" | =    | contents=read or public
 repos/rename-branch  | "" | repo | contents=write | unmodelled | branch_renamed
@@ -63,7 +63,7 @@ repos/merge-upstream | "" | =    | contents=write | unmodelled | fork_synced
 # a contents read sends repo, on its 404s too; the readme and the writes "", on
 # theirs too; an archive's 302 sends none.
 # Permissions: GitHub's App permissions page, contents.
-# Events: a contents write is one commit on a branch.
+# Writes: a contents write is one commit on a branch.
 repos/get-content                    | repo   | = | contents=read or public
 repos/create-or-update-file-contents | ""     | = | contents=write | unmodelled | file_committed
 repos/delete-file                    | ""     | = | contents=write | unmodelled | file_deleted
@@ -101,7 +101,7 @@ repos/codeowners-errors | repo | - | contents=read or public
 # public resources are requested"; making one takes Contents at read, and
 # editing and deleting one Contents at write.
 # App: GitHub allows each; a bot's commit comment isn't modelled.
-# Events: the comment made, its body, and its removal.
+# Writes: the comment made, its body, and its removal.
 repos/list-commit-comments-for-repo | "" | - | metadata=read or public
 repos/list-comments-for-commit      | "" | - | metadata=read or public
 repos/get-commit-comment            | "" | - | metadata=read or public
@@ -115,7 +115,7 @@ repos/delete-commit-comment         | "" | - | contents=write | unmodelled | com
 # GitHub Apps", read 2026-12-28): the list takes Metadata, and nothing "if only
 # public resources are requested"; making and deleting one take Contents at write.
 # App: GitHub allows each; a bot's reaction to a commit comment isn't modelled.
-# Events: the reaction made and taken back. The mutations that append them are
+# Writes: the reaction made and taken back. The mutations that write them are
 # in issues.txt, where they have their rows.
 reactions/list-for-commit-comment   | "" | - | metadata=read or public
 reactions/create-for-commit-comment | "" | - | contents=write | unmodelled | commit_comment_reaction_added

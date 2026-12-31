@@ -9,14 +9,16 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// TypeJobUnblocked is the event type of JobUnblocked.
-const TypeJobUnblocked eventlog.Type = "job_unblocked"
+// TypeJobUnblocked is the write type of JobUnblocked.
+const TypeJobUnblocked write.Type = "job_unblocked"
 
 // MaxMetaData is the most that a value of meta-data has: "a maximum of 100 kilobytes".
 const MaxMetaData = 100 << 10
@@ -33,45 +35,61 @@ type JobUnblocked struct {
 	Unblocker string `json:"unblocker,omitempty"`
 }
 
-// EventType implements eventlog.Payload.
-func (JobUnblocked) EventType() eventlog.Type { return TypeJobUnblocked }
+// WriteType implements write.Payload.
+func (JobUnblocked) WriteType() write.Type { return TypeJobUnblocked }
 
-func (p JobUnblocked) check(d *Domain, ev eventlog.Event) error {
-	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+func checkJobUnblocked(db statedb.DB, w write.Write, p JobUnblocked) error {
+	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
+		return err
 	}
 	if p.Unblocker != "" {
-		if err := d.org.RequireMember(p.Organization, p.Unblocker); err != nil {
-			return err //nolint:wrapcheck // as above
+		if err := orgdomain.RequireMember(db, p.Organization, p.Unblocker); err != nil {
+			return err
 		}
 	}
-	b, j, err := d.job(p.JobRef)
+	b, j, err := p.find(db)
 	if err != nil {
 		return err
 	}
-	if err := b.unblockable(j, ev.At); err != nil {
+	if err := b.unblockable(j, w.At); err != nil {
 		return err
 	}
-	_, refusals := FillFields(j.step.Block.Fields, p.Fields)
+	_, refusals := FillFields(j.fields(db), p.Fields)
 	return refusal.Because(refusals...)
 }
 
-func (p JobUnblocked) apply(d *Domain, _ eventlog.Event) {
-	d.report(p.JobRef, func(_ *build, j *job) { j.report.Unblocked = true })
+func applyJobUnblocked(tx statedb.Tx, w write.Write, p JobUnblocked) {
+	b, j := p.checked(tx)
+	metaData, by := map[string]string{}, w.Actor
+	if p.Unblocker != "" {
+		by = p.Unblocker
+	}
+	tx.Get(`SELECT meta_data FROM builds WHERE id = ?`, []any{b.id}, statedb.ScanJSON(&metaData))
+	filled, _ := FillFields(j.fields(tx.DB), p.Fields)
+	maps.Copy(metaData, filled) // "the build retains whichever value was written last"
+	tx.Exec(`UPDATE builds SET meta_data = ?, unblocker_id = (SELECT id FROM users WHERE email_key = ?) WHERE id = ?`, encoded(metaData), orgdomain.Fold(by), b.id)
+	tx.Exec(`UPDATE jobs SET unblocked_at = ?, unblocked_by = (SELECT id FROM users WHERE email_key = ?) WHERE id = ?`, statedb.FormatTime(w.At), orgdomain.Fold(by), j.id)
+	derive(tx, w, b.id, cause{unblocked: true})
+}
+
+// fields are those of a block or an input.
+func (j job) fields(db statedb.DB) (out []steps.Field) {
+	db.Get(`SELECT fields FROM jobs WHERE id = ?`, []any{j.id}, statedb.ScanJSON(&out))
+	return out
 }
 
 // unblockable refuses a job that can't be unblocked at a time.
-func (b *build) unblockable(j *job, at time.Time) error {
-	switch now := j.now; {
-	case j.step.Kind != steps.KindBlock && j.step.Kind != steps.KindInput:
+func (b build) unblockable(j job, at time.Time) error {
+	switch {
+	case j.kind != steps.KindBlock && j.kind != steps.KindInput:
 		return why(NotABlock, "This job type cannot be unblocked")
 	case b.past(at):
 		return why(UnblockPast, "This job can't be unblocked because the build has reached its maximum lifetime")
-	case b.told.Canceled:
+	case b.canceled:
 		return why(UnblockCanceled, "Jobs from canceled builds cannot be unblocked")
-	case now.State == jobs.Unblocked || now.State == jobs.UnblockedFailed:
+	case j.state == jobs.Unblocked || j.state == jobs.UnblockedFailed:
 		return why(UnblockedAlready, "This job has already been unblocked")
-	case !now.Unblockable: // "indicates whether it is able to be unblocked"
+	case !j.unblockable: // "indicates whether it is able to be unblocked"
 		return why(UnblockEarly, "This job can't be unblocked yet")
 	}
 	return nil

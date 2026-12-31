@@ -9,9 +9,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
 
 // listeners are the origins' listeners. A registry with no address has none.
@@ -27,8 +24,8 @@ func (o options) listen(ctx context.Context) (listeners, error) {
 	for _, l := range []struct {
 		flag, addr string
 		to         *net.Listener
-	}{{"-addr", o.addr, &ls.api}, {"-container-addr", o.containerAddr, &ls.container}, {"-npm-addr", o.npmAddr, &ls.npm}} {
-		if l.addr == "" && l.flag != "-addr" {
+	}{{"--addr", o.addr, &ls.api}, {"--container-addr", o.containerAddr, &ls.container}, {"--npm-addr", o.npmAddr, &ls.npm}} {
+		if l.addr == "" && l.flag != "--addr" {
 			continue
 		}
 		ln, err := lc.Listen(ctx, "tcp", l.addr)
@@ -76,15 +73,16 @@ func (o options) registryTLS() (*tls.Config, error) {
 	return &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}, nil
 }
 
-// origins is a server for each listener, the API's first. The API's requests may wait for
+// origins is a server for each listener, the API's first, each with its handler by its number in
+// world. The API's requests may wait for
 // a webhook, so they are interrupted; a registry has no grace either.
-func (o options) origins(ls listeners, api http.Handler, t *twin.Twin, cert *tls.Config) []*command.Server {
-	all := []*command.Server{{Listener: ls.api, Handler: api, Grace: 5 * time.Second, Interrupts: true}}
+func (o options) origins(ls listeners, handler func(n int) http.Handler, cert *tls.Config) []*command.Server {
+	all := []*command.Server{{Listener: ls.api, Handler: handler(0), Grace: 5 * time.Second, Interrupts: true}}
 	if ls.container != nil {
-		all = append(all, &command.Server{Listener: ls.container, Handler: container.New(t, o.containerURL), TLS: cert, Interrupts: true})
+		all = append(all, &command.Server{Listener: ls.container, Handler: handler(1), TLS: cert, Interrupts: true})
 	}
 	if ls.npm != nil {
-		all = append(all, &command.Server{Listener: ls.npm, Handler: npm.New(t, o.npmURL), TLS: cert, Interrupts: true})
+		all = append(all, &command.Server{Listener: ls.npm, Handler: handler(2), TLS: cert, Interrupts: true})
 	}
 	return all
 }

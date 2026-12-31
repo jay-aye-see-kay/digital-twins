@@ -8,7 +8,7 @@ A design for a twin of npm's registry that its cards can be built from, as [the 
 
 ## Context
 
-[The note](../backlog/npm-twin.md) has what the owner wants: publishing, and asking about packages (metadata, versions, history, download statistics), as a backend or a dashboard does. Installing a project isn't a main use, and what isn't there is npm's own 404. What there is to reuse is `internal/github/registry/npm` and its model; the engine and `buildkite-twin` show a second twin's shape.
+The note has what the owner wants: publishing, and asking about packages (metadata, versions, history, download statistics), as a backend or a dashboard does. Installing a project isn't a main use, and what isn't there is npm's own 404. What there is to reuse is `internal/github/registry/npm` and its model; the engine and `buildkite-twin` show a second twin's shape.
 
 ## In scope
 
@@ -51,7 +51,7 @@ A design for a twin of npm's registry that its cards can be built from, as [the 
 
 **Not found**: a package unpublished whole (four names tried). What is left of one is an open question.
 
-**For other cards**: [card 311](../ready/311-script-runner-rules.md) takes a rule's window and hits out of GitHub's faults, and npm's card 17 would be the third user. The pinned `npm` is 11.19.1, and dist-tags by a trusted publisher need 11.21.
+**For other cards**: [card 311](311-script-runner-rules.md) takes a rule's window and hits out of GitHub's faults, and npm's card 17 would be the third user. The pinned `npm` is 11.19.1, and dist-tags by a trusted publisher need 11.21.
 
 No existing assertion was changed, nor what the agreement suite selects, samples or skips.
 

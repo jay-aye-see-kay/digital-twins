@@ -9,15 +9,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Rulesets over REST (card 227, docs/rulesets.md#reading-and-writing): what is
-// served, by HTTP. The rules the domain still refuses are read both ways in
+// served, by HTTP. The rules the check still refuses are read both ways in
 // service_ruleset_rules_test.go. All believed.
 
 const (
@@ -53,21 +55,21 @@ func (f *fixture) teamID(slug string) int64 {
 }
 
 // TestRulesetLife: one made, read back, listed, changed in part and removed, and
-// the event of each.
-func TestRulesetLife(t *testing.T) { //nolint:funlen // one ruleset, step by step
+// the write of each.
+func TestRulesetLife(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	bob := f.userID(world.Bob)
 	var r reply
-	evs := twintest.Appended(t, f.tw, func() {
+	writes := twintest.Wrote(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, apiRulesets, trunkWith(fmt.Sprintf(
 			`"target":"branch","rules":[],"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole"},{"actor_id":%d,"actor_type":"User","bypass_mode":"pull_request"},{"actor_id":1,"actor_type":"OrganizationAdmin","bypass_mode":"always"}]`, bob)))
 	})
 	wantStatus(t, r, http.StatusCreated, "")
-	if len(evs) != 1 || evs[0].Type() != prdomain.TypeRepositoryRulesetCreated || evs[0].Actor != world.Owner {
-		t.Fatalf("appended %v", evs)
+	if len(writes) != 1 || writes[0].Type() != prdomain.TypeRepositoryRulesetCreated || writes[0].Actor != world.Owner {
+		t.Fatalf("wrote %v", writes)
 	}
-	id := evs[0].Seq
+	id := writes[0].Seq
 	self := fmt.Sprintf("%s/%d", apiRulesets, id)
 	created := r.object(t)
 	repoID := f.get("", "/repos/acme/api").object(t)["id"]
@@ -90,10 +92,10 @@ func TestRulesetLife(t *testing.T) { //nolint:funlen // one ruleset, step by ste
 	}
 
 	// What a PUT leaves out stays (R15).
-	evs = twintest.Appended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, self, `{"name":"main line","source":"ignored"}`) })
+	writes = twintest.Wrote(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, self, `{"name":"main line","source":"ignored"}`) })
 	wantStatus(t, r, http.StatusOK, "")
-	if len(evs) != 1 || evs[0].Type() != prdomain.TypeRepositoryRulesetEdited {
-		t.Errorf("appended %v", evs)
+	if len(writes) != 1 || writes[0].Type() != prdomain.TypeRepositoryRulesetEdited {
+		t.Errorf("wrote %v", writes)
 	}
 	changed := r.object(t)
 	if str(t, changed, "updated_at") <= stamp || changed["created_at"] != stamp {
@@ -116,14 +118,14 @@ func TestRulesetLife(t *testing.T) { //nolint:funlen // one ruleset, step by ste
 	}
 	// One that changes nothing records nothing.
 	for _, body := range []string{"", `{}`, `{"name":"main line","bypass_actors":[]}`} {
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, self, body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, self, body) })
 		wantStatus(t, r, http.StatusOK, "")
 	}
 
-	evs = twintest.Appended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, self, "") })
+	writes = twintest.Wrote(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, self, "") })
 	wantStatus(t, r, http.StatusNoContent, "")
-	if len(evs) != 1 || evs[0].Type() != prdomain.TypeRepositoryRulesetDeleted || r.Raw != "" {
-		t.Errorf("appended %v, answered %q", evs, r.Raw)
+	if len(writes) != 1 || writes[0].Type() != prdomain.TypeRepositoryRulesetDeleted || r.Raw != "" {
+		t.Errorf("wrote %v, answered %q", writes, r.Raw)
 	}
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
 		wantStatus(t, f.send(method, world.Owner, self, ""), http.StatusNotFound, "Not Found")
@@ -138,7 +140,7 @@ func TestRulesetLife(t *testing.T) { //nolint:funlen // one ruleset, step by ste
 func TestRulesetViewers(t *testing.T) { //nolint:tparallel // its subtests share a world, and each checks what was appended
 	t.Parallel()
 	f := newBase(t)
-	f.append(onTeam)
+	f.tell(onTeam()...)
 	repos := []string{"acme/api", "acme/ops"}
 	active := map[string]string{}
 	for _, repo := range repos {
@@ -192,7 +194,7 @@ func (f *fixture) viewsRulesets(t *testing.T, v world.Viewer, repo, one, appLack
 			break // TestRulesetLife
 		}
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(w.method, v.Login, w.path, w.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(w.method, v.Login, w.path, w.body) })
 		want := answer{http.StatusForbidden, needsAdmin}
 		switch {
 		case v.Login == "":
@@ -235,7 +237,7 @@ func (f *fixture) viewsRulesets(t *testing.T, v world.Viewer, repo, one, appLack
 func TestRulesetBypassOf(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(onTeam)
+	f.tell(onTeam()...)
 	can := func(login, path string) string {
 		return str(t, f.get(login, path).object(t), "current_user_can_bypass")
 	}
@@ -279,9 +281,9 @@ func TestRulesetApps(t *testing.T) {
 	t.Parallel()
 	f, _ := newAppWriters(t)
 	for slug, grant := range map[string]string{"ruler": "write", "looker": "read"} {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme","permissions":{"administration":%[2]q,"contents":"read","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"selected","repositories":["shop","api"],"permissions":{"administration":%[2]q,"contents":"read","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"%[1]s-token","login":"%[1]s[bot]"}}`, slug, grant))
+		f.tell(write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", Permissions: map[string]string{"administration": grant, "contents": "read", "metadata": "read"}}),
+			write.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"shop", "api"}, Permissions: map[string]string{"administration": grant, "contents": "read", "metadata": "read"}}),
+			write.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}))
 	}
 	const ruler, looker = "token:ruler-token", "token:looker-token"
 	id, err := f.tw.Reader().AppBySlug(t.Context(), "ruler")
@@ -291,12 +293,12 @@ func TestRulesetApps(t *testing.T) {
 	for _, repo := range []string{world.RepoShop, world.RepoAPI} {
 		at := "/repos/" + repo + "/rulesets"
 		var r reply
-		evs := twintest.Appended(t, f.tw, func() {
+		writes := twintest.Wrote(t, f.tw, func() {
 			r = f.send(http.MethodPost, ruler, at, trunkWith(fmt.Sprintf(`"bypass_actors":[{"actor_id":%d,"actor_type":"Integration","bypass_mode":"always"}]`, id.ID)))
 		})
 		wantStatus(t, r, http.StatusCreated, "")
-		if len(evs) != 1 || evs[0].Actor != "ruler[bot]" {
-			t.Errorf("%s: appended %v", repo, evs)
+		if len(writes) != 1 || writes[0].Actor != "ruler[bot]" {
+			t.Errorf("%s: wrote %v", repo, writes)
 		}
 		one := fmt.Sprintf("%s/%v", at, r.object(t)["id"])
 		if got := f.get(ruler, one).object(t); got["current_user_can_bypass"] != "always" || got["bypass_actors"] == nil {
@@ -325,14 +327,14 @@ func TestRulesetApps(t *testing.T) {
 func TestRulesetScopes(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-gist","login":"owen","scopes":["gist"]}}`)
+	f.tell(write.By("owen", orgdomain.TokenIssued{Token: "owen-gist", Login: "owen", Scopes: []string{"gist"}}))
 	one := f.madeRuleset("acme/api", trunkWith(`"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole"}]`))
 	r := f.get("token:owen-gist", one)
 	wantStatus(t, r, http.StatusOK, "")
 	if o := r.object(t); o["bypass_actors"] != nil || o["current_user_can_bypass"] != "always" {
 		t.Errorf("without a scope: %s", r.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, "token:owen-gist", one, "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, "token:owen-gist", one, "") })
 	if r.Status < http.StatusBadRequest {
 		t.Errorf("a write without a scope: %d", r.Status)
 	}
@@ -352,20 +354,20 @@ func TestRulesetPlan(t *testing.T) {
 		wantStatus(t, f.get(login, ops+"/1"), http.StatusForbidden, noRulesets)
 	}
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Owner, ops, trunk) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, world.Owner, ops, trunk) })
 	wantStatus(t, r, http.StatusForbidden, noRulesets)
 	wantStatus(t, f.send(http.MethodPost, world.Bob, ops, trunk), http.StatusForbidden, needsAdmin)
 	f.wantNamed(f.get(world.Frank, "/repos/frank/notes/rulesets"), "whose plan the twin doesn't know")
-	f.append(onTeam)
+	f.tell(onTeam()...)
 	f.madeRuleset("acme/ops", trunk)
 	// A merge queue there needs Enterprise Cloud.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, ops, `{"name":"queue","enforcement":"active","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[`+queue+`]}`)
 	})
 	if r.Status != http.StatusUnprocessableEntity || !strings.Contains(r.Raw, `"errors":["Invalid rule 'merge_queue': "]`) {
 		t.Errorf("a merge queue on Team: %d %s", r.Status, r.Raw)
 	}
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/ops"}}`)
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: "acme/ops"}))
 	wantStatus(t, f.send(http.MethodPost, world.Owner, ops, trunk), http.StatusForbidden, msgArchived)
 }
 
@@ -400,11 +402,11 @@ func TestRulesetPages(t *testing.T) {
 }
 
 // TestRulesetRefusals: a body GitHub refuses, and one whose answer isn't known.
-// None appends anything.
-func TestRulesetRefusals(t *testing.T) { //nolint:funlen // a table
+// None writes anything.
+func TestRulesetRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"frank","type":"app_registered","payload":{"slug":"stray","name":"Stray App","owner":"frank","permissions":{"metadata":"read"}}}`)
+	f.tell(write.By("frank", orgdomain.AppRegistered{Slug: "stray", Name: "Stray App", Owner: "frank", Permissions: map[string]string{"metadata": "read"}}))
 	stray, err := f.tw.Reader().AppBySlug(t.Context(), "stray")
 	if err != nil {
 		t.Fatal(err)
@@ -453,15 +455,15 @@ func TestRulesetRefusals(t *testing.T) { //nolint:funlen // a table
 		{rule(`{}`), http.StatusNotImplemented, "without a type"},
 	} {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Owner, apiRulesets, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, world.Owner, apiRulesets, c.body) })
 		if r.Status != c.status || !strings.Contains(r.Raw, c.says) {
 			t.Errorf("POST %s: %d %s, want %d saying %s", c.body, r.Status, r.Raw, c.status, c.says)
 		}
 	}
-	// A rule whose effect isn't built is the domain's refusal, whichever it is.
+	// A rule whose effect isn't built is the check's refusal, whichever it is.
 	f.wantNamed(f.send(http.MethodPost, world.Owner, apiRulesets, rule(`{"type":"brand_new"}`)), "brand_new")
 	for i := range prdomain.MaxRulesets - 1 {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"n%d","enforcement":"active","include":["~ALL"]}}}`, i))
+		f.tell(write.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: prdomain.Ruleset{Name: fmt.Sprintf("n%d", i), Enforcement: prdomain.EnforcementActive, Include: []string{"~ALL"}}}))
 	}
 	r := f.send(http.MethodPost, world.Owner, apiRulesets, other)
 	if r.Status != http.StatusUnprocessableEntity || !strings.Contains(r.Raw, rulewrite.MsgTooManyRulesets) {
@@ -488,7 +490,7 @@ func rulesetSchemas(t *testing.T) map[string]*webhooktest.Validator {
 	t.Helper()
 	out := map[string]*webhooktest.Validator{}
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
-		data, err := os.ReadFile("../../../specs/github/api.github.com." + version + ".json") //nolint:gosec // G304: a fixed path under specs/github, the version is a constant of this test
+		data, err := os.ReadFile("../../../specs/github/api.github.com." + version + ".json")
 		if err != nil {
 			t.Skipf("the pinned description isn't here (run specs/github/refresh.sh): %v", err)
 		}

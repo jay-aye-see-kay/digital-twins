@@ -10,12 +10,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
-
-const actionsHooks = `["workflow_run","workflow_job","check_run","check_suite"]`
 
 // actionsHook is acme/ledger with the reviewer App, a webhook of the repository's own
 // and one of the organisation's, each told of GitHub Actions' runs and jobs.
@@ -30,7 +31,7 @@ func newActionsHook(t *testing.T) *actionsHook {
 	h := &actionsHook{orgHooks: newOrgHooks(t, app, `"workflow_run","workflow_job"`), app: app}
 	covers(t, h.f, `"ledger"`, "actions")
 	h.owner(http.MethodPatch, h.path(""), `{"events":["workflow_run","workflow_job"]}`, http.StatusOK, nil)
-	tell(t, h.f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":`+actionsHooks+`}`))
+	h.f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_run", "workflow_job", "check_run", "check_suite"}}))
 	h.token = issuerOn(t, h.f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	h.settle()
 	return h
@@ -48,8 +49,7 @@ func (h *actionsHook) settle() {
 // plan has alice trigger a run of a workflow on a branch of a repository.
 func (h *actionsHook) plan(repo, event, sha, branch, jobs string) {
 	h.t.Helper()
-	tell(h.t, h.f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/ci.yml","name":"CI","event":%q,"sha":%q,"branch":%q,"title":"CI","jobs":[%s]}}`,
-		repo, event, sha, branch, jobs))
+	h.f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: repo, Path: ".github/workflows/ci.yml", Name: "CI", Event: event, SHA: sha, Branch: branch, Title: "CI", Jobs: twintest.JSON[prdomain.Plan](h.t, "["+jobs+"]")}))
 }
 
 // job is a planned job on a runner, with more of its members.
@@ -67,7 +67,7 @@ func (h *actionsHook) report(sha, name, members string) {
 	if len(runs) != 1 {
 		h.t.Fatalf("%d jobs named %s", len(runs), name)
 	}
-	tell(h.t, h.f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/ledger","run":%s,%s}}`, idOf(asObject(runs[0])), members))
+	h.f.report("acme/ledger", numberOf(asObject(runs[0])["id"]), members)
 }
 
 // told runs a step and is what it owes a webhook, by the App's slug or "" for the
@@ -139,7 +139,7 @@ func (h *actionsHook) sameAsREST(d deliveryJSON) {
 // answers at that moment. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_job
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_run
-func TestActionsWebhooks(t *testing.T) { //nolint:funlen // one run, step by step
+func TestActionsWebhooks(t *testing.T) {
 	t.Parallel()
 	h := newActionsHook(t)
 	const branch = "skip-voided"
@@ -175,7 +175,7 @@ func TestActionsWebhooks(t *testing.T) { //nolint:funlen // one run, step by ste
 				continue
 			}
 			own = append(own, d.Event+" "+d.Action)
-			// Only of the last event of the step: the ones before it were of a
+			// Only of the last write of the step: the ones before it were of a
 			// moment that is gone.
 			if d.Seq == got[len(got)-1].Seq {
 				h.sameAsREST(got[i])
@@ -199,7 +199,6 @@ func TestActionsWebhooks(t *testing.T) { //nolint:funlen // one run, step by ste
 		t.Errorf("a consumer reads %q\nwant %q", states, want)
 	}
 
-	checkWebhookReplayStates(t, h.f)
 	out := deliver(t, h.f, "")
 	app := slices.DeleteFunc(h.app.received(), func(name string) bool { return !strings.HasPrefix(name, "workflow_") })
 	if repo, org := h.ci.received(), h.all.received(); !out.Settled || !slices.Equal(app, own) || !slices.Equal(repo, own) || !slices.Equal(org, own) {
@@ -224,7 +223,7 @@ func TestActionsWebhooks(t *testing.T) { //nolint:funlen // one run, step by ste
 // TestActionsWebhookCounts: how many of each a run sends, whatever becomes of its
 // jobs: in_progress once, from its first job's start and not from its status, and
 // never for one no runner took. Offline and believed, not a recording.
-func TestActionsWebhookCounts(t *testing.T) { //nolint:funlen // a table
+func TestActionsWebhookCounts(t *testing.T) {
 	t.Parallel()
 	h := newActionsHook(t)
 	needs := func(key string) string { return fmt.Sprintf(`,"needs":[%q]`, key) }
@@ -302,7 +301,6 @@ func TestActionsWebhookCounts(t *testing.T) { //nolint:funlen // a table
 			}
 		}
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestActionsWebhooksOfOtherChecks: another App's check run is no job, and an App
@@ -330,9 +328,8 @@ func TestActionsWebhooksOfOtherChecks(t *testing.T) {
 	}
 
 	f, _ := newAppReviewer(t, "http://127.0.0.1:1/hook")
-	r := f.do(http.MethodPost, "/_twin/events", "", ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_job"]}`))
-	if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, `needs actions: read`) {
-		t.Errorf("subscribing without actions: %d %s", r.status, r.body)
+	if words := f.refusal(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_job"}})); !strings.Contains(words, `needs actions: read`) {
+		t.Errorf("subscribing without actions: %s", words)
 	}
 }
 
@@ -342,11 +339,11 @@ func TestActionsWebhooksOfOtherChecks(t *testing.T) {
 // repository's or an organisation's own is read as an owner, who here can read a
 // private fork of bob's, and whoever receives it may not. Offline, a choice of the
 // twin's.
-func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen // one world
+func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) {
 	t.Parallel()
 	h := newActionsHook(t)
 	const fork, inside = "bobs-secret", "acmes-secret"
-	tell(t, h.f, fmt.Sprintf(`{"actor":"bob","type":"repo_forked","payload":{"source":"acme/ledger","owner":"bob","name":%q}}`, fork))
+	h.f.tell(write.By("bob", orgdomain.RepoForked{Source: "acme/ledger", Owner: "bob", Name: fork}))
 	h.rest(world.Bob, http.MethodPut, "/repos/bob/"+fork+"/collaborators/"+world.Owner, `{"permission":"push"}`)
 	invitations := h.f.do(http.MethodGet, "/user/repository_invitations", world.Token(world.Owner), "")
 	var asked []struct{ ID int64 }
@@ -354,7 +351,7 @@ func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen 
 	for _, i := range asked {
 		h.rest(world.Owner, http.MethodPatch, fmt.Sprintf("/user/repository_invitations/%d", i.ID), "")
 	}
-	tell(t, h.f, ownerEvent("repo_forked", fmt.Sprintf(`{"source":"bob/%s","owner":"acme","name":%q}`, fork, inside)))
+	h.f.tell(write.By("owen", orgdomain.RepoForked{Source: "bob/" + fork, Owner: "acme", Name: inside}))
 	for _, name := range []string{"bob/" + fork, world.Org + "/" + inside} {
 		if h.rest(world.Owner, http.MethodGet, "/repos/"+name, "")["private"] != true {
 			t.Fatalf("%s isn't private, or its owner can't see it", name)
@@ -365,7 +362,7 @@ func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen 
 	h.put(world.Alice, "main", "news.txt")
 	into := make([]string, 0, 2)
 	for _, repo := range []string{"bob/" + fork, world.Org + "/" + inside} {
-		tell(t, h.f, ownerEvent("pr_opened", fmt.Sprintf(`{"repo":%q,"title":"Take main","head":"main","head_repo":"acme/ledger","base":"main"}`, repo)))
+		h.f.tell(write.By("owen", prdomain.PROpened{Repo: repo, Title: "Take main", Base: "main", Head: "main", HeadRepo: "acme/ledger"}))
 		into = append(into, fmt.Sprint(h.rest(world.Owner, http.MethodGet, "/repos/"+repo+"/pulls/1", "")["url"]))
 	}
 	sha := h.tip("main")
@@ -415,14 +412,13 @@ func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen 
 	}
 
 	// A public fork is named to whoever is told of the run.
-	tell(t, h.f, `{"actor":"bob","type":"repo_forked","payload":{"source":"acme/api","owner":"bob","name":"api"}}`)
+	h.f.tell(write.By("bob", orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"}))
 	h.rest(world.Bob, http.MethodPut, "/repos/bob/api/contents/f.go", `{"message":"Add a file","content":"Zg==","branch":"main"}`)
 	open := asObject(h.rest(world.Bob, http.MethodPost, "/repos/acme/api/pulls", `{"title":"From a fork","head":"bob:main","base":"main","maintainer_can_modify":true}`)["head"])["sha"]
 	public := h.told("org", func() { h.plan(world.RepoAPI, "pull_request", fmt.Sprint(open), "main", job("a", "")) })
 	if name := asObject(asObject(decodeBody(t, public[0])["workflow_run"])["head_repository"])["full_name"]; name != "bob/api" {
 		t.Errorf("a run from a public fork has the head repository %v: %s", name, public[0].Reason)
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestActionsWebhookPermission: an installation without Actions: read hears of no run,
@@ -430,16 +426,12 @@ func TestActionsWebhooksKeepPrivateRepositories(t *testing.T) { //nolint:funlen 
 func TestActionsWebhookPermission(t *testing.T) {
 	t.Parallel()
 	h := newActionsHook(t)
-	permissions, err := json.Marshal(world.ReviewerPermissions())
-	if err != nil {
-		t.Fatal(err)
-	}
-	tell(t, h.f, ownerEvent("app_installation_changed", `{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":`+string(permissions)+`}`))
+	h.f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: world.ReviewerPermissions()}))
 	got := h.told(world.Reviewer, func() {
 		h.plan(world.RepoLedger, "push", h.tip("skip-voided"), "skip-voided", job("a", ""))
 	})
 	if want := []string{"check_run created"}; !slices.Equal(shown(got), want) {
-		t.Errorf("owed %q, want %q", shown(got), want)
+		t.Fatalf("owed %q, want %q", shown(got), want)
 	}
 	if sender := asObject(decodeBody(t, got[0])["sender"])["login"]; sender != orgdomain.ActionsBot {
 		t.Errorf("the job's check run is sent by %v", sender)

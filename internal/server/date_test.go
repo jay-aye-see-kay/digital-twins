@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/opencontainers/go-digest"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 )
 
@@ -19,8 +17,7 @@ func TestDateIsTheClocks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	blobs, _ := newBlobFixture(t)
-	for mode, f := range map[string]*fixture{"manual": blobs, "step": newFixture(t, step)} {
+	for mode, f := range map[string]*fixture{"manual": newManual(t), "step": newFixture(t, step)} {
 		for _, c := range []struct{ method, path, token, body string }{
 			{http.MethodGet, "/orgs/acme", "alice-token", ""},
 			{http.MethodGet, "/nowhere", "", ""},
@@ -28,11 +25,9 @@ func TestDateIsTheClocks(t *testing.T) {
 			{http.MethodPost, "/graphql", "alice-token", `{"query":"{viewer{login}}"}`},
 			{http.MethodGet, "/acme/web.git/info/refs?service=git-upload-pack", "", ""},
 			{http.MethodGet, "//orgs/acme", "", ""},
-			{http.MethodPost, "/_twin/clock", "", `{"advance":"1h"}`},
-			{http.MethodGet, "/_twin/status", "", ""},
-			{http.MethodGet, "/_twin/nothing", "", ""},
-			{http.MethodPut, blobPath + digest.FromString("a").String(), "", "a"},
-			{http.MethodGet, blobPath + digest.FromString("a").String(), "", ""},
+			{http.MethodPost, "/__control/clock", "", `{"advance":"1h"}`},
+			{http.MethodGet, "/__control/status", "", ""},
+			{http.MethodGet, "/__control/nothing", "", ""},
 		} {
 			r := f.do(c.method, c.path, c.token, c.body)
 			if got, want := r.header.Get("Date"), f.twin.ReadClock().Now.Format(http.TimeFormat); got != want {

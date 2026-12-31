@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -18,11 +19,8 @@ func TestAddressesStayOnTheTwin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	j := newJobTokens(t, seed, jobTokensStart())
+	img := twintest.Of(t, w)
+	j := newJobTokens(t, img, jobTokensStart())
 	alice, owner := world.Token(world.Alice), world.Token(world.Owner)
 	for _, repo := range []string{world.RepoLedger, world.RepoAPI} {
 		j.call(owner, http.MethodPost, "/repos/"+repo+"/hooks", `{"config":{"url":"http://127.0.0.1:9/","content_type":"json"},"events":["*"]}`, http.StatusCreated)
@@ -34,7 +32,7 @@ func TestAddressesStayOnTheTwin(t *testing.T) {
 	j.call(owner, http.MethodPost, ledgerAPI+"/pulls/1/reviews", `{"event":"APPROVE"}`, http.StatusOK)
 	j.call(owner, http.MethodPut, ledgerAPI+"/pulls/1/merge", "", http.StatusOK)
 
-	start := []string{"/", "/_twin/webhooks", "/repos/acme/api", "/orgs/acme", "/user", "/users/bob", "/repos/acme/api/pulls?state=all", ledgerAPI + "/pulls?state=all", ledgerAPI + "/issues?state=all", ledgerAPI + "/actions/runs", ledgerAPI + "/pulls/1/files", ledgerAPI + "/contents", ledgerAPI + "/pulls/1/reviews"}
+	start := []string{"/", "/__control/webhooks", "/repos/acme/api", "/orgs/acme", "/user", "/users/bob", "/repos/acme/api/pulls?state=all", ledgerAPI + "/pulls?state=all", ledgerAPI + "/issues?state=all", ledgerAPI + "/actions/runs", ledgerAPI + "/pulls/1/files", ledgerAPI + "/contents", ledgerAPI + "/pulls/1/reviews"}
 	for i := range start {
 		start[i] = j.f.srv.URL + start[i]
 	}

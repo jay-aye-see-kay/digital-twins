@@ -13,8 +13,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // What an App's installation token may resolve over GraphQL (card 081,
@@ -198,8 +198,8 @@ func typePermissions(typeName string) auth.Permissions {
 // It returns nil to let the field resolve, then reachable checks the result.
 //
 // Lists across repositories (Organization.repositories, Query.search,
-// Query.node and the rest) need nothing here: the projection reads as the
-// token (orgproj.AccessKey), so a list holds only repositories of its
+// Query.node and the rest) need nothing here: the state reads as the
+// token (orgdb.AccessKey), so a list holds only repositories of its
 // installation's account that it was narrowed to (security review H2, H3).
 func (g gate) installationGate(ctx context.Context, fc *gqlgen.FieldContext) error {
 	in := auth.CredentialFrom(ctx).Installation
@@ -252,7 +252,7 @@ func requireRollupPermissions(ctx context.Context, coord string) error {
 // reachable is a resolved value as an installation token may have it: an
 // object whose type needs a permission the token lacks is FORBIDDEN, unless a
 // public repository shows it without (typePermissions; a list holding one is too), and a private repository it
-// doesn't reach NOT_FOUND, as one it can't see (the projection's reads
+// doesn't reach NOT_FOUND, as one it can't see (the state's reads
 // already hide one; this is the check on what came back).
 func (g gate) reachable(ctx context.Context, fc *gqlgen.FieldContext, v any) (any, error) {
 	in := auth.CredentialFrom(ctx).Installation
@@ -328,7 +328,7 @@ func objectType(rv reflect.Value) (string, bool) {
 }
 
 // appNode is node(id:) of an App ("A_" or legacy): public Apps are seen by
-// anyone; private ones follow orgproj.Reader.SeesApp.
+// anyone; private ones follow orgdb.Reader.SeesApp.
 func (r *Resolver) appNode(ctx context.Context, id int64) (*model.App, error) {
 	a, err := r.reader.AppByIssuer(ctx, strconv.FormatInt(id, 10))
 	if err != nil {
@@ -339,13 +339,13 @@ func (r *Resolver) appNode(ctx context.Context, id int64) (*model.App, error) {
 		return nil, fmt.Errorf("app: %w", err)
 	}
 	if !sees {
-		return nil, orgproj.ErrNotFound
+		return nil, orgdb.ErrNotFound
 	}
 	return appModel(a)
 }
 
 // appModel is an App, as node(id:) and a check suite's app show it.
-func appModel(a orgproj.App) (*model.App, error) {
+func appModel(a orgdb.App) (*model.App, error) {
 	if a.URL == nil {
 		return nil, notImplementedArg("App.url of an App registered without its homepage")
 	}

@@ -2,35 +2,22 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
-
-// A fault rule is an event (docs/faults.md), so POST /_twin/events with a
-// fault_scripted line is the same thing as these endpoints: control.Causes.
 
 const wantFault = `a fault rule, such as {"method": "GET", "path": "/repos/{owner}/{repo}/pulls", "after": 1, "times": 1, "effect": "secondary_rate_limit"}`
 
-// scriptFaultRequest is a rule, and optionally when it starts: a time after
-// the clock's now schedules it.
-type scriptFaultRequest struct {
-	At *string `json:"at,omitempty"`
-	faultdomain.Rule
-}
-
-func scriptFault(body *json.Decoder) (*string, eventlog.Payload, error) {
-	var req scriptFaultRequest
-	err := body.Decode(&req)
-	return req.At, faultdomain.FaultScripted{Rule: req.Rule}, err //nolint:wrapcheck // control.Causes says what it is
+func scriptFault(rule faults.Rule) (write.Payload, error) {
+	return faults.FaultScripted{Rule: rule}, nil
 }
 
 type faultRuleJSON struct {
 	ID int64  `json:"id"`
 	At string `json:"at"`
-	faultdomain.Rule
+	faults.Rule
 	Matched int64 `json:"matched"`
 	Fired   int64 `json:"fired"`
 }
@@ -38,12 +25,12 @@ type faultRuleJSON struct {
 func (c *ownControl) faults(ctx context.Context) (any, error) {
 	rules, err := c.twin.Faults(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
+		return nil, err
 	}
 	out := make([]faultRuleJSON, 0, len(rules))
 	for _, fr := range rules {
 		out = append(out, faultRuleJSON{
-			ID: fr.ID, At: projection.FormatTime(fr.At), Rule: fr.Rule.Rule,
+			ID: fr.ID, At: statedb.FormatTime(fr.At), Rule: fr.Rule,
 			Matched: fr.Matched, Fired: fr.Fired,
 		})
 	}

@@ -35,7 +35,7 @@ See [agreement scaling](../../docs/agreement-scaling.md). Prototype: branch `inv
 - **`check` (`-short`):** use traces after each change step, plus a seeded canary of a few percent of the skipped comparisons, run anyway. Decide with 057's gate whether the viewer sample is still needed on top of traces, or whether traces alone make every viewer affordable. Prefer every viewer if it fits under the time budget.
 - **`verify`:** the full matrix as now, plus the cross-check. For every comparison the traces would have skipped, the responses (status, `Link`, body) must be byte-identical to the previous step's. A failure names the comparison, the step and the trace input that missed it.
 - A test that shows the cross-check catching an untraced input, for example by temporarily bypassing the clock wrapper, as `TestTraceMissesTheGoClock` does.
-- **Docs:** how traces work, what makes a trace incomplete, and how a new non-SQL input must be added. Put it in [api-agreement.md](../../docs/api-agreement.md) and [projection.md](../../docs/projection.md).
+- **Docs:** how traces work, what makes a trace incomplete, and how a new non-SQL input must be added. Put it in [api-agreement.md](../../docs/api-agreement.md) and [projection.md](../../docs/state.md).
 - **Writes later:** a sentence on how the same machinery serves API writes ([writes-and-webhooks](../backlog/writes-and-webhooks.md)).
 
 ## Out of scope
@@ -52,7 +52,7 @@ See [agreement scaling](../../docs/agreement-scaling.md). Prototype: branch `inv
 
 Done 2026-12-03. After each change step, `check` now skips each comparison whose read traces still hold, and `verify` proves the skip by cross-checking every comparison it would have skipped. That made every viewer affordable, so the viewer sample is gone: `check` compares every viewer at every step. Under `-short`, change-step requests fell from 56,624 to 26,437 (−53%), at the same `check` time. That misses the card's 75%, which assumed the sample's matrix. On the same every-viewer matrix untraced (`verify`'s 147,758), the fall is −82%.
 
-`verify`'s cross-check passes on the full matrix and on the exhaustive one. The bypass test, `TestCrossCheckCatchesAnUntracedInput`, shows it failing on an untraced clock input. `mise run mutants` passes, and `check` kills every mutant `verify` kills (27 realistic, 2 adversarial) at every one of the 200 seeds scored. See [api-agreement.md](../../docs/api-agreement.md#read-traces), [projection.md](../../docs/projection.md#read-traces) and [mutation.md](../../docs/mutation.md).
+`verify`'s cross-check passes on the full matrix and on the exhaustive one. The bypass test, `TestCrossCheckCatchesAnUntracedInput`, shows it failing on an untraced clock input. `mise run mutants` passes, and `check` kills every mutant `verify` kills (27 realistic, 2 adversarial) at every one of the 200 seeds scored. See [api-agreement.md](../../docs/api-agreement.md#read-traces), [projection.md](../../docs/state.md#read-traces) and [mutation.md](../../docs/mutation.md).
 
 **How traces work.**
 

@@ -5,17 +5,19 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The ways to update a pull request (pr_update_answers_test.go) and an issue
 // (issue_update_answers_test.go), side by side: every reason an update is
-// refused, in the order they are checked, and every choice of the events it
+// refused, in the order they are checked, and every choice of the writes it
 // makes, each with each way's whole answer. Which answers are captured and
 // which believed: docs/domain-issues.md#writes, docs/rest-pull-requests.md and
 // docs/graphql-pull-requests.md.
@@ -27,7 +29,7 @@ type updateWay struct {
 }
 
 // An updateAsk is what a rung sends one way and what comes of it: the answer,
-// then a line for each event appended, with the seconds from the first the clock
+// then a line for each write made, with the seconds from the first the clock
 // was at, its type and what it says besides whose it is.
 type updateAsk struct{ ask, want string }
 
@@ -39,21 +41,21 @@ var notSent = updateAsk{} //nolint:gochecknoglobals // a constant
 // for each way, in order.
 type updateRung struct {
 	name   string
-	mend   string // events
+	mend   []write.Draft // writes
 	as     string
 	number int
 	asks   []updateAsk
 }
 
-// climb sends every rung each way to a twin of its own, which has the seed and
-// all that has been mended so far: so what one way appends is never what the next
-// starts from. One write is one request: whatever it appends, a step clock steps once,
+// climb sends every rung each way to a twin of its own, which has the world and
+// all that has been mended so far: so what one way writes is never what the next
+// starts from. One write is one request: whatever it writes, a step clock steps once,
 // and not at all for nothing.
-func climb(t *testing.T, seed string, ways []updateWay, rungs []updateRung) {
+func climb(t *testing.T, seed []write.Draft, ways []updateWay, rungs []updateRung) {
 	t.Helper()
 	for _, r := range rungs {
-		if r.mend != "" {
-			seed += "\n" + r.mend
+		if r.mend != nil {
+			seed = slices.Concat(seed, r.mend)
 		}
 		told := seed
 		if len(r.asks) != len(ways) {
@@ -67,21 +69,21 @@ func climb(t *testing.T, seed string, ways []updateWay, rungs []updateRung) {
 			t.Run(r.name+"/"+way.name, func(t *testing.T) {
 				t.Parallel()
 				c, tw := newLifecycleTwin(t)
-				appendTo(t, tw, told)
+				c.tell(told...)
 				before := tw.Status()
 				as := c
 				as.token = tokenOf(r.as)
 				var got strings.Builder
 				got.WriteString(way.send(as, r.number, ask.ask))
-				for _, ev := range tw.EventsAfter(before.Seq) {
-					said, err := json.Marshal(ev.Payload)
+				for _, w := range tw.WritesAfter(before.Seq) {
+					said, err := json.Marshal(w.Payload)
 					if err != nil {
 						t.Fatal(err)
 					}
-					if ev.Actor != r.as {
-						t.Errorf("an event by %s, want %s", ev.Actor, r.as)
+					if w.Actor != r.as {
+						t.Errorf("a write by %s, want %s", w.Actor, r.as)
 					}
-					fmt.Fprintf(&got, "\n+%d %s %s", int(ev.At.Sub(before.Clock.Now)/time.Second), ev.Type(), whoseItIs.ReplaceAllString(string(said), "{"))
+					fmt.Fprintf(&got, "\n+%d %s %s", int(w.At.Sub(before.Clock.Now)/time.Second), w.Type(), whoseItIs.ReplaceAllString(string(said), "{"))
 				}
 				wantOneStep(t, before, tw.Status())
 				if got.String() != ask.want {
@@ -102,7 +104,7 @@ func tokenOf(login string) string {
 }
 
 // wantOneStep checks that a step clock of a second stepped once if the write between the
-// two appended anything, and not at all if it didn't.
+// two wrote anything, and not at all if it didn't.
 func wantOneStep(t *testing.T, before, after twin.Status) {
 	t.Helper()
 	want := time.Duration(0)

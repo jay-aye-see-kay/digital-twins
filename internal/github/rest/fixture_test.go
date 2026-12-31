@@ -13,15 +13,16 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // fixture is the base world (docs/base-world.md) behind the real REST
@@ -29,7 +30,7 @@ import (
 // as the server runs them.
 type fixture struct {
 	t  *testing.T
-	tw *twin.Twin
+	tw *twintest.Twin
 	h  *Handler
 }
 
@@ -49,14 +50,13 @@ func newMetered(t *testing.T) *fixture {
 // raise the budgets: they make more requests than an hour allows.
 func newFixture(t *testing.T, limits *ratelimit.Limiter) *fixture {
 	t.Helper()
-	return newSeeded(t, limits, world.BaseJSONL())
+	return newSeeded(t, limits, twintest.Base(t))
 }
 
-// newSeeded is newFixture with another world's seed, whose events must all
-// come before the clock's start.
-func newSeeded(t *testing.T, limits *ratelimit.Limiter, seed []byte) *fixture {
+// newSeeded is newFixture with another world, which must end before the clock's start.
+func newSeeded(t *testing.T, limits *ratelimit.Limiter, from *twin.Image) *fixture {
 	t.Helper()
-	tw, h, err := seeded(limits, seed)
+	tw, h, err := seeded(limits, from)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,21 +69,21 @@ func newSeeded(t *testing.T, limits *ratelimit.Limiter, seed []byte) *fixture {
 }
 
 // seeded is the twin and handler of newSeeded.
-func seeded(limits *ratelimit.Limiter, seed []byte) (*twin.Twin, *Handler, error) {
-	// A step clock starting after the seed's last event (2025-04-15), so the
-	// whole base world is visible and events a test appends come later. It is
+func seeded(limits *ratelimit.Limiter, from *twin.Image) (*twintest.Twin, *Handler, error) {
+	// A step clock starting after the seed's last write (2025-04-15), so the
+	// whole base world is visible and writes a test writes come later. It is
 	// the day the REST behaviour was observed, when both API versions exist.
 	clk, err := clock.NewStep(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		return nil, nil, fmt.Errorf("clock: %w", err)
 	}
-	tw, err := twintest.SeededOn(twin.Config{Clock: clk, Rand: rng.New(1)}, world.BaseJSONL(), seed)
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: from})
 	if err != nil {
 		return nil, nil, fmt.Errorf("twin: %w", err)
 	}
 	var spend budget.Limits = tw.Limits()
 	if limits != nil {
-		spend = limits.On(tw.Clock())
+		spend = limits.On(tw, tw.Clock())
 	}
 	h, err := New(tw.Clock(), tw.Draws(), auth.New(tw.Reader(), tw.Clock()), budget.New(tw.Reader(), spend, tw.Clock()), tw.Reader(), tw.Pulls(), tw.Writer(), "", WithPackages(tw.Packages()), WithLogs(joblog.NewLinks(rng.New(1))), WithArtifacts(artifact.NewLinks(rng.New(1))))
 	if err != nil {
@@ -95,14 +95,18 @@ func seeded(limits *ratelimit.Limiter, seed []byte) (*twin.Twin, *Handler, error
 // sharedBase is the base world of readBase: built by the first test to ask,
 // asked by every test that only reads, and never closed.
 var sharedBase = sync.OnceValues(func() (*fixture, error) { //nolint:gochecknoglobals // one immutable world a package, built once
-	tw, h, err := seeded(ratelimit.New(ratelimit.Raised(1<<30)...), world.BaseJSONL())
+	base, err := twintest.World()
+	if err != nil {
+		return nil, err
+	}
+	tw, h, err := seeded(ratelimit.New(ratelimit.Raised(1<<30)...), base)
 	return &fixture{tw: tw, h: h}, err
 })
 
 // readBase is newBase for a test that only reads: it asks the base world the
 // package's other reading tests ask, which saves building one (most of such
 // a test's cost). The world is the same for each of them only while none
-// changes it, so a test fails if an event was appended or the clock moved
+// changes it, so a test fails if a write was made or the clock moved
 // while it ran: a test that writes, or replaces or changes the handler,
 // takes newBase. So does one whose answers depend on what was asked before
 // (budgets spent, random draws).
@@ -114,7 +118,7 @@ func readBase(t *testing.T) *fixture {
 	}
 	was := shared.tw.Status()
 	t.Cleanup(func() {
-		if now := shared.tw.Status(); now.Seq != was.Seq || now.Pending != was.Pending || !now.Clock.Now.Equal(was.Clock.Now) {
+		if now := shared.tw.Status(); now.Seq != was.Seq || !now.Clock.Now.Equal(was.Clock.Now) {
 			t.Errorf("the shared base world changed while this test ran (sequence %d to %d, clock %s to %s): a test that writes takes newBase, not readBase",
 				was.Seq, now.Seq, was.Clock.Now.Format(time.RFC3339), now.Clock.Now.Format(time.RFC3339))
 		}
@@ -164,13 +168,10 @@ func (f *fixture) get(login, path string, headers ...string) reply {
 	return reply{Status: w.Code, Header: w.Header(), Raw: w.Body.String()}
 }
 
-// append adds events (JSONL, no "at": the clock stamps them), as the control
-// plane does.
-func (f *fixture) append(jsonl string) {
+// tell does writes, each now and by itself.
+func (f *fixture) tell(drafts ...write.Draft) []write.Write {
 	f.t.Helper()
-	if _, line, err := f.tw.Append(strings.NewReader(jsonl)); err != nil {
-		f.t.Fatalf("append (line %d): %v", line, err)
-	}
+	return f.tw.Tell(f.t, drafts...)
 }
 
 // json decodes the body into any.
@@ -244,7 +245,7 @@ func str(t *testing.T, m map[string]any, key string) string {
 // (docs/consistency.md#repository-set-up).
 func (f *fixture) setUp() {
 	f.t.Helper()
-	if _, _, err := f.tw.SetClock(f.tw.ReadClock().Now.Add(orgdomain.SetupTime)); err != nil {
+	if _, err := f.tw.SetClock(f.tw.ReadClock().Now.Add(orgdomain.SetupTime)); err != nil {
 		f.t.Fatal(err)
 	}
 }

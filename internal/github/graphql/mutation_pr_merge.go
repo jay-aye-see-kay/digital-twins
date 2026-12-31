@@ -5,19 +5,19 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The merge mutations (card 124, docs/graphql-pull-requests.md#merging):
-// mergePullRequest on pr_merged, the event REST's pulls/merge appends (card
+// mergePullRequest on pr_merged, the event REST's pulls/merge writes (card
 // 120); updatePullRequestBranch on branches_merged, as REST's
 // pulls/update-branch (card 121); revertPullRequest on commit_reverted (a
 // real git revert of the merge on a new branch) and pr_opened, all or
@@ -27,7 +27,7 @@ import (
 // No capture sends one of these mutations, so every answer here is
 // believed, from the schema and REST's captured behaviour of the same
 // writes. What the twin doesn't model, or no capture shows GitHub's answer
-// to, is NOT_IMPLEMENTED before anything is appended.
+// to, is NOT_IMPLEMENTED before anything is written.
 
 // GitHub's GraphQL words for refused merges (believed: as GitHub's clients,
 // gh among them, quote the mutations' errors).
@@ -71,7 +71,7 @@ func (m mutationResolver) MergePullRequest(ctx context.Context, input model.Merg
 	if input.MergeMethod != nil {
 		ask.Method = mergeMethods[*input.MergeMethod]
 	}
-	out, err := pullwrite.Merge(ctx, m.r.pulls, viewerOf(ctx), p, ask, m.r.appender(ctx, "Mutation."+field))
+	out, err := pullwrite.Merge(ctx, m.r.pulls, viewerOf(ctx), p, ask, m.r.writeAll(ctx, "Mutation."+field))
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)
 	}
@@ -140,7 +140,7 @@ func (r *Resolver) pullAndActor(ctx context.Context, id int64) (*model.PullReque
 // commit by the caller, committed by GitHub. A head that isn't
 // expectedHeadOid is UNPROCESSABLE in REST's words (believed). Not
 // implemented: updateMethod REBASE, and what REST refuses unrecorded
-// (pullwrite.UpdateBranch, and the domain's refusals: up to date, a
+// (pullwrite.UpdateBranch, and the check's refusals: up to date, a
 // conflict, a review rule on the head, a branch that is gone).
 func (m mutationResolver) UpdatePullRequestBranch(ctx context.Context, input model.UpdatePullRequestBranchInput) (*model.UpdatePullRequestBranchPayload, error) {
 	const mutation, field = "UpdatePullRequestBranch", opUpdatePullRequestBranch
@@ -219,7 +219,7 @@ func (m mutationResolver) RevertPullRequest(ctx context.Context, input model.Rev
 	if input.Body != nil {
 		body = *input.Body
 	}
-	events := []eventlog.Payload{
+	payloads := []write.Payload{
 		prdomain.CommitReverted{Repo: p.Repo, Commit: p.MergeCommit.SHA, Onto: p.BaseBranch, Branch: branch},
 		prdomain.PROpened{Repo: p.Repo, Title: title, Body: body, Base: p.BaseBranch, Head: branch, Draft: input.Draft != nil && *input.Draft},
 	}
@@ -242,7 +242,7 @@ func (m mutationResolver) RevertPullRequest(ctx context.Context, input model.Rev
 			return ni("a revert whose branch a rule refuses (" + prdomain.ProtectionWords(err) + ")")()
 		}},
 	}
-	evs, err := m.r.commandAllEvents(ctx, "Mutation."+field, events, []refusals{rf, pullRefusals(ctx, mutation, input.PullRequestID)})
+	writes, err := m.r.commandAllWrites(ctx, "Mutation."+field, payloads, []refusals{rf, pullRefusals(ctx, mutation, input.PullRequestID)})
 	if err != nil {
 		return nil, err
 	}
@@ -250,16 +250,16 @@ func (m mutationResolver) RevertPullRequest(ctx context.Context, input model.Rev
 	if err != nil {
 		return nil, err
 	}
-	revert, err := m.r.pullByID(ctx, evs[1].Seq)
+	revert, err := m.r.pullByID(ctx, writes[1].Seq)
 	if err != nil {
 		return nil, err
 	}
 	return &model.RevertPullRequestPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr, RevertPullRequest: revert}, nil
 }
 
-// revertable names what revertPullRequest refuses of p before appending,
+// revertable names what revertPullRequest refuses of p before writing,
 // "" for none.
-func revertable(p prproj.Pull) string {
+func revertable(p prdb.Pull) string {
 	switch {
 	case !p.Repository.Permission.AtLeast(orgdomain.Write):
 		return "reverting without write"
@@ -275,7 +275,7 @@ func revertable(p prproj.Pull) string {
 
 // EnablePullRequestAutoMerge asks for the pull request to be merged, as the
 // viewer, once its base branch's rule allows it (auto_merge_enabled): the twin
-// makes that merge itself (prdomain.Domain.Follow). mergeMethod is a merge commit
+// makes that merge itself (prdb's followAutoMerges). mergeMethod is a merge commit
 // when it isn't given, and commitHeadline and commitBody are the merge's title and
 // message. Enabling it again changes nothing. pullwrite.EnableAutoMerge says what
 // is refused, in GitHub's words where a source shows them
@@ -295,14 +295,14 @@ func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input 
 	if err != nil {
 		return nil, err
 	}
-	ev := prdomain.AutoMergeEnabled{
+	payload := prdomain.AutoMergeEnabled{
 		Repo: p.Repository.FullName(), Number: p.Number, Method: gitmodel.MergeCommit,
 		CommitTitle: deref(input.CommitHeadline), CommitMessage: input.CommitBody,
 	}
 	if input.MergeMethod != nil {
-		ev.Method = mergeMethods[*input.MergeMethod]
+		payload.Method = mergeMethods[*input.MergeMethod]
 	}
-	answer, err := pullwrite.EnableAutoMerge(ctx, m.r.pulls, viewerOf(ctx), p, ev.Method)
+	answer, err := pullwrite.EnableAutoMerge(ctx, m.r.pulls, viewerOf(ctx), p, payload.Method)
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("twin: %w", err)
@@ -315,11 +315,11 @@ func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input 
 	}
 	switch {
 	case answer.Enqueue:
-		if err := m.r.command(ctx, "Mutation."+field, prdomain.PREnqueued{Repo: ev.Repo, Number: ev.Number, SHA: deref(input.ExpectedHeadOid)}, queueRefusals(ctx, mutation, input.PullRequestID)); err != nil {
+		if err := m.r.command(ctx, "Mutation."+field, prdomain.PREnqueued{Repo: payload.Repo, Number: payload.Number, SHA: deref(input.ExpectedHeadOid)}, queueRefusals(ctx, mutation, input.PullRequestID)); err != nil {
 			return nil, err
 		}
 	case !answer.On:
-		if err := m.r.command(ctx, "Mutation."+field, ev, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
+		if err := m.r.command(ctx, "Mutation."+field, payload, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
 			return nil, err
 		}
 	}
@@ -367,8 +367,8 @@ func (m mutationResolver) DisablePullRequestAutoMerge(ctx context.Context, input
 	if u := pullwrite.DisableAutoMerge(p, authored(viewerOf(ctx), p.Author.Login)); u != nil {
 		return nil, unsupportedArg(field, u)
 	}
-	ev := prdomain.AutoMergeDisabled{Repo: p.Repository.FullName(), Number: p.Number}
-	if err := m.r.command(ctx, "Mutation."+field, ev, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
+	payload := prdomain.AutoMergeDisabled{Repo: p.Repository.FullName(), Number: p.Number}
+	if err := m.r.command(ctx, "Mutation."+field, payload, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
 		return nil, err
 	}
 	pr, actor, err := m.r.pullAndActor(ctx, p.ID)

@@ -9,11 +9,11 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Card 113: the rest of milestone 3's git fields over GraphQL. A commit's
@@ -42,18 +42,18 @@ func (gitActorResolver) AvatarURL(_ context.Context, obj *model.GitActor, size *
 }
 
 // gitCommit is a commit model's repository, git database and commit.
-func (cr commitResolver) gitCommit(ctx context.Context, obj *model.Commit) (*model.Repository, prproj.GitObjects, *gitmodel.Commit, error) {
+func (cr commitResolver) gitCommit(ctx context.Context, obj *model.Commit) (*model.Repository, prdb.GitObjects, *gitmodel.Commit, error) {
 	repo, c, err := cr.commitRepo(ctx, obj)
 	if err != nil {
-		return nil, prproj.GitObjects{}, nil, err
+		return nil, prdb.GitObjects{}, nil, err
 	}
 	g, err := cr.r.pulls.GitObjects(ctx, viewerOf(ctx), c.Repo)
 	if err != nil {
-		return nil, prproj.GitObjects{}, nil, fail(err, "Could not resolve to a Repository.")
+		return nil, prdb.GitObjects{}, nil, fail(err, "Could not resolve to a Repository.")
 	}
 	gc, ok := g.Store.Commit(c.SHA)
 	if !ok {
-		return nil, prproj.GitObjects{}, nil, fmt.Errorf("%w: commit %s isn't in the git database", ErrUnexpected, c.SHA)
+		return nil, prdb.GitObjects{}, nil, fmt.Errorf("%w: commit %s isn't in the git database", ErrUnexpected, c.SHA)
 	}
 	return repo, g, gc, nil
 }
@@ -73,7 +73,7 @@ func (cr commitResolver) File(ctx context.Context, obj *model.Commit, path strin
 	}
 	path = strings.Trim(path, "/")
 	if path == "" {
-		return nil, nil //nolint:nilnil // the empty path names no entry
+		return nil, nil
 	}
 	dir, name := "", path
 	if i := strings.LastIndexByte(path, '/'); i >= 0 {
@@ -96,7 +96,7 @@ func (cr commitResolver) File(ctx context.Context, obj *model.Commit, path strin
 			return e, nil
 		}
 	}
-	return nil, nil //nolint:nilnil // a path that isn't there is null
+	return nil, nil
 }
 
 // Blame is git blame of the file at path, its ranges in line order, each
@@ -164,8 +164,8 @@ func submoduleConn(ctx context.Context, gc *gitmodel.Commit, a connArgs) (*model
 		}
 	}
 	return serveConn(ctx, a, true,
-		func(p projection.PageArgs) (projection.Paged[*model.Submodule], error) {
-			return projection.PaginatePositions(subs, p)
+		func(p statedb.PageArgs) (statedb.Paged[*model.Submodule], error) {
+			return statedb.PaginatePositions(subs, p)
 		},
 		plainConn[model.SubmoduleEdge, model.SubmoduleConnection](func(s *model.Submodule) (*model.Submodule, error) { return s, nil }))
 }
@@ -194,7 +194,7 @@ func submoduleModel(gc *gitmodel.Commit, s gitmodel.Submodule) *model.Submodule 
 func (cr commitResolver) OnBehalfOf(ctx context.Context, obj *model.Commit) (*model.Organization, error) {
 	paragraphs := strings.Split(strings.TrimRight(obj.Message, "\n"), "\n\n")
 	if len(paragraphs) < 2 {
-		return nil, nil //nolint:nilnil // no trailer, no organisation
+		return nil, nil
 	}
 	for line := range strings.SplitSeq(paragraphs[len(paragraphs)-1], "\n") {
 		key, value, ok := strings.Cut(line, ":")
@@ -207,15 +207,15 @@ func (cr commitResolver) OnBehalfOf(ctx context.Context, obj *model.Commit) (*mo
 		}
 		login, _, _ = strings.Cut(login, " ")
 		o, err := cr.r.reader.Org(ctx, viewerOf(ctx), login)
-		if errors.Is(err, orgproj.ErrNotFound) {
-			return nil, nil //nolint:nilnil // an organisation that isn't there is null
+		if errors.Is(err, orgdb.ErrNotFound) {
+			return nil, nil
 		}
 		if err != nil {
 			return nil, fail(err, "Could not resolve to an Organization.")
 		}
 		return orgModel(o), nil
 	}
-	return nil, nil //nolint:nilnil // no trailer, no organisation
+	return nil, nil
 }
 
 // entryObject is the object a tree entry names, and whether the repository
@@ -257,7 +257,7 @@ const gitlinkMode = 0o160000
 // not implemented.
 func (tr treeEntryResolver) Submodule(_ context.Context, obj *model.TreeEntry) (*model.Submodule, error) {
 	if obj.Mode != gitlinkMode {
-		return nil, nil //nolint:nilnil // an entry that isn't a submodule has none
+		return nil, nil
 	}
 	return nil, notImplementedArg("TreeEntry.submodule of a submodule")
 }

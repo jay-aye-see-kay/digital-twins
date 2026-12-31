@@ -1,6 +1,6 @@
 // Package blocks is the one rule both APIs ask before a write to an issue or a pull
 // request: whether somebody has blocked the person making it, so that the twin refuses it
-// by name before anything is appended (docs/domain.md#blocks has GitHub's words, what each
+// by name before anything is written (docs/domain.md#blocks has GitHub's words, what each
 // write answers and what isn't known). What GitHub answers no capture shows.
 //
 // The repository's owner, an organisation or a user, is asked about every write but the
@@ -11,7 +11,7 @@
 // what a role is missing for is refused as it is to anyone, and only of what the viewer has
 // been found to see.
 //
-// Opening an issue asks the domain (prdomain.IssueOpened), which a seed asks too. A seed or
+// Opening an issue asks the domain (prdomain.IssueOpened), which a story asks too. A story or
 // the control plane may tell every other write of somebody blocked.
 package blocks
 
@@ -19,8 +19,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 )
 
 // A Blocker is whose block a write asks about besides the repository's owner's. The
@@ -31,10 +31,10 @@ type Blocker struct {
 }
 
 // Pull is the author of the pull request a write comments on or edits.
-func Pull(p prproj.Pull) Blocker { return Blocker{p.Author.ID, "the pull request's author"} }
+func Pull(p prdb.Pull) Blocker { return Blocker{p.Author.ID, "the pull request's author"} }
 
 // Issue is the author of the issue, a pull request's too, a write comments on or edits.
-func Issue(is prproj.Issue) Blocker {
+func Issue(is prdb.Issue) Blocker {
 	if is.IsPull() {
 		return Blocker{is.Author.ID, "the pull request's author"}
 	}
@@ -42,18 +42,18 @@ func Issue(is prproj.Issue) Blocker {
 }
 
 // Comment is the author of the comment, on an issue or a line, a write reacts to.
-func Comment(a orgproj.Account) Blocker { return Blocker{a.ID, "the comment's author"} }
+func Comment(a orgdb.Account) Blocker { return Blocker{a.ID, "the comment's author"} }
 
 // Review is the author of the review a write reacts to.
-func Review(rv prproj.Review) Blocker { return Blocker{rv.Author.ID, "the review's author"} }
+func Review(rv prdb.Review) Blocker { return Blocker{rv.Author.ID, "the review's author"} }
 
 // Assignee is a user a write assigns, who wasn't assigned before it.
-func Assignee(a orgproj.Account) Blocker { return Blocker{a.ID, "a user they assign"} }
+func Assignee(a orgdb.Account) Blocker { return Blocker{a.ID, "a user they assign"} }
 
 // Refused says who the write is by, "a viewer blocked by the repository owner", if owner or
 // one of others has blocked v, the first that has, and "" if none has. Each API answers it
 // not implemented.
-func Refused(ctx context.Context, reader *orgproj.Reader, v orgproj.Viewer, owner orgproj.Actor, others ...Blocker) (string, error) {
+func Refused(ctx context.Context, reader *orgdb.Reader, v orgdb.Viewer, owner orgdb.Actor, others ...Blocker) (string, error) {
 	for _, by := range append([]Blocker{{owner.ID, "the repository owner"}}, others...) {
 		if by.of == "" {
 			continue

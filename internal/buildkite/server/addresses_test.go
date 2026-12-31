@@ -3,7 +3,6 @@ package server_test
 import (
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 
@@ -16,12 +15,8 @@ import (
 // pictures. Each of the twin's that is read answers, and the block's opens it.
 func TestAddressesStayOnTheTwin(t *testing.T) {
 	t.Parallel()
-	seed, err := os.ReadFile("../world/base.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := load(t, seed, manual(t))
-	if got := f.send(http.MethodPost, "/_twin/limits", "", `{"organization":"acme","rest":100000,"rest_user":100000}`); got.status != http.StatusOK {
+	f := serve(t, world.Base(), manual(t))
+	if got := f.send(http.MethodPut, "/__control/rate-limits", "", `{"enabled":false}`); got.status != http.StatusOK {
 		t.Fatalf("the limits: %d %s", got.status, got.raw)
 	}
 	h, made := pipedFixture{fixture: f}, http.StatusCreated
@@ -33,14 +28,14 @@ func TestAddressesStayOnTheTwin(t *testing.T) {
 		if step == "job_finished" {
 			more = `,"exit_status":0`
 		}
-		if got := h.event("twin", step, `{"organization":"acme","pipeline":"release","build":2,"job":0`+more+`}`); got.status != http.StatusOK {
-			t.Fatalf("%s: %d %s", step, got.status, got.raw)
+		if err := h.makes("twin", payload(t, step, `{"organization":"acme","pipeline":"release","build":2,"job":0`+more+`}`)); err != nil {
+			t.Fatalf("%s: %v", step, err)
 		}
 	}
 	blocks := jobsOf(t, f.ask("builds/get-build", acme+"/pipelines/release/builds/2", token, http.StatusOK).object(t))
 	f.tell("jobs/unblock-job-in-build", strings.TrimPrefix(fmt.Sprint(blocks[1]["unblock_url"]), f.url), token, `{}`, http.StatusOK)
 
-	start := []string{"/v2/user", "/v2/access-token", "/v2/organizations", acme + "/clusters", acme + "/pipelines", acme + "/builds", acme + "/agents", services, acme + "/pipelines/release/builds/2/jobs", acme + "/pipelines/shop/builds/1/artifacts", "/_twin/webhooks"}
+	start := []string{"/v2/user", "/v2/access-token", "/v2/organizations", acme + "/clusters", acme + "/pipelines", acme + "/builds", acme + "/agents", services, acme + "/pipelines/release/builds/2/jobs", acme + "/pipelines/shop/builds/1/artifacts", "/__control/webhooks"}
 	for i := range start {
 		start[i] = f.url + start[i]
 	}

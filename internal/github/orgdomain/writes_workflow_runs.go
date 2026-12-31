@@ -1,0 +1,28 @@
+package orgdomain
+
+import (
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// TypeWorkflowRunsSet is the harness's word on whether the twin starts workflow runs.
+const TypeWorkflowRunsSet write.Type = "workflow_runs_set"
+
+// WorkflowRunsSet is the harness's switch of the runs that the twin starts by itself from a
+// repository's workflow files (docs/actions.md#the-switch): for one repository, or without
+// Repo for the whole twin. A repository's own holds, whichever was said last. It is on until
+// somebody says otherwise, but for a fork's, as on GitHub "Workflows don't run in forked
+// repositories by default".
+//
+// It is about what comes after it: a run that was started goes on. One that somebody tells
+// of (workflow_run_requested) is taken either way. Turned off, it dismisses the runs that
+// couldn't be started where it now is off (prdomain.WorkflowRunsDismissed).
+type WorkflowRunsSet struct {
+	Repo  string `json:"repo,omitempty"`
+	Start bool   `json:"start"`
+}
+
+// WriteType implements write.Payload.
+func (WorkflowRunsSet) WriteType() write.Type { return TypeWorkflowRunsSet }
+
+// Unstepped implements write.Unstepped: a setting isn't a GitHub write.
+func (WorkflowRunsSet) Unstepped() {}

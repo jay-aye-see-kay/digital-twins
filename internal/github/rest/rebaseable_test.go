@@ -4,12 +4,14 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestPullRebaseable (card 136): rebaseable is the test rebase's answer
-// (prproj testRebase): true for commits that replay cleanly, false for a
+// (prdb testRebase): true for commits that replay cleanly, false for a
 // pull request whose commits conflict one at a time though the merge
 // doesn't, which a rebase merge then refuses with a 405 (believed); false
 // after a push to the base until the head moves (captured: merge-gate 049
@@ -18,12 +20,12 @@ import (
 func TestPullRebaseable(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add words","files":[{"path":"words.txt","content":"one\ntwo\nthree\n"}]}]}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"clean","from":"main","commits":[{"message":"Add a","files":[{"path":"a.txt","content":"a\n"}]}]}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"there-and-back","from":"main","commits":[{"message":"Shout two","files":[{"path":"words.txt","content":"one\nTWO\nthree\n"}]},{"message":"Whisper two","files":[{"path":"words.txt","content":"one\ntwo\nthree\n"}]}]}}
-{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Number two","files":[{"path":"words.txt","content":"one\n2\nthree\n"}]}]}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Clean","base":"main","head":"clean"}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"There and back","base":"main","head":"there-and-back"}}`)
+	f.tell(write.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Add words", Files: []prdomain.File{{Path: "words.txt", Content: "one\ntwo\nthree\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "clean", From: "main", Commits: []prdomain.PushedCommit{{Message: "Add a", Files: []prdomain.File{{Path: "a.txt", Content: "a\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "there-and-back", From: "main", Commits: []prdomain.PushedCommit{{Message: "Shout two", Files: []prdomain.File{{Path: "words.txt", Content: "one\nTWO\nthree\n"}}}, {Message: "Whisper two", Files: []prdomain.File{{Path: "words.txt", Content: "one\ntwo\nthree\n"}}}}}),
+		write.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Number two", Files: []prdomain.File{{Path: "words.txt", Content: "one\n2\nthree\n"}}}}}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Clean", Base: "main", Head: "clean"}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "There and back", Base: "main", Head: "there-and-back"}))
 	read := func(n string) map[string]any { return f.get(world.Alice, "/repos/acme/api/pulls/"+n).object(t) }
 	want := func(n string, mergeable, rebaseable any, why string) {
 		t.Helper()
@@ -35,16 +37,16 @@ func TestPullRebaseable(t *testing.T) {
 	want("16", true, false, "a rebase that conflicts where the merge doesn't")
 
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Alice, "/repos/acme/api/pulls/16/merge", `{"merge_method":"rebase"}`)
 	})
 	if r.Status != http.StatusMethodNotAllowed || r.object(t)["message"] != "This branch can't be rebased" {
 		t.Errorf("a rebase merge that can't rebase: %d %s", r.Status, r.Raw)
 	}
 
-	f.append(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add b","files":[{"path":"b.txt","content":"b\n"}]}]}}`)
+	f.tell(write.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Add b", Files: []prdomain.File{{Path: "b.txt", Content: "b\n"}}}}}))
 	want("15", true, false, "after a push to the base")
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"clean","commits":[{"message":"Add c","files":[{"path":"c.txt","content":"c\n"}]}]}}`)
+	f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "clean", Commits: []prdomain.PushedCommit{{Message: "Add c", Files: []prdomain.File{{Path: "c.txt", Content: "c\n"}}}}}))
 	want("15", true, true, "after a push to the head")
 
 	// The step clock has moved on by the time the close answers, so its

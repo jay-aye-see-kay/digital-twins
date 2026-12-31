@@ -1,5 +1,5 @@
 // Package story is a fluent builder of stories about Buildkite: the small worlds
-// that tests and seeds are made of.
+// that tests and the example world are made of.
 //
 //	w := story.New(t0)
 //	w.User("alice@acme.test", "Alice")
@@ -8,7 +8,7 @@
 //	acme.Cluster("Default cluster", "default", "deploy")
 //	acme.Pipeline("API", "Default cluster", "git@github.com:acme/api.git", "steps: [{command: make}]")
 //	acme.Build("api", "main", "HEAD", "Try it").Run(0, 1)
-//	seed, err := w.JSONL()
+//	img, err := w.Image()
 //
 // An agent that is named takes a job and leaves a log and more:
 //
@@ -16,15 +16,15 @@
 //	acme.Build("api", "main", "HEAD", "Try it").By("ci-1").Accept(0).Start(0).
 //		Log(0, "--- Tests\n").Upload(0, "steps: [{command: deploy}]").Finish(0, 0)
 //
-// It has no rules of its own. Every step appends an event to a real log with the
-// twin's domains, so what the twin would refuse, the story does. The first failure
+// It has no rules of its own. Every step is a write to the engine with the twin's
+// modules, so what the twin would refuse, the story does. The first failure
 // is kept, and every later step does nothing: Err and what reads the story out
 // report it.
 //
 // Time is a cursor: it begins at the time given to New and moves one second on
-// after each event. At and Wait move it, and Step changes the second.
+// after each write. At and Wait move it, and Step changes the second.
 //
-// Each step is caused by who would cause it. Do appends any event as anybody, for
+// Each step is caused by who would cause it. Do makes any write as anybody, for
 // what has no method here.
 package story
 
@@ -38,10 +38,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// ErrStory means the story can't be told. It wraps the log's own error.
+// ErrStory means the story can't be told. It wraps the module's own error.
 var ErrStory = storyline.ErrStory
 
 // World is a story being told. Create one with New.
@@ -51,53 +52,45 @@ type World struct {
 }
 
 // New begins a story at a time: whole seconds in UTC.
-func New(start time.Time) *World { return WithBlobs(start, blob.InlineOnly{}) }
-
-// WithBlobs is New for a story that names logs and artifacts too large for their events,
-// which are in blobs already.
-func WithBlobs(start time.Time, blobs blob.Source) *World {
-	return &World{line: storyline.New(start, twin.Domains(blobs)), builds: map[[2]string]int{}}
+func New(start time.Time) *World {
+	return &World{line: storyline.New(start, twin.Modules()...), builds: map[[2]string]int{}}
 }
 
-// Do appends an event as an actor.
-func (w *World) Do(actor string, p eventlog.Payload) *World {
-	w.line.Append(actor, p)
+// Do has an actor do something.
+func (w *World) Do(actor string, p write.Payload) *World {
+	w.line.Tell(actor, p)
 	if made, ok := p.(builddomain.BuildCreated); ok && w.line.Err() == nil {
 		w.builds[[2]string{made.Organization, made.Pipeline}]++
 	}
 	return w
 }
 
-// At sets the time of the next event.
+// At sets the time of the next write.
 func (w *World) At(t time.Time) *World {
 	w.line.At(t)
 	return w
 }
 
-// Wait moves the time of the next event on.
+// Wait moves the time of the next write on.
 func (w *World) Wait(d time.Duration) *World {
 	w.line.Wait(d)
 	return w
 }
 
-// Step sets how far time moves after each event: 0 for the same second.
+// Step sets how far time moves after each write: 0 for the same second.
 func (w *World) Step(d time.Duration) *World {
 	w.line.Step(d)
 	return w
 }
 
-// Stand has a twin of the world begin here: what is told from now on is still to come
-// (storyline.Line.Stand).
-func (w *World) Stand() *World {
-	w.line.Stand()
-	return w
-}
-
 // Err is the first failure, or nil.
-func (w *World) Err() error { return w.line.Err() } //nolint:wrapcheck // the story's own failure
+func (w *World) Err() error { return w.line.Err() }
 
-// JSONL is the story as a seed.
-func (w *World) JSONL() ([]byte, error) { return w.line.JSONL() } //nolint:wrapcheck // the story's own failure
+// Image is the world that the story comes to, for a twin to go on from.
+func (w *World) Image() (*statedb.Image, error) { return w.line.Image() }
+
+// Writes are what was told so far, without what the twin made of it by itself.
+func (w *World) Writes() []write.Write { return w.line.Writes() }
 
 // User has a person sign up.
 func (w *World) User(email, name string) *World {
@@ -179,7 +172,7 @@ func (o *Organization) Build(pipeline, branch, commit, message string) *Build {
 
 // TheBuild is a build that there is, by its number.
 func (o *Organization) TheBuild(pipeline string, number int) *Build {
-	return &Build{o: o, ref: builddomain.BuildRef{Organization: o.slug, Pipeline: pipeline, Build: number}, reporter: eventlog.HarnessActor}
+	return &Build{o: o, ref: builddomain.BuildRef{Organization: o.slug, Pipeline: pipeline, Build: number}, reporter: write.HarnessActor}
 }
 
 // Build is a build of the story. Its jobs are spoken of by their numbers, in the order
@@ -196,12 +189,12 @@ func (b *Build) By(agent string) *Build {
 	return &Build{o: b.o, ref: b.ref, reporter: builddomain.AgentActor(b.o.slug, agent)}
 }
 
-func (b *Build) report(p eventlog.Payload) *Build {
+func (b *Build) report(p write.Payload) *Build {
 	b.o.w.Do(b.reporter, p)
 	return b
 }
 
-// Job names a job of the build, for an event that Do tells.
+// Job names a job of the build, for a write that Do tells.
 func (b *Build) Job(n int) builddomain.JobRef {
 	return builddomain.JobRef{BuildRef: b.ref, Job: &n}
 }

@@ -1,9 +1,17 @@
 package server_test
 
 import (
+	"fmt"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
@@ -13,8 +21,7 @@ import (
 func TestASlowBodyHoldsNothing(t *testing.T) {
 	t.Parallel()
 	f := at(t)
-	const event = `{"actor":"zoe","type":"user_created","payload":{"name":"zoe","email":"z@x.test"}}`
-	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/_twin/events", "", event); status != http.StatusOK || !strings.Contains(answer, `"name":"zoe"`) {
+	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/__control/clock", "", `{"advance":"1h"}`); status != http.StatusOK || !strings.Contains(answer, `"now":"2026-01-01T02:00:00Z"`) {
 		t.Errorf("%d %s", status, answer)
 	}
 	if status, answer := controltest.SlowBody(t, f.url, http.MethodPut, "/web", "Bearer bob-gone", "nothing asks for this"); status != http.StatusNotFound || answer != `{"error":"Not found"}` {
@@ -41,7 +48,7 @@ func TestALargePublishHearsItsRefusal(t *testing.T) {
 	if got := f.send(http.MethodPut, "/@acme%2fweb", "Bearer bob-ci", large); got.status != http.StatusBadRequest || got.raw != `{"error":"Bad Request: malformed JSON"}` {
 		t.Errorf("by bob: %d %s", got.status, got.raw)
 	}
-	if got := f.send(http.MethodPost, "/_twin/events", "", large); got.status != http.StatusRequestEntityTooLarge {
+	if got := f.send(http.MethodPost, "/__control/clock", "", `"`+large); got.status != http.StatusRequestEntityTooLarge {
 		t.Errorf("to the control plane: %d", got.status)
 	}
 }
@@ -51,15 +58,15 @@ func TestDateIsTheClocks(t *testing.T) {
 	t.Parallel()
 	f := at(t)
 	for _, c := range []struct{ method, url string }{
-		{http.MethodGet, f.url + "/_twin/events"},
-		{http.MethodPost, f.url + "/_twin/clock"},
-		{http.MethodGet, f.url + "/_twin/nothing"},
+		{http.MethodGet, f.url + "/__control/status"},
+		{http.MethodPost, f.url + "/__control/clock"},
+		{http.MethodGet, f.url + "/__control/nothing"},
 		{http.MethodGet, f.url + whoami},
 		{http.MethodGet, f.url + "/-/npm/v1/tokens"},
 		{http.MethodGet, f.url + "/web"},
 		{http.MethodGet, f.downloads + "/downloads/point/last-day/web"},
 	} {
-		got := f.via(http.DefaultClient, c.method, c.url, "Bearer alice-session", `{"advance":"1h"}`)
+		got := f.via(own, c.method, c.url, "Bearer alice-session", `{"advance":"1h"}`)
 		if date, want := got.header.Get("Date"), f.twin.ReadClock().Now.Format(http.TimeFormat); date != want {
 			t.Errorf("%s %s, %d: Date %q, want %q", c.method, c.url, got.status, date, want)
 		}
@@ -83,30 +90,11 @@ func TestPathsAreTakenAsAsked(t *testing.T) {
 func TestTheControlPlaneIsOnOneOrigin(t *testing.T) {
 	t.Parallel()
 	f := at(t)
-	if got := f.send(http.MethodGet, "/_twin/status", "", ""); got.status != http.StatusOK {
+	if got := f.send(http.MethodGet, "/__control/status", "", ""); got.status != http.StatusOK {
 		t.Errorf("the registry's: %d %s", got.status, got.raw)
 	}
-	if got := f.via(http.DefaultClient, http.MethodGet, f.downloads+"/_twin/status", "", ""); got.status != http.StatusNotImplemented {
+	if got := f.via(own, http.MethodGet, f.downloads+"/__control/status", "", ""); got.status != http.StatusNotImplemented {
 		t.Errorf("the downloads API's: %d %s", got.status, got.raw)
-	}
-}
-
-// TestBrokenTwin: once the projection can't follow the log, no request gets an answer from
-// what it held.
-func TestBrokenTwin(t *testing.T) {
-	t.Parallel()
-	f := at(t)
-	if err := f.twin.Close(); err != nil { // the next event finds no database
-		t.Fatal(err)
-	}
-	if got := f.send(http.MethodPost, "/_twin/events", "", `{"actor":"zoe","type":"user_created","payload":{"name":"zoe","email":"z@x.test"}}`); got.status != http.StatusInternalServerError {
-		t.Fatalf("the event: %d %s", got.status, got.raw)
-	}
-	for _, url := range []string{f.url + whoami, f.url + "/", f.url + "/web", f.downloads + "/downloads/point/last-day"} {
-		got := f.via(http.DefaultClient, http.MethodGet, url, "Bearer alice-session", "")
-		if got.status != http.StatusInternalServerError || !strings.HasPrefix(got.raw, `{"error":"twin broken: `) || !strings.Contains(got.raw, `,"message":"twin broken: `) {
-			t.Errorf("%s: %d %s", url, got.status, got.raw)
-		}
 	}
 }
 
@@ -117,8 +105,11 @@ func TestAFailureIsTheTwinsOwn(t *testing.T) {
 	if err := f.twin.Close(); err != nil { // and nothing has told the twin yet
 		t.Fatal(err)
 	}
-	if got := f.send(http.MethodGet, whoami, "Bearer alice-session", ""); got.status != http.StatusInternalServerError || !strings.HasPrefix(got.raw, `{"error":"twin `) {
-		t.Errorf("%d %s", got.status, got.raw)
+	for _, url := range []string{f.url + whoami, f.url + "/", f.url + "/web", f.downloads + "/downloads/point/last-day"} {
+		got := f.via(own, http.MethodGet, url, "Bearer alice-session", "")
+		if got.status != http.StatusInternalServerError || !strings.HasPrefix(got.raw, `{"error":"twin error: `) || !strings.Contains(got.raw, `,"message":"twin error: `) {
+			t.Errorf("%s: %d %s", url, got.status, got.raw)
+		}
 	}
 }
 
@@ -128,5 +119,103 @@ func TestHeadIsAGetWithoutItsBody(t *testing.T) {
 	head := f.send(http.MethodHead, whoami, "Bearer alice-session", "")
 	if head.status != http.StatusOK || head.raw != "" || head.header.Get("Content-Length") != "20" || head.header.Get("Content-Type") != "application/json" {
 		t.Errorf("%d %q %v", head.status, head.raw, head.header)
+	}
+}
+
+// TestABusyWorldGoesOn: a twin with counts that are yet to be shown, downloads of today and a
+// clock that steps, dumped and loaded, answers what comes next as the first does.
+func TestABusyWorldGoesOn(t *testing.T) {
+	t.Parallel()
+	clk, err := clock.NewStep(time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const tarball = "/web/-/web-1.0.0.tgz"
+	first := serve(t, old().Publish("ann", pack("web", "1.1.0")).At(time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)).Do("ann", ci("ann", "*")).
+		Do(harness, countdomain.ConsistencySet{DownloadsDelay: new(int64(6 * 3600))}).Do(harness, told("web", "2026-12-24", countdomain.All("1.0.0"), 3, 4)), clk)
+	if got, _ := first.publish("ann-ci", "web", document(t, pack("web", "1.2.0"), nil)); got.status != http.StatusOK {
+		t.Fatalf("%d %s", got.status, got.raw)
+	}
+	first.send(http.MethodGet, tarball, "", "")
+	first.via(own, http.MethodGet, first.downloads+"/downloads/point/last-day", "", "") // which numbers the answers after it
+	img, err := first.twin.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := serveTwin(t, twin.Config{From: statedb.ImageOf(img.Bytes())})
+	steps := []struct{ method, path, body string }{
+		{http.MethodGet, tarball, ""},
+		{http.MethodGet, "/web", ""},
+		{http.MethodPut, "/web", document(t, pack("web", "1.3.0"), nil)},
+		{http.MethodPut, "/web", document(t, pack("web", "1.3.0"), nil)}, // which is there
+		{http.MethodPost, "/__control/clock", `{"advance":"13h"}`},
+		{http.MethodGet, "/downloads/range/last-week/web", ""},
+		{http.MethodPost, "/__control/clock", `{"advance":"24h"}`},
+		{http.MethodGet, "/downloads/range/last-week/web", ""},
+		{http.MethodGet, "/versions/web/last-week", ""},
+		{http.MethodPut, "/other", document(t, pack("other", "1.0.0"), nil)},
+		{http.MethodGet, "/other", ""},
+		{http.MethodGet, "/__control/status", ""},
+	}
+	for _, s := range steps {
+		ask := func(f *fixture) string {
+			url := f.url
+			if strings.HasPrefix(s.path, "/downloads/") || strings.HasPrefix(s.path, "/versions/") {
+				url = f.downloads
+			}
+			got := f.via(own, s.method, url+s.path, "Bearer ann-ci", s.body)
+			got.header.Del("ETag") // which is of a body with the server's address
+			return strings.ReplaceAll(fmt.Sprintf("%d %v %s", got.status, got.header, got.raw), f.url, "http://twin")
+		}
+		if a, b := ask(first), ask(second); a != b || strings.HasPrefix(a, "5") {
+			t.Errorf("%s %s: the first answers\n%s\nand the second\n%s", s.method, s.path, a, b)
+		}
+	}
+	was, is := strings.Split(first.everything(), "\n"), strings.Split(second.everything(), "\n")
+	for i := range min(len(was), len(is)) {
+		if a, b := strings.ReplaceAll(was[i], first.url, "http://twin"), strings.ReplaceAll(strings.ReplaceAll(is[i], second.url, "http://twin"), first.url, "http://twin"); a != b {
+			t.Fatalf("the first has\n%s\nand the second\n%s", a, b)
+		}
+	}
+	if len(was) != len(is) {
+		t.Errorf("the first has %d rows, and the second %d", len(was), len(is))
+	}
+}
+
+// everything is all that the twin's state has.
+func (f *fixture) everything() string {
+	f.t.Helper()
+	img, err := f.twin.Image()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	state, err := engine.NewState(img, twin.Modules(pkgdomain.NewTarballs())...)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer state.Close() //nolint:errcheck // a test's
+	all, err := state.Dump(f.t.Context())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return all
+}
+
+// TestAFaultLeavesNothing: a publish whose write fails, and a request to /__control whose second
+// does, is the twin's own 500, and leaves nothing.
+func TestAFaultLeavesNothing(t *testing.T) {
+	t.Parallel()
+	f := at(t)
+	for _, c := range []struct {
+		nth                       int
+		method, path, token, body string
+	}{
+		{2, http.MethodPut, "/__control/orgs/umbrella", "", `{"owner":"alice","members":{"bob":"developer"}}`},
+		{1, http.MethodPut, path("@acme/web"), "Bearer bob-ci", document(t, pack("@acme/web", "1.0.0"), pkgdomain.Public)},
+	} {
+		f.writes.LeavesNothing(t, c.nth, f.everything, func() (int, string) {
+			got := f.send(c.method, c.path, c.token, c.body)
+			return got.status, got.raw
+		})
 	}
 }

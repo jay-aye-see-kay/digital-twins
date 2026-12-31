@@ -8,9 +8,9 @@ import (
 
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -59,7 +59,7 @@ func registryPackagePayload(ctx context.Context, s *service, x *exchange, p webh
 }
 
 // packageVersionPayload is what a payload's package_version has of any kind.
-func (x *exchange) packageVersionPayload(o ownerPaths, pkg pkgproj.Package, v pkgproj.Version) *obj {
+func (x *exchange) packageVersionPayload(o ownerPaths, pkg pkgdb.Package, v pkgdb.Version) *obj {
 	b := newObj().set("id", v.ID).set("version", v.Name).set("name", v.Name)
 	if v.Description != nil {
 		b.set("description", *v.Description)
@@ -82,7 +82,7 @@ func containerRegistry(owner string) *obj {
 
 // containerVersionPayload adds a container's own members to its version. One
 // pushed by its digest has a tag with no name, and is named as if it had one.
-func (s *service) containerVersionPayload(ctx context.Context, x *exchange, b *obj, pkg pkgproj.Package, v pkgproj.Version, tag string) error {
+func (s *service) containerVersionPayload(ctx context.Context, x *exchange, b *obj, pkg pkgdb.Package, v pkgdb.Version, tag string) error {
 	if v.Description != nil {
 		b.set("summary", *v.Description)
 	}

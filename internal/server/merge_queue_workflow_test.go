@@ -1,16 +1,16 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerLandsThroughAMergeQueue is an ordinary client workflow over the real HTTP
@@ -18,13 +18,12 @@ import (
 // so nobody writes to main by hand. Two approved pull requests are queued; the CI finds
 // each group's branch and reports on its commit, the second's first; main then moves
 // once, to the second's group, and both are merged, by who queued them. A third's CI
-// never reports, so it is out of the queue once its hour is over, and not before. The
-// saved log loads as the same world.
+// never reports, so it is out of the queue once its hour is over, and not before.
 //
 // Source: "Managing a merge queue", docs/merge-queue.md. Nothing is captured. Pull
 // requests are queued through the control plane; TestConsumerQueuesOverGraphQL queues
 // them over the API.
-func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocognit // one workflow, step by step
+func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:gocognit // one workflow, step by step
 	t.Parallel()
 	gittest.Require(t)
 	alice := newGitClient(t)
@@ -42,9 +41,8 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		t.Helper()
 		bob.object(bob.do(http.MethodPost, fmt.Sprintf("/repos/acme/api/statuses/%v", sha), `{"context":"ci/build","state":"success"}`), http.StatusCreated)
 	}
-	queued := func(number any) reply {
-		t.Helper()
-		return alice.do(http.MethodPost, "/_twin/events", fmt.Sprintf(`{"actor":"alice","type":"pr_enqueued","payload":{"repo":"acme/api","number":%v}}`, number))
+	queued := func(number any) write.Draft {
+		return write.By("alice", prdomain.PREnqueued{Repo: "acme/api", Number: int(numberOf(number))})
 	}
 	// groups are the commits of the queue's branches, by pull request.
 	groups := func() map[string]string {
@@ -71,8 +69,8 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		pulls[i] = alice.object(alice.do(http.MethodPost, "/repos/acme/api/pulls", `{"title":"Add `+branch+`","base":"main","head":"`+branch+`"}`), http.StatusCreated)
 		bob.object(bob.do(http.MethodPost, fmt.Sprintf("/repos/acme/api/pulls/%v/reviews", pulls[i]["number"]), `{"event":"APPROVE"}`), http.StatusOK)
 	}
-	if r := queued(pulls[0]["number"]); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "ci/build") {
-		t.Errorf("queued before its own check: %d %s", r.status, r.body)
+	if _, _, err := alice.twin.Do(queued(pulls[0]["number"])); err == nil || !strings.Contains(err.Error(), "ci/build") {
+		t.Errorf("queued before its own check: %v", err)
 	}
 	for _, p := range pulls {
 		report(asObject(p["head"])["sha"])
@@ -102,7 +100,7 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 	}
 
 	for i := range 2 {
-		alice.object(queued(pulls[i]["number"]), http.StatusOK)
+		alice.tell(queued(pulls[i]["number"]))
 	}
 	if r := alice.do(http.MethodPut, path(0)+"/merge", ""); alice.object(r, http.StatusMethodNotAllowed)["message"] != "Pull Request is in the merge queue." {
 		t.Errorf("a merge by hand of one queued: %d %s", r.status, r.body)
@@ -141,10 +139,10 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		}
 	}
 
-	alice.object(queued(pulls[2]["number"]), http.StatusOK)
+	alice.tell(queued(pulls[2]["number"]))
 	advance := func(d string) {
 		t.Helper()
-		alice.object(alice.do(http.MethodPost, "/_twin/clock", `{"advance":"`+d+`"}`), http.StatusOK)
+		alice.object(alice.do(http.MethodPost, "/__control/clock", `{"advance":"`+d+`"}`), http.StatusOK)
 	}
 	advance("59m")
 	if got := groups(); len(got) != 1 {
@@ -155,22 +153,9 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		t.Errorf("after its hour: %v, groups %v", p["state"], groups())
 	}
 
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	if n := strings.Count(saved, `"actor":"github-merge-queue[bot]"`); n != 2 || strings.Count(saved, `"type":"merge_group_merged"`) != 1 {
-		t.Errorf("%d events by the queue, want a landing and a timeout", n)
-	}
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
-	}
-	for _, path := range []string{path(0), path(2), "/repos/acme/api/pulls?state=all", "/repos/acme/api/commits"} {
-		if was, is := alice.do(http.MethodGet, path, "").body, strings.ReplaceAll(again.do(http.MethodGet, path, alice.token, "").body, again.srv.URL, alice.srv.URL); is != was {
-			t.Errorf("%s, loaded again:\n%s\nwas\n%s", path, is, was)
-		}
+	byQueue := slices.DeleteFunc(alice.wrote(""), func(w write.Write) bool { return w.Actor != "github-merge-queue[bot]" })
+	if n := len(byQueue); n != 2 || len(alice.wrote("merge_group_merged")) != 1 {
+		t.Errorf("%d writes by the queue, want a landing and a timeout", n)
 	}
 }
 
@@ -179,12 +164,11 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 // lands two at once at most. The front one of two fails, and waits for the one behind. A
 // writer can't put a fix in front; the owner does, so every group is built again. The
 // fix fails too, and lands all the same with the one behind it, which passes. The last
-// had passed before that, and lands right after, on the commit that was tested. The
-// saved log loads as the same queue.
+// had passed before that, and lands right after, on the commit that was tested.
 //
 // Source: "Managing a merge queue", the merge_queue rule's grouping_strategy,
 // docs/merge-queue.md. Nothing is captured.
-func TestConsumerJumpsAMergeQueue(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerJumpsAMergeQueue(t *testing.T) {
 	t.Parallel()
 	bob := newGitClient(t)
 	owen, alice := bob, bob
@@ -276,16 +260,8 @@ func TestConsumerJumpsAMergeQueue(t *testing.T) { //nolint:funlen // one workflo
 		}
 	}
 
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	if n := strings.Count(saved, `"type":"merge_group_merged"`); n != 2 {
+	if n := len(alice.wrote("merge_group_merged")); n != 2 {
 		t.Errorf("%d landings, want two", n)
-	}
-	at, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if again := serveEventsAs(t, alice.srv.URL, []byte(saved), at); again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
 	}
 }
 
@@ -293,10 +269,10 @@ func TestConsumerJumpsAMergeQueue(t *testing.T) { //nolint:funlen // one workflo
 // (not a fidelity recording). A bot finds that main has a merge queue, enqueues two
 // pull requests at the heads it knows, and follows their entries; the front one's CI
 // fails, and the bot reads why on its timeline, while the other lands. It queues the
-// first again and takes it out. The saved log loads as the same queue.
+// first again and takes it out.
 //
 // Source: the GraphQL reference, docs/merge-queue.md. Nothing is captured.
-func TestConsumerQueuesOverGraphQL(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerQueuesOverGraphQL(t *testing.T) {
 	t.Parallel()
 	alice := newGitClient(t)
 	bob, owen := alice, alice
@@ -417,20 +393,6 @@ func TestConsumerQueuesOverGraphQL(t *testing.T) { //nolint:funlen // one workfl
 	if errs := enqueue(first, first.head); len(errs) > 0 {
 		t.Fatalf("queued a third time: %v", errs)
 	}
-
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	body, err := json.Marshal(map[string]string{"query": fmt.Sprintf(story, first.id, second.id)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if was, is := bob.do(http.MethodPost, "/graphql", string(body)).body, again.do(http.MethodPost, "/graphql", bob.token, string(body)).body; is != was || strings.Count(was, "AWAITING_CHECKS") != 1 {
-		t.Errorf("loaded again:\n%s\nwas\n%s", is, was)
-	}
 }
 
 // TestConsumerEnqueuesOverREST is an ordinary client workflow over the real HTTP server
@@ -438,12 +400,12 @@ func TestConsumerQueuesOverGraphQL(t *testing.T) { //nolint:funlen // one workfl
 // ready pull request to be merged asynchronously, as it does on any branch: with a merge
 // queue there, the request is done once the pull request is queued, and says nothing of
 // the merge, which the bot asks about apart. The owner asks for auto-merge on one that
-// waits for its check, which queues it. The saved log loads as the same world.
+// waits for its check, which queues it.
 //
 // Source: "Merge a pull request asynchronously",
 // https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously,
 // docs/merge-queue.md#refusals. Nothing is captured.
-func TestConsumerEnqueuesOverREST(t *testing.T) { //nolint:funlen,gocognit // one workflow, step by step
+func TestConsumerEnqueuesOverREST(t *testing.T) { //nolint:gocognit // one workflow, step by step
 	t.Parallel()
 	alice := newGitClient(t)
 	bob, owen := alice, alice
@@ -559,18 +521,7 @@ func TestConsumerEnqueuesOverREST(t *testing.T) { //nolint:funlen,gocognit // on
 		t.Errorf("the timeline of the one that failed: %v, want it to end %v", kinds, want)
 	}
 
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	for _, path := range []string{results[0], path(0), path(2), "/repos/acme/api/pulls?state=all"} {
-		if was, is := bob.do(http.MethodGet, path, "").body, strings.ReplaceAll(again.do(http.MethodGet, path, bob.token, "").body, again.srv.URL, alice.srv.URL); is != was {
-			t.Errorf("%s, loaded again:\n%s\nwas\n%s", path, is, was)
-		}
-	}
-	alice.object(alice.do(http.MethodPost, "/_twin/clock", `{"advance":"25h"}`), http.StatusOK)
+	alice.object(alice.do(http.MethodPost, "/__control/clock", `{"advance":"25h"}`), http.StatusOK)
 	if r := bob.do(http.MethodGet, results[0], ""); r.status != http.StatusNotFound {
 		t.Errorf("the result a day on: %d %s", r.status, r.body)
 	}

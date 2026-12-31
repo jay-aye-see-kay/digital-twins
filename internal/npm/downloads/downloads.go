@@ -22,8 +22,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
@@ -32,8 +31,10 @@ import (
 type Twin interface {
 	origin.Holder
 	Clock() Clock
-	Packages() *pkgproj.Reader
-	Counts() *countproj.Reader
+	Packages() *pkgdomain.Reader
+	Counts() *countdomain.Reader
+	// DownloadsAsked counts one more request, and is how many there were with it.
+	DownloadsAsked() (int64, error)
 }
 
 // Clock gives the simulated time.
@@ -47,7 +48,6 @@ type Handler struct {
 	origin origin.Origin
 	routes *route.Router
 	serves map[string]operation
-	asked  int64 // the requests so far, counted holding the twin
 }
 
 // request is one request as its operation sees it, holding the twin.
@@ -82,8 +82,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// connection on a client that is still sending when it is answered.
 	_, _ = io.Copy(io.Discard, r.Body) // one that is cut short changes no answer
 	h.origin.Run(w, r, func(r *http.Request) (answer, error) {
-		h.asked++
-		header, now := everywhere(h.asked), h.twin.Clock().Now()
+		asked, err := h.twin.DownloadsAsked()
+		if err != nil {
+			return nil, err
+		}
+		header, now := everywhere(asked), h.twin.Clock().Now()
 		m, ok := h.routes.Match(r.Method, r.URL.EscapedPath())
 		serve := h.serves[m.ID]
 		if !ok || serve == nil {
@@ -91,7 +94,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		delay, err := h.twin.Counts().Delay(r.Context())
 		if err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		a, err := serve(request{r.Context(), m, momentOf(now, delay)})
 		if err != nil {
@@ -132,7 +135,7 @@ func says(status int, body func() ([]byte, error)) answer {
 	return func(w http.ResponseWriter, r *http.Request) {
 		text, err := body()
 		if err != nil {
-			http.Error(w, "twin error: "+err.Error(), http.StatusInternalServerError)
+			http.Error(w, origin.Failure(err), http.StatusInternalServerError)
 			return
 		}
 		header := w.Header()
@@ -249,9 +252,9 @@ func (h *Handler) of(r request, name string, s span) (*counts, error) {
 	if name == "" && r.Params["package"] == "" {
 		out.each, err = reader.AllDays(r, s.from, until)
 	} else {
-		var p pkgproj.Package
+		var p pkgdomain.Package
 		p, err = h.twin.Packages().Package(r, name, "")
-		if errors.Is(err, pkgproj.ErrNotFound) {
+		if errors.Is(err, pkgdomain.ErrNotFound) {
 			return out, nil
 		}
 		if err == nil {
@@ -259,7 +262,7 @@ func (h *Handler) of(r request, name string, s span) (*counts, error) {
 		}
 	}
 	if err != nil {
-		return out, err //nolint:wrapcheck // it says what it is
+		return out, err
 	}
 	out.each = append(out.each, make([]int64, s.days()-len(out.each))...)
 	return out, nil
@@ -308,7 +311,7 @@ func (h *Handler) answer(r request, downloads func([]byte, *counts) []byte, firs
 		if one.name != "" {
 			name, err := npmdoc.Encode(one.name)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // it says what it is
+				return nil, err
 			}
 			about = append(append(about, `,"package":`...), name...)
 		}
@@ -327,7 +330,7 @@ func bulk(several []*counts, downloads func([]byte, *counts) []byte) ([]byte, er
 	for i, c := range several {
 		name, err := npmdoc.Encode(c.name)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		if i > 0 {
 			b = append(b, ',')
@@ -353,12 +356,12 @@ func (h *Handler) byVersion(r request) (answer, error) {
 	s, _ := r.asked("last-week")
 	p, err := h.twin.Packages().Package(r, name, "")
 	switch s, ok := r.kept(s); {
-	case errors.Is(err, pkgproj.ErrNotFound):
+	case errors.Is(err, pkgdomain.ErrNotFound):
 	case err != nil:
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	case ok:
 		if of, err = h.twin.Counts().Versions(r, p.ID, s.from, s.to); err != nil {
-			return nil, err //nolint:wrapcheck // likewise
+			return nil, err
 		}
 	}
 	return says(http.StatusOK, func() ([]byte, error) {

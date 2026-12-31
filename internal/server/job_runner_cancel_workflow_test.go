@@ -13,9 +13,11 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/jobrunner"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -56,7 +58,6 @@ jobs:
         if: always()
         run: |
           ` + cancelsItself + `
-          curl -s -o /dev/null --max-time 30 "$TWIN/_twin/webhooks/wait" -d '{"until":{"type":"workflow_run_cancel_requested","after":0},"timeout":30}'
           echo survived
       - run: echo never
 `
@@ -68,7 +69,7 @@ jobs:
 // What a runner does with a cancel is documented; the line it writes is remembered. Offline,
 // no recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation
-func TestRunnerStopsACancelledJob(t *testing.T) { //nolint:funlen // two runs, step by step
+func TestRunnerStopsACancelledJob(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	for _, tool := range []string{"bash", "curl", "sleep"} {
@@ -80,7 +81,7 @@ func TestRunnerStopsACancelledJob(t *testing.T) { //nolint:funlen // two runs, s
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk, Blobs: newLogStore(t, t.TempDir())}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	const ops = "/repos/" + world.RepoOps
 	alice := world.Token(world.Alice)
 	dir := t.TempDir()
@@ -101,7 +102,7 @@ func TestRunnerStopsACancelledJob(t *testing.T) { //nolint:funlen // two runs, s
 	var said strings.Builder
 	runner := &jobrunner.Runner{
 		Twin: f.srv.URL, Name: "r-1", Labels: []string{"ubuntu-latest"}, Work: t.TempDir(), HTTPSProxy: "http://127.0.0.1:9",
-		Environ: append(os.Environ(), "A_WRITER="+alice, "TWIN="+f.srv.URL), Log: slog.New(slog.NewTextHandler(&said, nil)),
+		Environ: append(os.Environ(), "A_WRITER="+alice), Log: slog.New(slog.NewTextHandler(&said, nil)),
 	}
 	ranFor := func(tag string) (conclusion string, steps []string, log string) {
 		t.Helper()
@@ -153,8 +154,13 @@ func TestRunnerStopsACancelledJob(t *testing.T) { //nolint:funlen // two runs, s
 	}
 
 	// Each step was told as it started: the log has a report for each.
-	events := f.do(http.MethodGet, "/_twin/events", "", "").body
-	if n := strings.Count(events, `"status":"in_progress"}]`); n != 7 {
+	n := 0
+	for _, w := range f.wrote("check_run_updated") {
+		if p, ok := w.Payload.(prdomain.CheckRunUpdated); ok && len(p.Steps) > 0 && p.Steps[len(p.Steps)-1].Status == prdomain.CheckInProgress {
+			n++
+		}
+	}
+	if n != 7 {
 		t.Errorf("%d reports have a step in progress, want one for each step that was begun, 7", n)
 	}
 }

@@ -9,16 +9,17 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Publishing (docs/packages.md#publishing): a version with its tarball, and the
 // dist-tags. Each lets its caller in, reads the body without the twin, and takes
-// the twin again to let them in once more and append the one event.
+// the twin again to let them in once more and make the one write.
 
 // maxTagBody is room for a version as a JSON string, however it is escaped.
 const maxTagBody = 4 << 10
@@ -26,17 +27,16 @@ const maxTagBody = 4 << 10
 // publish answers the PUT of a package.
 func (h *handler) publish(w http.ResponseWriter, r *http.Request, a asked) {
 	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
-		on, refused, err := h.enter(r, a, pkgproj.Publish)
+		on, refused, err := h.enter(r, a, pkgdb.Publish)
 		if err != nil || refused != nil {
 			return refused, err
 		}
-		store, err := h.twin.Blobs()
-		if err != nil {
-			return nil, fmt.Errorf("npm publish: %w", err)
-		}
 		return func(w http.ResponseWriter, r *http.Request) {
-			p, err := ReadPublish(r.Body, store, on.name)
-			h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
+			p, err := ReadPublish(r.Body, h.twin.Blobs(), on.name)
+			if err == nil {
+				defer p.Cancel()
+			}
+			h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) { //nolint:contextcheck // a write isn't the request's to cancel
 				if err != nil {
 					return writeRefusal(err)
 				}
@@ -46,17 +46,16 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, a asked) {
 	})
 }
 
-// record appends a publish whose tarball is in the store. It stays there if the
-// publish is refused now, as nothing deletes a blob.
+// record writes a publish whose tarball has come.
 func (h *handler) record(r *http.Request, a asked, p Publish) (origin.Answer, error) {
-	on, refused, err := h.enter(r, a, pkgproj.Publish)
+	on, refused, err := h.enter(r, a, pkgdb.Publish)
 	if err != nil || refused != nil {
 		return refused, err
 	}
 	if err := h.checkAccess(on, p.Members["access"]); err != nil {
 		return writeRefusal(err)
 	}
-	if _, err := h.twin.Writer().Append(on.cred, p.Event()); errors.Is(err, eventlog.ErrExists) {
+	if _, err := h.twin.Writer().Write(on.cred, p.Published()); errors.Is(err, write.ErrExists) {
 		// Remembered, with no source read (K14).
 		return failure(http.StatusConflict, "Cannot publish over existing version"), nil
 	} else if err != nil {
@@ -77,7 +76,7 @@ func (h *handler) checkAccess(on entry, raw json.RawMessage) error {
 	switch p, err := h.twin.Packages().Package(on.ctx, on.viewer, on.name); {
 	case err == nil:
 		public = p.Visibility == pkgdomain.Public
-	case !errors.Is(err, pkgproj.ErrNotFound):
+	case !errors.Is(err, pkgdb.ErrNotFound):
 		return fmt.Errorf("npm publish: %w", err)
 	}
 	if s := string(raw); s == `"public"` && public || s == `"restricted"` && !public {
@@ -90,7 +89,7 @@ func (h *handler) checkAccess(on entry, raw json.RawMessage) error {
 // string.
 func (h *handler) setTag(w http.ResponseWriter, r *http.Request, a asked, tag string) {
 	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
-		if _, refused, err := h.enter(r, a, pkgproj.Publish); err != nil || refused != nil {
+		if _, refused, err := h.enter(r, a, pkgdb.Publish); err != nil || refused != nil {
 			return refused, err
 		}
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -100,8 +99,8 @@ func (h *handler) setTag(w http.ResponseWriter, r *http.Request, a asked, tag st
 				failure(http.StatusBadRequest, "a dist-tag's body is a version, as a JSON string")(w, r) // (twin)
 				return
 			}
-			h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
-				return h.tag(r, a, func(n pkgdomain.Name) eventlog.Payload {
+			h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) { //nolint:contextcheck // a write isn't the request's to cancel
+				return h.tag(r, a, func(n pkgdomain.Name) write.Payload {
 					return pkgdomain.NPMTagSet{Package: n.String(), Tag: tag, Version: *version}
 				}, "version "+*version)
 			})
@@ -112,26 +111,26 @@ func (h *handler) setTag(w http.ResponseWriter, r *http.Request, a asked, tag st
 // removeTag answers the DELETE of a dist-tag.
 func (h *handler) removeTag(w http.ResponseWriter, r *http.Request, a asked, tag string) {
 	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
-		return h.tag(r, a, func(n pkgdomain.Name) eventlog.Payload {
+		return h.tag(r, a, func(n pkgdomain.Name) write.Payload {
 			return pkgdomain.NPMTagRemoved{Package: n.String(), Tag: tag}
 		}, "dist-tag "+tag)
 	})
 }
 
-// tag appends a change of a package's dist-tags. needs is what the package has to
+// tag writes a change of a package's dist-tags. needs is what the package has to
 // have for it.
-func (h *handler) tag(r *http.Request, a asked, change func(pkgdomain.Name) eventlog.Payload, needs string) (origin.Answer, error) {
-	on, refused, err := h.enter(r, a, pkgproj.Publish)
+func (h *handler) tag(r *http.Request, a asked, change func(pkgdomain.Name) write.Payload, needs string) (origin.Answer, error) {
+	on, refused, err := h.enter(r, a, pkgdb.Publish)
 	if err != nil || refused != nil {
 		return refused, err
 	}
 	// Who may make the package gets here without there being one.
-	if _, err := h.twin.Packages().Package(on.ctx, on.viewer, on.name); errors.Is(err, pkgproj.ErrNotFound) {
+	if _, err := h.twin.Packages().Package(on.ctx, on.viewer, on.name); errors.Is(err, pkgdb.ErrNotFound) {
 		return a.missing(), nil
 	} else if err != nil {
 		return nil, fmt.Errorf("change a dist-tag: %w", err)
 	}
-	if _, err := h.twin.Writer().Append(on.cred, change(on.name)); errors.Is(err, eventlog.ErrReference) {
+	if _, err := h.twin.Writer().Write(on.cred, change(on.name)); errors.Is(err, write.ErrReference) {
 		// The status is HTTP's, and the words are the twin's (K14).
 		return failure(http.StatusNotFound, fmt.Sprintf("npm package %s has no %s", on.name, needs)), nil
 	} else if err != nil {
@@ -151,7 +150,7 @@ func (h *handler) unscoped(w http.ResponseWriter, r *http.Request) {
 		if err != nil || refused != nil {
 			return refused, err
 		}
-		if err := pkgproj.Allows(cred, pkgproj.ViaRegistry, pkgproj.Publish); err != nil {
+		if err := pkgdb.Allows(cred, pkgdb.ViaRegistry, pkgdb.Publish); err != nil {
 			return refusal(err, asked{})
 		}
 		return failure(http.StatusBadRequest, "GitHub Packages only supports scoped npm packages"), nil // [npm]'s words (K14)
@@ -176,13 +175,13 @@ func writeRefusal(err error) (origin.Answer, error) {
 	switch {
 	case errors.Is(err, pkgdomain.ErrDeclined):
 		return failure(http.StatusNotImplemented, err.Error()), nil
-	case errors.Is(err, eventlog.ErrNotAllowed):
+	case errors.Is(err, write.ErrNotAllowed):
 		return mayNotWrite, nil
 	case errors.Is(err, pkgdomain.ErrTooLarge):
 		return failure(http.StatusRequestEntityTooLarge, "an npm package's tarball must be smaller than 256 MB"), nil
-	case errors.Is(err, blob.ErrInline), errors.Is(err, blob.ErrStore):
+	case errors.Is(err, statedb.ErrFault):
 		return nil, err
-	case errors.Is(err, ErrBody), errors.Is(err, blob.ErrCut), errors.Is(err, eventlog.ErrInvalid):
+	case errors.Is(err, ErrBody), errors.Is(err, blob.ErrCut), errors.Is(err, write.ErrInvalid):
 		return failure(http.StatusBadRequest, err.Error()), nil
 	}
 	return nil, err

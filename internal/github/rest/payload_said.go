@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -27,7 +27,7 @@ func saidChanges(o *obj, p webhook.Payload, about webhook.AboutSaid) *obj {
 
 // payloadPull sets the pull request something is said on, as REST's list has
 // it: no counts and no merge state.
-func (s *service) payloadPull(ctx context.Context, x *exchange, o *obj, ref prproj.PullRef) (*obj, error) {
+func (s *service) payloadPull(ctx context.Context, x *exchange, o *obj, ref prdb.PullRef) (*obj, error) {
 	pr, err := s.pulls.PullByID(ctx, x.viewer, ref.ID)
 	if err != nil {
 		return nil, fmt.Errorf("payload pull request: %w", err)

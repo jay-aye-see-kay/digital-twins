@@ -2,14 +2,12 @@ package origin_test
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 )
 
@@ -17,6 +15,7 @@ import (
 type holder struct {
 	held   bool
 	broken error
+	ended  error // of the last Exclusive
 }
 
 func (h *holder) Exclusive(fn func() error) error {
@@ -25,7 +24,8 @@ func (h *holder) Exclusive(fn func() error) error {
 	}
 	h.held = true
 	defer func() { h.held = false }()
-	return fn()
+	h.ended = fn()
+	return h.ended
 }
 
 func fail(w http.ResponseWriter, message string) {
@@ -68,17 +68,14 @@ func TestRunDecidesHoldingTheTwinAndAnswersWithout(t *testing.T) {
 	for want, decide := range map[string]origin.Decide{
 		"twin error: trouble":                       func(*http.Request) (origin.Answer, error) { return nil, errTrouble },
 		"twin error: " + origin.ErrNoAnswer.Error(): func(*http.Request) (origin.Answer, error) { return nil, nil }, //nolint:nilnil // the mistake being tested
-		"twin broken: " + engine.ErrBroken.Error() + ": trouble": func(*http.Request) (origin.Answer, error) {
-			return nil, fmt.Errorf("%w: %w", engine.ErrBroken, errTrouble)
-		},
 	} {
 		if got := ask(t, run(decide), http.MethodGet, ""); got.Code != http.StatusInternalServerError || got.Body.String() != want {
 			t.Errorf("%d %s, want %s", got.Code, got.Body, want)
 		}
 	}
-	tw.broken = engine.ErrBroken
-	if got := ask(t, run(nil), http.MethodGet, ""); !strings.HasPrefix(got.Body.String(), "twin broken: ") {
-		t.Errorf("a broken twin says %s", got.Body)
+	tw.broken = errTrouble
+	if got := ask(t, run(nil), http.MethodGet, ""); got.Body.String() != "twin error: trouble" {
+		t.Errorf("a twin that can't be held says %s", got.Body)
 	}
 }
 
@@ -183,6 +180,27 @@ func TestURL(t *testing.T) {
 		r.Header.Set("X-Forwarded-Proto", c.proto)
 		if got := origin.URL(r, c.told); got != c.want {
 			t.Errorf("%+v: %s", c, got)
+		}
+	}
+}
+
+// TestAFaultThatIsAnswered: a handler that says that the twin failed has its request end with an
+// error, for what it did to be rolled back, and its own answer sent, without the mark. A 500 of
+// another kind, as a fault rule asks for, is an answer.
+func TestAFaultThatIsAnswered(t *testing.T) {
+	t.Parallel()
+	tw := &holder{}
+	o := origin.Origin{Twin: tw, Fail: fail}
+	for want, h := range map[string]http.HandlerFunc{
+		"in its words: twin error: trouble": func(w http.ResponseWriter, _ *http.Request) { fail(w, "in its words: "+origin.Fault(w, errTrouble)) },
+		"as was asked for":                  func(w http.ResponseWriter, _ *http.Request) { fail(w, "as was asked for") },
+	} {
+		got := ask(t, o.Holding(h), http.MethodGet, "")
+		if got.Code != http.StatusInternalServerError || got.Body.String() != want || len(got.Header()) != 0 {
+			t.Errorf("%d %s %v, want %s", got.Code, got.Body, got.Header(), want)
+		}
+		if ended := errors.Is(tw.ended, origin.ErrAnswered); ended != strings.Contains(want, "twin error") {
+			t.Errorf("%s: its request ended with %v", want, tw.ended)
 		}
 	}
 }

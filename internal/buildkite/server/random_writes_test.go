@@ -70,9 +70,9 @@ func (s *soup) ids(path, field string) []string {
 	return out
 }
 
-// event has the harness tell something, which may be refused.
-func (s *soup) event(kind, format string, args ...any) bool {
-	return s.send(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":{"organization":"acme",%s}}`, kind, fmt.Sprintf(format, args...))).status == http.StatusOK
+// told has the harness tell something, which may be refused.
+func (s *soup) told(kind, format string, args ...any) bool {
+	return s.makes("twin", payload(s.t, kind, `{"organization":"acme",`+fmt.Sprintf(format, args...)+`}`)) == nil
 }
 
 // often is one of the first, and now and then the other.
@@ -99,7 +99,7 @@ func (s *soup) step() {
 	case n < 21:
 		s.stepOthers(n)
 	default:
-		s.send(http.MethodPost, "/_twin/clock", "", fmt.Sprintf(`{"advance":%q}`, pick(s, "1s", "1m", "6m", "1h", "24h", "744h")))
+		s.send(http.MethodPost, "/__control/clock", "", fmt.Sprintf(`{"advance":%q}`, pick(s, "1s", "1m", "6m", "1h", "24h", "744h")))
 	}
 }
 
@@ -135,9 +135,9 @@ func (s *soup) asks() {
 			s.jobs = append(s.jobs, fmt.Sprint(j["id"]))
 			slug := b["pipeline"].(map[string]any)["slug"] //nolint:forcetypeassert // a build has one
 			ref := fmt.Sprintf(`"pipeline":%q,"build":%v,"job":%d`, slug, b["number"], i)
-			if s.r.IntN(2) == 0 && s.event("job_accepted", "%s", ref) && s.r.IntN(4) > 0 && s.event("job_started", "%s", ref) && s.r.IntN(2) == 0 {
-				s.event("artifact_uploaded", `%s,"path":"a","mime_type":"text/plain","content":"a"`, ref)
-				s.event("job_finished", `%s,"exit_status":%d`, ref, s.r.IntN(2))
+			if s.r.IntN(2) == 0 && s.told("job_accepted", "%s", ref) && s.r.IntN(4) > 0 && s.told("job_started", "%s", ref) && s.r.IntN(2) == 0 {
+				s.told("artifact_uploaded", `%s,"path":"a","mime_type":"text/plain","content":"a"`, ref)
+				s.told("job_finished", `%s,"exit_status":%d`, ref, s.r.IntN(2))
 			}
 		}
 		s.jobs, s.builds = s.jobs[max(0, len(s.jobs)-12):], s.builds[max(0, len(s.builds)-6):]
@@ -171,9 +171,9 @@ func (s *soup) stepOthers(n int) {
 	case 17:
 		s.write(http.MethodPost, s.small, pick(s, "/pause_dispatch", "/resume_dispatch"), "")
 	case 18:
-		s.event("agent_connected", `"name":%q,"cluster":"Linux"`, pick(s, "a", "b"))
+		s.told("agent_connected", `"name":%q,"cluster":"Linux"`, pick(s, "a", "b"))
 		if s.r.IntN(4) == 0 {
-			s.event("agent_disconnected", `"agent":%q`, pick(s, "a", "b"))
+			s.told("agent_disconnected", `"agent":%q`, pick(s, "a", "b"))
 		}
 		at := acmeURL + "/agents/" + pick(s, s.ids("/agents", "id")...)
 		for range 3 {

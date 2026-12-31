@@ -22,15 +22,15 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/links"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ErrRouting means the route table and ogen's router disagree about a request: a
@@ -42,30 +42,30 @@ type Clock interface {
 	Now() time.Time
 }
 
-// Writer is the one append function (twin.Writer): an event caused by the user with
+// Writer is the one write function (twin.Writer): a write caused by the user with
 // the email address, checked and applied before it returns.
 type Writer interface {
-	Append(user string, p eventlog.Payload) (eventlog.Event, error)
-	// Judge is what Append would say now, and records nothing.
-	Judge(user string, p eventlog.Payload) error
+	Write(user string, p write.Payload) (write.Write, error)
+	// Judge is what Write would say now, and records nothing.
+	Judge(user string, p write.Payload) error
 }
 
-// Readers read the projections.
+// Readers read the states.
 type Readers struct {
-	Who       *orgproj.Reader
-	Pipelines *pipeproj.Reader
-	Builds    *buildproj.Reader
-	Hooks     *hookproj.Reader
+	Who       *orgdomain.Reader
+	Pipelines *pipedomain.Reader
+	Builds    *builddomain.Reader
+	Hooks     *hookdomain.Reader
 }
 
 // Config is what the API is made of.
 type Config struct {
 	Clock  Clock
 	Read   Readers
-	Limits *ratelimit.Limiter
+	Limits ratelimit.Limiter
 	Writer Writer
-	// Blobs is the store of logs and artifacts, or nil for a twin that has none.
-	Blobs *blob.Store
+	// Blobs are the logs and artifacts, for what is sent once the twin is let go.
+	Blobs blob.Store
 	Links links.Signer
 	// URL, if not empty, is the origin that the addresses in bodies and Link headers are
 	// rooted at, in place of the one each request reached.
@@ -246,7 +246,7 @@ func failed(ctx context.Context, w http.ResponseWriter, _ *http.Request, err err
 		writeJSON(w, p.status, p.body)
 		return
 	}
-	writeJSON(w, http.StatusInternalServerError, problemBody{Message: "twin error: " + err.Error()})
+	writeJSON(w, http.StatusInternalServerError, problemBody{Message: origin.Fault(w, err)})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

@@ -10,7 +10,10 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -26,16 +29,16 @@ type peopleLife struct{ repoLife }
 func newPeopleLife(t *testing.T, hookURL string) peopleLife {
 	t.Helper()
 	h := peopleLife{repoLife{newPullHooks(t, hookURL)}}
-	tell(t, h.f, ownerEvent("app_permissions_changed", `{"app":"reviewer","permissions":`+peopleMay+`}`))
-	h.installed(`"repository_selection":"all"`)
-	tell(t, h.f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":`+peopleEvents+`}`))
+	h.f.tell(write.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: map[string]string{"members": "read", "metadata": "read", "organization_administration": "read"}}))
+	h.installed()
+	h.f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"member", "membership", "organization", "team", "team_add", "org_block"}}))
 	h.token = issuerOn(t, h.f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	return h
 }
 
-func (h peopleLife) installed(on string) {
+func (h peopleLife) installed(repos ...string) {
 	h.t.Helper()
-	tell(h.t, h.f, ownerEvent("app_installation_changed", `{"app":"reviewer","org":"acme",`+on+`,"permissions":`+peopleMay+`}`))
+	h.f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: selectionOf(repos), Repos: repos, Permissions: twintest.JSON[map[string]string](h.t, peopleMay)}))
 }
 
 // told is what a step owes of the six.
@@ -95,7 +98,7 @@ func (h peopleLife) person(login string, in any) map[string]any {
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#team
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#member
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#org_block
-func TestOrganizationEventWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
+func TestOrganizationEventWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newPeopleLife(t, app.srv.URL)
@@ -224,7 +227,6 @@ func TestOrganizationEventWebhooks(t *testing.T) { //nolint:funlen // one life, 
 			h.says(step.name, d, step.own[i])
 		}
 	}
-	checkWebhookReplay(t, h.f)
 
 	app.received()
 	out := deliver(t, h.f, "")
@@ -268,17 +270,10 @@ func (h peopleLife) says(step string, d deliveryJSON, own func(map[string]any) m
 func TestOrganizationEventWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	register := func(slug, events, may string) string {
-		return ownerEvent("app_registered", fmt.Sprintf(`{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/%[1]s","permissions":%[2]s,"webhook":{"url":"http://127.0.0.1:9/%[1]s","content_type":"json"},"events":%[3]s}`, slug, may, events))
-	}
-	hook := func(events string) string {
-		return ownerEvent("repository_webhook_created", `{"repo":"acme/ledger","webhook":{"url":"http://127.0.0.1:9/own","content_type":"json"},"events":`+events+`}`)
-	}
-	refused := func(name, line string, words ...string) {
+	refused := func(name string, d write.Draft, words ...string) {
 		t.Helper()
-		r := h.f.do(http.MethodPost, "/_twin/events", "", line)
-		if r.status != http.StatusUnprocessableEntity || slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(r.body, w) }) {
-			t.Errorf("%s: %d %s", name, r.status, r.body)
+		if said := h.f.refusal(d); slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(said, w) }) {
+			t.Errorf("%s: %s", name, said)
 		}
 	}
 	const members, admin = `{"metadata":"read","members":"read"}`, `{"metadata":"read","administration":"read","organization_administration":"read"}`
@@ -287,37 +282,41 @@ func TestOrganizationEventWebhookAudience(t *testing.T) {
 		"team": {admin, "members: read"}, "team_add": {admin, "members: read"},
 		"org_block": {members, "organization_administration: read"},
 	} {
-		refused(event, register("unable", `["`+event+`"]`, tc.may), event, tc.needs)
+		refused(event, write.By("owen", orgdomain.AppRegistered{Slug: "unable", Name: "unable", Owner: "acme", URL: "https://acme.test/unable", Permissions: twintest.JSON[map[string]string](t, tc.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/unable", ContentType: orgdomain.HookJSON}, Events: []string{event}}), event, tc.needs)
 	}
 	for _, event := range []string{"membership", "organization", "team", "org_block"} {
-		refused("a repository's "+event, hook(`["`+event+`"]`), "a repository's webhook can't subscribe", event)
+		refused("a repository's "+event, write.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/ledger", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:9/own", ContentType: orgdomain.HookJSON}, Events: []string{event}}), "a repository's webhook can't subscribe", event)
 	}
-	for _, app := range []struct{ slug, events, granted, on string }{
-		{"everywhere", peopleEvents, peopleMay, `"repository_selection":"all"`},
-		{"elsewhere", peopleEvents, peopleMay, `"repository_selection":"selected","repositories":["api"]`},
-		{"held-back", peopleEvents, `{"metadata":"read"}`, `"repository_selection":"all"`},
-		{"not-asking", `[]`, peopleMay, `"repository_selection":"all"`},
-	} {
-		tell(t, h.f, register(app.slug, app.events, peopleMay))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme",%s,"permissions":%s}`, app.slug, app.on, app.granted)))
-	}
-	tell(t, h.f, hook(`["*"]`))
-	for _, step := range []struct {
-		name, line string
-		want       []string
+	for _, app := range []struct {
+		slug, events, granted string
+		repos                 []string
 	}{
-		{"a team made", ownerEvent("team_created", `{"org":"acme","name":"Crew"}`), []string{
+		{"everywhere", peopleEvents, peopleMay, nil},
+		{"elsewhere", peopleEvents, peopleMay, []string{"api"}},
+		{"held-back", peopleEvents, `{"metadata":"read"}`, nil},
+		{"not-asking", `[]`, peopleMay, nil},
+	} {
+		h.f.tell(write.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: map[string]string{"members": "read", "metadata": "read", "organization_administration": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
+		h.f.tell(write.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: selectionOf(app.repos), Repos: app.repos, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
+	}
+	h.f.tell(write.By("owen", orgdomain.RepoWebhookCreated{Repo: "acme/ledger", Webhook: orgdomain.Webhook{URL: "http://127.0.0.1:9/own", ContentType: orgdomain.HookJSON}, Events: []string{"*"}}))
+	for _, step := range []struct {
+		name string
+		do   []write.Draft
+		want []string
+	}{
+		{"a team made", []write.Draft{write.By("owen", orgdomain.TeamCreated{Org: "acme", Name: "Crew"})}, []string{
 			"elsewhere membership added withheld", "elsewhere team created owed", "everywhere membership added withheld", "everywhere team created owed",
 		}},
-		{"on a repository", ownerEvent("team_repo_added", `{"org":"acme","team":"crew","repo":"acme/ledger","permission":"read"}`), []string{
+		{"on a repository", []write.Draft{write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "crew", Repo: "acme/ledger", Permission: orgdomain.Read})}, []string{
 			"elsewhere team added_to_repository withheld", "everywhere team added_to_repository owed", "everywhere team_add owed", "team_add owed",
 		}},
-		{"a collaborator removed", ownerEvent("collaborator_removed", `{"repo":"acme/ledger","user":"bob"}`), []string{"everywhere member removed owed", "member removed owed"}},
-		{"a user blocked", ownerEvent("user_blocked", `{"blocker":"acme","user":"erin"}`), []string{"elsewhere org_block blocked owed", "everywhere org_block blocked owed"}},
-		{"a user's own block", `{"actor":"bob","type":"user_blocked","payload":{"blocker":"bob","user":"erin"}}`, []string{}},
+		{"a collaborator removed", []write.Draft{write.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/ledger", User: "bob"})}, []string{"everywhere member removed owed", "member removed owed"}},
+		{"a user blocked", []write.Draft{write.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"})}, []string{"elsewhere org_block blocked owed", "everywhere org_block blocked owed"}},
+		{"a user's own block", []write.Draft{write.By("bob", orgdomain.UserBlocked{Blocker: "bob", User: "erin"})}, []string{}},
 	} {
 		seq := h.f.twin.Status().Seq
-		tell(t, h.f, step.line)
+		h.f.tell(step.do...)
 		got := slices.DeleteFunc(names(ofEvents(owedAfter(t, h.f, seq), listedEvents(t, peopleEvents))), func(name string) bool { return strings.HasPrefix(name, "reviewer ") })
 		slices.Sort(got)
 		if !slices.Equal(got, step.want) {
@@ -331,61 +330,59 @@ func TestOrganizationEventWebhookAudience(t *testing.T) {
 func TestOrganizationEventWebhooksWithheld(t *testing.T) {
 	t.Parallel()
 	h := newPeopleLife(t, world.ReviewerHookURL)
-	by := func(login, typ, payload string) func() {
+	by := func(login string, p write.Payload) func() {
 		return func() {
 			t.Helper()
-			tell(t, h.f, fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, login, typ, payload))
+			h.f.tell(write.By(login, p))
 		}
 	}
-	event := func(typ, payload string) func() { return by(world.Owner, typ, payload) }
-	event("org_setting_changed", `{"org":"acme","members_can_create_public_repositories":true}`)()
+	by(world.Owner, orgdomain.OrgSettingChanged{Org: "acme", MembersCanCreatePublicRepositories: new(true)})()
 	for _, step := range []struct {
 		name string
 		do   func()
 		want []string
 	}{
-		{"given access without an invitation", event("collaborator_added", `{"repo":"acme/ledger","user":"dana","permission":"read"}`), []string{"member added W140"}},
-		{"another role", event("collaborator_permission_changed", `{"repo":"acme/ledger","user":"dana","permission":"triage"}`), []string{"member edited W141"}},
-		{"the same again", event("collaborator_permission_changed", `{"repo":"acme/ledger","user":"dana","permission":"triage"}`), []string{}},
-		{"an address invited", event("member_invited", `{"org":"acme","email":"new@acme.test","role":"member"}`), []string{"organization member_invited"}},
-		{"and not", event("org_invitation_cancelled", `{"org":"acme","email":"new@acme.test"}`), []string{}},
-		{"invited to a team", event("member_invited", `{"org":"acme","invitee":"erin","role":"member","teams":["security"]}`), []string{"organization member_invited"}},
-		{"joins both", by(world.Erin, "invitation_accepted", `{"org":"acme","invitee":"erin"}`), []string{"organization member_added", "membership added W145"}},
-		{"made an owner", event("member_role_changed", `{"org":"acme","member":"erin","role":"admin"}`), []string{}},
-		{"leaves", by(world.Erin, "member_removed", `{"org":"acme","member":"erin"}`), []string{"organization member_removed W143", "membership removed W145"}},
-		{"invited again", event("member_invited", `{"org":"acme","invitee":"erin","role":"member"}`), []string{"organization member_invited"}},
-		{"and declines", by(world.Erin, "member_removed", `{"org":"acme","member":"erin"}`), []string{}},
-		{"a team made with a repository", event("team_created", `{"org":"acme","name":"Crew","repos":["acme/ledger"]}`), []string{
+		{"given access without an invitation", by(world.Owner, orgdomain.CollaboratorAdded{Repo: "acme/ledger", User: "dana", Permission: orgdomain.Read}), []string{"member added W140"}},
+		{"another role", by(world.Owner, orgdomain.CollaboratorPermissionChanged{Repo: "acme/ledger", User: "dana", Permission: orgdomain.Triage}), []string{"member edited W141"}},
+		{"the same again", by(world.Owner, orgdomain.CollaboratorPermissionChanged{Repo: "acme/ledger", User: "dana", Permission: orgdomain.Triage}), []string{}},
+		{"an address invited", by(world.Owner, orgdomain.MemberInvited{Org: "acme", Email: "new@acme.test", Role: orgdomain.RoleMember}), []string{"organization member_invited"}},
+		{"and not", by(world.Owner, orgdomain.OrgInvitationCancelled{Org: "acme", Email: "new@acme.test"}), []string{}},
+		{"invited to a team", by(world.Owner, orgdomain.MemberInvited{Org: "acme", Invitee: "erin", Role: orgdomain.RoleMember, Teams: []string{"security"}}), []string{"organization member_invited"}},
+		{"joins both", by(world.Erin, orgdomain.InvitationAccepted{Org: "acme", Invitee: "erin"}), []string{"organization member_added", "membership added W145"}},
+		{"made an owner", by(world.Owner, orgdomain.MemberRoleChanged{Org: "acme", Member: "erin", Role: orgdomain.RoleAdmin}), []string{}},
+		{"leaves", by(world.Erin, orgdomain.MemberRemoved{Org: "acme", Member: "erin"}), []string{"organization member_removed W143", "membership removed W145"}},
+		{"invited again", by(world.Owner, orgdomain.MemberInvited{Org: "acme", Invitee: "erin", Role: orgdomain.RoleMember}), []string{"organization member_invited"}},
+		{"and declines", by(world.Erin, orgdomain.MemberRemoved{Org: "acme", Member: "erin"}), []string{}},
+		{"a team made with a repository", by(world.Owner, orgdomain.TeamCreated{Org: "acme", Name: "Crew", Repos: []string{"acme/ledger"}}), []string{
 			"team created", "team added_to_repository W146", "membership added W145", "team_add  W146",
 		}},
-		{"described", event("team_changed", `{"org":"acme","team":"crew","description":"New"}`), []string{"team edited W85"}},
-		{"moved", event("team_changed", `{"org":"acme","team":"platform","parent":""}`), []string{"team edited W147"}},
-		{"and back", event("team_changed", `{"org":"acme","team":"platform","parent":"engineering"}`), []string{"team edited W147"}},
-		{"given more by default", event("team_changed", `{"org":"acme","team":"platform","default_permission":"write"}`), []string{"team edited W206"}},
-		{"several teams given one", event("teams_repo_granted", `{"org":"acme","teams":["security","crew","platform"],"repo":"acme/ledger","permission":"read"}`), []string{
+		{"described", by(world.Owner, orgdomain.TeamChanged{Org: "acme", Team: "crew", Description: new("New")}), []string{"team edited W85"}},
+		{"moved", by(world.Owner, orgdomain.TeamChanged{Org: "acme", Team: "platform", Parent: new("")}), []string{"team edited W147"}},
+		{"and back", by(world.Owner, orgdomain.TeamChanged{Org: "acme", Team: "platform", Parent: new("engineering")}), []string{"team edited W147"}},
+		{"given more by default", by(world.Owner, orgdomain.TeamChanged{Org: "acme", Team: "platform", DefaultPermission: new(orgdomain.Write)}), []string{"team edited W206"}},
+		{"several teams given one", by(world.Owner, orgdomain.TeamsRepoGranted{Org: "acme", Teams: []string{"security", "crew", "platform"}, Repo: "acme/ledger", Permission: orgdomain.Read}), []string{
 			"team added_to_repository", "team added_to_repository", "team_add ", "team_add ",
 		}},
-		{"a member turned out", event("member_converted_to_outside_collaborator", `{"org":"acme","member":"mia"}`), []string{
+		{"a member turned out", by(world.Owner, orgdomain.MemberConvertedToOutsideCollaborator{Org: "acme", Member: "mia"}), []string{
 			"organization member_removed W143", "membership removed W145", "membership removed W145",
 			"member added W140", "member added W140", "member added W140",
 		}},
-		{"removed everywhere", event("outside_collaborator_removed", `{"org":"acme","user":"dave"}`), []string{"member removed W142"}},
-		{"a collaborator blocked", event("user_blocked", `{"blocker":"acme","user":"mia"}`), []string{
+		{"removed everywhere", by(world.Owner, orgdomain.OutsideCollaboratorRemoved{Org: "acme", User: "dave"}), []string{"member removed W142"}},
+		{"a collaborator blocked", by(world.Owner, orgdomain.UserBlocked{Blocker: "acme", User: "mia"}), []string{
 			"member removed W142", "member removed W142", "member removed W142", "member removed W142", "org_block blocked",
 		}},
-		{"a parent deleted", event("team_deleted", `{"org":"acme","team":"engineering"}`), []string{
+		{"a parent deleted", by(world.Owner, orgdomain.TeamDeleted{Org: "acme", Team: "engineering"}), []string{
 			"team deleted", "team deleted W148", "membership removed W145", "membership removed W145", "membership removed W145", "membership removed W145",
 		}},
-		{"a member makes a repository", by(world.Bob, "repo_created", `{"owner":"acme","name":"bobs","visibility":"public"}`), []string{"member added W140"}},
+		{"a member makes a repository", by(world.Bob, orgdomain.RepoCreated{Owner: "acme", Name: "bobs", Visibility: orgdomain.Public}), []string{"member added W140"}},
 	} {
 		if got := withheldFor(h.told(step.do)); !slices.Equal(got, step.want) {
 			t.Errorf("%s: owed %q, want %q", step.name, got, step.want)
 		}
 	}
-	h.installed(`"repository_selection":"selected","repositories":["api"]`)
-	got := h.told(event("team_repo_removed", `{"org":"acme","team":"crew","repo":"acme/ledger"}`))
+	h.installed("api")
+	got := h.told(by(world.Owner, orgdomain.TeamRepoRemoved{Org: "acme", Team: "crew", Repo: "acme/ledger"}))
 	if want := []string{"team removed_from_repository W150"}; !slices.Equal(withheldFor(got), want) {
 		t.Errorf("of a repository not covered: owed %q, want %q", withheldFor(got), want)
 	}
-	checkWebhookReplay(t, h.f)
 }

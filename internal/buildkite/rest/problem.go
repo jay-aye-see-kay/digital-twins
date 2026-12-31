@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 )
 
@@ -35,7 +35,7 @@ var ErrProblem = errors.New("refused")
 type exchange struct {
 	op operation
 	// token is the caller's.
-	token orgproj.Token
+	token orgdomain.Token
 	// api is the origin the API's addresses are rooted at.
 	api string
 	// path is the request's, and query what it asks for. A query is read here and
@@ -81,7 +81,7 @@ func (x *exchange) notImplemented(what string) error {
 
 // found is err, or a 404 in words if it says that there is no such thing.
 func (x *exchange) found(err error, message string) error {
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdomain.ErrNotFound) {
 		return x.fail(http.StatusNotFound, message)
 	}
 	return err

@@ -7,8 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,9 +22,10 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgimage"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgimage"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -35,12 +34,12 @@ const (
 	saysBadDigest = `{"errors":[{"code":"DIGEST_INVALID","message":"provided digest did not match uploaded content"}]}` + "\n"
 )
 
-// pushed is the package's last push under the tag, from the log.
+// pushed is the package's last push under the tag, as it was written.
 func (f *registryOf) pushed(repository, tag string) pkgdomain.ContainerManifestPushed {
 	f.t.Helper()
 	var found pkgdomain.ContainerManifestPushed
-	for _, e := range f.twin.EventsAfter(0) {
-		if p, ok := e.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == repository && p.Tag == tag {
+	for _, w := range slices.Concat(twintest.Told(f.t, world.StoryPackages), f.twin.WritesAfter(0)) {
+		if p, ok := w.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == repository && p.Tag == tag {
 			found = p
 		}
 	}
@@ -593,17 +592,13 @@ func TestLookingBeforeAPush(t *testing.T) {
 	}
 }
 
-// A pull that has begun ends well, though the package is deleted and the
-// layer's file is taken away, which is more than a delete does. The layer is far
+// A pull that has begun ends well, though the package is deleted. The layer is far
 // more than the sockets hold, so the server is still in the middle of it.
 func TestAPullOutlivesItsPackage(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
 	layer := bytes.Repeat([]byte("0123456789abcdef"), 2<<20) // 32 MiB
 	d := digest.FromBytes(layer)
-	if err := f.blobs.Put(d, int64(len(layer)), bytes.NewReader(layer)); err != nil {
-		t.Fatal(err)
-	}
 	f.do(world.Owner, pkgtest.Image(world.PackageHandbook, "big", nil, layer))
 	bearer := f.signIn("alice-packages", scope(world.PackageHandbook, "pull"))
 	path := f.srv.URL + "/v2/" + world.PackageHandbook + "/blobs/" + d.String()
@@ -632,17 +627,14 @@ func TestAPullOutlivesItsPackage(t *testing.T) {
 	if a := f.noRedirect(http.MethodHead, ticketed, ""); a.status != http.StatusOK {
 		t.Errorf("a ticket given before: %s", a)
 	}
-	if err := os.Remove(filepath.Join(f.dir, "sha256", d.Encoded()[:2], d.Encoded())); err != nil {
-		t.Fatal(err)
-	}
 	rest, err := io.ReadAll(res.Body)
 	if err != nil || !bytes.Equal(append(got, rest...), layer) {
 		t.Errorf("the pull ended with %d bytes more, %v", len(rest), err)
 	}
 }
 
-// Pulling is no event, and the same seed gives the same tickets.
-func TestPullsAreDeterministicAndNoEvent(t *testing.T) {
+// Pulling is no write, and the same seed gives the same tickets.
+func TestPullsAreDeterministicAndNoWrite(t *testing.T) {
 	t.Parallel()
 	tickets := make([]string, 0, 2)
 	for range 2 {
@@ -653,7 +645,7 @@ func TestPullsAreDeterministicAndNoEvent(t *testing.T) {
 		a := f.noRedirect(http.MethodGet, f.srv.URL+"/v2/"+world.PackageServer+"/blobs/"+latestLayer(f), bearer)
 		tickets = append(tickets, strings.TrimPrefix(a.header.Get("Location"), f.srv.URL))
 		if after := f.twin.Status().Seq; after != before {
-			t.Errorf("%d events, and %d after a pull", before, after)
+			t.Errorf("%d writes, and %d after a pull", before, after)
 		}
 	}
 	if tickets[0] == "" || tickets[0] != tickets[1] {

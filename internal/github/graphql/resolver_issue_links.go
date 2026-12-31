@@ -6,10 +6,10 @@ import (
 	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // An issue's sub-issues, parent and dependencies, and a repository's pinned
@@ -23,8 +23,8 @@ import (
 // position, as REST's lists do.
 
 // issueConn is how a connection of issues is put together.
-func issueConn(v orgproj.Viewer) connModel[prproj.Issue, model.Issue, model.IssueEdge, model.IssueConnection] {
-	return plainConn[model.IssueEdge, model.IssueConnection](func(is prproj.Issue) (*model.Issue, error) {
+func issueConn(v orgdb.Viewer) connModel[prdb.Issue, model.Issue, model.IssueEdge, model.IssueConnection] {
+	return plainConn[model.IssueEdge, model.IssueConnection](func(is prdb.Issue) (*model.Issue, error) {
 		return issueModel(is, v)
 	})
 }
@@ -41,8 +41,8 @@ func (ir issueResolver) Parent(ctx context.Context, obj *model.Issue) (*model.Is
 	}
 	v := viewerOf(ctx)
 	parent, err := ir.r.pulls.ParentIssue(ctx, v, id)
-	if errors.Is(err, prproj.ErrNotFound) {
-		return nil, nil //nolint:nilnil // null: no parent the viewer can read
+	if errors.Is(err, prdb.ErrNotFound) {
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail(err, "Could not resolve to an Issue.")
@@ -58,7 +58,7 @@ func (ir issueResolver) SubIssues(ctx context.Context, obj *model.Issue, after, 
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "subIssues"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.Issue], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Issue], error) {
 			return ir.r.pulls.SubIssues(ctx, v, id, p)
 		},
 		issueConn(v))
@@ -66,11 +66,11 @@ func (ir issueResolver) SubIssues(ctx context.Context, obj *model.Issue, after, 
 
 // dependencyOrder is the order an orderBy asks for: newest dependency first
 // unless it says otherwise (GraphQL's default).
-func dependencyOrder(o *model.IssueDependencyOrder) prproj.DependencyOrder {
+func dependencyOrder(o *model.IssueDependencyOrder) prdb.DependencyOrder {
 	if o == nil {
-		return prproj.DependencyOrder{}
+		return prdb.DependencyOrder{}
 	}
-	return prproj.DependencyOrder{ByCreated: o.Field == model.IssueDependencyOrderFieldCreatedAt, Ascending: o.Direction == model.OrderDirectionAsc}
+	return prdb.DependencyOrder{ByCreated: o.Field == model.IssueDependencyOrderFieldCreatedAt, Ascending: o.Direction == model.OrderDirectionAsc}
 }
 
 // BlockedBy are the issues that block this one.
@@ -81,7 +81,7 @@ func (ir issueResolver) BlockedBy(ctx context.Context, obj *model.Issue, after, 
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "blockedBy"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.Issue], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Issue], error) {
 			return ir.r.pulls.Blockers(ctx, v, id, dependencyOrder(orderBy), p)
 		}, issueConn(v))
 }
@@ -94,20 +94,20 @@ func (ir issueResolver) Blocking(ctx context.Context, obj *model.Issue, after, b
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "blocking"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.Issue], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Issue], error) {
 			return ir.r.pulls.Blocking(ctx, v, id, dependencyOrder(orderBy), p)
 		}, issueConn(v))
 }
 
 // links reads the counts behind the two summaries.
-func (ir issueResolver) links(ctx context.Context, obj *model.Issue) (prproj.IssueLinks, error) {
+func (ir issueResolver) links(ctx context.Context, obj *model.Issue) (prdb.IssueLinks, error) {
 	id, err := issueIDOfModel(obj)
 	if err != nil {
-		return prproj.IssueLinks{}, err
+		return prdb.IssueLinks{}, err
 	}
 	l, err := ir.r.pulls.IssueLinks(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prproj.IssueLinks{}, fail(err, "Could not resolve to an Issue.")
+		return prdb.IssueLinks{}, fail(err, "Could not resolve to an Issue.")
 	}
 	return l, nil
 }
@@ -145,7 +145,7 @@ func (ir issueResolver) IsPinned(ctx context.Context, obj *model.Issue) (*bool, 
 }
 
 // pinnedIssueModel is a pinned issue as GraphQL's PinnedIssue.
-func pinnedIssueModel(p prproj.PinnedIssue, v orgproj.Viewer) (*model.PinnedIssue, error) {
+func pinnedIssueModel(p prdb.PinnedIssue, v orgdb.Viewer) (*model.PinnedIssue, error) {
 	is, err := issueModel(p.Issue, v)
 	if err != nil {
 		return nil, err
@@ -165,10 +165,10 @@ func (rr repositoryResolver) PinnedIssues(ctx context.Context, obj *model.Reposi
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "pinnedIssues"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.PinnedIssue], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.PinnedIssue], error) {
 			return rr.r.pulls.PinnedIssues(ctx, v, id, p)
 		},
-		plainConn[model.PinnedIssueEdge, model.PinnedIssueConnection](func(p prproj.PinnedIssue) (*model.PinnedIssue, error) {
+		plainConn[model.PinnedIssueEdge, model.PinnedIssueConnection](func(p prdb.PinnedIssue) (*model.PinnedIssue, error) {
 			return pinnedIssueModel(p, v)
 		}))
 }

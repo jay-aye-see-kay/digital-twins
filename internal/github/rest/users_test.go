@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func TestUsersGetByID(t *testing.T) { // GET /user/{account_id}
@@ -110,7 +113,7 @@ func TestHovercard(t *testing.T) { // GET /users/{username}/hovercard
 		t.Errorf("alice's public membership: %v", got)
 	}
 	// A new account joined this month (captured: 5 days after signing up).
-	f.append(`{"actor":"zed","type":"user_created","payload":{"login":"zed"}}`)
+	f.tell(write.By("zed", orgdomain.UserCreated{Login: "zed"}))
 	if got := contexts(t, f.get(erin, "/users/zed/hovercard")); !slices.Equal(got, []string{"rocket: Joined GitHub this month"}) {
 		t.Errorf("a new account: %v", got)
 	}
@@ -136,8 +139,8 @@ func TestHovercard(t *testing.T) { // GET /users/{username}/hovercard
 		t.Errorf("someone else's repository: %v", got)
 	}
 	// The subject organisation is found however many others the user is in.
-	f.append(`{"actor":"owen","type":"org_created","payload":{"login":"beta"}}
-{"actor":"owen","type":"org_created","payload":{"login":"gamma"}}`)
+	f.tell(write.By("owen", orgdomain.OrgCreated{Login: "beta"}),
+		write.By("owen", orgdomain.OrgCreated{Login: "gamma"}))
 	gamma := jsonNumber(f.get(owen, "/orgs/gamma").object(t)["id"])
 	if got := contexts(t, f.get(owen, "/users/owen/hovercard?subject_type=organization&subject_id="+gamma)); !slices.Equal(got, []string{"organization: Member of @gamma"}) {
 		t.Errorf("subject gamma, owen's third organisation: %v", got)
@@ -188,7 +191,7 @@ func TestEmails(t *testing.T) { // GET /user/emails and /user/public_emails
 	}
 	// Without user or user:email, a 404 (captured: every persona); the
 	// public list needs no scope (captured).
-	f.append(`{"actor":"alice","type":"token_issued","payload":{"token":"narrow","login":"alice","scopes":["repo"]}}`)
+	f.tell(write.By("alice", orgdomain.TokenIssued{Token: "narrow", Login: "alice", Scopes: []string{"repo"}}))
 	nf := f.get("token:narrow", "/user/emails")
 	if msg, docs, _ := errorOf(t, nf); nf.Status != 404 || msg != "Not Found" ||
 		docs != "https://docs.github.com/rest/users/emails#list-email-addresses-for-the-authenticated-user" {

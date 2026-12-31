@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -23,8 +22,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func readDocs(t *testing.T) *docpages.Docs {
@@ -43,8 +42,8 @@ func everything(t *testing.T) http.Handler {
 	w := story.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	w.User("ann@x.test", "Ann")
 	w.Organization("x", "X", "ann@x.test").Token("ann@x.test", "all", orgdomain.Scopes()...)
-	w.Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "x", REST: new(1000), RESTUser: new(1000)})
-	seed, err := w.JSONL()
+	w.Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "x", REST: new(1000), RESTUser: new(1000)})
+	world, err := w.Image()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +51,7 @@ func everything(t *testing.T) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), From: world})
 	if err != nil {
 		t.Fatal(err)
 	}

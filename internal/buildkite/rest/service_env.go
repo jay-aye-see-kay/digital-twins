@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 )
 
 // jobEnv answers a job's environment, as JSON or as KEY=VALUE lines. It is what the
@@ -26,7 +26,7 @@ func (s *service) jobEnv(ctx context.Context) error {
 	}
 	written, err := s.Read.Builds.Env(ctx, l.job.ID)
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	env := map[string]string{}
 	var faults []fault
@@ -115,7 +115,7 @@ func (s *service) standardEnv(ctx context.Context, l located) (map[string]string
 	if j.Agent != nil {
 		agents, err := s.Read.Builds.AgentsByID(ctx, []int64{*j.Agent})
 		if err != nil {
-			return nil, err //nolint:wrapcheck // it says what it is
+			return nil, err
 		}
 		a := agents[*j.Agent]
 		env["BUILDKITE_AGENT_ID"], env["BUILDKITE_AGENT_NAME"] = a.UUID, a.Name
@@ -139,7 +139,7 @@ func variable(tag string) string {
 }
 
 // repositoryHost is the host of git@github.com:acme/api.git or of a URL.
-func repositoryHost(p pipeproj.Pipeline) string {
+func repositoryHost(p pipedomain.Pipeline) string {
 	if u, err := url.Parse(p.Repository); err == nil && u.Host != "" {
 		return u.Hostname()
 	}

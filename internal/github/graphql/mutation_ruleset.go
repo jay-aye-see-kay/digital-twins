@@ -7,21 +7,21 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The ruleset mutations (card 233, docs/rulesets.md#graphql):
 // createRepositoryRuleset, updateRepositoryRuleset and deleteRepositoryRuleset,
-// on the events REST's writes append. The input is read into REST's
+// on what REST's writes make. The input is read into REST's
 // rulewrite.RulesetChange, whole and faithfully, whether or not the twin has
-// built what it asks for: what it hasn't is the domain's refusal, by name.
+// built what it asks for: what it hasn't is the check's refusal, by name.
 //
 // No capture sends one, so every answer is believed.
 
@@ -37,7 +37,7 @@ type rulesetInput = model.UpdateRepositoryRulesetInput
 // with the ruleset it changes, which is the zero one for a creation.
 type rulesetWrite struct {
 	ruleWrite
-	was prproj.Ruleset
+	was prdb.Ruleset
 }
 
 // rulesetSource is the repository a ruleset is to be made in, once the viewer
@@ -109,7 +109,7 @@ func (w rulesetWrite) change(ctx context.Context, in rulesetInput) (rulewrite.Ru
 		if *c != (model.RepositoryRuleConditionsInput{RefName: c.RefName}) {
 			return out, w.refuse("with a condition of an organisation's rulesets: a repository's has refName alone")
 		}
-		out.Conditions = &rulewrite.RefConditions{} // which the domain refuses without its refName (R1)
+		out.Conditions = &rulewrite.RefConditions{} // which the check refuses without its refName (R1)
 		if c.RefName != nil {
 			out.Conditions.Include, out.Conditions.Exclude = c.RefName.Include, c.RefName.Exclude
 		}
@@ -275,7 +275,7 @@ func (w rulesetWrite) missingParameter(typ, parameter string) error {
 }
 
 // rule is a rule with its parameters. One of a type the twin has no model of
-// keeps its type alone, by which the domain refuses it.
+// keeps its type alone, by which the check refuses it.
 func (w rulesetWrite) rule(ctx context.Context, typ string, sent *model.RuleParametersInput) (rulewrite.Rule, error) {
 	out := rulewrite.Rule{Type: typ}
 	var p model.RuleParametersInput
@@ -368,7 +368,7 @@ func (w rulesetWrite) dismissers(ctx context.Context, in model.DismissalRestrict
 	case !in.Enabled && len(in.AllowedActors) > 0:
 		return nil, w.refuse("with a dismissalRestriction's allowedActors when it isn't enabled (R45)")
 	case !in.Enabled:
-		return nil, nil //nolint:nilnil // no list and no error: no restriction
+		return nil, nil
 	}
 	out := &prdomain.ActorList{}
 	for _, id := range in.AllowedActors {
@@ -400,18 +400,18 @@ func ruleChecks(in model.RequiredStatusChecksParametersInput) *prdomain.RulesetC
 	return out
 }
 
-// record appends a ruleset as it is to stand, once its rules could be shown,
+// record writes a ruleset as it is to stand, once its rules could be shown,
 // as REST does.
-func (w rulesetWrite) record(ctx context.Context, mutation string, p eventlog.Payload, says prdomain.Ruleset) (eventlog.Event, error) {
+func (w rulesetWrite) record(ctx context.Context, mutation string, p write.Payload, says prdomain.Ruleset) (write.Write, error) {
 	for _, rule := range rulewrite.RuleList(says.Rules) {
 		if _, err := w.r.ruleParameters(ctx, w.repo, rule); err != nil {
-			return eventlog.Event{}, err
+			return write.Write{}, err
 		}
 	}
-	return w.r.commandEvent(ctx, "Mutation."+w.field, p, w.refusals(ctx, mutation, says))
+	return w.r.commandWrite(ctx, "Mutation."+w.field, p, w.refusals(ctx, mutation, says))
 }
 
-// refusals answer the domain refusing a ruleset, in REST's words where it has
+// refusals answer the check refusing a ruleset, in REST's words where it has
 // them.
 func (w rulesetWrite) refusals(ctx context.Context, mutation string, says prdomain.Ruleset) refusals {
 	named := func(err error) error { return w.refuse("with this ruleset: %s", err) }
@@ -419,7 +419,7 @@ func (w rulesetWrite) refusals(ctx context.Context, mutation string, says prdoma
 		notAllowed: func() error { return noPermission(viewerOf(ctx), mutation) },
 		cases: []refusalCase{
 			{err: prdomain.ErrRulesetUnmodelled, detail: func(err error) error { return w.refuse("with %s", prdomain.RulesetCase(err)) }},
-			{err: eventlog.ErrExists, answer: func() error { return unprocessable(rulewrite.MsgRulesetName) }},
+			{err: write.ErrExists, answer: func() error { return unprocessable(rulewrite.MsgRulesetName) }},
 			{err: prdomain.ErrTooManyRulesets, answer: func() error { return unprocessable(rulewrite.MsgTooManyRulesets) }},
 			{err: prdomain.ErrQueueWildcard, answer: func() error { return unprocessable(rulewrite.MsgQueueWildcard) }},
 			{err: prdomain.ErrQueueUnavailable, answer: func() error { return unprocessable(rulewrite.MsgQueueUnavailable) }},
@@ -434,8 +434,8 @@ func (w rulesetWrite) refusals(ctx context.Context, mutation string, says prdoma
 				}
 				return unprocessable("%s", rulewrite.MsgBypassApp(a.Name))
 			}},
-			{err: eventlog.ErrReference, detail: named}, // an App that isn't there, of a required check
-			{err: eventlog.ErrInvalid, detail: named},   // a value the documents rule out
+			{err: write.ErrReference, detail: named}, // an App that isn't there, of a required check
+			{err: write.ErrInvalid, detail: named},   // a value the documents rule out
 		},
 	}
 }
@@ -468,11 +468,11 @@ func (m mutationResolver) CreateRepositoryRuleset(ctx context.Context, input mod
 		return nil, err
 	}
 	p := rulewrite.CreateRuleset(w.repo.FullName(), change)
-	ev, err := w.record(ctx, mutation, p, p.Ruleset)
+	wr, err := w.record(ctx, mutation, p, p.Ruleset)
 	if err != nil {
 		return nil, err
 	}
-	out, err := w.written(ctx, ev.Seq)
+	out, err := w.written(ctx, wr.Seq)
 	if err != nil {
 		return nil, err
 	}
@@ -480,7 +480,7 @@ func (m mutationResolver) CreateRepositoryRuleset(ctx context.Context, input mod
 }
 
 // UpdateRepositoryRuleset changes the parts it is sent, each whole, and keeps
-// the rest (R15). One that leaves the ruleset as it is appends nothing.
+// the rest (R15). One that leaves the ruleset as it is writes nothing.
 func (m mutationResolver) UpdateRepositoryRuleset(ctx context.Context, input model.UpdateRepositoryRulesetInput) (*model.UpdateRepositoryRulesetPayload, error) {
 	const mutation = "UpdateRepositoryRuleset"
 	w, err := m.r.rulesetToWrite(ctx, mutation, input.RepositoryRulesetID)

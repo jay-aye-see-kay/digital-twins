@@ -15,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -52,12 +53,12 @@ func document(tb testing.TB, p npmpack.Package, access any, change ...func(map[s
 
 func path(name string) string { return "/" + strings.ReplaceAll(name, "/", "%2f") }
 
-// publish sends a version, and is its answer and how many events it made.
+// publish sends a version, and is its answer and how many writes it made.
 func (f *fixture) publish(token, name, body string) (answer, int64) {
 	f.t.Helper()
-	before := f.twin.Status().Seq
+	before := f.seq()
 	got := f.send(http.MethodPut, path(name), "Bearer "+token, body)
-	return got, f.twin.Status().Seq - before
+	return got, f.seq() - before
 }
 
 // says is an error as npm's registry has it.
@@ -74,9 +75,9 @@ func denied(name string) string {
 }
 
 // TestConsumerPublishesToNPMsRegistry is a release by npm's own client: a package with no
-// scope, a public one of an organisation's and a restricted one, each one event, and each
+// scope, a public one of an organisation's and a restricted one, each one write, and each
 // read back by npm view, by who may.
-func TestConsumerPublishesToNPMsRegistry(t *testing.T) { //nolint:funlen // one release, step by step
+func TestConsumerPublishesToNPMsRegistry(t *testing.T) {
 	t.Parallel()
 	w := base().Do("paula", orgdomain.UserCreated{Name: "paula", Email: "paula@acme.test", Paid: true}).
 		Do("bob", ci2("bob-all", "bob", "*")).Do("paula", ci("paula", "@paula")).Session("paula", "paula-session")
@@ -90,7 +91,7 @@ func TestConsumerPublishesToNPMsRegistry(t *testing.T) { //nolint:funlen // one 
 		{"@acme/web", "bob-all", "", []string{"--access=public"}, pkgdomain.Public},
 		{"@paula/web", "paula-ci", "paula-session", nil, pkgdomain.Restricted},
 	} {
-		seq := f.twin.Status().Seq
+		seq := f.seq()
 		ci := npmtest.New(t, f.url, c.token)
 		ci.Write("package.json", `{"name":"`+c.name+`","version":"1.0.0","description":"It works","files":["index.js"],"bin":"index.js"}`)
 		ci.Write("index.js", "#!/usr/bin/env node\n")
@@ -98,9 +99,9 @@ func TestConsumerPublishesToNPMsRegistry(t *testing.T) { //nolint:funlen // one 
 		if out := ci.Must("npm", append([]string{"publish"}, c.args...)...); !strings.Contains(out, "+ "+c.name+"@1.0.0") {
 			t.Errorf("npm publish: %s", out)
 		}
-		events := f.twin.EventsAfter(seq)
-		if len(events) != 1 || events[0].Type() != pkgdomain.TypeVersionPublished || events[0].Actor != strings.TrimSuffix(strings.TrimSuffix(c.token, "-ci"), "-all") {
-			t.Fatalf("%s: %+v", c.name, events)
+		writes := f.wrote(seq)
+		if len(writes) != 1 || writes[0].Type() != pkgdomain.TypeVersionPublished || writes[0].Actor != strings.TrimSuffix(strings.TrimSuffix(c.token, "-ci"), "-all") {
+			t.Fatalf("%s: %+v", c.name, writes)
 		}
 		reader := npmtest.New(t, f.url, c.reader)
 		if out := reader.Must("npm", "view", c.name, "version", "description", "readme", "dist.fileCount", "--json"); !strings.Contains(out, `"description": "It works"`) ||
@@ -215,7 +216,7 @@ func TestWhoPublishes(t *testing.T) {
 				continue
 			}
 			version++
-			got, events := f.publish(user+"-ci", c.name, document(t, pack(c.name, fmt.Sprintf("2.0.%d", version)), nil))
+			got, writes := f.publish(user+"-ci", c.name, document(t, pack(c.name, fmt.Sprintf("2.0.%d", version)), nil))
 			what := user + " to " + c.name
 			switch {
 			case want == yes:
@@ -225,8 +226,8 @@ func TestWhoPublishes(t *testing.T) {
 			default:
 				f.want(what, got, http.StatusNotFound, want)
 			}
-			if made := map[bool]int64{true: 1}[want == yes]; events != made {
-				t.Errorf("%s: %d events", what, events)
+			if made := map[bool]int64{true: 1}[want == yes]; writes != made {
+				t.Errorf("%s: %d writes", what, writes)
 			}
 		}
 		if c.reads == "" {
@@ -249,7 +250,7 @@ func TestWhoPublishes(t *testing.T) {
 }
 
 // TestWhatATokenPublishes is each kind of token, of who may publish.
-func TestWhatATokenPublishes(t *testing.T) { //nolint:funlen // two tables
+func TestWhatATokenPublishes(t *testing.T) {
 	t.Parallel()
 	token := func(name string, change func(*orgdomain.TokenIssued)) orgdomain.TokenIssued {
 		p := ci2(name, "alice", "@acme")
@@ -300,10 +301,10 @@ func TestWhatATokenPublishes(t *testing.T) { //nolint:funlen // two tables
 		{"carol-writes", 401, code},
 		{"nobodys", 404, notFound},
 	} {
-		got, events := f.publish(c.token, "@acme/web", document(t, pack("@acme/web", fmt.Sprintf("1.0.%d", i)), "public"))
+		got, writes := f.publish(c.token, "@acme/web", document(t, pack("@acme/web", fmt.Sprintf("1.0.%d", i)), "public"))
 		f.want(c.token, got, c.status, c.raw)
-		if (events == 1) != (c.status == 200) {
-			t.Errorf("%s: %d events", c.token, events)
+		if (writes == 1) != (c.status == 200) {
+			t.Errorf("%s: %d writes", c.token, writes)
 		}
 		if challenge := got.header.Get("WWW-Authenticate"); (challenge == "OTP") != (c.status == 401) {
 			t.Errorf("%s: the challenge is %q", c.token, challenge)
@@ -334,7 +335,7 @@ func TestWhatATokenPublishes(t *testing.T) { //nolint:funlen // two tables
 
 // TestRefusedPublishes is all that a publish can have wrong with it, by who may publish:
 // each is refused as npm does, where a source has it, and records nothing.
-func TestRefusedPublishes(t *testing.T) { //nolint:funlen // a table
+func TestRefusedPublishes(t *testing.T) {
 	t.Parallel()
 	w := base().Do("bob", ci2("bob-all", "bob", "*")).Do("alice", ci2("alice-all", "alice", "*")).
 		Publish("alice", pack("@acme/web", "1.0.0"), story.Public).Publish("bob", pack("react-dom", "1.0.0"))
@@ -391,19 +392,19 @@ func TestRefusedPublishes(t *testing.T) { //nolint:funlen // a table
 		{"more than it", "@acme/web", document(t, web, nil) + "{}", 400, "something follows"},
 		{"a manifest too large", "@acme/web", document(t, npmpack.Package{Name: "@acme/web", Version: "2.0.0", Fields: []npmdoc.Member{{Key: "x", Value: strings.Repeat("x", 5<<20)}}}, nil), 413, says("Payload Too Large")},
 	} {
-		got, events := f.publish("bob-all", c.name, c.body)
+		got, writes := f.publish("bob-all", c.name, c.body)
 		if got.status != c.status || !strings.Contains(got.raw, c.raw) || c.status < 400 {
 			t.Errorf("%s: %d %.300s, want %d %s", c.what, got.status, got.raw, c.status, c.raw)
 		}
-		if events != 0 {
-			t.Errorf("%s: %d events", c.what, events)
+		if writes != 0 {
+			t.Errorf("%s: %d writes", c.what, writes)
 		}
 	}
 	// A clash of an owner's change of access with the plan, and what is allowed.
 	got, _ := f.publish("alice-all", "@acme/web", document(t, web, "restricted"))
 	f.want("restricted by the owner, who doesn't pay", got, 402, says("You must sign up for private packages"))
 	for name, access := range map[string]any{"react-dom2": nil, "@bob/react-dom": "public", "bobs.own": "public"} {
-		if got, events := f.publish("bob-all", name, document(t, pack(name, "1.0.0"), access)); got.raw != success || events != 1 {
+		if got, writes := f.publish("bob-all", name, document(t, pack(name, "1.0.0"), access)); got.raw != success || writes != 1 {
 			t.Errorf("%s: %d %s", name, got.status, got.raw)
 		}
 	}
@@ -450,9 +451,7 @@ func TestAPublishIsJudgedAtItsEnd(t *testing.T) {
 	done := make(chan answer)
 	go func() { done <- f.do(req) }()
 	<-slow.at
-	if got := f.send(http.MethodPost, "/_twin/events", "", `{"actor":"bob","type":"token_revoked","payload":{"token":"bob-ci"}}`); got.status != http.StatusOK {
-		t.Fatal(got)
-	}
+	f.tell(write.By("bob", orgdomain.TokenRevoked{Token: "bob-ci"}))
 	close(slow.rested)
 	f.want("revoked meanwhile", <-done, http.StatusNotFound, notFound)
 	if got := f.send(http.MethodGet, "/@acme%2fweb", "", ""); got.status != http.StatusNotFound {

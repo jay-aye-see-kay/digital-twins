@@ -7,20 +7,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Team writes (card 077). The create's 201 and Location, the repository
 // permission's 204 and the delete's 204 are captured (graphql-shape); the
 // rest is believed (service_team_write.go).
 
-// refused sends a write that must append nothing and answer status.
+// refused sends a write that must write nothing and answer status.
 func (f *fixture) refused(t *testing.T, method, login, path, body string, status int) reply {
 	t.Helper()
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(method, login, path, body) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(method, login, path, body) })
 	wantStatus(t, r, status, "")
 	return r
 }
@@ -28,7 +29,7 @@ func (f *fixture) refused(t *testing.T, method, login, path, body string, status
 func TestTeamCreate(t *testing.T) { // POST /orgs/{org}/teams
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/teams", `{"name":"Capture shape","privacy":"closed"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamCreated{Org: world.Org, Name: "Capture shape", Privacy: orgdomain.TeamClosed}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -50,7 +51,7 @@ func TestTeamCreate(t *testing.T) { // POST /orgs/{org}/teams
 	// A member may (members_can_create_teams is on), with a parent she
 	// maintains and maintainers; the owner with a repository.
 	eng := idOf(t, f.get(world.Owner, "/orgs/acme/teams/engineering").object(t))
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Alice, "/orgs/acme/teams", fmt.Sprintf(`{"name":"API","parent_team_id":%d,"maintainers":["bob"]}`, eng))
 	}, twintest.Want{Actor: world.Alice, Payload: orgdomain.TeamCreated{Org: world.Org, Name: "API", Parent: "engineering", Maintainers: []string{world.Bob}}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -58,7 +59,7 @@ func TestTeamCreate(t *testing.T) { // POST /orgs/{org}/teams
 	if got["privacy"] != "closed" || jsonNumber(got["members_count"]) != "2" || got["parent"] == nil {
 		t.Errorf("a child with a maintainer: %s", r.Raw)
 	}
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/teams", `{"name":"Ops","repo_names":["acme/ops","ops"]}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamCreated{Org: world.Org, Name: "Ops", Repos: []string{"acme/ops"}}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -102,7 +103,7 @@ func TestTeamUpdate(t *testing.T) { // PATCH /orgs/{org}/teams/{team_slug}
 	f := newBase(t)
 	var r reply
 	// Alice maintains engineering: a new name is a new slug.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Alice, "/orgs/acme/teams/engineering", `{"name":"Eng","description":"Builds it.","privacy":"closed"}`)
 	}, twintest.Want{Actor: world.Alice, Payload: orgdomain.TeamChanged{Org: world.Org, Team: "engineering", Name: new("Eng"), Description: new("Builds it.")}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -118,7 +119,7 @@ func TestTeamUpdate(t *testing.T) { // PATCH /orgs/{org}/teams/{team_slug}
 	// The same again changes nothing.
 	r = f.refused(t, http.MethodPatch, world.Alice, "/orgs/acme/teams/eng", `{"name":"Eng","description":"Builds it."}`, http.StatusOK)
 	// Platform made top-level, then secret.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Owner, "/orgs/acme/teams/platform", `{"parent_team_id":null}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamChanged{Org: world.Org, Team: "platform", Parent: new("")}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -158,7 +159,7 @@ func TestTeamDefaultPermission(t *testing.T) {
 		return nil
 	}
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/teams", `{"name":"Release","permission":"push","repo_names":["acme/ops"]}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamCreated{
 		Org: world.Org, Name: "Release", Repos: []string{"acme/ops"}, DefaultPermission: orgdomain.Write,
@@ -167,11 +168,11 @@ func TestTeamDefaultPermission(t *testing.T) {
 	if got := r.object(t)["permission"]; got != "push" {
 		t.Errorf("the new team's permission: %v", got)
 	}
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+"/repos/acme/api", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+"/repos/acme/api", "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamRepoAdded{Org: world.Org, Team: "release", Repo: "acme/api", Permission: orgdomain.Write}})
 	wantStatus(t, r, http.StatusNoContent, "")
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, path, `{"permission":"admin"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, path, `{"permission":"admin"}`) },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamChanged{Org: world.Org, Team: "release", DefaultPermission: new(orgdomain.Admin)}})
 	wantStatus(t, r, http.StatusCreated, "")
 	r = f.send(http.MethodPatch, world.Owner, path, `{"description":"Ships it."}`)
@@ -198,7 +199,7 @@ func TestTeamDelete(t *testing.T) { // DELETE /orgs/{org}/teams/{team_slug}
 	// teams with it (believed: TeamDeleted).
 	f.refused(t, http.MethodDelete, world.Alice, "/orgs/acme/teams/engineering", "", http.StatusForbidden)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/teams/engineering", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/teams/engineering", "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamDeleted{Org: world.Org, Team: "engineering"}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	// Its child went with it.
@@ -211,7 +212,7 @@ func TestTeamMembershipWrites(t *testing.T) { // PUT, DELETE /orgs/{org}/teams/{
 	f := newBase(t)
 	const path = "/orgs/acme/teams/engineering/memberships/"
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Alice, path+world.Mia, `{"role":"maintainer"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Alice, path+world.Mia, `{"role":"maintainer"}`) },
 		twintest.Want{Actor: world.Alice, Payload: orgdomain.TeamMemberAdded{Org: world.Org, Team: "engineering", Member: world.Mia, Role: orgdomain.TeamMaintainer}})
 	wantStatus(t, r, http.StatusOK, "")
 	if got := r.object(t); got["role"] != "maintainer" || got["state"] != "active" || !strings.HasSuffix(fmt.Sprint(got["url"]), "/memberships/mia") {
@@ -220,7 +221,7 @@ func TestTeamMembershipWrites(t *testing.T) { // PUT, DELETE /orgs/{org}/teams/{
 	r = f.refused(t, http.MethodPut, world.Alice, path+world.Mia, `{"role":"maintainer"}`, http.StatusOK)
 
 	// The owner adding a non-member invites them with the team.
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+world.Erin, "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+world.Erin, "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberInvited{Org: world.Org, Invitee: world.Erin, Role: orgdomain.RoleMember, Teams: []string{"engineering"}}})
 	wantStatus(t, r, http.StatusOK, "")
 	if got := r.object(t); got["state"] != "pending" || got["role"] != "member" {
@@ -235,7 +236,7 @@ func TestTeamMembershipWrites(t *testing.T) { // PUT, DELETE /orgs/{org}/teams/{
 	f.refused(t, http.MethodPut, world.Owner, path+world.Erin, "", http.StatusOK)
 
 	// Bob leaves; frank was never in it.
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Bob, path+world.Bob, "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Bob, path+world.Bob, "") },
 		twintest.Want{Actor: world.Bob, Payload: orgdomain.TeamMemberRemoved{Org: world.Org, Team: "engineering", Member: world.Bob}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	f.refused(t, http.MethodDelete, world.Owner, path+world.Frank, "", http.StatusNoContent)
@@ -265,8 +266,8 @@ func TestTeamMembershipWrites(t *testing.T) { // PUT, DELETE /orgs/{org}/teams/{
 	}
 	// Under GitHub's lifetime carol's invitation (April 2025) has expired,
 	// so she is invited afresh, with the team.
-	f.append(`{"actor":"twin","type":"invitation_limits_set","payload":{"lifetime":604800}}`)
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+world.Carol, "") },
+	f.tell(write.By("twin", orgdomain.InvitationLimitsSet{Lifetime: new(604800)}))
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+world.Carol, "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberInvited{Org: world.Org, Invitee: world.Carol, Role: orgdomain.RoleMember, Teams: []string{"engineering"}}})
 	wantStatus(t, r, http.StatusOK, "")
 	if r.object(t)["state"] != "pending" {
@@ -278,7 +279,7 @@ func TestTeamRepoWrites(t *testing.T) { // PUT, DELETE /orgs/{org}/teams/{team_s
 	f := newBase(t)
 	const path = "/orgs/acme/teams/engineering/repos/"
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+"acme/ops", `{"permission":"push"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+"acme/ops", `{"permission":"push"}`) },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamRepoAdded{Org: world.Org, Team: "engineering", Repo: "acme/ops", Permission: orgdomain.Write}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	if g := f.get(world.Owner, path+"acme/ops"); g.Status != http.StatusNoContent {
@@ -286,7 +287,7 @@ func TestTeamRepoWrites(t *testing.T) { // PUT, DELETE /orgs/{org}/teams/{team_s
 	}
 	f.refused(t, http.MethodPut, world.Owner, path+"acme/ops", `{"permission":"push"}`, http.StatusNoContent)
 	// No permission is the team's, pull.
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+"acme/ops", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+"acme/ops", "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamRepoAdded{Org: world.Org, Team: "engineering", Repo: "acme/ops", Permission: orgdomain.Read}})
 	wantStatus(t, r, http.StatusNoContent, "")
 
@@ -303,7 +304,7 @@ func TestTeamRepoWrites(t *testing.T) { // PUT, DELETE /orgs/{org}/teams/{team_s
 		t.Run(name, func(t *testing.T) { f.refused(t, http.MethodPut, c.login, path+c.repo, c.body, c.status) })
 	}
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Alice, path+"acme/ops", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Alice, path+"acme/ops", "") },
 		twintest.Want{Actor: world.Alice, Payload: orgdomain.TeamRepoRemoved{Org: world.Org, Team: "engineering", Repo: "acme/ops"}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	f.refused(t, http.MethodDelete, world.Alice, path+"acme/ops", "", http.StatusNoContent)

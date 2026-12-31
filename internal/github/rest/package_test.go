@@ -1,19 +1,19 @@
 package rest
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The packages story (docs/base-world.md#packages) over REST. Every rule here is
@@ -33,33 +33,22 @@ const (
 // read:packages, and an App installed on acme with packages: read.
 func newPackages(t *testing.T) *fixture {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Stories(t, world.StoryPackages)
+	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 	for _, v := range packageUsers() {
-		f.event(v, orgdomain.TokenIssued{Token: v + "-packages", Login: v, Scopes: []string{"read:packages"}})
+		f.does(v, orgdomain.TokenIssued{Token: v + "-packages", Login: v, Scopes: []string{"read:packages"}})
 	}
 	perms := map[string]string{"metadata": "read", "packages": "read"}
-	f.event(world.Owner, orgdomain.AppRegistered{Slug: "puller", Name: "Puller", Owner: world.Org, Permissions: perms})
-	installation := f.event(world.Owner, orgdomain.AppInstalled{App: "puller", Org: world.Org, Selection: orgdomain.SelectionAll, Permissions: perms})
-	f.event(orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "packages-app-token", Login: "puller" + orgdomain.BotSuffix, Installation: installation})
+	f.does(world.Owner, orgdomain.AppRegistered{Slug: "puller", Name: "Puller", Owner: world.Org, Permissions: perms})
+	installation := f.does(world.Owner, orgdomain.AppInstalled{App: "puller", Org: world.Org, Selection: orgdomain.SelectionAll, Permissions: perms})
+	f.does(orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "packages-app-token", Login: "puller" + orgdomain.BotSuffix, Installation: installation})
 	return f
 }
 
-// event appends one, and returns its sequence number.
-func (f *fixture) event(actor string, p eventlog.Payload) int64 {
+// does writes one, and returns its sequence number.
+func (f *fixture) does(actor string, p write.Payload) int64 {
 	f.t.Helper()
-	line, err := json.Marshal(map[string]any{"actor": actor, "type": p.EventType(), "payload": p})
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	events, _, err := f.tw.Append(strings.NewReader(string(line)))
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	return events[0].Seq
+	return f.tell(write.By(actor, p))[0].Seq
 }
 
 // packageUsers are the base world's viewers who are users.
@@ -90,13 +79,13 @@ func (f *fixture) sharePackages() {
 	// dave, whom acme/billing has as an outside collaborator, is one of the
 	// depot too; engineering (owen, alice, bob, and mia through platform) and dana
 	// are given a package each.
-	f.event(world.Owner, orgdomain.CollaboratorAdded{Repo: world.RepoDepot, User: world.Dave, Permission: orgdomain.Read})
-	f.event(world.Owner, pkgdomain.PackageAccessGranted{Kind: pkgdomain.Container, Package: world.PackageSigner, Team: "engineering", Role: pkgdomain.RoleRead})
-	f.event(world.Frank, pkgdomain.PackageAccessGranted{Kind: pkgdomain.Container, Package: world.PackageShell, User: world.Erin, Role: pkgdomain.RoleRead})
-	f.event(world.Frank, pkgtest.NPM(npmKit, "1.0.0", "", "kit"))
-	f.event(world.Frank, pkgdomain.PackageAccessGranted{Kind: pkgdomain.NPM, Package: npmKit, User: world.Erin, Role: pkgdomain.RoleRead})
-	f.event(world.Owner, pkgtest.NPM("@acme/house", "1.0.0", "", "house"))
-	f.event(world.Owner, pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.NPM, Package: "@acme/house", Visibility: pkgdomain.Internal})
+	f.does(world.Owner, orgdomain.CollaboratorAdded{Repo: world.RepoDepot, User: world.Dave, Permission: orgdomain.Read})
+	f.does(world.Owner, pkgdomain.PackageAccessGranted{Kind: pkgdomain.Container, Package: world.PackageSigner, Team: "engineering", Role: pkgdomain.RoleRead})
+	f.does(world.Frank, pkgdomain.PackageAccessGranted{Kind: pkgdomain.Container, Package: world.PackageShell, User: world.Erin, Role: pkgdomain.RoleRead})
+	f.does(world.Frank, pkgtest.NPM(npmKit, "1.0.0", "", "kit"))
+	f.does(world.Frank, pkgdomain.PackageAccessGranted{Kind: pkgdomain.NPM, Package: npmKit, User: world.Erin, Role: pkgdomain.RoleRead})
+	f.does(world.Owner, pkgtest.NPM("@acme/house", "1.0.0", "", "house"))
+	f.does(world.Owner, pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.NPM, Package: "@acme/house", Visibility: pkgdomain.Internal})
 }
 
 // TestWhoReadsPackages: every user of the base world, over each owner's form of
@@ -186,8 +175,8 @@ func packageReads() map[string]string {
 func TestCredentialsForPackages(t *testing.T) {
 	t.Parallel()
 	f := newPackages(t)
-	f.event(world.Bob, orgdomain.TokenIssued{Token: "bob-writes", Login: world.Bob, Scopes: []string{"write:packages"}})
-	f.event(world.Bob, orgdomain.TokenIssued{Token: "bob-deletes", Login: world.Bob, Scopes: []string{"delete:packages"}})
+	f.does(world.Bob, orgdomain.TokenIssued{Token: "bob-writes", Login: world.Bob, Scopes: []string{"write:packages"}})
+	f.does(world.Bob, orgdomain.TokenIssued{Token: "bob-deletes", Login: world.Bob, Scopes: []string{"delete:packages"}})
 	for path, does := range packageReads() {
 		for _, version := range []string{"2022-11-28", "2026-03-10"} {
 			ask := func(as string) reply { return f.get(as, path, versionHeader, version) }
@@ -275,7 +264,7 @@ func TestPackageBodies(t *testing.T) {
 func TestNPMPackageBodies(t *testing.T) {
 	t.Parallel()
 	f := newPackages(t)
-	f.event(world.Frank, pkgtest.NPM(npmKit, "1.0.0", "", "kit"))
+	f.does(world.Frank, pkgtest.NPM(npmKit, "1.0.0", "", "kit"))
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
 		get := func(as, path string) map[string]any {
 			r := f.get(withScope(as), path, versionHeader, version)
@@ -336,7 +325,7 @@ func wantFields(t *testing.T, o map[string]any, keys string, values map[string]a
 func TestPackageOfAHiddenRepository(t *testing.T) {
 	t.Parallel()
 	f := newPackages(t)
-	f.event(world.Owner, pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.Container, Package: world.PackageServer, Visibility: pkgdomain.Public})
+	f.does(world.Owner, pkgdomain.PackageVisibilityChanged{Kind: pkgdomain.Container, Package: world.PackageServer, Visibility: pkgdomain.Public})
 	for v, shown := range map[string]bool{world.Dana: true, world.Erin: false} {
 		r := f.get(withScope(v), "/orgs/acme/packages/container/depot%2Fserver")
 		wantStatus(t, r, http.StatusOK, "")
@@ -428,16 +417,16 @@ func TestUserPackagePages(t *testing.T) {
 // copyImage pushes every manifest of a package again, as another's.
 func (f *fixture) copyImage(from, to, by string) {
 	f.t.Helper()
-	for _, ev := range f.tw.EventsAfter(0) {
-		if p, ok := ev.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == from {
+	for _, w := range twintest.Told(f.t, world.StoryPackages) {
+		if p, ok := w.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == from {
 			p.Package = to
-			f.event(by, p)
+			f.does(by, p)
 		}
 	}
 }
 
 // TestPackageQueries: the filters, and what each operation refuses.
-func TestPackageQueries(t *testing.T) { //nolint:funlen // a table
+func TestPackageQueries(t *testing.T) {
 	t.Parallel()
 	f := newPackages(t)
 	list := "/orgs/acme/packages" + asContainers

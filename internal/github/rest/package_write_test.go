@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -19,7 +19,7 @@ const (
 	npmVault      = "@acme/vault" // linked to nothing
 )
 
-// kindOf is the type of the package with an event's name for it.
+// kindOf is the type of the package with a write's name for it.
 func kindOf(name string) pkgdomain.Kind {
 	if strings.HasPrefix(name, "@") {
 		return pkgdomain.NPM
@@ -42,7 +42,7 @@ func newDeleters(t *testing.T) *fixture {
 	t.Helper()
 	f := newPackages(t)
 	for _, v := range packageUsers() {
-		f.event(v, orgdomain.TokenIssued{Token: v + "-all", Login: v, Scopes: []string{"write:packages", "delete:packages"}})
+		f.does(v, orgdomain.TokenIssued{Token: v + "-all", Login: v, Scopes: []string{"write:packages", "delete:packages"}})
 	}
 	return f
 }
@@ -54,10 +54,10 @@ func withAll(login string) string { return "token:" + login + "-all" }
 // reads it.
 func (f *fixture) administerPackages() {
 	f.t.Helper()
-	f.event(world.Owner, pkgtest.NPM(npmVault, "1.0.0", "", "vault"))
-	f.event(world.Frank, pkgtest.NPM(npmKit, "1.0.0", "", "kit"))
+	f.does(world.Owner, pkgtest.NPM(npmVault, "1.0.0", "", "vault"))
+	f.does(world.Frank, pkgtest.NPM(npmKit, "1.0.0", "", "kit"))
 	grant := func(by, name, to string, role pkgdomain.Role) {
-		f.event(by, pkgdomain.PackageAccessGranted{Kind: kindOf(name), Package: name, User: to, Role: role})
+		f.does(by, pkgdomain.PackageAccessGranted{Kind: kindOf(name), Package: name, User: to, Role: role})
 	}
 	grant(world.Owner, npmVault, world.Alice, pkgdomain.RoleAdmin)
 	grant(world.Owner, npmVault, world.Bob, pkgdomain.RoleWrite)
@@ -108,11 +108,11 @@ func TestWhoDeletesPackages(t *testing.T) {
 				if reads {
 					status = http.StatusForbidden
 				}
-				twintest.WantNothingAppended(t, f.tw, func() { wantStatus(t, send(http.MethodDelete, c.base), status, "") })
+				twintest.WantNoWrite(t, f.tw, func() { wantStatus(t, send(http.MethodDelete, c.base), status, "") })
 				// Deleted, it is there for nobody but who may restore it.
-				f.event(owner, pkgdomain.PackageDeleted{Kind: kind, Package: c.full})
+				f.does(owner, pkgdomain.PackageDeleted{Kind: kind, Package: c.full})
 				wantStatus(t, send(http.MethodPost, c.base+"/restore"), http.StatusNotFound, msgNotFound)
-				f.event(owner, pkgdomain.PackageRestored{Kind: kind, Package: c.full})
+				f.does(owner, pkgdomain.PackageRestored{Kind: kind, Package: c.full})
 				continue
 			}
 			for _, step := range []struct {
@@ -123,7 +123,7 @@ func TestWhoDeletesPackages(t *testing.T) {
 				{http.MethodPost, c.base + "/restore", twintest.Want{Actor: v, Payload: pkgdomain.PackageRestored{Kind: kind, Package: c.full}}},
 			} {
 				var r reply
-				twintest.WantAppended(t, f.tw, func() { r = send(step.method, step.path) }, step.want)
+				twintest.WantWrites(t, f.tw, func() { r = send(step.method, step.path) }, step.want)
 				if r.Status != http.StatusNoContent || r.Raw != "" {
 					t.Errorf("%s: %s %s: %d %s", v, step.method, step.path, r.Status, r.Raw)
 				}
@@ -142,7 +142,7 @@ func TestCredentialsForDeletes(t *testing.T) {
 	f := newPackages(t)
 	scopes := map[string][]string{"none": {}, "repo": {"repo"}, "read": {"read:packages"}, "write": {"write:packages"}, "delete": {"delete:packages"}, "both": {"read:packages", "delete:packages"}}
 	for name, s := range scopes {
-		f.event(world.Owner, orgdomain.TokenIssued{Token: "owen-" + name, Login: world.Owner, Scopes: s})
+		f.does(world.Owner, orgdomain.TokenIssued{Token: "owen-" + name, Login: world.Owner, Scopes: s})
 	}
 	for _, op := range packageWrites() {
 		for _, version := range []string{"2022-11-28", "2026-03-10"} {
@@ -185,7 +185,7 @@ func packageWrites() []packageWrite {
 
 // TestDeletedVersions: what each read says of a deleted version, and what isn't
 // settled, by the question's number.
-func TestDeletedVersions(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestDeletedVersions(t *testing.T) {
 	t.Parallel()
 	f := newDeleters(t)
 	const cli = "/orgs/acme/packages/container/cli"
@@ -230,9 +230,9 @@ func TestDeletedVersions(t *testing.T) { //nolint:funlen // one story, each step
 
 	// Published again meanwhile, its place is taken; deleted again, there are two
 	// of the digest, and each has its ID.
-	for _, ev := range f.tw.EventsAfter(0) {
-		if p, ok := ev.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Manifest.Digest.String() == name(1) {
-			f.event(world.Owner, p)
+	for _, w := range twintest.Told(t, world.StoryPackages) {
+		if p, ok := w.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Manifest.Digest.String() == name(1) {
+			f.does(world.Owner, p)
 			break
 		}
 	}
@@ -248,7 +248,7 @@ func TestDeletedVersions(t *testing.T) { //nolint:funlen // one story, each step
 	}
 
 	// Downloads keep a public one.
-	f.event(orgdomain.HarnessActor, pkgdomain.PackageDownloadsRecorded{Kind: kindContainer, Package: world.PackageCLI, Version: name(1), Downloads: pkgdomain.MaxDeletableDownloads + 1})
+	f.does(orgdomain.HarnessActor, pkgdomain.PackageDownloadsRecorded{Kind: kindContainer, Package: world.PackageCLI, Version: name(1), Downloads: pkgdomain.MaxDeletableDownloads + 1})
 	wantDeclined(t, send(http.MethodDelete, at(1)), "K19")
 	wantDeclined(t, send(http.MethodDelete, cli), "K19")
 	done(http.MethodDelete, at(2))
@@ -258,10 +258,10 @@ func TestDeletedVersions(t *testing.T) { //nolint:funlen // one story, each step
 	was := listed(server + "/versions")
 	first := fmt.Sprintf("%s/versions/%.0f", server, was[2]["id"])
 	done(http.MethodDelete, first)
-	for _, ev := range f.tw.EventsAfter(0) {
-		if p, ok := ev.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == world.PackageServer && p.Tag == "1.1" {
+	for _, w := range twintest.Told(t, world.StoryPackages) {
+		if p, ok := w.Payload.(pkgdomain.ContainerManifestPushed); ok && p.Package == world.PackageServer && p.Tag == "1.1" {
 			p.Tag = "1.0"
-			f.event(world.Owner, p)
+			f.does(world.Owner, p)
 		}
 	}
 	wantDeclined(t, send(http.MethodPost, first+"/restore"), "K32")
@@ -293,16 +293,16 @@ func TestDeletedNPMVersions(t *testing.T) {
 	if len(gone) != 1 || gone[0]["id"] != all[2]["id"] || gone[0]["deleted_at"] == nil {
 		t.Fatalf("deleted: %v", gone)
 	}
-	f.event(world.Owner, pkgdomain.NPMTagSet{Package: world.NPMLabel, Tag: "stable", Version: "1.1.0"})
+	f.does(world.Owner, pkgdomain.NPMTagSet{Package: world.NPMLabel, Tag: "stable", Version: "1.1.0"})
 	wantDeclined(t, send(http.MethodPost, at(2)+"/restore"), "K32")
-	f.event(world.Owner, pkgdomain.NPMTagRemoved{Package: world.NPMLabel, Tag: "stable"})
+	f.does(world.Owner, pkgdomain.NPMTagRemoved{Package: world.NPMLabel, Tag: "stable"})
 	wantStatus(t, send(http.MethodPost, at(2)+"/restore"), http.StatusNoContent, "")
 	wantDeclined(t, send(http.MethodPost, at(2)+"/restore"), "K19") // it isn't deleted
 	if now := list(""); fmt.Sprint(now[2]) != fmt.Sprint(all[2]) {
 		t.Errorf("restored %v, and it was %v", now[2], all[2])
 	}
 
-	f.event(orgdomain.HarnessActor, pkgdomain.PackageDownloadsRecorded{Kind: pkgdomain.NPM, Package: world.NPMLabel, Version: "1.0.0", Downloads: pkgdomain.MaxDeletableDownloads + 1})
+	f.does(orgdomain.HarnessActor, pkgdomain.PackageDownloadsRecorded{Kind: pkgdomain.NPM, Package: world.NPMLabel, Version: "1.0.0", Downloads: pkgdomain.MaxDeletableDownloads + 1})
 	wantDeclined(t, send(http.MethodDelete, at(2)), "K19")
 	wantDeclined(t, send(http.MethodDelete, label), "K19")
 	wantDeclined(t, send(http.MethodDelete, "/orgs/acme/packages/npm/pallet/versions/"+f.aVersion(world.Owner, "/orgs/acme/packages/npm/pallet")), "K3")

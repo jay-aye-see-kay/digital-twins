@@ -1,14 +1,16 @@
 package main
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func checkCases(g *ghViewer) []ghCase {
@@ -37,7 +39,7 @@ func checkCases(g *ghViewer) []ghCase {
 func TestConsumerRunsGhPrChecks(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
+	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -51,10 +53,13 @@ func TestConsumerRunsGhPrChecks(t *testing.T) {
 		Head  struct{ SHA string }
 	}
 	g.restJSON("/repos/acme/api/pulls/3", &pr)
-	g.postFixture("/_twin/events", http.StatusOK, strings.Join([]string{
-		`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"},{"context":"tests"}]}}}}`,
-		`{"actor":"alice","type":"pr_review_requested","payload":{"repo":"acme/api","number":3,"reviewer":"bob"}}`,
-	}, "\n"))
+	g.tell(
+		write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: world.RepoAPI, Pattern: "main", Rule: prdomain.ProtectionRule{
+			Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true},
+			Checks:  &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "tests"}}},
+		}}),
+		write.By("alice", prdomain.PRReviewRequested{Repo: world.RepoAPI, Number: 3, Reviewer: "bob"}),
+	)
 
 	// #3 starts with a passing ci/build and a failing optional ci/lint.
 	g.reportCheckRun(pr.Head.SHA, "failure")
@@ -83,8 +88,7 @@ func TestConsumerRunsGhPrChecks(t *testing.T) {
 	// Replace main's rule with an App-bound required check for #11. Both
 	// workflow events have a build job, and of the two runs of the workflow only the newest
 	// counts; its lint job isn't required.
-	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(
-		`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"build","app_id":%d}]}}}}`, orgdomain.ActionsAppID))
+	g.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "build", AppID: new(orgdomain.ActionsAppID)}}}}}))
 	ghCase{args: append(actionsCheckArgs(), "--required"), check: func(g *ghViewer, out string) {
 		wantActionsChecks(g, out, []string{"pull_request"}, "build")
 	}}.verify(g)
@@ -157,7 +161,20 @@ func wantGhOutput(g *ghViewer, out string, snippets ...string) {
 
 func (g *ghViewer) reportCheckRun(sha, conclusion string) {
 	g.t.Helper()
-	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_run_created","payload":{"repo":"acme/api","head_sha":%q,"name":"tests","status":"completed","conclusion":%q}}`, sha, conclusion))
+	g.tell(write.By("acme-ci[bot]", prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: sha, Name: "tests", Status: prdomain.CheckCompleted, Conclusion: prdomain.CheckConclusion(conclusion)}))
+}
+
+func (g *ghViewer) tell(drafts ...write.Draft) {
+	g.t.Helper()
+	tell(g.t, "http://"+g.addr, drafts...)
+}
+
+// jobEnds has a job that failed or succeeded say so, with more members of the report as JSON.
+func (g *ghViewer) jobEnds(id int64, conclusion prdomain.CheckConclusion, members string) {
+	g.t.Helper()
+	p := twintest.JSON[prdomain.CheckRunUpdated](g.t, "{"+members+"}")
+	p.Repo, p.Run, p.Conclusion, p.Runner = world.RepoAPI, id, conclusion, &prdomain.JobRunner{ID: 1, Name: "GitHub Actions 1", GroupName: "GitHub Actions"}
+	g.tell(write.By("github-actions[bot]", p))
 }
 
 func (g *ghViewer) postFixture(path string, status int, body string) {

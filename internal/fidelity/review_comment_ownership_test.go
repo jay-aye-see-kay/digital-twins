@@ -8,15 +8,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The review comment writes (milestone 4): pulls/create-review-comment and
-// pulls/create-reply-for-review-comment each append review_submitted with
-// one comment, which pulls/create-review and pulls/submit-review append
+// pulls/create-reply-for-review-comment each write review_submitted with
+// one comment, which pulls/create-review and pulls/submit-review write
 // too, so each claims only the acts lab/review_sources.go attributes to it.
 
 var reviewCommentsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+/comments$`)
@@ -30,13 +30,13 @@ func TestReviewCommentOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claim := claimed(map[string][]eventlog.Type{"pulls/create-review-comment": {prdomain.TypeReviewSubmitted}})
-	seed, changed := plan.Without(scReviewExtras, claim)
+	claim := claimed(map[string][]write.Type{"pulls/create-review-comment": {prdomain.TypeReviewSubmitted}})
+	left, changed := plan.Without(scReviewExtras, claim)
 	if !changed {
 		t.Fatal("nothing moved")
 	}
 	want := []string{"review_submitted 2026-12-02T04:09:25Z", "review_submitted 2026-12-02T04:09:38Z"}
-	if removed := removedTypes(t, plan.Seed(), seed); !slices.Equal(removed, want) {
+	if removed := removedTypes(t, plan.Writes(), left); !slices.Equal(removed, want) {
 		t.Errorf("removed %v, want %v", removed, want)
 	}
 	if _, changed := plan.Without(scPRBumps, claim); changed {
@@ -111,12 +111,12 @@ func TestReviewReplyOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claim := claimed(map[string][]eventlog.Type{"pulls/create-reply-for-review-comment": {prdomain.TypeReviewSubmitted}})
-	seed, changed := plan.Without(scPRBumps, claim)
+	claim := claimed(map[string][]write.Type{"pulls/create-reply-for-review-comment": {prdomain.TypeReviewSubmitted}})
+	left, changed := plan.Without(scPRBumps, claim)
 	if !changed {
 		t.Fatal("nothing moved")
 	}
-	if removed := removedTypes(t, plan.Seed(), seed); !slices.Equal(removed, []string{"review_submitted 2026-11-29T03:51:35Z"}) {
+	if removed := removedTypes(t, plan.Writes(), left); !slices.Equal(removed, []string{"review_submitted 2026-11-29T03:51:35Z"}) {
 		t.Errorf("removed %v, want only the reply at 03:51:35", removed)
 	}
 	if _, changed := plan.Without(scReviewExtras, claim); changed {
@@ -192,8 +192,8 @@ var (
 )
 
 // reviewEditOps are card 126's operations, with the type each claims.
-func reviewEditOps() map[string][]eventlog.Type {
-	return map[string][]eventlog.Type{
+func reviewEditOps() map[string][]write.Type {
+	return map[string][]write.Type{
 		"pulls/update-review-comment": {prdomain.TypeReviewCommentEdited},
 		"pulls/delete-review-comment": {prdomain.TypeReviewCommentDeleted},
 		"pulls/update-review":         {prdomain.TypeReviewEdited},
@@ -210,7 +210,7 @@ func TestReviewEditOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	claim := claimed(reviewEditOps())
-	seed, changed := plan.Without(scPRBumps, claim)
+	left, changed := plan.Without(scPRBumps, claim)
 	if !changed {
 		t.Fatal("nothing moved")
 	}
@@ -219,7 +219,7 @@ func TestReviewEditOwnership(t *testing.T) {
 		"review_comment_edited 2026-11-29T03:51:57Z",
 		"review_edited 2026-11-29T03:52:04Z",
 	}
-	removed := removedTypes(t, plan.Seed(), seed)
+	removed := removedTypes(t, plan.Writes(), left)
 	slices.Sort(removed)
 	if !slices.Equal(removed, want) {
 		t.Errorf("removed %v, want %v", removed, want)

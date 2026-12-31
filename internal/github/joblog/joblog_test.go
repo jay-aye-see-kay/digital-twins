@@ -11,9 +11,10 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
@@ -24,42 +25,33 @@ const (
 	second = "2026-01-02T03:05:05.0000000Z "
 )
 
-// shelf is a store for logs, by their text.
+// shelf is a state for logs, by their text.
 type shelf struct {
 	t     *testing.T
-	store *blob.Store
+	store *blobtest.State
 }
 
 func newShelf(t *testing.T) shelf {
 	t.Helper()
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	return shelf{t, store}
+	return shelf{t, blobtest.New(t)}
 }
 
-func (s shelf) log(text string) *prproj.LogBlob {
+func (s shelf) log(text string) *prdb.LogBlob {
 	s.t.Helper()
 	r := blob.NewRef([]byte(text))
-	if err := s.store.Put(r.Digest, r.Size, strings.NewReader(text)); err != nil {
+	if err := s.store.Keep(r); err != nil {
 		s.t.Fatal(err)
 	}
-	return &prproj.LogBlob{Digest: r.Digest, Size: r.Size}
+	return &prdb.LogBlob{Digest: r.Digest, Size: r.Size}
 }
 
 // ran is a job that passed, with a step a minute for each text.
-func (s shelf) ran(id int64, name string, texts ...string) prproj.JobLog {
+func (s shelf) ran(id int64, name string, texts ...string) prdb.JobLog {
 	at := start()
-	j := prproj.JobLog{JobID: id, Name: name, Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess, Ran: true, StartedAt: &at, RanFor: start(), Kept: joblog.Retention}
+	j := prdb.JobLog{JobID: id, Name: name, Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess, Ran: true, StartedAt: &at, RanFor: start(), Kept: joblog.Retention}
 	for i, text := range texts {
 		began := start().Add(time.Duration(i) * time.Minute)
-		j.Steps = append(j.Steps, prproj.StepLog{
+		j.Steps = append(j.Steps, prdb.StepLog{
 			Name: "step " + text[:min(1, len(text))], Number: i + 1, Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess, StartedAt: &began,
 			Log: s.log(text),
 		})
@@ -98,7 +90,7 @@ func TestLines(t *testing.T) {
 				t.Fatal(err)
 			}
 			var got strings.Builder
-			if err := errors.Join(joblog.Check(s.store, parts), joblog.Write(&got, s.store, parts)); err != nil {
+			if err := errors.Join(joblog.Check(s.store.Source, parts), joblog.Write(&got, s.store.Source, parts)); err != nil {
 				t.Fatal(err)
 			}
 			if got.String() != c.want {
@@ -126,7 +118,7 @@ func TestArchiveNames(t *testing.T) {
 		s := newShelf(t)
 		j := s.ran(1, name, "a")
 		j.Steps[0].Name = "Run actions/checkout@v4"
-		files, err := joblog.Archive([]prproj.JobLog{j}, true, start())
+		files, err := joblog.Archive([]prdb.JobLog{j}, true, start())
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -148,12 +140,12 @@ func TestArchive(t *testing.T) {
 	skipped.Ran, skipped.Conclusion, never.Ran, never.Conclusion = false, prdomain.ConclusionSkipped, false, prdomain.ConclusionCancelled
 	build := s.ran(1, "build", "a\n", "", "b\n")
 	build.Steps[1].Log, build.Steps[1].Conclusion = nil, prdomain.ConclusionSkipped
-	files, err := joblog.Archive([]prproj.JobLog{build, skipped, whole, never}, true, start())
+	files, err := joblog.Archive([]prdb.JobLog{build, skipped, whole, never}, true, start())
 	if err != nil {
 		t.Fatal(err)
 	}
 	var one, two bytes.Buffer
-	if err := errors.Join(joblog.WriteArchive(&one, s.store, files), joblog.WriteArchive(&two, s.store, files)); err != nil {
+	if err := errors.Join(joblog.WriteArchive(&one, s.store.Source, files), joblog.WriteArchive(&two, s.store.Source, files)); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(one.Bytes(), two.Bytes()) {
@@ -187,18 +179,18 @@ func TestArchive(t *testing.T) {
 func TestNoLog(t *testing.T) {
 	t.Parallel()
 	s := newShelf(t)
-	job := func(change func(*prproj.JobLog)) prproj.JobLog {
+	job := func(change func(*prdb.JobLog)) prdb.JobLog {
 		j := s.ran(1, "build", "a", "b")
 		change(&j)
 		return j
 	}
-	same := func(*prproj.JobLog) {}
-	untold := func(j *prproj.JobLog) { j.Steps[0].Log, j.Steps[1].Log = nil, nil }
-	deleted := func(j *prproj.JobLog) { untold(j); j.Deleted = true }
-	never := func(j *prproj.JobLog) { untold(j); j.Ran = false }
+	same := func(*prdb.JobLog) {}
+	untold := func(j *prdb.JobLog) { j.Steps[0].Log, j.Steps[1].Log = nil, nil }
+	deleted := func(j *prdb.JobLog) { untold(j); j.Deleted = true }
+	never := func(j *prdb.JobLog) { untold(j); j.Ran = false }
 	later := start().Add(joblog.Retention)
 	for name, c := range map[string]struct {
-		job       prproj.JobLog
+		job       prdb.JobLog
 		now       time.Time
 		one, step error // of the job's log, and of its second step's
 		archive   error
@@ -206,22 +198,22 @@ func TestNoLog(t *testing.T) {
 		"there":           {job(same), later.Add(-time.Second), nil, nil, nil},
 		"expired":         {job(same), later, joblog.ErrExpired, joblog.ErrExpired, joblog.ErrExpired},
 		"none told":       {job(untold), start(), joblog.ErrUntold, joblog.ErrUntold, joblog.ErrUntold},
-		"one step untold": {job(func(j *prproj.JobLog) { j.Steps[1].Log = nil }), start(), joblog.ErrUntold, joblog.ErrUntold, joblog.ErrUntold},
-		"told whole":      {job(func(j *prproj.JobLog) { untold(j); j.Whole = s.log("a") }), start(), nil, joblog.ErrUntold, nil},
-		"a skipped step": {job(func(j *prproj.JobLog) { j.Steps[1].Log, j.Steps[1].Conclusion = nil, prdomain.ConclusionSkipped }), start(),
+		"one step untold": {job(func(j *prdb.JobLog) { j.Steps[1].Log = nil }), start(), joblog.ErrUntold, joblog.ErrUntold, joblog.ErrUntold},
+		"told whole":      {job(func(j *prdb.JobLog) { untold(j); j.Whole = s.log("a") }), start(), nil, joblog.ErrUntold, nil},
+		"a skipped step": {job(func(j *prdb.JobLog) { j.Steps[1].Log, j.Steps[1].Conclusion = nil, prdomain.ConclusionSkipped }), start(),
 			nil, joblog.ErrNone, nil},
 		"deleted":   {job(deleted), start(), joblog.ErrNone, joblog.ErrNone, joblog.ErrNone},
 		"never ran": {job(never), start(), joblog.ErrNone, joblog.ErrNone, joblog.ErrUntold},
 		// There never was a log of the job's, and what there was of the run has gone.
 		"never ran, long ago": {job(never), later, joblog.ErrNone, joblog.ErrNone, joblog.ErrExpired},
 		"deleted, long ago":   {job(deleted), later, joblog.ErrNone, joblog.ErrNone, joblog.ErrNone},
-		"goes on":             {job(func(j *prproj.JobLog) { j.Status = prdomain.CheckInProgress }), start(), joblog.ErrNone, joblog.ErrNone, joblog.ErrNone},
-		"a parent":            {job(func(j *prproj.JobLog) { j.Name = "../" }), start(), nil, nil, joblog.ErrUntold},
-		"no letters":          {job(func(j *prproj.JobLog) { j.Name = "/" }), start(), nil, nil, joblog.ErrUntold},
+		"goes on":             {job(func(j *prdb.JobLog) { j.Status = prdomain.CheckInProgress }), start(), joblog.ErrNone, joblog.ErrNone, joblog.ErrNone},
+		"a parent":            {job(func(j *prdb.JobLog) { j.Name = "../" }), start(), nil, nil, joblog.ErrUntold},
+		"no letters":          {job(func(j *prdb.JobLog) { j.Name = "/" }), start(), nil, nil, joblog.ErrUntold},
 	} {
 		_, one := joblog.Job(c.job, c.now)
 		_, step := joblog.Step(c.job, 2, c.now)
-		_, archive := joblog.Archive([]prproj.JobLog{c.job}, c.job.Status == prdomain.CheckCompleted, c.now)
+		_, archive := joblog.Archive([]prdb.JobLog{c.job}, c.job.Status == prdomain.CheckCompleted, c.now)
 		for what, pair := range map[string][2]error{"job": {one, c.one}, "step": {step, c.step}, "archive": {archive, c.archive}} {
 			if !errors.Is(pair[0], pair[1]) || pair[1] == nil && pair[0] != nil {
 				t.Errorf("%s: the %s's is %v, want %v", name, what, pair[0], pair[1])
@@ -231,8 +223,8 @@ func TestNoLog(t *testing.T) {
 	if _, err := joblog.Step(job(same), 3, start()); !errors.Is(err, joblog.ErrNone) {
 		t.Errorf("a step there isn't: %v", err)
 	}
-	a, b := job(same), job(func(j *prproj.JobLog) { j.Name = "bu/ild" })
-	if _, err := joblog.Archive([]prproj.JobLog{a, b}, true, start()); !errors.Is(err, joblog.ErrUntold) {
+	a, b := job(same), job(func(j *prdb.JobLog) { j.Name = "bu/ild" })
+	if _, err := joblog.Archive([]prdb.JobLog{a, b}, true, start()); !errors.Is(err, joblog.ErrUntold) {
 		t.Errorf("two jobs of one folder: %v", err)
 	}
 }

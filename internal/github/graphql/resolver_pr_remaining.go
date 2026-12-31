@@ -8,11 +8,11 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/render"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The rest of milestone 4's GraphQL fields (card 130,
@@ -68,14 +68,14 @@ func (pr pullRequestResolver) UserContentEdits(ctx context.Context, obj *model.P
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "userContentEdits"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.ContentEdit], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.ContentEdit], error) {
 			return pr.r.pulls.IssueContentEdits(ctx, v, id, p)
 		},
 		plainConn[model.UserContentEditEdge, model.UserContentEditConnection](infallible(contentEditModel)))
 }
 
 // Participants are the users taking part: a plain issue's participants and
-// whoever submitted a review (prproj.Reader.IssueParticipants), in the order
+// whoever submitted a review (prdb.Reader.IssueParticipants), in the order
 // they first took part.
 func (pr pullRequestResolver) Participants(ctx context.Context, obj *model.PullRequest, after, before *string, first, last *int) (*model.UserConnection, error) {
 	id, err := pullIssueIDOf(obj.ID)
@@ -84,7 +84,7 @@ func (pr pullRequestResolver) Participants(ctx context.Context, obj *model.PullR
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "participants"), true,
-		func(p projection.PageArgs) (projection.Paged[orgproj.Account], error) {
+		func(p statedb.PageArgs) (statedb.Paged[orgdb.Account], error) {
 			return pr.r.pulls.IssueParticipants(ctx, v, id, p)
 		},
 		plainConn[model.UserEdge, model.UserConnection](infallible(userModel)))
@@ -99,7 +99,7 @@ func (pr pullRequestResolver) AssignedActors(ctx context.Context, obj *model.Pul
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "assignedActors"), true,
-		func(p projection.PageArgs) (projection.Paged[orgproj.Account], error) {
+		func(p statedb.PageArgs) (statedb.Paged[orgdb.Account], error) {
 			return pr.r.pulls.Assignees(ctx, v, id, p)
 		}, assigneeConn())
 }
@@ -109,8 +109,8 @@ func (pr pullRequestResolver) AssignedActors(ctx context.Context, obj *model.Pul
 func (pr pullRequestResolver) SuggestedActors(ctx context.Context, obj *model.PullRequest, after, before *string, first, last *int, query *string) (*model.AssigneeConnection, error) {
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "suggestedActors"), false,
-		func(p projection.PageArgs) (projection.Paged[orgproj.Account], error) {
-			return pr.r.reader.RepoUsers(ctx, v, obj.Repository.NameWithOwner, orgproj.RepoUserQuery{Kind: orgproj.Assignable, Query: deref(query), Page: p})
+		func(p statedb.PageArgs) (statedb.Paged[orgdb.Account], error) {
+			return pr.r.reader.RepoUsers(ctx, v, obj.Repository.NameWithOwner, orgdb.RepoUserQuery{Kind: orgdb.Assignable, Query: deref(query), Page: p})
 		}, assigneeConn())
 }
 
@@ -132,20 +132,20 @@ func (pr pullRequestResolver) HeadRef(ctx context.Context, obj *model.PullReques
 		return nil, err
 	}
 	if p.HeadRepository == nil {
-		return nil, nil //nolint:nilnil // the head repository is gone, or hidden: no ref
+		return nil, nil
 	}
 	return pr.r.branchRef(ctx, p.HeadRepository.ID, p.HeadBranch)
 }
 
 // pull is the pull request a model is of, as the viewer sees it.
-func (pr pullRequestResolver) pull(ctx context.Context, obj *model.PullRequest) (prproj.Pull, error) {
+func (pr pullRequestResolver) pull(ctx context.Context, obj *model.PullRequest) (prdb.Pull, error) {
 	id, err := pullIDOf(obj.ID)
 	if err != nil {
-		return prproj.Pull{}, err
+		return prdb.Pull{}, err
 	}
 	p, err := pr.r.pulls.PullByID(ctx, viewerOf(ctx), id)
 	if err != nil {
-		return prproj.Pull{}, fail(err, fmt.Sprintf(missingPull, obj.Number))
+		return prdb.Pull{}, fail(err, fmt.Sprintf(missingPull, obj.Number))
 	}
 	return p, nil
 }
@@ -175,14 +175,14 @@ func (reviewResolver) BodyText(_ context.Context, obj *model.PullRequestReview) 
 // UserContentEdits is the history of edits of the review's body, newest
 // first: each updatePullRequestReview.
 func (rr reviewResolver) UserContentEdits(ctx context.Context, obj *model.PullRequestReview, after, before *string, first, last *int) (*model.UserContentEditConnection, error) {
-	id, err := entityIDOf(obj.ID, ids.PullRequestReview)
+	on, err := rr.review(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "userContentEdits"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.ContentEdit], error) {
-			return rr.r.pulls.ReviewContentEdits(ctx, v, id, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.ContentEdit], error) {
+			return rr.r.pulls.ReviewContentEdits(ctx, v, on.ID, p)
 		},
 		plainConn[model.UserContentEditEdge, model.UserContentEditConnection](infallible(contentEditModel)))
 }
@@ -219,14 +219,14 @@ func (reviewCommentResolver) BodyText(_ context.Context, obj *model.PullRequestR
 // UserContentEdits is the history of edits of the comment's body, newest
 // first: each updatePullRequestReviewComment.
 func (cr reviewCommentResolver) UserContentEdits(ctx context.Context, obj *model.PullRequestReviewComment, after, before *string, first, last *int) (*model.UserContentEditConnection, error) {
-	id, err := entityIDOf(obj.ID, ids.ReviewComment)
+	on, err := cr.comment(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "userContentEdits"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.ContentEdit], error) {
-			return cr.r.pulls.ReviewCommentContentEdits(ctx, v, id, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.ContentEdit], error) {
+			return cr.r.pulls.ReviewCommentContentEdits(ctx, v, on.ID, p)
 		},
 		plainConn[model.UserContentEditEdge, model.UserContentEditConnection](infallible(contentEditModel)))
 }
@@ -253,16 +253,16 @@ func (tr threadResolver) Repository(ctx context.Context, obj *model.PullRequestR
 
 // pullQueryOf is the query Repository.pullRequests' arguments make, which
 // the other pull request connections take too.
-func pullQueryOf(baseRefName, headRefName *string, labels []string, orderBy *model.IssueOrder, states []model.PullRequestState) prproj.PullQuery {
-	q := prproj.PullQuery{Labels: labels, Base: deref(baseRefName), Head: deref(headRefName), States: statesOf(states)}
+func pullQueryOf(baseRefName, headRefName *string, labels []string, orderBy *model.IssueOrder, states []model.PullRequestState) prdb.PullQuery {
+	q := prdb.PullQuery{Labels: labels, Base: deref(baseRefName), Head: deref(headRefName), States: statesOf(states)}
 	if orderBy != nil {
 		switch orderBy.Field {
 		case model.IssueOrderFieldCreatedAt:
-			q.Sort = prproj.SortCreated
+			q.Sort = prdb.SortCreated
 		case model.IssueOrderFieldUpdatedAt:
-			q.Sort = prproj.SortUpdated
+			q.Sort = prdb.SortUpdated
 		case model.IssueOrderFieldComments:
-			q.Sort = prproj.SortIssueComments
+			q.Sort = prdb.SortIssueComments
 		}
 		q.Descending = orderBy.Direction == model.OrderDirectionDesc
 	}
@@ -272,17 +272,17 @@ func pullQueryOf(baseRefName, headRefName *string, labels []string, orderBy *mod
 // pullConnection serves a connection of pull requests the reader lists, as
 // Repository.pullRequests does: the comment order's cursors can't page
 // (countless).
-func (r *Resolver) pullConnection(ctx context.Context, a connArgs, q prproj.PullQuery, list func(prproj.PullQuery) (projection.Paged[prproj.Pull], error)) (*model.PullRequestConnection, error) {
+func (r *Resolver) pullConnection(ctx context.Context, a connArgs, q prdb.PullQuery, list func(prdb.PullQuery) (statedb.Paged[prdb.Pull], error)) (*model.PullRequestConnection, error) {
 	v := viewerOf(ctx)
-	read := func(p projection.PageArgs) (projection.Paged[prproj.Pull], error) {
+	read := func(p statedb.PageArgs) (statedb.Paged[prdb.Pull], error) {
 		q.Page = p
 		return list(q)
 	}
-	if q.Sort == prproj.SortIssueComments {
+	if q.Sort == prdb.SortIssueComments {
 		read = countless(read)
 	}
 	return serveConn(ctx, a, false, read,
-		plainConn[model.PullRequestEdge, model.PullRequestConnection](func(x prproj.Pull) (*model.PullRequest, error) { return pullModel(x, v) }))
+		plainConn[model.PullRequestEdge, model.PullRequestConnection](func(x prdb.Pull) (*model.PullRequest, error) { return pullModel(x, v) }))
 }
 
 // PullRequests is User.pullRequests: the pull requests the user opened, in
@@ -290,7 +290,7 @@ func (r *Resolver) pullConnection(ctx context.Context, a connArgs, q prproj.Pull
 func (u userResolver) PullRequests(ctx context.Context, obj *model.User, after, baseRefName, before *string, first *int, headRefName *string, labels []string, last *int, orderBy *model.IssueOrder, states []model.PullRequestState) (*model.PullRequestConnection, error) {
 	q := pullQueryOf(baseRefName, headRefName, labels, orderBy, states)
 	q.Creator = obj.Login
-	return u.r.pullConnection(ctx, prArgs(first, last, after, before, "pullRequests"), q, func(q prproj.PullQuery) (projection.Paged[prproj.Pull], error) {
+	return u.r.pullConnection(ctx, prArgs(first, last, after, before, "pullRequests"), q, func(q prdb.PullQuery) (statedb.Paged[prdb.Pull], error) {
 		return u.r.pulls.PullsAcross(ctx, viewerOf(ctx), q)
 	})
 }
@@ -303,7 +303,7 @@ func (l labelResolver) PullRequests(ctx context.Context, obj *model.Label, after
 	}
 	q := pullQueryOf(baseRefName, headRefName, labels, orderBy, states)
 	q.LabelID = id
-	return l.r.pullConnection(ctx, prArgs(first, last, after, before, "pullRequests"), q, func(q prproj.PullQuery) (projection.Paged[prproj.Pull], error) {
+	return l.r.pullConnection(ctx, prArgs(first, last, after, before, "pullRequests"), q, func(q prdb.PullQuery) (statedb.Paged[prdb.Pull], error) {
 		return l.r.pulls.PullsAcross(ctx, viewerOf(ctx), q)
 	})
 }
@@ -317,7 +317,7 @@ func (m milestoneResolver) PullRequests(ctx context.Context, obj *model.Mileston
 	}
 	q := pullQueryOf(baseRefName, headRefName, labels, orderBy, states)
 	q.MilestoneID = id
-	return m.r.pullConnection(ctx, prArgs(first, last, after, before, "pullRequests"), q, func(q prproj.PullQuery) (projection.Paged[prproj.Pull], error) {
+	return m.r.pullConnection(ctx, prArgs(first, last, after, before, "pullRequests"), q, func(q prdb.PullQuery) (statedb.Paged[prdb.Pull], error) {
 		return m.r.pulls.PullsAcross(ctx, viewerOf(ctx), q)
 	})
 }
@@ -347,7 +347,7 @@ func (rr refResolver) AssociatedPullRequests(ctx context.Context, obj *model.Ref
 		return emptyPulls(ctx, a)
 	}
 	q.Head, q.HeadOwner = branch, repo.Owner.Login
-	return rr.r.pullConnection(ctx, a, q, func(q prproj.PullQuery) (projection.Paged[prproj.Pull], error) {
+	return rr.r.pullConnection(ctx, a, q, func(q prdb.PullQuery) (statedb.Paged[prdb.Pull], error) {
 		return rr.r.pulls.Pulls(ctx, v, repo.FullName(), q)
 	})
 }
@@ -356,17 +356,17 @@ func (rr refResolver) AssociatedPullRequests(ctx context.Context, obj *model.Ref
 // as any connection's are.
 func emptyPulls(ctx context.Context, a connArgs) (*model.PullRequestConnection, error) {
 	return serveConn(ctx, a, false,
-		func(projection.PageArgs) (projection.Paged[prproj.Pull], error) {
-			return projection.Paged[prproj.Pull]{}, nil
+		func(statedb.PageArgs) (statedb.Paged[prdb.Pull], error) {
+			return statedb.Paged[prdb.Pull]{}, nil
 		},
-		plainConn[model.PullRequestEdge, model.PullRequestConnection](func(prproj.Pull) (*model.PullRequest, error) {
+		plainConn[model.PullRequestEdge, model.PullRequestConnection](func(prdb.Pull) (*model.PullRequest, error) {
 			return nil, fmt.Errorf("%w: a pull request in an empty list", ErrUnexpected)
 		}))
 }
 
 // AssociatedPullRequests is Commit.associatedPullRequests: the rule REST's
 // list-pull-requests-associated-with-commit follows
-// (prproj.Reader.AssociatedPulls: the merged pull requests that brought a
+// (prdb.Reader.AssociatedPulls: the merged pull requests that brought a
 // commit the default branch holds, else the open and merged ones it is in),
 // oldest first, or by orderBy's time, ties by ID in the same direction,
 // with positional cursors. A fork's commit is not implemented, as on REST.
@@ -395,16 +395,16 @@ func (cr commitResolver) AssociatedPullRequests(ctx context.Context, obj *model.
 		sortPulls(pulls, *orderBy)
 	}
 	return serveConn(ctx, prArgs(first, last, after, before, "associatedPullRequests"), true,
-		func(p projection.PageArgs) (projection.Paged[prproj.Pull], error) {
-			return projection.PaginatePositions(pulls, p)
+		func(p statedb.PageArgs) (statedb.Paged[prdb.Pull], error) {
+			return statedb.PaginatePositions(pulls, p)
 		},
-		plainConn[model.PullRequestEdge, model.PullRequestConnection](func(x prproj.Pull) (*model.PullRequest, error) { return pullModel(x, v) }))
+		plainConn[model.PullRequestEdge, model.PullRequestConnection](func(x prdb.Pull) (*model.PullRequest, error) { return pullModel(x, v) }))
 }
 
 // sortPulls orders pull requests by the order's time, ties by ID, both in
 // its direction.
-func sortPulls(pulls []prproj.Pull, o model.PullRequestOrder) {
-	slices.SortStableFunc(pulls, func(a, b prproj.Pull) int {
+func sortPulls(pulls []prdb.Pull, o model.PullRequestOrder) {
+	slices.SortStableFunc(pulls, func(a, b prdb.Pull) int {
 		c := 0
 		switch o.Field {
 		case model.PullRequestOrderFieldCreatedAt:

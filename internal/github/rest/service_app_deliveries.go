@@ -11,9 +11,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
@@ -27,7 +27,7 @@ const (
 	deliveriesPath = "/app/hook/deliveries"
 	paramCursor    = "cursor"
 	// seeDelivery is where a delivery these operations can't show is shown.
-	seeDelivery = "; GET /_twin/webhooks shows it"
+	seeDelivery = "; GET /__control/webhooks shows it"
 )
 
 // appDeliveries are the deliveries of the App whose JWT it is, whatever their
@@ -47,8 +47,8 @@ func (s *service) appDeliveries(ctx context.Context, x *exchange) ([]webhook.Del
 // deliveriesOf are the deliveries of the webhook with the ID, whosever it is.
 func (s *service) deliveriesOf(x *exchange, hook int64) ([]webhook.Delivery, error) {
 	if s.deliveries != nil {
-		if ds, ok := s.deliveries.Of(hook); ok {
-			return ds, nil
+		if ds, ok, err := s.deliveries.Of(hook); ok || err != nil {
+			return ds, err
 		}
 	}
 	return nil, x.notImplemented("webhook deliveries, as the twin was made without a payload renderer")
@@ -204,11 +204,10 @@ func (s *service) AppsGetWebhookDelivery(ctx context.Context, params oas.AppsGet
 // wholeDelivery is one of a webhook's deliveries, with its request and the
 // consumer's response.
 func (s *service) wholeDelivery(x *exchange, all []webhook.Delivery, id int) (*oas.HookDelivery, error) {
-	i := slices.IndexFunc(all, func(d webhook.Delivery) bool { return d.ID == int64(id) })
-	if i < 0 || all[i].State == webhook.Dropped { // GitHub has no sign of that one
-		return nil, x.notFound()
+	d, err := theDelivery(x, all, id)
+	if err != nil {
+		return nil, err
 	}
-	d := all[i]
 	switch {
 	case d.Reason != "":
 		return nil, x.notImplemented(fmt.Sprintf("delivery %d, as %s%s", d.ID, d.Reason, seeDelivery))
@@ -241,14 +240,10 @@ func (s *service) wholeDelivery(x *exchange, all []webhook.Delivery, id int) (*o
 
 // requestPayload is the JSON a delivery's body holds.
 func requestPayload(d webhook.Delivery) (json.RawMessage, error) {
-	body, err := d.Sent()
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrRepresentation, err)
-	}
 	if d.Hook.ContentType != string(orgdomain.HookForm) {
-		return body, nil
+		return d.Body, nil
 	}
-	form, err := url.ParseQuery(string(body))
+	form, err := url.ParseQuery(string(d.Body))
 	if err != nil {
 		return nil, fmt.Errorf("%w: the body of delivery %d: %w", ErrRepresentation, d.ID, err)
 	}
@@ -293,10 +288,19 @@ func (s *service) AppsRedeliverWebhookDelivery(ctx context.Context, params oas.A
 		return nil, err
 	}
 	bot := auth.Viewer(auth.CredentialFrom(ctx).App + orgdomain.BotSuffix)
-	if err := s.command(x, bot, hookdomain.RedeliveryRequested{Delivery: int64(params.DeliveryID)}, x.redeliveryRefusals()); err != nil {
+	if err := s.command(x, bot, hooks.RedeliveryRequested{Delivery: int64(params.DeliveryID)}, x.redeliveryRefusals()); err != nil {
 		return nil, err
 	}
 	return &oas.Accepted{}, nil
+}
+
+// theDelivery is the one with the ID, or a 404.
+func theDelivery(x *exchange, all []webhook.Delivery, id int) (webhook.Delivery, error) {
+	i := slices.IndexFunc(all, func(d webhook.Delivery) bool { return d.ID == int64(id) })
+	if i < 0 || all[i].State == webhook.Dropped { // GitHub has no sign of that one
+		return webhook.Delivery{}, x.notFound()
+	}
+	return all[i], nil
 }
 
 // redeliveryRefusals answer a redelivery that can't be: a delivery there isn't,

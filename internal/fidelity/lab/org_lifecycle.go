@@ -3,9 +3,9 @@ package lab
 import (
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // orgLifecycle is captures/20261209T020633Z-org-lifecycle's writes, each at
@@ -18,10 +18,10 @@ import (
 // 5 s later), removed as a member and invited back again. GitHub removes a
 // member asynchronously: bravo read as active just after the 204 (047 to
 // 049), which may be what went wrong with the cascade.
-// A DELETE that found the invitation already gone (010, 069) is no event.
+// A DELETE that found the invitation already gone (010, 069) is no write.
 func orgLifecycle() []act {
 	at := func(m, s int) time.Time { return time.Date(2026, time.December, 9, 2, m, s, 0, time.UTC) }
-	do := func(actor string, p eventlog.Payload) func(w *story.World) {
+	do := func(actor string, p write.Payload) func(w *story.World) {
 		return func(w *story.World) { w.Do(actor, p) }
 	}
 	rejoin := func(asked, accepted, granted int) []act {

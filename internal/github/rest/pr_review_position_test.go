@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -29,7 +29,7 @@ func head11(t *testing.T, f *fixture) string {
 }
 
 // TestPullRequestReviewCommentByPosition: a position is placed at the line
-// it names, on its side, and the event is the comment at that line, as if
+// it names, on its side, and the write is the comment at that line, as if
 // line and side were sent; the answer's position and original_position
 // are the position sent, and its diff_hunk ends at the line.
 func TestPullRequestReviewCommentByPosition(t *testing.T) {
@@ -45,7 +45,7 @@ func TestPullRequestReviewCommentByPosition(t *testing.T) {
 		{5, 9, " \tmux.HandleFunc(\"/healthz\", Health)"},
 	} {
 		var r reply
-		twintest.WantAppended(t, f.tw, func() {
+		twintest.WantWrites(t, f.tw, func() {
 			r = f.send(http.MethodPost, world.Bob, comments11, `{"commit_id":"`+head+`","path":"routes.go","position":`+jsonNumber(float64(c.position))+`,"body":"Here"}`)
 		}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewSubmitted{
 			Repo: "acme/api", Number: 11, State: prdomain.Commented,
@@ -63,7 +63,7 @@ func TestPullRequestReviewCommentByPosition(t *testing.T) {
 		}
 	}
 	// In a review's comments too.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		wantStatus(t, f.send(http.MethodPost, world.Bob, "/repos/acme/api/pulls/11/reviews", `{"event":"COMMENT","comments":[{"path":"routes.go","position":7,"body":"There"}]}`), http.StatusOK, "")
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewSubmitted{
 		Repo: "acme/api", Number: 11, State: prdomain.Commented,
@@ -72,14 +72,14 @@ func TestPullRequestReviewCommentByPosition(t *testing.T) {
 }
 
 // TestPullRequestReviewCommentAcrossSides: a range may start on the old
-// side and end on the new, if it starts at an earlier position; the event
+// side and end on the new, if it starts at an earlier position; the write
 // names the start's side, and the comment reads it back as start_side.
 func TestPullRequestReviewCommentAcrossSides(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	head := head11(t, f)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Bob, comments11, `{"commit_id":"`+head+`","path":"routes.go","start_line":6,"start_side":"LEFT","line":8,"side":"RIGHT","body":"Both sides"}`)
 	}, twintest.Want{Actor: world.Bob, Payload: prdomain.ReviewSubmitted{
 		Repo: "acme/api", Number: 11, State: prdomain.Commented,

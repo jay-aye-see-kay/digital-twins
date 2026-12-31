@@ -11,21 +11,21 @@ Neither design has a capture behind it. This page adds nothing to either model: 
 | Both have | Verdict | Why |
 | --- | --- | --- |
 | A run or a build made of jobs with dependencies | **Looks alike; separate** | Below |
-| Jobs queued, skipped, cancelled and timed out by the twin | **Shared already** | The log's [follow-ups](event-log.md#an-event-the-twin-makes) and [deadlines](event-log.md#a-deadline). Neither twin needs a change to them |
+| Jobs queued, skipped, cancelled and timed out by the twin | **Shared already** | The engine's [follow-ups](state.md#what-a-write-brings-on) and [deadlines](state.md#deadlines). Neither twin needs a change to them |
 | Somebody outside reporting starts, steps and outcomes | **The events separate; the rule that plays a runner shared** | Seam 3 |
 | Logs and artifacts | **Shared already** | The [blob store](packages.md#the-blob-store), and the expiring links the [registries](packages.md#where-blobs-come-from) have: both services give a link good for a minute. Routes and words are each twin's |
 | A YAML file with conditions, matrices and concurrency | **Looks alike; separate** | Below |
 | Webhooks out | **One piece** | Seam 2 |
 | Commit statuses and check runs into GitHub | **Looks alike; separate** | Actions writes check runs inside GitHub's log, as the service. Buildkite is a client of GitHub's API with a token. The second is an owed HTTP call, so it rides on seam 2 |
-| The twin's shell: the lock, the append function, the clock, `/_twin`, faults | **One piece** | Seam 1 |
+| The twin's shell: the lock, the write function, the clock, `/__control`, faults | **One piece** | Seam 1 |
 
 ### What would be one piece of engine
 
-**Seam 1: the shell.** Built: [the engine](server.md#the-engine). It takes a factory of domains, their projections and the twin's own routes as arguments. The harness's actor is one name for all twins, not a parameter. Buildkite can't start without it; Actions doesn't need it.
+**Seam 1: the shell.** Built: [the engine](server.md#the-engine). It takes a factory of domains, their states and the twin's own routes as arguments. The harness's actor is one name for all twins, not a parameter. Buildkite can't start without it; Actions doesn't need it.
 
-**Seam 2: the outbox.** Built: [the engine's outbox](server.md#the-outbox), of which GitHub's [webhooks](webhooks.md#the-decision) are one use: a call owed because of an event, its bytes frozen in that event's tick, sent with the twin unlocked, each attempt recorded as an event, driven and waited for under `/_twin`. Each twin supplies which events owe which calls, the body, the headers and signature (`X-Hub-Signature-256`; `X-Buildkite-Token` or `X-Buildkite-Signature`), and what a failure leads to. Buildkite will use it for its own webhooks and for its statuses to GitHub.
+**Seam 2: the outbox.** Built: [the engine's outbox](server.md#the-outbox), of which GitHub's [webhooks](webhooks.md#the-decision) are one use: a call owed because of a write, its bytes frozen in the transaction of that write, sent with the twin unlocked, each attempt recorded as a write, driven and waited for under `/__control`. Each twin supplies which writes owe which calls, the body, the headers and signature (`X-Hub-Signature-256`; `X-Buildkite-Token` or `X-Buildkite-Signature`), and what a failure leads to. Buildkite will use it for its own webhooks and for its statuses to GitHub.
 
-**Seam 3: runner rules.** Built, [for any twin](runners.md); both use it. A rule under `/_twin/runners`, kept as an event like a [fault](faults.md): "jobs matching this start after 5 s and end like so after 30 s", for the first match, the next N, or all. The shared part is the rule, its matching on a name and labels, and its two times as deadlines. Each twin supplies the jobs that are waiting, with their labels (`runs-on`; a queue and agent tags), and the events a start and an end are (`check_run_updated` by `github-actions[bot]`; `job_started` and `job_finished` by an agent). The outcome is the twin's own value (a conclusion; an exit status), which the rule carries without reading. It is the twin's invention on both sides, so one shape costs no fidelity. It is asked for, so it is no default.
+**Seam 3: runner rules.** Built, [for any twin](runners.md); both use it. A rule under `/__control/runners`, kept as a write like a [fault](faults.md): "jobs matching this start after 5 s and end like so after 30 s", for the first match, the next N, or all. The shared part is the rule, its matching on a name and labels, and its two times as deadlines. Each twin supplies the jobs that are waiting, with their labels (`runs-on`; a queue and agent tags), and the writes a start and an end are (`check_run_updated` by `github-actions[bot]`; `job_started` and `job_finished` by an agent). The outcome is the twin's own value (a conclusion; an exit status), which the rule carries without reading. It is the twin's invention on both sides, so one shape costs no fidelity. It is asked for, so it is no default.
 
 ### What only looks alike
 
@@ -53,15 +53,15 @@ What is common is "a node is ready when its dependencies are over", some thirty 
 ```mermaid
 flowchart LR
     subgraph P["one process, one simulated clock"]
-        G["GitHub twin<br/>its log, its lock"]
-        B["Buildkite twin<br/>its log, its lock"]
+        G["GitHub twin<br/>its state, its lock"]
+        B["Buildkite twin<br/>its state, its lock"]
     end
     G -->|"HTTP: push, pull_request, merge_group"| B
     B -->|"HTTP: commit status, later a check run"| G
 ```
 
 - **One process and one clock.** A merge queue's timeout and a job's timeout are deadlines in different twins. Two processes can't release them in time order: moving one twin's clock jumps it past the other's deadlines. In one process the clock moves to each next due time in either log.
-- **Two event logs.** One log would put Buildkite's events between GitHub's, and GitHub's IDs are sequence numbers. Each twin replays alone from its own file ([decision 2](buildkite.md#decisions-to-make)).
+- **Two worlds.** One would put Buildkite's events between GitHub's, and GitHub's IDs are sequence numbers. Each twin stands alone ([decision 2](buildkite.md#decisions-to-make)).
 - **Only real HTTP between them**, on loopback. Each then also works against the real other service, and the link is tested as any consumer.
 - **What each needs** is [listed](buildkite.md#what-the-github-twin-must-have-first). GitHub's twin has nearly all of it. New: releasing two logs in order, one call that settles both outboxes, and Buildkite's webhook intake and status sender.
 - **Actions isn't on the path.** A pull request can have a workflow's checks and a Buildkite status at once; they meet only in the rollup and the merge gate, which exist.
@@ -73,20 +73,20 @@ One list. **A*n*** is [Actions' decision](actions.md#decisions-to-make) _n_, **B
 |  | Decision | Recommended | Depends on it | When |
 | --- | --- | --- | --- | --- |
 | 1 | Each twin plays the service's half and never runs a job (A1, B5) | Yes | Everything | First |
-| 2 | An Actions run is one event with its jobs planned in it (A2) | Yes | Actions card 1; stories and the base world change, and IDs after them | First |
-| 3 | An Actions job stays a check run, queued by the twin as an event (A3) | Yes | Actions card 1 | First |
+| 2 | An Actions run is one write with its jobs planned in it (A2) | Yes | Actions card 1; stories and the base world change, and IDs after them | First |
+| 3 | An Actions job stays a check run, queued by the twin as a write (A3) | Yes | Actions card 1 | First |
 | 4 | Actions is a milestone of its own, in slices (A7) | Yes | Actions card 1 moves the scope lists | First |
 | 5 | Buildkite in this repository, a binary of its own (B1) | Yes | Where every Buildkite file goes | First |
-| 6 | Two event logs on one clock (B2) | Yes | The engine cards, and whether Buildkite's domains join GitHub's factory | First |
+| 6 | Two worlds on one clock (B2) | Yes | The engine cards, and whether Buildkite's domains join GitHub's factory | First |
 | 7 | The engine is opened by parameter; GitHub's packages stay (B4) | Yes: seams 1 and 2 as two cards | Every Buildkite card; the order of Actions card 3 | First |
 | 8 | Buildkite's REST shape from a description we write from the documentation (B6) | Yes | Buildkite card 1 | First |
 | 9 | The plan of jobs is not shared between the twins | Yes: two honest models | Nothing waits; it removes a line from `actions.md` | First, as it is cheap |
-| 10 | Runner rules under `/_twin/runners`, one shape for both twins | Yes | Buildkite card 7; a new Actions card after 5 | Before those two |
+| 10 | Runner rules under `/__control/runners`, one shape for both twins | Yes | Buildkite card 7; a new Actions card after 5 | Before those two |
 | 11 | Buildkite jobs are derived, not events (B8) | Yes | Buildkite card 5 | Before it |
 | 12 | REST first for Buildkite; GraphQL when the schema is pinned (B7) | Yes | The order after slice 1 | Can wait |
 | 13 | Workflow files are read from Actions' third slice, by default (A4) | Yes | Actions cards 9 to 14 | Can wait |
 | 14 | An Actions re-run is a new attempt in the same check suite (A6) | Build it on belief; correct it after sitting C | Actions card 7 | Can wait |
-| 15 | An Actions runner finds work through GitHub's API and reports through `/_twin/events` (A5) | Yes | Actions card 5 | Can wait |
+| 15 | An Actions runner finds work through GitHub's API and reports through `/__control/runner/job` (A5) | Yes | Actions card 5 | Can wait |
 | 16 | A real executor: a `buildkite-agent` against the twin, from its source at one version (B9); a program that runs workflows (Actions' third question) | The agent: yes, as a late milestone. Workflows: not now | Nothing before the last slices | Can wait |
 | 17 | One process for a linked story, and twins that talk only over HTTP (B1, B3) | Yes | The link's slice | Can wait |
 | 18 | Statuses before check runs from Buildkite to GitHub | Yes | The link's slice | Can wait |
@@ -117,7 +117,7 @@ Up to four at once. **A*n*** is a card of [Actions' list](../tasks/backlog/actio
 Accepted with the plan; each is written into its card as that is numbered.
 
 - **Card 3** gains "after E2", and its rules go where E2 puts GitHub's.
-- **A new card after 5**, "runner rules": `/_twin/runners` for Actions' jobs, on E3 ([343](../tasks/done/343-actions-runner-rules.md)). **Card 11's** "done when" could then use a rule in place of card 5's test runner.
+- **A new card after 5**, "runner rules": `/__control/runners` for Actions' jobs, on E3 ([343](../tasks/done/343-actions-runner-rules.md)). **Card 11's** "done when" could then use a rule in place of card 5's test runner.
 - **Card 6** gains limits read today: a job waiting for a self-hosted runner is cancelled after 24 hours, a job is ended after 6 hours on a hosted runner and 5 days on its own, a run is cancelled after 35 days, and a run has at most 50 re-runs and 256 matrix jobs. Each is a deadline or a refusal.
 - **Cards 15 and 17** say that links expire as the registries' do.
 - **The list of what runs side by side** gains the waves above.

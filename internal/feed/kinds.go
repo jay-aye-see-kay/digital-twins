@@ -46,7 +46,7 @@ func kinds() map[string]kind {
 		"commit_comment": {CommitComment, []string{"created"}},
 		"pull_request":   {PullRequest, changes},
 		// "The action that was performed. Can be published" (GitHub's page on
-		// the event types, from memory: docs/events-feed.md).
+		// the write types, from memory: docs/events-feed.md).
 		"release": {Release, []string{"published"}},
 	}
 }

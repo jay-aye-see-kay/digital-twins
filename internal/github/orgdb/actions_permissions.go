@@ -1,0 +1,192 @@
+package orgdb
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// Whether GitHub Actions is on (card 382, docs/actions-config.md#whether-actions-is-on).
+
+func actionsPermissionsFeature() feature {
+	const noBump = "whether Actions is on is a setting of Actions', which no read of the repository or the organisation shows (believed)"
+	return feature{
+		tables: []string{
+			// A repository where somebody turned Actions off: no row where it is on.
+			`CREATE TABLE repo_actions_off (
+			repo_id INTEGER PRIMARY KEY REFERENCES repos (id) ON DELETE CASCADE
+		) STRICT`,
+			// An organisation's policy, once somebody chose one: no row is "all".
+			`CREATE TABLE org_actions_policy (
+			org_id INTEGER PRIMARY KEY REFERENCES orgs (actor_id) ON DELETE NO ACTION,
+			enabled_repositories TEXT NOT NULL CHECK (enabled_repositories IN ('all', 'none', 'selected'))
+		) STRICT`,
+			// The repositories that it selected, kept while its policy is another.
+			`CREATE TABLE org_actions_repos (
+			org_id INTEGER NOT NULL REFERENCES orgs (actor_id) ON DELETE NO ACTION,
+			repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+			PRIMARY KEY (org_id, repo_id)
+		) STRICT, WITHOUT ROWID`,
+		},
+		writes: []change{
+			{statedb.Checked(checkActionsPermissionsSet, applyActionsPermissionsSet), none(noBump)},
+			{statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsRepositoryEnabled) error {
+				return checkActionsRepo(db, w, p.Org, p.Repo, true)
+			}, func(tx statedb.Tx, _ write.Write, p orgdomain.ActionsRepositoryEnabled) {
+				tx.Exec(`INSERT INTO org_actions_repos (org_id, repo_id) SELECT `+orgIDOf+`, id FROM repos WHERE full_name_key = ?`, key(p.Org), key(p.Repo))
+			}), none(noBump)},
+			{statedb.Checked(func(db statedb.DB, w write.Write, p orgdomain.ActionsRepositoryDisabled) error {
+				return checkActionsRepo(db, w, p.Org, p.Repo, false)
+			}, func(tx statedb.Tx, _ write.Write, p orgdomain.ActionsRepositoryDisabled) {
+				tx.Exec(`DELETE FROM org_actions_repos WHERE org_id = `+orgIDOf+` AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, key(p.Org), key(p.Repo))
+			}), none(noBump)},
+		},
+	}
+}
+
+func checkActionsPermissionsSet(db statedb.DB, w write.Write, p orgdomain.ActionsPermissionsSet) error {
+	switch {
+	case (p.Repo == "") == (p.Org == ""):
+		return fmt.Errorf("%w: Actions' permissions are a repository's or an organisation's, not both or neither", write.ErrInvalid)
+	case p.Org != "":
+		o, err := orgSetting(db, w, p.Org, orgAdministration)
+		if err != nil {
+			return err
+		}
+		policy, err := policyOf(db.Context(), db, o.ID)
+		if err != nil {
+			return err
+		}
+		if err := p.CheckOfOrg(o.Login, policy); err != nil {
+			return err
+		}
+		_, err = orgRepos(db, o, p.SelectedRepositories)
+		return err
+	case p.Enabled == nil || p.EnabledRepositories != "" || p.SelectedRepositories != nil:
+		return fmt.Errorf("%w: a repository's Actions is enabled, or not", write.ErrInvalid)
+	}
+	a, err := adminOf(db, w, p.Repo)
+	if err != nil || !*p.Enabled {
+		return err
+	}
+	now, err := actionsPermissionsOf(db.Context(), db, a.ID)
+	if err == nil && now.Held {
+		err = fmt.Errorf("%w: %w: %s", write.ErrNotAllowed, orgdomain.ErrActionsHeld, a.FullName)
+	}
+	return err
+}
+
+// checkActionsRepo refuses to select one more repository, or one fewer, for an organisation's
+// policy.
+func checkActionsRepo(db statedb.DB, w write.Write, org, repo string, add bool) error {
+	o, err := orgSetting(db, w, org, orgAdministration)
+	if err != nil {
+		return err
+	}
+	policy, err := policyOf(db.Context(), db, o.ID)
+	if err != nil {
+		return err
+	}
+	if policy != orgdomain.ActionsReposSelected {
+		return fmt.Errorf("%w: %w: %s", write.ErrInvalid, orgdomain.ErrActionsReposNotSelected, o.Login)
+	}
+	named, err := orgRepos(db, o, []string{repo})
+	if err != nil {
+		return err
+	}
+	switch selected := db.Has(`SELECT 1 FROM org_actions_repos WHERE org_id = ? AND repo_id = ?`, o.ID, named[0].id); {
+	case add && selected:
+		return fmt.Errorf("%w: Actions is enabled for %s", write.ErrExists, repo)
+	case !add && !selected:
+		return fmt.Errorf("%w: Actions is not enabled for %s", write.ErrReference, repo)
+	}
+	return nil
+}
+
+func applyActionsPermissionsSet(tx statedb.Tx, _ write.Write, p orgdomain.ActionsPermissionsSet) {
+	if p.Repo != "" {
+		q := `INSERT INTO repo_actions_off (repo_id) SELECT id FROM repos WHERE full_name_key = ? ON CONFLICT DO NOTHING`
+		if *p.Enabled {
+			q = `DELETE FROM repo_actions_off WHERE repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`
+		}
+		tx.ExecAll(q, key(p.Repo))
+		return
+	}
+	if p.EnabledRepositories != "" {
+		tx.Exec(`INSERT INTO org_actions_policy (org_id, enabled_repositories) VALUES (`+orgIDOf+`, ?2)
+			ON CONFLICT (org_id) DO UPDATE SET enabled_repositories = ?2`, key(p.Org), p.EnabledRepositories)
+	}
+	if p.SelectedRepositories == nil {
+		return
+	}
+	tx.ExecAll(`DELETE FROM org_actions_repos WHERE org_id = `+orgIDOf, key(p.Org))
+	for _, name := range p.SelectedRepositories {
+		tx.ExecAll(`INSERT INTO org_actions_repos (org_id, repo_id) SELECT `+orgIDOf+`, id FROM repos WHERE full_name_key = ? ON CONFLICT DO NOTHING`, key(p.Org), key(name))
+	}
+}
+
+// ActionsPermissions is whether Actions is on in a repository: Enabled, which is its own
+// setting and its organisation's leave together, and Held, that its organisation's policy
+// has it off whatever its own says.
+type ActionsPermissions struct{ Enabled, Held bool }
+
+// ActionsPermissions are those of the repository with the ID. Who may ask is the caller's
+// to say.
+func (r *Reader) ActionsPermissions(ctx context.Context, repo int64) (ActionsPermissions, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return ActionsPermissions{}, fmt.Errorf("read actions permissions: %w", err)
+	}
+	return actionsPermissionsOf(ctx, db, repo)
+}
+
+func actionsPermissionsOf(ctx context.Context, db statedb.ReadDB, repo int64) (ActionsPermissions, error) {
+	var off, held bool
+	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM repo_actions_off x WHERE x.repo_id = r.id),
+		COALESCE(p.enabled_repositories, 'all') = 'none'
+			OR COALESCE(p.enabled_repositories, 'all') = 'selected' AND NOT EXISTS (SELECT 1 FROM org_actions_repos s WHERE s.org_id = p.org_id AND s.repo_id = r.id)
+		FROM repos r LEFT JOIN org_actions_policy p ON p.org_id = r.owner_id WHERE r.id = ?`, repo).Scan(&off, &held)
+	if err != nil {
+		return ActionsPermissions{}, fmt.Errorf("read actions permissions: %w: %w", statedb.ErrDatabase, err)
+	}
+	return ActionsPermissions{Enabled: !off && !held, Held: held}, nil
+}
+
+// OrgActionsPolicy is which repositories of the organisation with the ID may have Actions
+// on: "all", "none" or "selected".
+func (r *Reader) OrgActionsPolicy(ctx context.Context, org int64) (string, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return "", fmt.Errorf("read actions policy: %w", err)
+	}
+	return policyOf(ctx, db, org)
+}
+
+func policyOf(ctx context.Context, db statedb.ReadDB, org int64) (string, error) {
+	policy := orgdomain.ActionsReposAll
+	switch err := db.QueryRowContext(ctx, `SELECT enabled_repositories FROM org_actions_policy WHERE org_id = ?`, org).Scan(&policy); {
+	case err == nil, errors.Is(err, sql.ErrNoRows):
+		return policy, nil
+	default:
+		return "", fmt.Errorf("read actions policy: %w: %w", statedb.ErrDatabase, err)
+	}
+}
+
+// OrgActionsRepos are the IDs of the repositories that an organisation selected for
+// Actions, in the order of their IDs (believed).
+func (r *Reader) OrgActionsRepos(ctx context.Context, org int64) ([]int64, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read actions repositories: %w", err)
+	}
+	ids, err := queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM org_actions_repos WHERE org_id = ? ORDER BY repo_id`, org)
+	if err != nil {
+		return nil, fmt.Errorf("read actions repositories: %w", err)
+	}
+	return ids, nil
+}

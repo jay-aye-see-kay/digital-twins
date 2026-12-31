@@ -8,8 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Git objects made directly, as a client of the Git Data API makes them
@@ -58,27 +59,22 @@ func (r *RepoRef) AnnotatedTag(name, target, message string) *RepoRef {
 // signature is the repository's actor at the cursor, as GitHub names a
 // user in an object it makes for them.
 func (r *RepoRef) signature() prdomain.GitSignature {
-	pd, ok := r.w.domain("name " + r.actor + " in")
-	if !ok {
-		return prdomain.GitSignature{}
-	}
-	id, ok := pd.Identity(r.actor)
-	if !ok {
-		r.w.failf("no account %q to make an object as", r.actor)
-	}
+	id, _ := r.w.identity(r.actor)
 	return prdomain.GitSignature{Name: id.Name, Email: id.Email, Date: r.w.line.Now().UTC().Format(time.RFC3339)}
 }
 
-// object emits an object event and returns the SHA of the object it
+// object emits an object write and returns the SHA of the object it
 // answers with.
 func (r *RepoRef) object(p prdomain.GitObjectEvent) (string, bool) {
-	pd, ok := r.w.domain("build a " + string(p.EventType()) + " in")
-	if !ok {
-		return "", false
-	}
-	sha, err := pd.GitObjectSHA(p)
-	if err != nil {
-		r.w.fail(fmt.Errorf("%w: %s: %w", ErrStory, p.EventType(), err))
+	var sha string
+	if !r.w.git(r.name, func(store *gitmodel.Store) error {
+		objs, err := p.Build(store)
+		if err != nil {
+			return fmt.Errorf("%s: %w", p.WriteType(), err)
+		}
+		sha = objs[len(objs)-1].SHA
+		return nil
+	}) {
 		return "", false
 	}
 	r.w.emit(r.actor, p)
@@ -90,13 +86,8 @@ func (r *RepoRef) object(p prdomain.GitObjectEvent) (string, bool) {
 // with the dates given, and returns its SHA ("" once the story has failed).
 // It moves no ref: PointRef does, as git/refs does.
 func (r *RepoRef) Recommit(parent, message string, authored, committed time.Time) string {
-	pd, ok := r.w.domain("find commit " + parent + " of " + r.name + " in")
+	c, ok := r.w.commit(r.name, parent)
 	if !ok {
-		return ""
-	}
-	c, ok := pd.Git(r.name).Commit(parent)
-	if !ok {
-		r.w.failf("no commit %s in %s to recommit", parent, r.name)
 		return ""
 	}
 	author, committer := r.signature(), r.signature()
@@ -129,10 +120,6 @@ func (r *RepoRef) GitDataCommit(branch, from, message string, at time.Time, file
 	if !ok {
 		return r
 	}
-	pd, ok := r.w.domain("commit to " + branch + " of " + r.name + " in")
-	if !ok {
-		return r
-	}
 	var entries []prdomain.TreeEntrySpec
 	for _, p := range slices.Sorted(maps.Keys(files)) {
 		sha, ok := r.object(prdomain.BlobCreated{Repo: r.name, Content: base64.StdEncoding.EncodeToString(files[p])})
@@ -145,9 +132,8 @@ func (r *RepoRef) GitDataCommit(branch, from, message string, at time.Time, file
 		entries = append(entries, prdomain.TreeEntrySpec{Path: p, Mode: string(gitmodel.ModeFile), Type: gitmodel.KindBlob, Delete: true})
 	}
 	slices.SortStableFunc(entries, func(a, b prdomain.TreeEntrySpec) int { return strings.Compare(a.Path, b.Path) })
-	c, ok := pd.Git(r.name).Commit(parent)
+	c, ok := r.w.commit(r.name, parent)
 	if !ok {
-		r.w.failf("no commit %s in %s", parent, r.name)
 		return r
 	}
 	tree, ok := r.object(prdomain.TreeCreated{Repo: r.name, BaseTree: c.Tree, Entries: entries})
@@ -160,7 +146,12 @@ func (r *RepoRef) GitDataCommit(branch, from, message string, at time.Time, file
 	if !ok {
 		return r
 	}
-	if _, exists := pd.RefSHA(r.name, "refs/heads/"+branch); exists {
+	exists := false
+	r.w.ask(func(db statedb.DB) error {
+		_, exists = refSHA(db, r.name, branch)
+		return nil
+	})
+	if exists {
 		r.w.emit(r.actor, prdomain.RefUpdated{Repo: r.name, Ref: "refs/heads/" + branch, SHA: commit})
 	} else {
 		r.w.emit(r.actor, prdomain.RefCreated{Repo: r.name, Ref: "refs/heads/" + branch, SHA: commit})

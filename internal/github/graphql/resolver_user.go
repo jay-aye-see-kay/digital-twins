@@ -9,9 +9,9 @@ import (
 
 	gqlgen "github.com/99designs/gqlgen/graphql"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // The User fields card 067 serves (docs/graphql-organisation.md): the rest
@@ -24,19 +24,19 @@ import (
 // isDeveloperProgramMember and isGitHubStar: GitHub's staff and its
 // programmes, which nothing in the model joins, so false for every user the
 // model can produce, as isSiteAdmin is. A card that adds such a cause makes
-// these read the projection.
-func isProgramMember(orgproj.Account) bool { return false }
+// these read the state.
+func isProgramMember(orgdb.Account) bool { return false }
 
 // userViewType is PUBLIC, as REST's user_view_type is "public" for every
 // account but the viewer's own to a token with the user scope, which
 // Query.viewer answers PRIVATE.
-func userViewType(orgproj.Account) model.UserViewType { return model.UserViewTypePublic }
+func userViewType(orgdb.Account) model.UserViewType { return model.UserViewTypePublic }
 
-// profile reads the user's profile beyond the account (orgproj.Profile).
-func (u userResolver) profile(ctx context.Context, obj *model.User) (orgproj.Profile, error) {
+// profile reads the user's profile beyond the account (orgdb.Profile).
+func (u userResolver) profile(ctx context.Context, obj *model.User) (orgdb.Profile, error) {
 	p, err := u.r.reader.Profile(ctx, int64(*obj.DatabaseID))
 	if err != nil {
-		return orgproj.Profile{}, fail(err, "Could not resolve to a User with the login of '"+obj.Login+"'.")
+		return orgdb.Profile{}, fail(err, "Could not resolve to a User with the login of '"+obj.Login+"'.")
 	}
 	return p, nil
 }
@@ -113,8 +113,8 @@ func (userResolver) IsViewer(ctx context.Context, obj *model.User) (bool, error)
 // belongs to"; not captured).
 func (u userResolver) Organization(ctx context.Context, obj *model.User, login string) (*model.Organization, error) {
 	o, err := u.r.reader.UserOrg(ctx, viewerOf(ctx), obj.Login, login)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return nil, nil //nolint:nilnil // not one of the user's organisations: null, without an error (believed)
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)
@@ -173,7 +173,7 @@ func (userResolver) AvatarURL(ctx context.Context, obj *model.User, size *int) (
 }
 
 // Organizations lists the organisations the user belongs to that the viewer
-// may see their membership of (orgproj.Reader.UserOrgs). An orderBy isn't
+// may see their membership of (orgdb.Reader.UserOrgs). An orderBy isn't
 // implemented.
 func (u userResolver) Organizations(ctx context.Context, obj *model.User, after, before *string, first, last *int, orderBy *model.OrganizationOrder) (*model.OrganizationConnection, error) {
 	p, err := connArgs{first: first, last: last, after: after, before: before, field: "organizations", named: true}.page(ctx)
@@ -195,7 +195,7 @@ func (u userResolver) Organizations(ctx context.Context, obj *model.User, after,
 }
 
 // Repositories lists the repositories related to the user (see
-// orgproj.UserRepoRelation for what affiliations mean, and how they were
+// orgdb.UserRepoRelation for what affiliations mean, and how they were
 // observed).
 func (u userResolver) Repositories(ctx context.Context, obj *model.User, affiliations []*model.RepositoryAffiliation, after, before *string, first *int, hasIssuesEnabled, isArchived, isFork, isLocked *bool, last *int, orderBy *model.RepositoryOrder, ownerAffiliations []*model.RepositoryAffiliation, privacy *model.RepositoryPrivacy, visibility *model.RepositoryVisibility) (*model.RepositoryConnection, error) {
 	args := connArgs{first: first, last: last, after: after, before: before, field: repositoriesField, named: true}
@@ -207,7 +207,7 @@ func (u userResolver) Repositories(ctx context.Context, obj *model.User, affilia
 		return nil, err
 	}
 	v := viewerOf(ctx)
-	page, err := u.r.reader.UserRepos(ctx, v, obj.Login, orgproj.UserRepoRelation{
+	page, err := u.r.reader.UserRepos(ctx, v, obj.Login, orgdb.UserRepoRelation{
 		OwnerAffiliations: affiliationsOf(ownerAffiliations), ViewerAffiliations: affiliationsOf(affiliations),
 	}, q)
 	if err != nil {

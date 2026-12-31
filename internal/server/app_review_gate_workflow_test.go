@@ -38,7 +38,7 @@ import (
 // blockerIn, unsettled). What holds the merge is main's rule.
 //
 // Everything goes over HTTP: the REST API, GraphQL, and a real git push. The
-// control plane, /_twin, only lets two hours pass. Offline and believed: no
+// control plane, /__control, only lets two hours pass. Offline and believed: no
 // recording has an installation token writing any of this, or a rule that asks
 // for a check or for resolved conversations.
 func TestAppReviewGate(t *testing.T) { //nolint:tparallel // its subtests are steps, in order
@@ -174,7 +174,7 @@ func (g *reviewGate) approvesAndCompletes() {
 // 6. Two hours later alice pushes, with git. The tokens have expired, so the
 // Apps make new ones, and read what became of their work.
 func (g *reviewGate) seesAPush() {
-	if r := g.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"2h"}`); r.status != http.StatusOK {
+	if r := g.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"2h"}`); r.status != http.StatusOK {
 		g.t.Fatalf("the clock: %d %s", r.status, r.body)
 	}
 	pushed := g.alicePushes()
@@ -295,8 +295,7 @@ func (g *reviewGate) resolvesAndApproves() {
 }
 
 // 10. It all reads back the same over both REST versions and GraphQL, to a
-// fresh token of each App and to a member, and after a replay. An outsider
-// finds nothing.
+// fresh token of each App and to a member. An outsider finds nothing.
 func (g *reviewGate) readsTheSame() {
 	type everything struct {
 		Pull         pullView
@@ -332,10 +331,6 @@ func (g *reviewGate) readsTheSame() {
 	}
 	if r := g.f.query(world.Token(world.Erin), `{ repository(owner: "acme", name: "shop") { pullRequest(number: 1) { id } } }`); !strings.Contains(r.body, `"NOT_FOUND"`) {
 		g.t.Errorf("an outsider asks GraphQL: %s", r.body)
-	}
-	again := checkReplay(g.t, g.f, world.Token(world.Owner), paths)
-	if got := read(again, world.Token(world.Dana)); !reflect.DeepEqual(got, want) {
-		g.t.Errorf("the replay reads %+v\nwant %+v", got, want)
 	}
 }
 
@@ -580,7 +575,7 @@ func (g *reviewGate) wantMergeRefused(why string) {
 	for who, token := range map[string]string{"bob": world.Token(world.Bob), "mender": g.token(world.Mender)} {
 		for api, code := range map[bool]string{false: "405", true: "UNPROCESSABLE"} {
 			var a answer
-			twintest.WantNothingAppended(g.t, g.f.twin, func() { a = mergeAs(g.t, g.f, token, api) })
+			twintest.WantNoWrite(g.t, g.f.twin, func() { a = mergeAs(g.t, g.f, token, api) })
 			if a.refused != code || !strings.Contains(a.message, why) {
 				g.t.Errorf("%s merges: %+v, want %s %q", who, a, code, why)
 			}
@@ -752,12 +747,12 @@ func Price(n, each int) int {
 }
 
 // TestAppReviewGateRefusals is what the gate can't do, each asked for over
-// every API that has it. Nothing is appended. Most are the twin's own "not
+// every API that has it. Nothing is written. Most are the twin's own "not
 // implemented", as what GitHub does isn't known (docs/app-writers.md#refusals);
 // the rest are GitHub's refusals of a grant the App hasn't. main has the
 // gate's rule, with bob let dismiss reviews, and gate and mender have both
 // approved.
-func TestAppReviewGateRefusals(t *testing.T) { //nolint:tparallel // its subtests share a world, and each checks nothing was appended
+func TestAppReviewGateRefusals(t *testing.T) { //nolint:tparallel // its subtests share a world, and each checks nothing was written
 	t.Parallel()
 	w := newRefusalWorld(t)
 	for _, c := range slices.Concat(w.pullRefusals(), w.reviewRefusals(), w.ownershipRefusals(), w.ruleRefusals(t)) {

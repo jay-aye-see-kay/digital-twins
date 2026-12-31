@@ -24,6 +24,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/scale"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -31,7 +32,7 @@ import (
 // A step's times are the median of batches of calls.
 const batches = 5
 
-// TestScale times the twin over worlds of so many events: a small one, which only shows
+// TestScale times the twin over worlds of so many writes: a small one, which only shows
 // that every step works, or those that TWIN_SCALE lists. The times are the process's CPU
 // time, not the wall's, since a machine is shared: run it alone in its binary (-run
 // TestScale).
@@ -41,11 +42,11 @@ func TestScale(t *testing.T) {
 		sizes, calls = strings.Split(asked, ","), 5
 	}
 	for _, size := range sizes {
-		events, err := strconv.Atoi(size)
+		writes, err := strconv.Atoi(size)
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Run(size, func(t *testing.T) { timeWorld(t, events, calls) })
+		t.Run(size, func(t *testing.T) { timeWorld(t, writes, calls) })
 	}
 }
 
@@ -60,25 +61,22 @@ func cpu(t *testing.T) time.Duration {
 	return time.Duration(r.Utime.Nano() + r.Stime.Nano())
 }
 
-func timeWorld(t *testing.T, events, calls int) {
+func timeWorld(t *testing.T, writes, calls int) {
 	t.Helper()
 	before := cpu(t)
-	w, pulls, err := scale.World(events)
+	w, pulls, err := scale.World(writes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	from := twintest.Of(t, w)
 	told := cpu(t) - before
 	clk, err := clock.NewStep(w.Now(), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	before = cpu(t)
-	tw, err := twin.New(twin.Config{
-		Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), RateLimits: ratelimit.Raised(1 << 30),
+	tw, err := twintest.New(twin.Config{
+		Clock: clk, Rand: rng.New(1), From: from, RateLimits: ratelimit.Raised(1 << 30),
 		Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test")), Feed: rest.NewFeedItems(),
 	})
 	if err != nil {
@@ -86,12 +84,12 @@ func timeWorld(t *testing.T, events, calls int) {
 	}
 	t.Cleanup(func() { _ = tw.Close() })
 	started := cpu(t) - before
-	h, err := server.New(tw)
+	h, err := server.New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%d events, %d pull requests open: told in %.1f s, started in %.1f s of CPU",
-		bytes.Count(seed, []byte("\n")), pulls, told.Seconds(), started.Seconds())
+	t.Logf("%d writes, %d pull requests open: told in %.1f s, started in %.1f s of CPU",
+		tw.Status().Seq, pulls, told.Seconds(), started.Seconds())
 	c := &client{t: t, h: h}
 	for _, s := range steps(c, pulls) {
 		s.call(0) // what is kept from one call to the next is warm

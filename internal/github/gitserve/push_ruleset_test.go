@@ -1,7 +1,6 @@
 package gitserve_test
 
 import (
-	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -9,7 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const byRuleset = "(push declined due to repository rule violations)"
@@ -28,10 +30,7 @@ func ruled(branch, escaped string, words ...string) []string {
 
 func (g *gitTwin) ruleset(name, include, rules string) {
 	g.t.Helper()
-	body := fmt.Sprintf(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":%q,"enforcement":"active","include":[%q],"rules":%s}}}`, name, include, rules)
-	if status, v := g.do(http.MethodPost, "/_twin/events", "", []byte(body)); status != http.StatusOK {
-		g.t.Fatalf("the ruleset %s: %d %v", name, status, v)
-	}
+	g.tell(write.By("owen", prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: twintest.JSON[prdomain.Ruleset](g.t, `{"name":"`+name+`","enforcement":"active","include":["`+include+`"],"rules":`+rules+`}`)}))
 }
 
 // TestPushUnderRulesets: a real push that a ruleset refuses, alone, beside a
@@ -118,7 +117,7 @@ func TestPushPastRulesets(t *testing.T) {
 func (p pusher) says(token string, want []string, args ...string) {
 	t := p.t
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "git", append([]string{"push", p.remote("acme/api", token)}, args...)...) //nolint:gosec // the test's own arguments
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"push", p.remote("acme/api", token)}, args...)...)
 	cmd.Dir, cmd.Env = p.dir, append(os.Environ(), p.env...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -206,7 +205,7 @@ func TestPushUnderSignedRulesets(t *testing.T) {
 // same name that nothing holds; and those a bypass actor makes, which are taken and
 // told. A tag is asked about the commits no branch had before the push, though the
 // push brings a branch with them.
-func TestPushTagsUnderRulesets(t *testing.T) { //nolint:funlen // one repository, push by push
+func TestPushTagsUnderRulesets(t *testing.T) {
 	t.Parallel()
 	g := newGitTwin(t)
 	alice, bob, owen := world.Token(world.Alice), world.Token(world.Bob), world.Token(world.Owner)

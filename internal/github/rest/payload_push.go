@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -86,7 +86,7 @@ func orZeros(sha string) string {
 type pushedRef struct {
 	s     *service
 	x     *exchange
-	g     prproj.GitObjects
+	g     prdb.GitObjects
 	about webhook.AboutPush
 }
 
@@ -187,7 +187,7 @@ func (p pushedRef) commit(ctx context.Context, sha string) (*obj, error) {
 	}
 	o := suiteCommit(c).set("url", webURL+c.Repo+"/commit/"+sha).
 		set("added", paths.Added).set("removed", paths.Removed).set("modified", paths.Modified)
-	for key, who := range map[string]prproj.GitIdentity{"author": c.Author, "committer": c.Committer} {
+	for key, who := range map[string]prdb.GitIdentity{"author": c.Author, "committer": c.Committer} {
 		if who.User != nil {
 			o.set(key, newObj().set("name", who.Name).set("email", who.Email).set("username", who.User.Login))
 		}
@@ -198,11 +198,11 @@ func (p pushedRef) commit(ctx context.Context, sha string) (*obj, error) {
 // pushRepository turns REST's repository into a push's own variant, as every
 // published sample has it: github.com's URL, two times in seconds since 1970,
 // and older names for some fields (open question W57).
-func (x *exchange) pushRepository(repo *obj, r orgproj.Repo) {
+func (x *exchange) pushRepository(repo *obj, r orgdb.Repo) {
 	repo.set("url", webURL+r.FullName()).set("created_at", r.CreatedAt.Unix()).
 		set("owner", x.simpleUser(r.Owner).set("name", r.Owner.Login)).
 		set("stargazers", repo.vals["stargazers_count"]).set("master_branch", r.DefaultBranch).
-		setIf(r.Owner.Kind == orgproj.KindOrganization, "organization", r.Owner.Login)
+		setIf(r.Owner.Kind == orgdb.KindOrganization, "organization", r.Owner.Login)
 	if r.PushedAt != nil {
 		repo.set("pushed_at", r.PushedAt.Unix())
 	}

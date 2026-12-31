@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -25,12 +25,12 @@ func releaseID(t *testing.T, r reply) int64 {
 
 // A release published at once (card 357): the 201 with its Location, the tag
 // it made, which the git API has too, and each way of reading it.
-func TestCreateRelease(t *testing.T) { //nolint:funlen // one release, read each way, then each refusal
+func TestCreateRelease(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	main := str(t, sub(t, f.get(alice, "/repos/acme/api/git/ref/heads/main").object(t), "object"), "sha")
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, alice, relPath, `{"tag_name":"v1.0.0","name":"One","body":"The first."}`)
 	}, twintest.Want{Actor: alice, Payload: prdomain.ReleaseCreated{Repo: "acme/api", TagName: "v1.0.0", Name: new("One"), Body: new("The first.")}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -91,7 +91,7 @@ func TestCreateRelease(t *testing.T) { //nolint:funlen // one release, read each
 		{"a draft of a released tag", alice, relPath, `{"tag_name":"v1.0.0","draft":true}`, http.StatusNotImplemented, ""},
 	} {
 		var got reply
-		twintest.WantNothingAppended(t, f.tw, func() { got = f.send(http.MethodPost, c.login, c.path, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { got = f.send(http.MethodPost, c.login, c.path, c.body) })
 		if got.Status != c.status || c.message != "" && got.object(t)["message"] != c.message {
 			t.Errorf("%s: %d, want %d %q: %s", c.name, got.Status, c.status, c.message, got.Raw)
 		}
@@ -101,14 +101,14 @@ func TestCreateRelease(t *testing.T) { //nolint:funlen // one release, read each
 		t.Errorf("the tag again: %s", taken.Raw)
 	}
 	// Deleting the tag of a published release isn't modelled.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		wantStatus(t, f.send(http.MethodDelete, alice, "/repos/acme/api/git/refs/tags/v1.0.0", ""), http.StatusNotImplemented, "")
 	})
 }
 
 // A draft (card 357): only who can push sees it, it has no tag and isn't
 // found by its tag_name; publishing it makes the tag and the latest release.
-func TestDraftRelease(t *testing.T) { //nolint:funlen // one draft's life, step by step
+func TestDraftRelease(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	first := releaseID(t, f.send(http.MethodPost, alice, relPath, `{"tag_name":"v1.0.0"}`))
@@ -137,18 +137,18 @@ func TestDraftRelease(t *testing.T) { //nolint:funlen // one draft's life, step 
 			t.Errorf("the latest as %q: %s", who, latest.Raw)
 		}
 	}
-	// An edit that restates the draft appends nothing; one that changes it, one event.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	// An edit that restates the draft writes nothing; one that changes it, one write.
+	twintest.WantNoWrite(t, f.tw, func() {
 		wantStatus(t, f.send(http.MethodPatch, world.Bob, one, `{"tag_name":"v1.1.0","draft":true,"prerelease":false,"make_latest":"true"}`), http.StatusOK, "")
 	})
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, alice, one, `{"name":"One point one","body":"More."}`)
 	}, twintest.Want{Actor: alice, Payload: prdomain.ReleaseEdited{Repo: "acme/api", Release: id, Name: new("One point one"), Body: new("More.")}})
 	if o = r.object(t); o["name"] != "One point one" || o["body"] != "More." || o["draft"] != true || sub(t, o, "author")["login"] != world.Bob {
 		t.Errorf("the edited draft: %v", o)
 	}
 	// Publishing with another change is the edit, then the publishing.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, alice, one, `{"draft":false,"name":"1.1"}`)
 	}, twintest.Want{Actor: alice, Payload: prdomain.ReleaseEdited{Repo: "acme/api", Release: id, Name: new("1.1")}},
 		twintest.Want{Actor: alice, Payload: prdomain.ReleasePublished{Repo: "acme/api", Release: id}})
@@ -159,7 +159,7 @@ func TestDraftRelease(t *testing.T) { //nolint:funlen // one draft's life, step 
 	if latest := f.get("", relPath+"/latest"); releaseID(t, latest) != id {
 		t.Errorf("the latest: %s", latest.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		wantStatus(t, f.send(http.MethodPatch, alice, one, `{"draft":true}`), http.StatusNotImplemented, "")
 		wantStatus(t, f.send(http.MethodPatch, alice, one, `{"tag_name":"v9"}`), http.StatusNotImplemented, "")
 		wantStatus(t, f.send(http.MethodPatch, alice, one, `{"make_latest":"false"}`), http.StatusNotImplemented, "")
@@ -173,7 +173,7 @@ func TestDraftRelease(t *testing.T) { //nolint:funlen // one draft's life, step 
 	if latest := f.get("", relPath+"/latest"); releaseID(t, latest) != first {
 		t.Errorf("the latest after a prerelease: %s", latest.Raw)
 	}
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		wantStatus(t, f.send(http.MethodDelete, alice, one, ""), http.StatusNoContent, "")
 	}, twintest.Want{Actor: alice, Payload: prdomain.ReleaseDeleted{Repo: "acme/api", Release: id}})
 	wantStatus(t, f.get(alice, one), http.StatusNotFound, "Not Found")

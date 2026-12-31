@@ -9,7 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const mainProtection = ledgerAPI + "/branches/main/protection"
@@ -20,7 +24,7 @@ type ruleHooks struct{ *pullHooks }
 func newLedgerRules(t *testing.T, hookURL string) ruleHooks {
 	t.Helper()
 	h := ruleHooks{newPullHooks(t, hookURL)}
-	tell(t, h.f, `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":10000,"seats":10}}`)
+	h.f.tell(write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
 	return h
 }
 
@@ -30,7 +34,7 @@ func newRuleHooks(t *testing.T, hookURL string) ruleHooks {
 	t.Helper()
 	h := newLedgerRules(t, hookURL)
 	covers(t, h.f, `"ledger"`, "administration")
-	tell(t, h.f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["branch_protection_rule"]}`))
+	h.f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"branch_protection_rule"}}))
 	return h
 }
 
@@ -42,15 +46,15 @@ func (h ruleHooks) told(step func()) []deliveryJSON {
 	return slices.DeleteFunc(owedAfter(h.t, h.f, seq), func(d deliveryJSON) bool { return d.Event != "branch_protection_rule" })
 }
 
-// owner sends the owner's request, and admin tells an event of theirs.
+// owner sends the owner's request, and admin tells a write of theirs.
 func (h ruleHooks) owner(method, path, body string) func() {
 	return func() { h.t.Helper(); h.rest(world.Owner, method, path, body) }
 }
 
-func (h ruleHooks) admin(action, payload string) func() {
+func (h ruleHooks) admin(p write.Payload) func() {
 	return func() {
 		h.t.Helper()
-		tell(h.t, h.f, ownerEvent("branch_protection_rule_"+action, `{"repo":"acme/ledger",`+payload+`}`))
+		h.f.tell(write.By("owen", p))
 	}
 }
 
@@ -156,7 +160,7 @@ func levelUnder(admins any) func(on any) any {
 }
 
 // checkRule checks a payload's rule and changes, and its times against when its
-// event was. was is the same rule's payload before, nil for a new one.
+// write was. was is the same rule's payload before, nil for a new one.
 func checkRule(t *testing.T, step string, d deliveryJSON, readings []map[string]any, changes, was map[string]any) map[string]any {
 	t.Helper()
 	body := decodeBody(t, d)
@@ -195,12 +199,12 @@ func checkRule(t *testing.T, step string, d deliveryJSON, readings []map[string]
 
 // TestProtectionRuleWebhooks is an owner protecting a branch over REST, changing
 // one setting at a time and then many, and removing it; then a wildcard rule,
-// told as events (TestConsumerProtectsReleases writes one). An App that reads the repository's
+// told as writes (TestConsumerProtectsReleases writes one). An App that reads the repository's
 // administration is told of each: the rule is what its token reads then over
 // REST and GraphQL, a deleted one what it read just before. Offline and
 // believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#branch_protection_rule
-func TestProtectionRuleWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
+func TestProtectionRuleWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newRuleHooks(t, app.srv.URL)
@@ -236,9 +240,9 @@ func TestProtectionRuleWebhooks(t *testing.T) { //nolint:funlen // one life, ste
 			"authorized_actor_names": []any{"alice"},
 		}},
 		{"removed", h.owner(http.MethodDelete, mainProtection, ""), "deleted", "main", nil},
-		{"a wildcard", h.admin("created", `"pattern":"release/*","rule":{"signatures":true,"enforce_admins":true}`), "created", "release/*", nil},
-		{"another pattern", h.admin("edited", `"pattern":"release/*","new_pattern":"rel/*","rule":{"signatures":true,"enforce_admins":true}`), "edited", "rel/*", nil},
-		{"the wildcard removed", h.admin("deleted", `"pattern":"rel/*"`), "deleted", "rel/*", nil},
+		{"a wildcard", h.admin(prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "release/*", Rule: prdomain.ProtectionRule{Signatures: true, EnforceAdmins: true}}), "created", "release/*", nil},
+		{"another pattern", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "release/*", NewPattern: "rel/*", Rule: prdomain.ProtectionRule{Signatures: true, EnforceAdmins: true}}), "edited", "rel/*", nil},
+		{"the wildcard removed", h.admin(prdomain.BranchProtectionRuleDeleted{Repo: "acme/ledger", Pattern: "rel/*"}), "deleted", "rel/*", nil},
 	} {
 		graph, rest := h.ruleReadings(), h.restReading()
 		got := h.told(step.do)
@@ -267,7 +271,6 @@ func TestProtectionRuleWebhooks(t *testing.T) { //nolint:funlen // one life, ste
 			t.Errorf("%s of %v by %v", d.Action, body["repository"], body["sender"])
 		}
 	}
-	checkWebhookReplay(t, h.f)
 
 	app.received()
 	out := deliver(t, h.f, "")
@@ -287,21 +290,18 @@ func TestProtectionRuleWebhooks(t *testing.T) { //nolint:funlen // one life, ste
 func TestProtectionRuleWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newLedgerRules(t, world.ReviewerHookURL)
-	const none, read, write = `{"metadata":"read"}`, `{"metadata":"read","administration":"read"}`, `{"metadata":"read","administration":"write"}`
-	registered := func(slug, events, may string) string {
-		return ownerEvent("app_registered", fmt.Sprintf(`{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/%[1]s","permissions":%[2]s,"webhook":{"url":"http://127.0.0.1:9/%[1]s","content_type":"json"},"events":%[3]s}`, slug, may, events))
-	}
+	const none, read, writes = `{"metadata":"read"}`, `{"metadata":"read","administration":"read"}`, `{"metadata":"read","administration":"write"}`
 	for _, app := range []struct{ slug, events, repo, may, granted string }{
 		{"guard", `["branch_protection_rule"]`, "ledger", read, read},
 		{"elsewhere", `["branch_protection_rule"]`, "api", read, read},
 		{"not-asking", `[]`, "ledger", read, read},
 		{"unable", `["branch_protection_rule"]`, "ledger", read, none},
-		{"keeper", `["branch_protection_rule"]`, "ledger", write, write},
+		{"keeper", `["branch_protection_rule"]`, "ledger", writes, writes},
 	} {
-		tell(t, h.f, registered(app.slug, app.events, app.may))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":[%q],"permissions":%s}`, app.slug, app.repo, app.granted)))
+		h.f.tell(write.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", URL: "https://acme.test/" + app.slug, Permissions: twintest.JSON[map[string]string](t, app.may), Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + app.slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, app.events)}))
+		h.f.tell(write.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{app.repo}, Permissions: twintest.JSON[map[string]string](t, app.granted)}))
 	}
-	tell(t, h.f, `{"actor":"twin","type":"token_issued","payload":{"token":"keeper-token","login":"keeper[bot]"}}`)
+	h.f.tell(write.By("twin", orgdomain.TokenIssued{Token: "keeper-token", Login: "keeper[bot]"}))
 	got := h.told(func() {
 		const rule = `{"required_status_checks":null,"enforce_admins":true,"required_pull_request_reviews":null,"restrictions":null}`
 		if r := h.f.do(http.MethodPut, mainProtection, "keeper-token", rule); r.status != http.StatusOK {
@@ -316,13 +316,13 @@ func TestProtectionRuleWebhookAudience(t *testing.T) {
 	}
 
 	seq := h.f.twin.Status().Seq
-	for name, line := range map[string]string{
-		"a new App":     registered("hopeful", `["branch_protection_rule"]`, none),
-		"the reviewer":  ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["branch_protection_rule"]}`),
-		"write to code": registered("coder", `["branch_protection_rule"]`, `{"metadata":"read","contents":"write"}`),
+	for name, d := range map[string]write.Draft{
+		"a new App":     write.By("owen", orgdomain.AppRegistered{Slug: "hopeful", Name: "hopeful", Owner: "acme", URL: "https://acme.test/hopeful", Permissions: map[string]string{"metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/hopeful", ContentType: orgdomain.HookJSON}, Events: []string{"branch_protection_rule"}}),
+		"the reviewer":  write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"branch_protection_rule"}}),
+		"write to code": write.By("owen", orgdomain.AppRegistered{Slug: "coder", Name: "coder", Owner: "acme", URL: "https://acme.test/coder", Permissions: map[string]string{"contents": "write", "metadata": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/coder", ContentType: orgdomain.HookJSON}, Events: []string{"branch_protection_rule"}}),
 	} {
-		if r := h.f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "branch_protection_rule") {
-			t.Errorf("%s subscribes without Administration: %d %s", name, r.status, r.body)
+		if said := h.f.refusal(d); !strings.Contains(said, "branch_protection_rule") {
+			t.Errorf("%s subscribes without Administration: %s", name, said)
 		}
 	}
 	if now := h.f.twin.Status().Seq; now != seq {
@@ -337,7 +337,7 @@ func TestProtectionRuleWebhooksWithheld(t *testing.T) {
 	h := newRuleHooks(t, world.ReviewerHookURL)
 	h.branch("side", "main")
 	h.branch("plain", "main")
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	rename := func(from, to string) func() {
 		return h.owner(http.MethodPost, ledgerAPI+"/branches/"+from+"/rename", fmt.Sprintf(`{"new_name":%q}`, to))
 	}
@@ -347,16 +347,16 @@ func TestProtectionRuleWebhooksWithheld(t *testing.T) {
 		do   func()
 		want string // the action, and the open question of a withheld one
 	}{
-		{"only bob force pushes", h.admin("created", `"pattern":"side","rule":{"force_pushers":{"users":["bob"]}}`), "created W64"},
-		{"bob no more", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1}}`), "edited"},
-		{"the same again", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1}}`), "edited W62"},
-		{"bob skips the review", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1,"bypassers":{"users":["bob"]}}}`), "edited W62"},
-		{"a team may push", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1},"pushers":{"teams":["engineering"]}}`), "edited W65"},
-		{"bob alone may push", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1},"pushers":{"users":["bob"]}}`), "edited W65"}, // the old names
-		{"anyone may push", h.admin("edited", `"pattern":"side","rule":{"reviews":{"approvals":1}}`), "edited"},
+		{"only bob force pushes", h.admin(prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{ForcePushers: &prdomain.ActorList{Users: []string{"bob"}}}}), "created W64"},
+		{"bob no more", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}), "edited"},
+		{"the same again", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}), "edited W62"},
+		{"bob skips the review", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, Bypassers: &prdomain.ActorList{Users: []string{"bob"}}}}}), "edited W62"},
+		{"a team may push", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, Pushers: &prdomain.ActorList{Teams: []string{"engineering"}}}}), "edited W65"},
+		{"bob alone may push", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, Pushers: &prdomain.ActorList{Users: []string{"bob"}}}}), "edited W65"}, // the old names
+		{"anyone may push", h.admin(prdomain.BranchProtectionRuleEdited{Repo: "acme/ledger", Pattern: "side", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}}}), "edited"},
 		{"its branch renamed", rename("side", "aside"), "edited W63"},
 		{"a branch without a rule renamed", rename("plain", "plainer"), ""},
-		{"removed under its new name", h.admin("deleted", `"pattern":"aside"`), "deleted"},
+		{"removed under its new name", h.admin(prdomain.BranchProtectionRuleDeleted{Repo: "acme/ledger", Pattern: "aside"}), "deleted"},
 	} {
 		var got []string
 		owed := h.told(step.do)
@@ -383,5 +383,4 @@ func TestProtectionRuleWebhooksWithheld(t *testing.T) {
 			t.Errorf("%s: %v, and as last edited %v", step.name, rule, edited)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }

@@ -4,8 +4,8 @@
 // twin never does (docs/actions-runner.md). It is no runner of GitHub's: it speaks to the
 // twin's control plane, and to nothing else.
 //
-//	github-twin -clock wall -seed-file world.jsonl
-//	github-runner -twin http://127.0.0.1:8080 -labels ubuntu-latest
+//	github-twin --clock-run --example-world
+//	github-runner --twin http://127.0.0.1:8080 --labels ubuntu-latest
 //
 // A push then has its workflow's steps really run: the README has an example, a release
 // by a tag.
@@ -23,6 +23,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/jobrunner"
 )
 
@@ -45,6 +46,7 @@ func run(ctx context.Context, args []string) error {
 	httpsProxy := flags.String("https-proxy", "http://127.0.0.1:9",
 		"where a step's HTTPS goes: by default a port that nothing listens on, so that no step reaches GitHub itself. Empty leaves it as it is")
 	once := flags.Bool("once", false, "run the jobs that wait, and those that come of them, and end")
+	command.Usage(flags)
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
@@ -67,7 +69,7 @@ func run(ctx context.Context, args []string) error {
 	if *once {
 		ran, err := r.RunWaiting(ctx)
 		log.Info("done", "jobs", ran)
-		return err //nolint:wrapcheck // it says what it was doing
+		return err
 	}
-	return r.Run(ctx, func() { log.Info("ready", "twin", *twin, "labels", *labels, "work", *work) }) //nolint:wrapcheck // the same
+	return r.Run(ctx, func() { log.Info("ready", "twin", *twin, "labels", *labels, "work", *work) })
 }

@@ -3,7 +3,7 @@ package story
 import (
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // User is a user account in the story.
@@ -42,7 +42,7 @@ func (u *User) Email(email string) *User {
 	return u
 }
 
-// At sets the time of the user's next event, the creation if it is still
+// At sets the time of the user's next write, the creation if it is still
 // waiting.
 func (u *User) At(t time.Time) *User {
 	u.w.setCursor(t)

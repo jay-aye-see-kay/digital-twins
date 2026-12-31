@@ -3,12 +3,17 @@ package builddomain
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The quotas of a build, "subject to default service quotas" (docs/buildkite.md, B6).
@@ -40,7 +45,7 @@ const (
 // PlanSteps plans a build of a pipeline as it is, or says why there can be none.
 func PlanSteps(b pipedomain.Buildable) (Planned, []refusal.Reason) {
 	out, refusals := planDocument(fieldSteps, b.Configuration, b.Dispatch, 0, nil)
-	if len(refusals) > 0 && len(out.Steps) == 0 { // which a pipeline's own event refuses
+	if len(refusals) > 0 && len(out.Steps) == 0 { // which a pipeline's own write refuses
 		return out, refusals
 	}
 	refuse := func(words string) {
@@ -106,9 +111,6 @@ func (p *Planned) Limit(t pipedomain.Timeouts) {
 	}
 }
 
-// StepEnv is the variables of a step's own, as JSON, or nil.
-func (p *Planned) StepEnv(i int) json.RawMessage { return keptEnv(p.Steps[i].Kept) }
-
 // defaults puts the document's agents and priority into a command step that has none,
 // and finds its queue. It gives why it can't.
 func (p *Planned) defaults(i int, read steps.Pipeline, b pipedomain.Dispatch) string {
@@ -159,4 +161,54 @@ func tagged(tags []string, tag string) (value string, said int) {
 		}
 	}
 	return value, said
+}
+
+// origin is what the jobs of planned steps have of the job that uploaded them: its place,
+// after which they come, how many uploads its build had before, and its scheduled_at:
+// "Dynamically uploaded jobs inherit that job's scheduled_at, regardless of when the command
+// runs". Those of a configuration have the build's creation alone.
+type origin struct {
+	place       string
+	upload      int
+	scheduledAt time.Time
+}
+
+// insert makes the jobs of the steps. The write makes something and then, of each step, the
+// job and the step. expiry is in minutes.
+func (p *Planned) insert(tx statedb.Tx, w write.Write, build int64, from origin, expiry int) {
+	at := statedb.FormatTime(w.At)
+	for i, s := range p.Steps {
+		command, priority, fields := &steps.Command{}, 0, any(nil)
+		if s.Command != nil {
+			command = s.Command
+		}
+		if command.Priority != nil {
+			priority = *command.Priority
+		}
+		if s.Block != nil {
+			fields = encoded(s.Block.Fields)
+		}
+		// A command alone is run somewhere, so no other job has a cluster.
+		tx.Exec(`INSERT INTO jobs (uuid, build_id, number, place, rule, step_uuid, kind, step_key, label, command, agents, artifact_paths, priority, skip_reason, env,
+				fields, timeout, retries, scheduled_at, cluster_id, queue_id, expiry, created_at)
+			SELECT ?, b.id, ?, ?, ?, ?, ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), ?, nullif(?, ''), ?, nullif(?, ''), ?, ?, ?, ?, ?,
+				iif(?, b.cluster_id, NULL), (SELECT q.id FROM queues q WHERE q.cluster_id = b.cluster_id AND q.key = ?), ?, ? FROM builds b WHERE b.id = ?`,
+			ids.UUID(w.At, w.Seq, 2*i+1), p.Rules[i].Number, Placed(from.place, from.upload, i), encoded(p.Rules[i]), ids.UUID(w.At, w.Seq, 2*i+2), string(s.Kind), s.Key, s.Label, strings.Join(command.Commands, "\n"),
+			encoded(append([]string{}, command.Agents...)), strings.Join(command.ArtifactPaths, ";"), priority, command.SkipReason, document(keptEnv(s.Kept)),
+			fields, command.Timeout, encoded(Retries{Rule: command.Retry}), statedb.FormatTime(from.scheduledAt), s.Kind == steps.KindCommand, p.Queues[i], expiry, at, build)
+	}
+	tx.Exec(`UPDATE builds SET jobs_made = jobs_made + ? WHERE id = ?`, len(p.Steps), build)
+}
+
+// document is a JSON document as a column has it, or null.
+func document(d json.RawMessage) any {
+	if d == nil {
+		return nil
+	}
+	return string(d)
+}
+
+// withoutTag is a list of tags without those called something.
+func withoutTag(tags []string, name string) []string {
+	return slices.DeleteFunc(tags, func(tag string) bool { is, _, _ := strings.Cut(tag, "="); return is == name })
 }

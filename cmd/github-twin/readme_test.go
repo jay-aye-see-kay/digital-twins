@@ -1,11 +1,8 @@
 package main
 
 import (
-	"io"
-	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -20,7 +17,7 @@ func doDocument(t *testing.T, s doccmds.Step, dir string) string {
 	t.Helper()
 	bash := func(script string) string {
 		var stderr strings.Builder
-		cmd := exec.CommandContext(t.Context(), "bash", "-c", doccmds.Prelude+script) //nolint:gosec // G204: a document's own commands
+		cmd := exec.CommandContext(t.Context(), "bash", "-c", doccmds.Prelude+script)
 		cmd.Dir, cmd.Stderr = dir, &stderr
 		out, err := cmd.Output()
 		if err != nil {
@@ -28,10 +25,7 @@ func doDocument(t *testing.T, s doccmds.Step, dir string) string {
 		}
 		return string(out)
 	}
-	if s.Before != "" {
-		bash(s.Before)
-	}
-	addr, _, stop := runInBackground(t, s.In(dir, "../..")...)
+	addr, _, stop := runInBackground(t, s.Args...)
 	defer func() {
 		if err := stop(); err != nil {
 			t.Error(err)
@@ -55,20 +49,20 @@ func TestREADME(t *testing.T) {
 	printed := doDocument(t, steps[0], dir)
 	for _, want := range []string{
 		`"login":"alice"`, `{"data":{"viewer":{"login":"alice"},"organization":{"repositories":{"nodes":[{"name":"api"}`,
-		`"now":"2025-06-03T11:31:22Z"`, `"type":"runner_scripted"`,
+		`"now":"2025-06-03T11:31:22Z"`, `{"jobs":[],"rules":[{"id":`,
 	} {
 		if !strings.Contains(printed, want) {
 			t.Errorf("no %q in\n%.4000s", want, printed)
 		}
 	}
-	if out, err := exec.CommandContext(t.Context(), "git", "-C", dir+"/api", "log", "-1", "--format=%an").Output(); err != nil || len(out) == 0 { //nolint:gosec // G204: a directory of the test's
+	if out, err := exec.CommandContext(t.Context(), "git", "-C", dir+"/api", "log", "-1", "--format=%an").Output(); err != nil || len(out) == 0 {
 		t.Errorf("the clone: %s, %v", out, err)
 	}
 }
 
 // TestREADMERelease runs the README's commands for a release by a tag: the twin, the
-// runner beside it, and what alice does. They are as written, but for the port, the folder
-// of the blobs, and that the runner, which the reader starts in a terminal of its own, is
+// runner beside it, and what alice does. They are as written, but for the port, and
+// that the runner, which the reader starts in a terminal of its own, is
 // built first and stopped at the end.
 func TestREADMERelease(t *testing.T) {
 	t.Parallel()
@@ -91,16 +85,11 @@ func TestREADMERelease(t *testing.T) {
 	}
 	binary := filepath.Join(t.TempDir(), "github-runner")
 	testinput.Built(t, runner)
-	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, runner).CombinedOutput(); err != nil { //nolint:gosec // G204: this repository's own command
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, runner).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	blobs := slices.Index(s.Args, "-blob-dir")
-	if blobs < 0 {
-		t.Fatalf("the twin has no blob store: %q", s.Args)
-	}
-	s.Args[blobs+1] = t.TempDir()
-	s.Script = binary + " -work " + t.TempDir() + " " + flags + " 2>runner.log &\nRUNNER=$!\n" +
-		strings.ReplaceAll(rest, "$PWD/examples/release", root+"/examples/release") + "kill $RUNNER\n"
+	s.Script = binary + " -work " + t.TempDir() + " " + flags + " 2>runner.log &\ntrap 'kill '$! EXIT\n" + // at a line that fails too, or it goes on
+		strings.ReplaceAll(rest, "$PWD/examples/release", root+"/examples/release")
 	printed := doDocument(t, s, t.TempDir())
 	for _, want := range []string{
 		`"success"`, `"tag_name": "v1.2.0"`, `"author": "github-actions[bot]"`, `"hello-v1.2.0.tar.gz"`, `"hello.sh"`,
@@ -113,66 +102,15 @@ func TestREADMERelease(t *testing.T) {
 	}
 }
 
-// TestAWorldOfYourOwn runs the commands of docs/your-own-world.md for this twin, and looks at
-// what it says of a wrong line.
+// TestAWorldOfYourOwn runs the commands of docs/your-own-world.md for this twin.
 func TestAWorldOfYourOwn(t *testing.T) {
 	t.Parallel()
-	const page = "../../docs/your-own-world.md"
-	steps := doccmds.Read(t, page, "## For the GitHub twin", "github-twin")
-	if len(steps) != 2 {
+	steps := doccmds.Read(t, "../../docs/your-own-world.md", "## For the GitHub twin", "github-twin")
+	if len(steps) != 1 {
 		t.Fatalf("the page starts %d twins", len(steps))
 	}
-	dir := t.TempDir()
-	for i, wanted := range [][]string{
-		{`"title":"Say hello"`, `"status":"completed"`, `"conclusion":"success"`, `"state":"APPROVED"`, `"merged":true`},
-		{`"merged_at":"2026-01-06T10:03:01Z"`},
-	} {
-		printed := doDocument(t, steps[i], dir)
-		for _, want := range wanted {
-			if !strings.Contains(printed, want) {
-				t.Errorf("step %d: no %s in\n%s", i+1, want, printed)
-			}
-		}
-	}
-
-	text, err := os.ReadFile(page)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seed, err := os.ReadFile(filepath.Join(dir, "world.jsonl")) //nolint:gosec // G304: made above
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.SplitAfter(string(seed), "\n")
-	wrong := filepath.Join(dir, "wrong.jsonl")
-	if err := os.WriteFile(wrong, []byte(strings.Join(append(lines[:3:3], lines[4:]...), "")), 0o600); err != nil { //nolint:gosec // G703: a directory of the test's; the line that is out makes the organisation
-		t.Fatal(err)
-	}
-	err = run(t.Context(), []string{"-seed-file", wrong, "-addr", "127.0.0.1:0"}, env(nil), io.Discard, nil)
-	if err == nil || !strings.Contains(string(text), "\ngithub-twin: "+err.Error()+"\n") {
-		t.Errorf("the page doesn't have what a wrong line is told: %v", err)
-	}
-}
-
-// TestReleaseNote runs what docs/releases/v0.0.9.md has its reader send to a twin, each block
-// to one of the example world, but for the repair, which has tests of its own.
-func TestReleaseNote(t *testing.T) {
-	t.Parallel()
-	text, err := os.ReadFile("../../docs/releases/v0.0.9.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var answers strings.Builder
-	for _, block := range strings.Split(string(text), "```sh\n")[1:] {
-		if block, _, _ = strings.Cut(block, "```"); strings.Contains(block, "localhost:8080") {
-			answers.WriteString(doDocument(t, doccmds.Step{Args: []string{"-seed-file", "internal/world/base.jsonl"}, Script: block}, t.TempDir()))
-		}
-	}
-	printed := answers.String()
-	for _, want := range []string{
-		`"type":"runner_scripted"`, `"payload":{"start":false}`, `"payload":{"repo":"acme/api","start":false}`,
-		`{"seq":303,"at":"2025-06-03T10:31:22Z","actor":"alice","type":"workflow_run_requested"`, `"run":304,"conclusion":"success"}}]}`,
-	} {
+	printed := doDocument(t, steps[0], t.TempDir())
+	for _, want := range []string{`"title":"Say hello"`, `"status":"completed"`, `"conclusion":"success"`, `"state":"APPROVED"`, `"merged":true`} {
 		if !strings.Contains(printed, want) {
 			t.Errorf("no %s in\n%s", want, printed)
 		}

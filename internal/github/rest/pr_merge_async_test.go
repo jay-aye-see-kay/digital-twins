@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -29,14 +29,14 @@ var uuidV4 = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-
 // a version 4 UUID, and the pull request merged at once (the twin is
 // consistent by default). Her result reads "merged" with the merge commit;
 // another UUID is a 404, as is hers 24 hours on; asking again is the
-// "already merged" 200, appending nothing.
+// "already merged" 200, writing nothing.
 func TestPullRequestMergeAsync(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	wantStatus(t, f.send(http.MethodPost, world.Bob, reviews7, `{"event":"APPROVE"}`), http.StatusOK, "")
 	head := str(t, f.get(world.Alice, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any), "sha") //nolint:forcetypeassert // a pull request's head is an object
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Alice, pull7MergeAsync, "")
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.PRMerged{
 		Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit, SHA: head,
@@ -78,7 +78,7 @@ func TestPullRequestMergeAsync(t *testing.T) {
 		t.Errorf("asking again's details: %s", again.Raw)
 	}
 
-	if _, _, err := f.tw.AdvanceClock(24 * time.Hour); err != nil {
+	if _, err := f.tw.AdvanceClock(24 * time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	wantStatus(t, f.get(world.Alice, pull7MergeAsync+"/"+uuid), http.StatusNotFound, "")
@@ -92,7 +92,7 @@ func TestPullRequestMergeAsyncOptions(t *testing.T) {
 	f := newBase(t)
 	head := str(t, f.get(world.Alice, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any), "sha") //nolint:forcetypeassert // a pull request's head is an object
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Owner, pull7MergeAsync, `{"merge_method":"squash","merge_action":"direct_merge","bypass_rules":true,"sha":"`+head+`","commit_title":"Logging (#7)"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: prdomain.PRMerged{
 		Repo: "acme/api", Number: 7, Method: gitmodel.Squash, SHA: head, CommitTitle: "Logging (#7)",
@@ -114,7 +114,7 @@ func TestPullRequestMergeAsyncOptions(t *testing.T) {
 // description's 400 "failed"; 401, 404, an archived repository's 403 and a
 // merge_method outside the enum's 422 as pulls/merge's; every merge the
 // twin can't say GitHub's answer to is not implemented, naming it; nothing
-// is appended.
+// is written.
 func TestPullRequestMergeAsyncRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -177,7 +177,7 @@ func TestPullRequestMergeAsyncSpec(t *testing.T) {
 }
 
 // TestPullRequestMergeAsyncDeletesHeadBranch: under delete_branch_on_merge
-// an asynchronous merge appends the head branch's head_ref_deleted after
+// an asynchronous merge writes the head branch's head_ref_deleted after
 // the merge, as pulls/merge does (card 133b, believed), and its result
 // still reads merged by the merge's UUID.
 func TestPullRequestMergeAsyncDeletesHeadBranch(t *testing.T) {
@@ -187,7 +187,7 @@ func TestPullRequestMergeAsyncDeletesHeadBranch(t *testing.T) {
 	wantStatus(t, f.send(http.MethodPost, world.Bob, reviews7, `{"event":"APPROVE"}`), http.StatusOK, "")
 	head := str(t, f.get(world.Alice, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any), "sha") //nolint:forcetypeassert // a pull request's head is an object
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Alice, pull7MergeAsync, "")
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.PRMerged{
 		Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit, SHA: head,

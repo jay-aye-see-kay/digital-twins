@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Plain issues through the REST reads pull requests already had (card 089,
@@ -142,7 +145,7 @@ func TestPlainIssueCommentsNeedIssues(t *testing.T) {
 	}{{"acme/api", 3, 13, http.StatusOK, ""}, {"acme/ops", 1, 4, http.StatusForbidden, "Resource not accessible by integration"}} {
 		wantStatus(t, f.get(tok, fmt.Sprintf("/repos/%s/issues/%d/comments", c.repo, c.pull)), http.StatusOK, "")
 		wantStatus(t, f.get(tok, fmt.Sprintf("/repos/%s/issues/%d/comments", c.repo, c.plain)), c.status, c.says)
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"issue_comment_posted","payload":{"repo":%q,"number":%d,"body":"On a plain issue."}}`, c.repo, c.plain))
+		f.tell(write.By("owen", prdomain.IssueCommentPosted{Repo: c.repo, Number: c.plain, Body: "On a plain issue."}))
 		plain := f.get("owen", fmt.Sprintf("/repos/%s/issues/%d/comments", c.repo, c.plain)).list(t)[0]
 		wantStatus(t, f.get(tok, fmt.Sprintf("/repos/%s/issues/comments/%d", c.repo, num(t, plain, "id"))), c.status, c.says)
 		listed := slices.ContainsFunc(f.get(tok, "/repos/"+c.repo+"/issues/comments?per_page=100").list(t), func(it map[string]any) bool {

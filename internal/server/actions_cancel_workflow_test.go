@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -11,7 +10,9 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // newCancelHook is newActionsHook whose App may write to Actions.
@@ -20,12 +21,8 @@ func newCancelHook(t *testing.T) *actionsHook {
 	h := newActionsHook(t)
 	all := world.ReviewerPermissions()
 	all["actions"] = "write"
-	permissions, err := json.Marshal(all)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tell(t, h.f, ownerEvent("app_permissions_changed", `{"app":"reviewer","permissions":`+string(permissions)+`}`))
-	tell(t, h.f, ownerEvent("app_installation_changed", `{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":`+string(permissions)+`}`))
+	h.f.tell(write.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: all}))
+	h.f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: all}))
 	h.token = issuerOn(t, h.f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	h.settle()
 	return h
@@ -33,7 +30,7 @@ func newCancelHook(t *testing.T) *actionsHook {
 
 func (h *actionsHook) advance(d time.Duration) {
 	h.t.Helper()
-	if r := h.f.do(http.MethodPost, "/_twin/clock", "", fmt.Sprintf(`{"advance":%q}`, d)); r.status != http.StatusOK {
+	if r := h.f.do(http.MethodPost, "/__control/clock", "", fmt.Sprintf(`{"advance":%q}`, d)); r.status != http.StatusOK {
 		h.t.Fatalf("the clock: %d %s", r.status, r.body)
 	}
 }
@@ -68,7 +65,7 @@ func (c ciTimes) ended() string {
 // recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation
 // https://docs.github.com/en/rest/actions/workflow-runs#cancel-a-workflow-run
-func TestConsumerCancelsSupersededRuns(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerCancelsSupersededRuns(t *testing.T) {
 	t.Parallel()
 	h := newCancelHook(t)
 	const branch = "skip-voided"
@@ -162,7 +159,6 @@ func TestConsumerCancelsSupersededRuns(t *testing.T) { //nolint:funlen // one st
 	}; !slices.Equal(sent, want) {
 		t.Errorf("sent %q\nwant %q", sent, want)
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestActionsLimitsWebhooks: a harness whose runner never reports moves the clock by a
@@ -194,7 +190,6 @@ func TestActionsLimitsWebhooks(t *testing.T) {
 				logs[i] = append(logs[i], fmt.Sprintf("%v %s %v after %s", o["name"], d.Action, o["conclusion"], due.Sub(began).Round(time.Hour)))
 			}
 		}
-		checkWebhookReplayStates(t, h.f)
 	}
 	want := []string{
 		"CI requested <nil> after 0s", "own queued <nil> after 0s", "theirs queued <nil> after 0s",

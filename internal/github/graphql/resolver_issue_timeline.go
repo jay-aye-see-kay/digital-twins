@@ -10,12 +10,12 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Issue.timelineItems (card 100, docs/domain-issues.md#events-and-the-timeline):
-// the events the projection wrote for each cause (card 099) and the issue's
+// the events the state wrote for each cause (card 099) and the issue's
 // comments, as the item types GraphQL names them. Captured in issues-graphql
 // (150 to 152): the item types, with itemTypes, first and last, and
 // totalCount counting only the kinds asked for. Believed: every type's
@@ -95,9 +95,9 @@ var timelineKinds = map[model.IssueTimelineItemsItemType][]string{ //nolint:goch
 	model.IssueTimelineItemsItemTypeUserBlockedEvent:  nil,
 }
 
-// timelineQuery reads the arguments as a query of the projection.
-func timelineQuery(itemTypes []model.IssueTimelineItemsItemType, since *string, skip *int) (prproj.TimelineQuery, error) {
-	var q prproj.TimelineQuery
+// timelineQuery reads the arguments as a query of the state.
+func timelineQuery(itemTypes []model.IssueTimelineItemsItemType, since *string, skip *int) (prdb.TimelineQuery, error) {
+	var q prdb.TimelineQuery
 	if itemTypes != nil {
 		if len(itemTypes) == 0 {
 			return q, notImplementedArg("Issue.timelineItems(itemTypes: [])")
@@ -144,16 +144,16 @@ func (ir issueResolver) TimelineItems(ctx context.Context, obj *model.Issue, aft
 	v := viewerOf(ctx)
 	conv := timelineConverter{ctx: ctx, r: ir.r, issue: obj, subject: obj}
 	return serve(ctx, prArgs(first, last, after, before, "timelineItems"), false,
-		func(p projection.PageArgs) (projection.Paged[prproj.TimelineItem], error) {
+		func(p statedb.PageArgs) (statedb.Paged[prdb.TimelineItem], error) {
 			q.Page = p
 			page, err := ir.r.pulls.IssueTimelineItems(ctx, v, id, q)
 			if err != nil {
-				return projection.Paged[prproj.TimelineItem]{}, fmt.Errorf("timeline: %w", err)
+				return statedb.Paged[prdb.TimelineItem]{}, fmt.Errorf("timeline: %w", err)
 			}
 			conv.window = page.Window
 			return page.Paged, nil
 		},
-		func(page projection.Paged[prproj.TimelineItem], fault bool) (*model.IssueTimelineItemsConnection, error) {
+		func(page statedb.Paged[prdb.TimelineItem], fault bool) (*model.IssueTimelineItemsConnection, error) {
 			c := &model.IssueTimelineItemsConnection{
 				TotalCount: page.Total, FilteredCount: conv.window, PageCount: len(page.Items), PageInfo: pageInfo(page),
 			}
@@ -193,12 +193,12 @@ type timelineConverter struct {
 	r       *Resolver
 	issue   *model.Issue
 	pull    *model.PullRequest
-	pr      *prproj.Pull
+	pr      *prdb.Pull
 	subject timelineSubject
 	window  int
 }
 
-func (c *timelineConverter) item(it prproj.TimelineItem) (model.IssueTimelineItems, error) {
+func (c *timelineConverter) item(it prdb.TimelineItem) (model.IssueTimelineItems, error) {
 	if it.Comment != nil {
 		return issueCommentModel(*it.Comment), nil
 	}
@@ -214,7 +214,7 @@ func (c *timelineConverter) item(it prproj.TimelineItem) (model.IssueTimelineIte
 }
 
 // eventURL is the page of an event on its issue, where it is linked.
-func eventURL(ev prproj.IssueEvent) (url, path string) {
+func eventURL(ev prdb.IssueEvent) (url, path string) {
 	path = ev.Issue.WebPath() + "#event-" + strconv.FormatInt(ev.ID, 10)
 	return webURL + strings.TrimPrefix(path, "/"), path
 }
@@ -224,8 +224,8 @@ func eventURL(ev prproj.IssueEvent) (url, path string) {
 func (c *timelineConverter) issueByID(id int64) (*model.Issue, error) {
 	v := viewerOf(c.ctx)
 	is, err := c.r.pulls.LinkedIssue(c.ctx, v, id)
-	if errors.Is(err, prproj.ErrNotFound) || (err == nil && is.IsPull()) {
-		return nil, nil //nolint:nilnil // null: gone or unreadable
+	if errors.Is(err, prdb.ErrNotFound) || (err == nil && is.IsPull()) {
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("twin: timeline issue: %w", err)
@@ -241,7 +241,7 @@ type eventHead struct {
 
 // event is an event as GraphQL's item type for it, which is an item of an
 // issue's timeline, a pull request's, or both.
-func (c *timelineConverter) event(ev prproj.IssueEvent) (any, error) {
+func (c *timelineConverter) event(ev prdb.IssueEvent) (any, error) {
 	h := eventHead{id: ev.NodeID(), at: timestamp(ev.At), actor: actorModel(ev.Actor)}
 	switch ev.Kind {
 	case evClosed, evReopened:
@@ -271,7 +271,7 @@ func (c *timelineConverter) event(ev prproj.IssueEvent) (any, error) {
 }
 
 // stateEvent is a close or a reopen.
-func (c *timelineConverter) stateEvent(ev prproj.IssueEvent, h eventHead) (any, error) {
+func (c *timelineConverter) stateEvent(ev prdb.IssueEvent, h eventHead) (any, error) {
 	if ev.Kind == evReopened {
 		reason := model.IssueStateReasonReopened
 		return &model.ReopenedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, Closable: c.subject, StateReason: &reason}, nil
@@ -297,7 +297,7 @@ func (c *timelineConverter) stateEvent(ev prproj.IssueEvent, h eventHead) (any, 
 
 // facetEvent is an event of the issue's milestone, title, lock, pin or
 // assignee.
-func (c *timelineConverter) facetEvent(ev prproj.IssueEvent, h eventHead) (any, error) {
+func (c *timelineConverter) facetEvent(ev prdb.IssueEvent, h eventHead) (any, error) {
 	is := c.subject
 	switch ev.Kind {
 	case evMilestoned:
@@ -334,7 +334,7 @@ func (c *timelineConverter) facetEvent(ev prproj.IssueEvent, h eventHead) (any, 
 
 // discussionEvent is a mention, a subscription, a comment deleted, or a
 // comment pinned or unpinned.
-func (c *timelineConverter) discussionEvent(ev prproj.IssueEvent, h eventHead) (any, error) {
+func (c *timelineConverter) discussionEvent(ev prdb.IssueEvent, h eventHead) (any, error) {
 	switch ev.Kind {
 	case evMentioned:
 		return &model.MentionedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, DatabaseID: intp(ev.ID)}, nil
@@ -354,7 +354,7 @@ func (c *timelineConverter) discussionEvent(ev prproj.IssueEvent, h eventHead) (
 	switch {
 	case err == nil:
 		comment = issueCommentModel(cm)
-	case !errors.Is(err, prproj.ErrNotFound):
+	case !errors.Is(err, prdb.ErrNotFound):
 		return nil, fmt.Errorf("twin: the event's comment: %w", err)
 	}
 	if ev.Kind == evCommentPinned {
@@ -368,15 +368,15 @@ func (c *timelineConverter) discussionEvent(ev prproj.IssueEvent, h eventHead) (
 // it): the twin keeps its ID, name and colour on the event, so it has those
 // and the paths, and none of the rest (Label.description, isDefault and the
 // times are not implemented for it, deletedLabel).
-func (c *timelineConverter) label(ev prproj.IssueEvent) (*model.Label, error) {
+func (c *timelineConverter) label(ev prdb.IssueEvent) (*model.Label, error) {
 	l, err := c.r.pulls.RepoLabelByID(c.ctx, viewerOf(c.ctx), ev.Issue.Repo, ev.RefID)
 	switch {
 	case err == nil:
 		return labelModel(l), nil
-	case !errors.Is(err, prproj.ErrNotFound):
+	case !errors.Is(err, prdb.ErrNotFound):
 		return nil, fmt.Errorf("twin: the event's label: %w", err)
 	}
-	l = prproj.Label{ID: ev.RefID, RepoID: ev.Issue.RepoID, Repo: ev.Issue.Repo, Name: ev.Name, Color: ev.Color}
+	l = prdb.Label{ID: ev.RefID, RepoID: ev.Issue.RepoID, Repo: ev.Issue.Repo, Name: ev.Name, Color: ev.Color}
 	m := labelModel(l)
 	m.CreatedAt, m.UpdatedAt = nil, nil // what marks it (deletedLabel)
 	return m, nil
@@ -418,8 +418,8 @@ func (labelResolver) IsDefault(_ context.Context, obj *model.Label) (bool, error
 func (c *timelineConverter) duplicate(id int64) (model.IssueOrPullRequest, error) {
 	v := viewerOf(c.ctx)
 	is, err := c.r.pulls.LinkedIssue(c.ctx, v, id)
-	if errors.Is(err, prproj.ErrNotFound) {
-		return nil, nil //nolint:nilnil // gone or unreadable
+	if errors.Is(err, prdb.ErrNotFound) {
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("twin: the duplicated issue: %w", err)
@@ -432,7 +432,7 @@ func (c *timelineConverter) duplicate(id int64) (model.IssueOrPullRequest, error
 
 // typeEvent is an issue-type event: the type is the organisation's, read
 // now (null if it is deleted).
-func (c *timelineConverter) typeEvent(ev prproj.IssueEvent, id, at string, act model.Actor) (model.IssueTimelineItems, error) {
+func (c *timelineConverter) typeEvent(ev prdb.IssueEvent, id, at string, act model.Actor) (model.IssueTimelineItems, error) {
 	v := viewerOf(c.ctx)
 	is, err := c.r.pulls.IssueByID(c.ctx, v, ev.Issue.ID)
 	if err != nil {
@@ -440,12 +440,12 @@ func (c *timelineConverter) typeEvent(ev prproj.IssueEvent, id, at string, act m
 	}
 	read := func(typeID int64) (*model.IssueType, error) {
 		if typeID == 0 {
-			return nil, nil //nolint:nilnil // none
+			return nil, nil
 		}
 		t, err := c.r.reader.IssueTypeByID(c.ctx, is.Repository.Owner.ID, typeID)
 		if err != nil {
-			if errors.Is(err, prproj.ErrNotFound) {
-				return nil, nil //nolint:nilnil // deleted since
+			if errors.Is(err, prdb.ErrNotFound) {
+				return nil, nil
 			}
 			return nil, fmt.Errorf("twin: the event's type: %w", err)
 		}
@@ -470,7 +470,7 @@ func (c *timelineConverter) typeEvent(ev prproj.IssueEvent, id, at string, act m
 
 // linkEvent is a sub-issue, parent or dependency event, naming the other
 // issue as the viewer sees it (null if they can't read it).
-func (c *timelineConverter) linkEvent(ev prproj.IssueEvent, id, at string, act model.Actor) (model.IssueTimelineItems, error) {
+func (c *timelineConverter) linkEvent(ev prdb.IssueEvent, id, at string, act model.Actor) (model.IssueTimelineItems, error) {
 	var other *model.Issue
 	if ev.Other != nil {
 		var err error
@@ -517,6 +517,6 @@ func (addCommentPayloadResolver) TimelineEdge(_ context.Context, obj *model.AddC
 		return nil, fmt.Errorf("%w: a comment payload without its comment", ErrUnexpected)
 	}
 	return &model.IssueTimelineItemEdge{
-		Cursor: prproj.TimelineCursor(int64(*obj.CommentEdge.Node.DatabaseID)), Node: obj.CommentEdge.Node,
+		Cursor: prdb.TimelineCursor(int64(*obj.CommentEdge.Node.DatabaseID)), Node: obj.CommentEdge.Node,
 	}, nil
 }

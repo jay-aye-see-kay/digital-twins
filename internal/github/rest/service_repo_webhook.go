@@ -7,12 +7,12 @@ import (
 	"net/url"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // A repository's own webhooks (card 251,
@@ -31,33 +31,33 @@ const (
 // it can't: an App needs the permission (installationGate) and an installation
 // that covers it. A person needs to administer it and a scope for it (scope
 // is the check), and is answered the operations' own 404 without (W97).
-func (s *service) readsWebhooks(ctx context.Context, x *exchange, owner, name string, scope scopeCheck) (orgproj.Repo, error) {
+func (s *service) readsWebhooks(ctx context.Context, x *exchange, owner, name string, scope scopeCheck) (orgdb.Repo, error) {
 	r, err := s.repo(ctx, x, auth.ViewerFrom(ctx), owner, name)
 	if err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	if x.cred.Installation != nil {
 		return r, s.covers(ctx, x, r, x.cred.Installation)
 	}
 	if !r.Permission.AtLeast(orgdomain.Admin) {
-		return orgproj.Repo{}, x.notFound()
+		return orgdb.Repo{}, x.notFound()
 	}
 	return r, scope(x.notFound)
 }
 
 // writesWebhooks is readsWebhooks for a write, whose scopes are its row's in
 // the operations table.
-func (s *service) writesWebhooks(ctx context.Context, x *exchange, owner, name string) (orgproj.Repo, error) {
+func (s *service) writesWebhooks(ctx context.Context, x *exchange, owner, name string) (orgdb.Repo, error) {
 	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	return s.readsWebhooks(ctx, x, owner, name, x.requireAccepted)
 }
 
 // webhookOf is a repository's webhook, or the 404.
-func (s *service) webhookOf(ctx context.Context, x *exchange, r orgproj.Repo, id int64) (orgproj.OwnWebhook, error) {
+func (s *service) webhookOf(ctx context.Context, x *exchange, r orgdb.Repo, id int64) (orgdb.OwnWebhook, error) {
 	h, err := s.reader.RepoWebhook(ctx, r.ID, id)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return h, x.notFound()
 	}
 	if err != nil {
@@ -67,20 +67,20 @@ func (s *service) webhookOf(ctx context.Context, x *exchange, r orgproj.Repo, id
 }
 
 // readsWebhook is readsWebhooks for one of them.
-func (s *service) readsWebhook(ctx context.Context, x *exchange, owner, name string, id int) (orgproj.Repo, orgproj.OwnWebhook, error) {
+func (s *service) readsWebhook(ctx context.Context, x *exchange, owner, name string, id int) (orgdb.Repo, orgdb.OwnWebhook, error) {
 	r, err := s.readsWebhooks(ctx, x, owner, name, x.scoped(scopeRepo, scopeReadHooks))
 	if err != nil {
-		return r, orgproj.OwnWebhook{}, err
+		return r, orgdb.OwnWebhook{}, err
 	}
 	h, err := s.webhookOf(ctx, x, r, int64(id))
 	return r, h, err
 }
 
 // writesWebhook is writesWebhooks for one of them.
-func (s *service) writesWebhook(ctx context.Context, x *exchange, owner, name string, id int) (orgproj.Repo, orgproj.OwnWebhook, error) {
+func (s *service) writesWebhook(ctx context.Context, x *exchange, owner, name string, id int) (orgdb.Repo, orgdb.OwnWebhook, error) {
 	r, err := s.writesWebhooks(ctx, x, owner, name)
 	if err != nil {
-		return r, orgproj.OwnWebhook{}, err
+		return r, orgdb.OwnWebhook{}, err
 	}
 	h, err := s.webhookOf(ctx, x, r, int64(id))
 	return r, h, err
@@ -88,14 +88,14 @@ func (s *service) writesWebhook(ctx context.Context, x *exchange, owner, name st
 
 // repoWebhookObj is a repository's own webhook: here, and in its ping's payload.
 // last_response is left out (W91).
-func (x *exchange) repoWebhookObj(r orgproj.Repo, h orgproj.OwnWebhook) *obj {
+func (x *exchange) repoWebhookObj(r orgdb.Repo, h orgdb.OwnWebhook) *obj {
 	api := x.repoAPI(r.FullName()) + webhookPath(h.ID)
 	return ownWebhookObj("Repository", api, h).set("test_url", api+"/test")
 }
 
 // ownWebhookObj is what a repository's and an organisation's webhook have alike.
 // api is its URL.
-func ownWebhookObj(kind, api string, h orgproj.OwnWebhook) *obj {
+func ownWebhookObj(kind, api string, h orgdb.OwnWebhook) *obj {
 	return newObj().
 		set("type", kind).set("id", h.ID).set("name", webhookName).set("active", h.Active).
 		set("events", h.Events).set("config", hookConfigObj(h.Webhook)).
@@ -106,7 +106,7 @@ func ownWebhookObj(kind, api string, h orgproj.OwnWebhook) *obj {
 func webhookPath(id int64) string { return fmt.Sprintf("/hooks/%d", id) }
 
 // repoWebhookBody is the webhook as an answer.
-func (x *exchange) repoWebhookBody(r orgproj.Repo, h orgproj.OwnWebhook) (*oas.Hook, error) {
+func (x *exchange) repoWebhookBody(r orgdb.Repo, h orgdb.OwnWebhook) (*oas.Hook, error) {
 	var out oas.Hook
 	if err := decodeInto(x.repoWebhookObj(r, h), &out); err != nil {
 		return nil, err
@@ -195,14 +195,14 @@ func (x *exchange) webhookLimit() error {
 	return x.validationFailed(msgValidationFailed, fieldError{Resource: "Hook", Code: codeCustom, Field: "events", Message: msgWebhookLimit})
 }
 
-// webhookRefusals answer the domain refusing a webhook: with its own words, as no
+// webhookRefusals answer the check refusing a webhook: with its own words, as no
 // document gives GitHub's, but for one too many; alike is one like another. Who, where and which webhook
 // are answered before.
 func (x *exchange) webhookRefusals(alike string) refusals {
 	return refusals{cases: []refusalCase{
-		{err: eventlog.ErrExists, answer: x.unrecorded(alike)},
+		{err: write.ErrExists, answer: x.unrecorded(alike)},
 		{err: orgdomain.ErrWebhookLimit, answer: x.webhookLimit},
-		x.named(eventlog.ErrInvalid),
+		x.named(write.ErrInvalid),
 	}}
 }
 
@@ -259,11 +259,11 @@ func (s *service) ReposCreateWebhook(ctx context.Context, req oas.OptNilReposCre
 	if body.Active.Set {
 		h.Active = &body.Active.Value
 	}
-	ev, err := s.commandEvent(x, auth.ViewerFrom(ctx), orgdomain.RepoWebhookCreated{Repo: r.FullName(), Webhook: h, Events: newWebhookEvents(body.Events)}, x.repoWebhookRefusals())
+	w, err := s.commandWrite(x, auth.ViewerFrom(ctx), orgdomain.RepoWebhookCreated{Repo: r.FullName(), Webhook: h, Events: newWebhookEvents(body.Events)}, x.repoWebhookRefusals())
 	if err != nil {
 		return nil, err
 	}
-	made, err := s.webhookOf(ctx, x, r, orgdomain.RepoWebhookID(ev.Seq))
+	made, err := s.webhookOf(ctx, x, r, orgdomain.RepoWebhookID(w.Seq))
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +275,7 @@ func (s *service) ReposCreateWebhook(ctx context.Context, req oas.OptNilReposCre
 }
 
 // asSet is a webhook as an event would set it up.
-func asSet(h orgproj.OwnWebhook) orgdomain.Webhook {
+func asSet(h orgdb.OwnWebhook) orgdomain.Webhook {
 	out := orgdomain.Webhook{URL: h.URL, ContentType: h.ContentType, InsecureSSL: h.InsecureSSL, Active: &h.Active}
 	if h.Secret != nil {
 		out.Secret = *h.Secret
@@ -283,11 +283,11 @@ func asSet(h orgproj.OwnWebhook) orgdomain.Webhook {
 	return out
 }
 
-// editWebhook appends the change of a webhook and reads it back.
-func (s *service) editWebhook(ctx context.Context, x *exchange, r orgproj.Repo, id int64, h orgdomain.Webhook, events []string) (orgproj.OwnWebhook, error) {
+// editWebhook writes the change of a webhook and reads it back.
+func (s *service) editWebhook(ctx context.Context, x *exchange, r orgdb.Repo, id int64, h orgdomain.Webhook, events []string) (orgdb.OwnWebhook, error) {
 	p := orgdomain.RepoWebhookEdited{Repo: r.FullName(), ID: id, Webhook: h, Events: events}
 	if err := s.command(x, auth.ViewerFrom(ctx), p, x.repoWebhookRefusals()); err != nil {
-		return orgproj.OwnWebhook{}, err
+		return orgdb.OwnWebhook{}, err
 	}
 	return s.webhookOf(ctx, x, r, id)
 }
@@ -444,7 +444,7 @@ func (s *service) ReposTestPushWebhook(ctx context.Context, params oas.ReposTest
 }
 
 // repoWebhookDeliveries are the deliveries of a repository's webhook, for a read.
-func (s *service) repoWebhookDeliveries(ctx context.Context, x *exchange, owner, name string, id int) (orgproj.Repo, []webhook.Delivery, error) {
+func (s *service) repoWebhookDeliveries(ctx context.Context, x *exchange, owner, name string, id int) (orgdb.Repo, []webhook.Delivery, error) {
 	r, h, err := s.readsWebhook(ctx, x, owner, name, id)
 	if err != nil {
 		return r, nil, err
@@ -489,7 +489,11 @@ func (s *service) ReposRedeliverWebhookDelivery(ctx context.Context, params oas.
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.deliveriesOf(x, h.ID); err != nil {
+	all, err := s.deliveriesOf(x, h.ID)
+	if err == nil {
+		_, err = theDelivery(x, all, params.DeliveryID) // before that the repository is archived
+	}
+	if err != nil {
 		return nil, err
 	}
 	p := orgdomain.RepoWebhookRedeliveryRequested{Repo: r.FullName(), ID: h.ID, Delivery: int64(params.DeliveryID)}

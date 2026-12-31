@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestGitObjectReads: Repository.object by expression and by oid, each kind
@@ -78,8 +80,8 @@ func TestGitObjectMadeReads(t *testing.T) {
 	tip := str(obj(obj(obj(obj(f.ask("dana", `{ `+repo+` { defaultBranchRef { target { oid } } } }`).Data)["repository"])["defaultBranchRef"])["target"])["oid"])
 	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC).Format(time.RFC3339)
 	bin := "\x00\x01binary"
-	f.append(fmt.Sprintf(`{"actor":"bob","type":"blob_created","payload":{"repo":"acme/api","content":%q}}`, base64.StdEncoding.EncodeToString([]byte(bin))))
-	f.append(fmt.Sprintf(`{"actor":"bob","type":"tag_created","payload":{"repo":"acme/api","tag":"v9","message":"Nine\n","object":%q,"tagger":{"name":"Bob","email":"bob@example.com","date":%q}}}`, tip, when))
+	f.tell(write.By("bob", prdomain.BlobCreated{Repo: "acme/api", Content: base64.StdEncoding.EncodeToString([]byte(bin))}))
+	f.tell(write.By("bob", prdomain.TagCreated{Repo: "acme/api", Tag: "v9", Message: "Nine\n", Object: tip, Tagger: prdomain.GitSignature{Name: "Bob", Email: "bob@example.com", Date: when}}))
 	tagSHA := gitmodel.HashObject(gitmodel.KindTag, gitmodel.TagObject{
 		Object: tip, Type: gitmodel.KindCommit, Tag: "v9", Message: "Nine\n",
 		Tagger: &gitmodel.Signature{Name: "Bob", Email: "bob@example.com", When: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)},

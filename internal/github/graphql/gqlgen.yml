@@ -26,7 +26,7 @@ skip_mod_tidy: true
 
 # Fields the twin implements with a resolver rather than a model field: those
 # with arguments (gqlgen would otherwise read them from the struct and ignore
-# the arguments), and those that read the projection or depend on the viewer
+# the arguments), and those that read the state or depend on the viewer
 # (docs/graphql-codegen.md "Implementing a field"). Keep this list short: every
 # change regenerates the exec package.
 models:
@@ -51,7 +51,7 @@ models:
       teams: { resolver: true }
       viewerIsFollowing: { resolver: true }
       memberStatuses: { resolver: true }
-      # Card 083: pins and sponsors that take arguments or read the projection.
+      # Card 083: pins and sponsors that take arguments or read the state.
       anyPinnableItems: { resolver: true }
       isSponsoredBy: { resolver: true }
       totalSponsorshipAmountAsSponsorInCents: { resolver: true }
@@ -212,7 +212,7 @@ models:
       pullRequests: { resolver: true }
       # Card 095: the repository it is in.
       repository: { resolver: true }
-      # Card 100: a deleted label an event still names has these no more.
+      # Card 100: a deleted label a write still names has these no more.
       createdAt: { resolver: true }
       updatedAt: { resolver: true }
       description: { resolver: true }
@@ -539,7 +539,7 @@ models:
       deletions: { resolver: true }
       changedFilesIfAvailable: { resolver: true }
       # Card 113: blame, a file, submodules and the organisation a commit
-      # was made for, read from the git database and the projection.
+      # was made for, read from the git database and the state.
       repository: { resolver: true }
       file: { resolver: true }
       blame: { resolver: true }

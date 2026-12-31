@@ -21,7 +21,7 @@ import (
 // Source: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#creating-a-branch-or-tag-ruleset.
 // Believed: no recording has a ruleset. The words are from other people's reports
 // (docs/rulesets.md#the-words).
-func TestConsumerKeepsReleaseTags(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerKeepsReleaseTags(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	alice, tw := newLifecycleTwin(t, WithGitDir(t.TempDir()))
@@ -50,7 +50,7 @@ func TestConsumerKeepsReleaseTags(t *testing.T) { //nolint:funlen // one workflo
 			"remote: Review all repository rules at https://github.com/acme/api/rules?ref=refs%2Ftags%2Fv1.0\n" +
 			"remote:\n" + "remote: - " + words + "\n" +
 			"! [remote rejected] " + change + " (push declined due to repository rule violations)"
-		twintest.WantNothingAppended(t, tw, func() {
+		twintest.WantNoWrite(t, tw, func() {
 			if got := refusedPush(t, dir, env, append([]string{remote(c)}, args...)...); got != want {
 				t.Errorf("git push %v says\n%s\nwant\n%s", args, got, want)
 			}
@@ -88,7 +88,7 @@ func TestConsumerKeepsReleaseTags(t *testing.T) { //nolint:funlen // one workflo
 			}},
 			{"deleteRef", gql + cannotDelete, func() string { return d.graph("deleteRef", fmt.Sprintf(`refId: %q`, id)) }},
 		} {
-			twintest.WantNothingAppended(t, tw, func() {
+			twintest.WantNoWrite(t, tw, func() {
 				if got := x.try(); got != x.want {
 					t.Errorf("%s: %q, want %q", x.door, got, x.want)
 				}

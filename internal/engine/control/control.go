@@ -1,26 +1,20 @@
-// Package control is the half of the /_twin control plane that every twin has:
+// Package control is the half of the control plane, /__control/, that every twin has:
 // the harness's way to read and change the twin. It is not the service's API, so
 // it is not authenticated, uses none of its error shapes, and shouldn't be
-// reachable by anything but the test.
+// reachable by anything but the test. It has only what no reasonable call of the
+// service's API can do (docs/one-state.md#setting-a-world-up).
 //
-//	GET  /_twin/status    sequence, clock, pending and dropped counts, broken
-//	GET  /_twin/events    every event as JSONL: a seed that rebuilds the twin
-//	POST /_twin/events    append JSONL events through the one append function
-//	GET  /_twin/clock     the clock
-//	POST /_twin/clock     {"set": "<time>"} or {"advance": "<duration>"}
-//	GET  /_twin/dropped   scheduled events refused when their time came, and the
-//	                      twin's own that it refused
-//	GET  /_twin/blobs     the blobs the log names (blobs.go)
-//	GET  /_twin/blobs/{digest}  a blob's bytes, and PUT to store them
+//	GET  /__control/          what there is
+//	GET  /__control/status    the build, the last write's number, the clock, what is due next, the
+//	                      webhooks that wait, and how many writes of its own the twin refused
+//	GET  /__control/clock     the clock
+//	POST /__control/clock     {"advance": "<duration>"}, {"set": "<time>"} or {"run": true}
 //
-// A twin adds its own (Routes). Fault rules and consistency settings are among
-// them in every twin, at /_twin/faults and /_twin/consistency: what a rule can do
-// and what can lag are the service's, and that each is an event the harness causes
-// is not. Reads and Causes make such an endpoint. Runner rules, at /_twin/runners in
-// a twin that has jobs, differ in one value alone, and Runners makes theirs.
+// A twin adds its own (Routes), in the same shape: Settings are read and changed with GET and
+// PUT, and Rules are listed, added to and cleared with GET, POST and DELETE. A PUT leaves out
+// what it doesn't change, and whatever changes something answers what a GET then would.
 //
-// Every write is the same as a seed line or an API write: it goes through
-// engine.Shell.Append or its clock methods.
+// Every write goes the way that an API's does: engine.Shell.Do.
 package control
 
 import (
@@ -29,82 +23,98 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Routes are endpoints of the control plane: a handler for each method of each
-// path, given whole ("/_twin/faults").
+// path, given whole ("/__control/faults"), with a part of it in braces for any
+// ("/__control/users/{login}"), as http.ServeMux has its patterns.
 type Routes map[string]map[string]http.HandlerFunc
 
+// SnapshotPath is served by command.Worlds, as a world can't take its own place.
+const SnapshotPath = "/__control/snapshot"
+
 type control struct {
-	twin   *engine.Shell
-	routes Routes
+	twin    *engine.Shell
+	waiting func() (int, error)
+	routes  *http.ServeMux
 }
 
-// New serves /_twin/ for a twin on the engine, with the twin's own endpoints
-// beside the engine's, which they can't replace.
-func New(s *engine.Shell, own Routes) http.Handler {
-	c := &control{twin: s, routes: maps.Clone(own)}
-	if c.routes == nil {
-		c.routes = Routes{}
+// New serves /__control/ for a twin on the engine, with the twin's own endpoints
+// beside the engine's, which they can't replace. waiting is how many webhooks aren't settled
+// (outbox.Outbox.Waiting), asked holding the twin, nil for a twin that has none.
+func New(s *engine.Shell, waiting func() (int, error), own Routes) http.Handler {
+	c := &control{twin: s, waiting: waiting, routes: http.NewServeMux()}
+	routes := Routes{}
+	maps.Copy(routes, own)
+	maps.Copy(routes, Routes{
+		"/__control/status": {http.MethodGet: Reads(s, c.status)},
+		"/__control/clock":  {http.MethodGet: c.getClock, http.MethodPost: c.moveClock},
+	})
+	there := map[string][]string{SnapshotPath: {http.MethodGet, http.MethodPut}}
+	for path, methods := range routes {
+		c.routes.Handle(path, byMethod(methods))
+		there[path] = slices.Sorted(maps.Keys(methods))
 	}
-	maps.Copy(c.routes, Routes{
-		"/_twin/status":  {http.MethodGet: c.status},
-		"/_twin/events":  {http.MethodGet: c.events, http.MethodPost: c.appendEvents},
-		"/_twin/clock":   {http.MethodGet: c.getClock, http.MethodPost: c.moveClock},
-		"/_twin/dropped": {http.MethodGet: c.dropped},
-		"/_twin/blobs":   {http.MethodGet: c.blobs},
+	c.routes.Handle("/__control", byMethod(map[string]http.HandlerFunc{http.MethodGet: func(w http.ResponseWriter, _ *http.Request) {
+		WriteJSON(w, http.StatusOK, map[string]any{"endpoints": there})
+	}}))
+	c.routes.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		WriteJSON(w, http.StatusNotFound, messageJSON{Message: "no such control endpoint: " + r.URL.Path + "; GET /__control/ lists those there are"})
 	})
 	return c
 }
 
+// ServeHTTP takes a path with a slash at its end as one without.
 func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	methods, ok := c.routes[strings.TrimSuffix(r.URL.Path, "/")]
-	if !ok && strings.HasPrefix(r.URL.Path, BlobPath) {
-		methods, ok = map[string]http.HandlerFunc{http.MethodGet: c.getBlob, http.MethodPut: c.putBlob}, true
+	if strings.HasSuffix(r.URL.Path, "/") {
+		r = r.Clone(r.Context())
+		r.URL.Path, r.URL.RawPath = strings.TrimSuffix(r.URL.Path, "/"), strings.TrimSuffix(r.URL.RawPath, "/")
 	}
-	if !ok {
-		WriteJSON(w, http.StatusNotFound, messageJSON{Message: "no such control endpoint: " + r.URL.Path})
-		return
-	}
-	h, ok := methods[r.Method]
-	if !ok {
+	c.routes.ServeHTTP(w, r)
+}
+
+// byMethod is a path's handler, which refuses a method that it hasn't in the control plane's
+// own shape.
+func byMethod(methods map[string]http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h, ok := methods[r.Method]; ok {
+			h(w, r)
+			return
+		}
 		allowed := slices.Sorted(maps.Keys(methods))
 		w.Header().Set("Allow", strings.Join(allowed, ", "))
 		WriteJSON(w, http.StatusMethodNotAllowed, messageJSON{Message: fmt.Sprintf("%s is not allowed here; use %s", r.Method, strings.Join(allowed, " or "))})
-		return
-	}
-	h(w, r)
+	})
 }
 
-// Reads is an endpoint that answers what read gives, as JSON.
-func Reads(read func(ctx context.Context) (any, error)) http.HandlerFunc {
+// Read is what a GET answers, as JSON. It is asked holding the twin.
+type Read func(ctx context.Context) (any, error)
+
+// Reads is an endpoint that answers what read gives.
+func Reads(s *engine.Shell, read Read) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		v, err := read(r.Context())
-		if err != nil {
-			Fail(w, err)
-			return
-		}
-		WriteJSON(w, http.StatusOK, v)
+		arrange(w, r, s, func(ctx context.Context, _ statedb.DB, _ engine.Doer) (any, error) { return read(ctx) })
 	}
 }
 
-// Beside is a twin's handler: api, and the control plane at /_twin/. A path is taken as
+// Beside is a twin's handler: api, and the control plane at /__control/. A path is taken as
 // it was asked for: http.ServeMux would first clean it, and send whoever asks for
 // organizations//builds to the organisation called builds.
 func Beside(api, control http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/_twin/") {
+		if strings.HasPrefix(r.URL.Path, "/__control/") {
 			control.ServeHTTP(w, r)
 			return
 		}
@@ -112,44 +122,157 @@ func Beside(api, control http.Handler) http.Handler {
 	})
 }
 
-// Causes is an endpoint that appends one event as the harness, and answers as POST
-// /_twin/events with the event's line would. decode reads the event from the body,
-// and when it is to happen if the body says ("at", as the line has it): nil is
-// now. The decoder refuses members its target lacks. want says what the body
-// should have been, for the refusal of one decode fails on.
-func Causes(s *engine.Shell, want string, decode func(body *json.Decoder) (at *string, p eventlog.Payload, err error)) http.HandlerFunc {
+// Settings are the endpoints of settings: read gives those in force, and a PUT of a T changes
+// them by the write that is made of it. want says what the body should be, for the refusal of
+// one that isn't.
+func Settings[T any](s *engine.Shell, read Read, want string, made func(body T) (write.Payload, error)) map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{http.MethodGet: Reads(s, read), http.MethodPut: Causes(s, read, want, made)}
+}
+
+// Rules are the endpoints of a list of rules: read gives those in force, a POST of a T adds
+// one, and a DELETE does the write that clears them. want is Settings's.
+func Rules[T any](s *engine.Shell, read Read, want string, made func(body T) (write.Payload, error), clears write.Payload) map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		http.MethodGet: Reads(s, read), http.MethodPost: Causes(s, read, want, made),
+		http.MethodDelete: func(w http.ResponseWriter, r *http.Request) { cause(w, r, s, read, clears) },
+	}
+}
+
+// Causes is an endpoint that does one write as the harness, made of a T that the body has,
+// and then answers what read gives. want is Settings's.
+func Causes[T any](s *engine.Shell, read Read, want string, made func(body T) (write.Payload, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		dec := json.NewDecoder(r.Body)
-		dec.DisallowUnknownFields()
-		at, p, err := decode(dec)
+		body, err := Body[T](r)
+		var p write.Payload
+		if err == nil {
+			p, err = made(body)
+		}
 		if err != nil {
-			Fail(w, fmt.Errorf("%w: want %s: %w", ErrBadRequest, want, err))
+			Fail(w, Wants(want, err))
 			return
 		}
-		cause(w, s, at, p)
+		cause(w, r, s, read, p)
 	}
 }
 
-// Clears is Causes for an event that takes nothing from the request.
-func Clears(s *engine.Shell, p eventlog.Payload) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) { cause(w, s, nil, p) }
+// Body is a request's body as a T, the zero one if there is none. It refuses members that a T
+// lacks, and anything after it.
+func Body[T any](r *http.Request) (body T, err error) {
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		return body, fmt.Errorf("%w: %w", ErrBadRequest, err)
+	}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		err = Onto(raw, &body)
+	}
+	return body, err
 }
 
-// cause appends one harness event through Shell.Append, as a JSONL line.
-func cause(w http.ResponseWriter, s *engine.Shell, at *string, p eventlog.Payload) {
-	line := struct {
-		At      *string          `json:"at,omitempty"`
-		Actor   string           `json:"actor"`
-		Type    eventlog.Type    `json:"type"`
-		Payload eventlog.Payload `json:"payload"`
-	}{at, eventlog.HarnessActor, p.EventType(), p}
-	raw, err := json.Marshal(line)
+// Onto has v be as JSON says. What that leaves out stays as v has it.
+func Onto(raw []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(v)
+	if wrong, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
+		return Of(wrong.Field, fmt.Errorf("%w: a JSON %s won't do", ErrBadRequest, wrong.Value))
+	}
+	if _, ok := errors.AsType[*json.SyntaxError](err); ok || errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Errorf("%w: it isn't JSON: %w", ErrBadRequest, err)
+	}
 	if err != nil {
-		Fail(w, fmt.Errorf("encode event: %w", err))
+		return fmt.Errorf("%w: %s", ErrBadRequest, strings.TrimPrefix(err.Error(), "json: "))
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return fmt.Errorf("%w: there is something after the JSON", ErrBadRequest)
+	}
+	return nil
+}
+
+// Wants is an error of a body with what it should be.
+func Wants(want string, err error) error { return fmt.Errorf("%w; want %s", err, want) }
+
+// Write is a write, and the member of the body that asks for it, which a refusal of it names.
+type Write struct {
+	Member string
+	write.Draft
+}
+
+// By is a write that somebody does for a member of the body, "" for no one of them.
+func By(actor, member string, p write.Payload) Write {
+	return Write{Member: member, Draft: write.By(actor, p)}
+}
+
+// Of is an error with the member of the body that it is about, "" for none.
+func Of(member string, err error) error {
+	if err == nil || member == "" {
+		return err
+	}
+	return fmt.Errorf("%s: %w", member, err)
+}
+
+// OfReference is Of for a write that names nothing but who does it, which the member says.
+func OfReference(member string, err error) error {
+	if errors.Is(err, write.ErrReference) {
+		return Of(member, err)
+	}
+	return err
+}
+
+// Doer does writes, all or none, for who Arranges has hold the twin.
+type Doer func(writes ...Write) ([]write.Write, error)
+
+// Arranges is an endpoint that has a part of the twin's world be as the T in the body says, or
+// does what it says there: fn asks how things are, does the writes that it takes, all or none
+// (engine.Shell.Arrange), and gives the answer, nil for none. No body is an empty one. The
+// path's parts are r's (http.Request.PathValue), and want is Settings's.
+func Arranges[T any](s *engine.Shell, want string, fn func(r *http.Request, db statedb.DB, do Doer, body T) (answer any, err error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := Body[T](r)
+		if err != nil {
+			Fail(w, Wants(want, err))
+			return
+		}
+		arrange(w, r, s, func(_ context.Context, db statedb.DB, do engine.Doer) (any, error) {
+			return fn(r, db, func(writes ...Write) ([]write.Write, error) {
+				drafts := make([]write.Draft, len(writes))
+				for i, w := range writes {
+					drafts[i] = w.Draft
+				}
+				done, failed, err := do(drafts...)
+				if err != nil && failed >= 0 {
+					err = Of(writes[failed].Member, err)
+				}
+				return done, err
+			}, body)
+		})
+	}
+}
+
+// arrange answers what fn gives, nil for none, of which all is one transaction.
+func arrange(w http.ResponseWriter, r *http.Request, s *engine.Shell, fn func(ctx context.Context, db statedb.DB, do engine.Doer) (any, error)) {
+	var answer any
+	ctx := r.Context()
+	if err := s.Arrange(ctx, func(db statedb.DB, do engine.Doer) (err error) {
+		answer, err = fn(ctx, db, do)
+		return err
+	}); err != nil {
+		Fail(w, err)
 		return
 	}
-	appended, _, err := s.Append(bytes.NewReader(raw))
-	answerAppend(w, appended, 0, err)
+	if answer == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	WriteJSON(w, http.StatusOK, answer)
+}
+
+func cause(w http.ResponseWriter, r *http.Request, s *engine.Shell, read Read, p write.Payload) {
+	arrange(w, r, s, func(ctx context.Context, _ statedb.DB, do engine.Doer) (any, error) {
+		if _, _, err := do(write.Draft{Actor: write.HarnessActor, Payload: p}); err != nil {
+			return nil, err
+		}
+		return read(ctx)
+	})
 }
 
 // messageJSON is the shape of the control plane's own refusals.
@@ -176,8 +299,16 @@ func Fail(w http.ResponseWriter, err error) {
 
 // FailWith writes an error with a status, for one of a twin's own.
 func FailWith(w http.ResponseWriter, status int, err error) {
-	WriteJSON(w, status, messageJSON{Message: err.Error()})
+	message := err.Error()
+	if status != http.StatusInternalServerError {
+		message = strings.ReplaceAll(ours.ReplaceAllString(message, ""), write.ErrReference.Error()+": ", "not found: ")
+	}
+	WriteJSON(w, status, messageJSON{Message: message})
 }
+
+// ours is what a refusal says to us and to nobody else: the number and the type of a write that
+// never was, and the class that the status says.
+var ours = regexp.MustCompile(`event \d+ \(\w+\): |(` + write.ErrInvalid.Error() + `|` + ErrBadRequest.Error() + `): |: ` + write.ErrInvalid.Error() + `$`)
 
 // StatusFor is the status an error of the engine's deserves, and 500 for any
 // other.
@@ -186,24 +317,18 @@ func StatusFor(err error) int {
 	switch {
 	case errors.As(err, &tooBig):
 		return http.StatusRequestEntityTooLarge
-	case errors.Is(err, engine.ErrBroken):
+	case errors.Is(err, statedb.ErrFault):
 		return http.StatusInternalServerError
-	case errors.Is(err, engine.ErrNoBlobs):
-		return http.StatusNotImplemented
-	case errors.Is(err, eventlog.ErrDecode), errors.Is(err, clock.ErrPrecision), errors.Is(err, clock.ErrRange),
-		errors.Is(err, ErrBadRequest), errors.Is(err, blob.ErrCut):
+	case errors.Is(err, clock.ErrPrecision), errors.Is(err, clock.ErrRange),
+		errors.Is(err, ErrBadRequest):
 		return http.StatusBadRequest
-	case errors.Is(err, clock.ErrBackwards), errors.Is(err, clock.ErrWallClock), errors.Is(err, eventlog.ErrClockFixed):
+	case errors.Is(err, ErrNotThere):
+		return http.StatusNotFound
+	case errors.Is(err, clock.ErrBackwards):
 		return http.StatusConflict
-	case errors.Is(err, eventlog.ErrInvalid), errors.Is(err, eventlog.ErrReference), errors.Is(err, eventlog.ErrExists),
-		errors.Is(err, eventlog.ErrNotAllowed), errors.Is(err, eventlog.ErrUnknownType), errors.Is(err, eventlog.ErrTimestamp),
-		errors.Is(err, eventlog.ErrScheduled), errors.Is(err, eventlog.ErrNoClock), errors.Is(err, eventlog.ErrSequence),
-		errors.Is(err, blob.ErrMismatch):
+	case errors.Is(err, statedb.ErrImage), errors.Is(err, write.ErrInvalid), errors.Is(err, write.ErrReference), errors.Is(err, write.ErrExists),
+		errors.Is(err, write.ErrNotAllowed), errors.Is(err, write.ErrTimestamp):
 		return http.StatusUnprocessableEntity
-	case errors.Is(err, blob.ErrDigest):
-		return http.StatusBadRequest // likewise one in a path: a bad one in an event is ErrInvalid
-	case errors.Is(err, blob.ErrMissing):
-		return http.StatusNotFound // asked for by itself: a domain wraps what an event lacks as ErrReference
 	}
 	return http.StatusInternalServerError
 }
@@ -211,76 +336,46 @@ func StatusFor(err error) int {
 // ErrBadRequest is a request the control plane can't understand.
 var ErrBadRequest = errors.New("bad request")
 
+// ErrNotThere is a path that names what isn't there. What a body names is write.ErrReference.
+var ErrNotThere = errors.New("not found")
+
 type clockJSON struct {
 	Now         string `json:"now"`
-	Mode        string `json:"mode"`
+	Running     bool   `json:"running"`
 	StepSeconds int64  `json:"step_seconds"`
 }
 
 func clockBody(s engine.ClockState) clockJSON {
-	return clockJSON{Now: projection.FormatTime(s.Now), Mode: s.Mode.String(), StepSeconds: int64(s.Step / time.Second)}
+	return clockJSON{Now: statedb.FormatTime(s.Now), Running: s.Runs, StepSeconds: int64(s.Step / time.Second)}
 }
 
 type statusJSON struct {
-	Seq        int64     `json:"seq"`
-	Now        string    `json:"now"`
-	Clock      clockJSON `json:"clock"`
-	Pending    int       `json:"pending"`
-	NextDue    *string   `json:"next_due"`
-	Dropped    int       `json:"dropped"`
-	RandomSeed uint64    `json:"random_seed"`
-	Broken     *string   `json:"broken"`
-	RefusedOwn int       `json:"refused_own"`
+	Version string    `json:"version"`
+	Seq     int64     `json:"seq"`
+	Clock   clockJSON `json:"clock"`
+	NextDue *string   `json:"next_due"`
+	// WebhooksWaiting is left out by a twin that has none.
+	WebhooksWaiting  *int `json:"webhooks_waiting,omitempty"`
+	RefusedFollowUps int  `json:"refused_follow_ups"`
 }
 
-func (c *control) status(w http.ResponseWriter, _ *http.Request) {
-	s := c.twin.Status()
-	out := statusJSON{
-		Seq: s.Seq, Now: projection.FormatTime(s.Clock.Now), Clock: clockBody(s.Clock),
-		Pending: s.Pending, Dropped: s.Dropped, RandomSeed: s.RandomSeed, RefusedOwn: s.RefusedOwn,
-	}
-	if s.NextDue != nil {
-		out.NextDue = new(projection.FormatTime(*s.NextDue))
-	}
-	if s.Broken != nil {
-		out.Broken = new(s.Broken.Error())
-	}
-	WriteJSON(w, http.StatusOK, out)
-}
-
-func (c *control) events(w http.ResponseWriter, _ *http.Request) {
-	var buf bytes.Buffer
-	if err := c.twin.Save(&buf); err != nil {
-		Fail(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	_, _ = w.Write(buf.Bytes())
-}
-
-type appendJSON struct {
-	Message  string           `json:"message,omitempty"`
-	Line     int              `json:"line,omitempty"`
-	Appended []eventlog.Event `json:"appended"`
-}
-
-func (c *control) appendEvents(w http.ResponseWriter, r *http.Request) {
-	appended, line, err := c.twin.Append(r.Body)
-	if err != nil && line > 0 {
-		err = fmt.Errorf("line %d: %w", line, err)
-	}
-	answerAppend(w, appended, line, err)
-}
-
-func answerAppend(w http.ResponseWriter, appended []eventlog.Event, line int, err error) {
-	if appended == nil {
-		appended = []eventlog.Event{}
-	}
+func (c *control) status(context.Context) (any, error) {
+	s, err := c.twin.StatusHeld()
 	if err != nil {
-		WriteJSON(w, StatusFor(err), appendJSON{Message: err.Error(), Line: line, Appended: appended})
-		return
+		return nil, err
 	}
-	WriteJSON(w, http.StatusOK, appendJSON{Appended: appended})
+	out := statusJSON{Version: engine.Version, Seq: s.Seq, Clock: clockBody(s.Clock), RefusedFollowUps: s.RefusedOwn}
+	if s.NextDue != nil {
+		out.NextDue = new(statedb.FormatTime(*s.NextDue))
+	}
+	if c.waiting != nil {
+		n, err := c.waiting()
+		if err != nil {
+			return nil, err
+		}
+		out.WebhooksWaiting = &n
+	}
+	return out, nil
 }
 
 func (c *control) getClock(w http.ResponseWriter, _ *http.Request) {
@@ -288,82 +383,47 @@ func (c *control) getClock(w http.ResponseWriter, _ *http.Request) {
 }
 
 type moveClockRequest struct {
-	Set     *string `json:"set"`
 	Advance *string `json:"advance"`
+	Set     *string `json:"set"`
+	Run     *bool   `json:"run"`
 }
 
-type moveClockResponse struct {
-	clockJSON
-	Dropped []droppedJSON `json:"dropped"`
-}
+const wantMove = `exactly one of {"advance": "90s"}, {"set": "2026-01-01T09:00:00Z"} and {"run": true}`
 
 func (c *control) moveClock(w http.ResponseWriter, r *http.Request) {
-	var req moveClockRequest
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		Fail(w, fmt.Errorf("%w: want {\"set\": \"<time>\"} or {\"advance\": \"<duration>\"}: %w", ErrBadRequest, err))
-		return
-	}
-	if (req.Set == nil) == (req.Advance == nil) {
-		Fail(w, fmt.Errorf("%w: give exactly one of \"set\" (an RFC 3339 time) and \"advance\" (a duration such as \"90s\" or \"1h\")", ErrBadRequest))
-		return
-	}
-	var (
-		state   engine.ClockState
-		dropped []eventlog.Dropped
-		err     error
-	)
-	if req.Set != nil {
-		var at time.Time
-		if at, err = time.Parse(time.RFC3339, *req.Set); err != nil {
-			Fail(w, fmt.Errorf("%w: set %q: %w", ErrBadRequest, *req.Set, err))
-			return
-		}
-		state, dropped, err = c.twin.SetClock(at)
-	} else {
-		var d time.Duration
-		if d, err = time.ParseDuration(*req.Advance); err != nil {
-			Fail(w, fmt.Errorf("%w: advance %q: %w", ErrBadRequest, *req.Advance, err))
-			return
-		}
-		state, dropped, err = c.twin.AdvanceClock(d)
-	}
+	state, err := c.move(r)
 	if err != nil {
 		Fail(w, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, moveClockResponse{clockJSON: clockBody(state), Dropped: droppedBody(dropped)})
+	WriteJSON(w, http.StatusOK, clockBody(state))
 }
 
-type droppedJSON struct {
-	Event eventlog.Event `json:"event"`
-	Error string         `json:"error"`
-}
-
-func droppedBody(dropped []eventlog.Dropped) []droppedJSON {
-	out := make([]droppedJSON, 0, len(dropped))
-	for _, d := range dropped {
-		out = append(out, droppedJSON{Event: d.Event, Error: d.Err.Error()})
+func (c *control) move(r *http.Request) (state engine.ClockState, err error) {
+	req, err := Body[moveClockRequest](r)
+	if err != nil {
+		return state, Wants(wantMove, err)
 	}
-	return out
-}
-
-func (c *control) dropped(w http.ResponseWriter, _ *http.Request) {
-	refused := c.twin.RefusedOwn()
-	own := make([]refusedJSON, len(refused))
-	for i, r := range refused {
-		own[i] = refusedJSON{After: r.After, Event: r.Event}
+	switch req {
+	case moveClockRequest{Advance: req.Advance}, moveClockRequest{Set: req.Set}, moveClockRequest{Run: req.Run}: // and no other
+	default:
+		return state, fmt.Errorf("%w: want %s", ErrBadRequest, wantMove)
 	}
-	WriteJSON(w, http.StatusOK, struct {
-		Dropped    []droppedJSON `json:"dropped"`
-		RefusedOwn []refusedJSON `json:"refused_own"`
-	}{droppedBody(c.twin.Dropped()), own})
-}
-
-// refusedJSON is an event that the twin made itself and refused, which says why, and the
-// sequence number of the last event before it.
-type refusedJSON struct {
-	After int64          `json:"after"`
-	Event eventlog.Event `json:"event"`
+	switch {
+	case req.Advance != nil:
+		by, err := time.ParseDuration(*req.Advance)
+		if err != nil {
+			return state, fmt.Errorf("%w: advance %q: %w", ErrBadRequest, *req.Advance, err)
+		}
+		return c.twin.AdvanceClock(by)
+	case req.Set != nil:
+		at, err := time.Parse(time.RFC3339, *req.Set)
+		if err != nil {
+			return state, fmt.Errorf("%w: set %q: %w", ErrBadRequest, *req.Set, err)
+		}
+		return c.twin.SetClock(at)
+	case req.Run != nil && *req.Run:
+		return c.twin.RunClock()
+	}
+	return state, fmt.Errorf("%w: want %s", ErrBadRequest, wantMove) // nothing stops a clock
 }

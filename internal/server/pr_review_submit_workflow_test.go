@@ -12,8 +12,8 @@ import (
 
 // TestConsumerSubmitsPendingReview is an ordinary client workflow over the
 // real HTTP server (not a fidelity recording), as a review tool drafts
-// comments and then submits them (octokit's pulls.createReview without an
-// event, then pulls.submitReview): alice asks bob to review her acme/api#7;
+// comments and then submits them (octokit's pulls.createReview without a
+// write, then pulls.submitReview): alice asks bob to review her acme/api#7;
 // bob starts a pending review with an inline comment, which only he sees,
 // in REST and GraphQL; alice's attempt to submit it is GitHub's 404 and
 // changes nothing; bob submits it with a request for changes, and a syncing
@@ -21,9 +21,9 @@ import (
 // (same id) and the ended request, through REST and GraphQL, following the
 // review's pull_request_url.
 //
-// Sources: "Create a review for a pull request" (no event makes a PENDING
+// Sources: "Create a review for a pull request" (no write makes a PENDING
 // review) and "Submit a review for a pull request" (the 200 with the
-// review; event required),
+// review; write required),
 // https://docs.github.com/en/rest/pulls/reviews?apiVersion=2022-11-28#submit-a-review-for-a-pull-request;
 // "Get all requested reviewers for a pull request" ("Once a requested
 // reviewer submits a review, they are no longer considered a requested

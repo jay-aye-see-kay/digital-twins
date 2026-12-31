@@ -9,9 +9,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerSeesANewRepositorySetUp: a consumer that creates a repository and
@@ -29,7 +32,7 @@ func TestConsumerSeesANewRepositorySetUp(t *testing.T) {
 	}
 	c.shows("fresh", 0, 0, 0, 0)
 	if r := c.f.do(http.MethodPut, fresh+"/contents/a.txt", world.Token(world.Owner), oneFile); r.status != http.StatusNotImplemented ||
-		!strings.Contains(r.body, "/_twin/clock") || !strings.Contains(r.body, "repo_setup_delay") {
+		!strings.Contains(r.body, "/__control/clock") || !strings.Contains(r.body, "repo_setup_delay") {
 		t.Errorf("a write before the set-up, on a clock that stands still, says how to go on: %d %s", r.status, r.body)
 	}
 	// A change in the meantime is a bump of its own, and doesn't lose the set-up's.
@@ -57,14 +60,14 @@ func TestConsumerWritesToANewRepositoryAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	c := setUp{t: t, f: f, at: at}
 	c.create("fresh")
 	c.ask(http.MethodPut, "/repos/acme/fresh/contents/a.txt", oneFile, http.StatusCreated)
 	if now := f.twin.ReadClock().Now; !now.Equal(at.Add(3 * time.Second)) {
 		t.Errorf("the clock is at %v: a creation of 2 s and a write of 1 s", now)
 	}
-	if r := f.do(http.MethodPost, "/_twin/consistency", "", `{"repo_setup_delay":7}`); r.status != http.StatusOK {
+	if r := f.do(http.MethodPut, "/__control/consistency", "", `{"repo_setup_delay":7}`); r.status != http.StatusOK {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
 	c.ask(http.MethodPost, "/orgs/acme/repos", `{"name":"bare"}`, http.StatusCreated)
@@ -86,7 +89,7 @@ func TestConsumerWritesToANewRepositoryAtOnce(t *testing.T) {
 func TestHarnessTurnsRepositorySetUpOff(t *testing.T) {
 	t.Parallel()
 	c := newSetUp(t)
-	if r := c.f.do(http.MethodPost, "/_twin/consistency", "", `{"repo_setup_delay":0}`); r.status != http.StatusOK {
+	if r := c.f.do(http.MethodPut, "/__control/consistency", "", `{"repo_setup_delay":0}`); r.status != http.StatusOK {
 		t.Fatalf("set: %d %s", r.status, r.body)
 	}
 	if got, want := c.create("instant"), (repoTimes{c.second(0), c.second(0), c.second(0)}); got != want {
@@ -103,7 +106,7 @@ func TestHarnessTurnsRepositorySetUpOff(t *testing.T) {
 func TestDefaultIssueTypesAreDatedOnceMade(t *testing.T) {
 	t.Parallel()
 	c := newSetUp(t)
-	tell(t, c.f, `{"actor":"owen","type":"org_created","payload":{"login":"young"}}`)
+	c.f.tell(write.By("owen", orgdomain.OrgCreated{Login: "young"}))
 	for now, want := range []int{0, 0, 2, 2} {
 		c.move(now)
 		var types []repoTimes
@@ -137,7 +140,7 @@ func newSetUp(t *testing.T) setUp {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return setUp{t: t, f: newFixtureOf(t, clk, world.BaseJSONL()), at: at}
+	return setUp{t: t, f: newFixtureOf(t, clk, twintest.Base(t)), at: at}
 }
 
 func (c setUp) second(n int) string {
@@ -146,7 +149,7 @@ func (c setUp) second(n int) string {
 
 func (c setUp) move(n int) {
 	c.t.Helper()
-	if _, _, err := c.f.twin.SetClock(c.at.Add(time.Duration(n) * time.Second)); err != nil {
+	if _, err := c.f.twin.SetClock(c.at.Add(time.Duration(n) * time.Second)); err != nil {
 		c.t.Fatal(err)
 	}
 }

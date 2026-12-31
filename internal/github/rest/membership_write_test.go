@@ -6,9 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Organisation membership and invitation writes (card 076). Every answer
@@ -26,7 +27,7 @@ func TestCreateInvitation(t *testing.T) { // POST /orgs/{org}/invitations
 	erin := f.userID(world.Erin)
 	body := fmt.Sprintf(`{"invitee_id":%d}`, erin)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Owner, "/orgs/acme/invitations", body) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPost, world.Owner, "/orgs/acme/invitations", body) },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberInvited{Org: world.Org, Invitee: world.Erin, Role: orgdomain.RoleMember}})
 	wantStatus(t, r, http.StatusCreated, "")
 	got := r.object(t)
@@ -42,18 +43,18 @@ func TestCreateInvitation(t *testing.T) { // POST /orgs/{org}/invitations
 	}
 
 	// Again is the same invitation (captured); at another role isn't modelled.
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, world.Owner, "/orgs/acme/invitations", body) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, world.Owner, "/orgs/acme/invitations", body) })
 	wantStatus(t, r, http.StatusCreated, "")
 	if idOf(t, r.object(t)) != id {
 		t.Errorf("inviting again made another: %s", r.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/invitations", fmt.Sprintf(`{"invitee_id":%d,"role":"admin"}`, erin))
 	})
 	wantStatus(t, r, http.StatusNotImplemented, "")
 
 	// By email, as an owner.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/invitations", `{"email":"new@acme.test","role":"admin"}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberInvited{Org: world.Org, Email: "new@acme.test", Role: orgdomain.RoleAdmin}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -72,11 +73,12 @@ func TestCreateInvitation(t *testing.T) { // POST /orgs/{org}/invitations
 		"no such user":   {world.Owner, `{"invitee_id":999999}`, http.StatusUnprocessableEntity},
 		"no such team":   {world.Owner, fmt.Sprintf(`{"invitee_id":%d,"team_ids":[999999]}`, f.userID(world.Frank)), http.StatusUnprocessableEntity},
 		"a bad address":  {world.Owner, `{"email":"not an address"}`, http.StatusUnprocessableEntity},
+		"no address":     {world.Owner, `{"email":""}`, http.StatusUnprocessableEntity},
 		"billing":        {world.Owner, fmt.Sprintf(`{"invitee_id":%d,"role":"billing_manager"}`, f.userID(world.Frank)), http.StatusNotImplemented},
 		"no write scope": {world.Bob, body, http.StatusForbidden},
 	} {
 		t.Run(name, func(t *testing.T) {
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, c.login, "/orgs/acme/invitations", c.body) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, c.login, "/orgs/acme/invitations", c.body) })
 			wantStatus(t, r, c.status, "")
 		})
 	}
@@ -88,7 +90,7 @@ func TestInvitationTeams(t *testing.T) {
 	f := newBase(t)
 	eng := idOf(t, f.get(world.Owner, "/orgs/acme/teams/engineering").object(t))
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/invitations", fmt.Sprintf(`{"invitee_id":%d,"team_ids":[%d]}`, f.userID(world.Frank), eng))
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberInvited{Org: world.Org, Invitee: world.Frank, Role: orgdomain.RoleMember, Teams: []string{"engineering"}}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -104,7 +106,7 @@ func TestInvitationTeams(t *testing.T) {
 		t.Errorf("the team's invitations: %v", l)
 	}
 
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Frank, "/user/memberships/orgs/acme", `{"state":"active"}`)
 	}, twintest.Want{Actor: world.Frank, Payload: orgdomain.InvitationAccepted{Org: world.Org, Invitee: world.Frank}})
 	wantStatus(t, r, http.StatusAccepted, "") // captured: org-lifecycle
@@ -118,10 +120,10 @@ func TestInvitationTeams(t *testing.T) {
 		t.Errorf("the team's invitations after: %v", l)
 	}
 	// Active already is the membership, nothing changed.
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Frank, "/user/memberships/orgs/acme", `{"state":"active"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, world.Frank, "/user/memberships/orgs/acme", `{"state":"active"}`) })
 	wantStatus(t, r, http.StatusOK, "")
 	// Nobody invited erin.
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Erin, "/user/memberships/orgs/acme", `{"state":"active"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, world.Erin, "/user/memberships/orgs/acme", `{"state":"active"}`) })
 	wantStatus(t, r, http.StatusNotFound, "")
 }
 
@@ -133,9 +135,9 @@ func TestCancelInvitation(t *testing.T) { // DELETE /orgs/{org}/invitations/{inv
 	}
 	path := fmt.Sprintf("/orgs/acme/invitations/%d", idOf(t, invs[0]))
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Alice, path, "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Alice, path, "") })
 	wantStatus(t, r, http.StatusForbidden, msgCancelInvitationNeedsOwner)
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, path, "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, path, "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.OrgInvitationCancelled{Org: world.Org, Invitee: world.Carol}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	if got := f.get(world.Owner, "/orgs/acme/invitations").list(t); len(got) != 0 {
@@ -145,9 +147,9 @@ func TestCancelInvitation(t *testing.T) { // DELETE /orgs/{org}/invitations/{inv
 		t.Errorf("carol's membership after: %d", got.Status)
 	}
 	// Twice is 204 again (captured); an ID never an invitation 404.
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, path, "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, path, "") })
 	wantStatus(t, r, http.StatusNoContent, "")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/invitations/999999", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/invitations/999999", "") })
 	wantStatus(t, r, http.StatusNotFound, "")
 }
 
@@ -155,14 +157,14 @@ func TestCancelInvitation(t *testing.T) { // DELETE /orgs/{org}/invitations/{inv
 // invitation is the captured 422 and set-membership the captured 403.
 func TestInvitationRateLimit(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"twin","type":"invitation_limits_set","payload":{"rate_limit":1}}`)
+	f.tell(write.By("twin", orgdomain.InvitationLimitsSet{RateLimit: new(1)}))
 	r := f.send(http.MethodPost, world.Owner, "/orgs/acme/invitations", fmt.Sprintf(`{"invitee_id":%d}`, f.userID(world.Erin)))
 	wantStatus(t, r, http.StatusCreated, "")
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/invitations", fmt.Sprintf(`{"invitee_id":%d}`, f.userID(world.Frank)))
 	})
 	wantStatus(t, r, http.StatusUnprocessableEntity, msgOverInvitationLimit)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/dana", `{"role":"admin"}`)
 	})
 	wantStatus(t, r, http.StatusForbidden, "You have exceeded the organization invitation rate limit of 1 per 24 hours")
@@ -175,9 +177,9 @@ func TestInvitationRateLimit(t *testing.T) {
 // GitHub's 422 (captured: org-lifecycle 003), and she stays pending.
 func TestFlaggedCantAccept(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"twin","type":"user_flagged","payload":{"login":"carol"}}`)
+	f.tell(write.By("twin", orgdomain.UserFlagged{Login: "carol"}))
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Carol, "/user/memberships/orgs/acme", `{"state":"active"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, world.Carol, "/user/memberships/orgs/acme", `{"state":"active"}`) })
 	wantStatus(t, r, http.StatusUnprocessableEntity, "You cannot accept this invitation because your account has been flagged. If you believe this is a mistake, please contact support.")
 	if got := f.get(world.Owner, "/orgs/acme/memberships/carol").object(t); got["state"] != "pending" {
 		t.Errorf("after: %v", got)
@@ -189,7 +191,7 @@ func TestFlaggedCantAccept(t *testing.T) {
 // membership to accept, and inviting her again renews it.
 func TestOrgInvitationExpiry(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"twin","type":"invitation_limits_set","payload":{"lifetime":60}}`)
+	f.tell(write.By("twin", orgdomain.InvitationLimitsSet{Lifetime: new(60)}))
 	failed := f.get(world.Owner, "/orgs/acme/failed_invitations").list(t)
 	if len(failed) != 1 || failed[0]["login"] != world.Carol || failed[0]["failed_reason"] != msgInvitationExpired || failed[0]["failed_at"] == nil {
 		t.Fatalf("failed invitations: %v", failed)
@@ -198,9 +200,9 @@ func TestOrgInvitationExpiry(t *testing.T) {
 		t.Errorf("pending: %v", got)
 	}
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Carol, "/user/memberships/orgs/acme", `{"state":"active"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPatch, world.Carol, "/user/memberships/orgs/acme", `{"state":"active"}`) })
 	wantStatus(t, r, http.StatusNotFound, "")
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/invitations", fmt.Sprintf(`{"invitee_id":%d}`, f.userID(world.Carol)))
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberInvited{Org: world.Org, Invitee: world.Carol, Role: orgdomain.RoleMember}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -212,29 +214,29 @@ func TestOrgInvitationExpiry(t *testing.T) {
 func TestSetMembership(t *testing.T) { // PUT /orgs/{org}/memberships/{username}
 	f := newBase(t)
 	var r reply
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/owen", `{"role":"member"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/owen", `{"role":"member"}`) })
 	wantStatus(t, r, http.StatusForbidden, msgLastOwner)
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Alice, "/orgs/acme/memberships/dana", `{"role":"admin"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Alice, "/orgs/acme/memberships/dana", `{"role":"admin"}`) })
 	wantStatus(t, r, http.StatusForbidden, msgSetMembershipNeedsOwner)
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/dana", `{"role":"admin"}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/dana", `{"role":"admin"}`) },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberRoleChanged{Org: world.Org, Member: world.Dana, Role: orgdomain.RoleAdmin}})
 	wantStatus(t, r, http.StatusOK, "")
 	if got := r.object(t); got["role"] != "admin" || got["state"] != "active" {
 		t.Errorf("dana: %s", r.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/dana", `{"role":"admin"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/dana", `{"role":"admin"}`) })
 	wantStatus(t, r, http.StatusOK, "")
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/erin", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/erin", "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberInvited{Org: world.Org, Invitee: world.Erin, Role: orgdomain.RoleMember}})
 	wantStatus(t, r, http.StatusOK, "")
 	if got := r.object(t); got["state"] != "pending" {
 		t.Errorf("erin: %s", r.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/erin", `{"role":"admin"}`) })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/erin", `{"role":"admin"}`) })
 	wantStatus(t, r, http.StatusNotImplemented, "")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/nosuchuser", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/memberships/nosuchuser", "") })
 	wantStatus(t, r, http.StatusNotFound, "")
 }
 
@@ -244,7 +246,7 @@ func TestSetMembership(t *testing.T) { // PUT /orgs/{org}/memberships/{username}
 func TestRemoveMembership(t *testing.T) { // DELETE /orgs/{org}/memberships/{username}, /members/{username}
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/members/bob", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/members/bob", "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberRemoved{Org: world.Org, Member: world.Bob}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	if l := logins(t, f.get(world.Owner, "/orgs/acme/members"), "login"); slices.Contains(l, world.Bob) {
@@ -257,46 +259,46 @@ func TestRemoveMembership(t *testing.T) { // DELETE /orgs/{org}/memberships/{use
 		t.Errorf("outside collaborators: %v", l)
 	}
 	// Not a member: 204, nothing changed; a pending invitee isn't modelled.
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/members/erin", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/members/erin", "") })
 	wantStatus(t, r, http.StatusNoContent, "")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/members/carol", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/members/carol", "") })
 	wantStatus(t, r, http.StatusNotImplemented, "")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/members/owen", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/members/owen", "") })
 	wantStatus(t, r, http.StatusForbidden, msgLastOwner)
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/memberships/carol", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/memberships/carol", "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberRemoved{Org: world.Org, Member: world.Carol}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	if got := f.get(world.Owner, "/orgs/acme/invitations").list(t); len(got) != 0 {
 		t.Errorf("invitations: %v", got)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/memberships/erin", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/memberships/erin", "") })
 	wantStatus(t, r, http.StatusNotFound, "")
 }
 
 // TestPublicMembership: a member publicises and conceals only their own.
 func TestPublicMembership(t *testing.T) { // PUT, DELETE /orgs/{org}/public_members/{username}
 	f := newBase(t)
-	f.append(`{"actor":"twin","type":"token_issued","payload":{"token":"bob-org","login":"bob","scopes":["write:org"]}}`)
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "bob-org", Login: "bob", Scopes: []string{"write:org"}}))
 	bob := "token:bob-org"
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, bob, "/orgs/acme/public_members/bob", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, bob, "/orgs/acme/public_members/bob", "") },
 		twintest.Want{Actor: world.Bob, Payload: orgdomain.MembershipPublicised{Org: world.Org, Member: world.Bob}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	if l := logins(t, f.get("", "/orgs/acme/public_members"), "login"); !slices.Contains(l, world.Bob) {
 		t.Errorf("public members: %v", l)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, bob, "/orgs/acme/public_members/bob", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, bob, "/orgs/acme/public_members/bob", "") })
 	wantStatus(t, r, http.StatusNoContent, "")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, bob, "/orgs/acme/public_members/dana", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, bob, "/orgs/acme/public_members/dana", "") })
 	wantStatus(t, r, http.StatusForbidden, msgOwnMembershipOnly)
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Bob, "/orgs/acme/public_members/bob", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Bob, "/orgs/acme/public_members/bob", "") })
 	wantStatus(t, r, http.StatusNotFound, "")
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, bob, "/orgs/acme/public_members/bob", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, bob, "/orgs/acme/public_members/bob", "") },
 		twintest.Want{Actor: world.Bob, Payload: orgdomain.MembershipConcealed{Org: world.Org, Member: world.Bob}})
 	wantStatus(t, r, http.StatusNoContent, "")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, bob, "/orgs/acme/public_members/bob", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, bob, "/orgs/acme/public_members/bob", "") })
 	wantStatus(t, r, http.StatusNoContent, "")
 }
 
@@ -307,13 +309,13 @@ func TestOutsideCollaboratorWrites(t *testing.T) { // DELETE, PUT /orgs/{org}/ou
 	f := newBase(t)
 	var r reply
 	// A member who isn't an owner (captured: org-lifecycle 022 and 030).
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Alice, "/orgs/acme/outside_collaborators/bob", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Alice, "/orgs/acme/outside_collaborators/bob", "") })
 	wantStatus(t, r, http.StatusNotFound, "")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Alice, "/orgs/acme/outside_collaborators/dave", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Alice, "/orgs/acme/outside_collaborators/dave", "") })
 	wantStatus(t, r, http.StatusForbidden, msgRemoveOutsideNeedsOwner)
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/outside_collaborators/alice", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/outside_collaborators/alice", "") })
 	wantStatus(t, r, http.StatusUnprocessableEntity, msgOutsideIsMember)
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/outside_collaborators/dave", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/outside_collaborators/dave", "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.OutsideCollaboratorRemoved{Org: world.Org, User: world.Dave}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	if got := f.get(world.Dave, "/repos/acme/billing"); got.Status != http.StatusNotFound {
@@ -322,10 +324,10 @@ func TestOutsideCollaboratorWrites(t *testing.T) { // DELETE, PUT /orgs/{org}/ou
 	if l := logins(t, f.get(world.Owner, "/orgs/acme/outside_collaborators"), "login"); slices.Contains(l, world.Dave) {
 		t.Errorf("outside collaborators: %v", l)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/outside_collaborators/dave", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/outside_collaborators/dave", "") })
 	wantStatus(t, r, http.StatusNoContent, "")
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/outside_collaborators/mia", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/outside_collaborators/mia", "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberConvertedToOutsideCollaborator{Org: world.Org, Member: world.Mia}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	if l := logins(t, f.get(world.Owner, "/orgs/acme/outside_collaborators"), "login"); !slices.Contains(l, world.Mia) {
@@ -334,11 +336,11 @@ func TestOutsideCollaboratorWrites(t *testing.T) { // DELETE, PUT /orgs/{org}/ou
 	if got := f.get(world.Owner, "/repos/acme/billing/collaborators/mia/permission").object(t); got["role_name"] != "triage" {
 		t.Errorf("mia on acme/billing: %v", got)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/outside_collaborators/erin", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/outside_collaborators/erin", "") })
 	wantStatus(t, r, http.StatusForbidden, msgNotAMember)
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/outside_collaborators/owen", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/outside_collaborators/owen", "") })
 	wantStatus(t, r, http.StatusForbidden, msgLastOwner)
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Owner, "/orgs/acme/outside_collaborators/tom", `{"async":true}`)
 	},
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.MemberConvertedToOutsideCollaborator{Org: world.Org, Member: world.Tom}})

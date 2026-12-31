@@ -5,23 +5,22 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strings"
+	"slices"
 )
 
-// MaxBody caps the body of a request to a twin: its API's, or the JSONL of POST
-// /_twin/events. It is far above anything a consumer sends.
+// MaxBody caps the body of a request to a twin. It is far above anything a consumer sends.
 const MaxBody = 32 << 20
 
 // ReadBody reads every request's body, up to MaxBody, before next runs: next holds
 // the twin while it uses the body, and a client that sends one slowly would hold it
-// too. It is for all of a twin's handler. A blob, which is streamed without the twin,
-// is left alone, and has no cap.
+// too. It is for all of a twin's handler, but for the paths in streams, whose handlers read
+// their bodies without the twin, and have no cap.
 //
 // What went wrong with a body, that it is over the cap (http.MaxBytesError) or was
 // cut off, next meets where it would have: after the bytes that came.
-func ReadBody(next http.Handler) http.Handler {
+func ReadBody(next http.Handler, streams ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, BlobPath) {
+		if !slices.Contains(streams, r.URL.Path) {
 			read, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBody))
 			r.Body = &body{bytes.NewReader(read), err}
 		}

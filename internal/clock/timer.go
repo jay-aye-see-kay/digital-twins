@@ -29,11 +29,11 @@ func (t Timers) Limit(ctx context.Context, d time.Duration, cause error) (limite
 	}
 }
 
-// RealUntil is how long, in real time, until a wall clock reads at: nothing or
-// less if it does. ok is false for the other modes, which only the harness moves.
+// RealUntil is how long, in real time, until a clock that runs reads at: nothing or
+// less if it does. ok is false for a simulated one, which only the harness moves.
 func (c *Clock) RealUntil(at time.Time) (d time.Duration, ok bool) {
-	if c.mode != Wall {
+	if !c.runs {
 		return 0, false
 	}
-	return at.Sub(c.wall()), true
+	return at.Sub(c.from) - c.real().Sub(c.began), true
 }

@@ -3,38 +3,33 @@
 package scale_test
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scale"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// scripted is a line of a saved log that scripts a runner rule.
-var scripted = regexp.MustCompile(`(?m)^\{"seq":(\d+),"at":"([^"]+)","actor":"twin","type":"runner_scripted",.*$`)
-
-// TestMonth is a month of pushes whose jobs runner rules run, as a seed and over HTTP: a small
-// one, or of as many pushes as TWIN_MONTH says, with what it costs. Told again it is the same
-// log, and what that saves loads to the same bytes, with the rules in it or without: what a
-// rule had happen is in the log.
+// TestMonth is a month of pushes whose jobs runner rules run, told and over HTTP: a small
+// one, or of as many pushes as TWIN_MONTH says, with what it costs. Told again it makes the same
+// writes.
 func TestMonth(t *testing.T) {
 	pushes := 16
 	asked := os.Getenv("TWIN_MONTH")
@@ -44,93 +39,86 @@ func TestMonth(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	load := func(what string, seed []byte, at time.Time) string {
+	load := func(what string, writes []write.Draft, at time.Time) string {
 		t.Helper()
-		return timed(t, what, func() *twin.Twin { return monthTwin(t, seed, at) })
+		return timed(t, what, func() *twintest.Twin { return monthTwin(t, writes, at) })
 	}
-	seed, end := month(t, pushes, true)
-	log := load("a seed with rules", seed, end)
-	jobs, reports := strings.Count(log, `"type":"check_run_created"`), strings.Count(log, `"type":"check_run_updated"`)
+	writes, end := month(t, pushes, true)
+	log := load("told with rules", writes, end)
+	jobs, reports := strings.Count(log, " check_run_created "), strings.Count(log, " check_run_updated ")
 	if jobs < 6*pushes || reports < 2*5*pushes { // each of the first five starts and ends
 		t.Errorf("%d jobs were made, with %d reports", jobs, reports)
 	}
-	if load("its saved log", []byte(log), end) != log {
-		t.Error("the saved log loads as another")
-	}
-	bare := scripted.ReplaceAllString(log, `{"seq":$1,"at":"$2","actor":"twin","type":"token_issued","payload":{"token":"in-place-of-$1","login":"alice","scopes":[]}}`)
-	if bare == log || load("that without its rules", []byte(bare), end) != bare {
-		t.Error("without the rules it loads as another")
-	}
-
-	seed, end = month(t, 0, false)
+	writes, end = month(t, 0, false)
 	live := func() string {
 		t.Helper()
-		return timed(t, "over HTTP", func() *twin.Twin { return pushedOverHTTP(t, seed, end, pushes) })
+		return timed(t, "over HTTP", func() *twintest.Twin { return pushedOverHTTP(t, writes, end, pushes) })
 	}
-	if log = live(); controltest.Events(load("its saved log", []byte(log), end.AddDate(1, 0, 0))) != controltest.Events(log) {
-		t.Error("the saved log loads as another")
-	}
-	if asked == "" && live() != log {
-		t.Error("the same requests make another log")
+	if log = live(); asked == "" && live() != log {
+		t.Error("the same requests make other writes")
 	}
 }
 
-// month is a seed of so many pushes, and when it is over.
-func month(t *testing.T, pushes int, rules bool) (seed []byte, end time.Time) {
+// month is the writes of so many pushes, and when it is over.
+func month(t *testing.T, pushes int, rules bool) (writes []write.Draft, end time.Time) {
 	t.Helper()
 	w, err := scale.Month(pushes, rules)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seed, err = w.JSONL(); err != nil {
+	told, err := w.Writes()
+	if err != nil {
 		t.Fatal(err)
 	}
-	return seed, w.Now().Add(time.Hour)
+	for _, wr := range told {
+		writes = append(writes, wr.Draft())
+	}
+	return writes, w.Now().Add(time.Hour)
 }
 
-// timed is the log of a twin, and says what making it cost.
-func timed(t *testing.T, what string, do func() *twin.Twin) string {
+// timed is all that a twin wrote, and says what making it cost.
+func timed(t *testing.T, what string, do func() *twintest.Twin) string {
 	t.Helper()
 	before := cpu(t)
 	tw := do()
 	took := cpu(t) - before
-	events := tw.Status().Seq
-	t.Logf("%-28s %6d events in %5.1f s of CPU, %5.0f a second", what, events, took.Seconds(), float64(events)/took.Seconds())
-	var log bytes.Buffer
-	if err := tw.Save(&log); err != nil {
-		t.Fatal(err)
-	}
-	return log.String()
+	wrote := tw.Status().Seq
+	t.Logf("%-28s %6d writes in %5.1f s of CPU, %5.0f a second", what, wrote, took.Seconds(), float64(wrote)/took.Seconds())
+	return tw.Written()
 }
 
-func monthTwin(t *testing.T, seed []byte, at time.Time) *twin.Twin {
+func monthTwin(t *testing.T, writes []write.Draft, at time.Time) *twintest.Twin {
 	t.Helper()
-	clk, err := clock.NewManual(at)
+	clk, err := clock.NewManual(writes[0].At)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{
-		Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), RateLimits: ratelimit.Raised(1 << 30),
+	tw, err := twintest.New(twin.Config{
+		Clock: clk, Rand: rng.New(1), RateLimits: ratelimit.Raised(1 << 30),
 		Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test")), Feed: rest.NewFeedItems(),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tw.Close() })
+	tw.Tell(t, writes...)
+	if _, err := tw.SetClock(at); err != nil {
+		t.Fatal(err)
+	}
 	return tw
 }
 
-// pushedOverHTTP is a twin of the seed that is given the rules, and then a file at a time.
-func pushedOverHTTP(t *testing.T, seed []byte, at time.Time, pushes int) *twin.Twin {
+// pushedOverHTTP is a twin of the writes that is given the rules, and then a file at a time.
+func pushedOverHTTP(t *testing.T, writes []write.Draft, at time.Time, pushes int) *twintest.Twin {
 	t.Helper()
-	tw := monthTwin(t, seed, at)
-	h, err := server.New(tw)
+	tw := monthTwin(t, writes, at)
+	h, err := server.New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := &client{t: t, h: h}
 	for _, body := range scale.MonthlyRules() {
-		c.do("", http.MethodPost, "/_twin/runners", json.RawMessage(body), http.StatusOK)
+		c.do("", http.MethodPost, "/__control/runners", json.RawMessage(body), http.StatusOK)
 	}
 	for n := range pushes {
 		path, body, status := fmt.Sprintf("/repos/%s/contents/%s", scale.Repo, scale.File(n%scale.Files)), map[string]string{"message": "Write", "branch": "main", "content": base64.StdEncoding.EncodeToString([]byte(strconv.Itoa(n)))}, http.StatusCreated
@@ -140,7 +128,7 @@ func pushedOverHTTP(t *testing.T, seed []byte, at time.Time, pushes int) *twin.T
 			body["sha"], status = is.SHA, http.StatusOK
 		}
 		c.do(world.Token(world.Owner), http.MethodPut, path, body, status)
-		c.do("", http.MethodPost, "/_twin/clock", map[string]string{"advance": scale.Apart(pushes).String()}, http.StatusOK)
+		c.do("", http.MethodPost, "/__control/clock", map[string]string{"advance": scale.Apart(pushes).String()}, http.StatusOK)
 	}
 	var page struct {
 		Runs []struct{ Conclusion string } `json:"workflow_runs"`

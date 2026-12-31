@@ -8,7 +8,7 @@ A wrong cell of the event type table fails a test, a comparison that never ran f
 
 ## Context
 
-[The review of the tests](../ideas/tests-review-2026-12-27.md): ten that check less than their name or comment says, each with a fault that passes it and the smallest fix.
+The review of the tests: ten that check less than their name or comment says, each with a fault that passes it and the smallest fix.
 
 ## Done when
 
@@ -30,7 +30,7 @@ The four rows that the review showed to be faults when turned were right on main
 
 ### 1: the event type table
 
-- **What sees a cell** ([projection](../../docs/projection.md#systems-that-look-narrowly)): beside each story runs the projection that skips nothing, now with triggers on the tables that the three columns' systems read and write (`watch_test.go`). `TestNarrowSystemsMissNothing` then asks of each yes that its systems changed something after some event of the type, and of each no that no such event touched what they read, or that `quiet` says why that changes nothing.
+- **What sees a cell** ([projection](../../docs/state.md#systems-that-look-narrowly)): beside each story runs the projection that skips nothing, now with triggers on the tables that the three columns' systems read and write (`watch_test.go`). `TestNarrowSystemsMissNothing` then asks of each yes that its systems changed something after some event of the type, and of each no that no such event touched what they read, or that `quiet` says why that changes nothing.
 - **The stories** it asked for are eight worlds in `scope_stories_test.go`, the review's four among them, a tenth of a second each.
 - **Then it turns the table**: each of the 96 yeses to a no, one at a time, replayed as far as the event it was seen to matter to. All 96 make the comparison differ, which takes 4 s. `check` runs the stories without either; `verify` runs all.
 - **No list of what costs time is left.** Of the 48 cells, 47 are yeses that a story shows. `file_deleted | size` is a no: it makes no version of a file.

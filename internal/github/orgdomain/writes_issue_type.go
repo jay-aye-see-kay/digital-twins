@@ -1,0 +1,164 @@
+package orgdomain
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// Issue types (card 090) belong to an organisation, not to its issues: its
+// owners create, change and delete them, and an issue in one of its
+// repositories may carry one of the enabled ones (cards 091 and 092). A user
+// account has none: GitHub answers its list 403 (captured, issues-rest).
+//
+// A new organisation has GitHub's defaults (DefaultIssueTypes), made with
+// it: their IDs are children of OrgCreated's sequence, so they need no write
+// of their own and take no sequence number (as a repository's default
+// labels, prdb's default_labels). A created type's ID is the first child of
+// its own write's sequence (IssueTypeID), so ordering by ID is creation
+// order across the defaults and the created ones.
+//
+// IssueTypeUpdated and IssueTypeDeleted name a type by its ID, as both
+// APIs do (REST's path, GraphQL's node ID), not by its name: a rename
+// between a handler's read and its write must not send the write to
+// another type that took the old name, and the issue domain (card 091)
+// clears a deleted type from its issues by the write's ID, after orgdb's
+// row has gone. Names are unique in an organisation regardless of case
+// (believed: GitHub's docs on managing issue types say nothing of case;
+// labels' rule).
+//
+// What a type's deletion does to the issues that carry it is the issue
+// domain's rule (believed, from GitHub's docs: "the issue type will be
+// removed from all issues"): the issue's type becomes none, and nothing else
+// changes. Card 091 applies it from IssueTypeDeleted; disabling a type
+// leaves it on the issues that carry it (believed).
+
+// Write types for issue types.
+const (
+	TypeIssueTypeCreated write.Type = "issue_type_created"
+	TypeIssueTypeUpdated write.Type = "issue_type_updated"
+	TypeIssueTypeDeleted write.Type = "issue_type_deleted"
+)
+
+// IssueTypeColor is an issue type's colour, in lower case as REST spells it
+// (GraphQL's IssueTypeColor in upper case).
+type IssueTypeColor string
+
+// The colours GitHub offers (both APIs' enums).
+const (
+	IssueTypeGray   IssueTypeColor = "gray"
+	IssueTypeBlue   IssueTypeColor = "blue"
+	IssueTypeGreen  IssueTypeColor = "green"
+	IssueTypeYellow IssueTypeColor = "yellow"
+	IssueTypeOrange IssueTypeColor = "orange"
+	IssueTypeRed    IssueTypeColor = "red"
+	IssueTypePink   IssueTypeColor = "pink"
+	IssueTypePurple IssueTypeColor = "purple"
+)
+
+// DefaultIssueTypeColor is the colour of a type created without one
+// (believed: GitHub's issue type form starts on gray; no capture created a
+// type without a colour).
+const DefaultIssueTypeColor = IssueTypeGray
+
+// Valid reports whether c is one of GitHub's colours.
+func (c IssueTypeColor) Valid() bool {
+	switch c {
+	case IssueTypeGray, IssueTypeBlue, IssueTypeGreen, IssueTypeYellow, IssueTypeOrange, IssueTypeRed, IssueTypePink, IssueTypePurple:
+		return true
+	}
+	return false
+}
+
+// MaxIssueTypeName is the longest name a type may have (believed: GitHub's
+// form limits it to 50 characters; not captured).
+const MaxIssueTypeName = 50
+
+// IssueTypeDefault is one of the types GitHub gives a new organisation.
+type IssueTypeDefault struct {
+	Name, Description string
+	Color             IssueTypeColor
+}
+
+// DefaultIssueTypes are a new organisation's types, in the order GitHub
+// makes them (captured: issues-rest, the lab organisation's three, made two
+// seconds after it and listed in this order, all enabled).
+func DefaultIssueTypes() []IssueTypeDefault {
+	return []IssueTypeDefault{
+		{"Task", "A specific piece of work", IssueTypeYellow},
+		{"Bug", "An unexpected problem or behavior", IssueTypeRed},
+		{"Feature", "A request, idea, or new functionality", IssueTypeBlue},
+	}
+}
+
+// IssueTypeID is the database ID of the type an IssueTypeCreated with
+// sequence seq creates.
+func IssueTypeID(seq int64) int64 { return ids.Child(seq, 1) }
+
+// DefaultIssueTypeID is the database ID of the i'th (from 0) of an
+// organisation's default types, the organisation created at sequence seq.
+func DefaultIssueTypeID(orgSeq int64, i int) int64 { return ids.Child(orgSeq, i+1) }
+
+// IssueTypeCreated is an organisation's owner creating an issue type. The
+// name is not empty, at most MaxIssueTypeName characters and not taken in
+// the organisation (in any case); the colour, if set, is one of GitHub's
+// (DefaultIssueTypeColor if empty). An empty description is none.
+type IssueTypeCreated struct {
+	Org         string         `json:"org"`
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Color       IssueTypeColor `json:"color,omitempty"`
+	Enabled     bool           `json:"enabled"`
+}
+
+// WriteType implements write.Payload.
+func (IssueTypeCreated) WriteType() write.Type { return TypeIssueTypeCreated }
+
+// ColorOrDefault is the type's colour.
+func (p IssueTypeCreated) ColorOrDefault() IssueTypeColor {
+	if p.Color == "" {
+		return DefaultIssueTypeColor
+	}
+	return p.Color
+}
+
+// IssueTypeUpdated is an owner changing the organisation's type with that
+// ID. Only the fields set change; a Description set to "" removes it. The name
+// and colour follow IssueTypeCreated's rules. updated_at moves even when
+// nothing does (captured: issues-rest's PUT moved it; believed for a PUT
+// that changes nothing).
+type IssueTypeUpdated struct {
+	Org         string          `json:"org"`
+	ID          int64           `json:"id"` // the type's database ID
+	Name        *string         `json:"name,omitempty"`
+	Description *string         `json:"description,omitempty"`
+	Color       *IssueTypeColor `json:"color,omitempty"`
+	Enabled     *bool           `json:"enabled,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (IssueTypeUpdated) WriteType() write.Type { return TypeIssueTypeUpdated }
+
+// IssueTypeDeleted is an owner deleting the organisation's type with that
+// ID. The issues that carry it lose it (the issue domain's rule, card 091,
+// keyed on this ID).
+type IssueTypeDeleted struct {
+	Org string `json:"org"`
+	ID  int64  `json:"id"` // the type's database ID
+}
+
+// WriteType implements write.Payload.
+func (IssueTypeDeleted) WriteType() write.Type { return TypeIssueTypeDeleted }
+
+// ValidIssueTypeName refuses an empty name (or only spaces) and one that is too long.
+func ValidIssueTypeName(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return fmt.Errorf("%w: an issue type's name is empty", write.ErrInvalid)
+	}
+	if n := len([]rune(name)); n > MaxIssueTypeName {
+		return fmt.Errorf("%w: issue type name %q is %d characters (at most %d)", write.ErrInvalid, name, n, MaxIssueTypeName)
+	}
+	return nil
+}

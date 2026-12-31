@@ -10,7 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/webhook"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // errNoWebhooks means the twin was made without what makes a webhook's body
@@ -21,20 +21,20 @@ var errNoWebhooks = errors.New("webhooks are off: the twin was made without a re
 // shows them.
 func webhooks(box *webhook.Outbox) control.Routes {
 	if box != nil {
-		return box.Routes(func(c outbox.Call, whole bool) any { return deliveryOf(c, whole) })
+		return box.Routes(func(c outbox.Call, whole bool) any { return deliveryOf(box, c, whole) })
 	}
 	off := func(w http.ResponseWriter, _ *http.Request) {
 		control.FailWith(w, http.StatusNotImplemented, errNoWebhooks)
 	}
 	return control.Routes{
-		"/_twin/webhooks": {http.MethodGet: off}, "/_twin/webhooks/deliver": {http.MethodPost: off}, "/_twin/webhooks/wait": {http.MethodPost: off},
+		"/__control/webhooks": {http.MethodGet: off, http.MethodDelete: off}, "/__control/webhooks/deliver": {http.MethodPost: off}, "/__control/webhooks/wait": {http.MethodPost: off},
 	}
 }
 
 // delivery is a webhook as the control plane shows it.
 type delivery struct {
 	ID int64 `json:"id"`
-	// Seq is the sequence of the event that caused it.
+	// Seq is the sequence of the write that caused it.
 	Seq          int64  `json:"seq"`
 	Organization string `json:"organization"`
 	// Service is the notification service's number, by which an event names it, and
@@ -56,12 +56,13 @@ type delivery struct {
 
 // attempt is what came of sending it. Its answer is with the request alone.
 type attempt struct {
-	Seq      int64            `json:"seq"`
-	SentAt   string           `json:"sent_at"`
-	Ended    hookdomain.Ended `json:"ended"`
-	Status   int              `json:"status,omitempty"`
-	Duration int64            `json:"duration"`
-	Response *response        `json:"response,omitempty"`
+	// Seq and At are of the write that recorded it, as the attempt ended.
+	Seq        int64            `json:"seq"`
+	At         string           `json:"at"`
+	Ended      hookdomain.Ended `json:"ended"`
+	StatusCode int              `json:"status_code,omitempty"`
+	Duration   int64            `json:"duration"`
+	Response   *response        `json:"response,omitempty"`
 }
 
 type response struct {
@@ -74,21 +75,19 @@ type response struct {
 // masked is what a token is shown as.
 const masked = "********"
 
-func deliveryOf(c outbox.Call, whole bool) delivery {
-	about, _ := c.About.(webhook.About) // every one the rules owe has it
+func deliveryOf(box *webhook.Outbox, c outbox.Call, whole bool) delivery {
+	about := webhook.AboutOf(c)
 	out := delivery{
 		ID: c.ID, Seq: c.Seq, Organization: about.Organization, Service: about.Number, ServiceID: about.Service, Event: about.Event,
-		State: c.State, Reason: c.Reason, Due: projection.FormatTime(c.Due), URL: c.URL, TLSVerify: !c.InsecureSSL,
+		State: c.State, Reason: c.Reason, Due: statedb.FormatTime(c.Due), URL: c.URL, TLSVerify: !c.InsecureSSL,
 	}
 	headers := c.Headers
 	if p, sent, ok := attemptAt(c); ok {
-		out.Attempt = &attempt{Seq: c.Recorded.Seq, SentAt: projection.FormatTime(sent), Ended: p.Ended, Status: p.Status, Duration: p.Duration}
+		out.Attempt = &attempt{Seq: c.Recorded.Seq, At: statedb.FormatTime(c.Recorded.At), Ended: p.Ended, StatusCode: p.Status, Duration: p.Duration}
 		if whole && p.Ended == hookdomain.Answered {
 			out.Attempt.Response = &response{p.Headers, p.Body, p.BodyBase64, p.Cut}
 		}
-		if c.Stamp != nil {
-			headers = slices.Concat(headers, c.Stamp(sent, c.Body))
-		}
+		headers = slices.Concat(headers, box.Stamp(c, sent))
 	}
 	if !whole {
 		return out
@@ -110,6 +109,6 @@ func attemptAt(c outbox.Call) (p hookdomain.DeliveryAttempted, sent time.Time, o
 	if c.Recorded == nil {
 		return p, sent, false
 	}
-	p, ok = c.Recorded.Payload.(hookdomain.DeliveryAttempted)
-	return p, c.Recorded.At.Add(-time.Duration(p.Duration) * time.Second), ok
+	c.Recorded.Is(&p)
+	return p, c.Recorded.At.Add(-time.Duration(p.Duration) * time.Second), true
 }

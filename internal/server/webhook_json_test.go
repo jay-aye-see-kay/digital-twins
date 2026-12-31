@@ -1,8 +1,8 @@
 package server
 
-import "github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+import "github.com/jay-aye-see-kay/digital-twins/internal/write"
 
-// The answers of /_twin/webhooks (outbox.Outbox.Routes), as the tests read them,
+// The answers of /__control/webhooks (outbox.Outbox.Routes), as the tests read them,
 // with GitHub's deliveries in them.
 
 type webhooksJSON struct {
@@ -25,7 +25,7 @@ type standingJSON struct {
 }
 
 type waitJSON struct {
-	Message string          `json:"message,omitempty"`
-	Event   *eventlog.Event `json:"event"`
+	Message string       `json:"message,omitempty"`
+	Write   *write.Write `json:"event"`
 	standingJSON
 }

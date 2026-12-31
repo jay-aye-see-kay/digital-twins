@@ -7,9 +7,9 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -63,7 +63,7 @@ func repositoryRulesetPayload(ctx context.Context, s *service, x *exchange, p we
 // rulesetChanges is an edit's changes, empty when it changed nothing they have a
 // place for. A list with nothing in it is left out (R70). conditions are is's,
 // as the ruleset shows them.
-func (s *service) rulesetChanges(ctx context.Context, x *exchange, repo orgproj.Repo, was, is prdomain.Ruleset, conditions any) (*obj, error) {
+func (s *service) rulesetChanges(ctx context.Context, x *exchange, repo orgdb.Repo, was, is prdomain.Ruleset, conditions any) (*obj, error) {
 	from := func(v any) *obj { return newObj().set("from", v) }
 	rules, err := s.ruleChangesOf(ctx, x, repo, rulewrite.RuleList(was.Rules), rulewrite.RuleList(is.Rules))
 	if err != nil {
@@ -86,7 +86,7 @@ func (s *service) rulesetChanges(ctx context.Context, x *exchange, repo orgproj.
 // has at most one of each (R12): the new ones and the changed as they are now,
 // and those gone as they were. What a changed one was isn't there: the schema
 // has a string for it that nothing describes (R71).
-func (s *service) ruleChangesOf(ctx context.Context, x *exchange, repo orgproj.Repo, was, is []rulewrite.Rule) (*obj, error) {
+func (s *service) ruleChangesOf(ctx context.Context, x *exchange, repo orgdb.Repo, was, is []rulewrite.Rule) (*obj, error) {
 	in := func(list []rulewrite.Rule, r rulewrite.Rule) int {
 		return slices.IndexFunc(list, func(o rulewrite.Rule) bool { return o.Type == r.Type })
 	}

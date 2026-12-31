@@ -10,7 +10,7 @@
 //
 // # Run them on npm
 //
-// Leave -registry and -downloads out. A release needs a granular access token in
+// Leave --registry and --downloads out. A release needs a granular access token in
 // NODE_AUTH_TOKEN, with read and write on the package and "bypass two-factor authentication".
 // npm has announced that such a token won't publish from January 2027 on: see trusted
 // publishing in its documentation. The other two commands need a token for restricted packages
@@ -100,7 +100,7 @@ func releases(ctx context.Context, args []string, out io.Writer, log *slog.Logge
 	defer stop()
 	got, err := release.Run(ctx, release.Settings{Registry: *registry, Token: os.Getenv(tokenEnv), Again: waiting(5 * time.Second), Log: log}, o)
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it was about
+		return err
 	}
 	_, _ = fmt.Fprintf(out, "%s@%s: published %t, moved %v, deprecated %v\n", got.Name, got.Version, got.Published, got.Tagged, got.Deprecated)
 	return nil
@@ -123,7 +123,7 @@ func watch(ctx context.Context, args []string, out io.Writer, log *slog.Logger) 
 		return err
 	}
 	if len(names) == 0 || *every <= 0 {
-		return fmt.Errorf("%w: needs the packages after the flags, and an -every", ErrSettings)
+		return fmt.Errorf("%w: needs the packages after the flags, and an --every", ErrSettings)
 	}
 	for wait := waiting(*every); ; {
 		for _, name := range names {
@@ -153,7 +153,7 @@ func report(ctx context.Context, args []string, out io.Writer, _ *slog.Logger) e
 	}
 	got, err := r.Read(ctx, names...)
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it was about
+		return err
 	}
 	for i, one := range got {
 		if i > 0 {

@@ -1,7 +1,6 @@
 package container_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,15 +17,15 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The bodies ghcr.io was observed to answer with (docs/packages.md#signing-in).
@@ -52,36 +51,26 @@ func start() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0, 0, tim
 // has a token "<login>-packages" with the packages scopes, and an App with the
 // packages permission two.
 type registryOf struct {
-	t     *testing.T
-	twin  *twin.Twin
-	blobs *blob.Store
-	dir   string // the blobs'
-	srv   *httptest.Server
+	t    *testing.T
+	twin *twintest.Twin
+	srv  *httptest.Server
 }
 
 func newRegistry(t *testing.T) *registryOf {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
+	img := twintest.Stories(t, world.StoryPackages)
 	clk, err := clock.NewManual(start())
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	store, err := blob.New(dir)
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := &registryOf{t: t, twin: tw, blobs: store, dir: dir, srv: httptest.NewServer(container.New(tw, ""))}
+	f := &registryOf{t: t, twin: tw, srv: httptest.NewServer(container.New(tw.Twin, ""))}
 	t.Cleanup(func() {
 		f.srv.Close()
-		if err := errors.Join(tw.Close(), store.Close()); err != nil {
+		if err := tw.Close(); err != nil {
 			t.Error(err)
 		}
 	})
@@ -100,22 +89,10 @@ func newRegistry(t *testing.T) *registryOf {
 	return f
 }
 
-// do appends an event, and returns its sequence number.
-func (f *registryOf) do(actor string, p eventlog.Payload) int64 {
+// do makes a write, and returns its sequence number.
+func (f *registryOf) do(actor string, p write.Payload) int64 {
 	f.t.Helper()
-	payload, err := json.Marshal(p)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	line, err := json.Marshal(map[string]any{"actor": actor, "type": p.EventType(), "payload": json.RawMessage(payload)})
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	events, _, err := f.twin.Append(bytes.NewReader(line))
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	return events[0].Seq
+	return f.twin.Tell(f.t, write.By(actor, p))[0].Seq
 }
 
 type answer struct {
@@ -250,7 +227,7 @@ func TestTheRealmIsTheOriginsURL(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
 	w := httptest.NewRecorder()
-	container.New(f.twin, "https://ghcr.io/").ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://127.0.0.1:8082/v2/", nil))
+	container.New(f.twin.Twin, "https://ghcr.io/").ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://127.0.0.1:8082/v2/", nil))
 	if got := w.Header().Get("WWW-Authenticate"); !strings.HasPrefix(got, `Bearer realm="https://ghcr.io/token",`) {
 		t.Errorf("challenge %s", got)
 	}
@@ -464,7 +441,7 @@ func TestSignedInAndStopped(t *testing.T) {
 			f.do(orgdomain.HarnessActor, orgdomain.TokenRevoked{Token: "alice-packages"})
 		}, saysInvalid, http.StatusForbidden},
 		"an expired installation token": {appTok, world.PackageServer, func(f *registryOf) {
-			if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil {
+			if _, err := f.twin.AdvanceClock(time.Hour); err != nil {
 				f.t.Fatal(err)
 			}
 		}, saysInvalid, http.StatusForbidden},
@@ -519,8 +496,8 @@ func TestSuspendedInstallation(t *testing.T) {
 }
 
 // A registry token is a function of the seed, the credential and the scopes, not
-// of what was asked before, and leaves nothing in the log.
-func TestTokensAreDeterministicAndNoEvent(t *testing.T) {
+// of what was asked before, and is no write.
+func TestTokensAreDeterministicAndNoWrite(t *testing.T) {
 	t.Parallel()
 	a, b := newRegistry(t), newRegistry(t)
 	before := a.twin.Status().Seq
@@ -534,7 +511,7 @@ func TestTokensAreDeterministicAndNoEvent(t *testing.T) {
 		t.Error("different requests got the same token")
 	}
 	if after := a.twin.Status().Seq; after != before {
-		t.Errorf("%d events, and %d after signing in", before, after)
+		t.Errorf("%d writes, and %d after signing in", before, after)
 	}
 }
 

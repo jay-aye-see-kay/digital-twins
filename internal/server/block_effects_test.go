@@ -9,13 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // What a block does to what was there before it, over both APIs: GitHub's two pages on
@@ -48,37 +47,37 @@ type blockScene struct {
 
 func newBlockScene(t *testing.T) blockScene {
 	t.Helper()
-	f := serveEventsAs(t, "", world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	f := serveImageAs(t, "", twintest.Base(t), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
 	s := blockScene{t, f}
-	tell(t, f, `{"actor":"erin","type":"token_issued","payload":{"token":"erin-all","login":"erin","scopes":["repo","notifications"]}}`)
+	f.tell(write.By("erin", orgdomain.TokenIssued{Token: "erin-all", Login: "erin", Scopes: []string{"repo", "notifications"}}))
 	for _, o := range blockOwners {
 		owner, admin := o[0], o[1]
 		repo := owner + "/shared"
-		s.say(admin, "repo_created", `"owner":%q,"name":"shared","visibility":"public","auto_init":true`, owner)
+		s.say(admin, orgdomain.RepoCreated{Owner: owner, Name: "shared", Visibility: orgdomain.Public, AutoInit: true})
 		for _, login := range []string{world.Bob, world.Erin} {
-			s.say(admin, "collaborator_added", `"repo":%q,"user":%q,"permission":"write"`, repo, login)
+			s.say(admin, orgdomain.CollaboratorAdded{Repo: repo, User: login, Permission: orgdomain.Write})
 		}
-		s.say(world.Erin, "commits_pushed", `"repo":%q,"branch":"one","from":"main","commits":[{"message":"m","files":[{"path":"one.txt","content":"1\n"}]}]`, repo)
-		s.say(admin, "issue_opened", `"repo":%q,"title":"Open","assignees":["bob","erin"]`, repo)
-		s.say(admin, "issue_opened", `"repo":%q,"title":"Closed","assignees":["erin"]`, repo)
-		s.say(admin, "issue_closed", `"repo":%q,"number":2`, repo)
-		s.say(world.Bob, "pr_opened", `"repo":%q,"title":"Pull","base":"main","head":"one"`, repo)
-		s.say(admin, "issue_assigned", `"repo":%q,"number":3,"user":"erin"`, repo)
-		s.say(admin, "issue_opened", `"repo":%q,"title":"Hers alone","assignees":["erin"]`, repo)
+		s.say(world.Erin, prdomain.CommitsPushed{Repo: repo, Branch: "one", From: "main", Commits: []prdomain.PushedCommit{{Message: "m", Files: []prdomain.File{{Path: "one.txt", Content: "1\n"}}}}})
+		s.say(admin, prdomain.IssueOpened{Repo: repo, Title: "Open", Assignees: []string{"bob", "erin"}})
+		s.say(admin, prdomain.IssueOpened{Repo: repo, Title: "Closed", Assignees: []string{"erin"}})
+		s.say(admin, prdomain.IssueClosed{Repo: repo, Number: 2})
+		s.say(world.Bob, prdomain.PROpened{Repo: repo, Title: "Pull", Base: "main", Head: "one"})
+		s.say(admin, prdomain.IssueAssigned{Repo: repo, Number: 3, User: "erin"})
+		s.say(admin, prdomain.IssueOpened{Repo: repo, Title: "Hers alone", Assignees: []string{"erin"}})
 		s.hook(admin, repo)
 	}
-	s.say(world.Erin, "repo_created", `"owner":"erin","name":"own","visibility":"private","auto_init":true`)
+	s.say(world.Erin, orgdomain.RepoCreated{Owner: "erin", Name: "own", Visibility: orgdomain.Private, AutoInit: true})
 	for _, login := range herCollaborators {
-		s.say(world.Erin, "collaborator_added", `"repo":"erin/own","user":%q,"permission":"write"`, login)
+		s.say(world.Erin, orgdomain.CollaboratorAdded{Repo: "erin/own", User: login, Permission: orgdomain.Write})
 	}
-	s.say(world.Erin, "issue_opened", `"repo":"erin/own","title":"Hers","assignees":["frank","owen"]`)
+	s.say(world.Erin, prdomain.IssueOpened{Repo: "erin/own", Title: "Hers", Assignees: []string{"frank", "owen"}})
 	s.hook(world.Erin, "erin/own")
 	return s
 }
 
-func (s blockScene) say(actor, typ, payload string, args ...any) {
+func (s blockScene) say(actor string, p write.Payload) {
 	s.t.Helper()
-	tell(s.t, s.f, fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{%s}}`, actor, typ, fmt.Sprintf(payload, args...)))
+	s.f.tell(write.By(actor, p))
 }
 
 // hook gives the repository a webhook of what a block may change there.
@@ -89,16 +88,11 @@ func (s blockScene) hook(admin, repo string) {
 	}
 }
 
-func (s blockScene) saved() string {
-	s.t.Helper()
-	return s.f.do(http.MethodGet, "/_twin/events", "", "").body
-}
-
 // blockSeen is what the APIs show of the scene, by what it is.
 type blockSeen map[string]string
 
 // seen reads the scene over REST and GraphQL, which must agree: who each issue and pull
-// request is assigned to with when it was updated, how many of its events there are, and who
+// request is assigned to with when it was updated, how many of its writes there are, and who
 // collaborates on erin's repository.
 func (s blockScene) seen() blockSeen {
 	s.t.Helper()
@@ -240,7 +234,7 @@ func TestBlockEffects(t *testing.T) {
 				t.Fatalf("block: %d %s", r.status, r.body)
 			}
 			if got := s.f.twin.Status().Seq; got != seq+1 {
-				t.Errorf("the block appended %d events, want its own", got-seq)
+				t.Errorf("the block wrote %d writes, want its own", got-seq)
 			}
 			for at, was := range want {
 				if k.takes != "" && strings.HasPrefix(at, k.takes+"/shared#") {
@@ -252,12 +246,8 @@ func TestBlockEffects(t *testing.T) {
 			if told := withheldFor(owedAfter(t, s.f, seq)); !slices.Equal(told, k.told) {
 				t.Errorf("told %q, want %q", told, k.told)
 			}
-			s.sameHoweverTold(k.actor, k.blocker, want)
 			if k.takes != "" { // the domain has unassigned her too
-				line := fmt.Sprintf(`{"actor":%q,"type":"issue_unassigned","payload":{"repo":"%s/shared","number":1,"user":"erin"}}`, k.actor, k.takes)
-				if r := s.f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity {
-					t.Errorf("unassigned again: %d %s", r.status, r.body)
-				}
+				s.f.refuses(write.By(k.actor, prdomain.IssueUnassigned{Repo: k.takes + "/shared", Number: 1, User: "erin"}), "")
 			}
 			s.forks(k.takes)
 
@@ -280,23 +270,6 @@ func (s blockScene) wantSeen(when string, want blockSeen) {
 	}
 }
 
-// sameHoweverTold checks that the scene just blocked over REST is what a harness's event makes
-// it, and a seed that ends with the block, to the byte of the log each saves.
-func (s blockScene) sameHoweverTold(actor, blocker string, want blockSeen) {
-	s.t.Helper()
-	saved := s.saved()
-	harness := newBlockScene(s.t)
-	harness.say(actor, "user_blocked", `"blocker":%q,"user":"erin"`, blocker)
-	seed := blockScene{s.t, serveEventsAs(s.t, s.f.srv.URL, []byte(saved), s.f.twin.ReadClock().Now)}
-	for how, other := range map[string]blockScene{"a harness's event": harness, "a seed": seed} {
-		if got := other.saved(); got != saved {
-			s.t.Errorf("%s saves another log", how)
-		}
-		other.wantSeen(how, want)
-	}
-	checkWebhookReplay(s.t, s.f)
-}
-
 // forks checks that erin can fork each of the repositories but the blocker's, whatever she
 // asks of the fork, and that a harness can't tell of one either.
 func (s blockScene) forks(refused string) {
@@ -306,8 +279,8 @@ func (s blockScene) forks(refused string) {
 		fork := func(body string) string {
 			seq := s.f.twin.Status().Seq
 			r := s.f.do(http.MethodPost, "/repos/"+repo+"/forks", "erin-all", body)
-			if appended := s.f.twin.Status().Seq - seq; (r.status == http.StatusAccepted) != (appended == 1) || appended > 1 {
-				s.t.Errorf("fork %s: %d, with %d events", repo, r.status, appended)
+			if wrote := s.f.twin.Status().Seq - seq; (r.status == http.StatusAccepted) != (wrote == 1) || wrote > 1 {
+				s.t.Errorf("fork %s: %d, with %d writes", repo, r.status, wrote)
 			}
 			return fmt.Sprint(r.status, " ", asMessage(s.t, r))
 		}
@@ -322,72 +295,7 @@ func (s blockScene) forks(refused string) {
 				s.t.Errorf("fork %s with %s: %s", repo, body, got)
 			}
 		}
-		line := fmt.Sprintf(`{"actor":"erin","type":"repo_forked","payload":{"source":%q,"owner":"erin","name":"told"}}`, repo)
-		if r := s.f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, orgdomain.ErrBlocked.Error()) {
-			s.t.Errorf("a harness's fork of %s: %d %s", repo, r.status, r.body)
-		}
-	}
-}
-
-// TestLogsWithABlockBefore checks what docs/releases/v0.0.9-blocks.md says of a log saved by v0.0.8:
-// which events after a block stop it from loading, with what error, and that each of its two
-// repairs loads and changes no number.
-func TestLogsWithABlockBefore(t *testing.T) {
-	t.Parallel()
-	s := newBlockScene(t)
-	now := s.f.twin.ReadClock().Now
-	base := strings.TrimSpace(controltest.Events(s.saved()))
-	next := strings.Count(base, "\n") + 2
-	log := func(lines ...string) string {
-		out := append(make([]string, 0, 1+len(lines)), base)
-		for i, l := range lines {
-			out = append(out, fmt.Sprintf(`{"seq":%d,"at":%q,%s}`, next+i, now.Format(time.RFC3339), l))
-		}
-		return strings.Join(out, "\n") + "\n"
-	}
-	load := func(jsonl string) error {
-		clk, err := clock.NewStep(now, time.Second)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(jsonl)})
-		if err != nil {
-			return err //nolint:wrapcheck // the error is what is tested
-		}
-		if got, want := tw.Status().Seq, int64(strings.Count(jsonl, "\n")); got != want {
-			t.Errorf("%d events of %d lines", got, want)
-		}
-		return tw.Close()
-	}
-	const block = `"actor":"frank","type":"user_blocked","payload":{"blocker":"frank","user":"erin"}`
-	harmless := func(token string) string {
-		return fmt.Sprintf(`"actor":"twin","type":"token_issued","payload":{"token":%q,"login":"erin","scopes":[]}`, token)
-	}
-	written := append(make([]string, 0, 6), harmless("first")) // the four lines and the block follow
-	for _, k := range []struct {
-		line, want string
-		done       bool // the block has done it
-	}{
-		{`"actor":"erin","type":"repo_forked","payload":{"source":"frank/shared","owner":"erin","name":"shared"}`, `(repo_forked): invalid event: blocked: frank has blocked "erin"`, false},
-		{`"actor":"frank","type":"issue_unassigned","payload":{"repo":"frank/shared","number":1,"user":"erin"}`, `(issue_unassigned): unknown reference: "erin" is not assigned to #1`, true},
-		{`"actor":"frank","type":"commits_pushed","payload":{"repo":"erin/own","branch":"main","commits":[{"message":"m","files":[{"path":"x.txt","content":"x"}]}]}`, `(commits_pushed): unknown reference: repository "erin/own"`, false},
-		{`"actor":"erin","type":"collaborator_removed","payload":{"repo":"erin/own","user":"frank"}`, `(collaborator_removed): unknown reference: "frank" is not a collaborator on erin/own`, true},
-	} {
-		if err := load(log(block, k.line)); err == nil || !strings.HasSuffix(err.Error(), fmt.Sprintf("line %d: event %d %s", next+1, next+1, k.want)) {
-			t.Errorf("%s: %v, want %s", k.line, err, k.want)
-		}
-		if err := load(log(k.line, block)); err != nil {
-			t.Errorf("%s before the block: %v", k.line, err)
-		}
-		if k.done {
-			if err := load(log(block, harmless("instead"))); err != nil {
-				t.Errorf("another in its place: %v", err)
-			}
-		}
-		written = append(written, k.line)
-	}
-	if err := load(log(append(written, block)...)); err != nil {
-		t.Errorf("all four, and the block last: %v", err)
+		s.f.refuses(write.By("erin", orgdomain.RepoForked{Source: repo, Owner: "erin", Name: "told"}), orgdomain.ErrBlocked.Error())
 	}
 }
 
@@ -409,7 +317,7 @@ func TestForkRoutes(t *testing.T) {
 	t.Parallel()
 	var makes []string
 	for id, row := range optable.Must() {
-		if slices.Contains(row.Events, orgdomain.TypeRepoForked) {
+		if slices.Contains(row.Writes, orgdomain.TypeRepoForked) {
 			makes = append(makes, id)
 		}
 	}
@@ -419,15 +327,15 @@ func TestForkRoutes(t *testing.T) {
 }
 
 // TestBlockTakesNothing checks that a block of somebody who has nothing in the blocker's
-// repositories is one event, which tells an App nothing but the block.
+// repositories is one write, which tells an App nothing but the block.
 func TestBlockTakesNothing(t *testing.T) {
 	t.Parallel()
 	s := newBlockScene(t)
 	want := s.seen()
 	seq := s.f.twin.Status().Seq
-	s.say(world.Dana, "user_blocked", `"blocker":"dana","user":"frank"`)
+	s.say(world.Dana, orgdomain.UserBlocked{Blocker: "dana", User: "frank"})
 	if got := s.f.twin.Status().Seq; got != seq+1 {
-		t.Errorf("appended %d events, want one", got-seq)
+		t.Errorf("wrote %d writes, want one", got-seq)
 	}
 	if told := owedAfter(t, s.f, seq); len(told) != 0 {
 		t.Errorf("told %q", withheldFor(told))

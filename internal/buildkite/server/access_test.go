@@ -77,7 +77,7 @@ func TestTokenExpires(t *testing.T) {
 	if got := f.ask("access-token/get-current-token", "/v2/access-token", "week", http.StatusOK).object(t); got["expires_at"] != "2026-01-08T00:00:00Z" {
 		t.Errorf("it expires at %v", got["expires_at"])
 	}
-	if _, _, err := f.twin.AdvanceClock(time.Second); err != nil {
+	if _, err := f.twin.AdvanceClock(time.Second); err != nil {
 		t.Fatal(err)
 	}
 	f.ask("access-token/get-current-token", "/v2/access-token", "week", http.StatusUnauthorized)
@@ -140,7 +140,7 @@ func TestRateLimits(t *testing.T) {
 	// A refused request does nothing.
 	f.ask("access-token/revoke-current-token", "/v2/access-token", "bob-token", http.StatusTooManyRequests)
 
-	if _, _, err := f.twin.AdvanceClock(42 * time.Second); err != nil {
+	if _, err := f.twin.AdvanceClock(42 * time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if s := standing(get("bob-token", http.StatusOK), user); s != [5]string{"rest_user", "50", "49", "60", ""} {
@@ -148,15 +148,47 @@ func TestRateLimits(t *testing.T) {
 	}
 
 	// An organisation's own limits, and both run out at once.
-	set := f.send(http.MethodPost, "/_twin/limits", "", `{"organization":"acme","rest":3,"rest_user":2}`)
-	if set.status != http.StatusOK {
-		t.Fatal(set)
+	if err := f.makes("twin", orgdomain.RateLimitsSet{Organization: "acme", REST: new(3), RESTUser: new(2)}); err != nil {
+		t.Fatal(err)
 	}
 	get("bob-token", http.StatusOK)
 	get("alice-token", http.StatusOK)
 	got = get("bob-token", http.StatusTooManyRequests)
 	if body := got.object(t); body["scope"] != "rest" || body["current"] != 4.0 {
 		t.Errorf("over both: %s", got.raw)
+	}
+}
+
+// TestRateLimitsOff: with the limits off nothing is counted, and on again both are whole.
+func TestRateLimitsOff(t *testing.T) {
+	t.Parallel()
+	f := at(t)
+	ask := func(times int, last string) {
+		t.Helper()
+		var got answer
+		for range times {
+			got = f.send(http.MethodGet, "/v2/access-token", "Bearer alice-token", "")
+		}
+		if left := strconv.Itoa(got.status) + " " + got.header.Get("Ratelimit-User-Remaining") + " " + got.header.Get("Ratelimit-Remaining"); left != last {
+			t.Errorf("%d requests more: %s, want %s", times, left, last)
+		}
+	}
+	ask(51, "429 0 149")
+	const path, off, on = "/__control/rate-limits", `{"enabled":false}`, `{"enabled":true}`
+	f.want(f.send(http.MethodGet, path, "", ""), on)
+	f.want(f.send(http.MethodPut, path, "", off), off)
+	ask(300, "200 50 200")
+	f.want(f.send(http.MethodGet, path, "", ""), off)
+	for range 2 { // which, once they are on, changes nothing
+		f.want(f.send(http.MethodPut, path, "", on), on)
+		ask(1, "200 49 199")
+		ask(1, "200 48 198")
+		f.want(f.send(http.MethodPut, path, "", off), off)
+	}
+	for _, bad := range []string{`{}`, `{"enabled":0}`, `{"off":true}`, ``} {
+		if got := f.send(http.MethodPut, path, "", bad); got.status != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", bad, got.status, got.raw)
+		}
 	}
 }
 

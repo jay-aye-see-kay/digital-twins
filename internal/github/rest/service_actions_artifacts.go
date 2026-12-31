@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // The artifacts of workflow runs (card 331, docs/actions.md#artifacts). A download is a
@@ -68,7 +68,7 @@ func (s *service) workflowArtifacts(ctx context.Context, owner, repo string, run
 	if err != nil {
 		return nil, 0, none, err
 	}
-	list, err := s.pulls.Artifacts(ctx, v, r.ID, prproj.ArtifactFilter{Run: run, Name: p.name.Value}, p.direction.Value == ascending, pg.args())
+	list, err := s.pulls.Artifacts(ctx, v, r.ID, prdb.ArtifactFilter{Run: run, Name: p.name.Value}, p.direction.Value == ascending, pg.args())
 	if err != nil {
 		return nil, 0, none, actionsReadError(x, err)
 	}
@@ -98,7 +98,7 @@ func (s *service) ActionsGetArtifact(ctx context.Context, p oas.ActionsGetArtifa
 }
 
 // artifactObj is an artifact, as the description has it: no answer with one was seen.
-func (s *service) artifactObj(x *exchange, r orgproj.Repo, a prproj.Artifact) (*obj, error) {
+func (s *service) artifactObj(x *exchange, r orgdb.Repo, a prdb.Artifact) (*obj, error) {
 	if a.Run.HeadRepository == nil {
 		return nil, x.notImplemented("the head_repository_id of an artifact of a workflow run whose branch is in a repository that is deleted, that the viewer can't see, or that the twin can't tell")
 	}
@@ -138,7 +138,7 @@ func (s *service) ActionsDownloadArtifact(ctx context.Context, p oas.ActionsDown
 	case a.Expired(now):
 		return nil, x.fail(http.StatusGone, msgArtifactExpired)
 	case s.artifacts == nil:
-		return nil, x.notImplemented("artifacts, by a twin that was made without a blob store")
+		return nil, x.notImplemented("artifacts, by a twin that was made without links to them")
 	}
 	return &oas.ActionsDownloadArtifactFound{Location: oas.NewOptString(x.api + s.artifacts.Link(a.ID, a.Name, now))}, nil
 }
@@ -146,7 +146,7 @@ func (s *service) ActionsDownloadArtifact(ctx context.Context, p oas.ActionsDown
 // ActionsDeleteArtifact is DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id}: 204.
 func (s *service) ActionsDeleteArtifact(ctx context.Context, p oas.ActionsDeleteArtifactParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	r, err := s.actionsWriteRepo(ctx, x, v, p.Owner, p.Repo, func(orgproj.Repo) scopeCheck { return x.requireAccepted })
+	r, err := s.actionsWriteRepo(ctx, x, v, p.Owner, p.Repo, func(orgdb.Repo) scopeCheck { return x.requireAccepted })
 	if err != nil {
 		return err
 	}

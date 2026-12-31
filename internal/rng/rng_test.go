@@ -28,7 +28,7 @@ func TestSameSeedSameStream(t *testing.T) {
 	}
 }
 
-func TestIntNAndShuffleReplay(t *testing.T) {
+func TestIntNAndShuffleRepeat(t *testing.T) {
 	run := func() ([]int, []int) {
 		s := rng.New(7)
 		ns := make([]int, 0, 10)
@@ -46,7 +46,7 @@ func TestIntNAndShuffleReplay(t *testing.T) {
 	n1, x1 := run()
 	n2, x2 := run()
 	if !slices.Equal(n1, n2) || !slices.Equal(x1, x2) {
-		t.Fatal("a replay from the same seed differed")
+		t.Fatal("a second source of the same seed differed")
 	}
 }
 
@@ -64,7 +64,7 @@ func TestForkIsIndependentOfTheParentsDraws(t *testing.T) {
 }
 
 // A change to the stream would silently change every seeded world, so the
-// first values for a seed are pinned.
+// first values for a story are pinned.
 func TestStreamIsPinned(t *testing.T) {
 	got := draw(rng.New(1), 3)
 	want := []uint64{0x8707a01d6329783f, 0x7df1bd4a477b564, 0xaef8fc52ab960cb2}

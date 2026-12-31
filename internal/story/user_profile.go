@@ -1,6 +1,6 @@
 package story
 
-import "github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+import "github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 
 // Profile has the user edit their profile: the fields p sets change (its
 // Login is the user's).

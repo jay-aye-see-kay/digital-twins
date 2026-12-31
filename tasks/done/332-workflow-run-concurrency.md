@@ -31,7 +31,7 @@ Written from the brief before the work began.
 
 ## Outcome
 
-**Built.** `concurrency` of a run and of a job, with `cancel-in-progress` and `queue: max`; `max-parallel`; the status `pending` everywhere it can be read; the three reads of concurrency groups in both versions. The rules, and how sure each is: [concurrency](../../docs/actions.md#concurrency). In code: `Arrive` in [`actions_concurrency.go`](../../internal/eventlog/prdomain/actions_concurrency.go), one function that the domain and the projection ([`apply_concurrency.go`](../../internal/projection/prproj/apply_concurrency.go)) both ask. Contract: "Push again while a workflow runs", which is the case that decides the card.
+**Built.** `concurrency` of a run and of a job, with `cancel-in-progress` and `queue: max`; `max-parallel`; the status `pending` everywhere it can be read; the three reads of concurrency groups in both versions. The rules, and how sure each is: [concurrency](../../docs/actions.md#concurrency). In code: `Arrive` in [`actions_concurrency.go`](../../internal/github/prdomain/actions_concurrency.go), one function that the domain and the projection ([`apply_concurrency.go`](../../internal/github/prdb/apply_concurrency.go)) both ask. Contract: "Push again while a workflow runs", which is the case that decides the card.
 
 **The pages have more than the card knew**: `queue: max`, with its 100, and what `pending` means for a check run. They have nothing on the statuses of `max-parallel`, nor on a job in its own run's group.
 

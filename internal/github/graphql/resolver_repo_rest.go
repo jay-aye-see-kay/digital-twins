@@ -7,11 +7,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 )
 
 // The rest of milestone 1's Repository fields (card 082,
@@ -25,14 +25,14 @@ func (rr repositoryResolver) notFound(obj *model.Repository) string {
 }
 
 // AssignableUsers are the users the repository's issues and pull requests
-// can be assigned to (orgproj.Assignable), by user ID.
+// can be assigned to (orgdb.Assignable), by user ID.
 func (rr repositoryResolver) AssignableUsers(ctx context.Context, obj *model.Repository, after, before *string, first, last *int, query *string) (*model.UserConnection, error) {
 	return rr.repoUsers(ctx, obj, connArgs{first: first, last: last, after: after, before: before, field: "assignableUsers", named: true},
-		orgproj.RepoUserQuery{Kind: orgproj.Assignable, Query: deref(query)})
+		orgdb.RepoUserQuery{Kind: orgdb.Assignable, Query: deref(query)})
 }
 
 // MentionableUsers are the users with access to the repository and those
-// who took part in its pull requests (orgproj.Mentionable), by user ID.
+// who took part in its pull requests (orgdb.Mentionable), by user ID.
 func (rr repositoryResolver) MentionableUsers(ctx context.Context, obj *model.Repository, after, before *string, first, last *int, query *string) (*model.UserConnection, error) {
 	v := viewerOf(ctx)
 	ids, err := rr.r.pulls.Participants(ctx, v, obj.NameWithOwner)
@@ -40,10 +40,10 @@ func (rr repositoryResolver) MentionableUsers(ctx context.Context, obj *model.Re
 		return nil, fail(err, rr.notFound(obj))
 	}
 	return rr.repoUsers(ctx, obj, connArgs{first: first, last: last, after: after, before: before, field: "mentionableUsers", named: true},
-		orgproj.RepoUserQuery{Kind: orgproj.Mentionable, Query: deref(query), Participants: ids})
+		orgdb.RepoUserQuery{Kind: orgdb.Mentionable, Query: deref(query), Participants: ids})
 }
 
-func (rr repositoryResolver) repoUsers(ctx context.Context, obj *model.Repository, args connArgs, q orgproj.RepoUserQuery) (*model.UserConnection, error) {
+func (rr repositoryResolver) repoUsers(ctx context.Context, obj *model.Repository, args connArgs, q orgdb.RepoUserQuery) (*model.UserConnection, error) {
 	p, err := args.page(ctx)
 	if err != nil {
 		return nil, err
@@ -72,7 +72,7 @@ func (rr repositoryResolver) SuggestedActors(ctx context.Context, obj *model.Rep
 		len(capabilities) > 1 && capabilities[1] != model.RepositorySuggestedActorFilterCanBeAssigned {
 		return nil, notImplementedArg("Repository.suggestedActors(capabilities:) other than [CAN_BE_ASSIGNED]")
 	}
-	q := orgproj.RepoUserQuery{Kind: orgproj.Assignable, Query: deref(query)}
+	q := orgdb.RepoUserQuery{Kind: orgdb.Assignable, Query: deref(query)}
 	if loginNames != nil {
 		q.Logins = []string{}
 		for l := range strings.SplitSeq(*loginNames, ",") {
@@ -94,11 +94,11 @@ func (rr repositoryResolver) SuggestedActors(ctx context.Context, obj *model.Rep
 }
 
 // community reads the repository's community health files
-// (prproj.CommunityFiles).
-func (rr repositoryResolver) community(ctx context.Context, obj *model.Repository) (prproj.CommunityFiles, error) {
+// (prdb.CommunityFiles).
+func (rr repositoryResolver) community(ctx context.Context, obj *model.Repository) (prdb.CommunityFiles, error) {
 	c, err := rr.r.pulls.CommunityFiles(ctx, viewerOf(ctx), obj.NameWithOwner)
 	if err != nil {
-		return prproj.CommunityFiles{}, fail(err, rr.notFound(obj))
+		return prdb.CommunityFiles{}, fail(err, rr.notFound(obj))
 	}
 	return c, nil
 }
@@ -244,7 +244,7 @@ func (rr repositoryResolver) ViewerCanCreateIssues(ctx context.Context, obj *mod
 // address, verified and never primary, or nil for a bot, which has none.
 // REST's lists leave the noreply address out (captured: org-writes
 // profile-1 008 and 009), but a commit may use it.
-func (rr repositoryResolver) viewerEmails(ctx context.Context) ([]orgproj.Email, error) {
+func (rr repositoryResolver) viewerEmails(ctx context.Context) ([]orgdb.Email, error) {
 	v := viewerOf(ctx)
 	if v == "" || isBot(v) {
 		return nil, nil
@@ -257,7 +257,7 @@ func (rr repositoryResolver) viewerEmails(ctx context.Context) ([]orgproj.Email,
 	if err != nil {
 		return nil, fmt.Errorf("viewer's addresses: %w", err)
 	}
-	return append(all, orgproj.Email{Email: orgproj.Noreply(a.Actor), Verified: true}), nil
+	return append(all, orgdb.Email{Email: orgdb.Noreply(a.Actor), Verified: true}), nil
 }
 
 // ViewerPossibleCommitEmails are the addresses the viewer may commit with:

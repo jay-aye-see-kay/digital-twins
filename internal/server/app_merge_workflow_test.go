@@ -8,9 +8,11 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // pullMerger is how a consumer merges acme/shop#1 and updates its branch, over
@@ -65,7 +67,7 @@ func TestAppMergesPull(t *testing.T) {
 			gate, mender := apps.Token(world.Gate, world.Org, apptest.Ask{}).Token, apps.Token(world.Mender, world.Org, apptest.Ask{}).Token
 			readOnly := apps.Token(world.Mender, world.Org, apptest.Ask{Permissions: map[string]string{"contents": "read", "pull_requests": "write"}}).Token
 			// Before the rule, which holds everyone to a pull request.
-			tell(t, f, `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/shop","branch":"main","commits":[{"message":"Move on","files":[{"path":"NEWS.md","content":"news\n"}]}]}}`)
+			f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/shop", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Move on", Files: []prdomain.File{{Path: "NEWS.md", Content: "news\n"}}}}}))
 			if r := f.do(http.MethodPut, "/repos/acme/shop/branches/main/protection", world.Token(world.Owner),
 				`{"required_status_checks":{"strict":true,"contexts":["ci"]},"enforce_admins":true,"required_pull_request_reviews":{"required_approving_review_count":1},"restrictions":null}`); r.status != http.StatusOK {
 				t.Fatalf("main's rule: %d %s", r.status, r.body)
@@ -78,7 +80,7 @@ func TestAppMergesPull(t *testing.T) {
 			held := func(why string) {
 				t.Helper()
 				var a answer
-				twintest.WantNothingAppended(t, f.twin, func() { a = m.merge(t, f, mender) })
+				twintest.WantNoWrite(t, f.twin, func() { a = m.merge(t, f, mender) })
 				if a.refused != m.blocked || !strings.HasPrefix(a.message, why) {
 					t.Errorf("mender merges: %+v, want %s %q", a, m.blocked, why)
 				}
@@ -166,5 +168,4 @@ func wantMergedByMender(t *testing.T, f *fixture, token, first string) {
 	if got := git("rev-parse", "HEAD^2^1"); got != first {
 		t.Errorf("the update was of %s, want %s", got, first)
 	}
-	checkReplay(t, f, world.Token(world.Owner), []string{shopPull, "/repos/acme/shop/commits/" + sha, "/repos/acme/shop/issues/1/events"})
 }

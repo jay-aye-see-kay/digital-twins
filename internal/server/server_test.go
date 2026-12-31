@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,50 +15,54 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC) }
 
-// seed: alice owns acme, bob is a member, acme/api is private and acme/web
-// public. Alice and bob have tokens. Carol, and her token, appear an hour
-// after the clock starts.
-const seed = `{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"login":"alice"}}
-{"at":"2026-01-01T00:00:00Z","actor":"bob","type":"user_created","payload":{"login":"bob"}}
-{"at":"2026-01-01T00:00:01Z","actor":"alice","type":"org_created","payload":{"login":"acme"}}
-{"at":"2026-01-01T00:00:02Z","actor":"alice","type":"member_invited","payload":{"org":"acme","invitee":"bob","role":"member"}}
-{"at":"2026-01-01T00:00:03Z","actor":"bob","type":"invitation_accepted","payload":{"org":"acme","invitee":"bob"}}
-{"at":"2026-01-01T00:00:04Z","actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"api","visibility":"private"}}
-{"at":"2026-01-01T00:00:05Z","actor":"alice","type":"repo_created","payload":{"owner":"acme","name":"web","visibility":"public"}}
-{"at":"2026-01-01T00:00:06Z","actor":"alice","type":"token_issued","payload":{"token":"alice-token","login":"alice","scopes":["repo"]}}
-{"at":"2026-01-01T00:00:06Z","actor":"bob","type":"token_issued","payload":{"token":"bob-token","login":"bob","scopes":["repo"]}}
-{"at":"2026-01-01T01:01:00Z","actor":"carol","type":"user_created","payload":{"login":"carol"}}
-{"at":"2026-01-01T01:01:01Z","actor":"carol","type":"token_issued","payload":{"token":"carol-token","login":"carol","scopes":["repo"]}}
-`
+// people is a world where alice owns acme, bob is a member, acme/api is private and acme/web
+// public. Alice and bob have tokens.
+func people(t *testing.T) *twin.Image {
+	t.Helper()
+	begins := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	w := story.New(begins)
+	w.Do("alice", orgdomain.UserCreated{Login: "alice"}).At(begins).Do("bob", orgdomain.UserCreated{Login: "bob"})
+	w.Org("acme", "alice").Member("bob")
+	w.Do("alice", orgdomain.RepoCreated{Owner: "acme", Name: "api", Visibility: orgdomain.Private})
+	w.Do("alice", orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public})
+	last := w.Now()
+	w.Do("alice", orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}).At(last).
+		Do("bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}})
+	return twintest.Of(t, w)
+}
 
 // fixture is a twin served over real HTTP.
 type fixture struct {
 	t    *testing.T
-	twin *twin.Twin
+	twin *twintest.Twin
 	srv  *httptest.Server
 }
 
 func newFixture(t *testing.T, clk *clock.Clock) *fixture {
 	t.Helper()
-	return newFixtureOf(t, clk, []byte(seed))
+	return newFixtureOf(t, clk, people(t))
 }
 
-func newFixtureOf(t *testing.T, clk *clock.Clock, seed []byte) *fixture {
+func newFixtureOf(t *testing.T, clk *clock.Clock, from *twin.Image) *fixture {
 	t.Helper()
-	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, seed)
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: from})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(tw)
+	h, err := New(tw.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,6 +89,44 @@ type reply struct {
 	status int
 	header http.Header
 	body   string
+}
+
+// written is all that was written since the twin was made, to compare.
+func (f *fixture) written() string { return f.twin.Written() }
+
+// refusal is what a write is refused for, which it has to be.
+func (f *fixture) refusal(d write.Draft) string {
+	f.t.Helper()
+	_, _, err := f.twin.Do(d)
+	if err == nil {
+		f.t.Fatalf("%s by %s was taken", d.Payload.WriteType(), d.Actor)
+	}
+	return err.Error()
+}
+
+// refuses expects a write to be refused with the words.
+func (f *fixture) refuses(d write.Draft, words string) {
+	f.t.Helper()
+	if said := f.refusal(d); !strings.Contains(said, words) {
+		f.t.Errorf("%s by %s is refused with %q, want %q", d.Payload.WriteType(), d.Actor, said, words)
+	}
+}
+
+// wrote are the writes since the twin was made whose type begins so.
+func (f *fixture) wrote(typed string) []write.Write {
+	return slices.DeleteFunc(f.twin.WritesAfter(0), func(w write.Write) bool { return !strings.HasPrefix(string(w.Type()), typed) })
+}
+
+// numberOf is an ID of a decoded answer.
+func numberOf(id any) int64 {
+	n, _ := id.(float64)
+	return int64(n)
+}
+
+// tell does writes, each now and by itself.
+func (f *fixture) tell(drafts ...write.Draft) []write.Write {
+	f.t.Helper()
+	return f.twin.Tell(f.t, drafts...)
 }
 
 // do sends a request. token is "" for anonymous.
@@ -152,7 +195,7 @@ const (
 	unauthorizedBody      = `{"message":"Bad credentials","documentation_url":"https://docs.github.com/rest","status":"401"}`
 )
 
-// The card's end-to-end test: seed, advance the clock, call as different
+// The card's end-to-end test: a world, advance the clock, call as different
 // viewers, and get "not implemented" from both APIs.
 func TestEndToEnd(t *testing.T) {
 	t.Parallel()
@@ -191,13 +234,12 @@ func TestEndToEnd(t *testing.T) {
 		}
 	}
 
-	// Carol and her token exist only once the clock reaches them.
+	// Carol and her token exist only once they are made.
 	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusUnauthorized {
 		t.Errorf("carol before her time: %d %s, want 401", r.status, r.body)
 	}
-	if r := f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"1h2m"}`); r.status != http.StatusOK {
-		t.Fatalf("advance: %d %s", r.status, r.body)
-	}
+	f.tell(write.By("carol", orgdomain.UserCreated{Login: "carol"}),
+		write.By("carol", orgdomain.TokenIssued{Token: "carol-token", Login: "carol", Scopes: []string{"repo"}}))
 	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusNotImplemented || r.body != notImplementedREST {
 		t.Errorf("carol after her time: %d %s, want 501", r.status, r.body)
 	}
@@ -205,13 +247,10 @@ func TestEndToEnd(t *testing.T) {
 		t.Errorf("carol on GraphQL: %d %s", r.status, r.body)
 	}
 
-	// A token issued through the control plane works at once.
-	r := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"bob","type":"token_issued","payload":{"token":"bob-new","login":"bob","scopes":["repo"]}}`)
-	if r.status != http.StatusOK {
-		t.Fatalf("issue a token: %d %s", r.status, r.body)
-	}
+	// A token issued later works at once.
+	f.tell(write.By("bob", orgdomain.TokenIssued{Token: "bob-new", Login: "bob", Scopes: []string{"repo"}}))
 	if r := f.do(http.MethodGet, unbuiltPath, "bob-new", ""); r.status != http.StatusNotImplemented {
-		t.Errorf("a token issued over the control plane: %d %s", r.status, r.body)
+		t.Errorf("a token issued later: %d %s", r.status, r.body)
 	}
 }
 
@@ -248,14 +287,14 @@ func TestHandlerSeesViewerAndReader(t *testing.T) {
 		viewer := auth.ViewerFrom(ctx)
 		repo, err := f.twin.Reader().Repo(ctx, viewer, r.URL.Query().Get("repo"))
 		switch {
-		case errors.Is(err, orgproj.ErrNotFound):
+		case errors.Is(err, orgdb.ErrNotFound):
 			w.WriteHeader(http.StatusNotFound)
 		case err != nil:
 			w.WriteHeader(http.StatusInternalServerError)
 		default:
-			_, _ = fmt.Fprintf(w, "%s sees %s with %s", viewer, repo.FullName(), repo.Permission) //nolint:gosec // no browser reads it
+			_, _ = fmt.Fprintf(w, "%s sees %s with %s", viewer, repo.FullName(), repo.Permission)
 		}
-	}), false, new(int64), nil, nil)
+	}), false, func() (int64, error) { return 1, nil }, nil, nil)
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 
@@ -290,50 +329,29 @@ func TestHandlerSeesViewerAndReader(t *testing.T) {
 			t.Errorf("%q reading %s: %d %q, want %d %q", tc.token, tc.repo, status, body, tc.status, tc.body)
 		}
 	}
-	if _, _, err := f.twin.AdvanceClock(time.Hour + time.Minute); err != nil {
-		t.Fatal(err)
-	}
+	f.tell(write.By("carol", orgdomain.UserCreated{Login: "carol"}),
+		write.By("carol", orgdomain.TokenIssued{Token: "carol-token", Login: "carol", Scopes: []string{"repo"}}))
 	if status, _ := get("carol-token", "acme/api"); status != http.StatusNotFound {
 		t.Errorf("carol (not a member) reading the private repo: %d, want 404", status)
 	}
 }
 
-// A wall clock moves without anyone telling the log; a request still sees
-// what has come due, because the twin releases before it serves.
-func TestWallClockDueEventsAppearOnRequest(t *testing.T) {
-	t.Parallel()
-
-	now := start()
-	var mu sync.Mutex
-	clk := clock.NewWallFrom(func() time.Time { mu.Lock(); defer mu.Unlock(); return now })
-	f := newFixture(t, clk)
-	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusUnauthorized {
-		t.Fatalf("before: %d %s", r.status, r.body)
-	}
-	mu.Lock()
-	now = start().Add(2 * time.Hour)
-	mu.Unlock()
-	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusNotImplemented {
-		t.Errorf("after the wall clock passed carol's time: %d %s", r.status, r.body)
-	}
-}
-
-// failing is a twin that is broken: a stand-in, because a real twin can only
-// be broken by the projection failing, which the twin package tests.
+// failing is a twin that fails every request: a stand-in, because a real one only does for a fault
+// of its own.
 type failing struct{}
 
 func (failing) Traced(*readtrace.Trace, func() error) error {
-	return fmt.Errorf("%w: event 9 (token_issued): observer failed: boom", twin.ErrBroken)
+	return fmt.Errorf("%w: event 9 (token_issued): observer failed: boom", statedb.ErrFault)
 }
 
 func TestBrokenTwinAnswersEveryAPIRequestWithAClearError(t *testing.T) {
 	t.Parallel()
 
 	ran := false
-	h := exclusive(failing{}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran = true }), false, new(int64), nil, nil)
+	h := exclusive(failing{}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran = true }), false, func() (int64, error) { return 1, nil }, nil, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/orgs/acme", nil))
-	want := `{"message":"twin broken: the twin is broken: event 9 (token_issued): observer failed: boom","status":"500"}`
+	want := `{"message":"twin error: the twin is at fault: event 9 (token_issued): observer failed: boom","status":"500"}`
 	if rec.Code != http.StatusInternalServerError || rec.Body.String() != want || ran {
 		t.Errorf("%d %s (handler ran: %v), want 500 %s", rec.Code, rec.Body.String(), ran, want)
 	}
@@ -350,10 +368,8 @@ func TestConcurrentRequests(t *testing.T) {
 	for c := range clients {
 		wg.Go(func() {
 			for i := range rounds {
-				line := fmt.Sprintf(`{"actor":"bob","type":"token_issued","payload":{"token":"bob-%d-%d","login":"bob","scopes":["repo"]}}`, c, i)
-				if r := f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusOK {
-					t.Errorf("append: %d %s", r.status, r.body)
-				}
+				line := []write.Draft{write.By("bob", orgdomain.TokenIssued{Token: fmt.Sprintf("bob-%d-%d", c, i), Login: "bob", Scopes: []string{"repo"}})}
+				f.tell(line...)
 				if r := f.do(http.MethodGet, unbuiltPath, "alice-token", ""); r.status != http.StatusNotImplemented {
 					t.Errorf("REST: %d %s", r.status, r.body)
 				}
@@ -364,7 +380,7 @@ func TestConcurrentRequests(t *testing.T) {
 				if r := f.query("bob-token", q); r.status != http.StatusOK || !strings.Contains(r.body, `"login":"bob"`) {
 					t.Errorf("GraphQL reads: %d %s", r.status, r.body)
 				}
-				if r := f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"1s"}`); r.status != http.StatusOK {
+				if r := f.do(http.MethodPost, "/__control/clock", "", `{"advance":"1s"}`); r.status != http.StatusOK {
 					t.Errorf("clock: %d %s", r.status, r.body)
 				}
 			}
@@ -384,7 +400,7 @@ func TestConcurrentRequests(t *testing.T) {
 func TestGitHubHeaders(t *testing.T) {
 	t.Parallel()
 	f := newManual(t)
-	h, err := New(f.twin)
+	h, err := New(f.twin.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +464,7 @@ func TestGitHubHeaders(t *testing.T) {
 func TestNoContentAndRedirectHeaders(t *testing.T) {
 	t.Parallel()
 	f := newManual(t)
-	h, err := New(f.twin)
+	h, err := New(f.twin.Twin)
 	if err != nil {
 		t.Fatal(err)
 	}

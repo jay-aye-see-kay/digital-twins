@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutIssueLink is what a sub_issues or an issue_dependencies payload is about:
@@ -23,7 +23,7 @@ const (
 // issueLink is a kind of link between issues, and what each end's repository is
 // told: the actions, without how they end.
 type issueLink struct {
-	kind        prproj.IssueLinkKind
+	kind        prdb.IssueLinkKind
 	over, under string
 }
 
@@ -33,7 +33,7 @@ const (
 )
 
 func subIssueLink() issueLink {
-	return issueLink{kind: prproj.SubIssueLink, over: "sub_issue", under: "parent_issue"}
+	return issueLink{kind: prdb.SubIssueLink, over: "sub_issue", under: "parent_issue"}
 }
 
 // subIssues is the sub_issues event: the parent's repository hears of the
@@ -41,10 +41,10 @@ func subIssueLink() issueLink {
 // list is announced by nothing: GitHub has no action for it.
 func subIssues() Family {
 	l := subIssueLink()
-	return Family{Event: "sub_issues", Causes: map[eventlog.Type]Rule{
+	return Family{Event: "sub_issues", Causes: map[write.Type]Rule{
 		prdomain.TypeSubIssueAdded: before(subIssueAdded),
-		prdomain.TypeSubIssueRemoved: after(func(ctx context.Context, t *Tick, p prdomain.SubIssueRemoved) error {
-			return t.oweLinked(ctx, l, linkRemoved, prdomain.IssueKey{Repo: p.Repo, Number: p.Number}, prdomain.IssueKey{Repo: p.SubRepo, Number: p.SubNumber})
+		prdomain.TypeSubIssueRemoved: after(func(ctx context.Context, c *Cause, p prdomain.SubIssueRemoved) error {
+			return c.oweLinked(ctx, l, linkRemoved, prdomain.IssueKey{Repo: p.Repo, Number: p.Number}, prdomain.IssueKey{Repo: p.SubRepo, Number: p.SubNumber})
 		}),
 		prdomain.TypeIssueDeleted:     issueLinksLost[prdomain.IssueDeleted](l),
 		prdomain.TypeIssueTransferred: issueLinksLost[prdomain.IssueTransferred](l),
@@ -52,13 +52,13 @@ func subIssues() Family {
 	}}
 }
 
-func subIssueAdded(ctx context.Context, t *Tick, p prdomain.SubIssueAdded) (After, error) {
+func subIssueAdded(ctx context.Context, c *Cause, p prdomain.SubIssueAdded) (After, error) {
 	l := subIssueLink()
-	links, err := t.linksOf(ctx, l, p.SubRepo, p.SubNumber)
+	links, err := c.linksOf(ctx, l, p.SubRepo, p.SubNumber)
 	if err != nil {
 		return nil, err
 	}
-	subs, err := t.issuesThat(ctx, prproj.IssueStateFilter{Repo: p.SubRepo, Number: p.SubNumber})
+	subs, err := c.issuesThat(ctx, prdb.IssueStateFilter{Repo: p.SubRepo, Number: p.SubNumber})
 	if err != nil {
 		return nil, err
 	}
@@ -67,25 +67,25 @@ func subIssueAdded(ctx context.Context, t *Tick, p prdomain.SubIssueAdded) (Afte
 			if len(subs) != 1 || was.Under.ID != subs[0].ID {
 				continue // one of its own sub-issues, which it keeps
 			}
-			if err := t.oweLink(ctx, l, linkRemoved, was, subIssueReplaced); err != nil {
+			if err := c.oweLink(ctx, l, linkRemoved, was, subIssueReplaced); err != nil {
 				return err
 			}
 		}
-		return t.oweLinked(ctx, l, linkAdded, prdomain.IssueKey{Repo: p.Repo, Number: p.Number}, prdomain.IssueKey{Repo: p.SubRepo, Number: p.SubNumber})
+		return c.oweLinked(ctx, l, linkAdded, prdomain.IssueKey{Repo: p.Repo, Number: p.Number}, prdomain.IssueKey{Repo: p.SubRepo, Number: p.SubNumber})
 	}, nil
 }
 
 // issueLinksLost withholds the end of each link of an issue that goes.
 func issueLinksLost[P prdomain.IssueEvent](l issueLink) Rule {
-	return before(func(ctx context.Context, t *Tick, p P) (After, error) {
+	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
 		repo, number := p.Issue()
-		lost, err := t.linksOf(ctx, l, repo, number)
+		lost, err := c.linksOf(ctx, l, repo, number)
 		if err != nil {
 			return nil, err
 		}
 		return func(ctx context.Context) error {
 			for _, link := range lost {
-				if err := t.oweLink(ctx, l, linkRemoved, link, issueLinkLost); err != nil {
+				if err := c.oweLink(ctx, l, linkRemoved, link, issueLinkLost); err != nil {
 					return err
 				}
 			}
@@ -97,12 +97,12 @@ func issueLinksLost[P prdomain.IssueEvent](l issueLink) Rule {
 // repoLinksLost withholds the end of each link into a repository that is
 // deleted, from the repository at its other end.
 func repoLinksLost(l issueLink) Rule {
-	return before(func(ctx context.Context, t *Tick, p orgdomain.RepoDeleted) (After, error) {
-		gone, err := t.Orgs.RepoID(ctx, p.Repo)
+	return before(func(ctx context.Context, c *Cause, p orgdomain.RepoDeleted) (After, error) {
+		gone, err := c.Orgs.RepoID(ctx, p.Repo)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", t.event, err)
+			return nil, fmt.Errorf("%s: %w", c.event, err)
 		}
-		lost, err := t.linksOf(ctx, l, p.Repo, 0)
+		lost, err := c.linksOf(ctx, l, p.Repo, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -112,7 +112,7 @@ func repoLinksLost(l issueLink) Rule {
 					if n.To.repo == gone {
 						continue
 					}
-					if err := t.Owe(ctx, n); err != nil {
+					if err := c.Owe(ctx, n); err != nil {
 						return err
 					}
 				}
@@ -122,33 +122,33 @@ func repoLinksLost(l issueLink) Rule {
 	})
 }
 
-func (t *Tick) linksOf(ctx context.Context, l issueLink, repo string, number int) ([]prproj.IssueLinkState, error) {
-	links, err := t.Pulls.IssueLinkStates(ctx, l.kind, repo, number)
+func (c *Cause) linksOf(ctx context.Context, l issueLink, repo string, number int) ([]prdb.IssueLinkState, error) {
+	links, err := c.Pulls.IssueLinkStates(ctx, l.kind, repo, number)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", t.event, err)
+		return nil, fmt.Errorf("%s: %w", c.event, err)
 	}
 	return links, nil
 }
 
-// oweLinked owes both ends of a link that an event names.
-func (t *Tick) oweLinked(ctx context.Context, l issueLink, change string, over, under prdomain.IssueKey) error {
-	var ends [2]prproj.IssueEnd
+// oweLinked owes both ends of a link that a write names.
+func (c *Cause) oweLinked(ctx context.Context, l issueLink, change string, over, under prdomain.IssueKey) error {
+	var ends [2]prdb.IssueEnd
 	for i, k := range []prdomain.IssueKey{over, under} {
-		found, err := t.issuesThat(ctx, prproj.IssueStateFilter{Repo: k.Repo, Number: k.Number})
+		found, err := c.issuesThat(ctx, prdb.IssueStateFilter{Repo: k.Repo, Number: k.Number})
 		if err != nil {
 			return err
 		}
 		if len(found) != 1 {
-			return fmt.Errorf("%w: %s names no issue %s#%d", ErrRule, t.Event.Type(), k.Repo, k.Number)
+			return fmt.Errorf("%w: %s names no issue %s#%d", ErrRule, c.Write.Type(), k.Repo, k.Number)
 		}
-		ends[i] = prproj.IssueEnd{ID: found[0].ID, RepoID: found[0].RepoID}
+		ends[i] = prdb.IssueEnd{ID: found[0].ID, RepoID: found[0].RepoID}
 	}
-	return t.oweLink(ctx, l, change, prproj.IssueLinkState{Over: ends[0], Under: ends[1]}, "")
+	return c.oweLink(ctx, l, change, prdb.IssueLinkState{Over: ends[0], Under: ends[1]}, "")
 }
 
-func (t *Tick) oweLink(ctx context.Context, l issueLink, change string, link prproj.IssueLinkState, withheld string) error {
+func (c *Cause) oweLink(ctx context.Context, l issueLink, change string, link prdb.IssueLinkState, withheld string) error {
 	for _, n := range l.notices(change, link, withheld) {
-		if err := t.Owe(ctx, n); err != nil {
+		if err := c.Owe(ctx, n); err != nil {
 			return err
 		}
 	}
@@ -158,7 +158,7 @@ func (t *Tick) oweLink(ctx context.Context, l issueLink, change string, link prp
 // notices are what a link's change owes: to the repository of the parent or the
 // blocking issue, then to the other's, the order both issues' timelines have the
 // same in (captured: docs/domain-issues.md#events-and-the-timeline).
-func (l issueLink) notices(change string, link prproj.IssueLinkState, withheld string) []Notice {
+func (l issueLink) notices(change string, link prdb.IssueLinkState, withheld string) []Notice {
 	about := AboutIssueLink{Over: link.Over.ID, Under: link.Under.ID}
 	return []Notice{
 		{Action: l.over + change, To: Repository(link.Over.RepoID), About: about, Withheld: withheld},

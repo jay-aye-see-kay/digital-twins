@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // An issue's assignees and who could be assigned (card 096,
@@ -24,15 +24,15 @@ func (ir issueResolver) Assignees(ctx context.Context, obj *model.Issue, after, 
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "assignees"), true,
-		func(p projection.PageArgs) (projection.Paged[orgproj.Account], error) {
+		func(p statedb.PageArgs) (statedb.Paged[orgdb.Account], error) {
 			return ir.r.pulls.Assignees(ctx, v, id, p)
 		},
 		plainConn[model.UserEdge, model.UserConnection](infallible(userModel)))
 }
 
 // assigneeModel is an assignee as GraphQL's union holds it: a user or a bot.
-func assigneeModel(a orgproj.Account) model.Assignee {
-	if a.Kind == orgproj.KindBot {
+func assigneeModel(a orgdb.Account) model.Assignee {
+	if a.Kind == orgdb.KindBot {
 		return botModel(a)
 	}
 	return userModel(a)
@@ -40,9 +40,9 @@ func assigneeModel(a orgproj.Account) model.Assignee {
 
 // assigneeConn is how a connection of assignees is put together: its nodes
 // are the union's, not pointers to one type.
-func assigneeConn() connModel[orgproj.Account, model.Assignee, model.AssigneeEdge, model.AssigneeConnection] {
-	return connModel[orgproj.Account, model.Assignee, model.AssigneeEdge, model.AssigneeConnection]{
-		node: func(a orgproj.Account) (*model.Assignee, error) {
+func assigneeConn() connModel[orgdb.Account, model.Assignee, model.AssigneeEdge, model.AssigneeConnection] {
+	return connModel[orgdb.Account, model.Assignee, model.AssigneeEdge, model.AssigneeConnection]{
+		node: func(a orgdb.Account) (*model.Assignee, error) {
 			m := assigneeModel(a)
 			return &m, nil
 		},
@@ -66,7 +66,7 @@ func (ir issueResolver) AssignedActors(ctx context.Context, obj *model.Issue, af
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "assignedActors"), true,
-		func(p projection.PageArgs) (projection.Paged[orgproj.Account], error) {
+		func(p statedb.PageArgs) (statedb.Paged[orgdb.Account], error) {
 			return ir.r.pulls.Assignees(ctx, v, id, p)
 		}, assigneeConn())
 }
@@ -82,7 +82,7 @@ func (ir issueResolver) SuggestedActors(ctx context.Context, obj *model.Issue, a
 	}
 	v := viewerOf(ctx)
 	return serveConn(ctx, prArgs(first, last, after, before, "suggestedActors"), false,
-		func(p projection.PageArgs) (projection.Paged[orgproj.Account], error) {
-			return ir.r.reader.RepoUsers(ctx, v, is.Repo, orgproj.RepoUserQuery{Kind: orgproj.Assignable, Query: deref(query), Page: p})
+		func(p statedb.PageArgs) (statedb.Paged[orgdb.Account], error) {
+			return ir.r.reader.RepoUsers(ctx, v, is.Repo, orgdb.RepoUserQuery{Kind: orgdb.Assignable, Query: deref(query), Page: p})
 		}, assigneeConn())
 }

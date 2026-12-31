@@ -3,6 +3,7 @@ package builddomain_test
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +13,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	buildkite "github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // jobRef is a job of P's first build.
@@ -20,31 +25,51 @@ func jobRef(job int) builddomain.JobRef {
 	return builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: 1, Job: &job}
 }
 
-// line is an event of a saved story.
+// line is a write of a story's.
 type line struct {
-	At      time.Time `json:"at"`
-	Actor   string    `json:"actor"`
-	Type    string    `json:"type"`
+	At      time.Time
+	Actor   string
+	Type    string
 	Payload struct {
 		Job  int  `json:"job"`
 		Auto bool `json:"auto"`
-	} `json:"payload"`
+	}
 }
 
-// lines are a story's events after the first of a type.
-func lines(t *testing.T, w *story.World, after eventlog.Type) []line {
+// lines are a story's writes after the first of a type, with those that the twin makes of it
+// by itself.
+func lines(t *testing.T, w *story.World, after write.Type) []line {
 	t.Helper()
-	saved, err := w.JSONL()
+	told := w.Writes()
+	if err := w.Err(); err != nil {
+		t.Fatal(err)
+	}
+	clk, err := clock.NewManual(told[0].At)
 	if err != nil {
 		t.Fatal(err)
 	}
+	var writes controltest.Writes
+	tw, err := buildkite.New(buildkite.Config{Clock: clk, Rand: rng.New(1), Around: writes.Around})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wr := range told {
+		if _, _, err := tw.Do(wr.Draft()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = tw.Close()
 	var (
 		out   []line
 		begun bool
 	)
-	for text := range strings.Lines(string(saved)) {
-		var l line
-		if err := json.Unmarshal([]byte(text), &l); err != nil {
+	for _, wr := range writes.Between(0, math.MaxInt64) {
+		text, err := json.Marshal(wr.Payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := line{At: wr.At, Actor: wr.Actor, Type: string(wr.Type())}
+		if err := json.Unmarshal(text, &l.Payload); err != nil {
 			t.Fatal(err)
 		}
 		if begun {
@@ -113,13 +138,13 @@ func TestAutomaticRetries(t *testing.T) {
 		}
 		for job := range c.retries + 1 {
 			b.Accept(job).Start(job)
-			w.Do(twin, builddomain.JobFinished{JobRef: b.Job(job), ExitStatus: &exit, Signal: c.signal, SignalReason: c.reason})
+			w.Do(byTwin, builddomain.JobFinished{JobRef: b.Job(job), ExitStatus: &exit, Signal: c.signal, SignalReason: c.reason})
 		}
 		if err := w.Err(); err != nil {
 			t.Errorf("%s of %+v: %v", c.automatic, c, err)
 			continue
 		}
-		if w.Do(twin, builddomain.JobAccepted{JobRef: b.Job(c.retries + 1)}).Err() == nil {
+		if w.Do(byTwin, builddomain.JobAccepted{JobRef: b.Job(c.retries + 1)}).Err() == nil {
 			t.Errorf("%+v: there is one retry more", c)
 		}
 	}
@@ -152,7 +177,7 @@ func TestRulesForATimeout(t *testing.T) {
 				w.Wait(65 * time.Second)
 			}
 			if exit := []int{0, 143, -1}[i]; i > 0 {
-				w.Do(twin, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: &exit, Signal: "SIGTERM", SignalReason: "cancel"})
+				w.Do(byTwin, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: &exit, Signal: "SIGTERM", SignalReason: "cancel"})
 			}
 			w.Wait(time.Minute).User("late@acme.test", "Late")
 			got := strings.Contains(inWords(lines(t, w, builddomain.TypeJobStarted), time.Time{}), "job_retried")
@@ -168,7 +193,7 @@ func TestEachRuleCountsItsOwn(t *testing.T) {
 	t.Parallel()
 	w, acme := world("steps: [{command: a, retry: {automatic: [{exit_status: 1, limit: 1}, {exit_status: 2, limit: 2}]}}]", pipedomain.Options{})
 	b := acme.Build("p", "main", "HEAD", "Try").Run(0, 2).Run(1, 1).Run(2, 2)
-	refusalOf := func(job int) error { return w.Do(twin, builddomain.JobAccepted{JobRef: b.Job(job)}).Err() }
+	refusalOf := func(job int) error { return w.Do(byTwin, builddomain.JobAccepted{JobRef: b.Job(job)}).Err() }
 	b.Run(3, 1) // the one retry of its rule is made
 	if err := w.Err(); err != nil {
 		t.Fatal(err)
@@ -194,7 +219,7 @@ func TestRetriesOfTheTwin(t *testing.T) {
 	}{
 		"ended": {func(_ *story.World, b *story.Build) { b.Finish(0, 4) }, "job_finished 0 1s, job_retried 0 1s"},
 		"lost": {func(w *story.World, _ *story.Build) {
-			w.Do(twin, builddomain.AgentLost{AgentRef: theAgent()})
+			w.Do(byTwin, builddomain.AgentLost{AgentRef: theAgent()})
 		}, "agent_lost 0 1s, job_retried 0 1s"},
 		"too long": {func(w *story.World, b *story.Build) {
 			w.Wait(5 * time.Minute)
@@ -208,7 +233,7 @@ func TestRetriesOfTheTwin(t *testing.T) {
 		}, "job_timed_out 0 1m0s, job_finished 0 1m3s, job_retried 0 1m3s, job_accepted 1 1h1m4s"},
 		"too long, and it says that it got the signal": {func(w *story.World, b *story.Build) {
 			w.Wait(62 * time.Second)
-			w.Do(twin, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: new(-1), SignalReason: "agent_stop"})
+			w.Do(byTwin, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: new(-1), SignalReason: "agent_stop"})
 		}, "job_timed_out 0 1m0s, job_finished 0 1m3s, job_retried 0 1m3s"},
 		"cancelled":                {func(_ *story.World, b *story.Build) { b.CancelJob(0).Finish(0, 143) }, "job_canceled 0 1s, job_finished 0 2s"},
 		"cancelled with its build": {func(_ *story.World, b *story.Build) { b.Cancel().Finish(0, 143) }, "build_canceled 0 1s, job_finished 0 2s"},
@@ -222,14 +247,14 @@ func TestRetriesOfTheTwin(t *testing.T) {
 			t.Errorf("%s:\n got %s\nwant %s", name, words, c.want)
 		}
 		for _, l := range got {
-			if l.Type == "job_retried" && (l.Actor != twin || !l.Payload.Auto) {
+			if l.Type == "job_retried" && (l.Actor != byTwin || !l.Payload.Auto) {
 				t.Errorf("%s: %+v", name, l)
 			}
 		}
 	}
 }
 
-// firstWait is how long after the start the first event of a case is.
+// firstWait is how long after the start the first write of a case is.
 func firstWait(name string) time.Duration {
 	if strings.HasPrefix(name, "too long") {
 		return time.Minute
@@ -239,9 +264,9 @@ func firstWait(name string) time.Duration {
 
 // TestWhatCantBeDone holds each refusal of a retry, a cancellation and an unblocking, and of
 // what only time and the twin do.
-func TestWhatCantBeDone(t *testing.T) { //nolint:funlen // a table
+func TestWhatCantBeDone(t *testing.T) {
 	t.Parallel()
-	invalid, forbidden := eventlog.ErrInvalid, eventlog.ErrNotAllowed
+	invalid, forbidden := write.ErrInvalid, write.ErrNotAllowed
 	const configuration = `steps:
   - {command: a, retry: {manual: {permit_on_passed: true}}}
   - {command: b, timeout_in_minutes: 1}
@@ -251,9 +276,9 @@ func TestWhatCantBeDone(t *testing.T) { //nolint:funlen // a table
   - {block: g, fields: [{text: Name, key: name}, {select: S, key: s, required: false, options: [{label: X, value: x}]}, {text: H, key: h, required: false, format: "[0-9a-f]+"}]}
   - wait
 `
-	retry := func(job int) eventlog.Payload { return builddomain.JobRetried{JobRef: jobRef(job)} }
-	cancel := func(job int) eventlog.Payload { return builddomain.JobCanceled{JobRef: jobRef(job)} }
-	unblock := func(job int, fields map[string]string) eventlog.Payload {
+	retry := func(job int) write.Payload { return builddomain.JobRetried{JobRef: jobRef(job)} }
+	cancel := func(job int) write.Payload { return builddomain.JobCanceled{JobRef: jobRef(job)} }
+	unblock := func(job int, fields map[string]string) write.Payload {
 		return builddomain.JobUnblocked{JobRef: jobRef(job), Fields: fields}
 	}
 	ready := func(b *story.Build, _ *story.World) { b.Run(0, 0).Run(1, 0).Run(2, 0) }
@@ -267,7 +292,7 @@ func TestWhatCantBeDone(t *testing.T) { //nolint:funlen // a table
 		before func(b *story.Build, w *story.World)
 	}{
 		{refusal{"a retry by no member", eve, retry(0), forbidden, ""}, nil},
-		{refusal{"a retry by the harness", twin, retry(0), forbidden, ""}, nil},
+		{refusal{"a retry by the harness", byTwin, retry(0), forbidden, ""}, nil},
 		{refusal{"a retry of a block", ann, retry(5), invalid, "Only failed, timed out or canceled jobs"}, nil},
 		{refusal{"of one that waits for an agent", ann, retry(0), invalid, "Only failed, timed out or canceled jobs"}, nil},
 		{refusal{"of one skipped", ann, retry(3), invalid, "Only failed, timed out or canceled jobs"}, nil},
@@ -277,11 +302,11 @@ func TestWhatCantBeDone(t *testing.T) { //nolint:funlen // a table
 		{refusal{"in a cancelled build", ann, retry(0), invalid, "Jobs from canceled builds cannot be retried"}, func(b *story.Build, _ *story.World) { b.Run(0, 1).Cancel() }},
 		{refusal{"after the lifetime", ann, retry(0), invalid, "maximum lifetime"}, func(b *story.Build, w *story.World) { b.Run(0, 1).Run(1, 1).Run(2, 1); w.Wait(month) }},
 		{refusal{"none of several", ann, builddomain.JobsRetried{BuildRef: jobRef(0).BuildRef}, invalid, "isn't said"}, nil},
-		{refusal{"several by the harness", twin, builddomain.JobsRetried{BuildRef: jobRef(0).BuildRef, Jobs: []int{0}}, forbidden, ""}, nil},
-		{refusal{"several that aren't there", ann, builddomain.JobsRetried{BuildRef: jobRef(0).BuildRef, Jobs: []int{9}}, eventlog.ErrReference, "no job 9"}, nil},
+		{refusal{"several by the harness", byTwin, builddomain.JobsRetried{BuildRef: jobRef(0).BuildRef, Jobs: []int{0}}, forbidden, ""}, nil},
+		{refusal{"several that aren't there", ann, builddomain.JobsRetried{BuildRef: jobRef(0).BuildRef, Jobs: []int{9}}, write.ErrReference, "no job 9"}, nil},
 		{refusal{"one twice at once", ann, builddomain.JobsRetried{BuildRef: jobRef(0).BuildRef, Jobs: []int{0, 0}}, invalid, "named twice"}, func(b *story.Build, _ *story.World) { b.Run(0, 1) }},
 		{refusal{"one that can't be among them", ann, builddomain.JobsRetried{BuildRef: jobRef(0).BuildRef, Jobs: []int{0, 1}}, invalid, "job 1: "}, func(b *story.Build, _ *story.World) { b.Run(0, 1).Run(1, 0) }},
-		{refusal{"by no rule", twin, builddomain.JobRetried{JobRef: jobRef(0), Auto: true}, invalid, "no rule"}, func(b *story.Build, _ *story.World) { b.Run(0, 1) }},
+		{refusal{"by no rule", byTwin, builddomain.JobRetried{JobRef: jobRef(0), Auto: true}, invalid, "no rule"}, func(b *story.Build, _ *story.World) { b.Run(0, 1) }},
 		{refusal{"by a rule, says a user", ann, builddomain.JobRetried{JobRef: jobRef(0), Auto: true}, forbidden, "own doing"}, func(b *story.Build, _ *story.World) { b.Run(0, 1) }},
 
 		{refusal{"cancelled by no member", eve, cancel(0), forbidden, ""}, nil},
@@ -292,7 +317,7 @@ func TestWhatCantBeDone(t *testing.T) { //nolint:funlen // a table
 		{refusal{"one that is timing out", ann, cancel(1), invalid, "You can only cancel jobs that have started"}, func(b *story.Build, w *story.World) { b.Accept(1).Start(1); w.Wait(65 * time.Second) }},
 
 		{refusal{"opened by no member", eve, unblock(4, nil), forbidden, ""}, nil},
-		{refusal{"opened for no member", ann, builddomain.JobUnblocked{JobRef: jobRef(4), Unblocker: eve}, eventlog.ErrReference, eve}, nil},
+		{refusal{"opened for no member", ann, builddomain.JobUnblocked{JobRef: jobRef(4), Unblocker: eve}, write.ErrReference, eve}, nil},
 		{refusal{"a command opened", ann, unblock(0, nil), invalid, "This job type cannot be unblocked"}, nil},
 		{refusal{"before its turn", ann, unblock(5, map[string]string{"name": "x"}), invalid, "can't be unblocked yet"}, nil},
 		{refusal{"twice", ann, unblock(4, nil), invalid, "already been unblocked"}, func(b *story.Build, _ *story.World) { b.Unblock(4) }},
@@ -305,22 +330,22 @@ func TestWhatCantBeDone(t *testing.T) { //nolint:funlen // a table
 		{refusal{"with no such field", ann, unblock(5, map[string]string{"name": "x", "z": "y"}), invalid, "no such field"}, ready},
 		{refusal{"with too much", ann, unblock(5, map[string]string{"name": strings.Repeat("x", 100<<10+1)}), invalid, "too long"}, ready},
 
-		{refusal{"a timeout before its time", twin, builddomain.JobTimedOut{JobRef: jobRef(1)}, invalid, "comes at 2026-01-01T00:"}, func(b *story.Build, _ *story.World) { b.Accept(1).Start(1) }},
-		{refusal{"of one with none", twin, builddomain.JobTimedOut{JobRef: jobRef(0)}, invalid, "there is no job_timed_out"}, func(b *story.Build, _ *story.World) { b.Accept(0).Start(0) }},
-		{refusal{"an expiry before its time", twin, builddomain.JobExpired{JobRef: jobRef(0)}, invalid, "comes at 2026-01-31T00:"}, nil},
-		{refusal{"of one that is taken", twin, builddomain.JobExpired{JobRef: jobRef(0)}, invalid, "there is no job_expired"}, func(b *story.Build, _ *story.World) { b.Accept(0) }},
-		{refusal{"a lifetime before its end", twin, builddomain.BuildLifetimeReached{BuildRef: jobRef(0).BuildRef}, invalid, "comes at 2026-01-31T00:"}, nil},
-		{refusal{"of a build that is over", twin, builddomain.BuildLifetimeReached{BuildRef: jobRef(0).BuildRef}, invalid, "there is no build_lifetime_reached"}, func(b *story.Build, w *story.World) { b.Cancel(); w.Wait(2 * month) }},
-		{refusal{"an upload after it", twin, builddomain.StepsUploaded{JobRef: jobRef(0), Definition: "[]"}, invalid, "maximum lifetime"}, func(b *story.Build, w *story.World) { b.Accept(0).Start(0); w.Wait(month) }},
+		{refusal{"a timeout before its time", byTwin, builddomain.JobTimedOut{JobRef: jobRef(1)}, invalid, "comes at 2026-01-01T00:"}, func(b *story.Build, _ *story.World) { b.Accept(1).Start(1) }},
+		{refusal{"of one with none", byTwin, builddomain.JobTimedOut{JobRef: jobRef(0)}, invalid, "there is no job_timed_out"}, func(b *story.Build, _ *story.World) { b.Accept(0).Start(0) }},
+		{refusal{"an expiry before its time", byTwin, builddomain.JobExpired{JobRef: jobRef(0)}, invalid, "comes at 2026-01-31T00:"}, nil},
+		{refusal{"of one that is taken", byTwin, builddomain.JobExpired{JobRef: jobRef(0)}, invalid, "there is no job_expired"}, func(b *story.Build, _ *story.World) { b.Accept(0) }},
+		{refusal{"a lifetime before its end", byTwin, builddomain.BuildLifetimeReached{BuildRef: jobRef(0).BuildRef}, invalid, "comes at 2026-01-31T00:"}, nil},
+		{refusal{"of a build that is over", byTwin, builddomain.BuildLifetimeReached{BuildRef: jobRef(0).BuildRef}, invalid, "there is no build_lifetime_reached"}, func(b *story.Build, w *story.World) { b.Cancel(); w.Wait(2 * month) }},
+		{refusal{"an upload after it", byTwin, builddomain.StepsUploaded{JobRef: jobRef(0), Definition: "[]"}, invalid, "maximum lifetime"}, func(b *story.Build, w *story.World) { b.Accept(0).Start(0); w.Wait(month) }},
 
 		{refusal{"timeouts of no member's", eve, builddomain.TimeoutsSet{Organization: "acme", Default: new(1)}, forbidden, ""}, nil},
-		{refusal{"of no organisation", twin, builddomain.TimeoutsSet{Organization: "x", Default: new(1)}, eventlog.ErrReference, "x"}, nil},
+		{refusal{"of no organisation", byTwin, builddomain.TimeoutsSet{Organization: "x", Default: new(1)}, write.ErrReference, "x"}, nil},
 		{refusal{"no timeouts", ann, builddomain.TimeoutsSet{Organization: "acme"}, invalid, "no timeout"}, nil},
 		{refusal{"none at all", ann, builddomain.TimeoutsSet{Organization: "acme", Maximum: new(0)}, invalid, "1 to 2147483647"}, nil},
 		{refusal{"a longer wait", ann, builddomain.TimeoutsSet{Organization: "acme", Expiry: new(43201)}, invalid, "1 to 43200"}, nil},
 		{refusal{"a lifetime by a user", ann, builddomain.TimeoutsSet{Organization: "acme", Lifetime: new(5)}, forbidden, "support"}, nil},
 
-		{refusal{"a rebuild of none", ann, builddomain.BuildCreated{Organization: "acme", Pipeline: "p", RebuiltFrom: new(9)}, eventlog.ErrReference, "no build 9"}, nil},
+		{refusal{"a rebuild of none", ann, builddomain.BuildCreated{Organization: "acme", Pipeline: "p", RebuiltFrom: new(9)}, write.ErrReference, "no build 9"}, nil},
 		{refusal{"that says what it is of", ann, builddomain.BuildCreated{Organization: "acme", Pipeline: "p", RebuiltFrom: new(1), Branch: "x"}, invalid, "copies"}, nil},
 		{refusal{"where there are none", ann, builddomain.BuildCreated{Organization: "acme", Pipeline: "p", RebuiltFrom: new(1)}, invalid, "doesn't allow"}, func(_ *story.Build, w *story.World) {
 			w.Do(ann, pipedomain.PipelineUpdated{Organization: "acme", Pipeline: "p", AllowRebuilds: new(false)})
@@ -420,7 +445,7 @@ func TestTimeouts(t *testing.T) {
 			own = fmt.Sprintf(", timeout_in_minutes: %d", c.step)
 		}
 		w, acme := world("steps: [{command: a"+own+"}]", pipedomain.Options{DefaultCommandStepTimeout: set(c.pipeline), MaximumCommandStepTimeout: set(c.pipelineMost)})
-		w.Do(twin, builddomain.TimeoutsSet{Organization: "acme", Default: set(c.organization), Maximum: set(c.organizationMost), Expiry: new(builddomain.MaxWait)})
+		w.Do(byTwin, builddomain.TimeoutsSet{Organization: "acme", Default: set(c.organization), Maximum: set(c.organizationMost), Expiry: new(builddomain.MaxWait)})
 		acme.Build("p", "main", "HEAD", "Try").Accept(0).Start(0)
 		w.Wait(29*24*time.Hour).User("late@acme.test", "Late")
 		list := lines(t, w, builddomain.TypeJobStarted)
@@ -471,7 +496,7 @@ func TestDeadlines(t *testing.T) {
 		// Both waits are as long, and the page has the lifetime cancel a build that is scheduled:
 		// so it does where the lifetime is the shorter.
 		"a short life": {"[{command: a}]", func(w *story.World, _ *story.Build) {
-			w.Do(twin, builddomain.TimeoutsSet{Organization: "acme", Lifetime: new(5)})
+			w.Do(byTwin, builddomain.TimeoutsSet{Organization: "acme", Lifetime: new(5)})
 			w.Do(ann, builddomain.BuildCreated{Organization: "acme", Pipeline: "p", RebuiltFrom: new(1)})
 		}, "timeouts_set 0 1s, build_created 0 2s, build_lifetime_reached 0 5m2s, job_expired 0 720h0m0s"},
 		"shorter": {"[{command: a}]", func(w *story.World, _ *story.Build) {
@@ -484,7 +509,7 @@ func TestDeadlines(t *testing.T) {
 		c.tell(w, b)
 		w.At(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).Add(month+time.Hour)).User("late@acme.test", "Late")
 		list := lines(t, w, builddomain.TypeBuildCreated)
-		made := time.Date(2026, 1, 1, 0, 0, 11, 0, time.UTC) // after the ten events of world
+		made := time.Date(2026, 1, 1, 0, 0, 11, 0, time.UTC) // after the ten writes of world
 		if got := inWords(list[:len(list)-1], made); got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", name, got, c.want)
 		}
@@ -512,7 +537,7 @@ func TestJobsThatNeverRan(t *testing.T) {
 	for _, reason := range []string{"agent_refused", "agent_incompatible", "signature_rejected", "stack_error", "process_run_error"} {
 		w, acme := world("steps: [{command: a, retry: {automatic: {exit_status: -1, signal_reason: "+reason+"}}}]", pipedomain.Options{})
 		b := acme.Build("p", "main", "HEAD", "Try").Accept(0)
-		w.Do(twin, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: new(-1), SignalReason: reason})
+		w.Do(byTwin, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: new(-1), SignalReason: reason})
 		if err := b.Accept(1); w.Err() != nil {
 			t.Errorf("%s: %v, %v", reason, err, w.Err())
 		}
@@ -532,7 +557,7 @@ func TestForcedStop(t *testing.T) {
 	if err := w.Err(); err != nil {
 		t.Fatal(err)
 	}
-	refusal{"the build's other job", twin, builddomain.JobAccepted{JobRef: jobRef(1)}, eventlog.ErrInvalid, "is canceled"}.try(t, w)
+	refusal{"the build's other job", byTwin, builddomain.JobAccepted{JobRef: jobRef(1)}, write.ErrInvalid, "is canceled"}.try(t, w)
 }
 
 // TestCloses is the page's table of an overdue build that is blocked.

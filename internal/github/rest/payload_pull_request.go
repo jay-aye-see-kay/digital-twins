@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -66,7 +66,7 @@ func pullRequestPayload(ctx context.Context, s *service, x *exchange, p webhook.
 // itself, for every action but the ones whose schema is written out in full
 // (synchronize, labels, assignees, milestones, locks, review requests, auto-merge and merge queues). No published sample has them there
 // (docs/webhooks.md, open question W26). REST has them on a repository.
-func pullMergeSettings(pull *obj, r orgproj.Repo) {
+func pullMergeSettings(pull *obj, r orgdb.Repo) {
 	st := r.Settings
 	pull.set("allow_auto_merge", st.AllowAutoMerge).set("allow_update_branch", st.AllowUpdateBranch).
 		set("delete_branch_on_merge", st.DeleteBranchOnMerge).
@@ -104,7 +104,7 @@ func (s *service) payloadReviewer(ctx context.Context, x *exchange, o *obj, org 
 		return nil
 	}
 	t, err := s.reader.Team(ctx, x.viewer, org, about.Team)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return x.notImplemented("a review request of a team the installation can't see (open question W27)")
 	}
 	if err != nil {

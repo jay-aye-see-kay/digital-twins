@@ -68,7 +68,7 @@ func TestConsumerRequestsAndRemovesReviewers(t *testing.T) {
 		"review_request_removed bob", "review_request_removed team engineering",
 	}
 	if !slices.Equal(told, want) {
-		t.Errorf("the issue's review request events: %v, want %v", told, want)
+		t.Errorf("the issue's review request writes: %v, want %v", told, want)
 	}
 }
 

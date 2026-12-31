@@ -1,66 +1,44 @@
 package world_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
-func committed(t *testing.T) []byte {
-	t.Helper()
-	seed, err := os.ReadFile("base.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return seed
-}
-
-func TestBaseSeedIsCurrent(t *testing.T) {
-	t.Parallel()
-	want, err := world.Base().JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(committed(t), want) {
-		t.Error("internal/buildkite/world/base.jsonl is stale: run `mise run gen` and commit the result")
-	}
-}
-
-// asker asks a twin of the committed seed, where its clock begins.
+// asker asks a twin of the world, where that ends.
 func asker(t *testing.T) func(token, path string) (int, []byte) {
 	t.Helper()
-	seed := committed(t)
-	now, err := command.SeedEnd(seed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return askerAt(t, now)
+	w := world.Base()
+	told := w.Writes()
+	return askerAt(t, w, told[len(told)-1].At)
 }
 
 // askerAt is asker of a twin whose clock begins at another time.
-func askerAt(t *testing.T, now time.Time) func(token, path string) (int, []byte) {
+func askerAt(t *testing.T, w *story.World, now time.Time) func(token, path string) (int, []byte) {
 	t.Helper()
+	img, err := w.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
 	clk, err := clock.NewManual(now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed := committed(t)
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,13 +58,6 @@ func askerAt(t *testing.T, now time.Time) func(token, path string) (int, []byte)
 			t.Fatal(err)
 		}
 		return w.Code, body
-	}
-}
-
-func TestBaseSavesToTheSameBytes(t *testing.T) {
-	t.Parallel()
-	if status, saved := asker(t)("", "/_twin/events"); status != http.StatusOK || !bytes.Equal(saved, committed(t)) {
-		t.Errorf("%d, and other bytes than the seed's", status)
 	}
 }
 
@@ -121,7 +92,9 @@ func TestBaseHasABuildInEachState(t *testing.T) {
 // example world is over.
 func TestBaseHasNoBuildForEver(t *testing.T) {
 	t.Parallel()
-	status, body := askerAt(t, time.Date(2026, time.December, 27, 0, 0, 0, 0, time.UTC))(world.AliceToken, "/v2/organizations/"+world.Org+"/builds?per_page=100")
+	w := world.Base()
+	world.End(w)
+	status, body := askerAt(t, w, time.Date(2026, time.December, 27, 0, 0, 0, 0, time.UTC))(world.AliceToken, "/v2/organizations/"+world.Org+"/builds?per_page=100")
 	var builds []struct {
 		State  string  `json:"state"`
 		WebURL string  `json:"web_url"`

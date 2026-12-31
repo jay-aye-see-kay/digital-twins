@@ -6,16 +6,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types of what somebody does with a job.
+// Write types of what somebody does with a job.
 const (
-	TypeJobRetried  eventlog.Type = "job_retried"
-	TypeJobsRetried eventlog.Type = "jobs_retried"
-	TypeJobCanceled eventlog.Type = "job_canceled"
+	TypeJobRetried  write.Type = "job_retried"
+	TypeJobsRetried write.Type = "jobs_retried"
+	TypeJobCanceled write.Type = "job_canceled"
 )
 
 // Retries is what the step of a job says of retrying it, and what its automatic rules
@@ -37,11 +40,11 @@ type Ending struct {
 // check refuses an ending that no job has.
 func (e Ending) check() error {
 	if e.Exit == nil || *e.Exit < -1 || *e.Exit > 255 {
-		return fmt.Errorf("%w: a job that finished has an exit_status, from -1 to 255", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: a job that finished has an exit_status, from -1 to 255", write.ErrInvalid)
 	}
 	reasons := []string{"", "agent_stop", ReasonCancel, "process_run_error", "agent_refused", "signature_rejected", "stack_error", "agent_incompatible"}
 	if !slices.Contains(reasons, e.Reason) {
-		return fmt.Errorf("%w: signal_reason %q", eventlog.ErrInvalid, e.Reason)
+		return fmt.Errorf("%w: signal_reason %q", write.ErrInvalid, e.Reason)
 	}
 	return nil
 }
@@ -100,20 +103,20 @@ func (e Ending) matches(rule steps.RetryRule) bool {
 
 // retriable refuses a job that can't be retried by hand at a time, when more jobs are to be
 // made before its own.
-func (b *build) retriable(j *job, at time.Time, more int) error {
+func (b build) retriable(db statedb.DB, j job, at time.Time, more int) error {
 	const only = "Only failed, timed out or canceled jobs can be retried"
-	if j.step.Kind != steps.KindCommand {
+	if j.kind != steps.KindCommand {
 		return why(NotRetriable, only)
 	}
-	if err := b.retries(at); err != nil {
+	if err := b.rerunnable(at); err != nil {
 		return err
 	}
-	manual := j.step.Command.Retry.Manual
-	passed := j.now.State == jobs.Finished && (j.report.Exit == nil || *j.report.Exit == 0)
+	manual := j.retries(db).Rule.Manual
+	passed := j.state == jobs.Finished && (j.exit == nil || *j.exit == 0)
 	switch {
 	case j.retried: // "You can only retry each job.id once"
 		return why(RetriedAlready, "This job has already been retried")
-	case !j.now.State.Ended(), passed && (manual.PermitOnPassed == nil || !*manual.PermitOnPassed):
+	case !j.state.Ended(), passed && (manual.PermitOnPassed == nil || !*manual.PermitOnPassed):
 		return why(NotRetriable, only)
 	case !manual.Allowed:
 		words := "This job's step doesn't allow it to be retried"
@@ -121,27 +124,33 @@ func (b *build) retriable(j *job, at time.Time, more int) error {
 			words += ": " + manual.Reason
 		}
 		return why(RetryDisabled, words)
-	case len(b.made)+more >= MaxJobs: // "including job retries"
+	case b.made+more >= MaxJobs: // "including job retries"
 		return why(JobQuota, fmt.Sprintf("A build has %d jobs at most", MaxJobs))
 	}
 	return nil
 }
 
-// retries refuses a build none of whose jobs can be retried by hand.
-func (b *build) retries(at time.Time) error {
+// retries is what the job's step says of retrying it.
+func (j job) retries(db statedb.DB) (r Retries) {
+	db.Get(`SELECT retries FROM jobs WHERE id = ?`, []any{j.id}, statedb.ScanJSON(&r))
+	return r
+}
+
+// rerunnable refuses a build none of whose jobs can be retried by hand.
+func (b build) rerunnable(at time.Time) error {
 	switch {
 	case b.past(at):
 		return why(RetryPast, "This job can't be retried because the build has reached its maximum lifetime")
-	case b.told.Canceled:
+	case b.canceled:
 		return why(RetryCanceled, "Jobs from canceled builds cannot be retried")
 	}
 	return nil
 }
 
 // cancelable refuses a job that can't be cancelled.
-func (j *job) cancelable() error {
-	switch now := j.now.State; {
-	case j.step.Kind != steps.KindCommand:
+func (j job) cancelable() error {
+	switch now := j.state; {
+	case j.kind != steps.KindCommand:
 		return why(CancelNoCommand, "Only `command` jobs can be canceled")
 	case now == jobs.Canceling:
 		return why(CancelingAlready, "This job is already being canceled")
@@ -160,49 +169,57 @@ type JobRetried struct {
 	Auto bool `json:"auto,omitempty"`
 }
 
-// EventType implements eventlog.Payload.
-func (JobRetried) EventType() eventlog.Type { return TypeJobRetried }
+// WriteType implements write.Payload.
+func (JobRetried) WriteType() write.Type { return TypeJobRetried }
 
-func (p JobRetried) check(d *Domain, ev eventlog.Event) error {
+func checkJobRetried(db statedb.DB, w write.Write, p JobRetried) error {
 	if !p.Auto {
-		if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
-			return err //nolint:wrapcheck // it says what it is
+		if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
+			return err
 		}
 	}
-	b, j, err := d.job(p.JobRef)
+	b, j, err := p.find(db)
 	switch {
 	case err != nil:
 		return err
 	case !p.Auto:
-		return b.retriable(j, ev.At, 0)
-	case ev.Actor != eventlog.HarnessActor:
-		return ownAlone(ev)
-	case d.owed == nil || d.owed.job != j:
-		return fmt.Errorf("%w: no rule of job %d's step has it retried now", eventlog.ErrInvalid, *p.Job)
+		return b.retriable(db, j, w.At, 0)
+	case w.Actor != write.HarnessActor:
+		return ownAlone(w)
+	case !j.retrying:
+		return fmt.Errorf("%w: no rule of job %d's step has it retried now", write.ErrInvalid, *p.Job)
 	}
 	return nil
 }
 
-func (p JobRetried) apply(d *Domain, ev eventlog.Event) {
-	b, j, err := d.job(p.JobRef)
-	if err != nil {
-		return
-	}
-	next := j.retries
-	if p.Auto {
-		next, d.owed = d.owed.next, nil
-	}
-	b.retry(j, next, MinutesAfter(ev.At, d.settingsOf(p.Organization).Expiry))
-	d.derive(b)
+func applyJobRetried(tx statedb.Tx, w write.Write, p JobRetried) {
+	b, j := p.checked(tx)
+	b.retry(tx, w, j, p.Auto, 1, settingsOf(tx.DB, p.Organization).Expiry)
+	derive(tx, w, b.id, cause{retried: true})
 }
 
-// retry makes another job of a job's step.
-func (b *build) retry(j *job, next Retries, expires time.Time) {
-	again := &job{step: j.step, rule: j.rule, queue: j.queue, number: len(b.made), expires: expires, retries: next, attempt: j.attempt + 1, before: j.agent, scheduled: j.scheduled, place: j.place}
-	again.report.Turn = j.report.Turn // the step's
-	j.retried = true
-	b.made = append(b.made, again)
-	b.list[slices.Index(b.list, j)] = again
+// The ways that a job is retried, as REST has them.
+const (
+	RetryManual    = "manual"
+	RetryAutomatic = "automatic"
+)
+
+// retry makes another job of a job's step, which is the i-th thing that the write makes: in
+// the place of the first among the build's. "A retry retains the original job's scheduling
+// timestamp".
+func (b build) retry(tx statedb.Tx, w write.Write, j job, auto bool, i, expiry int) {
+	how, uuid, at := RetryManual, ids.UUID(w.At, w.Seq, i), statedb.FormatTime(w.At)
+	if auto {
+		how = RetryAutomatic
+	}
+	tx.Exec(`INSERT INTO jobs (uuid, number, retries, attempt, retry_of, created_at, expiry,
+			build_id, place, rule, step_uuid, kind, step_key, label, command, agents, artifact_paths, priority, env, timeout, cluster_id, queue_id, scheduled_at, turn)
+		SELECT ?, (SELECT jobs_made FROM builds WHERE id = jobs.build_id), iif(?, retrying, retries), attempt + 1, id, ?, ?,
+			build_id, place, rule, step_uuid, kind, step_key, label, command, agents, artifact_paths, priority, env, timeout, cluster_id, queue_id, scheduled_at, turn
+		FROM jobs WHERE id = ?`, uuid, auto, at, expiry, j.id)
+	tx.Exec(`UPDATE jobs SET retried_in = ?, retry_type = ?, retried_by = (SELECT id FROM users WHERE email_key = ?), retrying = NULL WHERE id = ?`,
+		uuid, how, orgdomain.Fold(w.Actor), j.id) // the harness is no user
+	tx.Exec(`UPDATE builds SET jobs_made = jobs_made + 1 WHERE id = ?`, b.id)
 }
 
 // JobsRetried is a user retrying several jobs of a build at once, as they do all that
@@ -214,109 +231,89 @@ type JobsRetried struct {
 	Jobs []int `json:"jobs"`
 }
 
-// EventType implements eventlog.Payload.
-func (JobsRetried) EventType() eventlog.Type { return TypeJobsRetried }
+// WriteType implements write.Payload.
+func (JobsRetried) WriteType() write.Type { return TypeJobsRetried }
 
-func (p JobsRetried) check(d *Domain, ev eventlog.Event) error {
-	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+func checkJobsRetried(db statedb.DB, w write.Write, p JobsRetried) error {
+	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
+		return err
 	}
-	b, err := d.build(p.BuildRef)
+	b, err := p.find(db)
 	if err != nil {
 		return err
 	}
-	if err := b.retries(ev.At); err != nil {
+	if err := b.rerunnable(w.At); err != nil {
 		return err
 	}
 	if len(p.Jobs) == 0 {
 		return why(NothingToRetry, fmt.Sprintf("which jobs of build %d isn't said", p.Build))
 	}
 	for i, number := range p.Jobs {
-		_, j, err := d.job(JobRef{BuildRef: p.BuildRef, Job: &number})
+		_, j, err := JobRef{BuildRef: p.BuildRef, Job: &number}.find(db)
 		if err != nil {
 			return err
 		}
 		if slices.Contains(p.Jobs[:i], number) {
-			return fmt.Errorf("%w: job %d is named twice", eventlog.ErrInvalid, number)
+			return fmt.Errorf("%w: job %d is named twice", write.ErrInvalid, number)
 		}
-		if err := b.retriable(j, ev.At, i); err != nil {
+		if err := b.retriable(db, j, w.At, i); err != nil {
 			return fmt.Errorf("job %d: %w", number, err)
 		}
 	}
 	return nil
 }
 
-func (p JobsRetried) apply(d *Domain, ev eventlog.Event) {
-	b, err := d.build(p.BuildRef)
-	if err != nil {
-		return
+func applyJobsRetried(tx statedb.Tx, w write.Write, p JobsRetried) {
+	b, expiry := p.checked(tx), settingsOf(tx.DB, p.Organization).Expiry
+	for i, number := range p.Jobs {
+		_, j := JobRef{BuildRef: p.BuildRef, Job: &number}.checked(tx)
+		b.retry(tx, w, j, false, 1+i, expiry)
 	}
-	expires := MinutesAfter(ev.At, d.settingsOf(p.Organization).Expiry)
-	for _, number := range p.Jobs {
-		j := b.made[number]
-		b.retry(j, j.retries, expires)
-	}
-	d.derive(b)
+	derive(tx, w, b.id, cause{retried: true})
 }
 
-// owed is an automatic retry that the last event has called for.
-type owed struct {
-	build *build
-	job   *job
-	next  Retries
+// end is a job's command ending, as it was told or as the twin has it. If a rule of its step
+// has it retried, what the retry has of its rules is kept with it until that is made.
+func (b build) end(tx statedb.Tx, w write.Write, j job, e Ending) {
+	if j.agent != nil {
+		tx.Exec(`UPDATE agents SET last_finished = ?1, last_succeeded = iif(?2, ?1, last_succeeded) WHERE id = ?3`, w.Seq, e.Exit != nil && *e.Exit == 0, *j.agent)
+	}
+	e.TimedOut = j.timedOut
+	var retrying any
+	if next, ok := j.retries(tx.DB).Automatic(Standing{Canceled: b.canceled || j.canceled, Lifetime: b.lifetime, Jobs: b.made}, e, w.At); ok {
+		retrying = encoded(next)
+	}
+	tx.Exec(`UPDATE jobs SET exit_status = ?, signal = nullif(?, ''), signal_reason = nullif(?, ''), late = ?, retrying = ? WHERE id = ?`,
+		e.Exit, e.Signal, e.Reason, b.canceled, retrying, j.id)
+	derive(tx, w, b.id, cause{})
 }
 
-// end is a job's command ending, as it was told or as the twin has it.
-func (d *Domain) end(b *build, j *job, e Ending, at time.Time) {
-	if a := j.agent; a != nil {
-		a.finished = d.turn
-		if e.Exit != nil && *e.Exit == 0 {
-			a.succeeded = d.turn
+// retries offers the automatic retries of the jobs that ended.
+func retries(db statedb.DB, offer func(write.Draft) bool) {
+	for i := 0; ; i++ {
+		p := JobRetried{Auto: true}
+		if !db.Get(`SELECT `+buildName+`, j.number FROM jobs j JOIN builds b ON b.id = j.build_id`+ofBuild+` WHERE j.retrying IS NOT NULL ORDER BY j.id LIMIT 1 OFFSET ?`,
+			[]any{i}, append(names(&p.BuildRef), &p.Job)...) || !offer(write.Draft{Actor: write.HarnessActor, Payload: p}) {
+			return
 		}
 	}
-	j.report.Exit, j.report.Late, e.TimedOut = e.Exit, b.told.Canceled, j.report.TimedOut
-	standing := Standing{Canceled: b.told.Canceled || j.report.Canceled, Lifetime: b.lifetime, Jobs: len(b.made)}
-	if next, ok := j.retries.Automatic(standing, e, at); ok {
-		j.report.Retrying, d.owed = true, &owed{b, j, next}
-	}
-	d.derive(b)
-}
-
-var _ eventlog.Follower = (*Domain)(nil)
-
-// Follow implements eventlog.Follower: the retry of the job that just ended.
-func (d *Domain) Follow(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
-	if d.owed == nil {
-		return eventlog.Draft{}, false
-	}
-	ref, there := d.refOf(d.owed.build)
-	retry := eventlog.Draft{Actor: eventlog.HarnessActor, Payload: JobRetried{JobRef: JobRef{BuildRef: ref, Job: &d.owed.job.number}, Auto: true}}
-	return retry, there && !skip(last.At, retry)
-}
-
-// refOf is what names a build by now, if its pipeline is still there.
-func (d *Domain) refOf(b *build) (BuildRef, bool) {
-	organization, slug, there := d.pipes.Named(b.pipeline)
-	return BuildRef{Organization: organization, Pipeline: slug, Build: b.number}, there
 }
 
 // JobCanceled is a user stopping one job.
 type JobCanceled struct{ JobRef }
 
-// EventType implements eventlog.Payload.
-func (JobCanceled) EventType() eventlog.Type { return TypeJobCanceled }
+// WriteType implements write.Payload.
+func (JobCanceled) WriteType() write.Type { return TypeJobCanceled }
 
-func (p JobCanceled) check(d *Domain, ev eventlog.Event) error {
-	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+func checkJobCanceled(db statedb.DB, w write.Write, p JobCanceled) error {
+	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
+		return err
 	}
-	_, j, err := d.job(p.JobRef)
+	_, j, err := p.find(db)
 	if err != nil {
 		return err
 	}
 	return j.cancelable()
 }
 
-func (p JobCanceled) apply(d *Domain, _ eventlog.Event) {
-	d.report(p.JobRef, func(_ *build, j *job) { j.report.Canceled = true })
-}
+func applyJobCanceled(tx statedb.Tx, w write.Write, p JobCanceled) { p.report(tx, w, `canceled = 1`) }

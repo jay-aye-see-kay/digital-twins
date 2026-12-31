@@ -14,7 +14,7 @@ import (
 // then #6, #8, #9 and #10, on main (card 361): a first release's, the next's
 // since the release before it, a range that is named, a configuration, and a
 // release made with them.
-func TestGenerateReleaseNotes(t *testing.T) { //nolint:funlen // one repository's releases, one after another
+func TestGenerateReleaseNotes(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	const notes, page = relPath + "/generate-notes", "https://github.com/acme/api"
@@ -22,7 +22,7 @@ func TestGenerateReleaseNotes(t *testing.T) { //nolint:funlen // one repository'
 	generate := func(body string) map[string]any {
 		t.Helper()
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPost, alice, notes, body) })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPost, alice, notes, body) })
 		wantStatus(t, r, http.StatusOK, "")
 		return r.object(t)
 	}
@@ -90,7 +90,7 @@ func TestGenerateReleaseNotes(t *testing.T) { //nolint:funlen // one repository'
 		{"no tag", alice, `{"tag_name":""}`, http.StatusNotImplemented},
 	} {
 		var got reply
-		twintest.WantNothingAppended(t, f.tw, func() { got = f.send(http.MethodPost, c.login, notes, c.body) })
+		twintest.WantNoWrite(t, f.tw, func() { got = f.send(http.MethodPost, c.login, notes, c.body) })
 		if got.Status != c.status {
 			t.Errorf("%s: %d, want %d: %s", c.name, got.Status, c.status, got.Raw)
 		}

@@ -3,6 +3,9 @@ package graphql
 import (
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The fields card 041 serves for the gh CLI (docs/graphql-pull-requests.md,
@@ -66,7 +69,7 @@ func TestCommitAuthors(t *testing.T) {
 	f.ask("alice", `{ `+api3+`{ commits(first: 1) { nodes { commit { messageBody authors(first: 5) { totalCount nodes { name email user { login } } } } } } } } }`).
 		want(t, `{"repository":{"pullRequest":{"commits":{"nodes":[{"commit":{"messageBody":"","authors":{"totalCount":1,"nodes":[{"name":"alice","email":"4+alice@users.noreply.github.com","user":{"login":"alice"}}]}}}]}}}}`)
 
-	f.append(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"request-logging","commits":[{"message":"Log the status too\n\nPaired on it.\nCo-authored-by: not a trailer <x@example.com> here\n\nCo-authored-by: Bob Reviewer <7+bob@users.noreply.github.com>\nSigned-off-by: Alice <4+alice@users.noreply.github.com>\nco-authored-by:Sam <sam@example.com>\nCo-Authored-By: Bob again <7+BOB@users.noreply.github.com>\nCo-authored-by: Alice herself <4+alice@users.noreply.github.com>\n","files":[{"path":"logging_status.go","content":"package api\n"}]}]}}`)
+	f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "request-logging", Commits: []prdomain.PushedCommit{{Message: "Log the status too\n\nPaired on it.\nCo-authored-by: not a trailer <x@example.com> here\n\nCo-authored-by: Bob Reviewer <7+bob@users.noreply.github.com>\nSigned-off-by: Alice <4+alice@users.noreply.github.com>\nco-authored-by:Sam <sam@example.com>\nCo-Authored-By: Bob again <7+BOB@users.noreply.github.com>\nCo-authored-by: Alice herself <4+alice@users.noreply.github.com>\n", Files: []prdomain.File{{Path: "logging_status.go", Content: "package api\n"}}}}}))
 	r := f.ask("erin", `{ `+api7+`{ commits(last: 1) { nodes { commit { messageHeadline authors(first: 5) { totalCount nodes { name email user { login } } } } } } } } }`)
 	r.want(t, `{"repository":{"pullRequest":{"commits":{"nodes":[{"commit":{"messageHeadline":"Log the status too","authors":{"totalCount":3,"nodes":[`+
 		`{"name":"alice","email":"4+alice@users.noreply.github.com","user":{"login":"alice"}},`+

@@ -36,7 +36,7 @@ Built:
 - `internal/rng`: a seeded PCG `Source` with `IntN`, `Shuffle`, `Seed` and `Fork(name)` for independent streams. The stream is pinned by a test.
 - The schedule in `eventlog`: a draft or loaded line dated after the clock's now is held with `Seq` 0 and sequenced, validated and observed only when the clock reaches it. New API: `Release`, `Visible`, `Pending`, `NextDue`, `Event.Scheduled`, `ErrScheduled`. `Append` releases due events first so live writes never overtake them; JSONL `Load` schedules future lines (they need `"seq": 0`) and `Save` writes pending events back.
 
-Decisions, all in [docs/event-log.md](../../docs/event-log.md): sequence numbers are assigned on admission; a scheduled event that is invalid when due is dropped and reported, without a sequence gap; `Release` is explicit (the server calls it after moving the clock and, for a wall clock, before each read); a saved log loads with a clock at or after its last recorded event.
+Decisions, all in [docs/event-log.md](../../docs/writes.md): sequence numbers are assigned on admission; a scheduled event that is invalid when due is dropped and reported, without a sequence gap; `Release` is explicit (the server calls it after moving the clock and, for a wall clock, before each read); a saved log loads with a clock at or after its last recorded event.
 
 Changed from 005: `Append` with its own `At` in the future of a clock now schedules instead of recording (and returns `Seq` 0); with no clock it still records. Existing tests were adjusted.
 

@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -12,10 +11,12 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const botCI = `name: CI
@@ -44,8 +45,7 @@ jobs: {ship: {runs-on: x, steps: [{run: make ship}]}}
 // is told of the dispatch, then of the run and of each job, by the run's ID, and reads how it
 // ended, while a runner that is a program of its own runs the jobs. A job then starts a
 // deployment with its own token, by either dispatch. The
-// repository's own webhook hears of the runs, and not of the dispatches. The log saved loads
-// as the same world.
+// repository's own webhook hears of the runs, and not of the dispatches.
 //
 // Documented: what the two operations answer, whose file and which commit a run has, that a
 // job's token starts runs by these alone, and who can subscribe to the webhooks. Believed:
@@ -53,28 +53,24 @@ jobs: {ship: {runs-on: x, steps: [{run: make ship}]}}
 // https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event
 // https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event
 // https://docs.github.com/en/actions/concepts/security/github_token
-func TestBotStartsCI(t *testing.T) { //nolint:funlen,cyclop // one story, step by step
+func TestBotStartsCI(t *testing.T) { //nolint:cyclop // one story, step by step
 	t.Parallel()
 	app := newHookApp(t)
 	w, err := world.AppReviewer(app.srv.URL + "/bot")
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
+	img := twintest.Of(t, w)
 	clk, err := clock.NewStep(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	blobs := newLogStore(t, t.TempDir())
-	f := serveTwin(t, "", seed, twin.Config{Clock: clk, Blobs: blobs})
+	f := serveTwin(t, "", img, twin.Config{Clock: clk})
 	covers(t, f, `"ledger"`, "actions")
-	permissions := `{"actions":"write","checks":"write","contents":"write","metadata":"read","pull_requests":"write"}`
-	tell(t, f, ownerEvent("app_permissions_changed", `{"app":"reviewer","permissions":`+permissions+`}`))
-	tell(t, f, ownerEvent("app_installation_changed", `{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":`+permissions+`}`))
-	tell(t, f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["pull_request","workflow_dispatch","repository_dispatch","workflow_job","workflow_run"]}`))
+	permissions := map[string]string{"actions": "write", "checks": "write", "contents": "write", "metadata": "read", "pull_requests": "write"}
+	f.tell(write.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: permissions}))
+	f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: permissions}))
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"pull_request", "workflow_dispatch", "repository_dispatch", "workflow_job", "workflow_run"}}))
 	bot := issuerOn(t, f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	runner := &aRunner{app: app, origin: f.srv.URL, token: bot, labels: []string{"self-hosted", "arm64"}}
 	deliver(t, f, "")
@@ -172,19 +168,6 @@ func TestBotStartsCI(t *testing.T) { //nolint:funlen,cyclop // one story, step b
 	j.call(weak, http.MethodPost, ledgerAPI+"/dispatches", `{"event_type":"deploy"}`, http.StatusForbidden)
 	j.call(weak, http.MethodPost, ledgerAPI+"/actions/workflows/deploy.yml/dispatches", `{"ref":"main","inputs":{"sha":"def"}}`, http.StatusForbidden)
 
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	clk, err = clock.NewStep(clk.Now(), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1), Blobs: blobs}, []byte(saved))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var same strings.Builder
-	if err := errors.Join(again.Save(&same), again.Close()); err != nil || same.String() != saved {
-		t.Errorf("the saved log loads as another (%v)", err)
-	}
 }
 
 // TestDispatchesToOtherApps: an App without contents: read hears of neither dispatch, though
@@ -195,7 +178,7 @@ func TestDispatchesToOtherApps(t *testing.T) {
 	h := newActionsHook(t)
 	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/.github/workflows/a.yml", `{"message":"Add","branch":"main","content":"`+
 		base64.StdEncoding.EncodeToString([]byte("on: [workflow_dispatch, repository_dispatch]\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"))+`"}`)
-	tell(t, h.f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["workflow_dispatch","repository_dispatch"]}`))
+	h.f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"workflow_dispatch", "repository_dispatch"}}))
 	sends := func() {
 		h.rest(world.Alice, http.MethodPost, ledgerAPI+"/actions/workflows/a.yml/dispatches", `{"ref":"main","inputs":{}}`)
 		h.rest(world.Alice, http.MethodPost, ledgerAPI+"/dispatches", `{"event_type":"any thing"}`)
@@ -209,7 +192,7 @@ func TestDispatchesToOtherApps(t *testing.T) {
 			t.Errorf("%s is %v (%t)", member, v, there)
 		}
 	}
-	tell(t, h.f, ownerEvent("app_installation_changed", `{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":{"actions":"read","metadata":"read"}}`))
+	h.f.tell(write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: map[string]string{"actions": "read", "metadata": "read"}}))
 	if got := ofEvents(h.told(world.Reviewer, sends), eventSet("workflow_dispatch", "repository_dispatch")); len(got) != 0 {
 		t.Errorf("without contents: read it is owed %q", shown(got))
 	}
@@ -219,9 +202,9 @@ func TestDispatchesToOtherApps(t *testing.T) {
 // merge gate on a job that was dispatched: it isn't required, though it has the name and
 // passed. The pull request's own is, until a newer run is there, whose job is it then. A
 // dispatched run that waits for its group is in the answer, `pending`.
-func TestDispatchedChecksAreNotRequired(t *testing.T) { //nolint:funlen // one commit, step by step
+func TestDispatchedChecksAreNotRequired(t *testing.T) {
 	t.Parallel()
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	alice, owner := world.Token(world.Alice), world.Token(world.Owner)
 	const api = "/repos/" + world.RepoAPI
 	branch := func(name, from string) {
@@ -294,7 +277,6 @@ func TestDispatchedChecksAreNotRequired(t *testing.T) { //nolint:funlen // one c
 	passes(second)
 	passes(own)
 	want("its own passed", "CLEAN", "pull_request COMPLETEDSUCCESS true", "workflow_dispatch COMPLETEDSUCCESS false", "workflow_dispatch COMPLETEDSUCCESS false")
-	tell(t, j.f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/lane.yml","name":"Lane","event":"push","sha":%q,"branch":"change","title":"Newer","jobs":[%s]}}`,
-		world.RepoAPI, j.head(world.RepoAPI, "change"), job("build", "")))
+	j.f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: ".github/workflows/lane.yml", Name: "Lane", Event: "push", SHA: j.head(world.RepoAPI, "change"), Branch: "change", Title: "Newer", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"self-hosted"}}}}))
 	want("a newer one is there", "BLOCKED", "pull_request COMPLETEDSUCCESS false", "push QUEUED true", "workflow_dispatch COMPLETEDSUCCESS false", "workflow_dispatch COMPLETEDSUCCESS false")
 }

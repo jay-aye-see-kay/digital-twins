@@ -5,9 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestOrgBlocks: an owner blocks an outside collaborator and a pending
@@ -25,7 +26,7 @@ func TestOrgBlocks(t *testing.T) {
 	}
 
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/blocks/Dave", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/blocks/Dave", "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.UserBlocked{Blocker: "acme", User: "dave"}})
 	if r.Status != http.StatusNoContent || r.Raw != "" {
 		t.Fatalf("block: %d %q", r.Status, r.Raw)
@@ -39,10 +40,10 @@ func TestOrgBlocks(t *testing.T) {
 		t.Error("dave is still an outside collaborator")
 	}
 	// Adding them back is refused while blocked (card 075's handler).
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/repos/acme/billing/collaborators/dave", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/repos/acme/billing/collaborators/dave", "") })
 	wantStatus(t, r, http.StatusUnprocessableEntity, msgBlockedCollaborator)
 	// The pending invitee's invitation is cancelled.
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/blocks/carol", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, "/orgs/acme/blocks/carol", "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.UserBlocked{Blocker: "acme", User: "carol"}})
 	if strings.Contains(f.get(world.Owner, "/orgs/acme/invitations").Raw, `"login":"carol"`) {
 		t.Error("carol's invitation survived the block")
@@ -58,7 +59,7 @@ func TestOrgBlocks(t *testing.T) {
 		t.Errorf("page 1's Link: %q", link)
 	}
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/blocks/dave", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, world.Owner, "/orgs/acme/blocks/dave", "") },
 		twintest.Want{Actor: world.Owner, Payload: orgdomain.UserUnblocked{Blocker: "acme", User: "dave"}})
 	if r.Status != http.StatusNoContent {
 		t.Errorf("unblock: %d %s", r.Status, r.Raw)
@@ -67,11 +68,11 @@ func TestOrgBlocks(t *testing.T) {
 	wantStatus(t, f.get("dave", "/repos/acme/billing"), http.StatusNotFound, "Not Found")
 }
 
-// TestOrgBlockRefusals: every refusal appends nothing and leaves the clock.
+// TestOrgBlockRefusals: every refusal writes nothing and leaves the clock.
 func TestOrgBlockRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-repo","login":"owen","scopes":["repo"]}}
-{"actor":"owen","type":"user_blocked","payload":{"blocker":"acme","user":"erin"}}`)
+	f.tell(write.By("owen", orgdomain.TokenIssued{Token: "owen-repo", Login: "owen", Scopes: []string{"repo"}}),
+		write.By("owen", orgdomain.UserBlocked{Blocker: "acme", User: "erin"}))
 	cases := []struct {
 		name, method, login, path string
 		status                    int
@@ -93,7 +94,7 @@ func TestOrgBlockRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, c.login, c.path, "") })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, c.login, c.path, "") })
 			wantStatus(t, r, c.status, c.message)
 		})
 	}
@@ -116,7 +117,7 @@ func TestUserBlocks(t *testing.T) {
 		t.Fatalf("empty list: %d %s", r.Status, r.Raw)
 	}
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, "frank", "/user/blocks/alice", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, "frank", "/user/blocks/alice", "") },
 		twintest.Want{Actor: "frank", Payload: orgdomain.UserBlocked{Blocker: "frank", User: "alice"}})
 	if r.Status != http.StatusNoContent {
 		t.Fatalf("block: %d %s", r.Status, r.Raw)
@@ -132,7 +133,7 @@ func TestUserBlocks(t *testing.T) {
 	// Someone else's blocks are their own.
 	wantStatus(t, f.get("bob", "/user/blocks/alice"), http.StatusNotFound, "Not Found")
 
-	f.append(`{"actor":"frank","type":"token_issued","payload":{"token":"frank-repo","login":"frank","scopes":["repo"]}}`)
+	f.tell(write.By("frank", orgdomain.TokenIssued{Token: "frank-repo", Login: "frank", Scopes: []string{"repo"}}))
 	cases := []struct {
 		name, method, login, path string
 		status                    int
@@ -148,13 +149,13 @@ func TestUserBlocks(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, c.login, c.path, "") })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, c.login, c.path, "") })
 			wantStatus(t, r, c.status, c.message)
 		})
 	}
 	wantStatus(t, f.get("token:frank-repo", "/user/blocks"), http.StatusNotFound, "Not Found")
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, "frank", "/user/blocks/alice", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, "frank", "/user/blocks/alice", "") },
 		twintest.Want{Actor: "frank", Payload: orgdomain.UserUnblocked{Blocker: "frank", User: "alice"}})
 	if r.Status != http.StatusNoContent {
 		t.Errorf("unblock: %d %s", r.Status, r.Raw)

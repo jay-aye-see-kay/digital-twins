@@ -6,8 +6,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
@@ -23,7 +23,7 @@ func (c *ownControl) webhooks() control.Routes {
 		control.FailWith(w, statusFor(twin.ErrNoWebhooks), twin.ErrNoWebhooks)
 	}
 	return control.Routes{
-		"/_twin/webhooks": {http.MethodGet: off}, "/_twin/webhooks/deliver": {http.MethodPost: off}, "/_twin/webhooks/wait": {http.MethodPost: off},
+		"/__control/webhooks": {http.MethodGet: off, http.MethodDelete: off}, "/__control/webhooks/deliver": {http.MethodPost: off}, "/__control/webhooks/wait": {http.MethodPost: off},
 	}
 }
 
@@ -32,7 +32,7 @@ func (c *ownControl) webhooks() control.Routes {
 type deliveryJSON struct {
 	ID   int64  `json:"id"`
 	GUID string `json:"guid"`
-	// Seq is the sequence of the event that caused it.
+	// Seq is the sequence of the write that caused it.
 	Seq int64 `json:"seq"`
 	// RedeliveryOf is the delivery it sends again, for a redelivery.
 	RedeliveryOf int64 `json:"redelivery_of,omitempty"`
@@ -63,29 +63,29 @@ type deliveryJSON struct {
 	Attempt *attemptJSON `json:"attempt,omitempty"`
 }
 
-// faultJSON is a rule of GET /_twin/faults, by its ID, and its effect.
+// faultJSON is a rule of GET /__control/faults, by its ID, and its effect.
 type faultJSON struct {
 	Rule   int64         `json:"rule"`
 	Effect outbox.Effect `json:"effect"`
 }
 
 type attemptJSON struct {
-	// Seq and At are of the event that recorded it, as the attempt ended.
+	// Seq and At are of the write that recorded it, as the attempt ended.
 	Seq int64  `json:"seq"`
 	At  string `json:"at"`
 	// Status and StatusCode are null when no document says what GitHub's are;
 	// the delivery's reason then names the open question.
-	Status     *string              `json:"status"`
-	StatusCode *int                 `json:"status_code"`
-	Duration   int64                `json:"duration"`
-	Response   *hookdomain.Response `json:"response"`
+	Status     *string         `json:"status"`
+	StatusCode *int            `json:"status_code"`
+	Duration   int64           `json:"duration"`
+	Response   *hooks.Response `json:"response"`
 }
 
 func attemptBody(a *webhook.Attempt) *attemptJSON {
 	if a == nil {
 		return nil
 	}
-	out := &attemptJSON{Seq: a.Seq, At: projection.FormatTime(a.At), Duration: a.Duration, Response: a.Response}
+	out := &attemptJSON{Seq: a.Seq, At: statedb.FormatTime(a.At), Duration: a.Duration, Response: a.Response}
 	if a.Status != "" {
 		out.Status = new(string(a.Status))
 	}
@@ -112,7 +112,7 @@ type hookJSON struct {
 func deliveryBody(d webhook.Delivery, whole bool) deliveryJSON {
 	out := deliveryJSON{
 		ID: d.ID, GUID: d.GUID, Seq: d.Seq, RedeliveryOf: d.RedeliveryOf, DuplicateOf: d.DuplicateOf, App: d.AppSlug, AppID: d.App, Event: d.Event, Action: d.Action,
-		State: string(d.State), Reason: d.Reason, Class: d.Class(), Due: projection.FormatTime(d.Due), Attempt: attemptBody(d.Attempt),
+		State: string(d.State), Reason: d.Reason, Class: d.Class(), Due: statedb.FormatTime(d.Due), Attempt: attemptBody(d.Attempt),
 		Hook: hookJSON{ID: d.Hook.ID, URL: d.Hook.URL, ContentType: d.Hook.ContentType, InsecureSSL: d.Hook.InsecureSSL, Repo: d.HookRepo, Org: d.HookOrg},
 	}
 	if d.Fault != nil {

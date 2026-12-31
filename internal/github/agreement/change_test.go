@@ -13,11 +13,3 @@ func TestAgreementUnderChange(t *testing.T) {
 	t.Parallel()
 	checkThen(t, underChangeSteps())
 }
-
-// TestAgreementAtTheSameClockTime is the clock test's own checks: an event
-// dated in the future is in neither API until the clock reaches it, and in
-// both the second it does.
-func TestAgreementAtTheSameClockTime(t *testing.T) {
-	t.Parallel()
-	checkThen(t, sameClockSteps())
-}

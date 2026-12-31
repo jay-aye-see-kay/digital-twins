@@ -2,10 +2,7 @@ package control_test
 
 import (
 	"bytes"
-	"context"
-	"database/sql"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,7 +10,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/opencontainers/go-digest"
 
@@ -23,13 +19,13 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/signed"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The toy with an origin that streams (internal/engine/origin): a door films who rings,
-// and its film, which can be long, is a blob that the event names. Whoever may ask for a
+// and its film, which can be long, is a blob that the write names. Whoever may ask for a
 // film is sent on to a signed address (internal/engine/signed) that needs no credential.
 
 type bellFilmed struct {
@@ -37,76 +33,40 @@ type bellFilmed struct {
 	Film blob.Ref `json:"film"`
 }
 
-func (bellFilmed) EventType() eventlog.Type { return "bell_filmed" }
-func (p bellFilmed) Blobs() []blob.Ref      { return []blob.Ref{p.Film} }
+func (bellFilmed) WriteType() write.Type { return "bell_filmed" }
+func (p bellFilmed) Blobs() []blob.Ref   { return []blob.Ref{p.Film} }
 
-// films is the domain, and its projection, which keeps nothing.
-type films struct {
-	store *blob.Store
-	last  map[string]digest.Digest // of each door
-}
-
-func (*films) Payloads() []eventlog.Payload { return []eventlog.Payload{bellFilmed{}} }
-
-func (d *films) Check(ev eventlog.Event) error {
-	if p, ok := ev.Payload.(bellFilmed); ok {
-		if err := d.store.Check(p.Film); err != nil {
-			return fmt.Errorf("%w: %w", eventlog.ErrReference, err)
-		}
-	}
-	return nil
-}
-
-func (d *films) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(bellFilmed); ok {
-		d.last[p.Door] = p.Film.Digest
+// films is the module, whose films the engine keeps.
+func films() statedb.Module {
+	return statedb.Module{
+		Name:   "films",
+		Schema: []string{`CREATE TABLE films (door TEXT PRIMARY KEY, digest TEXT NOT NULL) STRICT`},
+		Writes: []statedb.Change{statedb.Checked(func(_ statedb.DB, _ write.Write, p bellFilmed) error {
+			if p.Film.Size == 0 {
+				return fmt.Errorf("%w: nothing is on the film", write.ErrInvalid)
+			}
+			return nil
+		}, func(tx statedb.Tx, _ write.Write, p bellFilmed) {
+			tx.Exec(`INSERT OR REPLACE INTO films VALUES (?, ?)`, p.Door, string(p.Film.Digest))
+		})},
 	}
 }
-
-type filmsModule struct{}
-
-func (filmsModule) Name() string                                         { return "films" }
-func (filmsModule) Types() []eventlog.Type                               { return []eventlog.Type{"bell_filmed"} }
-func (filmsModule) Schema() []string                                     { return nil }
-func (filmsModule) Systems() []projection.System                         { return nil }
-func (filmsModule) Apply(context.Context, *sql.Tx, eventlog.Event) error { return nil }
 
 // filmingToy is the toy with two ways to answer: from memory, and as a stream.
 type filmingToy struct {
-	*engine.Shell
+	*toy
 
-	held   engine.Held
 	origin origin.Origin
 	key    signed.Key
 }
 
 func newFilmingToy(t *testing.T) *filmingToy {
 	t.Helper()
-	store, err := blob.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	random := rng.New(7)
-	tw := &filmingToy{key: signed.NewKey(random, "films", base64.URLEncoding)}
-	tw.Shell, tw.held, err = engine.New(engine.Config{
-		Clock: stepFrom(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), Rand: random, Blobs: store,
-		Domains: func() []eventlog.Domain {
-			return append(newDoorbells(), &films{store: store, last: map[string]digest.Digest{}})
-		},
-		Modules: []projection.Module{doors{}, filmsModule{}},
-		Around: func(*projection.Projection) (before, after []eventlog.Observer, err error) {
-			return nil, nil, nil
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
+	tw := &filmingToy{
+		toy: toyOf(t, engine.Config{Clock: stepFrom(t, start())}, films()),
+		key: signed.NewKey(rng.New(7), "films", base64.URLEncoding),
 	}
 	tw.origin = origin.Origin{Twin: tw.Shell, Fail: func(w http.ResponseWriter, message string) { http.Error(w, message, http.StatusInternalServerError) }}
-	t.Cleanup(func() {
-		if err := errors.Join(tw.Close(), store.Close()); err != nil {
-			t.Error(err)
-		}
-	})
 	return tw
 }
 
@@ -121,26 +81,26 @@ func (tw *filmingToy) handler() http.Handler {
 			tw.origin.Holding(http.HandlerFunc(tw.ring)).ServeHTTP(w, r)
 		}
 	})
-	return control.ReadBody(dated.Handler(tw, control.Beside(api, control.New(tw.Shell, nil))))
+	return control.ReadBody(dated.Handler(tw, control.Beside(api, control.New(tw.Shell, nil, nil))))
 }
 
 func gone(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }
 
 // sendOn answers with the address of a door's last film.
 func (tw *filmingToy) sendOn(r *http.Request, door string) (origin.Answer, error) {
-	for _, d := range tw.held.Domains() {
-		all, ok := d.(*films)
-		if !ok || all.last[door] == "" {
-			continue
-		}
-		film := all.last[door].String()
-		at := origin.URL(r, "") + "/films/" + film + "?" + url.Values{"key": {tw.key.Sign(film)}}.Encode()
-		return func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Location", at)
-			w.WriteHeader(http.StatusFound)
-		}, nil
+	var film string
+	err := tw.state.Ask(r.Context(), func(db statedb.DB) error {
+		db.Get(`SELECT digest FROM films WHERE door = ?`, []any{door}, &film)
+		return nil
+	})
+	if err != nil || film == "" {
+		return gone, err
 	}
-	return gone, nil
+	at := origin.URL(r, "") + "/films/" + film + "?" + url.Values{"key": {tw.key.Sign(film)}}.Encode()
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", at)
+		w.WriteHeader(http.StatusFound)
+	}, nil
 }
 
 // film streams what a signed address leads to.
@@ -149,18 +109,14 @@ func (tw *filmingToy) film(r *http.Request) (origin.Answer, error) {
 	if !tw.key.Good(film, r.URL.Query().Get("key")) {
 		return gone, nil
 	}
-	store, err := tw.Blobs()
-	if err != nil {
-		return nil, err //nolint:wrapcheck // for the test to see
-	}
-	return origin.Blob(store, digest.Digest(film), http.Header{"Content-Type": {"video/toy"}}) //nolint:wrapcheck // as above
+	return tw.origin.Blob(tw.Blobs(), digest.Digest(film), http.Header{"Content-Type": {"video/toy"}}), nil
 }
 
 // ring rings the bell of the door that the body names, holding the twin.
 func (tw *filmingToy) ring(w http.ResponseWriter, r *http.Request) {
 	door, err := io.ReadAll(r.Body)
 	if err == nil {
-		_, err = tw.held.Append(eventlog.Draft{Actor: "visitor", Payload: bellRung{Door: string(door)}})
+		_, _, err = tw.held.Do(write.Draft{Actor: "visitor", Payload: bellRung{Door: string(door)}})
 	}
 	if err != nil {
 		w.WriteHeader(http.StatusNotFound)
@@ -171,17 +127,14 @@ func (tw *filmingToy) ring(w http.ResponseWriter, r *http.Request) {
 
 // TestToyStreams: a client that has read the start of a long film, and reads no more for
 // now, holds nobody up: the server is blocked in writing to it, as a film is far more than
-// the sockets hold, and the twin answers others, takes events and moves its clock.
+// the sockets hold, and the twin answers others, takes writes and moves its clock.
 func TestToyStreams(t *testing.T) {
 	t.Parallel()
 	long := bytes.Repeat([]byte("0123456789abcdef"), 2<<20) // 32 MiB
-	film := digest.FromBytes(long)
 	tw := newFilmingToy(t)
 	h := tw.handler()
 	c := caller{t, h}
-	c.want(201, film.String(), "PUT", control.BlobPath+film.String(), string(long))
-	c.want(200, `bell_filmed`, "POST", "/_twin/events", frontDoor+"\n"+
-		fmt.Sprintf(`{"actor":"owner","type":"bell_filmed","payload":{"door":"front","film":{"digest":%q,"size":%d}}}`, film, len(long)))
+	tw.did(t, "owner", doorAdded{Door: "front"}, bellFilmed{Door: "front", Film: blob.NewRef(long)})
 
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -203,8 +156,8 @@ func TestToyStreams(t *testing.T) {
 	}
 
 	c.want(200, "ding front", "POST", "/ring", "front")
-	c.want(200, `"now":"2026-01-01T00:02:03Z"`, "POST", "/_twin/clock", `{"advance":"2m"}`)
-	c.want(200, `"seq":4`, "GET", "/_twin/status", "")
+	c.want(200, `"now":"2026-01-01T00:02:03Z"`, "POST", "/__control/clock", `{"advance":"2m"}`)
+	c.want(200, `"seq":4`, "GET", "/__control/status", "")
 
 	rest, err := io.ReadAll(res.Body)
 	if err != nil || !bytes.Equal(append(got, rest...), long) {
@@ -216,12 +169,9 @@ func TestToyStreams(t *testing.T) {
 // and for no other.
 func TestToyFilmAddress(t *testing.T) {
 	t.Parallel()
-	c := caller{t, newFilmingToy(t).handler()}
-	filmed := func(door, text string) string {
-		return fmt.Sprintf(`{"actor":"owner","type":"bell_filmed","payload":{"door":%q,"film":{"digest":%q,"size":%d,"data":%q}}}`,
-			door, digest.FromString(text), len(text), base64.StdEncoding.EncodeToString([]byte(text)))
-	}
-	c.want(200, `bell_filmed`, "POST", "/_twin/events", frontDoor+"\n"+filmed("front", "a cat")+"\n"+filmed("back", "a dog"))
+	tw := newFilmingToy(t)
+	c := caller{t, tw.handler()}
+	tw.did(t, "owner", doorAdded{Door: "front"}, bellFilmed{Door: "front", Film: blob.NewRef([]byte("a cat"))}, bellFilmed{Door: "back", Film: blob.NewRef([]byte("a dog"))})
 	address := func(door string) string {
 		w := httptest.NewRecorder()
 		c.h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/films/"+door, nil))

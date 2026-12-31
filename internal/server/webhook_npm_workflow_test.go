@@ -9,11 +9,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgnpm"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgnpm"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const abacus = "@acme/abacus" // whose repository is acme/ledger
@@ -47,11 +48,11 @@ func (h packageHooks) toNPM(registry *httptest.Server, method, path, body string
 // manifest says. A dist-tag moved sends nothing. Offline and believed, not a
 // recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#registry_package
-func TestAppToldOfAnNPMPublish(t *testing.T) { //nolint:funlen // one payload, whole
+func TestAppToldOfAnNPMPublish(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newPackageHooks(t, app.srv.URL)
-	registry := httptest.NewServer(npm.New(h.f.twin, ""))
+	registry := httptest.NewServer(npm.New(h.f.twin.Twin, ""))
 	t.Cleanup(registry.Close)
 	deliver(t, h.f, "") // the App's own events
 	app.received()
@@ -125,11 +126,11 @@ func TestAppToldOfAnNPMPublish(t *testing.T) { //nolint:funlen // one payload, w
 }
 
 // TestNPMWebhookAudience: who is told goes by the package's link and its access,
-// as for a container (TestPackageWebhookAudience), and a replay has the same.
+// as for a container (TestPackageWebhookAudience).
 func TestNPMWebhookAudience(t *testing.T) {
 	t.Parallel()
 	h := newPackageHooks(t, world.ReviewerHookURL)
-	registry := httptest.NewServer(npm.New(h.f.twin, ""))
+	registry := httptest.NewServer(npm.New(h.f.twin.Twin, ""))
 	t.Cleanup(registry.Close)
 	const put, at = http.MethodPut, "/@acme%2fabacus"
 	source := pkgnpm.Field{Key: "repository", Value: "github:acme/ledger"}
@@ -143,10 +144,9 @@ func TestNPMWebhookAudience(t *testing.T) {
 	if got := h.told(h.toNPM(registry, put, at, pkgtest.NPMBody(npmPublish(t, abacus, "1.1.0")), http.StatusCreated)); len(got) != 1 || got[0].State != "owed" {
 		t.Errorf("a second version, of a package that is linked already: %+v", got)
 	}
-	tell(t, h.f, ownerEvent("package_inheritance_changed", `{"type":"npm","package":"`+abacus+`","inherits":false}`))
-	tell(t, h.f, ownerEvent("package_access_granted", `{"type":"npm","package":"`+abacus+`","user":"alice","role":"write"}`))
+	h.f.tell(write.By("owen", pkgdomain.PackageInheritanceChanged{Kind: pkgdomain.NPM, Package: abacus}))
+	h.f.tell(write.By("owen", pkgdomain.PackageAccessGranted{Kind: pkgdomain.NPM, Package: abacus, User: "alice", Role: pkgdomain.RoleWrite}))
 	if got := h.told(h.toNPM(registry, put, at, pkgtest.NPMBody(npmPublish(t, abacus, "1.2.0")), http.StatusCreated)); len(got) != 1 || got[0].State != "withheld" || got[0].Reason != withheldApart {
 		t.Errorf("not inheriting: %+v", got)
 	}
-	checkWebhookReplay(t, h.f)
 }

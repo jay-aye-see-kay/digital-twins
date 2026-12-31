@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 )
 
 // ErrCutOff means a fault rule cut a request or its answer short.
@@ -15,14 +15,14 @@ var ErrCutOff = errors.New("cut off by a fault rule")
 
 // faulted answers a request with a rule's effect (docs/faults.md#registries). It
 // doesn't hold the twin.
-func (o *Origin) faulted(w http.ResponseWriter, r *http.Request, rule faultdomain.Rule, next http.Handler) {
-	switch rule.Effect { //nolint:exhaustive // faultdomain refuses a registry's rule any other
-	case faultdomain.TooManyRequests:
+func (o *Origin) faulted(w http.ResponseWriter, r *http.Request, rule faults.Rule, next http.Handler) {
+	switch rule.Effect { //nolint:exhaustive // faults refuses a registry's rule any other
+	case faults.TooManyRequests:
 		w.Header().Set("Retry-After", strconv.Itoa(rule.RetryAfterOr()))
 		o.cfg.TooMany(w)
-	case faultdomain.BadGateway, faultdomain.ServiceUnavailable:
+	case faults.BadGateway, faults.ServiceUnavailable:
 		w.WriteHeader(rule.StatusOr()) // and no body (believed, K18)
-	case faultdomain.CutOff:
+	case faults.CutOff:
 		cutOff(w, r, rule.BytesOr(), next)
 	default:
 		o.cfg.Fail(w, "twin error: "+string(rule.Effect)+" is not a registry's")

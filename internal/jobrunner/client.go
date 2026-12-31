@@ -3,14 +3,15 @@ package jobrunner
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strconv"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 )
 
 // The twin's own ways for a runner (docs/actions-runner.md#what-it-asks-of-the-twin): the
@@ -57,12 +58,12 @@ func (t twin) must(ctx context.Context, method, path string, body []byte, out an
 	return err
 }
 
-// seq is the sequence number of the log's last event.
+// seq is the number of the twin's last write.
 func (t twin) seq(ctx context.Context) (int64, error) {
 	var status struct {
 		Seq int64 `json:"seq"`
 	}
-	err := t.must(ctx, http.MethodGet, "/_twin/status", nil, &status)
+	err := t.must(ctx, http.MethodGet, "/__control/status", nil, &status)
 	return status.Seq, err
 }
 
@@ -74,7 +75,7 @@ func (t twin) waiting(ctx context.Context) ([]int64, error) {
 			State string `json:"state"`
 		} `json:"jobs"`
 	}
-	if err := t.must(ctx, http.MethodGet, "/_twin/runners", nil, &page); err != nil {
+	if err := t.must(ctx, http.MethodGet, "/__control/runners", nil, &page); err != nil {
 		return nil, err
 	}
 	var out []int64
@@ -86,7 +87,7 @@ func (t twin) waiting(ctx context.Context) ([]int64, error) {
 	return out, nil
 }
 
-// handed is a job as the twin hands it (GET /_twin/actions/job).
+// handed is a job as the twin hands it (GET /__control/runner/job).
 type handed struct {
 	Job            int64    `json:"job"`
 	Key            string   `json:"key"`
@@ -112,7 +113,7 @@ type handed struct {
 
 // job asks for a job; ok is false for one that the twin doesn't hand, with why.
 func (t twin) job(ctx context.Context, id int64) (h handed, ok bool, why string, err error) {
-	status, said, err := t.ask(ctx, http.MethodGet, "/_twin/actions/job?job="+strconv.FormatInt(id, 10), nil, &h)
+	status, said, err := t.ask(ctx, http.MethodGet, "/__control/runner/job?job="+strconv.FormatInt(id, 10), nil, &h)
 	return h, status == http.StatusOK, said, err
 }
 
@@ -123,7 +124,7 @@ type jobToken struct {
 
 func (t twin) token(ctx context.Context, job int64) (jobToken, error) {
 	var out jobToken
-	err := t.must(ctx, http.MethodPost, "/_twin/actions/token", fmt.Appendf(nil, `{"job":%d}`, job), &out)
+	err := t.must(ctx, http.MethodPost, "/__control/runner/token", fmt.Appendf(nil, `{"job":%d}`, job), &out)
 	return out, err
 }
 
@@ -160,49 +161,45 @@ type report struct {
 // tell reports on a job, as GitHub Actions' bot; ok is false if the twin refuses it, with
 // its words.
 func (t twin) tell(ctx context.Context, r report) (ok bool, said string, err error) {
-	line, err := json.Marshal(map[string]any{"actor": "github-actions[bot]", "type": "check_run_updated", "payload": r})
+	body, err := json.Marshal(r)
 	if err != nil {
 		return false, "", fmt.Errorf("%w: a report: %w", ErrTwin, err)
 	}
-	status, said, err := t.ask(ctx, http.MethodPost, "/_twin/events", line, nil)
+	status, said, err := t.ask(ctx, http.MethodPost, "/__control/runner/job", body, nil)
 	return status/100 == 2, said, err
 }
 
-// inlineMax is the longest log that a report may have in it (docs/actions.md#logs).
-const inlineMax = 64 << 10
+// longest is the longest log that a report has whole, well below what the twin reads of one.
+const longest = 8 << 20
 
-// logOf is a step's log as a report has it: the text, or a blob put in the twin's store
-// for one that is too long. Without a store its end is kept, and it says so.
-func (t twin) logOf(ctx context.Context, text string) any {
-	if len(text) <= inlineMax {
+// logOf is a step's log as a report has it: all of it, or of one that is too long the end, and
+// it says so.
+func logOf(text string) string {
+	if len(text) <= longest {
 		return text
 	}
-	sum := sha256.Sum256([]byte(text))
-	digest := "sha256:" + hex.EncodeToString(sum[:])
-	if status, _, err := t.ask(ctx, http.MethodPut, "/_twin/blobs/"+digest, []byte(text), nil); err == nil && status/100 == 2 {
-		return map[string]any{"digest": digest, "size": len(text)}
-	}
-	const note = "##[warning]The log was cut to its end: the twin has no blob store for one over 64 KiB (-blob-dir).\n"
-	return note + text[len(text)-inlineMax+len(note):]
+	return fmt.Sprintf("##[warning]The log was cut to its last %d MiB.\n", longest>>20) + text[len(text)-longest:] //nolint:mnd // bytes in a MiB
 }
 
-// until waits for an event of one of the types after a sequence number, for some seconds at
-// most, and says whether one came.
-func (t twin) until(ctx context.Context, after int64, seconds int, types ...string) bool {
-	ctx, stop := context.WithCancel(ctx)
+// look is how often until does.
+const look = 200 * time.Millisecond
+
+// errLook only ends a pause.
+var errLook = errors.New("look again")
+
+// until waits for the twin to write something after a sequence number, for some time at most, and
+// says whether it did.
+func (t twin) until(ctx context.Context, after int64, patience time.Duration) bool {
+	timers := clock.Timers(clock.RealTimers)
+	ctx, stop := timers.Limit(ctx, patience, errLook)
 	defer stop()
-	came := make(chan bool, len(types))
-	for _, typ := range types {
-		go func() {
-			body := fmt.Appendf(nil, `{"until":{"type":%q,"after":%d},"timeout":%d}`, typ, after, seconds)
-			status, _, err := t.ask(ctx, http.MethodPost, "/_twin/webhooks/wait", body, nil)
-			came <- err == nil && status == http.StatusOK
-		}()
-	}
-	for range types {
-		if <-came {
+	for ctx.Err() == nil {
+		if now, err := t.seq(ctx); err == nil && now > after {
 			return true
 		}
+		pause, over := timers.Limit(ctx, look, errLook)
+		<-pause.Done()
+		over()
 	}
 	return false
 }

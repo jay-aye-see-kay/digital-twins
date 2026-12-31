@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
 // GitHub's oldest accounts have legacy node IDs in GraphQL as in REST
@@ -20,11 +21,8 @@ func TestOldAccountsKeepLegacyNodeIDs(t *testing.T) {
 	w.Org("oldorg", "elder")
 	w.At(time.Date(2025, time.March, 1, 0, 0, 0, 0, time.UTC))
 	w.User("young").Token("young-token", "repo", "read:org")
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
+	img := twintest.Of(t, w)
+	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
 	for _, tc := range []struct {
 		root, login, typeName string
 		next                  ids.Kind

@@ -1,0 +1,80 @@
+package prdomain
+
+import (
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// Write types for pending reviews (card 034).
+const (
+	TypeReviewStarted write.Type = "review_started"
+	TypeReviewDeleted write.Type = "review_deleted"
+	// TypeReviewCommentDrafted is card 122b's.
+	TypeReviewCommentDrafted write.Type = "review_comment_drafted"
+)
+
+// ReviewStarted is someone who can see the repository starting a review
+// without submitting it, as REST's POST .../reviews with no event does: a
+// PENDING review with an optional body and its inline comments, which only its
+// author can see until review_submitted names it (captured 2026-12-02,
+// review-extras: alpha got 404 for it and saw neither it nor its comment).
+// IDs are as for a submitted review: the review's is the write's number,
+// its comments' ids.Child of it.
+//
+// One pending review per reviewer per pull request (believed: GitHub's 422
+// "User can only have one pending review per pull request"). believed: an
+// empty pending review (no body, no comments) is allowed, as GraphQL's
+// addPullRequestReview makes one.
+//
+// Commit is the commit the review is of and its comments are placed on, as
+// ReviewSubmitted's (card 134b); empty for the head.
+type ReviewStarted struct {
+	Repo     string          `json:"repo"`
+	Number   int             `json:"number"`
+	Body     string          `json:"body,omitempty"`
+	Commit   string          `json:"commit,omitempty"`
+	Comments []InlineComment `json:"comments,omitempty"`
+}
+
+// WriteType implements write.Payload.
+func (ReviewStarted) WriteType() write.Type { return TypeReviewStarted }
+
+// ReviewCommentDrafted is a pending review's author adding one comment to it
+// after it started (card 122b): a new thread, or a reply in a published
+// thread, as GraphQL's addPullRequestReviewThread and
+// addPullRequestReviewThreadReply do for a viewer with a pending review
+// (believed: the schema's "Adds a new thread to a pending Pull Request
+// Review" and "the pending review to which the reply will belong"; no
+// capture sends either). The comment is as a started review's: pending,
+// seen only by its author, published when the review is submitted and
+// removed when it is deleted. Its ID is ids.Child(sequence, 1), and a new
+// thread's ID is its comment's, as for any review comment.
+//
+// A reply to a pending comment, the author's own included, is refused as
+// for any review (InlineComment.Fits): GitHub's UI lets a reviewer answer
+// their own pending thread, which the twin doesn't model.
+//
+// Commit is the commit a new thread is placed on, as ReviewSubmitted's
+// (card 134b), whatever the review's; empty for the head.
+type ReviewCommentDrafted struct {
+	Repo    string        `json:"repo"`
+	Number  int           `json:"number"`
+	Review  int64         `json:"review"`
+	Commit  string        `json:"commit,omitempty"`
+	Comment InlineComment `json:"comment"`
+}
+
+// WriteType implements write.Payload.
+func (ReviewCommentDrafted) WriteType() write.Type { return TypeReviewCommentDrafted }
+
+// ReviewDeleted is a pending review's author deleting it, with its comments,
+// as REST's DELETE .../reviews/{id} does (captured 2026-12-02: 200 with the
+// review, still PENDING; nobody else had seen it). A submitted review can't be
+// deleted (documented: "Delete a pending review").
+type ReviewDeleted struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Review int64  `json:"review"`
+}
+
+// WriteType implements write.Payload.
+func (ReviewDeleted) WriteType() write.Type { return TypeReviewDeleted }

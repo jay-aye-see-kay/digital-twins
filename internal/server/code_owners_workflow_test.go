@@ -11,8 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ownersFile is a CODEOWNERS file for acme/api. mia has maintain and the
@@ -33,7 +35,7 @@ const ownersFile = `# Who reviews what
 // ready. Offline and believed, not a recording:
 // https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
 // https://docs.github.com/en/rest/repos/repos#list-codeowners-errors
-func TestConsumerRoutesReviewsToOwners(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerRoutesReviewsToOwners(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	owner := alice
@@ -183,7 +185,7 @@ func checkOwnersAsked(t *testing.T, c lifecycleClient, repo string, number any, 
 		t.Errorf("#%v: GraphQL's timeline has %v, want %v", number, told, events)
 	}
 	if rest := c.requestEvents(repo, number); !slices.Equal(rest, events) {
-		t.Errorf("#%v: REST's events have %v, want %v", number, rest, events)
+		t.Errorf("#%v: REST's writes have %v, want %v", number, rest, events)
 	}
 }
 
@@ -211,7 +213,7 @@ func (c lifecycleClient) requestEvents(repo string, number any) []string {
 func TestCodeOwnerWebhooks(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/CODEOWNERS", fmt.Sprintf(`{"message":"Owners","content":%q,"branch":"main"}`,
 		base64.StdEncoding.EncodeToString([]byte("*.go @bob @acme/engineering\n"))))
 	open := func(branch, more string) func() {
@@ -245,7 +247,6 @@ func TestCodeOwnerWebhooks(t *testing.T) {
 			t.Errorf("%s: told %q, want %q", step.name, told, step.want)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // TestCodeOwnersAskedByAPush is a pull request whose files come to have owners
@@ -256,11 +257,11 @@ func TestCodeOwnerWebhooks(t *testing.T) {
 // https://github.com/python/cpython/pull/120971
 // https://github.com/NixOS/nixpkgs/pull/340300
 // https://github.com/NixOS/nixpkgs/pull/261801
-func TestCodeOwnersAskedByAPush(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestCodeOwnersAskedByAPush(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	h := newPullHooks(t, world.ReviewerHookURL, WithGitDir(t.TempDir()))
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	covers(t, h.f, `"ledger"`, "members")
 	h.branch("bare", "main") // without the file
 	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/CODEOWNERS", fmt.Sprintf(`{"message":"Owners","content":%q,"branch":"main"}`,
@@ -335,7 +336,6 @@ func TestCodeOwnersAskedByAPush(t *testing.T) { //nolint:funlen // one workflow,
 		}
 		checkOwnersAsked(t, reader, world.RepoLedger, step.number, step.asked, step.events)
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // askedIn is a delivery's action and whom it asks, or its open question where
@@ -366,14 +366,14 @@ func (h *pullHooks) askedIn(d deliveryJSON, sender string) string {
 func TestCodeOwnersNotImplemented(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	write := func(branch, path, content string) {
+	commit := func(branch, path, content string) {
 		t.Helper()
 		body := fmt.Sprintf(`{"message":"Write","content":%q,"branch":%q}`, base64.StdEncoding.EncodeToString([]byte(content)), branch)
 		h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/"+path, body)
 	}
 	const errors = ledgerAPI + "/codeowners/errors"
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
-	write("main", "docs/CODEOWNERS", "*.go @acme/engineering\n")
+	h.f.tell(write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
+	commit("main", "docs/CODEOWNERS", "*.go @acme/engineering\n")
 	for _, b := range []string{"plain", "stacked"} {
 		h.branch(b, "main")
 	}
@@ -382,7 +382,7 @@ func TestCodeOwnersNotImplemented(t *testing.T) {
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/pulls", `{"title":"Plain","head":"plain","base":"main"}`)    // 2
 	h.rest(world.Bob, http.MethodPost, ledgerAPI+"/pulls", `{"title":"Stacked","head":"stacked","base":"plain"}`) // 3
 	// From now GitHub asks some of the team's members in its place.
-	tell(t, h.f, ownerEvent("team_review_assignment_changed", `{"org":"acme","team":"engineering","enabled":true}`))
+	h.f.tell(write.By("owen", orgdomain.TeamReviewAssignmentChanged{Org: "acme", Team: "engineering", Enabled: true}))
 
 	token, tip, seq := world.Token(world.Alice), h.tip("plain"), h.f.twin.Status().Seq
 	for name, c := range map[string]struct {
@@ -401,7 +401,7 @@ func TestCodeOwnersNotImplemented(t *testing.T) {
 	}
 
 	// On the Free plan a private repository's file asks nobody.
-	tell(t, h.f, `{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"free","space":976562499,"private_repos":10000,"seats":10}}`)
+	h.f.tell(write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "free", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
 	if r := h.f.do(http.MethodGet, errors, token, ""); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "a file that has no effect") {
 		t.Errorf("on Free: %d %s", r.status, r.body)
 	}
@@ -424,7 +424,7 @@ func TestOwnersOfAMovedFile(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
 	reader := lifecycleClient{t: t, srv: h.f.srv, token: world.Token(world.Alice)}
-	write := func(branch, path, content string) {
+	commit := func(branch, path, content string) {
 		t.Helper()
 		h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/"+path, fmt.Sprintf(`{"message":"Write","content":%q,"branch":%q}`,
 			base64.StdEncoding.EncodeToString([]byte(content)), branch))
@@ -434,8 +434,8 @@ func TestOwnersOfAMovedFile(t *testing.T) {
 		h.rest(world.Alice, http.MethodPost, ledgerAPI+"/pulls", fmt.Sprintf(`{"title":"Owned","head":%q,"base":"main"}`, head))
 	}
 	const prose = "One.\nTwo.\nThree.\n"
-	write("main", "CODEOWNERS", "/old/ @"+world.Owner+"\n*.go @bob\n*.go @"+world.Owner+" @reviewer[bot]\n")
-	write("main", "old/notes.txt", prose)
+	commit("main", "CODEOWNERS", "/old/ @"+world.Owner+"\n*.go @bob\n*.go @"+world.Owner+" @reviewer[bot]\n")
+	commit("main", "old/notes.txt", prose)
 	found := list(h.rest(world.Alice, http.MethodGet, ledgerAPI+"/codeowners/errors", "")["errors"])
 	if len(found) != 1 || found[0]["line"] != 3.0 || found[0]["kind"] != "Invalid owner" {
 		t.Errorf("errors %v", found)
@@ -444,7 +444,7 @@ func TestOwnersOfAMovedFile(t *testing.T) {
 	h.branch("moved", "main")
 	sha := h.rest(world.Alice, http.MethodGet, ledgerAPI+"/contents/old/notes.txt", "")["sha"]
 	h.rest(world.Alice, http.MethodDelete, ledgerAPI+"/contents/old/notes.txt", fmt.Sprintf(`{"message":"Move","sha":%q,"branch":"moved"}`, sha))
-	write("moved", "new/notes.txt", prose)
+	commit("moved", "new/notes.txt", prose)
 	open("moved")
 	files := reader.list(reader.do(http.MethodGet, ledgerAPI+"/pulls/2/files", ""))
 	if len(files) != 1 || files[0]["status"] != "renamed" || files[0]["previous_filename"] != "old/notes.txt" {
@@ -470,15 +470,15 @@ func TestOwnersOfAMovedFile(t *testing.T) {
 
 // TestAppWithoutMembersReadsATeamsRequest is an App that can't see teams on a
 // pull request whose CODEOWNERS asks one: GraphQL lists the request, and its
-// event, with a null reviewer and an error for each, and the rest of the answer;
-// REST lists no team, and refuses the events by name (W27). With Members: read
+// write, with a null reviewer and an error for each, and the rest of the answer;
+// REST lists no team, and refuses the writes by name (W27). With Members: read
 // it sees the team everywhere. Offline and believed:
 // https://github.com/pingdotgg/t3code/issues/19549
 // https://github.com/lfreleng-actions/github-code-monkey-bot/issues/52
 func TestAppWithoutMembersReadsATeamsRequest(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	h.rest(world.Alice, http.MethodPut, ledgerAPI+"/contents/CODEOWNERS", fmt.Sprintf(`{"message":"Owners","content":%q,"branch":"main"}`,
 		base64.StdEncoding.EncodeToString([]byte("*.go @bob @acme/engineering\n"))))
 	h.branch("owned", "main")
@@ -512,7 +512,7 @@ func TestAppWithoutMembersReadsATeamsRequest(t *testing.T) {
 		t.Errorf("REST asks %v and %v", u, ts)
 	}
 	if r := app.do(http.MethodGet, events, ""); r.status != http.StatusNotImplemented {
-		t.Errorf("REST's events: %d %s", r.status, r.body)
+		t.Errorf("REST's writes: %d %s", r.status, r.body)
 	}
 
 	covers(t, h.f, `"ledger"`, "members")
@@ -520,6 +520,6 @@ func TestAppWithoutMembersReadsATeamsRequest(t *testing.T) {
 		t.Errorf("with it: %s", r.body)
 	}
 	if got := app.requestEvents(world.RepoLedger, 2); !slices.Equal(got, []string{"alice asks bob", "alice asks engineering"}) {
-		t.Errorf("with it, REST's events: %v", got)
+		t.Errorf("with it, REST's writes: %v", got)
 	}
 }

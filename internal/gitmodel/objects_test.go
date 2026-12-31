@@ -1,7 +1,7 @@
 package gitmodel_test
 
 import (
-	"crypto/sha1" //nolint:gosec // G505: git object IDs are SHA-1; this is not a security use
+	"crypto/sha1"
 	"encoding/hex"
 	"strconv"
 	"testing"
@@ -22,7 +22,7 @@ func TestObjectsAreTheHashedBytes(t *testing.T) {
 		seen := map[string]bool{}
 		var last gitmodel.Object
 		for o := range c.Objects {
-			h := sha1.New() //nolint:gosec // G401: git object IDs are SHA-1
+			h := sha1.New()
 			h.Write([]byte(o.Kind + " " + strconv.Itoa(len(o.Body)) + "\x00"))
 			h.Write(o.Body)
 			if got := hex.EncodeToString(h.Sum(nil)); got != o.SHA {

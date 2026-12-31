@@ -7,20 +7,20 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutPush is what a push payload is about: one ref, by its full name, and the
 // commit it was at and is at, empty for a ref made or deleted.
 type AboutPush struct {
 	Ref, Before, After string
-	// Was is the repository before the event: what had been pushed.
-	Was prproj.PushState
+	// Was is the repository before the write: what had been pushed.
+	Was prdb.PushState
 	// Several is that other refs were written together with this one.
 	Several bool
 }
@@ -51,28 +51,28 @@ const (
 	testInactive = "whether an inactive webhook is sent a test push isn't documented (open question W202)"
 )
 
-// push is the push event: every branch and tag that an event moves, makes or
-// deletes, whatever the event, found in the refs before it and after, and then those
+// push is the push event: every branch and tag that a write moves, makes or
+// deletes, whatever the write, found in the refs before it and after, and then those
 // of a merge queue's groups. And a repository's own webhook hears of the latest again
 // when it is tested.
-func push() Family {
-	causes := refCauses(func(p eventlog.Payload, was, now prproj.PushState) []Notice {
-		return pushes(p.EventType(), prdomain.WrittenTogether(p), was, now)
+func push(known []write.Payload) Family {
+	causes := refCauses(known, func(p write.Payload, was, now prdb.PushState) []Notice {
+		return pushes(p.WriteType(), prdomain.WrittenTogether(p), was, now)
 	}, groupPushes)
-	causes[orgdomain.TypeRepoWebhookTested] = after(func(ctx context.Context, t *Tick, p orgdomain.RepoWebhookTested) error {
-		to, h, err := t.ownOfRepo(p.Repo, p.ID)(ctx)
+	causes[orgdomain.TypeRepoWebhookTested] = after(func(ctx context.Context, c *Cause, p orgdomain.RepoWebhookTested) error {
+		to, h, err := c.ownOfRepo(p.Repo, p.ID)(ctx)
 		if err != nil {
 			return err
 		}
-		if !Subscribed(h, t.event) {
+		if !Subscribed(h, c.event) {
 			return nil // documented: "no test POST will be generated"
 		}
-		n, err := TestPush(ctx, t.Pulls, p.Repo, h)
+		n, err := TestPush(ctx, c.Pulls, p.Repo, h)
 		if err != nil {
 			return err
 		}
 		n.To = to
-		return t.Owe(ctx, n)
+		return c.Owe(ctx, n)
 	})
 	return Family{Event: "push", Causes: causes}
 }
@@ -81,7 +81,7 @@ func push() Family {
 // owes it, but for its audience: "the latest push to the current repository"
 // (documented), of any branch or tag, by whoever pushed it. It is Withheld where
 // no document says which that is.
-func TestPush(ctx context.Context, pulls *prproj.Reader, repo string, h orgproj.OwnWebhook) (Notice, error) {
+func TestPush(ctx context.Context, pulls *prdb.Reader, repo string, h orgdb.OwnWebhook) (Notice, error) {
 	if !h.Active {
 		return Notice{Withheld: testInactive}, nil
 	}
@@ -108,48 +108,48 @@ func TestPush(ctx context.Context, pulls *prproj.Reader, repo string, h orgproj.
 }
 
 // movedRefs are the refs that differ between two states, by name.
-func movedRefs(was, now prproj.PushState) []string {
+func movedRefs(was, now prdb.PushState) []string {
 	all := maps.Clone(now.Refs)
 	maps.Copy(all, was.Refs)
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(all)), func(ref string) bool { return was.Refs[ref] == now.Refs[ref] })
 }
 
-// refCauses are the events that can move a ref, each owing what owes says of
+// refCauses are the writes that can move a ref, each owing what owes says of
 // the refs before it and after, and what groups says of a merge queue's own.
-func refCauses(owes refRule, groups groupRule) map[eventlog.Type]Rule {
-	causes := map[eventlog.Type]Rule{}
-	for _, p := range append(new(prdomain.Domain).Payloads(), orgdomain.RepoCreated{}, orgdomain.RepoForked{}, orgdomain.RepoGenerated{}) {
+func refCauses(known []write.Payload, owes refRule, groups groupRule) map[write.Type]Rule {
+	causes := map[write.Type]Rule{}
+	for _, p := range append(known, orgdomain.RepoCreated{}, orgdomain.RepoForked{}, orgdomain.RepoGenerated{}) {
 		if prdomain.MovesRefs(p) {
-			causes[p.EventType()] = refsMoved(owes)
+			causes[p.WriteType()] = refsMoved(owes)
 		}
 		if prdomain.MovesQueues(p) {
-			also(causes, p.EventType(), groupRefsMoved(groups))
+			also(causes, p.WriteType(), groupRefsMoved(groups))
 		}
 	}
 	return causes
 }
 
-// refRule is what an event owes, given the repository's refs before it and
+// refRule is what a write owes, given the repository's refs before it and
 // after.
-type refRule func(p eventlog.Payload, was, now prproj.PushState) []Notice
+type refRule func(p write.Payload, was, now prdb.PushState) []Notice
 
 func refsMoved(owes refRule) Rule {
-	return before(func(ctx context.Context, t *Tick, p eventlog.Payload) (After, error) {
+	return before(func(ctx context.Context, c *Cause, p write.Payload) (After, error) {
 		repo, err := repoOf(p)
 		if err != nil {
 			return nil, err
 		}
-		was, err := t.Pulls.PushState(ctx, repo)
+		was, err := c.Pulls.PushState(ctx, repo)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", t.event, err)
+			return nil, fmt.Errorf("%s: %w", c.event, err)
 		}
 		return func(ctx context.Context) error {
-			now, err := t.Pulls.PushState(ctx, repo)
+			now, err := c.Pulls.PushState(ctx, repo)
 			if err != nil {
-				return fmt.Errorf("%s: %w", t.event, err)
+				return fmt.Errorf("%s: %w", c.event, err)
 			}
 			for _, n := range owes(p, was, now) {
-				if err := t.oweIn(ctx, repo, n); err != nil {
+				if err := c.oweIn(ctx, repo, n); err != nil {
 					return err
 				}
 			}
@@ -158,9 +158,9 @@ func refsMoved(owes refRule) Rule {
 	})
 }
 
-// pushes are what an event of the type owes for the refs it moved, by name.
+// pushes are what a write of the type owes for the refs it moved, by name.
 // together is the write of several refs it came in, nil if it came alone.
-func pushes(typ eventlog.Type, together *prdomain.RefsTogether, was, now prproj.PushState) []Notice {
+func pushes(typ write.Type, together *prdomain.RefsTogether, was, now prdb.PushState) []Notice {
 	moved := slices.DeleteFunc(movedRefs(was, now), isGroupRef)
 	if len(moved) == 0 {
 		return nil

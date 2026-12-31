@@ -6,25 +6,25 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 func TestBecause(t *testing.T) {
 	t.Parallel()
 	blank := refusal.Reason{Field: "name", Words: "can't be blank"}
 	unsaid := refusal.Reason{Field: "color", Words: "no page says", Twin: true}
-	gone := refusal.Reason{Kind: "no-door", Field: "door_id", Words: "there is no door 3", As: eventlog.ErrReference}
+	gone := refusal.Reason{Kind: "no-door", Field: "door_id", Words: "there is no door 3", As: write.ErrReference}
 	for _, c := range []struct {
 		name    string
 		reasons []refusal.Reason
 		words   string
 		is, not []error
 	}{
-		{"a value", []refusal.Reason{blank}, "invalid event: name can't be blank", []error{eventlog.ErrInvalid}, []error{refusal.ErrNotImplemented, eventlog.ErrReference}},
-		{"another kind stands by itself", []refusal.Reason{gone}, "unknown reference: there is no door 3", []error{eventlog.ErrReference}, []error{eventlog.ErrInvalid}},
-		{"the twin's own", []refusal.Reason{unsaid}, "invalid event: not implemented by the twin: color: no page says", []error{eventlog.ErrInvalid, refusal.ErrNotImplemented}, nil},
+		{"a value", []refusal.Reason{blank}, "invalid event: name can't be blank", []error{write.ErrInvalid}, []error{refusal.ErrNotImplemented, write.ErrReference}},
+		{"another kind stands by itself", []refusal.Reason{gone}, "unknown reference: there is no door 3", []error{write.ErrReference}, []error{write.ErrInvalid}},
+		{"the twin's own", []refusal.Reason{unsaid}, "invalid event: not implemented by the twin: color: no page says", []error{write.ErrInvalid, refusal.ErrNotImplemented}, nil},
 		{"the twin's own of no field", []refusal.Reason{{Kind: "k", Words: "teams", Twin: true}}, "invalid event: not implemented by the twin: teams", []error{refusal.ErrNotImplemented}, nil},
-		{"the service's go first", []refusal.Reason{unsaid, gone, blank}, "unknown reference: there is no door 3", []error{eventlog.ErrReference, eventlog.ErrInvalid}, []error{refusal.ErrNotImplemented}},
+		{"the service's go first", []refusal.Reason{unsaid, gone, blank}, "unknown reference: there is no door 3", []error{write.ErrReference, write.ErrInvalid}, []error{refusal.ErrNotImplemented}},
 	} {
 		err := refusal.Because(c.reasons...)
 		if err == nil || err.Error() != c.words {
@@ -48,7 +48,7 @@ func TestBecause(t *testing.T) {
 	if err := refusal.Because(); err != nil {
 		t.Errorf("no reason is %v", err)
 	}
-	if got := refusal.Of(eventlog.ErrInvalid); got != nil {
+	if got := refusal.Of(write.ErrInvalid); got != nil {
 		t.Errorf("an error that is none has the reasons %v", got)
 	}
 	if err := refusal.Because(blank, gone); !refusal.Has(err, "no-door") || refusal.Has(err, "door") || refusal.Has(nil, refusal.Value) {

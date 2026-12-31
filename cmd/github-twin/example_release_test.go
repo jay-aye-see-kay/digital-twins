@@ -25,10 +25,10 @@ func startRunner(t *testing.T, api string) (stop func() string) {
 	binary := filepath.Join(t.TempDir(), "github-runner")
 	const runner = "github.com/jay-aye-see-kay/digital-twins/cmd/github-runner"
 	testinput.Built(t, runner)
-	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, runner).CombinedOutput(); err != nil { //nolint:gosec // G204: this repository's own command
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, runner).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	cmd := exec.CommandContext(t.Context(), binary, "-twin", api, "-labels", "ubuntu-latest", "-work", t.TempDir()) //nolint:gosec // G204: what was just built
+	cmd := exec.CommandContext(t.Context(), binary, "--twin", api, "--labels", "ubuntu-latest", "--work", t.TempDir())
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func startRunner(t *testing.T, api string) (stop func() string) {
 // and its files, and the run ends well. An App that listens hears of each of it. Nobody
 // tells the twin of a run, a job, a step or a release. Offline and believed, no recording:
 // https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes
-func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by step
+func TestTagPushReleases(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	ghTools(t)
@@ -78,25 +78,22 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	app := &reviewer{t: t, queue: make(chan event, 10)}
 	hook := httptest.NewServer(app)
 	defer hook.Close()
-	addr, _, stopTwin := runInBackground(t, "-seed-file", reviewerSeed(t, hook.URL+"/webhook"), "-clock", "wall", "-blob-dir", t.TempDir())
+	addr, _, stopTwin := runInBackground(t, reviewerWorld(t, hook.URL+"/webhook", true)...)
 	api := "http://" + addr
 	app.api = api
 	ledger := api + "/repos/" + world.RepoLedger
 	alice := world.Token(world.Alice)
 
 	// The App may read Actions, and listens for what a release by a tag sends.
-	permissions := `{"actions":"read","checks":"write","contents":"write","issues":"read","metadata":"read","pull_requests":"write"}`
-	request(t, http.MethodPost, api+"/_twin/events", "", strings.Join([]string{
-		`{"actor":"owen","type":"app_permissions_changed","payload":{"app":"reviewer","permissions":` + permissions + `}}`,
-		`{"actor":"owen","type":"app_installation_changed","payload":{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":` + permissions + `}}`,
-		`{"actor":"owen","type":"app_webhook_changed","payload":{"app":"reviewer","events":["create","push","release","workflow_job","workflow_run"]}}`,
-	}, "\n"), http.StatusOK, nil)
+	const permissions = `"permissions":{"actions":"read","checks":"write","contents":"write","issues":"read","metadata":"read","pull_requests":"write"}`
+	request(t, http.MethodPut, api+"/__control/apps/"+world.Reviewer, "", `{`+permissions+`,"events":["create","push","release","workflow_job","workflow_run"]}`, http.StatusOK, nil)
+	request(t, http.MethodPut, api+"/__control/apps/"+world.Reviewer+"/installations/acme", "", `{`+permissions+`}`, http.StatusOK, nil)
 	stopRunner := startRunner(t, api)
 
 	dir := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // G204: the test's own git, against its own twin
+		cmd := exec.CommandContext(t.Context(), "git", args...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "HOME="+dir, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_TERMINAL_PROMPT=0",
 			"GIT_AUTHOR_NAME=Alice", "GIT_AUTHOR_EMAIL=alice@example.com", "GIT_COMMITTER_NAME=Alice", "GIT_COMMITTER_EMAIL=alice@example.com")
@@ -106,14 +103,14 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	}
 	git("clone", "--quiet", "http://x-access-token:"+alice+"@"+addr+"/"+world.RepoLedger+".git", ".")
 	for from, to := range map[string]string{"release.yml": ".github/workflows/release.yml", "hello.sh": "hello.sh"} {
-		data, err := os.ReadFile(filepath.Join("../../examples/release", from)) //nolint:gosec // G304: the example's own files
+		data, err := os.ReadFile(filepath.Join("../../examples/release", from))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, to)), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, to), data, 0o755); err != nil { //nolint:gosec // G306: a script of the example
+		if err := os.WriteFile(filepath.Join(dir, to), data, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -121,8 +118,6 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	git("commit", "--quiet", "--message", "Release by a tag")
 	git("tag", "v1.2.0")
 
-	var status struct{ Seq int64 }
-	request(t, http.MethodGet, api+"/_twin/status", "", "", http.StatusOK, &status)
 	git("push", "--quiet", "origin", "main", "v1.2.0")
 
 	// The run ends by itself: wait for its job's reports, with no sleep.
@@ -137,18 +132,10 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	var runs struct {
 		WorkflowRuns []run `json:"workflow_runs"`
 	}
-	for after := status.Seq; ; {
-		var came struct{ Event struct{ Seq int64 } }
-		request(t, http.MethodPost, api+"/_twin/webhooks/wait", "", fmt.Sprintf(`{"until":{"type":"check_run_updated","after":%d},"timeout":120}`, after), http.StatusOK, &came)
+	awaited(t, func() bool {
 		request(t, http.MethodGet, ledger+"/actions/runs", alice, "", http.StatusOK, &runs)
-		if t.Failed() || len(runs.WorkflowRuns) == 1 && runs.WorkflowRuns[0].Status == "completed" {
-			break
-		}
-		after = came.Event.Seq
-	}
-	if t.Failed() {
-		t.FailNow()
-	}
+		return len(runs.WorkflowRuns) == 1 && runs.WorkflowRuns[0].Status == "completed"
+	})
 	got := runs.WorkflowRuns[0]
 	if got.Event != "push" || got.Conclusion != "success" || got.HeadBranch != "v1.2.0" || got.Actor.Login != world.Alice || got.Path != ".github/workflows/release.yml" {
 		t.Errorf("the run is %+v", got)
@@ -171,7 +158,7 @@ func TestTagPushReleases(t *testing.T) { //nolint:funlen // one tag, step by ste
 	}
 	wantRelease(t, ledger, alice)
 
-	request(t, http.MethodPost, api+"/_twin/webhooks/wait", "", `{"settled":true,"timeout":60}`, http.StatusOK, nil)
+	request(t, http.MethodPost, api+"/__control/webhooks/wait", "", `{"timeout":60}`, http.StatusOK, nil)
 	app.mu.Lock()
 	heard := slices.Clone(app.heard)
 	app.mu.Unlock()

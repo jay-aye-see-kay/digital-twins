@@ -5,20 +5,20 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The assignee mutations (card 096, docs/domain-issues.md#assignees-and-reactions):
 // addAssigneesToAssignable, removeAssigneesFromAssignable and
 // replaceActorsForAssignable, on an issue or a pull request, over prdomain's
-// assignment events. Recorded in issues-graphql (085 to 089):
+// assignment writes. Recorded in issues-graphql (085 to 089):
 //
 //   - the payload's assignable reads the assignees back, in user ID order
 //     whatever order the IDs came in (085, 087);
@@ -62,7 +62,7 @@ func (r *Resolver) assigneesOfNodes(ctx context.Context, repoID int64, nodeIDs [
 		if err != nil || kind != ids.User {
 			return nil, nodeMissing(id)
 		}
-		a, err := r.reader.AccountByID(ctx, n, orgproj.KindUser)
+		a, err := r.reader.AccountByID(ctx, n, orgdb.KindUser)
 		if err != nil {
 			return nil, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 		}
@@ -85,7 +85,7 @@ func (r *Resolver) assigneesOfNodes(ctx context.Context, repoID int64, nodeIDs [
 
 // assignedNow are the logins assigned to the issue now, in order.
 func (r *Resolver) assignedNow(ctx context.Context, issueID int64) ([]string, error) {
-	page, err := r.pulls.Assignees(ctx, viewerOf(ctx), issueID, projection.PageArgs{Size: 1000})
+	page, err := r.pulls.Assignees(ctx, viewerOf(ctx), issueID, statedb.PageArgs{Size: 1000})
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)
 	}
@@ -122,20 +122,20 @@ func notImplementedAssignees(mutation string, assignees []*model.AssigneeUpdateI
 	return nil
 }
 
-// mayAssign refuses events that assign someone who has blocked the viewer (notBlocked). A
+// mayAssign refuses writes that assign someone who has blocked the viewer (notBlocked). A
 // viewer without triage, an archived repository and somebody who can't be assigned are the
 // domain's to refuse, as they are without a block.
-func (r *Resolver) mayAssign(ctx context.Context, field string, repo orgproj.Repo, events []eventlog.Payload) error {
+func (r *Resolver) mayAssign(ctx context.Context, field string, repo orgdb.Repo, payloads []write.Payload) error {
 	if repo.Archived || !repo.Permission.AtLeast(orgdomain.Triage) {
 		return nil
 	}
 	var logins []string
-	for _, ev := range events {
-		switch ev := ev.(type) {
+	for _, payload := range payloads {
+		switch p := payload.(type) {
 		case prdomain.IssueAssigned:
-			logins = append(logins, ev.User)
+			logins = append(logins, p.User)
 		case prdomain.IssueOpened:
-			logins = append(logins, ev.Assignees...)
+			logins = append(logins, p.Assignees...)
 		}
 	}
 	if len(logins) == 0 {
@@ -184,19 +184,19 @@ func (m mutationResolver) AddAssigneesToAssignable(ctx context.Context, input mo
 	if err != nil {
 		return nil, err
 	}
-	var events []eventlog.Payload
+	var payloads []write.Payload
 	for _, u := range users {
 		if !assignedAny(have, u.login) {
-			events = append(events, prdomain.IssueAssigned{Repo: s.repo, Number: s.number, User: u.login})
+			payloads = append(payloads, prdomain.IssueAssigned{Repo: s.repo, Number: s.number, User: u.login})
 		}
 	}
-	if len(have)+len(events) > maxAssigneesMutation {
+	if len(have)+len(payloads) > maxAssigneesMutation {
 		return nil, notImplementedArg("Mutation.addAssigneesToAssignable with more than 10 assignees")
 	}
-	if err := m.r.mayAssign(ctx, lowerFirst(mutation), s.in, events); err != nil {
+	if err := m.r.mayAssign(ctx, lowerFirst(mutation), s.in, payloads); err != nil {
 		return nil, err
 	}
-	if err := m.r.issueWrites(ctx, "Mutation.addAssigneesToAssignable", commentRefusals(ctx, mutation, input.AssignableID, "with assignees it refuses"), events); err != nil {
+	if err := m.r.issueWrites(ctx, "Mutation.addAssigneesToAssignable", commentRefusals(ctx, mutation, input.AssignableID, "with assignees it refuses"), payloads); err != nil {
 		return nil, err
 	}
 	out, err := assignableAnswer(s)
@@ -224,13 +224,13 @@ func (m mutationResolver) RemoveAssigneesFromAssignable(ctx context.Context, inp
 	if err != nil {
 		return nil, err
 	}
-	var events []eventlog.Payload
+	var payloads []write.Payload
 	for _, u := range users {
 		if assignedAny(have, u.login) {
-			events = append(events, prdomain.IssueUnassigned{Repo: s.repo, Number: s.number, User: u.login})
+			payloads = append(payloads, prdomain.IssueUnassigned{Repo: s.repo, Number: s.number, User: u.login})
 		}
 	}
-	if err := m.r.issueWrites(ctx, "Mutation.removeAssigneesFromAssignable", commentRefusals(ctx, mutation, input.AssignableID, "with assignees it refuses"), events); err != nil {
+	if err := m.r.issueWrites(ctx, "Mutation.removeAssigneesFromAssignable", commentRefusals(ctx, mutation, input.AssignableID, "with assignees it refuses"), payloads); err != nil {
 		return nil, err
 	}
 	out, err := assignableAnswer(s)
@@ -295,21 +295,21 @@ func (m mutationResolver) ReplaceActorsForAssignable(ctx context.Context, input 
 	for i, u := range want {
 		wanted[i] = u.login
 	}
-	var events []eventlog.Payload
+	var payloads []write.Payload
 	for _, h := range have {
 		if !assignedAny(wanted, h) {
-			events = append(events, prdomain.IssueUnassigned{Repo: s.repo, Number: s.number, User: h})
+			payloads = append(payloads, prdomain.IssueUnassigned{Repo: s.repo, Number: s.number, User: h})
 		}
 	}
 	for _, u := range want {
 		if !assignedAny(have, u.login) {
-			events = append(events, prdomain.IssueAssigned{Repo: s.repo, Number: s.number, User: u.login})
+			payloads = append(payloads, prdomain.IssueAssigned{Repo: s.repo, Number: s.number, User: u.login})
 		}
 	}
-	if err := m.r.mayAssign(ctx, lowerFirst(mutation), s.in, events); err != nil {
+	if err := m.r.mayAssign(ctx, lowerFirst(mutation), s.in, payloads); err != nil {
 		return nil, err
 	}
-	if err := m.r.issueWrites(ctx, "Mutation.replaceActorsForAssignable", commentRefusals(ctx, mutation, input.AssignableID, "with actors it refuses"), events); err != nil {
+	if err := m.r.issueWrites(ctx, "Mutation.replaceActorsForAssignable", commentRefusals(ctx, mutation, input.AssignableID, "with actors it refuses"), payloads); err != nil {
 		return nil, err
 	}
 	out, err := assignableAnswer(s)

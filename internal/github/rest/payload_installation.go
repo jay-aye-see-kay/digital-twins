@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -46,12 +46,12 @@ func installationRepositoriesPayload(ctx context.Context, s *service, x *exchang
 // (installationObj).
 func (s *service) payloadInstallation(ctx context.Context, x *exchange, p webhook.Payload) (*obj, error) {
 	app := *x
-	app.cred = orgproj.Credential{Viewer: x.viewer, App: p.To.AppSlug}
+	app.cred = orgdb.Credential{Viewer: x.viewer, App: p.To.AppSlug}
 	return s.installationObj(ctx, &app, *p.Installation)
 }
 
 // payloadRepoRows are repositories as installation payloads list them.
-func payloadRepoRows(repos []orgproj.InstalledRepo) []*obj {
+func payloadRepoRows(repos []orgdb.InstalledRepo) []*obj {
 	out := make([]*obj, len(repos))
 	for i, r := range repos {
 		out[i] = newObj().set("id", r.ID).set("node_id", r.NodeID()).set("name", r.Name).

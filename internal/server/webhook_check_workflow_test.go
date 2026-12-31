@@ -11,7 +11,11 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -36,9 +40,8 @@ func newCheckHooks(t *testing.T, hookURL string) *checkHooks {
 		{builderApp, `{"checks":"write","metadata":"read"}`, `[]`},
 		{watcherApp, `{"checks":"read","metadata":"read"}`, `["check_run","check_suite"]`},
 	} {
-		tell(t, h.f, ownerEvent("app_registered", fmt.Sprintf(`{"slug":%q,"name":%q,"owner":"acme","client_id":%q,"public_key":%q,"url":"https://acme.test/%s","permissions":%s,"webhook":{"url":%q,"content_type":"json","secret":%q},"events":%s}`,
-			app.slug, app.slug, world.WriterClientID(app.slug), appkey.PublicPEM(appkey.For(app.slug)), app.slug, app.permissions, hookURL, world.ReviewerHookSecret, app.events)))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":["ledger"],"permissions":%s}`, app.slug, app.permissions)))
+		h.f.tell(write.By("owen", orgdomain.AppRegistered{Slug: app.slug, Name: app.slug, Owner: "acme", ClientID: world.WriterClientID(app.slug), URL: "https://acme.test/" + app.slug, PublicKey: appkey.PublicPEM(appkey.For(app.slug)), Permissions: twintest.JSON[map[string]string](t, app.permissions), Webhook: &orgdomain.Webhook{URL: hookURL, ContentType: orgdomain.HookJSON, Secret: world.ReviewerHookSecret}, Events: twintest.JSON[[]string](t, app.events)}))
+		h.f.tell(write.By("owen", orgdomain.AppInstalled{App: app.slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"ledger"}, Permissions: twintest.JSON[map[string]string](t, app.permissions)}))
 	}
 	return &checkHooks{pullHooks: h, builder: issuerOn(t, h.f).Token(builderApp, world.Org, apptest.Ask{}).Token}
 }
@@ -64,7 +67,7 @@ func (h *checkHooks) run(token, body string) string {
 // press has bob press a run's button, which only github.com has.
 func (h *checkHooks) press(run, identifier string) {
 	h.t.Helper()
-	tell(h.t, h.f, fmt.Sprintf(`{"actor":"bob","type":"check_run_action_requested","payload":{"repo":"acme/ledger","run":%s,"identifier":%q}}`, run, identifier))
+	h.f.tell(write.By("bob", prdomain.CheckRunActionRequested{Repo: "acme/ledger", Run: twintest.JSON[int64](h.t, run), Identifier: identifier}))
 }
 
 // told runs a step and is the check_run and check_suite deliveries it owes.
@@ -135,7 +138,7 @@ func sameCheck(t *testing.T, d deliveryJSON, want map[string]any) {
 // recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#check_run
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#check_suite
-func TestCheckWebhooks(t *testing.T) { //nolint:funlen // one head's checks, step by step
+func TestCheckWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newCheckHooks(t, app.srv.URL)
@@ -207,7 +210,6 @@ func TestCheckWebhooks(t *testing.T) { //nolint:funlen // one head's checks, ste
 		all = append(all, got...)
 	}
 	checkCheckMembers(t, all, first)
-	checkWebhookReplay(t, h.f)
 
 	app.received()
 	out := deliver(t, h.f, "")
@@ -329,7 +331,7 @@ func TestAppChecksAHead(t *testing.T) {
 		}, slices.Concat([]string{"check_run rerequested"}, checked), "failure"},
 		{"its button", func() {
 			id, _ := latest()
-			tell(t, h.f, fmt.Sprintf(`{"actor":"bob","type":"check_run_action_requested","payload":{"repo":"acme/ledger","run":%s,"identifier":"fix"}}`, id))
+			h.f.tell(write.By("bob", prdomain.CheckRunActionRequested{Repo: "acme/ledger", Run: twintest.JSON[int64](t, id), Identifier: "fix"}))
 		}, slices.Concat([]string{"check_run requested_action"}, checked), "success"},
 	} {
 		step.do()
@@ -384,18 +386,16 @@ func TestCheckWebhooksWithheld(t *testing.T) {
 			h.rest(world.Alice, http.MethodPost, ledgerAPI+"/git/refs", fmt.Sprintf(`{"ref":"refs/tags/v1","sha":%q}`, h.tip("same")))
 		}, nil},
 		{"GitHub Actions", func() {
-			tell(t, h.f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/ledger","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":%q,"title":"CI",`+
-				`"jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]},{"key":"ship","name":"ship","labels":["ubuntu-latest"],"needs":["build"]}]}}`, h.tip(branch), branch))
+			h.f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/ledger", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: h.tip(branch), Branch: branch, Title: "CI", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"ubuntu-latest"}}, {Key: "ship", Name: "ship", Labels: []string{"ubuntu-latest"}, Needs: []string{"build"}}}}))
 		}, all("check_run created")},
 		{"its job fails, and the one that needs it is skipped", func() {
-			tell(t, h.f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/ledger","run":%d,"conclusion":"failure","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"}}}`, h.f.twin.Status().Seq)) // the job made last
+			h.f.tell(write.By("github-actions[bot]", prdomain.CheckRunUpdated{Repo: "acme/ledger", Run: h.f.twin.Status().Seq, Conclusion: prdomain.ConclusionFailure, Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupID: 1, GroupName: "g"}})) // the job made last
 		}, slices.Concat(all("check_run completed"), all("check_run created"), all("check_run completed"), all("check_suite completed"))},
 	} {
 		if got := checkNames(h.told(step.do)); !slices.Equal(got, step.want) {
 			t.Errorf("%s: %q\nwant %q", step.name, got, step.want)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }
 
 // TestCheckWebhookFork: the checks API doesn't see a fork's pushes, so the
@@ -410,7 +410,7 @@ func TestCheckWebhookFork(t *testing.T) {
 	h.token = issuerOn(t, h.f).Token(world.Reviewer, world.Org, apptest.Ask{}).Token
 	var head any
 	if got := h.told(func() {
-		tell(t, h.f, `{"actor":"bob","type":"repo_forked","payload":{"source":"acme/api","owner":"bob","name":"api"}}`)
+		h.f.tell(write.By("bob", orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"}))
 		h.rest(world.Bob, http.MethodPut, "/repos/bob/api/contents/f.go", `{"message":"Add a file","content":"Zg==","branch":"main"}`)
 		head = asObject(h.rest(world.Bob, http.MethodPost, "/repos/acme/api/pulls", `{"title":"From a fork","head":"bob:main","base":"main","maintainer_can_modify":true}`)["head"])["sha"]
 	}); len(got) != 0 {

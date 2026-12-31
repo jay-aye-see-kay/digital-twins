@@ -35,7 +35,7 @@ func TestWriteLeavesTheSameContentAlone(t *testing.T) {
 	if mtime(t, path).Equal(old) {
 		t.Error("new content: the modification time didn't move")
 	}
-	got, err := os.ReadFile(path) //nolint:gosec // G304: the test's own temporary file
+	got, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

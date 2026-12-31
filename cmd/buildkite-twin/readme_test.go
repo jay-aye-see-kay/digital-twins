@@ -13,26 +13,23 @@ import (
 
 // do runs the commands of a document as they are written there, but for the ports, on a twin
 // started as it says, in a directory, and is the lines printed.
-func do(t *testing.T, s doccmds.Step, made, dir string) []string {
+func do(t *testing.T, s doccmds.Step, dir string) []string {
 	t.Helper()
-	if s.Before != "" {
-		bash(t, s.Before, dir)
-	}
-	twin := serveCommand(t, s.In(made, "../..")...)
+	twin := serveCommand(t, s.Args...)
 	defer twin.stop() // the next step's is another
 	addr := strings.TrimPrefix(twin.url, "http://")
 	script := strings.ReplaceAll(s.Script, "localhost:8081", addr)
 	if script == s.Script {
 		t.Fatalf("these aren't the document's commands:\n%s", script)
 	}
-	script = strings.ReplaceAll(script, "examples/buildkite run ", "examples/buildkite run -webhook-url http://"+testaddr.Free(t)+"/webhook ")
+	script = strings.ReplaceAll(script, "examples/buildkite run ", "examples/buildkite run --webhook-url http://"+testaddr.Free(t)+"/webhook ")
 	return strings.Split(strings.TrimSpace(bash(t, script, dir)), "\n")
 }
 
 func bash(t *testing.T, script, dir string) string {
 	t.Helper()
 	var stderr strings.Builder
-	cmd := exec.CommandContext(t.Context(), "bash", "-c", doccmds.Prelude+script) //nolint:gosec // G204: a document's own commands
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", doccmds.Prelude+script)
 	cmd.Dir, cmd.Stderr = dir, &stderr
 	out, err := cmd.Output()
 	if err != nil {
@@ -51,7 +48,7 @@ func TestREADME(t *testing.T) {
 	}
 	t.Run("a look around", func(t *testing.T) {
 		t.Parallel()
-		answers := do(t, steps[0], "", "../..")
+		answers := do(t, steps[0], "../..")
 		var build struct {
 			Number int    `json:"number"`
 			State  string `json:"state"`
@@ -62,7 +59,7 @@ func TestREADME(t *testing.T) {
 	})
 	t.Run("a backend and a report", func(t *testing.T) {
 		t.Parallel()
-		printed := strings.Join(do(t, steps[1], "", "../.."), "\n")
+		printed := strings.Join(do(t, steps[1], "../.."), "\n")
 		for _, want := range []string{
 			"https://buildkite.com/acme/web/builds/4: passed\nretried :jest: Tests\n",
 			"\n30 builds, 88 jobs\n",
@@ -84,8 +81,7 @@ func TestAWorldOfYourOwn(t *testing.T) {
 	if len(steps) != 1 {
 		t.Fatalf("the page starts %d twins", len(steps))
 	}
-	dir := t.TempDir()
-	answers := do(t, steps[0], dir, dir)
+	answers := do(t, steps[0], t.TempDir())
 	var build struct {
 		State string            `json:"state"`
 		Jobs  []json.RawMessage `json:"jobs"`

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 )
@@ -14,7 +14,7 @@ import (
 // docs/rest-pull-requests.md#writes): PUT
 // /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/dismissals
 // as a command handler (write.go) on the domain's review_dismissed
-// (prdomain.ReviewDismissed), the event a seed tells. Who may, and what may
+// (prdomain.ReviewDismissed), the event a story tells. Who may, and what may
 // be dismissed, are the domain's rules: someone with write, an approval or
 // a request for changes not dismissed yet, with a message. The review keeps
 // its body, verdict-less now: it reads DISMISSED in both APIs, stops

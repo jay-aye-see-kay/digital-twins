@@ -4,6 +4,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // An anonymous read answered from the shared cache: the earlier answer,
@@ -14,28 +17,28 @@ func TestAnonymousCache(t *testing.T) {
 
 	f := newManual(t)
 	const path = "/repos/acme/web"
-	private := `{"actor":"alice","type":"repo_visibility_changed","payload":{"repo":"acme/web","visibility":"private"}}`
+	private := write.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Private})
 
 	// Off by default: a read after the change sees it.
 	first := f.do(http.MethodGet, path, "", "")
 	if first.status != http.StatusOK || first.header.Get("Cache-Control") != "public, max-age=60, s-maxage=60" {
 		t.Fatalf("first read: %d %s", first.status, first.header.Get("Cache-Control"))
 	}
-	f.do(http.MethodPost, "/_twin/events", "", private)
+	f.tell(private)
 	if r := f.do(http.MethodGet, path, "", ""); r.status != http.StatusNotFound {
 		t.Fatalf("with the cache off: %d, want 404", r.status)
 	}
-	f.do(http.MethodPost, "/_twin/events", "", `{"actor":"alice","type":"repo_visibility_changed","payload":{"repo":"acme/web","visibility":"public"}}`)
+	f.tell(write.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Public}))
 
-	if r := f.do(http.MethodPost, "/_twin/consistency", "", `{"anonymous_cache":60}`); r.status != http.StatusOK {
+	if r := f.do(http.MethodPut, "/__control/consistency", "", `{"anonymous_cache":60}`); r.status != http.StatusOK {
 		t.Fatalf("set: %d %s", r.status, r.body)
 	}
 	cached := f.do(http.MethodGet, path, "", "")
-	if moved := f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"7s"}`); cached.header.Get("Date") != "Thu, 01 Jan 2026 00:01:00 GMT" ||
+	if moved := f.do(http.MethodPost, "/__control/clock", "", `{"advance":"7s"}`); cached.header.Get("Date") != "Thu, 01 Jan 2026 00:01:00 GMT" ||
 		moved.header.Get("Date") != "Thu, 01 Jan 2026 00:01:07 GMT" {
 		t.Fatalf("Date: %q, and once the clock has moved %q", cached.header.Get("Date"), moved.header.Get("Date"))
 	}
-	f.do(http.MethodPost, "/_twin/events", "", private)
+	f.tell(private)
 	again := f.do(http.MethodGet, path, "", "")
 	if again.status != http.StatusOK || again.body != cached.body {
 		t.Fatalf("7 s later: %d, want the cached 200 %s", again.status, again.body)
@@ -54,13 +57,13 @@ func TestAnonymousCache(t *testing.T) {
 	if r := f.do(http.MethodGet, path, "alice-token", ""); r.status != http.StatusOK || !strings.Contains(r.body, `"private":true`) || r.header.Get("Date") != "Thu, 01 Jan 2026 00:01:07 GMT" {
 		t.Errorf("alice: %d %s %s, want the private repository, now", r.status, r.header.Get("Date"), r.body)
 	}
-	// Once the entry is max-age old, the projection answers.
-	f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"53s"}`)
+	// Once the entry is max-age old, the state answers.
+	f.do(http.MethodPost, "/__control/clock", "", `{"advance":"53s"}`)
 	if r := f.do(http.MethodGet, path, "", ""); r.status != http.StatusNotFound {
 		t.Errorf("60 s after: %d, want 404", r.status)
 	}
 	// A 404 isn't cached: GitHub tags it no public cache.
-	f.do(http.MethodPost, "/_twin/events", "", `{"actor":"alice","type":"repo_visibility_changed","payload":{"repo":"acme/web","visibility":"public"}}`)
+	f.tell(write.By("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: orgdomain.Public}))
 	if r := f.do(http.MethodGet, path, "", ""); r.status != http.StatusOK {
 		t.Errorf("made public again: %d, want 200", r.status)
 	}

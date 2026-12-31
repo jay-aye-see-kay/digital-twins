@@ -25,7 +25,7 @@ func TestRefNamesMatchGit(t *testing.T) {
 		"refs/heads/a@b", "refs/heads/@{", "refs/heads/trailing/",
 	}
 	for _, n := range names {
-		gitOK := exec.CommandContext(t.Context(), "git", "check-ref-format", n).Run() == nil //nolint:gosec // G204: a test running git with names it chose
+		gitOK := exec.CommandContext(t.Context(), "git", "check-ref-format", n).Run() == nil
 		err := gitmodel.CheckRefName(n)
 		if (err == nil) != gitOK {
 			t.Errorf("%q: CheckRefName %v, git says valid=%v", n, err, gitOK)

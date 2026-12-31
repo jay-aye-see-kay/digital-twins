@@ -4,14 +4,16 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // makeAPIPrivate makes acme/api private, on a plan where its rules hold still.
 func (f *fixture) makeAPIPrivate() {
 	f.t.Helper()
-	f.append(`{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"team","space":976562499,"private_repos":999999,"seats":10}}
-{"actor":"owen","type":"repo_visibility_changed","payload":{"repo":"acme/api","visibility":"private"}}`)
+	f.tell(write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "team", Space: 976562499, PrivateRepos: 999999, Seats: 10}),
+		write.By("owen", orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Private}))
 }
 
 // TestAppsReadPublicRepositories: an installation token with no permission but metadata
@@ -23,8 +25,8 @@ func TestAppsReadPublicRepositories(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	_, in := f.readerApp()
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"bare","login":%q,"installation":%d,"permissions":{"metadata":"read"}}}`, world.AppBot, in.ID))
-	f.append(`{"actor":"twin","type":"token_issued","payload":{"token":"owen-all","login":"owen","scopes":["repo","read:org"]}}`)
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "bare", Login: world.AppBot, Installation: in.ID, Permissions: map[string]string{"metadata": "read"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "owen-all", Login: "owen", Scopes: []string{"repo", "read:org"}}))
 	head := shaOf(f, "head")
 	checkRun(f, "acme/api", head, "build", `,"conclusion":"success"`)
 	repository := func(selection string) string {

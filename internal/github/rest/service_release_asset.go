@@ -12,12 +12,12 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // A release's assets (card 358, docs/domain-releases.md#assets): the upload,
@@ -35,8 +35,8 @@ const (
 	// isn't there, so none is left "open" (or "starter", which the page on
 	// uploading names and the description doesn't).
 	assetState = "uploaded"
-	// noAssets is the answer of a twin that has nowhere to keep them.
-	noAssets = "release assets, by a twin that was made without a blob store"
+	// noAssets is the answer of a handler that was given no links to them.
+	noAssets = "the download of release assets, by a handler that was made without their links"
 )
 
 // acceptsOctetStream takes application/octet-stream out of an Accept header,
@@ -86,12 +86,12 @@ func bodyType(x *exchange, r *http.Request) {
 	r.Header.Set("Content-Type", mediaOctetStream)
 }
 
-func releasePage(r prproj.Release) string { return r.PageName() }
+func releasePage(r prdb.Release) string { return r.PageName() }
 
 // assetObj is an asset as REST shows it. browser_download_url is github.com's
 // path on the twin's own origin, as a clone's is, so that following it comes
 // back to the twin (docs/domain-releases.md#downloads).
-func (x *exchange) assetObj(repo string, rel prproj.Release, a prproj.ReleaseAsset) *obj {
+func (x *exchange) assetObj(repo string, rel prdb.Release, a prdb.ReleaseAsset) *obj {
 	return newObj().
 		set("url", x.repoAPI(repo)+"/releases/assets/"+strconv.FormatInt(a.ID, 10)).
 		set("browser_download_url", x.api+"/"+repo+"/releases/download/"+releasePage(rel)+"/"+a.Name).
@@ -103,8 +103,8 @@ func (x *exchange) assetObj(repo string, rel prproj.Release, a prproj.ReleaseAss
 }
 
 // assetsOf are all of a release's assets, as its body lists them.
-func (s *service) assetsOf(ctx context.Context, x *exchange, v auth.Viewer, repo string, rel prproj.Release) ([]*obj, error) {
-	list, err := s.pulls.ReleaseAssets(ctx, v, rel.RepoID, rel.ID, nil, projection.PageArgs{Size: prdomain.MaxReleaseAssets})
+func (s *service) assetsOf(ctx context.Context, x *exchange, v auth.Viewer, repo string, rel prdb.Release) ([]*obj, error) {
+	list, err := s.pulls.ReleaseAssets(ctx, v, rel.RepoID, rel.ID, nil, statedb.PageArgs{Size: prdomain.MaxReleaseAssets})
 	if err != nil {
 		return nil, fmt.Errorf("release %d's assets: %w", rel.ID, err)
 	}
@@ -117,10 +117,10 @@ func (s *service) assetsOf(ctx context.Context, x *exchange, v auth.Viewer, repo
 
 // assetOf is the asset an operation names, with its release, as the viewer
 // reads them: a draft's is a 404 to who can't push.
-func (s *service) assetOf(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, id int) (prproj.Release, prproj.ReleaseAsset, error) {
+func (s *service) assetOf(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, id int) (prdb.Release, prdb.ReleaseAsset, error) {
 	a, err := s.pulls.ReleaseAsset(ctx, v, r.ID, int64(id))
 	if err != nil {
-		return prproj.Release{}, a, releaseRead(x, err)
+		return prdb.Release{}, a, releaseRead(x, err)
 	}
 	rel, err := s.pulls.Release(ctx, v, r.ID, a.ReleaseID)
 	if err != nil {
@@ -129,7 +129,7 @@ func (s *service) assetOf(ctx context.Context, x *exchange, v auth.Viewer, r org
 	return rel, a, nil
 }
 
-func (x *exchange) asset(repo string, rel prproj.Release, a prproj.ReleaseAsset) (*oas.ReleaseAsset, error) {
+func (x *exchange) asset(repo string, rel prdb.Release, a prdb.ReleaseAsset) (*oas.ReleaseAsset, error) {
 	var out oas.ReleaseAsset
 	if err := decodeInto(x.assetObj(repo, rel, a), &out); err != nil {
 		return nil, err
@@ -195,10 +195,10 @@ func (s *service) ReposGetReleaseAsset(ctx context.Context, params oas.ReposGetR
 	return &oas.Found{}, nil
 }
 
-// assetRefusals are an asset write's answers to what the domain refuses: the
+// assetRefusals are an asset write's answers to what the check refuses: the
 // release's own, and the 422 of a name that is taken (believed: as GitHub's
 // clients report it).
-func (s *service) assetRefusals(x *exchange, r orgproj.Repo) refusals {
+func (s *service) assetRefusals(x *exchange, r orgdb.Repo) refusals {
 	out := s.releaseRefusals(x, r)
 	out.cases = append([]refusalCase{
 		{err: prdomain.ErrReleaseAssetTaken, answer: func() error {
@@ -239,26 +239,17 @@ func (s *service) ReposUploadReleaseAsset(ctx context.Context, req oas.ReposUplo
 		}
 		return nil, fmt.Errorf("read the asset: %w", err)
 	}
-	// A twin without a blob store still takes what fits in its event.
-	file := blob.NewRef(data)
-	if s.assetStore != nil {
-		var withdraw func()
-		file, withdraw = s.assetStore.Offer(data)
-		defer withdraw()
-	} else if !file.Inline() {
-		return nil, x.notImplemented(noAssets)
-	}
-	p := prdomain.ReleaseAssetUploaded{Repo: r.FullName(), Release: rel.ID, Name: params.Name.Value, ContentType: contentType, File: file}
+	p := prdomain.ReleaseAssetUploaded{Repo: r.FullName(), Release: rel.ID, Name: params.Name.Value, ContentType: contentType, File: blob.NewRef(data)}
 	if label := params.Label.Value; label != "" {
 		p.Label = &label
 	}
-	ev, err := s.commandEvent(x, v, p, s.assetRefusals(x, r))
+	w, err := s.commandWrite(x, v, p, s.assetRefusals(x, r))
 	if err != nil {
 		return nil, err
 	}
-	a, err := s.pulls.ReleaseAsset(ctx, v, r.ID, ev.Seq)
+	a, err := s.pulls.ReleaseAsset(ctx, v, r.ID, w.Seq)
 	if err != nil {
-		return nil, fmt.Errorf("asset %d after its upload: %w", ev.Seq, err)
+		return nil, fmt.Errorf("asset %d after its upload: %w", w.Seq, err)
 	}
 	return x.asset(r.FullName(), rel, a)
 }

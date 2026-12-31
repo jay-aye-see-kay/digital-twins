@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -20,13 +19,10 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 )
 
 const services = "/v2/organizations/acme/services"
@@ -86,7 +82,7 @@ func (r *receiver) heard() []received {
 	return out
 }
 
-// events are their names, with a job's step key and the state of the build.
+// writes are their names, with a job's step key and the state of the build.
 func events(all []received) string {
 	out := make([]string, len(all))
 	for i, one := range all {
@@ -106,16 +102,11 @@ func events(all []received) string {
 // deliver sends what is due, and gives how things stand.
 func (f *fixture) deliver() map[string]any {
 	f.t.Helper()
-	got := f.send(http.MethodPost, "/_twin/webhooks/deliver", "", "")
+	got := f.send(http.MethodPost, "/__control/webhooks/deliver", "", "")
 	if got.status != http.StatusOK {
 		f.t.Fatalf("deliver: %d %s", got.status, got.raw)
 	}
 	return got.object(f.t)
-}
-
-func (f *fixture) event(actor, kind, payload string) answer {
-	f.t.Helper()
-	return f.send(http.MethodPost, "/_twin/events", "", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload))
 }
 
 // hook makes a webhook over the API, with settings and what else its body has, and gives
@@ -143,9 +134,9 @@ func hearing(t *testing.T) pipedFixture {
 }
 
 // TestConsumerHearsItsBuilds: a backend adds a webhook, is told that it did, and hears a
-// build of two jobs with a block between: each event once, in the order of the log, with
-// the bodies that REST has.
-func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
+// build of two jobs with a block between: each event once, in the order of the writes, with the
+// bodies that REST has.
+func TestConsumerHearsItsBuilds(t *testing.T) {
 	t.Parallel()
 	h, bot := hearing(t), receive(t)
 	id := h.hook(allEvents(bot.url), "")
@@ -172,8 +163,8 @@ func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
 	h.tell("builds/create-build", gated, all, `{"commit":"HEAD","branch":"main","message":"<Ship> it"}`, http.StatusCreated)
 	do := func(kind string, job int, more, want string) {
 		t.Helper()
-		if got := h.event("twin", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"gated","build":1,"job":%d%s}`, job, more)); got.status != http.StatusOK {
-			t.Fatalf("%s: %d %s", kind, got.status, got.raw)
+		if err := h.makes("twin", payload(t, kind, fmt.Sprintf(`{"organization":"acme","pipeline":"gated","build":1,"job":%d%s}`, job, more))); err != nil {
+			t.Fatalf("%s: %v", kind, err)
 		}
 		done := h.deliver()
 		if done["settled"] != true || len(done["withheld"].([]any)) > 0 { //nolint:forcetypeassert // or it fails
@@ -207,8 +198,8 @@ func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
 // unblocks opens a block of a pipeline's first build.
 func (h pipedFixture) unblocks(pipeline string, job int) {
 	h.t.Helper()
-	if got := h.event(alice, "job_unblocked", fmt.Sprintf(`{"organization":"acme","pipeline":%q,"build":1,"job":%d}`, pipeline, job)); got.status != http.StatusOK {
-		h.t.Fatalf("opening job %d of %s: %d %s", job, pipeline, got.status, got.raw)
+	if err := h.makes(alice, builddomain.JobUnblocked{Organization: "acme", Pipeline: pipeline, Build: 1, Job: new(job)}); err != nil {
+		h.t.Fatalf("opening job %d of %s: %v", job, pipeline, err)
 	}
 }
 
@@ -295,8 +286,8 @@ func TestSignature(t *testing.T) {
 	t.Parallel()
 	h, bot := hearing(t), receive(t)
 	h.hook(strings.TrimSuffix(allEvents(bot.url), "}")+`,"token_mode":"signature"}`, "")
-	h.send(http.MethodPost, "/_twin/clock", "", `{"advance":"3h"}`)
-	before := h.send(http.MethodGet, "/_twin/webhooks", "", "").raw
+	h.send(http.MethodPost, "/__control/clock", "", `{"advance":"3h"}`)
+	before := h.send(http.MethodGet, "/__control/webhooks", "", "").raw
 	h.deliver()
 	heard := bot.heard()
 	if len(heard) != 1 || heard[0].header["X-Buildkite-Token"] != nil {
@@ -314,7 +305,7 @@ func TestSignature(t *testing.T) {
 		t.Error("it is valid for another time")
 	}
 	// The control plane shows it once there is one.
-	after := h.send(http.MethodGet, "/_twin/webhooks", "", "").raw
+	after := h.send(http.MethodGet, "/__control/webhooks", "", "").raw
 	if strings.Contains(before, "signature=") || !strings.Contains(after, sent) || strings.Contains(after, "xxx-yyy-zzz") {
 		t.Errorf("before:\n%s\nafter:\n%s", before, after)
 	}
@@ -322,7 +313,7 @@ func TestSignature(t *testing.T) {
 
 // TestFailures: one that is answered with a 500, one that nobody answers and one whose
 // target isn't allowed are recorded, each once, and never sent again. What came of them
-// is in the saved log, which sends nothing when it is loaded.
+// is kept.
 func TestFailures(t *testing.T) {
 	t.Parallel()
 	h, bot := hearing(t), receive(t)
@@ -336,52 +327,35 @@ func TestFailures(t *testing.T) {
 	if done["settled"] != true || len(done["delivered"].([]any)) != 2 { //nolint:forcetypeassert // or it fails
 		t.Errorf("%v", done)
 	}
-	h.send(http.MethodPost, "/_twin/clock", "", `{"advance":"240h"}`)
+	h.send(http.MethodPost, "/__control/clock", "", `{"advance":"240h"}`)
 	if again := h.deliver(); len(again["delivered"].([]any)) > 0 || again["next_due"] != nil { //nolint:forcetypeassert // as above
 		t.Errorf("sent again: %v", again)
 	}
 	if got := events(bot.heard()); got != "ping" {
 		t.Errorf("heard %s", got)
 	}
-	log := h.send(http.MethodGet, "/_twin/events", "", "").raw
+	log := controltest.Lines(h.wrote(0)...)
 	for _, want := range []string{
 		`"ended":"answered","status":500,"headers":[{"name":"Content-Length","value":"13"},{"name":"Content-Type","value":"text/plain; charset=utf-8"},{"name":"X-Content-Type-Options","value":"nosniff"},{"name":"X-Why","value":"tired"}],"body":"out of order\n","duration":0}`,
 		`"ended":"refused","duration":0}`,
 	} {
 		if strings.Count(log, want) != 1 {
-			t.Errorf("the log lacks %s:\n%s", want, log)
+			t.Errorf("the writes lack %s:\n%s", want, log)
 		}
 	}
-	listed := h.send(http.MethodGet, "/_twin/webhooks", "", "").raw
+	listed := h.send(http.MethodGet, "/__control/webhooks", "", "").raw
 	if strings.Contains(listed, "xxx-yyy-zzz") || !strings.Contains(listed, `"X-Buildkite-Token":"********"`) || !strings.Contains(listed, `"response":{"headers":[`) {
 		t.Errorf("listed as %s", listed)
 	}
-	again := load(t, []byte(log), manualAt(t, h.twin.ReadClock().Now))
-	replayed := again.send(http.MethodGet, "/_twin/webhooks", "", "").raw
-	if origin := strings.NewReplacer(h.url, "bk", again.url, "bk"); origin.Replace(replayed) != origin.Replace(listed) {
-		t.Errorf("the saved log has\n%s\nwant\n%s", replayed, listed)
-	}
-	if again.deliver(); len(bot.heard()) > 0 {
-		t.Error("the load sent something")
-	}
 	// Only the twin records what came of one, and only of one there is.
-	if got := h.event("twin", "webhook_delivery_attempted", `{"delivery":1001,"ended":"timed_out","duration":0}`); got.status != http.StatusUnprocessableEntity {
-		t.Errorf("told of an attempt: %d %s", got.status, got.raw)
+	if err := h.makes("twin", hookdomain.DeliveryAttempted{Delivery: 1001, Ended: hookdomain.TimedOut}); err == nil {
+		t.Error("told of an attempt")
 	}
 
 	h.hook(`{"url":"http://192.0.2.1/","token":"t","events":["ping"]}`, "")
-	if blocked := h.deliver(); blocked["settled"] != false || !strings.Contains(fmt.Sprint(blocked["blocked"]), "-webhook-allow 192.0.2.1:80") {
+	if blocked := h.deliver(); blocked["settled"] != false || !strings.Contains(fmt.Sprint(blocked["blocked"]), "--webhook-allow 192.0.2.1:80") {
 		t.Errorf("one that isn't allowed: %v", blocked)
 	}
-}
-
-func manualAt(t *testing.T, at time.Time) *clock.Clock {
-	t.Helper()
-	clk, err := clock.NewManual(at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return clk
 }
 
 // TestTimeout: on a wall clock the twin sends by itself, and hangs up on who takes longer
@@ -395,11 +369,7 @@ func TestTimeout(t *testing.T) {
 		<-r.Context().Done()
 	}
 	limits := make(chan time.Duration, 8)
-	seed, err := base().JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := loadConfig(t, twin.Config{Clock: clock.NewWall(), Rand: rng.New(1), Seed: bytes.NewReader(seed), Timers: func(d time.Duration, fire func()) (stop func()) {
+	f := loadConfig(t, twin.Config{Clock: clock.NewWall(), From: imageOf(t, base()), Timers: func(d time.Duration, fire func()) (stop func()) {
 		if d > time.Minute { // the test's own wait
 			return clock.RealTimers(d, fire)
 		}
@@ -416,17 +386,19 @@ func TestTimeout(t *testing.T) {
 	}})
 	ended := make(chan error, 1)
 	go func() { ended <- f.twin.Outbox().KeepDelivering(t.Context()) }()
-	f.event(alice, "notification_service_created", `{"organization":"acme","provider":"webhook","url":"`+bot.url+`","token":"t","events":["ping"]}`)
+	if err := f.makes(alice, hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", URL: new(bot.url), Token: new("t"), Events: []string{"ping"}}); err != nil {
+		t.Fatal(err)
+	}
 	<-hung
 	if d := <-limits; d != 10*time.Second {
 		t.Errorf("there is %s to answer", d)
 	}
 	close(passed)
-	if got := f.send(http.MethodPost, "/_twin/webhooks/wait", "", `{"settled":true,"timeout":120}`); got.status != http.StatusOK {
+	if got := f.send(http.MethodPost, "/__control/webhooks/wait", "", `{"timeout":120}`); got.status != http.StatusOK {
 		t.Errorf("%d %s", got.status, got.raw)
 	}
-	if got := f.send(http.MethodGet, "/_twin/events", "", "").raw; strings.Count(got, `"type":"webhook_delivery_attempted"`) != 1 || !strings.Contains(got, `"ended":"timed_out"`) {
-		t.Errorf("the log has %s", got)
+	if got := controltest.Lines(f.wrote(0)...); strings.Count(got, " webhook_delivery_attempted ") != 1 || !strings.Contains(got, `"ended":"timed_out"`) {
+		t.Errorf("it wrote %s", got)
 	}
 	if got := events(bot.heard()); got != "ping" {
 		t.Errorf("heard %s", got)
@@ -454,8 +426,8 @@ func TestAgentEvents(t *testing.T) {
 		{"agent:acme/ci-1", "job_started", `"pipeline":"first","build":1,"job":0`, "job.started(<nil>) build.running(running)"},
 		{"twin", "agent_lost", `"agent":"ci-1"`, "agent.lost job.finished(<nil>) build.finished(failed)"},
 	} {
-		if got := h.event(c.actor, c.kind, `{"organization":"acme",`+c.payload+`}`); got.status != http.StatusOK {
-			t.Fatalf("%s: %d %s", c.kind, got.status, got.raw)
+		if err := h.makes(c.actor, payload(t, c.kind, `{"organization":"acme",`+c.payload+`}`)); err != nil {
+			t.Fatalf("%s: %v", c.kind, err)
 		}
 		h.deliver()
 		heard := bot.heard()
@@ -477,8 +449,8 @@ func TestAgentEvents(t *testing.T) {
 	}
 }
 
-// TestWhoHears: by events, pipelines, clusters, branches and queues.
-func TestWhoHears(t *testing.T) { //nolint:funlen // a table
+// TestWhoHears: by writes, pipelines, clusters, branches and queues.
+func TestWhoHears(t *testing.T) {
 	t.Parallel()
 	h := built(t, func(w *story.World, acme *story.Organization) {
 		acme.Cluster("Mac", "macs").Pipeline("Phone", "Mac", repo, "steps: [{command: xcode}]")
@@ -526,8 +498,11 @@ func TestWhoHears(t *testing.T) { //nolint:funlen // a table
 	for _, b := range [][2]string{{"first", "main"}, {"first", "dev"}, {"phone", "main"}} {
 		h.tell("builds/create-build", pipelines+"/"+b[0]+"/builds", all, `{"commit":"HEAD","branch":"`+b[1]+`"}`, http.StatusCreated)
 	}
-	h.event(alice, "agent_connected", `{"organization":"acme","name":"ci-1","cluster":"Linux"}`)
-	h.event(alice, "agent_connected", `{"organization":"acme","name":"mac-1","cluster":"Mac"}`)
+	for _, a := range [][2]string{{"ci-1", "Linux"}, {"mac-1", "Mac"}} {
+		if err := h.makes(alice, builddomain.AgentConnected{Organization: "acme", Name: a[0], Cluster: a[1]}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	done := h.deliver()
 	// A webhook of some pipelines may or may not hear of agents: no page says.
 	if withheld, _ := done["withheld"].([]any); len(withheld) != 2 || !strings.Contains(fmt.Sprint(withheld[0]), "K66") {
@@ -550,7 +525,7 @@ func TestWhoHears(t *testing.T) { //nolint:funlen // a table
 
 // TestNotificationServices: a webhook made with the body of the page's example is its
 // example, and is read, changed, turned off and removed as the page has it.
-func TestNotificationServices(t *testing.T) { //nolint:funlen // one service's life
+func TestNotificationServices(t *testing.T) {
 	t.Parallel()
 	h := piped(t)
 	made := h.tell("notification-services/create-notification-service", services, all, `{"provider": "webhook", "description": "Deploy notifications",
@@ -570,7 +545,7 @@ func TestNotificationServices(t *testing.T) { //nolint:funlen // one service's l
 		}
 	}
 	h.want(h.ask("notification-services/get-notification-service", at, all, http.StatusOK), made.raw)
-	before := h.twin.Status().Seq
+	before := h.seq()
 	send := func(fields ...string) string {
 		t.Helper()
 		body := map[string]any{}
@@ -585,8 +560,8 @@ func TestNotificationServices(t *testing.T) { //nolint:funlen // one service's l
 	}
 	// "a get-update round trip does not overwrite secrets", and here records nothing.
 	h.want(h.tell("notification-services/update-notification-service", at, all, send("description", "scope", "scope_uuids", "branch_configuration", "build_states", "settings"), http.StatusOK), made.raw)
-	if after := h.twin.Status().Seq; after != before {
-		t.Errorf("sent back, it made %d events", after-before)
+	if after := h.seq(); after != before {
+		t.Errorf("sent back, it made %d writes", after-before)
 	}
 
 	first := fmt.Sprint(h.ask("pipelines/get-pipeline", pipelines+"/first", all, http.StatusOK).object(t)["id"])
@@ -629,7 +604,7 @@ func TestBadServices(t *testing.T) {
 	t.Parallel()
 	h := piped(t)
 	id := h.hook(`{"url":"http://127.0.0.1:1/","token":"t","events":["ping"]}`, "")
-	before := h.twin.Status().Seq
+	before := h.seq()
 	const whole = `"url":"http://x/","token":"t","events":["ping"]`
 	for _, c := range []struct{ body, want string }{
 		{`{"settings":{}}`, "Provider can't be blank"},
@@ -666,48 +641,23 @@ func TestBadServices(t *testing.T) {
 	}
 	h.want(h.tell("notification-services/update-notification-service", services+"/"+id, all, `{"settings":{"version":2}}`, http.StatusUnprocessableEntity), `{"message":"Validation failed: Settings version can't be downgraded"}`)
 	h.want(h.tell("notification-services/update-notification-service", services+"/"+id, all, `{"provider":"slack","settings":{"theme":"text"}}`, http.StatusUnprocessableEntity), `{"message":"Validation failed: Provider can't be changed"}`)
-	if after := h.twin.Status().Seq; after != before {
-		t.Errorf("refusals made %d events", after-before)
+	if after := h.seq(); after != before {
+		t.Errorf("refusals made %d writes", after-before)
 	}
-	// An event is held to the same.
-	for payload, want := range map[string]string{
+	// A write is held to the same.
+	for said, want := range map[string]string{
 		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["build.started"]}`:                                      "settings.events[0] is not included in the list",
-		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"scope":"some_projects","pipelines":["nope"]}`:  `no pipeline \"nope\"`,
-		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"scope":"some_clusters","clusters":["nope"]}`:   `no cluster \"nope\"`,
-		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"queues":[{"cluster":"Linux","queue":"nope"}]}`: `no queue \"nope\"`,
+		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"scope":"some_projects","pipelines":["nope"]}`:  `no pipeline "nope"`,
+		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"scope":"some_clusters","clusters":["nope"]}`:   `no cluster "nope"`,
+		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"queues":[{"cluster":"Linux","queue":"nope"}]}`: `no queue "nope"`,
 		`{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"],"clusters":["Linux"]}`:                          "scope_uuids must be of what the scope is about",
 	} {
-		if got := h.event(alice, "notification_service_created", payload); got.status != http.StatusUnprocessableEntity || !strings.Contains(got.raw, want) {
-			t.Errorf("%s: %d %s", payload, got.status, got.raw)
+		if err := h.makes(alice, payload(t, "notification_service_created", said)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", said, err)
 		}
 	}
-	if got := h.event("twin", "notification_service_created", `{"organization":"acme","provider":"webhook","url":"http://x/","token":"t","events":["ping"]}`); got.status == http.StatusOK {
+	if err := h.makes("twin", hookdomain.ServiceCreated{Organization: "acme", Provider: "webhook", URL: new("http://x/"), Token: new("t"), Events: []string{"ping"}}); err == nil {
 		t.Error("the harness made one, and a webhook always says who did")
-	}
-}
-
-// TestPastWebhooks: what a seed tells of is announced to nobody, unless it is asked for.
-func TestPastWebhooks(t *testing.T) {
-	t.Parallel()
-	bot := receive(t)
-	h := built(t, func(w *story.World, acme *story.Organization) {
-		acme.Webhook(bot.url, "t", hookdomain.EventBuildFinished, hookdomain.EventJobFinished)
-		acme.Pipeline("Waits", "Linux", repo, "steps: [{command: a, key: a}, wait, {command: b, key: b, skip: true}]")
-		acme.Build("waits", "main", "HEAD", "Past").Run(0, 0)
-		w.Do(alice, pipedomain.PipelineUpdated{Organization: "acme", Pipeline: "waits", Name: new("Later")})
-	})
-	if done := h.deliver(); done["settled"] != true || len(bot.heard()) > 0 {
-		t.Errorf("a seed's: %v", done)
-	}
-	got := h.send(http.MethodPost, "/_twin/webhooks/deliver", "", `{"from_sequence":1}`).object(t)
-	heard := bot.heard()
-	// As they were when it happened: the pipeline had its first name. That a wait is over is told
-	// or not, as no page says.
-	if events(heard) != "job.finished(b) job.finished(a) build.finished(passed)" || heard[0].body["pipeline"].(map[string]any)["slug"] != "waits" { //nolint:forcetypeassert // or it fails
-		t.Errorf("asked for: %s, %v", events(heard), got)
-	}
-	if listed := h.send(http.MethodGet, "/_twin/webhooks", "", "").raw; strings.Count(listed, "(K62)") != 1 {
-		t.Errorf("the wait: %s", listed)
 	}
 }
 
@@ -726,8 +676,8 @@ func TestRetriesAndTimeouts(t *testing.T) {
 		if kind == "job_retried" {
 			actor = alice
 		}
-		if got := h.event(actor, kind, fmt.Sprintf(`{"organization":"acme","pipeline":"flaky","build":1,"job":%d%s}`, job, more)); got.status != http.StatusOK {
-			t.Fatalf("%s: %d %s", kind, got.status, got.raw)
+		if err := h.makes(actor, payload(t, kind, fmt.Sprintf(`{"organization":"acme","pipeline":"flaky","build":1,"job":%d%s}`, job, more))); err != nil {
+			t.Fatalf("%s: %v", kind, err)
 		}
 		h.deliver()
 		heard := bot.heard()
@@ -760,7 +710,7 @@ func TestRetriesAndTimeouts(t *testing.T) {
 	}
 	tell("job_accepted", 2, "", "")
 	tell("job_started", 2, "", "job.started(a)")
-	h.send(http.MethodPost, "/_twin/clock", "", `{"advance":"2m"}`)
+	h.send(http.MethodPost, "/__control/clock", "", `{"advance":"2m"}`)
 	h.deliver()
 	if got := events(bot.heard()); got != "job.finished(a) build.finished(failed)" {
 		t.Errorf("a timeout: %s", got)
@@ -777,7 +727,7 @@ func TestALifetimeAtABlock(t *testing.T) {
 	h.tell("builds/create-build", pipelines+"/gated/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
 	h.deliver()
 	bot.heard()
-	h.send(http.MethodPost, "/_twin/clock", "", `{"advance":"721h"}`)
+	h.send(http.MethodPost, "/__control/clock", "", `{"advance":"721h"}`)
 	h.deliver()
 	// The other is told of, in whichever way it ended.
 	if got := events(bot.heard()); strings.Contains(got, "blocked") || strings.Contains(got, "(passed") || !strings.Contains(got, "build.finished(") {
@@ -810,68 +760,12 @@ func TestScheduledOnce(t *testing.T) {
 			Pipeline("Up", "Linux", repo, "steps: [{command: up, key: up}, {command: late, key: late}]")
 	})
 	h.tell("builds/create-build", pipelines+"/up/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
-	for _, event := range []string{
-		`"type":"job_accepted","payload":{`, `"type":"job_started","payload":{`,
-		`"type":"steps_uploaded","payload":{"definition":"steps: [wait]",`, `"type":"job_finished","payload":{"exit_status":0,`,
-	} {
-		if got := h.send(http.MethodPost, "/_twin/events", "", `{"actor":"twin",`+event+`"organization":"acme","pipeline":"up","build":1,"job":0}}`); got.status != http.StatusOK {
-			t.Fatalf("%s: %d %s", event, got.status, got.raw)
-		}
+	for _, step := range [][2]string{{"job_accepted"}, {"job_started"}, {"steps_uploaded", `,"definition":"steps: [wait]"`}, {"job_finished", `,"exit_status":0`}} {
+		h.tellWrite("twin", step[0], `{"organization":"acme","pipeline":"up","build":1,"job":0`+step[1]+`}`)
 	}
 	done := h.deliver()
 	if got := events(bot.heard()); got != "job.scheduled(up) job.scheduled(late)" || strings.Count(fmt.Sprint(done["withheld"]), "K68") != 1 {
 		t.Errorf("heard %s, withheld %v", got, done["withheld"])
-	}
-}
-
-// TestBodiesMadeLater: the body of a webhook that is past as the log is loaded is made as it is
-// listed, and is what it is when the same event comes later and it is made at once.
-func TestBodiesMadeLater(t *testing.T) {
-	t.Parallel()
-	w := base().Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()})
-	acme := w.TheOrganization("acme", alice)
-	acme.Cluster("Linux", "small", "big").Webhook("http://127.0.0.1:1/", "t", hookdomain.Events()...).
-		Pipeline("CI", "Linux", repo, ciSteps).Agent("ci-1", "Linux")
-	acme.Build("ci", "main", "HEAD", "<One> & é").By("ci-1").Accept(0).Start(0)
-	acme.TheBuild("ci", 1).By("ci-1").Finish(0, 0)
-	w.Do(alice, pipedomain.PipelineUpdated{Organization: "acme", Pipeline: "ci", Name: new("Checks"), Configuration: new("steps: [{command: other}]")})
-	acme.Build("checks", "dev", "HEAD", "Two")
-	acme.TheBuild("checks", 2).By("ci-1").Accept(0).Start(0)
-	w.Do("twin", builddomain.AgentLost{Organization: "acme", Agent: "ci-1"})
-	w.Do(alice, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "checks"})
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	listed := func(from time.Time) []map[string]any {
-		t.Helper()
-		cfg := twin.Config{Clock: manualAt(t, from), Rand: rng.New(1), Seed: bytes.NewReader(seed), Webhooks: rest.NewWebhookBodies("http://bk.test")}
-		tw, err := twin.New(cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer tw.Close() //nolint:errcheck // a test's
-		if _, dropped, err := tw.SetClock(newYear().Add(time.Hour)); err != nil || len(dropped) > 0 {
-			t.Fatal(dropped, err)
-		}
-		calls, err := tw.Outbox().Read()
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := make([]map[string]any, len(calls))
-		for i, c := range calls {
-			out[i] = map[string]any{"id": c.ID, "headers": c.Headers, "body": string(c.Body), "reason": c.Reason}
-		}
-		return out
-	}
-	later, atOnce := listed(newYear().Add(time.Hour)), listed(newYear())
-	if len(later) < 15 || !reflect.DeepEqual(later, atOnce) {
-		t.Errorf("%d made later:\n%v\n%d made at once:\n%v", len(later), later, len(atOnce), atOnce)
-	}
-	for _, one := range later {
-		if one["body"] == "" == (one["reason"] == "") {
-			t.Errorf("no body, or one for nothing: %v", one)
-		}
 	}
 }
 

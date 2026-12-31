@@ -1,58 +1,109 @@
 // Package pipedomain is the domain of clusters, their queues, and pipelines. Its
 // rules are in docs/buildkite.md, "Clusters, queues and pipelines".
 //
-// Every event is by an administrator of the organisation, and never the harness:
+// Every write is by an administrator of the organisation, and never the harness:
 // Buildkite says who made each thing and who paused a queue, and that is always a
-// user. An event names a cluster and a pipeline as a person would, by its name and
-// its slug, as they are at that point of the log.
+// user. A write names a cluster and a pipeline as a person would, by its name and
+// its slug, as they are by then.
 package pipedomain
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Domain checks the events of this package. Create one with New.
-type Domain struct {
-	org       *orgdomain.Domain
-	clusters  map[clusterName]*cluster
-	numbered  []*cluster // by their numbers, less 1
-	pipelines map[pipelineSlug]*pipeline
-	made      int                  // pipelines, those deleted too
-	there     map[int]pipelineSlug // where those are that weren't, by their numbers
-	deleted   func(id int)         // OnDelete
-	last      time.Time            // of this domain's events
+// Module returns the module, after orgdomain's.
+func Module() statedb.Module {
+	return statedb.Module{
+		Name:   "pipelines",
+		Schema: schema(),
+		// Each is for an administrator of its organisation.
+		Check: func(db statedb.DB, w write.Write) error {
+			return orgdomain.RequireAdministrator(db, w, w.Payload.(interface{ organization() string }).organization()) //nolint:forcetypeassert // each of them has one
+		},
+		Writes: []statedb.Change{
+			statedb.Checked(checkClusterCreated, applyClusterCreated),
+			statedb.Checked(checkClusterUpdated, applyClusterUpdated),
+			statedb.Checked(checkQueueCreated, applyQueueCreated),
+			statedb.Checked(checkQueueDispatchPaused, applyQueueDispatchPaused),
+			statedb.Checked(checkQueueDispatchResumed, applyQueueDispatchResumed),
+			statedb.Checked(checkPipelineCreated, applyPipelineCreated),
+			statedb.Checked(checkPipelineUpdated, applyPipelineUpdated),
+			statedb.Checked(checkPipelineArchived, applyPipelineArchived),
+			statedb.Checked(checkPipelineUnarchived, applyPipelineUnarchived),
+			statedb.Checked(checkPipelineDeleted, applyPipelineDeleted),
+		},
+	}
 }
 
-type clusterName struct{ organization, name string }
-
-type cluster struct {
-	id           int             // from 1, in the order they were made
-	paused       map[string]bool // each queue, by its key: whether dispatch is paused
-	different    map[string]bool // each queue whose retries go to another agent (PreferDifferent)
-	defaultQueue string          // its key, or empty
-}
-
-type pipelineSlug struct{ organization, slug string }
-
-type pipeline struct {
-	Buildable // but for its cluster's part, which is the cluster's
-
-	id       int // from 1, in the order they were made
-	name     string
-	cluster  *cluster // nil for none
-	settings Settings
-}
-
-var _ eventlog.Domain = (*Domain)(nil)
-
-// New returns a Domain with nothing in it, that asks org who there is.
-func New(org *orgdomain.Domain) *Domain {
-	return &Domain{org: org, clusters: map[clusterName]*cluster{}, pipelines: map[pipelineSlug]*pipeline{}, there: map[int]pipelineSlug{}, deleted: func(int) {}}
+// schema has the tables. The columns that end in _key are the ones before them in lower
+// case, to be ordered by and looked in.
+func schema() []string { //nolint:funlen // its tables
+	return []string{
+		`CREATE TABLE clusters (
+			id INTEGER PRIMARY KEY,
+			uuid TEXT NOT NULL UNIQUE,
+			organization_id INTEGER NOT NULL REFERENCES organizations (id),
+			name TEXT NOT NULL,
+			name_key TEXT NOT NULL,
+			description TEXT,
+			emoji TEXT,
+			color TEXT,
+			default_queue_id INTEGER, -- of queues, which refer back
+			created_at TEXT NOT NULL,
+			created_by INTEGER NOT NULL REFERENCES users (id),
+			UNIQUE (organization_id, name)
+		) STRICT`,
+		`CREATE TABLE queues (
+			id INTEGER PRIMARY KEY,
+			uuid TEXT NOT NULL UNIQUE,
+			cluster_id INTEGER NOT NULL REFERENCES clusters (id),
+			key TEXT NOT NULL,
+			description TEXT,
+			retry_agent_affinity TEXT NOT NULL,
+			paused_at TEXT, -- null unless dispatch is paused
+			paused_by INTEGER REFERENCES users (id),
+			paused_note TEXT,
+			created_at TEXT NOT NULL,
+			created_by INTEGER NOT NULL REFERENCES users (id),
+			UNIQUE (cluster_id, key)
+		) STRICT`,
+		`CREATE TABLE pipelines (
+			id INTEGER PRIMARY KEY,
+			uuid TEXT NOT NULL UNIQUE,
+			organization_id INTEGER NOT NULL REFERENCES organizations (id),
+			cluster_id INTEGER REFERENCES clusters (id),
+			slug TEXT NOT NULL,
+			name TEXT NOT NULL,
+			name_key TEXT NOT NULL,
+			repository TEXT NOT NULL,
+			repository_key TEXT NOT NULL,
+			configuration TEXT NOT NULL,
+			description TEXT,
+			emoji TEXT,
+			color TEXT,
+			default_branch TEXT NOT NULL,
+			branch_configuration TEXT,
+			allow_rebuilds INTEGER NOT NULL,
+			skip_queued_branch_builds INTEGER NOT NULL,
+			skip_queued_branch_builds_filter TEXT,
+			cancel_running_branch_builds INTEGER NOT NULL,
+			cancel_running_branch_builds_filter TEXT,
+			default_command_step_timeout INTEGER,
+			maximum_command_step_timeout INTEGER,
+			tags TEXT NOT NULL, -- a JSON list
+			provider_settings TEXT NOT NULL, -- a JSON object
+			created_at TEXT NOT NULL,
+			created_by INTEGER NOT NULL REFERENCES users (id),
+			archived_at TEXT,
+			UNIQUE (organization_id, slug)
+		) STRICT`,
+		`CREATE INDEX pipelines_by_name ON pipelines (organization_id, name)`,
+	}
 }
 
 // The kinds of refusal that are rules of this domain's. What isn't a valid value is a
@@ -68,96 +119,58 @@ const (
 )
 
 func noCluster(organization, name string) refusal.Reason {
-	return refusal.Reason{Kind: NoCluster, Words: fmt.Sprintf("%s has no cluster %q", organization, name), As: eventlog.ErrReference}
+	return refusal.Reason{Kind: NoCluster, Words: fmt.Sprintf("%s has no cluster %q", organization, name), As: write.ErrReference}
 }
 
-// payload is an event of this domain.
-type payload interface {
-	eventlog.Payload
-	organization() string
-	check(d *Domain) error
-	apply(d *Domain)
-}
+// The rows that a write names, by what it names them with.
+const (
+	organizationID = `(SELECT id FROM organizations WHERE slug = ?)`
+	userID         = `(SELECT id FROM users WHERE email_key = ?)`
+	clusterID      = `(SELECT id FROM clusters WHERE organization_id = ` + organizationID + ` AND name = ?)`
+	thePipeline    = ` WHERE organization_id = ` + organizationID + ` AND slug = ?`
+)
 
-func payloads() []payload {
-	return []payload{
-		ClusterCreated{}, ClusterUpdated{}, QueueCreated{}, QueueDispatchPaused{}, QueueDispatchResumed{},
-		PipelineCreated{}, PipelineUpdated{}, PipelineArchived{}, PipelineUnarchived{}, PipelineDeleted{},
+// ClusterID is the ID of an organisation's cluster, by its name.
+func ClusterID(db statedb.DB, organization, name string) (id int64, err error) {
+	if !db.Get(`SELECT id FROM clusters WHERE organization_id = `+organizationID+` AND name = ?`, []any{organization, name}, &id) {
+		return 0, refusal.Because(noCluster(organization, name))
 	}
+	return id, nil
 }
 
-// Payloads implements eventlog.Domain.
-func (*Domain) Payloads() []eventlog.Payload {
-	all := payloads()
-	out := make([]eventlog.Payload, len(all))
-	for i, p := range all {
-		out[i] = p
-	}
-	return out
-}
-
-// Check implements eventlog.Domain.
-func (d *Domain) Check(ev eventlog.Event) error {
-	p, ok := ev.Payload.(payload)
-	if !ok {
-		return fmt.Errorf("%w: %s", eventlog.ErrUnknownType, ev.Type())
-	}
-	if err := d.org.RequireAdministrator(ev, p.organization()); err != nil {
-		return err //nolint:wrapcheck // it says what it is
-	}
-	return p.check(d)
-}
-
-// Apply implements eventlog.Domain.
-func (d *Domain) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(payload); ok {
-		d.last = ev.At
-		p.apply(d)
-	}
-}
-
-// Last is the time of the last event of this domain's.
-func (d *Domain) Last() time.Time { return d.last }
-
-// OnDelete has the domain of builds called with the number of each pipeline that is deleted.
-func (d *Domain) OnDelete(gone func(id int)) { d.deleted = gone }
-
-func (d *Domain) cluster(organization, name string) (*cluster, error) {
-	c := d.clusters[clusterName{organization, name}]
-	if c == nil {
-		return nil, refusal.Because(noCluster(organization, name))
-	}
-	return c, nil
-}
-
-// queue is whether a queue's dispatch is paused.
-func (d *Domain) queue(organization, name, key string) (paused bool, err error) {
-	c, err := d.cluster(organization, name)
+// queue is a queue of a cluster by its key, and whether its dispatch is paused.
+func queue(db statedb.DB, organization, name, key string) (id int64, paused bool, err error) {
+	cluster, err := ClusterID(db, organization, name)
 	if err != nil {
-		return false, err
+		return 0, false, err
 	}
-	paused, ok := c.paused[key]
-	if !ok {
-		return false, refusal.Because(refusal.Reason{Kind: NoQueue, Words: fmt.Sprintf("%s's cluster %q has no queue %q", organization, name, key), As: eventlog.ErrReference})
+	if !db.Get(`SELECT id, paused_at IS NOT NULL FROM queues WHERE cluster_id = ? AND key = ?`, []any{cluster, key}, &id, &paused) {
+		return 0, false, refusal.Because(refusal.Reason{Kind: NoQueue, Words: fmt.Sprintf("%s's cluster %q has no queue %q", organization, name, key), As: write.ErrReference})
 	}
-	return paused, nil
+	return id, paused, nil
 }
 
-func (d *Domain) pipeline(organization, slug string) (*pipeline, error) {
-	p := d.pipelines[pipelineSlug{organization, slug}]
-	if p == nil {
-		return nil, refusal.Because(refusal.Reason{Kind: NoPipeline, Words: fmt.Sprintf("%s has no pipeline %q", organization, slug), As: eventlog.ErrReference})
+// QueueID is the ID of the queue that an agent of a cluster is in: that of its queue tag, or
+// the cluster's default one. An agent that has neither "will fail to connect"
+// (docs/buildkite.md, B43).
+func QueueID(db statedb.DB, organization, cluster, key string) (id int64, err error) {
+	in, err := ClusterID(db, organization, cluster)
+	if err != nil {
+		return 0, err
 	}
-	return p, nil
+	if key == "" && !db.Get(`SELECT default_queue_id FROM clusters WHERE id = ? AND default_queue_id IS NOT NULL`, []any{in}, &id) {
+		return 0, fmt.Errorf("%w: the agent has no queue tag, and cluster %q no default queue", write.ErrInvalid, cluster)
+	}
+	if key != "" {
+		id, _, err = queue(db, organization, cluster, key)
+	}
+	return id, err
 }
 
-// taken is what an organisation's pipelines have, but for one of them.
-func (d *Domain) taken(organization, but string) Taken {
-	t := Taken{Names: map[string]bool{}, Slugs: map[string]bool{}}
-	for at, p := range d.pipelines {
-		if at.organization == organization && at.slug != but {
-			t.Names[p.name], t.Slugs[at.slug] = true, true
-		}
+// PipelineID is the ID of an organisation's pipeline, by its slug.
+func PipelineID(db statedb.DB, organization, slug string) (id int64, err error) {
+	if !db.Get(`SELECT id FROM pipelines`+thePipeline, []any{organization, slug}, &id) {
+		return 0, refusal.Because(refusal.Reason{Kind: NoPipeline, Words: fmt.Sprintf("%s has no pipeline %q", organization, slug), As: write.ErrReference})
 	}
-	return t
+	return id, nil
 }

@@ -1,9 +1,7 @@
 package server_test
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,11 +14,7 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 const orgJobs = "/v2/organizations/acme/jobs/"
@@ -132,7 +126,7 @@ func TestUnfinishedLogs(t *testing.T) {
 	}
 	tell := func(kind, more string) {
 		t.Helper()
-		h.tellEvent("twin", kind, `{"organization":"acme","pipeline":"one","build":1,"job":0`+more+`}`, http.StatusOK)
+		h.tellWrite("twin", kind, `{"organization":"acme","pipeline":"one","build":1,"job":0`+more+`}`)
 	}
 	tell("job_accepted", "")
 	tell("job_started", "")
@@ -173,7 +167,7 @@ func (p *pattern) Read(b []byte) (int, error) {
 
 // TestLargeLogs: a log of megabytes is put as a blob, and is sent with nobody waiting for
 // whoever reads it slowly.
-func TestLargeLogs(t *testing.T) { //nolint:funlen // one story
+func TestLargeLogs(t *testing.T) {
 	t.Parallel()
 	const lines, each = 400_000, 39
 	hash := digest.Canonical.Digester()
@@ -186,17 +180,18 @@ func TestLargeLogs(t *testing.T) { //nolint:funlen // one story
 	h.report(2, 0, "accepted")
 	h.report(2, 0, "started")
 	finish := fmt.Sprintf(`{"organization":"acme","pipeline":"ci","build":2,"job":0,"exit_status":0,"log":{"digest":%q,"size":%d}}`, hash.Digest(), lines*each)
-	if got := h.tellEvent("twin", "job_finished", finish, http.StatusUnprocessableEntity); !strings.Contains(got, string(hash.Digest())) || !strings.Contains(got, "/_twin/blobs/") {
+	if got := h.refusedWrite("twin", "job_finished", finish); !strings.Contains(got, string(hash.Digest())) {
 		t.Errorf("before its bytes are there: %s", got)
 	}
-	put, err := http.NewRequestWithContext(t.Context(), http.MethodPut, h.url+"/_twin/blobs/"+string(hash.Digest()), &pattern{lines})
+	var text strings.Builder
+	if _, err := io.Copy(&text, &pattern{lines}); err != nil {
+		t.Fatal(err)
+	}
+	told, err := json.Marshal(text.String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := h.do(put); got.status != http.StatusCreated {
-		t.Fatalf("%d %s", got.status, got.raw)
-	}
-	h.tellEvent("twin", "job_finished", finish, http.StatusOK)
+	h.tellWrite("twin", "job_finished", fmt.Sprintf(`{"organization":"acme","pipeline":"ci","build":2,"job":0,"exit_status":0,"log":%s}`, told))
 	id := h.jobs(2)[0]
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, h.url+orgJobs+id+"/log", nil)
@@ -232,32 +227,10 @@ func TestLargeLogs(t *testing.T) { //nolint:funlen // one story
 	if tail := h.accepting("text/plain", orgJobs+id+"/log", "bytes=-5"); tail.raw != "log\r\n" {
 		t.Errorf("its end: %q", tail.raw)
 	}
-
-	// The world is its log and its blobs: without them a load says which, all of them.
-	var saved bytes.Buffer
-	if err := h.twin.Save(&saved); err != nil {
-		t.Fatal(err)
-	}
-	other := blob.Text(strings.Repeat("b", blob.InlineMax+1))
-	line := mustJSON(t, map[string]any{"at": "2026-01-01T02:00:00Z", "actor": "twin", "type": "job_log_written", "payload": map[string]any{
-		"organization": "acme", "pipeline": "ci", "build": 2, "job": 0, "log": map[string]any{"digest": other.Digest, "size": other.Size},
-	}})
-	_, err = twin.New(twin.Config{Clock: manual(t), Rand: rng.New(1), Seed: strings.NewReader(saved.String() + line + "\n"), Blobs: store(t)})
-	if !errors.Is(err, eventlog.ErrReference) || !strings.Contains(err.Error(), string(hash.Digest())) || !strings.Contains(err.Error(), string(other.Digest)) || !strings.Contains(err.Error(), "lacks 2") {
-		t.Errorf("without its blobs: %v", err)
-	}
-	blobs, err := h.twin.Blobs()
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := pipedFixture{fixture: loadWith(t, saved.Bytes(), manual(t), blobs)}
-	if was, is := h.accepting("text/plain", orgJobs+id+"/log", ""), again.accepting("text/plain", orgJobs+id+"/log", ""); is.status != http.StatusOK || is.raw != was.raw {
-		t.Errorf("loaded again: %d", is.status)
-	}
 }
 
 // TestArtifacts are listed, narrowed, deleted, and downloaded by an address that ends.
-func TestArtifacts(t *testing.T) { //nolint:funlen // one story
+func TestArtifacts(t *testing.T) {
 	t.Parallel()
 	h := withAgents(t)
 	job := h.jobs(1)[0]
@@ -284,7 +257,7 @@ func TestArtifacts(t *testing.T) { //nolint:funlen // one story
 	const sum = "884c4ad3f2545c85c69d0d0ef50c5d4f5266f0b7"
 	upload := func(more string) {
 		t.Helper()
-		h.tellEvent("twin", "artifact_uploaded", `{"organization":"acme","pipeline":"ci","build":2,"job":0,"mime_type":"application/x-gzip",`+more+`}`, http.StatusOK)
+		h.tellWrite("twin", "artifact_uploaded", `{"organization":"acme","pipeline":"ci","build":2,"job":0,"mime_type":"application/x-gzip",`+more+`}`)
 	}
 	upload(`"path":"app.tar.gz","state":"new","file_size":529371,"sha1sum":"` + sum + `"`)
 	upload(`"path":"dist/b","state":"error","file_size":1,"sha1sum":"` + sum + `"`)

@@ -18,6 +18,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
 )
@@ -37,7 +38,7 @@ func buildBK(t *testing.T) string {
 	testinput.Files(t, filepath.Join(bkModule, "go.mod"), filepath.Join(bkModule, "go.sum"))
 	bin := filepath.Join(t.TempDir(), "bk")
 	for _, args := range [][]string{{"mod", "download", "github.com/buildkite/cli/v3"}, {"build", "-o", bin, "github.com/buildkite/cli/v3"}} {
-		cmd := exec.CommandContext(t.Context(), "go", args...) //nolint:gosec // G204: the pinned module
+		cmd := exec.CommandContext(t.Context(), "go", args...)
 		cmd.Dir = bkModule
 		if out, err := cmd.CombinedOutput(); err != nil {
 			if os.Getenv("TWIN_GH_REQUIRED") != "" {
@@ -120,7 +121,7 @@ func (b *bk) run(args ...string) (stdout, outcome string) {
 	b.mu.Lock()
 	b.refused, b.asked = nil, 0
 	b.mu.Unlock()
-	cmd := exec.CommandContext(b.t.Context(), b.bin, args...) //nolint:gosec // G204: the pinned bk, against the test's own twin
+	cmd := exec.CommandContext(b.t.Context(), b.bin, args...)
 	cmd.Dir, cmd.Env = b.dir, b.env
 	var out, errs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errs
@@ -154,12 +155,12 @@ var uuid = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 // world, and holds what came of each against testdata/bk.txt: it works, or it is refused by
 // name an endpoint that the twin doesn't serve. Run it with TWIN_BK_UPDATE=1 after an
 // upgrade, or an operation more, and read what changed.
-func TestBK(t *testing.T) { //nolint:funlen // a list
+func TestBK(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "-seed-file", exampleWorld, "-clock", "step")
-	s.harness("limits", generous)
-	s.tell("owen@acme.test", "agent_connected", `{"organization":"acme","name":"ci-1","cluster":"Default cluster","tags":["os=linux"]}`)
-	s.harness("runners", `{"name":":book: Docs","run_for":0,"outcome":{"exit_status":0,"log":"--- Docs\nok\n","artifacts":[{"path":"site/index.html","mime_type":"text/html","content":"<h1>Docs</h1>"}]}}`)
+	s := serveCommand(t, "--example-world", "--clock-run=false")
+	s.unlimited()
+	s.tell("owen@acme.test", builddomain.AgentConnected{Organization: "acme", Name: "ci-1", Cluster: "Default cluster", Tags: []string{"os=linux"}})
+	s.harness(http.MethodPost, "runners", `{"name":":book: Docs","run_for":0,"outcome":{"exit_status":0,"log":"--- Docs\nok\n","artifacts":[{"path":"site/index.html","mime_type":"text/html","content":"<h1>Docs</h1>"}]}}`)
 	b := newBK(t, s, world.OwenToken)
 	type named struct {
 		ID, State string
@@ -235,7 +236,7 @@ func TestBK(t *testing.T) { //nolint:funlen // a list
 	version := regexp.MustCompile(`buildkite/cli/v3 (v\S+)`).FindStringSubmatch(string(pin))
 	got := "# What bk " + version[1] + " is answered with. Made by TestBK with TWIN_BK_UPDATE=1.\n" + strings.Join(lines, "\n") + "\n"
 	if os.Getenv("TWIN_BK_UPDATE") != "" {
-		if err := os.WriteFile(file, []byte(got), 0o600); err != nil { //nolint:gosec // G703: a file of this package's
+		if err := os.WriteFile(file, []byte(got), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

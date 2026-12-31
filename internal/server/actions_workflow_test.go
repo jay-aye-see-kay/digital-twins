@@ -1,25 +1,19 @@
 package server
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net/http"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerSeesActionsChecks: a harness plays GitHub Actions on a pull
@@ -45,18 +39,19 @@ func TestConsumerSeesActionsChecks(t *testing.T) { //nolint:tparallel // All con
 	// The harness says what Actions did: the CI workflow's third run, for
 	// the pull request, with a build job running and a test job failed.
 	suiteID := startActionsSuite(alice, head)
-	step := func(n int, name, status, conclusion string) map[string]any {
-		s := map[string]any{"number": n, "name": name, "status": status, "started_at": "2026-11-29T00:01:00Z"}
+	step := func(n int, name string, status prdomain.CheckStatus, conclusion prdomain.CheckConclusion) prdomain.CheckStep {
+		at := time.Date(2026, 11, 29, 0, 1, 0, 0, time.UTC)
+		s := prdomain.CheckStep{Number: n, Name: name, Status: status, Conclusion: conclusion, StartedAt: &at}
 		if conclusion != "" {
-			s["conclusion"], s["completed_at"] = conclusion, "2026-11-29T00:01:30Z"
+			s.CompletedAt = new(at.Add(30 * time.Second))
 		}
 		return s
 	}
-	runner := map[string]any{"id": 7, "name": "GitHub Actions 7", "group_id": 0, "group_name": "GitHub Actions"}
-	playActions(alice, map[string]any{"repo": world.RepoAPI, "run": actionsJobID(alice, head, "build"), "status": "in_progress", "runner": runner,
-		"steps": []any{step(1, "Set up job", "completed", "success"), step(2, "Run go build", "in_progress", "")}})
-	playActions(alice, map[string]any{"repo": world.RepoAPI, "run": actionsJobID(alice, head, "test"), "conclusion": "failure", "runner": runner,
-		"steps": []any{step(1, "Set up job", "completed", "success"), step(2, "Run go test ./...", "completed", "failure")}})
+	runner := &prdomain.JobRunner{ID: 7, Name: "GitHub Actions 7", GroupName: "GitHub Actions"}
+	alice.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: actionsJobID(alice, head, "build"), Status: "in_progress", Runner: runner,
+		Steps: []prdomain.CheckStep{step(1, "Set up job", "completed", "success"), step(2, "Run go build", "in_progress", "")}}))
+	alice.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: actionsJobID(alice, head, "test"), Conclusion: "failure", Runner: runner,
+		Steps: []prdomain.CheckStep{step(1, "Set up job", "completed", "success"), step(2, "Run go test ./...", "completed", "failure")}}))
 
 	runID := actionsWorkflowRunID(alice, head)
 	t.Run("rest", func(t *testing.T) { seeActionsOverREST(t, alice, head, runID, suiteID) })
@@ -65,8 +60,8 @@ func TestConsumerSeesActionsChecks(t *testing.T) { //nolint:tparallel // All con
 
 	// Actions finishes the build: the suite completes with the test's
 	// failure, read over REST.
-	playActions(alice, map[string]any{"repo": world.RepoAPI, "run": actionsJobID(alice, head, "build"), "conclusion": "success",
-		"steps": []any{step(1, "Set up job", "completed", "success"), step(2, "Run go build", "completed", "success")}})
+	alice.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: actionsJobID(alice, head, "build"), Conclusion: "success",
+		Steps: []prdomain.CheckStep{step(1, "Set up job", "completed", "success"), step(2, "Run go build", "completed", "success")}}))
 	var done struct {
 		Status     string
 		Conclusion string
@@ -80,13 +75,13 @@ func TestConsumerSeesActionsChecks(t *testing.T) { //nolint:tparallel // All con
 // startActionsSuite requests the workflow run, as alice's push does, and reads back its queued suite.
 func startActionsSuite(c lifecycleClient, head string) int64 {
 	c.t.Helper()
-	job := func(name string) map[string]any {
-		return map[string]any{"key": name, "name": name, "labels": []string{"ubuntu-latest"}}
+	job := func(name string) prdomain.PlannedJob {
+		return prdomain.PlannedJob{Key: name, Name: name, Labels: []string{"ubuntu-latest"}}
 	}
-	tellEvent(c, world.Alice, "workflow_run_requested", map[string]any{
-		"repo": world.RepoAPI, "path": world.CIWorkflow, "name": "CI", "event": "pull_request", "sha": head, "branch": "rework-routes",
-		"title": "Serve /metrics from the router", "jobs": []any{job("build"), job("test")},
-	})
+	c.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
+		Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "pull_request", SHA: head, Branch: "rework-routes",
+		Title: "Serve /metrics from the router", Jobs: prdomain.Plan{job("build"), job("test")},
+	}))
 	var suites struct {
 		TotalCount  int `json:"total_count"`
 		CheckSuites []struct {
@@ -179,7 +174,7 @@ func seeActionsAsGhPrView(t *testing.T, c lifecycleClient) {
 }
 
 // seeActionsAsGhPrChecks: gh pr checks' own queries show each job's
-// workflow and event.
+// workflow and write.
 func seeActionsAsGhPrChecks(t *testing.T, c lifecycleClient, nodeID string) {
 	t.Helper()
 	c.t = t
@@ -202,25 +197,6 @@ func seeActionsAsGhPrChecks(t *testing.T, c lifecycleClient, nodeID string) {
 	decodeJSON(t, data, &got)
 	if jobs := got.Node.StatusCheckRollup.jobs(true); jobs != "CI/build (pull_request) IN_PROGRESS CI/test (pull_request) FAILURE" {
 		t.Errorf("gh pr checks: %s\n%s", jobs, data)
-	}
-}
-
-// playActions appends a report on a job by GitHub Actions' bot through the control
-// plane, as a harness playing CI does.
-func playActions(c lifecycleClient, payload map[string]any) {
-	c.t.Helper()
-	tellEvent(c, orgdomain.ActionsBot, "check_run_updated", payload)
-}
-
-// tellEvent appends one event by an actor through the control plane.
-func tellEvent(c lifecycleClient, actor, typ string, payload map[string]any) {
-	c.t.Helper()
-	line, err := json.Marshal(map[string]any{"actor": actor, "type": typ, "payload": payload})
-	if err != nil {
-		c.t.Fatal(err)
-	}
-	if r := c.do(http.MethodPost, "/_twin/events", string(line)); r.status != http.StatusOK {
-		c.t.Fatalf("/_twin/events %s: %d %s", typ, r.status, r.body)
 	}
 }
 
@@ -283,7 +259,7 @@ type ghRollup struct {
 	}
 }
 
-// jobs is each check run as "workflow/name (event) state", the event only
+// jobs is each check run as "workflow/name (write) state", the write only
 // if asked (gh's pr checks selects it, pr view doesn't), in the rollup's
 // order.
 func (r ghRollup) jobs(event bool) string {
@@ -368,38 +344,34 @@ func decodeJSON(t *testing.T, data json.RawMessage, v any) {
 // half. Main requires the deploy, and alice asks for auto-merge. A runner that finds
 // its jobs through REST reports on them, and the pull request merges on the
 // deploy's success and not before. Then a build that fails has another pull
-// request's deploy skipped, which passes as a required check. The saved log loads as
-// the same world. Offline and believed, not a recording:
+// request's deploy skipped, which passes as a required check. Offline and believed, not a
+// recording:
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks
-func TestActionsRunGatesAutoMerge(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestActionsRunGatesAutoMerge(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	bob, owen := alice, alice
 	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
 	owen.object(owen.do(http.MethodPatch, "/repos/acme/api", `{"allow_auto_merge":true}`), http.StatusOK)
-	tellEvent(owen, world.Owner, "branch_protection_rule_edited", map[string]any{
-		"repo": world.RepoAPI, "pattern": "main", "rule": map[string]any{"checks": map[string]any{"required": []any{map[string]any{"context": "deploy"}}}},
-	})
+	owen.tell(write.By(world.Owner, prdomain.BranchProtectionRuleEdited{
+		Repo: world.RepoAPI, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "deploy"}}}},
+	}))
 	open := func(branch string) checksMergeGate {
 		id, number, head := openApproved(alice, bob, branch)
 		alice.autoMerge(fmt.Sprintf(`mutation { answer: enablePullRequestAutoMerge(input: {pullRequestId: %q}) { pullRequest { ...auto } } }`, id))
-		job := func(name string, more map[string]any) map[string]any {
-			j := map[string]any{"key": name, "name": name, "labels": []string{"self-hosted"}}
-			maps.Copy(j, more)
-			return j
-		}
-		tellEvent(alice, world.Alice, "workflow_run_requested", map[string]any{
-			"repo": world.RepoAPI, "path": world.CIWorkflow, "name": "CI", "event": "pull_request", "sha": head, "branch": branch, "title": "Add gh.txt",
-			"jobs": []any{job("build", nil), job("deploy", map[string]any{"needs": []string{"build"}}), job("report", map[string]any{"needs": []string{"deploy"}, "when": "always"})},
-		})
+		labels := []string{"self-hosted"}
+		alice.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
+			Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "pull_request", SHA: head, Branch: branch, Title: "Add gh.txt",
+			Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: labels}, {Key: "deploy", Name: "deploy", Labels: labels, Needs: []string{"build"}}, {Key: "report", Name: "report", Labels: labels, Needs: []string{"deploy"}, When: "always"}},
+		}))
 		return checksMergeGate{client: alice, id: id, number: number, head: head}
 	}
-	report := func(g checksMergeGate, job, conclusion string) {
-		playActions(alice, map[string]any{
-			"repo": world.RepoAPI, "run": actionsJobID(alice, g.head, job), "conclusion": conclusion,
-			"runner": map[string]any{"id": 1, "name": "runner-1", "group_id": 1, "group_name": "Default"},
-		})
+	report := func(g checksMergeGate, job string, conclusion prdomain.CheckConclusion) {
+		alice.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
+			Repo: world.RepoAPI, Run: actionsJobID(alice, g.head, job), Conclusion: conclusion,
+			Runner: &prdomain.JobRunner{ID: 1, Name: "runner-1", GroupID: 1, GroupName: "Default"},
+		}))
 	}
 	suite := func(g checksMergeGate) string {
 		var out struct {
@@ -439,247 +411,34 @@ func TestActionsRunGatesAutoMerge(t *testing.T) { //nolint:funlen // one workflo
 	if s := suite(bad); s != "completed failure" {
 		t.Errorf("the suite of a run that failed: %s", s)
 	}
-
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
-	}
-}
-
-// TestRepairOfWhatV008Saved runs the release notes' jq on a log that v0.0.8's own binary
-// saved, of its example world and what a harness did there: runs of Actions told the old way,
-// an App's check, a webhook's deliveries, a merge that a run of Actions' let through, a
-// workflow file, and what came after. It stops as the notes say; repaired it loads, with
-// every number as it was.
-func TestRepairOfWhatV008Saved(t *testing.T) {
-	t.Parallel()
-	jq, err := exec.LookPath("jq")
-	if err != nil {
-		t.Skip("jq isn't installed, and the release notes' repair needs it")
-	}
-	saved, err := os.ReadFile("testdata/saved-by-v0.0.8.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Date(2025, 6, 5, 0, 0, 0, 0, time.UTC)
-	clk, err := clock.NewStep(now, time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	notes, err := os.ReadFile("../../docs/releases/v0.0.9.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(saved)}); err == nil || !strings.Contains(string(notes), "github-twin: start the twin: "+err.Error()+"\n") {
-		t.Errorf("the notes don't say %v", err)
-	}
-	cmd := exec.CommandContext(t.Context(), jq, "-nc", publishedRepair(t)) //nolint:gosec // the command under test
-	cmd.Stdin = bytes.NewReader(saved)
-	repaired, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("jq: %v", err)
-	}
-	f := serveEventsAs(t, "", repaired, now)
-	if got, want := f.twin.Status().Seq, int64(bytes.Count(saved, []byte("\n"))); got != want {
-		t.Errorf("%d events of %d lines", got, want)
-	}
-	for path, want := range map[string]string{
-		"/repos/acme/web/pulls/1":            `"merged":true`,
-		"/repos/acme/web/issues/2":           `"title":"After the workflow"`,
-		"/repos/acme/web/commits/two/status": `"context":"build"`,
-	} {
-		if r := f.do(http.MethodGet, path, "fake-token-owen", ""); r.status != http.StatusOK || !strings.Contains(r.body, want) {
-			t.Errorf("%s: %d, no %s in %s", path, r.status, want, r.body)
-		}
-	}
-}
-
-// TestLogsWithActionsBefore checks what docs/releases/v0.0.9.md says of a log saved by
-// v0.0.8 from the base world: it stops at the first check of GitHub Actions', and with a
-// harmless event in place of each it loads with every line's number, and takes a run told
-// the new way.
-func TestLogsWithActionsBefore(t *testing.T) {
-	t.Parallel()
-	base := strings.SplitAfter(string(world.BaseJSONL()), "\n")
-	first := slices.IndexFunc(base, func(l string) bool { return strings.Contains(l, `"type":"workflow_run_requested"`) })
-	now := time.Date(2025, 6, 4, 0, 0, 0, 0, time.UTC)
-	const at, sha = "2025-06-03T10:31:13Z", "81f247fffe28f6494c643e17bcad14d14fc88a81"
-	load := func(lines ...string) error {
-		clk, err := clock.NewStep(now, time.Second)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(strings.Join(base[:first], "") + strings.Join(lines, "\n"))})
-		if err != nil {
-			return err //nolint:wrapcheck // the error is what is tested
-		}
-		return tw.Close()
-	}
-	line := func(i int, format string, args ...any) string {
-		return fmt.Sprintf(`{"seq":%d,"at":%q,`, first+1+i, at) + fmt.Sprintf(format, args...) + "}"
-	}
-	harmless := func(i int) string {
-		return line(i, `"actor":"twin","type":"token_issued","payload":{"token":"in-place-of-%d","login":"alice","scopes":[]}`, first+1+i)
-	}
-	suite := line(0, `"actor":"github-actions[bot]","type":"check_suite_created","payload":{"repo":"acme/api","head_sha":%q,"workflow_run":{"path":".github/workflows/ci.yml","name":"CI","event":"push","run_number":1,"run_attempt":1,"display_title":"Serve /metrics"}}`, sha)
-	job := line(1, `"actor":"github-actions[bot]","type":"check_run_created","payload":{"repo":"acme/api","head_sha":%q,"name":"build","status":"completed","conclusion":"success","check_suite_id":%d001,"steps":[{"name":"Set up job","number":1,"status":"completed","conclusion":"success"}]}`, sha, first+1)
-	run := line(2, `"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":"rework-routes","title":"Serve /metrics","jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]}]}`, sha)
-	want := fmt.Sprintf(`line %d: cannot decode event: payload of check_suite_created: decode: json: unknown field "workflow_run"`, first+1)
-	if err := load(suite, job, run); err == nil || !strings.HasSuffix(err.Error(), want) {
-		t.Errorf("a log saved by v0.0.8: %v, want %s", err, want)
-	}
-	if err := load(harmless(0), harmless(1), run); err != nil {
-		t.Errorf("repaired: %v", err)
-	}
-}
-
-// TestRepairOfALogWithActions runs the jq command that docs/releases/v0.0.9.md gives on
-// a log as v0.0.8 saved it, with an App that heard of GitHub Actions' checks: attempts
-// at those deliveries, one of them sent again, and an attempt at another delivery, which
-// stays.
-func TestRepairOfALogWithActions(t *testing.T) { //nolint:funlen // one log, step by step
-	t.Parallel()
-	jq, err := exec.LookPath("jq")
-	if err != nil {
-		t.Skip("jq isn't installed, and the release notes' repair needs it")
-	}
-	h := newCheckHooks(t, "http://127.0.0.1:1/hook")
-	const branch = "skip-voided"
-	h.put(world.Alice, branch, "a.go")
-	from := h.f.twin.Status().Seq
-	tell(t, h.f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/ledger","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":%q,"title":"CI","jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]}]}}`, h.tip(branch), branch))
-	tell(t, h.f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/ledger","run":%d,"conclusion":"success","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"}}}`, h.f.twin.Status().Seq))
-	actions := slices.DeleteFunc(owedAfter(t, h.f, from), func(d deliveryJSON) bool { return d.App != world.Reviewer })
-	h.put(world.Alice, branch, "b.go")
-	others := slices.DeleteFunc(owedAfter(t, h.f, actions[len(actions)-1].Seq), func(d deliveryJSON) bool { return d.App != world.Reviewer })
-	if len(actions) < 2 || len(others) == 0 {
-		t.Fatalf("deliveries: %d of Actions' checks, %d after", len(actions), len(others))
-	}
-
-	now := h.f.twin.ReadClock().Now
-	lines := strings.Split(strings.TrimSpace(asV008(t, controltest.Events(h.f.do(http.MethodGet, "/_twin/events", "", "").body))), "\n")
-	add := func(actor, typ string, delivery int64, more string) int64 {
-		seq := int64(len(lines) + 1)
-		lines = append(lines, fmt.Sprintf(`{"seq":%d,"at":%q,"actor":%q,"type":%q,"payload":{"delivery":%d%s}}`, seq, now.Format(time.RFC3339), actor, typ, delivery, more))
-		return seq
-	}
-	attempt := func(delivery int64) {
-		add("twin", "webhook_delivery_attempted", delivery, `,"status":"OK","status_code":200,"duration":0,"response":{}`)
-	}
-	for _, d := range actions {
-		attempt(d.ID)
-	}
-	again := ids.Child(add(world.Reviewer+"[bot]", "webhook_redelivery_requested", actions[0].ID, ""), 1)
-	attempt(again)
-	attempt(ids.Child(add(world.Reviewer+"[bot]", "webhook_redelivery_requested", again, ""), 1))
-	attempt(others[0].ID)
-	kept := lines[len(lines)-1]
-
-	saved := strings.Join(lines, "\n") + "\n"
-	clk, err := clock.NewStep(now, time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(saved)}); err == nil || !strings.Contains(err.Error(), `unknown field "workflow_run"`) {
-		t.Fatalf("the log as v0.0.8 saved it: %v", err)
-	}
-	cmd := exec.CommandContext(t.Context(), jq, "-nc", publishedRepair(t)) //nolint:gosec // the command under test
-	cmd.Stdin = strings.NewReader(saved)
-	repaired, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("jq: %v", err)
-	}
-	f := serveEventsAs(t, h.f.srv.URL, repaired, now) // fails the test if it doesn't load
-	if again := controltest.Events(f.do(http.MethodGet, "/_twin/events", "", "").body); strings.Count(again, "\n") != len(lines) || !strings.HasSuffix(again, kept+"\n") {
-		t.Errorf("%d events of %d lines, or the last isn't %s", strings.Count(again, "\n"), len(lines), kept)
-	}
-}
-
-// publishedRepair is the jq program in the release notes.
-func publishedRepair(t *testing.T) string {
-	t.Helper()
-	notes, err := os.ReadFile("../../docs/releases/v0.0.9.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, program, found := strings.Cut(string(notes), "jq -nc '")
-	program, _, ends := strings.Cut(program, "' saved.jsonl > repaired.jsonl")
-	if !found || !ends {
-		t.Fatal("the release notes have no repair")
-	}
-	return program
-}
-
-// asV008 is a saved log with GitHub Actions' runs told as v0.0.8 had them.
-func asV008(t *testing.T, log string) string {
-	t.Helper()
-	var out strings.Builder
-	for line := range strings.Lines(log) {
-		var ev struct {
-			Seq     int64          `json:"seq"`
-			At      string         `json:"at"`
-			Actor   string         `json:"actor"`
-			Type    string         `json:"type"`
-			Payload map[string]any `json:"payload"`
-		}
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			t.Fatal(err)
-		}
-		switch p := ev.Payload; {
-		case ev.Type == "workflow_run_requested":
-			ev.Actor, ev.Type = orgdomain.ActionsBot, "check_suite_created"
-			ev.Payload = map[string]any{"repo": p["repo"], "head_sha": p["sha"], "workflow_run": map[string]any{
-				"path": p["path"], "name": p["name"], "event": p["event"], "run_number": 1, "run_attempt": 1, "display_title": p["title"],
-			}}
-		case ev.Actor != orgdomain.ActionsBot:
-			out.WriteString(line)
-			continue
-		default:
-			delete(p, "job")
-			delete(p, "runner")
-		}
-		old, err := json.Marshal(ev)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out.Write(append(old, '\n'))
-	}
-	return out.String()
 }
 
 // TestHarnessCantActOnGitHub: the harness can read a public repository, as anyone, but
-// is no account, so an event that shows who did it is refused with nothing recorded, and
+// is no account, so a write that shows who did it is refused with nothing recorded, and
 // the twin goes on.
 func TestHarnessCantActOnGitHub(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	head := alice.object(alice.do(http.MethodGet, "/repos/acme/api/commits/rework-routes", ""), http.StatusOK)["sha"]
 	seq := func() any {
-		return alice.object(alice.do(http.MethodGet, "/_twin/status", ""), http.StatusOK)["seq"]
+		return alice.object(alice.do(http.MethodGet, "/__control/status", ""), http.StatusOK)["seq"]
 	}
 	before := seq()
-	for typ, payload := range map[string]string{
-		"workflow_run_requested": fmt.Sprintf(`{"repo":"acme/api","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":"rework-routes","title":"CI","jobs":[{"key":"a","name":"a","labels":["x"]}]}`, head),
-		"issue_opened":           `{"repo":"acme/api","title":"Hello"}`,
-		"issue_comment_posted":   `{"repo":"acme/api","number":11,"body":"Hello"}`,
-		"review_submitted":       `{"repo":"acme/api","number":11,"state":"commented","body":"Hello"}`,
-		"reaction_added":         `{"repo":"acme/api","number":11,"content":"+1"}`,
-		"repo_starred":           `{"repo":"acme/api"}`,
-		"repo_forked":            `{"source":"acme/api","owner":"twin","name":"api"}`,
-		"commits_pushed":         `{"repo":"acme/api","branch":"x","from":"main","commits":[{"message":"m","files":[{"path":"x","content":"x"}]}]}`,
+	for _, p := range []write.Payload{
+		prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: fmt.Sprint(head), Branch: "rework-routes", Title: "CI", Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}}},
+		prdomain.IssueOpened{Repo: "acme/api", Title: "Hello"},
+		prdomain.IssueCommentPosted{Repo: "acme/api", Number: 11, Body: "Hello"},
+		prdomain.ReviewSubmitted{Repo: "acme/api", Number: 11, State: prdomain.Commented, Body: "Hello"},
+		prdomain.ReactionAdded{Repo: "acme/api", Number: 11, Subject: prdomain.OnIssue, Content: prdomain.ThumbsUp},
+		orgdomain.RepoStarred{Repo: "acme/api"},
+		orgdomain.RepoForked{Source: "acme/api", Owner: "twin", Name: "api"},
+		prdomain.CommitsPushed{Repo: "acme/api", Branch: "x", From: "main", Commits: []prdomain.PushedCommit{{Message: "m", Files: []prdomain.File{{Path: "x", Content: "x"}}}}},
 	} {
-		if r := alice.do(http.MethodPost, "/_twin/events", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":%s}`, typ, payload)); r.status != http.StatusUnprocessableEntity {
-			t.Errorf("%s by the harness: %d %s", typ, r.status, r.body)
-		}
+		alice.refuses(write.By("twin", p), "")
 	}
 	if now := seq(); now != before {
-		t.Errorf("events recorded: %v, was %v", now, before)
+		t.Errorf("writes recorded: %v, was %v", now, before)
 	}
 	alice.object(alice.do(http.MethodGet, "/repos/acme/api/pulls/11", ""), http.StatusOK)
-	tellEvent(alice, world.Alice, "issue_opened", map[string]any{"repo": world.RepoAPI, "title": "Still here"})
+	alice.tell(write.By(world.Alice, prdomain.IssueOpened{Repo: world.RepoAPI, Title: "Still here"}))
 }

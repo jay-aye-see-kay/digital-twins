@@ -5,20 +5,20 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Creating a review comment over REST (milestone 4,
 // docs/rest-pull-requests.md#writes): POST
 // /repos/{owner}/{repo}/pulls/{pull_number}/comments as a command handler
 // (write.go) on the domain's review_submitted with one comment and no body,
-// the event a seed tells: GitHub makes a comment on its own a one-comment
+// the write a story tells: GitHub makes a comment on its own a one-comment
 // COMMENTED review (captured: each 201 names a pull_request_review_id of
 // its own). Who may, and where a comment may go, are the domain's rules
 // (prdomain.ReviewSubmitted): anyone who can see the repository (write on
@@ -34,10 +34,10 @@ import (
 // it, Location its url, X-Accepted-OAuth-Scopes "".
 //
 // Not implemented, as the twin doesn't model them or no capture shows
-// GitHub's answer, each before anything is appended:
+// GitHub's answer, each before anything is written:
 //
 //   - a commit_id other than the pull request's head (GitHub places the
-//     comment on that commit's diff; the event places it on the head's);
+//     comment on that commit's diff; the write places it on the head's);
 //   - a comment with neither line nor position (and not on a file), a
 //     start_side that is neither LEFT nor RIGHT, or a start_side without
 //     start_line;
@@ -88,10 +88,10 @@ func (s *service) PullsCreateReviewComment(ctx context.Context, req *oas.PullsCr
 	return s.commentAlone(ctx, x, v, p, commit, comment)
 }
 
-// threadSent is a new thread's comment as the event places it, on the
+// threadSent is a new thread's comment as the write places it, on the
 // commit sent ("" for the head; card 134b), or the operation's answer to
 // what of it the twin doesn't model.
-func (s *service) threadSent(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, b *oas.PullsCreateReviewCommentReq) (prdomain.InlineComment, string, error) {
+func (s *service) threadSent(ctx context.Context, x *exchange, v auth.Viewer, p prdb.Pull, b *oas.PullsCreateReviewCommentReq) (prdomain.InlineComment, string, error) {
 	commit, u, err := reviewwrite.Commit("a review comment on", &b.CommitID, p.HeadSHA, s.inPull(ctx, v, p))
 	if err != nil {
 		return prdomain.InlineComment{}, "", fmt.Errorf("review comment commit: %w", err)
@@ -132,10 +132,10 @@ func threadPlaced(x *exchange, at reviewwrite.PositionAt, b *oas.PullsCreateRevi
 // of the viewer's own pending review (GitHub's isn't captured either; the
 // domain refuses it, as the twin doesn't model a reply joining a pending
 // review).
-func (s *service) replySent(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, to int64, body string) (prdomain.InlineComment, error) {
+func (s *service) replySent(ctx context.Context, x *exchange, v auth.Viewer, p prdb.Pull, to int64, body string) (prdomain.InlineComment, error) {
 	c, err := s.pulls.ReviewCommentByID(ctx, v, to)
 	switch {
-	case errors.Is(err, prproj.ErrNotFound) || (err == nil && c.PullRef.ID != p.ID):
+	case errors.Is(err, prdb.ErrNotFound) || (err == nil && c.PullRef.ID != p.ID):
 		return prdomain.InlineComment{}, x.notFound()
 	case err != nil:
 		return prdomain.InlineComment{}, fmt.Errorf("review comment: %w", err)
@@ -149,10 +149,10 @@ func (s *service) replySent(ctx context.Context, x *exchange, v auth.Viewer, p p
 	return prdomain.InlineComment{ReplyTo: to, Body: body}, nil
 }
 
-// commentAlone appends comment as a one-comment COMMENTED review with no
+// commentAlone writes comment as a one-comment COMMENTED review with no
 // body, of commit ("" for the head), and answers 201 with it as
 // pulls/get-review-comment shows it.
-func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, commit string, comment prdomain.InlineComment) (*oas.PullRequestReviewCommentHeaders, error) {
+func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, p prdb.Pull, commit string, comment prdomain.InlineComment) (*oas.PullRequestReviewCommentHeaders, error) {
 	reply, what := comment.ReplyTo != 0, "a review comment"
 	if reply {
 		what = "a reply"
@@ -160,7 +160,7 @@ func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err := s.teamAsked(ctx, x, v, p, reply, what); err != nil {
 		return nil, err
 	}
-	ev, err := s.commandEvent(x, v, prdomain.ReviewSubmitted{
+	w, err := s.commandWrite(x, v, prdomain.ReviewSubmitted{
 		Repo: p.Repository.FullName(), Number: p.Number, State: prdomain.Commented, Commit: commit, Comments: []prdomain.InlineComment{comment},
 	}, refusals{
 		notAllowed: x.unrecorded("a review comment on a locked pull request without write"),
@@ -171,7 +171,7 @@ func (s *service) commentAlone(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.pulls.ReviewCommentByID(ctx, v, ids.Child(ev.Seq, 1))
+	c, err := s.pulls.ReviewCommentByID(ctx, v, ids.Child(w.Seq, 1))
 	if err != nil {
 		return nil, fmt.Errorf("the new review comment: %w", err)
 	}

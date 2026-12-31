@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // protectionCols are a branch's rule as both APIs show the same settings.
@@ -146,7 +148,7 @@ func protectionEntity() entity {
 // TestProtectionRESTWritesReadBackAcrossAPIs (cards 167 to 169, 174 to 176 and 179): each REST write of a
 // branch's protection reads back the same through both APIs, as the rule and
 // as the branch's protected flag, and as the write meant.
-func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen // one rule, step by step
+func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
 	w := newSettingsWriter(t)
 	const (
@@ -229,8 +231,8 @@ func TestProtectionRESTWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen 
 	w.want("PUT restrictions", path, map[string]any{"block_creations": map[string]any{"enabled": true}})
 	send("POST users", http.MethodPost, pushing+"/users", `["owen"]`, http.StatusOK, true)
 	send("POST teams", http.MethodPost, pushing+"/teams", `["platform"]`, http.StatusOK, true)
-	w.en.appendEvents(`{"actor":"owen","type":"app_registered","payload":{"slug":"shipper","name":"Shipper","owner":"acme","url":"https://acme.test/shipper","permissions":{"contents":"write","metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":"shipper","org":"acme","repository_selection":"all","permissions":{"contents":"write","metadata":"read"}}}`)
+	w.en.tell(write.By("owen", orgdomain.AppRegistered{Slug: "shipper", Name: "Shipper", Owner: "acme", URL: "https://acme.test/shipper", Permissions: map[string]string{"contents": "write", "metadata": "read"}}),
+		write.By("owen", orgdomain.AppInstalled{App: "shipper", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write", "metadata": "read"}}))
 	send("POST apps", http.MethodPost, pushing+"/apps", `["shipper"]`, http.StatusOK, true)
 	send("DELETE apps", http.MethodDelete, pushing+"/apps", `["shipper"]`, http.StatusOK, true)
 	send("PUT apps", http.MethodPut, pushing+"/apps", `["shipper"]`, http.StatusOK, true)

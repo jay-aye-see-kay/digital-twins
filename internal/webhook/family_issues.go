@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // AboutIssue is what an issues payload is about: the plain issue, by its ID,
@@ -54,44 +54,44 @@ const (
 
 // issues is the issues event: what happens to a plain issue. The same on a pull
 // request is pull_request's.
-func issues() Family { //nolint:funlen // a row an event
-	causes := map[eventlog.Type]Rule{
+func issues(known []write.Payload) Family { //nolint:funlen // a row an event
+	causes := map[write.Type]Rule{
 		prdomain.TypeIssueOpened: after(issueOpened),
 		prdomain.TypeIssueEdited: onIssue(issueEdited),
 		prdomain.TypeIssueClosed: onIssue(issueAction[prdomain.IssueClosed](closed)),
 		prdomain.TypeIssueReopened: onIssue(
 			issueAction[prdomain.IssueReopened]("reopened")),
-		prdomain.TypeIssueReasonChanged: onIssue(func(prdomain.IssueReasonChanged, prproj.IssueState, prproj.IssueState) []Notice {
+		prdomain.TypeIssueReasonChanged: onIssue(func(prdomain.IssueReasonChanged, prdb.IssueState, prdb.IssueState) []Notice {
 			return []Notice{{Action: statusChanged, Withheld: issueOtherReason}}
 		}),
 		// The issue as it was, so rendered before it goes.
-		prdomain.TypeIssueDeleted: before(func(ctx context.Context, t *Tick, p prdomain.IssueDeleted) (After, error) {
-			gone, err := t.issuesThat(ctx, prproj.IssueStateFilter{Repo: p.Repo, Number: p.Number})
+		prdomain.TypeIssueDeleted: before(func(ctx context.Context, c *Cause, p prdomain.IssueDeleted) (After, error) {
+			gone, err := c.issuesThat(ctx, prdb.IssueStateFilter{Repo: p.Repo, Number: p.Number})
 			if err != nil {
 				return nil, err
 			}
-			return nil, t.oweIssues(ctx, gone, func(is prproj.IssueState) Notice { return issueNotice(deleted, AboutIssue{Issue: is.ID}) })
+			return nil, c.oweIssues(ctx, gone, func(is prdb.IssueState) Notice { return issueNotice(deleted, AboutIssue{Issue: is.ID}) })
 		}),
-		prdomain.TypeIssueTransferred: after(func(ctx context.Context, t *Tick, p prdomain.IssueTransferred) error {
-			if err := t.oweIn(ctx, p.Repo, Notice{Action: "transferred", Withheld: issueTransferred}); err != nil {
+		prdomain.TypeIssueTransferred: after(func(ctx context.Context, c *Cause, p prdomain.IssueTransferred) error {
+			if err := c.oweIn(ctx, p.Repo, Notice{Action: "transferred", Withheld: issueTransferred}); err != nil {
 				return err
 			}
-			return t.oweIn(ctx, p.To, Notice{Action: opened, Withheld: issueTransferred})
+			return c.oweIn(ctx, p.To, Notice{Action: opened, Withheld: issueTransferred})
 		}),
-		prdomain.TypeIssueAssigned: onIssue(func(p prdomain.IssueAssigned, _, now prproj.IssueState) []Notice {
+		prdomain.TypeIssueAssigned: onIssue(func(p prdomain.IssueAssigned, _, now prdb.IssueState) []Notice {
 			return []Notice{issueNotice(assigned, AboutIssue{Issue: now.ID, Assignee: p.User})}
 		}),
-		prdomain.TypeIssueUnassigned: onIssue(func(p prdomain.IssueUnassigned, _, now prproj.IssueState) []Notice {
+		prdomain.TypeIssueUnassigned: onIssue(func(p prdomain.IssueUnassigned, _, now prdb.IssueState) []Notice {
 			return []Notice{issueNotice(unassigned, AboutIssue{Issue: now.ID, Assignee: p.User})}
 		}),
-		prdomain.TypeIssueLabeled: onIssue(func(p prdomain.IssueLabeled, _, now prproj.IssueState) []Notice {
+		prdomain.TypeIssueLabeled: onIssue(func(p prdomain.IssueLabeled, _, now prdb.IssueState) []Notice {
 			return []Notice{issueNotice(labeled, AboutIssue{Issue: now.ID, Label: p.Label})}
 		}),
-		prdomain.TypeIssueUnlabeled: onIssue(func(p prdomain.IssueUnlabeled, _, now prproj.IssueState) []Notice {
+		prdomain.TypeIssueUnlabeled: onIssue(func(p prdomain.IssueUnlabeled, _, now prdb.IssueState) []Notice {
 			return []Notice{issueNotice("unlabeled", AboutIssue{Issue: now.ID, Label: p.Label})}
 		}),
 		prdomain.TypeIssueMilestoned: onIssue(issueMilestoned),
-		prdomain.TypeIssueDemilestoned: onIssue(func(_ prdomain.IssueDemilestoned, was, now prproj.IssueState) []Notice {
+		prdomain.TypeIssueDemilestoned: onIssue(func(_ prdomain.IssueDemilestoned, was, now prdb.IssueState) []Notice {
 			return []Notice{issueNotice(demilestoned, AboutIssue{Issue: now.ID, Milestone: was.Milestone})}
 		}),
 		prdomain.TypeIssueLocked:      onIssue(issueAction[prdomain.IssueLocked]("locked")),
@@ -99,36 +99,36 @@ func issues() Family { //nolint:funlen // a row an event
 		prdomain.TypeIssuePinned:      onIssue(issueAction[prdomain.IssuePinned]("pinned")),
 		prdomain.TypeIssueUnpinned:    onIssue(issueAction[prdomain.IssueUnpinned]("unpinned")),
 		prdomain.TypeIssueTypeChanged: onIssue(issueTyped),
-		prdomain.TypeLabelDeleted: issuesWithheld("unlabeled", issueLosesFacet, func(p prdomain.LabelDeleted) prproj.IssueStateFilter {
-			return prproj.IssueStateFilter{Repo: p.Repo, Label: p.Label}
+		prdomain.TypeLabelDeleted: issuesWithheld("unlabeled", issueLosesFacet, func(p prdomain.LabelDeleted) prdb.IssueStateFilter {
+			return prdb.IssueStateFilter{Repo: p.Repo, Label: p.Label}
 		}),
-		prdomain.TypeMilestoneDeleted: issuesWithheld(demilestoned, issueLosesFacet, func(p prdomain.MilestoneDeleted) prproj.IssueStateFilter {
-			return prproj.IssueStateFilter{Repo: p.Repo, Milestone: p.Number}
+		prdomain.TypeMilestoneDeleted: issuesWithheld(demilestoned, issueLosesFacet, func(p prdomain.MilestoneDeleted) prdb.IssueStateFilter {
+			return prdb.IssueStateFilter{Repo: p.Repo, Milestone: p.Number}
 		}),
 		orgdomain.TypeCollaboratorRemoved: issuesWithheld(unassigned, issueLosesUser, issuesAssigned),
 		orgdomain.TypeUserBlocked:         issuesWithheld(unassigned, issueLosesUser, issuesBlocked),
-		orgdomain.TypeIssueTypeDeleted: issuesWithheld(untyped, issueTypeGone, func(p orgdomain.IssueTypeDeleted) prproj.IssueStateFilter {
-			return prproj.IssueStateFilter{TypeID: p.ID}
+		orgdomain.TypeIssueTypeDeleted: issuesWithheld(untyped, issueTypeGone, func(p orgdomain.IssueTypeDeleted) prdb.IssueStateFilter {
+			return prdb.IssueStateFilter{TypeID: p.ID}
 		}),
 		prdomain.TypePRMerged:         after(issuesMerged),
 		prdomain.TypeMergeGroupMerged: after(issuesMerged),
 	}
-	for _, p := range new(prdomain.Domain).Payloads() {
+	for _, p := range known {
 		if _, moves := p.(prdomain.BranchMove); moves {
-			causes[p.EventType()] = after(issuesMerged)
+			causes[p.WriteType()] = after(issuesMerged)
 		}
 	}
 	return Family{Event: "issues", Causes: causes}
 }
 
 // issuesAssigned are a removed collaborator's issues in the repository.
-func issuesAssigned(p orgdomain.CollaboratorRemoved) prproj.IssueStateFilter {
-	return prproj.IssueStateFilter{Repo: p.Repo, Assignee: p.User}
+func issuesAssigned(p orgdomain.CollaboratorRemoved) prdb.IssueStateFilter {
+	return prdb.IssueStateFilter{Repo: p.Repo, Assignee: p.User}
 }
 
 // issuesBlocked are a blocked user's in the blocker's repositories.
-func issuesBlocked(p orgdomain.UserBlocked) prproj.IssueStateFilter {
-	return prproj.IssueStateFilter{Owner: p.Blocker, Assignee: p.User}
+func issuesBlocked(p orgdomain.UserBlocked) prdb.IssueStateFilter {
+	return prdb.IssueStateFilter{Owner: p.Blocker, Assignee: p.User}
 }
 
 const statusChanged = "status_changed"
@@ -136,16 +136,16 @@ const statusChanged = "status_changed"
 func issueNotice(action string, about AboutIssue) Notice { return Notice{Action: action, About: about} }
 
 // issueAction is an action that adds nothing to the issue.
-func issueAction[P prdomain.IssueEvent](action string) func(P, prproj.IssueState, prproj.IssueState) []Notice {
-	return func(_ P, _, now prproj.IssueState) []Notice {
+func issueAction[P prdomain.IssueEvent](action string) func(P, prdb.IssueState, prdb.IssueState) []Notice {
+	return func(_ P, _, now prdb.IssueState) []Notice {
 		return []Notice{issueNotice(action, AboutIssue{Issue: now.ID})}
 	}
 }
 
 // issueOpened announces the opening, and by name each thing the issue was opened
 // with, in the order its timeline has them.
-func issueOpened(ctx context.Context, t *Tick, p prdomain.IssueOpened) error {
-	notices := []Notice{issueNotice(opened, AboutIssue{Issue: ids.Child(t.Event.Seq, 1)})}
+func issueOpened(ctx context.Context, c *Cause, p prdomain.IssueOpened) error {
+	notices := []Notice{issueNotice(opened, AboutIssue{Issue: ids.Child(c.Write.Seq, 1)})}
 	with := func(action string, n int) {
 		for range n {
 			notices = append(notices, Notice{Action: action, Withheld: issueOpenedWith})
@@ -160,7 +160,7 @@ func issueOpened(ctx context.Context, t *Tick, p prdomain.IssueOpened) error {
 		with(typed, 1)
 	}
 	for _, n := range notices {
-		if err := t.oweIn(ctx, p.Repo, n); err != nil {
+		if err := c.oweIn(ctx, p.Repo, n); err != nil {
 			return err
 		}
 	}
@@ -168,8 +168,8 @@ func issueOpened(ctx context.Context, t *Tick, p prdomain.IssueOpened) error {
 }
 
 // issueEdited announces what an edit changed: nothing, for one that restates
-// what was there, which no API makes an event of.
-func issueEdited(_ prdomain.IssueEdited, was, now prproj.IssueState) []Notice {
+// what was there, which no API writes.
+func issueEdited(_ prdomain.IssueEdited, was, now prdb.IssueState) []Notice {
 	about := AboutIssue{Issue: now.ID}
 	if was.Title != now.Title {
 		about.Title = &was.Title
@@ -186,7 +186,7 @@ func issueEdited(_ prdomain.IssueEdited, was, now prproj.IssueState) []Notice {
 	return []Notice{issueNotice(edited, about)}
 }
 
-func issueMilestoned(p prdomain.IssueMilestoned, was, now prproj.IssueState) []Notice {
+func issueMilestoned(p prdomain.IssueMilestoned, was, now prdb.IssueState) []Notice {
 	var out []Notice
 	if was.Milestone != 0 {
 		out = append(out, Notice{Action: demilestoned, Withheld: issueOtherStone})
@@ -194,7 +194,7 @@ func issueMilestoned(p prdomain.IssueMilestoned, was, now prproj.IssueState) []N
 	return append(out, issueNotice(milestoned, AboutIssue{Issue: now.ID, Milestone: p.Milestone}))
 }
 
-func issueTyped(_ prdomain.IssueTypeChanged, was, now prproj.IssueState) []Notice {
+func issueTyped(_ prdomain.IssueTypeChanged, was, now prdb.IssueState) []Notice {
 	switch {
 	case was.TypeID == 0:
 		return []Notice{issueNotice(typed, AboutIssue{Issue: now.ID, Type: now.TypeID})}
@@ -204,14 +204,14 @@ func issueTyped(_ prdomain.IssueTypeChanged, was, now prproj.IssueState) []Notic
 	return []Notice{{Withheld: issueOtherType}}
 }
 
-// onIssue is the rule of an event that names a plain issue, or a pull request,
+// onIssue is the rule of a write that names a plain issue, or a pull request,
 // which is announced by another webhook event and owes nothing here. own is
 // what it owes, given the issue as it was and is; a planning status that moved
 // with it is added.
-func onIssue[P prdomain.IssueEvent](own func(p P, was, now prproj.IssueState) []Notice) Rule {
-	return before(func(ctx context.Context, t *Tick, p P) (After, error) {
+func onIssue[P prdomain.IssueEvent](own func(p P, was, now prdb.IssueState) []Notice) Rule {
+	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
 		repo, number := p.Issue()
-		named, err := t.issuesThat(ctx, prproj.IssueStateFilter{Repo: repo, Number: number})
+		named, err := c.issuesThat(ctx, prdb.IssueStateFilter{Repo: repo, Number: number})
 		if err != nil {
 			return nil, err
 		}
@@ -220,19 +220,19 @@ func onIssue[P prdomain.IssueEvent](own func(p P, was, now prproj.IssueState) []
 		}
 		was := named[0]
 		return func(ctx context.Context) error {
-			now, err := t.issuesThat(ctx, prproj.IssueStateFilter{ID: was.ID})
+			now, err := c.issuesThat(ctx, prdb.IssueStateFilter{ID: was.ID})
 			if err != nil {
 				return err
 			}
 			if len(now) != 1 {
-				return fmt.Errorf("%w: %s leaves no issue", ErrRule, t.Event.Type())
+				return fmt.Errorf("%w: %s leaves no issue", ErrRule, c.Write.Type())
 			}
 			notices := own(p, was, now[0])
 			if _, told := any(p).(prdomain.IssueReasonChanged); !told {
 				notices = append(notices, statusMoved(was, now[0])...)
 			}
 			for _, n := range notices {
-				if err := t.oweIssues(ctx, now, func(prproj.IssueState) Notice { return n }); err != nil {
+				if err := c.oweIssues(ctx, now, func(prdb.IssueState) Notice { return n }); err != nil {
 					return err
 				}
 			}
@@ -241,46 +241,46 @@ func onIssue[P prdomain.IssueEvent](own func(p P, was, now prproj.IssueState) []
 	})
 }
 
-// issuesMerged withholds the closing of each issue that a pull request the event merged says
+// issuesMerged withholds the closing of each issue that a pull request the write merged says
 // it closes, by a merge of its own, a queue's or another way.
-func issuesMerged(ctx context.Context, t *Tick, _ eventlog.Payload) error {
-	merged, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{MergedBy: t.Event.Seq})
+func issuesMerged(ctx context.Context, c *Cause, _ write.Payload) error {
+	merged, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{MergedBy: c.Write.Seq})
 	if err != nil {
-		return fmt.Errorf("%s: %w", t.event, err)
+		return fmt.Errorf("%s: %w", c.event, err)
 	}
 	for _, pr := range merged {
-		closes, err := t.issuesThat(ctx, prproj.IssueStateFilter{ClosedByRepoID: pr.RepoID, ClosedBy: pr.Number})
+		closes, err := c.issuesThat(ctx, prdb.IssueStateFilter{ClosedByRepoID: pr.RepoID, ClosedBy: pr.Number})
 		if err != nil {
 			return err
 		}
-		if err := t.oweIssues(ctx, closes, func(prproj.IssueState) Notice { return Notice{Action: closed, Withheld: issueClosedByPR} }); err != nil {
+		if err := c.oweIssues(ctx, closes, func(prdb.IssueState) Notice { return Notice{Action: closed, Withheld: issueClosedByPR} }); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// issuesWithheld withholds the action for every issue that the event does
+// issuesWithheld withholds the action for every issue that the write does
 // something to without naming it, found before it is applied, and beside it a
 // planning status that moved with it, as onIssue does.
-func issuesWithheld[P eventlog.Payload](action, reason string, which func(P) prproj.IssueStateFilter) Rule {
-	return before(func(ctx context.Context, t *Tick, p P) (After, error) {
-		found, err := t.issuesThat(ctx, which(p))
+func issuesWithheld[P write.Payload](action, reason string, which func(P) prdb.IssueStateFilter) Rule {
+	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
+		found, err := c.issuesThat(ctx, which(p))
 		if err != nil {
 			return nil, err
 		}
 		return func(ctx context.Context) error {
 			for _, was := range found {
-				now, err := t.issuesThat(ctx, prproj.IssueStateFilter{ID: was.ID})
+				now, err := c.issuesThat(ctx, prdb.IssueStateFilter{ID: was.ID})
 				if err != nil {
 					return err
 				}
 				if len(now) != 1 {
-					return fmt.Errorf("%w: %s leaves no issue", ErrRule, t.Event.Type())
+					return fmt.Errorf("%w: %s leaves no issue", ErrRule, c.Write.Type())
 				}
 				notices := append([]Notice{{Action: action, Withheld: reason}}, statusMoved(was, now[0])...)
 				for _, n := range notices {
-					if err := t.oweIssues(ctx, now, func(prproj.IssueState) Notice { return n }); err != nil {
+					if err := c.oweIssues(ctx, now, func(prdb.IssueState) Notice { return n }); err != nil {
 						return err
 					}
 				}
@@ -292,27 +292,27 @@ func issuesWithheld[P eventlog.Payload](action, reason string, which func(P) prp
 
 // statusMoved withholds status_changed for an issue whose planning status isn't
 // what it was.
-func statusMoved(was, now prproj.IssueState) []Notice {
+func statusMoved(was, now prdb.IssueState) []Notice {
 	if was.Planning() == now.Planning() {
 		return nil
 	}
 	return []Notice{{Action: statusChanged, Withheld: issueStatusMoved}}
 }
 
-func (t *Tick) issuesThat(ctx context.Context, f prproj.IssueStateFilter) ([]prproj.IssueState, error) {
-	found, err := t.Pulls.IssueStates(ctx, f)
+func (c *Cause) issuesThat(ctx context.Context, f prdb.IssueStateFilter) ([]prdb.IssueState, error) {
+	found, err := c.Pulls.IssueStates(ctx, f)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", t.event, err)
+		return nil, fmt.Errorf("%s: %w", c.event, err)
 	}
 	return found, nil
 }
 
 // oweIssues owes a notice about each issue, to the Apps on its repository.
-func (t *Tick) oweIssues(ctx context.Context, about []prproj.IssueState, notice func(prproj.IssueState) Notice) error {
+func (c *Cause) oweIssues(ctx context.Context, about []prdb.IssueState, notice func(prdb.IssueState) Notice) error {
 	for _, is := range about {
 		n := notice(is)
 		n.To = Repository(is.RepoID)
-		if err := t.Owe(ctx, n); err != nil {
+		if err := c.Owe(ctx, n); err != nil {
 			return err
 		}
 	}

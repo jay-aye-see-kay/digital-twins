@@ -91,6 +91,6 @@ func TestConsumerRerequestsReview(t *testing.T) {
 	last := events[len(events)-1]
 	r, _ := last["requested_reviewer"].(map[string]any)
 	if last["event"] != "review_requested" || r["login"] != "dana" {
-		t.Errorf("the last event: %v", last)
+		t.Errorf("the last write: %v", last)
 	}
 }

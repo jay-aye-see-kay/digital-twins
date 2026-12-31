@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // MergeBranch merges a head (a branch or a commit) into a base branch
 // (card 110, docs/domain-git.md#branches): the branches_merged event REST's
-// POST /merges appends, a merge commit authored by the viewer and
+// POST /merges writes, a merge commit authored by the viewer and
 // committed by GitHub. It isn't recorded (git-graphql, card 051), so only
 // what every mutation shares is believed: FORBIDDEN without write. What
 // GitHub answers a base or head that isn't there, nothing to merge, a

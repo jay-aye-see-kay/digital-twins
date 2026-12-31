@@ -2,14 +2,14 @@ package main
 
 import (
 	"encoding/base64"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerRunsActionsWithGh drives the real CLI against a local twin: `gh run
@@ -24,7 +24,7 @@ import (
 func TestConsumerRunsActionsWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
+	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -34,10 +34,9 @@ func TestConsumerRunsActionsWithGh(t *testing.T) {
 	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
 	var main struct{ Object struct{ SHA string } }
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	run := func(jobs string) string {
+	run := func(jobs ...prdomain.PlannedJob) string {
 		t.Helper()
-		g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Nightly","jobs":[%s]}}`,
-			world.RepoAPI, world.CIWorkflow, main.Object.SHA, jobs))
+		g.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "push", SHA: main.Object.SHA, Branch: "main", Title: "Nightly", Jobs: jobs}))
 		var runs struct {
 			WorkflowRuns []struct{ ID int64 } `json:"workflow_runs"`
 		}
@@ -52,14 +51,15 @@ func TestConsumerRunsActionsWithGh(t *testing.T) {
 			equal(g, "the latest run", strings.TrimSpace(got[0].Status+" "+got[0].Conclusion), want)
 		}}.verify(g)
 	}
-	const build, report = `{"key":"build","name":"build","labels":["ubuntu-latest"]}`, `{"key":"report","name":"report","labels":["ubuntu-latest"],"when":"always"}`
+	build := prdomain.PlannedJob{Key: "build", Name: "build", Labels: []string{"ubuntu-latest"}}
+	report := prdomain.PlannedJob{Key: "report", Name: "report", Labels: []string{"ubuntu-latest"}, When: "always"}
 
 	id := run(build)
 	ghCase{args: in("run", "cancel", id)}.verify(g)
 	latest("completed cancelled")
 	ghCase{args: in("run", "cancel", id), fails: "Cannot cancel a workflow run that is completed"}.verify(g)
 
-	id = run(build + "," + report)
+	id = run(build, report)
 	ghCase{args: in("run", "cancel", id)}.verify(g)
 	latest("queued")
 	ghCase{args: in("run", "cancel", id, "--force")}.verify(g)
@@ -73,7 +73,7 @@ func TestConsumerRunsActionsWithGh(t *testing.T) {
 		}
 	}}.verify(g)
 
-	rerunsWithGh(g, run(build+","+`{"key":"ship","name":"ship","labels":["ubuntu-latest"],"needs":["build"]}`), in, latest)
+	rerunsWithGh(g, run(build, prdomain.PlannedJob{Key: "ship", Name: "ship", Labels: []string{"ubuntu-latest"}, Needs: []string{"build"}}), in, latest)
 
 	state := func(want string) ghCase {
 		return ghCase{args: in("workflow", "list", "--all"), check: func(g *ghViewer, out string) { wantGhOutput(g, out, "CI", want) }}
@@ -109,8 +109,11 @@ func rerunsWithGh(g *ghViewer, id string, in func(...string) []string, latest fu
 	}
 	ends := func(name, conclusion string) {
 		g.t.Helper()
-		g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%s,"conclusion":%q,"runner":{"id":1,"name":"GitHub Actions 1","group_id":0,"group_name":"GitHub Actions"}}}`,
-			world.RepoAPI, job(name), conclusion))
+		n, err := strconv.ParseInt(job(name), 10, 64)
+		if err != nil {
+			g.t.Fatal(err)
+		}
+		g.jobEnds(n, prdomain.CheckConclusion(conclusion), "")
 	}
 	attempt := func(want int, args ...string) {
 		g.t.Helper()
@@ -145,10 +148,10 @@ func rerunsWithGh(g *ghViewer, id string, in func(...string) []string, latest fu
 // default branch and on another, and prints where the run is; and says why it can't.
 //
 // Source: https://cli.github.com/manual/gh_workflow_run. Nothing is captured.
-func TestConsumerDispatchesWithGh(t *testing.T) { //nolint:funlen // one repository, command by command
+func TestConsumerDispatchesWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
+	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-step", "0")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -167,12 +170,11 @@ on:
 jobs: {greet: {runs-on: ubuntu-latest, steps: [{run: make}]}}
 `
 	for path, text := range map[string]string{"greet.yml": file, "push.yml": "name: Push\non: push\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"} {
-		g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"owen","type":"file_committed","payload":{"repo":%q,"branch":"main","path":%q,"message":"Add","content_base64":%q}}`,
-			world.RepoAPI, ".github/workflows/"+path, base64.StdEncoding.EncodeToString([]byte(text))))
+		g.tell(write.By("owen", prdomain.FileCommitted{Repo: world.RepoAPI, Branch: "main", Path: ".github/workflows/" + path, ContentBase64: base64.StdEncoding.EncodeToString([]byte(text)), Message: "Add"}))
 	}
 	var main struct{ Object struct{ SHA string } }
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"ref_created","payload":{"repo":%q,"ref":"refs/heads/greetings","sha":%q}}`, world.RepoAPI, main.Object.SHA))
+	g.tell(write.By("alice", prdomain.RefCreated{Repo: world.RepoAPI, Ref: "refs/heads/greetings", SHA: main.Object.SHA}))
 	var workflow struct{ ID int64 }
 	g.restJSON("/repos/"+world.RepoAPI+"/actions/workflows/greet.yml", &workflow)
 	g.stdin = `{"name":"json","greeting":"bye","loud":"true"}` // for --json, which reads it
@@ -220,7 +222,7 @@ jobs: {greet: {runs-on: ubuntu-latest, steps: [{run: make}]}}
 func TestConsumerWatchesARunWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
-	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "wall")
+	addr, stderr, stop := runInBackground(t, "--example-world", "--clock-run")
 	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Errorf("the twin: %v\n%s", err, stderr)
@@ -230,11 +232,9 @@ func TestConsumerWatchesARunWithGh(t *testing.T) {
 	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
 	var main struct{ Object struct{ SHA string } }
 	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
-	g.postFixture(control.RunnersPath, http.StatusOK, `{"name":"ship","run_for":1,"outcome":{"conclusion":"failure","steps":[{"name":"Set up job","log":"ready\n"},{"name":"Run make ship","conclusion":"failure","log":"##[error]no space left\n"}]}}`)
-	g.postFixture(control.RunnersPath, http.StatusOK, `{"start_after":1,"run_for":1,"outcome":{"conclusion":"success","steps":[{"name":"Set up job","log":""}]}}`)
-	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Ship",`+
-		`"jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]},{"key":"ship","name":"ship","labels":["ubuntu-latest"],"needs":["build"]}]}}`,
-		world.RepoAPI, world.CIWorkflow, main.Object.SHA))
+	g.postFixture("/__control/runners", http.StatusOK, `{"name":"ship","run_for":1,"outcome":{"conclusion":"failure","steps":[{"name":"Set up job","log":"ready\n"},{"name":"Run make ship","conclusion":"failure","log":"##[error]no space left\n"}]}}`)
+	g.postFixture("/__control/runners", http.StatusOK, `{"start_after":1,"run_for":1,"outcome":{"conclusion":"success","steps":[{"name":"Set up job","log":""}]}}`)
+	g.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "push", SHA: main.Object.SHA, Branch: "main", Title: "Ship", Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"ubuntu-latest"}}, {Key: "ship", Name: "ship", Labels: []string{"ubuntu-latest"}, Needs: []string{"build"}}}}))
 	var runs struct {
 		WorkflowRuns []struct{ ID int64 } `json:"workflow_runs"`
 	}

@@ -5,40 +5,36 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // pullTimelineStory opens a pull request in acme/api and takes it through
 // every pull request event the twin causes, returning its number.
 func pullTimelineStory(t *testing.T, f *fixture) int {
 	t.Helper()
-	ev := func(actor, typ, payload string) string {
-		return fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/api"%s}}`+"\n", actor, typ, payload)
-	}
-	push := func(branch, extra, file string) string {
-		return ev("alice", "commits_pushed", fmt.Sprintf(`,"branch":%q%s,"commits":[{"message":"Change %s","files":[{"path":%q,"content":"x\n"}]}]`, branch, extra, file, file))
-	}
-	f.append(push("tl-base", `,"from":"main"`, "base.txt") + push("tl", `,"from":"main"`, "one.txt") +
-		ev("alice", "pr_opened", `,"title":"Timeline","base":"main","head":"tl"`))
+	f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl-base", From: "main", Commits: []prdomain.PushedCommit{{Message: "Change base.txt", Files: []prdomain.File{{Path: "base.txt", Content: "x\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl", From: "main", Commits: []prdomain.PushedCommit{{Message: "Change one.txt", Files: []prdomain.File{{Path: "one.txt", Content: "x\n"}}}}}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Timeline", Base: "main", Head: "tl"}))
 	n := int(num(lookup(f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequests(last: 1) { nodes { number } } } }`).Data,
 		"repository", "pullRequests", "nodes", 0, "number")))
-	pr := func(actor, typ, payload string) string {
-		return ev(actor, typ, fmt.Sprintf(`,"number":%d%s`, n, payload))
-	}
-	f.append(pr("alice", "pr_review_requested", `,"reviewer":"bob"`) +
-		pr("alice", "pr_review_requested", `,"team":"engineering"`) +
-		pr("alice", "pr_review_request_removed", `,"team":"engineering"`) +
-		pr("bob", "review_submitted", `,"state":"approved","body":"ok"`) +
-		pr("bob", "issue_comment_posted", `,"body":"a comment"`))
-	f.append(pr("alice", "review_dismissed", fmt.Sprintf(`,"review":%d,"message":"stale"`, f.lastReview(t, n))) +
-		push("tl", ``, "two.txt") +
-		push("tl", `,"from":"main","force":true`, "three.txt") +
-		pr("alice", "pr_edited", `,"base":"tl-base"`) +
-		push("tl-base", ``, "four.txt") +
-		push("tl-base", `,"from":"main","force":true`, "five.txt") +
-		pr("alice", "pr_converted_to_draft", ``) +
-		pr("alice", "pr_ready_for_review", ``) +
-		pr("alice", "pr_merged", `,"method":"merge"`) +
-		pr("alice", "head_ref_deleted", ``))
+	f.tell(write.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: n, Reviewer: "bob"}),
+		write.By("alice", prdomain.PRReviewRequested{Repo: "acme/api", Number: n, Team: "engineering"}),
+		write.By("alice", prdomain.PRReviewRequestRemoved{Repo: "acme/api", Number: n, Team: "engineering"}),
+		write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: n, State: prdomain.Approved, Body: "ok"}),
+		write.By("bob", prdomain.IssueCommentPosted{Repo: "acme/api", Number: n, Body: "a comment"}))
+	f.tell(write.By("alice", prdomain.ReviewDismissed{Repo: "acme/api", Number: n, Review: f.lastReview(t, n), Message: "stale"}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl", Commits: []prdomain.PushedCommit{{Message: "Change two.txt", Files: []prdomain.File{{Path: "two.txt", Content: "x\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl", From: "main", Force: true, Commits: []prdomain.PushedCommit{{Message: "Change three.txt", Files: []prdomain.File{{Path: "three.txt", Content: "x\n"}}}}}),
+		write.By("alice", prdomain.PREdited{Repo: "acme/api", Number: n, Base: new("tl-base")}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl-base", Commits: []prdomain.PushedCommit{{Message: "Change four.txt", Files: []prdomain.File{{Path: "four.txt", Content: "x\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "tl-base", From: "main", Force: true, Commits: []prdomain.PushedCommit{{Message: "Change five.txt", Files: []prdomain.File{{Path: "five.txt", Content: "x\n"}}}}}),
+		write.By("alice", prdomain.PRConvertedToDraft{Repo: "acme/api", Number: n}),
+		write.By("alice", prdomain.PRReadyForReview{Repo: "acme/api", Number: n}),
+		write.By("alice", prdomain.PRMerged{Repo: "acme/api", Number: n, Method: gitmodel.MergeCommit}),
+		write.By("alice", prdomain.HeadRefDeleted{Repo: "acme/api", Number: n}))
 	return n
 }
 
@@ -158,22 +154,14 @@ func TestPullTimelineFilters(t *testing.T) {
 // review with a thread, and alice pushes. It returns the number.
 func reviewedStory(t *testing.T, f *fixture) int {
 	t.Helper()
-	ev := func(actor, typ, payload string) string {
-		return fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/api"%s}}`+"\n", actor, typ, payload)
-	}
-	push := func(file, extra string) string {
-		return ev("alice", "commits_pushed", fmt.Sprintf(`,"branch":"stale"%s,"commits":[{"message":"Change %s","files":[{"path":%q,"content":"x\ny\n"}]}]`, extra, file, file))
-	}
-	f.append(push("one.txt", `,"from":"main"`) + ev("alice", "pr_opened", `,"title":"Stale","base":"main","head":"stale"`))
+	f.tell(write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "stale", From: "main", Commits: []prdomain.PushedCommit{{Message: "Change one.txt", Files: []prdomain.File{{Path: "one.txt", Content: "x\ny\n"}}}}}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Stale", Base: "main", Head: "stale"}))
 	n := int(num(lookup(f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequests(last: 1) { nodes { number } } } }`).Data,
 		"repository", "pullRequests", "nodes", 0, "number")))
-	pr := func(actor, typ, payload string) string {
-		return ev(actor, typ, fmt.Sprintf(`,"number":%d%s`, n, payload))
-	}
-	f.append(pr("bob", "review_submitted", `,"state":"commented","comments":[{"path":"one.txt","line":1,"body":"first"},{"path":"one.txt","line":2,"body":"second"}]`) +
-		pr("bob", "review_submitted", `,"state":"approved"`) +
-		pr("dana", "review_started", `,"comments":[{"path":"one.txt","line":2,"body":"pending"}]`) +
-		push("two.txt", ""))
+	f.tell(write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: n, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Path: "one.txt", Line: 1, Body: "first"}, {Path: "one.txt", Line: 2, Body: "second"}}}),
+		write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: n, State: prdomain.Approved}),
+		write.By("dana", prdomain.ReviewStarted{Repo: "acme/api", Number: n, Comments: []prdomain.InlineComment{{Path: "one.txt", Line: 2, Body: "pending"}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "stale", Commits: []prdomain.PushedCommit{{Message: "Change two.txt", Files: []prdomain.File{{Path: "two.txt", Content: "x\ny\n"}}}}}))
 	return n
 }
 

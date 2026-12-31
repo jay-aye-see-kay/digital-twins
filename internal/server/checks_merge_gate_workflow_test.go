@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerGatesMergeOnChecks follows a merge bot polling REST's combined
@@ -30,8 +31,8 @@ func TestConsumerGatesMergeOnChecks(t *testing.T) {
 	g := checksMergeGate{client: alice, ci: checkRunWriter(alice), id: id, number: number, head: head}
 
 	g.poll("before the rule", checkGateView{"CLEAN", "pending", "", ""})
-	rule := fmt.Sprintf(`{"actor":%q,"type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"},{"context":"integration"}]}}}}`, world.Owner)
-	admin.object(admin.do(http.MethodPost, "/_twin/events", rule), http.StatusOK)
+	rule := []write.Draft{write.By(world.Owner, prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Strict: true, Required: []prdomain.RequiredCheck{{Context: "ci/build"}, {Context: "integration"}}}}})}
+	admin.tell(rule...)
 	g.poll("nothing reported", checkGateView{"BLOCKED", "pending", "", ""})
 
 	g.postStatus("ci/build", "success")
@@ -76,13 +77,13 @@ func TestStaleRequiredRunRefusesMerge(t *testing.T) {
 	bob.token, admin.token = world.Token(world.Bob), world.Token(world.Owner)
 	id, number, head := openApproved(alice, bob, "stale-required-run")
 	g := checksMergeGate{client: alice, ci: checkRunWriter(alice), id: id, number: number, head: head}
-	rule := fmt.Sprintf(`{"actor":%q,"type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"integration"}]}}}}`, world.Owner)
-	admin.object(admin.do(http.MethodPost, "/_twin/events", rule), http.StatusOK)
+	rule := []write.Draft{write.By(world.Owner, prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "integration"}}}}})}
+	admin.tell(rule...)
 	g.createRun(`"status":"queued"`)
 	g.refusesMerge(`Required status check "integration" is in progress.`)
 
 	advance := fmt.Sprintf(`{"advance":%q}`, prdomain.CheckRunStaleAfter.String())
-	admin.object(admin.do(http.MethodPost, "/_twin/clock", advance), http.StatusOK)
+	admin.object(admin.do(http.MethodPost, "/__control/clock", advance), http.StatusOK)
 	g.poll("required run stale", checkGateView{"BLOCKED", "pending", "completed", "stale"})
 	g.refusesMerge(`Required status check "integration" has failed.`)
 }

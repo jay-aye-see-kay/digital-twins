@@ -16,10 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const runsPath = "/repos/acme/api/actions/runs"
@@ -46,10 +48,10 @@ func (f actionsWorld) names(t *testing.T, r reply) string {
 
 // TestActionsRunFilters: each filter of the two lists of runs, alone and with others,
 // and that total_count counts what it keeps.
-func TestActionsRunFilters(t *testing.T) { //nolint:funlen // a table of every filter
+func TestActionsRunFilters(t *testing.T) {
 	t.Parallel()
 	f := newActionsWorld(t)
-	seq := f.event("alice", prdomain.WorkflowRunRequested{
+	seq := f.does("alice", prdomain.WorkflowRunRequested{
 		Repo: "acme/api", Path: ".github/workflows/release.yml", Name: "Release", Event: "workflow_dispatch", SHA: str(t, f.read(t, f.runPath("main")), "head_sha"),
 		Branch: "main", Title: "Release", Jobs: prdomain.Plan{{Key: "ship", Name: "ship", Labels: []string{"x"}}},
 	})
@@ -160,7 +162,7 @@ func TestActionsRunFilters(t *testing.T) { //nolint:funlen // a table of every f
 	}
 	// After 14 days no run is stale: those waiting for GitHub's runners still do, and the
 	// others' time ran out.
-	if _, _, err := f.tw.AdvanceClock(14 * 24 * time.Hour); err != nil {
+	if _, err := f.tw.AdvanceClock(14 * 24 * time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	for state, want := range map[string]string{"stale": "", "queued": "tag main fork", "in_progress": "", "cancelled": "release stopped running queued"} {
@@ -220,7 +222,7 @@ func TestActionsRunsAreTheirOwn(t *testing.T) {
 		}
 	}
 
-	f.append(`{"actor":"dave","type":"repo_deleted","payload":{"repo":"dave/api"}}`)
+	f.tell(write.By("dave", orgdomain.RepoDeleted{Repo: "dave/api"}))
 	refused := fmt.Sprintf("which is workflow run %d of this page", f.run["fork"])
 	for _, query := range []string{"", "per_page=3", "status=queued"} {
 		r := f.get("", runsPath+"?"+query)
@@ -243,11 +245,9 @@ func TestActionsRunsCounted(t *testing.T) {
 	f := newBase(t)
 	head := statusHead(t, f)
 	const more = 2600
-	var lines strings.Builder
 	for range more {
-		fmt.Fprintf(&lines, `{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/many.yml","name":"Many","event":"schedule","sha":%q,"branch":"rework-config","title":"T","jobs":[{"key":"a","name":"a","labels":["x"]}]}}`+"\n", head)
+		f.tell(write.By("alice", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/many.yml", Name: "Many", Event: "schedule", SHA: head, Branch: "rework-config", Title: "T", Jobs: []prdomain.PlannedJob{{Key: "a", Name: "a", Labels: []string{"x"}}}}))
 	}
-	f.append(lines.String())
 	for _, c := range []struct {
 		path        string
 		rows, total int
@@ -372,7 +372,7 @@ func publicLists(t *testing.T) (out []publicList) {
 		t.Fatal(err)
 	}
 	for _, name := range files {
-		data, err := os.ReadFile(name) //nolint:gosec // G304: the repository's own files
+		data, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}

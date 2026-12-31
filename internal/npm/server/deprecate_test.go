@@ -1,8 +1,8 @@
 package server_test
 
 import (
-	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -13,11 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -112,11 +115,11 @@ func TestDeprecatingFromAnOldPackument(t *testing.T) {
 	// An old one that says something of a version says it, though it was said otherwise since.
 	old := f.read("bob-ci", "@acme/web")
 	f.want("said otherwise", f.deprecate("bob-ci", "@acme/web", "ONE", "1.0.0"), 200, success)
-	ev := f.one("the old one", func() {
+	w := f.one("the old one", func() {
 		f.want("the old one", f.sendBack("bob-ci", "@acme/web", old.say("three", "2.0.0")), 200, success)
 	})
-	if want := (pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: map[string]string{"1.0.0": "one", "2.0.0": "three"}}); !reflect.DeepEqual(ev.Payload, want) {
-		t.Errorf("%+v, want %+v", ev.Payload, want)
+	if want := (pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: map[string]string{"1.0.0": "one", "2.0.0": "three"}}); !reflect.DeepEqual(w.Payload, want) {
+		t.Errorf("%+v, want %+v", w.Payload, want)
 	}
 	// And one that was undone since is said again.
 	old = f.read("bob-ci", "@acme/web")
@@ -137,10 +140,8 @@ func TestAReleaseWhileDeprecating(t *testing.T) {
 	if got := f.send(http.MethodPut, tagsOf("@acme/web")+"/lts", "Bearer bob-ci", `"1.1.0"`); got.raw != tagged {
 		t.Fatal(got)
 	}
-	if got := f.send(http.MethodPost, "/_twin/events", "", `{"actor":"zed","type":"user_created","payload":{"name":"zed","email":"z@acme.test"}}`+"\n"+
-		`{"actor":"alice","type":"org_member_set","payload":{"org":"acme","user":"zed","role":"developer"}}`); got.status != 200 {
-		t.Fatal(got)
-	}
+	f.tell(write.By("zed", orgdomain.UserCreated{Name: "zed", Email: "z@acme.test"}),
+		write.By("alice", orgdomain.OrgMemberSet{Org: "acme", User: "zed", Role: orgdomain.Developer}))
 	before := f.read("bob-ci", "@acme/web")
 	f.want("all that there were", f.sendBack("bob-ci", "@acme/web", old), 200, success)
 	f.deprecated("but the new one", map[string]string{"1.0.0": "all", "1.1.0": "all", "2.0.0-rc.1": "all", "2.0.0": "all"})
@@ -242,11 +243,11 @@ func TestWhatAnotherClientMaySend(t *testing.T) {
 		dist["tarball"] = strings.Replace(fmt.Sprint(dist["tarball"]), f.url, "https://registry.npmjs.org", 1)
 	}
 	delete(p["versions"].(map[string]any), "2.0.0") //nolint:forcetypeassert // likewise
-	ev := f.one("three things", func() {
+	w := f.one("three things", func() {
 		f.want("three things", f.sendBack("bob-ci", "@acme/web", packument{"name": "@acme/web", "versions": p["versions"]}), 200, success)
 	})
-	if want := (pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: map[string]string{"1.0.0": "a", "2.0.0-rc.1": "a", "1.1.0": "b", "3.1.0": ""}}); !reflect.DeepEqual(ev.Payload, want) {
-		t.Errorf("%+v, want %+v", ev.Payload, want)
+	if want := (pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: map[string]string{"1.0.0": "a", "2.0.0-rc.1": "a", "1.1.0": "b", "3.1.0": ""}}); !reflect.DeepEqual(w.Payload, want) {
+		t.Errorf("%+v, want %+v", w.Payload, want)
 	}
 	f.deprecated("then", map[string]string{"1.0.0": "a", "2.0.0-rc.1": "a", "1.1.0": "b"})
 	f.want("the one that says false", f.deprecate("bob-ci", "@acme/web", "x", "3.0.0"), 200, success)
@@ -318,7 +319,7 @@ func (p packument) sentTo(said map[string]string) (int, map[string]string) {
 	return http.StatusOK, next
 }
 
-func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
+func randomChanges(t *testing.T, r *rng.Source) {
 	t.Helper()
 	token := ci2("bob-long", "bob", "@acme")
 	token.ExpiresAt = new(newYear().AddDate(0, 0, 60))
@@ -361,9 +362,8 @@ func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
 			what, want = "told", 200
 			now, days := f.twin.ReadClock().Now, []int64{int64(r.IntN(50)), int64(r.IntN(50))}
 			got = f.untouched(what, func() answer {
-				return f.send(http.MethodPost, "/_twin/events", "", fmt.Sprintf(
-					`{"actor":"twin","type":"downloads_counted","payload":{"package":"@acme/web","from":"%s","days":[%d,%d],"versions":"%s"}}`,
-					now.Format(time.DateOnly), days[0], days[1], tags["latest"]))
+				f.tell(write.By("twin", countdomain.DownloadsCounted{Package: "@acme/web", From: now.Format(time.DateOnly), Days: []int64{days[0], days[1]}, Versions: countdomain.Shares{tags["latest"]: 1}}))
+				return answer{status: 200}
 			})
 			counts.add(tags["latest"], now, days[0])
 			counts.add(tags["latest"], now.AddDate(0, 0, 1), days[1])
@@ -391,7 +391,7 @@ func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
 		if err := json.Unmarshal([]byte(f.send(http.MethodGet, tagsOf("@acme/web"), "", "").raw), &now); err != nil || !maps.Equal(now, tags) {
 			t.Fatalf("step %d, %s: %v, %v, want %v", step, what, err, now, tags)
 		}
-		if _, _, err := f.twin.AdvanceClock([]time.Duration{0, time.Second, 2 * time.Second, 11 * time.Hour}[r.IntN(4)]); err != nil {
+		if _, err := f.twin.AdvanceClock([]time.Duration{0, time.Second, 2 * time.Second, 11 * time.Hour}[r.IntN(4)]); err != nil {
 			t.Fatal(err)
 		}
 		if step%5 == 4 {
@@ -435,7 +435,7 @@ func (f *fixture) download(name, version string) answer {
 	if err := json.Unmarshal([]byte(f.ask(http.MethodGet, path(name)+"/"+version).raw), &v); err != nil {
 		f.t.Fatal(err)
 	}
-	return f.via(http.DefaultClient, http.MethodGet, v.Dist.Tarball, "", "")
+	return f.via(own, http.MethodGet, v.Dist.Tarball, "", "")
 }
 
 // lastWeek holds the downloads of @acme/web, by version and by day, to what they were.
@@ -465,7 +465,7 @@ func (f *fixture) lastWeek(what string, counts counted) {
 	}
 }
 
-// domainHas holds what the log goes by to the same: to say of the package what it says
+// domainHas holds what the checks go by to the same: to say of the package what it says
 // already is refused, as it changes nothing.
 func (f *fixture) domainHas(what string, versions []string, tags, said map[string]string) {
 	f.t.Helper()
@@ -473,40 +473,29 @@ func (f *fixture) domainHas(what string, versions []string, tags, said map[strin
 	for _, v := range versions {
 		all[v] = said[v]
 	}
-	same := []any{map[string]any{"type": pkgdomain.TypeVersionsDeprecated, "payload": pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: all}}}
+	same := []write.Payload{pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: all}}
 	for tag, version := range tags {
-		same = append(same, map[string]any{"type": pkgdomain.TypeDistTagSet, "payload": pkgdomain.DistTagSet{Package: "@acme/web", Tag: tag, Version: version}})
+		same = append(same, pkgdomain.DistTagSet{Package: "@acme/web", Tag: tag, Version: version})
 	}
 	for _, tag := range []string{"next", "lts"} {
 		if tags[tag] == "" {
-			same = append(same, map[string]any{"type": pkgdomain.TypeDistTagRemoved, "payload": pkgdomain.DistTagRemoved{Package: "@acme/web", Tag: tag}})
+			same = append(same, pkgdomain.DistTagRemoved{Package: "@acme/web", Tag: tag})
 		}
 	}
-	for _, event := range same {
-		raw, err := json.Marshal(event)
-		if err != nil {
-			f.t.Fatal(err)
-		}
+	for _, p := range same {
 		f.none(what, func() {
-			if got := f.send(http.MethodPost, "/_twin/events", "", strings.Replace(string(raw), "{", `{"actor":"bob",`, 1)); got.status < 400 || !strings.Contains(got.raw, pkgdomain.ErrUnchanged.Error()) {
-				f.t.Errorf("%s: %s is %d %s", what, raw, got.status, got.raw)
+			if _, _, err := f.twin.Do(write.By("bob", p)); !errors.Is(err, pkgdomain.ErrUnchanged) {
+				f.t.Errorf("%s: %+v is %v", what, p, err)
 			}
 		})
 	}
 }
 
-// asAnew holds each form of the package, and one version of it, against what a twin made
-// from the log says, and its downloads.
+// asAnew holds each form of the package, and one version of it, and its downloads, against
+// what a twin made of the same world says.
 func (f *fixture) asAnew(what string) {
 	f.t.Helper()
-	var saved bytes.Buffer
-	if err := f.twin.Save(&saved); err != nil {
-		f.t.Fatal(err)
-	}
-	fresh := loadWith(f.t, saved.Bytes(), manual(f.t), f.blobs)
-	if _, _, err := fresh.twin.SetClock(f.twin.ReadClock().Now); err != nil {
-		f.t.Fatal(err)
-	}
+	fresh := f.again()
 	for _, c := range [][2]string{{"/@acme%2fweb", ""}, {"/@acme%2fweb", shortForm}, {"/@acme%2fweb/latest", ""}, {tagsOf("@acme/web"), ""}} {
 		ask := func(f *fixture) string {
 			return strings.ReplaceAll(f.ask(http.MethodGet, c[0], "Accept", c[1]).raw, f.url, "http://twin")

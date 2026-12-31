@@ -14,8 +14,12 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const ledgerAPI = "/repos/" + world.RepoLedger
@@ -42,12 +46,8 @@ func covers(t *testing.T, f *fixture, repos string, reads ...string) {
 	for _, permission := range reads {
 		all[permission] = "read"
 	}
-	permissions, err := json.Marshal(all)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tell(t, f, ownerEvent("app_permissions_changed", `{"app":"reviewer","permissions":`+string(permissions)+`}`))
-	tell(t, f, ownerEvent("app_installation_changed", `{"app":"reviewer","org":"acme","repository_selection":"selected","repositories":[`+repos+`],"permissions":`+string(permissions)+`}`))
+	f.tell(write.By("owen", orgdomain.AppPermissionsChanged{App: "reviewer", Permissions: all}),
+		write.By("owen", orgdomain.AppInstallationChanged{App: "reviewer", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: twintest.JSON[[]string](t, "["+repos+"]"), Permissions: all}))
 }
 
 // rest sends a request as a base world user and is its answer's object.
@@ -161,7 +161,7 @@ func samePull(t *testing.T, d deliveryJSON, rest map[string]any) {
 	t.Helper()
 	want := maps.Clone(rest)
 	if d.Action == "closed" && want["rebaseable"] == false {
-		want["rebaseable"] = true // as it closed: a read a second later says false (recorded, prproj's lag.go)
+		want["rebaseable"] = true // as it closed: a read a second later says false (recorded, prdb's lag.go)
 	}
 	if slices.Contains([]string{"opened", "edited", "closed", "reopened", "ready_for_review", "converted_to_draft"}, d.Action) {
 		maps.Copy(want, mergeSettings())
@@ -187,13 +187,13 @@ func samePull(t *testing.T, d deliveryJSON, rest map[string]any) {
 // order, the pull request in each as the App reads it at that moment, and then
 // all of them sent. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request
-func TestPullRequestWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
+func TestPullRequestWebhooks(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	app := newHookApp(t)
 	h := newPullHooks(t, app.srv.URL, WithGitDir(t.TempDir()))
 	const pull = ledgerAPI + "/pulls/2"
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	covers(t, h.f, `"ledger"`, "members") // or it sees no team
 
 	dir := t.TempDir()
@@ -294,7 +294,6 @@ func TestPullRequestWebhooks(t *testing.T) { //nolint:funlen // one life, step b
 		all = append(all, got...)
 	}
 	checkPullMembers(t, h, all, moves)
-	checkWebhookReplay(t, h.f)
 
 	app.on(nil)
 	app.received()
@@ -365,7 +364,7 @@ func checkPullMembers(t *testing.T, h *pullHooks, all []deliveryJSON, moves map[
 // pull request as the App reads it then; what changes nothing, or is a plain
 // issue's, isn't. Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request
-func TestPullRequestFacetWebhooks(t *testing.T) { //nolint:funlen // one pull request, step by step
+func TestPullRequestFacetWebhooks(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newPullHooks(t, app.srv.URL)
@@ -457,7 +456,6 @@ func TestPullRequestFacetWebhooks(t *testing.T) { //nolint:funlen // one pull re
 	user("alice")(decodeBody(t, two[0]))
 	user("bob")(decodeBody(t, two[1]))
 	want = append(want, "pull_request assigned", "pull_request assigned")
-	checkWebhookReplay(t, h.f)
 
 	app.on(nil)
 	app.received()
@@ -492,7 +490,7 @@ func TestPullRequestWebhookMoment(t *testing.T) {
 
 	set := func(settings string) {
 		t.Helper()
-		if r := h.f.do(http.MethodPost, "/_twin/consistency", "", settings); r.status != http.StatusOK {
+		if r := h.f.do(http.MethodPut, "/__control/consistency", "", settings); r.status != http.StatusOK {
 			t.Fatalf("consistency: %d %s", r.status, r.body)
 		}
 	}
@@ -509,7 +507,7 @@ func TestPullRequestWebhookMoment(t *testing.T) {
 	}
 
 	set(`{"push_visibility_delay":0,"mergeable_delay":60,"mergeable_push_delay":60}`)
-	if r := h.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"2m"}`); r.status != http.StatusOK {
+	if r := h.f.do(http.MethodPost, "/__control/clock", "", `{"advance":"2m"}`); r.status != http.StatusOK {
 		t.Fatal(r.body)
 	}
 	got = h.after(func() { h.put(world.Alice, branch, "unknown.go") })
@@ -528,8 +526,8 @@ func TestPullRequestWebhookForks(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
 	covers(t, h.f, `"api","ledger"`)
-	tell(t, h.f, ownerEvent("org_setting_changed", `{"org":"acme","members_can_fork_private_repositories":true}`))
-	tell(t, h.f, ownerEvent("repo_settings_changed", `{"repo":"acme/ledger","allow_forking":true}`))
+	h.f.tell(write.By("owen", orgdomain.OrgSettingChanged{Org: "acme", MembersCanForkPrivateRepos: new(true)}))
+	h.f.tell(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/ledger", AllowForking: new(true)}))
 	for _, name := range []string{"api", "ledger"} {
 		readable := name == "api"
 		repo, fork := world.Org+"/"+name, "bob/"+name
@@ -538,7 +536,7 @@ func TestPullRequestWebhookForks(t *testing.T) {
 			h.rest(world.Bob, http.MethodPut, "/repos/"+fork+"/contents/"+file, `{"message":"Add a file","content":"Zg==","branch":"main"}`)
 		}
 		if got := h.after(func() {
-			tell(t, h.f, fmt.Sprintf(`{"actor":"bob","type":"repo_forked","payload":{"source":%q,"owner":"bob","name":%q}}`, repo, name))
+			h.f.tell(write.By("bob", orgdomain.RepoForked{Source: repo, Owner: "bob", Name: name}))
 			put("f.go")
 		}); len(got) != 0 {
 			t.Errorf("%s, a fork without a pull request: %q", repo, briefs(t, got))
@@ -576,8 +574,8 @@ func TestPullRequestWebhookAudience(t *testing.T) {
 	const reads = `{"metadata":"read","pull_requests":"read"}`
 	app := func(slug, events, repo, granted string) {
 		t.Helper()
-		tell(t, h.f, ownerEvent("app_registered", fmt.Sprintf(`{"slug":%q,"name":%q,"owner":"acme","url":"https://acme.test/%s","permissions":%s,"webhook":{"url":"http://127.0.0.1:9/%s","content_type":"json"},"events":%s}`, slug, slug, slug, reads, slug, events)))
-		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme","repository_selection":"selected","repositories":[%q],"permissions":%s}`, slug, repo, granted)))
+		h.f.tell(write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", URL: "https://acme.test/" + slug, Permissions: map[string]string{"metadata": "read", "pull_requests": "read"}, Webhook: &orgdomain.Webhook{URL: "http://127.0.0.1:9/" + slug, ContentType: orgdomain.HookJSON}, Events: twintest.JSON[[]string](t, events)}))
+		h.f.tell(write.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{repo}, Permissions: twintest.JSON[map[string]string](t, granted)}))
 	}
 	app("told", `["pull_request"]`, "ledger", reads)
 	app("elsewhere", `["pull_request"]`, "api", reads)
@@ -594,15 +592,15 @@ func TestPullRequestWebhookAudience(t *testing.T) {
 func TestPullRequestWebhooksWithheld(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	event := func(typ, payload string) func() {
+	does := func(p write.Payload) func() {
 		return func() {
-			tell(t, h.f, fmt.Sprintf(`{"actor":"alice","type":%q,"payload":{"repo":"acme/ledger",%s}}`, typ, payload))
+			h.f.tell(write.By("alice", p))
 		}
 	}
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/issues", `{"title":"An issue","labels":["bug"]}`) // 2
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/milestones", `{"title":"Close"}`)
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/milestones", `{"title":"Audit"}`)
-	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
+	h.f.tell(write.By("owen", orgdomain.TeamRepoAdded{Org: "acme", Team: "engineering", Repo: "acme/ledger", Permission: orgdomain.Write}))
 	for _, step := range []struct {
 		name string
 		do   func()
@@ -611,20 +609,22 @@ func TestPullRequestWebhooksWithheld(t *testing.T) {
 		{"a team it can't see", func() {
 			h.rest(world.Alice, http.MethodPost, ledgerAPI+"/pulls/1/requested_reviewers", `{"team_reviewers":["engineering"]}`)
 		}, []string{"review_requested W27"}},
-		{"assigned", event("issue_assigned", `"number":1,"user":"bob"`), []string{"assigned"}},
-		{"an issue assigned", event("issue_assigned", `"number":2,"user":"bob"`), nil},
-		{"unassigned", event("issue_unassigned", `"number":1,"user":"bob"`), []string{"unassigned"}},
-		{"assigned again", event("issue_assigned", `"number":1,"user":"bob"`), []string{"assigned"}},
-		{"its assignee no longer a collaborator", func() { tell(t, h.f, ownerEvent("collaborator_removed", `{"repo":"acme/ledger","user":"bob"}`)) }, []string{"unassigned W205"}},
-		{"milestoned", event("issue_milestoned", `"number":1,"milestone":2`), []string{"milestoned"}},
-		{"another milestone", event("issue_milestoned", `"number":1,"milestone":1`), []string{"demilestoned W100", "milestoned"}},
-		{"an issue milestoned", event("issue_milestoned", `"number":2,"milestone":1`), nil},
-		{"its milestone deleted", event("milestone_deleted", `"number":1`), []string{"demilestoned W25"}},
-		{"locked", event("issue_locked", `"number":1`), []string{"locked"}},
-		{"unlocked", event("issue_unlocked", `"number":1`), []string{"unlocked"}},
-		{"labeled", event("issue_labeled", `"number":1,"label":"bug"`), []string{"labeled"}},
-		{"its label deleted", event("label_deleted", `"label":"bug"`), []string{"unlabeled W25"}},
-		{"an issue closed", event("issue_closed", `"number":2,"reason":"completed"`), nil},
+		{"assigned", does(prdomain.IssueAssigned{Repo: "acme/ledger", Number: 1, User: "bob"}), []string{"assigned"}},
+		{"an issue assigned", does(prdomain.IssueAssigned{Repo: "acme/ledger", Number: 2, User: "bob"}), nil},
+		{"unassigned", does(prdomain.IssueUnassigned{Repo: "acme/ledger", Number: 1, User: "bob"}), []string{"unassigned"}},
+		{"assigned again", does(prdomain.IssueAssigned{Repo: "acme/ledger", Number: 1, User: "bob"}), []string{"assigned"}},
+		{"its assignee no longer a collaborator", func() {
+			h.f.tell(write.By("owen", orgdomain.CollaboratorRemoved{Repo: "acme/ledger", User: "bob"}))
+		}, []string{"unassigned W205"}},
+		{"milestoned", does(prdomain.IssueMilestoned{Repo: "acme/ledger", Number: 1, Milestone: 2}), []string{"milestoned"}},
+		{"another milestone", does(prdomain.IssueMilestoned{Repo: "acme/ledger", Number: 1, Milestone: 1}), []string{"demilestoned W100", "milestoned"}},
+		{"an issue milestoned", does(prdomain.IssueMilestoned{Repo: "acme/ledger", Number: 2, Milestone: 1}), nil},
+		{"its milestone deleted", does(prdomain.MilestoneDeleted{Repo: "acme/ledger", Number: 1}), []string{"demilestoned W25"}},
+		{"locked", does(prdomain.IssueLocked{Repo: "acme/ledger", Number: 1}), []string{"locked"}},
+		{"unlocked", does(prdomain.IssueUnlocked{Repo: "acme/ledger", Number: 1}), []string{"unlocked"}},
+		{"labeled", does(prdomain.IssueLabeled{Repo: "acme/ledger", Number: 1, Label: "bug"}), []string{"labeled"}},
+		{"its label deleted", does(prdomain.LabelDeleted{Repo: "acme/ledger", Label: "bug"}), []string{"unlabeled W25"}},
+		{"an issue closed", does(prdomain.IssueClosed{Repo: "acme/ledger", Number: 2, Reason: prdomain.Completed}), nil},
 		{"no body", func() {
 			h.branch("bare", "skip-voided")
 			h.put(world.Alice, "bare", "bare.go")
@@ -636,12 +636,12 @@ func TestPullRequestWebhooksWithheld(t *testing.T) {
 			h.put(world.Alice, "bare", "more.go")
 		}, []string{"closed"}},
 		{"and reopened", func() { h.rest(world.Alice, http.MethodPatch, ledgerAPI+"/pulls/3", `{"state":"open"}`) }, []string{"reopened", "synchronize W22"}},
-		{"both renamed", event("branch_renamed", `"branch":"skip-voided","new_name":"voids"`), []string{" W23", "edited W23"}},
+		{"both renamed", does(prdomain.BranchRenamed{Repo: "acme/ledger", Branch: "skip-voided", NewName: "voids"}), []string{" W23", "edited W23"}},
 		{"its base merged and deleted", func() {
 			h.rest(world.Alice, http.MethodPut, ledgerAPI+"/pulls/1/merge", "")
 			h.rest(world.Alice, http.MethodDelete, ledgerAPI+"/git/refs/heads/voids", "")
 		}, []string{"closed", "edited W7"}},
-		{"its head deleted", event("head_ref_deleted", `"number":3`), []string{"closed W24"}},
+		{"its head deleted", does(prdomain.HeadRefDeleted{Repo: "acme/ledger", Number: 3}), []string{"closed W24"}},
 	} {
 		got := h.after(step.do)
 		ok := len(got) == len(step.want)
@@ -653,5 +653,4 @@ func TestPullRequestWebhooksWithheld(t *testing.T) {
 			t.Errorf("%s: %q, want %q", step.name, briefs(t, got), step.want)
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }

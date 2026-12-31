@@ -7,14 +7,14 @@ import (
 	"net/url"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // labelObj is a label, as a repository's label list and an issue's or a pull
 // request's labels send it (archived_at inside an issue or a pull request is
 // an overlay field: overlay.txt).
-func (x *exchange) labelObj(l prproj.Label) *obj {
+func (x *exchange) labelObj(l prdb.Label) *obj {
 	return newObj().set("id", l.ID).set("node_id", l.NodeID()).
 		set("url", x.repoAPI(l.Repo)+"/labels/"+url.PathEscape(l.Name)).
 		set("name", l.Name).set("description", optString(l.Description)).set("color", l.Color).
@@ -36,7 +36,7 @@ func (s *service) IssuesListLabelsForRepo(ctx context.Context, params oas.Issues
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.pulls.RepoLabels(ctx, v, r.FullName(), prproj.LabelsByName, false, pg.args())
+	page, err := s.pulls.RepoLabels(ctx, v, r.FullName(), prdb.LabelsByName, false, pg.args())
 	if err != nil {
 		return nil, fmt.Errorf("labels: %w", err)
 	}
@@ -62,7 +62,7 @@ func (s *service) IssuesGetLabel(ctx context.Context, params oas.IssuesGetLabelP
 		return nil, err
 	}
 	l, err := s.pulls.RepoLabel(ctx, v, r.FullName(), params.Name)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {

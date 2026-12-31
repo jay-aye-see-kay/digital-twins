@@ -17,12 +17,9 @@ import (
 // f.send("token:"+tok.Token, ...).
 func newAppWriters(t *testing.T) (*fixture, apptest.Issuer) {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryAppWriters)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), seed)
-	return f, apptest.New(t, f.tw, func(method, path, bearer, body string) (int, string) {
+	img := twintest.Stories(t, world.StoryAppWriters)
+	f := newSeeded(t, ratelimit.New(ratelimit.Raised(1<<30)...), img)
+	return f, apptest.New(t, f.tw.Twin, func(method, path, bearer, body string) (int, string) {
 		r := f.send(method, "token:"+bearer, path, body)
 		return r.Status, r.Raw
 	})
@@ -81,18 +78,18 @@ func TestAppWriterReach(t *testing.T) {
 			}
 			body := fmt.Sprintf(`{"name":"gate","head_sha":%q}`, f.branchSHA(owner, c.repo, "main"))
 			var r reply
-			evs := twintest.Appended(t, f.tw, func() {
+			writes := twintest.Wrote(t, f.tw, func() {
 				r = f.send(http.MethodPost, "token:"+c.token, "/repos/"+c.repo+"/check-runs", body)
 			})
 			wantStatus(t, r, c.status, c.message)
 			if c.app == "" {
-				if len(evs) != 0 {
-					t.Errorf("a refused write appended %v", evs)
+				if len(writes) != 0 {
+					t.Errorf("a refused write made %v", writes)
 				}
 				return
 			}
-			if len(evs) != 1 || evs[0].Actor != c.app+"[bot]" || evs[0].Installation == 0 {
-				t.Errorf("appended %+v, want one event by %s[bot] through an installation", evs, c.app)
+			if len(writes) != 1 || writes[0].Actor != c.app+"[bot]" || writes[0].Installation == 0 {
+				t.Errorf("wrote %+v, want one write by %s[bot] through an installation", writes, c.app)
 			}
 			if got := sub(t, r.object(t), "app")["slug"]; got != c.app {
 				t.Errorf("the run's App is %v, want %s", got, c.app)

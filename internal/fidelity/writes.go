@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/scope"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/parser"
 )
@@ -18,19 +18,19 @@ import (
 // disagrees with the operations the twin implements.
 var ErrWriteEffects = errors.New("write effects")
 
-// RefusingWrites are implemented writes that never append: they answer
+// RefusingWrites are implemented writes that never write: they answer
 // only refusals (GitHub's words where the docs settle them, NOT_IMPLEMENTED
 // otherwise), so they have no row in the operations table (optable): there is
-// no event of theirs for the lab to leave out. Each says why.
+// no write of theirs for the lab to leave out. Each says why.
 var RefusingWrites = map[string]string{ //nolint:gochecknoglobals // a constant table
 	// Card 125: nothing reads a pull request's archive (no schema field).
 	"Mutation.archivePullRequest":   "refuses below triage (documented); archiving isn't modelled",
 	"Mutation.unarchivePullRequest": "refuses below triage (documented); no pull request is ever archived",
 }
 
-// ComputingWrites are implemented operations that aren't a GET and append
-// nothing because there is nothing to append: they compute an answer. Their
-// rows in the operations table say "none" for their events (optable.NoEvents),
+// ComputingWrites are implemented operations that aren't a GET and write
+// nothing because there is nothing to write: they compute an answer. Their
+// rows in the operations table say "none" for their events (optable.NoWrites),
 // and the lab has no act of theirs to leave out. Each says why.
 var ComputingWrites = map[string]string{ //nolint:gochecknoglobals // a constant table
 	"repos/generate-release-notes": "the notes \"are not saved anywhere\" (docs/domain-releases.md#generated-notes)",
@@ -46,12 +46,12 @@ var RefusedWrites = map[string]map[int]string{} //nolint:gochecknoglobals // a c
 // sent is effects narrowed to the write operations a recording sends: a REST
 // write by its operation, a GraphQL write by its mutations' root fields. A
 // GraphQL write whose query doesn't parse keeps every mutation's line, as
-// before the narrowing (card 092: an event type a mutation makes, like
+// before the narrowing (card 092: a write type a mutation makes, like
 // issue_locked, is also told by captures that lock with REST, which the twin
 // may not implement). A registry's write is no operation of the table, so what it
 // causes is beside it (protocolRequests).
-func sent(rec *Recording, effects map[string][]eventlog.Type, m *scope.Matcher) map[string][]eventlog.Type {
-	out := map[string][]eventlog.Type{}
+func sent(rec *Recording, effects map[string][]write.Type, m *scope.Matcher) map[string][]write.Type {
+	out := map[string][]write.Type{}
 	keep := func(op string) {
 		if types, ok := effects[op]; ok {
 			out[op] = types
@@ -62,8 +62,8 @@ func sent(rec *Recording, effects map[string][]eventlog.Type, m *scope.Matcher) 
 			continue
 		}
 		if st.Origin != OriginAPI {
-			if p, ok := protocolRequestOf(rec, st); ok && len(p.appends) > 0 {
-				out[p.origin+"/"+p.id] = p.appends
+			if p, ok := protocolRequestOf(rec, st); ok && len(p.writes) > 0 {
+				out[p.origin+"/"+p.id] = p.writes
 			}
 			continue
 		}
@@ -117,16 +117,16 @@ func mutationFields(body any) ([]string, bool) {
 	return out, true
 }
 
-// claimed uses explicit provenance for shared review submissions. Other event
+// claimed uses explicit provenance for shared review submissions. Other write
 // types retain their existing type-wide ownership until they need attribution.
-func claimed(effects map[string][]eventlog.Type) func(eventlog.Type, string) bool {
-	set := map[eventlog.Type]bool{}
+func claimed(effects map[string][]write.Type) func(write.Type, string) bool {
+	set := map[write.Type]bool{}
 	for _, types := range effects {
 		for _, t := range types {
 			set[t] = true
 		}
 	}
-	return func(t eventlog.Type, source string) bool {
+	return func(t write.Type, source string) bool {
 		if t == prdomain.TypeReviewSubmitted {
 			return source != "" && slices.Contains(effects[source], t)
 		}
@@ -136,8 +136,8 @@ func claimed(effects map[string][]eventlog.Type) func(eventlog.Type, string) boo
 
 // CheckWriteEffects fails if effects and the implemented write operations
 // (the table's non-GET operations and the Mutation lines of fields.txt)
-// aren't the same set, or an operation lists no event.
-func CheckWriteEffects(root string, effects map[string][]eventlog.Type) error {
+// aren't the same set, or an operation lists no write.
+func CheckWriteEffects(root string, effects map[string][]write.Type) error {
 	sf, err := loadScope(root)
 	if err != nil {
 		return err

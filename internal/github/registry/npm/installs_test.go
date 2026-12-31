@@ -5,13 +5,10 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,19 +17,19 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgnpm"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgnpm"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -59,34 +56,28 @@ func saysMissing(name string) string {
 // more. Every user has a token "<login>-packages", which may read packages, and
 // "<login>-publishes", which may publish them too.
 type registryOf struct {
-	t     *testing.T
-	twin  *twin.Twin
-	blobs *blob.Store
-	dir   string // the blobs'
-	srv   *httptest.Server
+	t    *testing.T
+	twin *twintest.Twin
+	srv  *httptest.Server
 }
 
 func start() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC) }
 
 func newRegistry(t *testing.T) *registryOf {
 	t.Helper()
-	seed, err := world.StoryJSONL(world.StoryPackages)
-	if err != nil {
-		t.Fatal(err)
-	}
+	img := twintest.Stories(t, world.StoryPackages)
 	clk, err := clock.NewManual(start())
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, dir := newStore(t)
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &registryOf{t: t, twin: tw, blobs: store, dir: dir, srv: httptest.NewServer(npm.New(tw, ""))}
+	f := &registryOf{t: t, twin: tw, srv: httptest.NewServer(npm.New(tw.Twin, ""))}
 	t.Cleanup(func() {
 		f.srv.Close()
-		if err := errors.Join(tw.Close(), store.Close()); err != nil {
+		if err := tw.Close(); err != nil {
 			t.Error(err)
 		}
 	})
@@ -115,15 +106,10 @@ func newRegistry(t *testing.T) *registryOf {
 	return f
 }
 
-// do appends an event, and returns its sequence number.
-func (f *registryOf) do(actor string, p eventlog.Payload) int64 {
+// do makes a write, and returns its sequence number.
+func (f *registryOf) do(actor string, p write.Payload) int64 {
 	f.t.Helper()
-	line := mustJSON(f.t, map[string]any{"actor": actor, "type": p.EventType(), "payload": p})
-	events, _, err := f.twin.Append(strings.NewReader(line))
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	return events[0].Seq
+	return f.twin.Tell(f.t, write.By(actor, p))[0].Seq
 }
 
 type answer struct {
@@ -347,7 +333,7 @@ func TestAnInstallIsCheckedEachTime(t *testing.T) {
 	if a := f.get(url, appTok); a.status != http.StatusTemporaryRedirect {
 		t.Errorf("an App's token, no longer suspended: %s", a)
 	}
-	if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil {
+	if _, err := f.twin.AdvanceClock(time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	refused("a token that has expired", appTok, "(K16)")
@@ -369,7 +355,7 @@ func reads(name string) []string {
 func TestABadTokenTellsNothing(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
-	if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil { // which ends the App's
+	if _, err := f.twin.AdvanceClock(time.Hour); err != nil { // which ends the App's
 		t.Fatal(err)
 	}
 	f.do(orgdomain.HarnessActor, orgdomain.TokenRevoked{Token: "owen-packages"}) // whose owner reads them all
@@ -416,8 +402,8 @@ func (f *registryOf) checkBadRead(method, bearer string, path int) {
 // dist is a version of the secret's, as the registry serves it.
 func (f *registryOf) dist(version string) string {
 	f.t.Helper()
-	for _, e := range f.twin.EventsAfter(0) {
-		if p, ok := e.Payload.(pkgdomain.NPMVersionPublished); ok && p.Package == secret && p.Version == version {
+	for _, w := range slices.Concat(twintest.Told(f.t, world.StoryPackages), f.twin.WritesAfter(0)) {
+		if p, ok := w.Payload.(pkgdomain.NPMVersionPublished); ok && p.Package == secret && p.Version == version {
 			h := npmdoc.NewDistHash()
 			_, _ = h.Write(p.Tarball.Data)
 			d := h.Dist()
@@ -580,11 +566,13 @@ func TestATarballOutlivesItsPackage(t *testing.T) {
 	big = big[:start] + base64.StdEncoding.EncodeToString(tarball) + big[start+strings.Index(big[start:], `"`):]
 	big = strings.NewReplacer(old.Dist().Integrity, h.Dist().Integrity, old.Dist().Shasum, h.Dist().Shasum,
 		`"length":`+strconv.FormatInt(small.Tarball.Size, 10), `"length":`+strconv.Itoa(len(tarball))).Replace(big)
-	p, err := npm.ReadPublish(strings.NewReader(big), f.blobs, named(t, "@acme/big"))
+	p, err := npm.ReadPublish(strings.NewReader(big), f.twin.Blobs(), named(t, "@acme/big"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.do(world.Owner, p.Event())
+	if _, _, err := f.twin.Do(write.Draft{Actor: world.Owner, Payload: p.Published()}); err != nil {
+		t.Fatal(err)
+	}
 
 	location := f.get(f.packument("@acme/big", "owen-packages").Versions["1.0.0"].Dist.Tarball, "owen-packages").header.Get("Location")
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, location, nil)
@@ -604,19 +592,15 @@ func TestATarballOutlivesItsPackage(t *testing.T) {
 	if a := f.get("/@acme%2fbig", "owen-packages"); a.status != http.StatusNotFound || a.body != saysMissing("big") {
 		t.Errorf("an install that begins now: %s", a)
 	}
-	d := p.Event().Tarball.Digest
-	if err := os.Remove(filepath.Join(f.dir, "sha256", d.Encoded()[:2], d.Encoded())); err != nil {
-		t.Fatal(err)
-	}
 	rest, err := io.ReadAll(res.Body)
 	if err != nil || !bytes.Equal(append(got, rest...), tarball) {
 		t.Errorf("the tarball ended with %d bytes more, %v", len(rest), err)
 	}
 }
 
-// Installing is no event, and the same seed gives the same tickets, which aren't
+// Installing is no write, and the same seed gives the same tickets, which aren't
 // the container registry's.
-func TestInstallsAreDeterministicAndNoEvent(t *testing.T) {
+func TestInstallsAreDeterministicAndNoWrite(t *testing.T) {
 	t.Parallel()
 	tickets := make([]string, 0, 2)
 	for range 2 {
@@ -626,7 +610,7 @@ func TestInstallsAreDeterministicAndNoEvent(t *testing.T) {
 		f.get(a.header.Get("Location"), "")
 		tickets = append(tickets, strings.TrimPrefix(a.header.Get("Location"), f.srv.URL))
 		if after := f.twin.Status().Seq; after != before {
-			t.Errorf("%d events, and %d after an install", before, after)
+			t.Errorf("%d writes, and %d after an install", before, after)
 		}
 	}
 	if tickets[0] == "" || tickets[0] != tickets[1] {
@@ -635,8 +619,8 @@ func TestInstallsAreDeterministicAndNoEvent(t *testing.T) {
 }
 
 // script scripts a fault rule on the npm registry.
-func (f *registryOf) script(rule faultdomain.Rule) {
+func (f *registryOf) script(rule faults.Rule) {
 	f.t.Helper()
-	rule.Registry = faultdomain.RegistryNPM
-	f.do(orgdomain.HarnessActor, faultdomain.FaultScripted{Rule: rule})
+	rule.Registry = faults.RegistryNPM
+	f.do(orgdomain.HarnessActor, faults.FaultScripted{Rule: rule})
 }

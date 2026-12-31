@@ -9,10 +9,10 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/render"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // PullRequest.timelineItems (card 128, docs/domain-pull-requests.md#the-timeline):
@@ -79,8 +79,8 @@ var pullTimelineKinds = map[model.PullRequestTimelineItemsItemType][]string{ //n
 	model.PullRequestTimelineItemsItemTypeConvertedFromDraftEvent:        nil,
 }
 
-// pullTimelineQuery reads the arguments as a query of the projection.
-func pullTimelineQuery(itemTypes []model.PullRequestTimelineItemsItemType, since *string, skip *int) (prproj.TimelineQuery, error) {
+// pullTimelineQuery reads the arguments as a query of the state.
+func pullTimelineQuery(itemTypes []model.PullRequestTimelineItemsItemType, since *string, skip *int) (prdb.TimelineQuery, error) {
 	q, err := timelineQuery(nil, since, skip)
 	if err != nil || itemTypes == nil {
 		return q, err
@@ -134,19 +134,19 @@ func (pr pullRequestResolver) TimelineItems(ctx context.Context, obj *model.Pull
 	}
 	conv := timelineConverter{ctx: ctx, r: pr.r, pull: obj, subject: obj, pr: &p}
 	return serve(ctx, prArgs(first, last, after, before, "timelineItems"), false,
-		func(pa projection.PageArgs) (projection.Paged[prproj.TimelineItem], error) {
+		func(pa statedb.PageArgs) (statedb.Paged[prdb.TimelineItem], error) {
 			q.Page = pa
 			page, err := pr.r.pulls.IssueTimelineItems(ctx, v, p.IssueID(), q)
-			if errors.Is(err, prproj.ErrUnmodelled) {
-				return projection.Paged[prproj.TimelineItem]{}, notImplementedArg("PullRequest.timelineItems: " + err.Error())
+			if errors.Is(err, prdb.ErrUnmodelled) {
+				return statedb.Paged[prdb.TimelineItem]{}, notImplementedArg("PullRequest.timelineItems: " + err.Error())
 			}
 			if err != nil {
-				return projection.Paged[prproj.TimelineItem]{}, fmt.Errorf("timeline: %w", err)
+				return statedb.Paged[prdb.TimelineItem]{}, fmt.Errorf("timeline: %w", err)
 			}
 			conv.window = page.Window
 			return page.Paged, nil
 		},
-		func(page projection.Paged[prproj.TimelineItem], fault bool) (*model.PullRequestTimelineItemsConnection, error) {
+		func(page statedb.Paged[prdb.TimelineItem], fault bool) (*model.PullRequestTimelineItemsConnection, error) {
 			c := &model.PullRequestTimelineItemsConnection{
 				TotalCount: page.Total, FilteredCount: conv.window, PageCount: len(page.Items), PageInfo: pageInfo(page),
 			}
@@ -168,7 +168,7 @@ func (pr pullRequestResolver) TimelineItems(ctx context.Context, obj *model.Pull
 }
 
 // pullItem is one item of a pull request's timeline.
-func (c *timelineConverter) pullItem(it prproj.TimelineItem) (model.PullRequestTimelineItems, error) {
+func (c *timelineConverter) pullItem(it prdb.TimelineItem) (model.PullRequestTimelineItems, error) {
 	switch {
 	case it.Comment != nil:
 		return issueCommentModel(*it.Comment), nil
@@ -191,7 +191,7 @@ func (c *timelineConverter) pullItem(it prproj.TimelineItem) (model.PullRequestT
 }
 
 // pullEvent is an event only a pull request has.
-func (c *timelineConverter) pullEvent(ev prproj.IssueEvent, h eventHead) (any, error) {
+func (c *timelineConverter) pullEvent(ev prdb.IssueEvent, h eventHead) (any, error) {
 	url, path := eventURL(ev)
 	switch ev.Kind {
 	case kindMerged:
@@ -238,7 +238,7 @@ func (c *timelineConverter) pullEvent(ev prproj.IssueEvent, h eventHead) (any, e
 
 // autoMergeEvent is auto-merge enabled, by the method it was asked for, or
 // disabled. The enabler or disabler is the actor: no App enables it here.
-func (c *timelineConverter) autoMergeEvent(ev prproj.IssueEvent, h eventHead) (any, error) {
+func (c *timelineConverter) autoMergeEvent(ev prdb.IssueEvent, h eventHead) (any, error) {
 	user, _ := h.actor.(*model.User)
 	switch ev.Kind {
 	case kindAutoMergeEnabled:
@@ -257,7 +257,7 @@ func (c *timelineConverter) autoMergeEvent(ev prproj.IssueEvent, h eventHead) (a
 
 // mergedEvent is the merge: its commit, and the base branch it went into
 // (null once that is gone).
-func (c *timelineConverter) mergedEvent(ev prproj.IssueEvent, h eventHead, url, path string) (any, error) {
+func (c *timelineConverter) mergedEvent(ev prdb.IssueEvent, h eventHead, url, path string) (any, error) {
 	commit, err := c.commitOrNull(c.pr.RepoID, ev.CommitSHA)
 	if err != nil {
 		return nil, err
@@ -274,8 +274,8 @@ func (c *timelineConverter) mergedEvent(ev prproj.IssueEvent, h eventHead, url, 
 
 // dismissedEvent is a review dismissed: the review as it reads now, and the
 // state it had.
-func (c *timelineConverter) dismissedEvent(ev prproj.IssueEvent, h eventHead, url, path string) (any, error) {
-	prev, err := reviewState(prproj.ReviewState(strings.ToUpper(ev.Reason)))
+func (c *timelineConverter) dismissedEvent(ev prdb.IssueEvent, h eventHead, url, path string) (any, error) {
+	prev, err := reviewState(prdb.ReviewState(strings.ToUpper(ev.Reason)))
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +293,7 @@ func (c *timelineConverter) dismissedEvent(ev prproj.IssueEvent, h eventHead, ur
 		switch {
 		case err == nil:
 			out.PullRequestCommit = pullCommitModel(pc, c.pull)
-		case !errors.Is(err, prproj.ErrNotFound):
+		case !errors.Is(err, prdb.ErrNotFound):
 			return nil, fmt.Errorf("twin: the dismissal's commit: %w", err)
 		}
 	}
@@ -311,21 +311,21 @@ func (c *timelineConverter) dismissedEvent(ev prproj.IssueEvent, h eventHead, ur
 // bot or the team, and nil for a team that an App's installation can't see
 // (reviewerSeen). One that anyone else can't see, or one deleted since, is not
 // implemented, as REST's (what GitHub shows isn't known).
-func (c *timelineConverter) requested(ev prproj.IssueEvent) (model.RequestedReviewer, error) {
+func (c *timelineConverter) requested(ev prdb.IssueEvent) (model.RequestedReviewer, error) {
 	if ev.User != nil {
-		if ev.User.Kind == orgproj.KindBot {
+		if ev.User.Kind == orgdb.KindBot {
 			return botModel(*ev.User), nil
 		}
 		return userModel(*ev.User), nil
 	}
 	t, err := c.r.reader.TeamByID(c.ctx, viewerOf(c.ctx), ev.RefID)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		there, err := c.r.reader.TeamIDExists(c.ctx, ev.RefID)
 		if err != nil {
 			return nil, fmt.Errorf("twin: the requested team: %w", err)
 		}
-		if there && orgproj.CredentialFrom(c.ctx).Installation != nil {
-			return nil, nil //nolint:nilnil // reviewerSeen answers it
+		if there && orgdb.CredentialFrom(c.ctx).Installation != nil {
+			return nil, nil
 		}
 		return nil, notImplementedArg("PullRequest.timelineItems of a team's review request, for a team the viewer can't see or one deleted")
 	}
@@ -337,7 +337,7 @@ func (c *timelineConverter) requested(ev prproj.IssueEvent) (model.RequestedRevi
 
 // forcePushEvent is a branch moved to a commit its old tip isn't an
 // ancestor of: the head's, in the head repository, or the base's.
-func (c *timelineConverter) forcePushEvent(ev prproj.IssueEvent, h eventHead) (any, error) {
+func (c *timelineConverter) forcePushEvent(ev prdb.IssueEvent, h eventHead) (any, error) {
 	repo := &c.pr.Repository
 	if ev.Kind == kindHeadRefForcePushed {
 		repo = c.pr.HeadRepository
@@ -366,11 +366,11 @@ func (c *timelineConverter) forcePushEvent(ev prproj.IssueEvent, h eventHead) (a
 // longer has it.
 func (c *timelineConverter) commitOrNull(repoID int64, sha string) (*model.Commit, error) {
 	if sha == "" {
-		return nil, nil //nolint:nilnil // null: none
+		return nil, nil
 	}
 	pc, err := c.r.pulls.Commit(c.ctx, viewerOf(c.ctx), repoID, sha)
-	if errors.Is(err, prproj.ErrNotFound) {
-		return nil, nil //nolint:nilnil // null: gone
+	if errors.Is(err, prdb.ErrNotFound) {
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("twin: the event's commit: %w", err)
@@ -380,13 +380,13 @@ func (c *timelineConverter) commitOrNull(repoID int64, sha string) (*model.Commi
 
 // branchRef is a branch of a repository as a Ref, null if the repository or
 // the branch is gone (believed: GitHub's event fields read the ref now).
-func (c *timelineConverter) branchRef(repo *orgproj.Repo, branch string) (*model.Ref, error) {
+func (c *timelineConverter) branchRef(repo *orgdb.Repo, branch string) (*model.Ref, error) {
 	if repo == nil {
-		return nil, nil //nolint:nilnil // null: the repository is gone
+		return nil, nil
 	}
 	ref, err := c.r.readRef(c.ctx, *repo, headsPrefix+branch)
 	if errors.Is(err, errRefGone) {
-		return nil, nil //nolint:nilnil // null: the branch is gone
+		return nil, nil
 	}
 	return ref, err
 }
@@ -421,7 +421,7 @@ func (r *Resolver) ReviewDismissedEvent() exec.ReviewDismissedEventResolver {
 // single-line text.
 func (reviewDismissedEventResolver) DismissalMessageHTML(_ context.Context, obj *model.ReviewDismissedEvent) (*string, error) {
 	if obj.DismissalMessage == nil {
-		return nil, nil //nolint:nilnil // null: no message
+		return nil, nil
 	}
 	if !render.Plain(*obj.DismissalMessage) {
 		return nil, notImplementedArg("ReviewDismissedEvent.dismissalMessageHTML of a message with Markdown, a mention, a link or more than one line")

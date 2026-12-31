@@ -5,6 +5,9 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestActionsRetentionAndApprovals (card 383): for how long artifacts and logs are kept and
@@ -12,7 +15,7 @@ import (
 // The bodies, the 204s, the 422 and the limits of 90 and 400 days are documented; that an
 // organisation's days are the most its repositories keep is believed, with who gets which
 // refusal: https://docs.github.com/en/rest/actions/permissions
-func TestActionsRetentionAndApprovals(t *testing.T) { //nolint:funlen,gocognit // two settings, of a repository and of an organisation, in two versions
+func TestActionsRetentionAndApprovals(t *testing.T) { //nolint:gocognit // two settings, of a repository and of an organisation, in two versions
 	t.Parallel()
 	const reader = "Must have admin rights to Repository."
 	const api, vault, org = "/repos/acme/api/actions/permissions/", "/repos/acme/vault/actions/permissions/", "/orgs/acme/actions/permissions/"
@@ -21,8 +24,14 @@ func TestActionsRetentionAndApprovals(t *testing.T) { //nolint:funlen,gocognit /
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
-			f.append(actionsApps + `
-{"actor":"alice","type":"token_issued","payload":{"token":"alice-org","login":"alice","scopes":["admin:org","repo"]}}`)
+			f.tell(write.By("alice", orgdomain.AppRegistered{Slug: "writer", Name: "writer", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
+				write.By("alice", orgdomain.AppInstalled{App: "writer", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "write", "metadata": "read"}}),
+				write.By("twin", orgdomain.TokenIssued{Token: "writer-token", Login: "writer[bot]"}),
+				write.By("alice", orgdomain.AppRegistered{Slug: "watcher", Name: "watcher", Owner: "acme", URL: "https://acme.test/", Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
+				write.By("alice", orgdomain.AppInstalled{App: "watcher", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"actions": "read", "metadata": "read"}}),
+				write.By("twin", orgdomain.TokenIssued{Token: "watcher-token", Login: "watcher[bot]"}),
+				write.By("twin", orgdomain.TokenIssued{Token: "alice-public", Login: "alice", Scopes: []string{"public_repo"}}),
+				write.By("alice", orgdomain.TokenIssued{Token: "alice-org", Login: "alice", Scopes: []string{"admin:org", "repo"}}))
 			send := func(method, viewer, path, body string, status int, message string) reply {
 				t.Helper()
 				r := f.send(method, viewer, path, body, "X-GitHub-Api-Version", version)

@@ -5,17 +5,18 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // checkContent refuses a content whose bytes aren't there, naming them.
-func (d *Domain) checkContent(c blob.Content) error {
-	switch err := d.blobs.Check(c.Ref); {
+func checkContent(db statedb.DB, c blob.Content) error {
+	switch err := blob.In(db).Check(c.Ref); {
 	case err == nil:
 		return nil
 	case errors.Is(err, blob.ErrMissing):
-		return fmt.Errorf("%w: %w. More than %d bytes are put at /_twin/blobs/{digest} first", eventlog.ErrReference, err, blob.InlineMax)
+		return fmt.Errorf("%w: %w", write.ErrReference, err)
 	default:
-		return fmt.Errorf("%w: %w", eventlog.ErrInvalid, err)
+		return fmt.Errorf("%w: %w", write.ErrInvalid, err)
 	}
 }

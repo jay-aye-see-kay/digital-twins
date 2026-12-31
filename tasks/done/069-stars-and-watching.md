@@ -81,7 +81,7 @@ Done 2026-12-08, offline from `captures/` and the specs, and rebased onto cards 
 - **Fidelity.** charlie, the flagged account, gets a 404 on the public `sandbox-a`'s stargazers and subscribers, while the count and history answer (steps 553, 555, 1154 and 1156). This is declared under `causeFlagged`. No other star or watch read diverges beyond known causes.
 - **Docs:**
   - [domain](../../docs/domain.md#stars-and-watching): the new section, the naming quirk, and open question 41;
-  - [REST organisation](../../docs/rest-organisation.md), [GraphQL organisation](../../docs/graphql-organisation.md), [base world](../../docs/base-world.md), [projection](../../docs/projection.md), [REST codegen](../../docs/rest-codegen.md#bodies-written-past-the-encoder) and [API agreement](../../docs/api-agreement.md).
+  - [REST organisation](../../docs/rest-organisation.md), [GraphQL organisation](../../docs/graphql-organisation.md), [base world](../../docs/base-world.md), [projection](../../docs/state.md), [REST codegen](../../docs/rest-codegen.md#bodies-written-past-the-encoder) and [API agreement](../../docs/api-agreement.md).
 - **Backlog:** `order-by-stars.md` (GraphQL `STARGAZERS` and forks `sort=stargazers` or `watchers`, still not implemented) and `stars-when-access-goes.md`.
 - **Believed, not captured.** Each would be confirmed by `org-writes.sh` (stars, watches and unwatches) and these reads:
   - **a star bumps `updated_at`:** `GET /repos/{o}/{r}` before and after a star;

@@ -1,9 +1,10 @@
 package agreement
 
 import (
-	"fmt"
-	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestIssueTimelineWritesReadBackAcrossAPIs (card 100): an issue that has
@@ -17,32 +18,26 @@ func TestIssueTimelineWritesReadBackAcrossAPIs(t *testing.T) {
 	en := newEnv(t)
 	who := []string{"owen", "alice", "erin", "dave", ""}
 	timeline := timelineEntities()[0]
-	en.appendEvents(`{"actor":"alice","type":"issue_opened","payload":{"repo":"acme/api","title":"Everything","body":"cc @bob","labels":["bug"],"assignees":["bob"],"milestone":1,"type":"Bug"}}`)
+	en.tell(write.By("alice", prdomain.IssueOpened{Repo: "acme/api", Title: "Everything", Body: "cc @bob", Labels: []string{"bug"}, Assignees: []string{"bob"}, Milestone: 1, Type: "Bug"}))
 	cast := readCast(en)
 	subject := cast.issues[len(cast.issues)-1]
-	_, number, _ := strings.Cut(subject, "#")
-	e := func(actor, typ, payload string) string {
-		if payload != "" {
-			payload = "," + payload
-		}
-		return fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":"acme/api","number":%s%s}}`+"\n", actor, typ, number, payload)
-	}
+	number := numberOf(t, subject)
 	entityAgrees(t, en, timeline, subject, who...)
-	en.appendEvents(e("alice", "issue_edited", `"title":"Everything, renamed"`) +
-		e("alice", "issue_locked", `"reason":"too heated"`) + e("alice", "issue_unlocked", ``) +
-		e("alice", "issue_type_changed", `"type":"Feature"`) + e("alice", "issue_type_changed", ``) +
-		e("alice", "issue_closed", `"reason":"not_planned"`) + e("alice", "issue_reopened", ``) +
-		e("alice", "issue_closed", `"reason":"duplicate","duplicate_of":13`) + e("alice", "issue_reopened", ``) +
-		e("bob", "issue_comment_posted", `"body":"one"`) + e("bob", "issue_comment_posted", `"body":"two"`) +
-		e("alice", "issue_pinned", ``) + e("alice", "issue_unpinned", ``) +
-		e("alice", "sub_issue_added", `"sub_repo":"acme/api","sub_number":13`) +
-		e("alice", "blocked_by_added", `"blocker_repo":"acme/api","blocker_number":14`) +
-		e("alice", "issue_unassigned", `"user":"bob"`) + e("alice", "issue_unlabeled", `"label":"bug"`) + e("alice", "issue_demilestoned", ``))
+	en.tell(write.By("alice", prdomain.IssueEdited{Repo: "acme/api", Number: number, Title: new("Everything, renamed")}),
+		write.By("alice", prdomain.IssueLocked{Repo: "acme/api", Number: number, Reason: "too heated"}), write.By("alice", prdomain.IssueUnlocked{Repo: "acme/api", Number: number}),
+		write.By("alice", prdomain.IssueTypeChanged{Repo: "acme/api", Number: number, Type: "Feature"}), write.By("alice", prdomain.IssueTypeChanged{Repo: "acme/api", Number: number}),
+		write.By("alice", prdomain.IssueClosed{Repo: "acme/api", Number: number, Reason: "not_planned"}), write.By("alice", prdomain.IssueReopened{Repo: "acme/api", Number: number}),
+		write.By("alice", prdomain.IssueClosed{Repo: "acme/api", Number: number, Reason: "duplicate", DuplicateOf: 13}), write.By("alice", prdomain.IssueReopened{Repo: "acme/api", Number: number}),
+		write.By("bob", prdomain.IssueCommentPosted{Repo: "acme/api", Number: number, Body: "one"}), write.By("bob", prdomain.IssueCommentPosted{Repo: "acme/api", Number: number, Body: "two"}),
+		write.By("alice", prdomain.IssuePinned{Repo: "acme/api", Number: number}), write.By("alice", prdomain.IssueUnpinned{Repo: "acme/api", Number: number}),
+		write.By("alice", prdomain.SubIssueAdded{Repo: "acme/api", Number: number, SubRepo: "acme/api", SubNumber: 13}),
+		write.By("alice", prdomain.BlockedByAdded{Repo: "acme/api", Number: number, BlockerRepo: "acme/api", BlockerNumber: 14}),
+		write.By("alice", prdomain.IssueUnassigned{Repo: "acme/api", Number: number, User: "bob"}), write.By("alice", prdomain.IssueUnlabeled{Repo: "acme/api", Number: number, Label: "bug"}), write.By("alice", prdomain.IssueDemilestoned{Repo: "acme/api", Number: number}))
 	entityAgrees(t, en, timeline, subject, who...)
 	// A comment another deletes, and the pin events of a comment.
 	one := en.client(t, "", 100).get(viewerNamed("alice"), issueREST(subject, "/comments"))
 	id := int64(num(obj(list(one.body)[0])["id"]))
-	en.appendEvents(e("alice", "issue_comment_pinned", fmt.Sprintf(`"comment":%d`, id)) + e("alice", "issue_comment_unpinned", fmt.Sprintf(`"comment":%d`, id)) +
-		e("alice", "issue_comment_deleted", fmt.Sprintf(`"comment":%d`, id)))
+	en.tell(write.By("alice", prdomain.IssueCommentPinned{Repo: "acme/api", Number: number, Comment: id}), write.By("alice", prdomain.IssueCommentUnpinned{Repo: "acme/api", Number: number, Comment: id}),
+		write.By("alice", prdomain.IssueCommentDeleted{Repo: "acme/api", Number: number, Comment: id}))
 	entityAgrees(t, en, timeline, subject, who...)
 }

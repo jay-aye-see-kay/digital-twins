@@ -8,9 +8,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/emoji"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // A user's status (card 080): User.status, Organization.memberStatuses and
@@ -32,7 +32,7 @@ type userStatusResolver struct {
 
 // statusModel is a status. Its organisation is resolved when asked for
 // (userStatusResolver.Organization), as the viewer sees it.
-func statusModel(s orgproj.UserStatus) *model.UserStatus {
+func statusModel(s orgdb.UserStatus) *model.UserStatus {
 	m := &model.UserStatus{
 		ID: ids.Node(ids.UserStatus, s.ID), CreatedAt: timestamp(s.CreatedAt), UpdatedAt: timestamp(s.UpdatedAt),
 		Emoji: s.Emoji, Message: s.Message, IndicatesLimitedAvailability: s.LimitedAvailability, User: userModel(s.User),
@@ -50,7 +50,7 @@ func statusModel(s orgproj.UserStatus) *model.UserStatus {
 // null for a public one.
 func (u userStatusResolver) Organization(ctx context.Context, obj *model.UserStatus) (*model.Organization, error) {
 	if obj.Organization == nil {
-		return nil, nil //nolint:nilnil // null: a status everyone sees
+		return nil, nil
 	}
 	o, err := u.r.reader.Org(ctx, viewerOf(ctx), obj.Organization.Login)
 	if err != nil {
@@ -62,14 +62,14 @@ func (u userStatusResolver) Organization(ctx context.Context, obj *model.UserSta
 // Status is the user's status as the viewer may see it, or null.
 func (u userResolver) Status(ctx context.Context, obj *model.User) (*model.UserStatus, error) {
 	s, ok, err := u.r.reader.Status(ctx, viewerOf(ctx), obj.Login)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return nil, nil //nolint:nilnil // null: an organisation, or a bot, has no status
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail(err, u.notFoundUser(obj))
 	}
 	if !ok {
-		return nil, nil //nolint:nilnil // null: no status the viewer may see
+		return nil, nil
 	}
 	return statusModel(s), nil
 }
@@ -82,7 +82,7 @@ func (o organizationResolver) MemberStatuses(ctx context.Context, obj *model.Org
 	if err != nil {
 		return nil, err
 	}
-	q := orgproj.StatusQuery{Page: p}
+	q := orgdb.StatusQuery{Page: p}
 	if orderBy != nil {
 		q.Ascending = orderBy.Direction == model.OrderDirectionAsc
 	}
@@ -94,7 +94,7 @@ func (o organizationResolver) MemberStatuses(ctx context.Context, obj *model.Org
 }
 
 // statusConnection is a page of statuses.
-func statusConnection(page projection.Paged[orgproj.UserStatus]) *model.UserStatusConnection {
+func statusConnection(page statedb.Paged[orgdb.UserStatus]) *model.UserStatusConnection {
 	nodes, edges := mapPage(page, statusModel, func(cursor string, n *model.UserStatus) *model.UserStatusEdge {
 		return &model.UserStatusEdge{Cursor: cursor, Node: n}
 	})
@@ -108,7 +108,7 @@ func statusConnection(page projection.Paged[orgproj.UserStatus]) *model.UserStat
 // implemented.
 func (userStatusResolver) EmojiHTML(_ context.Context, obj *model.UserStatus) (*string, error) {
 	if obj.Emoji == nil {
-		return nil, nil //nolint:nilnil // no emoji: null, without an error
+		return nil, nil
 	}
 	u, ok := emoji.Unicode(*obj.Emoji)
 	if !ok {
@@ -119,7 +119,7 @@ func (userStatusResolver) EmojiHTML(_ context.Context, obj *model.UserStatus) (*
 }
 
 // statusNode is node(id:) of a status the viewer may see.
-func (r *Resolver) statusNode(ctx context.Context, v orgproj.Viewer, n int64) (model.Node, error) {
+func (r *Resolver) statusNode(ctx context.Context, v orgdb.Viewer, n int64) (model.Node, error) {
 	s, err := r.reader.StatusByID(ctx, v, n)
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)

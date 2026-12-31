@@ -23,11 +23,14 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // These tests run the real git client against the twin over HTTP, as a
@@ -35,25 +38,26 @@ import (
 // must hold. They skip when git isn't installed.
 
 // afterBase is when the tests' clocks start: after the whole base world, so
-// it is all visible and events a test schedules come later.
+// it is all visible and writes a test schedules come later.
 func afterBase() time.Time { return time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC) }
 
 type gitTwin struct {
 	t      *testing.T
 	srv    *httptest.Server
 	gitDir string
+	twin   *twintest.Twin
 }
 
 // newGitTwin serves the base world, with git, on a manual clock.
 func newGitTwin(t *testing.T) *gitTwin {
 	t.Helper()
 	gittest.Require(t)
-	return serveSeed(t, world.BaseJSONL(), t.TempDir(), true)
+	return serveWorld(t, twintest.Base(t), t.TempDir(), true)
 }
 
-func serveSeed(t *testing.T, seed []byte, gitDir string, withGit bool) *gitTwin {
+func serveWorld(t *testing.T, from *twin.Image, gitDir string, withGit bool) *gitTwin {
 	t.Helper()
-	return serveConfig(t, twin.Config{Seed: bytes.NewReader(seed)}, gitDir, withGit)
+	return serveConfig(t, twin.Config{From: from}, gitDir, withGit)
 }
 
 func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gitTwin {
@@ -63,13 +67,7 @@ func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gi
 		t.Fatal(err)
 	}
 	cfg.Clock, cfg.Rand = clk, rng.New(1)
-	seed, err := io.ReadAll(cfg.Seed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Most of these begin with the base world, whose image the binary keeps
-	// (twintest.SeededOn): the same twin, without the ticks of its events.
-	tw, err := twintest.SeededOn(cfg, world.BaseJSONL(), seed)
+	tw, err := twintest.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +75,7 @@ func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gi
 	if withGit {
 		opts = append(opts, server.WithGitDir(gitDir))
 	}
-	h, err := server.New(tw, opts...)
+	h, err := server.New(tw.Twin, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +86,13 @@ func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gi
 			t.Error(err)
 		}
 	})
-	return &gitTwin{t: t, srv: srv, gitDir: gitDir}
+	return &gitTwin{t: t, srv: srv, gitDir: gitDir, twin: tw}
+}
+
+// tell does writes, each now and by itself.
+func (g *gitTwin) tell(drafts ...write.Draft) {
+	g.t.Helper()
+	g.twin.Tell(g.t, drafts...)
 }
 
 // remote is a repository's clone URL with a token as git sends one (Basic,
@@ -111,7 +115,7 @@ func runGit(t *testing.T, dir string, args ...string) (string, error) {
 // runGitEnv is runGit in an environment of the caller's.
 func runGitEnv(t *testing.T, dir string, env []string, args ...string) (string, error) {
 	t.Helper()
-	cmd := exec.CommandContext(context.Background(), "git", args...) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd := exec.CommandContext(context.Background(), "git", args...)
 	cmd.Dir = dir
 	cmd.Env = env
 	var out, errb bytes.Buffer
@@ -298,11 +302,8 @@ func cloneable() []cloneCase {
 func TestCloneAgreesWithAPIs(t *testing.T) {
 	t.Parallel()
 	g := newGitTwin(t)
-	story, err := world.StoryJSONL("old-commit-dates")
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := serveSeed(t, story, t.TempDir(), true)
+	story := twintest.Stories(t, "old-commit-dates")
+	h := serveWorld(t, story, t.TempDir(), true)
 	var checked, history atomic.Int64
 	// A test's cleanup runs once its parallel subtests have finished.
 	t.Cleanup(func() {
@@ -586,7 +587,7 @@ func readCommits(t *testing.T, dir string, oids []string) map[string]commitInGit
 // gitIn is mustGit with stdin.
 func gitIn(t *testing.T, dir, stdin string, args ...string) string {
 	t.Helper()
-	cmd := exec.CommandContext(context.Background(), "git", args...) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd := exec.CommandContext(context.Background(), "git", args...)
 	cmd.Dir = dir
 	cmd.Env = gitEnv(dir)
 	cmd.Stdin = strings.NewReader(stdin)
@@ -748,8 +749,7 @@ func TestGitHubsAnswers(t *testing.T) {
 }
 
 // TestCloneFollowsTheClock checks that a clone shows what is visible at the
-// clock's now: a push scheduled for later appears when the clock reaches it,
-// and a force push and a deleted head branch move and remove refs.
+// clock's now: a push appears when it is made, and a force push and a deleted head branch move and remove refs.
 func TestCloneFollowsTheClock(t *testing.T) {
 	t.Parallel()
 	g := newGitTwin(t)
@@ -762,47 +762,40 @@ func TestCloneFollowsTheClock(t *testing.T) {
 	if open == nil {
 		t.Fatal("the base world has no open pull request in acme/api")
 	}
-	n, headRef := fmt.Sprint(open["number"]), str(open, "head", "ref")
-	at := func(h int) string { return afterBase().Add(time.Duration(h) * time.Hour).Format(time.RFC3339) }
-	events := strings.Join([]string{
-		`{"at":"` + at(1) + `","actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"later","from":"main","commits":[{"message":"Later","files":[{"path":"later.txt","content":"later\n"}]}]}}`,
-		`{"at":"` + at(2) + `","actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"later","from":"main","force":true,"commits":[{"message":"Rewritten","files":[{"path":"later.txt","content":"rewritten\n"}]}]}}`,
-		`{"at":"` + at(3) + `","actor":"alice","type":"head_ref_deleted","payload":{"repo":"acme/api","number":` + n + `}}`,
-	}, "\n")
-	if status, v := g.do(http.MethodPost, "/_twin/events", "", []byte(events)); status != http.StatusOK {
-		t.Fatalf("schedule events: %d %v", status, v)
+	number, _ := open["number"].(float64)
+	n, headRef := int(number), str(open, "head", "ref")
+	writes := []write.Payload{
+		prdomain.CommitsPushed{Repo: "acme/api", Branch: "later", From: "main", Commits: []prdomain.PushedCommit{{Message: "Later", Files: []prdomain.File{{Path: "later.txt", Content: "later\n"}}}}},
+		prdomain.CommitsPushed{Repo: "acme/api", Branch: "later", From: "main", Force: true, Commits: []prdomain.PushedCommit{{Message: "Rewritten", Files: []prdomain.File{{Path: "later.txt", Content: "rewritten\n"}}}}},
+		prdomain.HeadRefDeleted{Repo: "acme/api", Number: n},
 	}
 	dir := g.mirror("acme/api", alice)
 	before := refs(t, dir)
-	if _, ok := before["refs/heads/later"]; ok {
-		t.Fatal("a push scheduled for later is already in the clone")
-	}
-	setClock := func(h int) map[string]string {
+	// tell does the write of an hour, which moves the clock there.
+	tell := func(h int) map[string]string {
 		t.Helper()
-		if status, v := g.do(http.MethodPost, "/_twin/clock", "", []byte(`{"set":"`+at(h)+`"}`)); status != http.StatusOK {
-			t.Fatalf("set the clock: %d %v", status, v)
-		}
+		g.tell(write.Draft{Actor: "alice", At: afterBase().Add(time.Duration(h) * time.Hour), Payload: writes[h-1]})
 		mustGit(t, dir, "fetch", "--quiet", "--prune", "origin")
 		return refs(t, dir)
 	}
 
-	first := setClock(1)["refs/heads/later"]
+	first := tell(1)["refs/heads/later"]
 	if first == "" || readCommit(t, dir, first).message != "Later" {
 		t.Fatalf("after the push, refs/heads/later = %q", first)
 	}
-	second := setClock(2)["refs/heads/later"]
+	second := tell(2)["refs/heads/later"]
 	if second == first || readCommit(t, dir, second).message != "Rewritten" {
 		t.Errorf("after the force push, refs/heads/later = %s (was %s)", second, first)
 	}
 	if mb := strings.TrimSpace(mustGit(t, dir, "merge-base", second, "refs/heads/main")); mb != before["refs/heads/main"] {
 		t.Errorf("the force push isn't on main: merge base %s", mb)
 	}
-	after := setClock(3)
+	after := tell(3)
 	if _, ok := after["refs/heads/"+headRef]; ok {
-		t.Errorf("#%s's head branch %s is still in the clone after it was deleted", n, headRef)
+		t.Errorf("#%d's head branch %s is still in the clone after it was deleted", n, headRef)
 	}
-	if after["refs/pull/"+n+"/head"] != before["refs/pull/"+n+"/head"] {
-		t.Errorf("refs/pull/%s/head moved when its branch was deleted: %s, was %s", n, after["refs/pull/"+n+"/head"], before["refs/pull/"+n+"/head"])
+	if pull := fmt.Sprintf("refs/pull/%d/head", n); after[pull] != before[pull] {
+		t.Errorf("%s moved when its branch was deleted: %s, was %s", pull, after[pull], before[pull])
 	}
 }
 
@@ -868,13 +861,13 @@ func TestCloneAdvertisesEveryRef(t *testing.T) {
 }
 
 // TestSameSeedSameRepositories checks that two twins from one seed write the
-// same bytes: the repositories depend on nothing but the log.
+// same bytes: the repositories depend on nothing but the seed.
 func TestSameSeedSameRepositories(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	trees := make([]map[string][]byte, 0, 2)
 	for range 2 {
-		g := serveSeed(t, world.BaseJSONL(), t.TempDir(), true)
+		g := serveWorld(t, twintest.Base(t), t.TempDir(), true)
 		for _, c := range cloneable() {
 			mustGit(t, t.TempDir(), "ls-remote", g.remote(c.repo, world.Token(c.viewer)))
 		}
@@ -893,7 +886,7 @@ func TestSameSeedSameRepositories(t *testing.T) {
 // TestGitOff checks that a twin built without a git directory says so.
 func TestGitOff(t *testing.T) {
 	t.Parallel()
-	g := serveSeed(t, world.BaseJSONL(), "", false)
+	g := serveWorld(t, twintest.Base(t), "", false)
 	status, v := g.do(http.MethodGet, "/acme/api.git/info/refs?service=git-upload-pack", "", nil)
 	if status != http.StatusNotImplemented || !strings.HasPrefix(fmt.Sprint(v), "not implemented: git serving is off") {
 		t.Errorf("got %d %v", status, v)
@@ -928,7 +921,7 @@ func files(t *testing.T, dir string) map[string][]byte {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		data, err := os.ReadFile(path) //nolint:gosec // G304: a test reading the repositories the twin wrote
+		data, err := os.ReadFile(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -945,22 +938,12 @@ func files(t *testing.T, dir string) map[string][]byte {
 // installation is the ID of an App's installation in the base world.
 func (g *gitTwin) installation(app string) int64 {
 	g.t.Helper()
-	for line := range strings.Lines(string(world.BaseJSONL())) {
-		var ev struct {
-			Seq     int64  `json:"seq"`
-			Type    string `json:"type"`
-			Payload struct {
-				App string `json:"app"`
-			} `json:"payload"`
-		}
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			g.t.Fatal(err)
-		}
-		if ev.Type == "app_installed" && ev.Payload.App == app {
-			return ev.Seq
+	for _, w := range twintest.Told(g.t) {
+		if p, ok := w.Payload.(orgdomain.AppInstalled); ok && p.App == app {
+			return w.Seq
 		}
 	}
-	g.t.Fatalf("no installation of %s", app)
+	g.t.Fatalf("%s isn't installed", app)
 	return 0
 }
 
@@ -972,12 +955,9 @@ func TestInstallationTokensClone(t *testing.T) {
 	t.Parallel()
 	g := newGitTwin(t)
 	inst := g.installation(world.App)
-	events := fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"narrow","login":%q,"installation":%d,"repositories":["api"]}}
-{"actor":"twin","type":"token_issued","payload":{"token":"no-contents","login":%q,"installation":%d,"permissions":{"metadata":"read"}}}`,
-		world.AppBot, inst, world.AppBot, inst)
-	if status, body := g.do(http.MethodPost, "/_twin/events", "", []byte(events)); status != http.StatusOK {
-		t.Fatalf("append: %d %v", status, body)
-	}
+	g.tell(
+		write.By("twin", orgdomain.TokenIssued{Token: "narrow", Login: world.AppBot, Installation: inst, Repositories: []string{"api"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "no-contents", Login: world.AppBot, Installation: inst, Permissions: map[string]string{"metadata": "read"}}))
 	for _, c := range []struct {
 		name, repo, token string
 		ok                bool

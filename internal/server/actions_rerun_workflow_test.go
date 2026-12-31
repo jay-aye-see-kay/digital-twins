@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerRetriesFlakyJobs is an App that gives a failed run one more chance: told that
@@ -21,7 +23,7 @@ import (
 // that they are sent to nobody believed (A35).
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
 // https://docs.github.com/en/rest/actions/workflow-runs#re-run-failed-jobs-from-a-workflow-run
-func TestConsumerRetriesFlakyJobs(t *testing.T) { //nolint:funlen // one story, step by step
+func TestConsumerRetriesFlakyJobs(t *testing.T) {
 	t.Parallel()
 	h := newCancelHook(t)
 	const branch = "skip-voided"
@@ -116,39 +118,38 @@ func TestConsumerRetriesFlakyJobs(t *testing.T) { //nolint:funlen // one story, 
 	}; !slices.Equal(sent, want) {
 		t.Errorf("sent\n%s\nwant\n%s", strings.Join(sent, "\n"), strings.Join(want, "\n"))
 	}
-	checkWebhookReplayStates(t, h.f)
 }
 
 // TestRerunGatesAutoMerge: main requires a deploy that needs a build. The build fails and
 // the deploy fails after it, so auto-merge waits; the failed jobs run again, the required
 // check is expected again and then in progress, and the pull request merges as it passes.
-// The first attempt still reads as it was, by REST, and GraphQL has the latest. The saved
-// log loads as the same world. Offline and believed, not a recording:
+// The first attempt still reads as it was, by REST, and GraphQL has the latest. Offline and
+// believed, not a recording:
 // https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
-func TestRerunGatesAutoMerge(t *testing.T) { //nolint:funlen // one pull request, step by step
+func TestRerunGatesAutoMerge(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	bob, owen := alice, alice
 	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
 	owen.object(owen.do(http.MethodPatch, "/repos/acme/api", `{"allow_auto_merge":true}`), http.StatusOK)
-	tellEvent(owen, world.Owner, "branch_protection_rule_edited", map[string]any{
-		"repo": world.RepoAPI, "pattern": "main", "rule": map[string]any{"checks": map[string]any{"required": []any{map[string]any{"context": "lint"}, map[string]any{"context": "deploy"}}}},
-	})
+	owen.tell(write.By(world.Owner, prdomain.BranchProtectionRuleEdited{
+		Repo: world.RepoAPI, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "lint"}, {Context: "deploy"}}}},
+	}))
 	id, number, head := openApproved(alice, bob, "flaky")
 	g := checksMergeGate{client: alice, id: id, number: number, head: head}
 	alice.autoMerge(fmt.Sprintf(`mutation { answer: enablePullRequestAutoMerge(input: {pullRequestId: %q}) { pullRequest { ...auto } } }`, id))
-	planned := func(name, when string, needs ...string) map[string]any {
-		return map[string]any{"key": name, "name": name, "labels": []string{"self-hosted"}, "needs": needs, "when": when}
+	planned := func(name string, when prdomain.JobWhen, needs ...string) prdomain.PlannedJob {
+		return prdomain.PlannedJob{Key: name, Name: name, Labels: []string{"self-hosted"}, Needs: needs, When: when}
 	}
-	tellEvent(alice, world.Alice, "workflow_run_requested", map[string]any{
-		"repo": world.RepoAPI, "path": world.CIWorkflow, "name": "CI", "event": "pull_request", "sha": head, "branch": "flaky", "title": "Add gh.txt",
-		"jobs": []any{planned("lint", "success"), planned("build", "success"), planned("deploy", "always", "build")},
-	})
-	report := func(job, conclusion string) {
-		playActions(alice, map[string]any{
-			"repo": world.RepoAPI, "run": actionsJobID(alice, head, job), "conclusion": conclusion,
-			"runner": map[string]any{"id": 1, "name": "runner-1", "group_id": 1, "group_name": "Default"},
-		})
+	alice.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
+		Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "pull_request", SHA: head, Branch: "flaky", Title: "Add gh.txt",
+		Jobs: prdomain.Plan{planned("lint", "success"), planned("build", "success"), planned("deploy", "always", "build")},
+	}))
+	report := func(job string, conclusion prdomain.CheckConclusion) {
+		alice.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
+			Repo: world.RepoAPI, Run: actionsJobID(alice, head, job), Conclusion: conclusion,
+			Runner: &prdomain.JobRunner{ID: 1, Name: "runner-1", GroupID: 1, GroupName: "Default"},
+		}))
 	}
 	report("lint", "success")
 	report("build", "failure")
@@ -201,21 +202,6 @@ func TestRerunGatesAutoMerge(t *testing.T) { //nolint:funlen // one pull request
 	if now := alice.do(http.MethodGet, run+"/attempts/1/jobs", "").body; now != was {
 		t.Errorf("the first attempt's jobs were\n%s\nand are\n%s", was, now)
 	}
-
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
-	}
-	for _, path := range []string{run, run + "/attempts/1", run + "/jobs?filter=all"} {
-		if got, want := strings.ReplaceAll(again.do(http.MethodGet, path, alice.token, "").body, again.srv.URL, alice.srv.URL), alice.do(http.MethodGet, path, "").body; got != want {
-			t.Errorf("%s of the saved log\n%s\nwant\n%s", path, got, want)
-		}
-	}
 }
 
 // TestRerunDoesNotMergeOnAnOlderRun: a commit has two runs of one workflow, for its push,
@@ -226,33 +212,33 @@ func TestRerunGatesAutoMerge(t *testing.T) { //nolint:funlen // one pull request
 // run failed and the newer passes, which merges it. Documented: "required status checks only
 // evaluate the latest check suite for each workflow". Offline, not a recording.
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks
-func TestRerunDoesNotMergeOnAnOlderRun(t *testing.T) { //nolint:funlen // two pull requests, step by step
+func TestRerunDoesNotMergeOnAnOlderRun(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	bob, owen := alice, alice
 	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
 	owen.object(owen.do(http.MethodPatch, "/repos/acme/api", `{"allow_auto_merge":true}`), http.StatusOK)
-	tellEvent(owen, world.Owner, "branch_protection_rule_edited", map[string]any{
-		"repo": world.RepoAPI, "pattern": "main", "rule": map[string]any{"checks": map[string]any{"required": []any{map[string]any{"context": "deploy"}}}},
-	})
+	owen.tell(write.By(world.Owner, prdomain.BranchProtectionRuleEdited{
+		Repo: world.RepoAPI, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "deploy"}}}},
+	}))
 	open := func(branch string) checksMergeGate {
 		id, number, head := openApproved(alice, bob, branch)
 		alice.autoMerge(fmt.Sprintf(`mutation { answer: enablePullRequestAutoMerge(input: {pullRequestId: %q}) { pullRequest { ...auto } } }`, id))
 		return checksMergeGate{client: alice, id: id, number: number, head: head}
 	}
 	run := func(head, branch, event string) string {
-		tellEvent(alice, world.Alice, "workflow_run_requested", map[string]any{
-			"repo": world.RepoAPI, "path": world.CIWorkflow, "name": "CI", "event": event, "sha": head, "branch": branch, "title": "CI",
-			"jobs": []any{map[string]any{"key": "build", "name": "build", "labels": []string{"self-hosted"}},
-				map[string]any{"key": "deploy", "name": "deploy", "labels": []string{"self-hosted"}, "needs": []string{"build"}, "when": "always"}},
-		})
+		alice.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
+			Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: event, SHA: head, Branch: branch, Title: "CI",
+			Jobs: prdomain.Plan{{Key: "build", Name: "build", Labels: []string{"self-hosted"}},
+				{Key: "deploy", Name: "deploy", Labels: []string{"self-hosted"}, Needs: []string{"build"}, When: "always"}},
+		}))
 		var runs struct {
 			Runs []struct{ ID int64 } `json:"workflow_runs"`
 		}
 		readerDecode(t, alice.do(http.MethodGet, "/repos/"+world.RepoAPI+"/actions/runs?head_sha="+head, ""), http.StatusOK, &runs)
 		return fmt.Sprintf("/repos/%s/actions/runs/%d", world.RepoAPI, runs.Runs[0].ID)
 	}
-	report := func(run, job, conclusion string) {
+	report := func(run, job string, conclusion prdomain.CheckConclusion) {
 		t.Helper()
 		var list struct{ Jobs []ciTimes }
 		readerDecode(t, alice.do(http.MethodGet, run+"/jobs", ""), http.StatusOK, &list)
@@ -260,10 +246,10 @@ func TestRerunDoesNotMergeOnAnOlderRun(t *testing.T) { //nolint:funlen // two pu
 		if i < 0 {
 			t.Fatalf("no job %s in %+v", job, list)
 		}
-		playActions(alice, map[string]any{
-			"repo": world.RepoAPI, "run": list.Jobs[i].ID, "conclusion": conclusion,
-			"runner": map[string]any{"id": 1, "name": "runner-1", "group_id": 1, "group_name": "Default"},
-		})
+		alice.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
+			Repo: world.RepoAPI, Run: list.Jobs[i].ID, Conclusion: conclusion,
+			Runner: &prdomain.JobRunner{ID: 1, Name: "runner-1", GroupID: 1, GroupName: "Default"},
+		}))
 	}
 	merged := func(g checksMergeGate, when string, want bool) {
 		t.Helper()

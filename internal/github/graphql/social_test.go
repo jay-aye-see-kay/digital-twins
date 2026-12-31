@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 068's fields (docs/graphql-organisation.md). The base world's follows
@@ -46,7 +48,7 @@ func TestFollowFlags(t *testing.T) {
 func TestBlockedViewerCannotFollow(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"alice","type":"user_blocked","payload":{"blocker":"alice","user":"bob"}}`)
+	f.tell(write.By("alice", orgdomain.UserBlocked{Blocker: "alice", User: "bob"}))
 	const q = `{ user(login: "alice") { viewerIsFollowing viewerCanFollow } }`
 	f.ask("bob", q).want(t, `{"user":{"viewerIsFollowing":false,"viewerCanFollow":false}}`)
 	f.ask("erin", q).want(t, `{"user":{"viewerIsFollowing":true,"viewerCanFollow":true}}`)

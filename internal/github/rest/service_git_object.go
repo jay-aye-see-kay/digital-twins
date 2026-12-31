@@ -13,13 +13,13 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // A repository's git objects read and made directly: the Git Data API's
@@ -53,13 +53,13 @@ const (
 var fullSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // gitObjects is the repository's git database as the viewer reads it.
-func (s *service) gitObjects(ctx context.Context, x *exchange, v auth.Viewer, repo string) (prproj.GitObjects, error) {
+func (s *service) gitObjects(ctx context.Context, x *exchange, v auth.Viewer, repo string) (prdb.GitObjects, error) {
 	g, err := s.pulls.GitObjects(ctx, v, repo)
-	if errors.Is(err, prproj.ErrNotFound) {
-		return prproj.GitObjects{}, x.notFound()
+	if errors.Is(err, prdb.ErrNotFound) {
+		return prdb.GitObjects{}, x.notFound()
 	}
 	if err != nil {
-		return prproj.GitObjects{}, fmt.Errorf("git objects: %w", err)
+		return prdb.GitObjects{}, fmt.Errorf("git objects: %w", err)
 	}
 	return g, nil
 }
@@ -67,7 +67,7 @@ func (s *service) gitObjects(ctx context.Context, x *exchange, v auth.Viewer, re
 // objectOf is the object sha of kind in the repository, or the 404 GitHub
 // answers for any other (captured: an unknown SHA, and a tree's or commit's
 // SHA asked for as a blob, a tag's as a commit).
-func (s *service) objectOf(ctx context.Context, x *exchange, v auth.Viewer, repo, sha, kind string) (prproj.GitObjects, gitmodel.Object, error) {
+func (s *service) objectOf(ctx context.Context, x *exchange, v auth.Viewer, repo, sha, kind string) (prdb.GitObjects, gitmodel.Object, error) {
 	g, err := s.gitObjects(ctx, x, v, repo)
 	if err != nil {
 		return g, gitmodel.Object{}, err
@@ -85,7 +85,7 @@ func (x *exchange) objectURL(repo, kind, sha string) string {
 }
 
 // written is the object a write just made, read back.
-func (s *service) written(ctx context.Context, x *exchange, v auth.Viewer, repo, sha string) (prproj.GitObjects, gitmodel.Object, error) {
+func (s *service) written(ctx context.Context, x *exchange, v auth.Viewer, repo, sha string) (prdb.GitObjects, gitmodel.Object, error) {
 	g, err := s.gitObjects(ctx, x, v, repo)
 	if err != nil {
 		return g, gitmodel.Object{}, err
@@ -101,14 +101,14 @@ func (s *service) written(ctx context.Context, x *exchange, v auth.Viewer, repo,
 // names the repo scope where the repository doesn't exist, and none where
 // it is hidden from the caller (captured: git-rest 075 and 044, for a
 // blob; believed for a tree, commit and tag, whose writes accept the same).
-func (s *service) objectRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (orgproj.Repo, error) {
+func (s *service) objectRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (orgdb.Repo, error) {
 	r, err := s.refRepo(ctx, x, v, owner, repo)
 	if err == nil || x.problem == nil || x.problem.status != http.StatusNotFound {
 		return r, err
 	}
 	exists, xerr := s.reader.RepoExists(ctx, owner+"/"+repo)
 	if xerr != nil {
-		return orgproj.Repo{}, fmt.Errorf("repository: %w", xerr)
+		return orgdb.Repo{}, fmt.Errorf("repository: %w", xerr)
 	}
 	if !exists {
 		scope := string(scopeRepo)
@@ -117,7 +117,7 @@ func (s *service) objectRepo(ctx context.Context, x *exchange, v auth.Viewer, ow
 	return r, err
 }
 
-// objectRefusals are a git object write's answers to the domain refusing
+// objectRefusals are a git object write's answers to the check refusing
 // it, past the checks its handler makes first with GitHub's messages: a
 // reader is refused with a 404 (captured), and any other refusal is one no
 // capture shows.
@@ -287,7 +287,7 @@ func (x *exchange) gitTree(repo string, store *gitmodel.Store, sha string, recur
 	return oas.GitTree{Sha: sha, URL: oas.NewOptString(x.objectURL(repo, gitmodel.KindTree, sha)), Tree: entries}, nil
 }
 
-// treeSpecs are the request's entries as the event records them: a sha of
+// treeSpecs are the request's entries as the write records them: a sha of
 // null deletes the path (captured 095).
 func treeSpecs(items []oas.GitCreateTreeReqTreeItem) []prdomain.TreeEntrySpec {
 	specs := make([]prdomain.TreeEntrySpec, 0, len(items))
@@ -417,10 +417,10 @@ func (s *service) GitGetTree(ctx context.Context, params oas.GitGetTreeParams) (
 // zone make the identity of a commit or tag that names none (captured 131:
 // "ghtwin-bravo <id+ghtwin-bravo@users.noreply.github.com>", at now in the
 // account's zone, +1100 for the lab's personas).
-func (s *service) caller(ctx context.Context, v auth.Viewer) (orgproj.Account, error) {
+func (s *service) caller(ctx context.Context, v auth.Viewer) (orgdb.Account, error) {
 	a, err := s.reader.Owner(ctx, string(v))
 	if err != nil {
-		return orgproj.Account{}, fmt.Errorf("caller %s: %w", v, err)
+		return orgdb.Account{}, fmt.Errorf("caller %s: %w", v, err)
 	}
 	return a, nil
 }
@@ -428,7 +428,7 @@ func (s *service) caller(ctx context.Context, v auth.Viewer) (orgproj.Account, e
 // signatureOf is an identity the request gives, or the caller's, with its
 // date: one given keeps its offset (captured 132: +13:00 stays +1300 in the
 // object), and none is now in the caller's zone (captured 136).
-func (s *service) signatureOf(a orgproj.Account, name, email string, date oas.OptDateTime) prdomain.GitSignature {
+func (s *service) signatureOf(a orgdb.Account, name, email string, date oas.OptDateTime) prdomain.GitSignature {
 	when := s.clock.Now().In(a.Zone())
 	if d, ok := date.Get(); ok {
 		when = d
@@ -440,7 +440,7 @@ func (s *service) signatureOf(a orgproj.Account, name, email string, date oas.Op
 // when no author is given, and the author's when no committer is (GitHub's
 // docs; captured 131 and 136). A committer without a name or an email,
 // which the schema allows, is one no capture shows.
-func (s *service) commitIdentities(x *exchange, a orgproj.Account, req *oas.GitCreateCommitReq) (prdomain.GitSignature, prdomain.GitSignature, error) {
+func (s *service) commitIdentities(x *exchange, a orgdb.Account, req *oas.GitCreateCommitReq) (prdomain.GitSignature, prdomain.GitSignature, error) {
 	author := s.signatureOf(a, a.Login, gitmodel.NoReplyEmail(a.ID, a.Login), oas.OptDateTime{})
 	if au, ok := req.Author.Get(); ok {
 		author = s.signatureOf(a, au.Name, au.Email, au.Date)

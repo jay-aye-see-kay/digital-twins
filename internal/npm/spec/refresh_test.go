@@ -15,7 +15,7 @@ import (
 // exit code.
 func refresh(t *testing.T, dir string, args ...string) (string, int) {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "bash", append([]string{"refresh.sh"}, args...)...) //nolint:gosec // G204: the repository's own script
+	cmd := exec.CommandContext(t.Context(), "bash", append([]string{"refresh.sh"}, args...)...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError

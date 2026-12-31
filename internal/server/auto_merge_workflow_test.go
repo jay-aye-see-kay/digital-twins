@@ -7,10 +7,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestConsumerAutoMerges is an ordinary client workflow over the real HTTP server
@@ -18,13 +20,12 @@ import (
 // the check ci/build. alice asks for a squash of her pull request; the approval
 // and the check arrive, from others, and it is merged, by her, as she asked: both
 // APIs and git say so. Then bob asks for dana's, from her fork, and her next push
-// disables it, so meeting the rule merges nothing. The log saved after all that
-// loads as the same world, with the one merge.
+// disables it, so meeting the rule merges nothing.
 //
 // Sources: "Automatically merging a pull request",
 // https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request
 // (who is the merger, and the push that disables it). Nothing is captured.
-func TestConsumerAutoMerges(t *testing.T) { //nolint:funlen // one workflow, step by step
+func TestConsumerAutoMerges(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	alice := newGitClient(t)
@@ -94,23 +95,9 @@ func TestConsumerAutoMerges(t *testing.T) { //nolint:funlen // one workflow, ste
 		t.Errorf("git's main is %s (was %s), REST's merge %v", now, was, merged["merge_commit_sha"])
 	}
 
-	fork := forkedPullLosesAutoMerge(t, bob, dana, status)
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	if n := strings.Count(saved, `"type":"pr_merged"`) - strings.Count(string(world.BaseJSONL()), `"type":"pr_merged"`); n != 1 {
-		t.Errorf("%d merges in the saved log, want 1", n)
-	}
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
-	}
-	for _, path := range []string{path, fork, "/repos/acme/api/pulls?state=all", "/repos/acme/api/commits"} {
-		if was, is := alice.do(http.MethodGet, path, "").body, strings.ReplaceAll(again.do(http.MethodGet, path, alice.token, "").body, again.srv.URL, alice.srv.URL); is != was {
-			t.Errorf("%s, loaded again:\n%s\nwas\n%s", path, is, was)
-		}
+	forkedPullLosesAutoMerge(t, bob, dana, status)
+	if n := len(alice.wrote("pr_merged")); n != 1 {
+		t.Errorf("%d merges, want 1", n)
 	}
 }
 
@@ -175,8 +162,8 @@ func (c lifecycleClient) autoMerge(mutation string) autoMergeView {
 func TestAutoMergeWebhooks(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
-	tell(t, h.f, ownerEvent("repo_settings_changed", `{"repo":"acme/ledger","allow_auto_merge":true}`)+"\n"+
-		ownerEvent("branch_protection_rule_created", `{"repo":"acme/ledger","pattern":"main","rule":{"checks":{"required":[{"context":"ci"}]}}}`))
+	h.f.tell(write.By("owen", orgdomain.RepoSettingsChanged{Repo: "acme/ledger", AllowAutoMerge: new(true)}),
+		write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/ledger", Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci"}}}}}))
 	id := fmt.Sprint(h.pull(world.RepoLedger, 1)["node_id"])
 	enable := func() {
 		h.mutate(`enablePullRequestAutoMerge(input: {pullRequestId: "` + id + `", mergeMethod: SQUASH})`)
@@ -228,5 +215,4 @@ func TestAutoMergeWebhooks(t *testing.T) {
 			t.Errorf("the merge's delivery: merged %v by %v", pull["merged"], pull["merged_by"])
 		}
 	}
-	checkWebhookReplay(t, h.f)
 }

@@ -15,9 +15,11 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // npmPublishes serves an npm registry that keeps the manifest of every version
@@ -116,15 +118,15 @@ func checkNPMMetadata(t *testing.T, told, sent map[string]any) {
 // the first. It is deleted over REST, so npm finds it no more, and restored, so npm
 // installs it again. Offline and believed, not a recording; the pages are those of
 // TestAppToldOfAnNPMPublish and TestConsumerRestoresAnNPMVersion.
-func TestNPMReleaseWithdrawn(t *testing.T) { //nolint:funlen // one story, each step from the last
+func TestNPMReleaseWithdrawn(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newPackageHooks(t, app.srv.URL)
-	tell(t, h.f, `{"actor":"bob","type":"token_issued","payload":{"token":"installer","login":"bob","scopes":["read:packages"]}}`)
-	deliver(t, h.f, "") // the App's own events
+	h.f.tell(write.By("bob", orgdomain.TokenIssued{Token: "installer", Login: "bob", Scopes: []string{"read:packages"}}))
+	deliver(t, h.f, "") // the App's own writes
 	app.received()
 	var published npmPublishes
-	registry := httptest.NewServer(published.keep(t, npm.New(h.f.twin, "")))
+	registry := httptest.NewServer(published.keep(t, npm.New(h.f.twin.Twin, "")))
 	t.Cleanup(registry.Close)
 
 	alice := npmtest.New(t, registry.URL, packager, "@acme")

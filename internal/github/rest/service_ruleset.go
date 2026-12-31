@@ -7,14 +7,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // A repository's rulesets (card 227, docs/rulesets.md#reading-and-writing):
@@ -29,7 +29,7 @@ func rulesetRead(op string) bool {
 
 // rulesetReader is a repository as someone who reads its rulesets sees it.
 type rulesetReader struct {
-	repo orgproj.Repo
+	repo orgdb.Repo
 	// writes says they may write a ruleset too, so they see who gets past one
 	// and the disabled ones.
 	writes bool
@@ -60,14 +60,14 @@ func (s *service) readsRulesets(ctx context.Context, x *exchange, v auth.Viewer,
 }
 
 // planHasRulesets is planProtects, naming a ruleset where it refuses by name.
-func (s *service) planHasRulesets(ctx context.Context, x *exchange, r orgproj.Repo) error {
+func (s *service) planHasRulesets(ctx context.Context, x *exchange, r orgdb.Repo) error {
 	return s.planAllows(ctx, x, r, prdomain.RulesetCase)
 }
 
 // disabledHidden refuses by name a read that turns on a disabled ruleset, for
 // someone who can't write one: whether they see it isn't known (R14).
-func (x *exchange) disabledHidden(who rulesetReader, all ...prproj.Ruleset) error {
-	if !who.writes && slices.ContainsFunc(all, func(rs prproj.Ruleset) bool { return rs.Says.Enforcement != prdomain.EnforcementActive }) {
+func (x *exchange) disabledHidden(who rulesetReader, all ...prdb.Ruleset) error {
+	if !who.writes && slices.ContainsFunc(all, func(rs prdb.Ruleset) bool { return rs.Says.Enforcement != prdomain.EnforcementActive }) {
 		return x.notImplemented("whether someone who can't write a disabled ruleset sees it (R14)")
 	}
 	return nil
@@ -105,7 +105,7 @@ func (s *service) ReposGetRepoRulesets(ctx context.Context, params oas.ReposGetR
 
 // ofTargets keeps the rulesets of the targets asked for, a comma-separated
 // list, all when it is empty. A word that is no target is refused by name.
-func (x *exchange) ofTargets(all []prproj.Ruleset, targets string) ([]prproj.Ruleset, error) {
+func (x *exchange) ofTargets(all []prdb.Ruleset, targets string) ([]prdb.Ruleset, error) {
 	if targets == "" {
 		return all, nil
 	}
@@ -117,7 +117,7 @@ func (x *exchange) ofTargets(all []prproj.Ruleset, targets string) ([]prproj.Rul
 		}
 		asked = append(asked, t)
 	}
-	return slices.DeleteFunc(all, func(rs prproj.Ruleset) bool { return !slices.Contains(asked, rs.Says.Target) }), nil
+	return slices.DeleteFunc(all, func(rs prdb.Ruleset) bool { return !slices.Contains(asked, rs.Says.Target) }), nil
 }
 
 // ReposGetRepoRuleset is GET /repos/{owner}/{repo}/rulesets/{ruleset_id}: all of
@@ -138,7 +138,7 @@ func (s *service) ReposGetRepoRuleset(ctx context.Context, params oas.ReposGetRe
 	}
 	mode, err := s.pulls.RulesetBypass(ctx, v, who.repo, rs)
 	if errors.Is(err, prdomain.ErrRulesetUnmodelled) {
-		return nil, x.unmodelledRuleset(err)
+		return nil, x.UnmodelledRuleset(err)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("ruleset bypass: %w", err)
@@ -148,19 +148,19 @@ func (s *service) ReposGetRepoRuleset(ctx context.Context, params oas.ReposGetRe
 }
 
 // rulesetByID is a repository's ruleset, or the 404.
-func (s *service) rulesetByID(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, id int) (prproj.Ruleset, error) {
+func (s *service) rulesetByID(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, id int) (prdb.Ruleset, error) {
 	rs, ok, err := s.pulls.RulesetByID(ctx, v, r.ID, int64(id))
 	if err != nil {
-		return prproj.Ruleset{}, fmt.Errorf("ruleset: %w", err)
+		return prdb.Ruleset{}, fmt.Errorf("ruleset: %w", err)
 	}
 	if !ok {
-		return prproj.Ruleset{}, x.notFound()
+		return prdb.Ruleset{}, x.notFound()
 	}
 	return rs, nil
 }
 
-// unmodelledRuleset is the named 501 of what the domain refuses about a ruleset.
-func (x *exchange) unmodelledRuleset(err error) error {
+// UnmodelledRuleset is the named 501 of what the check refuses about a ruleset.
+func (x *exchange) UnmodelledRuleset(err error) error {
 	return x.notImplemented(prdomain.RulesetCase(err))
 }
 
@@ -177,16 +177,16 @@ func canBypass(m prdomain.BypassMode) string {
 
 // rulesetItem is a ruleset as the list has it: what the description's example
 // has, and its target.
-func (x *exchange) rulesetItem(r orgproj.Repo, rs prproj.Ruleset) *obj {
+func (x *exchange) rulesetItem(r orgdb.Repo, rs prdb.Ruleset) *obj {
 	return x.rulesetTail(x.rulesetHead(r, rs), r, rs)
 }
 
-func (x *exchange) rulesetHead(r orgproj.Repo, rs prproj.Ruleset) *obj {
+func (x *exchange) rulesetHead(r orgdb.Repo, rs prdb.Ruleset) *obj {
 	return newObj().set("id", rs.ID).set(fieldName, rs.Says.Name).set(keyTarget, rs.Says.Target).
 		set("source_type", rulesetSourceRepo).set("source", r.FullName()).set(keyEnforcement, rs.Says.Enforcement)
 }
 
-func (x *exchange) rulesetTail(o *obj, r orgproj.Repo, rs prproj.Ruleset) *obj {
+func (x *exchange) rulesetTail(o *obj, r orgdb.Repo, rs prdb.Ruleset) *obj {
 	href := func(url string) *obj { return newObj().set("href", url) }
 	return o.set("node_id", ids.NodeRuleset(rs.RepoID, rs.ID)).
 		set("_links", newObj().
@@ -204,7 +204,7 @@ type rulesetShown struct {
 
 // rulesetObj is a whole ruleset, the one function that shows one. The key order
 // is the description's.
-func (s *service) rulesetObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, rs prproj.Ruleset, show rulesetShown) (*obj, error) {
+func (s *service) rulesetObj(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, rs prdb.Ruleset, show rulesetShown) (*obj, error) {
 	o, err := x.rulesetBody(r, rs, show, s.dismissersNamed(ctx, x, v, r))
 	if err != nil {
 		return nil, err
@@ -214,7 +214,7 @@ func (s *service) rulesetObj(ctx context.Context, x *exchange, v auth.Viewer, r 
 
 // rulesetBody is a ruleset but for its node ID, its links and its times, which a
 // version of one hasn't.
-func (x *exchange) rulesetBody(r orgproj.Repo, rs prproj.Ruleset, show rulesetShown, dismissers dismissersOf) (*obj, error) {
+func (x *exchange) rulesetBody(r orgdb.Repo, rs prdb.Ruleset, show rulesetShown, dismissers dismissersOf) (*obj, error) {
 	o := x.rulesetHead(r, rs)
 	if show.bypassActors {
 		actors := make([]*obj, len(rs.Says.Bypass))
@@ -290,7 +290,7 @@ func bypassActorObj(b prdomain.BypassActor, id int64) *obj {
 
 // ruleObjs are a ruleset's rules. An optional parameter that wasn't sent is left
 // out (R16), and what can't be shown is refused by name.
-func (s *service) ruleObjs(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, rules prdomain.RulesetRules) ([]*obj, error) {
+func (s *service) ruleObjs(ctx context.Context, x *exchange, v auth.Viewer, repo orgdb.Repo, rules prdomain.RulesetRules) ([]*obj, error) {
 	return rulesShown(rules, s.dismissersNamed(ctx, x, v, repo))
 }
 
@@ -298,7 +298,7 @@ func (s *service) ruleObjs(ctx context.Context, x *exchange, v auth.Viewer, repo
 // version has.
 type dismissersOf func(prdomain.ActorList) ([]*obj, error)
 
-func (s *service) dismissersNamed(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo) dismissersOf {
+func (s *service) dismissersNamed(ctx context.Context, x *exchange, v auth.Viewer, repo orgdb.Repo) dismissersOf {
 	return func(l prdomain.ActorList) ([]*obj, error) { return s.dismissersObjs(ctx, x, v, repo, l) }
 }
 
@@ -367,11 +367,11 @@ func pullRequestParameters(p prdomain.PullRequestRule, dismissers dismissersOf) 
 
 // dismissersObjs are who may dismiss reviews. An App is refused by name (R42),
 // and so is a team the viewer can't see.
-func (s *service) dismissersObjs(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, l prdomain.ActorList) ([]*obj, error) {
+func (s *service) dismissersObjs(ctx context.Context, x *exchange, v auth.Viewer, repo orgdb.Repo, l prdomain.ActorList) ([]*obj, error) {
 	out := []*obj{}
 	add := func(id int64, kind string) { out = append(out, newObj().set("id", id).set(fieldType, kind)) }
 	hidden := func(kind, name string, err error) error {
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return x.notImplemented(fmt.Sprintf("a ruleset that names a %s the viewer can't see, %q", kind, name))
 		}
 		return fmt.Errorf("%s %q of a ruleset: %w", kind, name, err)

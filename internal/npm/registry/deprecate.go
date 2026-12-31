@@ -12,13 +12,12 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
 // npm deprecate reads a whole packument, writes a message into some of its versions, and
 // sends all of it back (docs/npm.md, "Deprecating"). What it changes is found here, against
-// what there is now: a message is an event's, and any other change is refused by name.
+// what there is now: a message is a write's, and any other change is refused by name.
 //
 // The packument may be old by then. Its _rev says so, and nothing is refused for that, as
 // npm never did [S]: what may be the age's (tags, times, maintainers, a version that isn't
@@ -74,7 +73,7 @@ func (h *Handler) deprecate(r *request, doc *npmdoc.Document) (answer, error) {
 	if err != nil || refused != nil {
 		return refused, err
 	}
-	if err := h.twin.Append(r.token.User, pkgdomain.VersionsDeprecated{Package: name, Versions: said}); err != nil {
+	if err := h.twin.Write(r.token.User, pkgdomain.VersionsDeprecated{Package: name, Versions: said}); err != nil {
 		return h.refusal(err, subject{name: name})
 	}
 	return says(http.StatusOK, succeeded), nil
@@ -110,7 +109,7 @@ func (d *document) changedAround(doc *npmdoc.Document, sent map[string]json.RawM
 // messages are what a packument says of each version that it says something new of, or the
 // refusal of one that says anything else.
 func (d *document) messages(r *request, sent map[string]json.RawMessage, at string) (map[string]string, answer, error) {
-	byName := make(map[string]pkgproj.Piece, len(d.versions))
+	byName := make(map[string]pkgdomain.Piece, len(d.versions))
 	for _, v := range d.versions {
 		byName[v.name] = v.full
 	}
@@ -158,7 +157,7 @@ func text(raw json.RawMessage) (string, bool) {
 
 // untouched is whether a version was sent back to the letter, as most are: npm's client writes
 // JSON as the twin does, and it saves reading both.
-func untouched(is pkgproj.Piece, sent, address string) bool {
+func untouched(is pkgdomain.Piece, sent, address string) bool {
 	rest, ok := strings.CutPrefix(sent, is.Text[:is.At])
 	if !ok {
 		return false
@@ -171,10 +170,10 @@ var errSent = errors.New("what was sent isn't an object")
 
 // compared is a version's deprecation as it was and as it was sent, nil for none, and which
 // other member was changed, if one was. A tarball's address may be at any origin.
-func compared(is pkgproj.Piece, sent json.RawMessage, path string) (had, said json.RawMessage, what string, err error) {
+func compared(is pkgdomain.Piece, sent json.RawMessage, path string) (had, said json.RawMessage, what string, err error) {
 	a, err := npmdoc.ReadObject(json.RawMessage(is.Text))
 	if err != nil {
-		return nil, nil, "", err //nolint:wrapcheck // the caller says of what
+		return nil, nil, "", err
 	}
 	b, err := npmdoc.ReadObject(sent)
 	if err != nil {

@@ -1,21 +1,25 @@
 package pipedomain
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// Event types of pipelines.
+// Write types of pipelines.
 const (
-	TypePipelineCreated    eventlog.Type = "pipeline_created"
-	TypePipelineUpdated    eventlog.Type = "pipeline_updated"
-	TypePipelineArchived   eventlog.Type = "pipeline_archived"
-	TypePipelineUnarchived eventlog.Type = "pipeline_unarchived"
-	TypePipelineDeleted    eventlog.Type = "pipeline_deleted"
+	TypePipelineCreated    write.Type = "pipeline_created"
+	TypePipelineUpdated    write.Type = "pipeline_updated"
+	TypePipelineArchived   write.Type = "pipeline_archived"
+	TypePipelineUnarchived write.Type = "pipeline_unarchived"
+	TypePipelineDeleted    write.Type = "pipeline_deleted"
 )
 
 // Options are what a pipeline can be made with or changed to besides what it has to
@@ -71,19 +75,19 @@ type PipelineCreated struct {
 	Options
 }
 
-// EventType implements eventlog.Payload.
-func (PipelineCreated) EventType() eventlog.Type { return TypePipelineCreated }
+// WriteType implements write.Payload.
+func (PipelineCreated) WriteType() write.Type { return TypePipelineCreated }
 
 func (p PipelineCreated) organization() string { return p.Organization }
 
-func (p PipelineCreated) check(d *Domain) error {
-	_, refusals := p.Resolve(d.taken(p.Organization, ""))
-	return refusal.Because(append(refusals, d.checkCluster(p.Organization, p.Cluster)...)...)
+func checkPipelineCreated(db statedb.DB, _ write.Write, p PipelineCreated) error {
+	_, refusals := p.Resolve(takenIn(db, p.Organization, ""))
+	return refusal.Because(append(refusals, checkCluster(db, p.Organization, p.Cluster)...)...)
 }
 
 // checkCluster refuses a pipeline's cluster that isn't there.
-func (d *Domain) checkCluster(organization, name string) []refusal.Reason {
-	if d.clusters[clusterName{organization, name}] != nil {
+func checkCluster(db statedb.DB, organization, name string) []refusal.Reason {
+	if _, err := ClusterID(db, organization, name); err == nil {
 		return nil
 	}
 	missing := noCluster(organization, name)
@@ -102,13 +106,43 @@ func (p PipelineCreated) Resolve(taken Taken) (slug string, refusals []refusal.R
 	return slug, append(refusals, p.refusals()...)
 }
 
-func (p PipelineCreated) apply(d *Domain) {
-	slug, _ := p.Resolve(d.taken(p.Organization, ""))
-	d.made++
-	made := &pipeline{id: d.made, name: p.Name, cluster: d.clusters[clusterName{p.Organization, p.Cluster}], settings: DefaultSettings().With(p.ProviderSettings)}
-	made.Configuration = p.Configuration
-	made.set(p.Options, made.settings)
-	d.put(pipelineSlug{p.Organization, slug}, made)
+func applyPipelineCreated(tx statedb.Tx, w write.Write, p PipelineCreated) {
+	slug, _ := p.Resolve(takenIn(tx.DB, p.Organization, ""))
+	tx.Exec(`INSERT INTO pipelines (id, uuid, organization_id, cluster_id, slug, name, name_key, repository, repository_key, configuration,
+			default_branch, allow_rebuilds, skip_queued_branch_builds, cancel_running_branch_builds, tags, provider_settings, created_at, created_by)
+		VALUES (?, ?, `+organizationID+`, `+clusterID+`, ?, ?, ?, ?, ?, ?, 'main', 1, 0, 0, '[]', '{}', ?, `+userID+`)`,
+		w.Seq, ids.UUID(w.At, w.Seq, 0), p.Organization, p.Organization, p.Cluster, slug, p.Name, strings.ToLower(p.Name),
+		p.Repository, strings.ToLower(p.Repository), p.Configuration, statedb.FormatTime(w.At), orgdomain.Fold(w.Actor))
+	p.set(tx, w.Seq, DefaultSettings())
+}
+
+// set sets the options that are given. settings are the provider's before them.
+func (o Options) set(tx statedb.Tx, pipeline int64, settings Settings) {
+	encoded, _ := json.Marshal(settings.With(o.ProviderSettings)) //nolint:errchkjson // as JSON gave them
+	var tags any
+	if o.Tags != nil {
+		list, _ := json.Marshal(o.Tags) //nolint:errchkjson // texts always do
+		tags = string(list)
+	}
+	for _, f := range []struct {
+		column string
+		value  Nullable[string]
+	}{
+		{"branch_configuration", o.BranchConfiguration},
+		{"skip_queued_branch_builds_filter", o.SkipQueuedBranchBuildsFilter},
+		{"cancel_running_branch_builds_filter", o.CancelRunningBranchBuildsFilter},
+	} {
+		if f.value.Given {
+			tx.Exec(`UPDATE pipelines SET `+f.column+` = ? WHERE id = ?`, f.value.Value, pipeline)
+		}
+	}
+	tx.Exec(`UPDATE pipelines SET provider_settings = ?, tags = coalesce(?, tags), description = coalesce(?, description),
+			emoji = coalesce(?, emoji), color = coalesce(?, color), default_branch = coalesce(?, default_branch), allow_rebuilds = coalesce(?, allow_rebuilds),
+			skip_queued_branch_builds = coalesce(?, skip_queued_branch_builds), cancel_running_branch_builds = coalesce(?, cancel_running_branch_builds),
+			default_command_step_timeout = coalesce(?, default_command_step_timeout), maximum_command_step_timeout = coalesce(?, maximum_command_step_timeout)
+		WHERE id = ?`,
+		string(encoded), tags, o.Description, o.Emoji, o.Color, o.DefaultBranch, o.AllowRebuilds, o.SkipQueuedBranchBuilds, o.CancelRunningBranchBuilds,
+		o.DefaultCommandStepTimeout, o.MaximumCommandStepTimeout, pipeline)
 }
 
 // checkName refuses a name that another pipeline has: "Any attempt to create a new
@@ -118,7 +152,7 @@ func checkName(name string, taken Taken) []refusal.Reason {
 	switch {
 	case strings.TrimSpace(name) == "":
 		return []refusal.Reason{{Field: fieldName, Words: WordsBlank}}
-	case taken.Names[name]:
+	case taken.name != nil && taken.name(name):
 		return []refusal.Reason{{Field: fieldName, Words: WordsTaken}}
 	}
 	return nil
@@ -156,19 +190,24 @@ type PipelineUpdated struct {
 	Options
 }
 
-// EventType implements eventlog.Payload.
-func (PipelineUpdated) EventType() eventlog.Type { return TypePipelineUpdated }
+// WriteType implements write.Payload.
+func (PipelineUpdated) WriteType() write.Type { return TypePipelineUpdated }
 
 func (p PipelineUpdated) organization() string { return p.Organization }
 
-func (p PipelineUpdated) check(d *Domain) error {
-	was, err := d.pipeline(p.Organization, p.Pipeline)
+func checkPipelineUpdated(db statedb.DB, _ write.Write, p PipelineUpdated) error {
+	id, err := PipelineID(db, p.Organization, p.Pipeline)
 	if err != nil {
 		return err
 	}
-	_, refusals := p.Resolve(was.name, was.Archived, d.taken(p.Organization, p.Pipeline))
+	var (
+		name     string
+		archived bool
+	)
+	db.Get(`SELECT name, archived_at IS NOT NULL FROM pipelines WHERE id = ?`, []any{id}, &name, &archived)
+	_, refusals := p.Resolve(name, archived, takenIn(db, p.Organization, p.Pipeline))
 	if p.Cluster.Value != nil {
-		refusals = append(refusals, d.checkCluster(p.Organization, *p.Cluster.Value)...)
+		refusals = append(refusals, checkCluster(db, p.Organization, *p.Cluster.Value)...)
 	}
 	return refusal.Because(refusals...)
 }
@@ -196,30 +235,29 @@ func (p PipelineUpdated) Resolve(name string, archived bool, taken Taken) (slug 
 	return slug, append(refusals, p.refusals()...)
 }
 
-func (p PipelineUpdated) apply(d *Domain) {
-	at := pipelineSlug{p.Organization, p.Pipeline}
-	was := d.pipelines[at]
-	slug, _ := p.Resolve(was.name, was.Archived, d.taken(p.Organization, p.Pipeline))
-	if p.Name != nil {
-		was.name = *p.Name
-	}
-	if p.Configuration != nil {
-		was.Configuration = *p.Configuration
-	}
+func applyPipelineUpdated(tx statedb.Tx, _ write.Write, p PipelineUpdated) {
+	var (
+		id       int64
+		name     string
+		settings Settings
+	)
+	tx.Get(`SELECT id, name, provider_settings FROM pipelines`+thePipeline, []any{p.Organization, p.Pipeline}, &id, &name, statedb.ScanJSON(&settings))
+	slug, _ := p.Resolve(name, false, takenIn(tx.DB, p.Organization, p.Pipeline))
+	tx.Exec(`UPDATE pipelines SET slug = ?, name = coalesce(?, name), name_key = coalesce(?, name_key),
+			repository = coalesce(?, repository), repository_key = coalesce(?, repository_key), configuration = coalesce(?, configuration) WHERE id = ?`,
+		slug, p.Name, lower(p.Name), p.Repository, lower(p.Repository), p.Configuration, id)
 	if p.Cluster.Given {
-		was.cluster = nil
-		if p.Cluster.Value != nil {
-			was.cluster = d.clusters[clusterName{p.Organization, *p.Cluster.Value}]
-		}
+		tx.Exec(`UPDATE pipelines SET cluster_id = `+clusterID+` WHERE id = ?`, p.Organization, p.Cluster.Value, id)
 	}
-	was.settings = was.settings.With(p.ProviderSettings)
-	was.set(p.Options, was.settings)
-	delete(d.pipelines, at)
-	d.put(pipelineSlug{p.Organization, slug}, was)
+	p.set(tx, id, settings)
 }
 
-// put is a pipeline being where it is from now on.
-func (d *Domain) put(at pipelineSlug, p *pipeline) { d.pipelines[at], d.there[p.id] = p, at }
+func lower(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	return new(strings.ToLower(*s))
+}
 
 // PipelineArchived is a pipeline being put away: it can be read, and neither changed
 // nor built.
@@ -228,21 +266,26 @@ type PipelineArchived struct {
 	Pipeline     string `json:"pipeline"` // its slug
 }
 
-// EventType implements eventlog.Payload.
-func (PipelineArchived) EventType() eventlog.Type { return TypePipelineArchived }
+// WriteType implements write.Payload.
+func (PipelineArchived) WriteType() write.Type { return TypePipelineArchived }
 
 func (p PipelineArchived) organization() string { return p.Organization }
 
-func (p PipelineArchived) check(d *Domain) error {
-	was, err := d.pipeline(p.Organization, p.Pipeline)
-	if err == nil && was.Archived {
+func checkPipelineArchived(db statedb.DB, _ write.Write, p PipelineArchived) error {
+	archived, err := isArchived(db, p.Organization, p.Pipeline)
+	if err == nil && archived {
 		return refusal.Because(refusal.Reason{Kind: AlreadyArchived, Words: fmt.Sprintf("pipeline %q is already archived", p.Pipeline)})
 	}
 	return err
 }
 
-func (p PipelineArchived) apply(d *Domain) {
-	d.pipelines[pipelineSlug{p.Organization, p.Pipeline}].Archived = true
+func isArchived(db statedb.DB, organization, slug string) (archived bool, err error) {
+	id, err := PipelineID(db, organization, slug)
+	return db.Has(`SELECT 1 FROM pipelines WHERE id = ? AND archived_at IS NOT NULL`, id), err
+}
+
+func applyPipelineArchived(tx statedb.Tx, w write.Write, p PipelineArchived) {
+	tx.Exec(`UPDATE pipelines SET archived_at = ?`+thePipeline, statedb.FormatTime(w.At), p.Organization, p.Pipeline)
 }
 
 // PipelineUnarchived is an archived pipeline being taken back.
@@ -251,21 +294,21 @@ type PipelineUnarchived struct {
 	Pipeline     string `json:"pipeline"` // its slug
 }
 
-// EventType implements eventlog.Payload.
-func (PipelineUnarchived) EventType() eventlog.Type { return TypePipelineUnarchived }
+// WriteType implements write.Payload.
+func (PipelineUnarchived) WriteType() write.Type { return TypePipelineUnarchived }
 
 func (p PipelineUnarchived) organization() string { return p.Organization }
 
-func (p PipelineUnarchived) check(d *Domain) error {
-	was, err := d.pipeline(p.Organization, p.Pipeline)
-	if err == nil && !was.Archived {
+func checkPipelineUnarchived(db statedb.DB, _ write.Write, p PipelineUnarchived) error {
+	archived, err := isArchived(db, p.Organization, p.Pipeline)
+	if err == nil && !archived {
 		return refusal.Because(refusal.Reason{Kind: NotArchived, Words: fmt.Sprintf("pipeline %q is not archived", p.Pipeline)})
 	}
 	return err
 }
 
-func (p PipelineUnarchived) apply(d *Domain) {
-	d.pipelines[pipelineSlug{p.Organization, p.Pipeline}].Archived = false
+func applyPipelineUnarchived(tx statedb.Tx, _ write.Write, p PipelineUnarchived) {
+	tx.Exec(`UPDATE pipelines SET archived_at = NULL`+thePipeline, p.Organization, p.Pipeline)
 }
 
 // PipelineDeleted is a pipeline going for good, with all it had. Its name and its slug
@@ -275,20 +318,16 @@ type PipelineDeleted struct {
 	Pipeline     string `json:"pipeline"` // its slug
 }
 
-// EventType implements eventlog.Payload.
-func (PipelineDeleted) EventType() eventlog.Type { return TypePipelineDeleted }
+// WriteType implements write.Payload.
+func (PipelineDeleted) WriteType() write.Type { return TypePipelineDeleted }
 
 func (p PipelineDeleted) organization() string { return p.Organization }
 
-func (p PipelineDeleted) check(d *Domain) error {
-	_, err := d.pipeline(p.Organization, p.Pipeline)
+func checkPipelineDeleted(db statedb.DB, _ write.Write, p PipelineDeleted) error {
+	_, err := PipelineID(db, p.Organization, p.Pipeline)
 	return err
 }
 
-func (p PipelineDeleted) apply(d *Domain) {
-	at := pipelineSlug{p.Organization, p.Pipeline}
-	id := d.pipelines[at].id
-	delete(d.there, id)
-	delete(d.pipelines, at)
-	d.deleted(id)
+func applyPipelineDeleted(tx statedb.Tx, _ write.Write, p PipelineDeleted) {
+	tx.Exec(`DELETE FROM pipelines`+thePipeline, p.Organization, p.Pipeline)
 }

@@ -1,25 +1,15 @@
 package graphql
 
 import (
-	"bytes"
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
-	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 176's reads: every setting of a rule, who its lists name, the rules it
@@ -36,11 +26,11 @@ const (
 	mainRule = mainRef + `branchProtectionRule { `
 )
 
-// protect gives acme/api's main a whole rule, given as an event has it, in
+// protect gives acme/api's main a whole rule, given as a write has it, in
 // place of the one it has.
 func (f *fixture) protect(rule string) {
 	f.t.Helper()
-	f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":` + rule + `}}`)
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: twintest.JSON[prdomain.ProtectionRule](f.t, rule)}))
 }
 
 // on are the switches of an object that are true, sorted.
@@ -89,8 +79,8 @@ func TestBranchProtectionRuleSettings(t *testing.T) {
 		}
 	}
 	// The rest of refUpdateRule, and who made the rule, whoever edits it.
-	f.append(`{"actor":"owen","type":"collaborator_permission_changed","payload":{"repo":"acme/api","user":"alice","permission":"admin"}}
-{"actor":"alice","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":0},"checks":{"required":[{"context":"b"},{"context":"a"}]}}}}`)
+	f.tell(write.By("owen", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "alice", Permission: orgdomain.CreatorGrant}),
+		write.By("alice", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "b"}, {Context: "a"}}}}}))
 	const rest = `refUpdateRule { pattern requiredApprovingReviewCount requiredStatusCheckContexts } `
 	f.ask("dana", `{ `+mainRef+rest+`branchProtectionRule { creator { __typename login } } } } }`).want(t, `{"repository":{"ref":{
 		"refUpdateRule":{"pattern":"main","requiredApprovingReviewCount":0,"requiredStatusCheckContexts":["b","a"]},
@@ -162,7 +152,7 @@ func TestRuleAllowances(t *testing.T) {
 	}
 	gone(team)
 	gone(force)
-	f.append(`{"actor":"owen","type":"branch_protection_rule_deleted","payload":{"repo":"acme/api","pattern":"main"}}`)
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleDeleted{Repo: "acme/api", Pattern: "main"}))
 	gone(alice)
 	// The right IDs under another list's prefix name nobody.
 	gone("PA" + strings.TrimPrefix(alice, "BPRA"))
@@ -183,45 +173,26 @@ func TestRuleAllowanceOfAHiddenTeam(t *testing.T) {
 	r.wantData(t, `{"repository":{"ref":{"branchProtectionRule":{"bypassPullRequestAllowances":{"totalCount":2,"nodes":[{"actor":{"login":"bob"}},{"actor":null}]}}}}}`)
 }
 
-// TestRuleSettingsNoRuleHasYet reads a rule with everything the domain still
-// refuses (card 179), told to a projection alone: its settings and
-// lists are shown the day the domain takes them.
+// TestRuleSettingsNoRuleHasYet reads a rule with the settings and the lists that no other test's
+// has.
 func TestRuleSettingsNoRuleHasYet(t *testing.T) {
 	t.Parallel()
 	base := newBase(t)
-	log, err := eventlog.Load(bytes.NewReader(world.BaseJSONL()), nil, domains.All)
-	if err != nil {
-		t.Fatal(err)
-	}
-	events := log.Events()
-	at := events[len(events)-1].At.Add(time.Hour)
 	who := prdomain.ActorList{Users: []string{"bob"}, Teams: []string{"platform"}, Apps: []string{"acme-ci"}}
-	events = append(events, eventlog.Event{Seq: int64(len(events) + 1), At: at, Actor: "owen", Payload: prdomain.BranchProtectionRuleEdited{
-		Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{
-			Reviews: &prdomain.ReviewRule{Approvals: 1, CodeOwners: true, LastPush: true, Dismissers: &who},
-			Pushers: &who, BlockCreations: true,
-		},
-	}})
-	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New())
-	if err != nil {
+	writes := map[string]string{"contents": "write", "checks": "write", "metadata": "read"}
+	if _, _, err := base.tw.Do(
+		write.Draft{Actor: "owen", Payload: orgdomain.TeamRepoAdded{Org: "acme", Team: "platform", Repo: "acme/api", Permission: orgdomain.Write}},
+		write.Draft{Actor: "owen", Payload: orgdomain.AppPermissionsChanged{App: "acme-ci", Permissions: writes}},
+		write.Draft{Actor: "owen", Payload: orgdomain.AppInstallationChanged{App: "acme-ci", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: writes}},
+		write.Draft{Actor: "owen", Payload: prdomain.BranchProtectionRuleEdited{
+			Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{
+				Reviews: &prdomain.ReviewRule{Approvals: 1, CodeOwners: true, LastPush: true, Dismissers: &who},
+				Pushers: &who, BlockCreations: true,
+			},
+		}}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := p.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	p.Bind(func() (time.Time, error) { return at, nil })
-	if err := p.Rebuild(events); err != nil {
-		t.Fatal(err)
-	}
-	reader := orgproj.NewReader(p)
-	clk := base.tw.Clock()
-	h, err := New(auth.New(reader, clk), budget.New(reader, ratelimit.New(ratelimit.Raised(1<<30)...).On(clk), clk), reader, prproj.NewReader(p, reader), base.tw.Writer())
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := &fixture{t: t, tw: base.tw, h: h}
+	f := base
 	rule, update := f.whole("owen")
 	if got, want := on(rule), "blocksCreations requireLastPushApproval requiresCodeOwnerReviews restrictsPushes restrictsReviewDismissals"; got != want {
 		t.Errorf("the rule has %s on, want %s", got, want)
@@ -254,7 +225,7 @@ func TestBranchProtectionRuleConflicts(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	for _, pattern := range []string{"*n", "re*", "*-*", "nowhere/*"} {
-		f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"` + pattern + `","rule":{}}}`)
+		f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: pattern}))
 	}
 	want := map[string]string{
 		"main":      "main with *n",
@@ -289,9 +260,9 @@ func TestBranchProtectionRuleConflicts(t *testing.T) {
 // issues it a token, which it returns as ask's viewer.
 func (f *fixture) ruleReader(slug, grants string) string {
 	f.t.Helper()
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"all","permissions":{"metadata":"read"%[2]s}}}`, slug, grants))
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":%[1]q,"login":"%[1]s[bot]","installation":%[2]d}}`, slug, f.installationOn(slug)))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionAll, Permissions: twintest.JSON[map[string]string](f.t, `{"metadata":"read"`+grants+`}`)}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: slug, Login: slug + "[bot]", Installation: f.installationOn(slug)}))
 	return "token:" + slug
 }
 
@@ -385,7 +356,7 @@ func TestRefUpdateRuleViewer(t *testing.T) {
 	}
 
 	// Nobody writes an archived repository.
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	for _, viewer := range []string{"owen", writer} {
 		f.ask(viewer, `{ `+mainRef+`refUpdateRule { viewerCanPush viewerAllowedToDismissReviews } } } }`).
 			want(t, `{"repository":{"ref":{"refUpdateRule":{"viewerCanPush":false,"viewerAllowedToDismissReviews":false}}}}`)

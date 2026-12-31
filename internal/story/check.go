@@ -1,8 +1,8 @@
 package story
 
 import (
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
@@ -66,8 +66,8 @@ func (c *CheckRunRef) create(status prdomain.CheckStatus, conclusion prdomain.Ch
 	c.repo.w.settle()
 	p := c.created
 	p.Status, p.Conclusion, p.Output = status, conclusion, out
-	ev := c.repo.w.emitEvent(c.actor, p)
-	c.id = ev.Seq
+	w := c.repo.w.does(c.actor, p)
+	c.id = w.Seq
 }
 
 // update emits an update of the run.
@@ -147,11 +147,11 @@ type CheckSuiteRef struct{ id int64 }
 // suite for a commit, queued and with no runs.
 func (r *RepoRef) CheckSuite(sha string) *CheckSuiteRef {
 	r.w.settle()
-	ev := r.w.emitEvent(r.actor, prdomain.CheckSuiteCreated{Repo: r.name, HeadSHA: sha})
-	if ev.Seq == 0 {
+	w := r.w.does(r.actor, prdomain.CheckSuiteCreated{Repo: r.name, HeadSHA: sha})
+	if w.Seq == 0 {
 		return &CheckSuiteRef{}
 	}
-	return &CheckSuiteRef{id: ids.Child(ev.Seq, 1)}
+	return &CheckSuiteRef{id: ids.Child(w.Seq, 1)}
 }
 
 // ID is the suite's database ID, 0 if it wasn't created.

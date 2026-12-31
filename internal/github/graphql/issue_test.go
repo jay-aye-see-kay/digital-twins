@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // issueID is the node ID of a repository's issue by number, as alice sees it.
@@ -41,13 +43,13 @@ func TestIssueReadsGraphQL(t *testing.T) {
 		want(t, `{"node":{"state":"CLOSED","stateReason":"NOT_PLANNED","closedAt":"2025-05-28T13:00:00Z"}}`)
 	f.ask(world.Erin, fmt.Sprintf(`{ node(id: %q) { id } }`, ops)).
 		wantError(t, typeNotFound, `["node"]`, fmt.Sprintf("Could not resolve to a node with the global id of '%s'.", ops))
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r := f.ask(world.Erin, fmt.Sprintf(`mutation { closeIssue(input: {issueId: %q}) { clientMutationId } }`, ops))
 		r.wantError(t, typeNotFound, `["closeIssue"]`, fmt.Sprintf("Could not resolve to a node with the global id of '%s'.", ops))
 	})
 }
 
-// TestIssueMutationsGraphQL (card 092): each mutation as its events, what
+// TestIssueMutationsGraphQL (card 092): each mutation as its writes, what
 // changes nothing as nothing, and the refusals.
 func TestIssueMutationsGraphQL(t *testing.T) {
 	t.Parallel()
@@ -57,13 +59,13 @@ func TestIssueMutationsGraphQL(t *testing.T) {
 
 	// Erin, who can only read, opens one; a blank title is refused beside
 	// the payload.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Erin, fmt.Sprintf(`mutation { createIssue(input: {repositoryId: %q, title: "Retry on 503", body: "Please.", clientMutationId: "c"}) { clientMutationId issue { number title state author { login } } } }`, apiID))
 	}, twintest.Want{Actor: world.Erin, Payload: prdomain.IssueOpened{Repo: "acme/api", Title: "Retry on 503", Body: "Please."}})
 	created := obj(obj(r.Data)["createIssue"])
 	number := int(num(obj(created["issue"])["number"]))
 	r.want(t, fmt.Sprintf(`{"createIssue":{"clientMutationId":"c","issue":{"number":%d,"title":"Retry on 503","state":"OPEN","author":{"login":"erin"}}}}`, number))
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Erin, fmt.Sprintf(`mutation { createIssue(input: {repositoryId: %q, title: " "}) { issue { number } } }`, apiID))
 	})
 	r.wantError(t, "UNPROCESSABLE", `["createIssue"]`, "Title can't be blank")
@@ -74,8 +76,8 @@ func TestIssueMutationsGraphQL(t *testing.T) {
 
 	// Once acme blocks erin, erin can't open an issue in its repositories
 	// (review fixes for 091; believed, GitHub's answer not recorded).
-	f.append(`{"actor":"` + world.Owner + `","type":"user_blocked","payload":{"blocker":"acme","user":"erin"}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	f.tell(write.By(world.Owner, orgdomain.UserBlocked{Blocker: "acme", User: "erin"}))
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Erin, fmt.Sprintf(`mutation { createIssue(input: {repositoryId: %q, title: "Again"}) { issue { number } } }`, apiID))
 	})
 	if len(r.Errors) != 1 || r.Errors[0]["type"] != "NOT_IMPLEMENTED" {
@@ -89,34 +91,34 @@ func issueLifecycle(t *testing.T, f *fixture, id string, number int) {
 	var r reply
 	// Its author retitles it; alice closes it as not planned, then as
 	// completed (the reason changes), and reopens it.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Erin, fmt.Sprintf(`mutation { updateIssue(input: {id: %q, title: "Retry on 502 and 503"}) { issue { title editor { login } } } }`, id))
 	}, twintest.Want{Actor: world.Erin, Payload: prdomain.IssueEdited{Repo: "acme/api", Number: number, Title: new("Retry on 502 and 503")}})
 	r.want(t, `{"updateIssue":{"issue":{"title":"Retry on 502 and 503","editor":null}}}`)
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { closeIssue(input: {issueId: %q, stateReason: NOT_PLANNED}) { issue { state stateReason } } }`, id))
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.IssueClosed{Repo: "acme/api", Number: number, Reason: prdomain.NotPlanned}})
 	r.want(t, `{"closeIssue":{"issue":{"state":"CLOSED","stateReason":"NOT_PLANNED"}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask(world.Alice, fmt.Sprintf(`mutation { closeIssue(input: {issueId: %q, stateReason: NOT_PLANNED}) { clientMutationId } }`, id)).
 			want(t, `{"closeIssue":{"clientMutationId":null}}`)
 	})
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { reopenIssue(input: {issueId: %q}) { issue { state stateReason closedAt } } }`, id))
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.IssueReopened{Repo: "acme/api", Number: number}})
 	r.want(t, `{"reopenIssue":{"issue":{"state":"OPEN","stateReason":"REOPENED","closedAt":null}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Erin, fmt.Sprintf(`mutation { closeIssue(input: {issueId: %q}) { clientMutationId } }`, issueID(t, f, "api", 14)))
 	})
 	r.wantError(t, typeForbidden, `["closeIssue"]`, "erin does not have the correct permissions to execute `CloseIssue`")
 
 	// As a duplicate of #14, and unmarked.
 	dup := issueID(t, f, "api", 14)
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { closeIssue(input: {issueId: %q, duplicateIssueId: %q}) { issue { stateReason duplicateOf { number } } } }`, id, dup))
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.IssueClosed{Repo: "acme/api", Number: number, Reason: prdomain.Duplicate, DuplicateOf: 14}})
 	r.want(t, `{"closeIssue":{"issue":{"stateReason":"DUPLICATE","duplicateOf":{"number":14}}}}`)
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { unmarkIssueAsDuplicate(input: {duplicateId: %q, canonicalId: %q}) { duplicate { ... on Issue { state stateReason duplicateOf { number } } } } }`, id, dup))
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.IssueReasonChanged{Repo: "acme/api", Number: number, Reason: prdomain.Duplicate}})
 	r.want(t, `{"unmarkIssueAsDuplicate":{"duplicate":{"state":"CLOSED","stateReason":"DUPLICATE","duplicateOf":null}}}`)
@@ -128,26 +130,26 @@ func issueLockAndType(t *testing.T, f *fixture, id string, number int) {
 	t.Helper()
 	var r reply
 	// Locked and unlocked; locking a locked one changes nothing.
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { lockLockable(input: {lockableId: %q, lockReason: SPAM}) { lockedRecord { locked activeLockReason } } }`, id))
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.IssueLocked{Repo: "acme/api", Number: number, Reason: "spam"}})
 	r.want(t, `{"lockLockable":{"lockedRecord":{"locked":true,"activeLockReason":"SPAM"}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask(world.Alice, fmt.Sprintf(`mutation { lockLockable(input: {lockableId: %q}) { lockedRecord { locked } } }`, id)).
 			want(t, `{"lockLockable":{"lockedRecord":{"locked":true}}}`)
 	})
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { unlockLockable(input: {lockableId: %q}) { unlockedRecord { locked } } }`, id))
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.IssueUnlocked{Repo: "acme/api", Number: number}})
 	r.want(t, `{"unlockLockable":{"unlockedRecord":{"locked":false}}}`)
 
 	// A type, and none.
 	bug := str(obj(obj(obj(f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { issueType(name: "Bug") { id } } }`).Data)["repository"])["issueType"])["id"])
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { updateIssueIssueType(input: {issueId: %q, issueTypeId: %q}) { issue { issueType { name } } } }`, id, bug))
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.IssueTypeChanged{Repo: "acme/api", Number: number, Type: "Bug"}})
 	r.want(t, `{"updateIssueIssueType":{"issue":{"issueType":{"name":"Bug"}}}}`)
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { updateIssueIssueType(input: {issueId: %q, issueTypeId: null}) { issue { issueType { name } } } }`, id))
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.IssueTypeChanged{Repo: "acme/api", Number: number}})
 	r.want(t, `{"updateIssueIssueType":{"issue":{"issueType":null}}}`)
@@ -161,7 +163,7 @@ func issueMove(t *testing.T, f *fixture, id string, number int) {
 	// Transferred to the private ops, where it takes the next number; then
 	// deleted there by the owner (alice, with write, can't).
 	opsID := str(obj(obj(f.ask(world.Alice, `{ repository(owner: "acme", name: "ops") { id } }`).Data)["repository"])["id"])
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { transferIssue(input: {issueId: %q, repositoryId: %q}) { issue { number repository { nameWithOwner } } } }`, id, opsID))
 	}, twintest.Want{Actor: world.Alice, Payload: prdomain.IssueTransferred{Repo: "acme/api", Number: number, To: "acme/ops"}})
 	moved := obj(obj(obj(r.Data)["transferIssue"])["issue"])
@@ -170,11 +172,11 @@ func issueMove(t *testing.T, f *fixture, id string, number int) {
 	f.ask(world.Alice, fmt.Sprintf(`{ repository(owner: "acme", name: "api") { issue(number: %d) { number } } }`, number)).
 		wantError(t, typeNotFound, `["repository","issue"]`, fmt.Sprintf("Could not resolve to an Issue with the number of %d.", number))
 	movedID := issueID(t, f, "ops", movedNumber)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.ask(world.Alice, fmt.Sprintf(`mutation { deleteIssue(input: {issueId: %q}) { clientMutationId } }`, movedID))
 	})
 	r.wantError(t, typeNotFound, `["deleteIssue"]`, fmt.Sprintf("Could not resolve to a node with the global id of '%s'.", movedID))
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.ask(world.Owner, fmt.Sprintf(`mutation { deleteIssue(input: {issueId: %q}) { repository { nameWithOwner } } }`, movedID))
 	}, twintest.Want{Actor: world.Owner, Payload: prdomain.IssueDeleted{Repo: "acme/ops", Number: movedNumber}})
 	r.want(t, `{"deleteIssue":{"repository":{"nameWithOwner":"acme/ops"}}}`)

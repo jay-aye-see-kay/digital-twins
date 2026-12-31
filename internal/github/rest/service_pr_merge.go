@@ -5,20 +5,20 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Merging a pull request over REST (milestone 4, card 120,
 // docs/rest-pull-requests.md#writes): PUT
 // /repos/{owner}/{repo}/pulls/{pull_number}/merge as a command handler
 // (write.go) on the merge every API shares (pullwrite.Merge, card 162),
-// which appends the domain's pr_merged (prdomain.PRMerged), the event a seed
+// which writes the domain's pr_merged (prdomain.PRMerged), the write a story
 // tells: here are only REST's input and answers. What may be merged, and
 // how the merge commit, squash or rebase is made, are the domain's: someone
 // with write, an open pull request that isn't a draft, its head the sha
@@ -57,7 +57,7 @@ import (
 // merge_method.
 //
 // In a repository that deletes head branches on merge, the head branch's
-// head_ref_deleted is appended after the merge, both or neither
+// head_ref_deleted is written after the merge, both or neither
 // (pullwrite.MergeDeletion, card 133b; believed).
 
 // The protected branches article, the review rule refusal's
@@ -85,7 +85,7 @@ func (s *service) PullsMerge(ctx context.Context, req oas.OptNilPullsMergeReq, p
 		return nil, err
 	}
 	body, _ := req.Get()
-	out, err := pullwrite.Merge(ctx, s.pulls, v, p, mergeSent(body), s.appender(x, v))
+	out, err := pullwrite.Merge(ctx, s.pulls, v, p, mergeSent(body), s.writeAll(x, v))
 	if err != nil {
 		return nil, fmt.Errorf("merge: %w", err)
 	}
@@ -93,7 +93,7 @@ func (s *service) PullsMerge(ctx context.Context, req oas.OptNilPullsMergeReq, p
 }
 
 // mergeAnswer is pulls/merge's answer to what came of the merge.
-func (s *service) mergeAnswer(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, body oas.PullsMergeReq, out pullwrite.MergeOutcome) (oas.PullsMergeRes, error) {
+func (s *service) mergeAnswer(ctx context.Context, x *exchange, v auth.Viewer, p prdb.Pull, body oas.PullsMergeReq, out pullwrite.MergeOutcome) (oas.PullsMergeRes, error) {
 	refused := func(docs string) error {
 		status, message := out.RESTAnswer()
 		return x.failDocs(status, message, docs)

@@ -10,7 +10,7 @@ The rest of a rule's review part works: a code owner must approve, somebody but 
 
 ## Context
 
-[What a rule does to a merge](../../docs/domain-branch-protection.md#what-a-rule-does-to-a-merge): the bullets on last push and dismissing a review; [CODEOWNERS](../../docs/domain-branch-protection.md#codeowners) for "require review". The decision is `prdomain.Decide` in [merge.go](../../internal/eventlog/prdomain/merge.go), shared by the merge and the projection's reviews system, with values for "not modelled" that an App's unknown verdict already uses ([App writers](../../docs/app-writers.md#who-a-verdict-counts-for)).
+[What a rule does to a merge](../../docs/domain-branch-protection.md#what-a-rule-does-to-a-merge): the bullets on last push and dismissing a review; [CODEOWNERS](../../docs/domain-branch-protection.md#codeowners) for "require review". The decision is `prdomain.Decide` in [merge.go](../../internal/github/prdomain/merge.go), shared by the merge and the projection's reviews system, with values for "not modelled" that an App's unknown verdict already uses ([App writers](../../docs/app-writers.md#who-a-verdict-counts-for)).
 
 ## In scope
 
@@ -37,9 +37,9 @@ Another open pull request with the same head (B8 stays refused by name).
 
 **Built**
 
-- [`prdomain.Decide`](../../internal/eventlog/prdomain/decide.go) takes what a rule asks (`ReviewAsks`: a number, the owners of each changed file, who pushed last) and gives a `Decision`: the value, the first thing missing, and what it turns on if that isn't known. The merge gate and the projection's reviews system both use it.
-- [`heads.go`](../../internal/eventlog/prdomain/heads.go): who last moved each branch, and each open pull request's moves (head, merge base, whether the diff changed). The projection keeps the same in `pull_moves` and `git_branches` ([head_moves.go](../../internal/projection/prproj/head_moves.go)).
-- [`prdomain.MayDismiss`](../../internal/eventlog/prdomain/dismissers.go), for the dismissal in both APIs and `viewerAllowedToDismissReviews`. An App with `contents:write` now dismisses under a rule that doesn't say who may, or that names it.
+- [`prdomain.Decide`](../../internal/github/prdomain/decide.go) takes what a rule asks (`ReviewAsks`: a number, the owners of each changed file, who pushed last) and gives a `Decision`: the value, the first thing missing, and what it turns on if that isn't known. The merge gate and the projection's reviews system both use it.
+- [`heads.go`](../../internal/github/prdomain/heads.go): who last moved each branch, and each open pull request's moves (head, merge base, whether the diff changed). The projection keeps the same in `pull_moves` and `git_branches` ([head_moves.go](../../internal/github/prdb/head_moves.go)).
+- [`prdomain.MayDismiss`](../../internal/github/prdomain/dismissers.go), for the dismissal in both APIs and `viewerAllowedToDismissReviews`. An App with `contents:write` now dismisses under a rule that doesn't say who may, or that names it.
 - `dismissal_restrictions` in REST's `PUT`, `PATCH` and answers. The refused list of [166](166-branch-rule-model.md) is empty, so it is gone: every setting of a rule is served.
 - **Tests**: `TestConsumerNeedsAnOwner`, registered as a contract; tables in `decide_test.go` (one of them checks each answer against every way what isn't known might be) and `strict_test.go`; the oracle over all three settings in `review_asks_test.go`; `TestAppDismissalUnderARule` and `TestProtectionDismissers`.
 

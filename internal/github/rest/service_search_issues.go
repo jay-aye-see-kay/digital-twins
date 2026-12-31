@@ -8,9 +8,9 @@ import (
 	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/search"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Issue and label search (card 098): GET /search/issues and GET
@@ -83,7 +83,7 @@ func (s *service) SearchIssuesAndPullRequests(ctx context.Context, params oas.Se
 	q.Facets = true
 	found, err := q.Find(ctx, s.pulls, v)
 	switch {
-	case errors.Is(err, prproj.ErrRollupState):
+	case errors.Is(err, prdb.ErrRollupState):
 		return nil, x.notImplemented("status: qualifier with " + err.Error())
 	case err != nil:
 		return nil, x.queryError(err)
@@ -133,13 +133,13 @@ func (s *service) SearchLabels(ctx context.Context, params oas.SearchLabelsParam
 		return nil, err
 	}
 	all, err := s.pulls.SearchableLabels(ctx, v, repoID)
-	if errors.Is(err, prproj.ErrNotFound) {
+	if errors.Is(err, prdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
 		return nil, fmt.Errorf("search labels: %w", err)
 	}
-	var found []prproj.Label
+	var found []prdb.Label
 	for _, l := range all {
 		if q.Match(l) {
 			found = append(found, l)

@@ -1,15 +1,15 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestChangedPathsGateAMerge is the workflow of many a monorepo: a job says in its outputs
@@ -21,42 +21,34 @@ import (
 // public repositories.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idoutputs
 // https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions
-func TestChangedPathsGateAMerge(t *testing.T) { //nolint:funlen // one pull request, step by step
+func TestChangedPathsGateAMerge(t *testing.T) {
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	bob, owen := alice, alice
 	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
 	owen.object(owen.do(http.MethodPatch, "/repos/acme/api", `{"allow_auto_merge":true}`), http.StatusOK)
-	tellEvent(owen, world.Owner, "branch_protection_rule_edited", map[string]any{
-		"repo": world.RepoAPI, "pattern": "main", "rule": map[string]any{"checks": map[string]any{"required": []any{map[string]any{"context": "ci-ok"}}}},
-	})
+	owen.tell(write.By(world.Owner, prdomain.BranchProtectionRuleEdited{
+		Repo: world.RepoAPI, Pattern: "main", Rule: prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "ci-ok"}}}},
+	}))
 	id, number, head := openApproved(alice, bob, "paths")
 	g := checksMergeGate{client: alice, id: id, number: number, head: head}
 	alice.autoMerge(fmt.Sprintf(`mutation { answer: enablePullRequestAutoMerge(input: {pullRequestId: %q}) { pullRequest { ...auto } } }`, id))
-	planned := func(name, cond string, needs ...string) map[string]any {
-		return map[string]any{"key": name, "name": name, "labels": []string{"ubuntu-latest"}, "needs": needs, "if": cond}
+	planned := func(name, cond string, needs ...string) prdomain.PlannedJob {
+		return prdomain.PlannedJob{Key: name, Name: name, Labels: []string{"ubuntu-latest"}, Needs: needs, If: cond}
 	}
-	tellEvent(alice, world.Alice, "workflow_run_requested", map[string]any{
-		"repo": world.RepoAPI, "path": world.CIWorkflow, "name": "CI", "event": "pull_request", "sha": head, "branch": "paths", "title": "Add gh.txt",
-		"jobs": []any{
+	alice.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
+		Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "pull_request", SHA: head, Branch: "paths", Title: "Add gh.txt",
+		Jobs: prdomain.Plan{
 			planned("changes", ""), planned("backend", "needs.changes.outputs.backend == 'true'", "changes"),
 			planned("frontend", "needs.changes.outputs.frontend == 'true'", "changes"),
 			planned("ci-ok", "always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", "backend", "frontend"),
 		},
-	})
-	report := func(job, conclusion string, outputs map[string]string) reply {
-		p := map[string]any{
-			"repo": world.RepoAPI, "run": actionsJobID(alice, head, job), "conclusion": conclusion,
-			"runner": map[string]any{"id": 1, "name": "runner-1", "group_id": 1, "group_name": "Default"},
-		}
-		if outputs != nil {
-			p["outputs"] = outputs
-		}
-		line, err := json.Marshal(map[string]any{"actor": orgdomain.ActionsBot, "type": "check_run_updated", "payload": p})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return alice.do(http.MethodPost, "/_twin/events", string(line))
+	}))
+	report := func(job string, conclusion prdomain.CheckConclusion, outputs map[string]string) write.Draft {
+		return write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
+			Repo: world.RepoAPI, Run: actionsJobID(alice, head, job), Conclusion: conclusion, Outputs: outputs,
+			Runner: &prdomain.JobRunner{ID: 1, Name: "runner-1", GroupID: 1, GroupName: "Default"},
+		})
 	}
 	run := fmt.Sprintf("/repos/%s/actions/runs/%d", world.RepoAPI, actionsWorkflowRunID(alice, head))
 	jobs := func(when string, want ...string) {
@@ -79,24 +71,16 @@ func TestChangedPathsGateAMerge(t *testing.T) { //nolint:funlen // one pull requ
 			t.Errorf("%s: %q, want %q", when, got, want)
 		}
 	}
-	taken := func(r reply) {
-		t.Helper()
-		if r.status != http.StatusOK {
-			t.Fatalf("a report: %d %s", r.status, r.body)
-		}
-	}
 
-	if r := report("changes", "success", nil); r.status == http.StatusOK || !strings.Contains(r.body, "outputs of the job `changes`") {
-		t.Errorf("a report without the outputs that others read: %d %s", r.status, r.body)
-	}
+	alice.refuses(report("changes", "success", nil), "outputs of the job `changes`")
 	jobs("refused", "changes queued")
 	g.refusesMerge(`Required status check "ci-ok" is expected.`) // its if: isn't settled
-	taken(report("changes", "success", map[string]string{"backend": "true", "frontend": "false"}))
+	alice.tell(report("changes", "success", map[string]string{"backend": "true", "frontend": "false"}))
 	g.refusesMerge(`Required status check "ci-ok" is expected.`)
 	jobs("only what changed", "changes success", "backend queued", "frontend skipped")
-	taken(report("backend", "failure", nil))
+	alice.tell(report("backend", "failure", nil))
 	jobs("the build failed", "changes success", "backend failure", "frontend skipped", "ci-ok queued")
-	taken(report("ci-ok", "failure", nil))
+	alice.tell(report("ci-ok", "failure", nil))
 	g.refusesMerge(`Required status check "ci-ok" has failed.`)
 
 	if r := bob.do(http.MethodPost, run+"/rerun-failed-jobs", ""); r.status != http.StatusCreated {
@@ -104,7 +88,7 @@ func TestChangedPathsGateAMerge(t *testing.T) { //nolint:funlen // one pull requ
 	}
 	g.refusesMerge(`Required status check "ci-ok" is expected.`)
 	jobs("run again", "changes success", "frontend skipped", "backend queued")
-	taken(report("backend", "success", nil))
+	alice.tell(report("backend", "success", nil))
 	jobs("it passes", "changes success", "frontend skipped", "backend success", "ci-ok skipped")
 	if alice.object(alice.do(http.MethodGet, g.pullPath(), ""), http.StatusOK)["merged"] != true {
 		t.Error("not merged with its check skipped")

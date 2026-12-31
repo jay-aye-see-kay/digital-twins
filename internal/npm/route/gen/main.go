@@ -31,14 +31,14 @@ func run() error {
 
 	api, err := spec.Load(*specs)
 	if err != nil {
-		return err //nolint:wrapcheck // spec says which description, and what of it
+		return err
 	}
 	table, err := routeTable(api)
 	if err != nil {
 		return err
 	}
 	_, err = genfile.Write(*routes, table, 0o600)
-	return err //nolint:wrapcheck // genfile names the file
+	return err
 }
 
 func routeTable(api *spec.API) ([]byte, error) {

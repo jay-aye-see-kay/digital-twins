@@ -5,22 +5,22 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The settings mutations (card 073), command handlers as createRepository
-// is, appending the events REST's PATCH /repos/{owner}/{repo} and PATCH
+// is, making the writes REST's PATCH /repos/{owner}/{repo} and PATCH
 // /orgs/{org} do. Nothing here is recorded: org-writes.sh's GraphQL block
 // will confirm the errors and payloads. Believed until then: a repository
 // or organisation the viewer can't see is NOT_FOUND as node(id:) words it, one
 // it sees but may not change FORBIDDEN (noPermission), and a change to an
 // archived repository FORBIDDEN with REST's message. Archiving an archived
 // repository (or unarchiving one that isn't) and an update that sets nothing
-// append nothing and answer the repository as it is. The three setting
+// write nothing and answer the repository as it is. The three setting
 // payloads' message (card 085) is believed wording: GitHub's isn't recorded
 // (org-writes.sh asks for it).
 
@@ -40,31 +40,31 @@ const msgArchived = "Repository was archived so is read-only."
 // adminRepo is the repository a mutation's repositoryId names, as the viewer
 // sees it, after the write gate: NOT_FOUND if it can't, FORBIDDEN unless an
 // admin.
-func (r *Resolver) adminRepo(ctx context.Context, id, mutation string) (orgproj.Repo, error) {
+func (r *Resolver) adminRepo(ctx context.Context, id, mutation string) (orgdb.Repo, error) {
 	return r.writableRepo(ctx, id, mutation, orgdomain.Admin)
 }
 
 // writableRepo is adminRepo for a mutation that needs least on the
 // repository (updateTopics: maintain).
-func (r *Resolver) writableRepo(ctx context.Context, id, mutation string, least orgdomain.Permission) (orgproj.Repo, error) {
+func (r *Resolver) writableRepo(ctx context.Context, id, mutation string, least orgdomain.Permission) (orgdb.Repo, error) {
 	if err := r.writeGate(ctx); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	v := viewerOf(ctx)
 	kind, n, err := ids.ParseNode(id)
-	var repo orgproj.Repo
+	var repo orgdb.Repo
 	if err == nil && kind == ids.Repository {
 		repo, err = r.repoByNode(ctx, id, n)
 	} else {
-		err = orgproj.ErrNotFound
+		err = orgdb.ErrNotFound
 	}
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
-		return orgproj.Repo{}, notFound("Could not resolve to a node with the global id of '%s'.", id)
+	case errors.Is(err, orgdb.ErrNotFound):
+		return orgdb.Repo{}, notFound("Could not resolve to a node with the global id of '%s'.", id)
 	case err != nil:
-		return orgproj.Repo{}, fmt.Errorf("twin: %w", err)
+		return orgdb.Repo{}, fmt.Errorf("twin: %w", err)
 	case !repo.Permission.AtLeast(least):
-		return orgproj.Repo{}, noPermission(v, mutation)
+		return orgdb.Repo{}, noPermission(v, mutation)
 	}
 	return repo, nil
 }
@@ -72,32 +72,32 @@ func (r *Resolver) writableRepo(ctx context.Context, id, mutation string, least 
 // ownedOrg is the organisation a mutation's organizationId names, after the
 // write gate: NOT_FOUND if there is none, FORBIDDEN unless the viewer owns
 // it.
-func (r *Resolver) ownedOrg(ctx context.Context, id, mutation string) (orgproj.Org, error) {
+func (r *Resolver) ownedOrg(ctx context.Context, id, mutation string) (orgdb.Org, error) {
 	if err := r.writeGate(ctx); err != nil {
-		return orgproj.Org{}, err
+		return orgdb.Org{}, err
 	}
 	v := viewerOf(ctx)
 	kind, n, err := ids.ParseNode(id)
-	var o orgproj.Org
+	var o orgdb.Org
 	if err == nil && kind == ids.Organization {
 		o, err = r.reader.OrgByID(ctx, v, n)
 	} else {
-		err = orgproj.ErrNotFound
+		err = orgdb.ErrNotFound
 	}
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
-		return orgproj.Org{}, notFound("Could not resolve to a node with the global id of '%s'.", id)
+	case errors.Is(err, orgdb.ErrNotFound):
+		return orgdb.Org{}, notFound("Could not resolve to a node with the global id of '%s'.", id)
 	case err != nil:
-		return orgproj.Org{}, fmt.Errorf("twin: %w", err)
+		return orgdb.Org{}, fmt.Errorf("twin: %w", err)
 	case !o.ViewerIsOwner:
-		return orgproj.Org{}, noPermission(v, mutation)
+		return orgdb.Org{}, noPermission(v, mutation)
 	}
 	return o, nil
 }
 
-// writeRepo appends a repository mutation's event (none for nil) and reads
+// writeRepo writes a repository mutation's write (none for nil) and reads
 // the repository back for its payload.
-func (r *Resolver) writeRepo(ctx context.Context, field, mutation string, repo orgproj.Repo, p eventlog.Payload) (*model.Repository, error) {
+func (r *Resolver) writeRepo(ctx context.Context, field, mutation string, repo orgdb.Repo, p write.Payload) (*model.Repository, error) {
 	v := viewerOf(ctx)
 	if p != nil {
 		if _, unarchive := p.(orgdomain.RepoUnarchived); repo.Archived && !unarchive {
@@ -114,8 +114,8 @@ func (r *Resolver) writeRepo(ctx context.Context, field, mutation string, repo o
 	return repoModel(after, v)
 }
 
-// writeOrg appends an organisation mutation's event and reads it back.
-func (r *Resolver) writeOrg(ctx context.Context, field, mutation string, o orgproj.Org, p eventlog.Payload) (*model.Organization, error) {
+// writeOrg writes an organisation mutation's write and reads it back.
+func (r *Resolver) writeOrg(ctx context.Context, field, mutation string, o orgdb.Org, p write.Payload) (*model.Organization, error) {
 	v := viewerOf(ctx)
 	if err := r.command(ctx, field, p, refusals{notAllowed: func() error { return noPermission(v, mutation) }}); err != nil {
 		return nil, err
@@ -156,7 +156,7 @@ func (m mutationResolver) UpdateRepository(ctx context.Context, input model.Upda
 		}
 		p.PullRequestCreationPolicy = &policy
 	}
-	var change eventlog.Payload
+	var change write.Payload
 	if orgdomain.AnySet(p) {
 		change = p
 	}
@@ -174,7 +174,7 @@ func (m mutationResolver) ArchiveRepository(ctx context.Context, input model.Arc
 	if err != nil {
 		return nil, err
 	}
-	var p eventlog.Payload
+	var p write.Payload
 	if !repo.Archived {
 		p = orgdomain.RepoArchived{Repo: repo.FullName()}
 	}
@@ -192,7 +192,7 @@ func (m mutationResolver) UnarchiveRepository(ctx context.Context, input model.U
 	if err != nil {
 		return nil, err
 	}
-	var p eventlog.Payload
+	var p write.Payload
 	if repo.Archived {
 		p = orgdomain.RepoUnarchived{Repo: repo.FullName()}
 	}

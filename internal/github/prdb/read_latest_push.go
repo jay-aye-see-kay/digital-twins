@@ -1,0 +1,77 @@
+package prdb
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
+)
+
+// LatestPush is the last write that moved, made or deleted a ref of a repository.
+type LatestPush struct {
+	Seq   int64
+	Type  write.Type
+	Actor string
+	// Together is the write of several refs the write came in, nil for one that
+	// came alone.
+	Together *prdomain.RefsTogether
+	// Was and Now are the repository before the write and after it, as PushState
+	// had them. Now's refs are still so, as nothing has moved one since.
+	Was, Now PushState
+}
+
+// LatestPush is the repository "owner/name"'s, for no viewer, as PushState; ok is
+// false for a repository that never had a ref.
+func (r *Reader) LatestPush(ctx context.Context, repo string) (p LatestPush, ok bool, err error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return p, false, fmt.Errorf("read latest push: %w", err)
+	}
+	type found struct {
+		LatestPush
+		repo     int64
+		together prdomain.RefsTogether
+		branch   string
+	}
+	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (found, error) {
+		var f found
+		return f, rows.Scan(&f.repo, &f.Seq, &f.Type, &f.Actor, &f.together.Branches, &f.together.Tags, &f.together.API, &f.branch)
+	}, `SELECT p.repo_id, p.seq, p.type, p.actor, p.together_branches, p.together_tags, p.together_api, p.default_branch
+		FROM latest_pushes p JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ?`, key(repo))
+	if err != nil || len(rows) == 0 {
+		return p, false, err
+	}
+	f := rows[0]
+	p = f.LatestPush
+	if f.together != (prdomain.RefsTogether{}) {
+		p.Together = &f.together
+	}
+	p.Was = PushState{DefaultBranch: f.branch, Refs: map[string]RefState{}, Seq: p.Seq - 1}
+	p.Now = PushState{DefaultBranch: f.branch, Refs: map[string]RefState{}, Seq: p.Seq}
+	type move struct {
+		name    string
+		seq     int64
+		is, was RefState
+	}
+	moves, err := queryAll(ctx, db, func(rows *sql.Rows) (move, error) {
+		var m move
+		return m, rows.Scan(&m.name, &m.seq, &m.is.SHA, &m.is.Tag, &m.was.SHA, &m.was.Tag)
+	}, `SELECT name, seq, COALESCE(sha, ''), tag, COALESCE(was_sha, ''), was_tag FROM ref_moves WHERE repo_id = ?`, f.repo)
+	if err != nil {
+		return p, false, err
+	}
+	for _, m := range moves {
+		if m.is.SHA != "" {
+			p.Now.Refs[m.name] = m.is
+		}
+		if m.seq != p.Seq {
+			m.was = m.is
+		}
+		if m.was.SHA != "" {
+			p.Was.Refs[m.name] = m.was
+		}
+	}
+	return p, true, nil
+}

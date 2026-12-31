@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -12,14 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -48,47 +49,65 @@ func base() *story.World {
 type fixture struct {
 	t    *testing.T
 	twin *twin.Twin
-	url  string
-	desc *restdesc.Description
+	// writes are what was written, with what the twin made by itself.
+	writes *controltest.Writes
+	url    string
+	desc   *restdesc.Description
 }
 
+// serve is a twin that goes on from where a story ends.
 func serve(t *testing.T, w *story.World, clk *clock.Clock) *fixture {
 	t.Helper()
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return load(t, seed, clk)
+	return loadConfig(t, twin.Config{Clock: clk, From: imageOf(t, w)}, w.Writes()...)
 }
 
-// load is serve of a seed as it is saved.
-func load(t *testing.T, seed []byte, clk *clock.Clock) *fixture {
-	t.Helper()
-	return loadWith(t, seed, clk, store(t))
-}
-
-func store(tb testing.TB) *blob.Store {
+func imageOf(tb testing.TB, w *story.World) *statedb.Image {
 	tb.Helper()
-	s, err := blob.New(tb.TempDir())
+	img, err := w.Image()
 	if err != nil {
 		tb.Fatal(err)
 	}
-	tb.Cleanup(func() { _ = s.Close() })
-	return s
+	return img
 }
 
-// loadWith is load with the logs and artifacts that are in a store.
-func loadWith(t *testing.T, seed []byte, clk *clock.Clock, blobs *blob.Store) *fixture {
+// seq is the number of the last write, once what is due by now is made.
+func (f *fixture) seq() int64 {
+	f.t.Helper()
+	s, err := f.twin.Status()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return s.Seq
+}
+
+// wrote are the writes above a number.
+func (f *fixture) wrote(after int64) []write.Write {
+	f.t.Helper()
+	return f.writes.Between(after, f.seq())
+}
+
+// makes does what has no request, and gives why it is refused.
+func (f *fixture) makes(actor string, p write.Payload) error {
+	_, _, err := f.twin.Do(write.By(actor, p))
+	return err
+}
+
+func payload(t *testing.T, kind, text string) write.Payload {
 	t.Helper()
-	return loadConfig(t, twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: blobs})
+	return controltest.Payload(t, twin.Modules(), kind, text)
 }
 
-// loadConfig is a twin of a config, whose webhooks have the server's address.
-func loadConfig(t *testing.T, cfg twin.Config) *fixture {
+// loadConfig is a twin of a config, whose webhooks have the server's address. before is what was
+// written of its image.
+func loadConfig(t *testing.T, cfg twin.Config, before ...write.Write) *fixture {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(nil)
 	url := "http://" + srv.Listener.Addr().String()
-	cfg.Webhooks = rest.NewWebhookBodies(url)
+	writes := controltest.Wrote(before)
+	cfg.Webhooks, cfg.Around = rest.NewWebhookBodies(url), writes.Around
+	if cfg.Clock != nil { // or both are the snapshot's
+		cfg.Rand = rng.New(1)
+	}
 	tw, err := twin.New(cfg)
 	if err != nil {
 		srv.Close()
@@ -106,10 +125,10 @@ func loadConfig(t *testing.T, cfg twin.Config) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &fixture{t: t, twin: tw, url: url, desc: desc}
+	return &fixture{t: t, twin: tw, writes: writes, url: url, desc: desc}
 }
 
-// at is base on a manual clock, 18 seconds into a minute after the seed.
+// at is base on a manual clock, 18 seconds into a minute after the story.
 func at(t *testing.T) *fixture {
 	t.Helper()
 	return serve(t, base(), manual(t))

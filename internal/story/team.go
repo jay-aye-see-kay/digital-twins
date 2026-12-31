@@ -1,10 +1,10 @@
 package story
 
-import "github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+import "github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 
 // Team is a team of an organisation in the story (card 070). Until the next
 // step it is only being described (Closed, Describe, Parent, ...); after that
-// it exists, and changes are events (Member, Maintainer, Repo, Remove).
+// it exists, and changes are writes (Member, Maintainer, Repo, Remove).
 type Team struct {
 	org     *Org
 	actor   string
@@ -50,7 +50,7 @@ func (t *Team) NotificationsOff() *Team {
 }
 
 // Parent creates the team as a child of another (closed, unless Closed's
-// opposite is asked for, which the log refuses).
+// opposite is asked for, which is refused).
 func (t *Team) Parent(parent *Team) *Team {
 	if t.org.w.staged(t, "Team.Parent") {
 		t.created.Parent = parent.Slug()

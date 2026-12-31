@@ -55,6 +55,6 @@ The team memberships' comment says they are "believed" to be the repository perm
 
 GraphQL has its own list of scopes per mutation (`graphql/scopes.go`, `fieldScopes`), some copied from these rows; not this card's, and the same drift is possible there.
 
-Doc: [event-log](../../docs/event-log.md#writes), the write helpers' table.
+Doc: [event-log](../../docs/writes.md#writes), the write helpers' table.
 
 The agreement suite: nothing it selects, samples or skips changes. No text a mutant names was touched.

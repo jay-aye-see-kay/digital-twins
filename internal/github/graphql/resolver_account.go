@@ -8,20 +8,18 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // The rest of Query, Organization and User (card 083,
 // docs/graphql-organisation.md "Accounts"). None of it was captured: each
 // rule is believed from the schema's descriptions and GitHub's docs.
 //
-// Sponsors and pins are documented constants: no event makes a sponsors
+// Sponsors and pins are documented constants: no write makes a sponsors
 // listing, a sponsorship or a pin, so an account has none, whoever asks.
-// REST's TestConstantsNameTheirLimit guards the event list (constants.go's
-// accountSafe), so whoever adds such a cause makes these read the
-// projection.
+// Whoever adds such a cause makes these read the state (REST's constants.go).
 
 // ---- Query ----
 
@@ -51,7 +49,7 @@ func (q queryResolver) Resource(ctx context.Context, raw string) (model.UniformR
 		return nil, notImplementedArg("Query.resource(url) of a URL that doesn't parse")
 	}
 	if u.Host != "" && !strings.EqualFold(u.Host, "github.com") && !strings.EqualFold(u.Host, "www.github.com") {
-		return nil, nil //nolint:nilnil // not GitHub's: no resource
+		return nil, nil
 	}
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
 	switch {
@@ -63,7 +61,7 @@ func (q queryResolver) Resource(ctx context.Context, raw string) (model.UniformR
 		if n, err := strconv.Atoi(parts[3]); err == nil && n > 0 {
 			return q.pullResource(ctx, parts[0], parts[1], n)
 		}
-		return nil, nil //nolint:nilnil // not a pull request number: no resource
+		return nil, nil
 	}
 	return nil, notImplementedArg("Query.resource(url) of a URL that names no user, organisation, repository or pull request")
 }
@@ -72,7 +70,7 @@ func (q queryResolver) Resource(ctx context.Context, raw string) (model.UniformR
 // found.
 func nullIfMissing[T model.UniformResourceLocatable](v T, err error) (model.UniformResourceLocatable, error) {
 	if errors.Is(err, ErrNotFound) {
-		return nil, nil //nolint:nilnil // nothing there the viewer can see: null
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
@@ -82,8 +80,8 @@ func nullIfMissing[T model.UniformResourceLocatable](v T, err error) (model.Unif
 
 func (q queryResolver) ownerResource(ctx context.Context, login string) (model.UniformResourceLocatable, error) {
 	a, err := orWebFlow(login)(q.r.reader.Owner(ctx, login))
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return nil, nil //nolint:nilnil // no such account: null
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a RepositoryOwner with the login of '"+login+"'.")
@@ -104,8 +102,8 @@ func (q queryResolver) ownerResource(ctx context.Context, login string) (model.U
 func (q queryResolver) pullResource(ctx context.Context, owner, name string, number int) (model.UniformResourceLocatable, error) {
 	v := viewerOf(ctx)
 	p, err := q.r.pulls.Pull(ctx, v, owner+"/"+name, number)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return nil, nil //nolint:nilnil // no such pull request the viewer may see: null
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fail(err, fmt.Sprintf(missingPull, number))
@@ -120,7 +118,7 @@ func (q queryResolver) pullResource(ctx context.Context, owner, name string, num
 // nothing pins one.
 const pinLimit = 6
 
-func pinnedItemsRemaining(orgproj.Account) int { return pinLimit }
+func pinnedItemsRemaining(orgdb.Account) int { return pinLimit }
 
 // pinnable says whether a profile can pin items of the type (nil for any):
 // a profile pins repositories and gists alone (GitHub's docs), and the twin
@@ -136,8 +134,8 @@ func pinnable(typ *model.PinnableItemType, repos func() (int, error)) (bool, err
 }
 
 // publicOnly is a count of a listing's public repositories.
-func publicOnly() orgproj.RepoQuery {
-	return orgproj.RepoQuery{Sort: orgproj.SortID, Filter: orgproj.RepoFilter{Visibility: orgdomain.Public}}
+func publicOnly() orgdb.RepoQuery {
+	return orgdb.RepoQuery{Sort: orgdb.SortID, Filter: orgdb.RepoFilter{Visibility: orgdomain.Public}}
 }
 
 // AnyPinnableItems is whether the organisation owns a public repository.
@@ -174,7 +172,7 @@ func (userResolver) ViewerCanChangePinnedItems(ctx context.Context, obj *model.U
 // viewerCanChangeOrgPins: an organisation's owners pin its repositories
 // (believed, GitHub's docs: "organization owners can pin"), and no one
 // else; an App's bot is no owner.
-func viewerCanChangeOrgPins(o orgproj.Org) bool { return o.ViewerIsOwner }
+func viewerCanChangeOrgPins(o orgdb.Org) bool { return o.ViewerIsOwner }
 
 // ---- Sponsors ----
 
@@ -183,20 +181,20 @@ func viewerCanChangeOrgPins(o orgproj.Org) bool { return o.ViewerIsOwner }
 // listing (believed: GitHub's "Sponsor" button needs one); the payouts and
 // income are 0 cents.
 
-func hasSponsorsListing(orgproj.Account) bool { return false }
+func hasSponsorsListing(orgdb.Account) bool { return false }
 
-func isSponsoring(orgproj.Account) bool { return false }
+func isSponsoring(orgdb.Account) bool { return false }
 
-func viewerCanSponsor(orgproj.Account) bool { return false }
+func viewerCanSponsor(orgdb.Account) bool { return false }
 
-func sponsorsCents(orgproj.Account) int { return 0 }
+func sponsorsCents(orgdb.Account) int { return 0 }
 
 // sponsoredBy is isSponsoredBy(accountLogin): false for any account, and
 // "not implemented" for a login that isn't one (GitHub's answer for it
 // isn't known).
 func (r *Resolver) sponsoredBy(ctx context.Context, coord, login string) (bool, error) {
 	if _, err := r.reader.Owner(ctx, login); err != nil {
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return false, notImplementedArg(coord + "(accountLogin) of a login that isn't a user or organisation")
 		}
 		return false, fmt.Errorf("twin: %w", err)
@@ -248,15 +246,15 @@ func (u userResolver) TotalSponsorshipAmountAsSponsorInCents(ctx context.Context
 // given a direct grant on, and with own their own, as User.repositories'
 // owner and collaborator affiliations find them, among those the viewer can
 // see.
-func contributedTo(own bool) orgproj.UserRepoRelation {
-	rel := orgproj.UserRepoRelation{OwnerAffiliations: []orgproj.Affiliation{orgproj.AffiliationCollaborator}}
+func contributedTo(own bool) orgdb.UserRepoRelation {
+	rel := orgdb.UserRepoRelation{OwnerAffiliations: []orgdb.Affiliation{orgdb.AffiliationCollaborator}}
 	if own {
-		rel.OwnerAffiliations = append(rel.OwnerAffiliations, orgproj.AffiliationOwner)
+		rel.OwnerAffiliations = append(rel.OwnerAffiliations, orgdb.AffiliationOwner)
 	}
 	return rel
 }
 
-func (u userResolver) contributions(ctx context.Context, obj *model.User, own bool, q orgproj.RepoQuery) (*model.RepositoryConnection, error) {
+func (u userResolver) contributions(ctx context.Context, obj *model.User, own bool, q orgdb.RepoQuery) (*model.RepositoryConnection, error) {
 	v := viewerOf(ctx)
 	page, err := u.r.reader.UserRepos(ctx, v, obj.Login, contributedTo(own), q)
 	if err != nil {

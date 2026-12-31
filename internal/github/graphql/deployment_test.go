@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // deployer makes deployments on acme/api over GraphQL.
@@ -57,7 +59,7 @@ func (d deployer) state(id string) string {
 // TestDeployments: deployments made, reported on and read over GraphQL (card
 // 370): every field of one and of its statuses, the repository's and the
 // commit's connections, and a deployment and a status by node ID.
-func TestDeployments(t *testing.T) { //nolint:funlen // one world of deployments, read part by part
+func TestDeployments(t *testing.T) {
 	t.Parallel()
 	d := newDeployer(t)
 	first := d.deploy("bob", `environment: "staging"`)
@@ -150,14 +152,14 @@ func TestDeployments(t *testing.T) { //nolint:funlen // one world of deployments
 	if d.state(left) != "PENDING" {
 		t.Errorf("a new deployment is %s", d.state(left))
 	}
-	if _, _, err := d.f.tw.AdvanceClock(30 * time.Minute); err != nil {
+	if _, err := d.f.tw.AdvanceClock(30 * time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if d.state(left) != "ABANDONED" || d.state(third) != "ACTIVE" {
 		t.Errorf("half an hour on: %s %s", d.state(left), d.state(third))
 	}
-	// An inactive deployment to a transient environment is destroyed (made over REST's event: the mutation has no transient).
-	d.f.append(fmt.Sprintf(`{"actor":"alice","type":"deployment_created","payload":{"repo":"acme/api","ref":"main","sha":%q,"task":"deploy","environment":"review","transient_environment":true,"required_contexts":[]}}`, str(dep["commitOid"])))
+	// An inactive deployment to a transient environment is destroyed (made over REST's write: the mutation has no transient).
+	d.f.tell(write.By("alice", prdomain.DeploymentCreated{Repo: "acme/api", Ref: "main", SHA: str(dep["commitOid"]), Task: "deploy", Environment: "review", TransientEnvironment: true, RequiredContexts: []string{}}))
 	all := arr(obj(obj(obj(d.f.ask("dana", `{ repository(owner: "acme", name: "api") { deployments(last: 1) { nodes { id ref { name } } } } }`).Data)["repository"])["deployments"])["nodes"])
 	review := str(obj(all[0])["id"])
 	if got := d.status("bob", review, `state: INACTIVE`); got != "DESTROYED" {
@@ -166,7 +168,7 @@ func TestDeployments(t *testing.T) { //nolint:funlen // one world of deployments
 }
 
 // TestDeploymentMutationRefusals: what the deployment mutations refuse (card
-// 370), each appending nothing.
+// 370), each writing nothing.
 func TestDeploymentMutationRefusals(t *testing.T) {
 	t.Parallel()
 	d := newDeployer(t)
@@ -201,7 +203,7 @@ func TestDeploymentMutationRefusals(t *testing.T) {
 	}
 	for _, c := range cases {
 		var r reply
-		twintest.WantNothingAppended(t, d.f.tw, func() { r = d.f.ask(c.login, c.query) })
+		twintest.WantNoWrite(t, d.f.tw, func() { r = d.f.ask(c.login, c.query) })
 		if len(r.Errors) != 1 || str(r.Errors[0]["type"]) != c.typ || jsonString(t, r.Errors[0]["path"]) != c.path || c.message != "" && r.Errors[0]["message"] != c.message {
 			t.Errorf("%s: %s", c.name, r.Raw)
 		}

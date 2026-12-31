@@ -20,9 +20,11 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob/blobtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // certificate writes a certificate for 127.0.0.1 and its key as PEM files, and
@@ -80,16 +82,16 @@ func TestRunServesTheRegistries(t *testing.T) {
 		args   []string
 	}{
 		{"http", http.DefaultClient, nil},
-		{"https", trusting, []string{"-registry-tls-cert", certFile, "-registry-tls-key", keyFile}},
+		{"https", trusting, []string{"--registry-tls-cert", certFile, "--registry-tls-key", keyFile}},
 	} {
-		at, stderr, stop := runOrigins(t, append(c.args, "-container-addr", "127.0.0.1:0", "-npm-addr", "127.0.0.1:0")...)
+		at, stderr, stop := runOrigins(t, append(c.args, "--container-addr", "127.0.0.1:0", "--npm-addr", "127.0.0.1:0")...)
 		if status, body := fetch(t, c.client, c.scheme+"://"+at.container+"/v2/"); status != http.StatusUnauthorized || !strings.Contains(body, `"UNAUTHORIZED"`) {
 			t.Errorf("%s: the container registry: %d %s", c.scheme, status, body)
 		}
 		if status, body := fetch(t, c.client, c.scheme+"://"+at.npm+"/-/ping"); status != http.StatusOK || body != "" {
 			t.Errorf("%s: the npm registry: %d %s", c.scheme, status, body)
 		}
-		if status, _ := get(t, "http://"+at.api+"/_twin/status"); status != http.StatusOK {
+		if status, _ := get(t, "http://"+at.api+"/__control/status"); status != http.StatusOK {
 			t.Errorf("%s: the API: %d", c.scheme, status)
 		}
 		if err := stop(); err != nil {
@@ -112,7 +114,7 @@ func TestRegistriesAreOffByDefault(t *testing.T) {
 	if at.container != "" || at.npm != "" {
 		t.Errorf("listening on %+v", at)
 	}
-	for _, want := range []string{"container registry: not served; -container-addr serves it", "npm registry: not served; -npm-addr serves it"} {
+	for _, want := range []string{"container registry: not served; --container-addr serves it", "npm registry: not served; --npm-addr serves it"} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("no %q at startup:\n%s", want, stderr)
 		}
@@ -122,13 +124,13 @@ func TestRegistriesAreOffByDefault(t *testing.T) {
 func TestRunFailsLoudlyOnABadRegistryFlag(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "missing.pem")
-	err := run(t.Context(), []string{"-addr", "127.0.0.1:0", "-registry-tls-cert", missing, "-registry-tls-key", missing}, env(nil), io.Discard, nil)
+	err := run(t.Context(), []string{"--addr", "127.0.0.1:0", "--registry-tls-cert", missing, "--registry-tls-key", missing}, env(nil), io.Discard, nil)
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a missing certificate: %v", err)
 	}
 	at, _, stop := runOrigins(t)
-	err = run(t.Context(), []string{"-addr", "127.0.0.1:0", "-npm-addr", at.api}, env(nil), io.Discard, nil)
-	if err == nil || !strings.Contains(err.Error(), "listen: -npm-addr") {
+	err = run(t.Context(), []string{"--addr", "127.0.0.1:0", "--npm-addr", at.api}, env(nil), io.Discard, nil)
+	if err == nil || !strings.Contains(err.Error(), "listen: --npm-addr") {
 		t.Errorf("an address in use: %v", err)
 	}
 	if err := stop(); err != nil {
@@ -141,7 +143,7 @@ func TestRunFailsLoudlyOnABadRegistryFlag(t *testing.T) {
 type transfers struct {
 	t       *testing.T
 	origin  *registry.Origin
-	blobs   *blob.Store
+	blobs   blob.Store
 	big     digest.Digest
 	running atomic.Int64
 	// arrived gets a value when a PUT has its first bytes, and cut the error its
@@ -155,7 +157,7 @@ func (h *transfers) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer h.running.Add(-1)
 	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 		if r.Method == http.MethodGet {
-			return origin.Blob(h.blobs, h.big, nil)
+			return h.origin.Blob(h.blobs, h.big, nil), nil
 		}
 		return h.receive, nil
 	})
@@ -167,7 +169,7 @@ func (h *transfers) receive(_ http.ResponseWriter, r *http.Request) {
 		h.t.Error(err)
 		return
 	}
-	defer u.Cancel()
+	defer u.Cancel() //nolint:errcheck // a test
 	if _, err := io.CopyN(u, r.Body, 1); err != nil {
 		h.t.Error(err)
 	}
@@ -198,7 +200,6 @@ func stopWithTransfers(t *testing.T, o options, scheme string, client *http.Clie
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	o.blobDir = t.TempDir()
 	origins, h := transferOrigins(t, o)
 	served := make(chan error, 1)
 	var stderr bytes.Buffer
@@ -238,8 +239,13 @@ func stopWithTransfers(t *testing.T, o options, scheme string, client *http.Clie
 		}
 		<-pushed
 	}
-	if left, err := filepath.Glob(filepath.Join(o.blobDir, "uploads", "*", "*")); err != nil || len(left) != 0 {
-		t.Errorf("uploads left: %v, %v", left, err)
+	if err := h.blobs.Source(func(db statedb.DB) error {
+		if n := blobtest.Count(db); n != 1 {
+			t.Errorf("%d blobs, want the one pulled and no upload", n)
+		}
+		return nil
+	}); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -248,7 +254,7 @@ func stopWithTransfers(t *testing.T, o options, scheme string, client *http.Clie
 func transferOrigins(t *testing.T, o options) ([]*command.Server, *transfers) {
 	t.Helper()
 	const free = "127.0.0.1:0"
-	o.addr, o.containerAddr, o.npmAddr, o.ClockMode = free, free, free, "manual"
+	o.addr, o.containerAddr, o.npmAddr = free, free, free
 	cert, err := o.registryTLS()
 	if err != nil {
 		t.Fatal(err)
@@ -258,27 +264,22 @@ func transferOrigins(t *testing.T, o options) ([]*command.Server, *transfers) {
 		t.Fatal(err)
 	}
 	t.Cleanup(ls.close)
-	store, closeBlobs, err := o.openBlobs()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(closeBlobs)
-	tw, err := o.newTwin(io.Discard, ls.api.Addr(), store)
+	tw, err := o.newTwin(io.Discard, ls.api.Addr(), command.Place{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tw.Close() })
 	big := make([]byte, 32<<20) // far more than the sockets hold
 	h := &transfers{
-		t: t, blobs: store, big: digest.FromBytes(big), arrived: make(chan struct{}), cut: make(chan error, 2),
+		t: t, blobs: tw.Blobs(), big: digest.FromBytes(big), arrived: make(chan struct{}), cut: make(chan error, 2),
 		origin: registry.New(tw, registry.Config{Fail: func(_ http.ResponseWriter, message string) { t.Error(message) }}),
 	}
-	if err := store.Put(h.big, int64(len(big)), bytes.NewReader(big)); err != nil {
+	if err := tw.Exclusive(func() error {
+		return tw.UseUp(func(tx statedb.Tx) error { return blob.Keep(tx, blob.NewRef(big)) })
+	}); err != nil {
 		t.Fatal(err)
 	}
-	origins := o.origins(ls, http.NotFoundHandler(), tw, cert)
-	origins[1].Handler, origins[2].Handler = h, h
-	return origins, h
+	return o.origins(ls, func(int) http.Handler { return h }, cert), h
 }
 
 // startPull reads the start of a pull, and leaves the rest.

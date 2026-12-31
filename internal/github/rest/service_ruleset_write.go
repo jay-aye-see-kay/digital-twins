@@ -14,37 +14,37 @@ import (
 
 	"github.com/go-faster/jx"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The writes of a repository's rulesets (card 227,
 // docs/rulesets.md#reading-and-writing). A body is read into a
 // rulewrite.RulesetChange (rulesetChange), whole and faithfully, whether or not
-// the twin has built what it asks for: what it hasn't is the domain's refusal,
+// the twin has built what it asks for: what it hasn't is the check's refusal,
 // a 501 naming it.
 
 // writesRuleset finds the repository for a write, or answers why it can't, in
 // branch protection's order.
-func (s *service) writesRuleset(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
+func (s *service) writesRuleset(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
 	if err := s.writeGate(x, v); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	if err := s.administers(ctx, x, r, true); err != nil {
-		return orgproj.Repo{}, err
+		return orgdb.Repo{}, err
 	}
 	if r.Archived {
-		return orgproj.Repo{}, x.fail(http.StatusForbidden, msgArchived)
+		return orgdb.Repo{}, x.fail(http.StatusForbidden, msgArchived)
 	}
 	return r, s.planHasRulesets(ctx, x, r)
 }
@@ -57,7 +57,7 @@ func (s *service) ReposCreateRepoRuleset(ctx context.Context, req jx.Raw, params
 	if err != nil {
 		return nil, err
 	}
-	change, err := s.rulesetChange(ctx, x, v, r, req, prproj.Ruleset{})
+	change, err := s.rulesetChange(ctx, x, v, r, req, prdb.Ruleset{})
 	if err != nil {
 		return nil, err
 	}
@@ -71,11 +71,11 @@ func (s *service) ReposCreateRepoRuleset(ctx context.Context, req jx.Raw, params
 	if _, err := s.ruleObjs(ctx, x, v, r, create.Ruleset.Rules); err != nil {
 		return nil, err // what the answer couldn't show, before anything is written
 	}
-	ev, err := s.commandEvent(x, v, create, s.rulesetRefusals(ctx, x, create.Ruleset))
+	w, err := s.commandWrite(x, v, create, s.rulesetRefusals(ctx, x, create.Ruleset))
 	if err != nil {
 		return nil, err
 	}
-	err = s.writtenRuleset(ctx, x, v, r, int(ev.Seq))
+	err = s.writtenRuleset(ctx, x, v, r, int(w.Seq))
 	if x.text != nil {
 		x.text.status = http.StatusCreated
 	}
@@ -134,7 +134,7 @@ func (s *service) ReposDeleteRepoRuleset(ctx context.Context, params oas.ReposDe
 
 // writtenRuleset answers a write with the ruleset as whoever wrote it sees it.
 // It has no current_user_can_bypass, which is the read's alone.
-func (s *service) writtenRuleset(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, id int) error {
+func (s *service) writtenRuleset(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, id int) error {
 	rs, err := s.rulesetByID(ctx, x, v, r, id)
 	if err != nil {
 		return err
@@ -143,7 +143,7 @@ func (s *service) writtenRuleset(ctx context.Context, x *exchange, v auth.Viewer
 	return x.writeObj(o, err)
 }
 
-// rulesetRefusals answer the domain refusing a ruleset. s.writesRuleset has
+// rulesetRefusals answer the check refusing a ruleset. s.writesRuleset has
 // answered who, which repository and the plan.
 func (s *service) rulesetRefusals(ctx context.Context, x *exchange, set prdomain.Ruleset) refusals {
 	named := func(err error) error {
@@ -154,8 +154,8 @@ func (s *service) rulesetRefusals(ctx context.Context, x *exchange, set prdomain
 		return ErrProblem
 	}
 	return refusals{cases: []refusalCase{
-		{err: prdomain.ErrRulesetUnmodelled, detail: x.unmodelledRuleset},
-		{err: eventlog.ErrExists, answer: func() error { return invalid(rulewrite.MsgRulesetName) }},
+		{err: prdomain.ErrRulesetUnmodelled, detail: x.UnmodelledRuleset},
+		{err: write.ErrExists, answer: func() error { return invalid(rulewrite.MsgRulesetName) }},
 		{err: prdomain.ErrTooManyRulesets, answer: func() error { return invalid(rulewrite.MsgTooManyRulesets) }},
 		{err: prdomain.ErrQueueWildcard, answer: func() error { return invalid(rulewrite.MsgQueueWildcard) }},
 		{err: prdomain.ErrQueueUnavailable, answer: func() error { return invalid(rulewrite.MsgQueueUnavailable) }},
@@ -170,8 +170,8 @@ func (s *service) rulesetRefusals(ctx context.Context, x *exchange, set prdomain
 			}
 			return invalid(rulewrite.MsgBypassApp(a.Name))
 		}},
-		{err: eventlog.ErrReference, detail: named}, // an App that isn't there, of a required check
-		{err: eventlog.ErrInvalid, detail: named},   // a value the documents rule out
+		{err: write.ErrReference, detail: named}, // an App that isn't there, of a required check
+		{err: write.ErrInvalid, detail: named},   // a value the documents rule out
 	}}
 }
 
@@ -207,7 +207,7 @@ type conditionsBody struct {
 // doesn't have, and anything wrong inside a rule are refused by name. A key at
 // the top that isn't a write's is ignored, as on every operation: clients send
 // back what they read.
-func (s *service) rulesetChange(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, raw jx.Raw, was prproj.Ruleset) (rulewrite.RulesetChange, error) {
+func (s *service) rulesetChange(ctx context.Context, x *exchange, v auth.Viewer, repo orgdb.Repo, raw jx.Raw, was prdb.Ruleset) (rulewrite.RulesetChange, error) {
 	var out rulewrite.RulesetChange
 	if len(raw) == 0 { // a PUT's body is optional
 		return out, nil
@@ -306,7 +306,7 @@ func strictly[T any](x *exchange, raw json.RawMessage, what string) (*T, error) 
 
 // bypassFrom reads bypass_actors. One that is on the ruleset already is taken as
 // it stands, whoever can see it.
-func (s *service) bypassFrom(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, raw json.RawMessage, was prproj.Ruleset) (*[]prdomain.BypassActor, error) {
+func (s *service) bypassFrom(ctx context.Context, x *exchange, v auth.Viewer, repo orgdb.Repo, raw json.RawMessage, was prdb.Ruleset) (*[]prdomain.BypassActor, error) {
 	sent, err := strictly[[]bypassActorBody](x, raw, keyBypassActors)
 	if err != nil {
 		return nil, err
@@ -323,7 +323,7 @@ func (s *service) bypassFrom(ctx context.Context, x *exchange, v auth.Viewer, re
 
 // bypassActor is who a bypass actor is. One there is no such actor for is
 // refused by name (R5).
-func (s *service) bypassActor(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, b bypassActorBody, was prproj.Ruleset) (prdomain.BypassActor, error) {
+func (s *service) bypassActor(ctx context.Context, x *exchange, v auth.Viewer, repo orgdb.Repo, b bypassActorBody, was prdb.Ruleset) (prdomain.BypassActor, error) {
 	var out prdomain.BypassActor
 	switch b.Type {
 	case actorOrgAdmin: // whose actor_id is ignored
@@ -360,7 +360,7 @@ func (s *service) bypassActor(ctx context.Context, x *exchange, v auth.Viewer, r
 		return out, err
 	case actorApp:
 		a, err := s.reader.AppByID(ctx, *b.ID)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return out, x.noActor(b.Type, *b.ID)
 		}
 		if err != nil {
@@ -378,21 +378,21 @@ func (x *exchange) noActor(kind string, id int64) error {
 
 // personOrTeam is a user's login or a team's slug by ID. A team is one of the
 // repository's organisation that the viewer can see.
-func (s *service) personOrTeam(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, kind string, id int64) (string, error) {
+func (s *service) personOrTeam(ctx context.Context, x *exchange, v auth.Viewer, repo orgdb.Repo, kind string, id int64) (string, error) {
 	var name string
 	var err error
 	if kind == actorTeam {
-		var t orgproj.Team
+		var t orgdb.Team
 		if t, err = s.reader.TeamByID(ctx, v, id); err == nil && t.Org.ID != repo.Owner.ID {
 			return "", x.noActor(kind, id)
 		}
 		name = t.Slug
 	} else {
-		var u orgproj.Account
-		u, err = s.reader.AccountByID(ctx, id, orgproj.KindUser)
+		var u orgdb.Account
+		u, err = s.reader.AccountByID(ctx, id, orgdb.KindUser)
 		name = u.Login
 	}
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return "", x.noActor(kind, id)
 	}
 	if err != nil {
@@ -446,7 +446,7 @@ func (x *exchange) missingParameter(rule, parameter string) error {
 	return x.notImplemented(fmt.Sprintf("GitHub's answer to the rule %s without %s (R43)", rule, parameter))
 }
 
-func (s *service) rulesFrom(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, raw json.RawMessage) (*prdomain.RulesetRules, error) {
+func (s *service) rulesFrom(ctx context.Context, x *exchange, v auth.Viewer, repo orgdb.Repo, raw json.RawMessage) (*prdomain.RulesetRules, error) {
 	var sent []json.RawMessage
 	if err := json.Unmarshal(raw, &sent); err != nil {
 		return nil, fmt.Errorf("rules: %w", err)
@@ -472,8 +472,8 @@ func (s *service) rulesFrom(ctx context.Context, x *exchange, v auth.Viewer, rep
 }
 
 // ruleParameters is a rule with its parameters. One of a type the twin has no
-// model of keeps its type alone, by which the domain refuses it.
-func (s *service) ruleParameters(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, b ruleBody) (rulewrite.Rule, error) {
+// model of keeps its type alone, by which the check refuses it.
+func (s *service) ruleParameters(ctx context.Context, x *exchange, v auth.Viewer, repo orgdb.Repo, b ruleBody) (rulewrite.Rule, error) {
 	out := rulewrite.Rule{Type: b.Type}
 	what := "parameters of the rule " + b.Type
 	var err error
@@ -524,7 +524,7 @@ func (s *service) ruleParameters(ctx context.Context, x *exchange, v auth.Viewer
 	return out, err
 }
 
-func (s *service) pullRequestRule(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, b pullRequestBody) (*prdomain.PullRequestRule, error) {
+func (s *service) pullRequestRule(ctx context.Context, x *exchange, v auth.Viewer, repo orgdb.Repo, b pullRequestBody) (*prdomain.PullRequestRule, error) {
 	for _, p := range []struct {
 		name string
 		sent bool
@@ -583,7 +583,7 @@ func (x *exchange) mergeQueueRule(b mergeQueueBody) (*prdomain.MergeQueueRule, e
 		}
 	}
 	method := gitmodel.MergeMethod(strings.ToLower(b.Method))
-	if strings.ToUpper(b.Method) != b.Method { // the domain refuses any other word
+	if strings.ToUpper(b.Method) != b.Method { // the check refuses any other word
 		return nil, x.notImplemented(fmt.Sprintf("GitHub's answer to the merge_method %q of the rule merge_queue", b.Method))
 	}
 	return &prdomain.MergeQueueRule{
@@ -594,7 +594,7 @@ func (x *exchange) mergeQueueRule(b mergeQueueBody) (*prdomain.MergeQueueRule, e
 
 // dismissersFrom reads dismissal_restriction: nil when it is off, which is the
 // same as leaving it out.
-func (s *service) dismissersFrom(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, b dismissalBody) (*prdomain.ActorList, error) {
+func (s *service) dismissersFrom(ctx context.Context, x *exchange, v auth.Viewer, repo orgdb.Repo, b dismissalBody) (*prdomain.ActorList, error) {
 	switch {
 	case b.Enabled == nil:
 		return nil, x.missingParameter(rulewrite.RulePullRequest, "dismissal_restriction.enabled")

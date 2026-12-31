@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // The user reads card 067 adds: an account by ID, GitHub's list of every
@@ -22,7 +22,7 @@ import (
 
 // publicUserOf is the public-user of an account, with its profile and public
 // repository count read.
-func (s *service) publicUserOf(ctx context.Context, x *exchange, a orgproj.Account, withNotificationEmail bool) (oas.PublicUser, error) {
+func (s *service) publicUserOf(ctx context.Context, x *exchange, a orgdb.Account, withNotificationEmail bool) (oas.PublicUser, error) {
 	o, err := s.publicUserObj(ctx, x, a, withNotificationEmail)
 	if err != nil {
 		return oas.PublicUser{}, err
@@ -35,7 +35,7 @@ func (s *service) publicUserOf(ctx context.Context, x *exchange, a orgproj.Accou
 }
 
 // publicUserObj is publicUserOf's body before it is typed.
-func (s *service) publicUserObj(ctx context.Context, x *exchange, a orgproj.Account, withNotificationEmail bool) (*obj, error) {
+func (s *service) publicUserObj(ctx context.Context, x *exchange, a orgdb.Account, withNotificationEmail bool) (*obj, error) {
 	n, err := s.reader.PublicRepoCount(ctx, a.Login)
 	if err != nil {
 		return nil, fmt.Errorf("public repos: %w", err)
@@ -55,7 +55,7 @@ func (s *service) publicUserObj(ctx context.Context, x *exchange, a orgproj.Acco
 // privateUserOf is the private-user of the viewer's own account a, which
 // GET /user (withNotificationEmail) and PATCH /user (without it) answer a
 // token with the user scope (captured: org-writes profile-1 002, 003, 006).
-func (s *service) privateUserOf(ctx context.Context, x *exchange, a orgproj.Account, withNotificationEmail bool) (oas.PrivateUser, error) {
+func (s *service) privateUserOf(ctx context.Context, x *exchange, a orgdb.Account, withNotificationEmail bool) (oas.PrivateUser, error) {
 	o, err := s.publicUserObj(ctx, x, a, withNotificationEmail)
 	if err != nil {
 		return oas.PrivateUser{}, err
@@ -73,7 +73,7 @@ func (s *service) privateUserOf(ctx context.Context, x *exchange, a orgproj.Acco
 }
 
 // webFlowRead is what the twin doesn't know of the account the committer of
-// GitHub's own commits links to (orgproj.WebFlow).
+// GitHub's own commits links to (orgdb.WebFlow).
 const webFlowRead = "reading GitHub's web-flow account, of which only a commit's committer is known"
 
 // webFlowGate refuses a path that reads the account, or something of it.
@@ -97,8 +97,8 @@ func (s *service) UsersGetByID(ctx context.Context, params oas.UsersGetByIDParam
 	if int64(params.AccountID) == orgdomain.WebFlowID {
 		return nil, x.notImplemented(webFlowRead)
 	}
-	a, err := s.reader.AccountByID(ctx, int64(params.AccountID), orgproj.KindUser, orgproj.KindOrganization)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	a, err := s.reader.AccountByID(ctx, int64(params.AccountID), orgdb.KindUser, orgdb.KindOrganization)
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.failDocs(http.StatusNotFound, "Not Found", genericDocs)
 	}
 	if err != nil {
@@ -189,13 +189,13 @@ func (s *service) UsersGetContextForUser(ctx context.Context, params oas.UsersGe
 		return nil, err
 	}
 	a, err := s.reader.Owner(ctx, params.Username)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notFound()
 	}
 	if err != nil {
 		return nil, fmt.Errorf("user: %w", err)
 	}
-	if a.Kind != orgproj.KindUser {
+	if a.Kind != orgdb.KindUser {
 		return nil, x.notImplemented("the hovercard of an organization")
 	}
 	typ, id := strings.TrimSpace(params.SubjectType.Value), strings.TrimSpace(params.SubjectID.Value)
@@ -227,9 +227,9 @@ func (s *service) UsersGetContextForUser(ctx context.Context, params oas.UsersGe
 // organisation subject names only that organisation, looked up directly, if
 // the viewer may see the user in it. Otherwise it is the organisations the
 // viewer may see the user in, of which more than one isn't implemented.
-func (s *service) hovercardSubject(ctx context.Context, x *exchange, v orgproj.Viewer, typ, id string,
-	a orgproj.Account,
-) ([]orgproj.Org, bool, error) {
+func (s *service) hovercardSubject(ctx context.Context, x *exchange, v orgdb.Viewer, typ, id string,
+	a orgdb.Account,
+) ([]orgdb.Org, bool, error) {
 	owns := false
 	switch typ {
 	case "":
@@ -239,13 +239,13 @@ func (s *service) hovercardSubject(ctx context.Context, x *exchange, v orgproj.V
 			return nil, false, err
 		}
 		m, err := s.reader.UserOrg(ctx, v, a.Login, o.Login)
-		if errors.Is(err, orgproj.ErrNotFound) {
+		if errors.Is(err, orgdb.ErrNotFound) {
 			return nil, false, nil
 		}
 		if err != nil {
 			return nil, false, fmt.Errorf("organization of the user: %w", err)
 		}
-		return []orgproj.Org{m}, false, nil
+		return []orgdb.Org{m}, false, nil
 	case subjectRepository:
 		r, err := s.subjectRepo(ctx, x, v, id)
 		if err != nil {
@@ -255,7 +255,7 @@ func (s *service) hovercardSubject(ctx context.Context, x *exchange, v orgproj.V
 	default:
 		return nil, false, x.notImplemented("subject_type=" + typ)
 	}
-	orgs, err := s.reader.UserOrgs(ctx, v, a.Login, projection.PageArgs{Size: 2})
+	orgs, err := s.reader.UserOrgs(ctx, v, a.Login, statedb.PageArgs{Size: 2})
 	if err != nil {
 		return nil, false, fmt.Errorf("organizations: %w", err)
 	}
@@ -266,34 +266,34 @@ func (s *service) hovercardSubject(ctx context.Context, x *exchange, v orgproj.V
 }
 
 // subjectOrg is the organisation a hovercard's subject_id names.
-func (s *service) subjectOrg(ctx context.Context, x *exchange, v auth.Viewer, id string) (orgproj.Org, error) {
+func (s *service) subjectOrg(ctx context.Context, x *exchange, v auth.Viewer, id string) (orgdb.Org, error) {
 	n, ok := wholeNumber(id)
 	if !ok {
-		return orgproj.Org{}, x.notImplemented("subject_id that isn't an organization ID")
+		return orgdb.Org{}, x.notImplemented("subject_id that isn't an organization ID")
 	}
 	o, err := s.reader.OrgByID(ctx, v, n)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return orgproj.Org{}, x.notImplemented("subject_id that isn't an organization")
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return orgdb.Org{}, x.notImplemented("subject_id that isn't an organization")
 	}
 	if err != nil {
-		return orgproj.Org{}, fmt.Errorf("organization: %w", err)
+		return orgdb.Org{}, fmt.Errorf("organization: %w", err)
 	}
 	return o, nil
 }
 
 // subjectRepo is the repository a hovercard's subject_id names, if the
 // viewer can read it.
-func (s *service) subjectRepo(ctx context.Context, x *exchange, v auth.Viewer, id string) (orgproj.Repo, error) {
+func (s *service) subjectRepo(ctx context.Context, x *exchange, v auth.Viewer, id string) (orgdb.Repo, error) {
 	n, ok := wholeNumber(id)
 	if !ok {
-		return orgproj.Repo{}, x.notImplemented("subject_id that isn't a repository ID")
+		return orgdb.Repo{}, x.notImplemented("subject_id that isn't a repository ID")
 	}
 	r, err := s.reader.RepoByID(ctx, v, n)
-	if errors.Is(err, orgproj.ErrNotFound) {
-		return orgproj.Repo{}, x.notImplemented("subject_id that isn't a repository the viewer can read")
+	if errors.Is(err, orgdb.ErrNotFound) {
+		return orgdb.Repo{}, x.notImplemented("subject_id that isn't a repository the viewer can read")
 	}
 	if err != nil {
-		return orgproj.Repo{}, fmt.Errorf("repository: %w", err)
+		return orgdb.Repo{}, fmt.Errorf("repository: %w", err)
 	}
 	return r, nil
 }
@@ -305,7 +305,7 @@ func (s *service) subjectRepo(ctx context.Context, x *exchange, v auth.Viewer, i
 const emailScope orgdomain.Scope = "user:email"
 
 // UsersListEmailsForAuthenticatedUser is GET /user/emails: the viewer's
-// addresses (orgproj.Reader.Emails), paged by page and per_page. Believed
+// addresses (orgdb.Reader.Emails), paged by page and per_page. Believed
 // past the 404: no capture had the scope.
 func (s *service) UsersListEmailsForAuthenticatedUser(ctx context.Context, params oas.UsersListEmailsForAuthenticatedUserParams) (oas.UsersListEmailsForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
@@ -354,7 +354,7 @@ func (s *service) UsersListPublicEmailsForAuthenticatedUser(ctx context.Context,
 }
 
 // emailPage is one page of addresses, as the generated type.
-func emailPage(all []orgproj.Email, p pagination) []oas.Email {
+func emailPage(all []orgdb.Email, p pagination) []oas.Email {
 	args := p.args()
 	out := []oas.Email{}
 	for i := args.Offset; i < len(all) && i < args.Offset+args.Size; i++ {
@@ -400,12 +400,12 @@ func (s *service) UsersGetAuthenticated(ctx context.Context) (oas.UsersGetAuthen
 func (s *service) UsersGetByUsername(ctx context.Context, params oas.UsersGetByUsernameParams) (oas.UsersGetByUsernameRes, error) {
 	x := exchangeFrom(ctx)
 	a, err := s.reader.Owner(ctx, params.Username)
-	if errors.Is(err, orgproj.ErrNotFound) && strings.HasSuffix(params.Username, orgdomain.BotSuffix) {
+	if errors.Is(err, orgdb.ErrNotFound) && strings.HasSuffix(params.Username, orgdomain.BotSuffix) {
 		// An App's bot, type Bot (card 081; believed: GitHub serves one
 		// at its login, as /users/dependabot[bot]).
 		a, err = s.reader.Bot(ctx, params.Username)
 	}
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.failDocs(http.StatusNotFound, "Not Found", genericDocs)
 	}
 	if err != nil {

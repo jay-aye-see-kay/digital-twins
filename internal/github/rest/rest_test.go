@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"net/http"
@@ -31,11 +32,11 @@ func (c fixedClock) Before(t time.Time) bool { return time.Time(c).Before(t) }
 
 // newHandler is the REST handler over the base world, with the simulated
 // time the REST API versions follow set to now (the twin's own clock, which
-// dates events, is the fixture's).
+// dates writes, is the fixture's).
 func newHandler(t *testing.T, now time.Time) (*Handler, *fixture) {
 	t.Helper()
 	f := newBase(t)
-	h, err := New(fixedClock(now), f.tw.Draws(), auth.New(f.tw.Reader(), fixedClock(now)), budget.New(f.tw.Reader(), ratelimit.New(ratelimit.Raised(1<<30)...).On(fixedClock(now)), fixedClock(now)), f.tw.Reader(), f.tw.Pulls(), f.tw.Writer(), "", WithPackages(f.tw.Packages()), WithFeed(noEvents{}))
+	h, err := New(fixedClock(now), f.tw.Draws(), auth.New(f.tw.Reader(), fixedClock(now)), budget.New(f.tw.Reader(), ratelimit.New(ratelimit.Raised(1<<30)...).On(f.tw, fixedClock(now)), fixedClock(now)), f.tw.Reader(), f.tw.Pulls(), f.tw.Writer(), "", WithPackages(f.tw.Packages()), WithFeed(noEvents{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +97,10 @@ func serveRaw(t *testing.T, h *Handler, f *fixture, method, path string, header 
 // one).
 type noEvents struct{}
 
-func (noEvents) Seen() ([]feed.Item, bool) { return nil, true }
+func (noEvents) Seen(context.Context, feed.Of, int64) ([]feed.Item, error) { return nil, nil }
+func (noEvents) Bodies(context.Context, []feed.Item, string) ([]json.RawMessage, error) {
+	return nil, nil
+}
 
 func TestUnservedOperationIsNotImplemented(t *testing.T) {
 	got := call(t, today(), http.MethodGet, unbuiltPath, nil)

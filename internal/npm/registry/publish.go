@@ -10,15 +10,15 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Publishing (docs/npm.md, "Publishing"). The caller is let in before the body is read,
-// which is read without the twin, its tarball going to the store as it comes; and they are
-// let in again as the one event is appended, as minutes may have passed. What isn't
+// which is read without the twin, its tarball going to the state as it comes; and they are
+// let in again as the one write is made, as minutes may have passed. What isn't
 // allowed is the domain's to say (pkgdomain), but for what only a request has: its token
 // and its body.
 
@@ -47,12 +47,10 @@ func (h *Handler) publish(w http.ResponseWriter, r *request) {
 		if err != nil {
 			return nil, err
 		}
-		store, err := h.twin.Blobs()
-		if err != nil {
-			return nil, fmt.Errorf("npm publish: %w", err)
-		}
+		store := h.twin.Blobs()
 		return func(w http.ResponseWriter, body *http.Request) {
 			c, bad := h.read(body.Body, store, r, unpublishable)
+			defer c.cancel()
 			_, _ = io.Copy(io.Discard, body.Body)                            // what a refusal left of it
 			h.origin.Run(w, body, func(held *http.Request) (answer, error) { //nolint:contextcheck // the request has it
 				req := &request{Request: held, Match: r.Match}
@@ -69,7 +67,7 @@ func (h *Handler) publish(w http.ResponseWriter, r *request) {
 				if c.packument != nil {
 					return h.deprecate(req, c.packument)
 				}
-				if err := h.twin.Append(req.token.User, c.version); err != nil {
+				if err := h.twin.Write(req.token.User, c.version); err != nil {
 					return h.refusal(err, subject{name: c.version.Package, version: c.version.Version})
 				}
 				return says(http.StatusOK, succeeded), nil
@@ -186,10 +184,14 @@ func (h *Handler) refusal(err error, of subject) (answer, error) {
 	}
 	switch {
 	case errors.Is(err, pkgdomain.ErrSimilar):
-		return wrong(http.StatusForbidden, fmt.Sprintf(msgSimilar, h.twin.Similar(of.name)))
+		like, err := h.twin.Similar(of.name)
+		if err != nil {
+			return nil, err
+		}
+		return wrong(http.StatusForbidden, fmt.Sprintf(msgSimilar, like))
 	case errors.Is(err, pkgdomain.ErrNotImplemented):
 		return wrong(http.StatusNotImplemented, "not implemented: publish: "+err.Error())
-	case errors.Is(err, eventlog.ErrInvalid): // a name, a version, a tag, a manifest or a tarball: words of the twin's
+	case errors.Is(err, write.ErrInvalid): // a name, a version, a tag, a manifest or a tarball: words of the twin's
 		return wrong(http.StatusBadRequest, "Bad Request: "+err.Error())
 	}
 	return nil, err
@@ -208,29 +210,30 @@ func invalid(format string, args ...any) badBody {
 	return bad(http.StatusBadRequest, "Bad Request: "+format, args...)
 }
 
-// content is what a body has: a version, or a packument with no tarball beside it.
+// content is what a body has: a version, or a packument with no tarball beside it. cancel
+// removes the tarball, if no write has taken it.
 type content struct {
 	version   pkgdomain.VersionPublished
 	packument *npmdoc.Document
+	cancel    func()
 }
 
-// read reads a body, and stores its tarball, unless the caller can't publish one. What it
-// refuses leaves nothing in the store. It takes as long as the client does, so it isn't
+// read reads a body, its tarball as an upload, unless the caller can't publish one. It takes as long as the client does, so it isn't
 // called holding the twin.
-func (h *Handler) read(body io.Reader, store *blob.Store, r *request, unpublishable answer) (content, badBody) {
-	none := content{}
+func (h *Handler) read(body io.Reader, store blob.Store, r *request, unpublishable answer) (content, badBody) {
+	none := content{cancel: func() {}}
 	doc, refused := npmdoc.Read(body, store, npmdoc.Limits{Attachments: 1, Attachment: pkgdomain.MaxTarball, Rest: maxPackument, Text: npmdoc.Provenance})
 	if refused != nil {
 		return none, unreadable(*refused, r)
 	}
-	defer doc.Cancel()
+	none.cancel = doc.Cancel
 	unserved := func(what string) badBody {
 		return func() (answer, error) { return notImplemented(r.Operation, what), nil }
 	}
 	if len(doc.Attachments) == 0 || !doc.Attachments[0].HasData() {
 		switch {
 		case doc.Members[versions] != nil:
-			return content{packument: doc}, nil
+			return content{packument: doc, cancel: doc.Cancel}, nil
 		case doc.Members["users"] != nil:
 			return none, unserved("a star")
 		}
@@ -253,15 +256,12 @@ func (h *Handler) read(body io.Reader, store *blob.Store, r *request, unpublisha
 	if tarball.Length != nil && *tarball.Length != tarball.Size {
 		return none, invalid("the tarball is %d bytes, and its length says %d", tarball.Size, *tarball.Length)
 	}
-	var err error
-	if p.Tarball, err = tarball.Commit(); err != nil {
+	p.Tarball = tarball.Ref()
+	// It is read now, so that the publish's check needn't while it holds the twin. That judges it.
+	if _, err := h.twin.Tarballs().Read(store.Source, p.Tarball); err != nil && !errors.Is(err, write.ErrInvalid) {
 		return none, failed(err)
 	}
-	// It is read now, so that the log needn't while it holds the twin. The log judges it.
-	if _, err := h.twin.Tarballs().Read(p.Tarball); err != nil && !errors.Is(err, eventlog.ErrInvalid) {
-		return none, failed(err)
-	}
-	return content{version: p}, nil
+	return content{version: p, cancel: doc.Cancel}, nil
 }
 
 // rest is how large a document is without its attachments.
@@ -280,7 +280,7 @@ func failed(err error) badBody {
 	return func() (answer, error) { return nil, fmt.Errorf("npm publish: %w", err) }
 }
 
-// published is the event of a document, but for its tarball.
+// published is the write of a document, but for its tarball.
 func published(doc *npmdoc.Document, to string) (pkgdomain.VersionPublished, badBody) {
 	var (
 		p      pkgdomain.VersionPublished
@@ -314,7 +314,7 @@ func published(doc *npmdoc.Document, to string) (pkgdomain.VersionPublished, bad
 	}
 	if access != nil {
 		p.Access = *access
-		if p.Access == "" { // which an event says for nothing
+		if p.Access == "" { // which a write says for nothing
 			return p, invalid("its access is empty")
 		}
 	}

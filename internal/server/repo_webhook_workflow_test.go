@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const ledgerHooks = ledgerAPI + "/hooks"
@@ -57,7 +59,7 @@ func newRepoHooks(t *testing.T, app *hookApp, events string) *repoHooks {
 // recording:
 // https://docs.github.com/en/webhooks/using-webhooks/creating-webhooks
 // https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks
-func TestRepositoryWebhook(t *testing.T) { //nolint:funlen // one life, step by step
+func TestRepositoryWebhook(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newRepoHooks(t, app, `"push","pull_request"`)
@@ -135,11 +137,18 @@ func TestRepositoryWebhook(t *testing.T) { //nolint:funlen // one life, step by 
 	if got := app.received(); !slices.Contains(got, "push") {
 		t.Errorf("meanwhile the App got %q", got)
 	}
+
+	// Archived, there is still no delivery of another's, before what it can't do (W96).
+	repo := strings.TrimSuffix(ledgerHooks, "/hooks")
+	h.owner(http.MethodPatch, repo, `{"archived":true}`, http.StatusOK, nil)
+	h.owner(http.MethodPost, h.path(fmt.Sprintf("/deliveries/%d/attempts", pushed[0].ID)), "", http.StatusNotFound, nil)
+	h.owner(http.MethodPost, h.path(fmt.Sprintf("/deliveries/%d/attempts", push.ID)), "", http.StatusNotImplemented, nil)
+	h.owner(http.MethodPatch, repo, `{"archived":false}`, http.StatusOK, nil)
+
 	h.owner(http.MethodDelete, h.path(""), "", http.StatusNoContent, nil)
 	h.owner(http.MethodGet, h.path("/deliveries"), "", http.StatusNotFound, nil)
-	checkWebhookReplayStates(t, h.f)
 	if got := h.ci.received(); len(got) != 0 {
-		t.Errorf("the replay called the receiver: %q", got)
+		t.Errorf("deleted, the receiver got %q", got)
 	}
 }
 
@@ -186,33 +195,9 @@ func (h *repoHooks) checkRepoPing(d deliveryJSON) {
 	}
 }
 
-// checkWebhookReplayStates loads the saved log on another twin, which owes the
-// same deliveries and calls nobody.
-func checkWebhookReplayStates(t *testing.T, f *fixture) {
-	t.Helper()
-	saved := f.do(http.MethodGet, "/_twin/events", "", "").body
-	again := serveEventsAs(t, f.srv.URL, []byte(saved), f.twin.ReadClock().Now)
-	was, is := owedAfter(t, f, 0), owedAfter(t, again, 0)
-	if len(was) != len(is) {
-		t.Fatalf("replayed, %d deliveries, want %d", len(is), len(was))
-	}
-	for i := range was {
-		state := was[i].State
-		if state == "owed" || state == "withheld" {
-			state = "past"
-		}
-		if was[i].Body != is[i].Body || was[i].ID != is[i].ID || was[i].Reason != is[i].Reason || is[i].State != state {
-			t.Errorf("replayed: %+v\nwas %+v", is[i], was[i])
-		}
-	}
-	if out := deliver(t, again, ""); len(out.Delivered) != 0 {
-		t.Errorf("the replay sent %q", names(out.Delivered))
-	}
-}
-
 // TestRepositoryWebhookAudience: which of a repository's webhooks an event goes
 // to, in order, and what is withheld by name.
-func TestRepositoryWebhookAudience(t *testing.T) { //nolint:funlen // a table
+func TestRepositoryWebhookAudience(t *testing.T) {
 	t.Parallel()
 	app := newHookApp(t)
 	h := newRepoHooks(t, app, `"*"`)
@@ -276,7 +261,7 @@ func TestRepositoryWebhookAudience(t *testing.T) { //nolint:funlen // a table
 			h.owner(http.MethodPatch, fmt.Sprintf("%s/%d", ledgerHooks, inactive), `{"active":true}`, http.StatusOK, nil)
 		}, []string{"inactive ping W9)"}},
 		{"another repository", func() {
-			tell(t, h.f, ownerEvent("repo_created", `{"owner":"acme","name":"elsewhere","visibility":"private","auto_init":true}`))
+			h.f.tell(write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "elsewhere", Visibility: orgdomain.Private, AutoInit: true}))
 		}, nil},
 	}
 	for _, c := range steps {

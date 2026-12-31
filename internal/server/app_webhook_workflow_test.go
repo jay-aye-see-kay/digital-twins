@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -11,7 +10,10 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const hookConfig = "/app/hook/config"
@@ -25,17 +27,11 @@ func newAppReviewer(t *testing.T, hookURL string, opts ...Option) (*fixture, app
 	if err != nil {
 		t.Fatal(err)
 	}
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := serveEvents(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), opts...)
+	img := twintest.Of(t, w)
+	f := serveImage(t, img, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), opts...)
 	// Someone else's App, which has no webhook.
-	other := fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":"Critic","owner":"acme","client_id":%q,"public_key":%q}}`,
-		world.Critic, world.WriterClientID(world.Critic), appkey.PublicPEM(appkey.For(world.Critic)))
-	if r := f.do(http.MethodPost, "/_twin/events", "", other); r.status >= http.StatusBadRequest {
-		t.Fatalf("another App: %d %s", r.status, r.body)
-	}
+	other := []write.Draft{write.By("owen", orgdomain.AppRegistered{Slug: world.Critic, Name: "Critic", Owner: "acme", ClientID: world.WriterClientID(world.Critic), PublicKey: appkey.PublicPEM(appkey.For(world.Critic))})}
+	f.tell(other...)
 	return f, issuerOn(t, f)
 }
 
@@ -82,7 +78,7 @@ func TestAppWebhookConfiguration(t *testing.T) {
 	}
 
 	installation := apps.Token(world.Reviewer, world.Org, apptest.Ask{}).Token // an event
-	log := f.do(http.MethodGet, "/_twin/events", "", "").body
+	log := f.written()
 	for name, bearer := range map[string]string{
 		"an installation token": installation,
 		"the App's owner":       world.Token(world.Owner),
@@ -102,8 +98,7 @@ func TestAppWebhookConfiguration(t *testing.T) {
 			t.Errorf("%s by another App: %d %s", method, r.status, r.body)
 		}
 	}
-	if now := f.do(http.MethodGet, "/_twin/events", "", "").body; now != log {
-		t.Error("a refusal changed the log")
+	if now := f.written(); now != log {
+		t.Error("a refusal is written")
 	}
-	checkReplay(t, f, jwt, []string{hookConfig, "/app", "/repos/" + world.RepoLedger + "/installation"})
 }

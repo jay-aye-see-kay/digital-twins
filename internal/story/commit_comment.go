@@ -1,7 +1,7 @@
 package story
 
 import (
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // CommitCommentRef is a comment on a commit (card 354):
@@ -29,7 +29,7 @@ func (c *CommitCommentRef) By(actor string) *CommitCommentRef {
 // Says posts the comment.
 func (c *CommitCommentRef) Says(body string) *CommitCommentRef {
 	c.repo.w.settle()
-	c.id = c.repo.w.emitEvent(c.actor, prdomain.CommitCommentPosted{Repo: c.repo.name, SHA: c.sha, Body: body}).Seq
+	c.id = c.repo.w.does(c.actor, prdomain.CommitCommentPosted{Repo: c.repo.name, SHA: c.sha, Body: body}).Seq
 	return c
 }
 

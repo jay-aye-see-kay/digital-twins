@@ -8,7 +8,7 @@ No address that a program follows leads out of a twin, a saved world goes on at 
 
 ## Context
 
-[The review](../ideas/buildkite-npm-review-2026-12-27.md), its eight findings, each with a reproduction. 1 has to be in v0.0.9.
+The review, its eight findings, each with a reproduction. 1 has to be in v0.0.9.
 
 ## Done when
 

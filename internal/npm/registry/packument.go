@@ -14,7 +14,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
@@ -22,7 +23,7 @@ import (
 // pieces it is made of, one for a version in each form, and reads only the versions that
 // changed since. What is long, hashing it all for its ETag and sending it, is done once the
 // twin is let go, and the hash is kept until the package changes. All of this follows from
-// the projection: what is dropped is made again, the same to the byte.
+// the state: what is dropped is made again, the same to the byte.
 
 // maxHeld is how many bytes of pieces are kept, over all packages.
 const maxHeld = 256 << 20
@@ -60,7 +61,7 @@ func (h *Handler) packument(r *request) (answer, error) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := doc.in(form)
 		if err != nil {
-			Fail(w, "twin error: "+err.Error())
+			Fail(w, origin.Failure(err))
 			return
 		}
 		if !fresh {
@@ -127,7 +128,7 @@ type document struct {
 type shownVersion struct {
 	id          int64
 	name        string
-	full, short pkgproj.Piece
+	full, short pkgdomain.Piece
 	published   string
 	readme      string
 }
@@ -163,14 +164,14 @@ func (c *packuments) keep(id int64, doc *document) {
 
 // document is a package as it is now, holding the twin: what was kept of it, with the
 // versions that changed since.
-func (h *Handler) document(r *request, p pkgproj.Package) (*document, error) {
+func (h *Handler) document(r *request, p pkgdomain.Package) (*document, error) {
 	people, err := h.twin.Packages().People(r.Context(), p)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
-	maintainers, err := npmdoc.Encode(pkgproj.Maintainers(people)) // a change of a team changes them, and no version
+	maintainers, err := npmdoc.Encode(pkgdomain.Maintainers(people)) // a change of a team changes them, and no version
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	key := strconv.FormatInt(p.Changed, 10) + string(maintainers)
 	old := h.packuments.byID[p.ID]
@@ -185,14 +186,14 @@ func (h *Handler) document(r *request, p pkgproj.Package) (*document, error) {
 	}
 	changed, err := h.twin.Packages().Versions(r.Context(), p, after)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	for _, v := range changed {
 		doc.put(shownVersion{id: v.ID, name: v.Name, full: v.Full, short: v.Short, published: npmdoc.Time(v.Published), readme: v.Readme})
 	}
 	tags, err := h.twin.Packages().Tags(r.Context(), p)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	if err := doc.around(p, tags, maintainers); err != nil {
 		return nil, err
@@ -214,14 +215,14 @@ func (d *document) put(v shownVersion) {
 // around writes all that isn't a version, in the order that npm's registry has (O003, O024,
 // O090, O095). What the full form says of the package is what the version that latest is on
 // says.
-func (d *document) around(p pkgproj.Package, tags []pkgproj.Tag, maintainers json.RawMessage) error {
+func (d *document) around(p pkgdomain.Package, tags []pkgdomain.Tag, maintainers json.RawMessage) error {
 	times := npmdoc.Object{{Key: "created", Value: npmdoc.Time(p.Created)}, {Key: "modified", Value: npmdoc.Time(p.Modified)}}
 	var about npmdoc.Object
 	var readme string
 	for _, v := range d.versions {
 		d.bytes += len(v.full.Text) + len(v.short.Text) + len(v.readme)
 		times = append(times, npmdoc.Member{Key: v.name, Value: v.published})
-		if !slices.Contains(tags, pkgproj.Tag{Name: npmdoc.LatestTag, Version: v.name}) {
+		if !slices.Contains(tags, pkgdomain.Tag{Name: npmdoc.LatestTag, Version: v.name}) {
 			continue
 		}
 		manifest, err := npmdoc.ReadObject(json.RawMessage(v.full.Text))
@@ -262,11 +263,11 @@ const (
 func split(before, after npmdoc.Object) (head, tail string, err error) {
 	b, err := npmdoc.Encode(append(before, npmdoc.Member{Key: versions, Value: npmdoc.Object{}}))
 	if err != nil {
-		return "", "", err //nolint:wrapcheck // it says what it is
+		return "", "", err
 	}
 	a, err := npmdoc.Encode(after)
 	if err != nil {
-		return "", "", err //nolint:wrapcheck // likewise
+		return "", "", err
 	}
 	return string(b[:len(b)-2]), "}," + string(a[1:]), nil
 }
@@ -328,9 +329,9 @@ func (d *document) write(to io.Writer, f form) error {
 		if f.short {
 			p = v.short
 		}
-		address, err := pkgproj.Inside(tarballAddress(f.at, d.name, v.name))
+		address, err := pkgdomain.Inside(tarballAddress(f.at, d.name, v.name))
 		if err != nil {
-			return err //nolint:wrapcheck // it says what it is
+			return err
 		}
 		if i > 0 {
 			_ = out.WriteByte(',')

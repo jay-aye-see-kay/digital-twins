@@ -38,9 +38,9 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 
 ### The model
 
-- **Domain**: `prdomain.Ruleset` is what one says (`ruleset.go`), checked in `ruleset_check.go`, its conditions in `ruleset_conditions.go`, its events in `events_ruleset.go`. `Domain.Rulesets` has a repository's, by ID, and `Domain.MatchingRulesets` the active ones that match a branch or a tag, named in full.
-- **Projection**: `rulesets`, `ruleset_conditions`, `ruleset_checks`, `ruleset_dismissers` and `ruleset_bypass` hold what the events say, nothing derived. `prproj.Reader` has `Rulesets`, `RulesetByID` and `MatchingRulesets`, with the bypass actors' IDs. `Ruleset.AppliesTo` is the one rule for which branches and tags, on both sides.
-- **The refused list** is `refusedParts` in `ruleset.go`, one line for each part, and `UnmodelledRuleTypes` for the rules with no model. A card that builds an effect takes its line off.
+- **Domain**: `prdomain.Ruleset` is what one says (`ruleset.go`), its conditions in `ruleset_conditions.go`, its writes in `writes_ruleset.go`. Who may write one, and what it may say, is [`check_rule.go`](../internal/github/prdb/check_rule.go)'s, with `ruleset_check.go` for what needs no facts.
+- **State**: `rulesets`, `ruleset_conditions`, `ruleset_checks`, `ruleset_dismissers` and `ruleset_bypass` hold what the writes say, nothing derived. `prdb.Reader` has `Rulesets`, `RulesetByID` and `MatchingRulesets`, with the bypass actors' IDs. `Ruleset.AppliesTo` is the one rule for which branches and tags, on both sides.
+- **The refused list** is `refusedParts` in `ruleset.go`, one line for each part, and `RulesetRules.Unmodelled` names the rules with no model. A card that builds an effect takes its line off.
 - **A ruleset without rules** asks nothing of a branch, whoever it lets past, so it is no layer, and none of the refusals below for a branch that a ruleset matches (R9, R18) arise (I).
 
 ## Rules
@@ -61,11 +61,11 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 | `workflows`, `required_deployments`, `code_scanning`, `code_quality`, `code_coverage`, `copilot_code_review`, `license_compliance_scanning` | refused | no domain |
 | `file_path_restriction`, `max_file_path_length`, `file_extension_restriction`, `max_file_size` | refused | push rulesets, private and internal repositories only (D _available_) |
 
-**A ruleset with anything refused is refused whole**, by name (`ErrRulesetUnmodelled`, a 501 and `NOT_IMPLEMENTED`), from a seed and `/_twin/events`, and from both APIs when they write one. A disabled one too: it could be switched on. An effect no card has built yet is on that same list, as [branch protection](domain-branch-protection.md#how-to-read-this) did it.
+**A ruleset with anything refused is refused whole**, by name (`ErrRulesetUnmodelled`, a 501 and `NOT_IMPLEMENTED`), from a story, and from both APIs when they write one. A disabled one too: it could be switched on. An effect no card has built yet is on that same list, as [branch protection](domain-branch-protection.md#how-to-read-this) did it.
 
 **What a rule leaves out is allowed.** Protection forbids force pushes and deletion until a setting allows them; a ruleset only where it has the rule (T _atrium_: a deletion went through without `deletion`). The translation has to set `ForcePushes` and `Deletions` for a ruleset without those rules.
 
-`update_allows_fetch_and_merge` lets a fork's branch [sync from its upstream](domain-git.md#syncing-a-fork) past the `update` rule. One parameter has no effect here, is stored and is shown: `require_extra_approval_for_unattributed_changes`, which acts only on pull requests Copilot opens by itself (D _available_), which no event makes.
+`update_allows_fetch_and_merge` lets a fork's branch [sync from its upstream](domain-git.md#syncing-a-fork) past the `update` rule. One parameter has no effect here, is stored and is shown: `require_extra_approval_for_unattributed_changes`, which acts only on pull requests Copilot opens by itself (D _available_), which no write makes.
 
 ## How they combine
 
@@ -91,7 +91,7 @@ GitHub's rule (D _about_): "A ruleset does not have a priority. Instead, if mult
 
 ### What the decision functions need
 
-The rule functions take a branch's layers ([layers.go](../internal/eventlog/prdomain/layers.go)). `RulesetLayer` makes a ruleset's, with every rule the model has: what the refused ones do together is built and tested with made-up layers.
+The rule functions take a branch's layers ([layers.go](../internal/github/prdomain/layers.go)). `RulesetLayer` makes a ruleset's, with every rule the model has: what the refused ones do together is built and tested with made-up layers.
 
 ```go
 // Layer is one source's requirements of a branch.
@@ -102,13 +102,13 @@ type Layer struct {
 }
 ```
 
-- **`layers(branch)`** is what every gate and check asks, protection's first. `effectiveRule(branch)` stays for what is protection's alone: the rule an API reads, and who may rename. `prproj.Reader.LayersFor` gives an API the same, with the viewer as the layers see them.
+- **`layers(branch)`** is what every gate and check asks, protection's first. `effectiveRule(branch)` stays for what is protection's alone: the rule an API reads, and who may rename. `prdb.Reader.LayersFor` gives an API the same, with the viewer as the layers see them.
 - **`AsksOf(layers)`** is the strictest of each setting: the highest number, and whether any asks. A gate asks it of all the layers, or of some.
 - **`WhoPasses(actor, layer, block, atMerge)`** is asked of each layer. A ruleset's looks at `RulesetExtras.Bypass`, its bypass actors, only: no admin, `enforce_admins` or list of protection's counts there. Where the answer is R4's or R40's it is refused by name, and only then: a block nobody would hit is not asked.
 - **`Evaluated(actor, layers)`** are the layers that are there for an actor: all but the rulesets they are [exempt](#exempt) from. A merge, `MayDismiss`, `Bypassed` and the reads that foretell a write ask it first.
-- **A merge** asks each layer's blocks in turn ([merge_rules.go](../internal/eventlog/prdomain/merge_rules.go)): `mergeGates` says which hold it, whoever makes it, and `held` what each does to this actor. Protection alone is refused for its first. With a ruleset among them, `mergeRules` lists every violation, as `Violations` does for another update: one block from several layers is one, with the highest number of approvals that isn't met and [the checks counted together](#the-words), and where one of them isn't known the merge is refused by name. A ruleset whose requirements are met changes nothing of protection's own answer.
+- **A merge** asks each layer's blocks in turn ([merge_rules.go](../internal/github/prdomain/merge_rules.go)): `Merging.gates` says which hold it, whoever makes it, and `held` what each does to this actor. Protection alone is refused for its first. With a ruleset among them, `LayersRefuse` lists every violation, as `Violations` does for another update: one block from several layers is one, with the highest number of approvals that isn't met and [the checks counted together](#the-words), and where one of them isn't known the merge is refused by name. A ruleset whose requirements are met changes nothing of protection's own answer.
 - **`AsksOfMerge`** says whether a layer can ask anything of a merge. A ruleset about creations, deletions and force pushes alone can't, so it is left out of `viewerCanMergeAsAdmin`, and alone is nothing for auto-merge to wait for (R51). One with a pull request rule can, though it asks for no approval: with nothing to wait for, auto-merge is refused for a clean status, as under a protection rule (I).
-- **`Decide` and `Gate` know no layers.** `reviewAsks` and `gateRequirements` give them what the layers ask together, a context that several require in the same way once (`RequiredOnce`).
+- **`Decide` and `Gate` know no layers.** The facts they are given are what the layers ask together, a context that several require in the same way once (`RequiredOnce`).
 - **`Violations`** goes through the layers: `Violation{Block, Words, From []RuleSource}`. One block named by two layers is one violation, in the first's words, from two sources (R3), but for the checks, which `checksTogether` words for all the layers at once. Which layer's checks haven't passed matters here, so `BranchChange.Checks` is a verdict for each source, for a creation on the commit the branch is made at. Where passage of any layer isn't known the whole change is refused by name, though another refuses it too: the answer names every violation, and one of them would be a guess.
 - `needsPull`, which hides the checks when a pull request is needed, is protection's alone ([below](#the-words)), and hides protection's own checks only.
 - **`BlockUpdate` and `BlockCreation`** are a ruleset's. The merge methods aren't a block: `MethodAllowed` takes the layers, and comes before them.
@@ -120,7 +120,7 @@ type Layer struct {
 
 The number in a merge's refusal (`At least 2 approving reviews…`) is the highest of the layers that hold the merger, so one they get past doesn't raise it. `Reader.RequiredApprovals` is the highest of all the layers, whoever looks.
 
-**In SQL** ([apply_layers.go](../internal/projection/prproj/apply_layers.go)) `branch_layers` is a system's table, one row per branch and source (`rule_id` or `ruleset_id`), kept after every event, since a new default branch changes what `~DEFAULT_BRANCH` matches, and the view `branch_asks` its strictest, `AsksOf` as `MAX` of each column. The view `branch_layer_checks` has every context they require. The decision and gate systems read those; `branch_protection` stays protection's own.
+**In SQL** ([apply_layers.go](../internal/github/prdb/apply_layers.go)) `branch_layers` is a system's table, one row per branch and source (`rule_id` or `ruleset_id`), kept after every write, since a new default branch changes what `~DEFAULT_BRANCH` matches, and the view `branch_asks` its strictest, `AsksOf` as `MAX` of each column. The view `branch_layer_checks` has every context they require. The decision and gate systems read those; `branch_protection` stays protection's own.
 
 ## Who gets past
 
@@ -156,7 +156,7 @@ A `merge-async` without `bypass_rules` that needs a bypass stays refused by name
 An exempt actor's rules aren't evaluated (D spec), so the layer isn't there for them. Built. All believed; what isn't marked is inferred from that.
 
 - **Writes.** They get past at a merge, an update, a creation, a deletion and a rename, as `always` does. They may also merge by a method the ruleset doesn't allow and dismiss a review it keeps to others, which for a bypass actor are R7 and R30. `merge-async` needs no `bypass_rules` for that ruleset. Another ruleset, or protection, holds them all the same.
-- **The merge state** is the viewer's: the same pull request read `mergeStateStatus: BLOCKED` to an admin under `pull_request` and `CLEAN` under `exempt` (T _spike_). The systems keep everyone else's in the `pulls` row. Someone exempt has theirs worked out from the other layers when they read it, by the same rules ([read_exempt.go](../internal/projection/prproj/read_exempt.go)), over both APIs and before a push has reached the pull request too. A closed one's is as things are now, where everyone else's keeps what the checks were at the close. Nothing the twin serves filters by the merge state.
+- **The merge state** is the viewer's: the same pull request read `mergeStateStatus: BLOCKED` to an admin under `pull_request` and `CLEAN` under `exempt` (T _spike_). The systems keep everyone else's in the `pulls` row. Someone exempt has theirs worked out from the other layers when they read it, by the same rules ([read_exempt.go](../internal/github/prdb/read_exempt.go)), over both APIs and before a push has reached the pull request too. A closed one's is as things are now, where everyone else's keeps what the checks were at the close. Nothing the twin serves filters by the merge state.
 - **Someone who may be exempt**, being above an exempt role (R4) or an App with as much access (R40), reads `UNKNOWN` where that makes a difference, as for [a review whose weight isn't known](domain-pull-requests.md#review-decision), and is refused by name where it decides a write.
 - **`reviewDecision`** is everyone's, and refused by name to someone exempt where it would be another without the ruleset (R161). `isRequired`, and `required` over REST, are about the branch, whoever asks (R163).
 - **Auto-merge** can't be enabled by someone who is, or may be, exempt from a ruleset that asks something of a merge: refused by name (R160). One enabled before they were exempt waits for every layer.
@@ -195,7 +195,7 @@ Which commits count as signed is [protection's rule](domain-branch-protection.md
 - **A merge** is held by an unsigned commit of the head, whatever the method, and reads `BLOCKED`. One of a commit that can't be verified is refused by name and reads `UNKNOWN`. A rebase of verified ones is refused by name ([B26](domain-branch-protection.md#open-questions)).
 - **An update** is held by an unsigned commit it brings in, so by a push or a contents write, but not by `createCommitOnBranch`. One that can't be verified is refused by name.
 - **A creation** is held by an unsigned commit that no other branch reaches (`BranchChange.Starts`). One only a tag or a pull request has counts as new: a tag isn't a branch (I). A branch made at another's tip, renamed, or made by a revert, whose commit is GitHub's, brings none. A protection rule asks nothing of a creation, even beside a ruleset that does.
-- **Several refs in one write**, a push or `updateRefs`: the other branches are as they were before it, in whatever order its refs come ([writing.go](../internal/eventlog/prdomain/writing.go), R130). So a second branch at the same new commit doesn't let the first through, and one made as the branch that had its commits goes does.
+- **Several refs in one write**, a push or `updateRefs`: the other branches are as they were before it, in whatever order its refs come ([`tipsAsked`](../internal/github/prdb/check_branch.go), R130). So a second branch at the same new commit doesn't let the first through, and one made as the branch that had its commits goes does.
 - **A bypass actor's** push is told of the unsigned commits, at a creation too. Where they can't be verified the push is taken, as the outcome is known, and the notice says in the twin's own words that this part of it isn't (R131). So it does for an annotated tag moved forward (R153).
 
 ### The words
@@ -248,13 +248,13 @@ A merge asked for with `merge-async` is refused by name with the violations, as 
 
 ## Causes
 
-| Event | Cause |
+| Write | Cause |
 | --- | --- |
 | `repository_ruleset_created{repo, ruleset}` | A ruleset made. A name that is taken is `ErrExists` |
 | `repository_ruleset_edited{repo, id, ruleset}` | Changed: `ruleset` is all of it as it stands after |
 | `repository_ruleset_deleted{repo, id}` | Removed |
 
-They are the webhook's three actions. Each carries the whole ruleset, for [the reasons a protection rule's do](domain-branch-protection.md#causes); a partial `PUT` is worked out by the command handler. The ID is the `_created` event's sequence, and an edit keeps it and `created_at`. Actors are named in the event by login, slug and role, and kept by ID: one renamed stays, a deleted team leaves, and one who has since lost what listing them takes (an App uninstalled, a team made secret) stays through an edit, as [on protection's lists](domain-branch-protection.md#who-gets-past) (I).
+They are the webhook's three actions. Each carries the whole ruleset, for [the reasons a protection rule's do](domain-branch-protection.md#causes); a partial `PUT` is worked out by the command handler. The ID is the `_created` write's number, and an edit keeps it and `created_at`. Actors are named in the event by login, slug and role, and kept by ID: one renamed stays, a deleted team leaves, and one who has since lost what listing them takes (an App uninstalled, a team made secret) stays through an edit, as [on protection's lists](domain-branch-protection.md#who-gets-past) (I).
 
 ```json
 {
@@ -309,7 +309,7 @@ Built: all four rows over REST, and the first three [over GraphQL](#graphql).
 - **A `PUT`** may leave out any key (D spec); one left out keeps its value, and `rules`, `conditions` and `bypass_actors` given replace the whole of theirs (I, R15). A `POST` without conditions is refused by name (R1).
 - **What wasn't sent** (`allowed_merge_methods`, `require_extra_approval_…`, `do_not_enforce_on_create`): GitHub's default as read back isn't documented, so REST leaves the key out, and GraphQL answers not implemented where the field can't be null (R16). An absent list of methods allows all three (I).
 - **Refused requests**: a name taken is 422 `Name must be unique` (T _duplicate name_, body W); the App above; the 76th ruleset, 422 (words W). Without permission, as [protection's writes](domain-branch-protection.md#reading-and-writing-rules) (I). Every other 422 is by name (R5).
-- **[History](#history)** is the ruleset's own events: a version's ID is its event's sequence, its actor the event's (I), its `state` the ruleset as that event left it (D spec).
+- **[History](#history)** is the ruleset's own writes: a version's ID is its write's sequence, its actor the write's (I), its `state` the ruleset as that write left it (D spec).
 
 ### REST
 
@@ -319,7 +319,7 @@ Built: all four rows over REST, and the first three [over GraphQL](#graphql).
 - **Who may write**, and so sees `bypass_actors` and disabled rulesets, is an admin whose token has the repository's scope, or an App with `administration:write` on a repository its installation covers. The answers to a `POST` and a `PUT` have `bypass_actors` and no `current_user_can_bypass`.
 - **`current_user_can_bypass`** is the most that any entry gives them (`prdomain.RulesetBypass`). Where a listed role decides it for someone above that role (R4), or for an App (R40), the read is refused by name.
 - **A body is read whole**, then refused by the domain if the twin hasn't built what it says. A key that isn't a write's is ignored at the top, where clients send back what they read, and refused by name beneath it. A null is refused by name. A wrong type outside a rule's parameters is 422 `Invalid request.` (W), and so is a `POST` without `name` or `enforcement`.
-- **A `PUT` that changes nothing**, or without a body, is a 200 and records no event.
+- **A `PUT` that changes nothing**, or without a body, is a 200 and records no write.
 - **An actor already on the ruleset** can be sent back by a writer who can't see it.
 - **`integration_id` left out** is a check from any source, and stays left out.
 - **An empty `required_reviewers`** asks for nobody, and is the same as leaving it out (R44). One with anybody is refused.
@@ -330,13 +330,13 @@ Built: all four rows over REST, and the first three [over GraphQL](#graphql).
 
 `service_ruleset_history.go`, over `Reader.RulesetVersions` and `RulesetVersion`. Believed.
 
-- **A version** is each event that left the ruleset, its making and its latest state included (I, R61), the newest first (D spec's example). A `PUT` that changes nothing is none.
+- **A version** is each write that left the ruleset, its making and its latest state included (I, R61), the newest first (D spec's example). A `PUT` that changes nothing is none.
 - **`state`** has what the description's example has: the ruleset with its `bypass_actors`, without `node_id`, `_links` and times.
 - **Who it named** keeps the ID they had, a team deleted since too (I).
 - **Who may read it.** An App without `administration:write` gets GitHub's 403 (D _permissions_). A person who isn't an admin gets a 404, as for a read of branch protection (I): the description lists a 404 and no 403.
 - **A version an App made** is refused by name, and so is a page with one (R60).
 - **A deleted ruleset** has no history: 404, as the ruleset (I).
-- **Kept in a table**, `ruleset_versions`, a row for each event with the ruleset as JSON and the IDs of who it named. The ruleset's own tables hold only what stands now, and an event's names may be somebody else's later, so the IDs are taken in the event's tick.
+- **Kept in a table**, `ruleset_versions`, a row for each write with the ruleset as JSON and the IDs of who it named. The ruleset's own tables hold only what stands now, and a write's names may be somebody else's later, so the IDs are taken with the write.
 
 ### GraphQL
 
@@ -352,7 +352,7 @@ Built: the reads, `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`,
 
 #### The mutations
 
-`createRepositoryRuleset`, `updateRepositoryRuleset` and `deleteRepositoryRuleset` (`mutation_ruleset.go`) append REST's events, through the same `RulesetChange`. What REST refuses they refuse: its 422s are `UNPROCESSABLE` in the same words, its 403s `FORBIDDEN`, its 404s `NOT_FOUND`, and what it refuses by name `NOT_IMPLEMENTED`. All believed; each line here is inferred unless it says otherwise.
+`createRepositoryRuleset`, `updateRepositoryRuleset` and `deleteRepositoryRuleset` (`mutation_ruleset.go`) write REST's writes, through the same `RulesetChange`. What REST refuses they refuse: its 422s are `UNPROCESSABLE` in the same words, its 403s `FORBIDDEN`, its 404s `NOT_FOUND`, and what it refuses by name `NOT_IMPLEMENTED`. All believed; each line here is inferred unless it says otherwise.
 
 - **Order.** The App's grant, the repository, who, archived (by name, as branch protection's mutations), the plan, the ruleset, then the input. So a writer is told of a missing permission for a disabled ruleset too, and R14 doesn't come up.
 - **A creation's `sourceId`** is a repository. An organisation or an enterprise is refused by name.
@@ -375,11 +375,11 @@ Built: the reads, `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`,
 
 ## Rule suites
 
-GitHub keeps every evaluation: a push, merge or API write, with `pass`, `fail` or `bypass` and each rule's result (D spec). They are derived, so the twin would work them out and store nothing. But **the log can't give the failures**: a refused push or merge appends no event. A list without them would look complete and lie. So the four operations stay `later`. Serving them needs a decision: whether a refused attempt is a cause, and so an event. The layers and `Violation.From` already have what an evaluation says.
+GitHub keeps every evaluation: a push, merge or API write, with `pass`, `fail` or `bypass` and each rule's result (D spec). They are derived, so the twin would work them out and store nothing. But **nothing has the failures**: a refused push or merge leaves nothing. A list without them would look complete and lie. So the four operations stay `later`. Serving them needs a decision: whether a refused attempt is a cause, and so a write. The layers and `Violation.From` already have what an evaluation says.
 
 ## Tags
 
-Built ([tag.go](../internal/eventlog/prdomain/tag.go)). A `tag` ruleset is one about `refs/tags/`, and all that ever holds a tag: protection has no rule for one. `Violations`, `WhoPasses`, the [words](#the-words) (T _GH013_, a tag's creation) and each door's answer are the branch's, over `git push`, REST's `git/refs` and GraphQL's `createRef`, `updateRef`, `updateRefs` and `deleteRef`. Each line here is inferred unless it says otherwise.
+Built ([tag.go](../internal/github/prdomain/tag.go)). A `tag` ruleset is one about `refs/tags/`, and all that ever holds a tag: protection has no rule for one. `Violations`, `WhoPasses`, the [words](#the-words) (T _GH013_, a tag's creation) and each door's answer are the branch's, over `git push`, REST's `git/refs` and GraphQL's `createRef`, `updateRef`, `updateRefs` and `deleteRef`. Each line here is inferred unless it says otherwise.
 
 - **Its conditions** start with `refs/tags/`. `~ALL` is every tag, and `~DEFAULT_BRANCH` is refused by name (R150). A ruleset about branches never holds a tag, nor one about tags a branch of the name.
 - **Its rules** are `creation`, `update`, `deletion`, `non_fast_forward` and `required_signatures`. `pull_request`, `required_status_checks`, `required_linear_history` and `merge_queue` are refused by name (R151).
@@ -404,9 +404,9 @@ Built: `repository_ruleset`, with `created`, `edited` and `deleted`, for Apps wi
   - `name` and `enforcement`, each with the old value as `from`.
   - `conditions.updated`, one entry: the `condition` as it now is, and in `changes` the old list, `from`, of `include`, `exclude` or both. A repository's ruleset always has the one condition, `ref_name`, so none is ever `added` or `deleted`. The same patterns in another order are a change, as they read back so (I).
   - `rules`, matched by type, as a ruleset has one of each (R12): `added` as they are now, `deleted` as they were, and `updated`, each a `rule` as it is now. What an updated one was isn't there (R71): compare it with the ruleset as last told.
-- **Withheld**: an edit that leaves `changes` empty, which is one of the bypass actors alone, or of nothing at all, as a seed can write one (R19), as [W62](webhooks.md#open-questions). Changed beside something else, the new bypass actors are in the ruleset and nothing says they changed. So is a delivery whose ruleset REST refuses to that installation by name, as an App (R42), or a team it can't see, among who may dismiss.
+- **Withheld**: an edit that leaves `changes` empty, which is one of the bypass actors alone, or of nothing at all, as a story can write one (R19), as [W62](webhooks.md#open-questions). Changed beside something else, the new bypass actors are in the ruleset and nothing says they changed. So is a delivery whose ruleset REST refuses to that installation by name, as an App (R42), or a team it can't see, among who may dismiss.
 
-A rule reaches it once the domain takes it; until then its changes are tested beneath the refusal, as every type's are, against GitHub's schema (`payload_repository_ruleset_test.go`).
+A rule reaches it once the check takes it; until then its changes are tested beneath the refusal, as every type's are, against GitHub's schema (`payload_repository_ruleset_test.go`).
 
 ## Open questions
 
@@ -425,7 +425,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R9 | Renaming a branch a ruleset matches, by an admin who isn't a bypass actor; and whether a condition that names the branch follows | refused by name; it stays as written |
 | R10 | How a refusal reads when protection and a ruleset are both violated, and in what order | the ruleset's shape, protection's first |
 | R11 | The bypass notice when protection's rule is what was bypassed | none is printed |
-| R12 | Two rules of one type in one ruleset; the order rules and rulesets are listed in | refused by name; by ID, then the order of [the event](#causes) |
+| R12 | Two rules of one type in one ruleset; the order rules and rulesets are listed in | refused by name; by ID, then the order of [the write](#causes) |
 | R13 | What an installation needs to read a ruleset | `administration:read`, else refused by name |
 | R14 | Whether someone who isn't an admin sees a disabled ruleset; `bypassActors` for them over GraphQL | refused by name; null |
 | R15 | A `PUT` that leaves out `bypass_actors`, `rules` or `conditions` | they stay |
@@ -438,7 +438,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R30 | Does a ruleset's bypass let its actor dismiss a review, where the ruleset says who may and doesn't name them? | refused by name |
 | R40 | Is an App with as much access as a listed role on the list? | refused by name where it decides |
 | R41 | What `actor_id` reads back as for `OrganizationAdmin` | left out |
-| R42 | Is an `IntegrationInstallation`'s `id` in `allowed_actors` the installation's or the App's? And a `RepositoryRole` there, which the event has no place for | refused by name |
+| R42 | Is an `IntegrationInstallation`'s `id` in `allowed_actors` the installation's or the App's? And a `RepositoryRole` there, which the write has no place for | refused by name |
 | R43 | A rule without a parameter the description requires, or without `parameters` | refused by name |
 | R44 | Whether `required_reviewers: []` reads back as `[]` | left out, as when it isn't sent |
 | R45 | A `dismissal_restriction` with `enabled` false and people listed: are they kept? | refused by name |

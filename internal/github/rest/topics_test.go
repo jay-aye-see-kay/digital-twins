@@ -7,9 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // names reads a topics body's names.
@@ -27,8 +28,8 @@ func names(t *testing.T, r reply) []any {
 // repository body carries them.
 func TestTopicsRead(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"mia","type":"repo_topics_replaced","payload":{"repo":"acme/api","names":["api","go"]}}
-{"actor":"owen","type":"repo_topics_replaced","payload":{"repo":"acme/ops","names":["operations"]}}`)
+	f.tell(write.By("mia", orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{"api", "go"}}),
+		write.By("owen", orgdomain.RepoTopicsReplaced{Repo: "acme/ops", Names: []string{"operations"}}))
 	for _, c := range []struct {
 		login, repo string
 		status      int
@@ -62,16 +63,16 @@ func TestTopicsRead(t *testing.T) {
 	}
 }
 
-// TestTopicsReplace: a maintainer's PUT appends one RepoTopicsReplaced with
+// TestTopicsReplace: a maintainer's PUT writes one RepoTopicsReplaced with
 // the names as GitHub saves them, and answers with the list a read gives.
 func TestTopicsReplace(t *testing.T) {
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, "mia", "/repos/acme/api/topics", `{"names":["Go","cli","go"]}`)
 	}, twintest.Want{Actor: "mia", Payload: orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{"go", "cli"}}})
 	wantStatus(t, r, http.StatusOK, "")
-	// The event keeps the order sent; reads list them by name (captured:
+	// The write keeps the order sent; reads list them by name (captured:
 	// org-writes repo-2 017 and 018).
 	if got := names(t, r); !reflect.DeepEqual(got, []any{"cli", "go"}) {
 		t.Errorf("the answer's names %v", got)
@@ -79,7 +80,7 @@ func TestTopicsReplace(t *testing.T) {
 	if got := names(t, f.get("erin", "/repos/acme/api/topics")); !reflect.DeepEqual(got, []any{"cli", "go"}) {
 		t.Errorf("read back %v", got)
 	}
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Owner, "/repos/acme/api/topics", `{"names":[]}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoTopicsReplaced{Repo: "acme/api", Names: []string{}}})
 	if got := names(t, r); len(got) != 0 {
@@ -91,8 +92,8 @@ func TestTopicsReplace(t *testing.T) {
 // topic list, and what each is told.
 func TestTopicsReplaceRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/billing"}}
-{"actor":"frank","type":"token_issued","payload":{"token":"gist-only","login":"frank","scopes":["gist"]}}`)
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: "acme/billing"}),
+		write.By("frank", orgdomain.TokenIssued{Token: "gist-only", Login: "frank", Scopes: []string{"gist"}}))
 	quoted := make([]string, orgdomain.MaxTopics+1)
 	for i := range quoted {
 		quoted[i] = `"t` + strconv.Itoa(i) + `"`
@@ -118,7 +119,7 @@ func TestTopicsReplaceRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, c.login, "/repos/"+c.repo+"/topics", c.body) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, c.login, "/repos/"+c.repo+"/topics", c.body) })
 			wantStatus(t, r, c.status, c.message)
 		})
 	}

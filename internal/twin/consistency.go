@@ -4,45 +4,23 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
 )
 
-// Consistency reports the consistency settings in force at the clock's now
-// (card 023). A setting scheduled for later isn't in force until the clock
-// reaches it.
-func (t *Twin) Consistency(ctx context.Context) (consistdomain.Settings, error) {
-	t.held.Lock()
-	defer t.held.Unlock()
-	if err := t.healthy(); err != nil {
-		return consistdomain.Settings{}, err
-	}
-	s, err := t.consistency.Settings(ctx)
-	if err != nil {
-		return consistdomain.Settings{}, fmt.Errorf("consistency: %w", err)
-	}
-	return s, nil
-}
-
 // Settings are the consistency settings in force, as an API request reads
-// them: only call it inside Exclusive, which holds the lock Consistency
-// takes.
-func (t *Twin) Settings(ctx context.Context) (consistdomain.Settings, error) {
+// them (card 023). Only use it inside Exclusive.
+func (t *Twin) Settings(ctx context.Context) (consistency.Settings, error) {
 	s, err := t.consistency.Settings(ctx)
 	if err != nil {
-		return consistdomain.Settings{}, fmt.Errorf("consistency: %w", err)
+		return consistency.Settings{}, fmt.Errorf("consistency: %w", err)
 	}
 	return s, nil
 }
 
 // InvitationLimits are the invitation rate limit the harness set, nil for
 // none, and the lifetime (seconds, 0 for never) in force at the clock's now (orgdomain.InvitationLimitsSet,
-// card 076).
+// card 076). Only use it inside Exclusive.
 func (t *Twin) InvitationLimits(ctx context.Context) (rateLimit *int, lifetimeSeconds int, err error) {
-	t.held.Lock()
-	defer t.held.Unlock()
-	if err := t.healthy(); err != nil {
-		return nil, 0, err
-	}
 	rateLimit, lifetimeSeconds, err = t.reader.InvitationLimits(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("invitation limits: %w", err)

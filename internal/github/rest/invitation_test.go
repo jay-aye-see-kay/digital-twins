@@ -6,13 +6,16 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // erin, who isn't a member of acme, is invited to the private acme/ops with
 // read and accepts, as charlie was in the org-reads capture.
 func TestRepositoryInvitation(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"collaborator_invited","payload":{"repo":"acme/ops","user":"erin","permission":"read"}}`)
+	f.tell(write.By("owen", orgdomain.CollaboratorInvited{Repo: "acme/ops", User: "erin", Permission: orgdomain.Read}))
 
 	// Pending: only an admin lists it (a writer and a reader get the 403), the
 	// invitee can't see the repository, and isn't a collaborator yet.
@@ -54,7 +57,7 @@ func TestRepositoryInvitation(t *testing.T) {
 	}
 
 	// Accepted: the grant takes effect and the invitation is gone.
-	f.append(`{"actor":"erin","type":"collaborator_invitation_accepted","payload":{"repo":"acme/ops","user":"erin"}}`)
+	f.tell(write.By("erin", orgdomain.CollaboratorInvitationAccepted{Repo: "acme/ops", User: "erin"}))
 	statuses(t, f, "/repos/acme/ops", map[string]int{erin: 200})
 	statuses(t, f, "/repos/acme/ops/collaborators/erin", map[string]int{owen: 204, alice: 204})
 	statuses(t, f, "/repos/acme/ops/collaborators", map[string]int{erin: 404}) // read, on a private repository (captured)
@@ -110,9 +113,9 @@ func jsonNumber(v any) string {
 // (believed: no capture has a bot's invitation).
 func TestRepositoryInvitationByAnApp(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"builder","name":"Builder","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"builder","org":"acme","repository_selection":"all","permissions":{"administration":"write","metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"builder-token","login":"builder[bot]"}}`)
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "builder", Name: "Builder", Owner: "acme"}),
+		write.By("owen", orgdomain.AppInstalled{App: "builder", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}))
 	r := f.send(http.MethodPut, "token:builder-token", "/repos/acme/ops/collaborators/erin", `{"permission":"triage"}`)
 	wantStatus(t, r, http.StatusCreated, "")
 	inviter := func(in map[string]any) {

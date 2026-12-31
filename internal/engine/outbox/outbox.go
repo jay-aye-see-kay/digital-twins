@@ -1,63 +1,74 @@
-// Package outbox is the calls a twin owes others because of its events: a webhook
+// Package outbox is the calls a twin owes others because of what is written: a webhook
 // delivered to a consumer, or a request to another service's API. What owes one,
-// where it goes and its bytes are the twin's (Rules). That it is derived in the
-// tick of its cause and frozen, sent once and one at a time with the twin
-// unlocked, recorded as an event, replayed without calling anyone, made to go
-// wrong on request, and driven and waited for under /_twin/webhooks, is here.
+// where it goes and its bytes are the twin's (Rules). That it is worked out in the
+// transaction of its cause and frozen, sent once and one at a time with the twin
+// unlocked, recorded as a write, made to go
+// wrong on request, and driven and waited for under /__control/webhooks, is here.
 // GitHub's use of it is internal/webhook, whose document is this one's too
 // (docs/webhooks.md).
 //
-// An Outbox is an observer of the log, to subscribe after the projection
-// (engine.Config.Around). Like the projection, it belongs to the twin's single
-// writer. It starts no goroutine: on a wall clock the twin's caller runs one,
-// KeepDelivering.
+// The calls are rows (Module), and the engine tells it of every write (Outbox.Around). In
+// memory is only which call is being sent now, which is this process's: whoever goes on from
+// an image of the twin owes that one still. Like the state, it belongs to the twin's single
+// writer. It starts no goroutine: the twin's caller runs one,
+// KeepDelivering, for while the clock runs.
 package outbox
 
 import (
-	"cmp"
+	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
+	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 var (
-	// ErrRule means a rule of the twin's owes what can't be. It breaks the twin, as a
-	// failed tick does.
+	// ErrRule means a rule of the twin's owes what can't be, which is a fault.
 	ErrRule = errors.New("webhook rule")
 	// ErrAttempt means an attempt is recorded at a call that there isn't, or
-	// that wasn't to be sent. It fails the load of a log that has one.
+	// that wasn't to be sent.
 	ErrAttempt = errors.New("attempt at a webhook delivery")
 	// ErrConfig means a Config is missing something.
 	ErrConfig = errors.New("invalid outbox config")
 )
 
-// Rules are the twin's half of its outbox. Both are asked holding the twin.
+// Rules are the twin's half of its outbox. They are asked holding the twin.
 type Rules interface {
-	// Owes are the calls an event causes, in the order to send them, whole but
-	// for what the outbox says of a Call. It is asked of every event, as the log is
-	// loaded too, once the projection has applied it, and must be a function of the
-	// log: no clock, no random source. An attempt is an event as any other, so what
-	// a failure leads to, if anything, is owed here. It reads the projection inside
-	// Projection.Pinned: another read would release what is due in the middle of a tick.
-	Owes(ev eventlog.Event) ([]Call, error)
-	// Attempt is the event that records what came of the call with the ID, which
+	// Owes says what a write owes. It is asked of every write once that is checked, with
+	// the state as the write finds it, and what it returns is asked once the state is as the
+	// write leaves it, and gives the calls, in the order to send them, whole but
+	// for what the outbox says of a Call: nil for a write that owes none. So a rule reads on
+	// each side what it needs. An error here refuses the write, which is how one that asks
+	// for a call again hears that there is none; one from what it returns is a fault.
+	//
+	// It is asked of a story's writes too, and must be a function of the state and the
+	// write: no clock, no random source. An attempt is a write as any other, so what
+	// a failure leads to, if anything, is owed here.
+	Owes(w write.Write) (after func() ([]Call, error), err error)
+	// Attempt is the write that records what came of the call with the ID, which
 	// the harness's actor causes. The outbox knows it again as it comes.
 	Attempt(call int64, o Outcome) Attempt
+	// Stamp is the headers that say when the call is sent, such as a signature of the body and
+	// the time, or nil for none. They go after its Headers. It must be a pure function.
+	Stamp(c Call, at time.Time) []Header
+	// Swaps is whether a call that comes after a reordered one (Reorder) is one to go before
+	// it. It must be a pure function.
+	Swaps(reordered, next Call) bool
 }
 
-// Attempt is the payload of the event that a call was attempted, in the twin's
+// Attempt is the payload of the write that a call was attempted, in the twin's
 // own type and words. Only the twin records one, as it happens, and no clock steps
-// for it. The twin's domain checks what the log alone shows of it; that the call
+// for it. Its module checks what the state alone shows of it; that the call
 // is there and was to be sent, the outbox does.
 type Attempt interface {
-	eventlog.SelfRecorded
-	eventlog.Unscheduled
-	eventlog.Unstepped
+	write.Unstepped
 	// AttemptOf is the ID of the call.
 	AttemptOf() int64
 }
@@ -69,9 +80,8 @@ type State string
 const (
 	// Owed is to be sent, now or at its due time.
 	Owed State = "owed"
-	// Past was caused by an event of the load, so it isn't owed.
-	Past State = "past"
-	// Withheld is one the service sends or may send and the twin can't make.
+	// Withheld is one the service sends or may send and the twin can't make, or that was Blocked
+	// and let go.
 	Withheld State = "withheld"
 	// InFlight is being posted. At most one call is.
 	InFlight State = "in_flight"
@@ -85,166 +95,286 @@ const (
 
 // states are all of them.
 func states() []State {
-	return []State{Owed, Past, Withheld, InFlight, Attempted, Blocked, Dropped}
+	return []State{Owed, Withheld, InFlight, Attempted, Blocked, Dropped}
 }
 
 // Header is one header of a call's request, spelt as it is sent.
-type Header struct{ Name, Value string }
+type Header struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
 
-// Call is one request owed, frozen when it was caused, but for its Stamp and, of a past
-// one, how its Body is kept.
+// Call is one request owed, frozen when it was caused.
 type Call struct {
-	// ID is the outbox's to give: the n'th call (from 1) that the event with
-	// sequence s causes is 1000s+n, so IDs rise in the order calls are owed. Seq is s.
+	// ID is the outbox's to give: the n'th call (from 1) that the write with
+	// number s causes is 1000s+n, so IDs rise in the order calls are owed. Seq is s.
 	ID, Seq int64
-	// URL, Headers and Body are the request, a POST, sent as they are, with no
-	// User-Agent unless Headers has one. InsecureSSL
+	// URL, Headers and Body are the request, a POST, sent as they are but for its stamp
+	// (Rules.Stamp), with no User-Agent unless Headers has one. InsecureSSL
 	// is whether a certificate that can't be verified will do.
 	URL         string
 	InsecureSSL bool
 	Headers     []Header
 	Body        []byte
-	// Make, if not nil, makes the Body, which is nil until then. A call that is owed has it
-	// made at once. One that is past keeps what it is made of, and one that has been sent a
-	// smaller form of it (pack), as few of a long log's are ever looked at: it is made as
-	// somebody lists it (Read) or asks for it (Find), and as it is owed again. It must be a
-	// pure function of what it holds, which nothing may change: it is run without the twin,
-	// and more than once.
-	Make func() ([]byte, error)
-	// Stamp, if not nil, is the headers that say when the call is sent, such as a
-	// signature of the body and the time: they go after Headers, and are made as it is taken to be
-	// sent, for the clock's now. It must be a pure function.
-	Stamp func(at time.Time, body []byte) []Header
 	// Due is when it is to be sent. One that is reordered may wait longer (turn).
 	Due time.Time
 	// State is the outbox's.
 	State State
 	// Reason is why the call can't be made, from the rule that owes it: it is then
-	// Withheld, or Past as the log is loaded. For a Blocked one it is the outbox's.
+	// Withheld. For a Blocked one it is the outbox's.
 	Reason string
 	// Fault is what the harness has go wrong with it, nil for nothing.
 	Fault *Fault
 	// DuplicateOf is the ID of the call that a fault had this one repeat, 0 for one
 	// that isn't a duplicate. The outbox makes it.
 	DuplicateOf int64
-	// Recorded is the event that says what came of sending it, nil until then.
-	Recorded *eventlog.Event
-	// About is what the twin knows it by, in a type of the twin's.
-	About any
+	// Recorded is what came of sending it, nil until then.
+	Recorded *Recorded
+	// To is who it is for, by the twin's own number of them (Outbox.CallsTo).
+	To int64
+	// About is what the twin knows it by, in JSON of the twin's.
+	About json.RawMessage
 }
 
-// maxCalls is one more than an event can cause, so that IDs don't meet.
+// Recorded is the write that says what came of a call.
+type Recorded struct {
+	Seq int64     `json:"seq"`
+	At  time.Time `json:"at"`
+	// Payload is the twin's own Attempt, as JSON (Is).
+	Payload json.RawMessage `json:"payload"`
+}
+
+// Is reads the twin's own Attempt into one.
+func (r *Recorded) Is(attempt any) {
+	if err := json.Unmarshal(r.Payload, attempt); err != nil {
+		panic(fmt.Errorf("%w: what was recorded as %d: %w", ErrAttempt, r.Seq, err)) // it was made of one
+	}
+}
+
+// maxCalls is one more than a write can cause, so that IDs don't meet.
 const maxCalls = 1000
 
-// PastLimit begins the Reason of the call that stands for those an event owes past what it
+// PastLimit begins the Reason of the call that stands for those a write owes past what it
 // can have IDs for.
 const PastLimit = "the twin numbers at most 999 deliveries of one event"
 
+// Module is where the calls are. A twin has it among its own.
+func Module() statedb.Module {
+	return statedb.Module{Name: "outbox", Schema: []string{
+		`CREATE TABLE calls (
+			id INTEGER PRIMARY KEY,
+			seq INTEGER NOT NULL,
+			url TEXT NOT NULL,
+			insecure_ssl INTEGER NOT NULL,
+			headers TEXT NOT NULL, -- JSON
+			due TEXT NOT NULL,
+			state TEXT NOT NULL, -- never in_flight, which is owed here
+			reason TEXT NOT NULL,
+			fault TEXT, -- JSON
+			duplicate_of INTEGER NOT NULL,
+			-- Of a reordered one alone: the call that goes before it, 0 while there is none.
+			swapped INTEGER,
+			attempt TEXT, -- Recorded, as JSON
+			goes_to INTEGER NOT NULL,
+			about TEXT NOT NULL, -- JSON
+			body BLOB -- null for one that can't be made; last, as SQLite reads past it for what comes after
+		) STRICT`,
+		// None is of every state: SQLite would take it for all that names one.
+		`CREATE INDEX calls_stuck ON calls (state, id) WHERE state = 'withheld' OR state = 'blocked'`,
+		`CREATE INDEX calls_owed ON calls (due, id) WHERE state = 'owed'`,
+		`CREATE INDEX calls_reordered ON calls (due, id) WHERE state = 'owed' AND swapped > 0`,
+		`CREATE INDEX calls_unswapped ON calls (id) WHERE swapped = 0`,
+		`CREATE INDEX calls_seq ON calls (seq)`,
+		`CREATE INDEX calls_to ON calls (goes_to, id)`,
+	}}
+}
+
 // Config is what an outbox is made from.
 type Config struct {
-	// Clock is the twin's, required.
-	Clock *clock.Clock
 	// Timers are the waits on real time, nil for the machine's (clock.RealTimers).
 	Timers clock.Timers
-	// Timeout is how long whoever is called has to answer, on a wall clock:
+	// Timeout is how long whoever is called has to answer, while the clock runs:
 	// required, or every call would have run out of time as it was made.
 	Timeout time.Duration
 	// Allow are the targets that calls may go to besides loopback.
 	Allow []Target
 }
 
-// Outbox holds every call the log has caused, and sends them. Its methods that
-// take the twin (Read, Deliver, KeepDelivering, Wait) are never for inside
+// Outbox has every call that writes have caused, and sends them. Its methods that
+// take the twin (Read, List, Deliver, KeepDelivering, Wait) are never for inside
 // Exclusive; the others are only for who holds it.
 type Outbox struct {
 	rules   Rules
-	clock   *clock.Clock
+	state   *statedb.State
 	timers  clock.Timers
 	timeout time.Duration
 	// sender is used without the lock.
 	sender *Sender
 
-	// held is the engine's inside, from Loaded on.
+	// held is the engine's inside (Begin).
 	held engine.Held
-	// loading is true until Loaded: what an event causes meanwhile is past.
-	loading bool
-	calls   []Call
-	// Of the first calls, as many as settled are neither owed nor in flight, and won't be
-	// again but by oweFrom. blocked are how many are Blocked, of all.
-	settled, blocked int
-	packer           packer
-	// delivering is whether Deliver or KeepDelivering is running: it is the one
-	// that sends.
+	// inFlight is the call that is being posted, 0 for none.
+	inFlight int64
+	// delivering is whether Deliver is running: it is the one that sends, and KeepDelivering
+	// waits.
 	delivering bool
 }
 
-var _ eventlog.Observer = (*Outbox)(nil)
-
-// New is an empty outbox. Every call is past until Loaded.
-func New(rules Rules, cfg Config) (*Outbox, error) {
-	if cfg.Clock == nil || cfg.Timeout <= 0 {
-		return nil, fmt.Errorf("%w: a clock and a timeout are required", ErrConfig)
+// New is the outbox of a state, which has its Module.
+func New(state *statedb.State, rules Rules, cfg Config) (*Outbox, error) {
+	if cfg.Timeout <= 0 {
+		return nil, fmt.Errorf("%w: a timeout is required", ErrConfig)
 	}
-	o := &Outbox{rules: rules, clock: cfg.Clock, timers: cfg.Timers, timeout: cfg.Timeout, sender: NewSender(cfg.Allow), loading: true}
+	o := &Outbox{rules: rules, state: state, timers: cfg.Timers, timeout: cfg.Timeout, sender: NewSender(cfg.Allow)}
 	if o.timers == nil {
 		o.timers = clock.RealTimers
 	}
 	return o, nil
 }
 
-// Loaded says that engine.New has returned, with held: the load of the log is
-// over, and what later events cause is owed.
-func (o *Outbox) Loaded(held engine.Held) { o.held, o.loading = held, false }
+// Begin is for once engine.New has returned, with what it held.
+func (o *Outbox) Begin(held engine.Held) { o.held = held }
 
-// Observe implements eventlog.Observer.
-func (o *Outbox) Observe(ev eventlog.Event) error {
-	if a, ok := ev.Payload.(Attempt); ok {
-		if err := o.attempted(ev, a.AttemptOf()); err != nil {
-			return err
+// Around is what the engine tells of every write (engine.Config).
+func (o *Outbox) Around(tx statedb.Tx, w write.Write) (after func() error, err error) {
+	owes, err := o.rules.Owes(w)
+	if err != nil {
+		return nil, err
+	}
+	attempt, ended := w.Payload.(Attempt)
+	if ended {
+		if err := o.attempted(tx, w, attempt.AttemptOf()); err != nil {
+			return nil, err
 		}
 	}
-	owed, err := o.rules.Owes(ev)
-	if err != nil {
-		return err //nolint:wrapcheck // the twin's own rule says what failed, and the log which event
+	if owes == nil {
+		return nil, nil //nolint:nilnil // most writes owe nobody anything
 	}
-	var made []Call
+	return func() error {
+		owed, err := owes()
+		if err != nil {
+			return err
+		}
+		return o.owe(tx, w, owed)
+	}, nil
+}
+
+// owe has the state have the calls that a write owes.
+func (o *Outbox) owe(tx statedb.Tx, w write.Write, owed []Call) error {
+	n := 0 // so many have an ID
 	for i, c := range owed {
-		c.ID, c.Seq = ev.Seq*maxCalls+int64(len(made)+1), ev.Seq
-		more, err := o.put(made, c)
+		c.ID, c.Seq = w.Seq*maxCalls+int64(n+1), w.Seq
+		made, err := first(c)
 		if err != nil {
 			return err
 		}
 		// The last ID is for the rest, if there are more. How many somebody is owed follows
-		// from what the harness has set up, which mustn't break the twin.
-		if left := len(owed) - i; len(more) >= maxCalls || len(more) == maxCalls-1 && left > 1 {
-			rest := Call{ID: c.ID, Seq: c.Seq, URL: c.URL, InsecureSSL: c.InsecureSSL, Due: c.Due, About: c.About}
-			rest.Reason = fmt.Sprintf("%s: this one stands for the last %d of the %d that event %d owes, none of which is sent", PastLimit, left, len(owed), ev.Seq)
-			if made, err = o.put(made, rest); err != nil {
+		// from what the harness has set up, which mustn't be a fault.
+		left := len(owed) - i
+		last := n+len(made) >= maxCalls || n+len(made) == maxCalls-1 && left > 1
+		if last {
+			rest := Call{ID: c.ID, Seq: c.Seq, URL: c.URL, InsecureSSL: c.InsecureSSL, Due: c.Due, To: c.To, About: c.About}
+			rest.Reason = fmt.Sprintf("%s: this one stands for the last %d of the %d that event %d owes, none of which is sent", PastLimit, left, len(owed), w.Seq)
+			if made, err = first(rest); err != nil {
 				return err
 			}
-			break
 		}
-		made = more
+		for _, c := range made {
+			if err := o.add(tx, c); err != nil {
+				return err
+			}
+		}
+		if last {
+			return nil
+		}
+		n += len(made)
 	}
-	o.calls = append(o.calls, made...)
 	return nil
 }
 
-// Calls are all of them, oldest first. Their bodies are the outbox's own: don't
-// change them. One's that isn't to be sent may have to be made yet (Complete).
-func (o *Outbox) Calls() []Call { return slices.Clone(o.calls) }
-
-// Read is Calls for who doesn't hold the twin, with every body made. The twin isn't held
-// while they are.
-func (o *Outbox) Read() ([]Call, error) {
-	page, err := o.List(Query{})
-	if err == nil {
-		err = completeAll(page.Calls)
+// add makes the row of a call, and has the reordered ones that waited for such a one know it.
+func (o *Outbox) add(tx statedb.Tx, c Call) error {
+	headers, err := json.Marshal(c.Headers)
+	if err != nil {
+		return fmt.Errorf("%w: headers: %w", ErrRule, err)
 	}
+	var fault, swapped any
+	if c.Fault != nil {
+		raw, err := json.Marshal(c.Fault)
+		if err != nil {
+			return fmt.Errorf("%w: a fault: %w", ErrRule, err)
+		}
+		fault = string(raw)
+	}
+	if c.has(Reorder) {
+		swapped = 0
+	}
+	if c.About == nil {
+		c.About = json.RawMessage("null")
+	}
+	if c.Reason == "" && c.State != Dropped { // or it is never sent
+		waiting, err := o.read(`WHERE swapped = 0 AND state = 'owed' ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		for _, w := range waiting {
+			if o.rules.Swaps(w, c) {
+				tx.Exec(`UPDATE calls SET swapped = ? WHERE id = ?`, c.ID, w.ID)
+			}
+		}
+	}
+	tx.Exec(`INSERT INTO calls (id, seq, url, insecure_ssl, headers, body, due, state, reason, fault, duplicate_of, swapped, goes_to, about) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, c.Seq, c.URL, c.InsecureSSL, string(headers), c.Body, statedb.FormatTime(c.Due), string(c.State), c.Reason, fault, c.DuplicateOf, swapped, c.To, string(c.About))
+	return nil
+}
+
+// stateNow is SQL for a call's State, with the one in flight.
+const stateNow = `CASE WHEN state = 'owed' AND id = ? THEN 'in_flight' ELSE state END`
+
+// read is the calls that the end of a query is for.
+//
+//nolint:contextcheck,nolintlint // contextcheck reads it here: it is the question of no request
+func (o *Outbox) read(where string, args ...any) ([]Call, error) {
+	return o.readWith(`body`, where, args...)
+}
+
+// readWith is read with an expression for the body.
+//
+//nolint:contextcheck,nolintlint // as above
+func (o *Outbox) readWith(body, where string, args ...any) ([]Call, error) {
+	ctx := context.Background()
+	db, err := o.state.Read(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return page.Calls, nil
+	return statedb.QueryAll(ctx, db, o.scan, `SELECT id, seq, url, insecure_ssl, headers, `+body+`, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where,
+		append([]any{o.inFlight}, args...)...)
+}
+
+func (o *Outbox) scan(r *sql.Rows) (c Call, err error) {
+	var about string
+	var attempt sql.NullString
+	if err := r.Scan(&c.ID, &c.Seq, &c.URL, &c.InsecureSSL, statedb.ScanJSON(&c.Headers), &c.Body, statedb.ScanTime(&c.Due), &c.State, &c.Reason, statedb.ScanJSON(&c.Fault), &c.DuplicateOf, &attempt, &c.To, &about); err != nil {
+		return c, fmt.Errorf("scan: %w", err)
+	}
+	c.About = json.RawMessage(about)
+	if attempt.Valid {
+		if err := json.Unmarshal([]byte(attempt.String), &c.Recorded); err != nil {
+			return c, fmt.Errorf("the attempt at delivery %d: %w", c.ID, err)
+		}
+	}
+	return c, nil
+}
+
+// CallsTo are those to who has the number (Call.To), oldest first.
+func (o *Outbox) CallsTo(to int64) ([]Call, error) {
+	return o.read(`WHERE goes_to = ? ORDER BY id`, to)
+}
+
+// Read is all of the calls, oldest first, for who doesn't hold the twin.
+func (o *Outbox) Read() ([]Call, error) {
+	page, err := o.List(Query{})
+	return page.Calls, err
 }
 
 // Query says which calls List gives: the zero value all.
@@ -255,88 +385,76 @@ type Query struct {
 	Limit int
 	// States are those to give, nil for any.
 	States []State
+	// Bodiless has the calls without their bodies, which are most of what there is to read.
+	Bodiless bool
 }
 
 // Page is what a Query finds, oldest first.
 type Page struct {
-	// Calls are as Outbox.Calls gives them, so a body may have to be made.
 	Calls []Call
 	// More is that Limit left some out.
 	More bool
-	// Settled and NextDue are the function Settled's, of all there are.
+	// Settled and NextDue are Outbox.settled's, of all there are.
 	Settled bool
 	NextDue *time.Time
 }
 
 // List is the calls that the query is for, for who doesn't hold the twin.
-func (o *Outbox) List(q Query) (Page, error) {
+func (o *Outbox) List(q Query) (out Page, err error) {
 	o.held.Lock()
 	defer o.held.Unlock()
-	if err := o.healthy(); err != nil {
+	if err := o.catchUp(); err != nil {
 		return Page{}, err
 	}
-	var out Page
-	out.Settled, out.NextDue = o.settle()
-	if out.NextDue != nil {
-		out.NextDue = new(*out.NextDue) // it is the outbox's own
+	if out.Settled, out.NextDue, err = o.settled(); err != nil {
+		return Page{}, err
 	}
-	from, found := slices.BinarySearchFunc(o.calls, q.After, func(c Call, id int64) int { return cmp.Compare(c.ID, id) })
-	if found {
-		from++
+	where, args := `WHERE id > ?`, []any{q.After}
+	if q.States != nil {
+		where, args = where+` AND `+stateNow+` IN (?`+strings.Repeat(`, ?`, len(q.States)-1)+`)`, append(args, o.inFlight)
+		for _, s := range q.States {
+			args = append(args, string(s))
+		}
 	}
-	for _, c := range o.calls[from:] {
-		if q.States != nil && !slices.Contains(q.States, c.State) {
-			continue
-		}
-		if q.Limit > 0 && len(out.Calls) == q.Limit {
-			out.More = true
-			break
-		}
-		out.Calls = append(out.Calls, c)
+	if where += ` ORDER BY id`; q.Limit > 0 {
+		where, args = where+` LIMIT ?`, append(args, q.Limit+1)
+	}
+	body := `body`
+	if q.Bodiless {
+		body = `NULL`
+	}
+	if out.Calls, err = o.readWith(body, where, args...); err != nil {
+		return Page{}, err
+	}
+	if q.Limit > 0 && len(out.Calls) > q.Limit {
+		out.Calls, out.More = out.Calls[:q.Limit], true
 	}
 	return out, nil
 }
 
-func completeAll(calls []Call) error {
-	for i := range calls {
-		if err := Complete(&calls[i]); err != nil {
-			return err
+// Waiting is how many calls keep the outbox from being settled.
+//
+//nolint:contextcheck,nolintlint // contextcheck reads it here: it is the question of no request
+func (o *Outbox) Waiting() (n int, err error) {
+	err = o.state.Ask(context.Background(), func(db statedb.DB) error {
+		for _, state := range []string{`'owed'`, `'blocked'`} { // each with its index
+			var some int
+			db.Get(`SELECT count(*) FROM calls WHERE state = `+state, nil, &some)
+			n += some
 		}
-	}
-	return nil
-}
-
-// Complete has the call's body made, if it isn't yet.
-func Complete(c *Call) error {
-	if c.Make == nil {
 		return nil
-	}
-	body, err := c.Make()
-	if err != nil {
-		return fmt.Errorf("%w: the body of delivery %d: %w", ErrRule, c.ID, err)
-	}
-	c.Body, c.Make = body, nil
-	return nil
+	})
+	return n, err
 }
 
-// Find is the call with the ID, with its body.
+// Find is the call with the ID.
 func (o *Outbox) Find(id int64) (c Call, ok bool, err error) {
-	found := o.find(id)
-	if found == nil {
-		return Call{}, false, nil
+	found, err := o.read(`WHERE id = ?`, id)
+	if err != nil || len(found) == 0 {
+		return Call{}, false, err
 	}
-	c = *found
-	err = Complete(&c)
-	return c, true, err
+	return found[0], true, nil
 }
 
-func (o *Outbox) find(id int64) *Call {
-	i, ok := slices.BinarySearchFunc(o.calls, id, func(c Call, id int64) int { return cmp.Compare(c.ID, id) })
-	if !ok {
-		return nil
-	}
-	return &o.calls[i]
-}
-
-// healthy is engine.Held.Healthy. The caller holds the twin.
-func (o *Outbox) healthy() error { return o.held.Healthy() } //nolint:wrapcheck // it says what broke
+// catchUp is engine.Held.CatchUp. The caller holds the twin.
+func (o *Outbox) catchUp() error { return o.held.CatchUp() }

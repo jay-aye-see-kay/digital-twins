@@ -11,11 +11,9 @@ import (
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/parser"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -36,10 +34,10 @@ type injector struct {
 // (faults.InApp) is instead put in the request it returns, for the REST
 // layer to answer in place of the handler, or a GraphQL field in place of its
 // resolver. So is what the size rules need, to answer once a query has run.
-func (in *injector) inject(w http.ResponseWriter, r *http.Request, req faultdomain.Request, requestID string) (*http.Request, bool, error) {
-	graphQL := req.Path == faultdomain.GraphQLPath
-	var rule *faultproj.Rule
-	var bySize func(int64) *faultproj.Rule
+func (in *injector) inject(w http.ResponseWriter, r *http.Request, req faults.Request, requestID string) (*http.Request, bool, error) {
+	graphQL := req.Path == faults.GraphQLPath
+	var rule *faults.InForce
+	var bySize func(int64) *faults.InForce
 	var err error
 	if graphQL {
 		rule, bySize, err = in.twin.QueryFaults(r.Context(), req)
@@ -47,10 +45,10 @@ func (in *injector) inject(w http.ResponseWriter, r *http.Request, req faultdoma
 		rule, err = in.twin.MatchFault(r.Context(), req)
 	}
 	if err != nil {
-		return r, false, err //nolint:wrapcheck // the twin's error already says it was matching faults
+		return r, false, err
 	}
 	if bySize != nil {
-		r = r.WithContext(faults.WithBySize(r.Context(), func(nodes int64) *faultdomain.Rule {
+		r = r.WithContext(faults.WithBySize(r.Context(), func(nodes int64) *faults.Rule {
 			if sized := bySize(nodes); sized != nil {
 				return &sized.Rule
 			}
@@ -62,7 +60,7 @@ func (in *injector) inject(w http.ResponseWriter, r *http.Request, req faultdoma
 	}
 	if faults.InApp(rule.Effect, graphQL) {
 		ctx := faults.WithDeferred(r.Context(), rule.Rule)
-		if rule.Effect == faultdomain.GraphQLError {
+		if rule.Effect == faults.GraphQLError {
 			ctx = faults.WithPut(ctx, func() { in.twin.FaultFired(rule.ID) })
 		}
 		return r.WithContext(ctx), false, nil
@@ -73,7 +71,7 @@ func (in *injector) inject(w http.ResponseWriter, r *http.Request, req faultdoma
 
 // write answers the request with the rule's effect, as its caller's budget
 // stands.
-func (in *injector) write(w http.ResponseWriter, r *http.Request, rule faultdomain.Rule, graphQL bool, requestID string) (bool, error) {
+func (in *injector) write(w http.ResponseWriter, r *http.Request, rule faults.Rule, graphQL bool, requestID string) (bool, error) {
 	m, err := in.meter(r)
 	if err != nil {
 		return false, err
@@ -86,7 +84,7 @@ func (in *injector) write(w http.ResponseWriter, r *http.Request, rule faultdoma
 	if err != nil {
 		return false, fmt.Errorf("fault budget: %w", err)
 	}
-	faults.Write(w, rule, faults.Request{
+	faults.Write(w, rule, faults.Call{
 		GraphQL: graphQL, Caller: m.Caller(), Now: in.clock.Now(), RequestID: requestID,
 		Limit: m.Limit(resource), Budget: &b,
 	})
@@ -115,12 +113,12 @@ func (in *injector) meter(r *http.Request) (*budget.Meter, error) {
 // body to find the operation's name and puts it back for the handler; it runs
 // before the twin is locked, so a slow client can't hold the twin while it
 // sends its query.
-func faultRequest(r *http.Request, graphQL bool) faultdomain.Request {
-	req := faultdomain.Request{Method: r.Method, Path: r.URL.Path}
+func faultRequest(r *http.Request, graphQL bool) faults.Request {
+	req := faults.Request{Method: r.Method, Path: r.URL.Path}
 	if !graphQL {
 		return req
 	}
-	req.Path = faultdomain.GraphQLPath
+	req.Path = faults.GraphQLPath
 	if r.Body == nil || r.Method != http.MethodPost {
 		return req
 	}

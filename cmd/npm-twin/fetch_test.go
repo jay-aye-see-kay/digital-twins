@@ -12,7 +12,7 @@ import (
 // responses/package-metadata.md of github.com/npm/registry at ae49abf1.
 func TestFetchesOfNpmsPages(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "-seed-file", exampleWorld)
+	s := serveCommand(t, "--example-world")
 	const abbreviated = "application/vnd.npm.install-v1+json"
 	for _, c := range []struct {
 		url, accept string

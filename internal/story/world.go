@@ -1,20 +1,20 @@
 package story
 
 import (
-	"io"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// ErrStory means the story can't be told: a step was refused by the log's
-// validation (the error also wraps the log's own sentinel), or the builder
-// was used wrongly. The message names the step.
+// ErrStory means the story can't be told: a step was refused by its check (the error also wraps the
+// check's own sentinel), or the builder was used wrongly. The message names the step.
 var ErrStory = storyline.ErrStory
 
-// DefaultStep is how far the cursor moves after each event.
+// DefaultStep is how far the cursor moves after each write.
 const DefaultStep = storyline.DefaultStep
 
 // TB is the part of testing.TB that Check needs, so this package doesn't
@@ -25,54 +25,41 @@ type TB interface {
 }
 
 // Option configures New.
-type Option func(*config)
-
-type config struct {
-	factory eventlog.Factory
-	step    time.Duration
-}
-
-// WithFactory sets the domains the story is validated against. The default is
-// the twin's (domains.All); a story that uses another domain's events passes
-// the factory that builds all of them, as the twin does.
-func WithFactory(f eventlog.Factory) Option { return func(c *config) { c.factory = f } }
+type Option func(*World)
 
 // WithStep sets the step, as World.Step does.
-func WithStep(d time.Duration) Option { return func(c *config) { c.step = d } }
+func WithStep(d time.Duration) Option { return func(w *World) { w.line.Step(d) } }
 
 // World is a story being told. Create one with New. It isn't safe for
 // concurrent use.
 type World struct {
 	line    *storyline.Line
 	pending creation
-	// numbered is how many issues and pull requests each repository, by its folded
-	// name, was given in the events up to counted (nextNumber).
-	numbered map[string]int
-	counted  int64
 }
 
-// creation is a handle whose creation event is held back until the next step.
+// creation is a handle whose creation write is held back until the next step.
 type creation interface {
 	create()
 }
 
-// New starts a story whose first event is at start: whole seconds in UTC, or
+// New starts a story whose first write is at start: whole seconds in UTC, or
 // the story fails (see Err).
 func New(start time.Time, opts ...Option) *World {
-	c := config{factory: domains.All, step: DefaultStep}
+	w := &World{line: storyline.New(start, domains.Modules()...)}
 	for _, o := range opts {
-		o(&c)
+		o(w)
 	}
-	w := &World{line: storyline.New(start, c.factory), numbered: map[string]int{}}
-	w.line.Step(c.step)
 	return w
 }
 
+// On starts a story that is told to a twin there is, from its clock's now.
+func On(twin *engine.Shell) *World { return &World{line: storyline.On(twin)} }
+
 // Err is the first failure of the story, or nil. It settles a held-back
-// creation first, so it includes that event's refusal.
+// creation first, so it includes that write's refusal.
 func (w *World) Err() error {
 	w.settle()
-	return w.line.Err() //nolint:wrapcheck // the story's own failure
+	return w.line.Err()
 }
 
 // Check fails the test now if the story failed.
@@ -114,29 +101,27 @@ func (w *World) staged(c creation, what string) bool {
 	return false
 }
 
-// emit appends one event at the cursor and moves the cursor on. It does
+// emit makes one write at the cursor and moves the cursor on. It does
 // nothing once the story has failed.
-func (w *World) emit(actor string, p eventlog.Payload) {
-	w.emitEvent(actor, p)
+func (w *World) emit(actor string, p write.Payload) {
+	w.does(actor, p)
 }
 
-// emitEvent is emit, and returns the event the log recorded (whose sequence
-// number is the database ID of what it created). It returns the zero event
-// once the story has failed.
-func (w *World) emitEvent(actor string, p eventlog.Payload) eventlog.Event {
-	return w.line.Append(actor, p)
+// does is emit, and returns the write as it was written (whose sequence number is the database
+// ID of what it created). It returns the zero write once the story has failed.
+func (w *World) does(actor string, p write.Payload) write.Write {
+	return w.line.Tell(actor, p)
 }
 
-// Do appends any event as actor, at the cursor, through the same validation
+// Do makes any write as actor, at the cursor, through the same validation
 // as every other step. It is for causes without a method of their own.
-func (w *World) Do(actor string, p eventlog.Payload) *World {
+func (w *World) Do(actor string, p write.Payload) *World {
 	w.settle()
 	w.emit(actor, p)
 	return w
 }
 
-// At sets the time of the next event. The log refuses it if that is before an
-// event already recorded.
+// At sets the time of the next write. It is refused if that is before a write already told.
 func (w *World) At(t time.Time) *World {
 	w.settle()
 	w.setCursor(t)
@@ -150,7 +135,7 @@ func (w *World) Wait(d time.Duration) *World {
 	return w
 }
 
-// Step sets how far the cursor moves after each event: 0 puts later events in
+// Step sets how far the cursor moves after each write: 0 puts later writes in
 // the same second.
 func (w *World) Step(d time.Duration) *World {
 	w.settle()
@@ -158,7 +143,7 @@ func (w *World) Step(d time.Duration) *World {
 	return w
 }
 
-// Now is the time of the next event.
+// Now is the time of the next write.
 func (w *World) Now() time.Time {
 	w.settle()
 	return w.line.Now()
@@ -168,31 +153,30 @@ func (w *World) Now() time.Time {
 // configuring the creation it holds back.
 func (w *World) setCursor(t time.Time) { w.line.At(t) }
 
-// Log is the event log the story has built, for a test that wants to read or
-// extend it. It is nil with the error if the story failed.
-func (w *World) Log() (*eventlog.Log, error) {
-	w.settle()
-	return w.line.Log() //nolint:wrapcheck // the story's own failure
-}
-
-// Events are the story's events, in order, with sequence numbers.
-func (w *World) Events() ([]eventlog.Event, error) {
-	l, err := w.Log()
-	if err != nil {
+// Writes are the story's writes, in order, with sequence numbers.
+func (w *World) Writes() ([]write.Write, error) {
+	if err := w.Err(); err != nil {
 		return nil, err
 	}
-	return l.Events(), nil
+	return w.line.Writes(), nil
 }
 
-// Save writes the story as seed JSONL, one event per line. The same story
-// always gives the same bytes.
-func (w *World) Save(out io.Writer) error {
-	w.settle()
-	return w.line.Save(out) //nolint:wrapcheck // the story's own failure
+// All are Writes with what the twin made of them by itself, for a story that New started.
+func (w *World) All() ([]write.Write, error) {
+	if err := w.Err(); err != nil {
+		return nil, err
+	}
+	return w.line.All(), nil
 }
 
-// JSONL is the story as seed JSONL.
-func (w *World) JSONL() ([]byte, error) {
+// Copy is a story of its own that goes on from where this one, which New started, has come to.
+func (w *World) Copy() *World {
 	w.settle()
-	return w.line.JSONL() //nolint:wrapcheck // the story's own failure
+	return &World{line: w.line.Copy()}
+}
+
+// Image is the world that the story has come to, for a twin to go on from (twin.Config.From).
+func (w *World) Image() (*statedb.Image, error) {
+	w.settle()
+	return w.line.Image()
 }

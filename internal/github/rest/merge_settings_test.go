@@ -5,11 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // A repository's merge settings (card 133): the merge methods it allows,
@@ -18,13 +19,13 @@ import (
 // no capture changes them or merges under them.
 
 // TestMergeMethodSettings: the owner turns squash and rebase off acme/api,
-// one event; reads show it; turning the last one off is a 422; a squash or
+// one write; reads show it; turning the last one off is a 422; a squash or
 // a rebase is refused 405 in GitHub's words and a merge commit still goes.
 func TestMergeMethodSettings(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"allow_squash_merge":false,"allow_rebase_merge":false,"allow_merge_commit":true}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoSettingsChanged{Repo: "acme/api", RepoSettingsChange: orgdomain.RepoSettingsChange{
 		AllowSquashMerge: new(false), AllowRebaseMerge: new(false),
@@ -52,12 +53,12 @@ func TestMergeMethodSettings(t *testing.T) {
 }
 
 // TestCreateWithMergeMethods: a create may turn merge methods off, and the
-// event records only those it turns off.
+// write records only those it turns off.
 func TestCreateWithMergeMethods(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/repos", `{"name":"web","allow_merge_commit":false,"allow_squash_merge":true}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.RepoCreated{
 		Owner: "acme", Name: "web", Visibility: orgdomain.Public,
@@ -101,10 +102,10 @@ func TestMergeFollowsCommitSettings(t *testing.T) {
 }
 
 // TestMergeDeletesHeadBranch: a merge in a repository that deletes head
-// branches on merge appends the merge and the head branch's
+// branches on merge writes the merge and the head branch's
 // head_ref_deleted by the merger, both at once (card 133b, believed). The
 // branch is gone, the pull request keeps its head repository and SHA, and
-// its events show the deletion.
+// its writes show the deletion.
 func TestMergeDeletesHeadBranch(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -112,7 +113,7 @@ func TestMergeDeletesHeadBranch(t *testing.T) {
 	head, _ := f.get(world.Owner, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
 	branch := str(t, head, "ref")
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPut, world.Owner, pull7Merge, `{}`)
 	},
 		twintest.Want{Actor: world.Owner, Payload: prdomain.PRMerged{Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit}},
@@ -142,13 +143,13 @@ func TestMergeKeepsHeadBranch(t *testing.T) {
 		wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", `{"delete_branch_on_merge":true}`), http.StatusOK, "")
 		head, _ := f.get(world.Owner, "/repos/acme/api/pulls/7").object(t)["head"].(map[string]any)
 		branch := str(t, head, "ref")
-		f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"` + branch + `","rule":{"reviews":{"approvals":0}}}}`)
-		twintest.WantNothingAppended(t, f.tw, func() {
+		f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: branch, Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{}}}))
+		twintest.WantNoWrite(t, f.tw, func() {
 			wantStatus(t, f.send(http.MethodPut, world.Owner, pull7Merge, `{}`), http.StatusNotImplemented, "")
 		})
 		wantStatus(t, f.get(world.Owner, "/repos/acme/api/branches/"+branch), http.StatusOK, "")
-		f.append(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"` + branch + `","rule":{"reviews":{"approvals":0},"deletions":true}}}`)
-		twintest.WantAppended(t, f.tw, func() {
+		f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: branch, Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{}, Deletions: true}}))
+		twintest.WantWrites(t, f.tw, func() {
 			wantStatus(t, f.send(http.MethodPut, world.Owner, pull7Merge, `{}`), http.StatusOK, "")
 		},
 			twintest.Want{Actor: world.Owner, Payload: prdomain.PRMerged{Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit}},
@@ -160,10 +161,10 @@ func TestMergeKeepsHeadBranch(t *testing.T) {
 // TestMergeRetargetsStackedPull: under delete_branch_on_merge, merging a
 // pull request whose head branch another open pull request is based on
 // deletes the branch and moves that one onto the merged one's base, with an
-// automatic_base_change_succeeded event by the merger (card 133c, believed).
+// automatic_base_change_succeeded write by the merger (card 133c, believed).
 // A retarget the twin can't make (another open pull request from the
 // stacked one's head is into the new base already) is refused by name,
-// appending nothing.
+// writing nothing.
 func TestMergeRetargetsStackedPull(t *testing.T) {
 	t.Parallel()
 	stack := func(t *testing.T) (*fixture, string, string) {
@@ -181,7 +182,7 @@ func TestMergeRetargetsStackedPull(t *testing.T) {
 		t.Parallel()
 		f, branch, base := stack(t)
 		var r reply
-		twintest.WantAppended(t, f.tw, func() {
+		twintest.WantWrites(t, f.tw, func() {
 			r = f.send(http.MethodPut, world.Owner, pull7Merge, `{}`)
 		},
 			twintest.Want{Actor: world.Owner, Payload: prdomain.PRMerged{Repo: "acme/api", Number: 7, Method: gitmodel.MergeCommit}},
@@ -208,7 +209,7 @@ func TestMergeRetargetsStackedPull(t *testing.T) {
 		wantStatus(t, f.send(http.MethodPost, world.Owner, "/repos/acme/api/pulls",
 			`{"title":"Into the base","head":"`+str(t, head, "ref")+`","base":"`+base+`"}`), http.StatusCreated, "")
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() {
+		twintest.WantNoWrite(t, f.tw, func() {
 			r = f.send(http.MethodPut, world.Owner, pull7Merge, `{}`)
 		})
 		wantStatus(t, r, http.StatusNotImplemented, "")

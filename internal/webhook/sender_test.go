@@ -16,9 +16,9 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 func consumer(t *testing.T, h http.HandlerFunc) string {
@@ -33,13 +33,13 @@ func to(target string) outbox.Call {
 }
 
 // send is an attempt as the twin records it, but for its duration.
-func send(t *testing.T, s *outbox.Sender, c outbox.Call) (hookdomain.DeliveryAttempted, error) {
+func send(t *testing.T, s *outbox.Sender, c outbox.Call) (hooks.DeliveryAttempted, error) {
 	t.Helper()
 	out, err := s.Send(t.Context(), c)
 	if err != nil {
-		return hookdomain.DeliveryAttempted{}, err //nolint:wrapcheck // for the test to see
+		return hooks.DeliveryAttempted{}, err
 	}
-	attempt, ok := new(Outbox).Attempt(c.ID, out).(hookdomain.DeliveryAttempted)
+	attempt, ok := new(Outbox).Attempt(c.ID, out).(hooks.DeliveryAttempted)
 	if !ok {
 		t.Fatalf("%+v isn't recorded as an attempt at a delivery", out)
 	}
@@ -62,7 +62,7 @@ func TestSendIsGitHubsExample(t *testing.T) {
 	t.Parallel()
 	secret := "It's a Secret to Everybody"
 	for _, contentType := range []orgdomain.HookContentType{orgdomain.HookJSON, orgdomain.HookForm} {
-		headers, body := request(Recipient{AppID: 7, Hook: orgproj.Webhook{ID: 7001, ContentType: contentType, Secret: &secret}}, "ping", "guid", []byte("Hello, World!"))
+		headers, body := request(Recipient{AppID: 7, Hook: orgdb.Webhook{ID: 7001, ContentType: contentType, Secret: &secret}}, "ping", "guid", []byte("Hello, World!"))
 		var (
 			got     []byte
 			header  http.Header
@@ -103,8 +103,8 @@ func TestSendIsGitHubsExample(t *testing.T) {
 				t.Errorf("form %q: %v %v", got, form, err)
 			}
 		}
-		if want := (hookdomain.DeliveryAttempted{Delivery: 7001, Status: "OK", StatusCode: 202, Response: &hookdomain.Response{
-			Headers: []hookdomain.Header{{Name: "Content-Length", Value: "6"}, {Name: "Content-Type", Value: "text/plain; charset=utf-8"}, {Name: "X-Seen", Value: "b"}, {Name: "X-Seen", Value: "a"}},
+		if want := (hooks.DeliveryAttempted{Delivery: 7001, Status: "OK", StatusCode: 202, Response: &hooks.Response{
+			Headers: []hooks.Header{{Name: "Content-Length", Value: "6"}, {Name: "Content-Type", Value: "text/plain; charset=utf-8"}, {Name: "X-Seen", Value: "b"}, {Name: "X-Seen", Value: "a"}},
 			Body:    "queued",
 		}}); !reflect.DeepEqual(attempt, want) {
 			t.Errorf("%s: %+v %+v, want %+v", contentType, attempt, attempt.Response, want)
@@ -139,7 +139,7 @@ func TestSendOutcomes(t *testing.T) {
 	}
 	for name, tc := range map[string]struct {
 		target string
-		status hookdomain.Status
+		status hooks.Status
 		code   int
 	}{
 		"200":              {answer(200), "OK", 200},
@@ -183,7 +183,7 @@ func TestInsecureSSL(t *testing.T) {
 	for name, tc := range map[string]struct {
 		roots    *x509.CertPool
 		insecure bool
-		want     hookdomain.Status
+		want     hooks.Status
 	}{
 		"self-signed":           {x509.NewCertPool(), false, "peer certificate cannot be authenticated with given CA certificates"},
 		"self-signed, insecure": {x509.NewCertPool(), true, "OK"},

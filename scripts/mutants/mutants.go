@@ -7,7 +7,7 @@ package main
 // change, wrong only on a later page, an order's tie-break, a count.
 //
 // class says where the bug is: rest and graphql are one API's rendering,
-// proj-rest a projection read only REST uses, proj-shared one both APIs use
+// proj-rest a read of the state only REST uses, proj-shared one both APIs use
 // (which agreement can't see when both APIs render it the same way), and
 // adversarial a bug built to sit where a tier's selection is thin. The others
 // are the realistic mutants the scores count.
@@ -57,16 +57,16 @@ const (
 	gqlConvertPR  = "internal/github/graphql/convert_pr.go"
 	gqlResolverPR = "internal/github/graphql/resolver_pr.go"
 	gqlConnection = "internal/github/graphql/connection.go"
-	projReadREST  = "internal/projection/orgproj/read_rest.go"
-	projRead      = "internal/projection/orgproj/read.go"
-	projPaginate  = "internal/projection/paginate.go"
+	projReadREST  = "internal/github/orgdb/read_rest.go"
+	projRead      = "internal/github/orgdb/read.go"
+	projPaginate  = "internal/statedb/paginate.go"
 )
 
 // The design gaps no agreement run reaches (docs/agreement-scaling.md).
 const (
 	// Card 061 closed the others (declared differences conditioned on the
 	// viewer, maintain and triage personas, every Link rel compared).
-	gapSharedCode      = "projection code both APIs share: both are wrong the same way; killed outside agreement by orgproj's TestForksAreCountedAndKeepTheirSourcesVisibility (card 061)"
+	gapSharedCode      = "state code both APIs share: both are wrong the same way; killed outside agreement by orgdb's TestForksAreCountedAndKeepTheirSourcesVisibility (card 061)"
 	gapAgreeingRefusal = "REST's 403 agrees with GraphQL's FORBIDDEN, so only the observed 404 rule shows it; killed outside agreement by rest's TestCollaborators, TestGhCLI and fidelity's TestReplay (before card 061 agreement caught it only because restHidesBelowPush went stale; backlog: required-differences)"
 )
 
@@ -198,7 +198,7 @@ func mutants() []mutant {
 			bug: "cursor pagination that stops early: hasNextPage false from page 2",
 		},
 
-		// Projection reads only REST uses.
+		// State reads only REST uses.
 		{
 			id: "proj-viewer-repos-pending", class: classProjREST, shard: shardOrg, file: projReadREST,
 			old: `AND vm.user_id = ` + "`+viewer+`" + ` AND vm.state = 'active')` + "`)", new: `AND vm.user_id = ` + "`+viewer+`" + `)` + "`)",
@@ -220,7 +220,7 @@ func mutants() []mutant {
 			bug: "a visibility rule that drops its exception: a pending invitee can't read their own membership (card 065 made the self-read the rule)",
 		},
 
-		// Shared projection code.
+		// Shared the state's code.
 		{
 			id: "proj-fork-count-public", class: classProjShared, file: projReadREST,
 			old: "`SELECT count(*) FROM repos WHERE parent_id = ?`", new: "`SELECT count(*) FROM repos WHERE parent_id = ? AND visibility = 'public'`",

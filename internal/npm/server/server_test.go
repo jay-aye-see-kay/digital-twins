@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/server"
@@ -23,6 +22,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -66,31 +66,46 @@ type fixture struct {
 	twin           *twin.Twin
 	api            *spec.API
 	url, downloads string
-	blobs          string // the directory of the store
+	writes         *controltest.Writes
 }
 
+// serve is a twin that goes on from where a story ends.
 func serve(tb testing.TB, w *story.World, clk *clock.Clock) *fixture {
 	tb.Helper()
-	seed, err := w.JSONL()
+	img, err := w.Image()
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return load(tb, seed, clk)
+	return serveTwin(tb, twin.Config{Clock: clk, From: img})
 }
 
-func load(tb testing.TB, seed []byte, clk *clock.Clock) *fixture {
-	tb.Helper()
-	return loadWith(tb, seed, clk, tb.TempDir())
-}
-
-// loadWith is load with the directory of a store that has the seed's tarballs.
-func loadWith(tb testing.TB, seed []byte, clk *clock.Clock, dir string) *fixture {
-	tb.Helper()
-	store, err := blob.New(dir)
-	if err != nil {
-		tb.Fatal(err)
+// tell does what has no request.
+func (f *fixture) tell(drafts ...write.Draft) {
+	f.t.Helper()
+	for _, d := range drafts {
+		if _, _, err := f.twin.Do(d); err != nil {
+			f.t.Fatal(err)
+		}
 	}
-	tw, err := twin.New(twin.Config{Blobs: store, Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+}
+
+// again is a twin of the same world as it is, that has kept nothing of it in memory.
+func (f *fixture) again() *fixture {
+	f.t.Helper()
+	from, err := f.twin.Image()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return serveTwin(f.t, twin.Config{Clock: manual(f.t), From: from})
+}
+
+func serveTwin(tb testing.TB, cfg twin.Config) *fixture {
+	tb.Helper()
+	writes := &controltest.Writes{}
+	if cfg.Around = writes.Around; cfg.Clock != nil { // or both are the snapshot's
+		cfg.Rand = rng.New(1)
+	}
+	tw, err := twin.New(cfg)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -104,9 +119,8 @@ func loadWith(tb testing.TB, seed []byte, clk *clock.Clock, dir string) *fixture
 		registry.Close()
 		downloads.Close()
 		_ = tw.Close()
-		_ = store.Close()
 	})
-	return &fixture{t: tb, twin: tw, api: api, url: registry.URL, downloads: downloads.URL, blobs: dir}
+	return &fixture{t: tb, twin: tw, api: api, url: registry.URL, downloads: downloads.URL, writes: writes}
 }
 
 func manual(tb testing.TB) *clock.Clock {
@@ -134,8 +148,8 @@ type answer struct {
 // npm's has to be one that its description has.
 func (f *fixture) send(method, path, authorization, body string) answer {
 	f.t.Helper()
-	got := f.via(http.DefaultClient, method, f.url+path, authorization, body)
-	if op, ok := route.New(route.Registry).Match(method, path); ok && !strings.HasPrefix(path, "/_twin") && method != http.MethodHead && got.status < http.StatusInternalServerError {
+	got := f.via(own, method, f.url+path, authorization, body)
+	if op, ok := route.New(route.Registry).Match(method, path); ok && !strings.HasPrefix(path, "/__control") && method != http.MethodHead && got.status < http.StatusInternalServerError {
 		f.described(op.ID, got)
 	}
 	return got
@@ -184,7 +198,11 @@ func (f *fixture) via(client *http.Client, method, url, authorization, body stri
 	return f.by(client, req)
 }
 
-func (f *fixture) do(req *http.Request) answer { f.t.Helper(); return f.by(http.DefaultClient, req) }
+// own is not http.DefaultClient, whose connections every httptest.Server closes as it ends, those of
+// other tests too.
+var own = &http.Client{Transport: &http.Transport{}} //nolint:gochecknoglobals // as http.DefaultClient is
+
+func (f *fixture) do(req *http.Request) answer { f.t.Helper(); return f.by(own, req) }
 
 func (f *fixture) by(client *http.Client, req *http.Request) answer {
 	f.t.Helper()
@@ -214,6 +232,22 @@ func from(t *testing.T, address string) *http.Client {
 	transport := &http.Transport{DialContext: dialer.DialContext}
 	t.Cleanup(transport.CloseIdleConnections)
 	return &http.Client{Transport: transport}
+}
+
+// wrote are the writes above a number.
+func (f *fixture) wrote(after int64) []write.Write {
+	f.t.Helper()
+	return f.writes.Between(after, f.seq())
+}
+
+// seq is the number of the twin's last write.
+func (f *fixture) seq() int64 {
+	f.t.Helper()
+	s, err := f.twin.Status()
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return s.Seq
 }
 
 func user(name string) string { return fmt.Sprintf(`{"username":%q}`, name) }

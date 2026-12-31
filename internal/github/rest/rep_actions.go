@@ -8,8 +8,8 @@ import (
 	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 )
 
 // GitHub Actions' workflow runs, jobs and workflows (card 300), for their own
@@ -27,7 +27,7 @@ func attemptPath(attempt int) string { return "/attempts/" + strconv.Itoa(attemp
 
 // workflowAttemptObj is workflowRunObj for an attempt asked for by its number, whose own
 // jobs its jobs_url names (observed), and whose own logs its logs_url (believed).
-func (s *service) workflowAttemptObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, suite prproj.CheckSuite, pulls []prproj.Pull) (*obj, error) {
+func (s *service) workflowAttemptObj(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, suite prdb.CheckSuite, pulls []prdb.Pull) (*obj, error) {
 	o, err := s.workflowRunObj(ctx, x, v, r, suite, pulls)
 	if err != nil {
 		return nil, err
@@ -37,9 +37,9 @@ func (s *service) workflowAttemptObj(ctx context.Context, x *exchange, v auth.Vi
 }
 
 // workflowRunObj is the workflow run a check suite is, in the attempt it was read in.
-// pulls are its pull_requests (prproj.Reader.WorkflowRunPulls), none for
+// pulls are its pull_requests (prdb.Reader.WorkflowRunPulls), none for
 // exclude_pull_requests.
-func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, suite prproj.CheckSuite, pulls []prproj.Pull) (*obj, error) {
+func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, suite prdb.CheckSuite, pulls []prdb.Pull) (*obj, error) {
 	run := suite.WorkflowRun
 	if run.HeadRepository == nil {
 		return nil, x.notImplemented("the head_repository of a workflow run whose branch is in a repository that is deleted, that the viewer can't see, or that the twin can't tell")
@@ -48,13 +48,13 @@ func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer
 	if err != nil {
 		return nil, fmt.Errorf("workflow run head commit: %w", err)
 	}
-	actor, err := s.reader.AccountByID(ctx, suite.TriggerActorID, orgproj.KindUser, orgproj.KindBot)
+	actor, err := s.reader.AccountByID(ctx, suite.TriggerActorID, orgdb.KindUser, orgdb.KindBot)
 	if err != nil {
 		return nil, fmt.Errorf("workflow run actor: %w", err)
 	}
 	asked := actor
 	if run.TriggeringActorID != suite.TriggerActorID {
-		if asked, err = s.reader.AccountByID(ctx, run.TriggeringActorID, orgproj.KindUser, orgproj.KindBot); err != nil {
+		if asked, err = s.reader.AccountByID(ctx, run.TriggeringActorID, orgdb.KindUser, orgdb.KindBot); err != nil {
 			return nil, fmt.Errorf("workflow run triggering actor: %w", err)
 		}
 	}
@@ -92,7 +92,7 @@ func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer
 }
 
 // workflowJobObj is a job, which is a check run with its ID.
-func (x *exchange) workflowJobObj(r orgproj.Repo, j prproj.Job) *obj {
+func (x *exchange) workflowJobObj(r orgdb.Repo, j prdb.Job) *obj {
 	var conclusion any
 	if j.Conclusion != "" {
 		conclusion = string(j.Conclusion)
@@ -138,10 +138,10 @@ func (x *exchange) workflowURL(repo string, id int64) string {
 // workflowObj is a workflow, all of it believed: no answer with one was seen. Its
 // times are written as the description's examples are, with milliseconds in the
 // reader's time zone.
-func (s *service) workflowObj(ctx context.Context, x *exchange, r orgproj.Repo, w prproj.Workflow) (*obj, error) {
+func (s *service) workflowObj(ctx context.Context, x *exchange, r orgdb.Repo, w prdb.Workflow) (*obj, error) {
 	name, err := s.pulls.WorkflowName(ctx, w)
 	switch {
-	case errors.Is(err, prproj.ErrNameUnknown):
+	case errors.Is(err, prdb.ErrNameUnknown):
 		return nil, x.notImplemented(err.Error())
 	case err != nil:
 		return nil, fmt.Errorf("workflow name: %w", err)

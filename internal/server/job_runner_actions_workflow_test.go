@@ -16,13 +16,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/jobrunner"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 // opsActions are the files of a repository with a workflow that uses three actions of its
 // own: a composite one by its path, and a JavaScript one and one of an image by the
 // repository and a ref.
-func opsActions() map[string]string { //nolint:funlen // files, as they are written
+func opsActions() map[string]string {
 	return map[string]string{
 		".github/workflows/actions.yml": `name: Actions
 on:
@@ -96,7 +97,7 @@ console.log('::notice::stamping ' + process.env.INPUT_EXTRA + ' for ' + process.
 // step by name. What an action's metadata means is documented; that it is fetched from the
 // twin is the runner's own. Offline, no recording.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax
-func TestRunnerUsesActions(t *testing.T) { //nolint:funlen // one run, step by step
+func TestRunnerUsesActions(t *testing.T) {
 	t.Parallel()
 	gittest.Require(t)
 	for _, tool := range []string{"bash", "node"} {
@@ -108,7 +109,7 @@ func TestRunnerUsesActions(t *testing.T) { //nolint:funlen // one run, step by s
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := serveTwin(t, "", world.BaseJSONL(), twin.Config{Clock: clk, Blobs: newLogStore(t, t.TempDir())}, WithGitDir(t.TempDir()))
+	f := serveTwin(t, "", twintest.Base(t), twin.Config{Clock: clk}, WithGitDir(t.TempDir()))
 	const ops = "/repos/" + world.RepoOps
 	alice := world.Token(world.Alice)
 	dir := t.TempDir()

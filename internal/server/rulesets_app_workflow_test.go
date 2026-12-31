@@ -12,8 +12,10 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestAppUnderRulesets is a reviewing and merging App on acme/ledger, whose main
@@ -37,7 +39,7 @@ func TestAppUnderRulesets(t *testing.T) { //nolint:tparallel // its subtests are
 	host := newHookApp(t)
 	f, apps := newAppReviewer(t, host.srv.URL, WithGitDir(t.TempDir()))
 	covers(t, f, `"ledger"`, "administration", "statuses")
-	tell(t, f, ownerEvent("app_webhook_changed", `{"app":"reviewer","events":["repository_ruleset","pull_request","push"]}`))
+	f.tell(write.By("owen", orgdomain.AppWebhookChanged{App: "reviewer", Events: []string{"repository_ruleset", "pull_request", "push"}}))
 	s := &ruledStory{f: f, host: host, token: apps.Token(world.Reviewer, world.Org, apptest.Ask{}).Token, dir: t.TempDir()}
 	for _, step := range []struct {
 		name string
@@ -51,7 +53,6 @@ func TestAppUnderRulesets(t *testing.T) { //nolint:tparallel // its subtests are
 		{"gets-past-one-ruleset", s.getsPastOne},
 		{"may-not-push", s.mayNotPush},
 		{"pushes-past-both", s.pushesPast},
-		{"replays", s.replays},
 	} {
 		ok := t.Run(step.name, func(t *testing.T) {
 			host.t = t
@@ -483,24 +484,4 @@ func (s *ruledStory) pushesPast() {
 		s.t.Errorf("main is at %v, want %s", got, tip)
 	}
 	s.told()
-}
-
-// 9. The saved log loads as the same deliveries, and calls nobody.
-func (s *ruledStory) replays() {
-	s.host.on(func(_ http.ResponseWriter, _ *http.Request, name string, _ hookPayload) {
-		s.t.Errorf("a replay sent %s", name)
-	})
-	was, saved := owedAfter(s.t, s.f, 0), s.f.do(http.MethodGet, "/_twin/events", "", "").body
-	for i := range was {
-		if was[i].State == "withheld" {
-			was[i].State = "past" // as whatever was never sent
-		}
-	}
-	again := serveEventsAs(s.t, s.f.srv.URL, []byte(saved), s.f.twin.ReadClock().Now)
-	if is := owedAfter(s.t, again, 0); !reflect.DeepEqual(is, was) {
-		s.t.Errorf("replayed, %q\nwas %q", names(is), names(was))
-	}
-	if out := deliver(s.t, again, ""); len(out.Delivered) != 0 || !out.Settled {
-		s.t.Errorf("the replay delivers %q, settled %v", names(out.Delivered), out.Settled)
-	}
 }

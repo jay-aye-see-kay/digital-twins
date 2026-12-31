@@ -9,6 +9,7 @@
 package registry
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"maps"
@@ -19,26 +20,32 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Twin is the twin that the API is of: npm's (internal/npm/twin).
 type Twin interface {
 	origin.Holder
 	Clock() Clock
-	Who() *orgproj.Reader
-	Packages() *pkgproj.Reader
+	Who() *orgdomain.Reader
+	Packages() *pkgdomain.Reader
 	Tarballs() *pkgdomain.Tarballs
-	Blobs() (*blob.Store, error)
+	state
 	MayPublish(user, name string) error
 	MayChange(user, name string) error
-	Similar(name string) string
-	Append(user string, p eventlog.Payload) error
+	Similar(name string) (string, error)
+	Write(user string, p write.Payload) error
+}
+
+// state is where a tarball's bytes are: Ask for who holds the twin, and Blobs for who doesn't.
+type state interface {
+	Blobs() blob.Store
+	Ask(ctx context.Context, fn func(db statedb.DB) error) error
 }
 
 // Clock gives the simulated time.
@@ -67,7 +74,7 @@ type request struct {
 	route.Match
 	// token is the caller's: of an operation that needs an account always, and of another
 	// if there is a good one. Its zero value is nobody's.
-	token orgproj.Token
+	token orgdomain.Token
 	// body is the beginning of it, of setDistTag alone.
 	body []byte
 }
@@ -187,7 +194,7 @@ func says(status int, body string) answer {
 func saysJSON(status int, v any) (answer, error) {
 	body, err := npmdoc.Encode(v)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
+		return nil, err
 	}
 	return says(status, string(body)), nil
 }

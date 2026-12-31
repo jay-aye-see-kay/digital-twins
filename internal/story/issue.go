@@ -3,8 +3,8 @@ package story
 import (
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 )
 
 // OpenIssue opens a plain issue in the repository, by author. Describe it
@@ -27,7 +27,7 @@ func (r *RepoRef) Issue(number int) *Issue {
 }
 
 // Issue is an issue in the story. Until the next step an opened one is only
-// being described; after that it exists and steps are events.
+// being described; after that it exists and steps are writes.
 type Issue struct {
 	w       *World
 	repo    string
@@ -86,7 +86,7 @@ func (i *Issue) InMilestone(number int) *Issue {
 	return i
 }
 
-// By says who acts for the issue's events from now on. For one that is still
+// By says who acts for the issue's writes from now on. For one that is still
 // being described it sets who opens it; for one that exists it returns a
 // handle acting as someone else and leaves this one as it was.
 func (i *Issue) By(actor string) *Issue {
@@ -99,13 +99,13 @@ func (i *Issue) By(actor string) *Issue {
 	return &cp
 }
 
-// At sets the time of the next event, the opening if it is still waiting.
+// At sets the time of the next write, the opening if it is still waiting.
 func (i *Issue) At(t time.Time) *Issue {
 	i.w.setCursor(t)
 	return i
 }
 
-// do emits the event ev makes, once a staged issue has its number.
+// do emits the write ev makes, once a staged issue has its number.
 func (i *Issue) do(ev func() prdomain.IssueEvent) *Issue {
 	i.w.settle()
 	i.w.emit(i.actor, ev())

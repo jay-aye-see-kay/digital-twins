@@ -10,36 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 )
-
-// TestConstantsNameTheirLimit fails on any event type that isn't in the table
-// of reviewed ones (constants.go, internal/eventlog/typetable), so a cause
-// added to a domain (commits pushed, a pull request opened, a comment posted,
-// a review submitted) can't silently invalidate a constant: whoever adds it
-// decides, and adds its row.
-func TestConstantsNameTheirLimit(t *testing.T) {
-	t.Parallel()
-	for group, safe := range map[string][]string{"account": accountSafe(), "repository": repoSafe()} {
-		seen := map[string]bool{}
-		for _, d := range domains.All() {
-			for _, p := range d.Payloads() {
-				typ := string(p.EventType())
-				seen[typ] = true
-				if !slices.Contains(safe, typ) {
-					t.Errorf("event %q has no row in the table of events reviewed against the %s constants (constants.go, internal/eventlog/typetable): decide whether it changes one, and add its row", typ, group)
-				}
-			}
-		}
-		for _, typ := range safe {
-			if !seen[typ] {
-				t.Errorf("the %s list names %q, which no domain has", group, typ)
-			}
-		}
-	}
-}
 
 // The constants in a body, as the base world has them.
 func TestConstantsInBodies(t *testing.T) {
@@ -179,7 +152,7 @@ func diff(a, b []string) []string {
 // component (a property GitHub sends that its description lacks).
 func pinnedSchemas(t *testing.T, version string) map[string]map[string]bool {
 	t.Helper()
-	data, err := os.ReadFile("../../../specs/github/api.github.com." + version + ".json") //nolint:gosec // G304: a fixed path under specs/github, the version is a constant of this test
+	data, err := os.ReadFile("../../../specs/github/api.github.com." + version + ".json")
 	if err != nil {
 		t.Skipf("the pinned description isn't here (run specs/github/refresh.sh): %v", err)
 	}
@@ -213,7 +186,7 @@ func pinnedSchemas(t *testing.T, version string) map[string]map[string]bool {
 	return out
 }
 
-// TestFieldsFollowTheVersion: both versions serve one projection, so the
+// TestFieldsFollowTheVersion: both versions serve one state, so the
 // fields the twin serves must exist in each version's schema (has_downloads is
 // in 2022-11-28 and gone from 2026-03-10, and the twin leaves it out there),
 // and the version header chooses.
@@ -250,7 +223,7 @@ func TestFieldsFollowTheVersion(t *testing.T) {
 			t.Errorf("%s: has_downloads present = %t", version, has)
 		}
 	}
-	// The two versions otherwise render the same projection
+	// The two versions otherwise render the same state
 	// (use_squash_pr_title_as_default is 2022-11-28's too).
 	a := f.get(owen, "/repos/acme/api", "X-GitHub-Api-Version", "2022-11-28").object(t)
 	b := f.get(owen, "/repos/acme/api", "X-GitHub-Api-Version", "2026-03-10").object(t)
@@ -291,7 +264,7 @@ func TestURLs(t *testing.T) {
 
 // IDs agree with GraphQL's: the same database ID and node ID for the same
 // repository and account.
-func TestIDsAreDerivedFromTheProjection(t *testing.T) {
+func TestIDsAreDerivedFromTheState(t *testing.T) {
 	f := readBase(t)
 	r := f.get(owen, "/repos/acme/api").object(t)
 	if r["id"] != 29.0 || r["node_id"] != "R_kgAd" {
@@ -370,7 +343,7 @@ func TestOmittedFieldsHeader(t *testing.T) {
 
 func TestAPIURLOverride(t *testing.T) {
 	f := newBase(t)
-	h, err := New(f.tw.Clock(), f.tw.Draws(), auth.New(f.tw.Reader(), f.tw.Clock()), budget.New(f.tw.Reader(), ratelimit.New(ratelimit.Raised(1<<30)...).On(f.tw.Clock()), f.tw.Clock()), f.tw.Reader(), f.tw.Pulls(), f.tw.Writer(), "https://twin.example/")
+	h, err := New(f.tw.Clock(), f.tw.Draws(), auth.New(f.tw.Reader(), f.tw.Clock()), budget.New(f.tw.Reader(), ratelimit.New(ratelimit.Raised(1<<30)...).On(f.tw, f.tw.Clock()), f.tw.Clock()), f.tw.Reader(), f.tw.Pulls(), f.tw.Writer(), "https://twin.example/")
 	if err != nil {
 		t.Fatal(err)
 	}

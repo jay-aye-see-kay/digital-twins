@@ -6,19 +6,25 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // tellLogs reports, by a runner that has both, on the two jobs of the world that still
 // wait: acme/api's told by its steps, and acme/vault's whole.
 func (f actionsWorld) tellLogs() {
-	report := func(repo string, job int64, members string) {
-		f.append(fmt.Sprintf(`{"actor":%q,"type":"check_run_updated","payload":{"repo":%q,"run":%d,"conclusion":"failure","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"},%s}}`,
-			orgdomain.ActionsBot, repo, job, members))
+	report := func(told prdomain.CheckRunUpdated) {
+		told.Conclusion, told.Runner = "failure", &prdomain.JobRunner{ID: 1, Name: "r", GroupID: 1, GroupName: "g"}
+		f.tell(write.By(orgdomain.ActionsBot, told))
 	}
-	report("acme/api", f.job["main/build"], `"steps":[{"name":"make","number":1,"status":"completed","conclusion":"failure","log":"oops\n"},{"name":"tidy","number":2,"status":"completed","conclusion":"skipped"}]`)
-	report("acme/vault", f.job["vault/build"], `"log":"oops\n"`)
+	report(prdomain.CheckRunUpdated{Repo: "acme/api", Run: f.job["main/build"], Steps: []prdomain.CheckStep{
+		{Name: "make", Number: 1, Status: "completed", Conclusion: "failure", Log: new(blob.Text("oops\n"))},
+		{Name: "tidy", Number: 2, Status: "completed", Conclusion: "skipped"},
+	}})
+	report(prdomain.CheckRunUpdated{Repo: "acme/vault", Run: f.job["vault/build"], Log: new(blob.Text("oops\n"))})
 }
 
 // TestActionsLogs: what each kind of job and run answers for its logs, in both versions,
@@ -77,7 +83,7 @@ func TestActionsLogsViewers(t *testing.T) {
 	t.Parallel()
 	f := newActionsWorld(t)
 	f.tellLogs()
-	f.append(actionsApps)
+	f.tell(actionsApps()...)
 	const reader = "Must have admin rights to Repository."
 	vault, public := fmt.Sprintf("/repos/acme/vault/actions/jobs/%d/logs", f.job["vault/build"]), f.jobPath("main/build")+"/logs"
 	for _, c := range []struct {
@@ -110,7 +116,7 @@ func TestActionsDeleteLogs(t *testing.T) {
 			t.Parallel()
 			f := newActionsWorld(t)
 			f.tellLogs()
-			f.append(actionsApps)
+			f.tell(actionsApps()...)
 			run := f.runPath("main") + "/logs"
 			for _, c := range []struct {
 				viewer, path string

@@ -19,8 +19,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 const (
@@ -42,7 +42,7 @@ func piped(t *testing.T) pipedFixture {
 	w := base().
 		Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()}).
 		Do(alice, orgdomain.APITokenIssued{Token: "reads", User: alice, Organization: "acme", Description: "Reads", Scopes: []string{"read_pipelines", "read_clusters"}}).
-		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(10000), RESTUser: new(10000)}).
+		Do(write.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(10000), RESTUser: new(10000)}).
 		Do(alice, pipedomain.ClusterCreated{Organization: "acme", Name: "Linux", Description: new("Ours"), Emoji: new(":penguin:"), Color: new("#FFE0F1")}).
 		Do(alice, pipedomain.ClusterCreated{Organization: "acme", Name: "apple"}).
 		Do(alice, pipedomain.QueueCreated{Organization: "acme", Cluster: "Linux", Key: "small", Description: new("Small ones")}).
@@ -140,9 +140,9 @@ func TestPipelineOfThePage(t *testing.T) {
 			t.Errorf("read back:\n%s", again.raw)
 		}
 	}
-	events := h.twin.EventsAfter(h.twin.Status().Seq - 1)
-	if p, ok := events[0].Payload.(pipedomain.PipelineCreated); !ok || events[0].Actor != alice || p.Slug != nil || p.Cluster != "Linux" || p.Configuration != configuration {
-		t.Errorf("recorded as %+v", events[0])
+	writes := h.wrote(h.seq() - 1)
+	if p, ok := writes[0].Payload.(pipedomain.PipelineCreated); !ok || writes[0].Actor != alice || p.Slug != nil || p.Cluster != "Linux" || p.Configuration != configuration {
+		t.Errorf("recorded as %+v", writes[0])
 	}
 }
 
@@ -200,12 +200,12 @@ func TestConsumerManagesAPipeline(t *testing.T) {
 		t.Errorf("its settings: %v", settings)
 	}
 
-	// Nothing to change is no event.
-	before := h.twin.Status().Seq
+	// Nothing to change is no write.
+	before := h.seq()
 	patch(at, ``)
 	patch(at, `{"env":{}}`)
-	if after := h.twin.Status().Seq; after != before {
-		t.Errorf("%d events for no change", after-before)
+	if after := h.seq(); after != before {
+		t.Errorf("%d writes for no change", after-before)
 	}
 
 	// A new name brings a new slug, and the old address is gone.
@@ -250,28 +250,6 @@ func wantFields(t *testing.T, got, want map[string]any) {
 	for name, v := range want {
 		if !reflect.DeepEqual(got[name], v) {
 			t.Errorf("%s is %v, want %v", name, got[name], v)
-		}
-	}
-}
-
-// TestWhatWasWrittenLoadsAsASeed: a log of what the API made is a seed that makes the
-// same, IDs, slugs and secrets included.
-func TestWhatWasWrittenLoadsAsASeed(t *testing.T) {
-	t.Parallel()
-	h := piped(t)
-	h.tell("queues/create-queue", h.linux+"/queues", all, `{"key":"big"}`, http.StatusCreated)
-	h.tell("queues/pause-queue", h.small+"/pause_dispatch", all, `{"note":"Why"}`, http.StatusOK)
-	h.tell("pipelines/create-pipeline", pipelines, all, h.body(map[string]any{"name": "First?", "tags": []string{"a"}, "provider_settings": map[string]any{"build_tags": true}}), http.StatusCreated)
-	h.tell("pipelines/update-pipeline", pipelines+"/first-1", all, `{"name":"Second","cluster_id":null,"branch_configuration":"main"}`, http.StatusOK)
-	var log bytes.Buffer
-	if err := h.twin.Save(&log); err != nil {
-		t.Fatal(err)
-	}
-	again := load(t, log.Bytes(), manual(t))
-	for _, path := range []string{pipelines, h.linux, h.linux + "/queues"} {
-		was, is := h.send(http.MethodGet, path, "Bearer "+all, ""), again.send(http.MethodGet, path, "Bearer "+all, "")
-		if is.status != http.StatusOK || strings.ReplaceAll(is.raw, again.url, h.url) != was.raw {
-			t.Errorf("%s: %s\nwant\n%s", path, is.raw, was.raw)
 		}
 	}
 }
@@ -401,7 +379,7 @@ func badPipelines() []badPipeline {
 func TestBadPipelines(t *testing.T) {
 	t.Parallel()
 	h := piped(t)
-	before := h.twin.Status().Seq
+	before := h.seq()
 	for _, c := range badPipelines() {
 		if c.code == "" {
 			got := h.tell("pipelines/create-pipeline", pipelines, all, h.body(c.change), http.StatusNotImplemented).object(t)
@@ -430,8 +408,8 @@ func TestBadPipelines(t *testing.T) {
 	update(`{"cluster_id":"x"}`, http.StatusUnprocessableEntity)
 	update(`{"configuration":""}`, http.StatusUnprocessableEntity)
 	update(`{"pipeline_template_uuid":null}`, http.StatusOK) // it has none
-	if after := h.twin.Status().Seq; after != before {
-		t.Errorf("refusals made %d events", after-before)
+	if after := h.seq(); after != before {
+		t.Errorf("refusals made %d writes", after-before)
 	}
 }
 
@@ -471,7 +449,7 @@ func TestAPipelineCanBeSentBack(t *testing.T) {
 
 // TestBadBodies holds for every operation that takes a body: what isn't JSON, what has
 // another type, and what no page has.
-func TestBadBodies(t *testing.T) { //nolint:funlen // tables
+func TestBadBodies(t *testing.T) {
 	t.Parallel()
 	h := piped(t)
 	operations := map[string]string{
@@ -494,7 +472,7 @@ func TestBadBodies(t *testing.T) { //nolint:funlen // tables
 		}
 	}
 	const list = `"errors":[{"field":"name","code":"must be a string"}`
-	before := h.twin.Status().Seq
+	before := h.seq()
 	for _, id := range slices.Sorted(maps.Keys(operations)) {
 		for _, body := range []string{`{`, `[]`, `null`, `"x"`, `name=x`, `{} {}`, "{\"a\":\"\xff\"}", `{"name":1,}`} {
 			h.want(h.tell(id, operations[id], all, body, http.StatusBadRequest), `{"message":"The request body isn't a valid JSON object"}`)
@@ -526,8 +504,8 @@ func TestBadBodies(t *testing.T) { //nolint:funlen // tables
 		id := map[bool]string{true: "pipelines/update-pipeline", false: "queues/pause-queue"}[strings.Contains(body, "null")]
 		h.tell(id, operations[id], all, body, http.StatusNotImplemented)
 	}
-	if after := h.twin.Status().Seq; after != before {
-		t.Errorf("bad bodies made %d events", after-before)
+	if after := h.seq(); after != before {
+		t.Errorf("bad bodies made %d writes", after-before)
 	}
 	// What it says it is doesn't matter: "the data encoding is assumed to be
 	// application/json". The fixture sends no Content-Type at all.
@@ -631,7 +609,7 @@ func TestFrameOfEveryOperation(t *testing.T) {
 	t.Parallel()
 	h := piped(t)
 	var theirs string
-	for _, c := range h.twin.EventsAfter(0) {
+	for _, c := range h.wrote(0) {
 		if p, ok := c.Payload.(pipedomain.ClusterCreated); ok && p.Organization == "other" {
 			theirs = ids.UUID(c.At, c.Seq, 0)
 		}

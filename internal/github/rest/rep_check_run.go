@@ -6,10 +6,10 @@ import (
 	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Check run representations follow the pinned descriptions, not a capture.
@@ -20,8 +20,8 @@ func (x *exchange) checkRunURL(repo string, id int64) string {
 // checkPullObj is the check-run schema's minimal PR, not the full pull. Its head is
 // in head, which for a check is the pull request's own repository (forks aren't
 // detected), and for a workflow run the run's.
-func (x *exchange) checkPullObj(p prproj.Pull, head orgproj.Repo) *obj {
-	repoObj := func(r orgproj.Repo) *obj {
+func (x *exchange) checkPullObj(p prdb.Pull, head orgdb.Repo) *obj {
+	repoObj := func(r orgdb.Repo) *obj {
 		return newObj().set("id", r.ID).set("url", x.repoAPI(r.FullName())).set("name", r.Name)
 	}
 	return newObj().set("id", p.ID).set("number", p.Number).set("url", x.repoAPI(p.Repository.FullName())+"/pulls/"+strconv.Itoa(p.Number)).
@@ -34,7 +34,7 @@ func (x *exchange) checkPullObj(p prproj.Pull, head orgproj.Repo) *obj {
 // description's example uses the Git Data API. Its link for a path without
 // a blob is not specified; refuse that representation instead of inventing
 // a SHA or URL.
-func (x *exchange) annotationBlob(r orgproj.Repo, g prproj.GitObjects, c *gitmodel.Commit, path string) (string, error) {
+func (x *exchange) annotationBlob(r orgdb.Repo, g prdb.GitObjects, c *gitmodel.Commit, path string) (string, error) {
 	e, ok, err := entryAt(g.Store, c, path)
 	if err != nil {
 		return "", err
@@ -47,7 +47,7 @@ func (x *exchange) annotationBlob(r orgproj.Repo, g prproj.GitObjects, c *gitmod
 
 // checkRunObj is a check run, for its own reads and for the payloads of its
 // webhooks.
-func (s *service) checkRunObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, run prproj.CheckRun) (*obj, error) {
+func (s *service) checkRunObj(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, run prdb.CheckRun) (*obj, error) {
 	app, err := s.appObj(x, run.App, nil)
 	if err != nil {
 		return nil, err
@@ -91,7 +91,7 @@ func (s *service) checkRunObj(ctx context.Context, x *exchange, v auth.Viewer, r
 		set("app", app).set("pull_requests", prs), nil
 }
 
-func (s *service) checkRunResponse(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, run prproj.CheckRun) (*oas.CheckRun, error) {
+func (s *service) checkRunResponse(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, run prdb.CheckRun) (*oas.CheckRun, error) {
 	o, err := s.checkRunObj(ctx, x, v, r, run)
 	if err != nil {
 		return nil, err
@@ -103,7 +103,7 @@ func (s *service) checkRunResponse(ctx context.Context, x *exchange, v auth.View
 	return &out, nil
 }
 
-func (s *service) checkAnnotations(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, sha string, annotations []prproj.CheckAnnotation) ([]oas.CheckAnnotation, error) {
+func (s *service) checkAnnotations(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo, sha string, annotations []prdb.CheckAnnotation) ([]oas.CheckAnnotation, error) {
 	if len(annotations) == 0 {
 		return []oas.CheckAnnotation{}, nil
 	}

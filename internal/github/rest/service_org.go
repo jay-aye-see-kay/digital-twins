@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // The organisation's reads: the organisation itself, its members,
@@ -76,10 +76,10 @@ const filter2FADocs = "https://docs.github.com/v3/orgs/members/#audit-two-factor
 // 2fa_disabled list for the lab, whose people all have it on (org-reads).
 // Any other value is ignored, as GitHub does (observed for "bogus" and
 // "2FA_DISABLED").
-func (x *exchange) twoFactorFilter(filter string, o orgproj.Org) (orgproj.TwoFactorFilter, error) {
-	tf := orgproj.TwoFactorFilter(filter)
-	if tf != orgproj.TwoFactorDisabled && tf != orgproj.TwoFactorInsecure {
-		return orgproj.TwoFactorAll, nil
+func (x *exchange) twoFactorFilter(filter string, o orgdb.Org) (orgdb.TwoFactorFilter, error) {
+	tf := orgdb.TwoFactorFilter(filter)
+	if tf != orgdb.TwoFactorDisabled && tf != orgdb.TwoFactorInsecure {
+		return orgdb.TwoFactorAll, nil
 	}
 	if !o.ViewerIsOwner {
 		return "", x.failDocs(http.StatusUnprocessableEntity, "Only owners can use this filter.", filter2FADocs)
@@ -116,7 +116,7 @@ func (s *service) OrgsListMembers(ctx context.Context, params oas.OrgsListMember
 	if err != nil {
 		return nil, fmt.Errorf("members: %w", err)
 	}
-	accounts := make([]orgproj.Account, len(page.Items))
+	accounts := make([]orgdb.Account, len(page.Items))
 	for i, m := range page.Items {
 		accounts[i] = m.Account
 	}
@@ -129,7 +129,7 @@ func (s *service) OrgsListMembers(ctx context.Context, params oas.OrgsListMember
 
 // orgPath is a listing's path under an organisation: GitHub's links use the
 // organisation's ID, not its login (observed).
-func orgPath(o orgproj.Org, suffix string) string {
+func orgPath(o orgdb.Org, suffix string) string {
 	return fmt.Sprintf("/organizations/%d%s", o.ID, suffix)
 }
 
@@ -149,7 +149,7 @@ func (s *service) OrgsListPublicMembers(ctx context.Context, params oas.OrgsList
 	if err != nil {
 		return nil, fmt.Errorf("public members: %w", err)
 	}
-	accounts := make([]orgproj.Account, len(page.Items))
+	accounts := make([]orgdb.Account, len(page.Items))
 	for i, m := range page.Items {
 		accounts[i] = m.Account
 	}
@@ -174,19 +174,19 @@ func (s *service) OrgsCheckMembershipForUser(ctx context.Context, params oas.Org
 	}
 	check, err := s.reader.CheckMember(ctx, v, params.Org, params.Username)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, x.notFound()
 	case err != nil:
 		return nil, fmt.Errorf("membership: %w", err)
 	}
 	switch check {
-	case orgproj.MemberYes:
+	case orgdb.MemberYes:
 		return &oas.OrgsCheckMembershipForUserNoContent{}, nil
-	case orgproj.MemberUnseen:
+	case orgdb.MemberUnseen:
 		return &oas.OrgsCheckMembershipForUserFound{
 			Location: oas.NewOptString(x.api + orgPath(o, "/public_members/"+params.Username)),
 		}, nil
-	case orgproj.MemberNo:
+	case orgdb.MemberNo:
 	}
 	return nil, x.fail(http.StatusNotFound, "User does not exist or is not a member of the organization")
 }
@@ -198,7 +198,7 @@ func (s *service) OrgsCheckPublicMembershipForUser(ctx context.Context, params o
 	x := exchangeFrom(ctx)
 	public, err := s.reader.IsPublicMember(ctx, params.Org, params.Username)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, x.notFound()
 	case err != nil:
 		return nil, fmt.Errorf("public membership: %w", err)
@@ -213,11 +213,11 @@ func (s *service) OrgsCheckPublicMembershipForUser(ctx context.Context, params o
 // direct_membership is true for an active member and false for a pending one
 // (observed 2026-11-29), and enterprise_teams_providing_indirect_membership
 // is an empty list because the model has no enterprise teams.
-func (x *exchange) membership(m orgproj.Membership) *obj {
+func (x *exchange) membership(m orgdb.Membership) *obj {
 	return newObj().
 		set("url", x.orgAPI(m.Org.Actor)+"/memberships/"+m.User.Login).
 		set("state", m.State).set("role", string(m.Role)).
-		set("direct_membership", m.State == orgproj.StateActive).
+		set("direct_membership", m.State == orgdb.StateActive).
 		set("enterprise_teams_providing_indirect_membership", []string{}).
 		set("organization_url", x.orgAPI(m.Org.Actor)).
 		set("organization", x.orgSimple(m.Org)).
@@ -232,9 +232,9 @@ func (s *service) OrgsGetMembershipForUser(ctx context.Context, params oas.OrgsG
 	}
 	m, err := s.reader.Membership(ctx, v, params.Org, params.Username)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, x.notFound()
-	case errors.Is(err, orgproj.ErrForbidden):
+	case errors.Is(err, orgdb.ErrForbidden):
 		return nil, x.fail(http.StatusForbidden,
 			fmt.Sprintf("You must be a member of %s to see membership information for %s.", params.Org, params.Username))
 	case err != nil:
@@ -256,7 +256,7 @@ func (s *service) OrgsListMembershipsForAuthenticatedUser(ctx context.Context, p
 		return nil, err
 	}
 	state := params.State.Value
-	if state != "" && state != orgproj.StateActive && state != orgproj.StatePending {
+	if state != "" && state != orgdb.StateActive && state != orgdb.StatePending {
 		return nil, x.failDocs(http.StatusUnprocessableEntity,
 			"If you pass a state to this endpoint, it must be either 'pending' or 'active'.",
 			"https://docs.github.com/v3/orgs/#list-your-organization-memberships")
@@ -291,7 +291,7 @@ func (s *service) OrgsGetMembershipForAuthenticatedUser(ctx context.Context, par
 	}
 	m, err := s.reader.OwnMembership(ctx, a, params.Org)
 	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
+	case errors.Is(err, orgdb.ErrNotFound):
 		return nil, x.notFound()
 	case err != nil:
 		return nil, fmt.Errorf("membership: %w", err)
@@ -311,7 +311,7 @@ func (s *service) OrgsGetMembershipForAuthenticatedUser(ctx context.Context, par
 // team_count counts its teams; invitation_source is "member" (no SCIM).
 // created_at and failed_at have milliseconds and a local offset
 // (localTimestamp), in zone.
-func (x *exchange) invitation(o orgproj.Org, in orgproj.Invitation, zone *time.Location) *obj {
+func (x *exchange) invitation(o orgdb.Org, in orgdb.Invitation, zone *time.Location) *obj {
 	role := "direct_member"
 	if in.Role == orgdomain.RoleAdmin {
 		role = wordAdmin
@@ -339,7 +339,7 @@ func (x *exchange) invitation(o orgproj.Org, in orgproj.Invitation, zone *time.L
 const msgInvitationExpired = "Invitation expired"
 
 // invitations builds a list of organization-invitation for the viewer.
-func (s *service) invitations(ctx context.Context, x *exchange, o orgproj.Org, items []orgproj.Invitation) ([]oas.OrganizationInvitation, error) {
+func (s *service) invitations(ctx context.Context, x *exchange, o orgdb.Org, items []orgdb.Invitation) ([]oas.OrganizationInvitation, error) {
 	zone, err := s.zoneOf(ctx, x.viewer)
 	if err != nil {
 		return nil, err
@@ -381,7 +381,7 @@ func (s *service) OrgsListPendingInvitations(ctx context.Context, params oas.Org
 	}
 	page, err := s.reader.Invitations(ctx, v, params.Org, role, p.args())
 	switch {
-	case errors.Is(err, orgproj.ErrForbidden):
+	case errors.Is(err, orgdb.ErrForbidden):
 		return nil, x.fail(http.StatusForbidden, "You must be an admin to view organization pending invitations.")
 	case err != nil:
 		return nil, fmt.Errorf("invitations: %w", err)
@@ -413,7 +413,7 @@ func (s *service) OrgsListOutsideCollaborators(ctx context.Context, params oas.O
 	}
 	// A non-owner's 403 comes before the filter's 422 (observed), and the
 	// reader refuses them.
-	tf := orgproj.TwoFactorAll
+	tf := orgdb.TwoFactorAll
 	if o.ViewerIsOwner {
 		if tf, err = x.twoFactorFilter(params.Filter.Value, o); err != nil {
 			return nil, err
@@ -421,7 +421,7 @@ func (s *service) OrgsListOutsideCollaborators(ctx context.Context, params oas.O
 	}
 	page, err := s.reader.OutsideCollaborators(ctx, v, params.Org, tf, p.args())
 	switch {
-	case errors.Is(err, orgproj.ErrForbidden):
+	case errors.Is(err, orgdb.ErrForbidden):
 		return nil, x.fail(http.StatusForbidden, "You must be an owner of this organization to list outside collaborators.")
 	case err != nil:
 		return nil, fmt.Errorf("outside collaborators: %w", err)

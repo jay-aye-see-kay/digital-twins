@@ -10,11 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
@@ -26,7 +27,7 @@ import (
 
 const pullsOfAPI = "/repos/acme/api/pulls"
 
-func openWorld(t *testing.T) []byte {
+func openWorld(t *testing.T) *twin.Image {
 	t.Helper()
 	w := story.New(time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC))
 	for _, u := range []string{"alice", "rita", "dave", "erin"} {
@@ -41,11 +42,7 @@ func openWorld(t *testing.T) []byte {
 	api.By("alice").CreateRef(gitmodel.HeadsPrefix+"level", "main")
 	w.Do("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
 	w.Repo("dave/api").Branch("fix").From("main").By("dave").Push(story.Commit("Fix").File("fix.txt", "fix\n"))
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return seed
+	return twintest.Of(t, w)
 }
 
 func newOpenFixture(t *testing.T) *fixture {
@@ -61,7 +58,7 @@ func TestPullCreate(t *testing.T) {
 	t.Parallel()
 	f := newOpenFixture(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, "token:alice-token", pullsOfAPI, `{"title":"Add a feature","head":"feature","base":"main","body":"It adds one."}`)
 	}, twintest.Want{Actor: "alice", Payload: prdomain.PROpened{Repo: "acme/api", Title: "Add a feature", Body: "It adds one.", Base: "main", Head: "feature"}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -86,7 +83,7 @@ func TestPullCreate(t *testing.T) {
 		t.Errorf("its issue facet: %v", is)
 	}
 
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, "token:alice-token", pullsOfAPI, `{"title":"Sketch","head":"acme:draft","base":"main","draft":true}`)
 	}, twintest.Want{Actor: "alice", Payload: prdomain.PROpened{Repo: "acme/api", Title: "Sketch", Base: "main", Head: "draft", Draft: true}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -105,7 +102,7 @@ func TestPullCreateFromFork(t *testing.T) {
 	t.Parallel()
 	f := newOpenFixture(t)
 	var r reply
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		r = f.send(http.MethodPost, "token:dave-token", pullsOfAPI, `{"title":"Fix","head":"dave:fix","base":"main","maintainer_can_modify":true}`)
 	}, twintest.Want{Actor: "dave", Payload: prdomain.PROpened{Repo: "acme/api", Title: "Fix", Base: "main", Head: "fix", HeadRepo: "dave/api", MaintainerCanModify: true}})
 	wantStatus(t, r, http.StatusCreated, "")
@@ -119,14 +116,14 @@ func TestPullCreateFromFork(t *testing.T) {
 	}
 	// A second from the same head, now with the flag off, is refused: the
 	// open one already joins the branches.
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPost, "token:dave-token", pullsOfAPI, `{"title":"Fix again","head":"dave:fix","base":"main","maintainer_can_modify":false}`)
 	})
 	wantStatus(t, r, http.StatusNotImplemented, "")
 }
 
 // TestPullCreateRefusals: GitHub's documented answers where the twin knows
-// them (401, 404), and not implemented, appending nothing, for what it
+// them (401, 404), and not implemented, writing nothing, for what it
 // doesn't model or no capture shows.
 func TestPullCreateRefusals(t *testing.T) {
 	t.Parallel()

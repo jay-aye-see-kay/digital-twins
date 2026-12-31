@@ -186,7 +186,7 @@ func TestLegacyRepositoryIDsOfAPullRequest(t *testing.T) {
 }
 
 // A repository the viewer can't see answers as one that doesn't exist, to the
-// byte but for the ID asked for: no warning, no new ID, nothing appended.
+// byte but for the ID asked for: no warning, no new ID, nothing written.
 func TestHiddenLegacyRepositoryIDIsAMissingOne(t *testing.T) {
 	missing := ids.LegacyNode("Repository", noRepo)
 	same := func(t *testing.T, f *fixture, viewer, name, hidden, typ string) {

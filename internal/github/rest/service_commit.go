@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // A repository's commits (card 109, docs/domain-git.md#history): its
@@ -36,10 +36,10 @@ const (
 )
 
 // commitRepo is the repository a commit read is on and its git database.
-func (s *service) commitRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (string, prproj.GitObjects, error) {
+func (s *service) commitRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (string, prdb.GitObjects, error) {
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
-		return "", prproj.GitObjects{}, err
+		return "", prdb.GitObjects{}, err
 	}
 	g, err := s.gitObjects(ctx, x, v, r.FullName())
 	return r.DefaultBranch, g, err
@@ -55,7 +55,7 @@ func (x *exchange) pagedFiles(page, perPage oas.OptString) error {
 }
 
 // restCommit is a commit as REST shows it in a list.
-func (s *service) restCommit(ctx context.Context, x *exchange, v auth.Viewer, repoID int64, sha string) (*obj, prproj.Commit, error) {
+func (s *service) restCommit(ctx context.Context, x *exchange, v auth.Viewer, repoID int64, sha string) (*obj, prdb.Commit, error) {
 	c, err := s.pulls.Commit(ctx, v, repoID, sha)
 	if err != nil {
 		return nil, c, fmt.Errorf("commit %s: %w", sha, err)
@@ -66,7 +66,7 @@ func (s *service) restCommit(ctx context.Context, x *exchange, v auth.Viewer, re
 // ReposListCommits is GET /repos/{owner}/{repo}/commits: the history from
 // sha (a branch, a tag or a SHA; the default branch when absent), newest
 // first as git log walks it, filtered by path, author, committer, since and
-// until (prproj.Reader.History). Captured: an empty repository is a 409, the
+// until (prdb.Reader.History). Captured: an empty repository is a 409, the
 // Last-Modified is the newest committer date on the page (none for an empty
 // page), and the Link is commitsLink's.
 func (s *service) ReposListCommits(ctx context.Context, params oas.ReposListCommitsParams) (oas.ReposListCommitsRes, error) {
@@ -90,7 +90,7 @@ func (s *service) ReposListCommits(ctx context.Context, params oas.ReposListComm
 	if !ok {
 		return nil, x.notImplemented("GitHub's answer to a list of commits from a revision that names none")
 	}
-	f := prproj.HistoryFilter{Path: params.Path.Value, Author: params.Author.Value, Committer: params.Committer.Value}
+	f := prdb.HistoryFilter{Path: params.Path.Value, Author: params.Author.Value, Committer: params.Committer.Value}
 	if f.Since, err = x.commitTime(params.Since); err != nil {
 		return nil, err
 	}
@@ -344,28 +344,28 @@ func (s *service) ReposCompareCommits(ctx context.Context, params oas.ReposCompa
 
 // comparison is the comparison basehead names ("base...head"), with the
 // Last-Modified the later of the ends' committer dates.
-func (x *exchange) comparison(g prproj.GitObjects, basehead string) (prproj.Comparison, error) {
+func (x *exchange) comparison(g prdb.GitObjects, basehead string) (prdb.Comparison, error) {
 	baseName, headName, ok := strings.Cut(basehead, "...")
 	if !ok {
-		return prproj.Comparison{}, x.notFound()
+		return prdb.Comparison{}, x.notFound()
 	}
 	if strings.Contains(baseName, ":") || strings.Contains(headName, ":") {
-		return prproj.Comparison{}, x.notImplemented("a comparison across forks (owner:ref)")
+		return prdb.Comparison{}, x.notImplemented("a comparison across forks (owner:ref)")
 	}
 	// No branch, tag or SHA holds a ~ or a ^ (git check-ref-format), so such
 	// an end is a revision expression (main~1), which GitHub is believed to
 	// resolve: not the captured 404 of an end that isn't there.
 	if strings.ContainsAny(baseName, "~^") || strings.ContainsAny(headName, "~^") {
-		return prproj.Comparison{}, x.notImplemented("a comparison of a revision expression (~, ^)")
+		return prdb.Comparison{}, x.notImplemented("a comparison of a revision expression (~, ^)")
 	}
 	base, okB := g.Commit(baseName)
 	head, okH := g.Commit(headName)
 	if !okB || !okH {
-		return prproj.Comparison{}, x.notFound()
+		return prdb.Comparison{}, x.notFound()
 	}
 	cmp, ok := g.Compare(base, head)
 	if !ok {
-		return prproj.Comparison{}, x.notImplemented("a comparison of two commits with no merge base")
+		return prdb.Comparison{}, x.notImplemented("a comparison of two commits with no merge base")
 	}
 	x.lastModified = base.Committer.When
 	if head.Committer.When.After(x.lastModified) {

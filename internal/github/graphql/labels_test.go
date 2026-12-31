@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Repository.labels (card 033): GitHub's ten default labels on every new
@@ -12,7 +14,7 @@ import (
 func TestRepositoryLabels(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"fresh","visibility":"public"}}`)
+	f.tell(write.By("owen", orgdomain.RepoCreated{Owner: "acme", Name: "fresh", Visibility: orgdomain.Public}))
 	f.ask("owen", `{ repository(owner: "acme", name: "fresh") { labels(first: 3) { totalCount nodes { name color isDefault } } } }`).
 		want(t, `{"repository":{"labels":{"totalCount":10,"nodes":[
 			{"name":"accessibility","color":"f143ab","isDefault":true},
@@ -66,13 +68,13 @@ func TestLabelMutations(t *testing.T) {
 	// Someone without triage is FORBIDDEN (captured: charlie, 075); a name
 	// that is taken is UNPROCESSABLE beside the payload (074).
 	create := fmt.Sprintf(`mutation { createLabel(input: {repositoryId: %q, name: "gql", color: "fbca04", description: "From GraphQL"}) { label { id name color description isDefault url } } }`, repo)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("dana", create).wantError(t, "FORBIDDEN", `["createLabel"]`, "dana does not have the correct permissions to execute `CreateLabel`")
 	})
 	made := f.ask("bob", create)
 	label := str(obj(obj(obj(made.Data)["createLabel"])["label"])["id"])
 	made.wantData(t, `{"createLabel":{"label":{"id":"`+label+`","name":"gql","color":"fbca04","description":"From GraphQL","isDefault":false,"url":"https://github.com/acme/api/labels/gql"}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r := f.ask("bob", fmt.Sprintf(`mutation { createLabel(input: {repositoryId: %q, name: "GQL", color: "fbca04"}) { clientMutationId } }`, repo))
 		r.wantError(t, "UNPROCESSABLE", `["createLabel"]`, "Name has already been taken")
 		r.wantData(t, `{"createLabel":{"clientMutationId":null}}`)
@@ -85,7 +87,7 @@ func TestLabelMutations(t *testing.T) {
 	// made (captured: 077 to 079); a pull request is the same.
 	add := fmt.Sprintf(`mutation { addLabelsToLabelable(input: {labelableId: %q, labelIds: [%q]}) { labelable { ... on Issue { number labels(first: 10) { nodes { name } } } } } }`, issue, label)
 	f.ask("bob", add).want(t, `{"addLabelsToLabelable":{"labelable":{"number":14,"labels":{"nodes":[{"name":"docs"},{"name":"renamed"}]}}}}`)
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		f.ask("dana", add).wantError(t, "FORBIDDEN", `["addLabelsToLabelable"]`, "dana does not have the correct permissions to execute `AddLabelsToLabelable`")
 		f.ask("bob", add).want(t, `{"addLabelsToLabelable":{"labelable":{"number":14,"labels":{"nodes":[{"name":"docs"},{"name":"renamed"}]}}}}`) // already on it
 	})

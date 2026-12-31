@@ -81,7 +81,7 @@ func TestChildIDsRiseWithTheSequence(t *testing.T) {
 		t.Errorf("Child(9, 1) = %d, Child(9, 999) = %d", Child(9, 1), Child(9, 999))
 	}
 	if Child(9, ChildrenPerSequence-1) >= Child(10, 1) {
-		t.Error("the last child of one event must come before the first child of the next")
+		t.Error("the last child of one write must come before the first child of the next")
 	}
 }
 

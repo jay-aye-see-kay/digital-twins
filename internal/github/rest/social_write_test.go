@@ -4,21 +4,22 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestStarWrites (card 079): bob stars and unstars acme/api through REST,
-// each one event read back by the check and the count; a second star and
-// an unstar of nothing are 204s with nothing appended.
+// each one write read back by the check and the count; a second star and
+// an unstar of nothing are 204s with nothing written.
 func TestStarWrites(t *testing.T) {
 	f := newBase(t)
 	wantStatus(t, f.get("bob", "/user/starred/acme/ops"), http.StatusNotFound, "Not Found")
 	before := num(t, f.get("bob", "/repos/acme/ops").object(t), "stargazers_count")
 
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, "bob", "/user/starred/acme/OPS", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, "bob", "/user/starred/acme/OPS", "") },
 		twintest.Want{Actor: "bob", Payload: orgdomain.RepoStarred{Repo: "acme/ops"}})
 	if r.Status != http.StatusNoContent || r.Raw != "" {
 		t.Fatalf("star: %d %q", r.Status, r.Raw)
@@ -29,14 +30,14 @@ func TestStarWrites(t *testing.T) {
 	if got := num(t, f.get("bob", "/repos/acme/ops").object(t), "stargazers_count"); got != before+1 {
 		t.Errorf("stargazers_count %v, want %v", got, before+1)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, "bob", "/user/starred/acme/ops", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, "bob", "/user/starred/acme/ops", "") })
 	wantStatus(t, r, http.StatusNoContent, "")
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, "bob", "/user/starred/acme/ops", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, "bob", "/user/starred/acme/ops", "") },
 		twintest.Want{Actor: "bob", Payload: orgdomain.RepoUnstarred{Repo: "acme/ops"}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	wantStatus(t, f.get("bob", "/user/starred/acme/ops"), http.StatusNotFound, "Not Found")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, "bob", "/user/starred/acme/ops", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, "bob", "/user/starred/acme/ops", "") })
 	wantStatus(t, r, http.StatusNoContent, "")
 
 	// X-Accepted-OAuth-Scopes: repo alone on a private repository, and
@@ -58,7 +59,7 @@ func TestSubscriptionWrites(t *testing.T) {
 	wantStatus(t, f.get("erin", "/repos/acme/api/subscription"), http.StatusNotFound, "Not Found")
 
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, "erin", "/repos/acme/api/subscription", `{"subscribed":true}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, "erin", "/repos/acme/api/subscription", `{"subscribed":true}`) },
 		twintest.Want{Actor: "erin", Payload: orgdomain.RepoSubscriptionSet{Repo: "acme/api", State: orgdomain.Subscribed}})
 	if r.Status != http.StatusOK {
 		t.Fatalf("watch: %d %s", r.Status, r.Raw)
@@ -69,34 +70,34 @@ func TestSubscriptionWrites(t *testing.T) {
 	if o := r.object(t); o["subscribed"] != true || o["ignored"] != false || o["url"] != "http://twin.test/repos/acme/api/subscription" {
 		t.Errorf("watch's body: %s", r.Raw)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() {
+	twintest.WantNoWrite(t, f.tw, func() {
 		r = f.send(http.MethodPut, "erin", "/repos/acme/api/subscription", `{"subscribed":true,"ignored":false}`)
 	})
 	wantStatus(t, r, http.StatusOK, "")
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, "erin", "/repos/acme/api/subscription", `{"ignored":true}`) },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, "erin", "/repos/acme/api/subscription", `{"ignored":true}`) },
 		twintest.Want{Actor: "erin", Payload: orgdomain.RepoSubscriptionSet{Repo: "acme/api", State: orgdomain.Ignored}})
 	if o := r.object(t); o["subscribed"] != false || o["ignored"] != true {
 		t.Errorf("ignore's body: %s", r.Raw)
 	}
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, "erin", "/repos/acme/api/subscription", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, "erin", "/repos/acme/api/subscription", "") },
 		twintest.Want{Actor: "erin", Payload: orgdomain.RepoSubscriptionSet{Repo: "acme/api", State: orgdomain.Unsubscribed}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	wantStatus(t, f.get("erin", "/repos/acme/api/subscription"), http.StatusNotFound, "Not Found")
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, "erin", "/repos/acme/api/subscription", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, "erin", "/repos/acme/api/subscription", "") })
 	wantStatus(t, r, http.StatusNoContent, "")
 }
 
 // TestFollowWrites (card 079): erin follows and unfollows frank, read back
 // by the check and the counts; following twice and unfollowing nobody
-// followed are 204s with nothing appended.
+// followed are 204s with nothing written.
 func TestFollowWrites(t *testing.T) {
 	f := newBase(t)
 	before := num(t, f.get("", "/users/frank").object(t), "followers")
 
 	var r reply
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, "erin", "/user/following/Frank", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodPut, "erin", "/user/following/Frank", "") },
 		twintest.Want{Actor: "erin", Payload: orgdomain.UserFollowed{Login: "erin", Target: "frank"}})
 	if r.Status != http.StatusNoContent || r.Raw != "" {
 		t.Fatalf("follow: %d %q", r.Status, r.Raw)
@@ -107,20 +108,20 @@ func TestFollowWrites(t *testing.T) {
 	if got := num(t, f.get("", "/users/frank").object(t), "followers"); got != before+1 {
 		t.Errorf("followers %v, want %v", got, before+1)
 	}
-	twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodPut, "erin", "/user/following/frank", "") })
+	twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodPut, "erin", "/user/following/frank", "") })
 	wantStatus(t, r, http.StatusNoContent, "")
 
-	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodDelete, "erin", "/user/following/frank", "") },
+	twintest.WantWrites(t, f.tw, func() { r = f.send(http.MethodDelete, "erin", "/user/following/frank", "") },
 		twintest.Want{Actor: "erin", Payload: orgdomain.UserUnfollowed{Login: "erin", Target: "frank"}})
 	wantStatus(t, r, http.StatusNoContent, "")
 	wantStatus(t, f.get("erin", "/user/following/frank"), http.StatusNotFound, "Not Found")
 }
 
-// TestSocialWriteRefusals (card 079): every refusal appends nothing.
+// TestSocialWriteRefusals (card 079): every refusal writes nothing.
 func TestSocialWriteRefusals(t *testing.T) {
 	f := newBase(t)
-	f.append(`{"actor":"erin","type":"token_issued","payload":{"token":"erin-gist","login":"erin","scopes":["gist"]}}
-{"actor":"frank","type":"user_blocked","payload":{"blocker":"frank","user":"erin"}}`)
+	f.tell(write.By("erin", orgdomain.TokenIssued{Token: "erin-gist", Login: "erin", Scopes: []string{"gist"}}),
+		write.By("frank", orgdomain.UserBlocked{Blocker: "frank", User: "erin"}))
 	cases := []struct {
 		name, method, login, path, body string
 		status                          int
@@ -153,7 +154,7 @@ func TestSocialWriteRefusals(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r reply
-			twintest.WantNothingAppended(t, f.tw, func() { r = f.send(c.method, c.login, c.path, c.body) })
+			twintest.WantNoWrite(t, f.tw, func() { r = f.send(c.method, c.login, c.path, c.body) })
 			wantStatus(t, r, c.status, c.message)
 		})
 	}
@@ -161,7 +162,7 @@ func TestSocialWriteRefusals(t *testing.T) {
 	// though the block took them: nothing to undo.
 	for _, path := range []string{"/user/starred/frank/dotfiles", "/repos/frank/dotfiles/subscription"} {
 		var r reply
-		twintest.WantNothingAppended(t, f.tw, func() { r = f.send(http.MethodDelete, "erin", path, "") })
+		twintest.WantNoWrite(t, f.tw, func() { r = f.send(http.MethodDelete, "erin", path, "") })
 		wantStatus(t, r, http.StatusNoContent, "")
 	}
 }

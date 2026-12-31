@@ -7,18 +7,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
-
-// protectionQueue is the event that turns on "Require merge queue" in the protection
-// rule of acme/api's main, as an owner does on the web page. minutes is its timeout.
-func protectionQueue(minutes int, admins bool) string {
-	return ownerEvent("branch_protection_rule_edited", fmt.Sprintf(`{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1},"checks":{"required":[{"context":"test"}]},"enforce_admins":%v,`+
-		`"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":5,"max_merge":5,"check_timeout":%d}}}`, admins, minutes))
-}
 
 // TestConsumerLandsThroughProtectionsQueue is an ordinary client workflow over the real
 // HTTP server (not a fidelity recording). An owner has turned on "Require merge queue" in
@@ -27,18 +22,18 @@ func protectionQueue(minutes int, admins bool) string {
 // protection's words. Two pull requests are queued, one over each API, and land
 // together. The owner, whom the rule doesn't include, merges a third past the queue, and
 // the one that waited is built again. No API can change the rule, but one can delete it,
-// and the queue goes with it. The saved log loads as the same world.
+// and the queue goes with it.
 //
 // Source: "Managing a merge queue", docs/merge-queue.md#turning-it-on. Nothing is
 // captured.
-func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,gocognit // one workflow, step by step
+func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:gocognit // one workflow, step by step
 	t.Parallel()
 	gittest.Require(t)
 	alice := newGitClient(t)
 	bob, owen := alice, alice
 	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
 	const api, rule = "/repos/acme/api", "/repos/acme/api/branches/main/protection"
-	alice.object(alice.do(http.MethodPost, "/_twin/events", protectionQueue(60, false)), http.StatusOK)
+	alice.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "test"}}}, EnforceAdmins: false, MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 1, MinMergeWait: 5, MaxMerge: 5, CheckTimeout: 60}}}))
 
 	tip := func() string {
 		t.Helper()
@@ -145,14 +140,14 @@ func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,go
 		t.Fatalf("queued: %v", errs)
 	}
 	was := groups()[number(2)]
-	alice.object(alice.do(http.MethodPost, "/_twin/events", protectionQueue(60, true)), http.StatusOK)
+	alice.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "test"}}}, EnforceAdmins: true, MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 1, MinMergeWait: 5, MaxMerge: 5, CheckTimeout: 60}}}))
 	if r := owen.do(http.MethodPut, path(3)+"/merge", `{"merge_method":"squash"}`); owen.object(r, http.StatusMethodNotAllowed)["message"] != held {
 		t.Errorf("an admin's merge, included: %d %s", r.status, r.body)
 	}
 	if now := groups()[number(2)]; now != was {
 		t.Errorf("the group is %s after another edit of the rule, want %s kept", now, was)
 	}
-	alice.object(alice.do(http.MethodPost, "/_twin/events", protectionQueue(60, false)), http.StatusOK)
+	alice.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "test"}}}, EnforceAdmins: false, MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 1, MinMergeWait: 5, MaxMerge: 5, CheckTimeout: 60}}}))
 	if r := owen.do(http.MethodPut, path(3)+"/merge-async", `{"merge_action":"direct_merge"}`); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "past a merge queue") {
 		t.Errorf("an admin's direct merge that doesn't ask to bypass: %d %s", r.status, r.body)
 	}
@@ -162,7 +157,7 @@ func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,go
 	}
 
 	// The rule can't be written over an API (Q4), but can go.
-	before := alice.do(http.MethodGet, "/_twin/events", "").body
+	before := alice.written()
 	for _, w := range [][3]string{
 		{http.MethodPut, "", `{"required_status_checks":null,"enforce_admins":null,"required_pull_request_reviews":null,"restrictions":null}`},
 		{http.MethodPatch, "/required_pull_request_reviews", `{"required_approving_review_count":1}`}, // as it is
@@ -184,7 +179,7 @@ func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,go
 	if _, errs := owen.graphqlVars(`mutation($id: ID!) { updateBranchProtectionRule(input: {branchProtectionRuleId: $id, lockBranch: true}) { clientMutationId } }`, map[string]any{"id": ruled.Repository.Ref.BranchProtectionRule.ID}); len(errs) != 1 || !strings.Contains(errs[0], "NOT_IMPLEMENTED") || !strings.Contains(errs[0], "(Q4)") {
 		t.Errorf("the rule written over GraphQL: %v", errs)
 	}
-	if alice.do(http.MethodGet, "/_twin/events", "").body != before {
+	if alice.written() != before {
 		t.Error("a refused write was recorded")
 	}
 	if r := owen.do(http.MethodDelete, rule, ""); r.status != http.StatusNoContent {
@@ -198,19 +193,6 @@ func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,go
 	if len(groups()) != 0 || !slices.Equal(kinds[max(0, len(kinds)-2):], []string{"added_to_merge_queue", "removed_from_merge_queue"}) {
 		t.Errorf("without the rule: groups %v, timeline %v", groups(), kinds)
 	}
-
-	saved := alice.do(http.MethodGet, "/_twin/events", "").body
-	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
-	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
-		t.Error("the saved log loads as another")
-	}
-	if was, is := alice.do(http.MethodGet, api+"/pulls?state=all", "").body, strings.ReplaceAll(again.do(http.MethodGet, api+"/pulls?state=all", alice.token, "").body, again.srv.URL, alice.srv.URL); is != was {
-		t.Errorf("the pull requests, loaded again:\n%s\nwas\n%s", is, was)
-	}
 }
 
 // TestProtectionQueueWebhooks is what an App is told of protection's own merge queue:
@@ -219,7 +201,7 @@ func TestConsumerLandsThroughProtectionsQueue(t *testing.T) { //nolint:funlen,go
 // that changes the queue's parameters alone shows in nothing the payload has (W62).
 // Offline and believed, not a recording:
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#branch_protection_rule
-func TestProtectionQueueWebhooks(t *testing.T) { //nolint:funlen // one world, step by step
+func TestProtectionQueueWebhooks(t *testing.T) {
 	t.Parallel()
 	h := &queueHooks{pullHooks: newPullHooks(t, world.ReviewerHookURL)}
 	h.token = h.register(landerApp, strings.Replace(landerMay, "{", `{"administration":"read",`, 1), `["branch_protection_rule","merge_group","pull_request"]`, world.ReviewerHookURL)
@@ -238,7 +220,9 @@ func TestProtectionQueueWebhooks(t *testing.T) { //nolint:funlen // one world, s
 		return owed[0]
 	}
 	edit := func(minutes int, admins bool) func() {
-		return func() { tell(t, h.f, protectionQueue(minutes, admins)) }
+		return func() {
+			h.f.tell(write.By("owen", prdomain.BranchProtectionRuleEdited{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: 1}, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "test"}}}, EnforceAdmins: admins, MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 1, MinMergeWait: 5, MaxMerge: 5, CheckTimeout: minutes}}}))
+		}
 	}
 	for _, c := range []struct {
 		what   string

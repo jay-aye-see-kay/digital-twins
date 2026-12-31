@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -86,14 +86,14 @@ func (c assetClient) object(r assetReply, want int) map[string]any {
 // needs no credential and how long it lasts, what counts as a download. No recording.
 // https://docs.github.com/en/rest/releases/assets
 // https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases
-func TestConsumerPublishesAndDownloadsAssets(t *testing.T) { //nolint:funlen,cyclop,gocognit // one story, step by step
+func TestConsumerPublishesAndDownloadsAssets(t *testing.T) { //nolint:cyclop,gocognit // one story, step by step
 	t.Parallel()
-	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	j := newJobTokens(t, twintest.Base(t), jobTokensStart())
 	c := assetClient{t, j.f}
 	alice, bob := world.Token(world.Alice), world.Token(world.Bob)
 	const api = "/repos/" + world.RepoAPI
 	small := []byte("#!/bin/sh\necho installed\n")
-	large := bytes.Repeat([]byte("twin\x00"), blob.InlineMax/4) // more than fits in its event
+	large := bytes.Repeat([]byte("twin\x00"), 200_000) // more than a chunk
 	sum := func(data []byte) string {
 		s := sha256.Sum256(data)
 		return "sha256:" + hex.EncodeToString(s[:])
@@ -218,7 +218,7 @@ func TestConsumerPublishesAndDownloadsAssets(t *testing.T) { //nolint:funlen,cyc
 	if r := c.send(http.MethodGet, strings.Replace(link, "twin_linux_amd64.tar.gz", "install.sh", 1), "", nil, false); r.status != http.StatusForbidden {
 		t.Errorf("a link to another name: %d", r.status)
 	}
-	if _, _, err := j.f.twin.SetClock(j.f.twin.ReadClock().Now.Add(5 * time.Minute)); err != nil {
+	if _, err := j.f.twin.SetClock(j.f.twin.ReadClock().Now.Add(5 * time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if r := c.send(http.MethodGet, link, "", nil, false); r.status != http.StatusForbidden {

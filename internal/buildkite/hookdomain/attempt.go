@@ -5,11 +5,12 @@ import (
 	"slices"
 	"unicode/utf8"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
-// TypeDeliveryAttempted is the event type of DeliveryAttempted.
-const TypeDeliveryAttempted eventlog.Type = "webhook_delivery_attempted"
+// TypeDeliveryAttempted is the write type of DeliveryAttempted.
+const TypeDeliveryAttempted write.Type = "webhook_delivery_attempted"
 
 // Ended is how an attempt ended, in the twin's words: no page has Buildkite's.
 type Ended string
@@ -44,7 +45,7 @@ type DeliveryAttempted struct {
 	Body       string `json:"body,omitempty"`
 	BodyBase64 []byte `json:"body_base64,omitzero"`
 	Cut        bool   `json:"cut,omitempty"`
-	// Duration is how far the twin's clock moved meanwhile, in seconds, so that the event's time
+	// Duration is how far the twin's clock moved meanwhile, in seconds, so that the write's time
 	// less this is when it was sent.
 	Duration int64 `json:"duration"`
 }
@@ -59,43 +60,35 @@ func (p DeliveryAttempted) WithBody(body []byte) DeliveryAttempted {
 	return p
 }
 
-// EventType implements eventlog.Payload.
-func (DeliveryAttempted) EventType() eventlog.Type { return TypeDeliveryAttempted }
+// WriteType implements write.Payload.
+func (DeliveryAttempted) WriteType() write.Type { return TypeDeliveryAttempted }
 
-// Unstepped implements eventlog.Unstepped: an answer is nothing done on Buildkite.
+// Unstepped implements write.Unstepped: an answer is nothing done on Buildkite.
 func (DeliveryAttempted) Unstepped() {}
-
-// Unscheduled implements eventlog.Unscheduled: nobody knows an answer before it.
-func (DeliveryAttempted) Unscheduled() {}
-
-// SelfRecorded implements eventlog.SelfRecorded.
-func (DeliveryAttempted) SelfRecorded() {}
 
 // AttemptOf implements outbox.Attempt.
 func (p DeliveryAttempted) AttemptOf() int64 { return p.Delivery }
 
-func (p DeliveryAttempted) check(d *Domain, ev eventlog.Event) error {
+func checkDeliveryAttempted(_ statedb.DB, w write.Write, p DeliveryAttempted) error {
 	bad := func(class error, format string, args ...any) error {
 		return fmt.Errorf("%w: the attempt at webhook delivery %d: %s", class, p.Delivery, fmt.Sprintf(format, args...))
 	}
 	answered := p.Ended == Answered
 	switch {
-	case ev.Actor != eventlog.HarnessActor:
-		return bad(eventlog.ErrNotAllowed, "the harness records it, and not %q", ev.Actor)
+	case w.Actor != write.HarnessActor:
+		return bad(write.ErrNotAllowed, "the harness records it, and not %q", w.Actor)
 	case p.Delivery < 1:
-		return bad(eventlog.ErrReference, "there is no such delivery")
-	case d.attempted[p.Delivery]:
-		return bad(eventlog.ErrExists, "it has had its one attempt")
+		return bad(write.ErrReference, "there is no such delivery")
 	case !slices.Contains([]Ended{Answered, Refused, Unresolved, Untrusted, TimedOut, Broken}, p.Ended):
-		return bad(eventlog.ErrInvalid, "ended %q", p.Ended)
+		return bad(write.ErrInvalid, "ended %q", p.Ended)
 	case answered != (p.Status >= 100 && p.Status <= 999), !answered && (p.Status != 0 || p.Headers != nil || p.Body != "" || p.BodyBase64 != nil || p.Cut):
-		return bad(eventlog.ErrInvalid, "it ended %q, with status %d: an answer has one, and nothing else has", p.Ended, p.Status)
+		return bad(write.ErrInvalid, "it ended %q, with status %d: an answer has one, and nothing else has", p.Ended, p.Status)
 	case p.Body != "" && p.BodyBase64 != nil:
-		return bad(eventlog.ErrInvalid, "give one of body and body_base64")
+		return bad(write.ErrInvalid, "give one of body and body_base64")
 	case p.Duration < 0:
-		return bad(eventlog.ErrInvalid, "its duration is %d", p.Duration)
+		return bad(write.ErrInvalid, "its duration is %d", p.Duration)
 	}
 	return nil
 }
 
-func (p DeliveryAttempted) apply(d *Domain) { d.attempted[p.Delivery] = true }
+// apply is nothing: what came of it is the outbox's to keep.

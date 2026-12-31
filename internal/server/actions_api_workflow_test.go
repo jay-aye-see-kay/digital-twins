@@ -7,7 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // ciJob and ciRun are what an analytics backend keeps of a job and of its run.
@@ -50,7 +53,7 @@ type ciRun struct {
 // learns how long a job waited for a runner and ran, on what, which step took the
 // time, how the run ended and for which pull request. Offline and believed:
 // https://docs.github.com/en/rest/actions/workflow-jobs
-func TestConsumerMeasuresARun(t *testing.T) { //nolint:funlen // one run, step by step
+func TestConsumerMeasuresARun(t *testing.T) {
 	t.Parallel()
 	c := newLifecycleClient(t)
 	get := func(url string, into any) {
@@ -59,20 +62,20 @@ func TestConsumerMeasuresARun(t *testing.T) { //nolint:funlen // one run, step b
 	}
 	wait := func(d string) {
 		t.Helper()
-		c.object(c.do(http.MethodPost, "/_twin/clock", fmt.Sprintf(`{"advance":%q}`, d)), http.StatusOK)
+		c.object(c.do(http.MethodPost, "/__control/clock", fmt.Sprintf(`{"advance":%q}`, d)), http.StatusOK)
 	}
 	var pr struct{ Head struct{ SHA string } }
 	get("/repos/"+world.RepoAPI+"/pulls/11", &pr)
 	c.object(c.do(http.MethodPut, "/repos/"+world.RepoAPI+"/contents/measured.txt", `{"branch":"rework-routes","message":"Measure","content":"Y2kK"}`), http.StatusCreated)
 	get("/repos/"+world.RepoAPI+"/pulls/11", &pr)
 	head := pr.Head.SHA
-	tellEvent(c, world.Alice, "workflow_run_requested", map[string]any{
-		"repo": world.RepoAPI, "path": world.CIWorkflow, "name": "CI", "event": "pull_request", "sha": head, "branch": "rework-routes", "title": "Measure",
-		"jobs": []any{
-			map[string]any{"key": "build", "name": "build", "labels": []string{"self-hosted", "arm64"}},
-			map[string]any{"key": "deploy", "name": "deploy", "needs": []string{"build"}, "labels": []string{"ubuntu-latest"}},
+	c.tell(write.By(world.Alice, prdomain.WorkflowRunRequested{
+		Repo: world.RepoAPI, Path: world.CIWorkflow, Name: "CI", Event: "pull_request", SHA: head, Branch: "rework-routes", Title: "Measure",
+		Jobs: prdomain.Plan{
+			{Key: "build", Name: "build", Labels: []string{"self-hosted", "arm64"}},
+			{Key: "deploy", Name: "deploy", Needs: []string{"build"}, Labels: []string{"ubuntu-latest"}},
 		},
-	})
+	}))
 	job := func(name string) (ciJob, ciRun) {
 		t.Helper()
 		var j ciJob
@@ -87,17 +90,17 @@ func TestConsumerMeasuresARun(t *testing.T) { //nolint:funlen // one run, step b
 		t.Errorf("queued: %+v of %+v", j, r)
 	}
 	wait("90s")
-	runner := map[string]any{"id": 4, "name": "arm-4", "group_id": 1, "group_name": "Default"}
-	playActions(c, map[string]any{"repo": world.RepoAPI, "run": j.ID, "status": "in_progress", "runner": runner})
+	runner := &prdomain.JobRunner{ID: 4, Name: "arm-4", GroupID: 1, GroupName: "Default"}
+	c.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: j.ID, Status: "in_progress", Runner: runner}))
 	if _, r = job("build"); r.Status != "in_progress" {
 		t.Errorf("the run of a running job: %+v", r)
 	}
 	wait("10m")
 	started := j.CreatedAt.Add(2 * time.Minute)
-	playActions(c, map[string]any{"repo": world.RepoAPI, "run": j.ID, "conclusion": "failure", "steps": []any{
-		map[string]any{"number": 1, "name": "checkout", "status": "completed", "conclusion": "success", "started_at": started, "completed_at": started.Add(5 * time.Second)},
-		map[string]any{"number": 2, "name": "make", "status": "completed", "conclusion": "failure", "started_at": started.Add(5 * time.Second), "completed_at": started.Add(8 * time.Minute)},
-	}})
+	c.tell(write.By(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: world.RepoAPI, Run: j.ID, Conclusion: "failure", Steps: []prdomain.CheckStep{
+		{Number: 1, Name: "checkout", Status: "completed", Conclusion: "success", StartedAt: new(started), CompletedAt: new(started.Add(5 * time.Second))},
+		{Number: 2, Name: "make", Status: "completed", Conclusion: "failure", StartedAt: new(started.Add(5 * time.Second)), CompletedAt: new(started.Add(8 * time.Minute))},
+	}}))
 
 	j, r = job("build")
 	if waited, ran := j.StartedAt.Sub(j.CreatedAt).Round(time.Minute), j.CompletedAt.Sub(j.StartedAt).Round(time.Minute); waited != 2*time.Minute || ran != 10*time.Minute {

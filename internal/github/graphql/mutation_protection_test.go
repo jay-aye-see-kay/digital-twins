@@ -7,11 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // Card 177: the branch protection mutations. Every answer is believed: no
@@ -53,9 +55,9 @@ func (f ruleFixture) make(pattern, settings string) string {
 
 func idList(ids ...string) string { return `["` + strings.Join(ids, `", "`) + `"]` }
 
-// TestCreateRuleInputs: each input is the setting it names in the one event,
+// TestCreateRuleInputs: each input is the setting it names in the one write,
 // and the payload is the rule as it reads afterwards.
-func TestCreateRuleInputs(t *testing.T) { //nolint:funlen // one table
+func TestCreateRuleInputs(t *testing.T) {
 	t.Parallel()
 	f := newRuleFixture(t)
 	mutate(f.fixture, ciTok, "createCheckRun", fmt.Sprintf(`repositoryId: %q, headSha: %q, name: "compile", conclusion: SUCCESS`, f.repo, shaOf(f.fixture, "head")), `clientMutationId`)
@@ -123,7 +125,7 @@ func TestCreateRuleInputs(t *testing.T) { //nolint:funlen // one table
 	} {
 		pattern := fmt.Sprintf("p%d/*", i)
 		var made map[string]any
-		twintest.WantAppended(t, f.tw, func() {
+		twintest.WantWrites(t, f.tw, func() {
 			made = mutate(f.fixture, "owen", createRule, fmt.Sprintf(`repositoryId: %q, pattern: %q, clientMutationId: "c", %s`, f.repo, pattern, tc.input),
 				`clientMutationId branchProtectionRule { id databaseId pattern creator { login } requiresApprovingReviews requiresStatusChecks `+ruleSwitches+` }`)
 		}, twintest.Want{Actor: "owen", Payload: prdomain.BranchProtectionRuleCreated{Repo: world.RepoAPI, Pattern: pattern, Rule: tc.want}})
@@ -207,11 +209,11 @@ func TestUpdateRule(t *testing.T) {
 			made = mutate(f.fixture, "owen", updateRule, fmt.Sprintf(`branchProtectionRuleId: %q, clientMutationId: "u", %s`, id, step.input), `clientMutationId branchProtectionRule { id pattern }`)
 		}
 		if step.change == nil {
-			twintest.WantNothingAppended(t, f.tw, send)
+			twintest.WantNoWrite(t, f.tw, send)
 		} else {
 			step.change(&rule)
 			want := prdomain.BranchProtectionRuleEdited{Repo: world.RepoAPI, Pattern: pattern, NewPattern: step.newPattern, Rule: rule}
-			twintest.WantAppended(t, f.tw, send, twintest.Want{Actor: "owen", Payload: want})
+			twintest.WantWrites(t, f.tw, send, twintest.Want{Actor: "owen", Payload: want})
 			if step.newPattern != "" {
 				pattern = step.newPattern
 			}
@@ -220,7 +222,7 @@ func TestUpdateRule(t *testing.T) {
 			t.Errorf("%s: %v, want the rule %s on %s", step.input, made, id, pattern)
 		}
 	}
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		if gone := mutate(f.fixture, "owen", deleteRule, fmt.Sprintf(`branchProtectionRuleId: %q, clientMutationId: "d"`, id), `clientMutationId`); gone["clientMutationId"] != "d" {
 			t.Errorf("the deletion: %v", gone)
 		}
@@ -254,16 +256,16 @@ func TestMovedRuleKeepsItsPlace(t *testing.T) {
 }
 
 // TestRuleRefusals: what a rule can't be, over both mutations, with nothing
-// appended.
-func TestRuleRefusals(t *testing.T) { //nolint:funlen // one table
+// written.
+func TestRuleRefusals(t *testing.T) {
 	t.Parallel()
 	f := newRuleFixture(t)
 	// acme-ci posted a status and ran nothing, so who provides "posted" isn't known (B22).
-	f.append(fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"status_posted","payload":{"repo":"acme/api","sha":%q,"context":"posted","state":"success"}}
-{"actor":"frank","type":"app_registered","payload":{"slug":"frank-private","name":"Private App","owner":"frank","url":"https://example.test"}}
-{"actor":"owen","type":"app_registered","payload":{"slug":"blank","name":"Blank","owner":"acme"}}
-{"actor":"owen","type":"org_created","payload":{"login":"initech","name":"Initech"}}
-{"actor":"owen","type":"team_created","payload":{"org":"initech","name":"Movers","privacy":"closed"}}`, shaOf(f.fixture, "head")))
+	f.tell(write.By("acme-ci[bot]", prdomain.StatusPosted{Repo: "acme/api", SHA: shaOf(f.fixture, "head"), State: prdomain.StatusSuccess, Context: "posted"}),
+		write.By("frank", orgdomain.AppRegistered{Slug: "frank-private", Name: "Private App", Owner: "frank", URL: "https://example.test"}),
+		write.By("owen", orgdomain.AppRegistered{Slug: "blank", Name: "Blank", Owner: "acme"}),
+		write.By("owen", orgdomain.OrgCreated{Login: "initech", Name: "Initech"}),
+		write.By("owen", orgdomain.TeamCreated{Org: "initech", Name: "Movers", Privacy: orgdomain.TeamClosed}))
 	blank := ids.Node(ids.App, appDatabaseID(f.fixture, "blank"))
 	security := str(lookup(f.ask("owen", `{ organization(login: "acme") { team(slug: "security") { id } } }`).Data, "organization", "team", "id"))
 	movers := str(lookup(f.ask("owen", `{ organization(login: "initech") { team(slug: "movers") { id } } }`).Data, "organization", "team", "id"))
@@ -346,12 +348,11 @@ func TestWhoWritesRules(t *testing.T) {
 			deleteRule: fmt.Sprintf(`branchProtectionRuleId: %q`, rule),
 		}
 	}
-	const grant = `{"metadata":"read","administration":"write"}`
-	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"keeper","name":"Keeper","owner":"acme","url":"https://acme.test/keeper","permissions":` + grant + `}}
-{"actor":"owen","type":"app_installed","payload":{"app":"keeper","org":"acme","repository_selection":"all","permissions":` + grant + `}}`)
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"keeper","login":"keeper[bot]","installation":%d}}`, f.installationOn("keeper")))
+	f.tell(write.By("owen", orgdomain.AppRegistered{Slug: "keeper", Name: "Keeper", Owner: "acme", URL: "https://acme.test/keeper", Permissions: map[string]string{"administration": "write", "metadata": "read"}}),
+		write.By("owen", orgdomain.AppInstalled{App: "keeper", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"administration": "write", "metadata": "read"}}))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "keeper", Login: "keeper[bot]", Installation: f.installationOn("keeper")}))
 	const keeper = "token:keeper"
-	f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"elsewhere","login":"keeper[bot]","installation":%d,"repositories":["ops"]}}`, f.installationOn("keeper")))
+	f.tell(write.By("twin", orgdomain.TokenIssued{Token: "elsewhere", Login: "keeper[bot]", Installation: f.installationOn("keeper"), Repositories: []string{"ops"}}))
 	for field, input := range all(f.repo, id) {
 		wantRefused(t, f.fixture, "alice", field, input, typeForbidden, "alice does not have the correct permissions to execute `"+capitalise(field)+"`")
 		wantRefused(t, f.fixture, f.ruleReader("reads-"+strings.ToLower(field[:6]), `,"administration":"read"`), field, input, typeForbidden, integrationError)
@@ -359,7 +360,7 @@ func TestWhoWritesRules(t *testing.T) {
 	}
 	// An admin of the repository alone doesn't see acme's secret team, and so
 	// can't name it.
-	f.append(`{"actor":"owen","type":"collaborator_added","payload":{"repo":"acme/api","user":"dave","permission":"admin"}}`)
+	f.tell(write.By("owen", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dave", Permission: orgdomain.CreatorGrant}))
 	security := str(lookup(f.ask("owen", `{ organization(login: "acme") { team(slug: "security") { id } } }`).Data, "organization", "team", "id"))
 	wantRefused(t, f.fixture, "dave", updateRule, fmt.Sprintf(`branchProtectionRuleId: %q, bypassForcePushActorIds: [%q]`, id, security), typeNotFound, "Could not resolve to a node with the global id of '"+security+"'")
 	// erin doesn't see acme/ops.
@@ -371,7 +372,7 @@ func TestWhoWritesRules(t *testing.T) {
 	// The App does all three, as its bot, and may name itself.
 	self := ids.Node(ids.App, appDatabaseID(f.fixture, "keeper"))
 	var made map[string]any
-	twintest.WantAppended(t, f.tw, func() {
+	twintest.WantWrites(t, f.tw, func() {
 		made = mutate(f.fixture, keeper, createRule, fmt.Sprintf(`repositoryId: %q, pattern: "kept/*", bypassForcePushActorIds: [%q]`, f.repo, self),
 			`branchProtectionRule { id creator { login } bypassForcePushAllowances(first: 1) { nodes { actor { ... on App { slug } } } } }`)
 	}, twintest.Want{Actor: "keeper[bot]", Payload: prdomain.BranchProtectionRuleCreated{
@@ -381,16 +382,16 @@ func TestWhoWritesRules(t *testing.T) {
 	if obj(rule["creator"])["login"] != "keeper" || jsonString(t, obj(rule["bypassForcePushAllowances"])["nodes"]) != `[{"actor":{"slug":"keeper"}}]` {
 		t.Errorf("an App's rule: %v", rule)
 	}
-	twintest.Appended(t, f.tw, func() {
+	twintest.Wrote(t, f.tw, func() {
 		mutate(f.fixture, keeper, updateRule, fmt.Sprintf(`branchProtectionRuleId: %q, bypassForcePushActorIds: []`, rule["id"]), `clientMutationId`)
 		mutate(f.fixture, keeper, deleteRule, fmt.Sprintf(`branchProtectionRuleId: %q`, rule["id"]), `clientMutationId`)
 	})
 
 	// A private repository needs a plan (acme is on Free), and an archived one
 	// takes no writes.
-	f.append(`{"actor":"twin","type":"org_plan_set","payload":{"org":"acme","name":"free","space":976562499,"private_repos":10000,"seats":10}}`)
+	f.tell(write.By("twin", orgdomain.OrgPlanSet{Org: "acme", Name: "free", Space: 976562499, PrivateRepos: 10000, Seats: 10}))
 	wantRefused(t, f.fixture, "owen", createRule, all(ops, id)[createRule], typeForbidden, msgProtectionPlan)
-	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/api"}}`)
+	f.tell(write.By("owen", orgdomain.RepoArchived{Repo: "acme/api"}))
 	for field, input := range all(f.repo, id) {
 		wantRefused(t, f.fixture, "owen", field, input, typeNotImplemented, "not implemented: Mutation."+field+" in an archived repository")
 	}

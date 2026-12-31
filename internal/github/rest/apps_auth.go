@@ -4,10 +4,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 )
 
 // App authentication over REST (card 081, docs/server.md "Apps"): which
@@ -64,15 +64,15 @@ func (h *Handler) setPermissionHeader(hd http.Header, op string, c auth.Credenti
 // Permissions.Public) and none is captured but that of repos/get, where a token read a
 // public repository it wasn't given (org-apps 010). A private
 // repository it doesn't reach (another account's than its installation's,
-// or outside the repositories it was narrowed to: orgproj.Grant.Reaches) is
+// or outside the repositories it was narrowed to: orgdb.Grant.Reaches) is
 // a 404, as one it can't see, and a write to a public one the 403. A
 // conversation write (conversationWrite), a merge (mergeWrite) or a release's write (releaseWrite) also needs the repository to be one
-// a selected installation covers (orgproj.Reader.GrantCovers), and an App
-// REST can serve: commandEvent refuses one it can't, once the operation's own
+// a selected installation covers (orgdb.Reader.GrantCovers), and an App
+// REST can serve: commandWrite refuses one it can't, once the operation's own
 // checks have passed. It reports whether it answered.
 //
-// Lists across repositories need nothing here: the projection reads as the
-// token (orgproj.AccessKey), so they list only what it reaches (security
+// Lists across repositories need nothing here: the state reads as the
+// token (orgdb.AccessKey), so they list only what it reaches (security
 // review H2 and H3).
 func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *exchange, path string) bool {
 	g := x.cred.Installation
@@ -85,7 +85,7 @@ func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *ex
 		return true
 	}
 	owner, name, ok := repoOfPath(x.op.path, path)
-	var repo orgproj.Repo
+	var repo orgdb.Repo
 	var err error
 	if ok {
 		// Read as the token (r's context has it): a private repository it doesn't
@@ -103,15 +103,15 @@ func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *ex
 	reaches := err == nil && g.Reaches(repo.Owner.Login, repo.ID)
 	if reaches && (conversationWrite(x.op.id) || mergeWrite(x.op.id) || releaseWrite(x.op.id)) {
 		if reaches, err = h.reader.GrantCovers(r.Context(), g, repo); err != nil {
-			writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: x.op.id, Status: "500"})
+			writeFault(w, x.op.id, err)
 			return true
 		}
 		app, err := h.reader.AppBySlug(r.Context(), g.App)
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: x.op.id, Status: "500"})
+			writeFault(w, x.op.id, err)
 			return true
 		}
-		x.appUnrenderable = !renderable(app) // commandEvent refuses it
+		x.appUnrenderable = !renderable(app) // commandWrite refuses it
 	}
 	switch {
 	case err != nil || reaches:

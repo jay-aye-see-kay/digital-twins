@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -222,7 +222,7 @@ func (s *service) payloadRepo(ctx context.Context, x *exchange, p webhook.Payloa
 		x.pushRepository(repo, r)
 	}
 	o.set("repository", repo)
-	if r.Owner.Kind != orgproj.KindOrganization {
+	if r.Owner.Kind != orgdb.KindOrganization {
 		return nil
 	}
 	repo.set("custom_properties", customProperties(r))
@@ -235,7 +235,7 @@ func (s *service) payloadOrg(ctx context.Context, x *exchange, login string, o *
 	if err != nil {
 		return fmt.Errorf("payload organization: %w", err)
 	}
-	if org.Kind == orgproj.KindOrganization {
+	if org.Kind == orgdb.KindOrganization {
 		o.set("organization", x.orgSimple(org))
 	}
 	return nil
@@ -249,7 +249,7 @@ func (s *service) payloadSender(ctx context.Context, x *exchange, login string) 
 		read = s.reader.Bot
 	}
 	a, err := read(ctx, login)
-	if errors.Is(err, orgproj.ErrNotFound) {
+	if errors.Is(err, orgdb.ErrNotFound) {
 		return nil, x.notImplemented("a webhook whose sender is " + login + ", who has no account")
 	}
 	if err != nil {

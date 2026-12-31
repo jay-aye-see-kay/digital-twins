@@ -8,16 +8,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The rules of a branch and a ruleset's versions (card 229,
-// docs/rulesets.md#rest). What a rule the domain still refuses would look like is
+// docs/rulesets.md#rest). What a rule the check still refuses would look like is
 // tested beneath that, by the functions that show it. All believed.
 
 const apiBranchRules = "/repos/acme/api/rules/branches/"
@@ -33,12 +35,12 @@ func marshalled(t *testing.T, v any) string {
 
 // TestBranchRulesOfEveryType: each rule of each ruleset with the ruleset it is
 // of, two of one type uncombined, in both descriptions' shape.
-func TestBranchRulesOfEveryType(t *testing.T) { //nolint:funlen // a table
+func TestBranchRulesOfEveryType(t *testing.T) {
 	t.Parallel()
 	tr := newTranslator(t)
 	schemas := rulesetSchemas(t)
 	no := false
-	rules, err := branchRules(tr.repo, []prproj.Ruleset{
+	rules, err := branchRules(tr.repo, []prdb.Ruleset{
 		{ID: 7, Says: prdomain.Ruleset{Rules: prdomain.RulesetRules{
 			PullRequest: &prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Approvals: 1}},
 			Checks:      &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "ci"}}},
@@ -89,7 +91,7 @@ func TestBranchRulesOfEveryType(t *testing.T) { //nolint:funlen // a table
 			}
 		}
 	}
-	_, err = branchRules(tr.repo, []prproj.Ruleset{{Says: prdomain.Ruleset{Rules: prdomain.RulesetRules{PullRequest: &prdomain.PullRequestRule{
+	_, err = branchRules(tr.repo, []prdb.Ruleset{{Says: prdomain.Ruleset{Rules: prdomain.RulesetRules{PullRequest: &prdomain.PullRequestRule{
 		Reviews: prdomain.ReviewRule{Dismissers: &prdomain.ActorList{Apps: []string{"acme-reader"}}}}}}}},
 		tr.s.dismissersNamed(t.Context(), tr.x, auth.Viewer(world.Owner), tr.repo))
 	if got := tr.refused(err); !strings.Contains(got, "R42") {
@@ -103,8 +105,8 @@ func TestBranchRules(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	wantStatus(t, f.get(world.Owner, "/repos/acme/ops/rules/branches/main"), http.StatusForbidden, noRulesets)
-	f.append(onTeam)
-	f.append(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"guarded","rule":{}}}`)
+	f.tell(onTeam()...)
+	f.tell(write.By("owen", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "guarded"}))
 	for _, repo := range []string{"acme/api", "acme/ops"} {
 		f.madeRuleset(repo, trunk)
 		f.madeRuleset(repo, strings.NewReplacer(`"trunk"`, `"off"`, `"active"`, `"disabled"`).Replace(trunk))
@@ -151,7 +153,7 @@ func TestBranchRules(t *testing.T) {
 
 // TestRulesetHistory: a version for each write, the newest first, each as it
 // left the ruleset, and none once it is deleted.
-func TestRulesetHistory(t *testing.T) { //nolint:funlen // one ruleset, step by step
+func TestRulesetHistory(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	schemas := rulesetSchemas(t)
@@ -162,7 +164,7 @@ func TestRulesetHistory(t *testing.T) { //nolint:funlen // one ruleset, step by 
 	wantStatus(t, f.send(http.MethodPut, world.Owner, one, `{"name":"line","enforcement":"disabled"}`), http.StatusOK, "")
 	wantStatus(t, f.send(http.MethodPut, world.Owner, one, `{}`), http.StatusOK, "") // changes nothing, so is no version
 	last := f.send(http.MethodPut, world.Owner, one, `{"bypass_actors":[]}`).object(t)
-	f.append(`{"actor":"owen","type":"team_deleted","payload":{"org":"acme","team":"engineering"}}`)
+	f.tell(write.By("owen", orgdomain.TeamDeleted{Org: "acme", Team: "engineering"}))
 
 	history := one + "/history"
 	list := f.get(world.Owner, history)
@@ -216,7 +218,7 @@ func TestRulesetHistory(t *testing.T) { //nolint:funlen // one ruleset, step by 
 func TestRulesetHistoryViewers(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(onTeam)
+	f.tell(onTeam()...)
 	for _, repo := range []string{"acme/api", "acme/ops"} {
 		one := f.madeRuleset(repo, trunk)
 		_, id, _ := strings.Cut(one, "rulesets/")
@@ -236,9 +238,9 @@ func TestRulesetHistoryViewers(t *testing.T) {
 	}
 
 	for slug, grant := range map[string]string{"ruler": "write", "looker": "read"} {
-		f.append(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme","permissions":{"administration":%[2]q,"metadata":"read"}}}
-{"actor":"owen","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"selected","repositories":["api"],"permissions":{"administration":%[2]q,"metadata":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"%[1]s-token","login":"%[1]s[bot]"}}`, slug, grant))
+		f.tell(write.By("owen", orgdomain.AppRegistered{Slug: slug, Name: slug, Owner: "acme", Permissions: map[string]string{"administration": grant, "metadata": "read"}}),
+			write.By("owen", orgdomain.AppInstalled{App: slug, Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"api"}, Permissions: map[string]string{"administration": grant, "metadata": "read"}}),
+			write.By("twin", orgdomain.TokenIssued{Token: slug + "-token", Login: slug + "[bot]"}))
 	}
 	const ruler, looker = "token:ruler-token", "token:looker-token"
 	one := f.madeRuleset("acme/api", strings.Replace(trunk, "trunk", "shared", 1))
@@ -257,18 +259,18 @@ func TestRulesetHistoryViewers(t *testing.T) {
 func TestRulesetVersionDismissers(t *testing.T) {
 	t.Parallel()
 	x := &exchange{api: "http://twin.test"}
-	version := func(l prdomain.ActorList, ids ...int64) prproj.RulesetVersion {
-		return prproj.RulesetVersion{DismisserIDs: ids, Ruleset: prproj.Ruleset{Says: prdomain.Ruleset{
+	version := func(l prdomain.ActorList, ids ...int64) prdb.RulesetVersion {
+		return prdb.RulesetVersion{DismisserIDs: ids, Ruleset: prdb.Ruleset{Says: prdomain.Ruleset{
 			Rules: prdomain.RulesetRules{PullRequest: &prdomain.PullRequestRule{Reviews: prdomain.ReviewRule{Dismissers: &l}}}}}}
 	}
-	o, err := x.rulesetState(orgproj.Repo{}, version(prdomain.ActorList{Users: []string{"bob"}, Teams: []string{"gone"}}, 3, 4))
+	o, err := x.rulesetState(orgdb.Repo{}, version(prdomain.ActorList{Users: []string{"bob"}, Teams: []string{"gone"}}, 3, 4))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := marshalled(t, o); !strings.Contains(got, `"allowed_actors":[{"id":3,"type":"User"},{"id":4,"type":"Team"}]`) {
 		t.Error(got)
 	}
-	if _, err := x.rulesetState(orgproj.Repo{}, version(prdomain.ActorList{Apps: []string{"mender"}}, 5)); err == nil || !strings.Contains(x.problem.message, "R42") {
+	if _, err := x.rulesetState(orgdb.Repo{}, version(prdomain.ActorList{Apps: []string{"mender"}}, 5)); err == nil || !strings.Contains(x.problem.message, "R42") {
 		t.Errorf("an App: %v", err)
 	}
 }

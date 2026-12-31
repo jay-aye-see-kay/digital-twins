@@ -8,26 +8,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // script posts a fault rule, which must be accepted, and returns its ID.
 func (f *fixture) script(rule string) int64 {
 	f.t.Helper()
-	r := f.do(http.MethodPost, "/_twin/faults", "", rule)
+	r := f.do(http.MethodPost, "/__control/faults", "", rule)
 	if r.status != http.StatusOK {
 		f.t.Fatalf("script %s: %d %s", rule, r.status, r.body)
 	}
-	var out struct {
-		Appended []struct {
-			Seq int64 `json:"seq"`
-		} `json:"appended"`
-	}
-	if err := json.Unmarshal([]byte(r.body), &out); err != nil || len(out.Appended) != 1 {
-		f.t.Fatalf("script answer %s: %v", r.body, err)
-	}
-	return out.Appended[0].Seq
+	rules := f.faults() // which is what the answer has too, the new one last
+	return rules[len(rules)-1].ID
 }
 
 type faultState struct {
@@ -39,7 +33,7 @@ type faultState struct {
 
 func (f *fixture) faults() []faultState {
 	f.t.Helper()
-	r := f.do(http.MethodGet, "/_twin/faults", "", "")
+	r := f.do(http.MethodGet, "/__control/faults", "", "")
 	var out struct {
 		Rules []faultState `json:"rules"`
 	}
@@ -216,7 +210,7 @@ func TestFaultWindowsAndMatching(t *testing.T) {
 	if got := statuses(3, get("/repos/acme/api/pulls?per_page=1")); got != "502 502 200" {
 		t.Errorf("next two (query ignored): %s", got)
 	}
-	f.do(http.MethodDelete, "/_twin/faults", "", "")
+	f.do(http.MethodDelete, "/__control/faults", "", "")
 	if fs := f.faults(); len(fs) != 0 {
 		t.Fatalf("cleared: %+v", fs)
 	}
@@ -235,7 +229,7 @@ func TestFaultWindowsAndMatching(t *testing.T) {
 	if len(fs) != 2 || fs[0].ID != older || fs[0].Matched != 6 || fs[0].Fired != 4 || fs[1].ID != newer || fs[1].Matched != 7 || fs[1].Fired != 0 {
 		t.Errorf("rule states %+v", fs)
 	}
-	f.do(http.MethodDelete, "/_twin/faults", "", "")
+	f.do(http.MethodDelete, "/__control/faults", "", "")
 
 	// The nth GraphQL call of an operation; other operations aren't counted.
 	f.script(`{"operation":"Repo","after":1,"times":1,"effect":"timeout"}`)
@@ -245,24 +239,6 @@ func TestFaultWindowsAndMatching(t *testing.T) {
 	}
 	if got := statuses(2, other) + " " + statuses(1, func() reply { return f.query("alice-token", repoQuery) }) + " " + statuses(2, named); got != "200 200 200 502 200" {
 		t.Errorf("nth operation: %s", got)
-	}
-}
-
-// TestScheduledFaultRule checks a rule dated after the clock's now: it isn't
-// in force, or counting, until the clock reaches it.
-func TestScheduledFaultRule(t *testing.T) {
-	t.Parallel()
-	f := newManual(t)
-	f.do(http.MethodPost, "/_twin/faults", "", `{"at":"2026-01-01T00:02:00Z","path":"/repos/acme/web/pulls","times":1,"effect":"bad_gateway"}`)
-	if r := f.do(http.MethodGet, "/repos/acme/web/pulls", "alice-token", ""); r.status != http.StatusOK {
-		t.Errorf("before the rule: %d", r.status)
-	}
-	if fs := f.faults(); len(fs) != 0 {
-		t.Errorf("listed early: %+v", fs)
-	}
-	f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"60s"}`)
-	if r := f.do(http.MethodGet, "/repos/acme/web/pulls", "alice-token", ""); r.status != http.StatusBadGateway {
-		t.Errorf("once due: %d", r.status)
 	}
 }
 
@@ -282,79 +258,16 @@ func TestFaultControlErrors(t *testing.T) {
 		`{"path":"/x","effect":"timeout","times":0}`:                   http.StatusUnprocessableEntity,
 		`{"path":"/**/x","effect":"timeout"}`:                          http.StatusUnprocessableEntity,
 		`{"operation":"Q","method":"GET","effect":"timeout"}`:          http.StatusUnprocessableEntity,
-		`{"at":"2025-01-01T00:00:00Z","path":"/x","effect":"timeout"}`: http.StatusUnprocessableEntity,
+		`{"at":"2027-01-01T00:00:00Z","path":"/x","effect":"timeout"}`: http.StatusBadRequest, // nothing is dated ahead
 	} {
-		if r := f.do(http.MethodPost, "/_twin/faults", "", body); r.status != status {
+		if r := f.do(http.MethodPost, "/__control/faults", "", body); r.status != status {
 			t.Errorf("%s: %d %s, want %d", body, r.status, r.body, status)
 		}
 	}
 	// Only the harness scripts faults.
-	line := `{"actor":"alice","type":"fault_scripted","payload":{"path":"/x","effect":"timeout"}}`
-	if r := f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity {
-		t.Errorf("a user scripting a fault: %d %s", r.status, r.body)
-	}
-	if r := f.do(http.MethodPut, "/_twin/faults", "", ""); r.status != http.StatusMethodNotAllowed || r.header.Get("Allow") != "DELETE, GET, POST" {
+	f.refuses(write.By("alice", faults.FaultScripted{Path: "/x", Effect: faults.Timeout}), "only the harness")
+	if r := f.do(http.MethodPut, "/__control/faults", "", ""); r.status != http.StatusMethodNotAllowed || r.header.Get("Allow") != "DELETE, GET, POST" {
 		t.Errorf("PUT: %d %q", r.status, r.header.Get("Allow"))
-	}
-}
-
-// TestSeedCarryingFaultsReplays runs one script of requests against a twin
-// whose faults were scripted live, then against a twin built from its saved
-// events, and against a second twin from the same seed: every answer, in
-// order, is the same, because the rules are in the log and the calls are
-// counted in the order the twin serialises them.
-func TestSeedCarryingFaultsReplays(t *testing.T) {
-	t.Parallel()
-	script := func(f *fixture) []string {
-		out := make([]string, 0, 12)
-		for i := range 4 {
-			for _, r := range []reply{
-				f.do(http.MethodGet, "/repos/acme/web/pulls", "alice-token", ""),
-				f.query("bob-token", repoQuery),
-				f.do(http.MethodGet, "/repos/acme/api/pulls", "", ""),
-			} {
-				out = append(out, fmt.Sprintf("%d %d %s %s", i, r.status, r.header.Get("Retry-After"), r.body))
-			}
-		}
-		return out
-	}
-
-	live := newManual(t)
-	for _, rule := range []string{
-		`{"path":"/repos/{owner}/{repo}/pulls","after":1,"times":2,"effect":"secondary_rate_limit"}`,
-		`{"operation":"Repo","after":2,"effect":"primary_rate_limit"}`,
-		`{"method":"GET","path":"/repos/**","times":1,"effect":"service_unavailable"}`,
-		`{"operation":"Repo","after":1,"times":1,"effect":"graphql_error","error":{"path":"repository.name"}}`,
-		`{"operation":"Repo","effect":"query_timeout","over_nodes":0}`,
-	} {
-		live.script(rule)
-	}
-	saved := live.do(http.MethodGet, "/_twin/events", "", "").body
-	if strings.Count(saved, `"type":"fault_scripted"`) != 5 {
-		t.Fatalf("saved events don't carry the rules:\n%s", saved)
-	}
-	want := script(live)
-	faulted := 0
-	for _, w := range want {
-		if !strings.Contains(w, " 200 ") {
-			faulted++
-		}
-	}
-	if faulted < 4 {
-		t.Fatalf("the script met too few faults to mean anything: %q", want)
-	}
-
-	for run := range 2 {
-		clk, err := clock.NewManual(start())
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := script(serveTwin(t, "", []byte(saved), twin.Config{Clock: clk}))
-		for i := range want {
-			if got[i] != want[i] {
-				t.Errorf("run %d, answer %d:\n got %s\nwant %s", run, i, got[i], want[i])
-			}
-		}
 	}
 }
 
@@ -363,15 +276,11 @@ func TestSeedCarryingFaultsReplays(t *testing.T) {
 func TestFaultNamesABotsInstallation(t *testing.T) {
 	t.Parallel()
 	f := newManual(t)
-	r := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"alice","type":"app_registered","payload":{"slug":"ci","name":"CI","owner":"acme"}}
-{"actor":"alice","type":"app_installed","payload":{"app":"ci","org":"acme","repository_selection":"all","permissions":{"pull_requests":"read"}}}
-{"actor":"twin","type":"token_issued","payload":{"token":"ci-token","login":"ci[bot]"}}
-`)
-	if r.status != http.StatusOK {
-		t.Fatalf("seed the App: %d %s", r.status, r.body)
-	}
+	f.tell(write.By("alice", orgdomain.AppRegistered{Slug: "ci", Name: "CI", Owner: "acme"}),
+		write.By("alice", orgdomain.AppInstalled{App: "ci", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"pull_requests": "read"}}),
+		write.By("twin", orgdomain.TokenIssued{Token: "ci-token", Login: "ci[bot]"}))
 	f.script(`{"operation":"Repo","effect":"primary_rate_limit"}`)
-	// The App is event 10, so its bot is 10; the installation is 11.
+	// The App is write 10, so its bot is 10; the installation is 11.
 	if r := f.query("ci-token", repoQuery); r.body != `{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded for installation ID 11."}]}` {
 		t.Errorf("bot: %d %s", r.status, r.body)
 	}
@@ -383,15 +292,15 @@ func TestFaultNamesABotsInstallation(t *testing.T) {
 func TestFaultRulesDontStepTheClock(t *testing.T) {
 	t.Parallel()
 	f := newStep(t)
-	before := f.do(http.MethodGet, "/_twin/clock", "", "").body
+	before := f.do(http.MethodGet, "/__control/clock", "", "").body
 	f.script(`{"path":"/user","effect":"timeout"}`)
-	f.do(http.MethodDelete, "/_twin/faults", "", "")
-	if after := f.do(http.MethodGet, "/_twin/clock", "", "").body; after != before {
+	f.do(http.MethodDelete, "/__control/faults", "", "")
+	if after := f.do(http.MethodGet, "/__control/clock", "", "").body; after != before {
 		t.Errorf("clock moved: %s, then %s", before, after)
 	}
-	r := f.do(http.MethodPost, "/_twin/events", "", `{"actor":"alice","type":"user_profile_changed","payload":{"login":"alice","name":"A"}}`)
-	if r.status != http.StatusOK || f.do(http.MethodGet, "/_twin/clock", "", "").body == before {
-		t.Errorf("a GitHub write should still step the clock: %d %s", r.status, r.body)
+	f.tell(write.By("alice", orgdomain.UserProfileChanged{Login: "alice", Name: new("A")}))
+	if f.do(http.MethodGet, "/__control/clock", "", "").body == before {
+		t.Error("a GitHub write should still step the clock")
 	}
 }
 
@@ -416,7 +325,7 @@ func TestRepositoryCreationLimit(t *testing.T) {
 		t.Errorf("after the limit: %d %s", got.status, got.body)
 	}
 	// It is GraphQL's alone.
-	if r := f.do(http.MethodPost, "/_twin/faults", "", `{"path":"/user/repos","effect":"repository_creation_limit"}`); r.status != http.StatusUnprocessableEntity {
+	if r := f.do(http.MethodPost, "/__control/faults", "", `{"path":"/user/repos","effect":"repository_creation_limit"}`); r.status != http.StatusUnprocessableEntity {
 		t.Errorf("a REST rule: %d %s", r.status, r.body)
 	}
 }

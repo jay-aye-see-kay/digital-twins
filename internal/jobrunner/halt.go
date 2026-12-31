@@ -84,8 +84,7 @@ func (j *running) watch(ctx context.Context) (unwatch func()) {
 		defer close(done)
 		after, err := t.seq(ctx)
 		for err == nil && ctx.Err() == nil {
-			const patience = 60 // seconds
-			if !t.until(ctx, after, patience, "workflow_run_cancel_requested", "check_run_updated") {
+			if !t.until(ctx, after, time.Minute) {
 				continue
 			}
 			var next int64
@@ -120,7 +119,7 @@ func (j *running) progress(ctx context.Context) {
 		case i == len(j.ran)-1:
 			step.Status, step.Conclusion = "in_progress", ""
 		case s.conclusion != skipped:
-			step.Log = j.logOf(ctx, s)
+			step.Log = logOf(j.mask(s.log.String()))
 		}
 		r.Steps = append(r.Steps, step)
 	}

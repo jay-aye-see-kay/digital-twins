@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
@@ -29,8 +29,8 @@ func acmeWithAPI() *story.World {
 // A pull request is told from the branch that holds its commits. Commits carry
 // the content of the files they change, because the changed files, the
 // patches and where review comments sit are derived from it. Everything is
-// validated by the log, as for the organisation domain: a review on a line
-// that isn't in the diff, or an approval by the author, fails the story.
+// checked, as for the organisation domain: a review on a line that isn't in the diff, or an
+// approval by the author, fails the story.
 func ExampleRepo_pullRequest() {
 	w := acmeWithAPI()
 	api := w.Repo("acme/api").By("alice")

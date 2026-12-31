@@ -2,14 +2,13 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // GitHub's own limits the harness may set (card 076): the organisation
-// invitation rate limit and lifetime, an invitation_limits_set event.
+// invitation rate limit and lifetime, an invitation_limits_set write.
 
 // limitsJSON is the limits in force.
 type limitsJSON struct {
@@ -20,25 +19,21 @@ type limitsJSON struct {
 	InvitationLifetime int `json:"invitation_lifetime"`
 }
 
-// setLimitsRequest is the limits to change, and optionally when.
-type setLimitsRequest struct {
-	At                  *string `json:"at,omitempty"`
-	InvitationRateLimit *int    `json:"invitation_rate_limit,omitempty"`
-	InvitationLifetime  *int    `json:"invitation_lifetime,omitempty"`
-}
-
 const wantLimits = `limits, such as {"invitation_rate_limit": 3, "invitation_lifetime": 60}`
 
-func setLimits(body *json.Decoder) (*string, eventlog.Payload, error) {
-	var req setLimitsRequest
-	err := body.Decode(&req)
-	return req.At, orgdomain.InvitationLimitsSet{RateLimit: req.InvitationRateLimit, Lifetime: req.InvitationLifetime}, err //nolint:wrapcheck // control.Causes says what it is
+type setLimitsRequest struct {
+	InvitationRateLimit *int `json:"invitation_rate_limit"`
+	InvitationLifetime  *int `json:"invitation_lifetime"`
+}
+
+func setLimits(req setLimitsRequest) (write.Payload, error) {
+	return orgdomain.InvitationLimitsSet{RateLimit: req.InvitationRateLimit, Lifetime: req.InvitationLifetime}, nil
 }
 
 func (c *ownControl) limits(ctx context.Context) (any, error) {
 	rate, life, err := c.twin.InvitationLimits(ctx)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
+		return nil, err
 	}
 	return limitsJSON{InvitationRateLimit: rate, InvitationLifetime: life}, nil
 }

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
@@ -81,7 +81,7 @@ func TestASoundPayloadIsCheckedOnce(t *testing.T) {
 	}
 	// Sent through an installation it is another payload, and this one is wrong:
 	// it has no installation. It is as wrong the second time.
-	through := webhook.Payload{Event: "thing", Action: "made", Installation: &orgproj.Installation{}}
+	through := webhook.Payload{Event: "thing", Action: "made", Installation: &orgdb.Installation{}}
 	for range 2 {
 		if got := render(v, thingAt{here, "1"}, through, true); len(got) != 1 || !strings.Contains(got[0], "has the installation") {
 			t.Errorf("a payload without its installation: %q", got)

@@ -1,6 +1,7 @@
 package pipedomain
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -68,9 +69,9 @@ func TestSlugs(t *testing.T) {
 // -3, and so on". A slug that was given is no such case.
 func TestSlugThatIsTaken(t *testing.T) {
 	t.Parallel()
-	taken := Taken{Names: map[string]bool{"Hello there friend": true}, Slugs: map[string]bool{"hello-there-friend": true, "a": true, "a-1": true, "a-2": true, "b-1": true}}
 	long := strings.Repeat("x", maxSlug)
-	taken.Slugs[long] = true
+	slugs := []string{"hello-there-friend", "a", "a-1", "a-2", "b-1", long}
+	taken := Taken{slug: func(slug string) bool { return slices.Contains(slugs, slug) }}
 	for _, c := range []struct {
 		given      *string
 		name, want string

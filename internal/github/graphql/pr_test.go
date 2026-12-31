@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // The pull request domain over GraphQL (card 018), against the base world
@@ -144,7 +146,7 @@ func TestPullRequestScalars(t *testing.T) {
 	if ms["title"] != "v1.1" || ms["state"] != "OPEN" || ms["closed"] != false || ms["url"] != "https://github.com/acme/api/milestone/2" || obj(ms["creator"])["login"] == "" {
 		t.Errorf("milestone %v", ms)
 	}
-	// IDs: a node ID with the repository's, a database ID that is the event's
+	// IDs: a node ID with the repository's, a database ID that is the write's
 	// sequence, a string BigInt.
 	id, dbid := str(pr["id"]), num(pr["databaseId"])
 	if !strings.HasPrefix(id, "PR_k") {
@@ -195,7 +197,7 @@ func TestMergedClosedAndDraftPullRequests(t *testing.T) {
 func TestLockedPullRequest(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"bob","type":"issue_locked","payload":{"repo":"acme/api","number":3,"reason":"too heated"}}`)
+	f.tell(write.By("bob", prdomain.IssueLocked{Repo: "acme/api", Number: 3, Reason: "too heated"}))
 	f.ask("alice", `{ `+api3+`{ locked activeLockReason } } }`).
 		want(t, `{"repository":{"pullRequest":{"locked":true,"activeLockReason":"TOO_HEATED"}}}`)
 }
@@ -543,13 +545,13 @@ func TestPositionalPagingUnderChange(t *testing.T) {
 		field: `{ ` + api3 + `{ labels(%s) { totalCount nodes { name } pageInfo { hasNextPage endCursor } } } } }`}
 	// Give the pull request a second and third label, created before "feature"
 	// and after it: bug (42) is older than feature, docs (44) newer.
-	f.append(`{"actor":"alice","type":"issue_labeled","payload":{"repo":"acme/api","number":3,"label":"docs"}}`)
+	f.tell(write.By("alice", prdomain.IssueLabeled{Repo: "acme/api", Number: 3, Label: "docs"}))
 	if got := p.next(); !slices.Equal(got, []string{"feature"}) || !p.hasNext || p.cursor != "MQ" {
 		t.Fatalf("page 1: %v next %v cursor %q", got, p.hasNext, p.cursor)
 	}
 	// "bug" was created before "feature": it takes position 1, the rest move
 	// down, and the next page after position 1 is "feature" again.
-	f.append(`{"actor":"alice","type":"issue_labeled","payload":{"repo":"acme/api","number":3,"label":"bug"}}`)
+	f.tell(write.By("alice", prdomain.IssueLabeled{Repo: "acme/api", Number: 3, Label: "bug"}))
 	var rest []string
 	for p.hasNext {
 		rest = append(rest, p.next()...)
@@ -587,7 +589,7 @@ func TestKeyedPagingUnderChange(t *testing.T) {
 		f := newBase(t)
 		p := pagerOf(t, f, "comments", "body")
 		first := p.next()
-		f.append(`{"actor":"erin","type":"issue_comment_posted","payload":{"repo":"acme/api","number":3,"body":"one more"}}`)
+		f.tell(write.By("erin", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 3, Body: "one more"}))
 		got := drain(p, first)
 		if len(got) != 3 || got[2] != "one more" || p.total != 3 {
 			t.Errorf("comments %v total %v: want the new comment last, once", got, p.total)
@@ -598,7 +600,7 @@ func TestKeyedPagingUnderChange(t *testing.T) {
 		f := newBase(t)
 		p := pagerOf(t, f, "reviews", "databaseId")
 		first := p.next()
-		f.append(`{"actor":"owen","type":"review_submitted","payload":{"repo":"acme/api","number":3,"state":"commented","body":"late"}}`)
+		f.tell(write.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Body: "late"}))
 		got := drain(p, first)
 		if len(got) != 7 || p.total != 7 {
 			t.Errorf("reviews %v total %v: want seven, once each", got, p.total)
@@ -612,7 +614,7 @@ func TestKeyedPagingUnderChange(t *testing.T) {
 		f := newBase(t)
 		p := pagerOf(t, f, "reviewThreads", "id")
 		first := p.next()
-		f.append(`{"actor":"owen","type":"review_submitted","payload":{"repo":"acme/api","number":3,"state":"commented","comments":[{"path":"config_test.go","line":3,"body":"a new thread"}]}}`)
+		f.tell(write.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Path: "config_test.go", Line: 3, Body: "a new thread"}}}))
 		got := drain(p, first)
 		if len(got) != 5 || p.total != 5 {
 			t.Errorf("threads %v total %v: want the new thread last, once", got, p.total)
@@ -621,10 +623,10 @@ func TestKeyedPagingUnderChange(t *testing.T) {
 	t.Run("reactions", func(t *testing.T) {
 		t.Parallel()
 		f := newBase(t)
-		f.append(`{"actor":"owen","type":"reaction_added","payload":{"repo":"acme/api","number":3,"subject":"issue","content":"heart"}}`)
+		f.tell(write.By("owen", prdomain.ReactionAdded{Repo: "acme/api", Number: 3, Subject: prdomain.OnIssue, Content: prdomain.Heart}))
 		p := pagerOf(t, f, "reactions", "content")
 		first := p.next()
-		f.append(`{"actor":"dana","type":"reaction_added","payload":{"repo":"acme/api","number":3,"subject":"issue","content":"rocket"}}`)
+		f.tell(write.By("dana", prdomain.ReactionAdded{Repo: "acme/api", Number: 3, Subject: prdomain.OnIssue, Content: prdomain.Rocket}))
 		got := drain(p, first)
 		if !slices.Equal(got, []string{"EYES", "HEART", "ROCKET"}) || p.total != 3 {
 			t.Errorf("reactions %v total %v", got, p.total)
@@ -646,7 +648,7 @@ func TestNestedPagingUnderChange(t *testing.T) {
 		t.Fatalf("the first thread has two comments: %s", r.Raw)
 	}
 	// A reply by someone else arrives while the consumer is between pages.
-	f.append(fmt.Sprintf(`{"actor":"owen","type":"review_submitted","payload":{"repo":"acme/api","number":3,"state":"commented","comments":[{"reply_to":%v,"body":"third"}]}}`, int64(num(root))))
+	f.tell(write.By("owen", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 3, State: prdomain.Commented, Comments: []prdomain.InlineComment{{Body: "third", ReplyTo: int64(num(root))}}}))
 	r = f.ask("alice", fmt.Sprintf(q, fmt.Sprintf("first: 5, after: %q", cursor)))
 	conn = lookup(r.Data, "repository", "pullRequest", "reviewThreads", "nodes", 0, "comments")
 	if got := arr(lookup(conn, "nodes")); len(got) != 2 || lookup(got[1], "body") != "third" || num(lookup(conn, "totalCount")) != 3 {
@@ -713,7 +715,7 @@ func syncSince(t *testing.T, f *fixture, since string) (numbers []float64, windo
 // The card's realistic incremental sync (docs/initial-brief.md): pull requests
 // ordered by update time, newest first, read until one is older than the last
 // run, each with its reviews, comments, review threads and commits. Run twice,
-// with events between, the second run finds exactly what changed.
+// with writes between, the second run finds exactly what changed.
 func TestIncrementalSyncQuery(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -722,9 +724,9 @@ func TestIncrementalSyncQuery(t *testing.T) {
 		t.Fatalf("the first run read %v (newest %q), want all twelve", all, mark)
 	}
 	// Three things happen: a comment, an approval and a push.
-	f.append(`{"actor":"erin","type":"issue_comment_posted","payload":{"repo":"acme/api","number":8,"body":"late question"}}
-{"actor":"bob","type":"review_submitted","payload":{"repo":"acme/api","number":11,"state":"approved","body":"ship it"}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"request-logging","commits":[{"message":"Log the status too","files":[{"path":"logging_status.go","content":"package api\n"}]}]}}`)
+	f.tell(write.By("erin", prdomain.IssueCommentPosted{Repo: "acme/api", Number: 8, Body: "late question"}),
+		write.By("bob", prdomain.ReviewSubmitted{Repo: "acme/api", Number: 11, State: prdomain.Approved, Body: "ship it"}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "request-logging", Commits: []prdomain.PushedCommit{{Message: "Log the status too", Files: []prdomain.File{{Path: "logging_status.go", Content: "package api\n"}}}}}))
 	changed, _ := syncSince(t, f, mark)
 	slices.Sort(changed)
 	if want := []float64{7, 8, 11}; !slices.Equal(changed, want) {
@@ -839,7 +841,7 @@ func TestPullRequestNodes(t *testing.T) {
 	}
 }
 
-// reviewDecision is what the projection's reviews system computed: under
+// reviewDecision is what the state's reviews system computed: under
 // acme/api's rule, api#3's approval went stale and dana's doesn't count;
 // without a rule, bob's approval of ops#2 is the verdict and billing#1's
 // comments leave it null. mergeable is the twin's test merge's (card 031).
@@ -857,7 +859,7 @@ func TestReviewDecisionAndMergeability(t *testing.T) {
 }
 
 // mergeStateStatus follows mergeable, the base's rule and reviewDecision
-// (prproj.Pull.MergeState).
+// (prdb.Pull.MergeState).
 func TestMergeStateStatus(t *testing.T) {
 	t.Parallel()
 	f := readBase(t)
@@ -917,7 +919,7 @@ func TestPotentialMergeCommit(t *testing.T) {
 		want(t, `{"repository":{"pullRequest":{"potentialMergeCommit":null}}}`)
 }
 
-// latestReviews and latestOpinionatedReviews (prproj.LatestReviews), and the
+// latestReviews and latestOpinionatedReviews (prdb.LatestReviews), and the
 // edit and publish times of reviews and comments.
 func TestLatestReviewsAndEdits(t *testing.T) {
 	t.Parallel()
@@ -943,19 +945,19 @@ func TestLatestReviewsAndEdits(t *testing.T) {
 
 	// An edit sets lastEditedAt; a title edit doesn't, a body edit does.
 	ids := f.ask("alice", `{ `+api3+`{ reviews(first: 1) { nodes { databaseId author { login } } } comments(first: 1) { nodes { databaseId author { login } } } } } }`)
-	node := func(conn string) (string, string) {
+	node := func(conn string) (int64, string) {
 		n := lookup(ids.Data, "repository", "pullRequest", conn, "nodes", 0)
-		return jsonString(t, lookup(n, "databaseId")), str(lookup(n, "author", "login"))
+		return int64(num(lookup(n, "databaseId"))), str(lookup(n, "author", "login"))
 	}
 	rid, rby := node("reviews")
 	cid, cby := node("comments")
-	f.append(`{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/api","number":3,"title":"Renamed"}}`)
+	f.tell(write.By("alice", prdomain.PREdited{Repo: "acme/api", Number: 3, Title: new("Renamed")}))
 	if r := f.ask("alice", `{ `+api3+`{ lastEditedAt } } }`); !strings.Contains(r.Raw, `"lastEditedAt":null`) {
 		t.Errorf("a title edit set lastEditedAt: %s", r.Raw)
 	}
-	f.append(`{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/api","number":3,"body":"New body."}}
-{"actor":"` + rby + `","type":"review_edited","payload":{"repo":"acme/api","number":3,"review":` + rid + `,"body":"Edited."}}
-{"actor":"` + cby + `","type":"issue_comment_edited","payload":{"repo":"acme/api","number":3,"comment":` + cid + `,"body":"Edited."}}`)
+	f.tell(write.By("alice", prdomain.PREdited{Repo: "acme/api", Number: 3, Body: new("New body.")}),
+		write.By(rby, prdomain.ReviewEdited{Repo: "acme/api", Number: 3, Review: rid, Body: "Edited."}),
+		write.By(cby, prdomain.IssueCommentEdited{Repo: "acme/api", Number: 3, Comment: cid, Body: "Edited."}))
 	r := f.ask("alice", `{ `+api3+`{ lastEditedAt reviews(first: 1) { nodes { body lastEditedAt } } comments(first: 1) { nodes { lastEditedAt } } } } }`)
 	if len(r.Errors) != 0 || strings.Contains(r.Raw, "null") || !strings.Contains(r.Raw, `"body":"Edited."`) {
 		t.Errorf("after the edits: %s", r.Raw)
@@ -997,7 +999,7 @@ func TestPullRequestConstants(t *testing.T) {
 	for _, payload := range prPayloads() {
 		for _, field := range payload.fields {
 			if why, bad := forbidden[field]; bad {
-				t.Errorf("event %s has a %s field, which is %s: make the constant in convert_pr.go read the projection", payload.typ, field, why)
+				t.Errorf("write %s has a %s field, which is %s: make the constant in convert_pr.go read the state", payload.typ, field, why)
 			}
 		}
 	}
@@ -1028,9 +1030,9 @@ func TestHeadlines(t *testing.T) {
 func TestPullFilesRenamedAndBinary(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.append(`{"actor":"owen","type":"commits_pushed","payload":{"repo":"acme/api","branch":"main","commits":[{"message":"Add notes","files":[{"path":"notes.txt","content":"one\ntwo\nthree\n"}]}]}}
-{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"move-notes","from":"main","commits":[{"message":"Move the notes","files":[{"path":"notes.txt","delete":true},{"path":"docs/notes.txt","content":"one\ntwo\nthree\nfour\n"},{"path":"logo.png","content_base64":"iVBORw0KGgoAAAAA"}]}]}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Move the notes","base":"main","head":"move-notes"}}`)
+	f.tell(write.By("owen", prdomain.CommitsPushed{Repo: "acme/api", Branch: "main", Commits: []prdomain.PushedCommit{{Message: "Add notes", Files: []prdomain.File{{Path: "notes.txt", Content: "one\ntwo\nthree\n"}}}}}),
+		write.By("alice", prdomain.CommitsPushed{Repo: "acme/api", Branch: "move-notes", From: "main", Commits: []prdomain.PushedCommit{{Message: "Move the notes", Files: []prdomain.File{{Path: "notes.txt", Delete: true}, {Path: "docs/notes.txt", Content: "one\ntwo\nthree\nfour\n"}, {Path: "logo.png", ContentBase64: "iVBORw0KGgoAAAAA"}}}}}),
+		write.By("alice", prdomain.PROpened{Repo: "acme/api", Title: "Move the notes", Base: "main", Head: "move-notes"}))
 	f.ask("alice", `{ repository(owner: "acme", name: "api") { pullRequest(number: 15) { changedFiles files(first: 10) { totalCount nodes { path changeType additions deletions } } } } }`).
 		wantData(t, `{"repository":{"pullRequest":{"changedFiles":2,"files":{"totalCount":2,"nodes":[
 			{"path":"docs/notes.txt","changeType":"RENAMED","additions":1,"deletions":0},
