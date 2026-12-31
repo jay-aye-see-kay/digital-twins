@@ -18,7 +18,7 @@ import (
 )
 
 // version is of what a package's run writes and of its key.
-const version = "1"
+const version = "2"
 
 // target is one mutant, or the unmutated twin, and the packages run on it.
 type target struct {
@@ -205,20 +205,11 @@ func (h *harness) target(ctx context.Context, m mutant) (*target, error) {
 	return t, nil
 }
 
-// testArgs are the suite's own flags.
-func (h *harness) testArgs() []string {
-	args := []string{"-agreement.exhaustive"}
-	if h.whole {
-		args = append(args, "-agreement.fresh")
-	}
-	return args
-}
-
 // key is what decides a package's cells and output, but for the files it opens.
 // Which mutant it is isn't in it: that is in the code.
 func (h *harness) key(p *testkey.Package) string {
 	sum := testkey.NewHash()
-	_, _ = fmt.Fprintf(sum, "mutants %s\npackage %s\nargs %q\n%s", version, p.Path, h.testArgs(), wrapper)
+	_, _ = fmt.Fprintf(sum, "mutants %s\npackage %s\n%s", version, p.Path, wrapper)
 	for _, line := range slices.Concat(h.w.Keyed, p.Code) {
 		_, _ = fmt.Fprintln(sum, line)
 	}
@@ -270,7 +261,7 @@ func (h *harness) run(ctx context.Context, r *pkgRun) (cpu float64, err error) {
 	if r.t.overlay != "" {
 		args = append(args, "-overlay="+r.t.overlay)
 	}
-	args = append(append(args, r.pkg.Path, "-args", "-agreement.cells="+filepath.Dir(r.cells(h.out))), h.testArgs()...)
+	args = append(args, r.pkg.Path, "-args", "-agreement.cells="+filepath.Dir(r.cells(h.out)), "-agreement.exhaustive")
 	f, err := os.Create(r.output(h.out))
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", errNoRun, err)

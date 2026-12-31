@@ -1,13 +1,10 @@
 package agreement
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"sync"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 )
 
 // The memo of responses (card 058). A third of the base world's requests,
@@ -51,11 +48,6 @@ type memoEntry struct {
 	status int
 	header http.Header
 	data   []byte
-	// trace is what the server read to answer it, and sum the answer as a
-	// comparison reads it (traces.go): a cell the memo answers depends on
-	// the reads of the request that was served.
-	trace *readtrace.Trace
-	sum   [sha256.Size]byte
 }
 
 func newMemo() *memo { return &memo{seen: map[memoKey]*memoEntry{}} }

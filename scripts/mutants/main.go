@@ -12,11 +12,11 @@
 //
 // Two things aren't run. A mutant that names the shard that catches it
 // (mutant.shard) runs that one alone, if a cell fails there that every tier
-// compares at every seed: nothing another shard finds can change its scores.
+// compares: nothing another shard finds can change its scores.
 // And a package that has run on the same binary, environment and files has its
 // result (scripts/suite/testkey), so a second run costs what changed.
 //
-//	go run ./scripts/mutants [-j N] [-only id,id] [-fresh] [-whole] [-out DIR] [-seeds N] [-scores FILE]
+//	go run ./scripts/mutants [-j N] [-only id,id] [-fresh] [-whole] [-out DIR] [-scores FILE]
 //
 // It prints the table, writes it to the scores file (checked in, so a fall
 // shows in review), and exits 1 if the gate fails. Run it from the
@@ -65,8 +65,7 @@ func main() {
 	flag.IntVar(&o.jobs, "j", max(1, runtime.NumCPU()/2), "packages at once, each about 2 cores and 2 to 3 GB")
 	only := flag.String("only", "", "comma-separated ids to run and score (the unmutated twin is \"baseline\"); the scores file isn't written")
 	flag.BoolVar(&o.fresh, "fresh", false, "run everything, whatever was kept")
-	flag.BoolVar(&o.whole, "whole", false, "run every package for every mutant, and in each find every cell's outcome afresh after every step")
-	flag.IntVar(&o.seeds, "seeds", 200, "seeds to score check over")
+	flag.BoolVar(&o.whole, "whole", false, "run every package for every mutant")
 	flag.StringVar(&o.scores, "scores", "scripts/mutants/scores.txt", "the checked-in scores file to write")
 	flag.DurationVar(&o.timeout, "timeout", time.Hour, "go test's -timeout for each package")
 	flag.Parse()
@@ -90,7 +89,6 @@ type options struct {
 	jobs         int
 	only         []string // nil is everything
 	fresh, whole bool
-	seeds        int
 	scores       string
 	timeout      time.Duration
 	log          io.Writer
@@ -120,7 +118,7 @@ func run(ctx context.Context, o options, env []string) error {
 	if err != nil {
 		return err
 	}
-	rep, err := scoreTargets(targets, o.out, o.seeds)
+	rep, err := scoreTargets(targets, o.out)
 	if err != nil {
 		return err
 	}

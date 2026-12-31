@@ -11,16 +11,13 @@ import "testing"
 // shards/<name>, runs TestBaseWorldAgrees, TestAgreementUnderChange,
 // and TestRESTVersionsAgree on its entities
 // alone. This package's own tests are the checks that need every entity
-// (coverage, the memo, read traces) and the tests that compare none.
+// (coverage, the memo) and the tests that compare none.
 //
 // An entity is the unit: it is compared whole in one shard, so a declared
 // difference that never applies over its whole matrix is still stale. The
 // shards are dealt by measured cost, so that they finish together: each
 // shard's serial seconds in a full run (verify) and under -short (check),
-// measured with -cpu 1 -parallel 1, are in the comments (card 060's: read
-// traces made the full run about 38% dearer, verifying and cross-checking,
-// and left -short about where it was; the shards stayed about as even as
-// card 059 dealt them, so they weren't dealt again). The
+// measured with -cpu 1 -parallel 1, are in the comments (card 422). The
 // biggest entity, a repository's pull requests, was a shard alone (a commit's
 // pull requests and statuses have joined it since), and the others are dealt
 // to about its cost. Entities that send the same
@@ -41,48 +38,42 @@ type shard string
 // The shards, with their measured serial seconds and the requests or subjects
 // that keep their entities together.
 const (
-	// shardOrg: 7.1 s full, 3.2 s -short (card 060; card 059: 5.1, 2.9), the
-	// collaborator permission 2.2 s of the full run. Users, organisations,
-	// repositories and who belongs to them.
+	// shardOrg: 16.1 s full, 4.7 s -short. Users, organisations, repositories and
+	// who belongs to them.
 	shardOrg shard = "org"
-	// shardTeams: not yet measured (card 070). Teams, their invitations (card
-	// 085), and issue types (card 090).
+	// shardTeams: 4.2 s full, 1.4 s -short. Teams, their invitations (card 085),
+	// and issue types (card 090).
 	shardTeams shard = "teams"
-	// shardSocial: not yet measured (card 068). Follows, keys and social
-	// accounts; and, as the shard was the cheapest but one, the searches of
-	// repositories and users (card 273).
+	// shardSocial: 10.3 s full, 4.3 s -short. Follows, keys and social accounts, and
+	// the searches of repositories and users (card 273).
 	shardSocial shard = "social"
-	// shardPulls: 5.5 s full, 3.8 s -short, before the commit entities. The
-	// biggest entity, a repository's pull requests, with a commit's pull
-	// requests (card 130) and statuses (card 139).
+	// shardPulls: 19.6 s full, 8.7 s -short. The biggest entity, a repository's
+	// pull requests, with a commit's pull requests (card 130) and statuses (card
+	// 139).
 	shardPulls shard = "pulls"
-	// shardChecks: not yet measured. Check runs, suites and rollups, the
+	// shardChecks: 45.6 s full, 13.8 s -short. Check runs, suites and rollups, the
 	// required statuses, and rulesets (card 231): the entities that need a
 	// fixture, which no other shard's worlds have (check_run_fixture.go,
 	// tellRulesets).
 	shardChecks shard = "checks"
-	// shardPull: 6.5 s full, 3.0 s -short. They read GET /pulls/{n}.
+	// shardPull: 13.7 s full, 4.0 s -short. They read GET /pulls/{n}.
 	shardPull shard = "pull"
-	// shardReviews: 6.6 s full, 2.8 s -short. They read GET
+	// shardReviews: 15.8 s full, 3.9 s -short. They read GET
 	// /pulls/{n}/reviews.
 	shardReviews shard = "reviews"
-	// shardReviewComments: 6.7 s full, 3.3 s -short. They read GET
+	// shardReviewComments: 16.4 s full, 5.3 s -short. They read GET
 	// /pulls/{n}/comments.
 	shardReviewComments shard = "reviewcomments"
-	// shardComments: 7.0 s full, 3.0 s -short, before the git entities. They
-	// read GET /issues/{n}/comments and /repos/{o}/{r}/labels; and the git
-	// domain's: refs (card 107), objects (108), commits (109), branches (110,
+	// shardComments: 34.4 s full, 8.9 s -short. They read GET
+	// /issues/{n}/comments and /repos/{o}/{r}/labels; and the git domain's: refs (card 107), objects (108), commits (109), branches (110,
 	// 144) and file contents (111).
 	shardComments shard = "comments"
-	// shardIssues: 6.2 s full, 3.3 s -short, before the plain issues. A
-	// repository's issues, a pull request as an issue and its files; and the
-	// plain issues' own (cards 092 to 097, 100).
+	// shardIssues: 38.0 s full, 17.0 s -short. A repository's issues, a pull
+	// request as an issue and its files; and the plain issues' own (cards 092 to 097, 100).
 	shardIssues shard = "issues"
-	// shardPullParts: 7.1 s full, 3.3 s -short, before the timeline (card
-	// 128). The rest of a pull request's lists.
+	// shardPullParts: 35.6 s full, 11.7 s -short. The rest of a pull request's lists.
 	shardPullParts shard = "pullparts"
-	// shardStars: 10.5 s full, 3.1 s -short (card 069, on a shared machine).
-	// Stars and watching.
+	// shardStars: 8.2 s full, 2.5 s -short. Stars and watching.
 	shardStars shard = "stars"
 )
 

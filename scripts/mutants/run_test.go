@@ -39,7 +39,6 @@ import (
 var (
 	cells = flag.String("agreement.cells", "", "")
 	_     = flag.Bool("agreement.exhaustive", false, "")
-	whole = flag.Bool("agreement.fresh", false, "")
 )
 
 // Cell compares one cell, which every tier does, and records it.
@@ -48,9 +47,9 @@ func Cell(t *testing.T, shard string, passed bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fmt.Fprintf(f, "%s %s %t\n", filepath.Base(*cells), shard, *whole)
+	fmt.Fprintln(f, filepath.Base(*cells), shard)
 	f.Close()
-	text := fmt.Sprintf("{\"kind\":\"meta\",\"shipped_seed\":1,\"step\":0}\n{\"kind\":\"cell\",\"test\":\"TestCell\",\"step\":0,\"entity\":%q,\"verify\":true,\"requests\":1,\"failed\":%t}\n", shard, !passed)
+	text := fmt.Sprintf("{\"test\":\"TestCell\",\"step\":0,\"entity\":%q,\"verify\":true,\"check\":true,\"requests\":1,\"failed\":%t}\n", shard, !passed)
 	if err := os.WriteFile(filepath.Join(*cells, shard+".jsonl"), []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +95,7 @@ func TestReuse(t *testing.T) {
 	}
 	t.Chdir(root)
 	o := options{
-		suite: "./suite/...", out: filepath.Join(dir, "out"), jobs: 2, seeds: 3, scores: filepath.Join(dir, "scores.txt"), timeout: time.Minute,
+		suite: "./suite/...", out: filepath.Join(dir, "out"), jobs: 2, scores: filepath.Join(dir, "scores.txt"), timeout: time.Minute,
 		mutants: []mutant{
 			{id: "one", class: classREST, shard: "a", file: "one/one.go", old: `return "one"`, new: `return "1"`},
 			{id: "two", class: classREST, shard: "a", file: "two/two.go", old: `return "two"`, new: `return "2"`}, // which a doesn't catch
@@ -116,7 +115,7 @@ func TestReuse(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := strings.Split(strings.TrimSuffix(strings.ReplaceAll(string(b), " false", ""), "\n"), "\n")
+		got := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
 		slices.Sort(got)
 		if len(b) == 0 {
 			got = nil
@@ -128,7 +127,7 @@ func TestReuse(t *testing.T) {
 
 	wantRan("the first run", o, "baseline a", "baseline b", "gap a", "gap b", "one a", "two a", "two b")
 	first, err := os.ReadFile(o.scores)
-	if err != nil || !strings.Contains(string(first), "Killed of 3 realistic: exhaustive 2, verify 2, check at seed 1 2") {
+	if err != nil || !strings.Contains(string(first), "Killed of 3 realistic: exhaustive 2, verify 2, check 2") {
 		t.Fatalf("%v\n%s", err, first)
 	}
 	wantRan("nothing changed", o)
@@ -153,7 +152,7 @@ func TestReuse(t *testing.T) {
 	wantRan("-fresh -only", fresh, "one a")
 	whole := o
 	whole.whole = true
-	wantRan("-whole", whole, "baseline a true", "baseline b true", "gap a true", "gap b true", "one a true", "one b true", "two a true", "two b true")
+	wantRan("-whole", whole, "one b")
 
 	// A file that a test opens: b now fails on the twin as it is, and is never kept.
 	write(filepath.Join(root, "testdata/want"), "too")

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -9,32 +8,17 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/agreement/cellfile"
 )
 
-// fixture is made-up outcomes: a change test of two steps. After step 1
-// check runs alice's cell and skips bob's, whose read traces held (the canary
-// picks it at no seed but 2); a later variant is verify's alone.
-func fixture() (*baseline, []mutant, map[string]outcome) {
+// fixture is made-up outcomes: a change test of two steps, of which check
+// compares the last; a later variant is the exhaustive matrix's alone.
+func fixture() ([]mutant, map[string]outcome) {
 	const test = "TestAgreementUnderChange"
-	b := &baseline{shipped: 1, seeds: []uint64{1, 2, 3}}
-	at := func(step int, viewer string, verify bool) cell {
-		c := cell{p: place{test: test, step: step, entity: "repo", viewer: viewer, verify: verify}}
-		c.key = cellfile.CellKey(c.p.test, c.p.step, c.p.entity, c.p.viewer, "acme/api")
-		return c
+	failed := func(step int, verify, check bool) outcome {
+		return outcome{failed: []cellfile.Record{{Test: test, Step: step, Entity: "repo", Viewer: "bob", Verify: verify, Check: check, Failed: true}}}
 	}
-	skipped := func(c cell) cell {
-		c.skip = true
-		return c
-	}
-	missed := func(c cell) cell {
-		c.missed = true
-		return c
-	}
-	bob := skipped(at(1, "bob", true))
-	bob.key = canaryAt(func(subject string) string { return cellfile.CellKey(test, 1, "repo", "bob", subject) }, 2)
 	ms := []mutant{
 		{id: "base", class: classREST},
-		{id: "alice-step-1", class: classREST},
-		{id: "bob-step-1", class: classREST},
-		{id: "alice-missed", class: classREST},
+		{id: "the-last-step", class: classREST},
+		{id: "step-1-alone", class: classREST},
 		{id: "a-later-variant", class: classAdversarial},
 		{id: "a-step-check", class: classGraphQL},
 		{id: "a-gap-killed", class: classREST, gap: "a gap"},
@@ -43,59 +27,46 @@ func fixture() (*baseline, []mutant, map[string]outcome) {
 	}
 	outs := map[string]outcome{
 		baselineID:        {},
-		"base":            {failed: []cell{{p: place{test: "TestBaseWorldAgrees", entity: "repo", viewer: "bob", verify: true}}}},
-		"alice-step-1":    {failed: []cell{at(1, "alice", true)}},
-		"bob-step-1":      {failed: []cell{bob}},
-		"alice-missed":    {failed: []cell{missed(at(1, "alice", true))}},
-		"a-later-variant": {failed: []cell{at(2, "bob", false)}},
+		"base":            failed(0, true, true),
+		"the-last-step":   failed(2, true, true),
+		"step-1-alone":    failed(1, true, false),
+		"a-later-variant": failed(2, false, false),
 		"a-step-check":    {alwaysOn: []string{test + "/what_each_change_shows/a_step"}},
-		"a-gap-killed":    {failed: []cell{at(1, "owner", true)}},
+		"a-gap-killed":    failed(2, true, true),
 	}
-	return b, ms, outs
-}
-
-// canaryAt is the key of the first subject the canary picks at seed only
-// of 1 to 3.
-func canaryAt(key func(subject string) string, only uint64) string {
-	for i := 0; ; i++ {
-		k := key(fmt.Sprintf("acme/repo-%d", i))
-		if !slices.ContainsFunc([]uint64{1, 2, 3}, func(s uint64) bool { return cellfile.Canary(s, k) != (s == only) }) {
-			return k
-		}
-	}
+	return ms, outs
 }
 
 // TestGate: which tiers kill each mutant, and the gate's three rules.
 func TestGate(t *testing.T) {
 	t.Parallel()
 	rep := score(fixture())
-	want := map[string][4]any{ // exhaustive, verify, check at seed 1, seeds of 3 check kills at
-		"base":             {true, true, true, 3},
-		"alice-step-1":     {true, true, true, 3},
-		"bob-step-1":       {true, true, false, 1},
-		"alice-missed":     {true, true, false, 0},
-		"a-later-variant":  {true, false, false, 0},
-		"a-step-check":     {true, true, true, 3},
-		"a-gap-killed":     {true, true, true, 3},
-		"a-gap":            {false, false, false, 0},
-		"nothing-kills-it": {false, false, false, 0},
+	want := map[string][3]bool{ // exhaustive, verify, check
+		"base":             {true, true, true},
+		"the-last-step":    {true, true, true},
+		"step-1-alone":     {true, true, false},
+		"a-later-variant":  {true, false, false},
+		"a-step-check":     {true, true, true},
+		"a-gap-killed":     {true, true, true},
+		"a-gap":            {false, false, false},
+		"nothing-kills-it": {false, false, false},
 	}
 	for _, r := range rep.rows {
-		got := [4]any{r.exhaustive, r.verify, r.check, r.checkKills}
+		got := [3]bool{r.exhaustive, r.verify, r.check}
 		if got != want[r.m.id] {
-			t.Errorf("%s: exhaustive, verify, check, check's seeds are %v, want %v", r.m.id, got, want[r.m.id])
+			t.Errorf("%s: exhaustive, verify, check are %v, want %v", r.m.id, got, want[r.m.id])
 		}
 	}
 	fails := strings.Join(rep.gate(), "\n")
-	for _, id := range []string{"bob-step-1", "alice-missed", "a-gap-killed", "nothing-kills-it"} {
+	for _, id := range []string{"step-1-alone", "a-gap-killed", "nothing-kills-it"} {
 		if !strings.Contains(fails, id+":") {
 			t.Errorf("the gate doesn't fail on %s:\n%s", id, fails)
 		}
 	}
-	if n := len(rep.gate()); n != 4 {
-		t.Errorf("the gate fails %d times, want 4:\n%s", n, fails)
+	if n := len(rep.gate()); n != 3 {
+		t.Errorf("the gate fails %d times, want 3:\n%s", n, fails)
 	}
-	if text := rep.String(); !strings.Contains(text, "Killed of 8 realistic: exhaustive 6, verify 6, check at seed 1 4, check over 3 seeds 4.3 expected") {
+	if text := rep.String(); !strings.Contains(text, "Killed of 7 realistic: exhaustive 5, verify 5, check 4") {
 		t.Errorf("scores:\n%s", text)
 	}
 }
@@ -104,9 +75,9 @@ func TestGate(t *testing.T) {
 // twin fails.
 func TestGateNeedsAPassingBaseline(t *testing.T) {
 	t.Parallel()
-	b, ms, outs := fixture()
+	ms, outs := fixture()
 	outs[baselineID] = outcome{alwaysOn: []string{"TestRateLimitAgrees"}}
-	rep := score(b, ms, outs)
+	rep := score(ms, outs)
 	if fails := rep.gate(); len(fails) == 0 || !strings.Contains(fails[0], "unmutated twin") {
 		t.Errorf("the gate passes a failing baseline: %v", fails)
 	}
