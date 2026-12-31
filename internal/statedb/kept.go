@@ -14,8 +14,7 @@ type Kept struct {
 
 // KeptBy runs fn with what the database behind q keeps under key, made by fresh where there
 // is none, while no other goroutine is in KeptBy for it. q is a rule's DB, a write's Tx, or
-// what State.Read returned. A traced request gets a fresh one that
-// nothing keeps, since its trace has to have every row that its answer came from.
+// what State.Read returned. Of any other, nothing is kept.
 func KeptBy[K comparable, V any](q Querier, key K, fresh func() *V, fn func(*V) error) error {
 	k := keptOf(q)
 	if k == nil {
@@ -60,7 +59,7 @@ func keptOf(q Querier) *Kept {
 	case Tx:
 		c = q.c
 	}
-	if c == nil || c.slot.current() != nil {
+	if c == nil {
 		return nil
 	}
 	return c.kept

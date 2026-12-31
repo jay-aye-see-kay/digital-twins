@@ -18,7 +18,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
-	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -39,18 +38,17 @@ import (
 type env struct {
 	t  *testing.T
 	h  http.Handler
-	tw *twintest.Twin // for verifying read traces (traces.go), which reads it directly
+	tw *twintest.Twin
 	// checks holds the fixture's write results, including the suite IDs.
 	checks checkRunFixture
 	// at is the number of change steps made, for the cell recorder and the
 	// request counter (0 for a twin not from a pool).
 	at int
+	// more is whether steps are still to come: check leaves such a state to verify.
+	more bool
 	// memo answers a read already made in the twin's state (memo.go),
 	// or nil while the state may change.
 	memo *memo
-	// states is the record read traces are verified against in the twin's
-	// state (traces.go), or nil.
-	states *stateCheck
 	// asked is what the entity being compared has yet to ask of what it says it
 	// does, or nil.
 	asked *asked
@@ -131,22 +129,15 @@ type twins struct {
 	owner *testing.T
 	steps []step
 
-	mu     sync.Mutex
-	idle   map[int][]*env      // by the number of steps made
-	cast   map[int]cast        // who and what exists after n steps
-	memos  map[int]*memo       // the responses of the state after n steps
-	states map[int]*stateCheck // what read traces are verified against after n steps
+	mu    sync.Mutex
+	idle  map[int][]*env // by the number of steps made
+	cast  map[int]cast   // who and what exists after n steps
+	memos map[int]*memo  // the responses of the state after n steps
 }
-
-// baseMemo is the memo of every pool's twins after no steps: each is the
-// base world on the clock's first moment, so all of a process's pools share
-// one, and the base world's comparisons answer each change test's first,
-// which compares the same state for its read traces (traces.go).
-var baseMemo = newMemo()
 
 func newTwins(t *testing.T, steps []step) *twins {
 	t.Helper()
-	return &twins{owner: t, steps: steps, idle: map[int][]*env{}, cast: map[int]cast{}, memos: map[int]*memo{0: baseMemo}, states: map[int]*stateCheck{}}
+	return &twins{owner: t, steps: steps, idle: map[int][]*env{}, cast: map[int]cast{}, memos: map[int]*memo{}}
 }
 
 // borrow returns a twin after n steps for t to use alone until it gives it
@@ -169,7 +160,7 @@ func (p *twins) borrow(t *testing.T, n int) (*env, cast) {
 		en = newEnvFor(t, p.owner)
 	}
 	en = en.with(t)
-	en.at, en.memo, en.states = n, nil, nil
+	en.at, en.more, en.memo = n, n < len(p.steps), nil
 	for _, s := range p.steps[at:n] {
 		s.make(en)
 	}
@@ -177,10 +168,7 @@ func (p *twins) borrow(t *testing.T, n int) (*env, cast) {
 	if p.memos[n] == nil {
 		p.memos[n] = newMemo()
 	}
-	if p.states[n] == nil {
-		p.states[n] = newStateCheck()
-	}
-	en.memo, en.states = p.memos[n], p.states[n]
+	en.memo = p.memos[n]
 	c, ok := p.cast[n]
 	p.mu.Unlock()
 	if !ok {
@@ -211,9 +199,7 @@ type response struct {
 // following redirects: a 302 is an answer, not a detour.
 //
 // On a twin with a memo, a read made before in the same state is answered
-// from the memo, with the same bytes (memo.go). In a cell that has a record,
-// a read whose recorded trace still holds is answered from the record in
-// check, and cross-checked against it otherwise (traces.go, carry).
+// from the memo, with the same bytes (memo.go).
 func (c *client) send(method, path, token, version, body string) response {
 	t := c.t
 	t.Helper()
@@ -224,27 +210,10 @@ func (c *client) send(method, path, token, version, body string) response {
 	if m != nil && changesState(method, path, body) {
 		t.Fatalf("%s %s on a twin whose responses are memoised: a change must be a step (twins.borrow)", method, path)
 	}
-	key := memoKey{method: method, path: path, token: token, version: version, body: body}
 	if m == nil || !memoisable(method, path, body) {
-		status, header, data, tr := c.serve(method, path, token, version, body)
-		c.cell.add(reqRecord{key: key, trace: tr, sum: responseSum(status, header, data)})
-		return decoded(status, header, data)
+		return decoded(c.serve(method, path, token, version, body))
 	}
-	held, ok := c.carry.held(c, key)
-	if ok && c.carry.answer {
-		c.carried++
-		countCarried(c)
-		c.cell.add(held)
-		return decoded(held.entry.status, held.entry.header.Clone(), held.entry.data)
-	}
-	e := c.ask(m, key)
-	if ok {
-		c.carried++
-		c.carry.check(c, held, e)
-		c.cell.add(held)
-	} else {
-		c.cell.add(reqRecord{key: key, trace: e.trace, sum: e.sum, entry: e})
-	}
+	e := c.ask(m, memoKey{method: method, path: path, token: token, version: version, body: body})
 	return decoded(e.status, e.header.Clone(), e.data)
 }
 
@@ -258,27 +227,19 @@ func (c *client) ask(m *memo, k memoKey) *memoEntry {
 		return e
 	}
 	defer close(e.done)
-	e.status, e.header, e.data, e.trace = c.serve(k.method, k.path, k.token, k.version, k.body)
-	e.sum = responseSum(e.status, e.header, e.data)
+	e.status, e.header, e.data = c.serve(k.method, k.path, k.token, k.version, k.body)
 	return e
 }
 
 // serve sends a request to the server's handler. It is served as net/http's
 // server would serve it (httptest.NewRequest gives the request its
-// RequestURI, Host and a client address), straight into a recorder. An API
-// request carries a read trace, which the server fills with what it read
-// (traces.go); the control plane's has none.
-func (c *client) serve(method, path, token, version, body string) (int, http.Header, []byte, *readtrace.Trace) {
+// RequestURI, Host and a client address), straight into a recorder.
+func (c *client) serve(method, path, token, version, body string) (int, http.Header, []byte) {
 	t := c.t
 	t.Helper()
 	countRequest(c, path)
 	// Not t.Context(): parallel subtests outlive the test that made the env.
 	ctx := context.WithoutCancel(t.Context())
-	var tr *readtrace.Trace
-	if !strings.HasPrefix(path, "/__control") {
-		tr = readtrace.New()
-		ctx = readtrace.With(ctx, tr)
-	}
 	req := httptest.NewRequestWithContext(ctx, method, origin+path, strings.NewReader(body))
 	req.RemoteAddr = "127.0.0.1:50000"
 	if token != "" {
@@ -289,7 +250,7 @@ func (c *client) serve(method, path, token, version, body string) (int, http.Hea
 	}
 	rec := httptest.NewRecorder()
 	c.h.ServeHTTP(rec, req)
-	return rec.Code, rec.Result().Header, bytes.Clone(rec.Body.Bytes()), tr
+	return rec.Code, rec.Result().Header, bytes.Clone(rec.Body.Bytes())
 }
 
 // decoded is a response, its body decoded as JSON if it is.
@@ -338,21 +299,11 @@ type client struct {
 	// what the comparison reads, whether the server or the memo answered
 	// (so a cell's count doesn't depend on which cells ran first).
 	requests int
-	// carried counts the reads of those that check answers from the cell's
-	// record and the other tiers cross-check (traces.go, carry).
-	carried int
-	// cell collects what the cell being compared asks, with each answer's
-	// read trace (traces.go), or is nil.
-	cell *cellTrace
-	// carry is the record of the cell being compared, if it has one whose
-	// traces don't all hold: the reads whose traces do are answered from it
-	// in check, and cross-checked against it in the other tiers (traces.go).
-	carry *carry
 }
 
 func (e *env) client(t *testing.T, version string, pageSize int) *client {
 	t.Helper()
-	return &client{env: e, t: t, version: version, pageSize: pageSize, facts: &facts{}}
+	return &client{env: e, t: t, version: version, pageSize: pageSize, facts: newFacts()}
 }
 
 // get is a REST read as a viewer.

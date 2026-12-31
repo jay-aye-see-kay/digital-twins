@@ -392,6 +392,3 @@ func (c Clocked) Overview(s Subject) (all []Budget, err error) {
 
 // Limit is Limiter.Limit.
 func (c Clocked) Limit(k Kind, r Resource) (int, bool) { return c.l.Limit(k, r) }
-
-// Reported does nothing: nothing is traced.
-func (Clocked) Reported() {}

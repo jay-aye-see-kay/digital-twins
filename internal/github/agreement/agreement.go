@@ -1,7 +1,6 @@
 package agreement
 
 import (
-	"flag"
 	"testing"
 	"time"
 
@@ -34,7 +33,7 @@ func BaseWorldAgrees(t *testing.T) {
 			en, c := pool.borrow(t, 0)
 			defer pool.giveBack(en, 0)
 			en.asked = newAsked(e)
-			e.check(t, en, c, true, nil)
+			e.check(t, en, c, true)
 			en.asked.check(t, e.name)
 			en.asked = nil
 		})
@@ -64,56 +63,26 @@ func (s step) make(en *env) {
 	en.advance(s.advance)
 }
 
-// canarySeed seeds the canary: the few cells check (-short) compares after a
-// change although their read traces held (traces.go, cellfile.Canary). A
-// failure under -short logs the seed; run the test again with
-// -agreement.seed=N to replay it.
-var canarySeed = flag.Uint64("agreement.seed", 1, "the seed of the canary: which cells -short compares after a change although their read traces held")
-
 // checkThrough makes the changes in order and, after each, compares each of
 // the entities (its first variant in pages of 100: entity.check) as every
-// viewer, each entity in its own parallel subtest.
+// viewer, each entity in its own parallel subtest. With -short (mise run check)
+// only the state after the last change is compared, which has all of them in it.
 // What each step must make visible is asserted once, by this package's own
 // change tests (checkThen), not by every shard.
-//
-// Each entity first compares the state before the changes, the base world
-// (on the memo the base world's own comparison fills, so it costs no
-// requests), to record what each of its cells asks (traces.go). After each
-// step, a cell whose read traces still hold has the answers it had: with
-// -short (mise run check) it is skipped, but for the seeded canary, and
-// mise run verify compares it and checks its answers are byte-identical.
 func checkThrough(t *testing.T, steps []step, entities []entity) {
 	t.Helper()
-	if testing.Short() {
-		t.Logf("-short: cells whose read traces hold are skipped but for a canary seeded %d (replay with -agreement.seed=%d)", *canarySeed, *canarySeed)
-	}
 	pool := newTwins(t, steps)
-	t.Cleanup(func() {
-		for n, s := range pool.states {
-			countStatements(topTest(t.Name()), n, s.seen.Len())
-		}
-	})
 	for _, ent := range entities {
 		t.Run(ent.name, func(t *testing.T) {
 			t.Parallel()
-			ch := newChain()
-			t.Run("before the changes", func(t *testing.T) {
-				en, c := pool.borrow(t, 0)
-				defer pool.giveBack(en, 0)
-				ent.record(t, en, c, ch)
-			})
-			if *exhaustive && recording() && !*afresh {
-				t.Run("before the changes, beyond verify", func(t *testing.T) {
-					en, c := pool.borrow(t, 0)
-					defer pool.giveBack(en, 0)
-					ent.recordBeyond(t, en, c, ch)
-				})
-			}
 			for i, s := range steps {
+				if testing.Short() && i+1 < len(steps) {
+					continue
+				}
 				t.Run(s.name, func(t *testing.T) {
 					en, c := pool.borrow(t, i+1)
 					defer pool.giveBack(en, i+1)
-					ent.check(t, en, c, false, ch)
+					ent.check(t, en, c, false)
 				})
 			}
 		})
@@ -149,7 +118,7 @@ func AgreementUnderChange(t *testing.T) {
 	t.Parallel()
 	steps := underChangeSteps()
 	if running == shardChecks {
-		// Read traces must notice staleness even though no event or row changes.
+		// Which time alone brings: no write and no row says it.
 		steps = append(steps, step{name: "unfinished runs go stale", advance: checkRunStaleAge})
 	}
 	checkThrough(t, steps, shardEntities(t))

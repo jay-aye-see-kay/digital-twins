@@ -13,7 +13,7 @@
 [tasks.check]
 env = { TWIN_GH_REQUIRED = "1" }
 run = [
-  "scripts/test.sh -short", # after each change the agreement tests skip the cells whose read traces hold; verify compares them all and cross-checks (card 060)
+  "scripts/test.sh -short", # the agreement tests compare the last change's state alone; verify compares each (docs/api-agreement.md)
   "golangci-lint run $(scripts/lint-packages.sh)",
   "golangci-lint fmt --diff",
   "oxfmt --check --disable-nested-config",

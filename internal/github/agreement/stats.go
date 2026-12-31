@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"testing"
 	"text/tabwriter"
 )
 
@@ -48,66 +47,7 @@ var reqStats = struct {
 	n     map[statKey]int
 	steps map[string]map[int]string // the step names, by test and step
 	hits  map[string]int            // the reads the memo answered, by test
-	cells map[testStep]*cellCount   // the cells read traces decided, by test and step
-}{n: map[statKey]int{}, steps: map[string]map[int]string{}, hits: map[string]int{}, cells: map[testStep]*cellCount{}}
-
-// cellCount is what read traces made of a change step's cells (traces.go):
-// how many there were, how many had traces that held, how many were skipped
-// (check), how many reads of the cells that ran a held trace answered
-// (check), and how many distinct statements were run to verify them.
-type cellCount struct {
-	cells, held, skipped, carried, statements int
-}
-
-// countCell counts one cell of a change step, when counting.
-func countCell(c *client, x traced) {
-	if statsTo == "" || x.ch == nil || x.beyond {
-		return
-	}
-	reqStats.Lock()
-	defer reqStats.Unlock()
-	n := cellsAt(testStep{topTest(c.t.Name()), c.at})
-	n.cells++
-	if x.skip {
-		n.held++
-		if testing.Short() && !x.canary {
-			n.skipped++
-		}
-	}
-}
-
-// countCarried counts one read of a cell that ran that its record's held
-// trace answered (traces.go), when counting. It isn't a request.
-func countCarried(c *client) {
-	if statsTo == "" {
-		return
-	}
-	reqStats.Lock()
-	defer reqStats.Unlock()
-	cellsAt(testStep{topTest(c.t.Name()), c.at}).carried++
-}
-
-// countStatements counts the statements a change test ran to verify read
-// traces after a step.
-func countStatements(test string, step, n int) {
-	if statsTo == "" {
-		return
-	}
-	reqStats.Lock()
-	defer reqStats.Unlock()
-	cellsAt(testStep{test, step}).statements += n
-}
-
-func (n cellCount) columns() []string {
-	return []string{strconv.Itoa(n.cells), strconv.Itoa(n.held), strconv.Itoa(n.skipped), strconv.Itoa(n.carried), strconv.Itoa(n.statements)}
-}
-
-func cellsAt(k testStep) *cellCount {
-	if reqStats.cells[k] == nil {
-		reqStats.cells[k] = &cellCount{}
-	}
-	return reqStats.cells[k]
-}
+}{n: map[statKey]int{}, steps: map[string]map[int]string{}, hits: map[string]int{}}
 
 const (
 	apiREST    = "REST"
@@ -263,21 +203,6 @@ func printStats(out io.Writer) {
 		}
 	}
 	writeTable(&sb, rows)
-	if len(reqStats.cells) > 0 {
-		sb.WriteString("\nCells after each change step, by read traces (held: the traces held; skipped: not compared, under -short; carried: reads of the cells compared that a held trace answered, under -short; statements: run to verify):\n")
-		rows = make([][]string, 0, len(reqStats.cells)+2)
-		rows = append(rows, []string{"test", "step", "", "cells", "held", "skipped", "carried", "statements"})
-		var sum cellCount
-		for _, k := range slices.SortedFunc(maps.Keys(reqStats.cells), func(a, b testStep) int {
-			return cmp.Or(cmp.Compare(a.test, b.test), cmp.Compare(a.step, b.step))
-		}) {
-			n := reqStats.cells[k]
-			sum.cells, sum.held, sum.skipped, sum.carried, sum.statements = sum.cells+n.cells, sum.held+n.held, sum.skipped+n.skipped, sum.carried+n.carried, sum.statements+n.statements
-			rows = append(rows, append([]string{k.test, strconv.Itoa(k.step), reqStats.steps[k.test][k.step]}, n.columns()...))
-		}
-		rows = append(rows, append([]string{"all", "", ""}, sum.columns()...))
-		writeTable(&sb, rows)
-	}
 	sb.WriteString("\nBy entity (or other subtest), over every test:\n")
 	rows = append(make([][]string, 0, len(st.byEntity)+1), st.header("entity"))
 	for _, k := range sortedByTotal(st.byEntity) {

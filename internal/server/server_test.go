@@ -17,7 +17,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
@@ -340,7 +339,7 @@ func TestHandlerSeesViewerAndReader(t *testing.T) {
 // of its own.
 type failing struct{}
 
-func (failing) Traced(*readtrace.Trace, func() error) error {
+func (failing) Exclusive(func() error) error {
 	return fmt.Errorf("%w: event 9 (token_issued): observer failed: boom", statedb.ErrFault)
 }
 

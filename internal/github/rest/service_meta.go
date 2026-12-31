@@ -54,11 +54,10 @@ const jsonContentType = "application/json; charset=utf-8"
 
 // MetaGetAllVersions is GET /versions: the versions GitHub supports at the
 // simulated now, newest first (captured: org-users, ["2026-03-10",
-// "2022-11-28"] for every viewer). The clock is asked as selectVersion asks
-// it, so the read trace holds until a version is released or retired.
+// "2022-11-28"] for every viewer).
 func (s *service) MetaGetAllVersions(context.Context) (oas.MetaGetAllVersionsRes, error) {
 	var out oas.MetaGetAllVersionsOKApplicationJSON
-	for _, v := range supportedBefore(s.clock.Before) {
+	for _, v := range supportedVersions(s.clock.Now()) {
 		t, err := time.Parse(time.DateOnly, string(v))
 		if err != nil {
 			return nil, fmt.Errorf("%w: version %s: %w", ErrRepresentation, v, err)

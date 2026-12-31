@@ -109,14 +109,14 @@ func (s *Shell) writeClock(tx statedb.Tx) {
 	if now == s.stood {
 		return
 	}
-	tx.Untraced().Exec(`INSERT OR REPLACE INTO clock (one, now, runs, step, seed) VALUES (1, ?, ?, ?, ?)`, now.now, now.runs, now.step, now.seed)
+	tx.Exec(`INSERT OR REPLACE INTO clock (one, now, runs, step, seed) VALUES (1, ?, ?, ?, ?)`, now.now, now.runs, now.step, now.seed)
 	s.stood = now
 }
 
 func (s *Shell) readRefused() error {
 	s.own.refused = map[string]bool{}
 	return s.state.Joined(func(tx statedb.Tx) error {
-		statedb.All(tx.Untraced().DB, func(r *sql.Rows) (struct{}, error) {
+		statedb.All(tx.DB, func(r *sql.Rows) (struct{}, error) {
 			var offer string
 			var left bool
 			err := r.Scan(&offer, &left)
@@ -146,11 +146,8 @@ func (s *Shell) offerAgain(tx statedb.Tx) {
 //
 // It is no second way to write (Do). No module's Check, Apply or system reads or writes the
 // tables that fn does, and what fn does has no actor and no number, so a list of the writes
-// would miss nothing of it. Nor is it in a request's read trace: who calls it says there what
-// the answer came to depend on.
-func (h Held) UseUp(fn func(tx statedb.Tx) error) error {
-	return h.s.state.Joined(func(tx statedb.Tx) error { return fn(tx.Untraced()) })
-}
+// would miss nothing of it.
+func (h Held) UseUp(fn func(tx statedb.Tx) error) error { return h.s.state.Joined(fn) }
 
 // Draw has fn draw from the twin's random stream of a name, a fork of its source, where the last
 // draw left it.

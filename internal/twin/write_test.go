@@ -7,20 +7,18 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
 // TestWriterWrites: a write handler's write is the one way in:
 // stamped with the clock's now (a step clock then steps), applied before it
 // returns, and refused by its check like a story's, writing nothing
-// and leaving the clock. A request that writes has an incomplete read trace.
+// and leaving the clock.
 func TestWriterWrites(t *testing.T) {
 	tw := newTwin(t)
 	now := tw.ReadClock().Now
-	tr := readtrace.New()
 	var w write.Write
-	err := tw.Traced(tr, func() error {
+	err := tw.Exclusive(func() error {
 		var err error
 		w, err = tw.Writer().Write(orgdb.Credential{Viewer: "alice"}, orgdomain.RepoCreated{Owner: "acme", Name: "web", Visibility: orgdomain.Public})
 		return err
@@ -33,9 +31,6 @@ func TestWriterWrites(t *testing.T) {
 	}
 	if got := tw.ReadClock().Now; !got.After(now) {
 		t.Errorf("the step clock didn't step: %s", got)
-	}
-	if tr.Why() == "" {
-		t.Error("a request that wrote has a complete read trace")
 	}
 	if err := tw.Exclusive(func() error {
 		if _, err := tw.Reader().Repo(t.Context(), "alice", "acme/web"); err != nil {
@@ -71,7 +66,7 @@ func TestARepositoryTakesTime(t *testing.T) {
 			return err
 		}
 		r, err := tw.Reader().Repo(t.Context(), "alice", "acme/web")
-		if err == nil && (r.SetUpAt == nil || tw.Clock().Before(*r.SetUpAt)) {
+		if err == nil && (r.SetUpAt == nil || tw.Clock().Now().Before(*r.SetUpAt)) {
 			t.Errorf("answered at %s, and set up at %v", tw.Clock().Now(), r.SetUpAt)
 		}
 		return err

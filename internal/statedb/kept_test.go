@@ -95,28 +95,6 @@ func TestWhatIsKeptIsWhatIsThere(t *testing.T) {
 	}
 }
 
-// TestATraceKeepsNothing: a traced request reads every row its answer comes from, whatever
-// is kept, and leaves what is kept as it was.
-func TestATraceKeepsNothing(t *testing.T) {
-	t.Parallel()
-	m := keeper()
-	p := newState(t, m)
-	defer closed(t, p)
-	if err := do(p, newUser(1, "alice")); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		tr := traced(p, func() {
-			if got, err := load(t.Context(), readDB(t, p)); err != nil || !slices.Equal(got, []string{"alice"}) {
-				t.Errorf("%v (%v)", got, err)
-			}
-		})
-		if reads := tr.Reads(); len(reads) != 1 || len(reads[0].Rows) != 1 {
-			t.Errorf("the trace has %+v, want one read of one row", reads)
-		}
-	}
-}
-
 // TestWhatIsKeptHalfMade: a panic half way leaves nothing of what was kept, of a read too, which
 // rolls nothing back.
 func TestWhatIsKeptHalfMade(t *testing.T) {

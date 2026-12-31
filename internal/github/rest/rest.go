@@ -49,17 +49,13 @@ var ErrRouting = errors.New("route table and generated router disagree")
 
 // Clock gives the simulated time. The twin never reads the wall clock. The
 // server holds the twin (internal/twin) around every request, which is what
-// makes it safe to read a clock that isn't safe for concurrent use. Before
-// says whether now is before a time: a twin's clock records it as that
-// question, not as the moment, in the request's read trace (card 060).
+// makes it safe to read a clock that isn't safe for concurrent use.
 type Clock interface {
 	Now() time.Time
-	Before(t time.Time) bool
 }
 
 // Random is the twin's seeded random source, for GitHub's own random
-// choices (GET /zen's phrase). A twin's records each draw in the request's
-// read trace (twin.Draws).
+// choices (GET /zen's phrase).
 type Random interface {
 	IntN(n int) (int, error)
 	// Token is the string of a new installation token, which none has or had.
@@ -316,7 +312,7 @@ func (h *Handler) versionError(w http.ResponseWriter, header string, err error) 
 func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, path string, m *budget.Meter) {
 	op := x.op
 	header := r.Header.Get(versionHeader)
-	version, err := selectVersion(header, h.clock.Before)
+	version, err := selectVersion(header, h.clock.Now())
 	if err != nil {
 		h.versionError(w, header, err)
 		return

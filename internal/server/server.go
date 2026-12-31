@@ -40,7 +40,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/releaseasset"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/served"
-	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -136,7 +135,7 @@ func gitOr(dir string, git, next http.Handler) http.Handler {
 
 // holder is what exclusive needs of the twin: *twin.Twin.
 type holder interface {
-	Traced(tr *readtrace.Trace, fn func() error) error
+	Exclusive(fn func() error) error
 }
 
 // exclusive runs an API handler holding the twin, adds GitHub's headers
@@ -157,10 +156,7 @@ func exclusive(t holder, next http.Handler, graphQL bool, count func() (int64, e
 		if in != nil {
 			freq = faultRequest(r, graphQL)
 		}
-		// A request whose context carries a read trace records what it reads
-		// there (the agreement tests, card 060); without one, Traced is
-		// Exclusive.
-		err := t.Traced(readtrace.From(r.Context()), func() error { //nolint:contextcheck // the request carries it
+		err := t.Exclusive(func() error { //nolint:contextcheck // the request carries it
 			faulted := false
 			n, err := count()
 			if err != nil {

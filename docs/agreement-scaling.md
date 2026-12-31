@@ -23,15 +23,9 @@ Four investigations after card 055 measured the suite. Their prototypes are on t
 2. **Waste goes first, losing no coverage** (card 058):
    - a memo of identical requests within a state;
    - no full re-check at a clock moment where nothing becomes visible;
-   - each step's actors added to the `-short` sample;
    - a stable test-cache key.
 3. **Shard across processes** (card 059): eight shard packages of 2 Ps each, dealt by measured cost, with entities that share requests in one shard so the memo keeps its hits ([api-agreement.md](api-agreement.md)).
-4. **Re-check only what a change can affect, proven by verified traces** (card 060).
-   - A comparison records each SQL read and a hash of its rows, plus every Go-side input it used (the clock, budgets, faults).
-   - After a step the reads are re-run, and the comparison is skipped only if all of them, and all of those inputs, are unchanged.
-   - `verify` cross-checks that every comparison it would have skipped gave byte-identical responses.
-   - Prototype: 84% of change-step requests skippable, 0 wrong skips.
-   - Done ([api-agreement.md](api-agreement.md#read-traces)): traces are recorded below `database/sql` and through the twin's `Clock` and `Limits`. `check` skips 51–94% of the cells after each step (83% in all), answers a running cell's reads whose own traces hold from its record, and runs a 1-in-32 canary. That made every viewer affordable, so the viewer sample is gone. Change-step requests under `-short` are 26k, against 57k for 059's sampled `-short` (−53%) and 148k for `verify`'s every-viewer matrix (−82%), at the same `check` time. The rest is mostly precision: rows that changed in columns the answer doesn't show (sets read whole, such as a repository's members for `authorAssociation`). `mise run mutants` passes, and `check` kills every mutant `verify` kills (27 realistic, 2 adversarial) at all 200 seeds.
+4. **After the changes, `check` compares one state** (card 422): the last, which has every change in it, where `verify` compares the state after each. Every mutant that fails a cell after a change fails one in the last state too, so `check` kills what `verify` does. What shows only in a state between is `verify`'s to find.
 5. **Close the gaps no matrix reaches** (card 061):
    - declared differences conditioned on the viewer;
    - maintain and triage personas;

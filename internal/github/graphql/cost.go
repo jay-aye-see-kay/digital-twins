@@ -12,7 +12,6 @@ import (
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 )
@@ -203,9 +202,6 @@ func (queryResolver) RateLimit(ctx context.Context, _ *bool) (*model.RateLimit, 
 		return nil, fmt.Errorf("%w: the query wasn't costed", ErrUnexpected)
 	}
 	b := s.budget
-	if m := budget.From(ctx); m != nil {
-		m.Reported() // the numbers are in the body (card 060)
-	}
 	return &model.RateLimit{
 		Cost: s.cost.points(), Limit: b.Limit, NodeCount: int(s.cost.nodes),
 		Remaining: b.Remaining(), Used: b.Used, ResetAt: b.Reset.UTC().Format(time.RFC3339),

@@ -28,40 +28,22 @@ type Clock interface {
 	Now() time.Time
 }
 
-// Limits are the budgets, read at the clock's now: the twin's (twin.Limits,
-// which records each read in the request's read trace, card 060), or a
-// limiter of a handler's own (ratelimit.Limiter.On, in tests).
-type Limits interface {
-	// Covers says whether s has cost left of r.
-	Covers(s ratelimit.Subject, r ratelimit.Resource, cost int) (bool, error)
-	// Spend takes cost from s's budget of r (ratelimit.Limiter.Spend).
-	Spend(s ratelimit.Subject, r ratelimit.Resource, cost int) (ratelimit.Budget, error)
-	// Budget is s's budget of r.
-	Budget(s ratelimit.Subject, r ratelimit.Resource) (ratelimit.Budget, error)
-	// Overview is every budget s has.
-	Overview(s ratelimit.Subject) ([]ratelimit.Budget, error)
-	// Limit is a kind of caller's limit for a resource.
-	Limit(k ratelimit.Kind, r ratelimit.Resource) (int, bool)
-	// Reported says the response shows a budget's numbers.
-	Reported()
-}
-
 // Meters makes each request's Meter. Like the limiter, it must only be used
 // while the server holds the twin.
 type Meters struct {
 	subjects Subjects
-	limits   Limits
+	limits   ratelimit.Clocked
 	clock    Clock
 }
 
 // New returns Meters spending from limits.
-func New(subjects Subjects, limits Limits, clock Clock) *Meters {
+func New(subjects Subjects, limits ratelimit.Clocked, clock Clock) *Meters {
 	return &Meters{subjects: subjects, limits: limits, clock: clock}
 }
 
 // Meter is one request's view of its caller's budgets.
 type Meter struct {
-	limits  Limits
+	limits  ratelimit.Clocked
 	clock   Clock
 	subject ratelimit.Subject
 	caller  faults.Caller
@@ -137,11 +119,6 @@ func (m *Meter) Spend(r ratelimit.Resource, cost int) (ratelimit.Budget, error) 
 func (m *Meter) Overview() ([]ratelimit.Budget, error) {
 	return m.limits.Overview(m.subject)
 }
-
-// Reported says the response shows the budget's numbers (GraphQL's
-// rateLimit), which depend on every request the twin has served: a read
-// trace of the request can't be verified.
-func (m *Meter) Reported() { m.limits.Reported() }
 
 // Limit is the caller's limit for a resource: what a scripted primary rate
 // limit reports as used up.

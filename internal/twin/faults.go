@@ -71,16 +71,7 @@ func (t *Twin) useUp(fn func(tx statedb.Tx)) {
 
 func (t *Twin) countFault(rules []faults.InForce, req faults.Request) (fired *faults.InForce) {
 	t.useUp(func(tx statedb.Tx) {
-		fired = faults.Count(tx, rules, func(r faults.InForce) bool {
-			if !r.Matches(req) {
-				return false
-			}
-			if tr := t.held.Trace(); tr != nil {
-				// A matched rule's count depends on every request there was.
-				tr.Incomplete(fmt.Sprintf("fault rule %d matched the request", r.ID))
-			}
-			return true
-		})
+		fired = faults.Count(tx, rules, func(r faults.InForce) bool { return r.Matches(req) })
 	})
 	return fired
 }

@@ -112,7 +112,7 @@ type Twin struct {
 	outbox *webhook.Outbox
 	// feed reads the events feed, nil without a renderer.
 	feed *feed.Feed
-	// limiter is the rate limits that the budgets are of (trace.go, Limits).
+	// limiter is the rate limits that the budgets are of (Limits).
 	limiter *ratelimit.Limiter
 }
 
@@ -180,7 +180,7 @@ func (t *Twin) UseUp(fn func(tx statedb.Tx) error) error {
 	return t.held.UseUp(fn)
 }
 
-// Limits are the rate-limit budgets as API handlers spend them, each read
-// recorded in the request's read trace (trace.go). Only use them inside
-// Exclusive: requests spend them in the order the twin serialises them.
-func (t *Twin) Limits() Limits { return Limits{t: t} }
+// Limits are the rate-limit budgets, at the clock's now, as API handlers spend them
+// (internal/github/budget). Only use them inside Exclusive: requests spend them in the order the
+// twin serialises them.
+func (t *Twin) Limits() ratelimit.Clocked { return t.limiter.On(t, t.Clock()) }

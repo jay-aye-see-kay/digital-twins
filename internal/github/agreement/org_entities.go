@@ -2,6 +2,7 @@ package agreement
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -54,7 +55,7 @@ var emailIsEmpty = difference{
 var restAccountsSpanOrgs = difference{
 	reason: "REST GET /users/{user} also answers for an organisation's login; GraphQL's user(login:) does not. Organisation facts are compared by the organization entity. Only for a subject that is an organisation in the log.",
 	reconcile: func(x situation, rest, gql *result) bool {
-		if !x.isOrg(x.subject) || x.subject == missingOrg {
+		if !slices.Contains(x.cast.orgs, x.subject) || x.subject == missingOrg {
 			return false
 		}
 		if gql.outcome != notFound || rest.outcome != answered || len(rest.rows) != 1 || rest.rows[0]["type"] != "Organization" {

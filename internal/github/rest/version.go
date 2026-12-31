@@ -47,25 +47,23 @@ func releases() []release {
 	}
 }
 
-// selectVersion picks the version for a request at the simulated time:
-// before(t) says whether now is before t. It asks only that, not for now
-// itself, so a request's read trace (card 060) holds for as long as the
-// answers do. A version exists from its release date and is retired
-// supportYears after its successor's, so moving the clock forward retires
-// versions as GitHub will. Unknown and not-yet-released versions wrap
+// selectVersion picks the version for a request at now, the simulated time. A
+// version exists from its release date and is retired supportYears after its
+// successor's, so moving the clock forward retires versions as GitHub will.
+// Unknown and not-yet-released versions wrap
 // ErrUnsupportedVersion; retired ones (including the default, when the
 // header is absent) wrap ErrRetiredVersion.
-func selectVersion(header string, before func(time.Time) bool) (Version, error) {
+func selectVersion(header string, now time.Time) (Version, error) {
 	want := Version(requestedVersion(header))
 	rs := releases()
 	for i, r := range rs {
 		if r.version != want {
 			continue
 		}
-		if i+1 < len(rs) && !before(rs[i+1].released.AddDate(supportYears, 0, 0)) {
+		if i+1 < len(rs) && !now.Before(rs[i+1].released.AddDate(supportYears, 0, 0)) {
 			return "", fmt.Errorf("%w: %s", ErrRetiredVersion, want)
 		}
-		if header != "" && before(r.released) {
+		if header != "" && now.Before(r.released) {
 			break // not released yet, so GitHub doesn't know it
 		}
 		return want, nil
@@ -75,19 +73,14 @@ func selectVersion(header string, before func(time.Time) bool) (Version, error) 
 
 // supportedVersions lists the versions GitHub supports at now, most recent
 // first.
-func supportedVersions(now time.Time) []Version { return supportedBefore(now.Before) }
-
-// supportedBefore is supportedVersions asked as selectVersion asks: before(t)
-// says whether now is before t, so a read trace records the questions, not
-// the moment.
-func supportedBefore(before func(time.Time) bool) []Version {
+func supportedVersions(now time.Time) []Version {
 	rs := releases()
 	var out []Version
 	for i, r := range slices.Backward(rs) {
-		if before(r.released) {
+		if now.Before(r.released) {
 			continue
 		}
-		if i+1 < len(rs) && !before(rs[i+1].released.AddDate(supportYears, 0, 0)) {
+		if i+1 < len(rs) && !now.Before(rs[i+1].released.AddDate(supportYears, 0, 0)) {
 			continue
 		}
 		out = append(out, r.version)

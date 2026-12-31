@@ -74,15 +74,10 @@ func (t *Twin) Deliveries() Deliveries { return Deliveries{t: t} }
 
 // Of are the deliveries of the webhook with the ID, an App's, a repository's
 // or an organisation's own, oldest first, whatever their state. ok is false if
-// the twin was made without a payload renderer, and so derives none. Which one is being sent now
-// isn't in the state, so a request that reads them can't be verified by its
-// read trace.
+// the twin was made without a payload renderer, and so derives none.
 func (d Deliveries) Of(hook int64) (of []webhook.Delivery, ok bool, err error) {
 	if d.t.outbox == nil {
 		return nil, false, nil
-	}
-	if tr := d.t.held.Trace(); tr != nil {
-		tr.Incomplete("the request read the webhook deliveries")
 	}
 	of, err = d.t.outbox.DeliveriesTo(hook)
 	return of, true, err

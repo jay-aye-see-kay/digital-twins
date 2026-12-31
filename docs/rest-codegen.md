@@ -87,7 +87,7 @@ Every implemented operation goes through ogen, which routes it, parses its param
 | The events feed's five (`activity/list-public-events`, `list-repo-events` and the others of [the feed](events-feed.md)) | an event's `payload` is a oneOf of sixteen objects; `gen` cuts the 200 to any JSON |
 | `GET /users/{u}/subscriptions` with nothing to show | GitHub answers 204 with no body (captured), which the description doesn't list; `textBody` with `status` 204 writes no body and no `Content-Type` |
 
-`GET /zen` and `GET /octocat` are text from outside the API's conventions: no `X-GitHub-Media-Type`, no OAuth headers, no ETag or cache headers (captured: org-users). `GET /octocat` spends nothing and reports a budget with nothing used. The zen phrases are every one recorded across the captures, drawn from the twin's seeded source (`twin.Draws`, which marks the read trace incomplete); GitHub's own pick is a declared nothing-to-fix divergence (`causeGitHubRandom`).
+`GET /zen` and `GET /octocat` are text from outside the API's conventions: no `X-GitHub-Media-Type`, no OAuth headers, no ETag or cache headers (captured: org-users). `GET /octocat` spends nothing and reports a budget with nothing used. The zen phrases are every one recorded across the captures, drawn from the twin's seeded source (`twin.Draws`); GitHub's own pick is a declared nothing-to-fix divergence (`causeGitHubRandom`).
 
 ## Routing
 
