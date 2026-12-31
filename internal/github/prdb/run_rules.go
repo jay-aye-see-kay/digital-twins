@@ -97,7 +97,7 @@ func ruledReport(db statedb.DB, due runners.Due[prdomain.JobOutcome]) (prdomain.
 	}
 	taken := func(p prdomain.CheckRunUpdated) (prdomain.CheckRunUpdated, error) {
 		p.Repo, p.Run = run.Repo, r.ID
-		return p, checkCheckRunUpdated(db, write.Write{At: due.At, Actor: orgdomain.ActionsBot, Payload: p}, p)
+		return p, checkReport(db, write.Write{At: due.At, Actor: orgdomain.ActionsBot, Payload: p}, p, &run)
 	}
 	up, err := taken(r.Reports())
 	if err != nil && due.Ends {

@@ -178,6 +178,9 @@ func schedulesDue(db statedb.DB, until time.Time, offer func(time.Time, func() w
 		return func() write.Draft { return write.Draft{Actor: orgdomain.ActionsBot, Payload: p} }
 	}
 	if !until.IsZero() {
+		if !db.Has(`SELECT 1 FROM schedules WHERE next < ?`, statedb.FormatTime(until)) {
+			return // as nearly always
+		}
 		if left, ok := surplus(db, until); ok {
 			if _, last := db.LastWrite(); !offer(last, by(left)) {
 				return
