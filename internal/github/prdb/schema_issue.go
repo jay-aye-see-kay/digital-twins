@@ -59,7 +59,8 @@ func issueTables() []string {
 			UPDATE repos SET open_issues = open_issues - 1 WHERE id = old.repo_id; END`,
 		`CREATE TRIGGER issues_moved AFTER UPDATE OF state, repo_id ON issues BEGIN
 			UPDATE repos SET open_issues = open_issues - 1 WHERE id = old.repo_id AND old.state = 'open';
-			UPDATE repos SET open_issues = open_issues + 1 WHERE id = new.repo_id AND new.state = 'open'; END`,
+			UPDATE repos SET open_issues = open_issues + 1 WHERE id = new.repo_id AND new.state = 'open';
+			UPDATE pulls SET open = new.state = 'open' WHERE id = new.pull_id; END`,
 		// The delayed bumps to settle, which are few (bump.go).
 		`CREATE INDEX issues_pending ON issues (pending_visible_at) WHERE pending_visible_at IS NOT NULL`,
 		`CREATE INDEX issues_by_repo_state ON issues (repo_id, state)`,

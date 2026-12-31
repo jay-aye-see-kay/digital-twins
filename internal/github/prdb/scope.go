@@ -60,7 +60,8 @@ func landedOn(tx statedb.Tx, w write.Write) (repo int64, branch string, ok bool)
 // from a fork, or the one that it opens, or gives a base.
 func gitScope(tx statedb.Tx, w write.Write) (scope, bool) {
 	if repo, branch, ok := landedOn(tx, w); ok {
-		return scope{`(repo_id = ?1 AND base_branch = ?2 OR head_repo_id = ?1 AND head_branch = ?2)`, []any{repo, branch}}, true
+		return scope{`id IN (SELECT id FROM pulls WHERE open = 1 AND repo_id = ?1 AND base_branch = ?2
+			UNION ALL SELECT id FROM pulls WHERE head_repo_id = ?1 AND head_branch = ?2)`, []any{repo, branch}}, true
 	}
 	switch p := w.Payload.(type) {
 	case prdomain.PROpened:
@@ -105,7 +106,7 @@ func gatePullsOf(tx statedb.Tx, w write.Write, repo int64) scope {
 			WHERE repo_id = ? AND base_branch = ? AND `+pullIsOpen, repo, branch)
 		return scope{
 			`id IN (SELECT id FROM pulls WHERE head_repo_id = ?1 AND head_branch = ?2
-				UNION ALL SELECT id FROM pulls WHERE repo_id = ?1 AND base_branch = ?2
+				UNION ALL SELECT id FROM pulls WHERE open = 1 AND repo_id = ?1 AND base_branch = ?2
 					AND EXISTS (SELECT 1 FROM branch_layers l WHERE l.repo_id = ?1 AND l.branch = ?2 AND l.signatures = 1))`,
 			[]any{repo, branch},
 		}

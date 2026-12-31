@@ -18,6 +18,9 @@ func pullTables() []string {
 		id INTEGER PRIMARY KEY,
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
 		number INTEGER NOT NULL,
+		-- its issue's state, by a trigger: most are closed, and what a push does is
+		-- done to the open ones
+		open INTEGER NOT NULL DEFAULT 1,
 		is_draft INTEGER NOT NULL,
 		base_branch TEXT NOT NULL,
 		head_branch TEXT NOT NULL,
@@ -56,6 +59,7 @@ func pullTables() []string {
 		// What a push to a branch moves: the pull requests it is the head of.
 		`CREATE INDEX pulls_by_head ON pulls (head_repo_id, head_branch)`,
 		`CREATE INDEX pulls_by_base ON pulls (repo_id, base_branch)`,
+		`CREATE INDEX pulls_open_by_base ON pulls (repo_id, base_branch) WHERE open = 1`,
 		// Whose checks a report on a commit are.
 		`CREATE INDEX pulls_by_head_sha ON pulls (repo_id, head_sha)`,
 	}

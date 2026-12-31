@@ -251,11 +251,11 @@ func undeletableHead(db statedb.DB, a orgdb.RepoAccess, pr mergingPull) (why str
 }
 
 // headPullsOf are the open pull requests p whose head is a branch of a repository, by its ID.
-const headPullsOf = `EXISTS (SELECT 1 FROM issues i WHERE i.pull_id = p.id AND i.state = 'open') AND p.head_repo_id = ? AND p.head_branch = ?`
+const headPullsOf = `p.open = 1 AND p.head_repo_id = ? AND p.head_branch = ?`
 
 // basedOn are the open pull requests of the repository into a branch.
 func basedOn(db statedb.DB, a orgdb.RepoAccess, branch string) []mergingPull {
-	return mergingPulls(db, `r.id = ? AND p.base_branch = ? AND i.state = 'open'`, a.ID, branch)
+	return mergingPulls(db, `p.repo_id = ? AND p.base_branch = ? AND p.open = 1`, a.ID, branch)
 }
 
 func checkAutoMergeEnabled(db statedb.DB, w write.Write, p prdomain.AutoMergeEnabled) error {

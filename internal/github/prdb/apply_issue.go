@@ -75,9 +75,9 @@ func milestoning(r rule) rule {
 	return r
 }
 
-// pullIsOpen is the condition that pull request row pulls (unaliased) is open:
-// its issue's state.
-const pullIsOpen = `EXISTS (SELECT 1 FROM issues oi WHERE oi.pull_id = pulls.id AND oi.state = 'open')`
+// pullIsOpen is the condition that pull request row pulls (unaliased) is open,
+// in the words of the indexes that have only those.
+const pullIsOpen = `pulls.open = 1`
 
 // issueIDOf finds an issue (a plain issue or a pull request's) by repository
 // and number.
