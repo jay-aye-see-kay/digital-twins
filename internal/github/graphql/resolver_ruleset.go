@@ -56,8 +56,7 @@ func (r *Resolver) readsRulesets(ctx context.Context, repoID int64, missing stri
 	if err := r.planHasRulesets(ctx, repo); err != nil {
 		return rulesetReader{}, err
 	}
-	writes, err := r.writesRulesets(ctx, repo)
-	return rulesetReader{repo: repo, writes: writes}, err
+	return rulesetReader{repo: repo, writes: r.writesRulesets(ctx, repo)}, nil
 }
 
 // appReadsRulesets refuses by name an App's token without administration:read:
@@ -72,19 +71,19 @@ func appReadsRulesets(ctx context.Context) error {
 // writesRulesets is whether the viewer may write the repository's rulesets: an
 // admin whose token has its scope, or an App with administration:write whose
 // installation covers it.
-func (r *Resolver) writesRulesets(ctx context.Context, repo orgdb.Repo) (bool, error) {
+func (r *Resolver) writesRulesets(ctx context.Context, repo orgdb.Repo) bool {
 	c := auth.CredentialFrom(ctx)
 	if g := c.Installation; g != nil {
 		if !adminWrite.Permits(g.Permissions) {
-			return false, nil
+			return false
 		}
-		return r.reader.GrantCovers(ctx, g, repo), nil
+		return r.reader.GrantCovers(ctx, g, repo)
 	}
 	need := repoScopes
 	if repo.Private() {
 		need = []orgdomain.Scope{scopeRepo}
 	}
-	return repo.Permission.AtLeast(orgdomain.Admin) && (!c.OAuth || granted(c.Scopes, need)), nil
+	return repo.Permission.AtLeast(orgdomain.Admin) && (!c.OAuth || granted(c.Scopes, need))
 }
 
 // planHasRulesets answers for a private repository whose plan has no rulesets,
