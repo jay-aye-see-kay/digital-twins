@@ -303,7 +303,11 @@ func (r *Reader) ConversationsOpen(ctx context.Context, v Viewer, p Pull) (bool,
 // run of each name, as the rollup takes them (read_rollup.go).
 func gateOf(q statedb.DB, repoID int64, branch, sha, now string) prdomain.ChecksGate {
 	required := gateRequired(q, repoID, branch)
-	reports := statedb.Must(gateReports(q.Context(), q, repoID, sha, now))
+	names := make([]string, len(required))
+	for i, x := range required {
+		names[i] = x.Context
+	}
+	reports := statedb.Must(gateReports(q.Context(), q, repoID, sha, now, names))
 	return prdomain.Gate(required, reports)
 }
 
@@ -320,17 +324,22 @@ func gateRequired(q statedb.DB, repoID int64, branch string) []prdomain.GateRequ
 }
 
 // gateReports are what has been reported on a commit, for the gate, with the workflow runs that
-// couldn't be started on it (prdomain.WithMissing).
-func gateReports(ctx context.Context, q statedb.Querier, repoID int64, sha, now string) ([]prdomain.GateReport, error) {
+// couldn't be started on it (prdomain.WithMissing). With the names of the contexts that are required, nil
+// for whoever asks for all, the jobs that passed and that nobody requires are left out: they change
+// no gate, and most of a large commit's are such.
+func gateReports(ctx context.Context, q statedb.Querier, repoID int64, sha, now string, required []string) ([]prdomain.GateReport, error) {
 	reports, err := gateStatuses(ctx, q, repoID, sha)
 	if err != nil {
 		return nil, err
 	}
-	runs, err := gateRuns(ctx, q, repoID, sha, now)
+	missing, err := runsNotStarted(ctx, q, repoID, sha)
 	if err != nil {
 		return nil, err
 	}
-	missing, err := runsNotStarted(ctx, q, repoID, sha)
+	if len(missing) > 0 {
+		required = nil // which run is its workflow's newest is asked of them too
+	}
+	runs, err := gateRuns(ctx, q, repoID, sha, now, required)
 	return prdomain.WithMissing(append(reports, runs...), missing), err
 }
 
@@ -368,8 +377,8 @@ func gateStatuses(ctx context.Context, q statedb.Querier, repoID int64, sha stri
 // gateRuns are each suite's latest run of each name on a commit, as read
 // at now, for the gate, and whether it is of a workflow run that has a newer one of its
 // workflow beside it, or its job is run again (GateReport.Older). A job and a check run that
-// a job made can share a name, and both are read.
-func gateRuns(ctx context.Context, q statedb.Querier, repoID int64, sha, now string) ([]prdomain.GateReport, error) {
+// a job made can share a name, and both are read. required is gateReports'.
+func gateRuns(ctx context.Context, q statedb.Querier, repoID int64, sha, now string, required []string) ([]prdomain.GateReport, error) {
 	type run struct {
 		id, suite          int64
 		name, status, slug string
@@ -392,7 +401,9 @@ func gateRuns(ctx context.Context, q statedb.Querier, repoID int64, sha, now str
 			c.replaced = 1 OR c.suite_id NOT IN (SELECT max(s.id) FROM check_suites s JOIN workflow_runs wr ON wr.suite_id = s.id
 				WHERE s.repo_id = ?2 AND s.head_sha = ?3 AND wr.event IN (SELECT value FROM json_each(?4)) GROUP BY wr.workflow_id),
 			COALESCE((SELECT w.path FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.suite_id = c.suite_id), '')
-		FROM check_runs c JOIN apps a ON a.id = c.app_id WHERE c.repo_id = ?2 AND c.head_sha = ?3 AND c.superseded = 0 ORDER BY c.id DESC`, now, repoID, sha, string(events))
+		FROM check_runs c JOIN apps a ON a.id = c.app_id WHERE c.repo_id = ?2 AND c.head_sha = ?3 AND c.superseded = 0
+			AND (?5 = 'null' OR c.job IS NULL OR c.status != 'completed' OR c.conclusion NOT IN ('success', 'neutral', 'skipped') OR c.name IN (SELECT value FROM json_each(?5)))
+		ORDER BY c.id DESC`, now, repoID, sha, string(events), inJSON(required))
 	if err != nil {
 		return nil, err
 	}
@@ -419,7 +430,7 @@ func gateRuns(ctx context.Context, q statedb.Querier, repoID int64, sha, now str
 
 // layerChecks are what each layer's required checks make of a commit as read at now.
 func layerChecks(ctx context.Context, q statedb.ReadDB, repoID int64, layers []prdomain.Layer, sha, now string) (map[prdomain.RuleSource]prdomain.ChecksGate, error) {
-	reports, err := gateReports(ctx, q, repoID, sha, now)
+	reports, err := gateReports(ctx, q, repoID, sha, now, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
@@ -47,13 +46,6 @@ func (r *Reader) WorkflowRuns(ctx context.Context, v Viewer, repoID int64, f Wor
 		return none, err
 	}
 	conds, args := f.conds(repoID)
-	if f.Status != "" || f.Conclusion != "" {
-		kept, err := e.runsInState(ctx, f, conds, args)
-		if err != nil {
-			return none, err
-		}
-		conds, args = append(conds, `s.id IN `+inList), append(args, idList(kept))
-	}
 	rows, err := statedb.Paginate(ctx, e.db, statedb.Spec[checkSuiteRow]{
 		Select: checkSuiteColumns, From: workflowRunsFrom, Where: conds, Args: args,
 		Key: `s.created_at`, ID: `wr.run_id`, CheckKey: isTimestamp, Descending: !oldest, Page: page,
@@ -66,10 +58,9 @@ func (r *Reader) WorkflowRuns(ctx context.Context, v Viewer, repoID int64, f Wor
 	return statedb.Paged[CheckSuite]{Items: suites, Cursors: rows.Cursors, Total: rows.Total, PageInfo: rows.PageInfo}, err
 }
 
-const workflowRunsFrom = `FROM workflow_runs wr JOIN check_suites s ON s.id = wr.suite_id`
+const workflowRunsFrom = `FROM workflow_runs wr JOIN check_suites s ON s.id = wr.suite_id JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt`
 
-// conds are the conditions on workflowRunsFrom of all that f says but the state, which
-// no table holds.
+// conds are the conditions on workflowRunsFrom that f says.
 func (f WorkflowRunFilter) conds(repoID int64) (conds []string, args []any) {
 	conds, args = []string{`s.repo_id = ?`}, []any{repoID}
 	keep := func(on bool, cond string, arg any) {
@@ -85,39 +76,9 @@ func (f WorkflowRunFilter) conds(repoID int64) (conds []string, args []any) {
 	keep(f.HeadSHA != "", `s.head_sha = ?`, f.HeadSHA)
 	keep(!f.From.IsZero(), `s.created_at >= ?`, statedb.FormatTime(f.From))
 	keep(!f.To.IsZero(), `s.created_at < ?`, statedb.FormatTime(f.To))
+	keep(f.Status != "", `wa.status = ?`, string(f.Status))
+	keep(f.Conclusion != "", `wa.conclusion = ?`, string(f.Conclusion))
 	return conds, args
-}
-
-// runsInState are the suites of the runs the conditions keep that have f's status and
-// conclusion. A run's state is worked out from its plan and jobs (prdomain.Plan.State)
-// as they read now, so each of those runs is asked, with only what that takes.
-func (e *env) runsInState(ctx context.Context, f WorkflowRunFilter, conds []string, args []any) ([]int64, error) {
-	suites, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT s.id `+workflowRunsFrom+` WHERE `+strings.Join(conds, ` AND `)+` ORDER BY s.id`, args...)
-	if err != nil {
-		return nil, err
-	}
-	plans, stops := make(map[int64]prdomain.Plan, len(suites)), make(map[int64]prdomain.Stop, len(suites))
-	waits := make(map[int64]bool, len(suites))
-	if _, err := queryAll(ctx, e.db, func(rows *sql.Rows) (struct{}, error) {
-		var suite int64
-		var j prdomain.PlannedJob // as much of it as its run's state hangs on
-		var stop prdomain.Stop
-		var wait bool
-		err := rows.Scan(&suite, &j.Key, &j.ContinueOnError, &stop, &wait)
-		plans[suite], stops[suite], waits[suite] = append(plans[suite], j), stop, wait
-		return struct{}{}, err
-	}, `SELECT p.suite_id, p.job_key, p.continue_on_error, wa.stop, wa.waits FROM workflow_plan_jobs p JOIN workflow_runs wr ON wr.suite_id = p.suite_id
-		JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt WHERE p.suite_id IN `+inList+` ORDER BY p.suite_id, p.pos`, idList(suites)); err != nil {
-		return nil, err
-	}
-	runs, err := suiteRuns(ctx, e.db, suites, latestAttempt)
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(suites, func(id int64) bool {
-		status, conclusion := plans[id].State(runs[id].jobs, stops[id], waits[id])
-		return f.Status != "" && status != f.Status || f.Conclusion != "" && conclusion != f.Conclusion
-	}), nil
 }
 
 // JobFilter is which jobs of a workflow run a list has: all of every attempt (All), those of

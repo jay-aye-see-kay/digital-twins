@@ -35,6 +35,8 @@ type suiteRow struct {
 	Attempt           int
 	Stop              prdomain.Stop
 	Waits             bool
+	Status            prdomain.CheckStatus
+	Conclusion        prdomain.CheckConclusion
 }
 
 // pullRow is a pull request, and what it spans.
@@ -85,7 +87,8 @@ func allRows[T any](r rows, scan func(row *sql.Rows) (T, error), query string, a
 	return out
 }
 
-// CheckSuites are those of a repository, by ID.
+// CheckSuites are those of a repository, by ID. The state that a workflow run's row has is what its
+// jobs come to.
 func (r rows) CheckSuites(repo string) map[int64]suiteRow {
 	r.t.Helper()
 	out := map[int64]suiteRow{}
@@ -93,8 +96,8 @@ func (r rows) CheckSuites(repo string) map[int64]suiteRow {
 		id int64
 		suiteRow
 	}, err error) {
-		return x, row.Scan(&x.id, &x.App, &x.TriggerActor, &x.Rerequested, &x.HeadSHA, &x.Workflow, &x.Attempt, &x.Stop, &x.Waits)
-	}, `SELECT s.id, g.slug, t.login, s.rerequested, s.head_sha, COALESCE(w.path, ''), COALESCE(wr.run_attempt, 0), COALESCE(a.stop, ''), COALESCE(a.waits, 0) FROM check_suites s JOIN repos p ON p.id = s.repo_id JOIN actors o ON o.id = p.owner_id JOIN apps g ON g.id = s.app_id JOIN actors t ON t.id = s.trigger_actor_id
+		return x, row.Scan(&x.id, &x.App, &x.TriggerActor, &x.Rerequested, &x.HeadSHA, &x.Workflow, &x.Attempt, &x.Stop, &x.Waits, &x.Status, &x.Conclusion)
+	}, `SELECT s.id, g.slug, t.login, s.rerequested, s.head_sha, COALESCE(w.path, ''), COALESCE(wr.run_attempt, 0), COALESCE(a.stop, ''), COALESCE(a.waits, 0), COALESCE(a.status, ''), COALESCE(a.conclusion, '') FROM check_suites s JOIN repos p ON p.id = s.repo_id JOIN actors o ON o.id = p.owner_id JOIN apps g ON g.id = s.app_id JOIN actors t ON t.id = s.trigger_actor_id
 		LEFT JOIN workflow_runs wr ON wr.suite_id = s.id LEFT JOIN workflows w ON w.id = wr.workflow_id LEFT JOIN workflow_attempts a ON a.suite_id = s.id AND a.attempt = wr.run_attempt
 		WHERE o.login || '/' || p.name = ?`, repo) {
 		out[x.id] = x.suiteRow
@@ -121,6 +124,11 @@ func (r rows) CheckSuites(repo string) map[int64]suiteRow {
 				s.Jobs[x.place] = x.SuiteRun
 			}
 			out[x.suite] = s
+		}
+	}
+	for id, s := range out {
+		if status, conclusion := s.Plan.State(s.Jobs, s.Stop, s.Waits); s.Plan != nil && (s.Status != status || s.Conclusion != conclusion) {
+			r.t.Errorf("the run of suite %d is kept as %s %s, and its jobs say %s %s", id, s.Status, s.Conclusion, status, conclusion)
 		}
 	}
 	return out

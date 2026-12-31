@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -19,19 +20,9 @@ import (
 // documentation and what public repositories show.
 
 // JobEnvironment is a planned job's `environment`.
-type JobEnvironment struct {
-	// Name is the environment's, as the file names it: one that isn't there is made.
-	Name string `json:"name"`
-	// URL is the file's `url`, the environment_url of the job's deployment statuses, and
-	// URLExpr one that is an expression, as the file has it: its runner says what it came
-	// to as the job ends (CheckRunUpdated.EnvironmentURL), and until then nobody knows.
-	URL     string `json:"url,omitempty"`
-	URLExpr string `json:"url_expr,omitempty"`
-	// NoDeployment is the file's `deployment: false`: the job makes none.
-	NoDeployment bool `json:"no_deployment,omitempty"`
-}
+type JobEnvironment = workflowplan.Environment
 
-func (e *JobEnvironment) check(job string) error {
+func checkEnvironment(e *JobEnvironment, job string) error {
 	switch {
 	case e == nil:
 	case strings.TrimSpace(e.Name) == "" || utf8.RuneCountInString(e.Name) > MaxEnvironmentName:

@@ -128,7 +128,7 @@ func (e *env) stateUnder(ctx context.Context, p Pull, g gatedPull, layers, revie
 	if err != nil {
 		return "", err
 	}
-	reports, err := gateReports(ctx, e.db, p.RepoID, p.HeadSHA, now)
+	reports, err := gateReports(ctx, e.db, p.RepoID, p.HeadSHA, now, nil)
 	if err != nil {
 		return "", err
 	}

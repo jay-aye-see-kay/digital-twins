@@ -20,6 +20,9 @@ import (
 // App's bot, through an installation that gives it checks at write on the repository. A person
 // is refused before anything else, so that the answer says nothing of the repository.
 func checksAccess(db statedb.DB, w write.Write, repo string) (orgdb.RepoAccess, error) {
+	if prdomain.ByActions(w) {
+		return actionsAccess(db, w, repo)
+	}
 	by, err := orgdb.WriterOf(db, w)
 	if err == nil && !by.Bot {
 		err = fmt.Errorf("%w: %q is not an App", prdomain.ErrCheckNeedsApp, w.Actor)
@@ -88,6 +91,11 @@ func checkRunsNamed(db statedb.DB, suite int64, name string) error {
 }
 
 func checkCheckRunUpdated(db statedb.DB, w write.Write, p prdomain.CheckRunUpdated) error {
+	return checkReport(db, w, p, nil)
+}
+
+// checkReport is checkCheckRunUpdated, with the job's run for who has read it, else nil.
+func checkReport(db statedb.DB, w write.Write, p prdomain.CheckRunUpdated, run *prdomain.RunNow) error {
 	a, err := checksAccess(db, w, p.Repo)
 	if err != nil {
 		return err
@@ -113,7 +121,11 @@ func checkCheckRunUpdated(db statedb.DB, w write.Write, p prdomain.CheckRunUpdat
 		return prdomain.Unmodelled("a job's token changing check run %d, which is a job's (A53)", p.Run)
 	}
 	if prdomain.ByActions(w) {
-		err = checkJobReport(db, w, p, suite, &was)
+		if run == nil {
+			now, _ := runNow(db, suite, w.At)
+			run = &now
+		}
+		err = checkJobReport(db, w, p, *run, &was)
 	} else if p.Runner != nil || p.Outputs != nil || len(p.Steps) > 0 || len(p.Artifacts) > 0 || p.Concurrency != "" {
 		err = fmt.Errorf("%w: only GitHub Actions' jobs have a runner, outputs and artifacts", write.ErrInvalid)
 	}
@@ -130,8 +142,7 @@ func checkCheckRunUpdated(db statedb.DB, w write.Write, p prdomain.CheckRunUpdat
 }
 
 // checkJobReport refuses what a job's runner can't say of it now, and reads what it said before.
-func checkJobReport(db statedb.DB, w write.Write, p prdomain.CheckRunUpdated, suite int64, was *prdomain.ReportedRun) error {
-	run, _ := runNow(db, suite, w.At)
+func checkJobReport(db statedb.DB, w write.Write, p prdomain.CheckRunUpdated, run prdomain.RunNow, was *prdomain.ReportedRun) error {
 	was.Twins = ownStep(run, w.At, p)
 	if err := p.ReportsJob(*was, run); err != nil {
 		return err
@@ -150,7 +161,7 @@ func checkJobReport(db statedb.DB, w write.Write, p prdomain.CheckRunUpdated, su
 		}
 	}
 	if len(p.Artifacts) > 0 {
-		was.Artifacts = statedb.All(db, statedb.Column[string], `SELECT name FROM workflow_artifacts WHERE suite_id = ? AND attempt = ?`, suite, was.Attempt)
+		was.Artifacts = statedb.All(db, statedb.Column[string], `SELECT name FROM workflow_artifacts WHERE suite_id = ? AND attempt = ?`, run.Suite, was.Attempt)
 	}
 	return nil
 }

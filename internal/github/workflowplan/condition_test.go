@@ -27,7 +27,7 @@ func conditionOf(t *testing.T, needs, cond string, c Context) string {
 	if len(refusals) > 0 {
 		return strings.Join(reasons(refusals), " ")
 	}
-	last := p.Jobs[len(p.Jobs)-1].Condition
+	last := p.Jobs[len(p.Jobs)-1]
 	if last.If != "" {
 		return last.If
 	}
