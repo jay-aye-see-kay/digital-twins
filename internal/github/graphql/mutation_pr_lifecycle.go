@@ -62,9 +62,6 @@ func pullRefusals(ctx context.Context, mutation, id string) refusals {
 // headRefName or isn't in the network, and every refusal the domain makes.
 func (m mutationResolver) CreatePullRequest(ctx context.Context, input model.CreatePullRequestInput) (*model.CreatePullRequestPayload, error) {
 	const mutation, field = "CreatePullRequest", "createPullRequest"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
@@ -168,9 +165,6 @@ func (r *Resolver) headRepository(ctx context.Context, field string, repo orgdb.
 // repository's, a viewer the owner blocked). A locked conversation doesn't
 // matter: a lock is on comments.
 func (r *Resolver) lifecyclePull(ctx context.Context, field, id string) (prdb.Pull, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return prdb.Pull{}, err
-	}
 	p, err := r.draftSubject(ctx, field, id)
 	if err != nil {
 		return prdb.Pull{}, err

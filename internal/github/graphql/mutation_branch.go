@@ -18,9 +18,6 @@ import (
 // known, so each is not implemented rather than a guessed message.
 func (m mutationResolver) MergeBranch(ctx context.Context, input model.MergeBranchInput) (*model.MergeBranchPayload, error) {
 	const mutation = "MergeBranch"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err

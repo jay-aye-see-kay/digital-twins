@@ -19,11 +19,11 @@ import (
 )
 
 // A mutation is a command handler, as a REST write is
-// (docs/writes.md#writes, internal/github/rest/write.go): the write gate
-// (writeGate), the viewer's permission against the state (NOT_FOUND for
-// what it can't see), the input, one write through the one write function
-// (Writer) with the check's refusals mapped to GitHub's error types, and
-// the payload read back from the state. A mutation's error is an execution error at the
+// (docs/writes.md#writes, internal/github/rest/write.go). The field gate asks who may
+// write at all (writeGate); then come the viewer's permission against the state
+// (NOT_FOUND for what it can't see), the input, one write through the one write function
+// (Writer) with the check's refusals mapped to GitHub's error types, and the payload
+// read back from the state. A mutation's error is an execution error at the
 // mutation's path, beside "data": {"createRepository": null} (gqlgen nulls
 // the nullable payload). Scopes are checked before the operation runs, as
 // for any field (fieldScopes).
@@ -31,9 +31,8 @@ import (
 // gqlgen runs a mutation's root fields one after the other, in document
 // order, as the spec says, so two writes in one operation write in order.
 //
-// This file is the plumbing every mutation shares: writeGate first, then
-// command with its refusals. Each domain's mutations are in a file of their
-// own, mutation_<domain>.go (mutation_repo.go's createRepository is the
+// This file is what every mutation shares. Each domain's mutations are in a file of
+// their own, mutation_<domain>.go (mutation_repo.go's createRepository is the
 // example to copy).
 
 // Writer is the one write function as a mutation reaches it (twin.Writer).
@@ -178,20 +177,14 @@ func (rf refusals) answer(k orgdomain.Refusal) func() error {
 	return nil
 }
 
-// writeGate is every mutation's first step: auth.MayWrite, the one rule for
-// who may write (card 081), with how the mutation treats an App
-// (mutationWrites). An installation token without the permission, or on a
+// writeGate is asked of every mutation before its resolver (gate.around), and by
+// a viewerCan* field of the mutation it speaks for: auth.MayWrite, the one rule for
+// who may write (card 081), with how the mutation treats an App (mutationWrites). An installation token without the permission, or on a
 // mutation the twin refuses Apps, gets FORBIDDEN "Resource not accessible by
 // integration" (believed); one GitHub would let write where the twin
 // doesn't model a bot's write is NOT_IMPLEMENTED. An anonymous caller never
 // gets here: GraphQL refuses it before the operation runs.
-func (r *Resolver) writeGate(ctx context.Context) error {
-	return r.writeGateOf(ctx, gqlgen.GetFieldContext(ctx).Field.Name)
-}
-
-// writeGateOf is writeGate for the mutation named, which a viewerCan* field
-// asks of the write it speaks for.
-func (r *Resolver) writeGateOf(ctx context.Context, field string) error {
+func (r *Resolver) writeGate(ctx context.Context, field string) error {
 	w := r.writes[field]
 	switch err := auth.MayWrite(auth.CredentialFrom(ctx), w.bot, w.needs); {
 	case errors.Is(err, auth.ErrIntegration):

@@ -166,9 +166,6 @@ const maxAssigneesMutation = 10
 // AddAssigneesToAssignable assigns users (captured: 085).
 func (m mutationResolver) AddAssigneesToAssignable(ctx context.Context, input model.AddAssigneesToAssignableInput) (*model.AddAssigneesToAssignablePayload, error) {
 	const mutation = "AddAssigneesToAssignable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	if err := notImplementedAssignees(mutation, input.Assignees, input.AgentAssignment); err != nil {
 		return nil, err
 	}
@@ -209,9 +206,6 @@ func (m mutationResolver) AddAssigneesToAssignable(ctx context.Context, input mo
 // RemoveAssigneesFromAssignable takes users off (captured: 086).
 func (m mutationResolver) RemoveAssigneesFromAssignable(ctx context.Context, input model.RemoveAssigneesFromAssignableInput) (*model.RemoveAssigneesFromAssignablePayload, error) {
 	const mutation = "RemoveAssigneesFromAssignable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	s, err := m.r.assignableOfNode(ctx, input.AssignableID, mutation)
 	if err != nil {
 		return nil, err
@@ -270,9 +264,6 @@ func (r *Resolver) actorsOf(ctx context.Context, repoID int64, input model.Repla
 // named come off first, then those named and not assigned go on.
 func (m mutationResolver) ReplaceActorsForAssignable(ctx context.Context, input model.ReplaceActorsForAssignableInput) (*model.ReplaceActorsForAssignablePayload, error) {
 	const mutation = "ReplaceActorsForAssignable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	if err := notImplementedAssignees(mutation, input.Assignees, input.AgentAssignment); err != nil {
 		return nil, err
 	}

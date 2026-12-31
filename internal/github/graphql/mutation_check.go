@@ -59,9 +59,6 @@ func noCommit(sha string) error { return unprocessable("No commit found for SHA:
 // run, suite or App inputs. A user needs userRole, or is refused without
 // resolving the repository if the mutation is App-only (userRole is None).
 func (r *Resolver) checkMutationRepo(ctx context.Context, mutation, repositoryID string, userRole orgdomain.Permission) (orgdb.Repo, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return orgdb.Repo{}, err
-	}
 	g := auth.CredentialFrom(ctx).Installation
 	if g == nil && userRole == orgdomain.None {
 		return orgdb.Repo{}, forbidden(msgCheckAppRequired)

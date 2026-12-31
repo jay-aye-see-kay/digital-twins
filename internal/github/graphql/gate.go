@@ -71,7 +71,8 @@ func checkFields(schema *ast.Schema, implemented map[string]bool) error {
 
 // gate answers "not implemented" for any field not in fields.txt. gqlgen runs
 // field middleware for every field, including fields read straight from a
-// model struct, so this is the one place that decides what's served.
+// model struct, so this is the one place that decides what's served, and, of a
+// mutation, who may ask for it (writeGate): so a resolver can't forget to.
 //
 // It also runs one field at a time. gqlgen resolves the fields of a selection
 // in goroutines, but the twin is single-threaded: a resolver reads the
@@ -93,26 +94,33 @@ type gate struct {
 func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
 	fc := gqlgen.GetFieldContext(ctx)
 	// Introspection (__schema, __type and the __Type... objects) is served in full.
-	if strings.HasPrefix(fc.Object, "__") || strings.HasPrefix(fc.Field.Name, "__") ||
-		g.implemented[fc.Object+"."+fc.Field.Name] {
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		if err := scriptedError(ctx, fc); err != nil {
-			return nil, err
-		}
-		if err := g.installationGate(ctx, fc); err != nil {
-			return nil, err
-		}
-		if err := userUnknown(fc); err != nil {
-			return nil, err
-		}
-		v, err := next(ctx)
-		if err != nil {
-			return v, err
-		}
-		return g.reachable(ctx, fc, v)
+	if !strings.HasPrefix(fc.Object, "__") && !strings.HasPrefix(fc.Field.Name, "__") && !g.implemented[fc.Object+"."+fc.Field.Name] {
+		return nil, notImplemented(ctx)
 	}
-	return nil, notImplemented(ctx)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.refusal(ctx, fc); err != nil {
+		return nil, err
+	}
+	v, err := next(ctx)
+	if err != nil {
+		return v, err
+	}
+	return g.reachable(ctx, fc, v)
+}
+
+// refusal is what a served field answers in place of its resolver, or nil.
+func (g gate) refusal(ctx context.Context, fc *gqlgen.FieldContext) error {
+	if err := scriptedError(ctx, fc); err != nil {
+		return err
+	}
+	if err := g.installationGate(ctx, fc); err != nil {
+		return err
+	}
+	if fc.Object == "Mutation" {
+		return g.r.writeGate(ctx, fc.Field.Name)
+	}
+	return userUnknown(fc)
 }
 
 // guarded is around, with a panic made an error, and every error GitHub's or a fault (ownFault).

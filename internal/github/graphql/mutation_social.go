@@ -47,14 +47,11 @@ func unresolvable(id string) error {
 	return notFound("Could not resolve to a node with the global id of '%s'.", id)
 }
 
-// socialRepo is the repository a star or subscription mutation's ID names,
-// after the write gate: NOT_FOUND if the viewer can't see it, and
+// socialRepo is the repository a star or subscription mutation's ID names:
+// NOT_FOUND if the viewer can't see it, and
 // NOT_IMPLEMENTED for a kind of node the twin can't star or subscribe to
 // (unmodelled: what the input field allows that isn't a repository).
 func (r *Resolver) socialRepo(ctx context.Context, id string, unmodelled map[ids.Kind]string) (orgdb.Repo, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return orgdb.Repo{}, err
-	}
 	// A team's, a pull request's and a commit's IDs aren't [0, id] (ParseNode
 	// refuses them), so the kind is the prefix.
 	if prefix, _, _ := strings.Cut(id, "_"); unmodelled[ids.Kind(prefix)] != "" {
@@ -169,9 +166,6 @@ func (m mutationResolver) UpdateSubscription(ctx context.Context, input model.Up
 // written for a subscription that changes nothing).
 func (m mutationResolver) updateIssueSubscription(ctx context.Context, input model.UpdateSubscriptionInput, state orgdomain.Subscription) (*model.UpdateSubscriptionPayload, error) {
 	const mutation = "UpdateSubscription"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, read, err := m.r.threadOfNode(ctx, input.SubscribableID)
 	if err != nil {
 		return nil, err
@@ -242,9 +236,6 @@ func (r *Resolver) follow(ctx context.Context, field, target string, followed bo
 // followUser follows or unfollows the user an ID names, after the write
 // gate, and reads them back.
 func (r *Resolver) followUser(ctx context.Context, field, id string, followed bool) (*model.User, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	u, err := r.nodeUser(ctx, id)
 	if err != nil {
 		return nil, err
@@ -273,12 +264,9 @@ func (m mutationResolver) UnfollowUser(ctx context.Context, input model.Unfollow
 	return &model.UnfollowUserPayload{ClientMutationID: input.ClientMutationID, User: u}, nil
 }
 
-// followOrg follows or unfollows the organisation an ID names, after the
-// write gate, and reads it back.
+// followOrg follows or unfollows the organisation an ID names, and reads it
+// back.
 func (r *Resolver) followOrg(ctx context.Context, field, id string, followed bool) (*model.Organization, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	v := viewerOf(ctx)
 	kind, n, err := ids.ParseNode(id)
 	var o orgdb.Org

@@ -45,9 +45,6 @@ type rulesetWrite struct {
 // who, archived, the plan.
 func (r *Resolver) rulesetSource(ctx context.Context, mutation, id string) (rulesetWrite, error) {
 	w := rulesetWrite{r: r, field: lowerFirst(mutation)}
-	if err := r.writeGate(ctx); err != nil {
-		return w, err
-	}
 	switch kind, _, err := ids.ParseNode(id); {
 	case err != nil: // checkMutationRepo's to answer
 	case kind == ids.Organization:
@@ -69,9 +66,6 @@ func (r *Resolver) rulesetSource(ctx context.Context, mutation, id string) (rule
 // order, and last whether it is there: NOT_FOUND for one that isn't.
 func (r *Resolver) rulesetToWrite(ctx context.Context, mutation, id string) (rulesetWrite, error) {
 	w := rulesetWrite{r: r, field: lowerFirst(mutation)}
-	if err := r.writeGate(ctx); err != nil {
-		return w, err
-	}
 	repoID, n, err := ids.ParseRulesetNode(id)
 	if err != nil {
 		return w, nodeMissing(id)

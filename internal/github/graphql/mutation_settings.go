@@ -38,8 +38,7 @@ const (
 const msgArchived = "Repository was archived so is read-only."
 
 // adminRepo is the repository a mutation's repositoryId names, as the viewer
-// sees it, after the write gate: NOT_FOUND if it can't, FORBIDDEN unless an
-// admin.
+// sees it: NOT_FOUND if it can't, FORBIDDEN unless an admin.
 func (r *Resolver) adminRepo(ctx context.Context, id, mutation string) (orgdb.Repo, error) {
 	return r.writableRepo(ctx, id, mutation, orgdomain.Admin)
 }
@@ -47,9 +46,6 @@ func (r *Resolver) adminRepo(ctx context.Context, id, mutation string) (orgdb.Re
 // writableRepo is adminRepo for a mutation that needs least on the
 // repository (updateTopics: maintain).
 func (r *Resolver) writableRepo(ctx context.Context, id, mutation string, least orgdomain.Permission) (orgdb.Repo, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return orgdb.Repo{}, err
-	}
 	v := viewerOf(ctx)
 	kind, n, err := ids.ParseNode(id)
 	var repo orgdb.Repo
@@ -69,13 +65,9 @@ func (r *Resolver) writableRepo(ctx context.Context, id, mutation string, least 
 	return repo, nil
 }
 
-// ownedOrg is the organisation a mutation's organizationId names, after the
-// write gate: NOT_FOUND if there is none, FORBIDDEN unless the viewer owns
-// it.
+// ownedOrg is the organisation a mutation's organizationId names: NOT_FOUND if
+// there is none, FORBIDDEN unless the viewer owns it.
 func (r *Resolver) ownedOrg(ctx context.Context, id, mutation string) (orgdb.Org, error) {
-	if err := r.writeGate(ctx); err != nil {
-		return orgdb.Org{}, err
-	}
 	v := viewerOf(ctx)
 	kind, n, err := ids.ParseNode(id)
 	var o orgdb.Org

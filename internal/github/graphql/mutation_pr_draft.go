@@ -56,9 +56,6 @@ func (r *Resolver) draftSubject(ctx context.Context, field, id string) (prdb.Pul
 // reads the pull request back.
 func (r *Resolver) draftToggle(ctx context.Context, mutation, id string, draft bool) (*model.PullRequest, error) {
 	field := lowerFirst(mutation)
-	if err := r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	p, err := r.draftSubject(ctx, field, id)
 	if err != nil {
 		return nil, err

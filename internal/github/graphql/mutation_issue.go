@@ -235,9 +235,6 @@ func (r *Resolver) issueRead(ctx context.Context, id int64) (*model.Issue, error
 // parent, issue fields, a status and agent assignment are not implemented.
 func (m mutationResolver) CreateIssue(ctx context.Context, input model.CreateIssueInput) (*model.CreateIssuePayload, error) {
 	const mutation = "CreateIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	if len(input.ProjectIds) > 0 || len(input.ProjectV2Ids) > 0 || input.IssueTemplate != nil || input.ParentIssueID != nil ||
 		len(input.IssueFields) > 0 || input.StatusID != nil || input.AgentAssignment != nil {
 		return nil, notImplementedArg("Mutation.createIssue with projects, a template, a parent, issue fields, a status or an agent")
@@ -357,9 +354,6 @@ func (r *Resolver) mayUpdateIssue(ctx context.Context, mutation string, is prdb.
 // and agent assignment are not implemented.
 func (m mutationResolver) UpdateIssue(ctx context.Context, input model.UpdateIssueInput) (*model.UpdateIssuePayload, error) {
 	const mutation = "UpdateIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	if len(input.Assignees) > 0 || len(input.Labels) > 0 || input.IssueType != nil || input.StateInput != nil ||
 		len(input.ProjectIds) > 0 || len(input.IssueFieldUpdates) > 0 || input.AgentAssignment != nil {
 		return nil, notImplementedArg("Mutation.updateIssue with assignees, labels, issueType or stateInput, projects, issue fields or an agent")
@@ -513,9 +507,6 @@ func closeReason(r *model.IssueClosedStateReason, duplicate bool) prdomain.State
 // are not implemented.
 func (m mutationResolver) CloseIssue(ctx context.Context, input model.CloseIssueInput) (*model.CloseIssuePayload, error) {
 	const mutation = "CloseIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	if input.Confidence != nil || input.IsSuggestion != nil || input.Rationale != nil {
 		return nil, notImplementedArg("Mutation.closeIssue as a suggestion")
 	}
@@ -564,9 +555,6 @@ func (m mutationResolver) CloseIssue(ctx context.Context, input model.CloseIssue
 // request either side, are not implemented.
 func (m mutationResolver) UnmarkIssueAsDuplicate(ctx context.Context, input model.UnmarkIssueAsDuplicateInput) (*model.UnmarkIssueAsDuplicatePayload, error) {
 	const mutation = "UnmarkIssueAsDuplicate"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	for _, id := range []string{input.DuplicateID, input.CanonicalID} {
 		if kind, _, _, err := ids.ParseRepoNode(id); err == nil && kind == ids.PullRequest {
 			return nil, notImplementedArg("Mutation.unmarkIssueAsDuplicate of a pull request")
@@ -601,9 +589,6 @@ func (m mutationResolver) UnmarkIssueAsDuplicate(ctx context.Context, input mode
 // left as it is (believed).
 func (m mutationResolver) ReopenIssue(ctx context.Context, input model.ReopenIssueInput) (*model.ReopenIssuePayload, error) {
 	const mutation = "ReopenIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, err := m.r.issueOfNode(ctx, input.IssueID)
 	if err != nil {
 		return nil, err
@@ -683,9 +668,6 @@ func lockReasonOf(r *model.LockReason) prdomain.LockReason {
 // one keeps its reason (captured, 047).
 func (m mutationResolver) LockLockable(ctx context.Context, input model.LockLockableInput) (*model.LockLockablePayload, error) {
 	const mutation = "LockLockable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	l, err := m.r.lockableOfNode(ctx, input.LockableID)
 	if err != nil {
 		return nil, err
@@ -709,9 +691,6 @@ func (m mutationResolver) LockLockable(ctx context.Context, input model.LockLock
 // 052).
 func (m mutationResolver) UnlockLockable(ctx context.Context, input model.UnlockLockableInput) (*model.UnlockLockablePayload, error) {
 	const mutation = "UnlockLockable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	l, err := m.r.lockableOfNode(ctx, input.LockableID)
 	if err != nil {
 		return nil, err
@@ -746,9 +725,6 @@ func lockPermission(ctx context.Context, l lockable, mutation string) error {
 // null (captured, 117 and 118).
 func (m mutationResolver) UpdateIssueIssueType(ctx context.Context, input model.UpdateIssueIssueTypeInput) (*model.UpdateIssueIssueTypePayload, error) {
 	const mutation = "UpdateIssueIssueType"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, err := m.r.issueOfNode(ctx, input.IssueID)
 	if err != nil {
 		return nil, err
@@ -774,9 +750,6 @@ func (m mutationResolver) UpdateIssueIssueType(ctx context.Context, input model.
 // 167).
 func (m mutationResolver) DeleteIssue(ctx context.Context, input model.DeleteIssueInput) (*model.DeleteIssuePayload, error) {
 	const mutation = "DeleteIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, err := m.r.issueOfNode(ctx, input.IssueID)
 	if err != nil {
 		return nil, err
@@ -806,9 +779,6 @@ func (m mutationResolver) DeleteIssue(ctx context.Context, input model.DeleteIss
 // answers weren't recorded.
 func (m mutationResolver) TransferIssue(ctx context.Context, input model.TransferIssueInput) (*model.TransferIssuePayload, error) {
 	const mutation = "TransferIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, err := m.r.issueOfNode(ctx, input.IssueID)
 	if err != nil {
 		return nil, err

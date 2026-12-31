@@ -113,9 +113,6 @@ func (r *Resolver) two(ctx context.Context, a, b int64) (first, second *model.Is
 // implemented.
 func (m mutationResolver) AddSubIssue(ctx context.Context, input model.AddSubIssueInput) (*model.AddSubIssuePayload, error) {
 	const mutation = "AddSubIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	if input.SubIssueURL != nil || input.SubIssueID == nil {
 		return nil, notImplementedArg("Mutation.addSubIssue without subIssueId")
 	}
@@ -149,9 +146,6 @@ func (m mutationResolver) AddSubIssue(ctx context.Context, input model.AddSubIss
 // One that isn't its sub-issue is not implemented (REST's is a 404).
 func (m mutationResolver) RemoveSubIssue(ctx context.Context, input model.RemoveSubIssueInput) (*model.RemoveSubIssuePayload, error) {
 	const mutation = "RemoveSubIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	parent, err := m.r.linkIssueOfNode(ctx, input.IssueID, mutation, orgdomain.Triage)
 	if err != nil {
 		return nil, err
@@ -180,9 +174,6 @@ func (m mutationResolver) RemoveSubIssue(ctx context.Context, input model.Remove
 // parent's (captured: 103, with beforeId; afterId is believed the same).
 func (m mutationResolver) ReprioritizeSubIssue(ctx context.Context, input model.ReprioritizeSubIssueInput) (*model.ReprioritizeSubIssuePayload, error) {
 	const mutation = "ReprioritizeSubIssue"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	if (input.AfterID == nil) == (input.BeforeID == nil) {
 		return nil, notImplementedArg("Mutation.reprioritizeSubIssue with neither or both of afterId and beforeId")
 	}
@@ -222,9 +213,6 @@ func (m mutationResolver) ReprioritizeSubIssue(ctx context.Context, input model.
 // AddBlockedBy records that an issue blocks another (captured: 107, 108).
 func (m mutationResolver) AddBlockedBy(ctx context.Context, input model.AddBlockedByInput) (*model.AddBlockedByPayload, error) {
 	const mutation = "AddBlockedBy"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, err := m.r.linkIssueOfNode(ctx, input.IssueID, mutation, orgdomain.Triage)
 	if err != nil {
 		return nil, err
@@ -249,9 +237,6 @@ func (m mutationResolver) AddBlockedBy(ctx context.Context, input model.AddBlock
 // blocking changes nothing (believed, as REST's 244).
 func (m mutationResolver) RemoveBlockedBy(ctx context.Context, input model.RemoveBlockedByInput) (*model.RemoveBlockedByPayload, error) {
 	const mutation = "RemoveBlockedBy"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, err := m.r.linkIssueOfNode(ctx, input.IssueID, mutation, orgdomain.Triage)
 	if err != nil {
 		return nil, err
@@ -305,9 +290,6 @@ func (m mutationResolver) pinIssueChange(ctx context.Context, mutation, id strin
 
 // PinIssue pins an issue to its repository (captured: 110, 112).
 func (m mutationResolver) PinIssue(ctx context.Context, input model.PinIssueInput) (*model.PinIssuePayload, error) {
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, _, err := m.pinIssueChange(ctx, "PinIssue", input.IssueID, true)
 	if err != nil {
 		return nil, err
@@ -322,9 +304,6 @@ func (m mutationResolver) PinIssue(ctx context.Context, input model.PinIssueInpu
 // UnpinIssue takes an issue off its repository's pinned issues (captured:
 // 111), answering the pinned issue's ID.
 func (m mutationResolver) UnpinIssue(ctx context.Context, input model.UnpinIssueInput) (*model.UnpinIssuePayload, error) {
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	is, was, err := m.pinIssueChange(ctx, "UnpinIssue", input.IssueID, false)
 	if err != nil {
 		return nil, err

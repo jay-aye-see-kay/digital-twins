@@ -264,9 +264,6 @@ func (r *Resolver) writtenEnvironment(ctx context.Context, repo orgdb.Repo, name
 // nothing.
 func (m mutationResolver) CreateEnvironment(ctx context.Context, input model.CreateEnvironmentInput) (*model.CreateEnvironmentPayload, error) {
 	const mutation = "CreateEnvironment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
@@ -313,9 +310,6 @@ func (r *Resolver) writableEnvironment(ctx context.Context, id, mutation string)
 // too: a mutation's null is "not sent" (docs/writes.md#writes).
 func (m mutationResolver) UpdateEnvironment(ctx context.Context, input model.UpdateEnvironmentInput) (*model.UpdateEnvironmentPayload, error) {
 	const mutation = "UpdateEnvironment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, e, err := m.r.writableEnvironment(ctx, input.EnvironmentID, mutation)
 	if err != nil {
 		return nil, err
@@ -361,9 +355,6 @@ func (m mutationResolver) UpdateEnvironment(ctx context.Context, input model.Upd
 // DeleteEnvironment is REST's repos/delete-an-environment.
 func (m mutationResolver) DeleteEnvironment(ctx context.Context, input model.DeleteEnvironmentInput) (*model.DeleteEnvironmentPayload, error) {
 	const mutation = "DeleteEnvironment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, e, err := m.r.writableEnvironment(ctx, input.ID, mutation)
 	if err != nil {
 		return nil, err

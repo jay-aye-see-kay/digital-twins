@@ -96,9 +96,6 @@ func appResolution(ctx context.Context, field string, root prdb.ReviewComment) e
 // resolution resolves (true) or unresolves a thread and reads it back.
 func (r *Resolver) resolution(ctx context.Context, mutation, id string, resolve bool) (*model.PullRequestReviewThread, error) {
 	field := lowerFirst(mutation)
-	if err := r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	t, root, p, err := r.threadSubject(ctx, field, id)
 	if err != nil {
 		return nil, err
@@ -170,9 +167,6 @@ func (r *Resolver) reviewCommentSubject(ctx context.Context, field, id string) (
 // (captured over REST, pr-bumps).
 func (m mutationResolver) UpdatePullRequestReviewComment(ctx context.Context, input model.UpdatePullRequestReviewCommentInput) (*model.UpdatePullRequestReviewCommentPayload, error) {
 	const mutation, field = "UpdatePullRequestReviewComment", "updatePullRequestReviewComment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	id := input.PullRequestReviewCommentID
 	c, p, err := m.r.reviewCommentSubject(ctx, field, id)
 	if err != nil {
@@ -209,9 +203,6 @@ func (r *Resolver) hasReplies(ctx context.Context, c prdb.ReviewComment) (bool, 
 // comment while it has replies isn't modelled (reviewwrite.CommentDeletion).
 func (m mutationResolver) DeletePullRequestReviewComment(ctx context.Context, input model.DeletePullRequestReviewCommentInput) (*model.DeletePullRequestReviewCommentPayload, error) {
 	const mutation, field = "DeletePullRequestReviewComment", "deletePullRequestReviewComment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	c, p, err := m.r.reviewCommentSubject(ctx, field, input.ID)
 	if err != nil {
 		return nil, err
@@ -258,9 +249,6 @@ func (m mutationResolver) DeletePullRequestReviewComment(ctx context.Context, in
 // and a file already as asked, are NOT_IMPLEMENTED (unrecorded).
 func (r *Resolver) fileView(ctx context.Context, mutation, pullID, path string, viewed bool) (*model.PullRequest, error) {
 	field := lowerFirst(mutation)
-	if err := r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	p, err := r.draftSubject(ctx, field, pullID)
 	if err != nil {
 		return nil, err

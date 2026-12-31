@@ -22,9 +22,6 @@ import (
 // in FORBIDDEN, an ownerId that finds nothing NOT_FOUND as node(id:) words it.
 func (m mutationResolver) CreateRepository(ctx context.Context, input model.CreateRepositoryInput) (*model.CreateRepositoryPayload, error) {
 	const mutation = "CreateRepository"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	v := viewerOf(ctx)
 	owner := string(v)
 	if input.OwnerID != nil {

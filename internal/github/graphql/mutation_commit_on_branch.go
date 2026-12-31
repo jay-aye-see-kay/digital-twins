@@ -20,9 +20,6 @@ import (
 // implemented rather than a guessed message.
 func (m mutationResolver) CreateCommitOnBranch(ctx context.Context, input model.CreateCommitOnBranchInput) (*model.CreateCommitOnBranchPayload, error) {
 	const mutation = "CreateCommitOnBranch"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	unknown := func(what string) error { return notImplementedArg("Mutation.createCommitOnBranch " + what) }
 	repo, branch, err := m.r.committableBranch(ctx, input.Branch)
 	if err != nil {

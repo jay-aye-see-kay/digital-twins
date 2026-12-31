@@ -21,7 +21,7 @@ import (
 // a team of another organisation, or more than ten, is UNPROCESSABLE.
 
 // maintainedTeam is the team a mutation's ID names that the viewer may
-// administer, for a mutation past its write gate: NOT_FOUND if the viewer
+// administer: NOT_FOUND if the viewer
 // can't see it, FORBIDDEN unless they are an owner or its maintainer (REST's
 // is teamAdmin; its gatedTeam has no such check).
 func (r *Resolver) maintainedTeam(ctx context.Context, id, mutation string) (orgdb.Team, error) {
@@ -113,9 +113,6 @@ func (r *Resolver) teamsRepositoryPayload(ctx context.Context, clientID *string,
 // as updateTeamsRepository's grants a team has.
 func (m mutationResolver) UpdateTeamReviewAssignment(ctx context.Context, input model.UpdateTeamReviewAssignmentInput) (*model.UpdateTeamReviewAssignmentPayload, error) {
 	const mutation = "UpdateTeamReviewAssignment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	t, err := m.r.maintainedTeam(ctx, input.ID, mutation)
 	if err != nil {
 		return nil, err

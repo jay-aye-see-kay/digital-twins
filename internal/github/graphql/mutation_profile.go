@@ -23,9 +23,6 @@ import (
 // ChangeUserStatus sets the viewer's status, in one UserStatusChanged, and
 // answers it as they now see it (null once cleared).
 func (m mutationResolver) ChangeUserStatus(ctx context.Context, input model.ChangeUserStatusInput) (*model.ChangeUserStatusPayload, error) {
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	v := viewerOf(ctx)
 	p := orgdomain.UserStatusChanged{Login: string(v), Emoji: deref(input.Emoji), Message: deref(input.Message)}
 	if input.LimitedAvailability != nil {

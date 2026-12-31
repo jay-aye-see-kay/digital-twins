@@ -153,8 +153,7 @@ func (r *Resolver) issueTypeNode(ctx context.Context, id string) (model.Node, er
 	return issueTypeModel(t), nil
 }
 
-// ownedIssueType is the type a mutation's ID names, for a mutation past its
-// write gate: NOT_FOUND as node(id:) words it if the viewer can't see it
+// ownedIssueType is the type a mutation's ID names: NOT_FOUND as node(id:) words it if the viewer can't see it
 // (recorded: deleteIssueType of a deleted type), FORBIDDEN unless they own
 // its organisation (believed).
 func (r *Resolver) ownedIssueType(ctx context.Context, id, mutation string) (orgdb.IssueType, orgdb.Org, error) {

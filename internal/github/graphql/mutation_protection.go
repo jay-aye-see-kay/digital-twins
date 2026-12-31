@@ -317,9 +317,6 @@ func (w ruleWrite) writtenRule(ctx context.Context, id int64) (*model.BranchProt
 func (r *Resolver) ruleToWrite(ctx context.Context, mutation, id string) (ruleWrite, prdb.Protection, int64, error) {
 	w := ruleWrite{r: r, field: lowerFirst(mutation)}
 	none := func(err error) (ruleWrite, prdb.Protection, int64, error) { return w, prdb.Protection{}, 0, err }
-	if err := r.writeGate(ctx); err != nil {
-		return none(err)
-	}
 	kind, repoID, n, err := ids.ParseRepoNode(id)
 	if err != nil || kind != ids.BranchProtectionRule {
 		return none(nodeMissing(id))

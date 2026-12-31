@@ -128,7 +128,7 @@ const addReaction = "addReaction"
 // as GitHub would (FORBIDDEN) and in an archived repository, and the
 // mutation's own NOT_IMPLEMENTED where the twin doesn't model it.
 func (r *Resolver) appCanReact(ctx context.Context, id string, repo orgdb.Repo, kind prdomain.Subject, plain, locked bool) (bool, error) {
-	err := r.writeGateOf(ctx, addReaction)
+	err := r.writeGate(ctx, addReaction)
 	if err == nil {
 		// A record of reach of its own, as an issue comment's mayWrite.
 		err = r.appMayReact(withReached(ctx), addReaction, id, repo, kind, plain, locked)
@@ -177,9 +177,6 @@ func (r *Resolver) mayReact(ctx context.Context, mutation, id string, t reactTar
 // AddReaction adds the viewer's reaction (captured: 091 to 095).
 func (m mutationResolver) AddReaction(ctx context.Context, input model.AddReactionInput) (*model.AddReactionPayload, error) {
 	const mutation = "AddReaction"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	t, err := m.r.reactTargetOfNode(ctx, input.SubjectID)
 	if err != nil {
 		return nil, err
@@ -219,9 +216,6 @@ func (m mutationResolver) AddReaction(ctx context.Context, input model.AddReacti
 // they don't have is FORBIDDEN (097).
 func (m mutationResolver) RemoveReaction(ctx context.Context, input model.RemoveReactionInput) (*model.RemoveReactionPayload, error) {
 	const mutation = "RemoveReaction"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	t, err := m.r.reactTargetOfNode(ctx, input.SubjectID)
 	if err != nil {
 		return nil, err

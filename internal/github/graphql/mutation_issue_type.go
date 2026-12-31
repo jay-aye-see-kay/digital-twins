@@ -39,9 +39,6 @@ func issueTypeMutationRefusals(ctx context.Context, mutation string) refusals {
 func (m mutationResolver) CreateIssueType(ctx context.Context, input model.CreateIssueTypeInput) (*model.CreateIssueTypePayload, error) {
 	const mutation = "CreateIssueType"
 	if kind, _, err := ids.ParseNode(input.OwnerID); err == nil && kind == ids.User {
-		if err := m.r.writeGate(ctx); err != nil {
-			return nil, err
-		}
 		return nil, notImplementedArg("Mutation.createIssueType for a user")
 	}
 	org, err := m.r.ownedOrg(ctx, input.OwnerID, mutation)
@@ -68,9 +65,6 @@ func (m mutationResolver) CreateIssueType(ctx context.Context, input model.Creat
 // UpdateIssueType changes the fields the input sets.
 func (m mutationResolver) UpdateIssueType(ctx context.Context, input model.UpdateIssueTypeInput) (*model.UpdateIssueTypePayload, error) {
 	const mutation = "UpdateIssueType"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	t, org, err := m.r.ownedIssueType(ctx, input.IssueTypeID, mutation)
 	if err != nil {
 		return nil, err
@@ -100,9 +94,6 @@ func (r *Resolver) issueTypeRead(ctx context.Context, org orgdb.Org, id int64) *
 // only for clientMutationId, null).
 func (m mutationResolver) DeleteIssueType(ctx context.Context, input model.DeleteIssueTypeInput) (*model.DeleteIssueTypePayload, error) {
 	const mutation = "DeleteIssueType"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	t, org, err := m.r.ownedIssueType(ctx, input.IssueTypeID, mutation)
 	if err != nil {
 		return nil, err

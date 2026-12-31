@@ -66,9 +66,6 @@ func (r *Resolver) writableDeployment(ctx context.Context, id, mutation string) 
 // (believed). The payload is JSON text of an object, "{}" unless told.
 func (m mutationResolver) CreateDeployment(ctx context.Context, input model.CreateDeploymentInput) (*model.CreateDeploymentPayload, error) {
 	const mutation = "CreateDeployment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
@@ -152,9 +149,6 @@ func createDeploymentEvent(input model.CreateDeploymentInput, repo, ref, sha str
 // may give (REST's enum hasn't got it).
 func (m mutationResolver) CreateDeploymentStatus(ctx context.Context, input model.CreateDeploymentStatusInput) (*model.CreateDeploymentStatusPayload, error) {
 	const mutation = "CreateDeploymentStatus"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, d, err := m.r.writableDeployment(ctx, input.DeploymentID, mutation)
 	if err != nil {
 		return nil, err
@@ -207,9 +201,6 @@ func (m mutationResolver) CreateDeploymentStatus(ctx context.Context, input mode
 // DeleteDeployment is REST's repos/delete-deployment.
 func (m mutationResolver) DeleteDeployment(ctx context.Context, input model.DeleteDeploymentInput) (*model.DeleteDeploymentPayload, error) {
 	const mutation = "DeleteDeployment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, d, err := m.r.writableDeployment(ctx, input.ID, mutation)
 	if err != nil {
 		return nil, err

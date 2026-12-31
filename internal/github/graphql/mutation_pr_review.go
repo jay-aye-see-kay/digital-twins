@@ -94,13 +94,10 @@ func appDismissal(ctx context.Context, field string) error {
 	return nil
 }
 
-// nodeGate is writeGate, then an App's token's reach on the repositories the
+// nodeGate is an App's token's reach on the repositories the
 // nodes sent are in, for a mutation that refuses some of its input, or of the
 // nodes' state, before reviewPull. A person's write passes.
 func (r *Resolver) nodeGate(ctx context.Context, nodes ...*string) error {
-	if err := r.writeGate(ctx); err != nil {
-		return err
-	}
 	g := auth.CredentialFrom(ctx).Installation
 	if g == nil {
 		return nil
@@ -291,9 +288,6 @@ func threadPlace(path *string, body string, line, startLine *int, side, startSid
 // same write).
 func (m mutationResolver) AddPullRequestReview(ctx context.Context, input model.AddPullRequestReviewInput) (*model.AddPullRequestReviewPayload, error) {
 	const field = "addPullRequestReview"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	p, err := m.r.draftSubject(ctx, field, input.PullRequestID)
 	if err != nil {
 		return nil, err
@@ -428,9 +422,6 @@ func (r *Resolver) lastReviewCursor(ctx context.Context, pull, id int64) (string
 // found on the pull request (believed: REST's submit-review, captured).
 func (m mutationResolver) SubmitPullRequestReview(ctx context.Context, input model.SubmitPullRequestReviewInput) (*model.SubmitPullRequestReviewPayload, error) {
 	const field = "submitPullRequestReview"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	rv, p, err := m.r.submitSubject(ctx, field, input.PullRequestReviewID, input.PullRequestID)
 	if err != nil {
 		return nil, err
@@ -482,9 +473,6 @@ func (r *Resolver) submitSubject(ctx context.Context, field string, reviewID, pu
 // REST's delete-pending-review), answering it as it was.
 func (m mutationResolver) DeletePullRequestReview(ctx context.Context, input model.DeletePullRequestReviewInput) (*model.DeletePullRequestReviewPayload, error) {
 	const field = "deletePullRequestReview"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	rv, p, err := m.r.reviewSubject(ctx, field, input.PullRequestReviewID)
 	if err != nil {
 		return nil, err
@@ -507,9 +495,6 @@ func (m mutationResolver) DeletePullRequestReview(ctx context.Context, input mod
 // (believed: REST's dismiss-review, captured).
 func (m mutationResolver) DismissPullRequestReview(ctx context.Context, input model.DismissPullRequestReviewInput) (*model.DismissPullRequestReviewPayload, error) {
 	const field = "dismissPullRequestReview"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	rv, p, err := m.r.reviewSubject(ctx, field, input.PullRequestReviewID)
 	if err != nil {
 		return nil, err
@@ -539,9 +524,6 @@ func (m mutationResolver) DismissPullRequestReview(ctx context.Context, input mo
 // (believed: REST's update-review).
 func (m mutationResolver) UpdatePullRequestReview(ctx context.Context, input model.UpdatePullRequestReviewInput) (*model.UpdatePullRequestReviewPayload, error) {
 	const field = "updatePullRequestReview"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	rv, p, err := m.r.reviewSubject(ctx, field, input.PullRequestReviewID)
 	if err != nil {
 		return nil, err

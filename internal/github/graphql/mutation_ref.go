@@ -113,9 +113,6 @@ func (r *Resolver) readRef(ctx context.Context, repo orgdb.Repo, full string) (*
 // (refs/heads/...).
 func (m mutationResolver) CreateRef(ctx context.Context, input model.CreateRefInput) (*model.CreateRefPayload, error) {
 	const mutation = "CreateRef"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
@@ -160,9 +157,6 @@ func (r *Resolver) writableRef(ctx context.Context, id, mutation string) (orgdb.
 // it is writes nothing.
 func (m mutationResolver) UpdateRef(ctx context.Context, input model.UpdateRefInput) (*model.UpdateRefPayload, error) {
 	const mutation = "UpdateRef"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, g, err := m.r.writableRef(ctx, input.RefID, mutation)
 	if err != nil {
 		return nil, err
@@ -186,9 +180,6 @@ func (m mutationResolver) UpdateRef(ctx context.Context, input model.UpdateRefIn
 // DeleteRef deletes a ref; what it pointed at stays.
 func (m mutationResolver) DeleteRef(ctx context.Context, input model.DeleteRefInput) (*model.DeleteRefPayload, error) {
 	const mutation = "DeleteRef"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, g, err := m.r.writableRef(ctx, input.RefID, mutation)
 	if err != nil {
 		return nil, err
@@ -210,9 +201,6 @@ func (m mutationResolver) DeleteRef(ctx context.Context, input model.DeleteRefIn
 // listed twice, are not implemented (what GitHub answers isn't known).
 func (m mutationResolver) UpdateRefs(ctx context.Context, input model.UpdateRefsInput) (*model.UpdateRefsPayload, error) {
 	const mutation = "UpdateRefs"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err

@@ -175,9 +175,6 @@ func (r *Resolver) commentSubjectOfNode(ctx context.Context, id string) (comment
 // so it is not implemented there.
 func (m mutationResolver) AddComment(ctx context.Context, input model.AddCommentInput) (*model.AddCommentPayload, error) {
 	const mutation = "AddComment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	s, err := m.r.commentSubjectOfNode(ctx, input.SubjectID)
 	if err != nil {
 		return nil, err
@@ -246,9 +243,6 @@ func (r *Resolver) mayChangeOwn(ctx context.Context, mutation string, c prdb.Iss
 // (captured: bravo's own, 60; charlie refused bravo's, 61).
 func (m mutationResolver) UpdateIssueComment(ctx context.Context, input model.UpdateIssueCommentInput) (*model.UpdateIssueCommentPayload, error) {
 	const mutation = "UpdateIssueComment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	c, err := m.r.commentOfNode(ctx, input.ID)
 	if err != nil {
 		return nil, err
@@ -274,9 +268,6 @@ func (m mutationResolver) UpdateIssueComment(ctx context.Context, input model.Up
 // 70) or write (bravo's, 68). A deleted comment is NOT_FOUND (69).
 func (m mutationResolver) DeleteIssueComment(ctx context.Context, input model.DeleteIssueCommentInput) (*model.DeleteIssueCommentPayload, error) {
 	const mutation = "DeleteIssueComment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	c, err := m.r.commentOfNode(ctx, input.ID)
 	if err != nil {
 		return nil, err
@@ -315,9 +306,6 @@ func swallow(err error) error {
 // NOT_FOUND because that account is flagged, 62).
 func (m mutationResolver) MinimizeComment(ctx context.Context, input model.MinimizeCommentInput) (*model.MinimizeCommentPayload, error) {
 	const mutation = "MinimizeComment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	c, err := m.r.minimizableOfNode(ctx, mutation, input.SubjectID)
 	if err != nil {
 		return nil, err
@@ -341,9 +329,6 @@ func (m mutationResolver) MinimizeComment(ctx context.Context, input model.Minim
 // UnminimizeComment shows a minimized comment again, for the same people.
 func (m mutationResolver) UnminimizeComment(ctx context.Context, input model.UnminimizeCommentInput) (*model.UnminimizeCommentPayload, error) {
 	const mutation = "UnminimizeComment"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	c, err := m.r.minimizableOfNode(ctx, mutation, input.SubjectID)
 	if err != nil {
 		return nil, err
@@ -367,9 +352,6 @@ func (m mutationResolver) UnminimizeComment(ctx context.Context, input model.Unm
 // pinChange makes a pin or an unpin of the comment a node ID names, and
 // reads it back. already is how the domain says the comment is as asked.
 func (m mutationResolver) pinChange(ctx context.Context, mutation, nodeID, what string, makes func(c prdb.IssueComment) write.Payload, already func(*refusals)) (*model.IssueComment, error) {
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	c, err := m.r.commentOfNode(ctx, nodeID)
 	if err != nil {
 		return nil, err

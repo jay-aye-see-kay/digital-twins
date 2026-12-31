@@ -520,7 +520,7 @@ func (r *Resolver) appMayWrite(ctx context.Context, mutation string, p prdb.Pull
 	if p.Repository.Archived {
 		return false, nil
 	}
-	err := r.writeGateOf(ctx, mutation)
+	err := r.writeGate(ctx, mutation)
 	if err == nil {
 		// Its own record of reach, as issueCommentResolver.mayWrite's.
 		err = r.writablePull(withReached(ctx), mutation, p, locked)

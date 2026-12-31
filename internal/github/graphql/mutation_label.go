@@ -70,9 +70,6 @@ func labelRefusals(ctx context.Context, mutation, id string) refusals {
 // FORBIDDEN: 075). A taken name is UNPROCESSABLE beside the payload (074).
 func (m mutationResolver) CreateLabel(ctx context.Context, input model.CreateLabelInput) (*model.CreateLabelPayload, error) {
 	const mutation = "CreateLabel"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, err := m.r.repoOfNode(ctx, input.RepositoryID)
 	if err != nil {
 		return nil, err
@@ -126,9 +123,6 @@ func labelChanged(repo string, cur prdb.Label, input model.UpdateLabelInput) *pr
 // create's); what isn't changed makes no write.
 func (m mutationResolver) UpdateLabel(ctx context.Context, input model.UpdateLabelInput) (*model.UpdateLabelPayload, error) {
 	const mutation = "UpdateLabel"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, cur, err := m.r.labelOfID(ctx, input.ID)
 	if err != nil {
 		return nil, err
@@ -158,9 +152,6 @@ func (m mutationResolver) UpdateLabel(ctx context.Context, input model.UpdateLab
 // DeleteLabel deletes a label (captured: 082; again, NOT_FOUND, 083).
 func (m mutationResolver) DeleteLabel(ctx context.Context, input model.DeleteLabelInput) (*model.DeleteLabelPayload, error) {
 	const mutation = "DeleteLabel"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	repo, cur, err := m.r.labelOfID(ctx, input.ID)
 	if err != nil {
 		return nil, err
@@ -261,9 +252,6 @@ func (m mutationResolver) relabel(ctx context.Context, field, mutation, id strin
 // (believed).
 func (m mutationResolver) AddLabelsToLabelable(ctx context.Context, input model.AddLabelsToLabelableInput) (*model.AddLabelsToLabelablePayload, error) {
 	const mutation = "AddLabelsToLabelable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	if len(input.Labels) > 0 {
 		return nil, notImplementedArg("Mutation.addLabelsToLabelable with labels (rationales and suggestions)")
 	}
@@ -289,9 +277,6 @@ func (m mutationResolver) AddLabelsToLabelable(ctx context.Context, input model.
 // have changes nothing (believed).
 func (m mutationResolver) RemoveLabelsFromLabelable(ctx context.Context, input model.RemoveLabelsFromLabelableInput) (*model.RemoveLabelsFromLabelablePayload, error) {
 	const mutation = "RemoveLabelsFromLabelable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	l, err := m.r.labelableOfNode(ctx, input.LabelableID, mutation)
 	if err != nil {
 		return nil, err
@@ -313,9 +298,6 @@ func (m mutationResolver) RemoveLabelsFromLabelable(ctx context.Context, input m
 // ClearLabelsFromLabelable takes every label off (captured: 079).
 func (m mutationResolver) ClearLabelsFromLabelable(ctx context.Context, input model.ClearLabelsFromLabelableInput) (*model.ClearLabelsFromLabelablePayload, error) {
 	const mutation = "ClearLabelsFromLabelable"
-	if err := m.r.writeGate(ctx); err != nil {
-		return nil, err
-	}
 	l, err := m.r.labelableOfNode(ctx, input.LabelableID, mutation)
 	if err != nil {
 		return nil, err
