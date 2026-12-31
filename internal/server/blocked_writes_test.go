@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
@@ -559,15 +560,30 @@ func TestBlockedWrites(t *testing.T) {
 	}
 }
 
+// again is the same scene on a twin of its own, from an image of this one's.
+func (s *blockedScene) again(t *testing.T, img *twin.Image) *blockedScene {
+	t.Helper()
+	is := *s
+	is.c, is.tw = lifecycleFrom(t, img)
+	is.c.token = s.c.token
+	return &is
+}
+
 // onScenes tries each of n things on a scene: a new one, unless the last left it as it was.
-// Each scene is a subtest's, which closes its twin before the next is told: a hundred twins
-// at once are gigabytes.
+// It is told once, and each is a copy, in a subtest that closes its twin before the next is
+// made: a hundred twins at once are gigabytes.
 func onScenes(t *testing.T, n int, scene func(*testing.T) *blockedScene, try func(*testing.T, *blockedScene, int)) {
 	t.Helper()
-	for i, from := 0, -1; i < n && i != from; { // the same again is a scene that couldn't be told
+	told := scene(t)
+	img, err := told.tw.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	img = img.Reusing()
+	for i, from := 0, -1; i < n && i != from; { // the same again is a copy that couldn't be made
 		from = i
 		t.Run("from "+strconv.Itoa(i), func(t *testing.T) {
-			s := scene(t)
+			s := told.again(t, img)
 			for before := s.tw.Status().Seq; i < n && s.tw.Status().Seq == before; i++ {
 				try(t, s, i)
 			}
