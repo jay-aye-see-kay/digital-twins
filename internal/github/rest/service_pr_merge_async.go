@@ -117,9 +117,6 @@ func (x *exchange) asyncJSON(status int, result asyncResult) error {
 // the merge asked for and made, 202 with its UUID.
 func (s *service) PullsMergeAsync(ctx context.Context, req oas.OptNilPullsMergeAsyncReq, params oas.PullsMergeAsyncParams) (oas.PullsMergeAsyncRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err

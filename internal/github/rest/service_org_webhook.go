@@ -47,9 +47,6 @@ func (s *service) orgWebhooks(ctx context.Context, x *exchange, login string, sc
 
 // writesOrgWebhooks is orgWebhooks for a write.
 func (s *service) writesOrgWebhooks(ctx context.Context, x *exchange, login string) (orgdb.Org, error) {
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgdb.Org{}, err
-	}
 	return s.orgWebhooks(ctx, x, login, x.requireAccepted)
 }
 

@@ -491,9 +491,6 @@ func (s *service) fileThere(ctx context.Context, x *exchange, v auth.Viewer, rep
 // date is (captured 269). Content that isn't base64 has no capture.
 func (s *service) ReposCreateOrUpdateFileContents(ctx context.Context, req *oas.ReposCreateOrUpdateFileContentsReq, params oas.ReposCreateOrUpdateFileContentsParams) (oas.ReposCreateOrUpdateFileContentsRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -541,9 +538,6 @@ func (s *service) ReposCreateOrUpdateFileContents(ctx context.Context, req *oas.
 // content (believed from GitHub's docs: every delete captured was refused).
 func (s *service) ReposDeleteFile(ctx context.Context, req *oas.ReposDeleteFileReq, params oas.ReposDeleteFileParams) (oas.ReposDeleteFileRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err

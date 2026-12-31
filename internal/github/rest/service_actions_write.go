@@ -182,9 +182,6 @@ func (s *service) switchWorkflow(ctx context.Context, owner, repo, name string, 
 // it, and for who can but may not write to it, or whose token lacks the scope, the 403
 // that a reader's other writes were captured to have (labelTarget).
 func (s *service) actionsWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, scopes func(orgdb.Repo) scopeCheck) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
 		return r, err

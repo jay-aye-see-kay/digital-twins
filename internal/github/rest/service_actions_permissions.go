@@ -64,9 +64,6 @@ func (s *service) ActionsGetGithubActionsDefaultWorkflowPermissionsRepository(ct
 // 409 for more than the organisation lets its repositories have.
 func (s *service) ActionsSetGithubActionsDefaultWorkflowPermissionsRepository(ctx context.Context, req *oas.ActionsSetDefaultWorkflowPermissions, p oas.ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryParams) (oas.ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.actionsSettings(ctx, x, p.Owner, p.Repo, x.requireAccepted)
 	if err != nil {
 		return nil, err
@@ -117,9 +114,6 @@ func (s *service) ActionsGetGithubActionsDefaultWorkflowPermissionsOrganization(
 // ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization is PUT of the same: 204.
 func (s *service) ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization(ctx context.Context, req oas.OptActionsSetDefaultWorkflowPermissions, p oas.ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return err
-	}
 	o, err := s.orgWebhooks(ctx, x, p.Org, x.requireAccepted)
 	if err != nil {
 		return err

@@ -144,9 +144,6 @@ func (s *service) OrgsListIssueTypes(ctx context.Context, params oas.OrgsListIss
 // (captured; not 201).
 func (s *service) OrgsCreateIssueType(ctx context.Context, req *oas.IssueTypeRequest, params oas.OrgsCreateIssueTypeParams) (oas.OrgsCreateIssueTypeRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.issueTypeOrg(ctx, x, v, params.Org, true, x.requireAccepted)
 	if err != nil {
 		return nil, err
@@ -176,9 +173,6 @@ func (s *service) OrgsCreateIssueType(ctx context.Context, req *oas.IssueTypeReq
 // colour keeps the type's (believed: a type always has one).
 func (s *service) OrgsUpdateIssueType(ctx context.Context, req *oas.IssueTypeRequest, params oas.OrgsUpdateIssueTypeParams) (oas.OrgsUpdateIssueTypeRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.issueTypeOrg(ctx, x, v, params.Org, true, x.requireAccepted)
 	if err != nil {
 		return nil, err
@@ -212,9 +206,6 @@ func (s *service) OrgsUpdateIssueType(ctx context.Context, req *oas.IssueTypeReq
 // 204, then 404 for the same ID (captured).
 func (s *service) OrgsDeleteIssueType(ctx context.Context, params oas.OrgsDeleteIssueTypeParams) (oas.OrgsDeleteIssueTypeRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.issueTypeOrg(ctx, x, v, params.Org, true, x.requireAccepted)
 	if err != nil {
 		return nil, err

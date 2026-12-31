@@ -48,9 +48,6 @@ func (s *service) readsWebhooks(ctx context.Context, x *exchange, owner, name st
 // writesWebhooks is readsWebhooks for a write, whose scopes are its row's in
 // the operations table.
 func (s *service) writesWebhooks(ctx context.Context, x *exchange, owner, name string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return orgdb.Repo{}, err
-	}
 	return s.readsWebhooks(ctx, x, owner, name, x.requireAccepted)
 }
 

@@ -119,9 +119,6 @@ func (s *service) IssuesCheckUserCanBeAssignedToIssue(ctx context.Context, param
 // rights to Repository." for one who can and may not (captured: charlie,
 // 181, on a public repository's issue).
 func (s *service) assigneeTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Issue, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return prdb.Issue{}, err
-	}
 	is, err := s.issue(ctx, x, v, owner, repo, number)
 	if err != nil {
 		return prdb.Issue{}, err

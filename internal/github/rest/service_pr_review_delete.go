@@ -40,9 +40,6 @@ import (
 // viewer's pending review deleted, 200 with it as it was.
 func (s *service) PullsDeletePendingReview(ctx context.Context, params oas.PullsDeletePendingReviewParams) (oas.PullsDeletePendingReviewRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err

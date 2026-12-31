@@ -224,9 +224,6 @@ func (s *service) ReposGetBranch(ctx context.Context, params oas.ReposGetBranchP
 // protected branch renamed without admin has no capture of GitHub's answer.
 func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBranchReq, params oas.ReposRenameBranchParams) (oas.ReposRenameBranchRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -267,9 +264,6 @@ func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBra
 // believed. A merge the base's rule refuses is refused by name.
 func (s *service) ReposMerge(ctx context.Context, req *oas.ReposMergeReq, params oas.ReposMergeParams) (oas.ReposMergeRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -327,9 +321,6 @@ const (
 // have moved, aren't documented, so each is refused by name.
 func (s *service) ReposMergeUpstream(ctx context.Context, req *oas.ReposMergeUpstreamReq, params oas.ReposMergeUpstreamParams) (oas.ReposMergeUpstreamRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err

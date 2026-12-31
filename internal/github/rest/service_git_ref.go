@@ -153,9 +153,6 @@ func (s *service) GitListMatchingRefs(ctx context.Context, params oas.GitListMat
 // each write). An archived repository is read-only (believed, as card
 // 073's writes).
 func (s *service) refRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
 		return orgdb.Repo{}, err

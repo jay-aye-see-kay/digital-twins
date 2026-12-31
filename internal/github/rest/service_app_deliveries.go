@@ -281,9 +281,6 @@ func (x *exchange) deliveryResponse(d webhook.Delivery) (*obj, error) {
 // a new delivery of the same event, which the twin's usual driver sends.
 func (s *service) AppsRedeliverWebhookDelivery(ctx context.Context, params oas.AppsRedeliverWebhookDeliveryParams) (oas.AppsRedeliverWebhookDeliveryRes, error) {
 	x := exchangeFrom(ctx)
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return nil, err
-	}
 	if _, err := s.appDeliveries(ctx, x); err != nil {
 		return nil, err
 	}

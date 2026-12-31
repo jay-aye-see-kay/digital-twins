@@ -62,9 +62,6 @@ const scopeWriteOrg orgdomain.Scope = "write:org"
 // outside collaborator, org-lifecycle 022), and the 404 for a token without
 // write:org.
 func (s *service) orgOwner(ctx context.Context, x *exchange, v auth.Viewer, login, msg string) (orgdb.Org, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Org{}, err
-	}
 	o, err := s.org(ctx, x, v, login)
 	if err != nil {
 		return orgdb.Org{}, err
@@ -490,9 +487,6 @@ func (s *service) OrgsRemoveMember(ctx context.Context, params oas.OrgsRemoveMem
 // scopes are GET /user/memberships/orgs/{org}'s.
 func (s *service) OrgsUpdateMembershipForAuthenticatedUser(ctx context.Context, _ *oas.OrgsUpdateMembershipForAuthenticatedUserReq, params oas.OrgsUpdateMembershipForAuthenticatedUserParams) (oas.OrgsUpdateMembershipForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	a, err := s.user(ctx, x, v, genericDocs)
 	if err != nil {
 		return nil, err
@@ -535,9 +529,6 @@ func (s *service) OrgsUpdateMembershipForAuthenticatedUser(ctx context.Context, 
 // publicize the membership for another user"), and another's is answered
 // by other; a user who isn't an active member is 403 (believed).
 func (s *service) publicMember(ctx context.Context, x *exchange, v auth.Viewer, org, username string, other func() error) (orgdb.Membership, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Membership{}, err
-	}
 	a, err := s.user(ctx, x, v, genericDocs)
 	if err != nil {
 		return orgdb.Membership{}, err

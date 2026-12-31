@@ -75,9 +75,6 @@ func (x *exchange) unsupported(u *reviewwrite.Unsupported) error {
 // pulls/get-review shows it.
 func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateReviewReq, params oas.PullsCreateReviewParams) (oas.PullsCreateReviewRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
 	if err != nil {
 		return nil, err

@@ -40,9 +40,6 @@ func (s *service) environmentReadRepo(ctx context.Context, x *exchange, v auth.V
 // environmentWriteRepo is the repository of an environment write, which its
 // administrators make, and an App with administration at write.
 func (s *service) environmentWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	if err := x.requireAccepted(x.notFound); err != nil {
 		return orgdb.Repo{}, err
 	}

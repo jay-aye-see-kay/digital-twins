@@ -83,9 +83,6 @@ func (s *service) AppsGetWebhookConfigForApp(ctx context.Context) (*oas.WebhookC
 // change, and the answer is the whole configuration, read back.
 func (s *service) AppsUpdateWebhookConfigForApp(ctx context.Context, req *oas.AppsUpdateWebhookConfigForAppReq) (*oas.WebhookConfig, error) {
 	x := exchangeFrom(ctx)
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return nil, err
-	}
 	a, err := s.jwtApp(ctx)
 	if err != nil {
 		return nil, err

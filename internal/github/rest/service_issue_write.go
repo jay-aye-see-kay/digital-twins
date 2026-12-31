@@ -329,9 +329,6 @@ func (s *service) checkMilestone(ctx context.Context, x *exchange, v auth.Viewer
 // docs/domain-issues.md). It answers 201 with the issue and its Location.
 func (s *service) IssuesCreate(ctx context.Context, req *oas.IssuesCreateReq, params oas.IssuesCreateParams) (oas.IssuesCreateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -489,9 +486,6 @@ func (u *issueUpdate) repo() string { return u.is.Repository.FullName() }
 // issues-rest 047). It answers 200 with the issue.
 func (s *service) IssuesUpdate(ctx context.Context, req oas.OptIssuesUpdateReq, params oas.IssuesUpdateParams) (oas.IssuesUpdateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	is, err := s.issue(ctx, x, v, params.Owner, params.Repo, params.IssueNumber)
 	if err != nil {
 		return nil, err
@@ -928,9 +922,6 @@ func (u *issueUpdate) stateRefusals() refusals {
 // a pull request too (captured: pr-bumps 133).
 func (s *service) IssuesLock(ctx context.Context, req oas.OptNilIssuesLockReq, params oas.IssuesLockParams) (oas.IssuesLockRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	is, err := s.lockable(ctx, x, v, params.Owner, params.Repo, params.IssueNumber)
 	if err != nil || is.Locked {
 		return &oas.IssuesLockNoContent{}, err
@@ -951,9 +942,6 @@ func (s *service) IssuesLock(ctx context.Context, req oas.OptNilIssuesLockReq, p
 // 204, also when it isn't locked (captured: issues-rest 084).
 func (s *service) IssuesUnlock(ctx context.Context, params oas.IssuesUnlockParams) (oas.IssuesUnlockRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	is, err := s.lockable(ctx, x, v, params.Owner, params.Repo, params.IssueNumber)
 	if err != nil || !is.Locked {
 		return &oas.IssuesUnlockNoContent{}, err

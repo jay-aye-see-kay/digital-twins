@@ -74,9 +74,6 @@ func (s *service) repoAdmin(ctx context.Context, x *exchange, v auth.Viewer, own
 // but isn't an admin: a collaborator write's is the 404 (captured: org-writes
 // repo-2 025, alpha with read adding a collaborator).
 func (s *service) repoAdminOr(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, refuse func() error) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
 		return orgdb.Repo{}, err
@@ -261,9 +258,6 @@ func (s *service) invitationBody(ctx context.Context, x *exchange, v auth.Viewer
 // is kept, believed from GitHub's docs on forks).
 func (s *service) ReposRemoveCollaborator(ctx context.Context, params oas.ReposRemoveCollaboratorParams) (oas.ReposRemoveCollaboratorRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -373,9 +367,6 @@ func (s *service) ReposDeleteInvitation(ctx context.Context, params oas.ReposDel
 // accept); GitHub hides another's invitation, so every refusal is its 404
 // (believed, as is the 404 for an expired one: no capture asked).
 func (s *service) viewerInvitation(ctx context.Context, x *exchange, v auth.Viewer, id int) (orgdb.RepoInvitation, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.RepoInvitation{}, err
-	}
 	if _, err := s.user(ctx, x, v, genericDocs); err != nil {
 		return orgdb.RepoInvitation{}, err
 	}

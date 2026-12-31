@@ -5,9 +5,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -128,13 +130,13 @@ func TestCreateBodyDefaults(t *testing.T) {
 
 // TestEveryWritePassesTheWriteGate: every write operation served says how it
 // treats an App (optable), and passes the one gate (writeGate,
-// auth.MayWrite) before it writes: sent with the base world's read-only
+// auth.MayWrite) before it writes: sent by nobody, each is a 401, and with the base world's read-only
 // installation token, each is GitHub's integration 403 and writes nothing,
 // but the App's own, revoking its token (204) and making one (a JWT's
 // alone: the token is a 401). Then, with an installation that may write
 // everything, a write the twin doesn't model for a bot is not implemented
-// and a user's own is still the 403. A new write that skips the gate fails
-// here, and command refuses to write for it (errUngated).
+// and a user's own is still the 403. A new write whose row has no App fails
+// here.
 func TestEveryWritePassesTheWriteGate(t *testing.T) {
 	f := newBase(t)
 	// The gate comes before any lookup, so a parameter left as its
@@ -145,6 +147,7 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 		"{invitation_id}", "1", "{installation_id}", "1", "{key_id}", "1", "{ssh_signing_key_id}", "1",
 		"{issue_type_id}", "1", "{issue_number}", "1", "{comment_id}", "1", "{milestone_number}", "1", "{reaction_id}", "1", "{issue_id}", "1", "{pull_number}", "1", "{review_id}", "1", "{check_run_id}", "1",
 		"{release_id}", "1", "{package_type}", "container", "{package_name}", "cli", "{package_version_id}", "1")
+	unnamed := regexp.MustCompile(`\{\w+\}`)
 	n := 0
 	for i, op := range operations {
 		if !op.generated || op.method == http.MethodGet || op.method == http.MethodHead {
@@ -159,6 +162,14 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 			tok := fmt.Sprintf("gate-%d", i)
 			f.tell(write.By("twin", orgdomain.TokenIssued{Token: tok, Login: world.AppBot}))
 			var r reply
+			if !f.h.table[op.id].Permissions.JWT {
+				twintest.WantNoWrite(t, f.tw, func() { r = f.send(op.method, "", unnamed.ReplaceAllString(params.Replace(op.path), "1"), body) })
+				wantStatus(t, r, http.StatusUnauthorized, "Requires authentication")
+				// The API answers one itself, in the operation's own words (captured: org-apps 037 and 075).
+				if own := r.Header.Get(edge.Header) == ""; own != (op.id == revokeTokenOp) || own != strings.Contains(r.Raw, op.docs) {
+					t.Errorf("anonymous: from %q, %s", r.Header.Get(edge.Header), r.Raw)
+				}
+			}
 			switch {
 			case op.id == revokeTokenOp:
 				r = f.send(op.method, "token:"+tok, params.Replace(op.path), body)
@@ -189,21 +200,25 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 // gateBodies are the bodies of single operations gateBody gives its own.
 func gateBodies() map[string]string {
 	return map[string]string{
-		"repos/rename-branch":                   `{"new_name":"x"}`,                                                 // card 110
-		"repos/merge-upstream":                  `{"branch":"main"}`,                                                // card 274
-		"repos/merge":                           `{"base":"main","head":"x"}`,                                       // card 110
-		"repos/create-or-update-file-contents":  `{"message":"x","content":"eA=="}`,                                 // card 111
-		"repos/delete-file":                     `{"message":"x","sha":"0123456789abcdef0123456789abcdef01234567"}`, // card 111
-		"pulls/create":                          `{"title":"x","head":"x","base":"main"}`,                           // milestone 4
-		"pulls/remove-requested-reviewers":      `{"reviewers":["x"]}`,                                              // milestone 4
-		"pulls/submit-review":                   `{"event":"COMMENT"}`,                                              // milestone 4
-		"pulls/dismiss-review":                  `{"message":"x"}`,                                                  // milestone 4
-		"pulls/create-review-comment":           `{"body":"x","commit_id":"x","path":"x","line":1}`,                 // milestone 4
-		"pulls/create-reply-for-review-comment": `{"body":"x"}`,                                                     // milestone 4
-		"pulls/update-review-comment":           `{"body":"x"}`,                                                     // card 126
-		"pulls/update-review":                   `{"body":"x"}`,                                                     // card 126
-		"checks/create":                         `{"name":"x","head_sha":"x"}`,                                      // card 140: only the decoder must accept it
-		"repos/update-branch-protection":        noProtection,                                                       // card 167
+		"repos/rename-branch":                        `{"new_name":"x"}`,                                                 // card 110
+		"repos/merge-upstream":                       `{"branch":"main"}`,                                                // card 274
+		"repos/merge":                                `{"base":"main","head":"x"}`,                                       // card 110
+		"repos/create-or-update-file-contents":       `{"message":"x","content":"eA=="}`,                                 // card 111
+		"repos/delete-file":                          `{"message":"x","sha":"0123456789abcdef0123456789abcdef01234567"}`, // card 111
+		"pulls/create":                               `{"title":"x","head":"x","base":"main"}`,                           // milestone 4
+		"pulls/remove-requested-reviewers":           `{"reviewers":["x"]}`,                                              // milestone 4
+		"pulls/submit-review":                        `{"event":"COMMENT"}`,                                              // milestone 4
+		"pulls/dismiss-review":                       `{"message":"x"}`,                                                  // milestone 4
+		"pulls/create-review-comment":                `{"body":"x","commit_id":"x","path":"x","line":1}`,                 // milestone 4
+		"pulls/create-reply-for-review-comment":      `{"body":"x"}`,                                                     // milestone 4
+		"pulls/update-review-comment":                `{"body":"x"}`,                                                     // card 126
+		"pulls/update-review":                        `{"body":"x"}`,                                                     // card 126
+		"checks/create":                              `{"name":"x","head_sha":"x"}`,                                      // card 140: only the decoder must accept it
+		"pulls/update":                               `{"title":"x"}`,
+		"issues/update-milestone":                    `{"title":"x"}`,
+		"repos/create-webhook":                       `{"name":"web"}`,
+		"actions/review-pending-deployments-for-run": `{"environment_ids":[1],"state":"approved","comment":"x"}`,
+		"repos/update-branch-protection":             noProtection, // card 167
 	}
 }
 
@@ -248,10 +263,16 @@ func gateBody(op operation) string {
 		if b, ok := gitGateBody(op.id); ok {
 			return b
 		}
+	case op.id == "repos/remove-app-access-restrictions" || op.id == "repos/remove-user-access-restrictions":
+		return `{"apps":["x"],"users":["x"]}`
 	case op.method == http.MethodDelete:
 		return ""
+	case op.id == "repos/create-or-update-environment" || op.id == "repos/update-webhook-config-for-repo": // which take no other key
+		return `{}`
 	}
-	return `{"name":"x"}`
+	return `{"name":"x","enabled_repositories":"all","enabled":true,"days":1,"approval_policy":"all_external_contributors",
+		"selected_repository_ids":[1],"encrypted_value":"eA==","key_id":"1","value":"x","visibility":"private","config":{"url":"http://x.test"},
+		"state":"success","head_sha":"x","ref":"x","tag_name":"x"}`
 }
 
 // gitGateBody is gateBody for a Git Data write.

@@ -48,9 +48,6 @@ func (x *exchange) labelInvalid(code, field string) error {
 // resources' creates; the other writes are believed the same). An archived
 // repository is read-only (believed, as card 073's writes).
 func (s *service) labelRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.repo(ctx, x, v, owner, repo)
 	if err != nil {
 		return orgdb.Repo{}, err
@@ -204,9 +201,6 @@ func (s *service) IssuesDeleteLabel(ctx context.Context, params oas.IssuesDelete
 // rights to Repository." for one who can and may not (captured: charlie, 403,
 // on a public repository's issue).
 func (s *service) labelTarget(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, number int) (prdb.Issue, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return prdb.Issue{}, err
-	}
 	is, err := s.issue(ctx, x, v, owner, repo, number)
 	if err != nil {
 		return prdb.Issue{}, err

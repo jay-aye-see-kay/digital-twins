@@ -283,9 +283,6 @@ func (s *service) AppsUnsuspendInstallation(ctx context.Context, params oas.Apps
 // document says of (orgdomain's open questions).
 func (s *service) suspension(ctx context.Context, id int64, makes func(app, org string) write.Payload) error {
 	x := exchangeFrom(ctx)
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return err
-	}
 	a, err := s.jwtApp(ctx)
 	if err != nil {
 		return err
@@ -401,9 +398,6 @@ const (
 // permissions asked for, which may only narrow the installation's.
 func (s *service) AppsCreateInstallationAccessToken(ctx context.Context, req oas.OptAppsCreateInstallationAccessTokenReq, params oas.AppsCreateInstallationAccessTokenParams) (oas.AppsCreateInstallationAccessTokenRes, error) {
 	x := exchangeFrom(ctx)
-	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
-		return nil, err
-	}
 	a, err := s.jwtApp(ctx)
 	if err != nil {
 		return nil, err
@@ -553,16 +547,8 @@ func (s *service) tokenBody(ctx context.Context, x *exchange, bot, token string)
 // (captured: org-apps 036).
 func (s *service) AppsRevokeInstallationAccessToken(ctx context.Context) error {
 	x, c := exchangeFrom(ctx), auth.CredentialFrom(ctx)
-	if c.Viewer == "" {
-		// The API's own 401, with the operation's documentation (captured:
-		// org-apps 037 and 075).
-		return x.failDocs(http.StatusUnauthorized, "Requires authentication", x.op.docs)
-	}
 	if !auth.IsBot(c.Viewer) {
 		return x.fail(http.StatusForbidden, "You must authenticate with an installation access token in order to revoke it")
-	}
-	if err := s.writeGate(x, c.Viewer); err != nil {
-		return err
 	}
 	return s.command(x, c.Viewer, orgdomain.TokenRevoked{Token: c.Installation.Token}, refusals{})
 }

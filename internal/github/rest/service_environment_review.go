@@ -144,9 +144,6 @@ func (s *service) ActionsGetReviewsForRun(ctx context.Context, params oas.Action
 // refused by name.
 func (s *service) ActionsReviewPendingDeploymentsForRun(ctx context.Context, req *oas.ActionsReviewPendingDeploymentsForRunReq, params oas.ActionsReviewPendingDeploymentsForRunParams) ([]oas.Deployment, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	if err := x.requireAccepted(x.notFound); err != nil {
 		return nil, err
 	}

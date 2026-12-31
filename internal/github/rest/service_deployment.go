@@ -61,9 +61,6 @@ func (s *service) deploymentReadRepo(ctx context.Context, x *exchange, v auth.Vi
 // checks. One who sees the repository and may not write is refused as a
 // status's poster is (statusNeedsPush, believed).
 func (s *service) deploymentWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	if err := x.requireAccepted(x.notFound); err != nil {
 		return orgdb.Repo{}, err
 	}

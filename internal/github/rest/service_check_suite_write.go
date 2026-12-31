@@ -138,9 +138,6 @@ func (s *service) ChecksSetSuitesPreferences(ctx context.Context, req *oas.Check
 }
 
 func (s *service) suiteWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, role orgdomain.Permission) (orgdb.Repo, error) {
-	if err := s.writeGate(x, v); err != nil {
-		return orgdb.Repo{}, err
-	}
 	r, err := s.repo(ctx, x, v, owner, name)
 	if err != nil {
 		return r, err

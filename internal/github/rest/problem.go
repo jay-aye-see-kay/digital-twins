@@ -98,11 +98,8 @@ type exchange struct {
 	// expires is a 302 to codeload's Expires, set by an archive (finish
 	// sends it with the redirect's other headers).
 	expires time.Time
-	// writeGated says the operation passed writeGate, which command
-	// requires before it writes.
-	writeGated bool
 	// needs is what an installation token needs to call the operation
-	// (its row in optable), for installationGate and writeGate.
+	// (its row in optable), for installationGate and mayWrite.
 	needs auth.Permissions
 
 	// accepts are the scopes the operations table says the operation
@@ -237,8 +234,9 @@ func (x *exchange) requireAuth(v auth.Viewer, docs string) error {
 	}
 	err := x.failDocs(http.StatusUnauthorized, "Requires authentication", docs)
 	// GitHub's edge answers most operations' anonymous 401, but the API
-	// answers GET /user/repos's itself (captured: org-users 579 to 593).
-	x.problem.edge = x.op.id != listOwnReposOp
+	// answers GET /user/repos's itself (captured: org-users 579 to 593), and
+	// DELETE /installation/token's (org-apps 037 and 075).
+	x.problem.edge = x.op.id != listOwnReposOp && x.op.id != revokeTokenOp
 	return err
 }
 

@@ -88,9 +88,6 @@ func (s *service) statusesOf(ctx context.Context, v auth.Viewer, g prdb.GitObjec
 // resolves it.
 func (s *service) ReposCreateCommitStatus(ctx context.Context, req *oas.ReposCreateCommitStatusReq, params oas.ReposCreateCommitStatusParams) (*oas.StatusHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	if err := x.requireAccepted(x.notFound); err != nil {
 		return nil, err
 	}

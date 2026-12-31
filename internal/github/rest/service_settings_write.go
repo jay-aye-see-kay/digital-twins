@@ -248,9 +248,6 @@ func (u repoUpdate) does() (write.Payload, []string) {
 // unarchives it, and gets the repository back as its create's 201 shows it.
 func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, params oas.ReposUpdateParams) (oas.ReposUpdateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
 	if err != nil {
 		return nil, err
@@ -408,9 +405,6 @@ func orgUpdate(o orgdb.Org, req oas.OrgsUpdateReq) (profile orgdomain.OrgProfile
 // shows it to them.
 func (s *service) OrgsUpdate(ctx context.Context, req oas.OptOrgsUpdateReq, params oas.OrgsUpdateParams) (oas.OrgsUpdateRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	if err := s.writeGate(x, v); err != nil {
-		return nil, err
-	}
 	o, err := s.org(ctx, x, v, params.Org)
 	if err != nil {
 		return nil, err

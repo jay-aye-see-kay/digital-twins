@@ -159,6 +159,7 @@ func newAPI(clock Clock, random Random, authn *auth.Authenticator, meters *budge
 	}
 	api, err := oas.NewServer(s,
 		oas.WithErrorHandler(h.apiError),
+		oas.WithMiddleware(s.writeGate),
 		oas.WithNotFound(h.routingBug),
 		oas.WithMethodNotAllowed(func(w http.ResponseWriter, r *http.Request, _ string) { h.routingBug(w, r) }),
 	)
