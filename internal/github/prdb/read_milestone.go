@@ -161,7 +161,7 @@ func (r *Reader) MilestoneLabels(ctx context.Context, v Viewer, repo string, num
 	if err != nil {
 		return statedb.Paged[Label]{}, err
 	}
-	all := e.labels(ctx, repoID, m.Repo, `FROM labels l WHERE l.repo_id = ? AND l.id IN (
+	all := e.labels(repoID, m.Repo, `FROM labels l WHERE l.repo_id = ? AND l.id IN (
 		SELECT il.label_id FROM issue_labels il JOIN issues i ON i.id = il.issue_id WHERE i.milestone_id = ?)`, repoID, m.ID)
 	return paginatePositions(sortLabels(all, LabelsByName, false), page)
 }

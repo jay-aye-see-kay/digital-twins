@@ -90,7 +90,7 @@ func (r *Reader) IssueSubscription(ctx context.Context, v Viewer, issueID int64)
 	}, `SELECT s.state, s.created_at FROM issue_subscriptions s
 		JOIN actors a ON a.id = s.user_id WHERE s.issue_id = ? AND a.login_key = ?`, issueID, key(string(v)))
 	if len(rows) == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // they have none
 	}
 	return &rows[0], nil
 }

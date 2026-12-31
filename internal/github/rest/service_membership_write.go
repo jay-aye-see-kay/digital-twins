@@ -94,9 +94,9 @@ func (s *service) standing(ctx context.Context, u orgdb.Account, org string) (or
 // overInvitationLimit reports whether the organisation has spent its
 // invitation rate limit: invitation-type changes in the last 24 hours on the
 // simulated clock (orgdomain.InvitationLimitsSet), and the limit.
-func (s *service) overInvitationLimit(ctx context.Context, o orgdb.Org) (bool, int, error) {
+func (s *service) overInvitationLimit(ctx context.Context, o orgdb.Org) (bool, int) {
 	used, limit := s.reader.InvitationBudget(ctx, o.ID)
-	return used >= limit, limit, nil
+	return used >= limit, limit
 }
 
 // noFork is the answer when removing the user would take their forks of the
@@ -185,10 +185,7 @@ func (x *exchange) invitationRefusals() refusals {
 // one with both 422.
 // underInvitationLimit refuses an invitation past the organisation's limit.
 func (s *service) underInvitationLimit(ctx context.Context, x *exchange, o orgdb.Org) error {
-	over, _, err := s.overInvitationLimit(ctx, o)
-	if err != nil {
-		return err
-	}
+	over, _ := s.overInvitationLimit(ctx, o)
 	if over {
 		return x.fail(http.StatusUnprocessableEntity, msgOverInvitationLimit)
 	}
@@ -357,10 +354,7 @@ func (s *service) OrgsSetMembershipForUser(ctx context.Context, req oas.OptOrgsS
 	case ok && m.State == orgdb.StatePending:
 		return nil, x.notImplemented("changing a pending invitation's role")
 	}
-	over, limit, err := s.overInvitationLimit(ctx, o)
-	if err != nil {
-		return nil, err
-	}
+	over, limit := s.overInvitationLimit(ctx, o)
 	if over {
 		return nil, x.fail(http.StatusForbidden, fmt.Sprintf(msgInvitationLimitFmt, limit))
 	}

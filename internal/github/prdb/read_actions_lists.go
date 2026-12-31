@@ -42,7 +42,7 @@ func (r *Reader) WorkflowRuns(ctx context.Context, v Viewer, repoID int64, f Wor
 	if err != nil {
 		return none, err
 	}
-	if err := e.checkNoneMissing(ctx, repoID, f); err != nil {
+	if err := e.checkNoneMissing(repoID, f); err != nil {
 		return none, err
 	}
 	conds, args := f.conds(repoID)
@@ -97,7 +97,7 @@ func (r *Reader) WorkflowRunJobs(ctx context.Context, v Viewer, repoID, runID in
 	if err != nil {
 		return none, err
 	}
-	suite, err := e.suiteOfRun(ctx, repoID, runID)
+	suite, err := e.suiteOfRun(repoID, runID)
 	if err != nil {
 		return none, err
 	}
@@ -136,7 +136,7 @@ func (r *Reader) Workflows(ctx context.Context, v Viewer, repoID int64) ([]Workf
 	if err != nil {
 		return nil, err
 	}
-	if err := e.checkWorkflowKnown(ctx, repoID, ""); err != nil {
+	if err := e.checkWorkflowKnown(repoID, ""); err != nil {
 		return nil, err
 	}
 	return statedb.All(e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows w`+workflowFileJoin+` WHERE w.repo_id = ? ORDER BY w.id`, repoID), nil
@@ -237,7 +237,7 @@ func (r *Reader) WorkflowRunsPulls(ctx context.Context, v Viewer, repoID int64, 
 
 // suiteOfRun is the check suite of the repository's workflow run with the database
 // ID, or ErrNotFound.
-func (e *env) suiteOfRun(ctx context.Context, repoID, runID int64) (int64, error) {
+func (e *env) suiteOfRun(repoID, runID int64) (int64, error) {
 	suites := statedb.All(e.db, statedb.Column[int64], `SELECT wr.suite_id FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id
 		WHERE w.repo_id = ? AND wr.run_id = ?`, repoID, runID)
 	if len(suites) == 0 {

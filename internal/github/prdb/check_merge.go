@@ -180,11 +180,10 @@ func autoMergeable(db statedb.DB, a orgdb.RepoAccess, pr mergingPull) error {
 	if !pr.live {
 		return prdomain.UnmodelledAutoMerge("a pull request whose head branch is gone")
 	}
-	why, err := undeletableHead(db, a, pr)
-	if err == nil && why != "" {
-		err = prdomain.UnmodelledAutoMerge(why)
+	if why := undeletableHead(db, a, pr); why != "" {
+		return prdomain.UnmodelledAutoMerge(why)
 	}
-	return err
+	return nil
 }
 
 // deletesHead says that merging the pull request deletes its head branch, as
@@ -196,31 +195,31 @@ func deletesHead(s orgdomain.RepoSettings, defaultBranch string, pr mergingPull)
 // undeletableHead says why merging the pull request couldn't delete its head branch
 // as the repository asks, "" where it could or doesn't have to: a rule keeps it, or
 // another open pull request needs it.
-func undeletableHead(db statedb.DB, a orgdb.RepoAccess, pr mergingPull) (why string, err error) {
+func undeletableHead(db statedb.DB, a orgdb.RepoAccess, pr mergingPull) string {
 	if !deletesHead(a.Settings, a.DefaultBranch, pr) {
-		return "", nil
+		return ""
 	}
 	const where = "where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch "
 	const based = "is the base of an open pull request that can't be retargeted onto its base (GitHub's automatic_base_change_failed)"
 	layers := layersIn(db, a, pr.head)
 	by := ruleActorIn(db, a)
 	if prdomain.RefuseChange(by, layers, prdomain.BranchChange{Kind: prdomain.BranchDeletion}, pr.head, a.FullName) != nil {
-		return where + "a rule keeps from deletion", nil //nolint:nilerr // which is an answer
+		return where + "a rule keeps from deletion"
 	}
 	if db.Has(`SELECT 1 FROM pulls p WHERE `+headPullsOf+` AND NOT p.head_deleted AND p.id <> ?`, a.ID, pr.head, pr.id) {
-		return where + "another open pull request also heads", nil
+		return where + "another open pull request also heads"
 	}
 	if checkRetarget(db, a, pr.head, pr.base) != nil {
-		return where + based, nil //nolint:nilerr // as above
+		return where + based
 	}
 	// Once merged, the new base has all of this head's commits.
 	store := loadStore(db, a.ID)
 	for _, other := range basedOn(db, a, pr.head) {
 		if len(store.Between(pr.headSHA, other.headSHA)) == 0 {
-			return where + based, nil
+			return where + based
 		}
 	}
-	return "", nil
+	return ""
 }
 
 // headPullsOf are the open pull requests p whose head is a branch of a repository, by its ID.

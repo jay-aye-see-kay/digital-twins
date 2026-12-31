@@ -26,7 +26,7 @@ func (r *Reader) LayersFor(ctx context.Context, v Viewer, repo orgdb.Repo, branc
 	if len(layers) == 0 {
 		return none(nil)
 	}
-	return e.ruleActor(ctx, v, repo), layers, nil
+	return e.ruleActor(v, repo), layers, nil
 }
 
 // layersOf is what holds a branch of a repository, there or not: its protection rule, then its
@@ -70,7 +70,7 @@ func rulesetLayers(q statedb.DB, repo int64, defaultBranch, ref string) []prdoma
 }
 
 // ruleActor is the viewer as a branch's layers see them. repo is as the viewer sees it.
-func (e *env) ruleActor(ctx context.Context, v Viewer, repo orgdb.Repo) prdomain.RuleActor {
+func (e *env) ruleActor(v Viewer, repo orgdb.Repo) prdomain.RuleActor {
 	return ruleActorOf(e.db, string(v), repo.Permission, repo.Owner.ID)
 }
 

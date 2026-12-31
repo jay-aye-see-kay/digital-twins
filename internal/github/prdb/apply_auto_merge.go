@@ -162,7 +162,7 @@ const autoMergeColumn = `(SELECT json_object('by', am.enabler_id, 'at', am.enabl
 // autoMerge is what autoMergeColumn read, nil for none.
 func (e *env) autoMerge(ctx context.Context, column sql.NullString) *AutoMerge {
 	if !column.Valid {
-		return nil //nolint:nilnil // it isn't enabled
+		return nil // it isn't enabled
 	}
 	var x struct {
 		By      int64                `json:"by"`

@@ -506,10 +506,7 @@ func (s *service) tokenBody(ctx context.Context, x *exchange, bot, token string)
 			if err != nil {
 				return nil, fmt.Errorf("token repository: %w", err)
 			}
-			ro, err := s.repoObj(ctx, x, auth.Viewer(bot), r)
-			if err != nil {
-				return nil, err
-			}
+			ro := s.repoObj(ctx, x, auth.Viewer(bot), r)
 			objs = append(objs, ro)
 		}
 		o.set("repositories", objs)

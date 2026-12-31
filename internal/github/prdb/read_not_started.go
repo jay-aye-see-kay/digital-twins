@@ -152,8 +152,7 @@ func (r *Reader) noteMissing(ctx context.Context, repo orgdb.Repo, sha string, p
 	if !told {
 		return
 	}
-	db := r.p.Read(ctx)
-	missing := runsNotStarted(db, repo.ID, sha)
+	missing := runsNotStarted(r.p.Read(ctx), repo.ID, sha)
 	for _, n := range missing {
 		if !named {
 			n.Path, n.Why = "", nil
@@ -188,7 +187,7 @@ func missingShown(ctx context.Context, repo orgdb.Repo, pull bool) (told, named 
 
 // checkNoneMissing refuses a list of runs that one which couldn't be started would be in.
 // Its state isn't known, so a filter by that doesn't leave it out.
-func (e *env) checkNoneMissing(ctx context.Context, repoID int64, f WorkflowRunFilter) error {
+func (e *env) checkNoneMissing(repoID int64, f WorkflowRunFilter) error {
 	missing := runsNotStarted(e.db, repoID, "")
 	if len(missing) == 0 || f.SuiteID != 0 {
 		return nil
@@ -213,7 +212,7 @@ func notStartedError(n prdomain.NotStarted) error {
 
 // checkWorkflowKnown refuses the workflows of a repository, or one by its path, where a run
 // that couldn't be started would have brought another.
-func (e *env) checkWorkflowKnown(ctx context.Context, repoID int64, path string) error {
+func (e *env) checkWorkflowKnown(repoID int64, path string) error {
 	missing := runsNotStarted(e.db, repoID, "")
 	for _, n := range missing {
 		if path != "" && n.Path != path {

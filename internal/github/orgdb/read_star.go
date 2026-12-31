@@ -183,7 +183,7 @@ func (r *Reader) ViewerSubscription(ctx context.Context, v Viewer, fullName stri
 		return s, rows.Scan(&s.State, statedb.ScanTime(&s.CreatedAt))
 	}, `SELECT state, created_at FROM subscriptions WHERE repo_id = ? AND user_id = `+userIDOf, repo.ID, key(string(v)))
 	if len(rows) == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // they have none
 	}
 	return &rows[0], nil
 }

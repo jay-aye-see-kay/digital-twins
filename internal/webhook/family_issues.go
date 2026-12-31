@@ -54,7 +54,7 @@ const (
 
 // issues is the issues event: what happens to a plain issue. The same on a pull
 // request is pull_request's.
-func issues(known []write.Payload) Family { //nolint:funlen // a row an event
+func issues(known []write.Payload) Family {
 	causes := map[write.Type]Rule{
 		prdomain.TypeIssueOpened: after(issueOpened),
 		prdomain.TypeIssueEdited: onIssue(issueEdited),

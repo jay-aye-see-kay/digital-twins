@@ -76,7 +76,7 @@ type pullHead struct {
 // which holds their parents, sorted by SHA: those for which where holds. GitHub
 // keeps a superseded one until its gc (believed), and REST's merge_commit_sha may
 // still name one (a closed pull request keeps its last).
-func testMergeCommits(q statedb.DB, repoID int64, store *gitmodel.Store, where string, args ...any) ([]*gitmodel.Commit, error) {
+func testMergeCommits(q statedb.DB, repoID int64, store *gitmodel.Store, where string, args ...any) []*gitmodel.Commit {
 	type row struct {
 		sha, an, ae, cn, ce, base, head string
 		at                              time.Time
@@ -100,7 +100,7 @@ func testMergeCommits(q statedb.DB, repoID int64, store *gitmodel.Store, where s
 		}
 		out = append(out, c)
 	}
-	return out, nil
+	return out
 }
 
 func holds(store *gitmodel.Store, shas ...string) bool {
@@ -141,6 +141,6 @@ func withPullRefs(q statedb.DB, repoID int64, store *gitmodel.Store) {
 				UNION ALL SELECT sha FROM test_merges WHERE repo_id = ?1 AND tree_sha BETWEEN ?2 AND ?3)`
 			args = []any{prefix, prefix + "g"} // which is after every hexadecimal digit
 		}
-		return statedb.Must(testMergeCommits(q, repoID, parents, where, args...))
+		return testMergeCommits(q, repoID, parents, where, args...)
 	})
 }

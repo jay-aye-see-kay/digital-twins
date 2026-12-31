@@ -213,10 +213,7 @@ func (s *service) payloadRepo(ctx context.Context, x *exchange, p webhook.Payloa
 	if err != nil {
 		return fmt.Errorf("payload repository: %w", err)
 	}
-	repo, err := s.repoObj(ctx, x, x.viewer, r)
-	if err != nil {
-		return err
-	}
+	repo := s.repoObj(ctx, x, x.viewer, r)
 	repo.without("permissions")
 	if _, push := p.About.(webhook.AboutPush); push {
 		x.pushRepository(repo, r)

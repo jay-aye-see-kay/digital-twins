@@ -25,7 +25,7 @@ import (
 // quirk (docs/domain.md); its watchers proper are subscribers_count, on the
 // full representation only. An App's token and JWT are their own case (in
 // the body).
-func (s *service) repoObj(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo) (*obj, error) {
+func (s *service) repoObj(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo) *obj {
 	forks := s.reader.ForkCount(ctx, r.ID)
 	stars, _ := s.reader.StarCounts(ctx, r.ID)
 	o := x.simpleRepoObj(r)
@@ -52,13 +52,13 @@ func (s *service) repoObj(ctx context.Context, x *exchange, v auth.Viewer, r org
 	case x.cred.App != "":
 		// An access token's 201, to the App's JWT: no permissions
 		// (captured: org-apps 008 and 046).
-		return o, nil
+		return o
 	case x.cred.Installation != nil:
 		// An installation token has permissions, not a role: every flag is
 		// false, whatever it may do (captured: org-apps 009, 010 and 016).
-		return o.set("permissions", permissions(orgdomain.None)), nil
+		return o.set("permissions", permissions(orgdomain.None))
 	}
-	return o.setIf(v != "", "permissions", permissions(r.Permission)), nil
+	return o.setIf(v != "", "permissions", permissions(r.Permission))
 }
 
 // simpleRepoObj is the identity of a repository and its URL templates, the
@@ -93,10 +93,7 @@ func (x *exchange) simpleRepoObj(r orgdb.Repo) *obj {
 // custom_properties; an admin security_and_analysis, on a public repository
 // only (orgdb.SecurityAndAnalysis).
 func (s *service) fullRepoObj(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo) (*obj, error) {
-	o, err := s.repoObj(ctx, x, v, r)
-	if err != nil {
-		return nil, err
-	}
+	o := s.repoObj(ctx, x, v, r)
 	if v != "" && r.Permission.AtLeast(orgdomain.Write) {
 		m, st := r.MergeMethods(), r.Settings
 		o.set("allow_merge_commit", m.MergeCommit).set("allow_squash_merge", m.Squash).set("allow_rebase_merge", m.Rebase).
@@ -128,10 +125,7 @@ func (s *service) fullRepoObj(ctx context.Context, x *exchange, v auth.Viewer, r
 	if err != nil {
 		return nil, fmt.Errorf("parent: %w", err)
 	}
-	po, err := s.repoObj(ctx, x, "", parent)
-	if err != nil {
-		return nil, err
-	}
+	po := s.repoObj(ctx, x, "", parent)
 	o.set("parent", po)
 	source := parent
 	for source.Fork && source.ParentID != nil {
@@ -144,10 +138,7 @@ func (s *service) fullRepoObj(ctx context.Context, x *exchange, v auth.Viewer, r
 		}
 		source = next
 	}
-	so, err := s.repoObj(ctx, x, "", source)
-	if err != nil {
-		return nil, err
-	}
+	so := s.repoObj(ctx, x, "", source)
 	return o.set("source", so), nil
 }
 

@@ -264,10 +264,7 @@ func (s *service) branchRepo(ctx context.Context, x *exchange, r orgdb.Repo) (js
 	if raw, ok := x.branchRepos[r.ID]; ok {
 		return raw, nil
 	}
-	o, err := s.repoObj(ctx, x, "", r)
-	if err != nil {
-		return nil, err
-	}
+	o := s.repoObj(ctx, x, "", r)
 	raw, err := o.MarshalJSON()
 	if err != nil {
 		return nil, err

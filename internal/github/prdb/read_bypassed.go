@@ -29,7 +29,7 @@ func (r *Reader) Bypassed(ctx context.Context, v Viewer, repo orgdb.Repo, p Push
 	if len(layers) == 0 {
 		return nil, nil
 	}
-	a := e.ruleActor(ctx, v, repo)
+	a := e.ruleActor(v, repo)
 	if strings.HasPrefix(p.Ref, gitmodel.TagsPrefix) {
 		store := loadStore(e.db, repo.ID)
 		return prdomain.Bypassed(a, layers, prdomain.TagChange(store, p.Old, p.New, tipsBefore(store, all)))
@@ -37,7 +37,7 @@ func (r *Reader) Bypassed(ctx context.Context, v Viewer, repo orgdb.Repo, p Push
 	c := prdomain.BranchChange{Kind: prdomain.BranchDeletion}
 	if p.New != "" {
 		c.Kind = prdomain.BranchCreation
-		c.Checks = e.layerChecks(ctx, repo.ID, layers, p.New)
+		c.Checks = e.layerChecks(repo.ID, layers, p.New)
 	}
 	if p.New != "" && (p.Old != "" || prdomain.AsksOf(layers).Signatures) {
 		store := loadStore(e.db, repo.ID)
@@ -75,7 +75,7 @@ func tipsBefore(store *gitmodel.Store, pushed []PushedRef) []string {
 // refuses.
 func (r *Reader) RenameLeavesRuleset(ctx context.Context, v Viewer, repo orgdb.Repo, from, to string) bool {
 	e := r.env(ctx, v)
-	a := e.ruleActor(ctx, v, repo)
+	a := e.ruleActor(v, repo)
 	was := rulesetLayers(e.db, repo.ID, repo.DefaultBranch, gitmodel.HeadsPrefix+from)
 	if repo.DefaultBranch == from {
 		repo.DefaultBranch = to

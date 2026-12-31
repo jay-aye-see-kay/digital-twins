@@ -135,7 +135,7 @@ func codeOwnersOf(q statedb.DB, repo int64, branch string) (*prdomain.CodeOwners
 		JOIN git_blobs b ON b.sha = f.blob_sha
 		WHERE g.repo_id = ? AND g.name = ? AND f.path IN (?, ?, ?)`, repo, branch, places[0], places[1], places[2])
 	if len(files) == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // no file, no owners
 	}
 	for _, f := range files {
 		tip.Files[f[0]] = f[1]

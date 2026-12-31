@@ -44,7 +44,7 @@ func (r *Reader) IssueTypes(ctx context.Context, orgID int64, enabledOnly bool) 
 	if enabledOnly {
 		q += ` AND enabled = 1`
 	}
-	return r.issueTypes(ctx, "issue types", q+` ORDER BY id`, orgID)
+	return r.issueTypes(ctx, q+` ORDER BY id`, orgID)
 }
 
 // IssueTypeByID is an organisation's type by database ID, or ErrNotFound.
@@ -59,14 +59,14 @@ func (r *Reader) IssueTypeByName(ctx context.Context, orgID int64, name string) 
 }
 
 func (r *Reader) oneIssueType(ctx context.Context, what, q string, args ...any) (IssueType, error) {
-	got := r.issueTypes(ctx, what, q, args...)
+	got := r.issueTypes(ctx, q, args...)
 	if len(got) == 0 {
 		return IssueType{}, fmt.Errorf("%s: %w", what, ErrNotFound)
 	}
 	return got[0], nil
 }
 
-func (r *Reader) issueTypes(ctx context.Context, what, q string, args ...any) []IssueType {
+func (r *Reader) issueTypes(ctx context.Context, q string, args ...any) []IssueType {
 	return statedb.All(r.db(ctx), scanIssueType, q, args...)
 }
 

@@ -172,12 +172,12 @@ func (p askedPull) decide(q statedb.DB, votes []vote, files ownersFiles) (prdoma
 // they are to all of them.
 func (r *Reader) LayerDecision(ctx context.Context, v Viewer, p Pull, l prdomain.Layer) (prdomain.Decision, error) {
 	e := r.env(ctx, v)
-	return e.decisionUnder(ctx, p, []prdomain.Layer{l})
+	return e.decisionUnder(p, []prdomain.Layer{l})
 }
 
 // decisionUnder is what the reviews of a pull request are to these layers of its
 // base.
-func (e *env) decisionUnder(ctx context.Context, p Pull, layers []prdomain.Layer) (prdomain.Decision, error) {
+func (e *env) decisionUnder(p Pull, layers []prdomain.Layer) (prdomain.Decision, error) {
 	votes := votesOf(e.db, onePull(p.ID))
 	return decisionTo(e.db, p.ID, p.RepoID, p.Repository.Owner.ID, p.BaseBranch, votes[p.ID], layers...)
 }

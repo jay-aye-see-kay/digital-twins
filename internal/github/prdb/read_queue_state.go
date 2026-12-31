@@ -23,8 +23,7 @@ type QueueState struct {
 // QueueStates are the entries of the merge queues of the repository "owner/name", by
 // branch and in each queue's order.
 func (r *Reader) QueueStates(ctx context.Context, repo string) []QueueState {
-	db := r.p.Read(ctx)
-	return statedb.All(db, func(rows *sql.Rows) (QueueState, error) {
+	return statedb.All(r.p.Read(ctx), func(rows *sql.Rows) (QueueState, error) {
 		var x QueueState
 		var entry prdomain.QueueEntry
 		var group groupColumns
@@ -47,8 +46,7 @@ type QueueRemoval struct {
 // QueueRemovals are the pull requests that the write with the sequence had leave a
 // merge queue, in the order they went.
 func (r *Reader) QueueRemovals(ctx context.Context, seq int64) []QueueRemoval {
-	db := r.p.Read(ctx)
-	return statedb.All(db, func(rows *sql.Rows) (QueueRemoval, error) {
+	return statedb.All(r.p.Read(ctx), func(rows *sql.Rows) (QueueRemoval, error) {
 		var x QueueRemoval
 		return x, rows.Scan(&x.PullID, &x.RepoID, &x.Number, &x.Reason)
 	}, `SELECT p.id, p.repo_id, p.number, e.state_reason

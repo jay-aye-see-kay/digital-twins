@@ -112,7 +112,7 @@ func (r *Reader) IssueStates(ctx context.Context, f IssueStateFilter) []IssueSta
 func (r *Reader) LabelState(ctx context.Context, repo, name string) (Label, error) {
 	e := r.env(ctx, "")
 	repoID := statedb.One[int64](e.db, `SELECT id FROM repos WHERE full_name_key = ?`, key(repo))
-	all := e.labels(ctx, repoID, repo, `FROM labels l WHERE l.repo_id = ? AND l.name_key = ?`, repoID, key(name))
+	all := e.labels(repoID, repo, `FROM labels l WHERE l.repo_id = ? AND l.name_key = ?`, repoID, key(name))
 	if len(all) == 0 {
 		return Label{}, fmt.Errorf("%w: label %q in %s", ErrNotFound, name, repo)
 	}

@@ -17,7 +17,7 @@ func All[T any](db DB, scan func(row *sql.Rows) (T, error), query string, args .
 func collect[T any](db DB, scan func(row *sql.Rows) (T, error), query string, args []any) (all []T, err error) {
 	rows, err := db.c.QueryContext(db.ctx, query, args...)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // must has the query
+		return nil, err
 	}
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
@@ -27,5 +27,5 @@ func collect[T any](db DB, scan func(row *sql.Rows) (T, error), query string, ar
 		}
 		all = append(all, v)
 	}
-	return all, rows.Err() //nolint:wrapcheck // as above
+	return all, rows.Err() //nolint:wrapcheck // must has the query
 }

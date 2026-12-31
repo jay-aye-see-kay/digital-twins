@@ -183,7 +183,7 @@ type groupColumns struct {
 const groupSelect = `e.group_sha, COALESCE(e.parent_sha, ''), e.built_at, e.timed_out`
 
 // into has an entry have the group, if its row has one.
-func (g groupColumns) into(x *prdomain.QueueEntry) {
+func (g *groupColumns) into(x *prdomain.QueueEntry) {
 	if g.commit != nil {
 		x.Group = &prdomain.QueueGroup{Parent: g.parent, Commit: *g.commit, TimedOut: g.timedOut, Built: *g.built}
 	}

@@ -148,10 +148,7 @@ func sameStore(kept, fresh *gitmodel.Store) error {
 // sameTestMerges compares each test merge as a read's store finds it, by its ID, its tree's
 // and an object that only it may have, with the one made from its row.
 func sameTestMerges(db statedb.DB, id int64, store *gitmodel.Store) error {
-	all, err := testMergeCommits(db, id, store, `TRUE`)
-	if err != nil {
-		return err
-	}
+	all := testMergeCommits(db, id, store, `TRUE`)
 	rows := statedb.All(db, statedb.Column[string], `SELECT sha FROM test_merges WHERE repo_id = ? ORDER BY sha`, id)
 	if len(all) != len(rows) {
 		return fmt.Errorf("%w: %d test merges, want %d", errStores, len(all), len(rows))

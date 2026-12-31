@@ -559,13 +559,12 @@ func (e *env) withTestMerge(ctx context.Context, p *Pull, sha sql.NullString) {
 	}
 	c := e.testMerge(ctx, p.RepoID, p.TestMergeSHA)
 	p.PotentialMergeCommit = &c
-	return
 }
 
 // optionalAccount is the account with the ID, or nil for a NULL one.
 func (e *env) optionalAccount(ctx context.Context, id sql.NullInt64) *orgdb.Account {
 	if !id.Valid {
-		return nil //nolint:nilnil // no account is not an error
+		return nil
 	}
 	a := e.account(ctx, id.Int64)
 	return &a

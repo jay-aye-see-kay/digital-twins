@@ -102,7 +102,7 @@ func (c *ownControl) putUser(r *http.Request, db statedb.DB, do control.Doer, bo
 	if body.Flagged != nil {
 		writes = append(writes, control.By(write.HarnessActor, "flagged", orgdomain.UserFlagged{Login: login, Lifted: !*body.Flagged}))
 	}
-	tokens, err := c.tokens(db, login, login, 0, body.Tokens)
+	tokens, err := c.tokens(ctx, db, login, login, 0, body.Tokens)
 	if err != nil {
 		return nil, err
 	}
@@ -143,9 +143,9 @@ func (c *ownControl) account(r *http.Request, login string) (any, error) {
 // tokens are the writes that have a login, a user's or that of an App's bot at an installation,
 // hold these tokens (control.Tokens). who is the holder in words, which has the account of an
 // installation: its App's bot has the one login everywhere.
-func (c *ownControl) tokens(db statedb.DB, who, login string, installation int64, tokens map[string]json.RawMessage) ([]control.Write, error) {
+func (c *ownControl) tokens(ctx context.Context, db statedb.DB, who, login string, installation int64, tokens map[string]json.RawMessage) ([]control.Write, error) {
 	return control.Tokens(who, tokens, func(token string) (holder string, t tokenJSON) {
-		is, err := c.twin.Reader().CredentialForToken(db.Context(), token)
+		is, err := c.twin.Reader().CredentialForToken(ctx, token)
 		if err != nil { // nobody has it
 			return "", t
 		}

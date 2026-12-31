@@ -338,7 +338,7 @@ func latestStatuses(q statedb.DB, repoID int64, sha string) []latestStatus {
 // gateStatuses are each context's latest status on a commit, for the gate.
 func gateStatuses(q statedb.DB, repoID int64, sha string) []prdomain.GateReport {
 	statuses := latestStatuses(q, repoID, sha)
-	var reports []prdomain.GateReport
+	reports := make([]prdomain.GateReport, 0, len(statuses))
 	for _, s := range statuses {
 		r := prdomain.GateReport{Context: s.context, State: prdomain.StatusGateState(s.state)}
 		if s.kind == "Bot" {
@@ -408,7 +408,7 @@ func layerChecks(q statedb.DB, repoID int64, layers []prdomain.Layer, sha, now s
 }
 
 // layerChecks is that at the read's own time.
-func (e *env) layerChecks(ctx context.Context, repoID int64, layers []prdomain.Layer, sha string) map[prdomain.RuleSource]prdomain.ChecksGate {
+func (e *env) layerChecks(repoID int64, layers []prdomain.Layer, sha string) map[prdomain.RuleSource]prdomain.ChecksGate {
 	now := statedb.One[string](e.db, `SELECT `+statedb.ReadNow)
 	return layerChecks(e.db, repoID, layers, sha, now)
 }
@@ -457,6 +457,6 @@ func (r *Reader) MergeChecks(ctx context.Context, v Viewer, p Pull, layers []prd
 		panic(fmt.Sprintf("pull request %d has no head commit", p.ID))
 	}
 	r.NoteMissing(ctx, e.repos[p.RepoID], head.String)
-	gates := e.layerChecks(ctx, p.RepoID, layers, head.String)
+	gates := e.layerChecks(p.RepoID, layers, head.String)
 	return MergeChecks{Gates: gates, Behind: inHead.Valid && inHead.Int64 == 0}, nil
 }

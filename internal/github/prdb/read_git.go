@@ -2,7 +2,6 @@ package prdb
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -70,10 +69,7 @@ func (r *Reader) GitSnapshot(ctx context.Context, v Viewer, fullName string) (Gi
 	if len(snap.PullMerges) == 0 {
 		return snap, nil
 	}
-	shas, err := json.Marshal(slices.Sorted(maps.Values(snap.PullMerges)))
-	if err != nil {
-		return GitSnapshot{}, fmt.Errorf("git snapshot: %w", err)
-	}
-	snap.TestMerges, err = testMergeCommits(db, repo.ID, store, `sha IN (SELECT value FROM json_each(?2))`, string(shas)) // sorted by SHA, as store.Commits
-	return snap, err
+	shas := slices.Sorted(maps.Values(snap.PullMerges))
+	snap.TestMerges = testMergeCommits(db, repo.ID, store, `sha IN (SELECT value FROM json_each(?2))`, inJSON(shas)) // sorted by SHA, as store.Commits
+	return snap, nil
 }

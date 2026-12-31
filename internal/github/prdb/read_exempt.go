@@ -58,7 +58,7 @@ func (e *env) viewerState(ctx context.Context, p Pull) (string, error) {
 	if s := p.layersState(); s == MergeStateClean || s == MergeStateUnstable {
 		return "", nil // no layer holds it, so fewer don't
 	}
-	g := e.gated(ctx, p)
+	g := e.gated(p)
 	at, err := e.exemptionOf(ctx, p.Repository, g.base) // for all but the reviews
 	if err != nil {
 		return "", err
@@ -72,11 +72,11 @@ func (e *env) viewerState(ctx context.Context, p Pull) (string, error) {
 	if !at.some && !reviews.some {
 		return "", nil
 	}
-	state, err := e.stateUnder(ctx, p, g, at.evaluated, reviews.evaluated)
+	state, err := e.stateUnder(p, g, at.evaluated, reviews.evaluated)
 	if err != nil {
 		return "", err
 	}
-	least, err := e.stateUnder(ctx, p, g, at.atLeast, reviews.atLeast)
+	least, err := e.stateUnder(p, g, at.atLeast, reviews.atLeast)
 	if state != least {
 		state = MergeStateUnknown
 	}
@@ -91,7 +91,7 @@ type gatedPull struct {
 	behind  bool
 }
 
-func (e *env) gated(ctx context.Context, p Pull) gatedPull {
+func (e *env) gated(p Pull) gatedPull {
 	rows := statedb.All(e.db, func(rows *sql.Rows) (gatedPull, error) {
 		g := gatedPull{commits: "pull_commits"}
 		var pending bool
@@ -111,7 +111,7 @@ func (e *env) gated(ctx context.Context, p Pull) gatedPull {
 // stateUnder is the merge state under these layers, by the rules the checks_gate and
 // the reviews systems use for all of them. reviews are those of the base as it is
 // now, which only a push on its way makes others than layers.
-func (e *env) stateUnder(ctx context.Context, p Pull, g gatedPull, layers, reviews []prdomain.Layer) (string, error) {
+func (e *env) stateUnder(p Pull, g gatedPull, layers, reviews []prdomain.Layer) (string, error) {
 	asks := prdomain.AsksOf(layers)
 	p.baseLocked, p.behind = asks.Lock || asks.Update, g.behind && asks.Strict
 	now := statedb.One[string](e.db, `SELECT `+statedb.ReadNow)
@@ -129,7 +129,7 @@ func (e *env) stateUnder(ctx context.Context, p Pull, g gatedPull, layers, revie
 		shas := statedb.All(e.db, statedb.Column[string], `SELECT sha FROM `+g.commits+` WHERE pull_id = ? ORDER BY pos`, p.ID)
 		p.signatures = signaturesOf(e.db, p.RepoID, shas)
 	}
-	d, err := e.decisionUnder(ctx, p, reviews)
+	d, err := e.decisionUnder(p, reviews)
 	p.RequiresReview, p.Decision = d.Asked, d.Value
 	return p.layersState(), err
 }
@@ -148,7 +148,7 @@ func (e *env) exemptDecision(ctx context.Context, ref PullRef, base, all string)
 	}
 	p := Pull{PullRef: ref, Repository: repo, BaseBranch: base}
 	for _, layers := range [][]prdomain.Layer{x.evaluated, x.atLeast} {
-		d, err := e.decisionUnder(ctx, p, layers)
+		d, err := e.decisionUnder(p, layers)
 		if err != nil {
 			return err
 		}

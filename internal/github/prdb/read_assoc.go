@@ -51,13 +51,13 @@ func (e *env) associations(ctx context.Context, repoID int64, authors []int64) m
 	if len(authors) == 0 {
 		return out
 	}
-	rs := e.assocSets(ctx, repoID)
+	rs := e.assocSets(repoID)
 	for _, id := range authors {
 		if _, done := out[id]; done {
 			continue
 		}
 		a := e.account(ctx, id)
-		out[id] = rs.association(ctx, e, id, a.Login)
+		out[id] = rs.association(e, id, a.Login)
 	}
 	return out
 }
@@ -75,7 +75,7 @@ type repoSets struct {
 
 // assocSets reads (once per read) the owner, members and collaborators of a
 // repository.
-func (e *env) assocSets(ctx context.Context, repoID int64) *repoSets {
+func (e *env) assocSets(repoID int64) *repoSets {
 	return kept(&e.assoc, repoID, func() *repoSets { return e.readAssocSets(repoID) })
 }
 
@@ -96,7 +96,7 @@ func (e *env) readAssocSets(repoID int64) *repoSets {
 }
 
 // association is the first rule (associations) that matches the author.
-func (rs *repoSets) association(ctx context.Context, e *env, id int64, login string) Association {
+func (rs *repoSets) association(e *env, id int64, login string) Association {
 	switch {
 	case rs.ownerIsUser && id == rs.owner:
 		return AssociationOwner

@@ -175,10 +175,7 @@ func repoOrder(sort, direction string, byDefault orgdb.Sort) (orgdb.Sort, bool) 
 func (s *service) minimalRepos(ctx context.Context, x *exchange, v auth.Viewer, repos []orgdb.Repo) ([]oas.MinimalRepository, error) {
 	objs := make([]*obj, len(repos))
 	for i, r := range repos {
-		o, err := s.repoObj(ctx, x, v, r)
-		if err != nil {
-			return nil, err
-		}
+		o := s.repoObj(ctx, x, v, r)
 		objs[i] = o
 	}
 	return decodeAll[oas.MinimalRepository](objs)
@@ -220,9 +217,7 @@ func (s *service) ReposListForOrg(ctx context.Context, params oas.ReposListForOr
 	}
 	objs := make([]*obj, len(page.Items))
 	for i, r := range page.Items {
-		if objs[i], err = s.repoObj(ctx, x, v, r); err != nil {
-			return nil, err
-		}
+		objs[i] = s.repoObj(ctx, x, v, r)
 		if v == "" {
 			// Unlike every other repository read, an organisation's list
 			// gives an anonymous caller permissions: pull, as anyone has on a
@@ -461,10 +456,7 @@ func (x *exchange) sinceBefore(params oas.ReposListForAuthenticatedUserParams) (
 func (s *service) repositories(ctx context.Context, x *exchange, v auth.Viewer, repos []orgdb.Repo) ([]oas.Repository, error) {
 	objs := make([]*obj, len(repos))
 	for i, r := range repos {
-		o, err := s.repoObj(ctx, x, v, r)
-		if err != nil {
-			return nil, err
-		}
+		o := s.repoObj(ctx, x, v, r)
 		objs[i] = o
 	}
 	return decodeAll[oas.Repository](objs)
@@ -494,9 +486,7 @@ func (s *service) AppsListReposAccessibleToInstallation(ctx context.Context, par
 	}
 	repos := make([]*obj, len(page.Items))
 	for i, r := range page.Items {
-		if repos[i], err = s.repoObj(ctx, x, v, r); err != nil {
-			return nil, err
-		}
+		repos[i] = s.repoObj(ctx, x, v, r)
 		// Unlike an organisation's list, the installation's has each
 		// repository's custom properties (captured: org-apps 009).
 		repos[i].set("custom_properties", customProperties(r))

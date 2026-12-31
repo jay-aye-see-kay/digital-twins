@@ -77,7 +77,7 @@ type latestPushCheck struct {
 	had map[string]map[string]bool
 }
 
-func (c *latestPushCheck) after(w write.Write) error {
+func (c *latestPushCheck) after(w write.Write) {
 	for repo := range c.w.refsByRepo() {
 		was := c.states[repo]
 		now := c.reader.PushState(c.t.Context(), repo)
@@ -104,7 +104,6 @@ func (c *latestPushCheck) after(w write.Write) error {
 			c.t.Errorf("%s: after write %d (%s) the latest push of %s is %+v, want %+v", c.name, w.Seq, w.Type(), repo, got, want)
 		}
 	}
-	return nil
 }
 
 // TestLatestPush holds LatestPush and RefsMoved to PushState: after every write that moves a
@@ -123,11 +122,7 @@ func TestLatestPush(t *testing.T) {
 		}
 		w := newTwin(t)
 		c := &latestPushCheck{t: t, name: name, w: w, reader: prdb.NewReader(w.state, nil), states: map[string]prdb.PushState{}, latest: map[string]prdb.LatestPush{}, had: map[string]map[string]bool{}}
-		w.RedoEach(writes, func(wr write.Write) {
-			if err := c.after(wr); err != nil {
-				t.Error(err)
-			}
-		})
+		w.RedoEach(writes, c.after)
 		if c.moved == 0 {
 			t.Errorf("%s: no write moved a ref", name)
 		}

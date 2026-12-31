@@ -57,10 +57,7 @@ func (s *service) SearchCommits(ctx context.Context, params oas.SearchCommitsPar
 	page := searchPage(found, p)
 	items := make([]*obj, len(page))
 	for i, h := range page {
-		repo, err := s.repoObj(ctx, x, v, h.Repo)
-		if err != nil {
-			return nil, err
-		}
+		repo := s.repoObj(ctx, x, v, h.Repo)
 		c := h.Commit.Committer
 		items[i] = x.commit(h.Commit).
 			set("committer", newObj().set("name", c.Name).set("email", c.Email).set("date", timestamp(c.At))).

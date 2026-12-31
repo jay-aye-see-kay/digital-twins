@@ -35,8 +35,7 @@ func (r *Reader) SaidBody(ctx context.Context, on prdomain.Subject, id int64) (s
 // CommentsOfReview are the IDs of a review's comments, in the order they were
 // made.
 func (r *Reader) CommentsOfReview(ctx context.Context, review int64) []int64 {
-	db := r.p.Read(ctx)
-	return statedb.All(db, statedb.Column[int64], `SELECT id FROM review_comments WHERE review_id = ? ORDER BY id`, review)
+	return statedb.All(r.p.Read(ctx), statedb.Column[int64], `SELECT id FROM review_comments WHERE review_id = ? ORDER BY id`, review)
 }
 
 // StandingVerdict is an approval or a request for changes that isn't
@@ -45,8 +44,7 @@ type StandingVerdict struct{ Review, Repo int64 }
 
 // StandingVerdicts are every one, by review.
 func (r *Reader) StandingVerdicts(ctx context.Context) []StandingVerdict {
-	db := r.p.Read(ctx)
-	return statedb.All(db, func(rows *sql.Rows) (StandingVerdict, error) {
+	return statedb.All(r.p.Read(ctx), func(rows *sql.Rows) (StandingVerdict, error) {
 		var v StandingVerdict
 		return v, rows.Scan(&v.Review, &v.Repo)
 	}, `SELECT v.id, p.repo_id FROM reviews v JOIN pulls p ON p.id = v.pull_id

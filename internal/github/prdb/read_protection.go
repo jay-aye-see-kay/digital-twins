@@ -186,7 +186,7 @@ func (r *Reader) PinChecks(ctx context.Context, v Viewer, repoID int64, names []
 	}
 	out := make([]prdomain.RequiredCheck, len(names))
 	for i, name := range names {
-		app, err := e.pin(ctx, repoID, name)
+		app, err := e.pin(repoID, name)
 		if err != nil {
 			return nil, err
 		}
@@ -196,7 +196,7 @@ func (r *Reader) PinChecks(ctx context.Context, v Viewer, repoID int64, names []
 }
 
 // pin is PinChecks for one name: the App's ID, nil for any source.
-func (e *env) pin(ctx context.Context, repoID int64, name string) (*int64, error) {
+func (e *env) pin(repoID int64, name string) (*int64, error) {
 	type reporter struct {
 		app int64
 		ran bool          // false when it only posted statuses

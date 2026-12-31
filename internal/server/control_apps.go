@@ -258,7 +258,7 @@ func (c *ownControl) putInstallation(r *http.Request, db statedb.DB, do control.
 		return nil, err
 	}
 	bot := app.Slug + orgdomain.BotSuffix
-	tokens, err := c.tokens(db, botAt(bot, is.Account.Login), bot, is.ID, body.Tokens)
+	tokens, err := c.tokens(ctx, db, botAt(bot, is.Account.Login), bot, is.ID, body.Tokens)
 	if err != nil {
 		return nil, err
 	}

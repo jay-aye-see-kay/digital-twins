@@ -102,7 +102,7 @@ func (r *Reader) Labels(ctx context.Context, v Viewer, issueID int64, sortBy Lab
 	if err != nil {
 		return statedb.Paged[Label]{}, err
 	}
-	all := e.labels(ctx, ref.RepoID, ref.Repo, `FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = ?`, issueID)
+	all := e.labels(ref.RepoID, ref.Repo, `FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = ?`, issueID)
 	return paginatePositions(sortLabels(all, sortBy, descending), page)
 }
 
@@ -120,7 +120,7 @@ func (r *Reader) RepoLabels(ctx context.Context, v Viewer, repo string, sortBy L
 	if err != nil {
 		return statedb.Paged[Label]{}, err
 	}
-	all := e.labels(ctx, repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ?`, repoID)
+	all := e.labels(repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ?`, repoID)
 	return paginatePositions(sortLabels(all, sortBy, descending), page)
 }
 
@@ -137,7 +137,7 @@ func (r *Reader) RepoLabel(ctx context.Context, v Viewer, repo, name string) (La
 	if err != nil {
 		return Label{}, err
 	}
-	all := e.labels(ctx, repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ? AND l.name_key = ?`, repoID, strings.ToLower(name))
+	all := e.labels(repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ? AND l.name_key = ?`, repoID, strings.ToLower(name))
 	if len(all) == 0 {
 		return Label{}, fmt.Errorf("%w: label %q in %s", ErrNotFound, name, repo)
 	}
@@ -153,7 +153,7 @@ const (
 )
 
 // labels reads the labels a FROM clause (with its WHERE) selects, as l.
-func (e *env) labels(ctx context.Context, repoID int64, repo, from string, args ...any) []Label {
+func (e *env) labels(repoID int64, repo, from string, args ...any) []Label {
 	return statedb.All(e.db, func(rows *sql.Rows) (Label, error) {
 		l := Label{RepoID: repoID, Repo: repo}
 		return l, rows.Scan(&l.ID, &l.Name, &l.Color, &l.Description, &l.Default, statedb.ScanTime(&l.CreatedAt), statedb.ScanTime(&l.UpdatedAt))
@@ -393,7 +393,7 @@ func (r *Reader) files(ctx context.Context, v Viewer, pullID int64) ([]File, err
 	if err != nil {
 		return nil, err
 	}
-	_, files := e.shownTables(ctx, pullID)
+	_, files := e.shownTables(pullID)
 	all := statedb.All(e.db, func(rows *sql.Rows) (File, error) {
 		f := File{PullRef: ref}
 		var viewed sql.NullString
@@ -597,13 +597,13 @@ func (r *Reader) Commits(ctx context.Context, v Viewer, pullID int64, page state
 	if err != nil {
 		return statedb.Paged[PullCommit]{}, err
 	}
-	commits, _ := e.shownTables(ctx, pullID)
+	commits, _ := e.shownTables(pullID)
 	shas := statedb.All(e.db, statedb.Column[string], `SELECT sha FROM `+commits+` WHERE pull_id = ? ORDER BY pos`, pullID)
 	paged, err := paginatePositions(shas, page)
 	if err != nil {
 		return statedb.Paged[PullCommit]{}, err
 	}
-	headRepo := e.commitNodeRepo(ctx, pullID)
+	headRepo := e.commitNodeRepo(pullID)
 	return mapPaged(paged, func(sha string) (PullCommit, error) {
 		c := e.commit(ctx, ref.RepoID, sha)
 		c.NodeRepoID = headRepo
@@ -618,7 +618,7 @@ func (r *Reader) Commits(ctx context.Context, v Viewer, pullID int64, page state
 // source's. A private fork, which some who see the pull request can't, keeps
 // the source's too (believed: no capture has one, and a node they can't
 // resolve would be no node).
-func (e *env) commitNodeRepo(ctx context.Context, pullID int64) int64 {
+func (e *env) commitNodeRepo(pullID int64) int64 {
 	var headRepo int64
 	e.db.Get(`SELECT r.id FROM pulls p JOIN repos r ON r.id = p.head_repo_id WHERE p.id = ? AND p.head_repo_id IS NOT p.repo_id AND r.visibility = 'public'`, []any{pullID}, &headRepo)
 	return headRepo
@@ -1248,7 +1248,7 @@ func (e *env) reviewCommentsIn(ctx context.Context, sc commentScope, q CommentQu
 		if c.Outdated {
 			c.CommitSHA = c.OriginalCommitSHA
 		}
-		e.place(ctx, &c, x.originalMergeBase, x.mergeBase, x.head)
+		e.place(&c, x.originalMergeBase, x.mergeBase, x.head)
 		return c, nil
 	})
 }

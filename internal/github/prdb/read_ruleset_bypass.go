@@ -15,6 +15,6 @@ func (r *Reader) RulesetBypass(ctx context.Context, v Viewer, repo orgdb.Repo, x
 		return "", nil
 	}
 	e := r.env(ctx, v)
-	a := e.ruleActor(ctx, v, repo)
+	a := e.ruleActor(v, repo)
 	return prdomain.RulesetBypass(a, x.Says.Bypass)
 }

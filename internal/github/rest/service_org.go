@@ -25,10 +25,7 @@ func (s *service) OrgsGet(ctx context.Context, params oas.OrgsGetParams) (oas.Or
 	if err != nil {
 		return nil, err
 	}
-	f, err := s.follows(ctx, o.ID)
-	if err != nil {
-		return nil, err
-	}
+	f := s.follows(ctx, o.ID)
 	x.lastModified = o.UpdatedAt // captured: its updated_at
 	return bodyOf[oas.OrganizationFull](x.orgFull(o, f))
 }

@@ -52,7 +52,7 @@ func (r *Reader) PullGit(ctx context.Context, v Viewer, pullID int64) (PullGit, 
 	if !head.Valid {
 		panic(fmt.Sprintf("pull request %d has no head commit", pullID))
 	}
-	commits, _ := e.shownTables(ctx, pullID)
+	commits, _ := e.shownTables(pullID)
 	shas := statedb.All(e.db, statedb.Column[string], `SELECT sha FROM `+commits+` WHERE pull_id = ? ORDER BY pos`, pullID)
 	store := loadStore(e.db, ref.RepoID)
 	return PullGit{Store: store, MergeBase: mergeBase.String, Head: head.String, Commits: shas}, nil

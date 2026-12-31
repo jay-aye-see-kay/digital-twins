@@ -170,7 +170,6 @@ func rulesetLists(q statedb.DB, x *Ruleset) {
 	for _, l := range listed {
 		s.Bypass, x.BypassIDs = append(s.Bypass, l.BypassActor), append(x.BypassIDs, l.id)
 	}
-	return
 }
 
 // rulesetActor is someone a ruleset names, with their ID.

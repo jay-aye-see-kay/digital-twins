@@ -433,9 +433,6 @@ func (s *service) OrgsUpdate(ctx context.Context, req oas.OptOrgsUpdateReq, para
 	if err != nil {
 		return nil, err
 	}
-	f, err := s.follows(ctx, o.ID)
-	if err != nil {
-		return nil, err
-	}
+	f := s.follows(ctx, o.ID)
 	return bodyOf[oas.OrganizationFull](x.orgFull(o, f))
 }

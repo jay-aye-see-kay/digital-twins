@@ -42,8 +42,7 @@ func (r *Reader) WorkflowName(ctx context.Context, w Workflow) (string, error) {
 // HasFile reports whether a commit of a repository, which the viewer has read, has a file
 // at the path.
 func (r *Reader) HasFile(ctx context.Context, repoID int64, sha, path string) bool {
-	db := r.p.Read(ctx)
-	found := statedb.All(db, statedb.Column[string], `SELECT mode FROM git_files WHERE repo_id = ? AND sha = ? AND path = ? AND mode IN (?, ?)`,
+	found := statedb.All(r.p.Read(ctx), statedb.Column[string], `SELECT mode FROM git_files WHERE repo_id = ? AND sha = ? AND path = ? AND mode IN (?, ?)`,
 		repoID, sha, path, string(gitmodel.ModeFile), string(gitmodel.ModeExec))
 	return len(found) > 0
 }

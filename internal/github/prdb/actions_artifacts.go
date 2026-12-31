@@ -119,7 +119,7 @@ func (r *Reader) Artifacts(ctx context.Context, v Viewer, repoID int64, f Artifa
 	}
 	where, args := []string{`a.repo_id = ?`}, []any{repoID}
 	if f.Run != 0 {
-		suite, err := e.suiteOfRun(ctx, repoID, f.Run)
+		suite, err := e.suiteOfRun(repoID, f.Run)
 		if err != nil {
 			return none, err
 		}
@@ -163,8 +163,7 @@ func (r *Reader) ArtifactFile(ctx context.Context, id int64) (Artifact, error) {
 }
 
 func (r *Reader) artifactsWhere(ctx context.Context, cond string, args ...any) []Artifact {
-	db := r.p.Read(ctx)
-	return statedb.All(db, func(rows *sql.Rows) (Artifact, error) { return scanArtifact(rows.Scan) },
+	return statedb.All(r.p.Read(ctx), func(rows *sql.Rows) (Artifact, error) { return scanArtifact(rows.Scan) },
 		`SELECT `+artifactColumns+` `+artifactFrom+` WHERE `+cond+` ORDER BY a.id`, args...)
 }
 

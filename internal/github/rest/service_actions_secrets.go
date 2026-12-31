@@ -360,8 +360,8 @@ func (s *service) ActionsSetSelectedReposForOrgSecret(ctx context.Context, req *
 	if err != nil {
 		return err
 	}
-	if same, err := s.selectsThose(ctx, e, ids); err != nil || same {
-		return err
+	if s.selectsThose(ctx, e, ids) {
+		return nil
 	}
 	return s.command(x, v, orgdomain.ActionsSecretRepositoriesSet{Org: o.Login, Name: e.Name, Repositories: names}, x.secretRefusals(x.notFound))
 }

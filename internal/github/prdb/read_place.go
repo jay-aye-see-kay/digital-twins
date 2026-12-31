@@ -42,7 +42,7 @@ const filePosition = 1
 //
 // A file-level comment has no hunk and reads position and originalPosition 1
 // (captured 2026-12-02, review-extras: diff_hunk "", both positions 1).
-func (e *env) place(ctx context.Context, c *ReviewComment, originalMergeBase, mergeBase, head string) {
+func (e *env) place(c *ReviewComment, originalMergeBase, mergeBase, head string) {
 	if c.SubjectType == prdomain.OnFile {
 		c.DiffHunk, c.Position, c.OriginalPosition = "", filePosition, filePosition
 		return

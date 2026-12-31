@@ -24,7 +24,7 @@ func (r *Reader) RepoLabelByID(ctx context.Context, v Viewer, repo string, id in
 	if err != nil {
 		return Label{}, err
 	}
-	all := e.labels(ctx, repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ? AND l.id = ? AND l.deleted = 0`, repoID, id)
+	all := e.labels(repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ? AND l.id = ? AND l.deleted = 0`, repoID, id)
 	if len(all) == 0 {
 		return Label{}, fmt.Errorf("%w: label %d in %s", ErrNotFound, id, repo)
 	}

@@ -53,8 +53,7 @@ func (r *Reader) LastMergeMethod(ctx context.Context, v Viewer, fullName string)
 	if err != nil {
 		return "", false, fmt.Errorf("last merge method: %w", err)
 	}
-	db := r.p.Read(ctx)
-	methods := statedb.All(db, statedb.Column[string], `SELECT merge_method FROM pulls WHERE repo_id = ? AND merged_at IS NOT NULL AND merge_method IS NOT NULL
+	methods := statedb.All(r.p.Read(ctx), statedb.Column[string], `SELECT merge_method FROM pulls WHERE repo_id = ? AND merged_at IS NOT NULL AND merge_method IS NOT NULL
 		AND merged_by_id = (SELECT id FROM actors WHERE login_key = ?)
 		ORDER BY merged_at DESC, id DESC LIMIT 1`, repo.ID, orgdb.ViewerKey(v))
 	if len(methods) == 0 {
@@ -114,13 +113,11 @@ func (r *Reader) CommunityFiles(ctx context.Context, v Viewer, fullName string) 
 
 // communityFiles sets in out the files repo's default branch has.
 func (r *Reader) communityFiles(ctx context.Context, repo orgdb.Repo, out *CommunityFiles) {
-	db := r.p.Read(ctx)
-	paths := statedb.All(db, statedb.Column[string], `SELECT f.path FROM git_branches b JOIN git_files f ON f.repo_id = b.repo_id AND f.sha = b.tip_sha
+	paths := statedb.All(r.p.Read(ctx), statedb.Column[string], `SELECT f.path FROM git_branches b JOIN git_files f ON f.repo_id = b.repo_id AND f.sha = b.tip_sha
 		WHERE b.repo_id = ? AND b.name = ? ORDER BY f.path`, repo.ID, repo.DefaultBranch)
 	for _, p := range paths {
 		if set, ok := communityPaths[strings.ToLower(p)]; ok {
 			set(out)
 		}
 	}
-	return
 }

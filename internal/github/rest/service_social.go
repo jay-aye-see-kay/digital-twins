@@ -31,9 +31,9 @@ const (
 // follows are an account's REST followers and following counts.
 type follows struct{ followers, following int }
 
-func (s *service) follows(ctx context.Context, id int64) (follows, error) {
+func (s *service) follows(ctx context.Context, id int64) follows {
 	followers, following := s.reader.FollowCounts(ctx, id)
-	return follows{followers, following}, nil
+	return follows{followers, following}
 }
 
 // followList is one page of a follow list, or the operation's 404 for an

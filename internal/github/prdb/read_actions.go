@@ -119,7 +119,7 @@ func (e *env) workflowRuns(ctx context.Context, suites []int64, attempt int) (ma
 	list := idList(suites)
 	runs := statedb.All(e.db, scanWorkflowRun, `SELECT `+workflowRunColumns+workflowRunFrom+` WHERE wr.suite_id IN `+inList+` ORDER BY wr.suite_id`, attempt, list)
 	if len(runs) == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a nil map has none
 	}
 	out := make(map[int64]*WorkflowRun, len(runs))
 	hidden := map[int64]bool{} // forks the viewer can't see, asked for once
@@ -275,7 +275,7 @@ func (r *Reader) WorkflowRunSuite(ctx context.Context, v Viewer, repoID, runID i
 	if err != nil {
 		return CheckSuite{}, err
 	}
-	suite, err := e.suiteOfRun(ctx, repoID, runID)
+	suite, err := e.suiteOfRun(repoID, runID)
 	if err != nil {
 		return CheckSuite{}, err
 	}
@@ -325,7 +325,7 @@ func (r *Reader) WorkflowAt(ctx context.Context, v Viewer, repoID int64, path st
 		if envErr != nil {
 			return w, envErr
 		}
-		if missing := e.checkWorkflowKnown(ctx, repoID, path); missing != nil {
+		if missing := e.checkWorkflowKnown(repoID, path); missing != nil {
 			return w, missing
 		}
 	}
@@ -393,8 +393,7 @@ func checkSteps(q statedb.DB, runs []int64) map[int64][]CheckStep {
 // RepoOfJob is the repository, "owner/name", of the GitHub Actions job with the ID, for no
 // viewer: the harness's own (twin.JobToken). ErrNotFound for none.
 func (r *Reader) RepoOfJob(ctx context.Context, job int64) (string, error) {
-	db := r.p.Read(ctx)
-	names := statedb.All(db, statedb.Column[string], `SELECT o.login || '/' || r.name FROM check_runs c JOIN repos r ON r.id = c.repo_id
+	names := statedb.All(r.p.Read(ctx), statedb.Column[string], `SELECT o.login || '/' || r.name FROM check_runs c JOIN repos r ON r.id = c.repo_id
 		JOIN actors o ON o.id = r.owner_id WHERE c.id = ? AND c.job IS NOT NULL`, job)
 	if len(names) == 0 {
 		return "", fmt.Errorf("%w: job %d", ErrNotFound, job)

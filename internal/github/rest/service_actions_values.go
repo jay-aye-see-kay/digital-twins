@@ -221,10 +221,6 @@ func (s *service) actionsSelected(ctx context.Context, x *exchange, e orgdb.Acti
 }
 
 // isSelected says whether a repository is among those selected.
-func (s *service) isSelected(ctx context.Context, e orgdb.ActionsEntry, repoID int64) (bool, error) {
-	ids := s.reader.ActionsSelectedRepos(ctx, e.ID)
-	if slices.Contains(ids, repoID) {
-		return true, nil
-	}
-	return false, nil
+func (s *service) isSelected(ctx context.Context, e orgdb.ActionsEntry, repoID int64) bool {
+	return slices.Contains(s.reader.ActionsSelectedRepos(ctx, e.ID), repoID)
 }

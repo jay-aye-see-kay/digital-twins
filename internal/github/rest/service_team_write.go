@@ -546,10 +546,7 @@ func (s *service) inviteToTeam(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return nil, err
 	}
-	over, limit, err := s.overInvitationLimit(ctx, o)
-	if err != nil {
-		return nil, err
-	}
+	over, limit := s.overInvitationLimit(ctx, o)
 	if over {
 		return nil, x.fail(http.StatusForbidden, fmt.Sprintf(msgInvitationLimitFmt, limit))
 	}

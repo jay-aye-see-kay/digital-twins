@@ -96,10 +96,10 @@ func (o *Outbox) Owes(w write.Write) (after func() ([]outbox.Call, error), err e
 		if err := o.redeliverableAt(ctx, a, w.At); err != nil {
 			return nil, err
 		}
-		return func() ([]outbox.Call, error) { return o.redeliver(ctx, w, a) }, nil
+		return func() ([]outbox.Call, error) { return o.redeliver(w, a) }, nil
 	}
 	if !o.hooked(w.Payload) {
-		return nil, nil // nobody is told of anything
+		return nil, nil //nolint:nilnil // nobody is told of anything
 	}
 	c := &Cause{Write: w, World: o.world, renderer: o.renderer}
 	rest, err := c.run(o.catalogue.rules[w.Type()])
@@ -110,7 +110,7 @@ func (o *Outbox) Owes(w write.Write) (after func() ([]outbox.Call, error), err e
 		if err := rest(); err != nil {
 			return nil, err
 		}
-		return o.owed(ctx, c)
+		return o.owed(c)
 	}, nil
 }
 
@@ -151,7 +151,7 @@ func (*Outbox) Attempt(call int64, o outbox.Outcome) outbox.Attempt {
 // GUIDs and requests, and what the harness has go wrong. A notice's place counts
 // even when it goes to nobody, so a GUID doesn't depend on which webhooks there
 // are.
-func (o *Outbox) owed(ctx context.Context, cause *Cause) ([]outbox.Call, error) {
+func (o *Outbox) owed(cause *Cause) ([]outbox.Call, error) {
 	if !slices.ContainsFunc(cause.notices, func(n notice) bool { return len(n.deliveries) > 0 }) {
 		return nil, nil
 	}

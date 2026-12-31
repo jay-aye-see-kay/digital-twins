@@ -234,10 +234,7 @@ func (s *service) SearchRepos(ctx context.Context, params oas.SearchReposParams)
 	page := searchPage(found, p)
 	items := make([]*obj, len(page))
 	for i, r := range page {
-		o, err := s.repoObj(ctx, x, v, r.Repo)
-		if err != nil {
-			return nil, err
-		}
+		o := s.repoObj(ctx, x, v, r.Repo)
 		items[i] = o.set("score", scoreOne)
 	}
 	return nil, x.searchResult("/search/repositories", p, len(found), items, &oas.SearchReposOK{})

@@ -167,10 +167,7 @@ func weekOf(t time.Time) time.Time {
 func (s *service) starredRepos(ctx context.Context, x *exchange, v auth.Viewer, page []orgdb.StarredRepo, link string) ([]oas.Repository, error) {
 	objs := make([]*obj, len(page))
 	for i, sr := range page {
-		o, err := s.repoObj(ctx, x, v, sr.Repo)
-		if err != nil {
-			return nil, err
-		}
+		o := s.repoObj(ctx, x, v, sr.Repo)
 		objs[i] = o
 		if x.media == mediaStar {
 			objs[i] = newObj().set("starred_at", timestamp(sr.StarredAt)).set(repoWord, o)

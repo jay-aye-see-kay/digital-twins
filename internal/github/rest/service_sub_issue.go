@@ -96,10 +96,7 @@ func (s *service) linkObj(ctx context.Context, x *exchange, v auth.Viewer, is pr
 	if err != nil {
 		return nil, err
 	}
-	r, err := s.repoObj(ctx, x, v, is.Repository)
-	if err != nil {
-		return nil, err
-	}
+	r := s.repoObj(ctx, x, v, is.Repository)
 	o.without("closed_by")
 	return o.set("repository", r), nil
 }

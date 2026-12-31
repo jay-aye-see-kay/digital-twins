@@ -157,7 +157,7 @@ func (r *Reader) IssueTimelineItems(ctx context.Context, v Viewer, issueID int64
 // allTimelineKeys is the keys of an issue's events and comments, and, for a
 // pull request (pullID not 0), its reviews and commits merged in.
 func (e *env) allTimelineKeys(ctx context.Context, issueID, pullID int64, q TimelineQuery) ([]timelineKey, *pullItems, error) {
-	keys := e.timelineKeys(ctx, issueID, q)
+	keys := e.timelineKeys(issueID, q)
 	if pullID == 0 {
 		return keys, nil, nil
 	}
@@ -199,7 +199,7 @@ func boundBy(keys []timelineKey, page statedb.PageArgs) ([]timelineKey, error) {
 
 // timelineKeys are the keys of the items the kinds and since select, oldest
 // first.
-func (e *env) timelineKeys(ctx context.Context, issueID int64, q TimelineQuery) []timelineKey {
+func (e *env) timelineKeys(issueID int64, q TimelineQuery) []timelineKey {
 	eventConds, commentConds := []string{`e.issue_id = ?`}, []string{`c.issue_id = ?`}
 	eventArgs, commentArgs := []any{issueID}, []any{issueID}
 	if q.Since != nil {
@@ -268,7 +268,7 @@ func (e *env) pullTimeline(ctx context.Context, pullID int64, q TimelineQuery) (
 		return nil, err
 	}
 	out := &pullItems{ref: ref}
-	out.nodeRepo = e.commitNodeRepo(ctx, pullID)
+	out.nodeRepo = e.commitNodeRepo(pullID)
 	scaled := func(seq int64) int64 { return seq*int64(ids.ChildrenPerSequence) + ids.EventBase }
 	var since string
 	if q.Since != nil {
@@ -276,18 +276,18 @@ func (e *env) pullTimeline(ctx context.Context, pullID int64, q TimelineQuery) (
 	}
 	viewer := orgdb.ViewerKey(e.v)
 	if !q.Filter || q.Reviews {
-		reviews := e.reviewKeys(ctx, pullID, since, viewer, scaled)
+		reviews := e.reviewKeys(pullID, since, viewer, scaled)
 		out.keys = append(out.keys, reviews...)
 	}
 	if !q.Filter || q.Threads {
-		threads, err := e.threadKeys(ctx, pullID, since, viewer, scaled)
+		threads, err := e.threadKeys(pullID, since, viewer, scaled)
 		if err != nil {
 			return nil, err
 		}
 		out.keys = append(out.keys, threads...)
 	}
 	if !q.Filter || q.Commits {
-		commits, err := e.commitKeys(ctx, pullID, since, scaled)
+		commits, err := e.commitKeys(pullID, since, scaled)
 		if err != nil {
 			return nil, err
 		}
@@ -299,8 +299,8 @@ func (e *env) pullTimeline(ctx context.Context, pullID int64, q TimelineQuery) (
 
 // commitKeys are the keys of the commits a pull request has now, each at
 // the cause that first brought it in, after that cause's events (believed).
-func (e *env) commitKeys(ctx context.Context, pullID int64, since string, scaled func(int64) int64) ([]timelineKey, error) {
-	commits, _ := e.shownTables(ctx, pullID)
+func (e *env) commitKeys(pullID int64, since string, scaled func(int64) int64) ([]timelineKey, error) {
+	commits, _ := e.shownTables(pullID)
 	type arrival struct {
 		seq int64
 		sha string
@@ -332,7 +332,7 @@ func (e *env) commitKeys(ctx context.Context, pullID int64, since string, scaled
 // submitted review at the cause that submitted it, and a pending review,
 // its author's alone, at the cause that started it (its ID), with the time
 // it was started (believed).
-func (e *env) reviewKeys(ctx context.Context, pullID int64, since, viewer string, scaled func(int64) int64) []timelineKey {
+func (e *env) reviewKeys(pullID int64, since, viewer string, scaled func(int64) int64) []timelineKey {
 	reviews := statedb.All(e.db, func(rows *sql.Rows) ([2]int64, error) {
 		var x [2]int64
 		return x, rows.Scan(&x[0], &x[1])
@@ -349,7 +349,7 @@ func (e *env) reviewKeys(ctx context.Context, pullID int64, since, viewer string
 // a thread is where its first comment's review is, the threads of one
 // review in the order they were started; one whose first comment is pending
 // is its author's alone (as reviewThreads).
-func (e *env) threadKeys(ctx context.Context, pullID int64, since, viewer string, scaled func(int64) int64) ([]timelineKey, error) {
+func (e *env) threadKeys(pullID int64, since, viewer string, scaled func(int64) int64) ([]timelineKey, error) {
 	threads := statedb.All(e.db, func(rows *sql.Rows) ([2]int64, error) {
 		var x [2]int64
 		return x, rows.Scan(&x[0], &x[1])
@@ -389,7 +389,7 @@ func (r *Reader) PullCommitOf(ctx context.Context, v Viewer, pullID int64, sha s
 	if err != nil {
 		return PullCommit{}, err
 	}
-	commits, _ := e.shownTables(ctx, pullID)
+	commits, _ := e.shownTables(pullID)
 	var has int
 	// commits is one of this package's table names.
 	e.db.Row(`SELECT EXISTS (SELECT 1 FROM `+commits+` WHERE pull_id = ? AND sha = ?)`, []any{pullID, sha}, &has)
@@ -397,6 +397,6 @@ func (r *Reader) PullCommitOf(ctx context.Context, v Viewer, pullID int64, sha s
 		return PullCommit{}, fmt.Errorf("%w: commit %s of pull request %d", ErrNotFound, sha, pullID)
 	}
 	c := e.commit(ctx, ref.RepoID, sha)
-	c.NodeRepoID = e.commitNodeRepo(ctx, pullID)
+	c.NodeRepoID = e.commitNodeRepo(pullID)
 	return PullCommit{PullRef: ref, Commit: c}, nil
 }

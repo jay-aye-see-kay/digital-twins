@@ -23,10 +23,7 @@ import (
 // publicUserOf is the public-user of an account, with its profile and public
 // repository count read.
 func (s *service) publicUserOf(ctx context.Context, x *exchange, a orgdb.Account, withNotificationEmail bool) (oas.PublicUser, error) {
-	o, err := s.publicUserObj(ctx, x, a, withNotificationEmail)
-	if err != nil {
-		return oas.PublicUser{}, err
-	}
+	o := s.publicUserObj(ctx, x, a, withNotificationEmail)
 	var u oas.PublicUser
 	if err := decodeInto(o, &u); err != nil {
 		return oas.PublicUser{}, err
@@ -35,25 +32,19 @@ func (s *service) publicUserOf(ctx context.Context, x *exchange, a orgdb.Account
 }
 
 // publicUserObj is publicUserOf's body before it is typed.
-func (s *service) publicUserObj(ctx context.Context, x *exchange, a orgdb.Account, withNotificationEmail bool) (*obj, error) {
+func (s *service) publicUserObj(ctx context.Context, x *exchange, a orgdb.Account, withNotificationEmail bool) *obj {
 	n := s.reader.PublicRepoCount(ctx, a.Login)
 	p := s.reader.Profile(ctx, a.ID)
-	f, err := s.follows(ctx, a.ID)
-	if err != nil {
-		return nil, err
-	}
+	f := s.follows(ctx, a.ID)
 	x.lastModified = a.UpdatedAt // captured: its updated_at
-	return x.publicUser(a, p, n, f, withNotificationEmail), nil
+	return x.publicUser(a, p, n, f, withNotificationEmail)
 }
 
 // privateUserOf is the private-user of the viewer's own account a, which
 // GET /user (withNotificationEmail) and PATCH /user (without it) answer a
 // token with the user scope (captured: org-writes profile-1 002, 003, 006).
 func (s *service) privateUserOf(ctx context.Context, x *exchange, a orgdb.Account, withNotificationEmail bool) (oas.PrivateUser, error) {
-	o, err := s.publicUserObj(ctx, x, a, withNotificationEmail)
-	if err != nil {
-		return oas.PrivateUser{}, err
-	}
+	o := s.publicUserObj(ctx, x, a, withNotificationEmail)
 	p, err := s.reader.UserPrivate(ctx, a.ID)
 	if err != nil {
 		return oas.PrivateUser{}, fmt.Errorf("user private: %w", err)

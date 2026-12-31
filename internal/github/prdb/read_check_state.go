@@ -25,8 +25,7 @@ type CheckRunState struct {
 
 // CheckRunState is the check run with the ID, or ErrNotFound.
 func (r *Reader) CheckRunState(ctx context.Context, id int64) (CheckRunState, error) {
-	db := r.p.Read(ctx)
-	runs := statedb.All(db, func(rows *sql.Rows) (CheckRunState, error) {
+	runs := statedb.All(r.p.Read(ctx), func(rows *sql.Rows) (CheckRunState, error) {
 		var s CheckRunState
 		return s, rows.Scan(&s.ID, &s.RepoID, &s.SuiteID, &s.AppID, &s.HeadSHA, &s.Status, &s.Job)
 	}, `SELECT c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END, c.job IS NOT NULL
@@ -108,8 +107,7 @@ func (r *Reader) WorkflowRunState(ctx context.Context, suite int64) (WorkflowRun
 	if err != nil {
 		return WorkflowRunState{}, err
 	}
-	db := r.p.Read(ctx)
-	runs := statedb.All(db, func(rows *sql.Rows) (WorkflowRunState, error) {
+	runs := statedb.All(r.p.Read(ctx), func(rows *sql.Rows) (WorkflowRunState, error) {
 		s := WorkflowRunState{RepoID: state.RepoID, SuiteID: suite, Status: state.Status}
 		return s, rows.Scan(&s.ID, &s.TriggeredBy, &s.Started)
 	}, `SELECT wr.run_id, a.login, EXISTS (SELECT 1 FROM check_runs c JOIN job_runners j ON j.run_id = c.id WHERE c.suite_id = wr.suite_id AND c.attempt = wr.run_attempt AND c.copy_of IS NULL)

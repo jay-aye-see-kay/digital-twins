@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
@@ -148,7 +147,7 @@ const (
 
 // shownTables are the tables of a pull request's commits and files a read
 // sees: the _before ones while a push is on its way.
-func (e *env) shownTables(ctx context.Context, pullID int64) (commits, files string) {
+func (e *env) shownTables(pullID int64) (commits, files string) {
 	var pending int
 	e.db.Row(`SELECT COALESCE(`+lagPending+`, 0) FROM pulls p WHERE p.id = ?`, []any{pullID}, &pending)
 	if pending != 0 {

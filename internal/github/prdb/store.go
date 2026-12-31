@@ -2,7 +2,6 @@ package prdb
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -197,7 +196,7 @@ func (k *keptStore) addBlobs(q statedb.DB, shas []string) {
 	for _, b := range statedb.All(q, func(r *sql.Rows) ([2]string, error) {
 		var x [2]string
 		return x, r.Scan(&x[0], &x[1])
-	}, `SELECT b.sha, b.content FROM json_each(?) j CROSS JOIN git_blobs b ON b.sha = j.value`, string(statedb.Must(json.Marshal(shas)))) {
+	}, `SELECT b.sha, b.content FROM json_each(?) j CROSS JOIN git_blobs b ON b.sha = j.value`, inJSON(shas)) {
 		k.blobs[b[0]] = b[1]
 	}
 }

@@ -61,10 +61,7 @@ func (s *service) issueLink(ctx context.Context, x *exchange, p webhook.Payload,
 		if !end.other {
 			continue
 		}
-		repo, err := s.repoObj(ctx, x, x.viewer, is.Repository)
-		if err != nil {
-			return nil, err
-		}
+		repo := s.repoObj(ctx, x, x.viewer, is.Repository)
 		repo.without("permissions") // as the envelope's
 		o.set(end.name+"_repo", repo)
 	}

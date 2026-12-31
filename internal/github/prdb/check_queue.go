@@ -81,11 +81,10 @@ func landable(db statedb.DB, a orgdb.RepoAccess, pr mergingPull, layers []prdoma
 	case db.Has(queued+`p.repo_id = ? AND p.base_branch = ?`, pr.headRepoID, pr.head):
 		return prdomain.UnmodelledQueue("enqueuing a pull request whose head %q has pull requests in its own merge queue (Q50)", pr.head)
 	}
-	why, err := undeletableHead(db, a, pr)
-	if err == nil && why != "" {
-		err = prdomain.UnmodelledQueue("%s (Q51)", why)
+	if why := undeletableHead(db, a, pr); why != "" {
+		return prdomain.UnmodelledQueue("%s (Q51)", why)
 	}
-	return err
+	return nil
 }
 
 // readyToQueue refuses a pull request the queue's method couldn't merge into its base as that is
@@ -228,11 +227,7 @@ func (q queueNow) stillMet(db statedb.DB, a orgdb.RepoAccess, e queuedPull, laye
 		return true, true
 	}
 	by, err := pushAccess(db, write.Write{Actor: e.login}, q.repo)
-	if err != nil {
-		return true, false
-	}
-	why, err := undeletableHead(db, by, pr)
-	return true, err == nil && why == ""
+	return true, err == nil && undeletableHead(db, by, pr) == ""
 }
 
 // ownOfQueue is what a queue calls for by itself, and from when: a landing, or a timeout.

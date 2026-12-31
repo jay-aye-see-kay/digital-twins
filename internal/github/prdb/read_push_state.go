@@ -61,8 +61,7 @@ func (r *Reader) PushState(ctx context.Context, repo string) PushState {
 // another ref.
 func (r *Reader) RefsMoved(ctx context.Context, repo string, seq int64) (was, now PushState) {
 	was, now = PushState{Refs: map[string]RefState{}, Seq: seq - 1}, PushState{Refs: map[string]RefState{}, Seq: seq}
-	db := r.p.Read(ctx)
-	statedb.All(db, func(rows *sql.Rows) (none struct{}, err error) {
+	statedb.All(r.p.Read(ctx), func(rows *sql.Rows) (none struct{}, err error) {
 		var name string
 		var is, before RefState
 		if err := rows.Scan(&now.DefaultBranch, &name, &is.SHA, &is.Tag, &before.SHA, &before.Tag); err != nil {
@@ -85,8 +84,7 @@ func (r *Reader) RefsMoved(ctx context.Context, repo string, seq int64) (was, no
 // and whether it was made over the Git Data API by then, which no push brought. It is asked at
 // that write or later, and no commit is ever taken away.
 func (r *Reader) HadCommit(ctx context.Context, repo int64, sha string, seq int64) (had, made bool) {
-	db := r.p.Read(ctx)
-	rows := statedb.All(db, statedb.Column[bool], `SELECT EXISTS (SELECT 1 FROM git_object_events o WHERE o.repo_id = c.repo_id AND o.sha = c.sha AND o.seq <= ?3)
+	rows := statedb.All(r.p.Read(ctx), statedb.Column[bool], `SELECT EXISTS (SELECT 1 FROM git_object_events o WHERE o.repo_id = c.repo_id AND o.sha = c.sha AND o.seq <= ?3)
 		FROM git_commits c WHERE c.repo_id = ?1 AND c.sha = ?2 AND c.seq <= ?3`, repo, sha, seq)
 	return len(rows) > 0, len(rows) > 0 && rows[0]
 }

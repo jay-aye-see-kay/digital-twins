@@ -336,25 +336,20 @@ func manualAt(t *testing.T, at time.Time) *clock.Clock {
 }
 
 // one reads one number of the state.
-func (t *toy) one(ctx context.Context, query string, args ...any) (n int, err error) {
-	db := t.state.Read(ctx)
-	db.Row(query, args, &n)
-	return n, nil
+func (t *toy) one(ctx context.Context, query string, args ...any) (n int) {
+	t.state.Read(ctx).Row(query, args, &n)
+	return n
 }
 
 // ring is the toy's one write endpoint, POST /doors/{door}/ring. A jam faults it.
 func (t *toy) ring(w http.ResponseWriter, r *http.Request) {
 	door, status := r.PathValue("door"), http.StatusCreated
 	err := t.Exclusive(func() error { //nolint:contextcheck // a write isn't the request's to cancel
-		jammed, err := t.one(r.Context(), `SELECT count(*) FROM jams WHERE door = ?`, door)
-		if err != nil {
-			return err
-		}
-		if jammed > 0 {
+		if t.one(r.Context(), `SELECT count(*) FROM jams WHERE door = ?`, door) > 0 {
 			status = http.StatusServiceUnavailable
 			return nil
 		}
-		_, _, err = t.held.Do(write.Draft{Actor: "visitor", Payload: bellRung{Door: door}})
+		_, _, err := t.held.Do(write.Draft{Actor: "visitor", Payload: bellRung{Door: door}})
 		if errors.Is(err, write.ErrReference) {
 			status = http.StatusNotFound
 			return nil
@@ -369,13 +364,11 @@ func (t *toy) ring(w http.ResponseWriter, r *http.Request) {
 }
 
 func (t *toy) jams(ctx context.Context) (any, error) {
-	n, err := t.one(ctx, `SELECT count(*) FROM jams`)
-	return map[string]int{"rules": n}, err
+	return map[string]int{"rules": t.one(ctx, `SELECT count(*) FROM jams`)}, nil
 }
 
 func (t *toy) lag(ctx context.Context) (any, error) {
-	n, err := t.one(ctx, `SELECT seconds FROM lag`)
-	return lagSet{Seconds: n}, err
+	return lagSet{Seconds: t.one(ctx, `SELECT seconds FROM lag`)}, nil
 }
 
 func (t *toy) handler() http.Handler {

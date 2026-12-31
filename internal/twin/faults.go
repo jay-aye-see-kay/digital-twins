@@ -71,9 +71,11 @@ func (t *Twin) countFault(rules []faults.InForce, req faults.Request) (fired *fa
 // Faults lists the fault rules in force, oldest first, with what each has
 // done. Only use it inside Exclusive.
 func (t *Twin) Faults(ctx context.Context) []FaultRule {
-	db, out := t.state.Read(ctx), []FaultRule{}
-	for _, r := range faults.Rules(db) {
-		out = append(out, FaultRule{InForce: r, Hits: faults.HitsOf(db, r.ID)})
+	db := t.state.Read(ctx)
+	rules := faults.Rules(db)
+	out := make([]FaultRule, len(rules))
+	for i, r := range rules {
+		out[i] = FaultRule{InForce: r, Hits: faults.HitsOf(db, r.ID)}
 	}
 	return out
 }
