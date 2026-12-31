@@ -1,7 +1,6 @@
 package orgdb
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -46,24 +45,4 @@ func EndJobToken(tx statedb.Tx, w write.Write, job int64) {
 	if tx.ExecAll(`UPDATE installation_tokens SET ended = 1 WHERE job_id = ? AND ended = 0`, job) > 0 {
 		runPermissions(tx, w)
 	}
-}
-
-// jobGrant is what a job's token may do, or ErrNotFound for one whose job is over or whose
-// repository is gone.
-func (x tokenRow) jobGrant(ctx context.Context, db statedb.Querier, token string) (*Grant, error) {
-	if x.ended || !x.org.Valid {
-		return nil, fmt.Errorf("%w: the token of job %d", ErrNotFound, x.job.Int64)
-	}
-	g := &Grant{Token: token, Job: x.job.Int64, Org: x.org.String, App: orgdomain.ActionsApp, Selection: string(orgdomain.SelectionSelected)}
-	at, err := statedb.ParseTime(x.expires.String)
-	if err != nil {
-		return nil, fmt.Errorf("token expiry: %w", err)
-	}
-	g.ExpiresAt = &at
-	if g.Permissions, err = levels(ctx, db, `SELECT name, level FROM installation_token_permissions WHERE token = ? ORDER BY name`, token); err != nil {
-		return nil, err
-	}
-	g.Installed = g.Permissions
-	g.Repos, err = queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM installation_token_repos WHERE token = ?`, token)
-	return g, err
 }

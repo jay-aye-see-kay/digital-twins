@@ -29,6 +29,25 @@ func (s stored) Scan(v any) error {
 	return nil
 }
 
+// ScanTimeOrNil is ScanTime for a column that may be null, which is nil.
+func ScanTimeOrNil(t **time.Time) sql.Scanner { return storedOrNil{t} }
+
+type storedOrNil struct{ t **time.Time }
+
+// Scan implements sql.Scanner.
+func (s storedOrNil) Scan(v any) error {
+	*s.t = nil
+	if v == nil {
+		return nil
+	}
+	var at time.Time
+	if err := ScanTime(&at).Scan(v); err != nil {
+		return err
+	}
+	*s.t = &at
+	return nil
+}
+
 // ScanJSON scans a column of JSON into what it is of, and leaves that as it is for null.
 func ScanJSON(into any) sql.Scanner { return document{into} }
 

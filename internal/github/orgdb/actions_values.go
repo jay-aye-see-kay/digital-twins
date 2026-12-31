@@ -433,26 +433,11 @@ const actionsColumns = `av.id, av.name, av.value, av.sealed, COALESCE(av.visibil
 
 func scanActionsEntry(rows *sql.Rows) (ActionsEntry, error) {
 	var e ActionsEntry
-	var created, updated string
-	if err := rows.Scan(&e.ID, &e.Name, &e.Value, &e.Sealed, &e.Visibility, &created, &updated); err != nil {
-		return e, err
-	}
-	var err error
-	if e.CreatedAt, err = statedb.ParseTime(created); err != nil {
-		return e, fmt.Errorf("actions value created_at: %w", err)
-	}
-	if e.UpdatedAt, err = statedb.ParseTime(updated); err != nil {
-		return e, fmt.Errorf("actions value updated_at: %w", err)
-	}
-	return e, nil
+	return e, rows.Scan(&e.ID, &e.Name, &e.Value, &e.Sealed, &e.Visibility, statedb.ScanTime(&e.CreatedAt), statedb.ScanTime(&e.UpdatedAt))
 }
 
 func (r *Reader) actionsEntries(ctx context.Context, q string, args ...any) ([]ActionsEntry, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read actions values: %w", err)
-	}
-	return actionsEntriesOf(ctx, db, q, args...)
+	return actionsEntriesOf(ctx, r.db, q, args...)
 }
 
 func actionsEntriesOf(ctx context.Context, db statedb.Querier, q string, args ...any) ([]ActionsEntry, error) {
@@ -502,11 +487,7 @@ func (r *Reader) oneActionsEntry(ctx context.Context, name, q string, args ...an
 // ActionsSelectedRepos are the IDs of the repositories selected for an organisation's
 // variable or secret, in the order of their IDs (believed: V4).
 func (r *Reader) ActionsSelectedRepos(ctx context.Context, valueID int64) ([]int64, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read selected repositories: %w", err)
-	}
-	ids, err := queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM actions_value_repos WHERE value_id = ? ORDER BY repo_id`, valueID)
+	ids, err := queryAll(ctx, r.db, statedb.Column[int64], `SELECT repo_id FROM actions_value_repos WHERE value_id = ? ORDER BY repo_id`, valueID)
 	if err != nil {
 		return nil, fmt.Errorf("read selected repositories: %w", err)
 	}
@@ -535,11 +516,7 @@ const heldActionsValues = `SELECT ` + actionsColumns + ` FROM repos r JOIN orgs 
 // of secrets), by name. For ActionsVariables it is the `vars` context, and for
 // ActionsSecrets `secrets`, without GITHUB_TOKEN.
 func (r *Reader) ActionsFor(ctx context.Context, kind ActionsKind, repoID int64) ([]ActionsEntry, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read actions values: %w", err)
-	}
-	return ActionsFor(ctx, db, kind, repoID)
+	return ActionsFor(ctx, r.db, kind, repoID)
 }
 
 // ActionsFor is that for a check, or a run that starts.

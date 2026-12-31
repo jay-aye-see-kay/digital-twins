@@ -26,7 +26,7 @@ func TestReadsNeedAClock(t *testing.T) {
 	}
 }
 
-func TestViewerForToken(t *testing.T) {
+func TestCredentialForToken(t *testing.T) {
 	t.Parallel()
 
 	w := newWorld(t, time.Second).base()
@@ -35,13 +35,13 @@ func TestViewerForToken(t *testing.T) {
 	w.do(orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "builder-token", Login: "Builder[bot]"})
 
 	for token, want := range map[string]orgdb.Viewer{"bob-token": "bob", "builder-token": "builder[bot]"} {
-		got, err := rd.ViewerForToken(context.Background(), token)
-		if err != nil || got != want {
-			t.Errorf("token %q = %q, %v; want %q", token, got, err, want)
+		got, err := rd.CredentialForToken(context.Background(), token)
+		if err != nil || got.Viewer != want {
+			t.Errorf("token %q = %q, %v; want %q", token, got.Viewer, err, want)
 		}
 	}
 	for _, token := range []string{"nobody-token", "", "BOB-TOKEN"} {
-		if _, err := rd.ViewerForToken(context.Background(), token); !errors.Is(err, orgdb.ErrNotFound) {
+		if _, err := rd.CredentialForToken(context.Background(), token); !errors.Is(err, orgdb.ErrNotFound) {
 			t.Errorf("token %q: error = %v, want ErrNotFound", token, err)
 		}
 	}

@@ -233,30 +233,14 @@ func (r *Reader) OrgWebhooksOf(ctx context.Context, login string) ([]OwnWebhook,
 }
 
 func (r *Reader) ownWebhooks(ctx context.Context, where string, arg any) ([]OwnWebhook, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read own webhooks: %w", err)
-	}
-	return ownWebhooks(ctx, db, where, arg)
+	return ownWebhooks(ctx, r.db, where, arg)
 }
 
 func ownWebhooks(ctx context.Context, db statedb.Querier, where string, arg any) ([]OwnWebhook, error) {
 	out, err := queryAll(ctx, db, func(rows *sql.Rows) (OwnWebhook, error) {
 		var h OwnWebhook
-		var repo, org sql.NullInt64
-		var secret sql.NullString
-		var created, updated string
-		if err := rows.Scan(&h.ID, &repo, &org, &h.URL, &h.ContentType, &secret, &h.InsecureSSL, &h.Active, &created, &updated); err != nil {
-			return h, err
-		}
-		h.RepoID, h.OrgID, h.Secret = repo.Int64, org.Int64, nullable(secret)
-		var err error
-		if h.CreatedAt, err = statedb.ParseTime(created); err != nil {
-			return h, err
-		}
-		h.UpdatedAt, err = statedb.ParseTime(updated)
-		return h, err
-	}, `SELECT id, repo_id, org_id, url, content_type, secret, insecure_ssl, active, created_at, updated_at FROM own_webhooks WHERE `+where+` ORDER BY id`, arg)
+		return h, rows.Scan(&h.ID, &h.RepoID, &h.OrgID, &h.URL, &h.ContentType, &h.Secret, &h.InsecureSSL, &h.Active, statedb.ScanTime(&h.CreatedAt), statedb.ScanTime(&h.UpdatedAt))
+	}, `SELECT id, COALESCE(repo_id, 0), COALESCE(org_id, 0), url, content_type, secret, insecure_ssl, active, created_at, updated_at FROM own_webhooks WHERE `+where+` ORDER BY id`, arg)
 	if err != nil {
 		return nil, err
 	}
@@ -308,19 +292,12 @@ func (r *Reader) OrgOwnerCredential(ctx context.Context, orgID int64) (Credentia
 // ownerCredential is the user, or the organisation's owner with the lowest ID.
 // account is the SQL of its ID, from arg.
 func (r *Reader) ownerCredential(ctx context.Context, account string, arg int64) (Credential, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Credential{}, fmt.Errorf("read owner: %w", err)
-	}
-	logins, err := queryAll(ctx, db, statedb.Column[string], `SELECT login FROM actors WHERE id = `+account+` AND kind = 'User'
+	login, err := lookup(ctx, r.db, fmt.Sprintf("an owner, by %d", arg), scanValue[string], `SELECT login FROM actors WHERE id = `+account+` AND kind = 'User'
 		UNION ALL SELECT login FROM (SELECT a.login FROM memberships m
 			JOIN actors a ON a.id = m.user_id
 			WHERE m.org_id = `+account+` AND m.state = 'active' AND m.role = 'admin' ORDER BY a.id LIMIT 1)`, arg)
 	if err != nil {
 		return Credential{}, err
 	}
-	if len(logins) != 1 {
-		return Credential{}, fmt.Errorf("%w: an owner, by %d", ErrNotFound, arg)
-	}
-	return Credential{Viewer: Viewer(logins[0])}, nil
+	return Credential{Viewer: Viewer(login)}, nil
 }

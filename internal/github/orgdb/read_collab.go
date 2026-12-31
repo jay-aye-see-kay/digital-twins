@@ -112,26 +112,19 @@ func (r *Reader) Collaborators(ctx context.Context, v Viewer, fullName string, q
 		SelectArgs: []any{repo.Owner.ID, repo.Owner.ID},
 		From:       `FROM actors a JOIN repo_permissions rp ON rp.actor_id = a.id AND rp.repo_id = ?`,
 		Where:      conds, Args: args, ID: accountID, Page: q.Page,
-		Scan: func(scan func(dest ...any) error) (Collaborator, error) {
-			var perm, direct, role, base, teams string
-			a, err := scanAccount(scan, &perm, &direct, &role, &base, &teams)
+		Scan: func(scan scanFunc) (Collaborator, error) {
+			var perm, direct, base orgdomain.Permission
+			var role orgdomain.Role
+			var teams string
+			a, err := scanAccountAnd(scan, &perm, &direct, &role, &base, &teams)
 			if err != nil {
 				return Collaborator{}, err
 			}
-			sources, err := withTeamSources(permissionSources(ownerIsOrg, orgdomain.Role(role), orgdomain.Permission(base),
-				orgdomain.Permission(direct), a.ID == repo.Owner.ID), teams)
-			return Collaborator{Account: a, Permission: orgdomain.Permission(perm), Sources: sources}, err
+			sources, err := withTeamSources(permissionSources(ownerIsOrg, role, base, direct, a.ID == repo.Owner.ID), teams)
+			return Collaborator{Account: a, Permission: perm, Sources: sources}, err
 		},
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Collaborator]{}, fmt.Errorf("read collaborators: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, spec)
-	if err != nil {
-		return statedb.Paged[Collaborator]{}, fmt.Errorf("list collaborators: %w", err)
-	}
-	return out, nil
+	return paginate(ctx, r, spec)
 }
 
 // collaboratorConds are the conditions on repo_permissions rp and actors a

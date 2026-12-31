@@ -78,13 +78,9 @@ func (r *Reader) RepoUsers(ctx context.Context, v Viewer, fullName string, q Rep
 		conds = append(conds, `instr(a.login_key, ?) > 0 OR instr(lower(COALESCE(a.name, '')), ?) > 0`)
 		args = append(args, key(q.Query), key(q.Query))
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[Account]{}, fmt.Errorf("read repository users: %w", err)
-	}
-	out, err := statedb.Paginate(ctx, db, statedb.Spec[Account]{
+	out, err := statedb.Paginate(ctx, r.db, statedb.Spec[Account]{
 		Select: accountColumns, From: fromActors, Where: conds, Args: args, ID: accountID, Page: q.Page,
-		Scan: func(scan func(dest ...any) error) (Account, error) { return scanAccount(scan) },
+		Scan: scanAccount,
 	})
 	if err != nil {
 		return statedb.Paged[Account]{}, fmt.Errorf("list repository users: %w", err)

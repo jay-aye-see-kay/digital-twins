@@ -2,9 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"fmt"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // OrgPlanName is the name of the plan an organisation is on, "" for one never
@@ -12,13 +9,5 @@ import (
 // asking what the plan allows, not for showing: who may see a plan is
 // AccountDetails' to say.
 func (r *Reader) OrgPlanName(ctx context.Context, login string) (string, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return "", fmt.Errorf("read plan: %w", err)
-	}
-	names, err := queryAll(ctx, db, statedb.Column[string], `SELECT COALESCE(o.plan_name, '') FROM orgs o JOIN actors a ON a.id = o.actor_id WHERE a.login_key = ?`, key(login))
-	if err != nil || len(names) == 0 {
-		return "", err
-	}
-	return names[0], nil
+	return value[string](ctx, r.db, `SELECT COALESCE((SELECT o.plan_name FROM orgs o JOIN actors a ON a.id = o.actor_id WHERE a.login_key = ?), '')`, key(login))
 }

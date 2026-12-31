@@ -91,13 +91,5 @@ func (r *Reader) SearchableAccounts(ctx context.Context) ([]SearchAccount, error
 // Flagged reports whether GitHub has flagged the user as spam
 // (orgdomain.UserFlagged); false for anyone else, an unknown login too.
 func (r *Reader) Flagged(ctx context.Context, login string) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read flagged: %w", err)
-	}
-	n, err := queryAll(ctx, db, statedb.Column[int], `SELECT count(*) FROM flagged f JOIN actors a ON a.id = f.user_id WHERE a.login_key = ?`, key(login))
-	if err != nil {
-		return false, err
-	}
-	return n[0] > 0, nil
+	return value[bool](ctx, r.db, `SELECT EXISTS (SELECT 1 FROM flagged f JOIN actors a ON a.id = f.user_id WHERE a.login_key = ?)`, key(login))
 }
