@@ -76,9 +76,7 @@ func (s *service) shows(ctx context.Context, f feedView, i feed.Item) (bool, err
 	}
 	hidden, ok := f.flagged[i.Actor]
 	if !ok {
-		if hidden, err = s.reader.Flagged(ctx, i.Actor); err != nil {
-			return false, fmt.Errorf("an event's actor: %w", err)
-		}
+		hidden = s.reader.Flagged(ctx, i.Actor)
 		f.flagged[i.Actor] = hidden
 	}
 	return !hidden, nil // open question E12
@@ -99,10 +97,7 @@ func (s *service) feedPage(ctx context.Context, x *exchange, f feedView, path, p
 	}
 	args := pg.args()
 	from := min(args.Offset, len(shown))
-	made, err := s.feed.Bodies(ctx, shown[from:min(from+args.Size, len(shown))], feedLacks(x.version))
-	if err != nil {
-		return err
-	}
+	made := s.feed.Bodies(ctx, shown[from:min(from+args.Size, len(shown))], feedLacks(x.version))
 	bodies := []json.RawMessage{}
 	for _, body := range made {
 		if body, err = atOrigin(body, x.api); err != nil {
@@ -117,10 +112,7 @@ func (s *service) feedPage(ctx context.Context, x *exchange, f feedView, path, p
 // feedItems are the newest that the feed has for its viewer, as many as one has at most.
 func (s *service) feedItems(ctx context.Context, f feedView) (shown []feed.Item, err error) {
 	for before := int64(0); ; {
-		more, err := s.feed.Seen(ctx, f.of, before)
-		if err != nil {
-			return nil, err
-		}
+		more := s.feed.Seen(ctx, f.of, before)
 		for _, i := range more {
 			show, err := s.shows(ctx, f, i)
 			if err != nil {
@@ -181,10 +173,7 @@ func (s *service) ActivityListRepoEvents(ctx context.Context, params oas.Activit
 // because it was made public, if its feed goes back to before.
 func (s *service) oncePrivate(ctx context.Context, x *exchange, r orgdb.Repo) error {
 	for before := int64(0); ; {
-		more, err := s.feed.Seen(ctx, feed.Of{Repo: r.ID}, before)
-		if err != nil {
-			return err
-		}
+		more := s.feed.Seen(ctx, feed.Of{Repo: r.ID}, before)
 		if slices.ContainsFunc(more, func(i feed.Item) bool { return !i.Public }) {
 			return x.notImplemented("the events of a repository from before it was made public: who sees them isn't documented (open question E6)")
 		}
@@ -239,11 +228,7 @@ func (s *service) userEvents(ctx context.Context, x *exchange, login string, pub
 	if a.Kind != orgdb.KindUser {
 		return x.notImplemented(notAUser)
 	}
-	flagged, err := s.reader.Flagged(ctx, a.Login)
-	if err != nil {
-		return fmt.Errorf("the events' user: %w", err)
-	}
-	if flagged {
+	if s.reader.Flagged(ctx, a.Login) {
 		return x.notImplemented("the events of a user GitHub has flagged (open question E12)")
 	}
 	f, err := s.newFeedView(x, feed.Of{Actor: a.ID, Public: public})

@@ -151,7 +151,7 @@ func (h happened) pushes() []trigger {
 		if m.repo != repo.ID {
 			out, groups = append(out, groups...), nil
 			repo, _ = orgdb.RepoAt(h.db, m.repo)
-			store = statedb.Must(loadStore(h.db.Context(), h.db, m.repo))
+			store = loadStore(h.db, m.repo)
 		}
 		commit, ok := commitAt(store, m.after)
 		if !ok || !orgdb.StartsRuns(h.db, m.repo) {
@@ -294,7 +294,7 @@ func (h happened) groups() []trigger {
 			continue
 		}
 		repo, _ := orgdb.RepoAt(h.db, g.repo)
-		store := statedb.Must(loadStore(h.db.Context(), h.db, g.repo))
+		store := loadStore(h.db, g.repo)
 		c, ok := store.Commit(g.commit)
 		if !ok {
 			continue
@@ -558,7 +558,7 @@ func (h happened) pullTrigger(pr pullNow, repo orgdb.RepoAccess, a pullActivity,
 	if len(files) == 0 && len(workflowsAt(h.db, pr.repo, pr.headSHA)) == 0 {
 		return t, false
 	}
-	store := statedb.Must(loadStore(h.db.Context(), h.db, pr.repo))
+	store := loadStore(h.db, pr.repo)
 	head, isCommit := store.Commit(pr.headSHA)
 	if !isCommit {
 		return t, false
@@ -650,7 +650,7 @@ func (h happened) needsApproval(pr pullNow, repo orgdb.RepoAccess, actor string)
 	// The repository's policy (docs/actions-config.md#fork-pull-requests-that-wait-for-approval):
 	// with all_external_contributors, "all users that are not a member or owner of this
 	// repository".
-	settings := statedb.Must(orgdb.ActionsSettingsOf(h.db.Context(), h.db, repo.ID))
+	settings := orgdb.ActionsSettingsOf(h.db, repo.ID)
 	all := settings.ForkApproval == orgdomain.ApproveAllExternal
 	for _, login := range []string{pr.login, actor} {
 		as := statedb.Must(orgdb.InRepo(h.db, write.Write{Actor: login}, repo.FullName))

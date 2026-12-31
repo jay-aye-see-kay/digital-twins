@@ -261,10 +261,7 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 	if err := x.requireScope(x.notFound, repoScopes(r)...); err != nil {
 		return nil, err
 	}
-	forks, err := s.reader.ForkCount(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("fork count: %w", err)
-	}
+	forks := s.reader.ForkCount(ctx, r.ID)
 	u := newRepoUpdate(r, req.Or(oas.ReposUpdateReq{}), forks)
 	if len(u.unmodelled) > 0 {
 		return nil, x.notImplemented("updating a repository's " + strings.Join(u.unmodelled, ", "))

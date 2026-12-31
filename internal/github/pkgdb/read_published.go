@@ -2,11 +2,9 @@ package pkgdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Published is what the write that published a version did to its package.
@@ -25,21 +23,11 @@ type Published struct {
 // never to answer a viewer. It is of any kind of package, and is asked before a
 // later write changes the version.
 func (r *Reader) Published(ctx context.Context, n pkgdomain.Name, version string, seq int64) (Published, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Published{}, fmt.Errorf("read what was published: %w", err)
-	}
-	found, err := statedb.QueryAll(ctx, db, func(rows *sql.Rows) (Published, error) {
-		var p Published
-		return p, rows.Scan(&p.VersionID, &p.RepoID, &p.New, &p.Tagged)
-	}, `SELECT pv.id, p.repo_id, pv.id = ?, EXISTS (SELECT 1 FROM package_tags t WHERE t.version_id = pv.id AND t.set_by = ?)
+	var p Published
+	if !r.p.Read(ctx).Get(`SELECT pv.id, p.repo_id, pv.id = ?, EXISTS (SELECT 1 FROM package_tags t WHERE t.version_id = pv.id AND t.set_by = ?)
 		FROM packages p JOIN actors o ON o.id = p.owner_id JOIN package_versions pv ON pv.package_id = p.id
-		WHERE `+isPackage+` AND `+isLive+` AND pv.name = ?`, append(append([]any{seq, seq}, packageArgs(n)...), version)...)
-	if err != nil {
-		return Published{}, fmt.Errorf("read what was published: %w", err)
-	}
-	if len(found) == 0 {
+		WHERE `+isPackage+` AND `+isLive+` AND pv.name = ?`, append(append([]any{seq, seq}, packageArgs(n)...), version), &p.VersionID, &p.RepoID, &p.New, &p.Tagged) {
 		return Published{}, fmt.Errorf("%w: version %s of %s package %s", ErrNotFound, version, n.Kind, n)
 	}
-	return found[0], nil
+	return p, nil
 }

@@ -60,13 +60,13 @@ func grantAccess(db statedb.DB, w write.Write, repo, permission string, lacks er
 }
 
 // ruleActorIn is the writer as the rules of the repository see them.
-func ruleActorIn(db statedb.DB, a orgdb.RepoAccess) (prdomain.RuleActor, error) {
-	return ruleActorOf(db.Context(), db, a.By.Login, a.Role, a.OwnerID)
+func ruleActorIn(db statedb.DB, a orgdb.RepoAccess) prdomain.RuleActor {
+	return ruleActorOf(db, a.By.Login, a.Role, a.OwnerID)
 }
 
 // layersIn is what holds a branch of the repository (layersOf).
-func layersIn(db statedb.DB, a orgdb.RepoAccess, branch string) ([]prdomain.Layer, error) {
-	return layersOf(db.Context(), db, a.ID, a.DefaultBranch, branch)
+func layersIn(db statedb.DB, a orgdb.RepoAccess, branch string) []prdomain.Layer {
+	return layersOf(db, a.ID, a.DefaultBranch, branch)
 }
 
 // checkMove refuses a move of a branch to a commit, or its making there, that isn't the
@@ -87,22 +87,17 @@ func checkUpdate(db statedb.DB, w write.Write, a orgdb.RepoAccess, store *gitmod
 	if err := queueHolds(db, a, branch); err != nil {
 		return err
 	}
-	layers, err := layersIn(db, a, branch)
-	if err != nil || len(layers) == 0 {
-		return err
+	layers := layersIn(db, a, branch)
+	if len(layers) == 0 {
+		return nil
 	}
 	old, there := store.Tip(branch)
 	if !there {
 		return checkCreation(db, w, a, store, branch, tip, made...)
 	}
-	by, err := ruleActorIn(db, a)
-	if err != nil {
-		return err
-	}
+	by := ruleActorIn(db, a)
 	c := prdomain.BranchChange{Kind: prdomain.BranchUpdate, Pulls: map[string]int{}}
-	if c.Checks, err = layerChecks(db.Context(), db, a.ID, layers, tip, ts(w)); err != nil {
-		return err
-	}
+	c.Checks = layerChecks(db, a.ID, layers, tip, ts(w))
 	for _, p := range statedb.All(db, func(r *sql.Rows) (p pulledHead, err error) { return p, r.Scan(&p.sha, &p.number) },
 		`SELECT head_sha, min(number) FROM pulls WHERE repo_id = ? AND base_branch = ? AND `+pullIsOpen+` GROUP BY head_sha`, a.ID, branch) {
 		c.Pulls[p.sha] = p.number
@@ -121,18 +116,10 @@ func checkCreation(db statedb.DB, w write.Write, a orgdb.RepoAccess, store *gitm
 	if err := prdomain.QueueBranchRefused(branch); err != nil {
 		return err
 	}
-	layers, err := layersIn(db, a, branch)
-	if err != nil {
-		return err
-	}
-	by, err := ruleActorIn(db, a)
-	if err != nil {
-		return err
-	}
+	layers := layersIn(db, a, branch)
+	by := ruleActorIn(db, a)
 	c := prdomain.BranchChange{Kind: prdomain.BranchCreation}
-	if c.Checks, err = layerChecks(db.Context(), db, a.ID, layers, tip, ts(w)); err != nil {
-		return err
-	}
+	c.Checks = layerChecks(db, a.ID, layers, tip, ts(w))
 	if prdomain.AsksOf(layers).Signatures {
 		c = c.Starts(prdomain.WithPlanned(store, made), tip, tipsAsked(db, w, a.ID, store))
 	}
@@ -197,14 +184,8 @@ func checkDeletion(db statedb.DB, a orgdb.RepoAccess, branch string) error {
 	if err := queueHoldsDeletion(db, a, branch, "deleting"); err != nil {
 		return err
 	}
-	layers, err := layersIn(db, a, branch)
-	if err != nil {
-		return err
-	}
-	by, err := ruleActorIn(db, a)
-	if err != nil {
-		return err
-	}
+	layers := layersIn(db, a, branch)
+	by := ruleActorIn(db, a)
 	return prdomain.RefuseChange(by, layers, prdomain.BranchChange{Kind: prdomain.BranchDeletion}, branch, a.FullName)
 }
 
@@ -236,10 +217,7 @@ func checkHeadOwners(db statedb.DB, a orgdb.RepoAccess, store *gitmodel.Store, b
 	for _, pr := range heads {
 		in := store
 		if pr.repoID != a.ID { // a fork's branch, into the upstream repository
-			var err error
-			if in, err = loadStore(db.Context(), db, pr.repoID); err != nil {
-				return err
-			}
+			in = loadStore(db, pr.repoID)
 			in.Fetch(store, tip)
 		}
 		base, _ := in.Tip(pr.base)
@@ -278,10 +256,7 @@ func checkCommitsPushed(db statedb.DB, w write.Write, p prdomain.CommitsPushed) 
 	if err := p.Valid(); err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	empty := store.Empty()
 	tip, made, err := p.Lands(store, prdomain.ActorIdentity(w.Actor, a.By.ID), w.At)
 	if err != nil {
@@ -300,10 +275,7 @@ func checkRefCreated(db statedb.DB, w write.Write, p prdomain.RefCreated) error 
 	if err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	if store, err = p.Lands(store); err != nil {
 		return err
 	}
@@ -338,10 +310,7 @@ func checkRefUpdated(db statedb.DB, w write.Write, p prdomain.RefUpdated) error 
 	if err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	store, old, err := p.Lands(store)
 	if err != nil {
 		return err
@@ -360,10 +329,7 @@ func checkRefDeleted(db statedb.DB, w write.Write, p prdomain.RefDeleted) error 
 	if err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	old, err := p.Goes(store)
 	if err != nil {
 		return err
@@ -394,13 +360,10 @@ func checkTag(db statedb.DB, w write.Write, a orgdb.RepoAccess, store *gitmodel.
 	if !strings.HasPrefix(ref, gitmodel.TagsPrefix) {
 		return nil
 	}
-	layers, err := rulesetLayers(db.Context(), db, a.ID, a.DefaultBranch, ref)
-	if err != nil || len(layers) == 0 {
-		return err
+	layers := rulesetLayers(db, a.ID, a.DefaultBranch, ref)
+	if len(layers) == 0 {
+		return nil
 	}
-	by, err := ruleActorIn(db, a)
-	if err != nil {
-		return err
-	}
+	by := ruleActorIn(db, a)
 	return prdomain.RefuseChange(by, layers, prdomain.TagChange(store, from, to, tipsAsked(db, w, a.ID, store)), ref, a.FullName)
 }

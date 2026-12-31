@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Column scans a row that has one column, for All and QueryAll.
+// Column scans a row that has one column, for All.
 func Column[T any](row *sql.Rows) (v T, err error) { return v, row.Scan(&v) }
 
 // ScanTime scans a column that FormatTime wrote.

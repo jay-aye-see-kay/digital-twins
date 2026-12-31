@@ -103,7 +103,7 @@ func insertIssue(tx statedb.Tx, w write.Write, repoID int64, number int, pull, a
 	if pull != 0 {
 		pullID = pull
 	}
-	settings := statedb.Must(consistency.Load(tx.Context(), tx))
+	settings := consistency.Load(tx.DB)
 	indexed := statedb.FormatTime(w.At.Add(time.Duration(settings.SearchDelay) * time.Second))
 	tx.Exec(`INSERT INTO issues (id, repo_id, number, pull_id, author_id, title, body, state, created_at, updated_at, search_visible_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,

@@ -132,10 +132,7 @@ func orgActionsList[T any, P interface {
 	if err != nil {
 		return nil, 0, oas.OptString{}, err
 	}
-	all, err := s.reader.OrgActionsValues(ctx, kind, o.ID)
-	if err != nil {
-		return nil, 0, oas.OptString{}, fmt.Errorf("%ss: %w", kind, err)
-	}
+	all := s.reader.OrgActionsValues(ctx, kind, o.ID)
 	list, link, err := actionsList[T, P](x, all, perPage, pageNo, def, most, fmt.Sprintf("/organizations/%d/actions/%ss", o.ID, kind),
 		func(e orgdb.ActionsEntry) *obj { return shown(x, o, e) })
 	return list, len(all), link, err
@@ -208,10 +205,7 @@ func (s *service) actionsSelected(ctx context.Context, x *exchange, e orgdb.Acti
 	if e.Visibility != orgdomain.ActionsVisibilitySelected {
 		return nil, x.fail(http.StatusConflict, msgActionsNotSelected)
 	}
-	ids, err := s.reader.ActionsSelectedRepos(ctx, e.ID)
-	if err != nil {
-		return nil, fmt.Errorf("selected repositories: %w", err)
-	}
+	ids := s.reader.ActionsSelectedRepos(ctx, e.ID)
 	out := make([]orgdb.Repo, 0, len(ids))
 	for _, id := range ids {
 		r, err := s.reader.RepoByID(ctx, auth.ViewerFrom(ctx), id)
@@ -228,10 +222,7 @@ func (s *service) actionsSelected(ctx context.Context, x *exchange, e orgdb.Acti
 
 // isSelected says whether a repository is among those selected.
 func (s *service) isSelected(ctx context.Context, e orgdb.ActionsEntry, repoID int64) (bool, error) {
-	ids, err := s.reader.ActionsSelectedRepos(ctx, e.ID)
-	if err != nil {
-		return false, fmt.Errorf("selected repositories: %w", err)
-	}
+	ids := s.reader.ActionsSelectedRepos(ctx, e.ID)
 	if slices.Contains(ids, repoID) {
 		return true, nil
 	}

@@ -98,10 +98,7 @@ func (s *service) ActivityGetStargazerCountForRepo(ctx context.Context, params o
 	if err != nil {
 		return nil, err
 	}
-	stars, _, err := s.reader.StarCounts(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("stargazer count: %w", err)
-	}
+	stars, _ := s.reader.StarCounts(ctx, r.ID)
 	return &oas.ActivityGetStargazerCountForRepoOK{Count: stars}, nil
 }
 
@@ -137,10 +134,7 @@ func (s *service) ActivityGetStargazerHistoryForRepo(ctx context.Context, params
 	if p.page > historyMaxPages {
 		return nil, x.notImplemented(fmt.Sprintf("a page of the star history past %d", historyMaxPages))
 	}
-	dates, err := s.reader.StarDates(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("star history: %w", err)
-	}
+	dates := s.reader.StarDates(ctx, r.ID)
 	newest, oldest := weekOf(s.clock.Now()), weekOf(r.CreatedAt)
 	weeks := int(newest.Sub(oldest)/week) + 1
 	from := min(int64(weeks), (p.page-1)*p.perPage)

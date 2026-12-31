@@ -19,17 +19,13 @@ func TestRulesInForce(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := domainstest.New(t, clk, faults.Module())
-	r := faults.NewReader(s.Rows)
 
 	rule := func(path string) faults.FaultScripted {
 		return faults.FaultScripted{Path: path, Effect: faults.BadGateway}
 	}
 	ids := func() []int64 {
 		t.Helper()
-		rules, err := r.Rules(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
+		rules := faults.Rules(s.DB())
 		out := make([]int64, 0, len(rules))
 		for _, x := range rules {
 			out = append(out, x.ID)
@@ -55,8 +51,7 @@ func TestRulesInForce(t *testing.T) {
 	if len(got) != 1 || got[0] != 4 {
 		t.Errorf("the rule after the clear: %v", got)
 	}
-	rules, err := r.Rules(t.Context())
-	if err != nil || rules[0].Path != "/later" || !rules[0].At.Equal(t0.Add(time.Minute)) {
-		t.Errorf("rule %+v: %v", rules, err)
+	if rules := faults.Rules(s.DB()); rules[0].Path != "/later" || !rules[0].At.Equal(t0.Add(time.Minute)) {
+		t.Errorf("rule %+v", rules)
 	}
 }

@@ -208,28 +208,19 @@ func pullReopened(_ prdomain.PRReopened, was, now prdb.PullState) []Notice {
 // moved's.
 func onPull[P write.Payload](own func(p P, was, now prdb.PullState) []Notice) Rule {
 	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
-		open, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
-		if err != nil {
-			return nil, fmt.Errorf("pull request: %w", err)
-		}
+		open := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
 		// Nobody has the ID a new pull request will: its opening's sequence.
 		was := prdb.PullState{ID: c.Write.Seq}
 		if about, ok := any(p).(prdomain.IssueEvent); ok {
 			repo, number := about.Issue()
-			named, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Repo: repo, Number: number})
-			if err != nil {
-				return nil, fmt.Errorf("pull request: %w", err)
-			}
+			named := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Repo: repo, Number: number})
 			if len(named) == 0 {
 				return nil, nil // an issue
 			}
 			was = named[0]
 		}
 		return func(ctx context.Context) error {
-			now, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{ID: was.ID})
-			if err != nil {
-				return fmt.Errorf("pull request: %w", err)
-			}
+			now := c.Pulls.PullStates(ctx, prdb.PullStateFilter{ID: was.ID})
 			if len(now) != 1 {
 				return fmt.Errorf("%w: %s names no pull request", ErrRule, c.Write.Type())
 			}
@@ -245,10 +236,7 @@ func onPull[P write.Payload](own func(p P, was, now prdb.PullState) []Notice) Ru
 // pullsMoved is the rule of a write that names a branch.
 func pullsMoved() Rule {
 	return before(func(ctx context.Context, c *Cause, _ write.Payload) (After, error) {
-		open, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
-		if err != nil {
-			return nil, fmt.Errorf("pull requests moved: %w", err)
-		}
+		open := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
 		return func(ctx context.Context) error { return c.owePulls(ctx, open, nil) }, nil
 	})
 }
@@ -256,10 +244,7 @@ func pullsMoved() Rule {
 // pullEnqueued announces a pull request added to a merge queue, by name with the end
 // of the auto-merge that added it.
 func pullEnqueued(ctx context.Context, c *Cause, p prdomain.PREnqueued) error {
-	now, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Repo: p.Repo, Number: p.Number})
-	if err != nil {
-		return fmt.Errorf("pull request enqueued: %w", err)
-	}
+	now := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Repo: p.Repo, Number: p.Number})
 	notices := make([]pullOwed, 0, len(now))
 	for _, pr := range now {
 		notices = append(notices, pullOwed{pull: pr, notice: pullNotice("enqueued", AboutPull{Pull: pr.ID})})
@@ -274,17 +259,11 @@ func pullEnqueued(ctx context.Context, c *Cause, p prdomain.PREnqueued) error {
 // request it lands.
 func pullsLanded() Rule {
 	return before(func(ctx context.Context, c *Cause, p prdomain.MergeGroupMerged) (After, error) {
-		open, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
-		if err != nil {
-			return nil, fmt.Errorf("pull requests landed: %w", err)
-		}
+		open := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
 		return func(ctx context.Context) error {
 			var notices []pullOwed
 			for _, number := range p.Numbers {
-				landed, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Repo: p.Repo, Number: number})
-				if err != nil {
-					return fmt.Errorf("pull requests landed: %w", err)
-				}
+				landed := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Repo: p.Repo, Number: number})
 				for _, pr := range landed {
 					notices = append(notices, pullOwed{pull: pr, notice: pullNotice("closed", AboutPull{Pull: pr.ID})})
 				}
@@ -308,10 +287,7 @@ func pullsBlocked(p orgdomain.UserBlocked) prdb.PullStateFilter {
 // write deletes or takes from it.
 func pullsLosing[P write.Payload](action, reason string, has func(P) prdb.PullStateFilter) Rule {
 	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
-		losing, err := c.Pulls.PullStates(ctx, has(p))
-		if err != nil {
-			return nil, fmt.Errorf("pull requests: %w", err)
-		}
+		losing := c.Pulls.PullStates(ctx, has(p))
 		return func(ctx context.Context) error {
 			for _, pr := range losing {
 				if err := c.Owe(ctx, Notice{Action: action, To: Repository(pr.RepoID), Withheld: reason}); err != nil {
@@ -333,10 +309,7 @@ type pullOwed struct {
 // write and after those of its branches the write moved, and one for each code
 // owner the write asked (W70).
 func (c *Cause) owePulls(ctx context.Context, open []prdb.PullState, notices []pullOwed) error {
-	still, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
-	if err != nil {
-		return fmt.Errorf("pull requests moved: %w", err)
-	}
+	still := c.Pulls.PullStates(ctx, prdb.PullStateFilter{Open: true})
 	now := make(map[int64]prdb.PullState, len(still))
 	for _, pr := range still {
 		now[pr.ID] = pr
@@ -348,17 +321,11 @@ func (c *Cause) owePulls(ctx context.Context, open []prdb.PullState, notices []p
 			}
 		}
 	}
-	reached, err := c.mergedAnotherWay(ctx)
-	if err != nil {
-		return err
-	}
+	reached := c.mergedAnotherWay(ctx)
 	for _, pr := range reached {
 		notices = append(notices, pullOwed{pull: pr, notice: pullNotice(closed, AboutPull{Pull: pr.ID})})
 	}
-	asked, err := c.Pulls.OwnersAsked(ctx, c.Write.Seq)
-	if err != nil {
-		return fmt.Errorf("pull requests moved: %w", err)
-	}
+	asked := c.Pulls.OwnersAsked(ctx, c.Write.Seq)
 	for _, pr := range still {
 		for _, o := range asked[pr.ID] {
 			about := AboutPull{Pull: pr.ID, Reviewer: o.Name}
@@ -373,11 +340,8 @@ func (c *Cause) owePulls(ctx context.Context, open []prdb.PullState, notices []p
 
 // mergedAnotherWay are the pull requests whose base took in their head by the write, which
 // isn't their merge.
-func (c *Cause) mergedAnotherWay(ctx context.Context) ([]prdb.PullState, error) {
-	merged, err := c.Pulls.PullStates(ctx, prdb.PullStateFilter{MergedBy: c.Write.Seq})
-	if err != nil {
-		return nil, fmt.Errorf("pull requests merged: %w", err)
-	}
+func (c *Cause) mergedAnotherWay(ctx context.Context) []prdb.PullState {
+	merged := c.Pulls.PullStates(ctx, prdb.PullStateFilter{MergedBy: c.Write.Seq})
 	var number []int
 	switch p := c.Write.Payload.(type) {
 	case prdomain.PRMerged:
@@ -385,17 +349,14 @@ func (c *Cause) mergedAnotherWay(ctx context.Context) ([]prdb.PullState, error) 
 	case prdomain.MergeGroupMerged:
 		number = p.Numbers
 	}
-	return slices.DeleteFunc(merged, func(pr prdb.PullState) bool { return slices.Contains(number, pr.Number) }), nil
+	return slices.DeleteFunc(merged, func(pr prdb.PullState) bool { return slices.Contains(number, pr.Number) })
 }
 
 // oweInOrder owes the notices, and after them one for each pull request that the
 // write had leave a merge queue: by repository and number, with a pull request's in
 // that order. A queue's bot removes them, but for one that someone dequeued.
 func (c *Cause) oweInOrder(ctx context.Context, notices []pullOwed) error {
-	left, err := c.Pulls.QueueRemovals(ctx, c.Write.Seq)
-	if err != nil {
-		return fmt.Errorf("pull requests dequeued: %w", err)
-	}
+	left := c.Pulls.QueueRemovals(ctx, c.Write.Seq)
 	for _, r := range left {
 		n := pullNotice("dequeued", AboutPull{Pull: r.PullID, Reason: string(r.Reason)})
 		if r.Reason != prdomain.ExitManual {

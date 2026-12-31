@@ -117,11 +117,7 @@ func TestTeamGrantIsNotDirect(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		st, err := rd.Standing(ctx, r.ID, u)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return st
+		return rd.Standing(ctx, r.ID, u)
 	}
 	if st := standing("bob", "acme/api"); st.Direct != orgdomain.None || !st.Member {
 		t.Errorf("bob's standing through a team: %+v, want no direct grant, a member", st)
@@ -217,8 +213,8 @@ func TestInvitationLimitFollowsAgeAndPlan(t *testing.T) {
 	}
 	want := func(when string, limit int) {
 		t.Helper()
-		if _, got, err := rd.InvitationBudget(ctx, org.ID); err != nil || got != limit {
-			t.Errorf("%s: limit %d, %v; want %d", when, got, err, limit)
+		if _, got := rd.InvitationBudget(ctx, org.ID); got != limit {
+			t.Errorf("%s: limit %d; want %d", when, got, limit)
 		}
 	}
 	plan := func(name string) {

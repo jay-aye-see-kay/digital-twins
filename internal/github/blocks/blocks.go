@@ -17,7 +17,6 @@ package blocks
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
@@ -58,11 +57,7 @@ func Refused(ctx context.Context, reader *orgdb.Reader, v orgdb.Viewer, owner or
 		if by.of == "" {
 			continue
 		}
-		blocked, err := reader.IsBlocked(ctx, by.id, string(v))
-		if err != nil {
-			return "", fmt.Errorf("blocked by %s: %w", by.of, err)
-		}
-		if blocked {
+		if reader.IsBlocked(ctx, by.id, string(v)) {
 			return "a viewer blocked by " + by.of, nil
 		}
 	}

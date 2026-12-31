@@ -65,10 +65,7 @@ func (s *service) ActionsListRepoVariables(ctx context.Context, p oas.ActionsLis
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.RepoActionsValues(ctx, orgdb.ActionsVariables, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("variables: %w", err)
-	}
+	all := s.reader.RepoActionsValues(ctx, orgdb.ActionsVariables, r.ID)
 	list, link, err := repoVariables(x, all, p.PerPage, p.Page, fmt.Sprintf("/repositories/%d/actions/variables", r.ID))
 	if err != nil {
 		return nil, err
@@ -90,10 +87,7 @@ func (s *service) ActionsListRepoOrganizationVariables(ctx context.Context, p oa
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.OrgActionsValuesFor(ctx, orgdb.ActionsVariables, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("variables: %w", err)
-	}
+	all := s.reader.OrgActionsValuesFor(ctx, orgdb.ActionsVariables, r.ID)
 	list, link, err := repoVariables(x, all, p.PerPage, p.Page, fmt.Sprintf("/repositories/%d/actions/organization-variables", r.ID))
 	if err != nil {
 		return nil, err
@@ -283,10 +277,7 @@ func (s *service) ActionsUpdateOrgVariable(ctx context.Context, req *oas.Actions
 
 // selectsThose says whether the repositories selected are just those with the IDs.
 func (s *service) selectsThose(ctx context.Context, e orgdb.ActionsEntry, ids []int) (bool, error) {
-	have, err := s.reader.ActionsSelectedRepos(ctx, e.ID)
-	if err != nil {
-		return false, fmt.Errorf("selected repositories: %w", err)
-	}
+	have := s.reader.ActionsSelectedRepos(ctx, e.ID)
 	want := make([]int64, 0, len(ids))
 	for _, id := range ids {
 		want = append(want, int64(id))

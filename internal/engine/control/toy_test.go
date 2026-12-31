@@ -247,9 +247,9 @@ type drawer struct {
 	plans map[string]string
 }
 
-func planDrawer(db statedb.DB) (all map[string]string, err error) {
-	err = statedb.KeptBy(db, "plans", func() *drawer { return &drawer{plans: map[string]string{}} }, func(d *drawer) error {
-		more, err := statedb.QueryAll(db.Context(), db, func(r *sql.Rows) ([2]string, error) {
+func planDrawer(db statedb.DB) (all map[string]string) {
+	statedb.KeptBy(db, "plans", func() *drawer { return &drawer{plans: map[string]string{}} }, func(d *drawer) {
+		more := statedb.All(db, func(r *sql.Rows) ([2]string, error) {
 			var x [2]string
 			return x, r.Scan(&d.pos, &x[0], &x[1])
 		}, `SELECT pos, id, made_from FROM plans WHERE pos > ? ORDER BY pos`, d.pos)
@@ -257,9 +257,8 @@ func planDrawer(db statedb.DB) (all map[string]string, err error) {
 			d.plans[x[0]] = x[1]
 		}
 		all = maps.Clone(d.plans)
-		return err
 	})
-	return all, err
+	return all
 }
 
 func checkPlanPushed(db statedb.DB, _ write.Write, p planPushed) error {
@@ -267,10 +266,7 @@ func checkPlanPushed(db statedb.DB, _ write.Write, p planPushed) error {
 	if !db.Get(`SELECT plan FROM doors WHERE name = ?`, []any{p.Door}, &now) {
 		return fmt.Errorf("%w: door %q", write.ErrReference, p.Door)
 	}
-	all, err := planDrawer(db)
-	if err != nil {
-		return err
-	}
+	all := planDrawer(db)
 	maps.Copy(all, p.Plans) // what is pushed is asked of before it is there
 	for at := p.To; ; {
 		from, there := all[at]
@@ -341,13 +337,8 @@ func manualAt(t *testing.T, at time.Time) *clock.Clock {
 
 // one reads one number of the state.
 func (t *toy) one(ctx context.Context, query string, args ...any) (n int, err error) {
-	db, err := t.state.Read(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("read: %w", err)
-	}
-	if err := db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
-		return 0, fmt.Errorf("read: %w", err)
-	}
+	db := t.state.Read(ctx)
+	db.Row(query, args, &n)
 	return n, nil
 }
 
@@ -440,11 +431,7 @@ func (t *toy) heard(tb testing.TB) []string {
 	tb.Helper()
 	var out []string
 	if err := t.Exclusive(func() error {
-		db, err := t.state.Read(tb.Context())
-		if err != nil {
-			return err
-		}
-		out, err = statedb.QueryAll(tb.Context(), db, func(r *sql.Rows) (string, error) {
+		out = statedb.All(t.state.Read(tb.Context()), func(r *sql.Rows) (string, error) {
 			var seq int64
 			var at time.Time
 			var what string
@@ -452,7 +439,7 @@ func (t *toy) heard(tb testing.TB) []string {
 			since := int(at.Sub(start()).Seconds())
 			return fmt.Sprintf("%d at %d:%02d %s", seq, since/60, since%60, what), err
 		}, `SELECT seq, at, what FROM heard ORDER BY seq`)
-		return err
+		return nil
 	}); err != nil {
 		tb.Fatal(err)
 	}

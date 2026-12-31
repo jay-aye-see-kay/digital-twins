@@ -341,17 +341,16 @@ func (o *Outbox) read(where string, args ...any) ([]Call, error) {
 // readWith is read with an expression for the body.
 //
 //nolint:contextcheck,nolintlint // as above
-func (o *Outbox) readWith(body, where string, args ...any) ([]Call, error) {
-	ctx := context.Background()
-	db, err := o.state.Read(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return statedb.QueryAll(ctx, db, o.scan, `SELECT id, seq, url, insecure_ssl, headers, `+body+`, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where,
-		append([]any{o.inFlight}, args...)...)
+func (o *Outbox) readWith(body, where string, args ...any) (calls []Call, err error) {
+	err = o.state.Ask(context.Background(), func(db statedb.DB) error {
+		calls = statedb.All(db, scan, `SELECT id, seq, url, insecure_ssl, headers, `+body+`, due, `+stateNow+`, reason, fault, duplicate_of, attempt, goes_to, about FROM calls c `+where,
+			append([]any{o.inFlight}, args...)...)
+		return nil
+	})
+	return calls, err
 }
 
-func (o *Outbox) scan(r *sql.Rows) (c Call, err error) {
+func scan(r *sql.Rows) (c Call, err error) {
 	var about string
 	var attempt sql.NullString
 	if err := r.Scan(&c.ID, &c.Seq, &c.URL, &c.InsecureSSL, statedb.ScanJSON(&c.Headers), &c.Body, statedb.ScanTime(&c.Due), &c.State, &c.Reason, statedb.ScanJSON(&c.Fault), &c.DuplicateOf, &attempt, &c.To, &about); err != nil {

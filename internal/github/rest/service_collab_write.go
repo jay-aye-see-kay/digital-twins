@@ -135,10 +135,7 @@ func (s *service) ReposAddCollaborator(ctx context.Context, req oas.OptReposAddC
 	if err != nil {
 		return nil, err
 	}
-	st, err := s.reader.Standing(ctx, r.ID, u)
-	if err != nil {
-		return nil, fmt.Errorf("standing: %w", err)
-	}
+	st := s.reader.Standing(ctx, r.ID, u)
 	ref := refusals{
 		NotAllowed: x.notFound,
 		Invalid:    func() error { return x.validationFailed(msgOwnerNotCollaborator) },
@@ -164,19 +161,14 @@ func (s *service) ReposAddCollaborator(ctx context.Context, req oas.OptReposAddC
 		}
 		return &oas.ReposAddCollaboratorNoContent{}, nil
 	}
-	sent, err := s.reader.RepoInvitationsSent(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("invitations sent: %w", err)
-	}
+	sent := s.reader.RepoInvitationsSent(ctx, r.ID)
 	if sent >= orgdomain.RepoInvitationLimit {
 		return nil, x.validationFailed(msgValidationFailed)
 	}
 	if err := s.command(x, v, orgdomain.CollaboratorInvited{Repo: full, User: u.Login, Permission: perm}, ref); err != nil {
 		return nil, err
 	}
-	if st, err = s.reader.Standing(ctx, r.ID, u); err != nil {
-		return nil, fmt.Errorf("the invitation just made: %w", err)
-	}
+	st = s.reader.Standing(ctx, r.ID, u)
 	return s.createdInvitation(ctx, x, v, st.Invitation)
 }
 
@@ -267,10 +259,7 @@ func (s *service) ReposRemoveCollaborator(ctx context.Context, params oas.ReposR
 	if !self && !r.Permission.AtLeast(orgdomain.Admin) {
 		return nil, needAdmin()
 	}
-	st, err := s.reader.Standing(ctx, r.ID, u)
-	if err != nil {
-		return nil, fmt.Errorf("standing: %w", err)
-	}
+	st := s.reader.Standing(ctx, r.ID, u)
 	switch {
 	case st.Direct != orgdomain.None:
 	case st.Invitation != 0:
@@ -278,11 +267,7 @@ func (s *service) ReposRemoveCollaborator(ctx context.Context, params oas.ReposR
 	default:
 		return &oas.ReposRemoveCollaboratorNoContent{}, nil
 	}
-	forked, err := s.reader.HasForkOfPrivate(ctx, r.ID, u.ID)
-	if err != nil {
-		return nil, fmt.Errorf("forks: %w", err)
-	}
-	if forked {
+	if s.reader.HasForkOfPrivate(ctx, r.ID, u.ID) {
 		return nil, x.notImplemented("removing a collaborator who has a fork of the private repository (GitHub deletes it)")
 	}
 	if err := s.command(x, v, orgdomain.CollaboratorRemoved{Repo: r.FullName(), User: u.Login}, refusals{NotAllowed: needAdmin}); err != nil {

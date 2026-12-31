@@ -55,7 +55,7 @@ func CheckGates(db statedb.DB) (required int, err error) {
 	for _, h := range statedb.All(db, func(r *sql.Rows) (h head, err error) { return h, r.Scan(&h.repo, &h.base, &h.sha) }, `SELECT repo_id, base_branch, head_sha FROM pulls WHERE `+pullIsOpen) {
 		_, at := db.LastWrite()
 		now := statedb.FormatTime(at)
-		all := prdomain.Gate(gateRequired(db, h.repo, h.base), statedb.Must(gateReports(db.Context(), db, h.repo, h.sha, now, nil)))
+		all := prdomain.Gate(gateRequired(db, h.repo, h.base), gateReports(db, h.repo, h.sha, now, nil))
 		if got := gateOf(db, h.repo, h.base, h.sha, now); !reflect.DeepEqual(got, all) {
 			return required, fmt.Errorf("%w: %s: %+v, want %+v", errGate, h.sha, got, all)
 		}
@@ -66,21 +66,11 @@ func CheckGates(db statedb.DB) (required int, err error) {
 
 var errStores = errors.New("a kept store isn't what a load gives")
 
-// unkept is a database that nothing is kept of, so that whoever loads from it loads
-// everything.
-type unkept struct{ statedb.Querier }
-
 // CheckStores compares the git store that is kept of every repository with one loaded from
 // the rows alone, and finds none of a repository that is no more.
 func CheckStores(ctx context.Context, p *statedb.State, lastSeq int64) error {
-	db, err := p.Read(ctx)
-	if err != nil {
-		return err
-	}
-	repos, err := queryAll(ctx, db, statedb.Column[int64], `SELECT id FROM repos ORDER BY id`)
-	if err != nil {
-		return err
-	}
+	db := p.Read(ctx)
+	repos := statedb.All(db, statedb.Column[int64], `SELECT id FROM repos ORDER BY id`)
 	for id := range lastSeq + 1 {
 		if !slices.Contains(repos, id) {
 			if err := noneKept(db, id); err != nil {
@@ -88,21 +78,15 @@ func CheckStores(ctx context.Context, p *statedb.State, lastSeq int64) error {
 			}
 			continue
 		}
-		kept, err := loadStore(ctx, db, id)
-		if err != nil {
-			return err
-		}
-		fresh, err := loadStore(ctx, unkept{db}, id)
-		if err != nil {
-			return err
-		}
-		if err := sameRefs(ctx, db, id, fresh); err != nil {
+		kept := loadStore(db, id)
+		fresh := loadStore(statedb.Unkept(db), id)
+		if err := sameRefs(db, id, fresh); err != nil {
 			return fmt.Errorf("repository %d: %w", id, err)
 		}
 		if err := sameStore(kept, fresh); err != nil {
 			return fmt.Errorf("repository %d: %w", id, err)
 		}
-		if err := sameTestMerges(ctx, db, id, fresh); err != nil {
+		if err := sameTestMerges(db, id, fresh); err != nil {
 			return fmt.Errorf("repository %d: %w", id, err)
 		}
 	}
@@ -110,31 +94,28 @@ func CheckStores(ctx context.Context, p *statedb.State, lastSeq int64) error {
 }
 
 // sameRefs compares the refs of a store with those that there are.
-func sameRefs(ctx context.Context, db statedb.Querier, id int64, store *gitmodel.Store) error {
+func sameRefs(db statedb.DB, id int64, store *gitmodel.Store) error {
 	want := map[string]string{}
-	if _, err := queryAll(ctx, db, func(r *sql.Rows) (none struct{}, err error) {
+	statedb.All(db, func(r *sql.Rows) (none struct{}, err error) {
 		var name, sha string
 		err = r.Scan(&name, &sha)
 		want[name] = sha
 		return none, err
-	}, `SELECT name, sha FROM all_refs WHERE repo_id = ?`, id); err != nil {
-		return err
-	}
+	}, `SELECT name, sha FROM all_refs WHERE repo_id = ?`, id)
 	if got := store.RefMap(); !maps.Equal(got, want) {
 		return fmt.Errorf("%w: refs %v, want %v", errStores, got, want)
 	}
 	return nil
 }
 
-func noneKept(db statedb.Querier, id int64) error {
+func noneKept(db statedb.DB, id int64) error {
 	made := false
-	fresh := func() *keptStore { made = true; return newKeptStore() }
-	err := statedb.KeptBy(db, storeKey(id), fresh, func(*keptStore) error { return errStores }) // which keeps none
+	_ = statedb.Caught(func() error {
+		statedb.KeptBy(db, storeKey(id), func() *keptStore { made = true; return newKeptStore() }, func(*keptStore) { panic(errStores) }) // which keeps none
+		return nil
+	})
 	if !made {
 		return fmt.Errorf("%w: repository %d is gone, and its store is kept", errStores, id)
-	}
-	if !errors.Is(err, errStores) {
-		return err
 	}
 	return nil
 }
@@ -166,21 +147,18 @@ func sameStore(kept, fresh *gitmodel.Store) error {
 
 // sameTestMerges compares each test merge as a read's store finds it, by its ID, its tree's
 // and an object that only it may have, with the one made from its row.
-func sameTestMerges(ctx context.Context, db statedb.Querier, id int64, store *gitmodel.Store) error {
-	all, err := testMergeCommits(ctx, db, id, store, `TRUE`)
+func sameTestMerges(db statedb.DB, id int64, store *gitmodel.Store) error {
+	all, err := testMergeCommits(db, id, store, `TRUE`)
 	if err != nil {
 		return err
 	}
-	rows, err := queryAll(ctx, db, statedb.Column[string], `SELECT sha FROM test_merges WHERE repo_id = ? ORDER BY sha`, id)
-	if err != nil {
-		return err
-	}
+	rows := statedb.All(db, statedb.Column[string], `SELECT sha FROM test_merges WHERE repo_id = ? ORDER BY sha`, id)
 	if len(all) != len(rows) {
 		return fmt.Errorf("%w: %d test merges, want %d", errStores, len(all), len(rows))
 	}
 	for i, c := range all[max(0, len(all)-3):] {
 		read := store.Clone()
-		withPullRefs(ctx, db, id, read)
+		withPullRefs(db, id, read)
 		asked := []string{c.SHA, c.Tree, leafOf(c)}[i]
 		if got, ok := read.Object(asked); !ok || got.SHA != asked {
 			return fmt.Errorf("%w: object %s of test merge %s isn't found", errStores, asked, c.SHA)

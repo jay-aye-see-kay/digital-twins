@@ -480,10 +480,7 @@ func (s *service) AppsListReposAccessibleToInstallation(ctx context.Context, par
 	if err := x.requireAuth(v, x.op.docs); err != nil {
 		return nil, err
 	}
-	kind, err := s.reader.ViewerKind(ctx, v)
-	if err != nil {
-		return nil, fmt.Errorf("viewer: %w", err)
-	}
+	kind := s.reader.ViewerKind(ctx, v)
 	if kind != orgdb.KindBot {
 		return nil, x.fail(http.StatusForbidden, "You must authenticate with an installation access token in order to list repositories for an installation.")
 	}

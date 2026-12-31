@@ -30,17 +30,13 @@ type exemption struct {
 
 // exemptionOf is the viewer's on a branch.
 func (e *env) exemptionOf(ctx context.Context, repo orgdb.Repo, branch string) (exemption, error) {
-	return kept(&e.exempt, baseBranch{repo.ID, branch}, func() (exemption, error) { return e.readExemption(ctx, repo, branch) })
+	return found(&e.exempt, baseBranch{repo.ID, branch}, func() (exemption, error) { return e.readExemption(ctx, repo, branch) })
 }
 
 func (e *env) readExemption(ctx context.Context, repo orgdb.Repo, branch string) (exemption, error) {
 	var x exemption
-	exempts, err := one[bool](ctx, e.db, `SELECT EXISTS (SELECT 1 FROM branch_layers l JOIN ruleset_bypass b ON b.ruleset_id = l.ruleset_id
-		WHERE l.repo_id = ? AND l.branch = ? AND b.mode = ?)`, repo.ID, branch, string(prdomain.BypassExempt))
-	if err != nil {
-		return x, err
-	}
-	if exempts {
+	if statedb.One[bool](e.db, `SELECT EXISTS (SELECT 1 FROM branch_layers l JOIN ruleset_bypass b ON b.ruleset_id = l.ruleset_id
+		WHERE l.repo_id = ? AND l.branch = ? AND b.mode = ?)`, repo.ID, branch, string(prdomain.BypassExempt)) {
 		by, layers, err := e.r.LayersFor(ctx, e.v, repo, branch)
 		if err != nil {
 			return x, err
@@ -62,10 +58,7 @@ func (e *env) viewerState(ctx context.Context, p Pull) (string, error) {
 	if s := p.layersState(); s == MergeStateClean || s == MergeStateUnstable {
 		return "", nil // no layer holds it, so fewer don't
 	}
-	g, err := e.gated(ctx, p)
-	if err != nil {
-		return "", err
-	}
+	g := e.gated(ctx, p)
 	at, err := e.exemptionOf(ctx, p.Repository, g.base) // for all but the reviews
 	if err != nil {
 		return "", err
@@ -98,8 +91,8 @@ type gatedPull struct {
 	behind  bool
 }
 
-func (e *env) gated(ctx context.Context, p Pull) (gatedPull, error) {
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (gatedPull, error) {
+func (e *env) gated(ctx context.Context, p Pull) gatedPull {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (gatedPull, error) {
 		g := gatedPull{commits: "pull_commits"}
 		var pending bool
 		err := rows.Scan(&pending, &g.base, &g.behind)
@@ -109,13 +102,10 @@ func (e *env) gated(ctx context.Context, p Pull) (gatedPull, error) {
 		return g, err
 	}, `SELECT COALESCE(`+lagPending+`, 0), CASE WHEN `+lagPending+` THEN p.before_base_branch ELSE p.base_branch END,
 		CASE WHEN `+lagPending+` THEN p.before_base_in_head ELSE p.base_in_head END IS 0 FROM pulls p WHERE p.id = ?`, p.ID)
-	if err != nil {
-		return gatedPull{}, err
-	}
 	if len(rows) != 1 {
-		return gatedPull{}, fmt.Errorf("%w: pull request %d is gone", ErrInconsistent, p.ID)
+		panic(fmt.Sprintf("pull request %d is gone", p.ID))
 	}
-	return rows[0], nil
+	return rows[0]
 }
 
 // stateUnder is the merge state under these layers, by the rules the checks_gate and
@@ -124,37 +114,20 @@ func (e *env) gated(ctx context.Context, p Pull) (gatedPull, error) {
 func (e *env) stateUnder(ctx context.Context, p Pull, g gatedPull, layers, reviews []prdomain.Layer) (string, error) {
 	asks := prdomain.AsksOf(layers)
 	p.baseLocked, p.behind = asks.Lock || asks.Update, g.behind && asks.Strict
-	now, err := one[string](ctx, e.db, `SELECT `+statedb.ReadNow)
-	if err != nil {
-		return "", err
-	}
-	reports, err := gateReports(ctx, e.db, p.RepoID, p.HeadSHA, now, nil)
-	if err != nil {
-		return "", err
-	}
+	now := statedb.One[string](e.db, `SELECT `+statedb.ReadNow)
+	reports := gateReports(e.db, p.RepoID, p.HeadSHA, now, nil)
 	var required []prdomain.GateRequirement
 	for _, l := range layers {
-		of, err := layerRequires(ctx, e.db, l)
-		if err != nil {
-			return "", err
-		}
+		of := layerRequires(e.db, l)
 		required = append(required, of...)
 	}
 	p.checksGate = prdomain.Gate(prdomain.RequiredOnce(required), reports).GateKind()
-	threads, err := gateThreads(ctx, e.db, p.ID)
-	if err != nil {
-		return "", err
-	}
+	threads := gateThreads(e.db, p.ID)
 	p.conversationsOpen = prdomain.ConversationsOpen(asks.Conversations, threads)
 	p.signatures = prdomain.SignaturesVerified
 	if asks.Signatures {
-		shas, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT sha FROM `+g.commits+` WHERE pull_id = ? ORDER BY pos`, p.ID)
-		if err != nil {
-			return "", err
-		}
-		if p.signatures, err = signaturesOf(ctx, e.db, p.RepoID, shas); err != nil {
-			return "", err
-		}
+		shas := statedb.All(e.db, statedb.Column[string], `SELECT sha FROM `+g.commits+` WHERE pull_id = ? ORDER BY pos`, p.ID)
+		p.signatures = signaturesOf(e.db, p.RepoID, shas)
 	}
 	d, err := e.decisionUnder(ctx, p, reviews)
 	p.RequiresReview, p.Decision = d.Asked, d.Value

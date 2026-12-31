@@ -44,9 +44,7 @@ func (s *service) SearchCommits(ctx context.Context, params oas.SearchCommitsPar
 	if err := x.refuseMedia(); err != nil {
 		return nil, err
 	}
-	if delay, err := s.pulls.SearchDelay(ctx); err != nil {
-		return nil, fmt.Errorf("search commits: %w", err)
-	} else if delay > 0 {
+	if delay := s.pulls.SearchDelay(ctx); delay > 0 {
 		return nil, x.notImplemented("commit search with a search delay")
 	}
 	found, err := s.commitHits(ctx, v, q)

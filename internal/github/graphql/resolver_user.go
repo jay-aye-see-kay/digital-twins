@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	gqlgen "github.com/99designs/gqlgen/graphql"
+
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
@@ -34,11 +35,7 @@ func userViewType(orgdb.Account) model.UserViewType { return model.UserViewTypeP
 
 // profile reads the user's profile beyond the account (orgdb.Profile).
 func (u userResolver) profile(ctx context.Context, obj *model.User) (orgdb.Profile, error) {
-	p, err := u.r.reader.Profile(ctx, int64(*obj.DatabaseID))
-	if err != nil {
-		return orgdb.Profile{}, fail(err, "Could not resolve to a User with the login of '"+obj.Login+"'.")
-	}
-	return p, nil
+	return u.r.reader.Profile(ctx, int64(*obj.DatabaseID)), nil
 }
 
 func (u userResolver) Company(ctx context.Context, obj *model.User) (*string, error) {

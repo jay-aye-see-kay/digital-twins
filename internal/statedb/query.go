@@ -1,39 +1,31 @@
 package statedb
 
 import (
-	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 )
 
-// Querier is a *sql.DB or *sql.Tx.
-type Querier interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+// All are the rows of a query, each as scan has it. That it fails is a fault, and panics as Get
+// does. The rows are closed before it returns, which the single connection needs before the next
+// statement can run.
+func All[T any](db DB, scan func(row *sql.Rows) (T, error), query string, args ...any) []T {
+	all, err := collect(db, scan, query, args)
+	must(query, err)
+	return all
 }
 
-// QueryAll runs a query and collects every row with scan. The rows are closed
-// before it returns, which the single connection needs before the next
-// statement can run.
-func QueryAll[T any](ctx context.Context, q Querier, scan func(*sql.Rows) (T, error), query string, args ...any) (out []T, err error) {
-	rows, err := q.QueryContext(ctx, query, args...)
+func collect[T any](db DB, scan func(row *sql.Rows) (T, error), query string, args []any) (all []T, err error) {
+	rows, err := db.c.QueryContext(db.ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrDatabase, err)
+		return nil, err //nolint:wrapcheck // must has the query
 	}
-	defer func() {
-		if cerr := rows.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("%w: close rows: %w", ErrDatabase, cerr))
-		}
-	}()
+	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
 		v, err := scan(rows)
 		if err != nil {
-			return nil, fmt.Errorf("%w: scan: %w", ErrDatabase, err)
+			return nil, err
 		}
-		out = append(out, v)
+		all = append(all, v)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrDatabase, err)
-	}
-	return out, nil
+	return all, rows.Err() //nolint:wrapcheck // as above
 }

@@ -25,12 +25,9 @@ func repositoryRuleset() Family {
 			return c.oweIn(ctx, p.Repo, Notice{Action: created, About: AboutRuleset{ID: c.Write.Seq}})
 		}),
 		prdomain.TypeRepositoryRulesetEdited: before(func(ctx context.Context, c *Cause, p prdomain.RepositoryRulesetEdited) (After, error) {
-			was, ok, err := c.Pulls.RulesetState(ctx, p.Repo, p.ID)
-			if err == nil && !ok {
-				err = prdb.ErrNotFound
-			}
-			if err != nil {
-				return nil, fmt.Errorf("%s: ruleset %d of %s: %w", c.event, p.ID, p.Repo, err)
+			was, ok := c.Pulls.RulesetState(ctx, p.Repo, p.ID)
+			if !ok {
+				return nil, fmt.Errorf("%w: %s: no ruleset %d of %s", ErrRule, c.event, p.ID, p.Repo)
 			}
 			return func(ctx context.Context) error {
 				return c.oweIn(ctx, p.Repo, Notice{Action: edited, About: AboutRuleset{ID: p.ID, Was: &was}})

@@ -35,8 +35,6 @@ var (
 	// that can't be made, a panic. What was being done is rolled back. Its cause is in its
 	// words alone, so that no handler takes it for a refusal.
 	ErrFault = errors.New("the twin is at fault")
-	// ErrUnbound means a read before Bind said what time it is.
-	ErrUnbound = errors.New("the state is not bound to a clock")
 )
 
 // Module is one domain. Only Name is required.
@@ -269,9 +267,6 @@ func (p *State) WriteTypes() []write.Type { return slices.Sorted(maps.Keys(p.byT
 func (p *State) Applied() int64  { return p.applied }
 func (p *State) Last() time.Time { return p.last }
 
-// ReadDB goes with the last who says it (429).
-type ReadDB = DB
-
 // Bind says what time it is, to every read made outside a write.
 func (p *State) Bind(now func() time.Time) { p.now = now }
 
@@ -283,30 +278,26 @@ func (p *State) Bind(now func() time.Time) { p.now = now }
 // the write's time.
 const ReadNow = `(SELECT now FROM temp.read_clock)`
 
-// Read is the state for one read, made at the clock's now, or inside a write at
-// the write's own time: whoever reads there (a webhook's rule) sees the state as the write
-// has it so far. Callers must not keep it past the next write.
-func (p *State) Read(ctx context.Context) (DB, error) {
+// Read is the state for one read, made at the clock's now, or inside a write at the write's own
+// time: whoever reads there (a webhook's rule) sees the state as the write has it so far. Callers
+// must not keep it past the next write. One that can't be read, or whose caller has gone (ctx), is
+// a fault, and panics as DB.Get does: who isn't inside a request or a write asks with Ask.
+func (p *State) Read(ctx context.Context) DB {
 	if err := ctx.Err(); err != nil {
-		return DB{}, fmt.Errorf("read: %w", err)
+		panic(fmt.Errorf("read: %w", err))
 	}
 	now := p.at
 	if now.IsZero() {
-		if p.now == nil {
-			return DB{}, ErrUnbound
-		}
 		now = p.now()
 	}
 	// Only Read writes the read clock, so it is only written when it moves:
 	// a request reads many times at one moment (card 062).
 	if at := FormatTime(now); at != p.readClock {
-		if err := p.reads.setReadClock(ctx, at); err != nil {
-			return DB{}, err
-		}
+		p.reads.setReadClock(ctx, at)
 		p.readClock = at
 	}
 	p.readAt = now
-	return DB{ctx, p.reads}, nil
+	return DB{ctx, p.reads}
 }
 
 // ReadState says what the last Read read: which state, a number that no other of this

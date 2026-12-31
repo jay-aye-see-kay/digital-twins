@@ -73,19 +73,14 @@ func runOnBehalf(tx statedb.Tx, w write.Write) {
 // TeamReviewed says whether a review of the pull request was made on behalf of
 // the team with the slug, where the viewer may see it.
 func (r *Reader) TeamReviewed(ctx context.Context, v Viewer, pullID int64, slug string) (bool, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return false, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requirePull(ctx, pullID); err != nil {
 		return false, err
 	}
 	args := append([]any{pullID, key(slug)}, orgdb.TeamVisibleArgs(ctx, v)...)
 	var is bool
-	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM review_teams rt JOIN reviews rv ON rv.id = rt.review_id
-		JOIN teams t ON t.id = rt.team_id WHERE rv.pull_id = ? AND t.slug_key = ? AND `+orgdb.TeamVisible+`)`, args...).Scan(&is); err != nil {
-		return false, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
+	e.db.Row(`SELECT EXISTS (SELECT 1 FROM review_teams rt JOIN reviews rv ON rv.id = rt.review_id
+		JOIN teams t ON t.id = rt.team_id WHERE rv.pull_id = ? AND t.slug_key = ? AND `+orgdb.TeamVisible+`)`, args, &is)
 	return is, nil
 }
 
@@ -96,11 +91,8 @@ func (r *Reader) ReviewTeams(ctx context.Context, v Viewer, reviewID int64, page
 	if err != nil {
 		return statedb.Paged[orgdb.Team]{}, err
 	}
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[orgdb.Team]{}, err
-	}
-	paged, err := statedb.Paginate(ctx, e.db, statedb.Spec[int64]{
+	e := r.env(ctx, v)
+	paged, err := statedb.Paginate(e.db, statedb.Spec[int64]{
 		Select: `rt.team_id`, From: `FROM review_teams rt JOIN teams t ON t.id = rt.team_id`,
 		Where: []string{`rt.review_id = ?`, orgdb.TeamVisible},
 		Args:  append([]any{rv.ID}, orgdb.TeamVisibleArgs(ctx, v)...),

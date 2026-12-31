@@ -124,7 +124,7 @@ func (r *Reader) Collaborators(ctx context.Context, v Viewer, fullName string, q
 			return Collaborator{Account: a, Permission: perm, Sources: sources}, err
 		},
 	}
-	return paginate(ctx, r, spec)
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // collaboratorConds are the conditions on repo_permissions rp and actors a

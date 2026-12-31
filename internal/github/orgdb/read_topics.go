@@ -75,7 +75,7 @@ func (r *Reader) TopicByID(ctx context.Context, id int64) (Topic, error) {
 }
 
 func (r *Reader) topic(ctx context.Context, where string, arg any) (Topic, error) {
-	return lookup(ctx, r.db, fmt.Sprintf("topic %v", arg), func(scan scanFunc) (Topic, error) {
+	return lookup(r.db(ctx), fmt.Sprintf("topic %v", arg), func(scan scanFunc) (Topic, error) {
 		var t Topic
 		return t, scan(&t.ID, &t.Name)
 	}, `SELECT id, name FROM topics WHERE `+where, arg)

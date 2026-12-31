@@ -207,7 +207,7 @@ func addAttempt(tx statedb.Tx, w write.Write, suite int64) {
 func applyWorkflowRunRerequested(tx statedb.Tx, w write.Write, p prdomain.WorkflowRunRerequested) {
 	repo := repoIDOf(tx, p.Repo)
 	suite := suiteOfRunIn(tx, repo, p.Run)
-	plan := statedb.Must(workflowPlan(tx.Context(), tx, suite))
+	plan := workflowPlan(tx.DB, suite)
 	jobs, places := prdomain.RunJobs{}, map[int64]int{}
 	statedb.All(tx.DB, func(rows *sql.Rows) (struct{}, error) {
 		var id int64
@@ -361,8 +361,8 @@ func applyJobTokenIssued(tx statedb.Tx, w write.Write, p prdomain.JobTokenIssued
 	// A pull request's fork that was deleted since is no repository (NULL): a fork still.
 	tx.Row(`SELECT c.suite_id, c.repo_id, c.job, wr.event, wr.head_repo_id IS NOT c.repo_id
 		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE c.id = ?`, []any{p.Job}, &suite, &repo, &place, &event, &fork)
-	plan := statedb.Must(workflowPlan(tx.Context(), tx, suite))
-	settings := statedb.Must(orgdb.WorkflowPermissionsOf(tx.Context(), tx, repo))
+	plan := workflowPlan(tx.DB, suite)
+	settings := orgdb.WorkflowPermissionsOf(tx.DB, repo)
 	perms := prdomain.JobTokenPermissions(plan[place-1], settings, fork && prdomain.ForkReadOnly(event))
 	orgdb.AddJobToken(tx, w, p.Token, p.Job, repo, perms)
 }

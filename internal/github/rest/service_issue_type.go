@@ -132,10 +132,7 @@ func (s *service) OrgsListIssueTypes(ctx context.Context, params oas.OrgsListIss
 	if err != nil {
 		return nil, err
 	}
-	ts, err := s.reader.IssueTypes(ctx, o.ID, false)
-	if err != nil {
-		return nil, fmt.Errorf("issue types: %w", err)
-	}
+	ts := s.reader.IssueTypes(ctx, o.ID, false)
 	out := oas.OrgsListIssueTypesOKApplicationJSON(issueTypeList(ts))
 	return &out, nil
 }
@@ -239,10 +236,7 @@ func (s *service) ReposListIssueTypes(ctx context.Context, params oas.ReposListI
 	if r.Owner.Kind != orgdb.KindOrganization {
 		return &out, nil
 	}
-	ts, err := s.reader.IssueTypes(ctx, r.Owner.ID, true)
-	if err != nil {
-		return nil, fmt.Errorf("issue types: %w", err)
-	}
+	ts := s.reader.IssueTypes(ctx, r.Owner.ID, true)
 	out = issueTypeList(ts)
 	return &out, nil
 }

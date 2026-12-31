@@ -163,10 +163,8 @@ func (p pushedRef) reached(sha string) bool {
 // reached, unless it was made over the API, nor of one that a ref written
 // together with this one may have brought (open question W56).
 func (p pushedRef) distinct(ctx context.Context, sha string) (distinct, known bool, err error) {
-	had, made, err := p.s.pulls.HadCommit(ctx, p.g.RepoID, sha, p.was.Seq)
+	had, made := p.s.pulls.HadCommit(ctx, p.g.RepoID, sha, p.was.Seq)
 	switch {
-	case err != nil:
-		return false, false, fmt.Errorf("a pushed commit: %w", err)
 	case !had:
 		return true, true, nil
 	case p.reached(sha):

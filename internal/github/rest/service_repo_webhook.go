@@ -115,10 +115,7 @@ func (s *service) ReposListWebhooks(ctx context.Context, params oas.ReposListWeb
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.RepoWebhooks(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("webhooks: %w", err)
-	}
+	all := s.reader.RepoWebhooks(ctx, r.ID)
 	page, err := paged(x, all, params.PerPage.Value, params.Page.Value, fmt.Sprintf("/repositories/%d/hooks", r.ID))
 	if err != nil {
 		return nil, err
@@ -420,10 +417,7 @@ func (s *service) ReposTestPushWebhook(ctx context.Context, params oas.ReposTest
 		return nil, err
 	}
 	if webhook.Subscribed(h, "push") {
-		n, err := webhook.TestPush(ctx, s.pulls, r.FullName(), h)
-		if err != nil {
-			return nil, fmt.Errorf("webhook: %w", err)
-		}
+		n := webhook.TestPush(ctx, s.pulls, r.FullName(), h)
 		if n.Withheld != "" {
 			return nil, x.notImplemented(n.Withheld)
 		}

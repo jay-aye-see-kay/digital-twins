@@ -132,10 +132,7 @@ func (s *service) environmentObj(ctx context.Context, x *exchange, v auth.Viewer
 // known.
 func (s *service) environmentReviewer(ctx context.Context, x *exchange, v auth.Viewer, rv prdb.EnvironmentReviewer) (*obj, error) {
 	if rv.UserID != 0 {
-		a, err := s.reader.AccountByID(ctx, rv.UserID, orgdb.KindUser)
-		if err != nil {
-			return nil, fmt.Errorf("environment reviewer: %w", err)
-		}
+		a := s.reader.AccountOf(ctx, rv.UserID)
 		return newObj().set("type", "User").set("reviewer", x.simpleUser(a.Actor)), nil
 	}
 	t, err := s.reader.TeamByID(ctx, v, rv.TeamID)

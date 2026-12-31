@@ -27,10 +27,7 @@ type ContentEdit struct {
 // PinnedComment is the comment pinned to an issue (by issue ID), if there is
 // one.
 func (r *Reader) PinnedComment(ctx context.Context, v Viewer, issueID int64) (IssueComment, bool, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return IssueComment{}, false, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requireIssue(ctx, issueID)
 	if err != nil {
 		return IssueComment{}, false, err
@@ -44,10 +41,7 @@ func (r *Reader) PinnedComment(ctx context.Context, v Viewer, issueID int64) (Is
 
 // IssueContentEdits is the edits of an issue's body, newest first.
 func (r *Reader) IssueContentEdits(ctx context.Context, v Viewer, issueID int64, page statedb.PageArgs) (statedb.Paged[ContentEdit], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[ContentEdit]{}, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requireIssue(ctx, issueID); err != nil {
 		return statedb.Paged[ContentEdit]{}, err
 	}
@@ -60,10 +54,7 @@ func (r *Reader) CommentContentEdits(ctx context.Context, v Viewer, commentID in
 	if err != nil {
 		return statedb.Paged[ContentEdit]{}, err
 	}
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[ContentEdit]{}, err
-	}
+	e := r.env(ctx, v)
 	return e.contentEdits(ctx, `e.comment_id = ?`, c.ID, page)
 }
 
@@ -74,10 +65,7 @@ func (r *Reader) ReviewContentEdits(ctx context.Context, v Viewer, reviewID int6
 	if err != nil {
 		return statedb.Paged[ContentEdit]{}, err
 	}
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[ContentEdit]{}, err
-	}
+	e := r.env(ctx, v)
 	return e.contentEdits(ctx, `e.review_id = ?`, rv.ID, page)
 }
 
@@ -88,10 +76,7 @@ func (r *Reader) ReviewCommentContentEdits(ctx context.Context, v Viewer, commen
 	if err != nil {
 		return statedb.Paged[ContentEdit]{}, err
 	}
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[ContentEdit]{}, err
-	}
+	e := r.env(ctx, v)
 	return e.contentEdits(ctx, `e.review_comment_id = ?`, c.ID, page)
 }
 
@@ -108,15 +93,14 @@ func (e *env) contentEdits(ctx context.Context, cond string, id int64, page stat
 			return x, scan(&x.ID, &x.editor, statedb.ScanTime(&x.EditedAt))
 		},
 	}
-	paged, err := statedb.Paginate(ctx, e.db, spec)
+	paged, err := statedb.Paginate(e.db, spec)
 	if err != nil {
 		return statedb.Paged[ContentEdit]{}, fmt.Errorf("list content edits: %w", err)
 	}
 	return mapPaged(paged, func(x row) (ContentEdit, error) {
-		var err error
 		out := x.ContentEdit
-		out.Editor, err = e.account(ctx, x.editor)
-		return out, err
+		out.Editor = e.account(ctx, x.editor)
+		return out, nil
 	})
 }
 
@@ -124,10 +108,7 @@ func (e *env) contentEdits(ctx context.Context, cond string, id int64, page stat
 // pull request of the repositories the viewer can read, by ID, or by update
 // time for q.Sort. q's Since and PullsOnly apply as for REST's lists.
 func (r *Reader) UserIssueComments(ctx context.Context, v Viewer, login string, q CommentQuery) (statedb.Paged[IssueComment], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[IssueComment]{}, err
-	}
+	e := r.env(ctx, v)
 	type row struct{ id, repo int64 }
 	conds := []string{orgdb.RepoVisible, issueFacetsShown(ctx, v), `c.author_id IN (SELECT id FROM actors WHERE login_key = ?)`}
 	args := []any{orgdb.AccessKey(ctx, v), key(login)}
@@ -145,7 +126,7 @@ func (r *Reader) UserIssueComments(ctx context.Context, v Viewer, login string, 
 	if err := q.key(&spec.Key, &spec.CheckKey, `c.created_at`, `c.updated_at`); err != nil {
 		return statedb.Paged[IssueComment]{}, err
 	}
-	paged, err := statedb.Paginate(ctx, e.db, spec)
+	paged, err := statedb.Paginate(e.db, spec)
 	if err != nil {
 		return statedb.Paged[IssueComment]{}, fmt.Errorf("list a user's issue comments: %w", err)
 	}
@@ -156,7 +137,7 @@ func (r *Reader) UserIssueComments(ctx context.Context, v Viewer, login string, 
 			return IssueComment{}, err
 		}
 		if len(page.Items) != 1 {
-			return IssueComment{}, fmt.Errorf("%w: issue comment %d was listed but not found", ErrInconsistent, x.id)
+			panic(fmt.Sprintf("issue comment %d was listed but not found", x.id))
 		}
 		return page.Items[0], nil
 	})

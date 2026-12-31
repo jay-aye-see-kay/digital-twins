@@ -203,10 +203,7 @@ func (s *service) ReposListContributors(ctx context.Context, params oas.ReposLis
 
 // contributors counts the history from head by author.
 func (s *service) contributors(ctx context.Context, x *exchange, v auth.Viewer, g prdb.GitObjects, head string, anon bool) ([]*contributor, error) {
-	shas, err := s.pulls.History(ctx, v, g, head, prdb.HistoryFilter{})
-	if err != nil {
-		return nil, fmt.Errorf("history: %w", err)
-	}
+	shas := s.pulls.History(ctx, v, g, head, prdb.HistoryFilter{})
 	byKey := map[string]*contributor{}
 	var list []*contributor
 	for i, sha := range shas {

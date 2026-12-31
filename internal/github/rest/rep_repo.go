@@ -26,14 +26,8 @@ import (
 // full representation only. An App's token and JWT are their own case (in
 // the body).
 func (s *service) repoObj(ctx context.Context, x *exchange, v auth.Viewer, r orgdb.Repo) (*obj, error) {
-	forks, err := s.reader.ForkCount(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("fork count: %w", err)
-	}
-	stars, _, err := s.reader.StarCounts(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("star count: %w", err)
-	}
+	forks := s.reader.ForkCount(ctx, r.ID)
+	stars, _ := s.reader.StarCounts(ctx, r.ID)
 	o := x.simpleRepoObj(r)
 	o.set("git_url", gitURL+r.FullName()+".git").set("ssh_url", sshURL+r.FullName()+".git").
 		set("clone_url", webURL+r.FullName()+".git").set("svn_url", webURL+r.FullName()).
@@ -122,10 +116,7 @@ func (s *service) fullRepoObj(ctx context.Context, x *exchange, v auth.Viewer, r
 	if r.Owner.Kind == orgdb.KindOrganization {
 		o.set("organization", x.simpleUser(r.Owner))
 	}
-	_, subscribers, err := s.reader.StarCounts(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("subscriber count: %w", err)
-	}
+	_, subscribers := s.reader.StarCounts(ctx, r.ID)
 	o.set("subscribers_count", subscribers)
 	if !r.Fork || r.ParentID == nil {
 		return o, nil

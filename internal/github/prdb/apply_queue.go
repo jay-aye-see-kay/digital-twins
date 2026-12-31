@@ -1,10 +1,10 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
@@ -93,7 +93,7 @@ func applyPRDequeued(tx statedb.Tx, w write.Write, p prdomain.PRDequeued) {
 // their branch moves once.
 func applyMergeGroupMerged(tx statedb.Tx, w write.Write, p prdomain.MergeGroupMerged) {
 	repo := repoIDOf(tx, p.Repo)
-	rule := statedb.Must(queueRule(tx.Context(), tx, repo, p.Branch))
+	rule := statedb.Must(queueRule(tx.DB, repo, p.Branch))
 	var tip string
 	for _, n := range p.Numbers {
 		entries := queuedPulls(tx.DB, `p.repo_id = ? AND p.number = ?`, repo, n)
@@ -161,17 +161,11 @@ type queuedPull struct {
 
 func queuedPulls(q statedb.DB, where string, args ...any) []queuedPull {
 	return statedb.All(q, func(rows *sql.Rows) (queuedPull, error) {
-		var (
-			x        queuedPull
-			enqueued string
-			group    groupColumns
-		)
-		err := rows.Scan(&x.id, &x.repo, &x.base, &x.Number, &x.Merged, &x.Seq, &x.Jumped, &x.enqueuer, &x.login, &enqueued, &x.Position, &x.State,
-			&group.commit, &group.parent, &group.built, &group.timedOut)
-		if err != nil {
-			return x, err
-		}
-		return x, readQueued(&x.QueueEntry, enqueued, group)
+		var x queuedPull
+		var group groupColumns
+		err := rows.Scan(append([]any{&x.id, &x.repo, &x.base, &x.Number, &x.Merged, &x.Seq, &x.Jumped, &x.enqueuer, &x.login, statedb.ScanTime(&x.At), &x.Position, &x.State}, group.columns()...)...)
+		group.into(&x.QueueEntry)
+		return x, err
 	}, `SELECT p.id, p.repo_id, p.base_branch, p.number, i.state = 'merged', e.seq, e.jumped, a.id, a.login, e.enqueued_at, e.position, e.state, `+groupSelect+`
 		FROM merge_queue_entries e CROSS JOIN pulls p ON p.id = e.pull_id JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = e.enqueuer_id
 		WHERE `+where+` ORDER BY p.repo_id, p.base_branch, e.seq`, args...)
@@ -179,20 +173,23 @@ func queuedPulls(q statedb.DB, where string, args ...any) []queuedPull {
 
 // groupColumns are an entry's group as its row (e) has it, by groupSelect.
 type groupColumns struct {
-	commit, parent, built sql.NullString
-	timedOut              bool
+	commit   *string
+	parent   string
+	built    *time.Time
+	timedOut bool
 }
 
-const groupSelect = `e.group_sha, e.parent_sha, e.built_at, e.timed_out`
+const groupSelect = `e.group_sha, COALESCE(e.parent_sha, ''), e.built_at, e.timed_out`
 
-// readQueued fills in an entry's times and its group.
-func readQueued(x *prdomain.QueueEntry, enqueued string, g groupColumns) (err error) {
-	if x.At, err = parseTime(enqueued, "merge queue entry enqueued_at", x.Seq); err != nil || !g.commit.Valid {
-		return err
+// into has an entry have the group, if its row has one.
+func (g groupColumns) into(x *prdomain.QueueEntry) {
+	if g.commit != nil {
+		x.Group = &prdomain.QueueGroup{Parent: g.parent, Commit: *g.commit, TimedOut: g.timedOut, Built: *g.built}
 	}
-	x.Group = &prdomain.QueueGroup{Parent: g.parent.String, Commit: g.commit.String, TimedOut: g.timedOut}
-	x.Group.Built, err = parseTime(g.built.String, "merge queue entry built_at", x.Seq)
-	return err
+}
+
+func (g *groupColumns) columns() []any {
+	return []any{&g.commit, &g.parent, statedb.ScanMaybeTime(&g.built), &g.timedOut}
 }
 
 // deleteBranch deletes the branch of the entry's group, if it has one.
@@ -233,8 +230,8 @@ func planQueues(tx statedb.Tx, w write.Write, everywhere bool) {
 // planQueue is planQueues for one queue with these entries.
 func planQueue(tx statedb.Tx, w write.Write, entries []queuedPull) {
 	repo, base := entries[0].repo, entries[0].base
-	rule := statedb.Must(queueRule(tx.Context(), tx, repo, base))
-	store := statedb.Must(loadStore(tx.Context(), tx, repo))
+	rule := statedb.Must(queueRule(tx.DB, repo, base))
+	store := loadStore(tx.DB, repo)
 	tip, ok := store.Tip(base)
 	if !ok {
 		panic(fmt.Sprintf("the merge queue's branch %q has no tip", base))
@@ -288,16 +285,13 @@ func writeQueued(tx statedb.Tx, was queuedPull, e prdomain.PlannedEntry) {
 }
 
 // queueRule is the merge queue a branch's layers ask for, nil for none.
-func queueRule(ctx context.Context, q statedb.Querier, repo int64, branch string) (*prdomain.MergeQueueRule, error) {
-	layers, err := queryAll(ctx, q, func(rows *sql.Rows) (prdomain.Layer, error) {
+func queueRule(q statedb.DB, repo int64, branch string) (*prdomain.MergeQueueRule, error) {
+	layers := statedb.All(q, func(rows *sql.Rows) (prdomain.Layer, error) {
 		var rule prdomain.MergeQueueRule
 		err := rows.Scan(&rule.Method, &rule.Grouping, &rule.MaxBuild, &rule.MinMerge, &rule.MinMergeWait, &rule.MaxMerge, &rule.CheckTimeout)
 		return prdomain.Layer{Rule: prdomain.ProtectionRule{MergeQueue: &rule}}, err
 	}, `SELECT queue_method, queue_grouping, queue_max_build, queue_min_merge, queue_min_merge_wait, queue_max_merge, queue_check_timeout
 		FROM branch_layer_queues WHERE repo_id = ? AND branch = ? ORDER BY ruleset_id`, repo, branch)
-	if err != nil {
-		return nil, err
-	}
 	rule, err := prdomain.QueueOf(layers)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", statedb.ErrFault, err)

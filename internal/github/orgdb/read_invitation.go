@@ -116,21 +116,17 @@ func (r *Reader) repoInvitations(ctx context.Context, v Viewer, cond string, arg
 			return rw, err
 		},
 	}
-	raw, err := paginate(ctx, r, spec)
+	raw, err := statedb.Paginate(r.db(ctx), spec)
 	if err != nil {
 		return statedb.Paged[RepoInvitation]{}, err
 	}
 	out := statedb.Paged[RepoInvitation]{Cursors: raw.Cursors, Total: raw.Total, PageInfo: raw.PageInfo}
 	for _, rw := range raw.Items {
 		inv := rw.inv
-		if inv.Invitee, err = r.AccountByID(ctx, rw.invitee, KindUser); err != nil {
-			return statedb.Paged[RepoInvitation]{}, err
-		}
+		inv.Invitee = r.AccountOf(ctx, rw.invitee)
 		// An App's bot adds collaborators too (repos/add-collaborator is
 		// BotAllowed), so it can be the inviter.
-		if inv.Inviter, err = r.AccountByID(ctx, rw.inviter, KindUser, KindBot); err != nil {
-			return statedb.Paged[RepoInvitation]{}, err
-		}
+		inv.Inviter = r.AccountOf(ctx, rw.inviter)
 		out.Items = append(out.Items, inv)
 	}
 	return out, nil
@@ -154,18 +150,17 @@ type Standing struct {
 
 // Standing is the user's Standing on the repository with the database ID,
 // whoever asks: the write that needs it has already checked the viewer.
-func (r *Reader) Standing(ctx context.Context, repoID int64, user Account) (Standing, error) {
-	return standingOf(ctx, r.db, repoID, user.ID)
+func (r *Reader) Standing(ctx context.Context, repoID int64, user Account) Standing {
+	return standingOf(r.db(ctx), repoID, user.ID)
 }
 
-func standingOf(ctx context.Context, db statedb.Querier, repoID, user int64) (Standing, error) {
-	return lookup(ctx, db, "a standing", func(scan scanFunc) (Standing, error) {
-		var s Standing
-		return s, scan(&s.Direct, &s.Invitation, &s.Member, &s.Base)
-	}, `WITH member AS (SELECT o.base_permission FROM memberships m JOIN repos r ON r.owner_id = m.org_id JOIN orgs o ON o.actor_id = m.org_id
+func standingOf(db statedb.DB, repoID, user int64) Standing {
+	var s Standing
+	db.Row(`WITH member AS (SELECT o.base_permission FROM memberships m JOIN repos r ON r.owner_id = m.org_id JOIN orgs o ON o.actor_id = m.org_id
 			WHERE r.id = ?1 AND m.user_id = ?2 AND m.state = 'active')
 		SELECT
 			COALESCE((SELECT permission FROM collaborations WHERE repo_id = ?1 AND user_id = ?2), 'none'),
 			COALESCE((SELECT id FROM repo_invitations WHERE repo_id = ?1 AND invitee_id = ?2), 0),
-			EXISTS (SELECT 1 FROM member), COALESCE((SELECT base_permission FROM member), 'none')`, repoID, user)
+			EXISTS (SELECT 1 FROM member), COALESCE((SELECT base_permission FROM member), 'none')`, []any{repoID, user}, &s.Direct, &s.Invitation, &s.Member, &s.Base)
+	return s
 }

@@ -61,7 +61,7 @@ func refObjects(tx statedb.Tx, w write.Write, repo string, pushed []prdomain.Pus
 		return
 	}
 	repoID := repoIDOf(tx, repo)
-	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
+	store := loadStore(tx.DB, repoID)
 	insertPushed(tx, w, repoID, store, pushed)
 }
 

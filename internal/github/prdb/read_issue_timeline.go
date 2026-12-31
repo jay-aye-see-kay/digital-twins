@@ -104,10 +104,7 @@ type timelineKey struct {
 // ErrNotFound if the viewer can't read the issue. Cursors that can't be read
 // are statedb.ErrCursor.
 func (r *Reader) IssueTimelineItems(ctx context.Context, v Viewer, issueID int64, q TimelineQuery) (TimelinePage, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return TimelinePage{}, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requireIssue(ctx, issueID)
 	if err != nil {
 		return TimelinePage{}, err
@@ -160,9 +157,9 @@ func (r *Reader) IssueTimelineItems(ctx context.Context, v Viewer, issueID int64
 // allTimelineKeys is the keys of an issue's events and comments, and, for a
 // pull request (pullID not 0), its reviews and commits merged in.
 func (e *env) allTimelineKeys(ctx context.Context, issueID, pullID int64, q TimelineQuery) ([]timelineKey, *pullItems, error) {
-	keys, err := e.timelineKeys(ctx, issueID, q)
-	if err != nil || pullID == 0 {
-		return keys, nil, err
+	keys := e.timelineKeys(ctx, issueID, q)
+	if pullID == 0 {
+		return keys, nil, nil
 	}
 	pull, err := e.pullTimeline(ctx, pullID, q)
 	if err != nil {
@@ -202,7 +199,7 @@ func boundBy(keys []timelineKey, page statedb.PageArgs) ([]timelineKey, error) {
 
 // timelineKeys are the keys of the items the kinds and since select, oldest
 // first.
-func (e *env) timelineKeys(ctx context.Context, issueID int64, q TimelineQuery) ([]timelineKey, error) {
+func (e *env) timelineKeys(ctx context.Context, issueID int64, q TimelineQuery) []timelineKey {
 	eventConds, commentConds := []string{`e.issue_id = ?`}, []string{`c.issue_id = ?`}
 	eventArgs, commentArgs := []any{issueID}, []any{issueID}
 	if q.Since != nil {
@@ -227,14 +224,10 @@ func (e *env) timelineKeys(ctx context.Context, issueID int64, q TimelineQuery) 
 	query := `SELECT e.id AS ord, e.id AS event, 0 AS comment FROM issue_events e WHERE ` + strings.Join(eventConds, ` AND `) +
 		` UNION ALL SELECT c.id * ` + strconv.Itoa(ids.ChildrenPerSequence) + ` + ` + strconv.FormatInt(ids.EventBase, 10) + `, 0, c.id FROM issue_comments c WHERE ` + strings.Join(commentConds, ` AND `) +
 		` ORDER BY 1`
-	keys, err := statedb.QueryAll(ctx, e.db, func(rows *sql.Rows) (timelineKey, error) {
+	return statedb.All(e.db, func(rows *sql.Rows) (timelineKey, error) {
 		var k timelineKey
 		return k, rows.Scan(&k.ord, &k.event, &k.comment)
 	}, query, append(eventArgs, commentArgs...)...)
-	if err != nil {
-		return nil, fmt.Errorf("list the timeline: %w", err)
-	}
-	return keys, nil
 }
 
 // timelineItem reads the event, the comment, the review or the commit a key
@@ -248,9 +241,9 @@ func (e *env) timelineItem(ctx context.Context, r *Reader, v Viewer, pull *pullI
 		t, err := r.ThreadByID(ctx, v, k.thread)
 		return TimelineItem{Thread: &t}, err
 	case k.commit != "":
-		c, err := e.commit(ctx, pull.ref.RepoID, k.commit)
+		c := e.commit(ctx, pull.ref.RepoID, k.commit)
 		c.NodeRepoID = pull.nodeRepo
-		return TimelineItem{Commit: &PullCommit{PullRef: pull.ref, Commit: c}}, err
+		return TimelineItem{Commit: &PullCommit{PullRef: pull.ref, Commit: c}}, nil
 	case k.comment != 0:
 		c, err := r.IssueCommentByID(ctx, v, k.comment)
 		return TimelineItem{Comment: &c}, err
@@ -275,9 +268,7 @@ func (e *env) pullTimeline(ctx context.Context, pullID int64, q TimelineQuery) (
 		return nil, err
 	}
 	out := &pullItems{ref: ref}
-	if out.nodeRepo, err = e.commitNodeRepo(ctx, pullID); err != nil {
-		return nil, err
-	}
+	out.nodeRepo = e.commitNodeRepo(ctx, pullID)
 	scaled := func(seq int64) int64 { return seq*int64(ids.ChildrenPerSequence) + ids.EventBase }
 	var since string
 	if q.Since != nil {
@@ -285,10 +276,7 @@ func (e *env) pullTimeline(ctx context.Context, pullID int64, q TimelineQuery) (
 	}
 	viewer := orgdb.ViewerKey(e.v)
 	if !q.Filter || q.Reviews {
-		reviews, err := e.reviewKeys(ctx, pullID, since, viewer, scaled)
-		if err != nil {
-			return nil, err
-		}
+		reviews := e.reviewKeys(ctx, pullID, since, viewer, scaled)
 		out.keys = append(out.keys, reviews...)
 	}
 	if !q.Filter || q.Threads {
@@ -312,24 +300,18 @@ func (e *env) pullTimeline(ctx context.Context, pullID int64, q TimelineQuery) (
 // commitKeys are the keys of the commits a pull request has now, each at
 // the cause that first brought it in, after that cause's events (believed).
 func (e *env) commitKeys(ctx context.Context, pullID int64, since string, scaled func(int64) int64) ([]timelineKey, error) {
-	commits, _, err := e.shownTables(ctx, pullID)
-	if err != nil {
-		return nil, err
-	}
+	commits, _ := e.shownTables(ctx, pullID)
 	type arrival struct {
 		seq int64
 		sha string
 	}
 	// The arrivals of the commits the pull request has, by cause and
 	// then by their place in its list.
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (arrival, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (arrival, error) {
 		var a arrival
 		return a, rows.Scan(&a.seq, &a.sha)
 	}, `SELECT a.seq, a.sha FROM `+commits+` c JOIN pull_commit_arrivals a ON a.pull_id = c.pull_id AND a.sha = c.sha
 		WHERE c.pull_id = ? AND a.created_at >= ? ORDER BY a.seq, c.pos`, pullID, since)
-	if err != nil {
-		return nil, err
-	}
 	keys := make([]timelineKey, 0, len(rows))
 	var last int64
 	n := 0
@@ -350,20 +332,17 @@ func (e *env) commitKeys(ctx context.Context, pullID int64, since string, scaled
 // submitted review at the cause that submitted it, and a pending review,
 // its author's alone, at the cause that started it (its ID), with the time
 // it was started (believed).
-func (e *env) reviewKeys(ctx context.Context, pullID int64, since, viewer string, scaled func(int64) int64) ([]timelineKey, error) {
-	reviews, err := queryAll(ctx, e.db, func(rows *sql.Rows) ([2]int64, error) {
+func (e *env) reviewKeys(ctx context.Context, pullID int64, since, viewer string, scaled func(int64) int64) []timelineKey {
+	reviews := statedb.All(e.db, func(rows *sql.Rows) ([2]int64, error) {
 		var x [2]int64
 		return x, rows.Scan(&x[0], &x[1])
 	}, `SELECT r.id, coalesce(r.submitted_seq, r.id) FROM reviews r WHERE r.pull_id = ? AND coalesce(r.submitted_at, r.created_at) >= ? AND `+reviewVisible+`
 		ORDER BY 2`, pullID, since, viewer)
-	if err != nil {
-		return nil, err
-	}
 	keys := make([]timelineKey, 0, len(reviews))
 	for _, rv := range reviews {
 		keys = append(keys, timelineKey{ord: scaled(rv[1]), review: rv[0]})
 	}
-	return keys, nil
+	return keys
 }
 
 // threadKeys are the keys of a pull request's review threads since since:
@@ -371,15 +350,12 @@ func (e *env) reviewKeys(ctx context.Context, pullID int64, since, viewer string
 // review in the order they were started; one whose first comment is pending
 // is its author's alone (as reviewThreads).
 func (e *env) threadKeys(ctx context.Context, pullID int64, since, viewer string, scaled func(int64) int64) ([]timelineKey, error) {
-	threads, err := queryAll(ctx, e.db, func(rows *sql.Rows) ([2]int64, error) {
+	threads := statedb.All(e.db, func(rows *sql.Rows) ([2]int64, error) {
 		var x [2]int64
 		return x, rows.Scan(&x[0], &x[1])
 	}, `SELECT t.id, coalesce(r.submitted_seq, r.id) FROM review_threads t JOIN review_comments c ON c.id = t.id JOIN reviews r ON r.id = c.review_id
 		WHERE t.pull_id = ? AND coalesce(r.submitted_at, c.created_at) >= ? AND `+commentVisible+`
 		ORDER BY 2, c.created_at, t.id`, pullID, since, viewer)
-	if err != nil {
-		return nil, err
-	}
 	keys := make([]timelineKey, 0, len(threads))
 	var last int64
 	n := 0
@@ -408,32 +384,19 @@ func mergeKeys(a, b []timelineKey) []timelineKey {
 // stale dismissal's, card 128b), or ErrNotFound if the pull request doesn't
 // have it now (believed: one a force push took away).
 func (r *Reader) PullCommitOf(ctx context.Context, v Viewer, pullID int64, sha string) (PullCommit, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return PullCommit{}, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requirePull(ctx, pullID)
 	if err != nil {
 		return PullCommit{}, err
 	}
-	commits, _, err := e.shownTables(ctx, pullID)
-	if err != nil {
-		return PullCommit{}, err
-	}
+	commits, _ := e.shownTables(ctx, pullID)
 	var has int
 	// commits is one of this package's table names.
-	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+commits+` WHERE pull_id = ? AND sha = ?)`, pullID, sha).Scan(&has); err != nil {
-		return PullCommit{}, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
+	e.db.Row(`SELECT EXISTS (SELECT 1 FROM `+commits+` WHERE pull_id = ? AND sha = ?)`, []any{pullID, sha}, &has)
 	if has == 0 {
 		return PullCommit{}, fmt.Errorf("%w: commit %s of pull request %d", ErrNotFound, sha, pullID)
 	}
-	c, err := e.commit(ctx, ref.RepoID, sha)
-	if err != nil {
-		return PullCommit{}, err
-	}
-	if c.NodeRepoID, err = e.commitNodeRepo(ctx, pullID); err != nil {
-		return PullCommit{}, err
-	}
+	c := e.commit(ctx, ref.RepoID, sha)
+	c.NodeRepoID = e.commitNodeRepo(ctx, pullID)
 	return PullCommit{PullRef: ref, Commit: c}, nil
 }

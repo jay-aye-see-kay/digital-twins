@@ -80,13 +80,7 @@ func OwnedFiles(c *CodeOwners, err error, paths []string) ([]OwnedFile, error) {
 	}
 	var out []OwnedFile
 	for _, p := range slices.Sorted(slices.Values(paths)) {
-		owners, err := c.Of(p)
-		switch {
-		case errors.Is(err, ErrOwnersUnmodelled):
-			out = append(out, OwnedFile{Path: p, Unknown: true})
-		case err != nil:
-			return nil, err
-		case len(owners) > 0:
+		if owners := c.Of(p); len(owners) > 0 {
 			out = append(out, OwnedFile{Path: p, Owners: owners})
 		}
 	}

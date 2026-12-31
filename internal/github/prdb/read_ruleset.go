@@ -3,7 +3,6 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"strings"
 	"time"
 
@@ -48,10 +47,7 @@ func (r *Reader) MatchingRulesets(ctx context.Context, v Viewer, repoID int64, r
 	if err != nil || len(all) == 0 {
 		return nil, err
 	}
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	repo, err := e.repo(ctx, repoID)
 	if err != nil {
 		return nil, err
@@ -68,45 +64,34 @@ func (r *Reader) MatchingRulesets(ctx context.Context, v Viewer, repoID int64, r
 // RulesetState is a repository's ruleset as the webhook rules compare it, before
 // an event and after (docs/webhooks.md): read for no viewer. repo is
 // "owner/name"; false when it has no such ruleset.
-func (r *Reader) RulesetState(ctx context.Context, repo string, id int64) (Ruleset, bool, error) {
-	e, err := r.env(ctx, "")
-	if err != nil {
-		return Ruleset{}, false, err
+func (r *Reader) RulesetState(ctx context.Context, repo string, id int64) (Ruleset, bool) {
+	e := r.env(ctx, "")
+	out := rulesetsOf(e.db, `repo_id = (SELECT id FROM repos WHERE full_name_key = ?) AND id = ?`, key(repo), id)
+	if len(out) == 0 {
+		return Ruleset{}, false
 	}
-	out, err := rulesetsOf(ctx, e.db, `repo_id = (SELECT id FROM repos WHERE full_name_key = ?) AND id = ?`, key(repo), id)
-	if err != nil || len(out) == 0 {
-		return Ruleset{}, false, err
-	}
-	return out[0], true, nil
+	return out[0], true
 }
 
 func (r *Reader) rulesets(ctx context.Context, v Viewer, repoID int64, where string, args ...any) ([]Ruleset, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return nil, err
 	}
-	return rulesetsOf(ctx, e.db, `repo_id = ?`+where, append([]any{repoID}, args...)...)
+	return rulesetsOf(e.db, `repo_id = ?`+where, append([]any{repoID}, args...)...), nil
 }
 
 // rulesetsOf are the rulesets that meet a condition on the table, by ID.
-func rulesetsOf(ctx context.Context, q statedb.Querier, where string, args ...any) ([]Ruleset, error) {
-	out, err := queryAll(ctx, q, scanRuleset, `SELECT id, repo_id, name, target, enforcement, created_at, updated_at,
+func rulesetsOf(q statedb.DB, where string, args ...any) []Ruleset {
+	out := statedb.All(q, scanRuleset, `SELECT id, repo_id, name, target, enforcement, created_at, updated_at,
 			pull_request, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, conversations, methods, extra_approval,
 			checks, strict, not_on_create, deletion, non_fast_forward, linear_history, signatures, creation, updates, fetch_and_merge,
 			queue_method, queue_grouping, queue_max_build, queue_min_merge, queue_min_merge_wait, queue_max_merge, queue_check_timeout
 		FROM rulesets WHERE `+where+` ORDER BY id`, args...)
-	if err != nil {
-		return nil, err
-	}
 	for i := range out {
-		if err := rulesetLists(ctx, q, &out[i]); err != nil {
-			return nil, err
-		}
+		rulesetLists(q, &out[i])
 	}
-	return out, nil
+	return out
 }
 
 // scanRuleset is a ruleset's row. Who may dismiss a review is an empty list
@@ -154,32 +139,21 @@ func scanRuleset(rows *sql.Rows) (Ruleset, error) {
 }
 
 // rulesetLists reads what a ruleset's row doesn't hold.
-func rulesetLists(ctx context.Context, q statedb.Querier, x *Ruleset) error {
+func rulesetLists(q statedb.DB, x *Ruleset) {
 	s := &x.Says
-	var err error
-	if s.Include, err = conditionsOf(ctx, q, x.ID, false); err != nil {
-		return err
-	}
+	s.Include = conditionsOf(q, x.ID, false)
 	if s.Include == nil {
 		s.Include = []string{} // empty, not absent, which is refused (R1)
 	}
-	if s.Exclude, err = conditionsOf(ctx, q, x.ID, true); err != nil {
-		return err
-	}
+	s.Exclude = conditionsOf(q, x.ID, true)
 	if c := s.Rules.Checks; c != nil {
-		c.Required, err = queryAll(ctx, q, func(rows *sql.Rows) (prdomain.RequiredCheck, error) {
+		c.Required = statedb.All(q, func(rows *sql.Rows) (prdomain.RequiredCheck, error) {
 			var c prdomain.RequiredCheck
 			return c, rows.Scan(&c.Context, &c.AppID)
 		}, `SELECT context, app_id FROM ruleset_checks WHERE ruleset_id = ? ORDER BY position`, x.ID)
-		if err != nil {
-			return err
-		}
 	}
 	if p := s.Rules.PullRequest; p != nil && p.Reviews.Dismissers != nil {
-		listed, err := rulesetActors(ctx, q, `SELECT NULL, a.login, t.slug, COALESCE(l.actor_id, l.team_id), '' FROM ruleset_dismissers l`, x.ID)
-		if err != nil {
-			return err
-		}
+		listed := rulesetActors(q, `SELECT NULL, a.login, t.slug, COALESCE(l.actor_id, l.team_id), '' FROM ruleset_dismissers l`, x.ID)
 		for _, l := range listed {
 			who := p.Reviews.Dismissers
 			switch {
@@ -192,11 +166,11 @@ func rulesetLists(ctx context.Context, q statedb.Querier, x *Ruleset) error {
 			}
 		}
 	}
-	listed, err := rulesetActors(ctx, q, `SELECT l.role, a.login, t.slug, COALESCE(l.actor_id, l.team_id, 0), l.mode FROM ruleset_bypass l`, x.ID)
+	listed := rulesetActors(q, `SELECT l.role, a.login, t.slug, COALESCE(l.actor_id, l.team_id, 0), l.mode FROM ruleset_bypass l`, x.ID)
 	for _, l := range listed {
 		s.Bypass, x.BypassIDs = append(s.Bypass, l.BypassActor), append(x.BypassIDs, l.id)
 	}
-	return err
+	return
 }
 
 // rulesetActor is someone a ruleset names, with their ID.
@@ -207,8 +181,8 @@ type rulesetActor struct {
 }
 
 // rulesetActors are who one of a ruleset's lists, l in the query, names.
-func rulesetActors(ctx context.Context, q statedb.Querier, query string, id int64) ([]rulesetActor, error) {
-	out, err := queryAll(ctx, q, func(rows *sql.Rows) (rulesetActor, error) {
+func rulesetActors(q statedb.DB, query string, id int64) []rulesetActor {
+	return statedb.All(q, func(rows *sql.Rows) (rulesetActor, error) {
 		var (
 			x                 rulesetActor
 			role, login, team sql.NullString
@@ -231,8 +205,4 @@ func rulesetActors(ctx context.Context, q statedb.Querier, query string, id int6
 		}
 		return x, nil
 	}, query+` LEFT JOIN actors a ON a.id = l.actor_id LEFT JOIN teams t ON t.id = l.team_id WHERE l.ruleset_id = ? ORDER BY l.position`, id)
-	if err != nil {
-		return nil, fmt.Errorf("ruleset %d: %w", id, err)
-	}
-	return out, nil
 }

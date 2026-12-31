@@ -79,13 +79,8 @@ func now(calls ...outbox.Call) func() ([]outbox.Call, error) {
 
 // count reads a number of the state, as a real rule reads by its twin's readers: as the write
 // finds it, and once the write is done, as that leaves it.
-func (r *callRules) count(query string, args ...any) (n int, err error) {
-	ctx := context.Background()
-	db, err := r.state.Read(ctx)
-	if err == nil {
-		err = db.QueryRowContext(ctx, query, args...).Scan(&n)
-	}
-	return n, err
+func (r *callRules) count(query string, args ...any) int {
+	return statedb.One[int](r.state.Read(context.Background()), query, args...)
 }
 
 func (r *callRules) Owes(w write.Write) (func() ([]outbox.Call, error), error) {
@@ -98,13 +93,10 @@ func (r *callRules) Owes(w write.Write) (func() ([]outbox.Call, error), error) {
 			URL: r.base + "/chime", Body: fmt.Appendf(nil, `{"door":%q}`, p.Door), Due: w.At, About: calling{Door: p.Door}.json(),
 		}), nil
 	case doorRemoved:
-		rings, err := r.count(`SELECT rings FROM doors WHERE name = ?`, p.Door)
-		if err != nil {
-			return nil, err
-		}
+		rings := r.count(`SELECT rings FROM doors WHERE name = ?`, p.Door)
 		return func() ([]outbox.Call, error) {
-			left, err := r.count(`SELECT count(*) FROM doors`)
-			return []outbox.Call{r.api(w, p.Door, fmt.Sprintf(`{"state":"removed","rings":%d,"left":%d}`, rings, left))}, err
+			left := r.count(`SELECT count(*) FROM doors`)
+			return []outbox.Call{r.api(w, p.Door, fmt.Sprintf(`{"state":"removed","rings":%d,"left":%d}`, rings, left))}, nil
 		}, nil
 	case bellAnswered:
 		return now(r.api(w, p.Door, `{"state":"answered"}`)), nil

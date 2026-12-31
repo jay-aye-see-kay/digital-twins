@@ -31,9 +31,6 @@ func setLimits(req setLimitsRequest) (write.Payload, error) {
 }
 
 func (c *ownControl) limits(ctx context.Context) (any, error) {
-	rate, life, err := c.twin.InvitationLimits(ctx)
-	if err != nil {
-		return nil, err
-	}
+	rate, life := c.twin.Reader().InvitationLimits(ctx)
 	return limitsJSON{InvitationRateLimit: rate, InvitationLifetime: life}, nil
 }

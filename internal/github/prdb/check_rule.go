@@ -74,11 +74,11 @@ func ruleIn(db statedb.DB, w write.Write, repo, pattern string) (orgdb.RepoAcces
 	if err != nil {
 		return a, Protection{}, err
 	}
-	was, ok, err := protectionOf(db.Context(), db, a.ID, `branch_rules WHERE repo_id = ? AND pattern = ?`, pattern)
-	if err == nil && !ok {
-		err = fmt.Errorf("%w: a rule for %q in %s", write.ErrReference, pattern, a.FullName)
+	was, ok := protectionOf(db, a.ID, `branch_rules WHERE repo_id = ? AND pattern = ?`, pattern)
+	if !ok {
+		return a, was, fmt.Errorf("%w: a rule for %q in %s", write.ErrReference, pattern, a.FullName)
 	}
-	return a, was, err
+	return a, was, nil
 }
 
 // checkNewPattern refuses a pattern that no branch's name could match, or that a rule has.
@@ -218,8 +218,7 @@ func (x listed) writes(db statedb.DB, a orgdb.RepoAccess) bool {
 		a.By = orgdb.Writer{ID: x.id, Bot: true}
 		return orgdomain.LevelRank(a.Grant(db, permContents)) >= orgdomain.LevelRank("write")
 	case x.Team != "":
-		role, err := teamRole(db.Context(), db, x.id, a.ID)
-		return err == nil && role.AtLeast(orgdomain.Write)
+		return teamRole(db, x.id, a.ID).AtLeast(orgdomain.Write)
 	}
 	return db.Has(`SELECT 1 FROM repo_permissions WHERE actor_id = ? AND repo_id = ? AND rank >= ?`, x.id, a.ID, orgdomain.Write.Rank())
 }
@@ -240,10 +239,7 @@ func checkRuleQueue(db statedb.DB, a orgdb.RepoAccess, pattern string, now, was 
 
 // checkQueue is prdomain.QueueFits of the branch as it is.
 func checkQueue(db statedb.DB, a orgdb.RepoAccess, branch string, now, was *prdomain.MergeQueueRule, mine func(prdomain.RuleSource) bool) error {
-	layers, err := layersIn(db, a, branch)
-	if err != nil {
-		return err
-	}
+	layers := layersIn(db, a, branch)
 	entries := db.Has(`SELECT 1 FROM merge_queue_entries e JOIN pulls p ON p.id = e.pull_id WHERE p.repo_id = ? AND p.base_branch = ?`, a.ID, branch)
 	return prdomain.QueueFits(branch, layers, now, was, mine, awaitsAutoMerge(db, a, branch), entries)
 }
@@ -288,10 +284,7 @@ func rulesetIn(db statedb.DB, w write.Write, repo string, id int64) (orgdb.RepoA
 	if err != nil {
 		return a, Ruleset{}, err
 	}
-	all, err := rulesetsOf(db.Context(), db, `repo_id = ? AND id = ?`, a.ID, id)
-	if err != nil {
-		return a, Ruleset{}, err
-	}
+	all := rulesetsOf(db, `repo_id = ? AND id = ?`, a.ID, id)
 	if len(all) == 0 {
 		return a, Ruleset{}, fmt.Errorf("%w: ruleset %d in %s", write.ErrReference, id, a.FullName)
 	}

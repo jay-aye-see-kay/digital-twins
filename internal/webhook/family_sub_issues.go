@@ -54,14 +54,8 @@ func subIssues() Family {
 
 func subIssueAdded(ctx context.Context, c *Cause, p prdomain.SubIssueAdded) (After, error) {
 	l := subIssueLink()
-	links, err := c.linksOf(ctx, l, p.SubRepo, p.SubNumber)
-	if err != nil {
-		return nil, err
-	}
-	subs, err := c.issuesThat(ctx, prdb.IssueStateFilter{Repo: p.SubRepo, Number: p.SubNumber})
-	if err != nil {
-		return nil, err
-	}
+	links := c.Pulls.IssueLinkStates(ctx, l.kind, p.SubRepo, p.SubNumber)
+	subs := c.Pulls.IssueStates(ctx, prdb.IssueStateFilter{Repo: p.SubRepo, Number: p.SubNumber})
 	return func(ctx context.Context) error {
 		for _, was := range links {
 			if len(subs) != 1 || was.Under.ID != subs[0].ID {
@@ -79,10 +73,7 @@ func subIssueAdded(ctx context.Context, c *Cause, p prdomain.SubIssueAdded) (Aft
 func issueLinksLost[P prdomain.IssueEvent](l issueLink) Rule {
 	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
 		repo, number := p.Issue()
-		lost, err := c.linksOf(ctx, l, repo, number)
-		if err != nil {
-			return nil, err
-		}
+		lost := c.Pulls.IssueLinkStates(ctx, l.kind, repo, number)
 		return func(ctx context.Context) error {
 			for _, link := range lost {
 				if err := c.oweLink(ctx, l, linkRemoved, link, issueLinkLost); err != nil {
@@ -102,10 +93,7 @@ func repoLinksLost(l issueLink) Rule {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", c.event, err)
 		}
-		lost, err := c.linksOf(ctx, l, p.Repo, 0)
-		if err != nil {
-			return nil, err
-		}
+		lost := c.Pulls.IssueLinkStates(ctx, l.kind, p.Repo, 0)
 		return func(ctx context.Context) error {
 			for _, link := range lost {
 				for _, n := range l.notices(linkRemoved, link, issueLinkLost) {
@@ -122,22 +110,11 @@ func repoLinksLost(l issueLink) Rule {
 	})
 }
 
-func (c *Cause) linksOf(ctx context.Context, l issueLink, repo string, number int) ([]prdb.IssueLinkState, error) {
-	links, err := c.Pulls.IssueLinkStates(ctx, l.kind, repo, number)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", c.event, err)
-	}
-	return links, nil
-}
-
 // oweLinked owes both ends of a link that a write names.
 func (c *Cause) oweLinked(ctx context.Context, l issueLink, change string, over, under prdomain.IssueKey) error {
 	var ends [2]prdb.IssueEnd
 	for i, k := range []prdomain.IssueKey{over, under} {
-		found, err := c.issuesThat(ctx, prdb.IssueStateFilter{Repo: k.Repo, Number: k.Number})
-		if err != nil {
-			return err
-		}
+		found := c.Pulls.IssueStates(ctx, prdb.IssueStateFilter{Repo: k.Repo, Number: k.Number})
 		if len(found) != 1 {
 			return fmt.Errorf("%w: %s names no issue %s#%d", ErrRule, c.Write.Type(), k.Repo, k.Number)
 		}

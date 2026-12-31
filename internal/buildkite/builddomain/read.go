@@ -313,7 +313,7 @@ func Jobs(db statedb.DB, build int64, f JobFilter, page statedb.PageArgs) (state
 	}
 	s := jobsWhere(c)
 	s.Key, s.NumberKey, s.Page = `j.number`, true, page
-	return statedb.Paginate(db.Context(), db, s)
+	return statedb.Paginate(db, s)
 }
 
 // JobByID is the job with an ID. It is there.

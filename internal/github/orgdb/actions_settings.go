@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -84,38 +83,34 @@ type ActionsSettings struct {
 
 // ActionsSettingsOf are those of the repository with the ID, by orgdomain's rules
 // (RetentionOf, ForkApprovalOf).
-func ActionsSettingsOf(ctx context.Context, q statedb.Querier, repo int64) (ActionsSettings, error) {
-	return lookup(ctx, q, fmt.Sprintf("repository %d", repo), func(scan scanFunc) (ActionsSettings, error) {
-		var (
-			out                       ActionsSettings
-			public                    bool
-			own, held                 int
-			ownApproval, heldApproval string
-		)
-		err := scan(&public, &own, &held, &ownApproval, &heldApproval)
-		out.RetentionDays, out.MaxRetentionDays = orgdomain.RetentionOf(own, held, public)
-		out.ForkApproval = orgdomain.ForkApprovalOf(ownApproval, heldApproval)
-		return out, err
-	}, `SELECT r.visibility = 'public', COALESCE(rs.retention_days, 0), COALESCE(os.retention_days, 0), COALESCE(rs.fork_approval, ''), COALESCE(os.fork_approval, '')
+func ActionsSettingsOf(q statedb.DB, repo int64) ActionsSettings {
+	var (
+		out                       ActionsSettings
+		public                    bool
+		own, held                 int
+		ownApproval, heldApproval string
+	)
+	q.Row(`SELECT r.visibility = 'public', COALESCE(rs.retention_days, 0), COALESCE(os.retention_days, 0), COALESCE(rs.fork_approval, ''), COALESCE(os.fork_approval, '')
 		FROM repos r LEFT JOIN repo_actions_settings rs ON rs.repo_id = r.id LEFT JOIN org_actions_settings os ON os.org_id = r.owner_id
-		WHERE r.id = ?`, repo)
+		WHERE r.id = ?`, []any{repo}, &public, &own, &held, &ownApproval, &heldApproval)
+	out.RetentionDays, out.MaxRetentionDays = orgdomain.RetentionOf(own, held, public)
+	out.ForkApproval = orgdomain.ForkApprovalOf(ownApproval, heldApproval)
+	return out
 }
 
 // ActionsSettings are those of the repository with the ID. Who may ask is the caller's to
 // say.
-func (r *Reader) ActionsSettings(ctx context.Context, repo int64) (ActionsSettings, error) {
-	return ActionsSettingsOf(ctx, r.db, repo)
+func (r *Reader) ActionsSettings(ctx context.Context, repo int64) ActionsSettings {
+	return ActionsSettingsOf(r.db(ctx), repo)
 }
 
 // OrgActionsSettings are an organisation's own, by its ID: 90 days and first-time
 // contributors until somebody chooses.
-func (r *Reader) OrgActionsSettings(ctx context.Context, org int64) (ActionsSettings, error) {
-	return lookup(ctx, r.db, fmt.Sprintf("organisation %d", org), func(scan scanFunc) (ActionsSettings, error) {
-		var approval string
-		out := ActionsSettings{MaxRetentionDays: orgdomain.MaxPrivateRetention}
-		err := scan(&out.RetentionDays, &approval)
-		out.ForkApproval = orgdomain.ForkApprovalOf("", approval)
-		return out, err
-	}, `SELECT COALESCE(s.retention_days, ?), COALESCE(s.fork_approval, '') FROM orgs o LEFT JOIN org_actions_settings s ON s.org_id = o.actor_id WHERE o.actor_id = ?`,
-		orgdomain.DefaultRetentionDays, org)
+func (r *Reader) OrgActionsSettings(ctx context.Context, org int64) ActionsSettings {
+	var approval string
+	out := ActionsSettings{MaxRetentionDays: orgdomain.MaxPrivateRetention}
+	r.db(ctx).Row(`SELECT COALESCE(s.retention_days, ?), COALESCE(s.fork_approval, '') FROM orgs o LEFT JOIN org_actions_settings s ON s.org_id = o.actor_id WHERE o.actor_id = ?`,
+		[]any{orgdomain.DefaultRetentionDays, org}, &out.RetentionDays, &approval)
+	out.ForkApproval = orgdomain.ForkApprovalOf("", approval)
+	return out
 }

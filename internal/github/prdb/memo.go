@@ -57,9 +57,18 @@ func (m *Memo) env(ctx context.Context, r *Reader, v Viewer) *env {
 	return m.envs[k]
 }
 
-// kept is what is in m under k, or if there is nothing what read gives, which is then. A read
-// that fails keeps nothing.
-func kept[K comparable, V any](m *map[K]V, k K, read func() (V, error)) (V, error) {
+// kept is what is in m under k, or if there is nothing what read gives, which is then.
+func kept[K comparable, V any](m *map[K]V, k K, read func() V) V {
+	v, ok := (*m)[k]
+	if !ok {
+		v = read()
+		keep(m, k, v)
+	}
+	return v
+}
+
+// found is kept where read may refuse, which keeps nothing.
+func found[K comparable, V any](m *map[K]V, k K, read func() (V, error)) (V, error) {
 	if v, ok := (*m)[k]; ok {
 		return v, nil
 	}

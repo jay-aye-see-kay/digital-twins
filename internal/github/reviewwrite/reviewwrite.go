@@ -13,7 +13,6 @@ package reviewwrite
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
@@ -73,10 +72,7 @@ func AppVerdict(ctx context.Context, pulls *prdb.Reader, g *orgdb.Grant, v prdb.
 	if g.Permissions[permContents] != contents {
 		return notModelled("a verdict by an App's installation token whose contents permission is narrowed below its installation's"), nil
 	}
-	required, err := pulls.RequiredApprovals(ctx, v, p)
-	if err != nil {
-		return nil, fmt.Errorf("the base branch's rule: %w", err)
-	}
+	required := pulls.RequiredApprovals(ctx, v, p)
 	voter := prdomain.VoterOf(string(v), true, orgdomain.BotLevel(g.Installed), contents)
 	if _, known := voter.Counts(state, required); known {
 		return nil, nil //nolint:nilnil // nothing to refuse

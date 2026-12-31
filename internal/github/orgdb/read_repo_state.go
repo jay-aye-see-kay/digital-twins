@@ -20,7 +20,7 @@ type RepoState struct {
 
 // RepoState is the state of the repository "owner/name", or ErrNotFound.
 func (r *Reader) RepoState(ctx context.Context, fullName string) (RepoState, error) {
-	return lookup(ctx, r.db, fmt.Sprintf("repository %q", fullName), func(scan scanFunc) (RepoState, error) {
+	return lookup(r.db(ctx), fmt.Sprintf("repository %q", fullName), func(scan scanFunc) (RepoState, error) {
 		var (
 			s      RepoState
 			of     Repo
@@ -37,12 +37,12 @@ func (r *Reader) RepoState(ctx context.Context, fullName string) (RepoState, err
 
 // Stars is how many have starred a repository, whoever can read it: for the
 // star webhook's rule, as StarredBy.
-func (r *Reader) Stars(ctx context.Context, repo string) (int, error) {
-	return value[int](ctx, r.db, `SELECT count(*) FROM stars WHERE repo_id = `+repoIDOf, key(repo))
+func (r *Reader) Stars(ctx context.Context, repo string) int {
+	return statedb.One[int](r.db(ctx), `SELECT count(*) FROM stars WHERE repo_id = `+repoIDOf, key(repo))
 }
 
 // StarredBy are the IDs of the repositories a user has starred, in order,
 // whoever can read them: for the star webhook's rule.
-func (r *Reader) StarredBy(ctx context.Context, login string) ([]int64, error) {
-	return queryAll(ctx, r.db, statedb.Column[int64], `SELECT repo_id FROM stars WHERE user_id = `+userIDOf+` ORDER BY repo_id`, key(login))
+func (r *Reader) StarredBy(ctx context.Context, login string) []int64 {
+	return statedb.All(r.db(ctx), statedb.Column[int64], `SELECT repo_id FROM stars WHERE user_id = `+userIDOf+` ORDER BY repo_id`, key(login))
 }

@@ -95,10 +95,7 @@ func (s *service) standing(ctx context.Context, u orgdb.Account, org string) (or
 // invitation rate limit: invitation-type changes in the last 24 hours on the
 // simulated clock (orgdomain.InvitationLimitsSet), and the limit.
 func (s *service) overInvitationLimit(ctx context.Context, o orgdb.Org) (bool, int, error) {
-	used, limit, err := s.reader.InvitationBudget(ctx, o.ID)
-	if err != nil {
-		return false, 0, fmt.Errorf("invitation budget: %w", err)
-	}
+	used, limit := s.reader.InvitationBudget(ctx, o.ID)
 	return used >= limit, limit, nil
 }
 
@@ -107,11 +104,7 @@ func (s *service) overInvitationLimit(ctx context.Context, o orgdb.Org) (bool, i
 // removing a member, believed) and the twin doesn't model: every domain
 // keys a repository by name, and none deletes one as an effect.
 func (s *service) noFork(ctx context.Context, x *exchange, o orgdb.Org, u orgdb.Account) error {
-	has, err := s.reader.HasPrivateForkOf(ctx, o.ID, u.ID)
-	if err != nil {
-		return fmt.Errorf("forks: %w", err)
-	}
-	if has {
+	if s.reader.HasPrivateForkOf(ctx, o.ID, u.ID) {
 		return x.notImplemented("removing a user who has forks of the organization's private repositories (GitHub deletes them)")
 	}
 	return nil
@@ -595,11 +588,7 @@ func (s *service) OrgsRemoveOutsideCollaborator(ctx context.Context, params oas.
 	} else if ok && m.State == orgdb.StateActive {
 		return nil, x.fail(http.StatusUnprocessableEntity, msgOutsideIsMember)
 	}
-	outside, err := s.reader.HasOrgRepoAccess(ctx, o.ID, u.ID)
-	switch {
-	case err != nil:
-		return nil, fmt.Errorf("outside collaborator: %w", err)
-	case !outside:
+	if !s.reader.HasOrgRepoAccess(ctx, o.ID, u.ID) {
 		return &oas.OrgsRemoveOutsideCollaboratorNoContent{}, nil
 	}
 	if err := s.noFork(ctx, x, o, u); err != nil {

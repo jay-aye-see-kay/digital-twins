@@ -2,7 +2,6 @@ package webhook
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -57,10 +56,7 @@ const (
 func push(known []write.Payload) Family {
 	causes := refCauses(known, func(c *Cause, repo string, was, now prdb.PushState) []Notice {
 		return pushes(c.Write.Type(), prdomain.WrittenTogether(c.Write.Payload), was, now, func(ctx context.Context) (prdb.PushState, error) {
-			last, _, err := c.Pulls.LatestPush(ctx, repo) // which is this write's
-			if err != nil {
-				return last.Was, fmt.Errorf("before a push: %w", err)
-			}
+			last, _ := c.Pulls.LatestPush(ctx, repo) // which is this write's
 			return last.Was, nil
 		})
 	}, groupPushes)
@@ -72,10 +68,7 @@ func push(known []write.Payload) Family {
 		if !Subscribed(h, c.event) {
 			return nil // documented: "no test POST will be generated"
 		}
-		n, err := TestPush(ctx, c.Pulls, p.Repo, h)
-		if err != nil {
-			return err
-		}
+		n := TestPush(ctx, c.Pulls, p.Repo, h)
 		n.To = to
 		return c.Owe(ctx, n)
 	})
@@ -86,30 +79,27 @@ func push(known []write.Payload) Family {
 // owes it, but for its audience: "the latest push to the current repository"
 // (documented), of any branch or tag, by whoever pushed it. It is Withheld where
 // no document says which that is.
-func TestPush(ctx context.Context, pulls *prdb.Reader, repo string, h orgdb.OwnWebhook) (Notice, error) {
+func TestPush(ctx context.Context, pulls *prdb.Reader, repo string, h orgdb.OwnWebhook) Notice {
 	if !h.Active {
-		return Notice{Withheld: testInactive}, nil
+		return Notice{Withheld: testInactive}
 	}
-	last, ok, err := pulls.LatestPush(ctx, repo)
-	if err != nil {
-		return Notice{}, fmt.Errorf("test push: %w", err)
-	}
+	last, ok := pulls.LatestPush(ctx, repo)
 	if !ok {
-		return Notice{Withheld: testNoPush}, nil
+		return Notice{Withheld: testNoPush}
 	}
 	refs, sent := movedRefs(last.Was, last.Now), pushes(last.Type, last.Together, last.Was, last.Now, asBefore(last.Was))
 	switch {
 	case last.Together != nil:
-		return Notice{Withheld: testSeveral}, nil
+		return Notice{Withheld: testSeveral}
 	case len(sent) == 1 && sent[0].Withheld != "":
-		return Notice{Withheld: testWithheld + sent[0].Withheld}, nil
+		return Notice{Withheld: testWithheld + sent[0].Withheld}
 	case len(refs) > 1:
-		return Notice{Withheld: testSeveral}, nil
+		return Notice{Withheld: testSeveral}
 	case len(sent) == 0: // pushes leaves out a group's branch alone
-		return Notice{Withheld: testGroup}, nil
+		return Notice{Withheld: testGroup}
 	}
 	sent[0].Sender = last.Actor
-	return sent[0], nil
+	return sent[0]
 }
 
 // movedRefs are the refs that differ between two states, by name.
@@ -144,10 +134,7 @@ func refsMoved(owes refRule) Rule {
 		if err != nil {
 			return err
 		}
-		was, now, err := c.Pulls.RefsMoved(ctx, repo, c.Write.Seq)
-		if err != nil {
-			return fmt.Errorf("%s: %w", c.event, err)
-		}
+		was, now := c.Pulls.RefsMoved(ctx, repo, c.Write.Seq)
 		for _, n := range owes(c, repo, was, now) {
 			if err := c.oweIn(ctx, repo, n); err != nil {
 				return err

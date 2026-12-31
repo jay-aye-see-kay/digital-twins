@@ -81,26 +81,17 @@ func schemaTables(t *testing.T) []schemaTable {
 	})
 	p.Bind(prtest.Start)
 	ctx := t.Context()
-	db, err := p.Read(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tables, err := statedb.QueryAll(ctx, db, func(r *sql.Rows) (schemaTable, error) {
+	db := p.Read(ctx)
+	tables := statedb.All(db, func(r *sql.Rows) (schemaTable, error) {
 		var tb schemaTable
 		return tb, r.Scan(&tb.name, &tb.sql)
 	}, `SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
-	if err != nil {
-		t.Fatal(err)
-	}
 	for i := range tables {
 		// seq 0 is a key's first column: a composite key is one row here.
-		tables[i].fks, err = statedb.QueryAll(ctx, db, func(r *sql.Rows) (foreignKey, error) {
+		tables[i].fks = statedb.All(db, func(r *sql.Rows) (foreignKey, error) {
 			var k foreignKey
 			return k, r.Scan(&k.parent, &k.from, &k.onDelete)
 		}, `SELECT "table", "from", on_delete FROM pragma_foreign_key_list(?) WHERE seq = 0 ORDER BY id`, tables[i].name)
-		if err != nil {
-			t.Fatal(err)
-		}
 	}
 	return tables
 }

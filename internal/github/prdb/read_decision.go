@@ -3,9 +3,6 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"fmt"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // ReviewDecision is the pull request's reviewDecision, as the reviews system
@@ -16,10 +13,7 @@ import (
 // difference, whether they read another isn't known: prdomain.ErrRulesetUnmodelled
 // (R161).
 func (r *Reader) ReviewDecision(ctx context.Context, v Viewer, pullID int64) (*string, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requirePull(ctx, pullID)
 	if err != nil {
 		return nil, err
@@ -28,9 +22,7 @@ func (r *Reader) ReviewDecision(ctx context.Context, v Viewer, pullID int64) (*s
 		decision sql.NullString
 		base     string
 	)
-	if err := e.db.QueryRowContext(ctx, `SELECT review_decision, base_branch FROM pulls WHERE id = ?`, pullID).Scan(&decision, &base); err != nil {
-		return nil, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
+	e.db.Row(`SELECT review_decision, base_branch FROM pulls WHERE id = ?`, []any{pullID}, &decision, &base)
 	if err := e.exemptDecision(ctx, ref, base, decision.String); err != nil {
 		return nil, err
 	}

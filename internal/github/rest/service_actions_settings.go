@@ -2,7 +2,6 @@ package rest
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -48,11 +47,7 @@ func (s *service) repoActionsSettings(ctx context.Context, x *exchange, owner, n
 	if err != nil {
 		return orgdb.ActionsSettings{}, err
 	}
-	now, err := s.reader.ActionsSettings(ctx, r.ID)
-	if err != nil {
-		return now, fmt.Errorf("actions settings: %w", err)
-	}
-	return now, nil
+	return s.reader.ActionsSettings(ctx, r.ID), nil
 }
 
 func (s *service) orgActionsSettings(ctx context.Context, x *exchange, org string) (orgdb.ActionsSettings, error) {
@@ -60,11 +55,7 @@ func (s *service) orgActionsSettings(ctx context.Context, x *exchange, org strin
 	if err != nil {
 		return orgdb.ActionsSettings{}, err
 	}
-	now, err := s.reader.OrgActionsSettings(ctx, o.ID)
-	if err != nil {
-		return now, fmt.Errorf("actions settings: %w", err)
-	}
-	return now, nil
+	return s.reader.OrgActionsSettings(ctx, o.ID), nil
 }
 
 func retention(now orgdb.ActionsSettings) *oas.ActionsArtifactAndLogRetentionResponse {

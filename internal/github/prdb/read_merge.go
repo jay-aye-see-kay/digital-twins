@@ -29,19 +29,13 @@ type MergeRequest struct {
 // MergeRequest is the asynchronous merge request uuid of p, a pull request
 // the viewer has read: ErrNotFound if p has none by that UUID.
 func (r *Reader) MergeRequest(ctx context.Context, v Viewer, p Pull, uuid string) (MergeRequest, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return MergeRequest{}, err
-	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (MergeRequest, error) {
+	e := r.env(ctx, v)
+	rows := statedb.All(e.db, func(rows *sql.Rows) (MergeRequest, error) {
 		var m MergeRequest
 		return m, rows.Scan(&m.UUID, &m.Requester, &m.Method, &m.Action, &m.ExpectedHeadSHA, &m.BypassRules, &m.MergeCommitSHA, statedb.ScanTime(&m.At))
 	}, `SELECT m.uuid, a.login, m.method, m.action, m.expected_head_sha, m.bypass_rules, COALESCE(m.merge_commit_sha, ''), m.at
 		FROM merge_requests m JOIN actors a ON a.id = m.requester_id
 		WHERE m.pull_id = ? AND m.uuid = ?`, p.ID, uuid)
-	if err != nil {
-		return MergeRequest{}, err
-	}
 	if len(rows) == 0 {
 		return MergeRequest{}, ErrNotFound
 	}

@@ -3,7 +3,6 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
@@ -94,34 +93,21 @@ func (a ReleaseAsset) NodeID() string { return ids.NodeInRepo(ids.ReleaseAsset, 
 const releaseAssetColumns = `a.id, a.repo_id, a.release_id, a.name, a.label, a.content_type, a.digest, a.size, a.download_count, a.uploader_id, a.created_at, a.updated_at`
 
 type releaseAssetRow struct {
-	a                ReleaseAsset
-	label            sql.NullString
-	digest           string
-	uploader         int64
-	created, updated string
+	a        ReleaseAsset
+	uploader int64
 }
 
 func scanReleaseAssetRow(scan func(dest ...any) error) (releaseAssetRow, error) {
 	var x releaseAssetRow
 	a := &x.a
-	err := scan(&a.ID, &a.RepoID, &a.ReleaseID, &a.Name, &x.label, &a.ContentType, &x.digest, &a.Size, &a.DownloadCount, &x.uploader, &x.created, &x.updated)
+	err := scan(&a.ID, &a.RepoID, &a.ReleaseID, &a.Name, &a.Label, &a.ContentType, &a.Digest, &a.Size, &a.DownloadCount, &x.uploader, statedb.ScanTime(&a.CreatedAt), statedb.ScanTime(&a.UpdatedAt))
 	return x, err
 }
 
-func (e *env) releaseAsset(ctx context.Context, x releaseAssetRow) (ReleaseAsset, error) {
+func (e *env) releaseAsset(ctx context.Context, x releaseAssetRow) ReleaseAsset {
 	a := x.a
-	a.Label, a.Digest = optional(x.label), digest.Digest(x.digest)
-	var err error
-	if a.CreatedAt, err = parseTime(x.created, "release asset created_at", a.ID); err != nil {
-		return ReleaseAsset{}, err
-	}
-	if a.UpdatedAt, err = parseTime(x.updated, "release asset updated_at", a.ID); err != nil {
-		return ReleaseAsset{}, err
-	}
-	if a.Uploader, err = e.account(ctx, x.uploader); err != nil {
-		return ReleaseAsset{}, err
-	}
-	return a, nil
+	a.Uploader = e.account(ctx, x.uploader)
+	return a
 }
 
 // ReleaseAssets lists the assets of a release that the viewer can see, a
@@ -132,10 +118,7 @@ func (r *Reader) ReleaseAssets(ctx context.Context, v Viewer, repoID, release in
 	if _, err := r.Release(ctx, v, repoID, release); err != nil {
 		return none, err
 	}
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return none, err
-	}
+	e := r.env(ctx, v)
 	spec := statedb.Spec[releaseAssetRow]{
 		Select: releaseAssetColumns, From: `FROM release_assets a`, Where: []string{`a.release_id = ?`}, Args: []any{release},
 		ID: `a.id`, Page: page, Scan: scanReleaseAssetRow,
@@ -143,15 +126,13 @@ func (r *Reader) ReleaseAssets(ctx context.Context, v Viewer, repoID, release in
 	if name != nil {
 		spec.Where, spec.Args = append(spec.Where, `a.name = ?`), append(spec.Args, *name)
 	}
-	rows, err := statedb.Paginate(ctx, e.db, spec)
+	rows, err := statedb.Paginate(e.db, spec)
 	if err != nil {
 		return none, fmt.Errorf("list release assets: %w", err)
 	}
 	out := statedb.Paged[ReleaseAsset]{Items: make([]ReleaseAsset, len(rows.Items)), Cursors: rows.Cursors, Total: rows.Total, PageInfo: rows.PageInfo}
 	for i, x := range rows.Items {
-		if out.Items[i], err = e.releaseAsset(ctx, x); err != nil {
-			return none, err
-		}
+		out.Items[i] = e.releaseAsset(ctx, x)
 	}
 	return out, nil
 }
@@ -159,15 +140,9 @@ func (r *Reader) ReleaseAssets(ctx context.Context, v Viewer, repoID, release in
 // ReleaseAsset is the repository's asset with the ID, of a release the viewer
 // can see, or ErrNotFound.
 func (r *Reader) ReleaseAsset(ctx context.Context, v Viewer, repoID, id int64) (ReleaseAsset, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return ReleaseAsset{}, err
-	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (releaseAssetRow, error) { return scanReleaseAssetRow(rows.Scan) },
+	e := r.env(ctx, v)
+	rows := statedb.All(e.db, func(rows *sql.Rows) (releaseAssetRow, error) { return scanReleaseAssetRow(rows.Scan) },
 		`SELECT `+releaseAssetColumns+` FROM release_assets a WHERE a.repo_id = ? AND a.id = ?`, repoID, id)
-	if err != nil {
-		return ReleaseAsset{}, err
-	}
 	if len(rows) == 0 {
 		// Asked of the repository first, so that one the viewer can't see says no more.
 		if _, err := e.repo(ctx, repoID); err != nil {
@@ -178,7 +153,7 @@ func (r *Reader) ReleaseAsset(ctx context.Context, v Viewer, repoID, id int64) (
 	if _, err := r.Release(ctx, v, repoID, rows[0].a.ReleaseID); err != nil {
 		return ReleaseAsset{}, err
 	}
-	return e.releaseAsset(ctx, rows[0])
+	return e.releaseAsset(ctx, rows[0]), nil
 }
 
 // ReleaseAssetNamed is the asset of a name of a repository's published
@@ -192,19 +167,13 @@ func (r *Reader) ReleaseAssetNamed(ctx context.Context, v Viewer, repoID int64, 
 	if err != nil {
 		return ReleaseAsset{}, err
 	}
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return ReleaseAsset{}, err
-	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (releaseAssetRow, error) { return scanReleaseAssetRow(rows.Scan) },
+	e := r.env(ctx, v)
+	rows := statedb.All(e.db, func(rows *sql.Rows) (releaseAssetRow, error) { return scanReleaseAssetRow(rows.Scan) },
 		`SELECT `+releaseAssetColumns+` FROM release_assets a WHERE a.release_id = ? AND a.name = ?`, rel.ID, name)
-	if err != nil {
-		return ReleaseAsset{}, err
-	}
 	if len(rows) == 0 {
 		return ReleaseAsset{}, fmt.Errorf("%w: asset %q of release %d", ErrNotFound, name, rel.ID)
 	}
-	return e.releaseAsset(ctx, rows[0])
+	return e.releaseAsset(ctx, rows[0]), nil
 }
 
 // ReleaseAssetFile is what a link to an asset leads to: its digest, its name
@@ -219,20 +188,10 @@ type ReleaseAssetFile struct {
 
 // ReleaseAssetFile is the file of an asset by its ID.
 func (r *Reader) ReleaseAssetFile(ctx context.Context, id int64) (ReleaseAssetFile, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return ReleaseAssetFile{}, fmt.Errorf("read release assets: %w", err)
-	}
 	var f ReleaseAssetFile
-	var d string
-	err = db.QueryRowContext(ctx, `SELECT o.login || '/' || rp.name, a.name, a.digest FROM release_assets a JOIN repos rp ON rp.id = a.repo_id
-		JOIN actors o ON o.id = rp.owner_id WHERE a.id = ?`, id).Scan(&f.Repo, &f.Name, &d)
-	if errors.Is(err, sql.ErrNoRows) {
+	if !r.p.Read(ctx).Get(`SELECT o.login || '/' || rp.name, a.name, a.digest FROM release_assets a JOIN repos rp ON rp.id = a.repo_id
+		JOIN actors o ON o.id = rp.owner_id WHERE a.id = ?`, []any{id}, &f.Repo, &f.Name, &f.Digest) {
 		return ReleaseAssetFile{}, fmt.Errorf("%w: release asset %d", ErrNotFound, id)
 	}
-	if err != nil {
-		return ReleaseAssetFile{}, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
-	f.Digest = digest.Digest(d)
 	return f, nil
 }

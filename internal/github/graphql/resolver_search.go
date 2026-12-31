@@ -198,11 +198,7 @@ func (r *Resolver) searchRepos(ctx context.Context, a connArgs, query string) (*
 	if err != nil {
 		return nil, searchFault(err)
 	}
-	flagged, err := r.reader.Flagged(ctx, string(v))
-	if err != nil {
-		return nil, fmt.Errorf("search repositories: %w", err)
-	}
-	if flagged {
+	if r.reader.Flagged(ctx, string(v)) {
 		return nil, notImplementedArg("search(type: REPOSITORY) as a flagged user")
 	}
 	for _, sc := range parsed.Scopes {
@@ -238,10 +234,7 @@ func (r *Resolver) searchUsers(ctx context.Context, a connArgs, query string) (*
 	if err != nil {
 		return nil, searchFault(err)
 	}
-	all, err := r.reader.SearchableAccounts(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("search users: %w", err)
-	}
+	all := r.reader.SearchableAccounts(ctx)
 	found := slices.DeleteFunc(all, func(d orgdb.SearchAccount) bool { return !parsed.Match(d) })
 	sort, order := parsed.Sort()
 	search.SortUsers(found, sort, order)

@@ -3,7 +3,6 @@ package rest
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -303,10 +302,7 @@ func (s *service) ReposDelete(ctx context.Context, params oas.ReposDeleteParams)
 	if err := x.requireScope(needAdmin, "delete_repo"); err != nil {
 		return nil, err
 	}
-	forks, err := s.reader.ForkCount(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("fork count: %w", err)
-	}
+	forks := s.reader.ForkCount(ctx, r.ID)
 	if forks > 0 {
 		// What becomes of the forks isn't modelled (orgdomain.RepoDeleted).
 		return nil, x.notImplemented("deleting a repository with forks")

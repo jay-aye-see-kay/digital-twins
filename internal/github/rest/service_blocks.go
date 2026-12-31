@@ -79,10 +79,7 @@ func (s *service) blockedPage(ctx context.Context, x *exchange, blockerID int64,
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.Blocked(ctx, blockerID)
-	if err != nil {
-		return nil, fmt.Errorf("blocks: %w", err)
-	}
+	all := s.reader.Blocked(ctx, blockerID)
 	args := p.args()
 	from, to := min(args.Offset, len(all)), min(args.Offset+args.Size, len(all))
 	x.pageLink = x.link(path, p, len(all))
@@ -93,11 +90,7 @@ func (s *service) blockedPage(ctx context.Context, x *exchange, blockerID int64,
 // not or if there is no such user (captured: the 404, org-users; the 204
 // believed from GitHub's description).
 func (s *service) checkBlocked(ctx context.Context, x *exchange, blockerID int64, login string) error {
-	blocked, err := s.reader.IsBlocked(ctx, blockerID, login)
-	if err != nil {
-		return fmt.Errorf("block: %w", err)
-	}
-	if !blocked {
+	if !s.reader.IsBlocked(ctx, blockerID, login) {
 		return x.notFound()
 	}
 	return nil
@@ -182,11 +175,7 @@ func (s *service) OrgsUnblockUser(ctx context.Context, params oas.OrgsUnblockUse
 // unblocking a user who isn't is a 204 that changes nothing (captured:
 // org-writes blocks-1 005 and 013).
 func (s *service) unblock(ctx context.Context, x *exchange, v auth.Viewer, blockerID int64, blocker, user string) error {
-	blocked, err := s.reader.IsBlocked(ctx, blockerID, user)
-	if err != nil {
-		return fmt.Errorf("block: %w", err)
-	}
-	if !blocked {
+	if !s.reader.IsBlocked(ctx, blockerID, user) {
 		return nil
 	}
 	return s.command(x, v, orgdomain.UserUnblocked{Blocker: blocker, User: user}, refusals{Reference: x.notFound})

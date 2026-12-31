@@ -76,10 +76,7 @@ func (cr commitResolver) History(ctx context.Context, obj *model.Commit, after *
 		return nil, err
 	}
 	v := viewerOf(ctx)
-	shas, err := cr.r.pulls.History(ctx, v, g, c.SHA, f)
-	if err != nil {
-		return nil, fail(err, "Could not resolve to a Repository.")
-	}
+	shas := cr.r.pulls.History(ctx, v, g, c.SHA, f)
 	return serveConn(ctx, prArgs(first, last, after, before, "history"), true,
 		func(p statedb.PageArgs) (statedb.Paged[string], error) {
 			return statedb.PaginatePositions(shas, p)

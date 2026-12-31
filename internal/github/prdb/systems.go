@@ -1,9 +1,7 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
@@ -41,7 +39,7 @@ func runPullGit(tx statedb.Tx, w write.Write, everywhere bool) {
 	for _, p := range pulls {
 		store := stores[p.repoID]
 		if store == nil {
-			store = statedb.Must(loadStore(tx.Context(), tx, p.repoID))
+			store = loadStore(tx.DB, p.repoID)
 			stores[p.repoID] = store
 		}
 		if lag > 0 {
@@ -108,22 +106,11 @@ func shownPatch(f gitmodel.FileDiff) string {
 	return ""
 }
 
-// rowQuerier is a statedb.Tx or a read-only database handle.
-type rowQuerier interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-// fileAt is a file's content in a commit.
-func fileAt(ctx context.Context, q rowQuerier, repoID int64, sha, path string) (content string, ok bool, err error) {
-	err = q.QueryRowContext(ctx, `SELECT b.content FROM git_files f JOIN git_blobs b ON b.sha = f.blob_sha
-		WHERE f.repo_id = ? AND f.sha = ? AND f.path = ?`, repoID, sha, path).Scan(&content)
-	switch {
-	case err == nil:
-		return content, true, nil
-	case errors.Is(err, sql.ErrNoRows):
-		return "", false, nil
-	}
-	return "", false, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
+// fileAt is a file's content in a commit, of which there is none for an empty SHA (no merge base).
+func fileAt(db statedb.DB, repoID int64, sha, path string) (content string, ok bool) {
+	ok = sha != "" && db.Get(`SELECT b.content FROM git_files f JOIN git_blobs b ON b.sha = f.blob_sha
+		WHERE f.repo_id = ? AND f.sha = ? AND f.path = ?`, []any{repoID, sha, path}, &content)
+	return content, ok
 }
 
 // runThreads recomputes, for every open pull request's review threads,
@@ -187,7 +174,7 @@ func refreshThreads(tx statedb.Tx, where string, args []any) {
 // startSide, a range's own), is in no hunk of its file's diff from the merge
 // base to the head.
 func leftDiff(tx statedb.Tx, repoID int64, mergeBase, head, path, side, startSide string, line, start any) bool {
-	fd := statedb.Must(fileDiffOf(tx.Context(), tx, repoID, mergeBase, head, path))
+	fd := fileDiff(tx.DB, repoID, mergeBase, head, path)
 	for i, l := range []any{line, start} {
 		n, ok := l.(int)
 		if !ok {
@@ -230,14 +217,8 @@ func threadNow(tx statedb.Tx, repoID int64, path, side, startSide, origin, head 
 		}
 		return false, line, start
 	}
-	was, okWas, err := fileAt(tx.Context(), tx, repoID, origin, path)
-	if err != nil {
-		panic(err)
-	}
-	now, okNow, err := fileAt(tx.Context(), tx, repoID, head, path)
-	if err != nil {
-		panic(err)
-	}
+	was, okWas := fileAt(tx.DB, repoID, origin, path)
+	now, okNow := fileAt(tx.DB, repoID, head, path)
 	// follow is where a line on side s is now, false if it went.
 	follow := func(s string, n int) (int, bool) {
 		if s == string(prdomain.Left) {

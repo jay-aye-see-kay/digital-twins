@@ -21,10 +21,7 @@ func checkBranchRenamed(db statedb.DB, w write.Write, p prdomain.BranchRenamed) 
 	if err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	tip, err := p.Fits(store)
 	if err != nil {
 		return err
@@ -36,14 +33,8 @@ func checkBranchRenamed(db statedb.DB, w write.Write, p prdomain.BranchRenamed) 
 	if err := queueHoldsDeletion(db, a, p.Branch, "renaming"); err != nil {
 		return err
 	}
-	from, err := layersIn(db, a, p.Branch)
-	if err != nil {
-		return err
-	}
-	to, err := layersIn(db, a, p.NewName)
-	if err != nil {
-		return err
-	}
+	from := layersIn(db, a, p.Branch)
+	to := layersIn(db, a, p.NewName)
 	if awaitsAutoMerge(db, a, p.Branch) {
 		if err := noQueueForAutoMerge(to); err != nil {
 			return err
@@ -61,10 +52,7 @@ func checkBranchRenamed(db statedb.DB, w write.Write, p prdomain.BranchRenamed) 
 // checkRenameUnderRules is what the layers of the branch and of the name it is to have say of its
 // renaming, and what GitHub does with the rule that names it.
 func checkRenameUnderRules(db statedb.DB, a orgdb.RepoAccess, store *gitmodel.Store, p prdomain.BranchRenamed, from, to []prdomain.Layer) error {
-	by, err := ruleActorIn(db, a)
-	if err != nil {
-		return err
-	}
+	by := ruleActorIn(db, a)
 	if err := p.UnlockedFor(by, from); err != nil {
 		return err
 	}
@@ -127,10 +115,7 @@ func checkBranchesMerged(db statedb.DB, w write.Write, p prdomain.BranchesMerged
 	if err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	c, err := prdomain.PlanBranchMerge(store, p, prdomain.ActorIdentity(w.Actor, a.By.ID), w)
 	if err != nil {
 		return err
@@ -142,7 +127,7 @@ func checkBranchesMerged(db statedb.DB, w write.Write, p prdomain.BranchesMerged
 func applyBranchesMerged(tx statedb.Tx, w write.Write, p prdomain.BranchesMerged) {
 	repoID := repoIDOf(tx, p.Repo)
 	merger := actorIDOf(tx, w.Actor)
-	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
+	store := loadStore(tx.DB, repoID)
 	c := statedb.Must(prdomain.PlanBranchMerge(store, p, prdomain.ActorIdentity(w.Actor, merger), w))
 	insertCommit(tx, w, repoID, store, c)
 	moveBranch(tx, w, repoID, p.Base, c.SHA)
@@ -167,14 +152,8 @@ func checkForkSynced(db statedb.DB, w write.Write, p prdomain.ForkSynced) error 
 	if !up.Role.AtLeast(orgdomain.Read) {
 		return fmt.Errorf("%w: %w: %q can't read its upstream", write.ErrInvalid, prdomain.ErrSyncUnmodelled, w.Actor)
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
-	upstream, err := loadStore(db.Context(), db, up.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
+	upstream := loadStore(db, up.ID)
 	tip, err := prdomain.PlanSync(store, upstream, p.Branch)
 	if err != nil {
 		return err
@@ -187,7 +166,7 @@ func checkForkSynced(db statedb.DB, w write.Write, p prdomain.ForkSynced) error 
 func applyForkSynced(tx statedb.Tx, w write.Write, p prdomain.ForkSynced) {
 	repoID := repoIDOf(tx, p.Repo)
 	parentID := statedb.One[int64](tx.DB, `SELECT parent_id FROM repos WHERE id = ?`, repoID)
-	upstream := statedb.Must(loadStore(tx.Context(), tx, parentID))
+	upstream := loadStore(tx.DB, parentID)
 	tip, ok := upstream.Tip(p.Branch)
 	if !ok {
 		panic(fmt.Sprintf("upstream branch %q of repository %d has no tip", p.Branch, parentID))
@@ -203,10 +182,7 @@ func checkCommitReverted(db statedb.DB, w write.Write, p prdomain.CommitReverted
 	if err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	if err := p.Fits(store); err != nil {
 		return err
 	}
@@ -228,7 +204,7 @@ func checkCommitReverted(db statedb.DB, w write.Write, p prdomain.CommitReverted
 func applyCommitReverted(tx statedb.Tx, w write.Write, p prdomain.CommitReverted) {
 	repoID := repoIDOf(tx, p.Repo)
 	reverter := actorIDOf(tx, w.Actor)
-	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
+	store := loadStore(tx.DB, repoID)
 	c := statedb.Must(prdomain.PlanRevert(store, p, prdomain.ActorIdentity(w.Actor, reverter), w))
 	insertCommit(tx, w, repoID, store, c)
 	moveBranch(tx, w, repoID, p.Branch, c.SHA)

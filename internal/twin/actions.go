@@ -8,7 +8,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Actions is what the control plane shows of the workflow runs that the twin starts.
@@ -23,13 +22,10 @@ type Actions struct {
 }
 
 // Actions reads it. Only use it inside Exclusive.
-func (t *Twin) Actions(ctx context.Context) (out Actions, err error) {
-	err = t.Ask(ctx, func(db statedb.DB) error {
-		out.Starts, out.Repositories = orgdb.RunSwitches(db)
-		out.NotStarted, out.Standing = prdb.NotStarted(db), prdb.StandingDismissals(db)
-		return nil
-	})
-	return out, err
+func (t *Twin) Actions(ctx context.Context) Actions {
+	db := t.state.Read(ctx)
+	starts, repos := orgdb.RunSwitches(db)
+	return Actions{Starts: starts, Repositories: repos, NotStarted: prdb.NotStarted(db), Standing: prdb.StandingDismissals(db)}
 }
 
 // RunnerRules are the endpoints of control.RunnersPath: rules that run GitHub Actions' jobs

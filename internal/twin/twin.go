@@ -18,9 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/domains"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pkgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
@@ -105,9 +103,6 @@ type Twin struct {
 	pulls  *prdb.Reader
 	// packages reads the packages (card 201).
 	packages *pkgdb.Reader
-	faults   *faults.Reader
-	// consistency reads the consistency settings (card 023).
-	consistency *consistency.Reader
 	// outbox sends the webhook deliveries, nil without a renderer.
 	outbox *webhook.Outbox
 	// feed reads the events feed, nil without a renderer.
@@ -147,8 +142,6 @@ func (t *Twin) around(cfg Config) (all []statedb.Around, err error) {
 	t.reader = orgdb.NewReader(p)
 	t.pulls = prdb.NewReader(p, t.reader)
 	t.packages = pkgdb.NewReader(p)
-	t.faults = faults.NewReader(p)
-	t.consistency = consistency.NewReader(p)
 	world := webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}
 	if cfg.Feed != nil {
 		if t.feed, err = feed.New(p, world, cfg.Feed); err != nil {

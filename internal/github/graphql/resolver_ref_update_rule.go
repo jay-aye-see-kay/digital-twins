@@ -163,11 +163,7 @@ func (r *Resolver) writesContents(ctx context.Context, repo orgdb.Repo) (bool, e
 		}
 		return covers, nil
 	}
-	blocked, err := r.reader.IsBlocked(ctx, repo.Owner.ID, string(v))
-	if err != nil {
-		return false, fmt.Errorf("twin: checking repository owner block: %w", err)
-	}
-	if blocked {
+	if r.reader.IsBlocked(ctx, repo.Owner.ID, string(v)) {
 		return false, viewerNI(ctx, "for a viewer the repository's owner blocked")
 	}
 	return true, nil

@@ -62,7 +62,7 @@ func scanAccountAnd(scan scanFunc, extra ...any) (Account, error) {
 
 // account runs one lookup of an account by a condition on actors a.
 func (r *Reader) account(ctx context.Context, what, cond string, arg any) (Account, error) {
-	return lookup(ctx, r.db, what, scanAccount, `SELECT `+accountColumns+` FROM actors a WHERE `+cond, arg)
+	return lookup(r.db(ctx), what, scanAccount, `SELECT `+accountColumns+` FROM actors a WHERE `+cond, arg)
 }
 
 // User returns the user with the login, or ErrNotFound: an organisation's
@@ -91,6 +91,11 @@ func (r *Reader) AccountByID(ctx context.Context, id int64, kinds ...string) (Ac
 		return Account{}, fmt.Errorf("%w: account %d", ErrNotFound, id)
 	}
 	return a, err
+}
+
+// AccountOf is the account that a row has the ID of, which is there: accounts don't go.
+func (r *Reader) AccountOf(ctx context.Context, id int64) Account {
+	return statedb.Must(r.account(ctx, "", `a.id = ?`, id))
 }
 
 // Org is an organisation as a viewer sees it.
@@ -244,7 +249,7 @@ func scanOrg(scan scanFunc) (Org, error) {
 }
 
 func (r *Reader) org(ctx context.Context, v Viewer, what, cond string, arg any) (Org, error) {
-	return lookup(ctx, r.db, what, scanOrg, `SELECT `+orgColumns+orgFrom+` WHERE `+cond, key(string(v)), key(string(v)), arg)
+	return lookup(r.db(ctx), what, scanOrg, `SELECT `+orgColumns+orgFrom+` WHERE `+cond, key(string(v)), key(string(v)), arg)
 }
 
 // Org returns the organisation with the login, or ErrNotFound. Every viewer
@@ -278,7 +283,7 @@ func (r *Reader) UserOrgs(ctx context.Context, v Viewer, user string, page state
 		Args:       []any{key(user), key(string(v)), key(string(v))},
 		ID:         accountID, Page: page, Scan: scanOrg,
 	}
-	return paginate(ctx, r, spec)
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // PublicOrgs lists the organisations a user is a public, active member of,
@@ -300,21 +305,18 @@ func (r *Reader) PublicOrgs(ctx context.Context, v Viewer, user string, page sta
 		Args:       []any{key(user)},
 		ID:         accountID, Page: page, Scan: scanOrg,
 	}
-	return paginate(ctx, r, spec)
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // AllOrgs is GitHub's list of every organisation, in the order of their IDs,
 // from the first with an ID above since: at most limit of them, and whether
 // there are more.
-func (r *Reader) AllOrgs(ctx context.Context, since int64, limit int) ([]Account, bool, error) {
-	rows, err := queryAll(ctx, r.db, byRow(scanAccount),
+func (r *Reader) AllOrgs(ctx context.Context, since int64, limit int) ([]Account, bool) {
+	rows := statedb.All(r.db(ctx), byRow(scanAccount),
 		`SELECT `+accountColumns+` FROM actors a WHERE a.kind = 'Organization' AND a.id > ? ORDER BY a.id LIMIT ?`,
 		since, limit+1)
-	if err != nil {
-		return nil, false, fmt.Errorf("list all organisations: %w", err)
-	}
 	if len(rows) > limit {
-		return rows[:limit], true, nil
+		return rows[:limit], true
 	}
-	return rows, false, nil
+	return rows, false
 }

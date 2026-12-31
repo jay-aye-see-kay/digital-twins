@@ -24,37 +24,23 @@ type PushedRef struct{ Ref, Old, New string }
 // moved, that one too. repo is as the viewer sees it. It reads the rulesets
 // themselves, not branch_layers, which has no row for a branch that is gone.
 func (r *Reader) Bypassed(ctx context.Context, v Viewer, repo orgdb.Repo, p PushedRef, all []PushedRef) ([]prdomain.Violation, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
+	e := r.env(ctx, v)
+	layers := rulesetLayers(e.db, repo.ID, repo.DefaultBranch, p.Ref)
+	if len(layers) == 0 {
+		return nil, nil
 	}
-	layers, err := rulesetLayers(ctx, e.db, repo.ID, repo.DefaultBranch, p.Ref)
-	if err != nil || len(layers) == 0 {
-		return nil, err
-	}
-	a, err := e.ruleActor(ctx, v, repo)
-	if err != nil {
-		return nil, err
-	}
+	a := e.ruleActor(ctx, v, repo)
 	if strings.HasPrefix(p.Ref, gitmodel.TagsPrefix) {
-		store, err := loadStore(ctx, e.db, repo.ID)
-		if err != nil {
-			return nil, err
-		}
+		store := loadStore(e.db, repo.ID)
 		return prdomain.Bypassed(a, layers, prdomain.TagChange(store, p.Old, p.New, tipsBefore(store, all)))
 	}
 	c := prdomain.BranchChange{Kind: prdomain.BranchDeletion}
 	if p.New != "" {
 		c.Kind = prdomain.BranchCreation
-		if c.Checks, err = e.layerChecks(ctx, repo.ID, layers, p.New); err != nil {
-			return nil, err
-		}
+		c.Checks = e.layerChecks(ctx, repo.ID, layers, p.New)
 	}
 	if p.New != "" && (p.Old != "" || prdomain.AsksOf(layers).Signatures) {
-		store, err := loadStore(ctx, e.db, repo.ID)
-		if err != nil {
-			return nil, err
-		}
+		store := loadStore(e.db, repo.ID)
 		if p.Old != "" {
 			c.Kind = prdomain.BranchUpdate
 			c = c.Brings(store, p.Old, p.New)
@@ -87,32 +73,20 @@ func tipsBefore(store *gitmodel.Store, pushed []PushedRef) []string {
 // answer to a rename says whether the branch is protected, which isn't known then
 // (R18). False where a ruleset doesn't let them rename it, which the check
 // refuses.
-func (r *Reader) RenameLeavesRuleset(ctx context.Context, v Viewer, repo orgdb.Repo, from, to string) (bool, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return false, err
-	}
-	a, err := e.ruleActor(ctx, v, repo)
-	if err != nil {
-		return false, err
-	}
-	was, err := rulesetLayers(ctx, e.db, repo.ID, repo.DefaultBranch, gitmodel.HeadsPrefix+from)
-	if err != nil {
-		return false, err
-	}
+func (r *Reader) RenameLeavesRuleset(ctx context.Context, v Viewer, repo orgdb.Repo, from, to string) bool {
+	e := r.env(ctx, v)
+	a := e.ruleActor(ctx, v, repo)
+	was := rulesetLayers(e.db, repo.ID, repo.DefaultBranch, gitmodel.HeadsPrefix+from)
 	if repo.DefaultBranch == from {
 		repo.DefaultBranch = to
 	}
-	now, err := rulesetLayers(ctx, e.db, repo.ID, repo.DefaultBranch, gitmodel.HeadsPrefix+to)
-	if err != nil {
-		return false, err
-	}
+	now := rulesetLayers(e.db, repo.ID, repo.DefaultBranch, gitmodel.HeadsPrefix+to)
 	held := func(l prdomain.Layer) bool {
 		return prdomain.WhoPasses(a, l, prdomain.BlockUpdate, false) != prdomain.Skipped
 	}
 	if len(now) == 0 || slices.ContainsFunc(append(was, now...), held) {
-		return false, nil
+		return false
 	}
-	patterns, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT pattern FROM branch_rules WHERE repo_id = ?`, repo.ID)
-	return !slices.ContainsFunc(patterns, func(p string) bool { return p == from || prdomain.MatchesBranch(p, to) }), err
+	patterns := statedb.All(e.db, statedb.Column[string], `SELECT pattern FROM branch_rules WHERE repo_id = ?`, repo.ID)
+	return !slices.ContainsFunc(patterns, func(p string) bool { return p == from || prdomain.MatchesBranch(p, to) })
 }

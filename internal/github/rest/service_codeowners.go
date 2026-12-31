@@ -40,10 +40,7 @@ func (s *service) ReposCodeownersErrors(ctx context.Context, params oas.ReposCod
 	if err != nil {
 		return nil, x.ownersError(err)
 	}
-	found, err := owners.Errors()
-	if err != nil {
-		return nil, x.ownersError(err)
-	}
+	found := owners.Errors()
 	out := &oas.CodeownersErrors{Errors: make([]oas.CodeownersErrorsErrorsItem, len(found))}
 	for i, e := range found {
 		out.Errors[i] = oas.CodeownersErrorsErrorsItem{

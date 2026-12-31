@@ -44,10 +44,7 @@ func branchProtectionRule() Family {
 			return nil, c.oweIn(ctx, p.Repo, Notice{Action: deleted, About: AboutRule{ID: was.ID}})
 		}),
 		prdomain.TypeBranchRenamed: before(func(ctx context.Context, c *Cause, p prdomain.BranchRenamed) (After, error) {
-			_, ruled, err := c.Pulls.RuleState(ctx, p.Repo, p.Branch)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", c.event, err)
-			}
+			_, ruled := c.Pulls.RuleState(ctx, p.Repo, p.Branch)
 			if !ruled {
 				return nil, nil
 			}
@@ -60,12 +57,9 @@ func branchProtectionRule() Family {
 
 // ruleOf is a rule there is, by its pattern.
 func (c *Cause) ruleOf(ctx context.Context, repo, pattern string) (prdb.BranchRule, error) {
-	r, ok, err := c.Pulls.RuleState(ctx, repo, pattern)
-	if err == nil && !ok {
-		err = prdb.ErrNotFound
-	}
-	if err != nil {
-		return prdb.BranchRule{}, fmt.Errorf("%s: the rule for %q of %s: %w", c.event, pattern, repo, err)
+	r, ok := c.Pulls.RuleState(ctx, repo, pattern)
+	if !ok {
+		return prdb.BranchRule{}, fmt.Errorf("%w: %s: no rule for %q of %s", ErrRule, c.event, pattern, repo)
 	}
 	return r, nil
 }

@@ -135,10 +135,7 @@ func (s *service) AppsGetAuthenticated(ctx context.Context) (oas.NilIntegration,
 	if err != nil {
 		return oas.NilIntegration{}, err
 	}
-	ins, err := s.reader.AppInstallations(ctx, a.Slug)
-	if err != nil {
-		return oas.NilIntegration{}, fmt.Errorf("installations: %w", err)
-	}
+	ins := s.reader.AppInstallations(ctx, a.Slug)
 	n := len(ins)
 	out, err := represented[oas.Integration](s.appObj(x, a, &n))
 	if err != nil {
@@ -192,10 +189,7 @@ func (s *service) AppsListInstallations(ctx context.Context, params oas.AppsList
 	if err != nil {
 		return nil, err
 	}
-	ins, err := s.reader.AppInstallations(ctx, a.Slug)
-	if err != nil {
-		return nil, fmt.Errorf("installations: %w", err)
-	}
+	ins := s.reader.AppInstallations(ctx, a.Slug)
 	page := window(ins, p)
 	out := make([]oas.Installation, len(page))
 	for i, in := range page {
@@ -347,10 +341,7 @@ func (s *service) OrgsListAppInstallations(ctx context.Context, params oas.OrgsL
 	if err != nil {
 		return nil, err
 	}
-	ins, err := s.reader.OrgInstallations(ctx, o.Login)
-	if err != nil {
-		return nil, fmt.Errorf("installations: %w", err)
-	}
+	ins := s.reader.OrgInstallations(ctx, o.Login)
 	page := window(ins, p)
 	objs := make([]*obj, len(page))
 	for i, in := range page {
@@ -434,10 +425,7 @@ func (s *service) tokenAsk(ctx context.Context, x *exchange, in orgdb.Installati
 	if !req.Set {
 		return nil, nil, nil
 	}
-	byName, err := s.reader.InstallationRepoIDs(ctx, in.ID)
-	if err != nil {
-		return nil, nil, fmt.Errorf("installation repositories: %w", err)
-	}
+	byName := s.reader.InstallationRepoIDs(ctx, in.ID)
 	var repos []string
 	seen := map[int64]bool{}
 	add := func(name string, id int64) {

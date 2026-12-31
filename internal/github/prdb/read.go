@@ -37,11 +37,6 @@ var ErrNotFound = orgdb.ErrNotFound
 // differs from its 404 for an unknown ID (captured 2026-12-02, review-extras).
 var ErrHidden = errors.New("pending, and not the viewer's")
 
-// ErrInconsistent means the state holds something its own rules forbid
-// (a review comment on a line that is in no diff): a bug, never answered with
-// a default.
-var ErrInconsistent = errors.New("inconsistent state")
-
 // Viewer is who is reading, as the organisation module defines it.
 type Viewer = orgdb.Viewer
 
@@ -456,30 +451,21 @@ type commitKey struct {
 	sha  string
 }
 
-func (r *Reader) env(ctx context.Context, v Viewer) (*env, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read pull requests: %w", err)
-	}
+func (r *Reader) env(ctx context.Context, v Viewer) *env {
+	db := r.p.Read(ctx)
 	e := memoOf(ctx).env(ctx, r, v)
 	e.r, e.v, e.db = r, v, db
-	return e, nil
+	return e
 }
 
 // account is a user or bot by ID.
-func (e *env) account(ctx context.Context, id int64) (orgdb.Account, error) {
-	return kept(&e.accounts, id, func() (orgdb.Account, error) {
-		a, err := e.r.org.AccountByID(ctx, id, orgdb.KindUser, orgdb.KindBot)
-		if err != nil {
-			return orgdb.Account{}, fmt.Errorf("pull request actor: %w", err)
-		}
-		return a, nil
-	})
+func (e *env) account(ctx context.Context, id int64) orgdb.Account {
+	return kept(&e.accounts, id, func() orgdb.Account { return e.r.org.AccountOf(ctx, id) })
 }
 
 // repo is a repository as the viewer sees it.
 func (e *env) repo(ctx context.Context, id int64) (orgdb.Repo, error) {
-	return kept(&e.repos, id, func() (orgdb.Repo, error) {
+	return found(&e.repos, id, func() (orgdb.Repo, error) {
 		rp, err := e.r.org.RepoByID(ctx, e.v, id)
 		if err != nil {
 			return orgdb.Repo{}, fmt.Errorf("pull request repository: %w", err)
@@ -488,36 +474,10 @@ func (e *env) repo(ctx context.Context, id int64) (orgdb.Repo, error) {
 	})
 }
 
-func parseTime(s, what string, id int64) (time.Time, error) {
-	t, err := statedb.ParseTime(s)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("%w: %s of %d: %w", statedb.ErrDatabase, what, id, err)
-	}
-	return t, nil
-}
-
-func parseOptionalTime(s sql.NullString, what string, id int64) (*time.Time, error) {
-	if !s.Valid {
-		return nil, nil //nolint:nilnil // NULL is "not set": no time and no error
-	}
-	t, err := parseTime(s.String, what, id)
-	if err != nil {
-		return nil, err
-	}
-	return &t, nil
-}
-
-func optional(s sql.NullString) *string {
-	if !s.Valid {
-		return nil
-	}
-	return &s.String
-}
-
 // pull turns a row into a Pull: the author, merger, milestone, merge commit,
 // repository and authorAssociation it needs.
 func (e *env) pull(ctx context.Context, x pullRow) (Pull, error) {
-	p, err := kept(&e.wholePulls, x.ID, func() (Pull, error) { return e.pullOf(ctx, x) })
+	p, err := found(&e.wholePulls, x.ID, func() (Pull, error) { return e.pullOf(ctx, x) })
 	if err != nil {
 		return Pull{}, err
 	}
@@ -542,41 +502,22 @@ func (e *env) pullOf(ctx context.Context, x pullRow) (Pull, error) {
 	if err := e.head(ctx, &p, x); err != nil {
 		return Pull{}, err
 	}
-	if p.Author, err = e.account(ctx, x.authorID); err != nil {
-		return Pull{}, err
-	}
-	if p.Editor, err = e.optionalAccount(ctx, x.editorID); err != nil {
-		return Pull{}, err
-	}
-	if p.MergedBy, err = e.optionalAccount(ctx, x.mergedByID); err != nil {
-		return Pull{}, err
-	}
-	if p.ClosedBy, err = e.optionalAccount(ctx, x.closedByID); err != nil {
-		return Pull{}, err
-	}
-	if p.AutoMerge, err = e.autoMerge(ctx, p.ID, x.autoMerge); err != nil {
-		return Pull{}, err
-	}
+	p.Author = e.account(ctx, x.authorID)
+	p.Editor = e.optionalAccount(ctx, x.editorID)
+	p.MergedBy = e.optionalAccount(ctx, x.mergedByID)
+	p.ClosedBy = e.optionalAccount(ctx, x.closedByID)
+	p.AutoMerge = e.autoMerge(ctx, x.autoMerge)
 	if x.milestoneID.Valid {
-		m, err := e.milestone(ctx, x.milestoneID.Int64)
-		if err != nil {
-			return Pull{}, err
-		}
+		m := e.milestone(ctx, x.milestoneID.Int64)
 		p.Milestone = &m
 	}
 	if x.mergeSHA.Valid {
-		c, err := e.commit(ctx, p.RepoID, x.mergeSHA.String)
-		if err != nil {
-			return Pull{}, err
-		}
+		c := e.commit(ctx, p.RepoID, x.mergeSHA.String)
 		p.MergeCommit = &c
-	} else if err := e.withTestMerge(ctx, &p, x.testMergeSHA); err != nil {
-		return Pull{}, err
+	} else {
+		e.withTestMerge(ctx, &p, x.testMergeSHA)
 	}
-	assoc, err := e.associations(ctx, p.RepoID, []int64{x.authorID})
-	if err != nil {
-		return Pull{}, err
-	}
+	assoc := e.associations(ctx, p.RepoID, []int64{x.authorID})
 	p.AuthorAssociation = assoc[x.authorID]
 	p.viewerState, err = e.viewerState(ctx, p)
 	return p, err
@@ -590,10 +531,7 @@ func (e *env) head(ctx context.Context, p *Pull, x pullRow) error {
 		p.HeadRepository, p.HeadOwner = &p.Repository, p.Repository.Owner
 		return nil
 	}
-	owner, err := e.r.org.AccountByID(ctx, x.headOwnerID, orgdb.KindUser, orgdb.KindOrganization)
-	if err != nil {
-		return fmt.Errorf("pull request head owner: %w", err)
-	}
+	owner := e.r.org.AccountOf(ctx, x.headOwnerID)
 	p.HeadOwner = owner.Actor
 	if !x.headRepoID.Valid {
 		return nil // the fork was deleted
@@ -611,52 +549,40 @@ func (e *env) head(ctx context.Context, p *Pull, x pullRow) error {
 
 // withTestMerge sets an unmerged pull request's test merge: REST's SHA, and
 // GraphQL's potentialMergeCommit while mergeable reads true.
-func (e *env) withTestMerge(ctx context.Context, p *Pull, sha sql.NullString) error {
+func (e *env) withTestMerge(ctx context.Context, p *Pull, sha sql.NullString) {
 	if !sha.Valid {
-		return nil
+		return
 	}
 	p.TestMergeSHA = sha.String
 	if known, ok := p.Mergeable(); !known || !ok {
-		return nil
+		return
 	}
-	c, err := e.testMerge(ctx, p.RepoID, p.TestMergeSHA)
-	if err != nil {
-		return err
-	}
+	c := e.testMerge(ctx, p.RepoID, p.TestMergeSHA)
 	p.PotentialMergeCommit = &c
-	return nil
+	return
 }
 
 // optionalAccount is the account with the ID, or nil for a NULL one.
-func (e *env) optionalAccount(ctx context.Context, id sql.NullInt64) (*orgdb.Account, error) {
+func (e *env) optionalAccount(ctx context.Context, id sql.NullInt64) *orgdb.Account {
 	if !id.Valid {
-		return nil, nil //nolint:nilnil // no account is not an error
+		return nil //nolint:nilnil // no account is not an error
 	}
-	a, err := e.account(ctx, id.Int64)
-	if err != nil {
-		return nil, err
-	}
-	return &a, nil
+	a := e.account(ctx, id.Int64)
+	return &a
 }
 
 // Pull returns the pull request with the number in the repository
 // "owner/name", or ErrNotFound if there is none, the number is an issue's, or
 // the viewer can't read the repository.
 func (r *Reader) Pull(ctx context.Context, v Viewer, repo string, number int) (Pull, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Pull{}, err
-	}
+	e := r.env(ctx, v)
 	return e.onePull(ctx, `r.full_name_key = ? AND p.number = ?`, fmt.Sprintf("%s#%d", repo, number), strings.ToLower(repo), number)
 }
 
 // PullByID returns the pull request with the database ID (what a node ID
 // holds), or ErrNotFound as Pull does.
 func (r *Reader) PullByID(ctx context.Context, v Viewer, id int64) (Pull, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Pull{}, err
-	}
+	e := r.env(ctx, v)
 	return e.pullByID(ctx, id)
 }
 
@@ -668,11 +594,8 @@ func (e *env) pullByID(ctx context.Context, id int64) (Pull, error) {
 }
 
 func (e *env) onePull(ctx context.Context, cond, what string, args ...any) (Pull, error) {
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pullRow, error) { return scanPull(rows.Scan) },
+	rows := statedb.All(e.db, func(rows *sql.Rows) (pullRow, error) { return scanPull(rows.Scan) },
 		`SELECT `+pullColumns+` `+pullFrom+` WHERE `+orgdb.RepoVisible+` AND `+cond, append([]any{orgdb.AccessKey(ctx, e.v)}, args...)...)
-	if err != nil {
-		return Pull{}, err
-	}
 	if len(rows) == 0 {
 		return Pull{}, fmt.Errorf("%w: %s", ErrNotFound, what)
 	}
@@ -813,10 +736,7 @@ func placeholders(n int) string {
 // 2026-12-02 pr-orders; believed for the times, as the organisation
 // listings). An unknown or hidden repository is ErrNotFound.
 func (r *Reader) Pulls(ctx context.Context, v Viewer, repo string, q PullQuery) (statedb.Paged[Pull], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Pull]{}, err
-	}
+	e := r.env(ctx, v)
 	// The repository decides visibility, and a listing of an empty repository
 	// is not the same answer as a hidden one.
 	repoID, err := e.visibleRepo(ctx, repo)
@@ -831,10 +751,7 @@ func (r *Reader) Pulls(ctx context.Context, v Viewer, repo string, q PullQuery) 
 // Label and Milestone pullRequests (card 130), which set Creator, LabelID
 // or MilestoneID.
 func (r *Reader) PullsAcross(ctx context.Context, v Viewer, q PullQuery) (statedb.Paged[Pull], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Pull]{}, err
-	}
+	e := r.env(ctx, v)
 	return e.pulls(ctx, q, []string{issuesShown(ctx, v)}, nil)
 }
 
@@ -852,7 +769,7 @@ func (e *env) pulls(ctx context.Context, q PullQuery, scope []string, scopeArgs 
 	if spec.Key, spec.CheckKey, err = q.Sort.key(); err != nil {
 		return statedb.Paged[Pull]{}, err
 	}
-	page, err := statedb.Paginate(ctx, e.db, spec)
+	page, err := statedb.Paginate(e.db, spec)
 	if err != nil {
 		return statedb.Paged[Pull]{}, fmt.Errorf("list pull requests: %w", err)
 	}
@@ -862,17 +779,14 @@ func (e *env) pulls(ctx context.Context, q PullQuery, scope []string, scopeArgs 
 // requirePull checks the viewer can read the pull request and returns its
 // reference. Every read of something on a pull request starts here.
 func (e *env) requirePull(ctx context.Context, pullID int64) (PullRef, error) {
-	return kept(&e.pullRefs, pullID, func() (PullRef, error) { return e.readPullRef(ctx, pullID) })
+	return found(&e.pullRefs, pullID, func() (PullRef, error) { return e.readPullRef(ctx, pullID) })
 }
 
 func (e *env) readPullRef(ctx context.Context, pullID int64) (PullRef, error) {
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (PullRef, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (PullRef, error) {
 		var ref PullRef
 		return ref, rows.Scan(&ref.ID, &ref.RepoID, &ref.Repo, &ref.Number)
 	}, `SELECT p.id, p.repo_id, o.login || '/' || r.name, p.number `+pullFrom+` WHERE `+orgdb.RepoVisible+` AND p.id = ?`, orgdb.AccessKey(ctx, e.v), pullID)
-	if err != nil {
-		return PullRef{}, err
-	}
 	if len(rows) == 0 {
 		return PullRef{}, fmt.Errorf("%w: pull request %d", ErrNotFound, pullID)
 	}

@@ -141,10 +141,7 @@ func (c *Cause) Owe(ctx context.Context, n Notice) error {
 	}
 	made := notice{family: c.family}
 	for _, r := range to {
-		withheld, err := c.unseen(ctx, n, r)
-		if err != nil {
-			return err
-		}
+		withheld := c.unseen(ctx, n, r)
 		d := draft{withheld: withheld, payload: Payload{
 			Event: c.event, Action: n.Action, Seq: c.Write.Seq, At: c.Write.At, Sender: cmp.Or(n.Sender, c.Write.Actor),
 			To: r.Recipient, Installation: r.installation, Credential: r.credential, Repo: cmp.Or(n.To.repo, n.To.beside), Org: n.To.owner, About: n.About,
@@ -172,22 +169,19 @@ func (c *Cause) Owe(ctx context.Context, n Notice) error {
 // unseen is why the notice is withheld from the recipient: its own reason, that
 // its installation is suspended, or that it names a repository the installation
 // doesn't cover.
-func (c *Cause) unseen(ctx context.Context, n Notice, r recipient) (string, error) {
+func (c *Cause) unseen(ctx context.Context, n Notice, r recipient) string {
 	// Only a notice about the installation itself comes here suspended (takes).
 	if n.Withheld == "" && r.installation != nil && r.installation.Suspension != nil && n.Action != actionSuspend {
-		return "whether an App hears of its installation while that is suspended isn't documented (open question W163)", nil
+		return "whether an App hears of its installation while that is suspended isn't documented (open question W163)"
 	}
 	if n.Withheld != "" || n.To.beside == 0 || r.installation == nil {
-		return n.Withheld, nil
+		return n.Withheld
 	}
-	covered, err := c.Orgs.InstalledRepos(ctx, r.installation.ID)
-	if err != nil {
-		return "", fmt.Errorf("webhook audience: %w", err)
-	}
+	covered := c.Orgs.InstalledRepos(ctx, r.installation.ID)
 	if slices.ContainsFunc(covered, func(o orgdb.InstalledRepo) bool { return o.ID == n.To.beside }) {
-		return "", nil
+		return ""
 	}
-	return "whether an installation that doesn't cover the repository hears of a team there isn't documented (open question W150)", nil
+	return "whether an installation that doesn't cover the repository hears of a team there isn't documented (open question W150)"
 }
 
 // recipients are the audience: Apps by ID, then the repository's own webhooks by
@@ -201,10 +195,7 @@ func (cause *Cause) recipients(ctx context.Context, a Audience) ([]recipient, er
 			return out, err
 		}
 	}
-	hooks, err := cause.ownWebhooks(ctx, a)
-	if err != nil {
-		return nil, fmt.Errorf("webhook audience: %w", err)
-	}
+	hooks := cause.ownWebhooks(ctx, a)
 	for _, h := range hooks {
 		if !a.has(cause.event, h) {
 			continue
@@ -220,21 +211,18 @@ func (cause *Cause) recipients(ctx context.Context, a Audience) ([]recipient, er
 
 // ownWebhooks are those of the audience's repository and organisation, whatever
 // they are subscribed to.
-func (c *Cause) ownWebhooks(ctx context.Context, a Audience) ([]orgdb.OwnWebhook, error) {
+func (c *Cause) ownWebhooks(ctx context.Context, a Audience) []orgdb.OwnWebhook {
 	var own, orgs []orgdb.OwnWebhook
-	var err error
 	if a.repo != 0 && !a.orgs {
-		if own, err = c.Orgs.RepoWebhooks(ctx, a.repo); err != nil {
-			return nil, err
-		}
+		own = c.Orgs.RepoWebhooks(ctx, a.repo)
 	}
 	switch {
 	case a.repo != 0:
-		orgs, err = c.Orgs.OrgWebhooksOver(ctx, a.repo)
+		orgs = c.Orgs.OrgWebhooksOver(ctx, a.repo)
 	case a.owner != "":
-		orgs, err = c.Orgs.OrgWebhooksOf(ctx, a.owner)
+		orgs = c.Orgs.OrgWebhooksOf(ctx, a.owner)
 	}
-	return slices.Concat(own, orgs), err
+	return slices.Concat(own, orgs)
 }
 
 // has reports whether an own webhook is in the audience of the event.
@@ -260,10 +248,7 @@ func (c *Cause) ownerCredential(ctx context.Context, h orgdb.OwnWebhook) (orgdb.
 
 // appRecipients are the Apps of the audience, by ID.
 func (cause *Cause) appRecipients(ctx context.Context, a Audience) ([]recipient, error) {
-	apps, err := cause.Orgs.HookedApps(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("webhook audience: %w", err)
-	}
+	apps := cause.Orgs.HookedApps(ctx)
 	active := map[int64]Recipient{}
 	for _, app := range apps {
 		if app.Hook.Active {
@@ -285,14 +270,10 @@ func (cause *Cause) appRecipients(ctx context.Context, a Audience) ([]recipient,
 		}
 		ins = []orgdb.Installation{in}
 	case a.repo != 0:
-		if ins, err = cause.Orgs.InstallationsOver(ctx, a.repo); err != nil {
-			return nil, fmt.Errorf("webhook audience: %w", err)
-		}
+		ins = cause.Orgs.InstallationsOver(ctx, a.repo)
 		ins = slices.DeleteFunc(ins, func(in orgdb.Installation) bool { return !a.takes(cause.event, in) })
 	case a.owner != "":
-		if ins, err = cause.Orgs.OrgInstallations(ctx, a.owner); err != nil {
-			return nil, fmt.Errorf("webhook audience: %w", err)
-		}
+		ins = cause.Orgs.OrgInstallations(ctx, a.owner)
 		ins = slices.DeleteFunc(ins, func(in orgdb.Installation) bool { return !a.takes(cause.event, in) })
 	default:
 		return nil, fmt.Errorf("%w: a notice of %s has no audience", ErrRule, cause.event)

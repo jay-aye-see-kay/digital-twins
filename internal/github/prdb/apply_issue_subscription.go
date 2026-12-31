@@ -3,7 +3,6 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
@@ -80,24 +79,18 @@ type Subscription struct {
 // if they neither watch nor ignore it (the issue must be one the viewer can
 // read; bind the viewer first, as every read does).
 func (r *Reader) IssueSubscription(ctx context.Context, v Viewer, issueID int64) (*Subscription, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requireIssue(ctx, issueID); err != nil {
 		return nil, err
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (Subscription, error) {
-		var state, at string
-		if err := rows.Scan(&state, &at); err != nil {
-			return Subscription{}, err
-		}
-		t, err := parseTime(at, "issue subscription created_at", issueID)
-		return Subscription{State: orgdomain.Subscription(state), CreatedAt: t}, err
+	rows := statedb.All(e.db, func(rows *sql.Rows) (Subscription, error) {
+		var s Subscription
+		err := rows.Scan(&s.State, statedb.ScanTime(&s.CreatedAt))
+		return s, err
 	}, `SELECT s.state, s.created_at FROM issue_subscriptions s
 		JOIN actors a ON a.id = s.user_id WHERE s.issue_id = ? AND a.login_key = ?`, issueID, key(string(v)))
-	if err != nil || len(rows) == 0 {
-		return nil, err
+	if len(rows) == 0 {
+		return nil, nil
 	}
 	return &rows[0], nil
 }
@@ -110,14 +103,11 @@ func (r *Reader) IssueSubscription(ctx context.Context, v Viewer, issueID int64)
 // totals for an author alone (1), with an assignee (2) and after another
 // user closed it (2); a pull request's reviewers are believed.
 func (r *Reader) IssueParticipants(ctx context.Context, v Viewer, issueID int64, page statedb.PageArgs) (statedb.Paged[orgdb.Account], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[orgdb.Account]{}, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requireIssue(ctx, issueID); err != nil {
 		return statedb.Paged[orgdb.Account]{}, err
 	}
-	ids, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT user_id FROM (
+	ids := statedb.All(e.db, statedb.Column[int64], `SELECT user_id FROM (
 			SELECT author_id AS user_id, 0 AS at FROM issues WHERE id = ?1
 			UNION ALL SELECT user_id, seq AS at FROM issue_assignees WHERE issue_id = ?1
 			UNION ALL SELECT author_id AS user_id, id AS at FROM issue_comments WHERE issue_id = ?1
@@ -125,14 +115,9 @@ func (r *Reader) IssueParticipants(ctx context.Context, v Viewer, issueID int64,
 			UNION ALL SELECT author_id AS user_id, submitted_seq AS at FROM reviews
 				WHERE pull_id = (SELECT pull_id FROM issues WHERE id = ?1) AND submitted_seq IS NOT NULL
 		) GROUP BY user_id ORDER BY MIN(at), user_id`, issueID)
-	if err != nil {
-		return statedb.Paged[orgdb.Account]{}, fmt.Errorf("issue participants: %w", err)
-	}
 	accounts := make([]orgdb.Account, len(ids))
 	for i, id := range ids {
-		if accounts[i], err = e.account(ctx, id); err != nil {
-			return statedb.Paged[orgdb.Account]{}, err
-		}
+		accounts[i] = e.account(ctx, id)
 	}
 	return paginatePositions(accounts, page)
 }

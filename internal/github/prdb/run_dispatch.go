@@ -74,7 +74,7 @@ func hasWorkflowFile(db statedb.DB, a orgdb.RepoAccess, path string) bool {
 // dispatched is a workflow_dispatch as something one workflow runs for, with its file, or
 // why GitHub makes no run of it.
 func dispatched(db statedb.DB, a orgdb.RepoAccess, w write.Write, p prdomain.WorkflowDispatched) (t trigger, f workflowAt, err error) {
-	store := statedb.Must(loadStore(db.Context(), db, a.ID))
+	store := loadStore(db, a.ID)
 	name, kind := refMove{name: p.Ref}.short()
 	c, ok := commitAt(store, store.RefMap()[p.Ref])
 	if !ok || kind == "" {

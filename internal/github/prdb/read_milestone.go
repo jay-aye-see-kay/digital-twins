@@ -45,36 +45,24 @@ type MilestoneQuery struct {
 // null (captured: 267 and 269). An unknown or hidden repository is
 // ErrNotFound.
 func (r *Reader) RepoMilestones(ctx context.Context, v Viewer, repo string, q MilestoneQuery, page statedb.PageArgs) (statedb.Paged[Milestone], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Milestone]{}, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return statedb.Paged[Milestone]{}, err
 	}
-	all, err := e.repoMilestones(ctx, repoID, q)
-	if err != nil {
-		return statedb.Paged[Milestone]{}, err
-	}
+	all := e.repoMilestones(ctx, repoID, q)
 	return paginatePositions(sortMilestones(all, q), page)
 }
 
 // repoMilestones are the repository's milestones in the states q keeps.
-func (e *env) repoMilestones(ctx context.Context, repoID int64, q MilestoneQuery) ([]Milestone, error) {
-	ids, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT id FROM milestones WHERE repo_id = ? AND (? = '' OR state = ?) ORDER BY number`, repoID, stateWanted(q), stateWanted(q))
-	if err != nil {
-		return nil, err
-	}
+func (e *env) repoMilestones(ctx context.Context, repoID int64, q MilestoneQuery) []Milestone {
+	ids := statedb.All(e.db, statedb.Column[int64], `SELECT id FROM milestones WHERE repo_id = ? AND (? = '' OR state = ?) ORDER BY number`, repoID, stateWanted(q), stateWanted(q))
 	out := make([]Milestone, 0, len(ids))
 	for _, id := range ids {
-		m, err := e.milestone(ctx, id)
-		if err != nil {
-			return nil, err
-		}
+		m := e.milestone(ctx, id)
 		out = append(out, m)
 	}
-	return out, nil
+	return out
 }
 
 // stateWanted is the one state q keeps, "" for either.
@@ -143,10 +131,7 @@ func compareDue(a, b Milestone) int {
 // viewer can read. An unknown or hidden repository, or no such milestone, is
 // ErrNotFound.
 func (r *Reader) RepoMilestone(ctx context.Context, v Viewer, repo string, number int64) (Milestone, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Milestone{}, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return Milestone{}, err
@@ -155,14 +140,11 @@ func (r *Reader) RepoMilestone(ctx context.Context, v Viewer, repo string, numbe
 }
 
 func (e *env) milestoneByNumber(ctx context.Context, repoID int64, repo string, number int64) (Milestone, error) {
-	ids, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT id FROM milestones WHERE repo_id = ? AND number = ?`, repoID, number)
-	if err != nil {
-		return Milestone{}, err
-	}
+	ids := statedb.All(e.db, statedb.Column[int64], `SELECT id FROM milestones WHERE repo_id = ? AND number = ?`, repoID, number)
 	if len(ids) == 0 {
 		return Milestone{}, fmt.Errorf("%w: milestone %d in %s", ErrNotFound, number, repo)
 	}
-	return e.milestone(ctx, ids[0])
+	return e.milestone(ctx, ids[0]), nil
 }
 
 // MilestoneLabels lists the labels of the issues and pull requests in a
@@ -170,10 +152,7 @@ func (e *env) milestoneByNumber(ctx context.Context, repoID int64, repo string, 
 // recorded, only an empty one), by position. A milestone the repository
 // lacks is ErrNotFound.
 func (r *Reader) MilestoneLabels(ctx context.Context, v Viewer, repo string, number int64, page statedb.PageArgs) (statedb.Paged[Label], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Label]{}, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return statedb.Paged[Label]{}, err
@@ -182,10 +161,7 @@ func (r *Reader) MilestoneLabels(ctx context.Context, v Viewer, repo string, num
 	if err != nil {
 		return statedb.Paged[Label]{}, err
 	}
-	all, err := e.labels(ctx, repoID, m.Repo, `FROM labels l WHERE l.repo_id = ? AND l.id IN (
+	all := e.labels(ctx, repoID, m.Repo, `FROM labels l WHERE l.repo_id = ? AND l.id IN (
 		SELECT il.label_id FROM issue_labels il JOIN issues i ON i.id = il.issue_id WHERE i.milestone_id = ?)`, repoID, m.ID)
-	if err != nil {
-		return statedb.Paged[Label]{}, err
-	}
 	return paginatePositions(sortLabels(all, LabelsByName, false), page)
 }

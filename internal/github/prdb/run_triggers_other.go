@@ -528,7 +528,7 @@ func (h happened) refs() []trigger {
 
 // at is an activity as something the files of a branch's or a tag's own commit are for.
 func (h happened) at(repo orgdb.RepoAccess, a otherActivity, sha, ref, short, kind string) (t trigger, ok bool) {
-	store := statedb.Must(loadStore(h.db.Context(), h.db, repo.ID))
+	store := loadStore(h.db, repo.ID)
 	c, there := commitAt(store, sha)
 	if !there || !orgdb.StartsRuns(h.db, repo.ID) || !h.db.Has(`SELECT 1 FROM git_branches WHERE repo_id = ? AND name = ?`, repo.ID, repo.DefaultBranch) {
 		return t, false
@@ -702,10 +702,8 @@ func runFields(db statedb.DB, repo orgdb.RepoAccess, r ranNow) []workflowplan.Fi
 		field("display_title", text(r.title)), field("html_url", text(webURL(repo, "actions/runs", r.id))),
 		field("actor", accountValue(db, r.first)), field("triggering_actor", accountValue(db, r.by)), field("repository", repoValue(repo)),
 	}
-	if store, err := loadStore(db.Context(), db, repo.ID); err == nil {
-		if c, ok := store.Commit(r.sha); ok {
-			run = append(run, field("head_commit", commitValue(c)))
-		}
+	if c, ok := loadStore(db, repo.ID).Commit(r.sha); ok {
+		run = append(run, field("head_commit", commitValue(c)))
 	}
 	return []workflowplan.Field{
 		field("workflow_run", workflowplan.Part(run...)),

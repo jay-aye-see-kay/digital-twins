@@ -70,22 +70,13 @@ func groupsMoved(owes func(ctx context.Context, c *Cause, g groupMoves) error) R
 		if err != nil {
 			return nil, err
 		}
-		was, err := c.Pulls.QueueStates(ctx, repo)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", c.event, err)
-		}
+		was := c.Pulls.QueueStates(ctx, repo)
 		if _, enqueued := p.(prdomain.PREnqueued); len(was) == 0 && !enqueued {
 			return nil, nil // nothing else puts a pull request in a queue
 		}
 		return func(ctx context.Context) error {
-			now, err := c.Pulls.QueueStates(ctx, repo)
-			if err != nil {
-				return fmt.Errorf("%s: %w", c.event, err)
-			}
-			left, err := c.Pulls.QueueRemovals(ctx, c.Write.Seq)
-			if err != nil {
-				return fmt.Errorf("%s: %w", c.event, err)
-			}
+			now := c.Pulls.QueueStates(ctx, repo)
+			left := c.Pulls.QueueRemovals(ctx, c.Write.Seq)
 			g := compareGroups(was, now, left)
 			if len(g.destroyed) == 0 && len(g.made) == 0 {
 				return nil
@@ -162,10 +153,7 @@ func groupRefsMoved(owes groupRule) Rule {
 		if err != nil {
 			return err
 		}
-		now, err := c.Pulls.PushState(ctx, repo)
-		if err != nil {
-			return fmt.Errorf("%s: %w", c.event, err)
-		}
+		now := c.Pulls.PushState(ctx, repo)
 		for _, n := range owes(g, now) {
 			n.To = Repository(g.repo)
 			if err := c.Owe(ctx, n); err != nil {

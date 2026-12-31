@@ -85,10 +85,7 @@ func (s *service) UsersUpdateAuthenticated(ctx context.Context, req oas.OptUsers
 		return nil, err
 	}
 	b := req.Value
-	prof, err := s.reader.Profile(ctx, a.ID)
-	if err != nil {
-		return nil, fmt.Errorf("profile: %w", err)
-	}
+	prof := s.reader.Profile(ctx, a.ID)
 	p := orgdomain.UserProfileChanged{
 		Login: a.Login,
 		Name:  unlessSame(sentString(b.Name.Get()), a.Name), Email: unlessSame(sentString(b.Email.Get()), a.Email),
@@ -124,16 +121,13 @@ func (s *service) UsersUpdateAuthenticated(ctx context.Context, req oas.OptUsers
 // verifiedEmail is nil if the address is one of the viewer's verified ones
 // (the noreply address included), else the 422.
 func (s *service) verifiedEmail(ctx context.Context, x *exchange, a orgdb.Account, email string) error {
-	all, err := s.reader.Emails(ctx, a)
-	if err != nil {
-		return fmt.Errorf("emails: %w", err)
-	}
+	all := s.reader.Emails(ctx, a)
 	for _, e := range all {
 		if e.Verified && strings.EqualFold(e.Email, email) {
 			return nil
 		}
 	}
-	err = x.invalidField(resourceUser, "profile_email", msgEmailNotVerified)()
+	err := x.invalidField(resourceUser, "profile_email", msgEmailNotVerified)()
 	// GitHub links its old reference page here (captured: org-writes
 	// profile-1 005).
 	x.problem.docs = "https://docs.github.com/rest/reference/users#update-the-authenticated-user"
@@ -152,10 +146,7 @@ func (s *service) UsersSetPrimaryEmailVisibilityForAuthenticatedUser(ctx context
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.Emails(ctx, a)
-	if err != nil {
-		return nil, fmt.Errorf("emails: %w", err)
-	}
+	all := s.reader.Emails(ctx, a)
 	vis := orgdomain.EmailVisibility(req.Visibility)
 	now := ""
 	for _, e := range all {
@@ -169,9 +160,7 @@ func (s *service) UsersSetPrimaryEmailVisibilityForAuthenticatedUser(ctx context
 		}); err != nil {
 			return nil, err
 		}
-		if all, err = s.reader.Emails(ctx, a); err != nil {
-			return nil, fmt.Errorf("emails: %w", err)
-		}
+		all = s.reader.Emails(ctx, a)
 	}
 	out := oas.UsersSetPrimaryEmailVisibilityForAuthenticatedUserOKApplicationJSON(emailPage(all, pagination{page: 1, perPage: int64(max(len(all), 1))}))
 	return &out, nil

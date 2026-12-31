@@ -180,17 +180,11 @@ func (s timeScan) updated() map[string]string {
 // pairs runs a statement of two text columns.
 func (s timeScan) pairs(query string, args ...any) map[string]string {
 	s.t.Helper()
-	db, err := s.p.Read(context.Background())
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	rows, err := statedb.QueryAll(context.Background(), db, func(r *sql.Rows) ([2]string, error) {
+	db := s.p.Read(context.Background())
+	rows := statedb.All(db, func(r *sql.Rows) ([2]string, error) {
 		var x [2]string
 		return x, r.Scan(&x[0], &x[1])
 	}, query, args...)
-	if err != nil {
-		s.t.Fatalf("%s: %v", query, err)
-	}
 	out := map[string]string{}
 	for _, x := range rows {
 		out[x[0]] = x[1]

@@ -53,7 +53,7 @@ const (
 // The features start as asked, GitHub's defaults where nothing was, except
 // that a repository that can't have a wiki (noWiki) starts without one.
 func applyRepoCreated(tx statedb.Tx, w write.Write, p orgdomain.RepoCreated) {
-	delays := statedb.Must(consistency.Load(tx.Context(), tx))
+	delays := consistency.Load(tx.DB)
 	setUp := statedb.FormatTime(w.At.Add(time.Duration(delays.RepoSetupDelay) * time.Second))
 	st := orgdomain.DefaultRepoSettings()
 	p.Change(&st)

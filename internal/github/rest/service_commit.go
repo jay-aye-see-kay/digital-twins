@@ -97,10 +97,7 @@ func (s *service) ReposListCommits(ctx context.Context, params oas.ReposListComm
 	if f.Until, err = x.commitTime(params.Until); err != nil {
 		return nil, err
 	}
-	shas, err := s.pulls.History(ctx, v, g, c.SHA, f)
-	if err != nil {
-		return nil, fmt.Errorf("history: %w", err)
-	}
+	shas := s.pulls.History(ctx, v, g, c.SHA, f)
 	args := pg.args()
 	var objs []*obj
 	for i := args.Offset; i < len(shas) && i < args.Offset+args.Size; i++ {

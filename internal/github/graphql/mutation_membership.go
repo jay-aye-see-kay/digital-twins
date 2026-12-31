@@ -43,14 +43,8 @@ func (m mutationResolver) RemoveOutsideCollaborator(ctx context.Context, input m
 	case err != nil && !errors.Is(err, orgdb.ErrNotFound):
 		return nil, fmt.Errorf("twin: %w", err)
 	}
-	outside, err := m.r.reader.HasOrgRepoAccess(ctx, o.ID, u.ID)
-	if err != nil {
-		return nil, fmt.Errorf("twin: %w", err)
-	}
-	if outside {
-		if fork, err := m.r.reader.HasPrivateForkOf(ctx, o.ID, u.ID); err != nil {
-			return nil, fmt.Errorf("twin: %w", err)
-		} else if fork {
+	if m.r.reader.HasOrgRepoAccess(ctx, o.ID, u.ID) {
+		if m.r.reader.HasPrivateForkOf(ctx, o.ID, u.ID) {
 			return nil, notImplementedArg("removing a user who has forks of the organization's private repositories (GitHub deletes them)")
 		}
 		if err := m.r.command(ctx, orgdomain.OutsideCollaboratorRemoved{Org: o.Login, User: u.Login}, refusals{}); err != nil {

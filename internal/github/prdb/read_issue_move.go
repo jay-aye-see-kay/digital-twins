@@ -15,10 +15,7 @@ import (
 // RepoLabelByID is the label with the database ID in the repository
 // "owner/name" the viewer can read, or ErrNotFound.
 func (r *Reader) RepoLabelByID(ctx context.Context, v Viewer, repo string, id int64) (Label, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Label{}, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return Label{}, err
@@ -27,10 +24,7 @@ func (r *Reader) RepoLabelByID(ctx context.Context, v Viewer, repo string, id in
 	if err != nil {
 		return Label{}, err
 	}
-	all, err := e.labels(ctx, repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ? AND l.id = ? AND l.deleted = 0`, repoID, id)
-	if err != nil {
-		return Label{}, err
-	}
+	all := e.labels(ctx, repoID, rp.FullName(), `FROM labels l WHERE l.repo_id = ? AND l.id = ? AND l.deleted = 0`, repoID, id)
 	if len(all) == 0 {
 		return Label{}, fmt.Errorf("%w: label %d in %s", ErrNotFound, id, repo)
 	}
@@ -40,20 +34,14 @@ func (r *Reader) RepoLabelByID(ctx context.Context, v Viewer, repo string, id in
 // RepoMilestoneByID is the milestone with the database ID in the repository
 // the viewer can read, or ErrNotFound.
 func (r *Reader) RepoMilestoneByID(ctx context.Context, v Viewer, repo string, id int64) (Milestone, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Milestone{}, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return Milestone{}, err
 	}
-	found, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT id FROM milestones WHERE repo_id = ? AND id = ?`, repoID, id)
-	if err != nil {
-		return Milestone{}, err
-	}
+	found := statedb.All(e.db, statedb.Column[int64], `SELECT id FROM milestones WHERE repo_id = ? AND id = ?`, repoID, id)
 	if len(found) == 0 {
 		return Milestone{}, fmt.Errorf("%w: milestone %d in %s", ErrNotFound, id, repo)
 	}
-	return e.milestone(ctx, id)
+	return e.milestone(ctx, id), nil
 }

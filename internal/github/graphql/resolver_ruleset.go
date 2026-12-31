@@ -96,10 +96,7 @@ func (r *Resolver) writesRulesets(ctx context.Context, repo orgdb.Repo) (bool, e
 func (r *Resolver) planHasRulesets(ctx context.Context, repo orgdb.Repo) error {
 	info := orgdomain.RepoInfo{FullName: repo.FullName(), OwnerIsOrg: repo.Owner.Kind == orgdb.KindOrganization, Private: repo.Private()}
 	if info.Private && info.OwnerIsOrg {
-		var err error
-		if info.Plan, err = r.reader.OrgPlanName(ctx, repo.Owner.Login); err != nil {
-			return fmt.Errorf("twin: %w", err)
-		}
+		info.Plan = r.reader.OrgPlanName(ctx, repo.Owner.Login)
 	}
 	err := prdomain.CheckPlan(info)
 	switch {

@@ -90,8 +90,8 @@ func (o *Origin) meet(r *http.Request) (n int64, rule *faults.InForce, err error
 		}); err != nil {
 			return err
 		}
-		rule, err = o.twin.MatchFault(r.Context(), faults.Request{Registry: o.cfg.Name, Method: r.Method, Path: r.URL.Path})
-		return err
+		rule = o.twin.MatchFault(r.Context(), faults.Request{Registry: o.cfg.Name, Method: r.Method, Path: r.URL.Path})
+		return nil
 	})
 	return n, rule, err
 }

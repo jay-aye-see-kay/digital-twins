@@ -25,18 +25,12 @@ type CheckRunState struct {
 
 // CheckRunState is the check run with the ID, or ErrNotFound.
 func (r *Reader) CheckRunState(ctx context.Context, id int64) (CheckRunState, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return CheckRunState{}, fmt.Errorf("read check run state: %w", err)
-	}
-	runs, err := queryAll(ctx, db, func(rows *sql.Rows) (CheckRunState, error) {
+	db := r.p.Read(ctx)
+	runs := statedb.All(db, func(rows *sql.Rows) (CheckRunState, error) {
 		var s CheckRunState
 		return s, rows.Scan(&s.ID, &s.RepoID, &s.SuiteID, &s.AppID, &s.HeadSHA, &s.Status, &s.Job)
 	}, `SELECT c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END, c.job IS NOT NULL
 		FROM check_runs c WHERE c.id = ?`, id)
-	if err != nil {
-		return CheckRunState{}, err
-	}
 	if len(runs) == 0 {
 		return CheckRunState{}, fmt.Errorf("%w: check run %d", ErrNotFound, id)
 	}
@@ -62,52 +56,38 @@ func (r *Reader) CheckSuiteStateFor(ctx context.Context, repoID int64, slug, sha
 }
 
 // CheckSuitesMadeBy are the suites the write with the sequence made, by ID.
-func (r *Reader) CheckSuitesMadeBy(ctx context.Context, seq int64) ([]CheckSuiteState, error) {
+func (r *Reader) CheckSuitesMadeBy(ctx context.Context, seq int64) []CheckSuiteState {
 	return r.suiteStates(ctx, `s.id > ? AND s.id < ?`, ids.Child(seq, 0), ids.Child(seq+1, 0))
 }
 
 func (r *Reader) oneSuite(ctx context.Context, what, cond string, args ...any) (CheckSuiteState, error) {
-	suites, err := r.suiteStates(ctx, cond, args...)
-	if err != nil {
-		return CheckSuiteState{}, err
-	}
+	suites := r.suiteStates(ctx, cond, args...)
 	if len(suites) != 1 {
 		return CheckSuiteState{}, fmt.Errorf("%w: %s", ErrNotFound, what)
 	}
 	return suites[0], nil
 }
 
-func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]CheckSuiteState, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read check suite states: %w", err)
-	}
+func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) []CheckSuiteState {
+	db := r.p.Read(ctx)
 	type row struct {
 		CheckSuiteState
 		rerequested, isRun bool
 	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (row, error) {
+	rows := statedb.All(db, func(rows *sql.Rows) (row, error) {
 		var x row
 		return x, rows.Scan(&x.ID, &x.RepoID, &x.AppID, &x.rerequested, &x.isRun, &x.Status)
 	}, `SELECT s.id, s.repo_id, s.app_id, s.rerequested, wa.status IS NOT NULL, COALESCE(wa.status, '')
 		FROM check_suites s LEFT JOIN workflow_runs wr ON wr.suite_id = s.id LEFT JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt WHERE `+cond+` ORDER BY s.id`, args...)
-	if err != nil {
-		return nil, err
-	}
-	now, err := one[string](ctx, db, `SELECT `+statedb.ReadNow)
-	if err != nil {
-		return nil, err
-	}
+	now := statedb.One[string](db, `SELECT `+statedb.ReadNow)
 	out := make([]CheckSuiteState, 0, len(rows))
 	for _, x := range rows {
 		if !x.isRun {
-			if x.Status, err = suiteStatus(ctx, db, x.ID, x.rerequested, now); err != nil {
-				return nil, err
-			}
+			x.Status = suiteStatus(db, x.ID, x.rerequested, now)
 		}
 		out = append(out, x.CheckSuiteState)
 	}
-	return out, nil
+	return out
 }
 
 // WorkflowRunState is a workflow run in its latest attempt: whose it is, its status as
@@ -128,18 +108,12 @@ func (r *Reader) WorkflowRunState(ctx context.Context, suite int64) (WorkflowRun
 	if err != nil {
 		return WorkflowRunState{}, err
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return WorkflowRunState{}, fmt.Errorf("read workflow run state: %w", err)
-	}
-	runs, err := queryAll(ctx, db, func(rows *sql.Rows) (WorkflowRunState, error) {
+	db := r.p.Read(ctx)
+	runs := statedb.All(db, func(rows *sql.Rows) (WorkflowRunState, error) {
 		s := WorkflowRunState{RepoID: state.RepoID, SuiteID: suite, Status: state.Status}
 		return s, rows.Scan(&s.ID, &s.TriggeredBy, &s.Started)
 	}, `SELECT wr.run_id, a.login, EXISTS (SELECT 1 FROM check_runs c JOIN job_runners j ON j.run_id = c.id WHERE c.suite_id = wr.suite_id AND c.attempt = wr.run_attempt AND c.copy_of IS NULL)
 		FROM workflow_runs wr JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt JOIN actors a ON a.id = wa.actor_id WHERE wr.suite_id = ?`, suite)
-	if err != nil {
-		return WorkflowRunState{}, err
-	}
 	if len(runs) == 0 {
 		return WorkflowRunState{}, fmt.Errorf("%w: the workflow run of check suite %d", ErrNotFound, suite)
 	}
@@ -148,26 +122,17 @@ func (r *Reader) WorkflowRunState(ctx context.Context, suite int64) (WorkflowRun
 
 // AppsWithoutSuite are the Apps that a push to the branch would have made a
 // suite for, and that have none for its tip, by ID.
-func (r *Reader) AppsWithoutSuite(ctx context.Context, repoID int64, branch string) ([]int64, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read Apps without a check suite: %w", err)
-	}
-	tips, err := queryAll(ctx, db, statedb.Column[string], `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, repoID, branch)
-	if err != nil {
-		return nil, err
-	}
+func (r *Reader) AppsWithoutSuite(ctx context.Context, repoID int64, branch string) []int64 {
+	db := r.p.Read(ctx)
+	tips := statedb.All(db, statedb.Column[string], `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, repoID, branch)
 	var out []int64
 	for _, sha := range tips {
-		writers, err := checkWriters(ctx, db, repoID, sha)
-		if err != nil {
-			return nil, err
-		}
+		writers := checkWriters(db, repoID, sha)
 		for _, w := range writers {
 			if !w.off && !w.has {
 				out = append(out, w.app)
 			}
 		}
 	}
-	return out, nil
+	return out
 }

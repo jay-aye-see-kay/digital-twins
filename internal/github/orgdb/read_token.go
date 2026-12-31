@@ -156,8 +156,8 @@ func GrantOf(ctx context.Context, v Viewer) *Grant {
 }
 
 // TokenTaken says whether a token was ever issued with the string, revoked since or not.
-func (r *Reader) TokenTaken(ctx context.Context, token string) (bool, error) {
-	return value[bool](ctx, r.db, `SELECT EXISTS (SELECT 1 FROM tokens WHERE token = ?)`, token)
+func (r *Reader) TokenTaken(ctx context.Context, token string) bool {
+	return r.db(ctx).Has(`SELECT 1 FROM tokens WHERE token = ?`, token)
 }
 
 // CredentialForToken is the token's holder and grant, or ErrNotFound for a
@@ -166,7 +166,7 @@ func (r *Reader) TokenTaken(ctx context.Context, token string) (bool, error) {
 // expiry, and one of a suspended installation as such: the caller has the
 // clock, and GitHub's answer.
 func (r *Reader) CredentialForToken(ctx context.Context, token string) (Credential, error) {
-	x, err := lookup(ctx, r.db, "token", scanToken, `SELECT a.login, a.kind, t.scopes, t.oauth_client_id,
+	x, err := lookup(r.db(ctx), "token", scanToken, `SELECT a.login, a.kind, t.scopes, t.oauth_client_id,
 			COALESCE(i.id, 0), it.expires_at, COALESCE(it.permissions_told, 0), COALESCE(it.repos_told, 0),
 			COALESCE(o.login, (SELECT jo.login FROM installation_token_repos tr JOIN repos r ON r.id = tr.repo_id JOIN actors jo ON jo.id = r.owner_id
 				WHERE tr.token = it.token AND it.job_id IS NOT NULL), ''),
@@ -191,8 +191,8 @@ func (r *Reader) CredentialForToken(ctx context.Context, token string) (Credenti
 		return Credential{}, fmt.Errorf("%w: the token's installation", ErrNotFound)
 	}
 	x.g.Token = token
-	x.c.Installation, err = x.grant(ctx, r.db)
-	return x.c, err
+	x.c.Installation = x.grant(r.db(ctx))
+	return x.c, nil
 }
 
 // Narrowed is what an installation token was narrowed to, as it was told: some of its
@@ -241,49 +241,38 @@ func scanToken(scan scanFunc) (tokenRow, error) {
 
 // grant is a bot's token's: with the permissions and the repositories that it was narrowed
 // to, or its installation's. A job's token has no installation, and is always narrowed.
-func (x tokenRow) grant(ctx context.Context, db statedb.Querier) (*Grant, error) {
+func (x tokenRow) grant(db statedb.DB) *Grant {
 	g := x.g
 	var told map[string]string
-	var err error
 	if x.permissions {
-		if told, err = levels(ctx, db, `SELECT name, level FROM installation_token_permissions WHERE token = ? ORDER BY name`, g.Token); err != nil {
-			return nil, err
-		}
+		told = levels(db, `SELECT name, level FROM installation_token_permissions WHERE token = ? ORDER BY name`, g.Token)
 	}
 	if g.Job != 0 {
 		g.Installed, g.Permissions = told, told
 	} else {
-		if g.Installed, err = levels(ctx, db, `SELECT name, level FROM installation_permissions WHERE installation_id = ? ORDER BY name`, g.Installation); err != nil {
-			return nil, err
-		}
+		g.Installed = levels(db, `SELECT name, level FROM installation_permissions WHERE installation_id = ? ORDER BY name`, g.Installation)
 		g.Permissions = g.Installed
 		if x.permissions {
 			g.Permissions = orgdomain.Capped(told, g.Installed)
 		}
 	}
 	if x.repos {
-		repos, err := queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM installation_token_repos WHERE token = ? ORDER BY repo_id`, g.Token)
-		if err != nil {
-			return nil, err
-		}
+		repos := statedb.All(db, statedb.Column[int64], `SELECT repo_id FROM installation_token_repos WHERE token = ? ORDER BY repo_id`, g.Token)
 		g.Repos = append([]int64{}, repos...) // none if they are all deleted: it reaches none
 	}
-	return &g, nil
+	return &g
 }
 
 // levels reads name and level rows as a map.
-func levels(ctx context.Context, db statedb.Querier, query string, args ...any) (map[string]string, error) {
+func levels(db statedb.DB, query string, args ...any) map[string]string {
 	type pl struct{ name, level string }
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (pl, error) {
+	rows := statedb.All(db, func(rows *sql.Rows) (pl, error) {
 		var x pl
 		return x, rows.Scan(&x.name, &x.level)
 	}, query, args...)
-	if err != nil {
-		return nil, err
-	}
 	out := make(map[string]string, len(rows))
 	for _, x := range rows {
 		out[x.name] = x.level
 	}
-	return out, nil
+	return out
 }

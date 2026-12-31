@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -30,10 +28,7 @@ type Outbox struct {
 	world     World
 	renderer  Renderer
 	catalogue *catalogue
-	// rules and settings are the harness's faults and delay (fault.go).
-	rules    *faults.Reader
-	settings *consistency.Reader
-	state    *statedb.State
+	state     *statedb.State
 }
 
 var _ outbox.Rules = (*Outbox)(nil)
@@ -48,7 +43,6 @@ func New(state *statedb.State, world World, r Renderer, cfg outbox.Config) (*Out
 	}
 	o := &Outbox{
 		world: world, renderer: r, catalogue: c, state: state,
-		rules: faults.NewReader(state), settings: consistency.NewReader(state),
 	}
 	cfg.Timeout = timeout
 	if o.Outbox, err = outbox.New(state, o, cfg); err != nil {
@@ -104,8 +98,8 @@ func (o *Outbox) Owes(w write.Write) (after func() ([]outbox.Call, error), err e
 		}
 		return func() ([]outbox.Call, error) { return o.redeliver(ctx, w, a) }, nil
 	}
-	if hooked, err := o.hooked(w.Payload); err != nil || !hooked {
-		return nil, err // nobody is told of anything
+	if !o.hooked(w.Payload) {
+		return nil, nil // nobody is told of anything
 	}
 	c := &Cause{Write: w, World: o.world, renderer: o.renderer}
 	rest, err := c.run(o.catalogue.rules[w.Type()])
@@ -122,15 +116,8 @@ func (o *Outbox) Owes(w write.Write) (after func() ([]outbox.Call, error), err e
 
 // hooked is whether there is a webhook, whosever, once the write is done. While there is none,
 // that is all that a write costs here.
-func (o *Outbox) hooked(p write.Payload) (hooked bool, err error) {
-	if makesWebhook(p) {
-		return true, nil
-	}
-	err = o.state.Ask(context.Background(), func(db statedb.DB) error {
-		hooked = db.Has(`SELECT 1 FROM app_webhooks UNION ALL SELECT 1 FROM own_webhooks`)
-		return nil
-	})
-	return hooked, err
+func (o *Outbox) hooked(p write.Payload) bool {
+	return makesWebhook(p) || o.state.Read(context.Background()).Has(`SELECT 1 FROM app_webhooks UNION ALL SELECT 1 FROM own_webhooks`)
 }
 
 // Stamp implements outbox.Rules: nothing that GitHub sends says when.
@@ -180,7 +167,7 @@ func (o *Outbox) owed(ctx context.Context, cause *Cause) ([]outbox.Call, error) 
 			out = append(out, c)
 		}
 	}
-	return o.disturbed(ctx, out)
+	return o.disturbed(out)
 }
 
 func hookConfig(h orgdb.Webhook) HookConfig {

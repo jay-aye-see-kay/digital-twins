@@ -14,13 +14,7 @@ func (r *Reader) RulesetBypass(ctx context.Context, v Viewer, repo orgdb.Repo, x
 	if v == "" || len(x.Says.Bypass) == 0 {
 		return "", nil
 	}
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return "", err
-	}
-	a, err := e.ruleActor(ctx, v, repo)
-	if err != nil {
-		return "", err
-	}
+	e := r.env(ctx, v)
+	a := e.ruleActor(ctx, v, repo)
 	return prdomain.RulesetBypass(a, x.Says.Bypass)
 }

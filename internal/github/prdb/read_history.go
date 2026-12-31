@@ -51,11 +51,8 @@ type HistoryFilter struct {
 // commit whose email belongs to that account, and an email matches itself,
 // either ignoring case (believed: GitHub documents "GitHub username or email
 // address"). The dates are the committer's (believed: git log's --since).
-func (r *Reader) History(ctx context.Context, v Viewer, g GitObjects, head string, f HistoryFilter) ([]string, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+func (r *Reader) History(ctx context.Context, v Viewer, g GitObjects, head string, f HistoryFilter) []string {
+	e := r.env(ctx, v)
 	var out []string
 	for _, sha := range g.Store.Log(head, f.Path) {
 		c, _ := g.Store.Commit(sha)
@@ -65,34 +62,26 @@ func (r *Reader) History(ctx context.Context, v Viewer, g GitObjects, head strin
 		if f.AuthorEmails != nil && !slices.ContainsFunc(f.AuthorEmails, func(m string) bool { return strings.EqualFold(m, c.Author.Email) }) {
 			continue
 		}
-		ok, err := e.names(ctx, f.Author, c.Author.Email)
-		if err != nil {
-			return nil, err
-		}
+		ok := e.names(ctx, f.Author, c.Author.Email)
 		if !ok {
 			continue
 		}
-		if ok, err = e.names(ctx, f.Committer, c.Committer.Email); err != nil {
-			return nil, err
-		}
+		ok = e.names(ctx, f.Committer, c.Committer.Email)
 		if ok {
 			out = append(out, sha)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // names reports whether who, a login or an email, names the email; an
 // empty who names every one.
-func (e *env) names(ctx context.Context, who, email string) (bool, error) {
+func (e *env) names(ctx context.Context, who, email string) bool {
 	if who == "" || strings.EqualFold(who, email) {
-		return true, nil
+		return true
 	}
-	a, err := e.userOfEmail(ctx, email)
-	if err != nil {
-		return false, err
-	}
-	return a != nil && strings.EqualFold(a.Login, who), nil
+	a := e.userOfEmail(ctx, email)
+	return a != nil && strings.EqualFold(a.Login, who)
 }
 
 // Changes are the files changed from one commit to another, by path, as a

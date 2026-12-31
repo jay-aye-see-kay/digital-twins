@@ -34,7 +34,7 @@ func TestNoFeedMissesWhatGoes(t *testing.T) {
 				i.Visible = now.Add(time.Duration(r.IntN(400*gap)) * time.Second)
 			}
 			all = append(all, i)
-			if err := state.Atomically(func(tx statedb.Tx) error { return add(tx, []Item{i}) }); err != nil {
+			if err := state.Atomically(func(tx statedb.Tx) error { add(tx, []Item{i}); return nil }); err != nil {
 				t.Fatal(err)
 			}
 			if n%97 != 0 {
@@ -76,10 +76,7 @@ func (v viewer) sees(i Item) bool { return i.Repo != v.unread && i.ActorID != v.
 func (v viewer) reads(t *testing.T, f *Feed, of Of) (ids []int64) {
 	t.Helper()
 	for before := int64(0); ; {
-		page, err := f.Seen(t.Context(), of, before)
-		if err != nil {
-			t.Fatal(err)
-		}
+		page := f.Seen(t.Context(), of, before)
 		for _, i := range page {
 			if before = i.ID; len(ids) < Limit && v.sees(i) {
 				ids = append(ids, i.ID)

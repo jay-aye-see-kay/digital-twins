@@ -43,22 +43,22 @@ func (r *Reader) follows(ctx context.Context, login, side, join string, page sta
 		Where: []string{side}, Args: []any{key(login)}, ID: "f.seq", Page: page,
 		Scan: scanAccount,
 	}
-	return paginate(ctx, r, spec)
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // Follows reports whether the user follower follows the user or
 // organisation target. Either being unknown is a no.
-func (r *Reader) Follows(ctx context.Context, follower, target string) (bool, error) {
-	return value[bool](ctx, r.db, `SELECT EXISTS (SELECT 1 FROM follows WHERE follower_id = `+userByLogin+` AND target_id = `+accountByLogin+`)`, key(follower), key(target))
+func (r *Reader) Follows(ctx context.Context, follower, target string) bool {
+	return r.db(ctx).Has(`SELECT 1 FROM follows WHERE follower_id = `+userByLogin+` AND target_id = `+accountByLogin, key(follower), key(target))
 }
 
 // FollowCounts are REST's followers and following of the account with the
 // database ID: how many users follow it, and how many users it follows (the
 // lengths of Followers and Following).
-func (r *Reader) FollowCounts(ctx context.Context, id int64) (followers, following int, err error) {
-	n, err := lookup(ctx, r.db, "counts", func(scan scanFunc) (n [2]int, err error) { return n, scan(&n[0], &n[1]) }, `SELECT (SELECT COUNT(*) FROM follows WHERE target_id = ?),
-		(SELECT COUNT(*) FROM follows f JOIN actors a ON a.id = f.target_id AND a.kind = 'User' WHERE f.follower_id = ?)`, id, id)
-	return n[0], n[1], err
+func (r *Reader) FollowCounts(ctx context.Context, id int64) (followers, following int) {
+	r.db(ctx).Row(`SELECT (SELECT COUNT(*) FROM follows WHERE target_id = ?),
+		(SELECT COUNT(*) FROM follows f JOIN actors a ON a.id = f.target_id AND a.kind = 'User' WHERE f.follower_id = ?)`, []any{id, id}, &followers, &following)
+	return followers, following
 }
 
 // SSHKey is one of a user's SSH public keys.
@@ -90,12 +90,12 @@ func (r *Reader) SSHKeys(ctx context.Context, login string, use orgdomain.SSHKey
 		Where: []string{ownerIs, `k.use = ?`}, Args: []any{key(login), string(use)}, ID: "k.id", Page: page,
 		Scan: scanSSHKey,
 	}
-	return paginate(ctx, r, spec)
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // SSHKeyByID is the key with the database ID, for the use, or ErrNotFound.
 func (r *Reader) SSHKeyByID(ctx context.Context, id int64, use orgdomain.SSHKeyUse) (SSHKey, error) {
-	return lookup(ctx, r.db, fmt.Sprintf("%s key %d", use, id), scanSSHKey,
+	return lookup(r.db(ctx), fmt.Sprintf("%s key %d", use, id), scanSSHKey,
 		`SELECT `+sshKeyColumns+` FROM ssh_keys k JOIN actors a ON a.id = k.user_id WHERE k.id = ? AND k.use = ?`, id, string(use))
 }
 
@@ -126,5 +126,5 @@ func (r *Reader) SocialAccounts(ctx context.Context, login string, page statedb.
 			return s, nil
 		},
 	}
-	return paginate(ctx, r, spec)
+	return statedb.Paginate(r.db(ctx), spec)
 }

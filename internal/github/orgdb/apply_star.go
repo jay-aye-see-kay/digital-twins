@@ -123,7 +123,7 @@ func eraseStars(tx statedb.Tx, repo string) {
 // every repository, so a star that goes any way (an unstar, a block, lost
 // access, a deleted repository) reaches the index the same way.
 func runStarIndex(tx statedb.Tx, w write.Write) {
-	settings := statedb.Must(consistency.Load(tx.Context(), tx))
+	settings := consistency.Load(tx.DB)
 	indexed := statedb.FormatTime(w.At.Add(time.Duration(settings.SearchDelay) * time.Second))
 	tx.ExecAll(`INSERT INTO star_index (repo_id, seq, stars, indexed_at)
 		SELECT id, ?, live, ? FROM (SELECT r.id AS id,

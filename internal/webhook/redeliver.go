@@ -164,5 +164,5 @@ func (o *Outbox) redeliver(ctx context.Context, w write.Write, a Asking) ([]outb
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRule, err)
 	}
-	return o.disturbed(ctx, []outbox.Call{{URL: d.URL, InsecureSSL: d.InsecureSSL, Headers: d.Headers, Body: d.Body, Due: w.At, To: d.To, About: raw}})
+	return o.disturbed([]outbox.Call{{URL: d.URL, InsecureSSL: d.InsecureSSL, Headers: d.Headers, Body: d.Body, Due: w.At, To: d.To, About: raw}})
 }

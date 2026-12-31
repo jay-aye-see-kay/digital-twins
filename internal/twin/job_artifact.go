@@ -50,8 +50,8 @@ func (t *Twin) RunArtifacts(ctx context.Context, job int64) (out []prdb.Artifact
 		} else if err != nil {
 			return fmt.Errorf("the job's repository: %w", err)
 		}
-		out, err = t.pulls.ArtifactsOfRunOf(ctx, job)
-		return err
+		out = t.pulls.ArtifactsOfRunOf(ctx, job)
+		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("the artifacts of the run of job %d: %w", job, err)

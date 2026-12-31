@@ -2,7 +2,6 @@ package pkgdb
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -216,33 +215,21 @@ func (r *Reader) standing(ctx context.Context, v orgdb.Viewer, n pkgdomain.Name,
 	if err := mayRead(ctx, v); err != nil {
 		return standing{}, err
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return standing{}, fmt.Errorf("read package access: %w", err)
-	}
-	rows, err := statedb.QueryAll(ctx, db, func(rows *sql.Rows) (standing, error) {
-		s := standing{exists: true}
-		var inherited, linked bool
-		if err := rows.Scan(&s.role, &inherited, &s.undecided, &s.deleted, &linked); err != nil {
-			return s, err
-		}
-		switch g := orgdb.CredentialFrom(ctx).Installation; {
-		case g == nil:
-		case g.Job != 0 && linked:
-			s.role = pkgdomain.JobRole(g.Permissions[packages])
-		case inherited:
-			s.role = pkgdomain.BotRole(g.Permissions[packages])
-		}
+	var s standing
+	var inherited, linked bool
+	if !r.p.Read(ctx).Get(`SELECT COALESCE(`+userRole+`, IIF(p.visibility = 'public', 'read', '')), p.inherits AND `+covered+`, `+undecided+`, p.deleted_at IS NOT NULL, `+covered+`
+		`+packagesFrom+` WHERE `+where, append([]any{orgdb.AccessKey(ctx, v)}, packageArgs(n)...), &s.role, &inherited, &s.undecided, &s.deleted, &linked) {
 		return s, nil
-	}, `SELECT COALESCE(`+userRole+`, IIF(p.visibility = 'public', 'read', '')), p.inherits AND `+covered+`, `+undecided+`, p.deleted_at IS NOT NULL, `+covered+`
-		`+packagesFrom+` WHERE `+where, append([]any{orgdb.AccessKey(ctx, v)}, packageArgs(n)...)...)
-	if err != nil {
-		return standing{}, fmt.Errorf("read package access: %w", err)
 	}
-	if len(rows) == 0 {
-		return standing{}, nil
+	s.exists = true
+	switch g := orgdb.CredentialFrom(ctx).Installation; {
+	case g == nil:
+	case g.Job != 0 && linked:
+		s.role = pkgdomain.JobRole(g.Permissions[packages])
+	case inherited:
+		s.role = pkgdomain.BotRole(g.Permissions[packages])
 	}
-	return rows[0], nil
+	return s, nil
 }
 
 // mayCreate is whether the caller may publish a package that isn't there. Who

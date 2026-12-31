@@ -3,7 +3,6 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -55,7 +54,7 @@ func reportArtifacts(tx statedb.Tx, w write.Write, p prdomain.CheckRunUpdated) {
 	// setting is for later artifacts (believed, V16).
 	var repo int64
 	tx.Row(`SELECT s.repo_id FROM check_runs c JOIN check_suites s ON s.id = c.suite_id WHERE c.id = ?`, []any{p.Run}, &repo)
-	settings := statedb.Must(orgdb.ActionsSettingsOf(tx.Context(), tx, repo))
+	settings := orgdb.ActionsSettingsOf(tx.DB, repo)
 	for i, a := range p.Artifacts {
 		ref := a.Ref()
 		tx.Exec(`INSERT INTO workflow_artifacts (id, suite_id, repo_id, attempt, name, digest, size, created_at, expires_at)
@@ -106,16 +105,8 @@ const (
 
 func scanArtifact(scan func(dest ...any) error) (Artifact, error) {
 	var a Artifact
-	var created, expires string
-	var branch sql.NullString
-	if err := scan(&a.ID, &a.suite, &a.Name, &a.Digest, &a.Size, &created, &expires, &a.HeadSHA, &branch); err != nil {
-		return a, err
-	}
-	a.HeadBranch = optional(branch)
-	var err [2]error
-	a.CreatedAt, err[0] = parseTime(created, "artifact created_at", a.ID)
-	a.ExpiresAt, err[1] = parseTime(expires, "artifact expires_at", a.ID)
-	return a, errors.Join(err[:]...)
+	err := scan(&a.ID, &a.suite, &a.Name, &a.Digest, &a.Size, statedb.ScanTime(&a.CreatedAt), statedb.ScanTime(&a.ExpiresAt), &a.HeadSHA, &a.HeadBranch)
+	return a, err
 }
 
 // Artifacts lists a repository's artifacts, those a filter keeps, in the order they were
@@ -137,7 +128,7 @@ func (r *Reader) Artifacts(ctx context.Context, v Viewer, repoID int64, f Artifa
 	if f.Name != "" {
 		where, args = append(where, `a.name = ?`), append(args, f.Name)
 	}
-	list, err := statedb.Paginate(ctx, e.db, statedb.Spec[Artifact]{
+	list, err := statedb.Paginate(e.db, statedb.Spec[Artifact]{
 		Select: artifactColumns, From: artifactFrom, Where: where, Args: args,
 		ID: `a.id`, Descending: !oldest, Page: page, Scan: scanArtifact,
 	})
@@ -153,12 +144,9 @@ func (r *Reader) Artifact(ctx context.Context, v Viewer, repoID, id int64) (Arti
 	if err != nil {
 		return Artifact{}, err
 	}
-	list, err := r.artifactsWhere(ctx, `a.repo_id = ? AND a.id = ?`, repoID, id)
-	if err == nil && len(list) == 0 {
-		err = fmt.Errorf("%w: artifact %d", ErrNotFound, id)
-	}
-	if err != nil {
-		return Artifact{}, err
+	list := r.artifactsWhere(ctx, `a.repo_id = ? AND a.id = ?`, repoID, id)
+	if len(list) == 0 {
+		return Artifact{}, fmt.Errorf("%w: artifact %d", ErrNotFound, id)
 	}
 	return list[0], e.runsOfArtifacts(ctx, list)
 }
@@ -167,22 +155,16 @@ func (r *Reader) Artifact(ctx context.Context, v Viewer, repoID, id int64) (Arti
 // is reading: whoever has a link to it was let have it (docs/actions.md#artifacts), and an
 // operation asks Artifact first.
 func (r *Reader) ArtifactFile(ctx context.Context, id int64) (Artifact, error) {
-	list, err := r.artifactsWhere(ctx, `a.id = ?`, id)
-	if err == nil && len(list) == 0 {
-		err = fmt.Errorf("%w: artifact %d", ErrNotFound, id)
-	}
-	if err != nil {
-		return Artifact{}, err
+	list := r.artifactsWhere(ctx, `a.id = ?`, id)
+	if len(list) == 0 {
+		return Artifact{}, fmt.Errorf("%w: artifact %d", ErrNotFound, id)
 	}
 	return list[0], nil
 }
 
-func (r *Reader) artifactsWhere(ctx context.Context, cond string, args ...any) ([]Artifact, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read artifacts: %w", err)
-	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (Artifact, error) { return scanArtifact(rows.Scan) },
+func (r *Reader) artifactsWhere(ctx context.Context, cond string, args ...any) []Artifact {
+	db := r.p.Read(ctx)
+	return statedb.All(db, func(rows *sql.Rows) (Artifact, error) { return scanArtifact(rows.Scan) },
 		`SELECT `+artifactColumns+` `+artifactFrom+` WHERE `+cond+` ORDER BY a.id`, args...)
 }
 
@@ -205,8 +187,8 @@ func (e *env) runsOfArtifacts(ctx context.Context, list []Artifact) error {
 // ArtifactsOfRunOf are the artifacts of the workflow run that a job is of, in any attempt,
 // the newest first, without their run. It asks nobody who is reading: it is for the job's
 // own runner (docs/actions.md#artifacts), which GitHub gives them in a protocol of its own.
-func (r *Reader) ArtifactsOfRunOf(ctx context.Context, job int64) ([]Artifact, error) {
-	list, err := r.artifactsWhere(ctx, `a.suite_id = (SELECT c.suite_id FROM check_runs c WHERE c.id = ? AND c.job IS NOT NULL)`, job)
+func (r *Reader) ArtifactsOfRunOf(ctx context.Context, job int64) []Artifact {
+	list := r.artifactsWhere(ctx, `a.suite_id = (SELECT c.suite_id FROM check_runs c WHERE c.id = ? AND c.job IS NOT NULL)`, job)
 	slices.Reverse(list)
-	return list, err
+	return list
 }

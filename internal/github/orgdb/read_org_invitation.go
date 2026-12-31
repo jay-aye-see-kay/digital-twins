@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -117,9 +116,7 @@ func (r *Reader) OrgInvitation(ctx context.Context, orgID, id int64) (in Invitat
 	if len(page.Items) == 1 {
 		return page.Items[0], false, nil
 	}
-	if cancelled, err = value[bool](ctx, r.db, `SELECT EXISTS (SELECT 1 FROM cancelled_org_invitations WHERE org_id = ? AND id = ?)`, orgID, id); err != nil {
-		return Invitation{}, false, err
-	}
+	cancelled = r.db(ctx).Has(`SELECT 1 FROM cancelled_org_invitations WHERE org_id = ? AND id = ?`, orgID, id)
 	return Invitation{}, cancelled, fmt.Errorf("%w: invitation %d", ErrNotFound, id)
 }
 
@@ -195,7 +192,7 @@ func (r *Reader) invitations(ctx context.Context, conds []string, args []any, pa
 			return rw, err
 		},
 	}
-	raw, err := paginate(ctx, r, spec)
+	raw, err := statedb.Paginate(r.db(ctx), spec)
 	if err != nil {
 		return statedb.Paged[Invitation]{}, err
 	}
@@ -203,13 +200,9 @@ func (r *Reader) invitations(ctx context.Context, conds []string, args []any, pa
 	for _, rw := range raw.Items {
 		inv := rw.inv
 		if rw.invitee != 0 {
-			if inv.Invitee, err = r.AccountByID(ctx, rw.invitee, KindUser); err != nil {
-				return statedb.Paged[Invitation]{}, err
-			}
+			inv.Invitee = r.AccountOf(ctx, rw.invitee)
 		}
-		if inv.Inviter, err = r.AccountByID(ctx, rw.inviter, KindUser); err != nil {
-			return statedb.Paged[Invitation]{}, err
-		}
+		inv.Inviter = r.AccountOf(ctx, rw.inviter)
 		out.Items = append(out.Items, inv)
 	}
 	return out, nil
@@ -230,43 +223,41 @@ func invitationLimit() string {
 // now (invitationLimit) and how many invitation-type changes of the last 24
 // hours count against it (card 076; the window slides on the simulated
 // clock).
-func (r *Reader) InvitationBudget(ctx context.Context, orgID int64) (used, limit int, err error) {
-	n, err := lookup(ctx, r.db, fmt.Sprintf("organisation %d", orgID), func(scan scanFunc) (n [2]int, err error) { return n, scan(&n[0], &n[1]) },
-		`SELECT (SELECT COUNT(*) FROM invitation_changes c WHERE c.org_id = o.actor_id AND c.ends_at > `+statedb.ReadNow+`),
-		`+invitationLimit()+` FROM orgs o WHERE o.actor_id = ?`, orgID)
-	return n[0], n[1], err
+func (r *Reader) InvitationBudget(ctx context.Context, orgID int64) (used, limit int) {
+	r.db(ctx).Row(`SELECT (SELECT COUNT(*) FROM invitation_changes c WHERE c.org_id = o.actor_id AND c.ends_at > `+statedb.ReadNow+`),
+		`+invitationLimit()+` FROM orgs o WHERE o.actor_id = ?`, []any{orgID}, &used, &limit)
+	return used, limit
 }
 
 // RepoInvitationsSent is how many invitations sent to the repository in the
 // last 24 hours count against orgdomain.RepoInvitationLimit, accepted and
 // cancelled ones included (believed, as the organisation's).
-func (r *Reader) RepoInvitationsSent(ctx context.Context, repoID int64) (int, error) {
-	return value[int](ctx, r.db, `SELECT COUNT(*) FROM repo_invitations_sent WHERE repo_id = ? AND ends_at > `+statedb.ReadNow, repoID)
+func (r *Reader) RepoInvitationsSent(ctx context.Context, repoID int64) int {
+	return statedb.One[int](r.db(ctx), `SELECT COUNT(*) FROM repo_invitations_sent WHERE repo_id = ? AND ends_at > `+statedb.ReadNow, repoID)
 }
 
 // InvitationLimits are the invitation rate limit the harness set, nil while
 // GitHub's applies (it differs by organisation), and the lifetime in force (in
 // seconds, 0 for never).
-func (r *Reader) InvitationLimits(ctx context.Context) (rateLimit *int, lifetimeSeconds int, err error) {
-	_, err = queryAll(ctx, r.db, func(rows *sql.Rows) (any, error) { return nil, rows.Scan(&rateLimit, &lifetimeSeconds) },
-		`SELECT (SELECT rate_limit FROM invitation_settings), `+lifetime)
-	return rateLimit, lifetimeSeconds, err
+func (r *Reader) InvitationLimits(ctx context.Context) (rateLimit *int, lifetimeSeconds int) {
+	r.db(ctx).Row(`SELECT (SELECT rate_limit FROM invitation_settings), `+lifetime, nil, &rateLimit, &lifetimeSeconds)
+	return rateLimit, lifetimeSeconds
 }
 
 // HasPrivateForkOf reports whether the user owns a fork of one of the
 // organisation's private repositories (what removing them would take away,
 // which the twin doesn't model: card 076).
-func (r *Reader) HasPrivateForkOf(ctx context.Context, orgID, userID int64) (bool, error) {
-	return value[bool](ctx, r.db, `SELECT EXISTS (SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
-		WHERE f.owner_id = ? AND s.owner_id = ? AND s.visibility = 'private')`, userID, orgID)
+func (r *Reader) HasPrivateForkOf(ctx context.Context, orgID, userID int64) bool {
+	return r.db(ctx).Has(`SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
+		WHERE f.owner_id = ? AND s.owner_id = ? AND s.visibility = 'private'`, userID, orgID)
 }
 
 // HasForkOfPrivate reports whether the user owns a fork of the repository, a
 // private one (what removing them as its collaborator would take away: card
 // 272).
-func (r *Reader) HasForkOfPrivate(ctx context.Context, repoID, userID int64) (bool, error) {
-	return value[bool](ctx, r.db, `SELECT EXISTS (SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
-		WHERE f.owner_id = ? AND s.id = ? AND s.visibility = 'private')`, userID, repoID)
+func (r *Reader) HasForkOfPrivate(ctx context.Context, repoID, userID int64) bool {
+	return r.db(ctx).Has(`SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
+		WHERE f.owner_id = ? AND s.id = ? AND s.visibility = 'private'`, userID, repoID)
 }
 
 // onOrgRepos has a row if an organisation's repository has the user as a collaborator, or invited.
@@ -276,8 +267,8 @@ const onOrgRepos = `SELECT 1 FROM collaborations c JOIN repos r ON r.id = c.repo
 // HasOrgRepoAccess reports whether the user has a direct grant, or a pending
 // invitation, on a repository of the organisation: what removing an outside
 // collaborator removes.
-func (r *Reader) HasOrgRepoAccess(ctx context.Context, orgID, userID int64) (bool, error) {
-	return value[bool](ctx, r.db, `SELECT EXISTS (`+onOrgRepos+`)`, orgID, userID)
+func (r *Reader) HasOrgRepoAccess(ctx context.Context, orgID, userID int64) bool {
+	return r.db(ctx).Has(onOrgRepos, orgID, userID)
 }
 
 // OwnersInvitation is the organisation's pending invitation with the ID, for

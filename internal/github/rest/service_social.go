@@ -32,10 +32,7 @@ const (
 type follows struct{ followers, following int }
 
 func (s *service) follows(ctx context.Context, id int64) (follows, error) {
-	followers, following, err := s.reader.FollowCounts(ctx, id)
-	if err != nil {
-		return follows{}, fmt.Errorf("follow counts: %w", err)
-	}
+	followers, following := s.reader.FollowCounts(ctx, id)
 	return follows{followers, following}, nil
 }
 
@@ -102,11 +99,7 @@ func (s *service) UsersCheckPersonIsFollowedByAuthenticated(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	follows, err := s.reader.Follows(ctx, a.Login, params.Username)
-	if err != nil {
-		return nil, fmt.Errorf("follow: %w", err)
-	}
-	if !follows {
+	if !s.reader.Follows(ctx, a.Login, params.Username) {
 		return nil, x.notFound()
 	}
 	return &oas.UsersCheckPersonIsFollowedByAuthenticatedNoContent{}, nil
@@ -137,11 +130,7 @@ func (s *service) UsersListFollowingForUser(ctx context.Context, params oas.User
 // 176, with the operation's documentation URL), to anyone.
 func (s *service) UsersCheckFollowingForUser(ctx context.Context, params oas.UsersCheckFollowingForUserParams) (oas.UsersCheckFollowingForUserRes, error) {
 	x := exchangeFrom(ctx)
-	follows, err := s.reader.Follows(ctx, params.Username, params.TargetUser)
-	if err != nil {
-		return nil, fmt.Errorf("follow: %w", err)
-	}
-	if !follows {
+	if !s.reader.Follows(ctx, params.Username, params.TargetUser) {
 		return nil, x.notFound()
 	}
 	return &oas.UsersCheckFollowingForUserNoContent{}, nil

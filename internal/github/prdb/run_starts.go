@@ -269,7 +269,7 @@ func (s *starting) context(t trigger, path, name string, seq int64) workflowplan
 			number++
 		}
 	}
-	vars := statedb.Must(orgdb.ActionsFor(s.db.Context(), s.db, orgdb.ActionsVariables, t.repo.ID))
+	vars := orgdb.ActionsFor(s.db, orgdb.ActionsVariables, t.repo.ID)
 	have := make([]workflowplan.Field, len(vars))
 	for i, v := range vars {
 		have[i] = workflowplan.Field{Name: v.Name, Value: workflowplan.Text(v.Value)}
@@ -359,9 +359,9 @@ const maxFilesRead = 1000
 
 // readWorkflow is a workflow file by its text.
 func readWorkflow(db statedb.DB, text string) (f *workflowFile) {
-	err := statedb.KeptBy(db, "workflow files", func() *readFiles { return &readFiles{} }, func(read *readFiles) error {
+	statedb.KeptBy(db, "workflow files", func() *readFiles { return &readFiles{} }, func(read *readFiles) {
 		if f = (*read)[text]; f != nil {
-			return nil
+			return
 		}
 		f = &workflowFile{text: text}
 		f.workflow, f.unread = workflowfile.Read([]byte(text))
@@ -373,11 +373,7 @@ func readWorkflow(db statedb.DB, text string) (f *workflowFile) {
 			clear(*read)
 		}
 		(*read)[text] = f
-		return nil
 	})
-	if err != nil {
-		panic(err) // as DB's own do
-	}
 	return f
 }
 

@@ -137,10 +137,7 @@ func (s *service) planProtects(ctx context.Context, x *exchange, r orgdb.Repo) e
 func (s *service) planAllows(ctx context.Context, x *exchange, r orgdb.Repo, named func(error) string) error {
 	info := orgdomain.RepoInfo{FullName: r.FullName(), OwnerIsOrg: r.Owner.Kind == orgdb.KindOrganization, Private: r.Private()}
 	if info.Private && info.OwnerIsOrg {
-		var err error
-		if info.Plan, err = s.reader.OrgPlanName(ctx, r.Owner.Login); err != nil {
-			return fmt.Errorf("plan: %w", err)
-		}
+		info.Plan = s.reader.OrgPlanName(ctx, r.Owner.Login)
 	}
 	err := prdomain.CheckPlan(info)
 	switch {

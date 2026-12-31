@@ -16,22 +16,16 @@ import (
 // SaidBody is the text of an issue comment, a review or a review comment: ""
 // for a review without one.
 func (r *Reader) SaidBody(ctx context.Context, on prdomain.Subject, id int64) (string, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return "", fmt.Errorf("read the text of %s %d: %w", on, id, err)
-	}
+	db := r.p.Read(ctx)
 	query, ok := map[prdomain.Subject]string{
 		prdomain.OnIssueComment:  `SELECT body FROM issue_comments WHERE id = ?`,
 		prdomain.OnReview:        `SELECT coalesce(body, '') FROM reviews WHERE id = ?`,
 		prdomain.OnReviewComment: `SELECT body FROM review_comments WHERE id = ?`,
 	}[on]
 	if !ok {
-		return "", fmt.Errorf("%w: a text on %q", ErrInconsistent, on)
+		panic(fmt.Sprintf("a text on %q", on))
 	}
-	bodies, err := queryAll(ctx, db, statedb.Column[string], query, id)
-	if err != nil {
-		return "", err
-	}
+	bodies := statedb.All(db, statedb.Column[string], query, id)
 	if len(bodies) == 0 {
 		return "", fmt.Errorf("%w: %s %d", ErrNotFound, on, id)
 	}
@@ -40,12 +34,9 @@ func (r *Reader) SaidBody(ctx context.Context, on prdomain.Subject, id int64) (s
 
 // CommentsOfReview are the IDs of a review's comments, in the order they were
 // made.
-func (r *Reader) CommentsOfReview(ctx context.Context, review int64) ([]int64, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read the comments of review %d: %w", review, err)
-	}
-	return queryAll(ctx, db, statedb.Column[int64], `SELECT id FROM review_comments WHERE review_id = ? ORDER BY id`, review)
+func (r *Reader) CommentsOfReview(ctx context.Context, review int64) []int64 {
+	db := r.p.Read(ctx)
+	return statedb.All(db, statedb.Column[int64], `SELECT id FROM review_comments WHERE review_id = ? ORDER BY id`, review)
 }
 
 // StandingVerdict is an approval or a request for changes that isn't
@@ -53,12 +44,9 @@ func (r *Reader) CommentsOfReview(ctx context.Context, review int64) ([]int64, e
 type StandingVerdict struct{ Review, Repo int64 }
 
 // StandingVerdicts are every one, by review.
-func (r *Reader) StandingVerdicts(ctx context.Context) ([]StandingVerdict, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read standing verdicts: %w", err)
-	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (StandingVerdict, error) {
+func (r *Reader) StandingVerdicts(ctx context.Context) []StandingVerdict {
+	db := r.p.Read(ctx)
+	return statedb.All(db, func(rows *sql.Rows) (StandingVerdict, error) {
 		var v StandingVerdict
 		return v, rows.Scan(&v.Review, &v.Repo)
 	}, `SELECT v.id, p.repo_id FROM reviews v JOIN pulls p ON p.id = v.pull_id

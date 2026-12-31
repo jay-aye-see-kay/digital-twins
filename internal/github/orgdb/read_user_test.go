@@ -19,26 +19,25 @@ func TestProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p, err := rd.Profile(ctx, bob.ID); err != nil || p != (orgdb.Profile{}) {
-		t.Errorf("an unset profile is empty: %+v, %v", p, err)
+	if p := rd.Profile(ctx, bob.ID); p != (orgdb.Profile{}) {
+		t.Errorf("an unset profile is empty: %+v", p)
 	}
 	w.do("bob", orgdomain.UserProfileChanged{Login: "bob", Company: new("Acme"), Location: new("Hobart"), Hireable: new(false)})
 	w.do("bob", orgdomain.UserProfileChanged{Login: "bob", Blog: new("https://bob.example"), TwitterUsername: new("bobb"), Pronouns: new("he/him")})
-	p, err := rd.Profile(ctx, bob.ID)
-	if err != nil || *p.Company != "Acme" || *p.Blog != "https://bob.example" || *p.TwitterUsername != "bobb" ||
-		*p.Pronouns != "he/him" || p.Hireable == nil || *p.Hireable {
-		t.Errorf("the profile keeps each field as last set: %+v, %v", p, err)
+	p := rd.Profile(ctx, bob.ID)
+	if *p.Company != "Acme" || *p.Blog != "https://bob.example" || *p.TwitterUsername != "bobb" || *p.Pronouns != "he/him" || p.Hireable == nil || *p.Hireable {
+		t.Errorf("the profile keeps each field as last set: %+v", p)
 	}
 	if a, _ := rd.User(ctx, "bob"); a.Location == nil || *a.Location != "Hobart" || !a.UpdatedAt.After(bob.UpdatedAt) {
 		t.Errorf("location is the account's, and the change bumped updated_at: %+v", a)
 	}
 	w.do("bob", orgdomain.UserProfileChanged{Login: "bob", Company: new("")})
-	if p, _ := rd.Profile(ctx, bob.ID); p.Company != nil || *p.Blog != "https://bob.example" {
+	if p := rd.Profile(ctx, bob.ID); p.Company != nil || *p.Blog != "https://bob.example" {
 		t.Errorf("an empty value clears one field only: %+v", p)
 	}
 	acme, _ := rd.Owner(ctx, "acme")
-	if p, err := rd.Profile(ctx, acme.ID); err != nil || p != (orgdb.Profile{}) {
-		t.Errorf("an organisation has no user profile: %+v, %v", p, err)
+	if p := rd.Profile(ctx, acme.ID); p != (orgdb.Profile{}) {
+		t.Errorf("an organisation has no user profile: %+v", p)
 	}
 }
 
@@ -48,16 +47,16 @@ func TestEmails(t *testing.T) {
 	w := newWorld(t, time.Second).base()
 	rd := orgdb.NewReader(w.state)
 	bob, _ := rd.User(ctx, "bob")
-	if got, err := rd.Emails(ctx, bob); err != nil || len(got) != 0 {
-		t.Errorf("with no address told, none (not the noreply one): %+v, %v", got, err)
+	if got := rd.Emails(ctx, bob); len(got) != 0 {
+		t.Errorf("with no address told, none (not the noreply one): %+v", got)
 	}
 	w.do("bob", orgdomain.UserEmailSet{Login: "bob", Email: "old@bob.test", Verified: true})
 	w.do("bob", orgdomain.UserEmailSet{Login: "bob", Email: "bob@acme.test", Primary: true, Verified: true, Visibility: orgdomain.EmailPublic})
 	w.do("bob", orgdomain.UserEmailSet{Login: "bob", Email: "new@bob.test"})
-	got, err := rd.Emails(ctx, bob)
+	got := rd.Emails(ctx, bob)
 	want := []string{"bob@acme.test", "old@bob.test", "new@bob.test"}
-	if err != nil || len(got) != len(want) {
-		t.Fatalf("Emails = %+v, %v", got, err)
+	if len(got) != len(want) {
+		t.Fatalf("Emails = %+v", got)
 	}
 	for i, e := range got {
 		if e.Email != want[i] {
@@ -67,17 +66,17 @@ func TestEmails(t *testing.T) {
 	if !got[0].Primary || *got[0].Visibility != "public" || got[2].Verified || got[1].Visibility != nil {
 		t.Errorf("flags: %+v", got)
 	}
-	if pub, err := rd.PublicEmails(ctx, bob); err != nil || len(pub) != 1 || pub[0].Email != "bob@acme.test" {
-		t.Errorf("PublicEmails = %+v, %v", pub, err)
+	if pub := rd.PublicEmails(ctx, bob); len(pub) != 1 || pub[0].Email != "bob@acme.test" {
+		t.Errorf("PublicEmails = %+v", pub)
 	}
 
 	// A new primary demotes the old one, which loses its visibility.
 	w.do("bob", orgdomain.UserEmailSet{Login: "bob", Email: "old@bob.test", Primary: true, Verified: true, Visibility: orgdomain.EmailPrivate})
-	got, _ = rd.Emails(ctx, bob)
+	got = rd.Emails(ctx, bob)
 	if got[0].Email != "old@bob.test" || *got[0].Visibility != "private" || got[1].Email != "bob@acme.test" || got[1].Primary || got[1].Visibility != nil {
 		t.Errorf("after a new primary: %+v", got)
 	}
-	if pub, _ := rd.PublicEmails(ctx, bob); len(pub) != 0 {
+	if pub := rd.PublicEmails(ctx, bob); len(pub) != 0 {
 		t.Errorf("a private primary is no public address: %+v", pub)
 	}
 }
@@ -87,9 +86,9 @@ func TestAllAccounts(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t, time.Second).base()
 	rd := orgdb.NewReader(w.state)
-	all, more, err := rd.AllAccounts(ctx, 0, 100)
-	if err != nil || more {
-		t.Fatalf("AllAccounts = %v, %v", more, err)
+	all, more := rd.AllAccounts(ctx, 0, 100)
+	if more {
+		t.Fatalf("AllAccounts = %v", more)
 	}
 	logins := make([]string, 0, len(all))
 	for _, a := range all {
@@ -98,11 +97,11 @@ func TestAllAccounts(t *testing.T) {
 	if got := len(logins); got != 5 || logins[0] != "alice" || logins[4] != "acme" {
 		t.Errorf("users and organisations in ID order, no bot: %v", logins)
 	}
-	page, more, err := rd.AllAccounts(ctx, all[1].ID, 2)
-	if err != nil || !more || len(page) != 2 || page[0].Login != "carol" || page[1].Login != "dave" {
-		t.Errorf("since is exclusive, and more says a page follows: %+v %v %v", page, more, err)
+	page, more := rd.AllAccounts(ctx, all[1].ID, 2)
+	if !more || len(page) != 2 || page[0].Login != "carol" || page[1].Login != "dave" {
+		t.Errorf("since is exclusive, and more says a page follows: %+v %v", page, more)
 	}
-	if page, more, _ := rd.AllAccounts(ctx, all[3].ID, 2); more || len(page) != 1 {
+	if page, more := rd.AllAccounts(ctx, all[3].ID, 2); more || len(page) != 1 {
 		t.Errorf("the last page: %+v %v", page, more)
 	}
 }

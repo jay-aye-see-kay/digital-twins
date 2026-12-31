@@ -2,7 +2,6 @@ package webhook
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
@@ -49,18 +48,12 @@ func submittedReview(c *Cause, p prdomain.ReviewSubmitted) int64 {
 // dismisses as the head moves.
 func verdictsLost() Rule {
 	return before(func(ctx context.Context, c *Cause, _ write.Payload) (After, error) {
-		stood, err := c.Pulls.StandingVerdicts(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("verdicts lost: %w", err)
-		}
+		stood := c.Pulls.StandingVerdicts(ctx)
 		if len(stood) == 0 {
 			return nil, nil
 		}
 		return func(ctx context.Context) error {
-			stand, err := c.Pulls.StandingVerdicts(ctx)
-			if err != nil {
-				return fmt.Errorf("verdicts lost: %w", err)
-			}
+			stand := c.Pulls.StandingVerdicts(ctx)
 			for _, v := range slices.DeleteFunc(stood, func(v prdb.StandingVerdict) bool { return slices.Contains(stand, v) }) {
 				if err := c.Owe(ctx, Notice{Action: "dismissed", To: Repository(v.Repo), Withheld: reviewStale}); err != nil {
 					return err

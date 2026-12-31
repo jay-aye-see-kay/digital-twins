@@ -3,7 +3,6 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
@@ -100,12 +99,9 @@ type JobLog struct {
 // it asks nobody who is reading: whoever has a link to a log was let have it
 // (docs/actions.md#logs), and an operation asks WorkflowJob first.
 func (r *Reader) JobLog(ctx context.Context, job int64) (JobLog, error) {
-	logs, err := r.jobLogs(ctx, `c.id = ?`, job)
-	if err == nil && len(logs) == 0 {
-		err = fmt.Errorf("%w: job %d", ErrNotFound, job)
-	}
-	if err != nil {
-		return JobLog{}, err
+	logs := r.jobLogs(ctx, `c.id = ?`, job)
+	if len(logs) == 0 {
+		return JobLog{}, fmt.Errorf("%w: job %d", ErrNotFound, job)
 	}
 	return logs[0], nil
 }
@@ -115,20 +111,14 @@ func (r *Reader) JobLog(ctx context.Context, job int64) (JobLog, error) {
 // that it copied from the last is no log of its own (docs/actions.md#logs). Who reads is
 // asked elsewhere, as for JobLog.
 func (r *Reader) RunLogs(ctx context.Context, run int64, attempt int) (logs []JobLog, over bool, err error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, false, fmt.Errorf("read workflow run logs: %w", err)
-	}
+	db := r.p.Read(ctx)
 	type attempts struct {
 		suite  int64
 		latest int
 	}
-	runs, err := queryAll(ctx, db, func(rows *sql.Rows) (a attempts, err error) {
+	runs := statedb.All(db, func(rows *sql.Rows) (a attempts, err error) {
 		return a, rows.Scan(&a.suite, &a.latest)
 	}, `SELECT suite_id, run_attempt FROM workflow_runs WHERE run_id = ?`, run)
-	if err != nil {
-		return nil, false, err
-	}
 	if len(runs) == 0 || attempt < 1 || attempt > runs[0].latest {
 		return nil, false, fmt.Errorf("%w: attempt %d of workflow run %d", ErrNotFound, attempt, run)
 	}
@@ -140,8 +130,8 @@ func (r *Reader) RunLogs(ctx context.Context, run int64, attempt int) (logs []Jo
 		}
 		over = state.Status == prdomain.CheckCompleted
 	}
-	logs, err = r.jobLogs(ctx, `c.suite_id = ? AND c.attempt = ? AND c.copy_of IS NULL`, runs[0].suite, attempt)
-	return logs, over, err
+	logs = r.jobLogs(ctx, `c.suite_id = ? AND c.attempt = ? AND c.copy_of IS NULL`, runs[0].suite, attempt)
+	return logs, over, nil
 }
 
 // ranFor is when the attempt that ran a job c was asked for: for a copy, that of the job it
@@ -150,71 +140,41 @@ const ranFor = `(WITH RECURSIVE o (copy_of, attempt) AS (SELECT c.copy_of, c.att
 	UNION ALL SELECT p.copy_of, p.attempt FROM o JOIN check_runs p ON p.id = o.copy_of)
 	SELECT wa.started_at FROM o JOIN workflow_attempts wa ON wa.suite_id = c.suite_id AND wa.attempt = o.attempt WHERE o.copy_of IS NULL)`
 
-// keptFor says for how long each job's log is kept: the days of its repository, by ID.
-func keptFor(ctx context.Context, db statedb.Querier, jobs []JobLog, repos []int64) error {
-	for i := range jobs {
-		settings, err := orgdb.ActionsSettingsOf(ctx, db, repos[i])
-		if err != nil {
-			return fmt.Errorf("read job logs: %w", err)
-		}
-		jobs[i].Kept = time.Duration(settings.RetentionDays) * 24 * time.Hour //nolint:mnd // a day
-	}
-	return nil
-}
-
-func (r *Reader) jobLogs(ctx context.Context, cond string, args ...any) ([]JobLog, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read job logs: %w", err)
-	}
+func (r *Reader) jobLogs(ctx context.Context, cond string, args ...any) []JobLog {
+	db := r.p.Read(ctx)
 	var repos []int64
-	jobs, err := queryAll(ctx, db, func(rows *sql.Rows) (JobLog, error) {
+	jobs := statedb.All(db, func(rows *sql.Rows) (JobLog, error) {
 		var j JobLog
-		var conclusion, started sql.NullString
-		var ranFor string
 		var repo int64
-		if err := rows.Scan(&j.JobID, &j.Name, &j.Status, &conclusion, &started, &j.Ran, &j.Deleted, &ranFor, &repo); err != nil {
-			return j, err
-		}
+		err := rows.Scan(&j.JobID, &j.Name, &j.Status, &j.Conclusion, statedb.ScanMaybeTime(&j.StartedAt), &j.Ran, &j.Deleted, statedb.ScanTime(&j.RanFor), &repo)
 		repos = append(repos, repo)
-		j.Conclusion = prdomain.CheckConclusion(conclusion.String)
-		var err [2]error
-		j.StartedAt, err[0] = parseOptionalTime(started, "job started_at", j.JobID)
-		j.RanFor, err[1] = parseTime(ranFor, "workflow run attempt started_at", j.JobID)
-		return j, errors.Join(err[:]...)
-	}, `SELECT c.id, c.name, c.status, c.conclusion, c.started_at,
+		return j, err
+	}, `SELECT c.id, c.name, c.status, COALESCE(c.conclusion, ''), c.started_at,
 			EXISTS (SELECT 1 FROM job_runners r WHERE r.run_id = c.id),
 			EXISTS (SELECT 1 FROM job_logs_deleted d WHERE d.run_id = c.id), `+ranFor+`, s.repo_id
 		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id JOIN check_suites s ON s.id = c.suite_id
 		WHERE c.job IS NOT NULL AND `+cond+` ORDER BY c.id`, args...)
-	if err != nil || len(jobs) == 0 {
-		return nil, err
-	}
-	if err := keptFor(ctx, db, jobs, repos); err != nil {
-		return nil, err
+	if len(jobs) == 0 {
+		return nil
 	}
 	list := make([]int64, len(jobs))
 	for i, j := range jobs {
 		list[i] = j.JobID
+		jobs[i].Kept = time.Duration(orgdb.ActionsSettingsOf(db, repos[i]).RetentionDays) * 24 * time.Hour //nolint:mnd // a day
 	}
-	steps, err := checkSteps(ctx, db, list)
-	if err != nil {
-		return nil, err
-	}
+	steps := checkSteps(db, list)
 	type key struct {
 		job  int64
 		step int
 	}
 	told := map[key]*LogBlob{}
-	if _, err := queryAll(ctx, db, func(rows *sql.Rows) (struct{}, error) {
+	statedb.All(db, func(rows *sql.Rows) (struct{}, error) {
 		var k key
 		var b LogBlob
 		err := rows.Scan(&k.job, &k.step, &b.Digest, &b.Size)
 		told[k] = &b
 		return struct{}{}, err
-	}, `SELECT run_id, step, digest, size FROM job_logs WHERE run_id IN `+inList+` ORDER BY run_id, step`, idList(list)); err != nil {
-		return nil, err
-	}
+	}, `SELECT run_id, step, digest, size FROM job_logs WHERE run_id IN `+inList+` ORDER BY run_id, step`, idList(list))
 	for i := range jobs {
 		j := &jobs[i]
 		j.Whole = told[key{j.JobID, 0}]
@@ -222,5 +182,5 @@ func (r *Reader) jobLogs(ctx context.Context, cond string, args ...any) ([]JobLo
 			j.Steps = append(j.Steps, StepLog{CheckStep: s, Log: told[key{j.JobID, s.Number}]})
 		}
 	}
-	return jobs, nil
+	return jobs
 }

@@ -17,6 +17,20 @@ import (
 // part of the commit's hash) and whole seconds.
 const gitTime = time.RFC3339
 
+// scanGitTime scans a commit's date.
+func scanGitTime(t *time.Time) sql.Scanner { return gitDate{t} }
+
+type gitDate struct{ t *time.Time }
+
+// Scan implements sql.Scanner.
+func (d gitDate) Scan(v any) (err error) {
+	text, _ := v.(string)
+	if *d.t, err = time.Parse(gitTime, text); err != nil {
+		return fmt.Errorf("a commit's date: %w", err)
+	}
+	return nil
+}
+
 func repoIDOf(tx statedb.Tx, fullName string) int64 {
 	return statedb.One[int64](tx.DB, `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
 }
@@ -132,7 +146,7 @@ func generatedHistory(tx statedb.Tx, w write.Write, p orgdomain.RepoGenerated) {
 	repoID := repoIDOf(tx, p.Owner+"/"+p.Name)
 	defaultBranch := statedb.One[string](tx.DB, `SELECT default_branch FROM repos WHERE id = ?`, template)
 	caller := actorIDOf(tx, w.Actor)
-	src := statedb.Must(loadStore(tx.Context(), tx, template))
+	src := loadStore(tx.DB, template)
 	out := prdomain.GeneratedHistory(src, defaultBranch, p.IncludeAllBranches, prdomain.ActorIdentity(w.Actor, caller), w.At)
 	for _, b := range out.Branches() {
 		tip, _ := out.Tip(b)
@@ -159,7 +173,7 @@ func forkHistory(tx statedb.Tx, w write.Write, p orgdomain.RepoForked) {
 	source := repoIDOf(tx, p.Source)
 	fork := repoIDOf(tx, p.Owner+"/"+p.Name)
 	defaultBranch := statedb.One[string](tx.DB, `SELECT default_branch FROM repos WHERE id = ?`, source)
-	src := statedb.Must(loadStore(tx.Context(), tx, source))
+	src := loadStore(tx.DB, source)
 	dst := gitmodel.NewStore()
 	for _, b := range src.Branches() {
 		if p.DefaultBranchOnly && b != defaultBranch {
@@ -180,12 +194,12 @@ func forkHistory(tx statedb.Tx, w write.Write, p orgdomain.RepoForked) {
 // base's store can diff, list and test-merge them, and a clone of the base
 // has them.
 func fetchHead(tx statedb.Tx, w write.Write, baseID, headRepoID int64, branch string) {
-	src := statedb.Must(loadStore(tx.Context(), tx, headRepoID))
+	src := loadStore(tx.DB, headRepoID)
 	tip, ok := src.Tip(branch)
 	if !ok {
 		panic(fmt.Sprintf("head branch %q of repository %d has no tip", branch, headRepoID))
 	}
-	dst := statedb.Must(loadStore(tx.Context(), tx, baseID))
+	dst := loadStore(tx.DB, baseID)
 	for _, c := range dst.Fetch(src, tip.SHA) {
 		insertCommit(tx, w, baseID, dst, c)
 	}
@@ -219,7 +233,7 @@ func crossHead(tx statedb.Tx, id int64) string {
 func applyCommitsPushed(tx statedb.Tx, w write.Write, p prdomain.CommitsPushed) {
 	repoID := repoIDOf(tx, p.Repo)
 	actor := actorIDOf(tx, w.Actor)
-	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
+	store := loadStore(tx.DB, repoID)
 	insertPushed(tx, w, repoID, store, p.Objects)
 	tip, made, err := p.Lands(store, prdomain.ActorIdentity(w.Actor, actor), w.At)
 	if err != nil {
@@ -269,10 +283,7 @@ func checkFileWrite[P fileWrite](db statedb.DB, w write.Write, p P) error {
 	if err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	if err := p.Fits(store, a.RepoInfo, w.At); err != nil {
 		return err
 	}
@@ -316,10 +327,7 @@ func checkGitObject[P prdomain.GitObjectEvent](db statedb.DB, w write.Write, p P
 	if err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	if _, err := p.Build(store); err != nil {
 		return fmt.Errorf("%s: %w", p.WriteType(), err)
 	}
@@ -331,7 +339,7 @@ func checkGitObject[P prdomain.GitObjectEvent](db statedb.DB, w write.Write, p P
 // answers with. A commit joins the repository's commits.
 func applyGitObject[P prdomain.GitObjectEvent](tx statedb.Tx, w write.Write, p P) {
 	repoID := repoIDOf(tx, p.GitRepo())
-	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
+	store := loadStore(tx.DB, repoID)
 	objs := statedb.Must(p.Build(store))
 	for _, o := range objs {
 		if o.Kind != gitmodel.KindCommit {

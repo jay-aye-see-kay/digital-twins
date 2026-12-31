@@ -155,10 +155,7 @@ func (s *service) SearchUsers(ctx context.Context, params oas.SearchUsersParams)
 	if err := x.refuseMedia(); err != nil {
 		return nil, err
 	}
-	all, err := s.reader.SearchableAccounts(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("search users: %w", err)
-	}
+	all := s.reader.SearchableAccounts(ctx)
 	var found []orgdb.SearchAccount
 	for _, a := range all {
 		if q.Match(a) {
@@ -186,11 +183,7 @@ func (s *service) flaggedSearch(ctx context.Context, x *exchange, v auth.Viewer)
 	if v == "" {
 		return nil
 	}
-	flagged, err := s.reader.Flagged(ctx, string(v))
-	if err != nil {
-		return fmt.Errorf("search: %w", err)
-	}
-	if !flagged {
+	if !s.reader.Flagged(ctx, string(v)) {
 		return nil
 	}
 	return x.searchFailed(searchDocsSlash, fieldError{Resource: resourceSearch, Field: "q", Code: codeInvalid, Message: msgFlagged})

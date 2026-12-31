@@ -38,10 +38,9 @@ func everythingOf(t *testing.T, tw *Twin) (all everything) {
 		t.Fatal(err)
 	}
 	if err = tw.Exclusive(func() error {
-		var err2 error
-		all.Items, err = tw.Feed().Seen(context.Background(), feed.Of{}, 0)
-		all.Rows, err2 = tw.state.Dump(context.Background())
-		return errors.Join(err, err2)
+		all.Items = tw.Feed().Seen(context.Background(), feed.Of{}, 0)
+		all.Rows, err = tw.state.Dump(context.Background())
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -114,12 +113,12 @@ func TestABusyWorldGoesOn(t *testing.T) {
 		t.Helper()
 		var said []any
 		if err := tw.Exclusive(func() error {
-			rule, err := tw.MatchFault(ctx, faults.Request{Method: "GET", Path: "/zen"})
+			rule := tw.MatchFault(ctx, faults.Request{Method: "GET", Path: "/zen"})
 			b, spent := tw.Limits().Spend(alice, ratelimit.Core, 1)
-			phrase, err2 := tw.Draws().IntN(1000)
-			token, err3 := tw.Draws().Token(ctx)
+			phrase, err := tw.Draws().IntN(1000)
+			token, err2 := tw.Draws().Token(ctx)
 			said = append(said, rule != nil, b, spent, phrase, token)
-			return errors.Join(err, err2, err3)
+			return errors.Join(err, err2)
 		}); err != nil {
 			t.Fatal(err)
 		}

@@ -233,10 +233,7 @@ func (rr repositoryResolver) ViewerCanCreateIssues(ctx context.Context, obj *mod
 	if err != nil {
 		return false, fail(err, rr.notFound(obj))
 	}
-	blocked, err := rr.r.reader.IsBlocked(ctx, repo.Owner.ID, string(v))
-	if err != nil {
-		return false, fmt.Errorf("viewer can create issues: %w", err)
-	}
+	blocked := rr.r.reader.IsBlocked(ctx, repo.Owner.ID, string(v))
 	return !blocked, nil
 }
 
@@ -253,10 +250,7 @@ func (rr repositoryResolver) viewerEmails(ctx context.Context) ([]orgdb.Email, e
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a User with the login of '"+string(v)+"'.")
 	}
-	all, err := rr.r.reader.Emails(ctx, a)
-	if err != nil {
-		return nil, fmt.Errorf("viewer's addresses: %w", err)
-	}
+	all := rr.r.reader.Emails(ctx, a)
 	return append(all, orgdb.Email{Email: orgdb.Noreply(a.Actor), Verified: true}), nil
 }
 

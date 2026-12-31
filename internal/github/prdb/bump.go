@@ -148,7 +148,7 @@ func runBumps(table map[write.Type]rule) func(statedb.Tx, write.Write) {
 		tx.ExecAll(settlePending, ts(w))
 		var delay time.Duration
 		if r.Delayed {
-			s := statedb.Must(consistency.Load(tx.Context(), tx))
+			s := consistency.Load(tx.DB)
 			delay = time.Duration(s.UpdatedAtDelay) * time.Second
 		}
 		lag := pushLag(tx, w)

@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -46,7 +45,7 @@ func checkWorkflowPermissionsSet(db statedb.DB, w write.Write, p orgdomain.Workf
 	if err != nil || !a.OwnerIsOrg {
 		return err
 	}
-	_, held, err := orgWorkflowPermissions(db.Context(), db, `o.id = ?`, a.OwnerID)
+	_, held, err := orgWorkflowPermissions(db, `o.id = ?`, a.OwnerID)
 	if want := p.Change(orgdomain.WorkflowPermissions{}); err == nil && (want.Write && !held.Write || want.Approve && !held.Approve) {
 		err = fmt.Errorf("%w: %w: %s", write.ErrNotAllowed, orgdomain.ErrWorkflowPermissionsHeld, a.Owner)
 	}
@@ -55,7 +54,7 @@ func checkWorkflowPermissionsSet(db statedb.DB, w write.Write, p orgdomain.Workf
 
 func applyWorkflowPermissionsSet(tx statedb.Tx, _ write.Write, p orgdomain.WorkflowPermissionsSet) {
 	if p.Org != "" {
-		id, now, err := orgWorkflowPermissions(tx.Context(), tx, `o.login_key = ?`, key(p.Org))
+		id, now, err := orgWorkflowPermissions(tx.DB, `o.login_key = ?`, key(p.Org))
 		if err != nil {
 			panic(err)
 		}
@@ -65,69 +64,50 @@ func applyWorkflowPermissionsSet(tx statedb.Tx, _ write.Write, p orgdomain.Workf
 		return
 	}
 	id := statedb.One[int64](tx.DB, `SELECT id FROM repos WHERE full_name_key = ?`, key(p.Repo))
-	now := p.Change(statedb.Must(WorkflowPermissionsOf(tx.Context(), tx, id)))
+	now := p.Change(WorkflowPermissionsOf(tx.DB, id))
 	tx.Exec(`INSERT INTO repo_workflow_permissions (repo_id, writes, approves) VALUES (?1, ?2, ?3)
 		ON CONFLICT (repo_id) DO UPDATE SET writes = ?2, approves = ?3`, id, b2i(now.Write), b2i(now.Approve))
 }
 
-func orgWorkflowPermissions(ctx context.Context, q statedb.Querier, cond string, arg any) (int64, orgdomain.WorkflowPermissions, error) {
-	type row struct {
-		id  int64
-		now orgdomain.WorkflowPermissions
-	}
-	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
-		var x row
-		return x, rows.Scan(&x.id, &x.now.Write, &x.now.Approve)
-	}, `SELECT o.id, COALESCE(wp.writes, 0), COALESCE(wp.approves, 0) FROM actors o LEFT JOIN org_workflow_permissions wp ON wp.org_id = o.id
-		WHERE o.kind = 'Organization' AND `+cond, arg)
-	if err != nil {
-		return 0, orgdomain.WorkflowPermissions{}, err
-	}
-	if len(rows) == 0 {
+func orgWorkflowPermissions(q statedb.DB, cond string, arg any) (int64, orgdomain.WorkflowPermissions, error) {
+	var id int64
+	var now orgdomain.WorkflowPermissions
+	if !q.Get(`SELECT o.id, COALESCE(wp.writes, 0), COALESCE(wp.approves, 0) FROM actors o LEFT JOIN org_workflow_permissions wp ON wp.org_id = o.id
+		WHERE o.kind = 'Organization' AND `+cond, []any{arg}, &id, &now.Write, &now.Approve) {
 		return 0, orgdomain.WorkflowPermissions{}, fmt.Errorf("%w: organisation", ErrNotFound)
 	}
-	return rows[0].id, rows[0].now, nil
+	return id, now, nil
 }
 
 // WorkflowPermissionsOf are those the repository with the ID has now, from its own
 // settings and its organisation's (orgdomain.WorkflowPermissions.Of).
-func WorkflowPermissionsOf(ctx context.Context, q statedb.Querier, repo int64) (orgdomain.WorkflowPermissions, error) {
-	type row struct {
+func WorkflowPermissionsOf(q statedb.DB, repo int64) orgdomain.WorkflowPermissions {
+	var (
 		org             bool
-		held, own       orgdomain.WorkflowPermissions
-		writes, approve sql.NullBool
-	}
-	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
-		var x row
-		return x, rows.Scan(&x.org, &x.held.Write, &x.held.Approve, &x.writes, &x.approve)
-	}, `SELECT o.kind = 'Organization', COALESCE(wp.writes, 0), COALESCE(wp.approves, 0), rp.writes, rp.approves
+		held            orgdomain.WorkflowPermissions
+		writes, approve *bool
+	)
+	q.Row(`SELECT o.kind = 'Organization', COALESCE(wp.writes, 0), COALESCE(wp.approves, 0), rp.writes, rp.approves
 		FROM repos r JOIN actors o ON o.id = r.owner_id LEFT JOIN org_workflow_permissions wp ON wp.org_id = o.id
-		LEFT JOIN repo_workflow_permissions rp ON rp.repo_id = r.id WHERE r.id = ?`, repo)
-	if err != nil {
-		return orgdomain.WorkflowPermissions{}, err
+		LEFT JOIN repo_workflow_permissions rp ON rp.repo_id = r.id WHERE r.id = ?`, []any{repo}, &org, &held.Write, &held.Approve, &writes, &approve)
+	if writes == nil {
+		return held
 	}
-	if len(rows) == 0 {
-		return orgdomain.WorkflowPermissions{}, fmt.Errorf("%w: repository %d", ErrNotFound, repo)
+	own := orgdomain.WorkflowPermissions{Write: *writes, Approve: *approve}
+	if !org {
+		return own
 	}
-	x := rows[0]
-	if !x.writes.Valid {
-		return x.held, nil
-	}
-	x.own = orgdomain.WorkflowPermissions{Write: x.writes.Bool, Approve: x.approve.Bool}
-	if !x.org {
-		return x.own, nil
-	}
-	return x.held.Of(&x.own), nil
+	return held.Of(&own)
 }
 
 // WorkflowPermissions are those the repository with the ID has now. Who may ask is the
 // caller's to say.
-func (r *Reader) WorkflowPermissions(ctx context.Context, repo int64) (orgdomain.WorkflowPermissions, error) {
-	return WorkflowPermissionsOf(ctx, r.db, repo)
+func (r *Reader) WorkflowPermissions(ctx context.Context, repo int64) orgdomain.WorkflowPermissions {
+	return WorkflowPermissionsOf(r.db(ctx), repo)
 }
 
 // OrgWorkflowPermissions are an organisation's, by its login, as WorkflowPermissions.
 func (r *Reader) OrgWorkflowPermissions(ctx context.Context, org string) (orgdomain.WorkflowPermissions, error) {
-	_, now, err := orgWorkflowPermissions(ctx, r.db, `o.login_key = ?`, key(org))
+	_, now, err := orgWorkflowPermissions(r.db(ctx), `o.login_key = ?`, key(org))
 	return now, err
 }

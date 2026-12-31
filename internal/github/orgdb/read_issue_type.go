@@ -39,7 +39,7 @@ const issueTypeColumns = `id, org_id, name, description, color, enabled,
 
 // IssueTypes lists an organisation's types in creation order (ID order:
 // orgdomain.IssueTypeID), the enabled ones only if enabledOnly.
-func (r *Reader) IssueTypes(ctx context.Context, orgID int64, enabledOnly bool) ([]IssueType, error) {
+func (r *Reader) IssueTypes(ctx context.Context, orgID int64, enabledOnly bool) []IssueType {
 	q := `SELECT ` + issueTypeColumns + ` FROM issue_types WHERE org_id = ?`
 	if enabledOnly {
 		q += ` AND enabled = 1`
@@ -59,22 +59,15 @@ func (r *Reader) IssueTypeByName(ctx context.Context, orgID int64, name string) 
 }
 
 func (r *Reader) oneIssueType(ctx context.Context, what, q string, args ...any) (IssueType, error) {
-	got, err := r.issueTypes(ctx, what, q, args...)
-	if err != nil {
-		return IssueType{}, err
-	}
+	got := r.issueTypes(ctx, what, q, args...)
 	if len(got) == 0 {
 		return IssueType{}, fmt.Errorf("%s: %w", what, ErrNotFound)
 	}
 	return got[0], nil
 }
 
-func (r *Reader) issueTypes(ctx context.Context, what, q string, args ...any) ([]IssueType, error) {
-	rows, err := queryAll(ctx, r.db, scanIssueType, q, args...)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", what, err)
-	}
-	return rows, nil
+func (r *Reader) issueTypes(ctx context.Context, what, q string, args ...any) []IssueType {
+	return statedb.All(r.db(ctx), scanIssueType, q, args...)
 }
 
 func scanIssueType(rows *sql.Rows) (IssueType, error) {

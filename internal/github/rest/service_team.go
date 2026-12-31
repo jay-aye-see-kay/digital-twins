@@ -39,11 +39,7 @@ func (s *service) team(ctx context.Context, x *exchange, v auth.Viewer, org, slu
 		// A team that exists, hidden or not, is refused with the operation's
 		// scopes; one that doesn't, with repo alone (captured: org-writes
 		// teams-1 011 and 038 against org-users' no-such-team).
-		exists, err := s.reader.TeamExists(ctx, org, slug)
-		if err != nil {
-			return orgdb.Team{}, fmt.Errorf("team: %w", err)
-		}
-		if !exists {
+		if !s.reader.TeamExists(ctx, org, slug) {
 			repo := string(scopeRepo)
 			x.acceptedScopes = &repo
 		}

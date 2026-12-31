@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
@@ -151,7 +150,7 @@ func runPushSuites(tx statedb.Tx, w write.Write, pre pushPre) {
 	after := statedb.One[string](tx.DB, `SELECT tip_sha FROM git_branches WHERE repo_id = ? AND name = ?`, pre.repo, pre.branch)
 	tx.ExecAll(`INSERT INTO check_pushes (seq, repo_id, branch, before_sha, after_sha) VALUES (?, ?, ?, ?, ?)`,
 		w.Seq, pre.repo, pre.branch, null(pre.before), after)
-	apps := statedb.Must(checkWriters(tx.Context(), tx, pre.repo, after))
+	apps := checkWriters(tx.DB, pre.repo, after)
 	for i, g := range apps {
 		if g.off || g.has {
 			continue
@@ -169,8 +168,8 @@ type checkWriter struct {
 
 // checkWriters are the Apps installed on the repository with checks at write or
 // admin, by App ID, as they stand for a commit.
-func checkWriters(ctx context.Context, q statedb.Querier, repo int64, sha string) ([]checkWriter, error) {
-	return queryAll(ctx, q, func(r *sql.Rows) (checkWriter, error) {
+func checkWriters(q statedb.DB, repo int64, sha string) []checkWriter {
+	return statedb.All(q, func(r *sql.Rows) (checkWriter, error) {
 		var g checkWriter
 		return g, r.Scan(&g.app, &g.off, &g.has)
 	}, `SELECT i.app_id,

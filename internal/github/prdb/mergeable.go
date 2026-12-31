@@ -61,13 +61,13 @@ func runMergeability(tx statedb.Tx, w write.Write) {
 	if len(moved) == 0 {
 		return
 	}
-	s := statedb.Must(consistency.Load(tx.Context(), tx))
+	s := consistency.Load(tx.DB)
 	lag := pushLag(tx, w)
 	stores := map[int64]*gitmodel.Store{}
 	for _, m := range moved {
 		store := stores[m.repoID]
 		if store == nil {
-			store = statedb.Must(loadStore(tx.Context(), tx, m.repoID))
+			store = loadStore(tx.DB, m.repoID)
 			stores[m.repoID] = store
 		}
 		delay := s.MergeableDelay

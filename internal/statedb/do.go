@@ -35,16 +35,6 @@ func (db DB) LastWrite() (seq int64, at time.Time) {
 	return seq, at
 }
 
-// QueryContext implements Querier.
-func (db DB) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	return db.c.QueryContext(ctx, query, args...)
-}
-
-// QueryRowContext is QueryContext for one row.
-func (db DB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
-	return db.c.QueryRowContext(ctx, query, args...)
-}
-
 // Get scans the first row of a query, and says whether there is one.
 func (db DB) Get(query string, args []any, into ...any) bool {
 	err := db.c.QueryRowContext(db.ctx, query, args...).Scan(into...)
@@ -66,14 +56,6 @@ func (db DB) Row(query string, args []any, into ...any) {
 func (db DB) Has(query string, args ...any) (has bool) {
 	db.Get(`SELECT EXISTS (`+query+`)`, args, &has)
 	return has
-}
-
-// All are the rows of a query, each as scan has it: QueryAll as a rule asks it, with no error
-// to look at.
-func All[T any](db DB, scan func(row *sql.Rows) (T, error), query string, args ...any) []T {
-	all, err := QueryAll(db.ctx, db.c, scan, query, args...)
-	must(query, err)
-	return all
 }
 
 // One is the one value of a query's first row, as Row has it.
@@ -207,18 +189,14 @@ func (p *State) attempt(tx Tx, fn func(tx Tx) error, commit, rollback func() err
 	p.states++
 	p.readClock = "" // whose table is rolled back too
 	if p.wrote != wrote {
-		p.reads.kept.drop() // it may have rows that are no more
+		clear(p.reads.kept.by) // it may have rows that are no more
 	}
 	return err
 }
 
 // Ask has fn ask the state as a rule does, at the moment that a Read would.
 func (p *State) Ask(ctx context.Context, fn func(db DB) error) error {
-	db, err := p.Read(ctx)
-	if err != nil {
-		return err
-	}
-	return Caught(func() error { return fn(db) })
+	return Caught(func() error { return fn(p.Read(ctx)) })
 }
 
 // Do does one write, which has its time and its number, inside Atomically: it is checked, the

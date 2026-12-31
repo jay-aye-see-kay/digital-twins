@@ -39,15 +39,9 @@ func reposChanged(ctx context.Context, c *Cause, p orgdomain.AppInstallationChan
 	if err != nil {
 		return nil, fmt.Errorf("installation: %w", err)
 	}
-	old, err := c.Orgs.InstalledRepos(ctx, in.ID)
-	if err != nil {
-		return nil, fmt.Errorf("installation: %w", err)
-	}
+	old := c.Orgs.InstalledRepos(ctx, in.ID)
 	return func(ctx context.Context) error {
-		now, err := c.Orgs.InstalledRepos(ctx, in.ID)
-		if err != nil {
-			return fmt.Errorf("installation: %w", err)
-		}
+		now := c.Orgs.InstalledRepos(ctx, in.ID)
 		added, removed := without(now, old), without(old, now)
 		if in.Selection != string(p.Selection) && (p.Selection == orgdomain.SelectionSelected || len(added) == 0) {
 			return c.Owe(ctx, Notice{To: Installation(in.ID), Withheld: "what a change of the repository selection that adds no repository sends isn't documented (open question W18)"})
@@ -82,10 +76,7 @@ func (c *Cause) oweCovering(ctx context.Context, reason string) error {
 	if err != nil {
 		return fmt.Errorf("installation repositories: %w", err)
 	}
-	over, err := c.Orgs.InstallationsOver(ctx, id)
-	if err != nil {
-		return fmt.Errorf("installation repositories: %w", err)
-	}
+	over := c.Orgs.InstallationsOver(ctx, id)
 	for _, in := range over {
 		if err := c.Owe(ctx, Notice{To: Installation(in.ID), Withheld: reason}); err != nil {
 			return err

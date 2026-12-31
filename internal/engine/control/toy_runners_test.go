@@ -270,11 +270,8 @@ func (w *workshop) api(held engine.Held, state *statedb.State) *http.ServeMux {
 		var is string
 		ctx := r.Context()
 		err := w.Exclusive(func() error {
-			db, err := state.Read(ctx)
-			if err != nil {
-				return err
-			}
-			return db.QueryRowContext(ctx, `SELECT state FROM repairs WHERE id = ?`, r.PathValue("id")).Scan(&is)
+			state.Read(ctx).Row(`SELECT state FROM repairs WHERE id = ?`, []any{r.PathValue("id")}, &is)
+			return nil
 		})
 		if err != nil {
 			control.Fail(rw, err)

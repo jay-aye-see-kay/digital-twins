@@ -3,7 +3,6 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -210,8 +209,8 @@ func gateAgain(tx statedb.Tx, w write.Write, in scope) {
 // gate, whether a conversation holds it, and its commits' signatures.
 func ruleVerdicts(tx statedb.Tx, pullID, repoID int64, base, head, commits, now string) []any {
 	g := gateOf(tx.DB, repoID, base, head, now)
-	open := statedb.Must(conversationsOpen(tx.Context(), tx, pullID, repoID, base))
-	signatures := statedb.Must(pullSignatures(tx.Context(), tx, pullID, repoID, base, commits))
+	open := conversationsOpen(tx.DB, pullID, repoID, base)
+	signatures := pullSignatures(tx.DB, pullID, repoID, base, commits)
 	return []any{null(g.GateKind()), b2i(open), string(signatures)}
 }
 
@@ -230,53 +229,41 @@ func lockRule(alias, branchCol string) string {
 // pullSignatures is what a pull request's commits, in table, are to a base
 // branch's rule (prdomain.SignaturesOf), verified where it asks for no
 // signatures.
-func pullSignatures(ctx context.Context, q statedb.Querier, pullID, repoID int64, branch, table string) (prdomain.Signatures, error) {
-	shas, err := queryAll(ctx, q, statedb.Column[string], `SELECT c.sha FROM `+table+` c JOIN branch_asks ba ON ba.repo_id = ? AND ba.branch = ? AND ba.signatures = 1 WHERE c.pull_id = ? ORDER BY c.pos`, repoID, branch, pullID)
-	if err != nil || len(shas) == 0 {
-		return prdomain.SignaturesVerified, err
+func pullSignatures(q statedb.DB, pullID, repoID int64, branch, table string) prdomain.Signatures {
+	shas := statedb.All(q, statedb.Column[string], `SELECT c.sha FROM `+table+` c JOIN branch_asks ba ON ba.repo_id = ? AND ba.branch = ? AND ba.signatures = 1 WHERE c.pull_id = ? ORDER BY c.pos`, repoID, branch, pullID)
+	if len(shas) == 0 {
+		return prdomain.SignaturesVerified
 	}
-	return signaturesOf(ctx, q, repoID, shas)
+	return signaturesOf(q, repoID, shas)
 }
 
-func signaturesOf(ctx context.Context, q statedb.Querier, repoID int64, shas []string) (prdomain.Signatures, error) {
-	store, err := loadStore(ctx, q, repoID)
-	if err != nil {
-		return "", err
-	}
-	return prdomain.SignaturesOf(store, shas), nil
+func signaturesOf(q statedb.DB, repoID int64, shas []string) prdomain.Signatures {
+	store := loadStore(q, repoID)
+	return prdomain.SignaturesOf(store, shas)
 }
 
 // PullSignatures is what the commits of a pull request the viewer can see are,
 // now, to a base branch's rule that asks for verified signatures.
 func (r *Reader) PullSignatures(ctx context.Context, v Viewer, p Pull) (prdomain.Signatures, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return "", err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.repo(ctx, p.RepoID); err != nil {
 		return "", err
 	}
-	return pullSignatures(ctx, e.db, p.ID, p.RepoID, p.BaseBranch, "pull_commits")
+	return pullSignatures(e.db, p.ID, p.RepoID, p.BaseBranch, "pull_commits"), nil
 }
 
 // conversationsOpen is whether the rule of a branch holds a merge of a pull
 // request into it for its review threads as they are now
 // (prdomain.ConversationsOpen).
-func conversationsOpen(ctx context.Context, q statedb.Querier, pullID, repoID int64, branch string) (bool, error) {
-	required, err := queryAll(ctx, q, statedb.Column[bool], `SELECT conversations FROM branch_asks WHERE repo_id = ? AND branch = ?`, repoID, branch)
-	if err != nil {
-		return false, err
-	}
-	threads, err := gateThreads(ctx, q, pullID)
-	if err != nil {
-		return false, err
-	}
-	return prdomain.ConversationsOpen(slices.Contains(required, true), threads), nil
+func conversationsOpen(q statedb.DB, pullID, repoID int64, branch string) bool {
+	required := statedb.All(q, statedb.Column[bool], `SELECT conversations FROM branch_asks WHERE repo_id = ? AND branch = ?`, repoID, branch)
+	threads := gateThreads(q, pullID)
+	return prdomain.ConversationsOpen(slices.Contains(required, true), threads)
 }
 
 // gateThreads are a pull request's review threads, for the gate.
-func gateThreads(ctx context.Context, q statedb.Querier, pullID int64) ([]prdomain.GateThread, error) {
-	return queryAll(ctx, q, func(rows *sql.Rows) (prdomain.GateThread, error) {
+func gateThreads(q statedb.DB, pullID int64) []prdomain.GateThread {
+	return statedb.All(q, func(rows *sql.Rows) (prdomain.GateThread, error) {
 		var x prdomain.GateThread
 		return x, rows.Scan(&x.Resolved, &x.Pending)
 	}, `SELECT t.is_resolved, r.state = '`+pendingState+`' FROM review_threads t JOIN review_comments c ON c.id = t.id JOIN reviews r ON r.id = c.review_id
@@ -287,14 +274,11 @@ func gateThreads(ctx context.Context, q statedb.Querier, pullID int64) ([]prdoma
 // pull request the viewer can see, now, for a review thread left unresolved,
 // to whoever doesn't get past it (prdomain.WhoPasses).
 func (r *Reader) ConversationsOpen(ctx context.Context, v Viewer, p Pull) (bool, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return false, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.repo(ctx, p.RepoID); err != nil {
 		return false, err
 	}
-	return conversationsOpen(ctx, e.db, p.ID, p.RepoID, p.BaseBranch)
+	return conversationsOpen(e.db, p.ID, p.RepoID, p.BaseBranch), nil
 }
 
 // gateOf is the gate on a commit of a repository under a branch's layers, as
@@ -307,7 +291,7 @@ func gateOf(q statedb.DB, repoID int64, branch, sha, now string) prdomain.Checks
 	for i, x := range required {
 		names[i] = x.Context
 	}
-	reports := statedb.Must(gateReports(q.Context(), q, repoID, sha, now, names))
+	reports := gateReports(q, repoID, sha, now, names)
 	return prdomain.Gate(required, reports)
 }
 
@@ -327,20 +311,14 @@ func gateRequired(q statedb.DB, repoID int64, branch string) []prdomain.GateRequ
 // couldn't be started on it (prdomain.WithMissing). With the names of the contexts that are required, nil
 // for whoever asks for all, the jobs that passed and that nobody requires are left out: they change
 // no gate, and most of a large commit's are such.
-func gateReports(ctx context.Context, q statedb.Querier, repoID int64, sha, now string, required []string) ([]prdomain.GateReport, error) {
-	reports, err := gateStatuses(ctx, q, repoID, sha)
-	if err != nil {
-		return nil, err
-	}
-	missing, err := runsNotStarted(ctx, q, repoID, sha)
-	if err != nil {
-		return nil, err
-	}
+func gateReports(q statedb.DB, repoID int64, sha, now string, required []string) []prdomain.GateReport {
+	reports := gateStatuses(q, repoID, sha)
+	missing := runsNotStarted(q, repoID, sha)
 	if len(missing) > 0 {
 		required = nil // which run is its workflow's newest is asked of them too
 	}
-	runs, err := gateRuns(ctx, q, repoID, sha, now, required)
-	return prdomain.WithMissing(append(reports, runs...), missing), err
+	runs := gateRuns(q, repoID, sha, now, required)
+	return prdomain.WithMissing(append(reports, runs...), missing)
 }
 
 // latestStatus is the latest status of a context on a commit, and who posted it.
@@ -350,19 +328,16 @@ type latestStatus struct {
 }
 
 // latestStatuses are those of each context on a commit, the newest first.
-func latestStatuses(ctx context.Context, q statedb.Querier, repoID int64, sha string) ([]latestStatus, error) {
-	return queryAll(ctx, q, func(rows *sql.Rows) (x latestStatus, err error) {
+func latestStatuses(q statedb.DB, repoID int64, sha string) []latestStatus {
+	return statedb.All(q, func(rows *sql.Rows) (x latestStatus, err error) {
 		return x, rows.Scan(&x.context, &x.state, &x.kind, &x.login)
 	}, `SELECT s.context, s.state, a.kind, a.login FROM commit_statuses s JOIN actors a ON a.id = s.creator_id
 		WHERE s.id IN (SELECT max(id) FROM commit_statuses WHERE repo_id = ? AND sha = ? GROUP BY context_key) ORDER BY s.id DESC`, repoID, sha)
 }
 
 // gateStatuses are each context's latest status on a commit, for the gate.
-func gateStatuses(ctx context.Context, q statedb.Querier, repoID int64, sha string) ([]prdomain.GateReport, error) {
-	statuses, err := latestStatuses(ctx, q, repoID, sha)
-	if err != nil {
-		return nil, err
-	}
+func gateStatuses(q statedb.DB, repoID int64, sha string) []prdomain.GateReport {
+	statuses := latestStatuses(q, repoID, sha)
 	var reports []prdomain.GateReport
 	for _, s := range statuses {
 		r := prdomain.GateReport{Context: s.context, State: prdomain.StatusGateState(s.state)}
@@ -371,14 +346,14 @@ func gateStatuses(ctx context.Context, q statedb.Querier, repoID int64, sha stri
 		}
 		reports = append(reports, r)
 	}
-	return reports, nil
+	return reports
 }
 
 // gateRuns are each suite's latest run of each name on a commit, as read
 // at now, for the gate, and whether it is of a workflow run that has a newer one of its
 // workflow beside it, or its job is run again (GateReport.Older). A job and a check run that
 // a job made can share a name, and both are read. required is gateReports'.
-func gateRuns(ctx context.Context, q statedb.Querier, repoID int64, sha, now string, required []string) ([]prdomain.GateReport, error) {
+func gateRuns(q statedb.DB, repoID int64, sha, now string, required []string) []prdomain.GateReport {
 	type run struct {
 		id, suite          int64
 		name, status, slug string
@@ -386,11 +361,7 @@ func gateRuns(ctx context.Context, q statedb.Querier, repoID int64, sha, now str
 		job, older         bool
 		workflow           string // of what is in a workflow run's suite
 	}
-	events, err := json.Marshal(prdomain.EventsOfChecks())
-	if err != nil {
-		return nil, fmt.Errorf("events of checks: %w", err)
-	}
-	runs, err := queryAll(ctx, q, func(rows *sql.Rows) (run, error) {
+	runs := statedb.All(q, func(rows *sql.Rows) (run, error) {
 		var x run
 		return x, rows.Scan(&x.id, &x.suite, &x.name, &x.status, &x.conclusion, &x.slug, &x.job, &x.older, &x.workflow)
 	}, `SELECT c.id, c.suite_id, c.name,
@@ -403,10 +374,7 @@ func gateRuns(ctx context.Context, q statedb.Querier, repoID int64, sha, now str
 			COALESCE((SELECT w.path FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.suite_id = c.suite_id), '')
 		FROM check_runs c JOIN apps a ON a.id = c.app_id WHERE c.repo_id = ?2 AND c.head_sha = ?3 AND c.superseded = 0
 			AND (?5 = 'null' OR c.job IS NULL OR c.status != 'completed' OR c.conclusion NOT IN ('success', 'neutral', 'skipped') OR c.name IN (SELECT value FROM json_each(?5)))
-		ORDER BY c.id DESC`, now, repoID, sha, string(events), inJSON(required))
-	if err != nil {
-		return nil, err
-	}
+		ORDER BY c.id DESC`, now, repoID, sha, inJSON(prdomain.EventsOfChecks()), inJSON(required))
 	type key struct {
 		suite int64
 		name  string
@@ -425,39 +393,30 @@ func gateRuns(ctx context.Context, q statedb.Querier, repoID int64, sha, now str
 			State: prdomain.RunGateState(prdomain.CheckStatus(x.status), prdomain.CheckConclusion(x.conclusion.String)), Older: x.workflow != "" && x.older, Workflow: x.workflow, Suite: x.suite, ID: x.id,
 		})
 	}
-	return reports, nil
+	return reports
 }
 
 // layerChecks are what each layer's required checks make of a commit as read at now.
-func layerChecks(ctx context.Context, q statedb.ReadDB, repoID int64, layers []prdomain.Layer, sha, now string) (map[prdomain.RuleSource]prdomain.ChecksGate, error) {
-	reports, err := gateReports(ctx, q, repoID, sha, now, nil)
-	if err != nil {
-		return nil, err
-	}
+func layerChecks(q statedb.DB, repoID int64, layers []prdomain.Layer, sha, now string) map[prdomain.RuleSource]prdomain.ChecksGate {
+	reports := gateReports(q, repoID, sha, now, nil)
 	out := map[prdomain.RuleSource]prdomain.ChecksGate{}
 	for _, l := range layers {
-		required, err := layerRequires(ctx, q, l)
-		if err != nil {
-			return nil, err
-		}
+		required := layerRequires(q, l)
 		out[l.Source] = prdomain.Gate(required, reports)
 	}
-	return out, nil
+	return out
 }
 
 // layerChecks is that at the read's own time.
-func (e *env) layerChecks(ctx context.Context, repoID int64, layers []prdomain.Layer, sha string) (map[prdomain.RuleSource]prdomain.ChecksGate, error) {
-	now, err := one[string](ctx, e.db, `SELECT `+statedb.ReadNow)
-	if err != nil {
-		return nil, err
-	}
-	return layerChecks(ctx, e.db, repoID, layers, sha, now)
+func (e *env) layerChecks(ctx context.Context, repoID int64, layers []prdomain.Layer, sha string) map[prdomain.RuleSource]prdomain.ChecksGate {
+	now := statedb.One[string](e.db, `SELECT `+statedb.ReadNow)
+	return layerChecks(e.db, repoID, layers, sha, now)
 }
 
 // layerRequires are the contexts a layer requires, for the gate.
-func layerRequires(ctx context.Context, q statedb.ReadDB, l prdomain.Layer) ([]prdomain.GateRequirement, error) {
+func layerRequires(q statedb.DB, l prdomain.Layer) []prdomain.GateRequirement {
 	if l.Rule.Checks == nil {
-		return nil, nil
+		return nil
 	}
 	required := make([]prdomain.GateRequirement, len(l.Rule.Checks.Required))
 	for i, x := range l.Rule.Checks.Required {
@@ -465,12 +424,9 @@ func layerRequires(ctx context.Context, q statedb.ReadDB, l prdomain.Layer) ([]p
 		if x.AppID == nil {
 			continue
 		}
-		var err error
-		if required[i].App, err = one[string](ctx, q, `SELECT lower(slug) FROM apps WHERE id = ?`, *x.AppID); err != nil {
-			return nil, err
-		}
+		required[i].App = statedb.One[string](q, `SELECT lower(slug) FROM apps WHERE id = ?`, *x.AppID)
 	}
-	return required, nil
+	return required
 }
 
 // MergeChecks is what a merge of a pull request meets of the checks its base
@@ -488,10 +444,7 @@ type MergeChecks struct {
 
 // MergeChecks reads it for these layers and a pull request the viewer can see.
 func (r *Reader) MergeChecks(ctx context.Context, v Viewer, p Pull, layers []prdomain.Layer) (MergeChecks, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return MergeChecks{}, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.repo(ctx, p.RepoID); err != nil {
 		return MergeChecks{}, err
 	}
@@ -499,13 +452,11 @@ func (r *Reader) MergeChecks(ctx context.Context, v Viewer, p Pull, layers []prd
 		head   sql.NullString
 		inHead sql.NullInt64
 	)
-	if err := e.db.QueryRowContext(ctx, `SELECT head_sha, base_in_head FROM pulls WHERE id = ?`, p.ID).Scan(&head, &inHead); err != nil {
-		return MergeChecks{}, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
+	e.db.Row(`SELECT head_sha, base_in_head FROM pulls WHERE id = ?`, []any{p.ID}, &head, &inHead)
 	if !head.Valid {
-		return MergeChecks{}, fmt.Errorf("%w: pull request %d has no head commit", ErrInconsistent, p.ID)
+		panic(fmt.Sprintf("pull request %d has no head commit", p.ID))
 	}
 	r.NoteMissing(ctx, e.repos[p.RepoID], head.String)
-	gates, err := e.layerChecks(ctx, p.RepoID, layers, head.String)
-	return MergeChecks{Gates: gates, Behind: inHead.Valid && inHead.Int64 == 0}, err
+	gates := e.layerChecks(ctx, p.RepoID, layers, head.String)
+	return MergeChecks{Gates: gates, Behind: inHead.Valid && inHead.Int64 == 0}, nil
 }

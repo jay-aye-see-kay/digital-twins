@@ -106,10 +106,7 @@ func (s *service) OrgsListWebhooks(ctx context.Context, params oas.OrgsListWebho
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.OrgWebhooks(ctx, o.ID)
-	if err != nil {
-		return nil, fmt.Errorf("webhooks: %w", err)
-	}
+	all := s.reader.OrgWebhooks(ctx, o.ID)
 	page, err := paged(x, all, params.PerPage.Value, params.Page.Value, fmt.Sprintf("/organizations/%d/hooks", o.ID))
 	if err != nil {
 		return nil, err

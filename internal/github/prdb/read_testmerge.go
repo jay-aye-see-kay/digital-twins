@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"strconv"
@@ -39,39 +38,33 @@ func pullHeadRef(n int) string { return "refs/pull/" + strconv.Itoa(n) + "/head"
 // pullMerges maps each open pull request of the repository that has a test
 // merge readable now to its SHA: its refs/pull/N/merge. q must be a read
 // (ReadNow).
-func pullMerges(ctx context.Context, q statedb.Querier, repoID int64) (map[int]string, error) {
-	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (pullHead, error) {
+func pullMerges(q statedb.DB, repoID int64) map[int]string {
+	rows := statedb.All(q, func(rows *sql.Rows) (pullHead, error) {
 		var h pullHead
 		return h, rows.Scan(&h.number, &h.sha)
 	}, `SELECT number, sha FROM (SELECT p.number AS number, `+shownMergeSHA+` AS sha
 		FROM pulls p JOIN issues i ON i.pull_id = p.id WHERE p.repo_id = ? AND i.state = 'open')
 		WHERE sha IS NOT NULL ORDER BY number`, repoID)
-	if err != nil {
-		return nil, err
-	}
 	out := make(map[int]string, len(rows))
 	for _, h := range rows {
 		out[h.number] = h.sha
 	}
-	return out, nil
+	return out
 }
 
 // pullHeads maps each pull request of the repository to its
 // refs/pull/N/head: the head while open, else the head it was frozen at.
-func pullHeads(ctx context.Context, q statedb.Querier, repoID int64) (map[int]string, error) {
-	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (pullHead, error) {
+func pullHeads(q statedb.DB, repoID int64) map[int]string {
+	rows := statedb.All(q, func(rows *sql.Rows) (pullHead, error) {
 		var h pullHead
 		return h, rows.Scan(&h.number, &h.sha)
 	}, `SELECT number, COALESCE(frozen_head_sha, head_sha) FROM pulls
 		WHERE repo_id = ? AND COALESCE(frozen_head_sha, head_sha) IS NOT NULL ORDER BY number`, repoID)
-	if err != nil {
-		return nil, err
-	}
 	out := make(map[int]string, len(rows))
 	for _, h := range rows {
 		out[h.number] = h.sha
 	}
-	return out, nil
+	return out
 }
 
 type pullHead struct {
@@ -83,33 +76,27 @@ type pullHead struct {
 // which holds their parents, sorted by SHA: those for which where holds. GitHub
 // keeps a superseded one until its gc (believed), and REST's merge_commit_sha may
 // still name one (a closed pull request keeps its last).
-func testMergeCommits(ctx context.Context, q statedb.Querier, repoID int64, store *gitmodel.Store, where string, args ...any) ([]*gitmodel.Commit, error) {
+func testMergeCommits(q statedb.DB, repoID int64, store *gitmodel.Store, where string, args ...any) ([]*gitmodel.Commit, error) {
 	type row struct {
-		sha, an, ae, at, cn, ce, base, head string
+		sha, an, ae, cn, ce, base, head string
+		at                              time.Time
 	}
-	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
+	rows := statedb.All(q, func(rows *sql.Rows) (row, error) {
 		var x row
-		return x, rows.Scan(&x.sha, &x.an, &x.ae, &x.at, &x.cn, &x.ce, &x.base, &x.head)
+		return x, rows.Scan(&x.sha, &x.an, &x.ae, scanGitTime(&x.at), &x.cn, &x.ce, &x.base, &x.head)
 	}, `SELECT sha, author_name, author_email, authored_at, committer_name, committer_email, base_sha, head_sha
 		FROM test_merges WHERE repo_id = ?1 AND `+where+` ORDER BY sha`, append([]any{repoID}, args...)...)
-	if err != nil {
-		return nil, err
-	}
 	out := make([]*gitmodel.Commit, 0, len(rows))
 	for _, x := range rows {
 		if !holds(store, x.base, x.head) {
 			continue // made by a write since the store was read
 		}
-		when, err := time.Parse(gitTime, x.at)
+		c, _, err := store.TestMergeCommit(x.base, x.head, gitmodel.Identity{Name: x.an, Email: x.ae}, gitmodel.Identity{Name: x.cn, Email: x.ce}, x.at)
 		if err != nil {
-			return nil, fmt.Errorf("%w: test merge %s: %w", ErrInconsistent, x.sha, err)
-		}
-		c, _, err := store.TestMergeCommit(x.base, x.head, gitmodel.Identity{Name: x.an, Email: x.ae}, gitmodel.Identity{Name: x.cn, Email: x.ce}, when)
-		if err != nil {
-			return nil, fmt.Errorf("%w: test merge %s: %w", ErrInconsistent, x.sha, err)
+			panic(fmt.Sprintf("test merge %s: %v", x.sha, err))
 		}
 		if c == nil || c.SHA != x.sha {
-			return nil, fmt.Errorf("%w: test merge %s of repository %d doesn't make again", ErrInconsistent, x.sha, repoID)
+			panic(fmt.Sprintf("test merge %s of repository %d doesn't make again", x.sha, repoID))
 		}
 		out = append(out, c)
 	}
@@ -126,12 +113,9 @@ func holds(store *gitmodel.Store, shas ...string) bool {
 }
 
 // pullRefs are where the repository's refs/pull/N/head and refs/pull/N/merge point, by name.
-func pullRefs(ctx context.Context, q statedb.Querier, repoID int64) (map[string]string, error) {
-	heads, err := pullHeads(ctx, q, repoID)
-	if err != nil {
-		return nil, err
-	}
-	merges, err := pullMerges(ctx, q, repoID)
+func pullRefs(q statedb.DB, repoID int64) map[string]string {
+	heads := pullHeads(q, repoID)
+	merges := pullMerges(q, repoID)
 	refs := make(map[string]string, len(heads)+len(merges))
 	for n, sha := range heads {
 		refs[pullHeadRef(n)] = sha
@@ -139,7 +123,7 @@ func pullRefs(ctx context.Context, q statedb.Querier, repoID int64) (map[string]
 	for n, sha := range merges {
 		refs[pullMergeRef(n)] = sha
 	}
-	return refs, err
+	return refs
 }
 
 // withPullRefs adds each pull request's refs/pull/N/head and refs/pull/N/merge to a
@@ -147,10 +131,9 @@ func pullRefs(ctx context.Context, q statedb.Querier, repoID int64) (map[string]
 // them as any ref), and has it make the repository's test merges once they are asked
 // for: every push to a base makes one for each pull request into it, and hardly
 // any is ever read.
-func withPullRefs(ctx context.Context, q statedb.Querier, repoID int64, store *gitmodel.Store) {
+func withPullRefs(q statedb.DB, repoID int64, store *gitmodel.Store) {
 	parents := store.Clone() // has no more to find
-	ctx = context.WithoutCancel(ctx)
-	store.FindPullRefs(func() map[string]string { return statedb.Must(pullRefs(ctx, q, repoID)) })
+	store.FindPullRefs(func() map[string]string { return pullRefs(q, repoID) })
 	store.FindMore(func(prefix string) []*gitmodel.Commit {
 		where, args := `TRUE`, []any(nil)
 		if prefix != "" {
@@ -158,7 +141,6 @@ func withPullRefs(ctx context.Context, q statedb.Querier, repoID int64, store *g
 				UNION ALL SELECT sha FROM test_merges WHERE repo_id = ?1 AND tree_sha BETWEEN ?2 AND ?3)`
 			args = []any{prefix, prefix + "g"} // which is after every hexadecimal digit
 		}
-		merges := statedb.Must(testMergeCommits(ctx, q, repoID, parents, where, args...))
-		return merges
+		return statedb.Must(testMergeCommits(q, repoID, parents, where, args...))
 	})
 }

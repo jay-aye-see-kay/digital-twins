@@ -117,9 +117,9 @@ func scanWorkflowRun(rows *sql.Rows) (WorkflowRun, error) {
 // suite not GitHub Actions'.
 func (e *env) workflowRuns(ctx context.Context, suites []int64, attempt int) (map[int64]*WorkflowRun, error) {
 	list := idList(suites)
-	runs, err := queryAll(ctx, e.db, scanWorkflowRun, `SELECT `+workflowRunColumns+workflowRunFrom+` WHERE wr.suite_id IN `+inList+` ORDER BY wr.suite_id`, attempt, list)
-	if err != nil || len(runs) == 0 {
-		return nil, err
+	runs := statedb.All(e.db, scanWorkflowRun, `SELECT `+workflowRunColumns+workflowRunFrom+` WHERE wr.suite_id IN `+inList+` ORDER BY wr.suite_id`, attempt, list)
+	if len(runs) == 0 {
+		return nil, nil
 	}
 	out := make(map[int64]*WorkflowRun, len(runs))
 	hidden := map[int64]bool{} // forks the viewer can't see, asked for once
@@ -147,12 +147,12 @@ func (e *env) workflowRuns(ctx context.Context, suites []int64, attempt int) (ma
 
 // workflowPlan is the plan of the workflow run a suite is, nil for a suite not
 // GitHub Actions'.
-func workflowPlan(ctx context.Context, q statedb.Querier, suite int64) (plan prdomain.Plan, err error) {
-	err = statedb.KeptBy(q, "workflow plans", func() *keptPlans { return &keptPlans{} }, func(kept *keptPlans) (err error) {
+func workflowPlan(q statedb.DB, suite int64) (plan prdomain.Plan) {
+	statedb.KeptBy(q, "workflow plans", func() *keptPlans { return &keptPlans{} }, func(kept *keptPlans) {
 		if plan = (*kept)[suite]; plan != nil {
-			return nil
+			return
 		}
-		plan, err = queryAll(ctx, q, func(rows *sql.Rows) (j prdomain.PlannedJob, err error) {
+		plan = statedb.All(q, func(rows *sql.Rows) (j prdomain.PlannedJob, err error) {
 			return j, rows.Scan(statedb.ScanJSON(&j))
 		}, `SELECT says FROM workflow_plan_jobs WHERE suite_id = ? ORDER BY pos`, suite)
 		if plan != nil {
@@ -161,9 +161,8 @@ func workflowPlan(ctx context.Context, q statedb.Querier, suite int64) (plan prd
 			}
 			(*kept)[suite] = plan
 		}
-		return err
 	})
-	return plan, err
+	return plan
 }
 
 // keptPlans are plans by their suites. Each step of a run asks for its plan, which nobody changes
@@ -225,10 +224,7 @@ func (e *env) workflowJobs(ctx context.Context, suite int64, checks []CheckRun) 
 	if run == nil {
 		return nil, fmt.Errorf("%w: check suite %d is no workflow run", ErrNotFound, suite)
 	}
-	plan, err := workflowPlan(ctx, e.db, suite)
-	if err != nil {
-		return nil, err
-	}
+	plan := workflowPlan(e.db, suite)
 	list := make([]int64, len(checks))
 	out := make([]Job, len(checks))
 	at := make(map[int64]*Job, len(checks))
@@ -236,13 +232,13 @@ func (e *env) workflowJobs(ctx context.Context, suite int64, checks []CheckRun) 
 		list[i], out[i] = c.ID, Job{CheckRun: c, Run: *run}
 		at[c.ID] = &out[i]
 	}
-	if _, err := queryAll(ctx, e.db, func(rows *sql.Rows) (struct{}, error) {
+	statedb.All(e.db, func(rows *sql.Rows) (struct{}, error) {
 		var (
 			check       int64
 			place       int
 			id, groupID sql.NullInt64
 			name, group sql.NullString
-			branch      sql.NullString
+			branch      *string
 			attempt     int
 			copied      bool
 		)
@@ -250,7 +246,7 @@ func (e *env) workflowJobs(ctx context.Context, suite int64, checks []CheckRun) 
 			return struct{}{}, err
 		}
 		j := at[check]
-		j.HeadBranch, j.Attempt, j.Copied = optional(branch), attempt, copied
+		j.HeadBranch, j.Attempt, j.Copied = branch, attempt, copied
 		j.Labels = append([]string{}, plan.LabelsOf(place, j.Name)...)
 		if id.Valid {
 			j.Runner = &prdomain.JobRunner{ID: id.Int64, Name: name.String, GroupID: groupID.Int64, GroupName: group.String}
@@ -258,14 +254,12 @@ func (e *env) workflowJobs(ctx context.Context, suite int64, checks []CheckRun) 
 		return struct{}{}, nil
 	}, `SELECT c.id, c.job, c.attempt, c.copy_of IS NOT NULL, s.head_branch, r.id, r.name, r.group_id, r.group_name
 		FROM check_runs c JOIN check_suites s ON s.id = c.suite_id
-		LEFT JOIN job_runners r ON r.run_id = c.id WHERE c.id IN `+inList+` ORDER BY c.id`, idList(list)); err != nil {
-		return nil, err
-	}
-	steps, err := checkSteps(ctx, e.db, list)
+		LEFT JOIN job_runners r ON r.run_id = c.id WHERE c.id IN `+inList+` ORDER BY c.id`, idList(list))
+	steps := checkSteps(e.db, list)
 	for i := range out {
 		out[i].Steps = steps[out[i].ID]
 	}
-	return out, err
+	return out, nil
 }
 
 // WorkflowRunPulls are a run's pull_requests, as WorkflowRunsPulls has them.
@@ -309,7 +303,7 @@ func (r *Reader) WorkflowRunAttempt(ctx context.Context, v Viewer, repoID, runID
 	}
 	s.WorkflowRun = was[s.ID]
 	if s.WorkflowRun == nil || s.WorkflowRun.updatedAt == nil {
-		return CheckSuite{}, fmt.Errorf("%w: attempt %d of workflow run %d has no end", ErrInconsistent, attempt, runID)
+		panic(fmt.Sprintf("attempt %d of workflow run %d has no end", attempt, runID))
 	}
 	s.Status, s.Conclusion = s.WorkflowRun.Status, s.WorkflowRun.Conclusion
 	s.UpdatedAt = *s.WorkflowRun.updatedAt
@@ -343,10 +337,7 @@ func (r *Reader) oneWorkflow(ctx context.Context, v Viewer, repoID int64, what, 
 	if err != nil {
 		return Workflow{}, err
 	}
-	out, err := queryAll(ctx, e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows w`+workflowFileJoin+` WHERE w.repo_id = ? AND `+cond, repoID, arg)
-	if err != nil {
-		return Workflow{}, err
-	}
+	out := statedb.All(e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows w`+workflowFileJoin+` WHERE w.repo_id = ? AND `+cond, repoID, arg)
 	if len(out) == 0 {
 		return Workflow{}, fmt.Errorf("%w: %s", ErrNotFound, what)
 	}
@@ -381,14 +372,14 @@ func (r *Reader) CheckRunSteps(ctx context.Context, v Viewer, repoID, runID int6
 	if err != nil {
 		return nil, err
 	}
-	steps, err := checkSteps(ctx, e.db, []int64{runID})
-	return steps[runID], err
+	steps := checkSteps(e.db, []int64{runID})
+	return steps[runID], nil
 }
 
 // checkSteps are the steps of each of the check runs, by number.
-func checkSteps(ctx context.Context, q statedb.Querier, runs []int64) (map[int64][]CheckStep, error) {
+func checkSteps(q statedb.DB, runs []int64) map[int64][]CheckStep {
 	out := map[int64][]CheckStep{}
-	_, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) {
+	statedb.All(q, func(rows *sql.Rows) (struct{}, error) {
 		var run int64
 		var s CheckStep
 		err := rows.Scan(&run, &s.Name, &s.Number, &s.Status, &s.Conclusion, statedb.ScanMaybeTime(&s.StartedAt), statedb.ScanMaybeTime(&s.CompletedAt), &s.ExternalID)
@@ -396,21 +387,15 @@ func checkSteps(ctx context.Context, q statedb.Querier, runs []int64) (map[int64
 		return struct{}{}, err
 	}, `SELECT run_id, name, number, status, COALESCE(conclusion, ''), started_at, completed_at, external_id FROM check_steps
 		WHERE run_id IN `+inList+` ORDER BY run_id, number`, idList(runs))
-	return out, err
+	return out
 }
 
 // RepoOfJob is the repository, "owner/name", of the GitHub Actions job with the ID, for no
 // viewer: the harness's own (twin.JobToken). ErrNotFound for none.
 func (r *Reader) RepoOfJob(ctx context.Context, job int64) (string, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return "", fmt.Errorf("read job: %w", err)
-	}
-	names, err := queryAll(ctx, db, statedb.Column[string], `SELECT o.login || '/' || r.name FROM check_runs c JOIN repos r ON r.id = c.repo_id
+	db := r.p.Read(ctx)
+	names := statedb.All(db, statedb.Column[string], `SELECT o.login || '/' || r.name FROM check_runs c JOIN repos r ON r.id = c.repo_id
 		JOIN actors o ON o.id = r.owner_id WHERE c.id = ? AND c.job IS NOT NULL`, job)
-	if err != nil {
-		return "", err
-	}
 	if len(names) == 0 {
 		return "", fmt.Errorf("%w: job %d", ErrNotFound, job)
 	}

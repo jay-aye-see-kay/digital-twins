@@ -1,7 +1,6 @@
 package statedb_test
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -55,10 +54,10 @@ func spec(key string, page statedb.PageArgs) statedb.Spec[string] {
 func TestPaginate(t *testing.T) {
 	t.Parallel()
 
-	ctx, db := context.Background(), items(t)
+	db := items(t)
 	run := func(s statedb.Spec[string]) statedb.Paged[string] {
 		t.Helper()
-		p, err := statedb.Paginate(ctx, db, s)
+		p, err := statedb.Paginate(db, s)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -85,18 +84,18 @@ func TestPaginate(t *testing.T) {
 	}
 
 	// A cursor of the other shape is refused, and a size below zero.
-	if _, err := statedb.Paginate(ctx, db, spec("name", statedb.PageArgs{Size: 1, After: all.EndCursor})); !errors.Is(err, statedb.ErrCursor) {
+	if _, err := statedb.Paginate(db, spec("name", statedb.PageArgs{Size: 1, After: all.EndCursor})); !errors.Is(err, statedb.ErrCursor) {
 		t.Errorf("an ID cursor for a keyed ordering: %v", err)
 	}
-	if _, err := statedb.Paginate(ctx, db, spec("", statedb.PageArgs{Size: 1, After: byName.EndCursor})); !errors.Is(err, statedb.ErrCursor) {
+	if _, err := statedb.Paginate(db, spec("", statedb.PageArgs{Size: 1, After: byName.EndCursor})); !errors.Is(err, statedb.ErrCursor) {
 		t.Errorf("a keyed cursor for the ID ordering: %v", err)
 	}
-	if _, err := statedb.Paginate(ctx, db, spec("", statedb.PageArgs{Size: -1})); !errors.Is(err, statedb.ErrPageSize) {
+	if _, err := statedb.Paginate(db, spec("", statedb.PageArgs{Size: -1})); !errors.Is(err, statedb.ErrPageSize) {
 		t.Errorf("negative size: %v", err)
 	}
 	checked := spec("name", statedb.PageArgs{Size: 1, After: statedb.Cursor{Key: "x", HasKey: true, ID: 1}.Encode()})
 	checked.CheckKey = func(k string) bool { return k != "x" }
-	if _, err := statedb.Paginate(ctx, db, checked); !errors.Is(err, statedb.ErrCursor) {
+	if _, err := statedb.Paginate(db, checked); !errors.Is(err, statedb.ErrCursor) {
 		t.Errorf("a key the ordering rejects: %v", err)
 	}
 	// The window is where the cursors say, whatever happened to their rows.
@@ -109,10 +108,10 @@ func TestPaginate(t *testing.T) {
 func TestPaginateOffset(t *testing.T) {
 	t.Parallel()
 
-	ctx, db := context.Background(), items(t)
+	db := items(t)
 	run := func(s statedb.Spec[string]) statedb.Paged[string] {
 		t.Helper()
-		p, err := statedb.Paginate(ctx, db, s)
+		p, err := statedb.Paginate(db, s)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +127,7 @@ func TestPaginateOffset(t *testing.T) {
 		t.Errorf("last offset page: %v %+v", last.Items, last.PageInfo)
 	}
 	for _, bad := range []statedb.PageArgs{{Size: 1, Offset: -1}, {Size: 1, Offset: 1, Backward: true}, {Size: 1, Offset: 1, After: all.EndCursor}} {
-		if _, err := statedb.Paginate(ctx, db, spec("", bad)); !errors.Is(err, statedb.ErrPageArgs) {
+		if _, err := statedb.Paginate(db, spec("", bad)); !errors.Is(err, statedb.ErrPageArgs) {
 			t.Errorf("%+v: %v", bad, err)
 		}
 	}
@@ -148,7 +147,7 @@ func TestTheTotalIsOfTheWholeListing(t *testing.T) {
 				{Size: size, Offset: offset}, {Size: size, Backward: true},
 				{Size: size, After: third}, {Size: size, Before: third}, {Size: size, Backward: true, After: third, Before: third},
 			} {
-				got, err := statedb.Paginate(t.Context(), db, spec("", page))
+				got, err := statedb.Paginate(db, spec("", page))
 				if err != nil || got.Total != 5 {
 					t.Errorf("%+v: a total of %d, %v", page, got.Total, err)
 				}
@@ -157,11 +156,11 @@ func TestTheTotalIsOfTheWholeListing(t *testing.T) {
 	}
 	asked = 0
 	summed := spec("", statedb.PageArgs{Size: 5})
-	if _, err := statedb.Paginate(t.Context(), db, summed); err != nil || asked != 1 {
+	if _, err := statedb.Paginate(db, summed); err != nil || asked != 1 {
 		t.Errorf("a whole listing took %d queries, %v", asked, err)
 	}
 	summed.Sum = "id"
-	if got, err := statedb.Paginate(t.Context(), db, summed); err != nil || got.Sum != 30 || got.Total != 5 {
+	if got, err := statedb.Paginate(db, summed); err != nil || got.Sum != 30 || got.Total != 5 {
 		t.Errorf("a sum of %d over %d, %v", got.Sum, got.Total, err)
 	}
 }
@@ -238,7 +237,7 @@ func TestPaginateTwoKeys(t *testing.T) {
 	db := items(t)
 	s := spec("grp", statedb.PageArgs{Size: 2})
 	s.Key2 = "name"
-	first, err := statedb.Paginate(t.Context(), db, s)
+	first, err := statedb.Paginate(db, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +251,7 @@ func TestPaginateTwoKeys(t *testing.T) {
 		t.Fatalf("cursor %+v, %v: want a key and one more", c, err)
 	}
 	s.Page = statedb.PageArgs{Size: 10, After: first.EndCursor}
-	rest, err := statedb.Paginate(t.Context(), db, s)
+	rest, err := statedb.Paginate(db, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +261,7 @@ func TestPaginateTwoKeys(t *testing.T) {
 	// A one-key cursor is not a cursor of this ordering.
 	one := statedb.Cursor{Key: "even", HasKey: true, ID: 2}.Encode()
 	s.Page = statedb.PageArgs{Size: 1, After: one}
-	if _, err := statedb.Paginate(t.Context(), db, s); !errors.Is(err, statedb.ErrCursor) {
+	if _, err := statedb.Paginate(db, s); !errors.Is(err, statedb.ErrCursor) {
 		t.Errorf("one-key cursor: %v; want ErrCursor", err)
 	}
 }

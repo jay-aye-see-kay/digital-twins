@@ -3,7 +3,6 @@ package statedb
 import (
 	"context"
 	"database/sql"
-	"fmt"
 )
 
 // reads is what a DB asks: the database, whose one connection keeps the
@@ -58,9 +57,8 @@ func (r *reads) QueryRowContext(ctx context.Context, query string, args ...any) 
 }
 
 // setReadClock writes the moment that reads are made at.
-func (r *reads) setReadClock(ctx context.Context, at string) error {
-	if _, err := r.on().ExecContext(context.WithoutCancel(ctx), `UPDATE temp.read_clock SET now = ?`, at); err != nil {
-		return fmt.Errorf("%w: set the read clock: %w", ErrDatabase, err)
-	}
-	return nil
+func (r *reads) setReadClock(ctx context.Context, at string) {
+	const query = `UPDATE temp.read_clock SET now = ?`
+	_, err := r.on().ExecContext(context.WithoutCancel(ctx), query, at)
+	must(query, err)
 }

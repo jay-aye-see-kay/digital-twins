@@ -206,7 +206,7 @@ func (pr mergingPull) input(p prdomain.PRMerged, merger gitmodel.Identity, w wri
 func applyPRMerged(tx statedb.Tx, w write.Write, p prdomain.PRMerged) {
 	pr := findMergingPull(tx, p)
 	merger := actorIDOf(tx, w.Actor)
-	store := statedb.Must(loadStore(tx.Context(), tx, pr.repoID))
+	store := loadStore(tx.DB, pr.repoID)
 	base, ok := store.Tip(pr.base)
 	if !ok {
 		panic(fmt.Sprintf("base branch %q has no tip", pr.base))
