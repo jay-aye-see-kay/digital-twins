@@ -111,6 +111,8 @@ type normaliser struct {
 	// quote them ("tree.sha 0123... is not a valid blob"), so the twin is
 	// asked about the same SHA. Recording version 14.
 	own map[string]bool
+	// embedded is what embed made of each string.
+	embedded map[string]string
 	// What the registries gave (normalise_registry.go): upload sessions,
 	// numbered, the exchanges that gave a registry token, and the URLs a
 	// client can only follow, in order.
@@ -125,7 +127,7 @@ func onAPI(f CaptureFile) bool { return strings.HasPrefix(f.Request.URL, githubA
 func newNormaliser() *normaliser {
 	return &normaliser{
 		ids: map[string]int{}, nodes: map[string]int{}, shas: map[string]int{}, cursors: map[string]int{}, etags: map[string]int{},
-		moments: map[int64]bool{}, ranks: map[int64]int{}, given: map[string]bool{}, own: map[string]bool{},
+		moments: map[int64]bool{}, ranks: map[int64]int{}, given: map[string]bool{}, own: map[string]bool{}, embedded: map[string]string{},
 		uploads: map[string]int{}, tokens: map[int]bool{},
 	}
 }
@@ -288,8 +290,19 @@ func (n *normaliser) moment(v string) (string, error) {
 
 // embed replaces SHAs, and digit runs that are known IDs, inside a string
 // such as a URL. Other digits (numbers, pages) are kept.
+//
+// A capture has most strings many times, and what one becomes stays so: the
+// IDs are all known before the first step, and a SHA or a cursor keeps the
+// number it first gets.
 func (n *normaliser) embed(s string) (string, error) {
-	return n.embedIDs(s, func(string) bool { return true })
+	if done, ok := n.embedded[s]; ok {
+		return done, nil
+	}
+	done, err := n.embedIDs(s, func(string) bool { return true })
+	if err == nil {
+		n.embedded[s] = done
+	}
+	return done, err
 }
 
 // embedIDs is embed with only the IDs bindable says may be bound: in a

@@ -78,11 +78,17 @@ func newLifecycleClient(t *testing.T) lifecycleClient {
 // that asks what its writes written.
 func newLifecycleTwin(t *testing.T, opts ...Option) (lifecycleClient, *twintest.Twin) {
 	t.Helper()
+	return lifecycleFrom(t, twintest.Base(t), opts...)
+}
+
+// lifecycleFrom is newLifecycleTwin in the world of an image.
+func lifecycleFrom(t *testing.T, img *twin.Image, opts ...Option) (lifecycleClient, *twintest.Twin) {
+	t.Helper()
 	clk, err := clock.NewStep(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: twintest.Base(t)})
+	tw, err := twintest.New(twin.Config{Clock: clk, Rand: rng.New(1), From: img})
 	if err != nil {
 		t.Fatal(err)
 	}

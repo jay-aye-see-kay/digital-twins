@@ -383,7 +383,7 @@ func accepted[T any](t *testing.T, f *fixture, slug, token string, write func(to
 	var a answer
 	writes := twintest.Wrote(t, f.twin, func() { r, a = write(token) })
 	if a.refused != "" || len(writes) != 1 || writes[0].Actor != slug+"[bot]" || writes[0].Installation == 0 {
-		t.Fatalf("answered %+v, and written %+v: want one write by %s[bot]", a, writes, slug)
+		t.Fatalf("answered %+v, and wrote %+v: want one write by %s[bot]", a, writes, slug)
 	}
 	return r, writes[0].At
 }

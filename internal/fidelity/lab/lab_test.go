@@ -47,7 +47,7 @@ func TestPlanWithout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	locks := func(typ write.Type, _ string) bool {
+	locks := func(typ write.Type) bool {
 		return typ == prdomain.TypeIssueLocked || typ == prdomain.TypeIssueUnlocked
 	}
 	if left, changed := p.Without("pr-bumps", nil); changed || !reflect.DeepEqual(left, p.Writes()) {
@@ -58,7 +58,7 @@ func TestPlanWithout(t *testing.T) {
 		t.Fatal("pr-bumps locks and unlocks a pull request, yet nothing was left out")
 	}
 	for _, d := range left {
-		if locks(d.Payload.WriteType(), "") {
+		if locks(d.Payload.WriteType()) {
 			t.Errorf("a %s left in what pr-bumps replays against", d.Payload.WriteType())
 		}
 	}

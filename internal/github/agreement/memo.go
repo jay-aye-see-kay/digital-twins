@@ -42,7 +42,7 @@ type memoKey struct{ method, path, token, version, body string }
 
 // memoEntry is one response, ready once done is closed. The first asker
 // sends the request and the others wait for it, so each distinct request is
-// sent once per state, and the request counts repeat run to run.
+// sent once per state.
 type memoEntry struct {
 	done   chan struct{}
 	status int

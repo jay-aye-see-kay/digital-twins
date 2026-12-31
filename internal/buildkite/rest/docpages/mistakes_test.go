@@ -125,10 +125,10 @@ func TestMistakesAreSeen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, docs := load(t)
 	for _, m := range mistakes() {
 		t.Run(m.name, func(t *testing.T) {
 			t.Parallel()
-			_, docs := load(t)
 			diffs := compare(applied(t, string(text), m), docs)
 			if len(diffs) == 0 {
 				t.Error("not seen")

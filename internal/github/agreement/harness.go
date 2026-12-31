@@ -41,8 +41,8 @@ type env struct {
 	tw *twintest.Twin
 	// checks holds the fixture's write results, including the suite IDs.
 	checks checkRunFixture
-	// at is the number of change steps made, for the cell recorder and the
-	// request counter (0 for a twin not from a pool).
+	// at is the number of change steps made, for the cell recorder (0 for a
+	// twin not from a pool).
 	at int
 	// more is whether steps are still to come: check leaves such a state to verify.
 	more bool
@@ -223,7 +223,6 @@ func (c *client) ask(m *memo, k memoKey) *memoEntry {
 	e, first := m.claim(k)
 	if !first {
 		<-e.done
-		countMemoHit(c)
 		return e
 	}
 	defer close(e.done)
@@ -237,7 +236,6 @@ func (c *client) ask(m *memo, k memoKey) *memoEntry {
 func (c *client) serve(method, path, token, version, body string) (int, http.Header, []byte) {
 	t := c.t
 	t.Helper()
-	countRequest(c, path)
 	// Not t.Context(): parallel subtests outlive the test that made the env.
 	ctx := context.WithoutCancel(t.Context())
 	req := httptest.NewRequestWithContext(ctx, method, origin+path, strings.NewReader(body))
