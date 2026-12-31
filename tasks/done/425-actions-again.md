@@ -59,13 +59,13 @@ Told to the state alone: a pull request of 200 jobs by a rule 2.1 s, now 1.2, on
 - **A rule's start** isn't checked before the engine checks it, as nothing refuses it.
 - **The gate** leaves out the jobs that passed and that nobody requires.
 - **What a write triggers** has no error, as each was a fault.
-- **After every write** three statements less are run where nothing is over, due or owed: a label takes a tenth less.
+- **After every write** three statements less are run where nothing is over, due or owed: a label takes 8% less.
 
 ### What shows that nothing changed
 
 - **51,000 random requests** to the binary from before and to this one gave the same status, headers and body, with every webhook's body at the end of each of 70 worlds: runs, attempts, jobs, logs, dispatches, re-runs, cancels, runner rules, reports by hand, environments, groups, schedules, pull requests under required checks, auto-merge, and runs that couldn't be started.
 - `TestRunsBesideAModel` holds the kept state of every attempt against its model, after each step of 800 random runs, and every `prdomain` test that reads a suite holds the latest against its jobs.
-- New: `TestKeptJobsAreTheRows`, `TestGatesLeaveOutWhatCannotMatter`, `TestMissingRunBesideALaterOne`, and two steps of `TestMergeStateFromChecks`. I took each condition of the gate's query and three triggers away, one at a time: each fails a test.
+- New: `TestKeptJobsAreTheRows`, `TestGatesLeaveOutWhatCannotMatter`, `TestMissingRunBesideALaterOne`, and two steps of `TestMergeStateFromChecks`. I took away each condition of the gate's query and each trigger of `running` on jobs, deployments and groups, one at a time: each fails a test but those of a group that something comes into or leaves, which were there before, and where the job's own row changes in the same write.
 
 ### Dropped, and why
 
