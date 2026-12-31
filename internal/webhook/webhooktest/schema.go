@@ -451,7 +451,8 @@ func (v *Validator) object(s *node, value map[string]any, p place) result {
 // listed is the line of a list for a property.
 func listed(list []omission, p place) (omission, bool) {
 	at := "." + p.path
-	for _, o := range list {
+	for i := range list {
+		o := &list[i]
 		if !o.pattern && o.schema != p.schema {
 			continue
 		}
@@ -459,7 +460,7 @@ func listed(list []omission, p place) (omission, bool) {
 		if o.path == p.path || o.ending != "" && strings.HasSuffix(at, o.ending) || o.object != "" && inside && !strings.Contains(member, ".") {
 			// Last, as it costs the most and most lines are of another path.
 			if ok, _ := path.Match(o.schema, p.schema); ok || !o.pattern {
-				return o, true
+				return *o, true
 			}
 		}
 	}
