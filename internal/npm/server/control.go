@@ -26,7 +26,7 @@ type ownControl struct{ twin *twin.Twin }
 func (c ownControl) routes() control.Routes {
 	s := c.twin.Shell
 	return control.Routes{
-		"/__control/users/{name}": {http.MethodPut: control.Arranges(s, wantUser, c.putUser)},
+		"/__control/users/{name}": {http.MethodPut: control.Arranges(s, wantUser, putUser)},
 		"/__control/orgs/{name}":  {http.MethodPut: control.Arranges(s, wantOrg, putOrg)},
 		"/__control/downloads":    {http.MethodPost: control.Arranges(s, wantDownloads, countDownloads)},
 		"/__control/consistency": control.Settings(s, c.consistency, `consistency settings, such as {"downloads_delay": 21600}`,
@@ -35,7 +35,11 @@ func (c ownControl) routes() control.Routes {
 }
 
 func (c ownControl) consistency(ctx context.Context) (any, error) {
-	delay, err := c.twin.Counts().Delay(ctx)
+	var delay int64
+	err := c.twin.Ask(ctx, func(db statedb.DB) error {
+		delay = countdomain.Delay(db)
+		return nil
+	})
 	return countdomain.ConsistencySet{DownloadsDelay: &delay}, err
 }
 
@@ -86,7 +90,7 @@ func (t tokenJSON) issued(token, user string) orgdomain.TokenIssued {
 	return p
 }
 
-func (c ownControl) putUser(r *http.Request, db statedb.DB, do control.Doer, body userJSON) (any, error) {
+func putUser(r *http.Request, db statedb.DB, do control.Doer, body userJSON) (any, error) {
 	name := r.PathValue("name")
 	var writes []control.Write
 	if is, there := orgdomain.User(db, name); there {

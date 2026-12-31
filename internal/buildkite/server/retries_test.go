@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 const monthOfABuild = 30 * 24 * time.Hour
@@ -458,16 +459,10 @@ func (h pipedFixture) twinJob(at string, i int) time.Time {
 	uuid := fmt.Sprint(jobsOf(h.t, h.build(at))[i]["id"])
 	var out time.Time
 	if err := h.twin.Exclusive(func() error {
-		for id := int64(1); ; id++ {
-			j, err := h.twin.Builds().JobByID(h.t.Context(), id)
-			if err != nil {
-				return err
-			}
-			if j.UUID == uuid {
-				out = *j.FinishedAt
-				return nil
-			}
-		}
+		return h.twin.Ask(h.t.Context(), func(db statedb.DB) error {
+			db.Row(`SELECT finished_at FROM jobs WHERE uuid = ?`, []any{uuid}, statedb.ScanTime(&out))
+			return nil
+		})
 	}); err != nil {
 		h.t.Fatal(err)
 	}

@@ -24,11 +24,11 @@ func Module() statedb.Module {
 		Schema: schema(),
 		Writes: []statedb.Change{
 			statedb.Checked(checkServiceCreated, applyServiceCreated),
-			statedb.Checked(checkServiceUpdated, applyServiceUpdated),
-			statedb.Checked(checkServiceEnabled, applyServiceEnabled),
-			statedb.Checked(checkServiceDisabled, applyServiceDisabled),
-			statedb.Checked(checkServiceDeleted, applyServiceDeleted),
-			statedb.Checked(checkDeliveryAttempted, nil),
+			statedb.Found(checkServiceUpdated, applyServiceUpdated),
+			statedb.Found(checkServiceEnabled, applyServiceEnabled),
+			statedb.Found(checkServiceDisabled, applyServiceDisabled),
+			statedb.Found(checkServiceDeleted, applyServiceDeleted),
+			statedb.Checked(checkDeliveryAttempted, nil), // what came of it is the outbox's to keep
 		},
 	}
 }
@@ -88,13 +88,12 @@ func (r ServiceRef) administered(db statedb.DB, w write.Write) (id int64, err er
 	if err := orgdomain.RequireAdministrator(db, w, r.Organization); err != nil {
 		return 0, err
 	}
-	if !db.Get(`SELECT id FROM notification_services`+theService, []any{r.Organization, r.Service}, &id) {
+	if !db.Get(`SELECT id FROM notification_services WHERE organization_id = (SELECT id FROM organizations WHERE slug = ?) AND number = ? AND NOT deleted`,
+		[]any{r.Organization, r.Service}, &id) {
 		return 0, refusal.Because(refusal.Reason{Kind: NoService, Words: fmt.Sprintf("%s has no notification service %d", r.Organization, r.Service), As: write.ErrReference})
 	}
 	return id, nil
 }
-
-const theService = ` WHERE organization_id = (SELECT id FROM organizations WHERE slug = ?) AND number = ? AND NOT deleted`
 
 // read is a service, but for what it is narrowed to: that is rows of its own, which may be
 // fewer than it was given.
@@ -181,25 +180,28 @@ type ServiceUpdated struct {
 // WriteType implements write.Payload.
 func (ServiceUpdated) WriteType() write.Type { return TypeServiceUpdated }
 
-func checkServiceUpdated(db statedb.DB, w write.Write, p ServiceUpdated) error {
-	id, err := p.administered(db, w)
-	if err != nil {
-		return err
-	}
-	was := read(db, id)
-	now := was.With(p.Options)
-	// What it was about already is let be: the pipelines that a scope named may have been
-	// deleted since.
-	scoped := now.Scope != was.Scope || p.Pipelines != nil || p.Clusters != nil
-	return refusal.Because(append(refer(db, p.Organization, p.Options), now.refusals(scoped)...)...)
+// updating is the service to be changed, and what it comes to.
+type updating struct {
+	id       int64
+	now      Service
+	rescoped bool // it has another scope than before
 }
 
-func applyServiceUpdated(tx statedb.Tx, _ write.Write, p ServiceUpdated) {
-	var id int64
-	tx.Get(`SELECT id FROM notification_services`+theService, []any{p.Organization, p.Service}, &id)
-	was := read(tx.DB, id)
+func checkServiceUpdated(db statedb.DB, w write.Write, p ServiceUpdated) (u updating, err error) {
+	if u.id, err = p.administered(db, w); err != nil {
+		return u, err
+	}
+	was := read(db, u.id)
 	now := was.With(p.Options)
-	save(tx, id, p.Organization, now, p.Options, now.Scope != was.Scope)
+	u.now, u.rescoped = now, now.Scope != was.Scope
+	// What it was about already is let be: the pipelines that a scope named may have been
+	// deleted since.
+	scoped := u.rescoped || p.Pipelines != nil || p.Clusters != nil
+	return u, refusal.Because(append(refer(db, p.Organization, p.Options), now.refusals(scoped)...)...)
+}
+
+func applyServiceUpdated(tx statedb.Tx, _ write.Write, p ServiceUpdated, u updating) {
+	save(tx, u.id, p.Organization, u.now, p.Options, u.rescoped)
 }
 
 // save writes what a service is, and of what it is narrowed to, what the write says:
@@ -231,16 +233,16 @@ type ServiceEnabled struct{ ServiceRef }
 // WriteType implements write.Payload.
 func (ServiceEnabled) WriteType() write.Type { return TypeServiceEnabled }
 
-func checkServiceEnabled(db statedb.DB, w write.Write, p ServiceEnabled) error {
-	id, err := p.administered(db, w)
+func checkServiceEnabled(db statedb.DB, w write.Write, p ServiceEnabled) (id int64, err error) {
+	id, err = p.administered(db, w)
 	if err == nil && read(db, id).Enabled {
-		return refusal.Because(refusal.Reason{Kind: AlreadyEnabled, Words: fmt.Sprintf("notification service %d is enabled", p.Service)})
+		return id, refusal.Because(refusal.Reason{Kind: AlreadyEnabled, Words: fmt.Sprintf("notification service %d is enabled", p.Service)})
 	}
-	return err
+	return id, err
 }
 
-func applyServiceEnabled(tx statedb.Tx, _ write.Write, p ServiceEnabled) {
-	tx.Exec(`UPDATE notification_services SET enabled = 1`+theService, p.Organization, p.Service)
+func applyServiceEnabled(tx statedb.Tx, _ write.Write, _ ServiceEnabled, id int64) {
+	tx.Exec(`UPDATE notification_services SET enabled = 1 WHERE id = ?`, id)
 }
 
 // ServiceDisabled is an administrator turning a service off: nothing is sent to it
@@ -250,16 +252,16 @@ type ServiceDisabled struct{ ServiceRef }
 // WriteType implements write.Payload.
 func (ServiceDisabled) WriteType() write.Type { return TypeServiceDisabled }
 
-func checkServiceDisabled(db statedb.DB, w write.Write, p ServiceDisabled) error {
-	id, err := p.administered(db, w)
+func checkServiceDisabled(db statedb.DB, w write.Write, p ServiceDisabled) (id int64, err error) {
+	id, err = p.administered(db, w)
 	if err == nil && !read(db, id).Enabled {
-		return refusal.Because(refusal.Reason{Kind: AlreadyDisabled, Words: fmt.Sprintf("notification service %d is disabled", p.Service)})
+		return id, refusal.Because(refusal.Reason{Kind: AlreadyDisabled, Words: fmt.Sprintf("notification service %d is disabled", p.Service)})
 	}
-	return err
+	return id, err
 }
 
-func applyServiceDisabled(tx statedb.Tx, _ write.Write, p ServiceDisabled) {
-	tx.Exec(`UPDATE notification_services SET enabled = 0`+theService, p.Organization, p.Service)
+func applyServiceDisabled(tx statedb.Tx, _ write.Write, _ ServiceDisabled, id int64) {
+	tx.Exec(`UPDATE notification_services SET enabled = 0 WHERE id = ?`, id)
 }
 
 // ServiceDeleted is an administrator removing a service.
@@ -268,12 +270,11 @@ type ServiceDeleted struct{ ServiceRef }
 // WriteType implements write.Payload.
 func (ServiceDeleted) WriteType() write.Type { return TypeServiceDeleted }
 
-func checkServiceDeleted(db statedb.DB, w write.Write, p ServiceDeleted) error {
-	_, err := p.administered(db, w)
-	return err
+func checkServiceDeleted(db statedb.DB, w write.Write, p ServiceDeleted) (id int64, err error) {
+	return p.administered(db, w)
 }
 
 // Its row stays, as its number is never another's.
-func applyServiceDeleted(tx statedb.Tx, _ write.Write, p ServiceDeleted) {
-	tx.Exec(`UPDATE notification_services SET deleted = 1`+theService, p.Organization, p.Service)
+func applyServiceDeleted(tx statedb.Tx, _ write.Write, _ ServiceDeleted, id int64) {
+	tx.Exec(`UPDATE notification_services SET deleted = 1 WHERE id = ?`, id)
 }

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 )
 
@@ -24,13 +25,9 @@ func (s *service) jobEnv(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	written, err := s.Read.Builds.Env(ctx, l.job.ID)
-	if err != nil {
-		return err
-	}
 	env := map[string]string{}
 	var faults []fault
-	for _, level := range written { // "values in each successive set take precedence"
+	for _, level := range builddomain.EnvOf(x.db, l.job.ID) { // "values in each successive set take precedence"
 		if level == nil {
 			continue
 		}
@@ -45,11 +42,7 @@ func (s *service) jobEnv(ctx context.Context) error {
 	if len(faults) > 0 {
 		return x.refuse(faults)
 	}
-	standard, err := s.standardEnv(ctx, l)
-	if err != nil {
-		return err
-	}
-	maps.Copy(env, standard)
+	maps.Copy(env, x.standardEnv(l))
 	form := x.form(formJSON, formText)
 	x.after = func(w http.ResponseWriter, _ *http.Request) {
 		if form == formJSON {
@@ -67,8 +60,8 @@ func (s *service) jobEnv(ctx context.Context) error {
 // REST page's example, and those of the pages' list of variables that are "set by
 // Buildkite" and that the twin knows (believed, of an answer of the API). An agent's are
 // there once one that is named has taken the job.
-func (s *service) standardEnv(ctx context.Context, l located) (map[string]string, error) {
-	x, p, b, j := exchangeFrom(ctx), l.pipeline, l.build, l.job
+func (x *exchange) standardEnv(l located) map[string]string {
+	p, b, j := l.pipeline, l.build, l.job
 	text := func(v *string) string {
 		if v == nil {
 			return ""
@@ -106,25 +99,18 @@ func (s *service) standardEnv(ctx context.Context, l located) (map[string]string
 		env["BUILDKITE_STEP_KEY"] = *j.Key
 	}
 	if j.Cluster != nil && j.Queue != nil { // "only if the build has an associated cluster_queue"
-		c, err := s.Read.Pipelines.Cluster(ctx, x.token.Organization.ID, *j.Cluster)
-		if err != nil {
-			return nil, fmt.Errorf("a job's cluster: %w", err)
-		}
+		c, _ := pipedomain.ClusterByUUID(x.db, x.token.Organization.ID, *j.Cluster)
 		env["BUILDKITE_CLUSTER_ID"], env["BUILDKITE_CLUSTER_NAME"], env["BUILDKITE_COMPUTE_TYPE"] = c.UUID, c.Name, "self-hosted"
 	}
 	if j.Agent != nil {
-		agents, err := s.Read.Builds.AgentsByID(ctx, []int64{*j.Agent})
-		if err != nil {
-			return nil, err
-		}
-		a := agents[*j.Agent]
+		a := builddomain.AgentsByID(x.db, *j.Agent)[*j.Agent]
 		env["BUILDKITE_AGENT_ID"], env["BUILDKITE_AGENT_NAME"] = a.UUID, a.Name
 		for _, tag := range a.Tags { // LOCAL=true, in the example, of a tag local=true
 			name, value, _ := strings.Cut(tag, "=")
 			env["BUILDKITE_AGENT_META_DATA_"+variable(name)] = value
 		}
 	}
-	return env, nil
+	return env
 }
 
 // variable is a tag's name as part of a variable's: in capitals, with _ for what a

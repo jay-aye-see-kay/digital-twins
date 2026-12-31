@@ -3,7 +3,6 @@
 package twin
 
 import (
-	"context"
 	"log/slog"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
@@ -11,7 +10,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
@@ -37,9 +35,6 @@ type Config struct {
 type Twin struct {
 	*engine.Shell
 
-	who      *orgdomain.Reader
-	packages *pkgdomain.Reader
-	counts   *countdomain.Reader
 	tarballs *pkgdomain.Tarballs
 	state    *statedb.State
 	held     engine.Held
@@ -57,22 +52,12 @@ func New(cfg Config) (*Twin, error) {
 	if t.state, err = engine.NewStateIn(cfg.DBFile, cfg.From, Modules(t.tarballs)...); err != nil {
 		return nil, err
 	}
-	t.who, t.packages, t.counts = orgdomain.NewReader(t.state), pkgdomain.NewReader(t.state), countdomain.NewReader(t.state)
 	t.Shell, t.held, err = engine.New(engine.Config{Clock: cfg.Clock, Rand: cfg.Rand, State: t.state, Logger: cfg.Logger, Around: []statedb.Around{cfg.Around}})
 	if err != nil {
 		return nil, err
 	}
 	return t, nil
 }
-
-// Who reads who there is. Only use it inside Exclusive.
-func (t *Twin) Who() *orgdomain.Reader { return t.who }
-
-// Packages reads the packages there are. Only use it inside Exclusive.
-func (t *Twin) Packages() *pkgdomain.Reader { return t.packages }
-
-// Counts reads how often packages were downloaded. Only use it inside Exclusive.
-func (t *Twin) Counts() *countdomain.Reader { return t.counts }
 
 // DownloadsAsked counts one more request to the downloads API, and is how many there were with it. Only
 // use it inside Exclusive.
@@ -87,34 +72,6 @@ func (t *Twin) DownloadsAsked() (times int64, err error) {
 
 // Tarballs are what the tarballs have in them. They need none of the twin's lock.
 func (t *Twin) Tarballs() *pkgdomain.Tarballs { return t.tarballs }
-
-// MayPublish is the first question that a publish's check asks
-// (pkgdomain.MayPublish), for what the API refuses between it and the rest. Only
-// use it inside Exclusive.
-func (t *Twin) MayPublish(user, name string) error {
-	return t.ask(func(db statedb.DB) error { return pkgdomain.MayPublish(db, user, name) })
-}
-
-// MayChange is the first question that is asked of a dist-tag and of a deprecation
-// (pkgdomain.MayChange), likewise.
-func (t *Twin) MayChange(user, name string) error {
-	return t.ask(func(db statedb.DB) error { return pkgdomain.MayChange(db, user, name) })
-}
-
-// Similar is the package that a new one's name is too like (pkgdomain.Similar), or
-// "". Only use it inside Exclusive.
-func (t *Twin) Similar(name string) (like string, err error) {
-	n, _ := npmdoc.ParseName(name)
-	err = t.ask(func(db statedb.DB) error {
-		like = pkgdomain.Similar(db, n)
-		return nil
-	})
-	return like, err
-}
-
-func (t *Twin) ask(rule func(db statedb.DB) error) error {
-	return t.Ask(context.Background(), rule)
-}
 
 // Write does one write, for a request: it happens now, as the user who
 // asked, or orgdomain.Anonymous. A refusal is a module's, and changes nothing. Only use it inside Exclusive.

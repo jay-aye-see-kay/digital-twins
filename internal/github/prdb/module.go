@@ -124,12 +124,12 @@ func check(db statedb.DB, w write.Write) error {
 // seen is a change with what is recorded from both sides of it.
 func seen(c statedb.Change) statedb.Change {
 	change := c.Apply
-	c.Apply = func(tx statedb.Tx, w write.Write) {
+	c.Apply = func(tx statedb.Tx, w write.Write, found any) {
 		pre := preIssueEvents(tx, w)
 		push, pushed := prePush(tx, w)
 		noteBefore(tx, w)
 		if change != nil {
-			change(tx, w)
+			change(tx, w, found)
 		}
 		if pushed {
 			// The push system (card 141): in the push's write, from what the

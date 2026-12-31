@@ -90,5 +90,3 @@ func checkDeliveryAttempted(_ statedb.DB, w write.Write, p DeliveryAttempted) er
 	}
 	return nil
 }
-
-// apply is nothing: what came of it is the outbox's to keep.

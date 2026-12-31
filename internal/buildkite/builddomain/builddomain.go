@@ -31,29 +31,29 @@ func Modules() (builds, rules statedb.Module) {
 		Name:   "builds",
 		Schema: schema(),
 		Writes: []statedb.Change{
-			statedb.Checked(checkBuildCreated, applyBuildCreated),
-			statedb.Checked(checkBuildCanceled, applyBuildCanceled),
-			statedb.Checked(checkBuildLifetimeReached, applyBuildLifetimeReached),
+			statedb.Found(checkBuildCreated, applyBuildCreated),
+			statedb.Found(checkBuildCanceled, applyBuildCanceled),
+			statedb.Found(checkBuildLifetimeReached, applyBuildLifetimeReached),
 			statedb.Checked(checkTimeoutsSet, applyTimeoutsSet),
-			statedb.Checked(checkJobUnblocked, applyJobUnblocked),
-			statedb.Checked(checkJobRetried, applyJobRetried),
-			statedb.Checked(checkJobsRetried, applyJobsRetried),
-			statedb.Checked(checkJobCanceled, applyJobCanceled),
-			statedb.Checked(checkJobTimedOut, applyJobTimedOut),
-			statedb.Checked(checkJobExpired, applyJobExpired),
-			statedb.Checked(checkJobAccepted, applyJobAccepted),
-			statedb.Checked(checkJobStarted, applyJobStarted),
-			statedb.Checked(checkJobLogWritten, applyJobLogWritten),
-			statedb.Checked(checkStepsUploaded, applyStepsUploaded),
-			statedb.Checked(checkJobFinished, applyJobFinished),
-			statedb.Checked(checkAgentConnected, applyAgentConnected),
-			statedb.Checked(checkAgentDisconnected, applyAgentDisconnected),
-			statedb.Checked(checkAgentLost, applyAgentLost),
-			statedb.Checked(checkAgentStopping, applyAgentStopping),
-			statedb.Checked(checkAgentPaused, applyAgentPaused),
-			statedb.Checked(checkAgentResumed, applyAgentResumed),
-			statedb.Checked(checkArtifactUploaded, applyArtifactUploaded),
-			statedb.Checked(checkArtifactDeleted, applyArtifactDeleted),
+			statedb.Found(checkJobUnblocked, applyJobUnblocked),
+			statedb.Found(checkJobRetried, applyJobRetried),
+			statedb.Found(checkJobsRetried, applyJobsRetried),
+			statedb.Found(checkJobCanceled, applyJobCanceled),
+			statedb.Found(checkJobTimedOut, applyJobTimedOut),
+			statedb.Found(checkJobExpired, applyJobExpired),
+			statedb.Found(checkJobAccepted, applyJobAccepted),
+			statedb.Found(checkJobStarted, applyJobStarted),
+			statedb.Found(checkJobLogWritten, applyJobLogWritten),
+			statedb.Found(checkStepsUploaded, applyStepsUploaded),
+			statedb.Found(checkJobFinished, applyJobFinished),
+			statedb.Found(checkAgentConnected, applyAgentConnected),
+			statedb.Found(checkAgentDisconnected, applyAgentDisconnected),
+			statedb.Found(checkAgentLost, applyAgentLost),
+			statedb.Found(checkAgentStopping, applyAgentStopping),
+			statedb.Found(checkAgentPaused, applyAgentPaused),
+			statedb.Found(checkAgentResumed, applyAgentResumed),
+			statedb.Found(checkArtifactUploaded, applyArtifactUploaded),
+			statedb.Found(checkArtifactDeleted, applyArtifactDeleted),
 		},
 		Systems:   []statedb.System{{Name: "jobs that went with their pipeline", Run: forgetJobs}},
 		FollowUps: []statedb.FollowUp{retries},
@@ -357,6 +357,7 @@ type JobRef struct {
 
 // job is a job as a rule asks of it.
 type job struct {
+	build       build // but of ofRule's
 	id          int64
 	step        int // the number of its step: that of the first job of it
 	kind        steps.Kind
@@ -380,21 +381,23 @@ type job struct {
 	left        int // how much of what its runner rule says it has left by now
 }
 
-func (r JobRef) find(db statedb.DB) (b build, j job, err error) {
-	if b, err = r.BuildRef.find(db); err != nil {
-		return b, j, err
+func (r JobRef) find(db statedb.DB) (j job, err error) {
+	b, err := r.BuildRef.find(db)
+	if err != nil {
+		return j, err
 	}
 	if r.Job == nil {
-		return b, j, fmt.Errorf("%w: which job of build %d isn't said", write.ErrInvalid, r.Build)
+		return j, fmt.Errorf("%w: which job of build %d isn't said", write.ErrInvalid, r.Build)
 	}
 	j, there := jobWhere(db, `j.build_id = ? AND j.number = ?`, b.id, *r.Job)
+	j.build = b
 	switch {
 	case there:
-		return b, j, nil
+		return j, nil
 	case *r.Job < 0 || *r.Job >= b.made:
-		return b, j, missing(NoJob, "build %d of %s has no job %d", r.Build, r.Pipeline, *r.Job)
+		return j, missing(NoJob, "build %d of %s has no job %d", r.Build, r.Pipeline, *r.Job)
 	}
-	return b, j, missing(NoJob, "job %d of build %d of %s was replaced by an upload", *r.Job, r.Build, r.Pipeline)
+	return j, missing(NoJob, "job %d of build %d of %s was replaced by an upload", *r.Job, r.Build, r.Pipeline)
 }
 
 func jobWhere(db statedb.DB, where string, args ...any) (j job, there bool) {
@@ -410,24 +413,6 @@ func jobWhere(db statedb.DB, where string, args ...any) (j job, there bool) {
 		statedb.ScanTime(&j.started), statedb.ScanTime(&created), &expiry, &j.canceled, &j.timedOut, &j.retried, &j.retrying, &j.log, &j.left)
 	j.expires = MinutesAfter(created, expiry)
 	return j, there
-}
-
-// checked is the job of a write that its rules have taken.
-func (r JobRef) checked(tx statedb.Tx) (build, job) {
-	b, j, err := r.find(tx.DB)
-	if err != nil {
-		panic(err)
-	}
-	return b, j
-}
-
-// checked is the build of a write that its rules have taken.
-func (r BuildRef) checked(tx statedb.Tx) build {
-	b, err := r.find(tx.DB)
-	if err != nil {
-		panic(err)
-	}
-	return b
 }
 
 // Placed is the place of a step in its build: a text that sorts as the build's order is

@@ -46,7 +46,7 @@ func (h *Handler) removeTag(r *request) (answer, error) {
 // made, and records nothing.
 func (h *Handler) move(r *request, p write.Payload) (answer, error) {
 	if err := h.twin.Write(r.token.User, p); err != nil && !errors.Is(err, pkgdomain.ErrUnchanged) {
-		return h.refusal(err, subject{name: r.Params["package"], tag: r.Params["tag"]})
+		return r.refusal(err, subject{name: r.Params["package"], tag: r.Params["tag"]})
 	}
 	return says(http.StatusCreated, tagsUpdated), nil
 }

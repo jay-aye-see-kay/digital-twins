@@ -257,6 +257,14 @@ func TestNext(t *testing.T) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
+	var asked []string // of what comes later the service isn't, as it can be dear to say
+	d.next(at(0), func(due Due[int]) (time.Time, bool) {
+		asked = append(asked, due.Job)
+		return time.Time{}, due.Job != "a"
+	})
+	if !slices.Equal(asked, []string{"a", "b"}) {
+		t.Errorf("the service is asked of %q", asked)
+	}
 }
 
 // TestNextGoesOnInOrder: over random jobs, rules and lanes that the service holds up, Next

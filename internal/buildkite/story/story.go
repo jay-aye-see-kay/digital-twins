@@ -92,6 +92,9 @@ func (w *World) Image() (*statedb.Image, error) { return w.line.Image() }
 // Writes are what was told so far, without what the twin made of it by itself.
 func (w *World) Writes() []write.Write { return w.line.Writes() }
 
+// All are the writes so far, with those that the twin made by itself.
+func (w *World) All() []write.Write { return w.line.All() }
+
 // User has a person sign up.
 func (w *World) User(email, name string) *World {
 	return w.Do(email, orgdomain.UserCreated{Email: email, Name: name})

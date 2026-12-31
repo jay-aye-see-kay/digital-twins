@@ -80,9 +80,9 @@ func (PipelineCreated) WriteType() write.Type { return TypePipelineCreated }
 
 func (p PipelineCreated) organization() string { return p.Organization }
 
-func checkPipelineCreated(db statedb.DB, _ write.Write, p PipelineCreated) error {
-	_, refusals := p.Resolve(takenIn(db, p.Organization, ""))
-	return refusal.Because(append(refusals, checkCluster(db, p.Organization, p.Cluster)...)...)
+func checkPipelineCreated(db statedb.DB, _ write.Write, p PipelineCreated) (slug string, err error) {
+	slug, refusals := p.Resolve(takenIn(db, p.Organization, ""))
+	return slug, refusal.Because(append(refusals, checkCluster(db, p.Organization, p.Cluster)...)...)
 }
 
 // checkCluster refuses a pipeline's cluster that isn't there.
@@ -106,8 +106,7 @@ func (p PipelineCreated) Resolve(taken Taken) (slug string, refusals []refusal.R
 	return slug, append(refusals, p.refusals()...)
 }
 
-func applyPipelineCreated(tx statedb.Tx, w write.Write, p PipelineCreated) {
-	slug, _ := p.Resolve(takenIn(tx.DB, p.Organization, ""))
+func applyPipelineCreated(tx statedb.Tx, w write.Write, p PipelineCreated, slug string) {
 	tx.Exec(`INSERT INTO pipelines (id, uuid, organization_id, cluster_id, slug, name, name_key, repository, repository_key, configuration,
 			default_branch, allow_rebuilds, skip_queued_branch_builds, cancel_running_branch_builds, tags, provider_settings, created_at, created_by)
 		VALUES (?, ?, `+organizationID+`, `+clusterID+`, ?, ?, ?, ?, ?, ?, 'main', 1, 0, 0, '[]', '{}', ?, `+userID+`)`,
@@ -195,21 +194,28 @@ func (PipelineUpdated) WriteType() write.Type { return TypePipelineUpdated }
 
 func (p PipelineUpdated) organization() string { return p.Organization }
 
-func checkPipelineUpdated(db statedb.DB, _ write.Write, p PipelineUpdated) error {
-	id, err := PipelineID(db, p.Organization, p.Pipeline)
-	if err != nil {
-		return err
+// updating is the pipeline to be changed, and the slug that it is to have.
+type updating struct {
+	id       int64
+	slug     string
+	settings Settings // as they are
+}
+
+func checkPipelineUpdated(db statedb.DB, _ write.Write, p PipelineUpdated) (u updating, err error) {
+	if u.id, err = PipelineID(db, p.Organization, p.Pipeline); err != nil {
+		return u, err
 	}
 	var (
 		name     string
 		archived bool
 	)
-	db.Get(`SELECT name, archived_at IS NOT NULL FROM pipelines WHERE id = ?`, []any{id}, &name, &archived)
-	_, refusals := p.Resolve(name, archived, takenIn(db, p.Organization, p.Pipeline))
+	db.Get(`SELECT name, archived_at IS NOT NULL, provider_settings FROM pipelines WHERE id = ?`, []any{u.id}, &name, &archived, statedb.ScanJSON(&u.settings))
+	slug, refusals := p.Resolve(name, archived, takenIn(db, p.Organization, p.Pipeline))
+	u.slug = slug
 	if p.Cluster.Value != nil {
 		refusals = append(refusals, checkCluster(db, p.Organization, *p.Cluster.Value)...)
 	}
-	return refusal.Because(refusals...)
+	return u, refusal.Because(refusals...)
 }
 
 // Resolve is the pipeline's slug after the update, or why it can't be changed so.
@@ -235,21 +241,14 @@ func (p PipelineUpdated) Resolve(name string, archived bool, taken Taken) (slug 
 	return slug, append(refusals, p.refusals()...)
 }
 
-func applyPipelineUpdated(tx statedb.Tx, _ write.Write, p PipelineUpdated) {
-	var (
-		id       int64
-		name     string
-		settings Settings
-	)
-	tx.Get(`SELECT id, name, provider_settings FROM pipelines`+thePipeline, []any{p.Organization, p.Pipeline}, &id, &name, statedb.ScanJSON(&settings))
-	slug, _ := p.Resolve(name, false, takenIn(tx.DB, p.Organization, p.Pipeline))
+func applyPipelineUpdated(tx statedb.Tx, _ write.Write, p PipelineUpdated, u updating) {
 	tx.Exec(`UPDATE pipelines SET slug = ?, name = coalesce(?, name), name_key = coalesce(?, name_key),
 			repository = coalesce(?, repository), repository_key = coalesce(?, repository_key), configuration = coalesce(?, configuration) WHERE id = ?`,
-		slug, p.Name, lower(p.Name), p.Repository, lower(p.Repository), p.Configuration, id)
+		u.slug, p.Name, lower(p.Name), p.Repository, lower(p.Repository), p.Configuration, u.id)
 	if p.Cluster.Given {
-		tx.Exec(`UPDATE pipelines SET cluster_id = `+clusterID+` WHERE id = ?`, p.Organization, p.Cluster.Value, id)
+		tx.Exec(`UPDATE pipelines SET cluster_id = `+clusterID+` WHERE id = ?`, p.Organization, p.Cluster.Value, u.id)
 	}
-	p.set(tx, id, settings)
+	p.set(tx, u.id, u.settings)
 }
 
 func lower(s *string) *string {

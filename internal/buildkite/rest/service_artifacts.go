@@ -3,15 +3,12 @@ package rest
 import (
 	"context"
 	"encoding/xml"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"path"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 )
@@ -47,10 +44,7 @@ func (s *service) listArtifacts(ctx context.Context, at address, f builddomain.A
 		return nil, x.fail(http.StatusUnprocessableEntity, "Invalid state: "+string(f.State))
 	}
 	p := x.page()
-	got, err := s.Read.Builds.Artifacts(ctx, s.Clock.Now(), f, p.args())
-	if err != nil {
-		return nil, fmt.Errorf("list: %w", err)
-	}
+	got := builddomain.Artifacts(x.db, s.Clock.Now(), f, p.args())
 	x.link(p, got.Total)
 	all := make([]object, len(got.Items))
 	for i, a := range got.Items {
@@ -76,8 +70,8 @@ func (s *service) artifact(ctx context.Context) (located, builddomain.Artifact, 
 		return l, builddomain.Artifact{}, err
 	}
 	id, _ := x.op.param("id", x.path)
-	a, err := s.Read.Builds.Artifact(ctx, s.Clock.Now(), l.job.ID, id)
-	return l, a, x.found(err, msgNoArtifact)
+	a, there := builddomain.ArtifactOf(x.db, s.Clock.Now(), l.job.ID, id)
+	return l, a, x.found(there, msgNoArtifact)
 }
 
 func (s *service) ArtifactsGetArtifact(ctx context.Context, _ oas.ArtifactsGetArtifactParams) (*oas.Artifact, error) {
@@ -197,7 +191,7 @@ func (w *rangeOf) Write(p []byte) (int, error) {
 
 // download answers an address that linkArtifact gave, which asks for no token and counts
 // against no limit, as it isn't the API's. Its end is asked before anything else.
-func (h *Handler) download(ctx context.Context, x *exchange, r *http.Request) error {
+func (h *Handler) download(x *exchange, r *http.Request) error {
 	refuse := func(status int, code, message string) error {
 		x.after = func(w http.ResponseWriter, _ *http.Request) {
 			writeStorageError(w, status, code, message)
@@ -214,12 +208,9 @@ func (h *Handler) download(ctx context.Context, x *exchange, r *http.Request) er
 	case over:
 		return refuse(http.StatusForbidden, "AccessDenied", "Request has expired")
 	}
-	a, err := h.Read.Builds.ArtifactByUUID(ctx, h.Clock.Now(), uuid)
-	if errors.Is(err, orgdomain.ErrNotFound) || err == nil && a.State != builddomain.ArtifactFinished {
+	a, there := builddomain.ArtifactByUUID(x.db, h.Clock.Now(), uuid)
+	if !there || a.State != builddomain.ArtifactFinished {
 		return refuse(http.StatusNotFound, "NoSuchKey", "The specified key does not exist.")
-	}
-	if err != nil {
-		return fmt.Errorf("an artifact: %w", err)
 	}
 	sends := origin.Origin{Fail: func(w http.ResponseWriter, message string) {
 		writeJSON(w, http.StatusInternalServerError, problemBody{Message: message})

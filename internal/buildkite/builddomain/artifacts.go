@@ -109,15 +109,15 @@ func (p ArtifactUploaded) Bytes() int64 {
 	return -1
 }
 
-func checkArtifactUploaded(db statedb.DB, w write.Write, p ArtifactUploaded) error {
-	_, j, err := reported(db, w, p.JobRef, "uploading artifacts", working()...)
+func checkArtifactUploaded(db statedb.DB, w write.Write, p ArtifactUploaded) (job, error) {
+	j, err := reported(db, w, p.JobRef, "uploading artifacts", working()...)
 	if err != nil {
-		return err
+		return j, err
 	}
 	if j.artifacts(db) >= MaxArtifacts && j.begun(db, p.Path) == 0 {
-		return p.invalid("a job has %d artifacts at most", MaxArtifacts)
+		return j, p.invalid("a job has %d artifacts at most", MaxArtifacts)
 	}
-	return p.checkFile(db)
+	return j, p.checkFile(db)
 }
 
 func (p ArtifactUploaded) invalid(format string, args ...any) error {
@@ -159,8 +159,7 @@ func (p ArtifactUploaded) checkFile(db statedb.DB) error {
 	return nil
 }
 
-func applyArtifactUploaded(tx statedb.Tx, w write.Write, p ArtifactUploaded) {
-	b, j := p.checked(tx)
+func applyArtifactUploaded(tx statedb.Tx, w write.Write, p ArtifactUploaded, j job) {
 	state, digest := p.State, any(nil)
 	if p.Content != nil {
 		state, digest = ArtifactFinished, string(p.Content.Digest)
@@ -170,7 +169,7 @@ func applyArtifactUploaded(tx statedb.Tx, w write.Write, p ArtifactUploaded) {
 			string(state), digest, p.MimeType, p.Bytes(), p.Sum(), statedb.FormatTime(w.At), id)
 	} else {
 		tx.Exec(`INSERT INTO artifacts (id, uuid, job_id, build_id, number, path, mime_type, size, sha1, state, digest, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			w.Seq, ids.UUID(w.At, w.Seq, 0), j.id, b.id, j.artifacts(tx.DB), p.Path, p.MimeType, p.Bytes(), p.Sum(), string(state), digest, statedb.FormatTime(w.At))
+			w.Seq, ids.UUID(w.At, w.Seq, 0), j.id, j.build.id, j.artifacts(tx.DB), p.Path, p.MimeType, p.Bytes(), p.Sum(), string(state), digest, statedb.FormatTime(w.At))
 	}
 	j.leaves(tx, p.JobRef, p)
 }
@@ -186,27 +185,25 @@ type ArtifactDeleted struct {
 // WriteType implements write.Payload.
 func (ArtifactDeleted) WriteType() write.Type { return TypeArtifactDeleted }
 
-func checkArtifactDeleted(db statedb.DB, w write.Write, p ArtifactDeleted) error {
+func checkArtifactDeleted(db statedb.DB, w write.Write, p ArtifactDeleted) (j job, err error) {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err
+		return j, err
 	}
-	_, j, err := p.find(db)
-	if err != nil {
-		return err
+	if j, err = p.find(db); err != nil {
+		return j, err
 	}
 	if p.Artifact == nil {
-		return fmt.Errorf("%w: which artifact of job %d isn't said", write.ErrInvalid, *p.Job)
+		return j, fmt.Errorf("%w: which artifact of job %d isn't said", write.ErrInvalid, *p.Job)
 	}
 	if *p.Artifact < 0 || *p.Artifact >= j.artifacts(db) {
-		return missing(NoArtifact, "job %d has no artifact %d", *p.Job, *p.Artifact)
+		return j, missing(NoArtifact, "job %d has no artifact %d", *p.Job, *p.Artifact)
 	}
 	if db.Has(`SELECT 1 FROM artifacts WHERE job_id = ? AND number = ? AND state = 'deleted'`, j.id, *p.Artifact) {
-		return why(NoArtifact, fmt.Sprintf("artifact %d of job %d is deleted", *p.Artifact, *p.Job))
+		return j, why(NoArtifact, fmt.Sprintf("artifact %d of job %d is deleted", *p.Artifact, *p.Job))
 	}
-	return nil
+	return j, nil
 }
 
-func applyArtifactDeleted(tx statedb.Tx, _ write.Write, p ArtifactDeleted) {
-	_, j := p.checked(tx)
+func applyArtifactDeleted(tx statedb.Tx, _ write.Write, p ArtifactDeleted, j job) {
 	tx.Exec(`UPDATE artifacts SET state = 'deleted' WHERE job_id = ? AND number = ?`, j.id, *p.Artifact)
 }

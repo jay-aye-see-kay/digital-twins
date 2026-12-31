@@ -32,13 +32,8 @@ import (
 type Twin interface {
 	origin.Holder
 	Clock() Clock
-	Who() *orgdomain.Reader
-	Packages() *pkgdomain.Reader
 	Tarballs() *pkgdomain.Tarballs
 	state
-	MayPublish(user, name string) error
-	MayChange(user, name string) error
-	Similar(name string) (string, error)
 	Write(user string, p write.Payload) error
 }
 
@@ -72,6 +67,8 @@ type request struct {
 	*http.Request
 
 	route.Match
+
+	db statedb.DB
 	// token is the caller's: of an operation that needs an account always, and of another
 	// if there is a good one. Its zero value is nobody's.
 	token orgdomain.Token
@@ -114,7 +111,7 @@ func New(t Twin, url string) *Handler {
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m, ok := h.routes.Match(r.Method, r.URL.EscapedPath())
 	if ok && m.ID == "publish" {
-		h.publish(w, &request{Request: r, Match: m}) //nolint:contextcheck // the request has it
+		h.publish(w, &request{Request: r, Match: m})
 		return
 	}
 	var body []byte
@@ -123,12 +120,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Nothing else needs its body yet. All of it is taken first, and none kept: net/http
 	// closes the connection on a client that is still sending when it is answered.
-	_, _ = io.Copy(io.Discard, r.Body)                         // one that is cut short changes no answer
-	h.origin.Run(w, r, func(r *http.Request) (answer, error) { //nolint:contextcheck // the request has it
+	_, _ = io.Copy(io.Discard, r.Body) // one that is cut short changes no answer
+	h.run(w, r, func(r *http.Request, db statedb.DB) (answer, error) {
 		if !ok {
 			return h.routes.ServeHTTP, nil
 		}
-		req := &request{Request: r, Match: m, body: body}
+		req := &request{Request: r, Match: m, db: db, body: body}
 		if refused, err := h.admit(req); err != nil || refused != nil {
 			return refused, err
 		}
@@ -136,6 +133,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return serve(req)
 		}
 		return notImplemented(m.Operation, ""), nil
+	})
+}
+
+// run is origin.Origin.Run, with the state to ask.
+func (h *Handler) run(w http.ResponseWriter, r *http.Request, decide func(r *http.Request, db statedb.DB) (answer, error)) {
+	h.origin.Run(w, r, func(r *http.Request) (a answer, err error) {
+		err = h.twin.Ask(r.Context(), func(db statedb.DB) (err error) {
+			a, err = decide(r, db)
+			return err
+		})
+		return a, err
 	})
 }
 

@@ -1,7 +1,6 @@
 package builddomain
 
 import (
-	"context"
 	"strings"
 	"time"
 
@@ -50,7 +49,7 @@ const artifactState = `iif(a.state = 'finished' AND a.uploaded_at <= ?, 'expired
 func expired(now time.Time) string { return statedb.FormatTime(now.Add(-Retention)) }
 
 // Artifacts are a build's or a job's as they are now, in the order they were uploaded.
-func (r *Reader) Artifacts(ctx context.Context, now time.Time, f ArtifactFilter, page statedb.PageArgs) (statedb.Paged[Artifact], error) {
+func Artifacts(db statedb.DB, now time.Time, f ArtifactFilter, page statedb.PageArgs) statedb.Paged[Artifact] {
 	var c conditions
 	if f.Build != 0 {
 		c.and(`a.build_id = ?`, f.Build)
@@ -66,27 +65,27 @@ func (r *Reader) Artifacts(ctx context.Context, now time.Time, f ArtifactFilter,
 	if f.Path != "" {
 		c.either(`a.path`, []string{f.Path}, strings.Contains(f.Path, "*"))
 	}
-	return r.artifacts(ctx, now, c, page)
+	return orgdomain.Page(db, artifactsWhere(now, c), page)
 }
 
-// Artifact is a job's artifact with a UUID, deleted or not, or orgdomain.ErrNotFound.
-func (r *Reader) Artifact(ctx context.Context, now time.Time, job int64, uuid string) (Artifact, error) {
-	return only(r.artifacts(ctx, now, conditions{[]string{`a.job_id = ?`, `a.uuid = ?`}, []any{job, uuid}}, statedb.PageArgs{Size: 1}))
+// ArtifactOf is a job's artifact with a UUID, deleted or not.
+func ArtifactOf(db statedb.DB, now time.Time, job int64, uuid string) (Artifact, bool) {
+	return orgdomain.First(db, artifactsWhere(now, conditions{[]string{`a.job_id = ?`, `a.uuid = ?`}, []any{job, uuid}}))
 }
 
-// ArtifactByUUID is Artifact of any job, for a link that says no more.
-func (r *Reader) ArtifactByUUID(ctx context.Context, now time.Time, uuid string) (Artifact, error) {
-	return only(r.artifacts(ctx, now, conditions{[]string{`a.uuid = ?`}, []any{uuid}}, statedb.PageArgs{Size: 1}))
+// ArtifactByUUID is ArtifactOf any job, for a link that says no more.
+func ArtifactByUUID(db statedb.DB, now time.Time, uuid string) (Artifact, bool) {
+	return orgdomain.First(db, artifactsWhere(now, conditions{[]string{`a.uuid = ?`}, []any{uuid}}))
 }
 
-func (r *Reader) artifacts(ctx context.Context, now time.Time, c conditions, page statedb.PageArgs) (statedb.Paged[Artifact], error) {
-	return list(ctx, r, statedb.Spec[Artifact]{
+func artifactsWhere(now time.Time, c conditions) statedb.Spec[Artifact] {
+	return statedb.Spec[Artifact]{
 		Select:     `a.id, a.uuid, j.uuid, j.number, a.number, a.path, a.mime_type, a.size, a.sha1, ` + artifactState + `, coalesce(a.digest, ''), a.uploaded_at`,
 		SelectArgs: []any{expired(now)},
-		From:       `FROM artifacts a JOIN jobs j ON j.id = a.job_id`, Where: c.where, Args: c.args, ID: `a.id`, Page: page,
+		From:       `FROM artifacts a JOIN jobs j ON j.id = a.job_id`, Where: c.where, Args: c.args, ID: `a.id`,
 		Scan: func(scan func(dest ...any) error) (Artifact, error) {
 			var a Artifact
-			return a, scan(&a.ID, &a.UUID, &a.Job, &a.JobNumber, &a.Number, &a.Path, &a.MimeType, &a.Size, &a.SHA1, &a.State, &a.Digest, orgdomain.Time(&a.UploadedAt))
+			return a, scan(&a.ID, &a.UUID, &a.Job, &a.JobNumber, &a.Number, &a.Path, &a.MimeType, &a.Size, &a.SHA1, &a.State, &a.Digest, statedb.ScanTime(&a.UploadedAt))
 		},
-	})
+	}
 }
