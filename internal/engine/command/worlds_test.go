@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -191,6 +193,45 @@ func TestWhatIsNoSnapshot(t *testing.T) {
 	}
 	if worlds, err := filepath.Glob(w.dir + "/*/*"); err != nil || len(worlds) != 1 {
 		t.Errorf("they left %v, %v", worlds, err)
+	}
+}
+
+// TestWhichBuild: a command is known by the build ID that go wrote in it, and one linked without
+// by all of its bytes. This test's own binary is the command.
+func TestWhichBuild(t *testing.T) {
+	t.Parallel()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := regexp.MustCompile(`[\w-]{20}(/[\w-]{20}){3}`).FindIndex(binary[:64<<10])
+	if at == nil {
+		t.Fatal("go wrote no build ID in a test's binary")
+	}
+	build := func(id, end string) string {
+		file := filepath.Join(t.TempDir(), "command")
+		if err := os.WriteFile(file, slices.Concat(binary[:at[0]], []byte(id), binary[at[1]:], []byte(end)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		is, err := command.Build(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return is
+	}
+	own, other, none := string(binary[at[0]:at[1]]), strings.Repeat("0123456789abcdefghij/", 4)[:at[1]-at[0]], strings.Repeat("x", at[1]-at[0])
+	if is, err := command.Build(self); err != nil || is != build(own, "") || is != build(own, "more") {
+		t.Errorf("%s, %v: a build ID says which build it is", is, err)
+	}
+	if build(own, "") == build(other, "") {
+		t.Error("two build IDs are one build")
+	}
+	if one, same, more := build(none, ""), build(none, ""), build(none, "more"); one != same || one == more {
+		t.Error("without a build ID it is its bytes that say which build it is")
 	}
 }
 

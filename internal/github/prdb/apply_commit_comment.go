@@ -54,9 +54,9 @@ func commitCommentFeature() feature {
 		// What they bump: a commit comment is the commit's, on no issue or pull request, and moves
 		// none (believed); an edit moves the comment's own updated_at, which its handler sets.
 		writes: []change{
-			{statedb.Checked(checkCommitCommentPosted, applyCommitCommentPosted), none(statedb.Believed, why)},
-			{statedb.Checked(checkCommitCommentEdited, applyCommitCommentEdited), none(statedb.Believed, why)},
-			{statedb.Checked(checkCommitCommentDeleted, applyCommitCommentDeleted), none(statedb.Believed, why)},
+			{statedb.Checked(checkCommitCommentPosted, applyCommitCommentPosted), none(orgdb.Believed, why)},
+			{statedb.Checked(checkCommitCommentEdited, applyCommitCommentEdited), none(orgdb.Believed, why)},
+			{statedb.Checked(checkCommitCommentDeleted, applyCommitCommentDeleted), none(orgdb.Believed, why)},
 			// A reaction moves nothing, on any subject (captured for an issue's; believed here).
 			{statedb.Checked(func(db statedb.DB, w write.Write, p prdomain.CommitCommentReactionAdded) error {
 				return checkCommitCommentReaction(db, w, p.Repo, p.Comment, p.Content, true)
@@ -64,13 +64,13 @@ func commitCommentFeature() feature {
 				user := actorIDOf(tx, w.Actor)
 				tx.Exec(`INSERT INTO commit_comment_reactions (id, comment_id, user_id, content, created_at) VALUES (?, ?, ?, ?, ?)`,
 					w.Seq, p.Comment, user, string(p.Content), ts(w))
-			}), none(statedb.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
+			}), none(orgdb.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
 			{statedb.Checked(func(db statedb.DB, w write.Write, p prdomain.CommitCommentReactionRemoved) error {
 				return checkCommitCommentReaction(db, w, p.Repo, p.Comment, p.Content, false)
 			}, func(tx statedb.Tx, w write.Write, p prdomain.CommitCommentReactionRemoved) {
 				user := actorIDOf(tx, w.Actor)
 				tx.Exec(`DELETE FROM commit_comment_reactions WHERE comment_id = ? AND user_id = ? AND content = ?`, p.Comment, user, string(p.Content))
-			}), none(statedb.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
+			}), none(orgdb.Believed, "domain-pull-requests.md updatedAt: reactions, on any subject, nor the subject's own")},
 		},
 	}
 }
@@ -190,10 +190,7 @@ func (c CommitComment) NodeID() string { return ids.NodeInRepo(ids.CommitComment
 // see, on one commit or, with no sha, on all of them, by ID (documented:
 // "Comments are ordered by ascending ID").
 func (r *Reader) CommitComments(ctx context.Context, v Viewer, repoID int64, sha string, page statedb.PageArgs) (statedb.Paged[CommitComment], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[CommitComment]{}, err
-	}
+	e := r.env(ctx, v)
 	conds, args := []string{`c.repo_id = ?`}, []any{repoID}
 	if sha != "" {
 		conds, args = append(conds, `c.sha = ?`), append(args, sha)
@@ -205,14 +202,8 @@ func (r *Reader) CommitComments(ctx context.Context, v Viewer, repoID int64, sha
 // ErrNotFound: for one that isn't there, and one of a repository the viewer
 // can't see.
 func (r *Reader) CommitCommentByID(ctx context.Context, v Viewer, id int64) (CommitComment, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return CommitComment{}, err
-	}
-	repos, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT repo_id FROM commit_comments WHERE id = ?`, id)
-	if err != nil {
-		return CommitComment{}, err
-	}
+	e := r.env(ctx, v)
+	repos := statedb.All(e.db, statedb.Column[int64], `SELECT repo_id FROM commit_comments WHERE id = ?`, id)
 	if len(repos) == 0 {
 		return CommitComment{}, fmt.Errorf("%w: commit comment %d", ErrNotFound, id)
 	}
@@ -221,7 +212,7 @@ func (r *Reader) CommitCommentByID(ctx context.Context, v Viewer, id int64) (Com
 		return CommitComment{}, err
 	}
 	if len(page.Items) != 1 {
-		return CommitComment{}, fmt.Errorf("%w: commit comment %d is in repository %d but wasn't found there", ErrInconsistent, id, repos[0])
+		panic(fmt.Sprintf("commit comment %d is in repository %d but wasn't found there", id, repos[0]))
 	}
 	return page.Items[0], nil
 }
@@ -232,44 +223,28 @@ func (e *env) commitComments(ctx context.Context, repoID int64, conds []string, 
 		return statedb.Paged[CommitComment]{}, err
 	}
 	type row struct {
-		c                CommitComment
-		author           int64
-		created, updated string
-		edited           sql.NullString
-		editor           sql.NullInt64
+		c      CommitComment
+		author int64
+		editor sql.NullInt64
 	}
-	paged, err := statedb.Paginate(ctx, e.db, statedb.Spec[row]{
+	paged, err := statedb.Paginate(e.db, statedb.Spec[row]{
 		Select: `c.id, c.sha, c.author_id, c.body, c.created_at, c.updated_at, c.last_edited_at, c.editor_id`,
 		From:   `FROM commit_comments c`, Where: conds, Args: args, ID: `c.id`, Page: page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			x := row{c: CommitComment{RepoID: repoID, Repo: repo.FullName()}}
-			return x, scan(&x.c.ID, &x.c.SHA, &x.author, &x.c.Body, &x.created, &x.updated, &x.edited, &x.editor)
+			err := scan(&x.c.ID, &x.c.SHA, &x.author, &x.c.Body, statedb.ScanTime(&x.c.CreatedAt), statedb.ScanTime(&x.c.UpdatedAt), statedb.ScanMaybeTime(&x.c.LastEditedAt), &x.editor)
+			return x, err
 		},
 	})
 	if err != nil {
 		return statedb.Paged[CommitComment]{}, fmt.Errorf("list commit comments: %w", err)
 	}
-	assoc, err := e.associations(ctx, repoID, authorsOf(paged.Items, func(x row) int64 { return x.author }))
-	if err != nil {
-		return statedb.Paged[CommitComment]{}, err
-	}
+	assoc := e.associations(ctx, repoID, authorsOf(paged.Items, func(x row) int64 { return x.author }))
 	return mapPaged(paged, func(x row) (CommitComment, error) {
 		c := x.c
-		var err error
-		if c.Author, err = e.account(ctx, x.author); err != nil {
-			return CommitComment{}, err
-		}
+		c.Author = e.account(ctx, x.author)
 		c.AuthorAssociation = assoc[x.author]
-		if c.CreatedAt, c.UpdatedAt, c.LastEditedAt, err = commentTimes(x.created, x.updated, x.edited, c.ID); err != nil {
-			return CommitComment{}, err
-		}
-		if x.editor.Valid {
-			a, err := e.account(ctx, x.editor.Int64)
-			if err != nil {
-				return CommitComment{}, err
-			}
-			c.Editor = &a
-		}
+		c.Editor = e.optionalAccount(ctx, x.editor)
 		return c, nil
 	})
 }
@@ -315,10 +290,7 @@ func (e *env) reactedTo(ctx context.Context, issueID int64, subject prdomain.Sub
 // that names no issue: ErrNotFound if the comment isn't there or the viewer
 // can't read its repository.
 func (e *env) commitCommentRepo(ctx context.Context, id int64) (IssueRef, error) {
-	repos, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT repo_id FROM commit_comments WHERE id = ?`, id)
-	if err != nil {
-		return IssueRef{}, err
-	}
+	repos := statedb.All(e.db, statedb.Column[int64], `SELECT repo_id FROM commit_comments WHERE id = ?`, id)
 	if len(repos) == 0 {
 		return IssueRef{}, fmt.Errorf("%w: commit comment %d", ErrNotFound, id)
 	}
@@ -331,29 +303,15 @@ func (e *env) commitCommentRepo(ctx context.Context, id int64) (IssueRef, error)
 
 // commitCommentReaction is ReactionByID for a reaction to a commit comment.
 func (e *env) commitCommentReaction(ctx context.Context, id int64) (Reaction, error) {
-	type row struct {
-		comment, user    int64
-		content, created string
-	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
-		var x row
-		return x, rows.Scan(&x.comment, &x.user, &x.content, &x.created)
-	}, `SELECT comment_id, user_id, content, created_at FROM commit_comment_reactions WHERE id = ?`, id)
-	if err != nil {
-		return Reaction{}, err
-	}
-	if len(rows) == 0 {
+	rc := Reaction{ID: id, Subject: prdomain.OnCommitComment}
+	var user int64
+	if !e.db.Get(`SELECT comment_id, user_id, content, created_at FROM commit_comment_reactions WHERE id = ?`, []any{id}, &rc.SubjectID, &user, &rc.Content, statedb.ScanTime(&rc.CreatedAt)) {
 		return e.releaseReaction(ctx, id)
 	}
-	x := rows[0]
-	ref, err := e.commitCommentRepo(ctx, x.comment)
-	if err != nil {
+	var err error
+	if rc.IssueRef, err = e.commitCommentRepo(ctx, rc.SubjectID); err != nil {
 		return Reaction{}, err
 	}
-	rc := Reaction{IssueRef: ref, ID: id, Subject: prdomain.OnCommitComment, SubjectID: x.comment, Content: prdomain.Content(x.content)}
-	if rc.User, err = e.account(ctx, x.user); err != nil {
-		return Reaction{}, err
-	}
-	rc.CreatedAt, err = parseTime(x.created, "created_at", id)
-	return rc, err
+	rc.User = e.account(ctx, user)
+	return rc, nil
 }

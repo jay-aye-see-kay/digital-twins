@@ -6,7 +6,6 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
-	"reflect"
 	"sync"
 
 	"modernc.org/sqlite"
@@ -72,7 +71,6 @@ type innerConn interface {
 	driver.ConnPrepareContext
 	driver.ExecerContext
 	driver.QueryerContext
-	driver.Pinger
 	driver.SessionResetter
 	driver.Validator
 }
@@ -97,9 +95,10 @@ func newStmtConn(c driver.Conn) (*stmtConn, error) {
 }
 
 // stmtConn is a connection that keeps the statements it runs. The methods
-// database/sql looks for are exactly modernc's, forwarded, so database/sql
-// treats it as it treats modernc's own (it doesn't implement
-// NamedValueChecker, so neither does this).
+// database/sql looks for are modernc's, forwarded, so database/sql treats it
+// as it treats modernc's own (it doesn't implement NamedValueChecker, so
+// neither does this). Ping and the types of a row's columns are left out, as
+// nobody asks for them.
 type stmtConn struct {
 	inner innerConn
 
@@ -126,7 +125,6 @@ var (
 	_ driver.ConnBeginTx     = (*stmtConn)(nil)
 	_ driver.ExecerContext   = (*stmtConn)(nil)
 	_ driver.QueryerContext  = (*stmtConn)(nil)
-	_ driver.Pinger          = (*stmtConn)(nil)
 	_ driver.SessionResetter = (*stmtConn)(nil)
 	_ driver.Validator       = (*stmtConn)(nil)
 )
@@ -290,24 +288,11 @@ func (t transaction) end(queries []string) error {
 
 // The rest is modernc's.
 
-func (c *stmtConn) Ping(ctx context.Context) error {
-	return c.inner.Ping(ctx) //nolint:wrapcheck // forwarded
-}
-
 func (c *stmtConn) ResetSession(ctx context.Context) error {
 	return c.inner.ResetSession(ctx) //nolint:wrapcheck // forwarded
 }
 
 func (c *stmtConn) IsValid() bool { return c.inner.IsValid() }
-
-// innerRows is what database/sql may ask of modernc's rows beyond driver.Rows.
-type innerRows interface {
-	driver.RowsColumnTypeDatabaseTypeName
-	driver.RowsColumnTypeLength
-	driver.RowsColumnTypeNullable
-	driver.RowsColumnTypePrecisionScale
-	driver.RowsColumnTypeScanType
-}
 
 // stmtRows are a kept statement's rows: closing them gives the statement
 // back. modernc's rows of a kept statement reset it on close rather than
@@ -332,39 +317,4 @@ func (r *stmtRows) Close() error {
 		err = r.conn.give(r.query, r.stmt)
 	})
 	return err
-}
-
-func (r *stmtRows) ColumnTypeDatabaseTypeName(i int) string {
-	if c, ok := r.Rows.(innerRows); ok {
-		return c.ColumnTypeDatabaseTypeName(i)
-	}
-	return ""
-}
-
-func (r *stmtRows) ColumnTypeLength(i int) (int64, bool) {
-	if c, ok := r.Rows.(innerRows); ok {
-		return c.ColumnTypeLength(i)
-	}
-	return 0, false
-}
-
-func (r *stmtRows) ColumnTypeNullable(i int) (bool, bool) {
-	if c, ok := r.Rows.(innerRows); ok {
-		return c.ColumnTypeNullable(i)
-	}
-	return false, false
-}
-
-func (r *stmtRows) ColumnTypePrecisionScale(i int) (int64, int64, bool) {
-	if c, ok := r.Rows.(innerRows); ok {
-		return c.ColumnTypePrecisionScale(i)
-	}
-	return 0, 0, false
-}
-
-func (r *stmtRows) ColumnTypeScanType(i int) reflect.Type {
-	if c, ok := r.Rows.(innerRows); ok {
-		return c.ColumnTypeScanType(i)
-	}
-	return reflect.TypeFor[any]()
 }

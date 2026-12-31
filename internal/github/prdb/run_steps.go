@@ -71,7 +71,7 @@ func runNow(db statedb.DB, suite int64, at time.Time) (r prdomain.RunNow, ok boo
 		&repo, &r.Repo, &r.Run, &r.SHA, &r.Ref, &r.Attempt, statedb.ScanTime(&r.Asked), &r.By, &r.Stop, &r.Waits, &r.Evicted, &version) {
 		return r, false
 	}
-	r.Plan = statedb.Must(workflowPlan(db.Context(), db, suite))
+	r.Plan = workflowPlan(db, suite)
 	r.Jobs = jobsNow(db, suite, version)
 	for _, j := range r.Plan {
 		if j.Concurrency == nil {
@@ -112,15 +112,12 @@ func jobsNow(db statedb.DB, suite int64, version int) (jobs map[int]prdomain.Job
 }
 
 func keepJobs(db statedb.DB, fn func(kept keptJobs)) {
-	if err := statedb.KeptBy(db, "jobs of runs", func() *keptJobs { return &keptJobs{} }, func(kept *keptJobs) error {
+	statedb.KeptBy(db, "jobs of runs", func() *keptJobs { return &keptJobs{} }, func(kept *keptJobs) {
 		if len(*kept) > maxPlansKept {
 			clear(*kept)
 		}
 		fn(*kept)
-		return nil
-	}); err != nil {
-		panic(err) // as DB's own do
-	}
+	})
 }
 
 // readJobs is jobsNow by the rows.

@@ -175,10 +175,7 @@ func (pr pullRequestResolver) HeadRepositoryOwner(ctx context.Context, obj *mode
 	if err != nil {
 		return nil, fail(err, fmt.Sprintf(missingPull, obj.Number))
 	}
-	a, err := pr.r.reader.AccountByID(ctx, p.HeadOwner.ID, orgdb.KindUser, orgdb.KindOrganization)
-	if err != nil {
-		return nil, fail(err, fmt.Sprintf("Could not resolve to a RepositoryOwner with the database id of %d.", p.HeadOwner.ID))
-	}
+	a := pr.r.reader.AccountOf(ctx, p.HeadOwner.ID)
 	return pr.r.owner(ctx, a)
 }
 

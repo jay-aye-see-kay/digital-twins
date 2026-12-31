@@ -91,11 +91,7 @@ func (r *Resolver) mayWriteRepo(ctx context.Context, repo orgdb.Repo, id string,
 // id is the node the mutation named, which a private repository's refusal says
 // isn't there. A repository it reaches is recorded for requireReach.
 func (r *Resolver) checkRepoReach(ctx context.Context, g *orgdb.Grant, repo orgdb.Repo, id string) error {
-	covers, err := r.reader.GrantCovers(ctx, g, repo)
-	if err != nil {
-		return fmt.Errorf("twin: write installation: %w", err)
-	}
-	if covers {
+	if r.reader.GrantCovers(ctx, g, repo) {
 		if reached := reachedOf(ctx); reached != nil {
 			reached[repo.FullName()] = true
 		}

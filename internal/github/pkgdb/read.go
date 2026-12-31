@@ -195,7 +195,7 @@ func (r *Reader) packages(ctx context.Context, v orgdb.Viewer, page statedb.Page
 	if err := mayRead(ctx, v); err != nil {
 		return statedb.Paged[Package]{}, err
 	}
-	return paginate(ctx, r, statedb.Spec[Package]{
+	return statedb.Paginate(r.p.Read(ctx), statedb.Spec[Package]{
 		Select: `p.id, p.type, p.name, p.visibility, p.repo_id, p.repo_id IS NOT NULL AND p.inherits, p.created_at, p.updated_at,
 			(SELECT COUNT(*) FROM package_versions n WHERE n.package_id = p.id AND n.deleted_at IS NULL), ` + actorColumns("o") + `, ` + actorColumns("w"),
 		From:  packagesFrom + ` JOIN actors w ON w.id = p.publisher_id`,
@@ -203,16 +203,10 @@ func (r *Reader) packages(ctx context.Context, v orgdb.Viewer, page statedb.Page
 		Args:  append([]any{orgdb.AccessKey(ctx, v)}, args...),
 		ID:    `p.id`, Page: page,
 		Scan: func(scan func(...any) error) (Package, error) {
-			var (
-				p                Package
-				created, updated string
-				owner, publisher actor
-			)
-			if err := scan(slices.Concat([]any{&p.ID, &p.Kind, &p.Name, &p.Visibility, &p.RepoID, &p.Inherits, &created, &updated, &p.Versions}, owner.dest(), publisher.dest())...); err != nil {
-				return p, err
-			}
-			p.Owner, p.Publisher = owner.actor(), publisher.actor()
-			return p, parseTimes(created, updated, &p.CreatedAt, &p.UpdatedAt)
+			var p Package
+			err := scan(slices.Concat([]any{&p.ID, &p.Kind, &p.Name, &p.Visibility, &p.RepoID, &p.Inherits, statedb.ScanTime(&p.CreatedAt), statedb.ScanTime(&p.UpdatedAt), &p.Versions},
+				actorDest(&p.Owner), actorDest(&p.Publisher))...)
+			return p, err
 		},
 	})
 }
@@ -272,7 +266,7 @@ func (r *Reader) version(ctx context.Context, v orgdb.Viewer, n pkgdomain.Name, 
 }
 
 func (r *Reader) versions(ctx context.Context, v orgdb.Viewer, n pkgdomain.Name, page statedb.PageArgs, cond string, args []any) (statedb.Paged[Version], error) {
-	return paginate(ctx, r, statedb.Spec[Version]{
+	return statedb.Paginate(r.p.Read(ctx), statedb.Spec[Version]{
 		Select: `pv.id, pv.package_id, pv.name, pv.description, pv.license, pv.created_at, pv.updated_at,
 			(SELECT json_group_array(name) FROM (SELECT t.name FROM package_tags t WHERE t.version_id = pv.id
 				UNION SELECT t.name FROM deleted_package_tags t WHERE t.version_id = pv.id ORDER BY 1)),
@@ -284,32 +278,18 @@ func (r *Reader) versions(ctx context.Context, v orgdb.Viewer, n pkgdomain.Name,
 		ID:    `pv.id`, Descending: true, Page: page,
 		Scan: func(scan func(...any) error) (Version, error) {
 			var (
-				pv                     Version
-				created, updated, tags string
-				mediaType, deleted     *string
-				size                   *int64
-				tarball                nullTarball
-				publisher              actor
+				pv        Version
+				mediaType *string
+				size      *int64
+				tarball   nullTarball
 			)
-			if err := scan(slices.Concat([]any{&pv.ID, &pv.PackageID, &pv.Name, &pv.Description, &pv.License, &created, &updated, &tags, &mediaType, &size}, tarball.dest(), []any{&deleted, &pv.Restorable}, publisher.dest())...); err != nil {
-				return pv, err
-			}
-			if err := json.Unmarshal([]byte(tags), &pv.Tags); err != nil {
-				return pv, fmt.Errorf("tags: %w", err)
-			}
+			err := scan(slices.Concat([]any{&pv.ID, &pv.PackageID, &pv.Name, &pv.Description, &pv.License, statedb.ScanTime(&pv.CreatedAt), statedb.ScanTime(&pv.UpdatedAt), statedb.ScanJSON(&pv.Tags), &mediaType, &size},
+				tarball.dest(), []any{statedb.ScanMaybeTime(&pv.DeletedAt), &pv.Restorable}, actorDest(&pv.Publisher))...)
 			if mediaType != nil && size != nil {
 				pv.Container = &Manifest{Digest: digest.Digest(pv.Name), MediaType: *mediaType, Size: *size}
 			}
 			pv.NPM = tarball.tarball()
-			if deleted != nil {
-				at, err := statedb.ParseTime(*deleted)
-				if err != nil {
-					return pv, fmt.Errorf("deleted_at: %w", err)
-				}
-				pv.DeletedAt = &at
-			}
-			pv.Publisher = publisher.actor()
-			return pv, parseTimes(created, updated, &pv.CreatedAt, &pv.UpdatedAt)
+			return pv, err
 		},
 	})
 }
@@ -354,21 +334,9 @@ func (r *Reader) document(ctx context.Context, v orgdb.Viewer, n pkgdomain.Name,
 	if err != nil {
 		return nil, err
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read version: %w", err)
-	}
-	found, err := statedb.QueryAll(ctx, db, func(rows *sql.Rows) (*string, error) {
-		var s *string
-		return s, rows.Scan(&s)
-	}, query, pv.ID)
-	if err != nil {
-		return nil, fmt.Errorf("read version: %w", err)
-	}
-	if len(found) == 0 {
-		return nil, nil //nolint:nilnil // no row is what the caller asks about
-	}
-	return found[0], nil
+	var s *string
+	r.p.Read(ctx).Get(query, []any{pv.ID}, &s)
+	return s, nil
 }
 
 // NPMVersion is a version as a packument has it.
@@ -404,31 +372,14 @@ func (r *Reader) Packument(ctx context.Context, v orgdb.Viewer, n pkgdomain.Name
 	if out.Tags, _, err = r.Tags(ctx, v, n, "", -1); err != nil {
 		return Packument{}, err
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Packument{}, fmt.Errorf("read packument: %w", err)
-	}
-	out.Versions, err = statedb.QueryAll(ctx, db, func(rows *sql.Rows) (NPMVersion, error) {
-		var (
-			nv                NPMVersion
-			manifest, created string
-			publisher         actor
-		)
-		if err := rows.Scan(slices.Concat([]any{&nv.Name, &created, &manifest, &nv.Tarball.Digest, &nv.Tarball.Size, &nv.Tarball.Shasum, &nv.Tarball.Integrity}, publisher.dest())...); err != nil {
-			return nv, err
-		}
-		nv.Manifest, nv.Publisher = json.RawMessage(manifest), publisher.actor()
-		var err error
-		if nv.PublishedAt, err = statedb.ParseTime(created); err != nil {
-			return nv, fmt.Errorf("created_at: %w", err)
-		}
-		return nv, nil
+	out.Versions = statedb.All(r.p.Read(ctx), func(rows *sql.Rows) (NPMVersion, error) {
+		var nv NPMVersion
+		err := rows.Scan(append([]any{&nv.Name, statedb.ScanTime(&nv.PublishedAt), (*[]byte)(&nv.Manifest), &nv.Tarball.Digest, &nv.Tarball.Size, &nv.Tarball.Shasum, &nv.Tarball.Integrity},
+			actorDest(&nv.Publisher)...)...)
+		return nv, err
 	}, `SELECT pv.name, pv.created_at, nv.manifest, nv.digest, nv.size, nv.shasum, nv.integrity, `+actorColumns("w")+`
 		FROM package_versions pv JOIN npm_versions nv ON nv.version_id = pv.id JOIN actors w ON w.id = pv.publisher_id
 		WHERE pv.package_id = ? AND `+isLive+` ORDER BY pv.id`, p.ID)
-	if err != nil {
-		return Packument{}, fmt.Errorf("read packument: %w", err)
-	}
 	return out, nil
 }
 
@@ -440,22 +391,15 @@ func (r *Reader) Tags(ctx context.Context, v orgdb.Viewer, n pkgdomain.Name, aft
 	if err != nil {
 		return nil, false, err
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, false, fmt.Errorf("read tags: %w", err)
-	}
 	fetch := limit
 	if limit >= 0 {
 		fetch++ // one more says there is more
 	}
-	tags, err = statedb.QueryAll(ctx, db, func(rows *sql.Rows) (Tag, error) {
+	tags = statedb.All(r.p.Read(ctx), func(rows *sql.Rows) (Tag, error) {
 		var t Tag
 		return t, rows.Scan(&t.Name, &t.Version)
 	}, `SELECT t.name, pv.name FROM package_tags t JOIN package_versions pv ON pv.id = t.version_id
 		WHERE t.package_id = ? AND t.name > ? ORDER BY t.name LIMIT ?`, p.ID, after, fetch)
-	if err != nil {
-		return nil, false, fmt.Errorf("read tags: %w", err)
-	}
 	if limit >= 0 && len(tags) > limit {
 		return tags[:limit], true, nil
 	}
@@ -470,60 +414,17 @@ func (r *Reader) Blob(ctx context.Context, v orgdb.Viewer, n pkgdomain.Name, d d
 	if err != nil {
 		return Blob{}, err
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Blob{}, fmt.Errorf("read blob: %w", err)
-	}
-	found, err := statedb.QueryAll(ctx, db, func(rows *sql.Rows) (Blob, error) {
-		b := Blob{Digest: d}
-		return b, rows.Scan(&b.MediaType, &b.Size)
-	}, `SELECT c.media_type, c.size FROM container_names c JOIN package_versions pv ON pv.id = c.version_id
-		WHERE c.digest = ? AND c.kind = 'blob' AND pv.package_id = ? AND `+isLive+` ORDER BY pv.id DESC LIMIT 1`, d.String(), p.ID)
-	if err != nil {
-		return Blob{}, fmt.Errorf("read blob: %w", err)
-	}
-	if len(found) == 0 {
+	b := Blob{Digest: d}
+	if !r.p.Read(ctx).Get(`SELECT c.media_type, c.size FROM container_names c JOIN package_versions pv ON pv.id = c.version_id
+		WHERE c.digest = ? AND c.kind = 'blob' AND pv.package_id = ? AND `+isLive+` ORDER BY pv.id DESC LIMIT 1`, []any{d.String(), p.ID}, &b.MediaType, &b.Size) {
 		return Blob{}, fmt.Errorf("%w: blob %s of %s package %s", ErrNotFound, d, n.Kind, n)
 	}
-	return found[0], nil
+	return b, nil
 }
 
-func paginate[T any](ctx context.Context, r *Reader, s statedb.Spec[T]) (statedb.Paged[T], error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return statedb.Paged[T]{}, fmt.Errorf("read packages: %w", err)
-	}
-	page, err := statedb.Paginate(ctx, db, s)
-	if err != nil {
-		return statedb.Paged[T]{}, fmt.Errorf("read packages: %w", err)
-	}
-	return page, nil
-}
-
-// actorColumns are the columns an actor scans, of the accounts joined as alias.
+// actorColumns are the columns that actorDest scans, of the accounts joined as alias.
 func actorColumns(alias string) string {
-	return alias + `.id, ` + alias + `.kind, ` + alias + `.login, ` + alias + `.created_at`
+	return alias + `.id, ` + alias + `.kind, ` + alias + `.login, ` + alias + `.created_at < '` + statedb.FormatTime(orgdb.LegacyNodesBefore()) + `'`
 }
 
-type actor struct {
-	a       orgdb.Actor
-	created string
-}
-
-func (a *actor) dest() []any { return []any{&a.a.ID, &a.a.Kind, &a.a.Login, &a.created} }
-
-func (a *actor) actor() orgdb.Actor {
-	a.a.Legacy = a.created < statedb.FormatTime(orgdb.LegacyNodesBefore())
-	return a.a
-}
-
-func parseTimes(created, updated string, createdAt, updatedAt *time.Time) error {
-	var err error
-	if *createdAt, err = statedb.ParseTime(created); err != nil {
-		return fmt.Errorf("created_at: %w", err)
-	}
-	if *updatedAt, err = statedb.ParseTime(updated); err != nil {
-		return fmt.Errorf("updated_at: %w", err)
-	}
-	return nil
-}
+func actorDest(a *orgdb.Actor) []any { return []any{&a.ID, &a.Kind, &a.Login, &a.Legacy} }

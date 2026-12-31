@@ -79,7 +79,7 @@ func ownWebhookReadsBack(t *testing.T, hooks, subscribe string, tests bool) {
 	send(http.MethodPost, one+"/pings", "", http.StatusNoContent)
 	list := func(want int) []listedDelivery {
 		t.Helper()
-		if _, err := en.tw.Deliver(t.Context(), 0); err != nil {
+		if _, err := en.tw.Outbox().Deliver(t.Context(), 0); err != nil {
 			t.Fatal(err)
 		}
 		return decodeDeliveries(t, send(http.MethodGet, one+"/deliveries", "", http.StatusOK), want)

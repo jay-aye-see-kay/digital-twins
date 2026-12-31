@@ -2,7 +2,6 @@ package twin
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
@@ -51,10 +50,7 @@ func (w Writer) WriteAll(c orgdb.Credential, ps ...write.Payload) (writes []writ
 	for _, wr := range writes {
 		if _, ok := wr.Payload.(orgdomain.RepoCreated); ok {
 			// It is answered once GitHub has set the repository up (captured, new-repos).
-			s, err := w.t.Settings(context.Background())
-			if err != nil {
-				return nil, -1, fmt.Errorf("how long a repository takes: %w", err)
-			}
+			s := w.t.Settings(context.Background())
 			w.t.held.StepUntil(wr.At.Add(time.Duration(s.RepoSetupDelay) * time.Second))
 		}
 	}

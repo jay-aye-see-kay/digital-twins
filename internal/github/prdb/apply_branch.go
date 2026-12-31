@@ -21,10 +21,7 @@ func checkBranchRenamed(db statedb.DB, w write.Write, p prdomain.BranchRenamed) 
 	if err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	tip, err := p.Fits(store)
 	if err != nil {
 		return err
@@ -36,14 +33,8 @@ func checkBranchRenamed(db statedb.DB, w write.Write, p prdomain.BranchRenamed) 
 	if err := queueHoldsDeletion(db, a, p.Branch, "renaming"); err != nil {
 		return err
 	}
-	from, err := layersIn(db, a, p.Branch)
-	if err != nil {
-		return err
-	}
-	to, err := layersIn(db, a, p.NewName)
-	if err != nil {
-		return err
-	}
+	from := layersIn(db, a, p.Branch)
+	to := layersIn(db, a, p.NewName)
 	if awaitsAutoMerge(db, a, p.Branch) {
 		if err := noQueueForAutoMerge(to); err != nil {
 			return err
@@ -61,10 +52,7 @@ func checkBranchRenamed(db statedb.DB, w write.Write, p prdomain.BranchRenamed) 
 // checkRenameUnderRules is what the layers of the branch and of the name it is to have say of its
 // renaming, and what GitHub does with the rule that names it.
 func checkRenameUnderRules(db statedb.DB, a orgdb.RepoAccess, store *gitmodel.Store, p prdomain.BranchRenamed, from, to []prdomain.Layer) error {
-	by, err := ruleActorIn(db, a)
-	if err != nil {
-		return err
-	}
+	by := ruleActorIn(db, a)
 	if err := p.UnlockedFor(by, from); err != nil {
 		return err
 	}
@@ -127,10 +115,7 @@ func checkBranchesMerged(db statedb.DB, w write.Write, p prdomain.BranchesMerged
 	if err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	c, err := prdomain.PlanBranchMerge(store, p, prdomain.ActorIdentity(w.Actor, a.By.ID), w)
 	if err != nil {
 		return err
@@ -142,7 +127,7 @@ func checkBranchesMerged(db statedb.DB, w write.Write, p prdomain.BranchesMerged
 func applyBranchesMerged(tx statedb.Tx, w write.Write, p prdomain.BranchesMerged) {
 	repoID := repoIDOf(tx, p.Repo)
 	merger := actorIDOf(tx, w.Actor)
-	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
+	store := loadStore(tx.DB, repoID)
 	c := statedb.Must(prdomain.PlanBranchMerge(store, p, prdomain.ActorIdentity(w.Actor, merger), w))
 	insertCommit(tx, w, repoID, store, c)
 	moveBranch(tx, w, repoID, p.Base, c.SHA)
@@ -167,14 +152,8 @@ func checkForkSynced(db statedb.DB, w write.Write, p prdomain.ForkSynced) error 
 	if !up.Role.AtLeast(orgdomain.Read) {
 		return fmt.Errorf("%w: %w: %q can't read its upstream", write.ErrInvalid, prdomain.ErrSyncUnmodelled, w.Actor)
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
-	upstream, err := loadStore(db.Context(), db, up.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
+	upstream := loadStore(db, up.ID)
 	tip, err := prdomain.PlanSync(store, upstream, p.Branch)
 	if err != nil {
 		return err
@@ -187,7 +166,7 @@ func checkForkSynced(db statedb.DB, w write.Write, p prdomain.ForkSynced) error 
 func applyForkSynced(tx statedb.Tx, w write.Write, p prdomain.ForkSynced) {
 	repoID := repoIDOf(tx, p.Repo)
 	parentID := statedb.One[int64](tx.DB, `SELECT parent_id FROM repos WHERE id = ?`, repoID)
-	upstream := statedb.Must(loadStore(tx.Context(), tx, parentID))
+	upstream := loadStore(tx.DB, parentID)
 	tip, ok := upstream.Tip(p.Branch)
 	if !ok {
 		panic(fmt.Sprintf("upstream branch %q of repository %d has no tip", p.Branch, parentID))
@@ -203,10 +182,7 @@ func checkCommitReverted(db statedb.DB, w write.Write, p prdomain.CommitReverted
 	if err != nil {
 		return err
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	if err := p.Fits(store); err != nil {
 		return err
 	}
@@ -228,7 +204,7 @@ func checkCommitReverted(db statedb.DB, w write.Write, p prdomain.CommitReverted
 func applyCommitReverted(tx statedb.Tx, w write.Write, p prdomain.CommitReverted) {
 	repoID := repoIDOf(tx, p.Repo)
 	reverter := actorIDOf(tx, w.Actor)
-	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
+	store := loadStore(tx.DB, repoID)
 	c := statedb.Must(prdomain.PlanRevert(store, p, prdomain.ActorIdentity(w.Actor, reverter), w))
 	insertCommit(tx, w, repoID, store, c)
 	moveBranch(tx, w, repoID, p.Branch, c.SHA)
@@ -242,36 +218,36 @@ func branchFeature() feature {
 	return feature{
 		writes: []change{
 			{statedb.Checked(checkBranchRenamed, applyBranchRenamed), rule{
-				Bumps: "the open pull requests it retargeted (based on it), not those whose head it is", Status: statedb.Believed,
+				Bumps: "the open pull requests it retargeted (based on it), not those whose head it is", Status: orgdb.Believed,
 				Source: "domain-pull-requests.md retargets: a retarget by a rename is a base change (card 135); a head renamed records nothing",
 				rows:   rowsOf(func(statedb.Tx, prdomain.BranchRenamed) []bump { return nil }), // but movedBump
 			}},
-			{statedb.Checked(checkCommitReverted, applyCommitReverted), none(statedb.Believed, "domain-git.md branches: a revert's commit goes on a new branch, which no pull request is from yet")},
+			{statedb.Checked(checkCommitReverted, applyCommitReverted), none(orgdb.Believed, "domain-git.md branches: a revert's commit goes on a new branch, which no pull request is from yet")},
 			{statedb.Checked(checkBranchesMerged, applyBranchesMerged), rule{
-				Bumps: "the open pull requests whose head is the base, as commits_pushed", Status: statedb.Believed,
+				Bumps: "the open pull requests whose head is the base, as commits_pushed", Status: orgdb.Believed,
 				Source: "domain-git.md branches: a merge moves its base as a push does",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.BranchesMerged) []bump {
 					return []bump{pushedPullsBump(p.Repo, p.Base)}
 				}),
 			}},
 			{statedb.Checked(checkForkSynced, applyForkSynced), rule{
-				Bumps: pushedHeadBumps, Status: statedb.Believed,
+				Bumps: pushedHeadBumps, Status: orgdb.Believed,
 				Source: "domain-git.md syncing a fork: a sync moves its branch as a push does",
 				rows:   rowsOf(func(_ statedb.Tx, p prdomain.ForkSynced) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
 			}},
 			// A contents write is the push of its one commit (card 111).
 			{statedb.Checked(checkFileWrite[prdomain.FileCommitted], applyFileWrite[prdomain.FileCommitted]), rule{
-				Bumps: pushedHeadBumps, Status: statedb.Captured,
+				Bumps: pushedHeadBumps, Status: orgdb.Captured,
 				Source: "domain-pull-requests.md updatedAt: commits_pushed (pr-bumps' pushes are contents API writes)",
 				rows:   rowsOf(func(_ statedb.Tx, p prdomain.FileCommitted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
 			}},
 			{statedb.Checked(checkFileWrite[prdomain.FileDeleted], applyFileWrite[prdomain.FileDeleted]), rule{
-				Bumps: pushedHeadBumps, Status: statedb.Believed,
+				Bumps: pushedHeadBumps, Status: orgdb.Believed,
 				Source: "domain-git.md contents: a delete is a push of its commit",
 				rows:   rowsOf(func(_ statedb.Tx, p prdomain.FileDeleted) []bump { return []bump{pushedPullsBump(p.Repo, p.Branch)} }),
 			}},
 			{statedb.Checked(checkFileWrite[prdomain.BranchCommitted], applyFileWrite[prdomain.BranchCommitted]), rule{
-				Bumps: pushedHeadBumps, Status: statedb.Believed,
+				Bumps: pushedHeadBumps, Status: orgdb.Believed,
 				Source: "domain-git.md contents: createCommitOnBranch is a push of its commit",
 				rows: rowsOf(func(_ statedb.Tx, p prdomain.BranchCommitted) []bump {
 					return []bump{pushedPullsBump(p.Repo, p.Branch)}

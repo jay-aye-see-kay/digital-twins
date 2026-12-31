@@ -2,7 +2,6 @@ package prdb
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -19,21 +18,16 @@ type RequiredChecks []RequiredCheck
 // RequiredChecks are what the layers of a branch require, its protection rule and
 // every ruleset that matches it. ok is false for a branch without a layer.
 func (r *Reader) RequiredChecks(ctx context.Context, v Viewer, repoID int64, branch string) (checks RequiredChecks, ok bool, err error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, false, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return nil, false, err
 	}
-	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM branch_layers WHERE repo_id = ? AND branch = ?)`, repoID, branch).Scan(&ok); err != nil {
-		return nil, false, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
+	e.db.Row(`SELECT EXISTS (SELECT 1 FROM branch_layers WHERE repo_id = ? AND branch = ?)`, []any{repoID, branch}, &ok)
 	if !ok {
 		return nil, false, nil
 	}
-	checks, err = e.requiredChecks(ctx, `branch_layer_checks WHERE repo_id = ? AND branch = ? ORDER BY ruleset_id, rule_id, position`, repoID, branch)
-	return checks, err == nil, err
+	checks = e.requiredChecks(ctx, `branch_layer_checks WHERE repo_id = ? AND branch = ? ORDER BY ruleset_id, rule_id, position`, repoID, branch)
+	return checks, err == nil, nil
 }
 
 // HasStatus says whether a status of this context by this creator is among them:
@@ -74,10 +68,7 @@ func (r *Reader) MeetsRequired(ctx context.Context, v Viewer, run CheckRun) (boo
 	if run.App.Slug != orgdomain.ActionsApp {
 		return true, nil
 	}
-	now, err := one[string](ctx, e.db, `SELECT `+statedb.ReadNow)
-	if err != nil {
-		return false, err
-	}
-	reports, err := gateReports(ctx, e.db, run.RepoID, run.HeadSHA, now, nil)
-	return slices.ContainsFunc(reports, func(g prdomain.GateReport) bool { return g.ID == run.ID && !g.Older }), err
+	now := statedb.One[string](e.db, `SELECT `+statedb.ReadNow)
+	reports := gateReports(e.db, run.RepoID, run.HeadSHA, now, nil)
+	return slices.ContainsFunc(reports, func(g prdomain.GateReport) bool { return g.ID == run.ID && !g.Older }), nil
 }

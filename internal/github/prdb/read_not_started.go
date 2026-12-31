@@ -23,8 +23,8 @@ var ErrRunNotStarted = errors.New("a workflow run that the twin couldn't start")
 
 // runsNotStarted are those of a repository on a commit that a list, or a check, would have
 // (NotStarted.None), and on any commit if it is "", oldest first.
-func runsNotStarted(ctx context.Context, q statedb.Querier, repo int64, sha string) ([]prdomain.NotStarted, error) {
-	return queryAll(ctx, q, scanNotStarted, `SELECT told FROM runs_not_started WHERE repo_id = ?1 AND (?2 = '' OR sha = ?2) AND NOT none ORDER BY id`, repo, sha)
+func runsNotStarted(q statedb.DB, repo int64, sha string) []prdomain.NotStarted {
+	return statedb.All(q, scanNotStarted, `SELECT told FROM runs_not_started WHERE repo_id = ?1 AND (?2 = '' OR sha = ?2) AND NOT none ORDER BY id`, repo, sha)
 }
 
 // NotStarted are those of every repository, by the write that would have started them.
@@ -152,11 +152,7 @@ func (r *Reader) noteMissing(ctx context.Context, repo orgdb.Repo, sha string, p
 	if !told {
 		return
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return // which the read that this is beside says too
-	}
-	missing, _ := runsNotStarted(ctx, db, repo.ID, sha)
+	missing := runsNotStarted(r.p.Read(ctx), repo.ID, sha)
 	for _, n := range missing {
 		if !named {
 			n.Path, n.Why = "", nil
@@ -191,16 +187,14 @@ func missingShown(ctx context.Context, repo orgdb.Repo, pull bool) (told, named 
 
 // checkNoneMissing refuses a list of runs that one which couldn't be started would be in.
 // Its state isn't known, so a filter by that doesn't leave it out.
-func (e *env) checkNoneMissing(ctx context.Context, repoID int64, f WorkflowRunFilter) error {
-	missing, err := runsNotStarted(ctx, e.db, repoID, "")
-	if err != nil || len(missing) == 0 || f.SuiteID != 0 {
-		return err
+func (e *env) checkNoneMissing(repoID int64, f WorkflowRunFilter) error {
+	missing := runsNotStarted(e.db, repoID, "")
+	if len(missing) == 0 || f.SuiteID != 0 {
+		return nil
 	}
 	path := ""
 	if f.WorkflowID != 0 {
-		if path, err = one[string](ctx, e.db, `SELECT path FROM workflows WHERE id = ?`, f.WorkflowID); err != nil {
-			return err
-		}
+		path = statedb.One[string](e.db, `SELECT path FROM workflows WHERE id = ?`, f.WorkflowID)
 	}
 	for _, n := range missing {
 		if path != "" && n.Path != path || f.Actor != "" && !strings.EqualFold(f.Actor, n.Actor) || f.Branch != "" && f.Branch != n.Branch ||
@@ -218,20 +212,13 @@ func notStartedError(n prdomain.NotStarted) error {
 
 // checkWorkflowKnown refuses the workflows of a repository, or one by its path, where a run
 // that couldn't be started would have brought another.
-func (e *env) checkWorkflowKnown(ctx context.Context, repoID int64, path string) error {
-	missing, err := runsNotStarted(ctx, e.db, repoID, "")
-	if err != nil {
-		return err
-	}
+func (e *env) checkWorkflowKnown(repoID int64, path string) error {
+	missing := runsNotStarted(e.db, repoID, "")
 	for _, n := range missing {
 		if path != "" && n.Path != path {
 			continue
 		}
-		there, err := one[bool](ctx, e.db, `SELECT EXISTS (SELECT 1 FROM workflows WHERE repo_id = ? AND path = ?)`, repoID, n.Path)
-		if err != nil {
-			return err
-		}
-		if !there {
+		if !statedb.One[bool](e.db, `SELECT EXISTS (SELECT 1 FROM workflows WHERE repo_id = ? AND path = ?)`, repoID, n.Path) {
 			return notStartedError(n)
 		}
 	}

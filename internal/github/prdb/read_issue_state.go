@@ -63,11 +63,8 @@ type IssueStateFilter struct {
 }
 
 // IssueStates are the plain issues the filter picks, by repository and number.
-func (r *Reader) IssueStates(ctx context.Context, f IssueStateFilter) ([]IssueState, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read issue states: %w", err)
-	}
+func (r *Reader) IssueStates(ctx context.Context, f IssueStateFilter) []IssueState {
+	db := r.p.Read(ctx)
 	where, args := "i.pull_id IS NULL", []any(nil)
 	add := func(cond string, arg ...any) {
 		where += " AND " + cond
@@ -101,17 +98,10 @@ func (r *Reader) IssueStates(ctx context.Context, f IssueStateFilter) ([]IssueSt
 		add(`i.state = 'open' AND EXISTS (SELECT 1 FROM closing_refs cr JOIN pulls p ON p.id = cr.pull_id
 			WHERE cr.issue_id = i.id AND p.repo_id = ? AND p.number = ? AND `+closingLinked+`)`, f.ClosedByRepoID, f.ClosedBy)
 	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (IssueState, error) {
-		var (
-			s             IssueState
-			body          sql.NullString
-			state, reason string
-		)
-		if err := rows.Scan(&s.ID, &s.RepoID, &s.Number, &s.Title, &body, &state, &reason, &s.Assignees, &s.Milestone, &s.TypeID); err != nil {
-			return s, err
-		}
-		s.Body, s.State, s.StateReason = optional(body), prdomain.State(state), prdomain.StateReason(reason)
-		return s, nil
+	return statedb.All(db, func(rows *sql.Rows) (IssueState, error) {
+		var s IssueState
+		err := rows.Scan(&s.ID, &s.RepoID, &s.Number, &s.Title, &s.Body, &s.State, &s.StateReason, &s.Assignees, &s.Milestone, &s.TypeID)
+		return s, err
 	}, `SELECT i.id, i.repo_id, i.number, i.title, i.body, i.state, COALESCE(i.state_reason, ''),
 			(SELECT COUNT(*) FROM issue_assignees ia WHERE ia.issue_id = i.id), COALESCE(m.number, 0), COALESCE(i.type_id, 0)
 		FROM issues i JOIN repos r ON r.id = i.repo_id LEFT JOIN milestones m ON m.id = i.milestone_id
@@ -120,18 +110,9 @@ func (r *Reader) IssueStates(ctx context.Context, f IssueStateFilter) ([]IssueSt
 
 // LabelState is a repository's label by its name, or ErrNotFound.
 func (r *Reader) LabelState(ctx context.Context, repo, name string) (Label, error) {
-	e, err := r.env(ctx, "")
-	if err != nil {
-		return Label{}, err
-	}
-	repoID, err := one[int64](ctx, e.db, `SELECT id FROM repos WHERE full_name_key = ?`, key(repo))
-	if err != nil {
-		return Label{}, err
-	}
-	all, err := e.labels(ctx, repoID, repo, `FROM labels l WHERE l.repo_id = ? AND l.name_key = ?`, repoID, key(name))
-	if err != nil {
-		return Label{}, err
-	}
+	e := r.env(ctx, "")
+	repoID := statedb.One[int64](e.db, `SELECT id FROM repos WHERE full_name_key = ?`, key(repo))
+	all := e.labels(repoID, repo, `FROM labels l WHERE l.repo_id = ? AND l.name_key = ?`, repoID, key(name))
 	if len(all) == 0 {
 		return Label{}, fmt.Errorf("%w: label %q in %s", ErrNotFound, name, repo)
 	}
@@ -140,16 +121,10 @@ func (r *Reader) LabelState(ctx context.Context, repo, name string) (Label, erro
 
 // MilestoneState is a repository's milestone by its number, or ErrNotFound.
 func (r *Reader) MilestoneState(ctx context.Context, repo string, number int) (Milestone, error) {
-	e, err := r.env(ctx, "")
-	if err != nil {
-		return Milestone{}, err
-	}
-	found, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT m.id FROM milestones m JOIN repos r ON r.id = m.repo_id WHERE r.full_name_key = ? AND m.number = ?`, key(repo), number)
-	if err != nil {
-		return Milestone{}, err
-	}
+	e := r.env(ctx, "")
+	found := statedb.All(e.db, statedb.Column[int64], `SELECT m.id FROM milestones m JOIN repos r ON r.id = m.repo_id WHERE r.full_name_key = ? AND m.number = ?`, key(repo), number)
 	if len(found) == 0 {
 		return Milestone{}, fmt.Errorf("%w: milestone %d in %s", ErrNotFound, number, repo)
 	}
-	return e.milestone(ctx, found[0])
+	return e.milestone(ctx, found[0]), nil
 }

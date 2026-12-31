@@ -37,10 +37,7 @@ func (s *service) OrgsList(ctx context.Context, params oas.OrgsListParams) (oas.
 	if err != nil {
 		return nil, err
 	}
-	accounts, more, err := s.reader.AllOrgs(ctx, since, int(p.perPage))
-	if err != nil {
-		return nil, fmt.Errorf("organizations: %w", err)
-	}
+	accounts, more := s.reader.AllOrgs(ctx, since, int(p.perPage))
 	items, err := decodeEach[oas.OrganizationSimple](accounts, x.orgSimple)
 	if err != nil {
 		return nil, err

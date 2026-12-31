@@ -261,9 +261,7 @@ func (brokenTwin) UseUp(func(tx statedb.Tx) error) error { return nil }
 
 func (brokenTwin) Exclusive(func() error) error { return statedb.ErrFault }
 
-func (brokenTwin) MatchFault(context.Context, faults.Request) (*faults.InForce, error) {
-	return nil, statedb.ErrFault
-}
+func (brokenTwin) MatchFault(context.Context, faults.Request) *faults.InForce { return nil }
 
 func (brokenTwin) ReadClock() twin.ClockState {
 	return twin.ClockState{Now: time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC)}

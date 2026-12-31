@@ -82,9 +82,9 @@ func dismissStale(tx statedb.Tx, wr write.Write, repo int64, branch string) {
 // and 4: the sample's approvals that left it null, and the change request an
 // approval outvoted). A bot has its App's ID; one uninstalled has no permission
 // row.
-func votesOf(ctx context.Context, q statedb.Querier, in scope) (map[int64][]vote, error) {
+func votesOf(q statedb.DB, in scope) map[int64][]vote {
 	votes := map[int64][]vote{}
-	_, err := queryAll(ctx, q, func(r *sql.Rows) (struct{}, error) {
+	statedb.All(q, func(r *sql.Rows) (struct{}, error) {
 		var (
 			x                     vote
 			pull                  int64
@@ -108,7 +108,7 @@ func votesOf(ctx context.Context, q statedb.Querier, in scope) (map[int64][]vote
 		LEFT JOIN installation_permissions ip ON ip.installation_id = i.id AND ip.name = 'contents'
 		WHERE r.state IN ('approved', 'changes_requested') AND r.pull_id IN (SELECT id FROM pulls WHERE `+in.where+`)
 		ORDER BY r.pull_id, r.id`, in.args...)
-	return votes, err
+	return votes
 }
 
 // vote is a prdomain.Vote and its author's login.
@@ -126,7 +126,7 @@ func reviewerKey(actor int64) string { return strconv.FormatInt(actor, 10) }
 // prdomain.Decide, and writes the ones that changed, with whether its base's layers ask for an approval at all and,
 // where it isn't known, what it turns on.
 func writeDecisions(tx statedb.Tx, in scope) {
-	votes := statedb.Must(votesOf(tx.Context(), tx, in))
+	votes := votesOf(tx.DB, in)
 	type decided struct {
 		askedPull
 
@@ -141,7 +141,7 @@ func writeDecisions(tx statedb.Tx, in scope) {
 		WHERE p.id IN (SELECT id FROM pulls WHERE `+in.where+`) ORDER BY p.id`, in.args...)
 	files := ownersFiles{}
 	for _, p := range pulls {
-		d := statedb.Must(p.decide(tx.Context(), tx, votes[p.id], files))
+		d := statedb.Must(p.decide(tx.DB, votes[p.id], files))
 		if d.Value == p.was.Value && d.Asked == p.was.Asked && d.Unknown == p.was.Unknown {
 			continue
 		}
@@ -152,17 +152,15 @@ func writeDecisions(tx statedb.Tx, in scope) {
 }
 
 // decide is prdomain.Decide of what is asked and the reviews of the pull request.
-func (p askedPull) decide(ctx context.Context, q statedb.Querier, votes []vote, files ownersFiles) (prdomain.Decision, error) {
-	asks, err := p.asks(ctx, q, files)
+func (p askedPull) decide(q statedb.DB, votes []vote, files ownersFiles) (prdomain.Decision, error) {
+	asks, err := p.asks(q, files)
 	if err != nil {
 		return prdomain.Decision{}, err
 	}
 	cast := make([]prdomain.Vote, len(votes))
 	for i, v := range votes {
 		if len(asks.Owned) > 0 {
-			if v.Teams, err = teamsOf(ctx, q, p.org, key(v.login)); err != nil {
-				return prdomain.Decision{}, err
-			}
+			v.Teams = teamsOf(q, p.org, key(v.login))
 		}
 		cast[i] = v.Vote
 	}
@@ -173,25 +171,19 @@ func (p askedPull) decide(ctx context.Context, q statedb.Querier, votes []vote, 
 // one of its base's layers, as the domain's merge asks each. Pull.Decision is what
 // they are to all of them.
 func (r *Reader) LayerDecision(ctx context.Context, v Viewer, p Pull, l prdomain.Layer) (prdomain.Decision, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return prdomain.Decision{}, err
-	}
-	return e.decisionUnder(ctx, p, []prdomain.Layer{l})
+	e := r.env(ctx, v)
+	return e.decisionUnder(p, []prdomain.Layer{l})
 }
 
 // decisionUnder is what the reviews of a pull request are to these layers of its
 // base.
-func (e *env) decisionUnder(ctx context.Context, p Pull, layers []prdomain.Layer) (prdomain.Decision, error) {
-	votes, err := votesOf(ctx, e.db, onePull(p.ID))
-	if err != nil {
-		return prdomain.Decision{}, err
-	}
-	return decisionTo(ctx, e.db, p.ID, p.RepoID, p.Repository.Owner.ID, p.BaseBranch, votes[p.ID], layers...)
+func (e *env) decisionUnder(p Pull, layers []prdomain.Layer) (prdomain.Decision, error) {
+	votes := votesOf(e.db, onePull(p.ID))
+	return decisionTo(e.db, p.ID, p.RepoID, p.Repository.Owner.ID, p.BaseBranch, votes[p.ID], layers...)
 }
 
 // decisionTo is that by the IDs, of these votes.
-func decisionTo(ctx context.Context, q statedb.Querier, pull, repo, org int64, base string, votes []vote, layers ...prdomain.Layer) (prdomain.Decision, error) {
+func decisionTo(q statedb.DB, pull, repo, org int64, base string, votes []vote, layers ...prdomain.Layer) (prdomain.Decision, error) {
 	a := prdomain.AsksOf(layers)
-	return askedPull{id: pull, repo: repo, org: org, base: base, approvals: a.Approvals, codeOwners: a.CodeOwners, lastPush: a.LastPush}.decide(ctx, q, votes, ownersFiles{})
+	return askedPull{id: pull, repo: repo, org: org, base: base, approvals: a.Approvals, codeOwners: a.CodeOwners, lastPush: a.LastPush}.decide(q, votes, ownersFiles{})
 }

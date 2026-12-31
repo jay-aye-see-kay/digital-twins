@@ -187,9 +187,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	out := newBuffer()
 	err := h.twin.Exclusive(func() error {
-		faulted, err := h.fault(out, r, req)
-		if err != nil || faulted {
-			return err
+		if h.fault(out, r, req) {
+			return nil
 		}
 		return h.serve(out, r, req, service, body)
 	})

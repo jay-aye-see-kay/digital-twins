@@ -26,24 +26,24 @@ func actionsFeature() feature {
 	return feature{
 		tables: slices.Concat(actionsTables(), actionsJobTables(), concurrencyTables()),
 		writes: []change{
-			{statedb.Checked(checkWorkflowRunRequested, applyWorkflowRunRequested), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
-			{statedb.Checked(checkWorkflowRunCancelRequested, applyWorkflowRunCancelRequested), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
-			{statedb.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
-			{statedb.Checked(checkWorkflowRunDeleted, applyWorkflowRunDeleted), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
-			{statedb.Checked(checkJobTokenIssued, applyJobTokenIssued), none(statedb.Believed, "a credential, not something GitHub shows")},
+			{statedb.Checked(checkWorkflowRunRequested, applyWorkflowRunRequested), none(orgdb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowRunCancelRequested, applyWorkflowRunCancelRequested), none(orgdb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowRunRerequested, applyWorkflowRunRerequested), none(orgdb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowRunDeleted, applyWorkflowRunDeleted), none(orgdb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkJobTokenIssued, applyJobTokenIssued), none(orgdb.Believed, "a credential, not something GitHub shows")},
 			// The runs that these start are the run_starts system's.
-			{statedb.Checked(checkWorkflowDispatched, nil), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
-			{statedb.Checked(checkRepositoryDispatched, nil), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
-			{statedb.Checked(checkWorkflowRunsDue, nil), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
-			{statedb.Checked(checkWorkflowScheduleDue, applyWorkflowScheduleDue), none(statedb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
-			{statedb.Checked(checkWorkflowSchedulesLeftOut, applyWorkflowSchedulesLeftOut), none(statedb.Believed, "the twin's own, which changes nothing that GitHub shows")},
-			{statedb.Checked(checkWorkflowRunsDismissed, applyWorkflowRunsDismissed), none(statedb.Believed, "the harness's word, not GitHub's")},
+			{statedb.Checked(checkWorkflowDispatched, nil), none(orgdb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkRepositoryDispatched, nil), none(orgdb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowRunsDue, nil), none(orgdb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowScheduleDue, applyWorkflowScheduleDue), none(orgdb.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)")},
+			{statedb.Checked(checkWorkflowSchedulesLeftOut, applyWorkflowSchedulesLeftOut), none(orgdb.Believed, "the twin's own, which changes nothing that GitHub shows")},
+			{statedb.Checked(checkWorkflowRunsDismissed, applyWorkflowRunsDismissed), none(orgdb.Believed, "the harness's word, not GitHub's")},
 			{statedb.Checked(checkWorkflowDisabled, func(tx statedb.Tx, w write.Write, p prdomain.WorkflowDisabled) {
 				switchWorkflow(tx, w, p.Repo, p.Path, prdomain.WorkflowDisabledManually)
-			}), none(statedb.Believed, "a workflow has an updated_at of its own, and is no issue's")},
+			}), none(orgdb.Believed, "a workflow has an updated_at of its own, and is no issue's")},
 			{statedb.Checked(checkWorkflowEnabled, func(tx statedb.Tx, w write.Write, p prdomain.WorkflowEnabled) {
 				switchWorkflow(tx, w, p.Repo, p.Path, prdomain.WorkflowActive)
-			}), none(statedb.Believed, "a workflow has an updated_at of its own, and is no issue's")},
+			}), none(orgdb.Believed, "a workflow has an updated_at of its own, and is no issue's")},
 		},
 	}
 }
@@ -207,7 +207,7 @@ func addAttempt(tx statedb.Tx, w write.Write, suite int64) {
 func applyWorkflowRunRerequested(tx statedb.Tx, w write.Write, p prdomain.WorkflowRunRerequested) {
 	repo := repoIDOf(tx, p.Repo)
 	suite := suiteOfRunIn(tx, repo, p.Run)
-	plan := statedb.Must(workflowPlan(tx.Context(), tx, suite))
+	plan := workflowPlan(tx.DB, suite)
 	jobs, places := prdomain.RunJobs{}, map[int64]int{}
 	statedb.All(tx.DB, func(rows *sql.Rows) (struct{}, error) {
 		var id int64
@@ -361,8 +361,8 @@ func applyJobTokenIssued(tx statedb.Tx, w write.Write, p prdomain.JobTokenIssued
 	// A pull request's fork that was deleted since is no repository (NULL): a fork still.
 	tx.Row(`SELECT c.suite_id, c.repo_id, c.job, wr.event, wr.head_repo_id IS NOT c.repo_id
 		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE c.id = ?`, []any{p.Job}, &suite, &repo, &place, &event, &fork)
-	plan := statedb.Must(workflowPlan(tx.Context(), tx, suite))
-	settings := statedb.Must(orgdb.WorkflowPermissionsOf(tx.Context(), tx, repo))
+	plan := workflowPlan(tx.DB, suite)
+	settings := orgdb.WorkflowPermissionsOf(tx.DB, repo)
 	perms := prdomain.JobTokenPermissions(plan[place-1], settings, fork && prdomain.ForkReadOnly(event))
 	orgdb.AddJobToken(tx, w, p.Token, p.Job, repo, perms)
 }

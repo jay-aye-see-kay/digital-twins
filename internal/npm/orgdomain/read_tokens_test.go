@@ -7,6 +7,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -107,26 +108,5 @@ func TestTeamsAndMembers(t *testing.T) {
 
 func rows(t *testing.T, w *npmtest.World, query string) string {
 	t.Helper()
-	db, err := w.State.Read(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	found, err := db.QueryContext(t.Context(), query)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer found.Close() //nolint:errcheck // a test's
-	var out []string
-	for found.Next() {
-		var s string
-		if err := found.Scan(&s); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, s)
-	}
-	if err := found.Err(); err != nil {
-		t.Fatal(err)
-	}
-	slices.Sort(out)
-	return strings.Join(out, ", ")
+	return strings.Join(slices.Sorted(slices.Values(statedb.All(w.State.Read(t.Context()), statedb.Column[string], query))), ", ")
 }

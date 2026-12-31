@@ -100,7 +100,7 @@ const (
 // is nil any of them. Of a build that is kept it reads those, and derive changes it as it
 // changes the rows.
 func after(tx statedb.Tx, build int64, changed []int64) (d *derived) {
-	_ = statedb.KeptBy(tx, latelyKey, newLately, func(l *lately) error {
+	statedb.KeptBy(tx.DB, latelyKey, newLately, func(l *lately) {
 		d = l.builds[build]
 		if d != nil && changed != nil {
 			for _, id := range changed {
@@ -109,7 +109,7 @@ func after(tx statedb.Tx, build int64, changed []int64) (d *derived) {
 					d.jobs[at] = now
 				}
 			}
-			return nil
+			return
 		}
 		if d != nil {
 			l.jobs -= len(d.jobs)
@@ -125,7 +125,6 @@ func after(tx statedb.Tx, build int64, changed []int64) (d *derived) {
 			l.jobs = len(d.jobs)
 		}
 		l.builds[build] = d
-		return nil
 	})
 	return d
 }

@@ -9,10 +9,7 @@
 package prdb
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
@@ -277,28 +274,6 @@ type change struct {
 	statedb.Change
 
 	bumps rule
-}
-
-// queryAll is statedb.QueryAll with this package's context.
-func queryAll[T any](ctx context.Context, q statedb.Querier, scan func(*sql.Rows) (T, error), query string, args ...any) ([]T, error) {
-	out, err := statedb.QueryAll(ctx, q, scan, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("pull request state: %w", err)
-	}
-	return out, nil
-}
-
-// one is a query's one value, for who reads it with an error to look at (statedb.One). That
-// there is none is a fault.
-func one[T any](ctx context.Context, q rowQuerier, query string, args ...any) (T, error) {
-	var v T
-	if err := q.QueryRowContext(ctx, query, args...).Scan(&v); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return v, fmt.Errorf("%w: lookup found no row", statedb.ErrFault)
-		}
-		return v, fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
-	return v, nil
 }
 
 // key is the lookup form of a login or repository name.

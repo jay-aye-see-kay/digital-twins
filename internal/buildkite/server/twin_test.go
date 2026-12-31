@@ -2,15 +2,16 @@ package server_test
 
 import (
 	"fmt"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
-	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"net/http"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
@@ -238,8 +239,8 @@ func TestAFailedReadLeavesNothing(t *testing.T) {
 	before := left()
 	if err := f.twin.Exclusive(func() error {
 		return f.twin.Ask(t.Context(), func(db statedb.DB) error {
-			_, err := statedb.QueryAll(t.Context(), db, statedb.Column[string], `ALTER TABLE pipelines RENAME TO gone`)
-			return err
+			statedb.All(db, statedb.Column[string], `ALTER TABLE pipelines RENAME TO gone`)
+			return nil
 		})
 	}); err != nil {
 		t.Fatal(err)

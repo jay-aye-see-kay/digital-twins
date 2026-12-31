@@ -91,7 +91,7 @@ func (a *ownerAsker) ask(pull int64) {
 // ownersToAsk are the owners that a pull request asks as it is now. Its check, or that of what
 // moved its head, has refused whatever of this isn't known.
 func ownersToAsk(tx statedb.Tx, pr mergingPull) []prdomain.CodeOwner {
-	paths := statedb.Must(changedPaths(tx.Context(), tx, pr.id))
+	paths := changedPaths(tx.DB, pr.id)
 	return statedb.Must(ownersOf(tx.DB, pr, paths))
 }
 
@@ -100,7 +100,7 @@ func ownersToAsk(tx statedb.Tx, pr mergingPull) []prdomain.CodeOwner {
 // that, and haven't reviewed it, before they owned a file too (B19). It refuses by name where who
 // owns one isn't known. A pull request about to be opened has no ID, and has asked nobody.
 func ownersOf(db statedb.DB, pr mergingPull, paths []string) ([]prdomain.CodeOwner, error) {
-	owners, err := codeOwnersOf(db.Context(), db, pr.repoID, pr.base)
+	owners, err := codeOwnersOf(db, pr.repoID, pr.base)
 	if err != nil || owners == nil {
 		return nil, err
 	}
@@ -118,24 +118,24 @@ func ownersOf(db statedb.DB, pr mergingPull, paths []string) ([]prdomain.CodeOwn
 
 // changedPaths are the paths whose owners a pull request's files have, a renamed
 // file's old one among them (prdomain.ChangedPaths).
-func changedPaths(ctx context.Context, q statedb.Querier, pull int64) ([]string, error) {
-	return queryAll(ctx, q, statedb.Column[string], `SELECT path FROM pull_files WHERE pull_id = ?1
+func changedPaths(q statedb.DB, pull int64) []string {
+	return statedb.All(q, statedb.Column[string], `SELECT path FROM pull_files WHERE pull_id = ?1
 		UNION SELECT previous_path FROM pull_files WHERE pull_id = ?1 AND previous_path <> ''`, pull)
 }
 
 // codeOwnersOf reads the CODEOWNERS file at the tip of a branch: nil where it
 // owns nothing (prdomain.LoadCodeOwners).
-func codeOwnersOf(ctx context.Context, q statedb.Querier, repo int64, branch string) (*prdomain.CodeOwners, error) {
+func codeOwnersOf(q statedb.DB, repo int64, branch string) (*prdomain.CodeOwners, error) {
 	tip := &gitmodel.Commit{Files: map[string]string{}, Modes: map[string]gitmodel.Mode{}}
 	places := codeowners.Paths()
-	files, err := queryAll(ctx, q, func(r *sql.Rows) ([3]string, error) {
+	files := statedb.All(q, func(r *sql.Rows) ([3]string, error) {
 		var f [3]string
 		return f, r.Scan(&f[0], &f[1], &f[2])
 	}, `SELECT f.path, b.content, f.mode FROM git_branches g JOIN git_files f ON f.repo_id = g.repo_id AND f.sha = g.tip_sha
 		JOIN git_blobs b ON b.sha = f.blob_sha
 		WHERE g.repo_id = ? AND g.name = ? AND f.path IN (?, ?, ?)`, repo, branch, places[0], places[1], places[2])
-	if err != nil || len(files) == 0 {
-		return nil, err
+	if len(files) == 0 {
+		return nil, nil //nolint:nilnil // no file, no owners
 	}
 	for _, f := range files {
 		tip.Files[f[0]] = f[1]
@@ -143,106 +143,74 @@ func codeOwnersOf(ctx context.Context, q statedb.Querier, repo int64, branch str
 			tip.Modes[f[0]] = m
 		}
 	}
-	info, err := ownedRepo(ctx, q, repo)
-	if err != nil {
-		return nil, err
-	}
-	return prdomain.LoadCodeOwners(info, tip, ownerDirectory{ctx, q, repo})
+	return prdomain.LoadCodeOwners(ownedRepo(q, repo), tip, ownerDirectory{q, repo})
 }
 
 // ownedRepo is what the plan's rule reads of a repository (prdomain.CheckPlan).
-func ownedRepo(ctx context.Context, q statedb.Querier, repo int64) (orgdomain.RepoInfo, error) {
-	rows, err := queryAll(ctx, q, func(r *sql.Rows) (orgdomain.RepoInfo, error) {
-		info := orgdomain.RepoInfo{ID: repo}
-		return info, r.Scan(&info.FullName, &info.Private, &info.OwnerIsOrg, &info.Plan)
-	}, `SELECT a.login || '/' || r.name, r.visibility = 'private', o.actor_id IS NOT NULL, COALESCE(o.plan_name, '')
-		FROM repos r JOIN actors a ON a.id = r.owner_id LEFT JOIN orgs o ON o.actor_id = r.owner_id WHERE r.id = ?`, repo)
-	if err != nil {
-		return orgdomain.RepoInfo{}, err
-	}
-	if len(rows) == 0 {
-		return orgdomain.RepoInfo{}, fmt.Errorf("%w: repository %d", ErrInconsistent, repo)
-	}
-	return rows[0], nil
+func ownedRepo(db statedb.DB, repo int64) orgdomain.RepoInfo {
+	info := orgdomain.RepoInfo{ID: repo}
+	db.Row(`SELECT a.login || '/' || r.name, r.visibility = 'private', o.actor_id IS NOT NULL, COALESCE(o.plan_name, '')
+		FROM repos r JOIN actors a ON a.id = r.owner_id LEFT JOIN orgs o ON o.actor_id = r.owner_id WHERE r.id = ?`, []any{repo},
+		&info.FullName, &info.Private, &info.OwnerIsOrg, &info.Plan)
+	return info
 }
 
 // ownerDirectory is the state's tables as a prdomain.OwnerDirectory for
 // one repository.
 type ownerDirectory struct {
-	ctx  context.Context //nolint:containedctx // a directory lives for one read
-	q    statedb.Querier
+	db   statedb.DB
 	repo int64
 }
 
 // OwnerByLogin implements prdomain.OwnerDirectory.
-func (d ownerDirectory) OwnerByLogin(login string) (orgdomain.OwnerUser, bool, error) {
+func (d ownerDirectory) OwnerByLogin(login string) (orgdomain.OwnerUser, bool) {
 	return d.user(`a.login_key = ?2`, key(login))
 }
 
 // OwnerByEmail implements prdomain.OwnerDirectory.
-func (d ownerDirectory) OwnerByEmail(email string) (orgdomain.OwnerUser, bool, error) {
+func (d ownerDirectory) OwnerByEmail(email string) (orgdomain.OwnerUser, bool) {
 	return d.user(`a.id IN (SELECT user_id FROM emails WHERE email_key = ?2 AND verified)`, key(email))
 }
 
-func (d ownerDirectory) user(where, arg string) (orgdomain.OwnerUser, bool, error) {
-	return first(queryAll(d.ctx, d.q, func(r *sql.Rows) (orgdomain.OwnerUser, error) {
-		var u orgdomain.OwnerUser
-		return u, r.Scan(&u.ID, &u.Login, &u.Permission)
-	}, `SELECT a.id, a.login, COALESCE(rp.permission, 'none') FROM actors a
+func (d ownerDirectory) user(where, arg string) (u orgdomain.OwnerUser, ok bool) {
+	ok = d.db.Get(`SELECT a.id, a.login, COALESCE(rp.permission, 'none') FROM actors a
 		LEFT JOIN repo_permissions rp ON rp.actor_id = a.id AND rp.repo_id = ?1
-		WHERE a.kind = 'User' AND `+where+` ORDER BY a.id LIMIT 1`, d.repo, arg))
+		WHERE a.kind = 'User' AND `+where+` ORDER BY a.id LIMIT 1`, []any{d.repo, arg}, &u.ID, &u.Login, &u.Permission)
+	return u, ok
 }
 
 // OwnerTeam implements prdomain.OwnerDirectory.
-func (d ownerDirectory) OwnerTeam(org, slug string) (orgdomain.OwnerTeam, bool, error) {
-	t, ok, err := first(queryAll(d.ctx, d.q, func(r *sql.Rows) (orgdomain.OwnerTeam, error) {
-		var t orgdomain.OwnerTeam
-		return t, r.Scan(&t.ID, &t.Slug, &t.Privacy, &t.Assigns)
-	}, `SELECT t.id, t.slug, t.privacy, t.review_enabled FROM teams t
+func (d ownerDirectory) OwnerTeam(org, slug string) (t orgdomain.OwnerTeam, ok bool) {
+	if ok = d.db.Get(`SELECT t.id, t.slug, t.privacy, t.review_enabled FROM teams t
 		JOIN actors a ON a.id = t.org_id JOIN repos r ON r.owner_id = t.org_id
-		WHERE r.id = ? AND a.login_key = ? AND t.slug_key = ?`, d.repo, key(org), key(slug)))
-	if err != nil || !ok {
-		return t, false, err
+		WHERE r.id = ? AND a.login_key = ? AND t.slug_key = ?`, []any{d.repo, key(org), key(slug)}, &t.ID, &t.Slug, &t.Privacy, &t.Assigns); ok {
+		t.Permission = teamRole(d.db, t.ID, d.repo)
 	}
-	t.Permission, err = teamRole(d.ctx, d.q, t.ID, d.repo)
-	return t, err == nil, err
+	return t, ok
 }
 
 // teamRole is the most that a team, or one above it, was given on a repository.
-func teamRole(ctx context.Context, q statedb.Querier, team, repo int64) (orgdomain.Permission, error) {
-	grants, err := queryAll(ctx, q, statedb.Column[orgdomain.Permission], `WITH RECURSIVE up (id, parent_id) AS (
-			SELECT id, parent_id FROM teams WHERE id = ? UNION ALL SELECT t.id, t.parent_id FROM teams t JOIN up ON t.id = up.parent_id)
-		SELECT tr.permission FROM team_repos tr JOIN up ON up.id = tr.team_id WHERE tr.repo_id = ?`, team, repo)
+func teamRole(db statedb.DB, team, repo int64) orgdomain.Permission {
 	most := orgdomain.None
-	for _, p := range grants {
+	for _, p := range statedb.All(db, statedb.Column[orgdomain.Permission], `WITH RECURSIVE up (id, parent_id) AS (
+			SELECT id, parent_id FROM teams WHERE id = ? UNION ALL SELECT t.id, t.parent_id FROM teams t JOIN up ON t.id = up.parent_id)
+		SELECT tr.permission FROM team_repos tr JOIN up ON up.id = tr.team_id WHERE tr.repo_id = ?`, team, repo) {
 		if p.AtLeast(most) {
 			most = p
 		}
 	}
-	return most, err
-}
-
-// first is the first row of a query, false where it found none.
-func first[T any](rows []T, err error) (T, bool, error) {
-	if err != nil || len(rows) == 0 {
-		var none T
-		return none, false, err
-	}
-	return rows[0], true, nil
+	return most
 }
 
 // OwnersAsked are the owners a write made pull requests ask, by the pull
 // request's ID, each's in the order it asked them (runCodeOwners).
-func (r *Reader) OwnersAsked(ctx context.Context, seq int64) (map[int64][]prdomain.CodeOwner, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("code owners asked: %w", err)
-	}
+func (r *Reader) OwnersAsked(ctx context.Context, seq int64) map[int64][]prdomain.CodeOwner {
+	db := r.p.Read(ctx)
 	type request struct {
 		pull, id int64
 		owner    prdomain.CodeOwner
 	}
-	rows, err := queryAll(ctx, db, func(r *sql.Rows) (request, error) {
+	rows := statedb.All(db, func(r *sql.Rows) (request, error) {
 		var q request
 		return q, r.Scan(&q.pull, &q.owner.ID, &q.owner.Name, &q.owner.Team, &q.id)
 	}, `SELECT rr.pull_id, a.id, a.login, 0, rr.id AS request FROM pull_review_requests rr JOIN actors a ON a.id = rr.user_id
@@ -250,14 +218,11 @@ func (r *Reader) OwnersAsked(ctx context.Context, seq int64) (map[int64][]prdoma
 		UNION ALL SELECT rr.pull_id, t.id, t.slug, 1, rr.id FROM pull_team_review_requests rr JOIN teams t ON t.id = rr.team_id
 			WHERE rr.as_code_owner AND rr.id BETWEEN ?1 AND ?2
 		ORDER BY request`, ids.Child(seq, 1), ids.Child(seq, ids.ChildrenPerSequence-1))
-	if err != nil {
-		return nil, err
-	}
 	out := map[int64][]prdomain.CodeOwner{}
 	for _, q := range rows {
 		out[q.pull] = append(out[q.pull], q.owner)
 	}
-	return out, nil
+	return out
 }
 
 // CodeOwners reads the CODEOWNERS file of a commit of the repository against
@@ -265,15 +230,9 @@ func (r *Reader) OwnersAsked(ctx context.Context, seq int64) (map[int64][]prdoma
 // prdomain.ErrOwnersUnmodelled where that isn't known. The caller has checked
 // that the viewer may read the repository's contents.
 func (r *Reader) CodeOwners(ctx context.Context, repo int64, commit *gitmodel.Commit) (*prdomain.CodeOwners, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("code owners: %w", err)
-	}
-	info, err := ownedRepo(ctx, db, repo)
-	if err != nil {
-		return nil, err
-	}
-	owners, err := prdomain.LoadCodeOwners(info, commit, ownerDirectory{ctx, db, repo})
+	db := r.p.Read(ctx)
+	info := ownedRepo(db, repo)
+	owners, err := prdomain.LoadCodeOwners(info, commit, ownerDirectory{db, repo})
 	if err != nil {
 		return nil, fmt.Errorf("code owners: %w", err)
 	}

@@ -56,13 +56,13 @@ func TestFollows(t *testing.T) {
 		follower, target string
 		want             bool
 	}{{"alice", "bob", true}, {"bob", "alice", false}, {"bob", "ACME", true}, {"dave", "bob", false}, {"nobody", "bob", false}} {
-		if got, err := rd.Follows(ctx, c.follower, c.target); err != nil || got != c.want {
-			t.Errorf("%s follows %s: %v, %v", c.follower, c.target, got, err)
+		if got := rd.Follows(ctx, c.follower, c.target); got != c.want {
+			t.Errorf("%s follows %s: %v", c.follower, c.target, got)
 		}
 	}
 	bob, _ := rd.User(ctx, "bob")
-	if followers, following, err := rd.FollowCounts(ctx, bob.ID); err != nil || followers != 2 || following != 1 {
-		t.Errorf("bob's counts: %d %d %v; want 2 and 1 (the organisation he follows isn't counted)", followers, following, err)
+	if followers, following := rd.FollowCounts(ctx, bob.ID); followers != 2 || following != 1 {
+		t.Errorf("bob's counts: %d %d; want 2 and 1 (the organisation he follows isn't counted)", followers, following)
 	}
 
 	page, err := rd.Followers(ctx, "bob", statedb.PageArgs{Size: 1})
@@ -131,8 +131,8 @@ func TestBlockEndsFollowInTheRows(t *testing.T) {
 		follower, target string
 		want             bool
 	}{{"dave", "bob", false}, {"bob", "dave", true}} {
-		if got, err := rd.Follows(ctx, c.follower, c.target); err != nil || got != c.want {
-			t.Errorf("%s follows %s after bob blocked dave: %v, %v", c.follower, c.target, got, err)
+		if got := rd.Follows(ctx, c.follower, c.target); got != c.want {
+			t.Errorf("%s follows %s after bob blocked dave: %v", c.follower, c.target, got)
 		}
 	}
 }

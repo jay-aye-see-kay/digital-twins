@@ -50,46 +50,22 @@ type SearchAs struct {
 // An App's token finds nothing in a private repository that its permissions don't show
 // (docs/domain-issues.md#search): the search takes none itself.
 func (r *Reader) SearchableIssues(ctx context.Context, v Viewer, as SearchAs) ([]SearchIssue, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	shown := issuesShown(ctx, v)
 	if as.Facets {
 		shown = issueFacetsShown(ctx, v)
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (issueRow, error) { return scanIssue(rows.Scan) },
+	rows := statedb.All(e.db, func(rows *sql.Rows) (issueRow, error) { return scanIssue(rows.Scan) },
 		`SELECT `+issueColumns+` `+issueFrom+` WHERE `+orgdb.RepoVisible+` AND `+shown+` AND i.search_visible_at <= `+statedb.ReadNow+` ORDER BY i.id`,
 		orgdb.AccessKey(ctx, v))
-	if err != nil {
-		return nil, err
-	}
-	labels, err := e.namesByIssue(ctx, `SELECT il.issue_id, l.name FROM issue_labels il JOIN labels l ON l.id = il.label_id ORDER BY il.seq, l.id`)
-	if err != nil {
-		return nil, err
-	}
-	assignees, err := e.namesByIssue(ctx, `SELECT ia.issue_id, a.login FROM issue_assignees ia JOIN actors a ON a.id = ia.user_id ORDER BY ia.pos, a.id`)
-	if err != nil {
-		return nil, err
-	}
-	mentions, err := e.namesByIssue(ctx, `SELECT im.issue_id, a.login FROM issue_mentions im JOIN actors a ON a.id = im.user_id ORDER BY im.seq, a.id`)
-	if err != nil {
-		return nil, err
-	}
-	comments, err := e.namesByIssue(ctx, `SELECT c.issue_id, c.body FROM issue_comments c ORDER BY c.id`)
-	if err != nil {
-		return nil, err
-	}
-	types, err := e.namesByIssue(ctx, `SELECT i.id, t.name FROM issues i JOIN issue_types t ON t.id = i.type_id`)
-	if err != nil {
-		return nil, err
-	}
+	labels := e.namesByIssue(`SELECT il.issue_id, l.name FROM issue_labels il JOIN labels l ON l.id = il.label_id ORDER BY il.seq, l.id`)
+	assignees := e.namesByIssue(`SELECT ia.issue_id, a.login FROM issue_assignees ia JOIN actors a ON a.id = ia.user_id ORDER BY ia.pos, a.id`)
+	mentions := e.namesByIssue(`SELECT im.issue_id, a.login FROM issue_mentions im JOIN actors a ON a.id = im.user_id ORDER BY im.seq, a.id`)
+	comments := e.namesByIssue(`SELECT c.issue_id, c.body FROM issue_comments c ORDER BY c.id`)
+	types := e.namesByIssue(`SELECT i.id, t.name FROM issues i JOIN issue_types t ON t.id = i.type_id`)
 	var reviewers map[int64][]string
 	if as.ReviewRequests {
-		reviewers, err = e.requestedReviewersByPull(ctx, v)
-		if err != nil {
-			return nil, err
-		}
+		reviewers = e.requestedReviewersByPull(ctx, v)
 	}
 	out := make([]SearchIssue, len(rows))
 	for i, row := range rows {
@@ -126,8 +102,8 @@ func (r *Reader) SearchIssueRollupState(ctx context.Context, v Viewer, pull *Pul
 // (believed). A parent's membership includes its child teams, as on team reads,
 // but an author cannot be asked to review their own pull request. A search never
 // matches a hidden repository because its issues aren't candidates.
-func (e *env) requestedReviewersByPull(ctx context.Context, v Viewer) (map[int64][]string, error) {
-	return e.namesByIssue(ctx, `WITH RECURSIVE requested_teams(pull_id, team_id) AS (
+func (e *env) requestedReviewersByPull(ctx context.Context, v Viewer) map[int64][]string {
+	return e.namesByIssue(`WITH RECURSIVE requested_teams(pull_id, team_id) AS (
 		SELECT rr.pull_id, rr.team_id FROM pull_team_review_requests rr JOIN teams t ON t.id = rr.team_id
 		WHERE `+orgdb.TeamVisible+`
 		UNION
@@ -143,23 +119,20 @@ func (e *env) requestedReviewersByPull(ctx context.Context, v Viewer) (map[int64
 
 // namesByIssue runs a query of (issue ID, text) rows and groups the texts by
 // issue, in the query's order.
-func (e *env) namesByIssue(ctx context.Context, query string, args ...any) (map[int64][]string, error) {
+func (e *env) namesByIssue(query string, args ...any) map[int64][]string {
 	type pair struct {
 		issue int64
 		text  string
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pair, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (pair, error) {
 		var p pair
 		return p, rows.Scan(&p.issue, &p.text)
 	}, query, args...)
-	if err != nil {
-		return nil, err
-	}
 	out := map[int64][]string{}
 	for _, p := range rows {
 		out[p.issue] = append(out[p.issue], p.text)
 	}
-	return out, nil
+	return out
 }
 
 // SearchableLabels is the labels of the repository with the database ID, by
@@ -170,5 +143,5 @@ func (r *Reader) SearchableLabels(ctx context.Context, v Viewer, repoID int64) (
 	if err != nil {
 		return nil, err
 	}
-	return e.labels(ctx, repoID, e.repos[repoID].FullName(), `FROM labels l WHERE l.repo_id = ? ORDER BY l.id`, repoID)
+	return e.labels(repoID, e.repos[repoID].FullName(), `FROM labels l WHERE l.repo_id = ? ORDER BY l.id`, repoID), nil
 }

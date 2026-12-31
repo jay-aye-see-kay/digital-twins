@@ -66,9 +66,9 @@ func putUser(r *http.Request, db statedb.DB, do control.Doer, body userJSON) (an
 	} else if err := control.Same("name", body.Name, name); err != nil {
 		return nil, err
 	}
-	tokens, err := control.Tokens(email, body.Tokens, func(token string) (string, tokenJSON, error) {
+	tokens, err := control.Tokens(email, body.Tokens, func(token string) (string, tokenJSON) {
 		is, _ := orgdomain.TokenOf(db, token)
-		return is.User.Email, tokenJSON{is.Organization.Slug, is.Description, is.Scopes, is.ExpiresAt}, nil
+		return is.User.Email, tokenJSON{is.Organization.Slug, is.Description, is.Scopes, is.ExpiresAt}
 	}, func(token string, t tokenJSON) write.Payload {
 		return orgdomain.APITokenIssued{Token: token, User: email, Organization: t.Organization, Description: t.Description, Scopes: t.Scopes, ExpiresAt: t.ExpiresAt}
 	}, func(token string) write.Payload { return orgdomain.APITokenRevoked{Token: token} })

@@ -3,7 +3,8 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // PullState is a pull request as the webhook rules compare it, before an
@@ -45,11 +46,8 @@ type PullStateFilter struct {
 }
 
 // PullStates are the pull requests the filter picks, by repository and number.
-func (r *Reader) PullStates(ctx context.Context, f PullStateFilter) ([]PullState, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read pull request states: %w", err)
-	}
+func (r *Reader) PullStates(ctx context.Context, f PullStateFilter) []PullState {
+	db := r.p.Read(ctx)
 	where, args := "1", []any(nil)
 	add := func(cond string, arg any) {
 		where += " AND " + cond
@@ -82,19 +80,10 @@ func (r *Reader) PullStates(ctx context.Context, f PullStateFilter) ([]PullState
 	if f.Open {
 		add(`i.state = ?`, "open")
 	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (PullState, error) {
-		var (
-			s               PullState
-			body, base, sha sql.NullString
-		)
-		if err := rows.Scan(&s.ID, &s.RepoID, &s.Number, &s.Title, &body, &s.BaseBranch, &base, &s.HeadBranch, &sha, &s.HeadDeleted, &s.AutoMerge, &s.Milestone); err != nil {
-			return s, err
-		}
-		if !base.Valid || !sha.Valid {
-			return s, fmt.Errorf("%w: pull request %d has no head or base commit", ErrInconsistent, s.ID)
-		}
-		s.Body, s.BaseSHA, s.HeadSHA = optional(body), base.String, sha.String
-		return s, nil
+	return statedb.All(db, func(rows *sql.Rows) (PullState, error) {
+		var s PullState
+		err := rows.Scan(&s.ID, &s.RepoID, &s.Number, &s.Title, &s.Body, &s.BaseBranch, &s.BaseSHA, &s.HeadBranch, &s.HeadSHA, &s.HeadDeleted, &s.AutoMerge, &s.Milestone)
+		return s, err
 	}, `SELECT p.id, p.repo_id, p.number, i.title, i.body, p.base_branch, p.base_sha, p.head_branch, p.head_sha, p.head_deleted,
 			EXISTS (SELECT 1 FROM auto_merges am WHERE am.pull_id = p.id),
 			COALESCE((SELECT m.number FROM milestones m WHERE m.id = i.milestone_id), 0)

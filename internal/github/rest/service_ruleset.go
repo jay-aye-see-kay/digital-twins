@@ -52,9 +52,7 @@ func (s *service) readsRulesets(ctx context.Context, x *exchange, v auth.Viewer,
 		lacks := func() error { return ErrProblem } // no answer: the read goes on without
 		out.writes = r.Permission.AtLeast(orgdomain.Admin) && x.requireScope(lacks, repoScopes(r)...) == nil
 	case auth.Permissions{{"administration": string(orgdomain.Write)}}.Permits(g.Permissions):
-		if out.writes, err = s.reader.GrantCovers(ctx, g, r); err != nil {
-			return rulesetReader{}, fmt.Errorf("the token's reach: %w", err)
-		}
+		out.writes = s.reader.GrantCovers(ctx, g, r)
 	}
 	return out, nil
 }

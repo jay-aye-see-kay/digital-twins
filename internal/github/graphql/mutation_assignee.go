@@ -67,10 +67,7 @@ func (r *Resolver) assigneesOfNodes(ctx context.Context, repoID int64, nodeIDs [
 			return nil, nodeFail(err, id)
 		}
 		if assignable {
-			bad, err := r.pulls.Unassignable(ctx, repoID, []string{a.Login})
-			if err != nil {
-				return nil, fmt.Errorf("twin: %w", err)
-			}
+			bad := r.pulls.Unassignable(ctx, repoID, []string{a.Login})
 			if len(bad) > 0 {
 				return nil, nodeMissing(id)
 			}
@@ -123,10 +120,7 @@ func (r *Resolver) mayAssign(ctx context.Context, field string, repo orgdb.Repo,
 	if len(logins) == 0 {
 		return nil
 	}
-	bad, err := r.pulls.Unassignable(ctx, repo.ID, logins)
-	if err != nil {
-		return fmt.Errorf("twin: %w", err)
-	}
+	bad := r.pulls.Unassignable(ctx, repo.ID, logins)
 	if len(bad) > 0 {
 		return nil
 	}

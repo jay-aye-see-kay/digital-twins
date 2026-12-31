@@ -65,10 +65,7 @@ func (s *service) ActionsListRepoVariables(ctx context.Context, p oas.ActionsLis
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.RepoActionsValues(ctx, orgdb.ActionsVariables, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("variables: %w", err)
-	}
+	all := s.reader.RepoActionsValues(ctx, orgdb.ActionsVariables, r.ID)
 	list, link, err := repoVariables(x, all, p.PerPage, p.Page, fmt.Sprintf("/repositories/%d/actions/variables", r.ID))
 	if err != nil {
 		return nil, err
@@ -90,10 +87,7 @@ func (s *service) ActionsListRepoOrganizationVariables(ctx context.Context, p oa
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.OrgActionsValuesFor(ctx, orgdb.ActionsVariables, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("variables: %w", err)
-	}
+	all := s.reader.OrgActionsValuesFor(ctx, orgdb.ActionsVariables, r.ID)
 	list, link, err := repoVariables(x, all, p.PerPage, p.Page, fmt.Sprintf("/repositories/%d/actions/organization-variables", r.ID))
 	if err != nil {
 		return nil, err
@@ -269,9 +263,7 @@ func (s *service) ActionsUpdateOrgVariable(ctx context.Context, req *oas.Actions
 		return err
 	}
 	if set.SelectedRepositories != nil && set.Visibility == nil && e.Visibility == orgdomain.ActionsVisibilitySelected {
-		if same, err := s.selectsThose(ctx, e, req.SelectedRepositoryIds); err != nil {
-			return err
-		} else if same {
+		if s.selectsThose(ctx, e, req.SelectedRepositoryIds) {
 			set.SelectedRepositories = nil
 		}
 	}
@@ -282,17 +274,14 @@ func (s *service) ActionsUpdateOrgVariable(ctx context.Context, req *oas.Actions
 }
 
 // selectsThose says whether the repositories selected are just those with the IDs.
-func (s *service) selectsThose(ctx context.Context, e orgdb.ActionsEntry, ids []int) (bool, error) {
-	have, err := s.reader.ActionsSelectedRepos(ctx, e.ID)
-	if err != nil {
-		return false, fmt.Errorf("selected repositories: %w", err)
-	}
+func (s *service) selectsThose(ctx context.Context, e orgdb.ActionsEntry, ids []int) bool {
+	have := s.reader.ActionsSelectedRepos(ctx, e.ID)
 	want := make([]int64, 0, len(ids))
 	for _, id := range ids {
 		want = append(want, int64(id))
 	}
 	slices.Sort(want)
-	return slices.Equal(have, slices.Compact(want)), nil
+	return slices.Equal(have, slices.Compact(want))
 }
 
 // ActionsDeleteOrgVariable is DELETE /orgs/{org}/actions/variables/{name}: 204.
@@ -348,9 +337,7 @@ func (s *service) ActionsSetSelectedReposForOrgVariable(ctx context.Context, req
 	if err != nil {
 		return nil, err
 	}
-	if same, err := s.selectsThose(ctx, e, ids); err != nil {
-		return nil, err
-	} else if !same {
+	if !s.selectsThose(ctx, e, ids) {
 		if err := s.command(x, v, orgdomain.ActionsVariableUpdated{Org: o.Login, Name: e.Name, SelectedRepositories: names}, x.variableRefusals(x.notFound)); err != nil {
 			return nil, err
 		}
@@ -407,6 +394,5 @@ func (s *service) selects(ctx context.Context, x *exchange, org, name string, re
 	if err != nil {
 		return o, e, r, false, err
 	}
-	has, err := s.isSelected(ctx, e, r.ID)
-	return o, e, r, has, err
+	return o, e, r, s.isSelected(ctx, e, r.ID), nil
 }

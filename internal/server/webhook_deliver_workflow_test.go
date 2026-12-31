@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/hooks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
@@ -452,7 +453,7 @@ func TestDeliverRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tw.Close() //nolint:errcheck // nothing was written
-	if _, err := tw.Deliver(t.Context(), 0); !errors.Is(err, twin.ErrDeliversItself) || statusFor(err) != http.StatusConflict {
+	if _, err := tw.Outbox().Deliver(t.Context(), 0); !errors.Is(err, outbox.ErrDeliversItself) || statusFor(err) != http.StatusConflict {
 		t.Errorf("on a wall clock: %v", err)
 	}
 }

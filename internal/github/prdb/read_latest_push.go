@@ -3,9 +3,9 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -24,24 +24,21 @@ type LatestPush struct {
 
 // LatestPush is the repository "owner/name"'s, for no viewer, as PushState; ok is
 // false for a repository that never had a ref.
-func (r *Reader) LatestPush(ctx context.Context, repo string) (p LatestPush, ok bool, err error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return p, false, fmt.Errorf("read latest push: %w", err)
-	}
+func (r *Reader) LatestPush(ctx context.Context, repo string) (p LatestPush, ok bool) {
+	db := r.p.Read(ctx)
 	type found struct {
 		LatestPush
 		repo     int64
 		together prdomain.RefsTogether
 		branch   string
 	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (found, error) {
+	rows := statedb.All(db, func(rows *sql.Rows) (found, error) {
 		var f found
 		return f, rows.Scan(&f.repo, &f.Seq, &f.Type, &f.Actor, &f.together.Branches, &f.together.Tags, &f.together.API, &f.branch)
 	}, `SELECT p.repo_id, p.seq, p.type, p.actor, p.together_branches, p.together_tags, p.together_api, p.default_branch
 		FROM latest_pushes p JOIN repos r ON r.id = p.repo_id WHERE r.full_name_key = ?`, key(repo))
-	if err != nil || len(rows) == 0 {
-		return p, false, err
+	if len(rows) == 0 {
+		return p, false
 	}
 	f := rows[0]
 	p = f.LatestPush
@@ -55,13 +52,10 @@ func (r *Reader) LatestPush(ctx context.Context, repo string) (p LatestPush, ok 
 		seq     int64
 		is, was RefState
 	}
-	moves, err := queryAll(ctx, db, func(rows *sql.Rows) (move, error) {
+	moves := statedb.All(db, func(rows *sql.Rows) (move, error) {
 		var m move
 		return m, rows.Scan(&m.name, &m.seq, &m.is.SHA, &m.is.Tag, &m.was.SHA, &m.was.Tag)
 	}, `SELECT name, seq, COALESCE(sha, ''), tag, COALESCE(was_sha, ''), was_tag FROM ref_moves WHERE repo_id = ?`, f.repo)
-	if err != nil {
-		return p, false, err
-	}
 	for _, m := range moves {
 		if m.is.SHA != "" {
 			p.Now.Refs[m.name] = m.is
@@ -73,5 +67,5 @@ func (r *Reader) LatestPush(ctx context.Context, repo string) (p LatestPush, ok 
 			p.Was.Refs[m.name] = m.was
 		}
 	}
-	return p, true, nil
+	return p, true
 }

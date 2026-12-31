@@ -58,9 +58,6 @@ func (c *Cause) oweInstallation(ctx context.Context, action, app, org string) er
 	if err != nil {
 		return fmt.Errorf("installation: %w", err)
 	}
-	repos, err := c.Orgs.InstalledRepos(ctx, in.ID)
-	if err != nil {
-		return fmt.Errorf("installation: %w", err)
-	}
+	repos := c.Orgs.InstalledRepos(ctx, in.ID)
 	return c.Owe(ctx, Notice{Action: action, To: Installation(in.ID), About: AboutInstallation{Repos: repos}})
 }

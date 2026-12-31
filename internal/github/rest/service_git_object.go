@@ -106,11 +106,7 @@ func (s *service) objectRepo(ctx context.Context, x *exchange, v auth.Viewer, ow
 	if err == nil || x.problem == nil || x.problem.status != http.StatusNotFound {
 		return r, err
 	}
-	exists, xerr := s.reader.RepoExists(ctx, owner+"/"+repo)
-	if xerr != nil {
-		return orgdb.Repo{}, fmt.Errorf("repository: %w", xerr)
-	}
-	if !exists {
+	if !s.reader.RepoExists(ctx, owner+"/"+repo) {
 		scope := string(scopeRepo)
 		x.acceptedScopes = &scope
 	}

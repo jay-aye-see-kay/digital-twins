@@ -117,18 +117,14 @@ func RerequestTeam(slug string, reviewed, asked bool) *reviewwrite.Unsupported {
 // description of pulls/update-branch). A fork the token doesn't reach, can't
 // see, or that was deleted, is no grant (inferred): so every fork, as a token is
 // for one account's repositories and a fork is in another's.
-func AppPushesHead(ctx context.Context, reader *orgdb.Reader, g *orgdb.Grant, p prdb.Pull) (bool, error) {
+func AppPushesHead(ctx context.Context, reader *orgdb.Reader, g *orgdb.Grant, p prdb.Pull) bool {
 	if g == nil {
-		return true, nil
+		return true
 	}
 	if orgdomain.LevelRank(g.Permissions["contents"]) < orgdomain.LevelRank("write") || p.HeadRepository == nil {
-		return false, nil
+		return false
 	}
-	covers, err := reader.GrantCovers(ctx, g, *p.HeadRepository)
-	if err != nil {
-		return false, fmt.Errorf("the head's repository: %w", err)
-	}
-	return covers, nil
+	return reader.GrantCovers(ctx, g, *p.HeadRepository)
 }
 
 // UpdateBranch names each update of p's head branch (REST's

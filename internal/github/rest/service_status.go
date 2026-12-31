@@ -238,10 +238,7 @@ func (s *service) ReposGetCombinedStatusForRef(ctx context.Context, params oas.R
 		}
 		objs = append(objs, o)
 	}
-	repo, err := s.repoObj(ctx, x, v, r)
-	if err != nil {
-		return nil, err
-	}
+	repo := s.repoObj(ctx, x, v, r)
 	commitURL := x.repoAPI(r.FullName()) + "/commits/" + c.SHA
 	o := newObj().set("state", string(combined.State)).set("statuses", objs).set("sha", c.SHA).
 		set("total_count", len(combined.Latest)).set("repository", repo).

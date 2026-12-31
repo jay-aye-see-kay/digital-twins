@@ -2,7 +2,6 @@ package rest
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strconv"
 
@@ -64,10 +63,7 @@ func (s *service) PullsUpdateBranch(ctx context.Context, req oas.OptNilPullsUpda
 	if err := x.issueWritable(p.Repository, false); err != nil {
 		return nil, err
 	}
-	switch may, err := pullwrite.AppPushesHead(ctx, s.reader, x.cred.Installation, p); {
-	case err != nil:
-		return nil, fmt.Errorf("update branch: %w", err)
-	case !may:
+	if !pullwrite.AppPushesHead(ctx, s.reader, x.cred.Installation, p) {
 		return nil, x.bot()
 	}
 	if u := pullwrite.UpdateBranch(p); u != nil {

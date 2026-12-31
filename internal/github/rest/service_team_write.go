@@ -546,10 +546,7 @@ func (s *service) inviteToTeam(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return nil, err
 	}
-	over, limit, err := s.overInvitationLimit(ctx, o)
-	if err != nil {
-		return nil, err
-	}
+	over, limit := s.overInvitationLimit(ctx, o)
 	if over {
 		return nil, x.fail(http.StatusForbidden, fmt.Sprintf(msgInvitationLimitFmt, limit))
 	}
@@ -659,10 +656,7 @@ func (s *service) TeamsAddOrUpdateRepoPermissionsInOrg(ctx context.Context, req 
 	if !t.ViewerIsOwner && !r.CanAdminister() {
 		return x.fail(http.StatusForbidden, msgTeamNeedsAdmin)
 	}
-	own, err := s.reader.TeamGrant(ctx, t, r.ID)
-	if err != nil {
-		return fmt.Errorf("team grant: %w", err)
-	}
+	own := s.reader.TeamGrant(ctx, t, r.ID)
 	if own == perm {
 		return nil
 	}
@@ -690,10 +684,7 @@ func (s *service) TeamsRemoveRepoInOrg(ctx context.Context, params oas.TeamsRemo
 	if !t.CanAdminister() && !r.CanAdminister() {
 		return x.fail(http.StatusForbidden, msgTeamNeedsAdmin)
 	}
-	own, err := s.reader.TeamGrant(ctx, t, r.ID)
-	if err != nil {
-		return fmt.Errorf("team grant: %w", err)
-	}
+	own := s.reader.TeamGrant(ctx, t, r.ID)
 	if own == orgdomain.None {
 		return nil
 	}

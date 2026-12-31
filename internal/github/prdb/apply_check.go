@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -352,10 +353,10 @@ func checkFeature() feature {
 		// What they bump (card 140): a check run is on a commit, not on a pull request, and moves
 		// nothing (believed: docs/domain-checks.md C9).
 		writes: []change{
-			{statedb.Checked(checkCheckRunCreated, applyCheckRunCreated), none(statedb.Believed, why)},
-			{statedb.Checked(checkCheckRunUpdated, applyCheckRunUpdated), none(statedb.Believed, why)},
+			{statedb.Checked(checkCheckRunCreated, applyCheckRunCreated), none(orgdb.Believed, why)},
+			{statedb.Checked(checkCheckRunUpdated, applyCheckRunUpdated), none(orgdb.Believed, why)},
 			// A button pressed is told to the run's App, by its webhook, and to nobody else.
-			{statedb.Checked(checkCheckRunActionRequested, nil), none(statedb.Believed, "a button pressed changes no check, and moves nothing")},
+			{statedb.Checked(checkCheckRunActionRequested, nil), none(orgdb.Believed, "a button pressed changes no check, and moves nothing")},
 		},
 	}
 }

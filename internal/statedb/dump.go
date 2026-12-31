@@ -12,37 +12,24 @@ import (
 // in schema order, rows sorted by all their columns. Two states that
 // are the same give the same dump, which is how the tests compare them.
 func (p *State) Dump(ctx context.Context, tables ...string) (string, error) {
-	if len(tables) == 0 {
-		var err error
-		if tables, err = QueryAll(ctx, p.reads, scanString,
-			`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`); err != nil {
-			return "", err
-		}
-	}
 	var b strings.Builder
-	for _, t := range tables {
-		if err := p.dumpTable(ctx, &b, t); err != nil {
-			return "", err
+	err := Caught(func() error {
+		db := DB{ctx, p.reads}
+		if len(tables) == 0 {
+			tables = All(db, Column[string], `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
 		}
-	}
-	return b.String(), nil
-}
-
-func scanString(r *sql.Rows) (string, error) {
-	var s string
-	if err := r.Scan(&s); err != nil {
-		return "", fmt.Errorf("scan: %w", err)
-	}
-	return s, nil
+		for _, t := range tables {
+			dumpTable(db, &b, t)
+		}
+		return nil
+	})
+	return b.String(), err
 }
 
 // dumpTable writes one table. The table and column names come from
 // sqlite_master and are quoted, not taken from a caller.
-func (p *State) dumpTable(ctx context.Context, b *strings.Builder, table string) error {
-	cols, err := QueryAll(ctx, p.reads, scanString, `SELECT name FROM pragma_table_info(?) ORDER BY cid`, table)
-	if err != nil {
-		return err
-	}
+func dumpTable(db DB, b *strings.Builder, table string) {
+	cols := All(db, Column[string], `SELECT name FROM pragma_table_info(?) ORDER BY cid`, table)
 	quoted := make([]string, len(cols))
 	order := make([]string, len(cols))
 	for i, c := range cols {
@@ -50,28 +37,21 @@ func (p *State) dumpTable(ctx context.Context, b *strings.Builder, table string)
 	}
 	query := "SELECT " + strings.Join(quoted, ", ") + " FROM " + quoteIdent(table) + " ORDER BY " + strings.Join(order, ", ")
 	b.WriteString("# " + table + " (" + strings.Join(cols, ", ") + ")\n")
-	rows, err := QueryAll(ctx, p.reads, func(r *sql.Rows) (string, error) {
+	for _, line := range All(db, func(r *sql.Rows) (string, error) {
 		vals := make([]any, len(cols))
 		ptrs := make([]any, len(cols))
 		for i := range vals {
 			ptrs[i] = &vals[i]
 		}
-		if err := r.Scan(ptrs...); err != nil {
-			return "", fmt.Errorf("scan: %w", err)
-		}
+		err := r.Scan(ptrs...)
 		cells := make([]string, len(vals))
 		for i, v := range vals {
 			cells[i] = formatCell(v)
 		}
-		return strings.Join(cells, " | "), nil
-	}, query)
-	if err != nil {
-		return err
-	}
-	for _, line := range rows {
+		return strings.Join(cells, " | "), err
+	}, query) {
 		b.WriteString(line + "\n")
 	}
-	return nil
 }
 
 func quoteIdent(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }

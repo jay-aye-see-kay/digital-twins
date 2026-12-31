@@ -42,11 +42,10 @@ func (t *toy) stands(tb testing.TB) (s stands) {
 	tb.Helper()
 	ctx := tb.Context()
 	if err := t.Exclusive(func() error {
-		var err, err2 error
-		s.coins, err = t.one(ctx, `SELECT spent FROM coins`)
-		s.rings, err2 = t.one(ctx, `SELECT rings FROM doors WHERE name = 'front'`)
+		s.coins = t.one(ctx, `SELECT spent FROM coins`)
+		s.rings = t.one(ctx, `SELECT rings FROM doors WHERE name = 'front'`)
 		s.writes, s.at = int(t.held.Seq()), t.Clock().Now().Sub(start())
-		return errors.Join(err, err2)
+		return nil
 	}); err != nil {
 		tb.Fatal(err)
 	}

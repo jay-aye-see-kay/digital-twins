@@ -2,7 +2,6 @@ package prdb
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -48,14 +47,8 @@ func (r *Reader) GitSnapshot(ctx context.Context, v Viewer, fullName string) (Gi
 	if err != nil {
 		return GitSnapshot{}, fmt.Errorf("git snapshot: %w", err)
 	}
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return GitSnapshot{}, fmt.Errorf("git snapshot: %w", err)
-	}
-	store, err := loadStore(ctx, db, repo.ID)
-	if err != nil {
-		return GitSnapshot{}, err
-	}
+	db := r.p.Read(ctx)
+	store := loadStore(db, repo.ID)
 	snap := GitSnapshot{Repo: repo, Branches: map[string]string{}, Refs: map[string]string{}}
 	for _, b := range store.Branches() {
 		tip, _ := store.Tip(b)
@@ -71,19 +64,12 @@ func (r *Reader) GitSnapshot(ctx context.Context, v Viewer, fullName string) (Gi
 		snap.Commits = append(snap.Commits, c)
 	}
 	snap.Objects = store.LooseObjects()
-	if snap.PullHeads, err = pullHeads(ctx, db, repo.ID); err != nil {
-		return GitSnapshot{}, err
-	}
-	if snap.PullMerges, err = pullMerges(ctx, db, repo.ID); err != nil {
-		return GitSnapshot{}, err
-	}
+	snap.PullHeads = pullHeads(db, repo.ID)
+	snap.PullMerges = pullMerges(db, repo.ID)
 	if len(snap.PullMerges) == 0 {
 		return snap, nil
 	}
-	shas, err := json.Marshal(slices.Sorted(maps.Values(snap.PullMerges)))
-	if err != nil {
-		return GitSnapshot{}, fmt.Errorf("git snapshot: %w", err)
-	}
-	snap.TestMerges, err = testMergeCommits(ctx, db, repo.ID, store, `sha IN (SELECT value FROM json_each(?2))`, string(shas)) // sorted by SHA, as store.Commits
-	return snap, err
+	shas := slices.Sorted(maps.Values(snap.PullMerges))
+	snap.TestMerges = testMergeCommits(db, repo.ID, store, `sha IN (SELECT value FROM json_each(?2))`, inJSON(shas)) // sorted by SHA, as store.Commits
+	return snap, nil
 }

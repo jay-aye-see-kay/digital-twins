@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	gqlgen "github.com/99designs/gqlgen/graphql"
+
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
@@ -33,43 +34,39 @@ func isProgramMember(orgdb.Account) bool { return false }
 func userViewType(orgdb.Account) model.UserViewType { return model.UserViewTypePublic }
 
 // profile reads the user's profile beyond the account (orgdb.Profile).
-func (u userResolver) profile(ctx context.Context, obj *model.User) (orgdb.Profile, error) {
-	p, err := u.r.reader.Profile(ctx, int64(*obj.DatabaseID))
-	if err != nil {
-		return orgdb.Profile{}, fail(err, "Could not resolve to a User with the login of '"+obj.Login+"'.")
-	}
-	return p, nil
+func (u userResolver) profile(ctx context.Context, obj *model.User) orgdb.Profile {
+	return u.r.reader.Profile(ctx, int64(*obj.DatabaseID))
 }
 
 func (u userResolver) Company(ctx context.Context, obj *model.User) (*string, error) {
-	p, err := u.profile(ctx, obj)
-	return p.Company, err
+	p := u.profile(ctx, obj)
+	return p.Company, nil
 }
 
 func (u userResolver) TwitterUsername(ctx context.Context, obj *model.User) (*string, error) {
-	p, err := u.profile(ctx, obj)
-	return p.TwitterUsername, err
+	p := u.profile(ctx, obj)
+	return p.TwitterUsername, nil
 }
 
 func (u userResolver) Pronouns(ctx context.Context, obj *model.User) (*string, error) {
-	p, err := u.profile(ctx, obj)
-	return p.Pronouns, err
+	p := u.profile(ctx, obj)
+	return p.Pronouns, nil
 }
 
 // IsHireable is "Available for hire": false until set, where REST's
 // hireable is null.
 func (u userResolver) IsHireable(ctx context.Context, obj *model.User) (bool, error) {
-	p, err := u.profile(ctx, obj)
-	return p.Hireable != nil && *p.Hireable, err
+	p := u.profile(ctx, obj)
+	return p.Hireable != nil && *p.Hireable, nil
 }
 
 // WebsiteURL is REST's blog as a URI: null where REST's is "". GitHub adds
 // a scheme to a blog written without one, which the twin doesn't model, so
 // such a blog is not implemented.
 func (u userResolver) WebsiteURL(ctx context.Context, obj *model.User) (*string, error) {
-	p, err := u.profile(ctx, obj)
-	if err != nil || p.Blog == nil {
-		return nil, err
+	p := u.profile(ctx, obj)
+	if p.Blog == nil {
+		return nil, nil
 	}
 	if !strings.HasPrefix(*p.Blog, "http://") && !strings.HasPrefix(*p.Blog, "https://") {
 		return nil, notImplementedArg("User.websiteUrl (a website without http:// or https://)")
@@ -94,10 +91,7 @@ func (userResolver) BioHTML(_ context.Context, obj *model.User) (string, error) 
 }
 
 func (u userResolver) CompanyHTML(ctx context.Context, obj *model.User) (string, error) {
-	p, err := u.profile(ctx, obj)
-	if err != nil {
-		return "", err
-	}
+	p := u.profile(ctx, obj)
 	return profileHTML("User.companyHTML", p.Company)
 }
 

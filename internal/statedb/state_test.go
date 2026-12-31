@@ -59,13 +59,9 @@ func newState(t *testing.T, modules ...statedb.Module) *statedb.State {
 	return p
 }
 
-func readDB(t *testing.T, p *statedb.State) statedb.ReadDB {
+func readDB(t *testing.T, p *statedb.State) statedb.DB {
 	t.Helper()
-	db, err := p.Read(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return db
+	return p.Read(context.Background())
 }
 
 func newUser(seq int64, login string) write.Write {
@@ -79,11 +75,7 @@ func do(p *statedb.State, w write.Write) error {
 
 func count(t *testing.T, p *statedb.State, table string) int {
 	t.Helper()
-	var n int
-	if err := readDB(t, p).QueryRowContext(context.Background(), `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
+	return statedb.One[int](readDB(t, p), `SELECT COUNT(*) FROM `+table)
 }
 
 func TestAWriteAndItsSystems(t *testing.T) {
@@ -99,9 +91,8 @@ func TestAWriteAndItsSystems(t *testing.T) {
 	if p.Applied() != 2 || !p.Last().Equal(newUser(0, "").At) || count(t, p, "a_users") != 2 {
 		t.Errorf("applied %d, rows %d", p.Applied(), count(t, p, "a_users"))
 	}
-	var n int
-	if err := readDB(t, p).QueryRowContext(context.Background(), `SELECT n FROM a_count`).Scan(&n); err != nil || n != 2 {
-		t.Errorf("the system saw %d users (%v), want 2: it runs after the change", n, err)
+	if n := statedb.One[int](readDB(t, p), `SELECT n FROM a_count`); n != 2 {
+		t.Errorf("the system saw %d users, want 2: it runs after the change", n)
 	}
 }
 
@@ -154,9 +145,8 @@ func TestAroundSeesBothSides(t *testing.T) {
 	defer p.Close() //nolint:errcheck // a test
 	var saw []int
 	look := func() {
-		var at string
-		if err := readDB(t, p).QueryRowContext(context.Background(), `SELECT `+statedb.ReadNow).Scan(&at); err != nil || at != "2026-01-01T00:00:00Z" {
-			t.Errorf("a read inside a write is made at %s, %v", at, err)
+		if at := statedb.One[string](readDB(t, p), `SELECT `+statedb.ReadNow); at != "2026-01-01T00:00:00Z" {
+			t.Errorf("a read inside a write is made at %s", at)
 		}
 		saw = append(saw, count(t, p, "a_users"))
 	}
@@ -235,9 +225,8 @@ func TestASystemDecidesOnEveryType(t *testing.T) {
 		if err := do(p, newUser(1, "alice")); err != nil {
 			t.Fatal(err)
 		}
-		var n int
-		if err := readDB(t, p).QueryRowContext(context.Background(), `SELECT n FROM a_count`).Scan(&n); err != nil || n != want || count(t, p, "a_users") != 1 {
-			t.Errorf("runs %v: it counted %d (%v), want %d", runs, n, err, want)
+		if n := statedb.One[int](readDB(t, p), `SELECT n FROM a_count`); n != want || count(t, p, "a_users") != 1 {
+			t.Errorf("runs %v: it counted %d, want %d", runs, n, want)
 		}
 	}
 }
@@ -267,15 +256,11 @@ func TestModuleRegistration(t *testing.T) {
 // read, and as ReadState reports it.
 func TestReadNowFollowsEveryRead(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
 	p, err := statedb.New(users("a"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer p.Close() //nolint:errcheck // a test
-	if _, err := p.Read(ctx); !errors.Is(err, statedb.ErrUnbound) {
-		t.Errorf("read before Bind: %v, want ErrUnbound", err)
-	}
 	var now time.Time
 	p.Bind(func() time.Time { return now })
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -294,10 +279,7 @@ func TestReadNowFollowsEveryRead(t *testing.T) {
 			}
 		}
 		now = at
-		var got string
-		if err := readDB(t, p).QueryRowContext(ctx, `SELECT `+statedb.ReadNow).Scan(&got); err != nil {
-			t.Fatal(err)
-		}
+		got := statedb.One[string](readDB(t, p), `SELECT `+statedb.ReadNow)
 		if want := statedb.FormatTime(at); got != want {
 			t.Errorf("read %d at %s: ReadNow %q, want %q", i, at, got, want)
 		}

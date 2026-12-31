@@ -21,10 +21,7 @@ import (
 // hold it, or its merge made it: a merge commit, a squash, or one of a
 // rebase's commits.
 func (r *Reader) AssociatedPulls(ctx context.Context, v Viewer, g GitObjects, defaultBranch, sha string) ([]Pull, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	onDefault := false
 	if tip, ok := g.Store.Tip(defaultBranch); ok {
 		onDefault = g.Store.IsAncestor(sha, tip.SHA)

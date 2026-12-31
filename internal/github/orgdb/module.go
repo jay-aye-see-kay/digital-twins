@@ -5,10 +5,6 @@
 package orgdb
 
 import (
-	"context"
-	"database/sql"
-	"fmt"
-
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/writetypes"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -151,13 +147,4 @@ func optStr(p *string) (set bool, v any) {
 		return false, nil
 	}
 	return true, null(*p)
-}
-
-// queryAll is statedb.QueryAll, with the error given this package's context.
-func queryAll[T any](ctx context.Context, q statedb.Querier, scan func(*sql.Rows) (T, error), query string, args ...any) ([]T, error) {
-	out, err := statedb.QueryAll(ctx, q, scan, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("org state: %w", err)
-	}
-	return out, nil
 }

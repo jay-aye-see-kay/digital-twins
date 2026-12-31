@@ -68,43 +68,35 @@ const noActor = `COALESCE(o.id, 0), COALESCE(o.kind, ''), COALESCE(o.login, ''),
 
 const appFrom = ` FROM apps ap LEFT JOIN actors o ON o.id = ap.owner_id JOIN app_details d ON d.app_id = ap.id`
 
-func (r *Reader) apps(ctx context.Context, cond string, args ...any) ([]App, error) {
+func (r *Reader) apps(ctx context.Context, cond string, args ...any) []App {
 	type row struct {
 		a    App
 		told bool
 	}
-	rows, err := queryAll(ctx, r.db, func(rows *sql.Rows) (row, error) {
+	rows := statedb.All(r.db(ctx), func(rows *sql.Rows) (row, error) {
 		var x row
 		err := rows.Scan(&x.a.ID, &x.a.Slug, &x.a.Name, &x.a.Description, &x.a.Owner.ID, &x.a.Owner.Kind, &x.a.Owner.Login, &x.a.Owner.Legacy,
 			&x.a.ClientID, &x.a.URL, &x.a.PublicKey, &x.told, &x.a.Public, statedb.ScanTime(&x.a.CreatedAt), statedb.ScanTime(&x.a.UpdatedAt))
 		return x, err
 	}, `SELECT `+appColumns+appFrom+` WHERE `+cond+` ORDER BY ap.id`, args...)
-	if err != nil {
-		return nil, err
-	}
 	out := make([]App, len(rows))
 	for i, x := range rows {
 		if x.told {
-			if x.a.Permissions, err = levels(ctx, r.db, `SELECT name, level FROM app_permissions WHERE app_id = ? ORDER BY name`, x.a.ID); err != nil {
-				return nil, err
-			}
+			x.a.Permissions = levels(r.db(ctx), `SELECT name, level FROM app_permissions WHERE app_id = ? ORDER BY name`, x.a.ID)
 		}
 		if x.a.Owner.ID == 0 { // a built-in App's
 			x.a.Owner, x.a.Events = GitHubOrganization(), builtinEvents(x.a.ID)
-		} else if x.a.Events, err = webhookEvents(ctx, r.db, x.a.ID, x.a.Permissions); err != nil {
-			return nil, err
+		} else {
+			x.a.Events = webhookEvents(r.db(ctx), x.a.ID, x.a.Permissions)
 		}
 		out[i] = x.a
 	}
-	return out, nil
+	return out
 }
 
 // app is the one App that cond is of, or ErrNotFound, which says what.
 func (r *Reader) app(ctx context.Context, what, cond string, args ...any) (App, error) {
-	apps, err := r.apps(ctx, cond, args...)
-	if err != nil {
-		return App{}, err
-	}
+	apps := r.apps(ctx, cond, args...)
 	if len(apps) == 0 {
 		return App{}, fmt.Errorf("%w: App %s", ErrNotFound, what)
 	}
@@ -131,8 +123,8 @@ func (r *Reader) AppByIssuer(ctx context.Context, iss string) (App, error) {
 	return r.app(ctx, strconv.Quote(iss), `d.client_id = ?`, iss)
 }
 
-func (r *Reader) installations(ctx context.Context, cond string, args ...any) ([]Installation, error) {
-	rows, err := queryAll(ctx, r.db, func(rows *sql.Rows) (Installation, error) {
+func (r *Reader) installations(ctx context.Context, cond string, args ...any) []Installation {
+	rows := statedb.All(r.db(ctx), func(rows *sql.Rows) (Installation, error) {
 		var in Installation
 		var suspended *time.Time
 		var by Actor
@@ -148,48 +140,44 @@ func (r *Reader) installations(ctx context.Context, cond string, args ...any) ([
 		FROM installations i JOIN apps ap ON ap.id = i.app_id JOIN app_details d ON d.app_id = ap.id
 		JOIN actors a ON a.id = i.org_id LEFT JOIN actors o ON o.id = i.suspended_by
 		WHERE `+cond+` ORDER BY i.id`, args...)
-	if err != nil {
-		return nil, err
-	}
 	for i := range rows {
-		if rows[i].Permissions, err = levels(ctx, r.db,
-			`SELECT name, level FROM installation_permissions WHERE installation_id = ? ORDER BY name`, rows[i].ID); err != nil {
-			return nil, err
-		}
-		if rows[i].Events, err = webhookEvents(ctx, r.db, rows[i].AppID, rows[i].Permissions); err != nil {
-			return nil, err
-		}
+		rows[i].Permissions = levels(r.db(ctx),
+			`SELECT name, level FROM installation_permissions WHERE installation_id = ? ORDER BY name`, rows[i].ID)
+		rows[i].Events = webhookEvents(r.db(ctx), rows[i].AppID, rows[i].Permissions)
 	}
-	return rows, nil
+	return rows
 }
 
 // AppInstallations are the App's installations, by ID.
-func (r *Reader) AppInstallations(ctx context.Context, slug string) ([]Installation, error) {
+func (r *Reader) AppInstallations(ctx context.Context, slug string) []Installation {
 	return r.installations(ctx, `ap.slug_key = ?`, key(slug))
 }
 
 // AppInstallation is the App's installation with the ID, or ErrNotFound.
 func (r *Reader) AppInstallation(ctx context.Context, slug string, id int64) (Installation, error) {
-	return one(r.installations(ctx, `ap.slug_key = ? AND i.id = ?`, key(slug), id))
+	all := r.installations(ctx, `ap.slug_key = ? AND i.id = ?`, key(slug), id)
+	return oneOf(all)
 }
 
 // AppInstallationOn is the App's installation on an account (by login), or
 // ErrNotFound. The twin installs Apps on organisations only.
 func (r *Reader) AppInstallationOn(ctx context.Context, slug, account string) (Installation, error) {
-	return one(r.installations(ctx, `ap.slug_key = ? AND a.login_key = ?`, key(slug), key(account)))
+	all := r.installations(ctx, `ap.slug_key = ? AND a.login_key = ?`, key(slug), key(account))
+	return oneOf(all)
 }
 
 // AppInstallationFor is the App's installation that covers the repository
 // "owner/name", or ErrNotFound.
 func (r *Reader) AppInstallationFor(ctx context.Context, slug, fullName string) (Installation, error) {
-	return one(r.installations(ctx, `ap.slug_key = ? AND EXISTS (SELECT 1 FROM repos r
+	all := r.installations(ctx, `ap.slug_key = ? AND EXISTS (SELECT 1 FROM repos r
 		WHERE r.full_name_key = ? AND r.owner_id = i.org_id
 			AND (i.selection = 'all' OR EXISTS (SELECT 1 FROM installation_repos ir WHERE ir.installation_id = i.id AND ir.repo_id = r.id)))`,
-		key(slug), key(fullName)))
+		key(slug), key(fullName))
+	return oneOf(all)
 }
 
 // OrgInstallations are the installations on an organisation, by ID.
-func (r *Reader) OrgInstallations(ctx context.Context, org string) ([]Installation, error) {
+func (r *Reader) OrgInstallations(ctx context.Context, org string) []Installation {
 	return r.installations(ctx, `a.login_key = ?`, key(org))
 }
 
@@ -202,34 +190,27 @@ func SelectedRepos(db statedb.DB, installation int64) []string {
 // InstallationRepoIDs maps the names of repositories of the installation's
 // organisation to their IDs, for narrowing a token; a name not there is
 // absent.
-func (r *Reader) InstallationRepoIDs(ctx context.Context, installation int64) (map[string]int64, error) {
+func (r *Reader) InstallationRepoIDs(ctx context.Context, installation int64) map[string]int64 {
 	type nr struct {
 		name string
 		id   int64
 	}
-	rows, err := queryAll(ctx, r.db, func(rows *sql.Rows) (nr, error) {
+	rows := statedb.All(r.db(ctx), func(rows *sql.Rows) (nr, error) {
 		var x nr
 		return x, rows.Scan(&x.name, &x.id)
 	}, `SELECT r.name, r.id FROM repos r JOIN installations i ON i.org_id = r.owner_id WHERE i.id = ? ORDER BY r.id`, installation)
-	if err != nil {
-		return nil, err
-	}
 	out := make(map[string]int64, len(rows))
 	for _, x := range rows {
 		out[key(x.name)] = x.id
 	}
-	return out, nil
+	return out
 }
 
-func one[T any](rows []T, err error) (T, error) {
-	var zero T
-	if err != nil {
-		return zero, err
+func oneOf(all []Installation) (Installation, error) {
+	if len(all) == 0 {
+		return Installation{}, fmt.Errorf("%w: installation", ErrNotFound)
 	}
-	if len(rows) == 0 {
-		return zero, fmt.Errorf("%w: installation", ErrNotFound)
-	}
-	return rows[0], nil
+	return all[0], nil
 }
 
 // SeesApp reports whether the viewer may see the App (GET /apps/{slug},

@@ -43,10 +43,7 @@ func checkPREnqueued(db statedb.DB, w write.Write, p prdomain.PREnqueued) error 
 	if err := p.Async.Enqueues(); err != nil {
 		return err
 	}
-	layers, err := layersIn(db, a, pr.base)
-	if err != nil {
-		return err
-	}
+	layers := layersIn(db, a, pr.base)
 	rule, err := prdomain.QueueOf(layers)
 	switch {
 	case err != nil:
@@ -84,21 +81,17 @@ func landable(db statedb.DB, a orgdb.RepoAccess, pr mergingPull, layers []prdoma
 	case db.Has(queued+`p.repo_id = ? AND p.base_branch = ?`, pr.headRepoID, pr.head):
 		return prdomain.UnmodelledQueue("enqueuing a pull request whose head %q has pull requests in its own merge queue (Q50)", pr.head)
 	}
-	why, err := undeletableHead(db, a, pr)
-	if err == nil && why != "" {
-		err = prdomain.UnmodelledQueue("%s (Q51)", why)
+	if why := undeletableHead(db, a, pr); why != "" {
+		return prdomain.UnmodelledQueue("%s (Q51)", why)
 	}
-	return err
+	return nil
 }
 
 // readyToQueue refuses a pull request the queue's method couldn't merge into its base as that is
 // now, or for all that the base's layers hold a merge for (prdomain.Merging.QueueRefuses), in the
 // merge's order.
 func readyToQueue(db statedb.DB, w write.Write, a orgdb.RepoAccess, pr mergingPull, layers []prdomain.Layer, method gitmodel.MergeMethod) error {
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	base, ok := store.Tip(pr.base)
 	if !ok {
 		return fmt.Errorf("%w: base branch %q in %s", write.ErrReference, pr.base, a.FullName)
@@ -120,10 +113,7 @@ func readyToQueue(db statedb.DB, w write.Write, a orgdb.RepoAccess, pr mergingPu
 			return err
 		}
 	}
-	by, err := ruleActorIn(db, a)
-	if err != nil {
-		return err
-	}
+	by := ruleActorIn(db, a)
 	m, err := mergingNow(db, w, a, pr, by, layers)
 	if err != nil {
 		return err
@@ -167,7 +157,7 @@ func queuesNow(db statedb.DB, where string, args ...any) []queueNow {
 	for _, x := range statedb.All(db, func(r *sql.Rows) (x at, err error) { return x, r.Scan(&x.repo, &x.name, &x.base) },
 		`SELECT r.id, o.login || '/' || r.name, p.base_branch FROM merge_queue_entries e CROSS JOIN pulls p ON p.id = e.pull_id JOIN repos r ON r.id = p.repo_id JOIN actors o ON o.id = r.owner_id
 			WHERE NOT r.archived AND `+where+` GROUP BY r.id, p.base_branch ORDER BY r.id, min(e.seq)`, args...) {
-		rule, err := queueRule(db.Context(), db, x.repo, x.base)
+		rule, err := queueRule(db, x.repo, x.base)
 		if err != nil || rule == nil {
 			continue // neither happens: a second queue is refused, and one whose rule goes is emptied
 		}
@@ -196,10 +186,7 @@ func (q queueNow) landing(db statedb.DB) (next write.Payload, from time.Time, ok
 	if err != nil {
 		return nil, from, false
 	}
-	layers, err := layersIn(db, a, q.base)
-	if err != nil {
-		return nil, from, false
-	}
+	layers := layersIn(db, a, q.base)
 	for i, e := range q.pulls[:n] {
 		met, known := q.stillMet(db, a, e, layers)
 		if known && met {
@@ -210,8 +197,8 @@ func (q queueNow) landing(db statedb.DB) (next write.Payload, from time.Time, ok
 		}
 		break
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil || checkHeadOwners(db, a, store, q.base, q.entries[n-1].Group.Commit) != nil {
+	store := loadStore(db, a.ID)
+	if checkHeadOwners(db, a, store, q.base, q.entries[n-1].Group.Commit) != nil {
 		return nil, from, false // the base is another's head, and whom that asks isn't known
 	}
 	numbers := make([]int, n)
@@ -240,11 +227,7 @@ func (q queueNow) stillMet(db statedb.DB, a orgdb.RepoAccess, e queuedPull, laye
 		return true, true
 	}
 	by, err := pushAccess(db, write.Write{Actor: e.login}, q.repo)
-	if err != nil {
-		return true, false
-	}
-	why, err := undeletableHead(db, by, pr)
-	return true, err == nil && why == ""
+	return true, err == nil && undeletableHead(db, by, pr) == ""
 }
 
 // ownOfQueue is what a queue calls for by itself, and from when: a landing, or a timeout.

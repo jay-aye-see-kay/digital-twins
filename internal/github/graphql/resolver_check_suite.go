@@ -82,10 +82,7 @@ func (sr checkSuiteResolver) Creator(ctx context.Context, obj *model.CheckSuite)
 	if err != nil {
 		return nil, err
 	}
-	a, err := sr.r.reader.AccountByID(ctx, s.TriggerActorID, orgdb.KindUser, orgdb.KindBot, orgdb.KindOrganization)
-	if err != nil {
-		return nil, fmt.Errorf("read check suite trigger: %w", err)
-	}
+	a := sr.r.reader.AccountOf(ctx, s.TriggerActorID)
 	if a.Kind != orgdb.KindUser {
 		return nil, notImplementedArg("CheckSuite.creator for a non-user trigger")
 	}

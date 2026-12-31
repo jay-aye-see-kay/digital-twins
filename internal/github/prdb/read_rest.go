@@ -86,10 +86,7 @@ func (q CommentQuery) where(sc commentScope) ([]string, []any) {
 // pull request's) as REST's /issues/{n}/comments does: by ID, ascending, with
 // since.
 func (r *Reader) IssueCommentsOf(ctx context.Context, v Viewer, issueID int64, q CommentQuery) (statedb.Paged[IssueComment], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[IssueComment]{}, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requireIssue(ctx, issueID)
 	if err != nil {
 		return statedb.Paged[IssueComment]{}, err
@@ -102,10 +99,7 @@ func (r *Reader) IssueCommentsOf(ctx context.Context, v Viewer, issueID int64, q
 // of the repository "owner/name", as REST's /issues/comments does. An unknown
 // or hidden repository is ErrNotFound.
 func (r *Reader) RepoIssueComments(ctx context.Context, v Viewer, repo string, q CommentQuery) (statedb.Paged[IssueComment], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[IssueComment]{}, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return statedb.Paged[IssueComment]{}, err
@@ -119,18 +113,12 @@ func (r *Reader) RepoIssueComments(ctx context.Context, v Viewer, repo string, q
 // one that doesn't exist, observed). An unknown or hidden repository is
 // ErrNotFound.
 func (r *Reader) HasMilestone(ctx context.Context, v Viewer, repo string, number int64) (bool, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return false, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return false, err
 	}
-	rows, err := queryAll(ctx, e.db, statedb.Column[int], `SELECT COUNT(*) FROM milestones WHERE repo_id = ? AND number = ?`, repoID, number)
-	if err != nil {
-		return false, err
-	}
+	rows := statedb.All(e.db, statedb.Column[int], `SELECT COUNT(*) FROM milestones WHERE repo_id = ? AND number = ?`, repoID, number)
 	return rows[0] > 0, nil
 }
 
@@ -140,10 +128,7 @@ func (r *Reader) HasMilestone(ctx context.Context, v Viewer, repo string, number
 // for their author (captured 2026-12-02: bravo's list was empty while its
 // comment was pending).
 func (r *Reader) PullReviewComments(ctx context.Context, v Viewer, pullID int64, q CommentQuery) (statedb.Paged[ReviewComment], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[ReviewComment]{}, err
-	}
+	e := r.env(ctx, v)
 	ref, err := e.requirePull(ctx, pullID)
 	if err != nil {
 		return statedb.Paged[ReviewComment]{}, err
@@ -159,10 +144,7 @@ func (r *Reader) PullReviewComments(ctx context.Context, v Viewer, pullID int64,
 // ones as PullReviewComments (believed: the same rule). An unknown or hidden
 // repository is ErrNotFound.
 func (r *Reader) RepoReviewComments(ctx context.Context, v Viewer, repo string, q CommentQuery) (statedb.Paged[ReviewComment], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[ReviewComment]{}, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return statedb.Paged[ReviewComment]{}, err
@@ -173,10 +155,7 @@ func (r *Reader) RepoReviewComments(ctx context.Context, v Viewer, repo string, 
 // visibleRepo is the ID of the repository "owner/name" if the viewer can read
 // it, or ErrNotFound.
 func (e *env) visibleRepo(ctx context.Context, repo string) (int64, error) {
-	rows, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT r.id FROM repos r`+orgdb.ViewerJoin+` WHERE r.full_name_key = ? AND`+orgdb.RepoVisible, orgdb.AccessKey(ctx, e.v), strings.ToLower(repo))
-	if err != nil {
-		return 0, err
-	}
+	rows := statedb.All(e.db, statedb.Column[int64], `SELECT r.id FROM repos r`+orgdb.ViewerJoin+` WHERE r.full_name_key = ? AND`+orgdb.RepoVisible, orgdb.AccessKey(ctx, e.v), strings.ToLower(repo))
 	if len(rows) == 0 {
 		return 0, fmt.Errorf("%w: repository %q", ErrNotFound, repo)
 	}

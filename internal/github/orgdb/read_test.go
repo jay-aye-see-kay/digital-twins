@@ -6,25 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
-
-func TestReadsNeedAClock(t *testing.T) {
-	t.Parallel()
-
-	ctx := context.Background()
-	unbound, err := statedb.New(orgdb.Module(), consistency.Module())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unbound.Close() //nolint:errcheck // a test
-	if _, err := orgdb.NewReader(unbound).Repo(ctx, "alice", "acme/api"); !errors.Is(err, statedb.ErrUnbound) {
-		t.Errorf("an unbound reader: %v, want ErrUnbound", err)
-	}
-}
 
 func TestCredentialForToken(t *testing.T) {
 	t.Parallel()

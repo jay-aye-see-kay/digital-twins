@@ -139,7 +139,7 @@ type Webhook struct {
 // What it is subscribed to is App.Events, or for what an installation gets,
 // Installation.Events.
 func (r *Reader) AppWebhook(ctx context.Context, slug string) (Webhook, error) {
-	return lookup(ctx, r.db, fmt.Sprintf("a webhook of App %q", slug), func(scan scanFunc) (Webhook, error) {
+	return lookup(r.db(ctx), fmt.Sprintf("a webhook of App %q", slug), func(scan scanFunc) (Webhook, error) {
 		var h Webhook
 		return h, scan(&h.ID, &h.URL, &h.ContentType, &h.Secret, &h.InsecureSSL, &h.Active)
 	}, `SELECT id, url, content_type, secret, insecure_ssl, active FROM app_webhooks WHERE app_id = `+appIDOf, key(slug))
@@ -156,8 +156,8 @@ const hookedAppColumns = `ap.id, ap.slug, h.id, h.url, h.content_type, h.secret,
 	FROM app_webhooks h JOIN apps ap ON ap.id = h.app_id`
 
 // HookedApps are the Apps that have a webhook, active or not, by App ID.
-func (r *Reader) HookedApps(ctx context.Context) ([]HookedApp, error) {
-	return queryAll(ctx, r.db, func(rows *sql.Rows) (HookedApp, error) {
+func (r *Reader) HookedApps(ctx context.Context) []HookedApp {
+	return statedb.All(r.db(ctx), func(rows *sql.Rows) (HookedApp, error) {
 		var a HookedApp
 		return a, rows.Scan(&a.AppID, &a.Slug, &a.Hook.ID, &a.Hook.URL, &a.Hook.ContentType, &a.Hook.Secret, &a.Hook.InsecureSSL, &a.Hook.Active)
 	}, `SELECT `+hookedAppColumns+` ORDER BY ap.id`)
@@ -166,16 +166,17 @@ func (r *Reader) HookedApps(ctx context.Context) ([]HookedApp, error) {
 // InstallationByID is the installation with the ID, of any App, or
 // ErrNotFound.
 func (r *Reader) InstallationByID(ctx context.Context, id int64) (Installation, error) {
-	return one(r.installations(ctx, `i.id = ?`, id))
+	all := r.installations(ctx, `i.id = ?`, id)
+	return oneOf(all)
 }
 
 // InstallationsOver are the installations, of any App, that cover the
 // repository with the ID, by App.
-func (r *Reader) InstallationsOver(ctx context.Context, repoID int64) ([]Installation, error) {
-	out, err := r.installations(ctx, `EXISTS (SELECT 1 FROM repos r WHERE r.id = ? AND r.owner_id = i.org_id
+func (r *Reader) InstallationsOver(ctx context.Context, repoID int64) []Installation {
+	out := r.installations(ctx, `EXISTS (SELECT 1 FROM repos r WHERE r.id = ? AND r.owner_id = i.org_id
 		AND (i.selection = 'all' OR EXISTS (SELECT 1 FROM installation_repos ir WHERE ir.installation_id = i.id AND ir.repo_id = r.id)))`, repoID)
 	slices.SortFunc(out, func(a, b Installation) int { return cmp.Compare(a.AppID, b.AppID) })
-	return out, err
+	return out
 }
 
 // InstallationCredential is an installation as a credential without a token:
@@ -196,8 +197,8 @@ func (r *Reader) InstallationCredential(ctx context.Context, id int64) (Credenti
 
 // InstalledRepos are the repositories the installation covers, private ones
 // included, by ID.
-func (r *Reader) InstalledRepos(ctx context.Context, id int64) ([]InstalledRepo, error) {
-	return queryAll(ctx, r.db, func(rows *sql.Rows) (InstalledRepo, error) {
+func (r *Reader) InstalledRepos(ctx context.Context, id int64) []InstalledRepo {
+	return statedb.All(r.db(ctx), func(rows *sql.Rows) (InstalledRepo, error) {
 		var x InstalledRepo
 		var visibility string
 		err := rows.Scan(&x.ID, &x.Owner, &x.Name, &visibility)
@@ -211,7 +212,7 @@ func (r *Reader) InstalledRepos(ctx context.Context, id int64) ([]InstalledRepo,
 // RepoID is the ID of the repository "owner/name", whoever can read it, or
 // ErrNotFound: for the twin's own bookkeeping, never to answer a viewer.
 func (r *Reader) RepoID(ctx context.Context, fullName string) (int64, error) {
-	return lookup(ctx, r.db, fmt.Sprintf("repository %q", fullName), scanValue[int64], `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
+	return lookup(r.db(ctx), fmt.Sprintf("repository %q", fullName), scanValue[int64], `SELECT id FROM repos WHERE full_name_key = ?`, key(fullName))
 }
 
 // InstalledRepo is a repository as an installation's webhook payloads show it.
@@ -230,14 +231,11 @@ func (r InstalledRepo) NodeID() string { return ids.Node(ids.Repository, r.ID) }
 // webhookEvents are the events the App gets with the permissions, subscribed
 // and automatic (orgdomain.AppEvents), whether or not its webhook is active;
 // none for an App without a webhook.
-func webhookEvents(ctx context.Context, db statedb.Querier, appID int64, permissions map[string]string) ([]string, error) {
+func webhookEvents(db statedb.DB, appID int64, permissions map[string]string) []string {
 	// '' is a webhook subscribed to nothing.
-	rows, err := queryAll(ctx, db, statedb.Column[string], `SELECT COALESCE(e.name, '') FROM app_webhooks h LEFT JOIN app_webhook_events e ON e.app_id = h.app_id WHERE h.app_id = ? ORDER BY e.name`, appID)
-	if err != nil {
-		return nil, err
-	}
+	rows := statedb.All(db, statedb.Column[string], `SELECT COALESCE(e.name, '') FROM app_webhooks h LEFT JOIN app_webhook_events e ON e.app_id = h.app_id WHERE h.app_id = ? ORDER BY e.name`, appID)
 	if len(rows) == 0 { // no webhook
-		return []string{}, nil
+		return []string{}
 	}
-	return orgdomain.AppEvents(rows, permissions), nil
+	return orgdomain.AppEvents(rows, permissions)
 }

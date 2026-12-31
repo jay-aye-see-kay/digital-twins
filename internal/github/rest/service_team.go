@@ -39,11 +39,7 @@ func (s *service) team(ctx context.Context, x *exchange, v auth.Viewer, org, slu
 		// A team that exists, hidden or not, is refused with the operation's
 		// scopes; one that doesn't, with repo alone (captured: org-writes
 		// teams-1 011 and 038 against org-users' no-such-team).
-		exists, err := s.reader.TeamExists(ctx, org, slug)
-		if err != nil {
-			return orgdb.Team{}, fmt.Errorf("team: %w", err)
-		}
-		if !exists {
+		if !s.reader.TeamExists(ctx, org, slug) {
 			repo := string(scopeRepo)
 			x.acceptedScopes = &repo
 		}
@@ -102,10 +98,7 @@ func (s *service) teamFull(ctx context.Context, x *exchange, v auth.Viewer, t or
 	if err != nil {
 		return nil, err
 	}
-	f, err := s.follows(ctx, org.ID)
-	if err != nil {
-		return nil, err
-	}
+	f := s.follows(ctx, org.ID)
 	return x.teamFull(t, parent, org, f), nil
 }
 
@@ -292,10 +285,7 @@ func (s *service) TeamsListReposInOrg(ctx context.Context, params oas.TeamsListR
 	}
 	objs := make([]*obj, len(page.Items))
 	for i, r := range page.Items {
-		o, err := s.repoObj(ctx, x, v, r.Repo)
-		if err != nil {
-			return nil, err
-		}
+		o := s.repoObj(ctx, x, v, r.Repo)
 		// A team's repositories leave out the newer settings the
 		// organisation's list has (captured: org-writes teams-1 and teams-2
 		// 024).

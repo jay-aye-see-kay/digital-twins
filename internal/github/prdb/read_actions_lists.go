@@ -42,11 +42,11 @@ func (r *Reader) WorkflowRuns(ctx context.Context, v Viewer, repoID int64, f Wor
 	if err != nil {
 		return none, err
 	}
-	if err := e.checkNoneMissing(ctx, repoID, f); err != nil {
+	if err := e.checkNoneMissing(repoID, f); err != nil {
 		return none, err
 	}
 	conds, args := f.conds(repoID)
-	rows, err := statedb.Paginate(ctx, e.db, statedb.Spec[checkSuiteRow]{
+	rows, err := statedb.Paginate(e.db, statedb.Spec[checkSuiteRow]{
 		Select: checkSuiteColumns, From: workflowRunsFrom, Where: conds, Args: args,
 		Key: `s.created_at`, ID: `wr.run_id`, CheckKey: isTimestamp, Descending: !oldest, Page: page,
 		Scan: scanSuiteRow,
@@ -97,7 +97,7 @@ func (r *Reader) WorkflowRunJobs(ctx context.Context, v Viewer, repoID, runID in
 	if err != nil {
 		return none, err
 	}
-	suite, err := e.suiteOfRun(ctx, repoID, runID)
+	suite, err := e.suiteOfRun(repoID, runID)
 	if err != nil {
 		return none, err
 	}
@@ -115,7 +115,7 @@ func (r *Reader) WorkflowRunJobs(ctx context.Context, v Viewer, repoID, runID in
 	case !f.All:
 		where = append(where, `c.superseded = 0`)
 	}
-	rows, err := statedb.Paginate(ctx, e.db, statedb.Spec[checkRunRow]{
+	rows, err := statedb.Paginate(e.db, statedb.Spec[checkRunRow]{
 		Select: checkRunColumns, From: `FROM check_runs c`, Where: where, Args: args,
 		ID: `c.id`, Page: page, Scan: scanCheckRunRow,
 	})
@@ -124,9 +124,7 @@ func (r *Reader) WorkflowRunJobs(ctx context.Context, v Viewer, repoID, runID in
 	}
 	checks := make([]CheckRun, len(rows.Items))
 	for i, x := range rows.Items {
-		if checks[i], err = x.finish(ctx, e); err != nil {
-			return none, err
-		}
+		checks[i] = x.finish(ctx, e)
 	}
 	jobs, err := e.workflowJobs(ctx, suite, checks)
 	return statedb.Paged[Job]{Items: jobs, Cursors: rows.Cursors, Total: rows.Total, PageInfo: rows.PageInfo}, err
@@ -138,10 +136,10 @@ func (r *Reader) Workflows(ctx context.Context, v Viewer, repoID int64) ([]Workf
 	if err != nil {
 		return nil, err
 	}
-	if err := e.checkWorkflowKnown(ctx, repoID, ""); err != nil {
+	if err := e.checkWorkflowKnown(repoID, ""); err != nil {
 		return nil, err
 	}
-	return queryAll(ctx, e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows w`+workflowFileJoin+` WHERE w.repo_id = ? ORDER BY w.id`, repoID)
+	return statedb.All(e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows w`+workflowFileJoin+` WHERE w.repo_id = ? ORDER BY w.id`, repoID), nil
 }
 
 // PreloadCommits reads the head commits of a repository's suites at once, for Commit to find
@@ -154,10 +152,7 @@ func (r *Reader) PreloadCommits(ctx context.Context, v Viewer, repoID int64, sui
 	if err != nil {
 		return err
 	}
-	commits, err := e.commitsBySHA(ctx, repoID, suites)
-	if err != nil {
-		return err
-	}
+	commits := e.commitsBySHA(ctx, repoID, suites)
 	for _, c := range commits {
 		keep(&e.commits, commitKey{repoID, c.SHA}, c)
 	}
@@ -166,38 +161,31 @@ func (r *Reader) PreloadCommits(ctx context.Context, v Viewer, repoID int64, sui
 
 // commitsBySHA are the head commits of suites, as Commit reads each. One that is no
 // commit of a branch, such as a test merge, is left for Commit to find.
-func (e *env) commitsBySHA(ctx context.Context, repoID int64, suites []CheckSuite) ([]Commit, error) {
+func (e *env) commitsBySHA(ctx context.Context, repoID int64, suites []CheckSuite) []Commit {
 	shas := make([]string, 0, len(suites))
 	for _, s := range suites {
 		shas = append(shas, s.HeadSHA)
 	}
 	list, err := json.Marshal(slices.Compact(slices.Sorted(slices.Values(shas))))
 	if err != nil {
-		return nil, fmt.Errorf("%w: a list of commits: %w", ErrInconsistent, err)
+		panic(fmt.Sprintf("a list of commits: %v", err))
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (commitScan, error) { return scanCommit(rows.Scan) },
+	rows := statedb.All(e.db, func(rows *sql.Rows) (commitScan, error) { return scanCommit(rows.Scan) },
 		`SELECT `+commitColumns+` `+commitFrom+` WHERE c.repo_id = ? AND c.sha IN `+inList+` ORDER BY c.sha`, repoID, string(list))
-	if err != nil {
-		return nil, err
-	}
 	parents := map[string][]string{}
-	if _, err := queryAll(ctx, e.db, func(rows *sql.Rows) (struct{}, error) {
+	statedb.All(e.db, func(rows *sql.Rows) (struct{}, error) {
 		var sha, parent string
 		err := rows.Scan(&sha, &parent)
 		parents[sha] = append(parents[sha], parent)
 		return struct{}{}, err
-	}, `SELECT sha, parent_sha FROM git_parents WHERE repo_id = ? AND sha IN `+inList+` ORDER BY sha, pos`, repoID, string(list)); err != nil {
-		return nil, err
-	}
+	}, `SELECT sha, parent_sha FROM git_parents WHERE repo_id = ? AND sha IN `+inList+` ORDER BY sha, pos`, repoID, string(list))
 	out := make([]Commit, len(rows))
 	for i, x := range rows {
 		out[i] = x.Commit
 		out[i].ParentSHAs = parents[x.SHA]
-		if err := e.mapIdentities(ctx, &out[i]); err != nil {
-			return nil, err
-		}
+		e.mapIdentities(ctx, &out[i])
 	}
-	return out, nil
+	return out
 }
 
 // WorkflowRunsPulls are the pull_requests of each of a repository's runs, by suite: the
@@ -228,7 +216,7 @@ func (r *Reader) WorkflowRunsPulls(ctx context.Context, v Viewer, repoID int64, 
 	for i, list := range [][]string{branches, shas} {
 		text, err := json.Marshal(slices.Compact(slices.Sorted(slices.Values(list))))
 		if err != nil {
-			return nil, fmt.Errorf("%w: a list of heads: %w", ErrInconsistent, err)
+			panic(fmt.Sprintf("a list of heads: %v", err))
 		}
 		lists[i] = string(text)
 	}
@@ -249,12 +237,9 @@ func (r *Reader) WorkflowRunsPulls(ctx context.Context, v Viewer, repoID int64, 
 
 // suiteOfRun is the check suite of the repository's workflow run with the database
 // ID, or ErrNotFound.
-func (e *env) suiteOfRun(ctx context.Context, repoID, runID int64) (int64, error) {
-	suites, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT wr.suite_id FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id
+func (e *env) suiteOfRun(repoID, runID int64) (int64, error) {
+	suites := statedb.All(e.db, statedb.Column[int64], `SELECT wr.suite_id FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id
 		WHERE w.repo_id = ? AND wr.run_id = ?`, repoID, runID)
-	if err != nil {
-		return 0, err
-	}
 	if len(suites) == 0 {
 		return 0, fmt.Errorf("%w: workflow run %d", ErrNotFound, runID)
 	}

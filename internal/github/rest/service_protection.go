@@ -97,11 +97,8 @@ func (s *service) mustHaveRule(ctx context.Context, x *exchange, v auth.Viewer, 
 // see. It is administers for an App, and all of a repository's webhooks ask
 // of one (a person's scope there is the operation's own check).
 func (s *service) covers(ctx context.Context, x *exchange, r orgdb.Repo, g *orgdb.Grant) error {
-	covers, err := s.reader.GrantCovers(ctx, g, r)
 	switch {
-	case err != nil:
-		return fmt.Errorf("the token's reach: %w", err)
-	case covers:
+	case s.reader.GrantCovers(ctx, g, r):
 		return nil
 	case r.Private():
 		return x.notFound()
@@ -137,10 +134,7 @@ func (s *service) planProtects(ctx context.Context, x *exchange, r orgdb.Repo) e
 func (s *service) planAllows(ctx context.Context, x *exchange, r orgdb.Repo, named func(error) string) error {
 	info := orgdomain.RepoInfo{FullName: r.FullName(), OwnerIsOrg: r.Owner.Kind == orgdb.KindOrganization, Private: r.Private()}
 	if info.Private && info.OwnerIsOrg {
-		var err error
-		if info.Plan, err = s.reader.OrgPlanName(ctx, r.Owner.Login); err != nil {
-			return fmt.Errorf("plan: %w", err)
-		}
+		info.Plan = s.reader.OrgPlanName(ctx, r.Owner.Login)
 	}
 	err := prdomain.CheckPlan(info)
 	switch {

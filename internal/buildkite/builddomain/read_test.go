@@ -467,17 +467,11 @@ func TestDeletingScansNothing(t *testing.T) {
 	}
 	defer p.Close() //nolint:errcheck // a test's
 	p.Bind(start)
-	db, err := p.Read(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	keys, err := statedb.QueryAll(t.Context(), db, func(r *sql.Rows) ([4]string, error) {
+	db := p.Read(t.Context())
+	keys := statedb.All(db, func(r *sql.Rows) ([4]string, error) {
 		var k [4]string
 		return k, r.Scan(&k[0], &k[1], &k[2], &k[3])
 	}, `SELECT m.name, f."from", f."table", f.on_delete FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table'`)
-	if err != nil {
-		t.Fatal(err)
-	}
 	deleted := []string{"pipelines", "jobs", "api_tokens"} // by a write, and then what goes with them
 	for i := 0; i < len(deleted); i++ {
 		for _, k := range keys {
@@ -487,10 +481,7 @@ func TestDeletingScansNothing(t *testing.T) {
 			if k[3] == "CASCADE" && !slices.Contains(deleted, k[0]) {
 				deleted = append(deleted, k[0])
 			}
-			led, err := statedb.QueryAll(t.Context(), db, statedb.Column[string], `SELECT l.name FROM pragma_index_list(?) l JOIN pragma_index_info(l.name) c WHERE c.seqno = 0 AND c.name = ?`, k[0], k[1])
-			if err != nil {
-				t.Fatal(err)
-			}
+			led := statedb.All(db, statedb.Column[string], `SELECT l.name FROM pragma_index_list(?) l JOIN pragma_index_info(l.name) c WHERE c.seqno = 0 AND c.name = ?`, k[0], k[1])
 			if len(led) == 0 {
 				t.Errorf("%s.%s refers to %s, whose rows can be deleted, and no index begins with it", k[0], k[1], k[2])
 			}

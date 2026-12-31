@@ -60,11 +60,7 @@ func (rr repositoryResolver) Parent(ctx context.Context, obj *model.Repository) 
 // the viewer can see it, as REST's forks_count (captured 2026-12-02, forks:
 // 1 for the source, 0 for the fork).
 func (rr repositoryResolver) ForkCount(ctx context.Context, obj *model.Repository) (int, error) {
-	n, err := rr.r.reader.ForkCount(ctx, int64(*obj.DatabaseID))
-	if err != nil {
-		return 0, fmt.Errorf("fork count: %w", err)
-	}
-	return n, nil
+	return rr.r.reader.ForkCount(ctx, int64(*obj.DatabaseID)), nil
 }
 
 // Forks lists the repository's own forks the viewer can see, oldest first

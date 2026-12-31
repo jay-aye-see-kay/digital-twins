@@ -76,7 +76,7 @@ func statusFeature() feature {
 		// What they bump (card 139): a status is on a commit, not on a pull request, and moves
 		// nothing (believed: docs/domain-checks.md C9).
 		writes: []change{
-			{statedb.Checked(checkStatusPosted, applyStatusPosted), none(statedb.Believed, "domain-checks.md statuses: a status is the commit's (C9)")},
+			{statedb.Checked(checkStatusPosted, applyStatusPosted), none(orgdb.Believed, "domain-checks.md statuses: a status is the commit's (C9)")},
 		},
 	}
 }
@@ -147,42 +147,26 @@ func Combine(newestFirst []Status) CombinedStatus {
 // can see, newest first (believed from GitHub's docs: "Statuses are returned
 // in reverse chronological order"; the ID breaks a same-second tie).
 func (r *Reader) Statuses(ctx context.Context, v Viewer, repoID int64, sha string) ([]Status, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return nil, err
 	}
 	r.NoteMissing(ctx, e.repos[repoID], sha)
 	type row struct {
 		s       Status
-		state   string
 		creator int64
-		at      string
-		desc    sql.NullString
-		target  sql.NullString
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (row, error) {
 		var x row
-		err := rows.Scan(&x.s.ID, &x.state, &x.s.Context, &x.desc, &x.target, &x.creator, &x.at)
+		err := rows.Scan(&x.s.ID, &x.s.State, &x.s.Context, &x.s.Description, &x.s.TargetURL, &x.creator, statedb.ScanTime(&x.s.CreatedAt))
 		return x, err
 	}, `SELECT id, state, context, description, target_url, creator_id, created_at
 		FROM commit_statuses WHERE repo_id = ? AND sha = ? ORDER BY id DESC`, repoID, sha)
-	if err != nil {
-		return nil, err
-	}
 	out := make([]Status, len(rows))
 	for i, x := range rows {
 		s := x.s
-		s.RepoID, s.SHA, s.State = repoID, sha, prdomain.StatusState(x.state)
-		s.Description, s.TargetURL = optional(x.desc), optional(x.target)
-		if s.CreatedAt, err = parseTime(x.at, "status created_at", s.ID); err != nil {
-			return nil, err
-		}
-		if s.Creator, err = e.account(ctx, x.creator); err != nil {
-			return nil, err
-		}
+		s.RepoID, s.SHA = repoID, sha
+		s.Creator = e.account(ctx, x.creator)
 		out[i] = s
 	}
 	return out, nil

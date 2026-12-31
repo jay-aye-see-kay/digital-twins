@@ -154,10 +154,7 @@ func JobHandOff(db statedb.DB, job int64) (out prdomain.JobHandOff, err error) {
 	out = r.HandOff(place, *hand)
 	out.Number, out.Path = number, path
 	if !fork || !prdomain.ForkReadOnly(event) {
-		secrets, err := orgdb.ActionsFor(db.Context(), db, orgdb.ActionsSecrets, repo)
-		if err != nil {
-			return out, err
-		}
+		secrets := orgdb.ActionsFor(db, orgdb.ActionsSecrets, repo)
 		for _, s := range secrets {
 			out.Secrets = append(out.Secrets, orgdomain.ActionsValue{Name: s.Name, Value: s.Value, Sealed: s.Sealed})
 		}

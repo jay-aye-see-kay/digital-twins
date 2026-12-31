@@ -115,10 +115,7 @@ func (s *service) ActionsListRepoSecrets(ctx context.Context, p oas.ActionsListR
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.RepoActionsValues(ctx, orgdb.ActionsSecrets, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("secrets: %w", err)
-	}
+	all := s.reader.RepoActionsValues(ctx, orgdb.ActionsSecrets, r.ID)
 	list, link, err := repoSecrets(x, all, p.PerPage, p.Page, fmt.Sprintf("/repositories/%d/actions/secrets", r.ID))
 	if err != nil {
 		return nil, err
@@ -141,10 +138,7 @@ func (s *service) ActionsListRepoOrganizationSecrets(ctx context.Context, p oas.
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.reader.OrgActionsValuesFor(ctx, orgdb.ActionsSecrets, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("secrets: %w", err)
-	}
+	all := s.reader.OrgActionsValuesFor(ctx, orgdb.ActionsSecrets, r.ID)
 	list, link, err := repoSecrets(x, all, p.PerPage, p.Page, fmt.Sprintf("/repositories/%d/actions/organization-secrets", r.ID))
 	if err != nil {
 		return nil, err
@@ -366,8 +360,8 @@ func (s *service) ActionsSetSelectedReposForOrgSecret(ctx context.Context, req *
 	if err != nil {
 		return err
 	}
-	if same, err := s.selectsThose(ctx, e, ids); err != nil || same {
-		return err
+	if s.selectsThose(ctx, e, ids) {
+		return nil
 	}
 	return s.command(x, v, orgdomain.ActionsSecretRepositoriesSet{Org: o.Login, Name: e.Name, Repositories: names}, x.secretRefusals(x.notFound))
 }

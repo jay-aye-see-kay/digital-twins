@@ -71,10 +71,7 @@ func (o organizationResolver) IssueTypes(ctx context.Context, obj *model.Organiz
 	if !org.ViewerIsMember {
 		return nil, notImplementedArg("Organization.issueTypes for a viewer who isn't a member")
 	}
-	ts, err := o.r.reader.IssueTypes(ctx, org.ID, false)
-	if err != nil {
-		return nil, fmt.Errorf("twin: %w", err)
-	}
+	ts := o.r.reader.IssueTypes(ctx, org.ID, false)
 	return issueTypeConnection(ctx, ts, after, before, first, last, orderBy)
 }
 
@@ -91,11 +88,7 @@ func (rr repositoryResolver) repoIssueTypes(ctx context.Context, obj *model.Repo
 	if repo.Owner.Kind != orgdb.KindOrganization {
 		return nil, nil
 	}
-	ts, err := rr.r.reader.IssueTypes(ctx, repo.Owner.ID, true)
-	if err != nil {
-		return nil, fmt.Errorf("twin: %w", err)
-	}
-	return ts, nil
+	return rr.r.reader.IssueTypes(ctx, repo.Owner.ID, true), nil
 }
 
 // IssueTypes is Repository.issueTypes (recorded: bravo's, the lab's three).

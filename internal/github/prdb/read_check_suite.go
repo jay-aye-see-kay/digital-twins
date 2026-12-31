@@ -86,10 +86,7 @@ func scanSuiteRow(scan func(dest ...any) error) (checkSuiteRow, error) {
 // checkSuites reads the suites a condition on s keeps, newest first (by ID,
 // believed: docs/domain-checks.md C10), each with its state from its runs.
 func (e *env) checkSuites(ctx context.Context, cond string, args ...any) ([]CheckSuite, error) {
-	rows, err := queryAll(ctx, e.db, scanCheckSuite, `SELECT `+checkSuiteColumns+` FROM check_suites s WHERE `+cond+` ORDER BY s.id DESC`, args...)
-	if err != nil {
-		return nil, err
-	}
+	rows := statedb.All(e.db, scanCheckSuite, `SELECT `+checkSuiteColumns+` FROM check_suites s WHERE `+cond+` ORDER BY s.id DESC`, args...)
 	return e.suitesOf(ctx, rows)
 }
 
@@ -104,10 +101,7 @@ func (e *env) suitesOf(ctx context.Context, rows []checkSuiteRow) ([]CheckSuite,
 	for i, x := range rows {
 		suites[i] = x.suite.ID
 	}
-	runs, err := latestRuns(ctx, e.db, suites)
-	if err != nil {
-		return nil, err
-	}
+	runs := latestRuns(e.db, suites)
 	workflowRuns, err := e.workflowRuns(ctx, suites, latestAttempt)
 	if err != nil {
 		return nil, err
@@ -127,13 +121,13 @@ const latestAttempt = 0
 
 // latestRuns are the check runs of each of the suites as read now, the latest of each name, and of a
 // workflow run those of its latest attempt.
-func latestRuns(ctx context.Context, q statedb.Querier, suites []int64) (map[int64][]prdomain.SuiteRun, error) {
+func latestRuns(q statedb.DB, suites []int64) map[int64][]prdomain.SuiteRun {
 	type named struct {
 		suite int64
 		name  string
 	}
 	seen, out := map[named]bool{}, make(map[int64][]prdomain.SuiteRun, len(suites))
-	_, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) {
+	statedb.All(q, func(rows *sql.Rows) (struct{}, error) {
 		var of named
 		var run prdomain.SuiteRun
 		err := rows.Scan(&of.suite, &of.name, &run.Status, &run.Conclusion)
@@ -143,7 +137,7 @@ func latestRuns(ctx context.Context, q statedb.Querier, suites []int64) (map[int
 		return struct{}{}, err
 	}, `SELECT c.suite_id, c.name, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END, CASE WHEN `+staleNow+` THEN 'stale' ELSE COALESCE(c.conclusion, '') END
 		FROM check_runs c WHERE c.superseded = 0 AND c.suite_id IN `+inList+` ORDER BY c.id DESC`, idList(suites))
-	return out, err
+	return out
 }
 
 // inList is an IN list of a bound JSON array, so that the statement's text is the
@@ -169,9 +163,7 @@ func (x checkSuiteRow) finish(ctx context.Context, e *env, latest []prdomain.Sui
 		return CheckSuite{}, err
 	}
 	s.RepoName = repo.FullName()
-	if s.App, err = e.app(ctx, x.appID); err != nil {
-		return CheckSuite{}, err
-	}
+	s.App = e.app(ctx, x.appID)
 	s.LatestRunsCount, s.WorkflowRun = len(latest), run
 	if run != nil {
 		s.Status, s.Conclusion = run.Status, run.Conclusion
@@ -246,8 +238,8 @@ func (r *Reader) CheckSuitePreferences(ctx context.Context, v Viewer, repoID int
 	if err != nil {
 		return nil, err
 	}
-	return queryAll(ctx, e.db, func(rows *sql.Rows) (AutoTrigger, error) {
+	return statedb.All(e.db, func(rows *sql.Rows) (AutoTrigger, error) {
 		var t AutoTrigger
 		return t, rows.Scan(&t.AppID, &t.Setting)
-	}, `SELECT app_id, setting FROM check_suite_preferences WHERE repo_id = ? ORDER BY app_id`, repoID)
+	}, `SELECT app_id, setting FROM check_suite_preferences WHERE repo_id = ? ORDER BY app_id`, repoID), nil
 }

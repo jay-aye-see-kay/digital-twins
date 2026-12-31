@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 
@@ -33,12 +32,12 @@ func checkCheckSuiteCreated(db statedb.DB, w write.Write, p prdomain.CheckSuiteC
 
 // suiteStatus is the status, as read at now, of a suite that is no workflow run's: from the latest
 // run of each name.
-func suiteStatus(ctx context.Context, q statedb.Querier, suite int64, rerequested bool, now string) (prdomain.CheckStatus, error) {
-	latest, err := queryAll(ctx, q, func(rows *sql.Rows) (run prdomain.SuiteRun, err error) { return run, rows.Scan(&run.Status) },
+func suiteStatus(q statedb.DB, suite int64, rerequested bool, now string) prdomain.CheckStatus {
+	latest := statedb.All(q, func(rows *sql.Rows) (run prdomain.SuiteRun, err error) { return run, rows.Scan(&run.Status) },
 		`SELECT `+statusAt+` FROM check_runs c
 			WHERE c.suite_id = ? AND NOT EXISTS (SELECT 1 FROM check_runs l WHERE l.suite_id = c.suite_id AND l.name = c.name AND l.id > c.id)`, now, suite)
 	status, _ := prdomain.SuiteState(latest, rerequested)
-	return status, err
+	return status
 }
 
 func checkCheckSuiteRerequested(db statedb.DB, w write.Write, p prdomain.CheckSuiteRerequested) error {
@@ -57,10 +56,7 @@ func checkCheckSuiteRerequested(db statedb.DB, w write.Write, p prdomain.CheckSu
 	case workflows:
 		return fmt.Errorf("%w: rerequesting a check suite of GitHub Actions' re-runs its workflow run (%s)", write.ErrInvalid, prdomain.TypeWorkflowRunRerequested)
 	}
-	status, err := suiteStatus(db.Context(), db, p.Suite, rerequested, ts(w))
-	if err != nil {
-		return err
-	}
+	status := suiteStatus(db, p.Suite, rerequested, ts(w))
 	return prdomain.Rerequestable(status, "suite", p.Suite)
 }
 
@@ -93,9 +89,7 @@ func checkCheckRunRerequested(db statedb.DB, w write.Write, p prdomain.CheckRunR
 		// rerequesting an older attempt is unmodelled, even if the latest attempt is complete.
 		return prdomain.Unmodelled("rerequesting run %d, which is superseded by run %d", p.Run, later)
 	}
-	if status, err = suiteStatus(db.Context(), db, suite, rerequested, ts(w)); err != nil {
-		return err
-	}
+	status = suiteStatus(db, suite, rerequested, ts(w))
 	return prdomain.Rerequestable(status, "suite", suite)
 }
 

@@ -301,17 +301,11 @@ func TestOrgLists(t *testing.T) {
 	w.do(orgdomain.HarnessActor, orgdomain.OrgCreated{Login: "empty"})
 	rd := orgdb.NewReader(w.state)
 	// AllOrgs: in ID order, after since, with whether more follow.
-	all, more, err := rd.AllOrgs(ctx, 0, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
+	all, more := rd.AllOrgs(ctx, 0, 2)
 	if got := pluck(all, func(a orgdb.Account) string { return a.Login }); !slices.Equal(got, []string{"acme", "dave-co"}) || !more {
 		t.Errorf("first two: %v, more %v", got, more)
 	}
-	rest, more, err := rd.AllOrgs(ctx, all[1].ID, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
+	rest, more := rd.AllOrgs(ctx, all[1].ID, 2)
 	if got := pluck(rest, func(a orgdb.Account) string { return a.Login }); !slices.Equal(got, []string{"empty"}) || more {
 		t.Errorf("after dave-co: %v, more %v", got, more)
 	}
@@ -383,13 +377,13 @@ func TestInstallationRepos(t *testing.T) {
 	if _, _, err := rd.InstallationRepos(ctx, "alice", nil, tenRows()); !errors.Is(err, orgdb.ErrNotFound) {
 		t.Errorf("a user has no installation: %v", err)
 	}
-	if k, err := rd.ViewerKind(ctx, "builder[bot]"); err != nil || k != orgdb.KindBot {
-		t.Errorf("ViewerKind(bot) = %q, %v", k, err)
+	if k := rd.ViewerKind(ctx, "builder[bot]"); k != orgdb.KindBot {
+		t.Errorf("ViewerKind(bot) = %q", k)
 	}
-	if k, _ := rd.ViewerKind(ctx, "alice"); k != orgdb.KindUser {
+	if k := rd.ViewerKind(ctx, "alice"); k != orgdb.KindUser {
 		t.Errorf("ViewerKind(alice) = %q", k)
 	}
-	if k, _ := rd.ViewerKind(ctx, ""); k != "" {
+	if k := rd.ViewerKind(ctx, ""); k != "" {
 		t.Errorf("ViewerKind(anonymous) = %q", k)
 	}
 }
@@ -418,15 +412,15 @@ func TestOrgDetailAndCounts(t *testing.T) {
 			t.Errorf("%q: %+v", v, x)
 		}
 	}
-	if n, err := rd.PublicRepoCount(ctx, "acme"); err != nil || n != 1 {
-		t.Errorf("PublicRepoCount(acme) = %d, %v", n, err)
+	if n := rd.PublicRepoCount(ctx, "acme"); n != 1 {
+		t.Errorf("PublicRepoCount(acme) = %d", n)
 	}
-	if n, err := rd.PublicRepoCount(ctx, "dave"); err != nil || n != 1 { // dave's fork
-		t.Errorf("PublicRepoCount(dave) = %d, %v", n, err)
+	if n := rd.PublicRepoCount(ctx, "dave"); n != 1 { // dave's fork
+		t.Errorf("PublicRepoCount(dave) = %d", n)
 	}
 	web, _ := rd.Repo(ctx, "alice", "acme/web")
-	if n, err := rd.ForkCount(ctx, web.ID); err != nil || n != 1 {
-		t.Errorf("ForkCount = %d, %v", n, err)
+	if n := rd.ForkCount(ctx, web.ID); n != 1 {
+		t.Errorf("ForkCount = %d", n)
 	}
 }
 

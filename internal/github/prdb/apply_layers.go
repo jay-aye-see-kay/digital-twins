@@ -1,7 +1,6 @@
 package prdb
 
 import (
-	"context"
 	"database/sql"
 	"slices"
 
@@ -127,8 +126,8 @@ func layerRulesets(tx statedb.Tx, repo int64) []layerRuleset {
 		AND (pull_request OR checks OR deletion OR non_fast_forward OR linear_history OR signatures OR creation OR updates OR queue_method IS NOT NULL)
 		ORDER BY id`, repo)
 	for i, x := range out {
-		out[i].says.Include = statedb.Must(conditionsOf(tx.Context(), tx, x.id, false))
-		out[i].says.Exclude = statedb.Must(conditionsOf(tx.Context(), tx, x.id, true))
+		out[i].says.Include = conditionsOf(tx.DB, x.id, false)
+		out[i].says.Exclude = conditionsOf(tx.DB, x.id, true)
 	}
 	return out
 }
@@ -189,6 +188,6 @@ func (b layeredBranch) write(tx statedb.Tx, repo, rule int64, rulesets []int64) 
 
 // conditionsOf are the patterns a ruleset includes, or those it excludes, in
 // their order.
-func conditionsOf(ctx context.Context, q statedb.Querier, id int64, exclude bool) ([]string, error) {
-	return queryAll(ctx, q, statedb.Column[string], `SELECT pattern FROM ruleset_conditions WHERE ruleset_id = ? AND exclude = ? ORDER BY position`, id, b2i(exclude))
+func conditionsOf(q statedb.DB, id int64, exclude bool) []string {
+	return statedb.All(q, statedb.Column[string], `SELECT pattern FROM ruleset_conditions WHERE ruleset_id = ? AND exclude = ? ORDER BY position`, id, b2i(exclude))
 }

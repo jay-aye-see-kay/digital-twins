@@ -17,9 +17,9 @@ type issueType struct {
 func (w *world) issueType(org, name string) (issueType, bool) {
 	w.t.Helper()
 	var t issueType
-	err := w.state.DB().QueryRowContext(w.t.Context(), `SELECT t.id, t.name, t.enabled FROM issue_types t JOIN actors o ON o.id = t.org_id WHERE o.login_key = ? AND t.name_key = ?`,
-		orgdomain.Fold(org), orgdomain.Fold(name)).Scan(&t.ID, &t.Name, &t.Enabled)
-	return t, err == nil
+	ok := w.state.DB().Get(`SELECT t.id, t.name, t.enabled FROM issue_types t JOIN actors o ON o.id = t.org_id WHERE o.login_key = ? AND t.name_key = ?`,
+		[]any{orgdomain.Fold(org), orgdomain.Fold(name)}, &t.ID, &t.Name, &t.Enabled)
+	return t, ok
 }
 
 // TestIssueTypeRules: a new organisation's defaults, who may write its

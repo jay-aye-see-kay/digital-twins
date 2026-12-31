@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // Reads of users beyond their account (card 067): the rest of the profile,
@@ -25,12 +26,12 @@ type Profile struct {
 
 // Profile returns the profile of the account with the database ID: the zero
 // Profile for one that never set these fields, an organisation or a bot.
-func (r *Reader) Profile(ctx context.Context, id int64) (Profile, error) {
+func (r *Reader) Profile(ctx context.Context, id int64) Profile {
 	var p Profile
-	_, err := queryAll(ctx, r.db, func(rows *sql.Rows) (any, error) {
+	statedb.All(r.db(ctx), func(rows *sql.Rows) (any, error) {
 		return nil, rows.Scan(&p.Company, &p.Blog, &p.TwitterUsername, &p.Hireable, &p.Pronouns)
 	}, `SELECT company, blog, twitter_username, hireable, pronouns FROM profiles WHERE user_id = ?`, id)
-	return p, err
+	return p
 }
 
 // AllAccounts is GitHub's list of every account, users and organisations
@@ -39,17 +40,14 @@ func (r *Reader) Profile(ctx context.Context, id int64) (Profile, error) {
 // from the first with an ID above since: at most limit of them, and whether
 // there are more. Bots aren't listed (believed: no capture lists one, and a
 // bot shares its App's ID in the twin).
-func (r *Reader) AllAccounts(ctx context.Context, since int64, limit int) ([]Account, bool, error) {
-	rows, err := queryAll(ctx, r.db, byRow(scanAccount),
+func (r *Reader) AllAccounts(ctx context.Context, since int64, limit int) ([]Account, bool) {
+	rows := statedb.All(r.db(ctx), byRow(scanAccount),
 		`SELECT `+accountColumns+` FROM actors a WHERE a.kind IN ('User', 'Organization') AND a.id > ? ORDER BY a.id LIMIT ?`,
 		since, limit+1)
-	if err != nil {
-		return nil, false, fmt.Errorf("list all accounts: %w", err)
-	}
 	if len(rows) > limit {
-		return rows[:limit], true, nil
+		return rows[:limit], true
 	}
-	return rows, false, nil
+	return rows, false
 }
 
 // Email is one of a user's email addresses as GET /user/emails lists it.
@@ -73,8 +71,8 @@ func Noreply(a Actor) string {
 // in the order they were told. The noreply address isn't one of them
 // (captured: PATCH /user/email/visibility lists only alpha's own address,
 // public or private, org-writes-profile-1 008 and 009).
-func (r *Reader) Emails(ctx context.Context, a Account) ([]Email, error) {
-	return queryAll(ctx, r.db, func(rows *sql.Rows) (Email, error) {
+func (r *Reader) Emails(ctx context.Context, a Account) []Email {
+	return statedb.All(r.db(ctx), func(rows *sql.Rows) (Email, error) {
 		var e Email
 		return e, rows.Scan(&e.Email, &e.Primary, &e.Verified, &e.Visibility)
 	}, `SELECT email, is_primary, verified, visibility FROM emails WHERE user_id = ? ORDER BY is_primary DESC, seq`, a.ID)
@@ -83,18 +81,15 @@ func (r *Reader) Emails(ctx context.Context, a Account) ([]Email, error) {
 // PublicEmails is the user's primary address if its visibility is public,
 // else none: what GET /user/public_emails lists (believed from GitHub's
 // description; captured only empty).
-func (r *Reader) PublicEmails(ctx context.Context, a Account) ([]Email, error) {
-	all, err := r.Emails(ctx, a)
-	if err != nil {
-		return nil, err
-	}
+func (r *Reader) PublicEmails(ctx context.Context, a Account) []Email {
+	all := r.Emails(ctx, a)
 	var out []Email
 	for _, e := range all {
 		if e.Visibility != nil && *e.Visibility == string(orgdomain.EmailPublic) {
 			out = append(out, e)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // UserOrg is the organisation with the login if the user is an active member
@@ -109,7 +104,7 @@ func (r *Reader) UserOrg(ctx context.Context, v Viewer, user, login string) (Org
 			AND (m.public = 1 OR m.user_id = ` + viewer + ` OR EXISTS (SELECT 1 FROM memberships vm
 				WHERE vm.org_id = m.org_id AND vm.user_id = ` + viewer + ` AND vm.state = 'active')))`,
 	}, " AND ")
-	return lookup(ctx, r.db, fmt.Sprintf("organization %q of user %q", login, user), scanOrg, `SELECT `+orgColumns+orgFrom+` WHERE `+cond,
+	return lookup(r.db(ctx), fmt.Sprintf("organization %q of user %q", login, user), scanOrg, `SELECT `+orgColumns+orgFrom+` WHERE `+cond,
 		key(string(v)), key(string(v)), key(login), key(user), key(string(v)), key(string(v)))
 }
 
@@ -133,7 +128,7 @@ type UserPrivate struct {
 
 // UserPrivate reads the user id's private counts.
 func (r *Reader) UserPrivate(ctx context.Context, id int64) (UserPrivate, error) {
-	return lookup(ctx, r.db, fmt.Sprintf("user %d", id), func(scan scanFunc) (UserPrivate, error) {
+	return lookup(r.db(ctx), fmt.Sprintf("user %d", id), func(scan scanFunc) (UserPrivate, error) {
 		var u UserPrivate
 		var method orgdomain.TwoFactor
 		err := scan(&u.PrivateRepos, &u.Collaborators, &u.DiskUsage, &method)

@@ -2,7 +2,6 @@ package graphql
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
@@ -17,10 +16,7 @@ import (
 // StargazerCount is how many users starred the repository (as REST's
 // stargazers_count).
 func (rr repositoryResolver) StargazerCount(ctx context.Context, obj *model.Repository) (int, error) {
-	stars, _, err := rr.r.reader.StarCounts(ctx, int64(*obj.DatabaseID))
-	if err != nil {
-		return 0, fmt.Errorf("stargazer count: %w", err)
-	}
+	stars, _ := rr.r.reader.StarCounts(ctx, int64(*obj.DatabaseID))
 	return stars, nil
 }
 

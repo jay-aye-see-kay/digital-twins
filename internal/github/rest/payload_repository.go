@@ -42,10 +42,7 @@ func forkPayload(ctx context.Context, s *service, x *exchange, p webhook.Payload
 	if err != nil {
 		return nil, fmt.Errorf("payload forkee: %w", err)
 	}
-	forkee, err := s.repoObj(ctx, x, x.viewer, r)
-	if err != nil {
-		return nil, err
-	}
+	forkee := s.repoObj(ctx, x, x.viewer, r)
 	forkee.without("permissions")
 	return newObj().set("forkee", forkee), nil
 }

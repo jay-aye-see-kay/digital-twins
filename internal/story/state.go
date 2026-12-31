@@ -64,11 +64,7 @@ func (w *World) git(repo string, fn func(store *gitmodel.Store) error) bool {
 		if !db.Get(`SELECT id FROM repos WHERE full_name_key = ?`, []any{orgdomain.Fold(repo)}, &id) {
 			return fmt.Errorf("%w: repository %q", write.ErrReference, repo)
 		}
-		store, err := prdb.Store(db, id)
-		if err != nil {
-			return err
-		}
-		return fn(store)
+		return fn(prdb.Store(db, id))
 	})
 }
 

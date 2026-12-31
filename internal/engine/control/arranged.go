@@ -17,13 +17,11 @@ import (
 // a body says of one: it is put onto how the token is, null takes it away, and one that is so
 // already takes no write. held says whose a token is, "" for one that nobody has, and how it is;
 // issue is the write that has it be a T, and revoke the one that takes it away.
-func Tokens[T any](who string, tokens map[string]json.RawMessage, held func(token string) (holder string, is T, err error), issue func(token string, t T) write.Payload, revoke func(token string) write.Payload) (writes []Write, err error) {
+func Tokens[T any](who string, tokens map[string]json.RawMessage, held func(token string) (holder string, is T), issue func(token string, t T) write.Payload, revoke func(token string) write.Payload) (writes []Write, err error) {
 	for _, token := range slices.Sorted(maps.Keys(tokens)) {
 		member, gone := "tokens."+token, string(tokens[token]) == "null"
-		holder, t, err := held(token)
+		holder, t := held(token)
 		switch {
-		case err != nil:
-			return nil, err
 		case holder != "" && !strings.EqualFold(holder, who):
 			return nil, Of(member, fmt.Errorf("%w: it is the token of %s", write.ErrNotAllowed, holder))
 		case gone && holder == "":

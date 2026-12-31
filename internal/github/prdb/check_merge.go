@@ -61,14 +61,8 @@ func sameMerge(p, asked prdomain.PRMerged) bool {
 // checkMergeNow refuses a merge that can't be made now by who may push to the repository, in
 // GitHub's order from the method that the settings allow.
 func checkMergeNow(db statedb.DB, w write.Write, a orgdb.RepoAccess, pr mergingPull, p prdomain.PRMerged) error {
-	layers, err := layersIn(db, a, pr.base)
-	if err != nil {
-		return err
-	}
-	by, err := ruleActorIn(db, a)
-	if err != nil {
-		return err
-	}
+	layers := layersIn(db, a, pr.base)
+	by := ruleActorIn(db, a)
 	if !p.Auto { // which waits for them all, whoever enabled it (R160)
 		layers, _, _ = prdomain.Evaluated(by, layers)
 	}
@@ -87,10 +81,7 @@ func checkMergeNow(db statedb.DB, w write.Write, a orgdb.RepoAccess, pr mergingP
 	if p.SHA != "" && p.SHA != pr.headSHA {
 		return fmt.Errorf("%w: %w: #%d's head is %s, not %s", write.ErrNotAllowed, prdomain.ErrHeadModified, p.Number, pr.headSHA, p.SHA)
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	base, ok := store.Tip(pr.base)
 	if !ok || pr.headSHA == "" {
 		return fmt.Errorf("%w: head branch %q in %s", write.ErrReference, pr.head, p.Repo)
@@ -160,7 +151,6 @@ func checkMerges(store *gitmodel.Store, base string, pr mergingPull, method gitm
 // mergingNow is what the layers of a pull request's base are asked of a merge of it by somebody,
 // but for the method and whether it is auto-merge's.
 func mergingNow(db statedb.DB, w write.Write, a orgdb.RepoAccess, pr mergingPull, by prdomain.RuleActor, layers []prdomain.Layer) (prdomain.Merging, error) {
-	ctx := db.Context()
 	m := prdomain.Merging{
 		Repo: a.FullName, Number: pr.number, Base: pr.base, By: by, Queued: pr.queued, Behind: pr.behind,
 		Signatures: prdomain.SignaturesVerified, Decisions: map[prdomain.RuleSource]prdomain.Decision{},
@@ -168,25 +158,17 @@ func mergingNow(db statedb.DB, w write.Write, a orgdb.RepoAccess, pr mergingPull
 	if len(layers) == 0 {
 		return m, nil
 	}
-	threads, err := gateThreads(ctx, db, pr.id)
-	if err != nil {
-		return m, err
-	}
+	threads := gateThreads(db, pr.id)
 	m.Unresolved = prdomain.ConversationsOpen(true, threads)
-	if m.Signatures, err = pullSignatures(ctx, db, pr.id, a.ID, pr.base, "pull_commits"); err != nil {
-		return m, err
-	}
-	if m.Checks, err = layerChecks(ctx, db, a.ID, layers, pr.headSHA, ts(w)); err != nil {
-		return m, err
-	}
-	votes, err := votesOf(ctx, db, onePull(pr.id))
-	if err != nil {
-		return m, err
-	}
+	m.Signatures = pullSignatures(db, pr.id, a.ID, pr.base, "pull_commits")
+	m.Checks = layerChecks(db, a.ID, layers, pr.headSHA, ts(w))
+	votes := votesOf(db, onePull(pr.id))
 	for _, l := range layers {
-		if m.Decisions[l.Source], err = decisionTo(ctx, db, pr.id, a.ID, a.OwnerID, pr.base, votes[pr.id], l); err != nil {
+		decision, err := decisionTo(db, pr.id, a.ID, a.OwnerID, pr.base, votes[pr.id], l)
+		if err != nil {
 			return m, err
 		}
+		m.Decisions[l.Source] = decision
 	}
 	return m, nil
 }
@@ -198,11 +180,10 @@ func autoMergeable(db statedb.DB, a orgdb.RepoAccess, pr mergingPull) error {
 	if !pr.live {
 		return prdomain.UnmodelledAutoMerge("a pull request whose head branch is gone")
 	}
-	why, err := undeletableHead(db, a, pr)
-	if err == nil && why != "" {
-		err = prdomain.UnmodelledAutoMerge(why)
+	if why := undeletableHead(db, a, pr); why != "" {
+		return prdomain.UnmodelledAutoMerge(why)
 	}
-	return err
+	return nil
 }
 
 // deletesHead says that merging the pull request deletes its head branch, as
@@ -214,40 +195,31 @@ func deletesHead(s orgdomain.RepoSettings, defaultBranch string, pr mergingPull)
 // undeletableHead says why merging the pull request couldn't delete its head branch
 // as the repository asks, "" where it could or doesn't have to: a rule keeps it, or
 // another open pull request needs it.
-func undeletableHead(db statedb.DB, a orgdb.RepoAccess, pr mergingPull) (why string, err error) {
+func undeletableHead(db statedb.DB, a orgdb.RepoAccess, pr mergingPull) string {
 	if !deletesHead(a.Settings, a.DefaultBranch, pr) {
-		return "", nil
+		return ""
 	}
 	const where = "where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch "
 	const based = "is the base of an open pull request that can't be retargeted onto its base (GitHub's automatic_base_change_failed)"
-	layers, err := layersIn(db, a, pr.head)
-	if err != nil {
-		return "", err
-	}
-	by, err := ruleActorIn(db, a)
-	if err != nil {
-		return "", err
-	}
+	layers := layersIn(db, a, pr.head)
+	by := ruleActorIn(db, a)
 	if prdomain.RefuseChange(by, layers, prdomain.BranchChange{Kind: prdomain.BranchDeletion}, pr.head, a.FullName) != nil {
-		return where + "a rule keeps from deletion", nil //nolint:nilerr // which is an answer
+		return where + "a rule keeps from deletion"
 	}
 	if db.Has(`SELECT 1 FROM pulls p WHERE `+headPullsOf+` AND NOT p.head_deleted AND p.id <> ?`, a.ID, pr.head, pr.id) {
-		return where + "another open pull request also heads", nil
+		return where + "another open pull request also heads"
 	}
 	if checkRetarget(db, a, pr.head, pr.base) != nil {
-		return where + based, nil //nolint:nilerr // as above
+		return where + based
 	}
 	// Once merged, the new base has all of this head's commits.
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return "", err
-	}
+	store := loadStore(db, a.ID)
 	for _, other := range basedOn(db, a, pr.head) {
 		if len(store.Between(pr.headSHA, other.headSHA)) == 0 {
-			return where + based, nil
+			return where + based
 		}
 	}
-	return "", nil
+	return ""
 }
 
 // headPullsOf are the open pull requests p whose head is a branch of a repository, by its ID.
@@ -277,17 +249,11 @@ func checkAutoMergeEnabled(db statedb.DB, w write.Write, p prdomain.AutoMergeEna
 	if pr.enabler != "" {
 		return fmt.Errorf("%w: %w: #%d, by %s", write.ErrExists, prdomain.ErrAutoMergeOn, p.Number, pr.enabler)
 	}
-	layers, err := layersIn(db, a, pr.base)
-	if err != nil {
-		return err
-	}
+	layers := layersIn(db, a, pr.base)
 	if len(layers) == 0 {
 		return fmt.Errorf("%w: %w: %q", write.ErrNotAllowed, prdomain.ErrAutoMergeNoRule, pr.base)
 	}
-	by, err := ruleActorIn(db, a)
-	if err != nil {
-		return err
-	}
+	by := ruleActorIn(db, a)
 	if err := (prdomain.Merging{Number: pr.number, Base: pr.base, By: by}).PushersRefuse(layers); err != nil {
 		return err
 	}

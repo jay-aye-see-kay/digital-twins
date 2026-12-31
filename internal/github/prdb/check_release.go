@@ -26,10 +26,7 @@ func checkRelease(db statedb.DB, wr write.Write, a orgdb.RepoAccess, w prdomain.
 	if db.Get(`SELECT draft FROM releases WHERE repo_id = ? AND tag_name = ? AND id <> ?`, []any{a.ID, w.Tag, w.Self}, &draft) {
 		return w.Beside(a.FullName, draft)
 	}
-	store, err := loadStore(db.Context(), db, a.ID)
-	if err != nil {
-		return err
-	}
+	store := loadStore(db, a.ID)
 	c, tagged, err := prdomain.ReleaseCommit(store, a.DefaultBranch, w.Tag, w.Target)
 	if err != nil {
 		return err

@@ -100,9 +100,9 @@ func putUser(r *http.Request, db statedb.DB, do control.Doer, body userJSON) (an
 	} else {
 		writes = append(writes, control.By(name, "", orgdomain.UserCreated{Name: name, Email: valueOf(body.Email), TwoFactor: valueOf(body.TwoFactor), Paid: valueOf(body.Paid)}))
 	}
-	tokens, err := control.Tokens(name, body.Tokens, func(token string) (holder string, t tokenJSON, err error) {
+	tokens, err := control.Tokens(name, body.Tokens, func(token string) (holder string, t tokenJSON) {
 		is := orgdomain.TokenNow(db, token)
-		return is.User, tokenJSON{is.Name, is.Description, is.Packages, is.Scopes, is.Access, is.Orgs, is.OrgAccess, is.Bypass2FA, is.CIDR, is.ExpiresAt}, nil
+		return is.User, tokenJSON{is.Name, is.Description, is.Packages, is.Scopes, is.Access, is.Orgs, is.OrgAccess, is.Bypass2FA, is.CIDR, is.ExpiresAt}
 	}, func(token string, t tokenJSON) write.Payload { return t.issued(token, name) },
 		func(token string) write.Payload { return orgdomain.TokenRevoked{Token: token} })
 	if err == nil {

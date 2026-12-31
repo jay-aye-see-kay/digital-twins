@@ -115,13 +115,8 @@ func scanEvent(scan func(dest ...any) error) (eventRow, error) {
 // issue.
 func (e *env) event(ctx context.Context, x eventRow) (IssueEvent, error) {
 	ev := x.IssueEvent
-	var err error
-	if ev.Actor, err = e.account(ctx, x.actorID); err != nil {
-		return IssueEvent{}, err
-	}
-	if ev.User, err = e.optionalAccount(ctx, x.userID); err != nil {
-		return IssueEvent{}, err
-	}
+	ev.Actor = e.account(ctx, x.actorID)
+	ev.User = e.optionalAccount(ctx, x.userID)
 	if ev.OtherID != 0 {
 		others, err := e.visibleIssues(ctx, []int64{ev.OtherID})
 		if err != nil {
@@ -140,7 +135,7 @@ func (e *env) events(ctx context.Context, conds []string, args []any, descending
 		Select: eventColumns, From: eventFrom, Where: append([]string{orgdb.RepoVisible}, conds...),
 		Args: append([]any{orgdb.AccessKey(ctx, e.v)}, args...), ID: "e.id", Descending: descending, Page: page, Scan: scanEvent,
 	}
-	paged, err := statedb.Paginate(ctx, e.db, spec)
+	paged, err := statedb.Paginate(e.db, spec)
 	if err != nil {
 		return statedb.Paged[IssueEvent]{}, fmt.Errorf("list issue events: %w", err)
 	}
@@ -150,10 +145,7 @@ func (e *env) events(ctx context.Context, conds []string, args []any, descending
 // IssueEvents lists an issue's events, oldest first, or ErrNotFound if the
 // viewer can't read the issue.
 func (r *Reader) IssueEvents(ctx context.Context, v Viewer, issueID int64, page statedb.PageArgs) (statedb.Paged[IssueEvent], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[IssueEvent]{}, err
-	}
+	e := r.env(ctx, v)
 	if _, err := e.requireIssue(ctx, issueID); err != nil {
 		return statedb.Paged[IssueEvent]{}, err
 	}
@@ -164,10 +156,7 @@ func (r *Reader) IssueEvents(ctx context.Context, v Viewer, issueID int64, page 
 // repository "owner/name", newest first. An unknown or hidden repository is
 // ErrNotFound.
 func (r *Reader) RepoIssueEvents(ctx context.Context, v Viewer, repo string, page statedb.PageArgs) (statedb.Paged[IssueEvent], error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[IssueEvent]{}, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return statedb.Paged[IssueEvent]{}, err
@@ -179,10 +168,7 @@ func (r *Reader) RepoIssueEvents(ctx context.Context, v Viewer, repo string, pag
 // ErrNotFound if there is none, it is in another repository or the viewer
 // can't read it.
 func (r *Reader) IssueEventByID(ctx context.Context, v Viewer, repo string, id int64) (IssueEvent, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return IssueEvent{}, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return IssueEvent{}, err

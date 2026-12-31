@@ -1,8 +1,6 @@
 package prdb
 
 import (
-	"context"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
@@ -77,7 +75,7 @@ func pushLag(tx statedb.Tx, w write.Write) time.Duration {
 	if _, _, ok := prdomain.MovedBranchOf(w.Payload); !ok {
 		return 0
 	}
-	s := statedb.Must(consistency.Load(tx.Context(), tx))
+	s := consistency.Load(tx.DB)
 	return time.Duration(s.PushVisibilityDelay) * time.Second
 }
 
@@ -149,13 +147,11 @@ const (
 
 // shownTables are the tables of a pull request's commits and files a read
 // sees: the _before ones while a push is on its way.
-func (e *env) shownTables(ctx context.Context, pullID int64) (commits, files string, err error) {
+func (e *env) shownTables(pullID int64) (commits, files string) {
 	var pending int
-	if err := e.db.QueryRowContext(ctx, `SELECT COALESCE(`+lagPending+`, 0) FROM pulls p WHERE p.id = ?`, pullID).Scan(&pending); err != nil {
-		return "", "", fmt.Errorf("%w: %w", statedb.ErrDatabase, err)
-	}
+	e.db.Row(`SELECT COALESCE(`+lagPending+`, 0) FROM pulls p WHERE p.id = ?`, []any{pullID}, &pending)
 	if pending != 0 {
-		return "pull_commits_before", "pull_files_before", nil
+		return "pull_commits_before", "pull_files_before"
 	}
-	return "pull_commits", "pull_files", nil
+	return "pull_commits", "pull_files"
 }

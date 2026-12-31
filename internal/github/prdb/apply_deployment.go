@@ -131,7 +131,7 @@ func applyDeploymentDeleted(tx statedb.Tx, _ write.Write, p prdomain.DeploymentD
 
 // deploymentFeature is card 370's: deployments and their statuses.
 func deploymentFeature() feature {
-	moves := none(statedb.Believed, "domain-deployments.md: a deployment is a commit's, and moves no issue or pull request")
+	moves := none(orgdb.Believed, "domain-deployments.md: a deployment is a commit's, and moves no issue or pull request")
 	return feature{
 		tables: deploymentTables(),
 		writes: []change{
@@ -270,37 +270,30 @@ const statusShown = `(s.id = (SELECT max(l.id) FROM deployment_statuses l WHERE 
 
 const (
 	deploymentColumns = `d.id, d.repo_id, d.sha, d.ref, d.task, d.original_environment, d.environment, d.description, d.payload,
-		d.transient, d.production, d.creator_id, d.created_at, d.updated_at, d.job_id, d.latest_only, ` + deploymentLapsed
+		d.transient, d.production, d.creator_id, d.created_at, d.updated_at, COALESCE(d.job_id, 0), d.latest_only, ` + deploymentLapsed
 	deploymentStatusColumns = `s.id, s.deployment_id, s.state, s.description, s.environment, s.environment_url, s.log_url, s.creator_id, s.created_at`
 )
 
 type deploymentRow struct {
-	d                Deployment
-	job              sql.NullInt64
-	desc             sql.NullString
-	payload          string
-	creator          int64
-	created, updated string
+	d       Deployment
+	creator int64
 }
 
 func scanDeploymentRow(scan func(dest ...any) error) (deploymentRow, error) {
 	var x deploymentRow
-	err := scan(&x.d.ID, &x.d.RepoID, &x.d.SHA, &x.d.Ref, &x.d.Task, &x.d.OriginalEnvironment, &x.d.Environment, &x.desc, &x.payload,
-		&x.d.Transient, &x.d.Production, &x.creator, &x.created, &x.updated, &x.job, &x.d.LatestOnly, &x.d.Lapsed)
+	err := scan(&x.d.ID, &x.d.RepoID, &x.d.SHA, &x.d.Ref, &x.d.Task, &x.d.OriginalEnvironment, &x.d.Environment, &x.d.Description, (*[]byte)(&x.d.Payload),
+		&x.d.Transient, &x.d.Production, &x.creator, statedb.ScanTime(&x.d.CreatedAt), statedb.ScanTime(&x.d.UpdatedAt), &x.d.JobID, &x.d.LatestOnly, &x.d.Lapsed)
 	return x, err
 }
 
 type deploymentStatusRow struct {
-	s         DeploymentStatus
-	state, at string
-	desc      sql.NullString
-	env, log  sql.NullString
-	creator   int64
+	s       DeploymentStatus
+	creator int64
 }
 
 func scanDeploymentStatusRow(scan func(dest ...any) error) (deploymentStatusRow, error) {
 	var x deploymentStatusRow
-	err := scan(&x.s.ID, &x.s.DeploymentID, &x.state, &x.desc, &x.s.Environment, &x.env, &x.log, &x.creator, &x.at)
+	err := scan(&x.s.ID, &x.s.DeploymentID, &x.s.State, &x.s.Description, &x.s.Environment, &x.s.EnvironmentURL, &x.s.LogURL, &x.creator, statedb.ScanTime(&x.s.CreatedAt))
 	return x, err
 }
 
@@ -313,7 +306,7 @@ func (r *Reader) Deployments(ctx context.Context, v Viewer, repoID int64, f Depl
 		return none, err
 	}
 	conds, args := f.conds(repoID)
-	rows, err := statedb.Paginate(ctx, e.db, statedb.Spec[deploymentRow]{
+	rows, err := statedb.Paginate(e.db, statedb.Spec[deploymentRow]{
 		Select: deploymentColumns, From: `FROM deployments d`, Where: conds, Args: args,
 		Key: `d.created_at`, ID: `d.id`, CheckKey: isTimestamp, Descending: newest, Page: page, Scan: scanDeploymentRow,
 	})
@@ -322,9 +315,7 @@ func (r *Reader) Deployments(ctx context.Context, v Viewer, repoID int64, f Depl
 	}
 	out := statedb.Paged[Deployment]{Items: make([]Deployment, len(rows.Items)), Cursors: rows.Cursors, Total: rows.Total, PageInfo: rows.PageInfo}
 	for i, x := range rows.Items {
-		if out.Items[i], err = e.deployment(ctx, x); err != nil {
-			return none, err
-		}
+		out.Items[i] = e.deployment(ctx, x)
 	}
 	return out, nil
 }
@@ -336,15 +327,12 @@ func (r *Reader) Deployment(ctx context.Context, v Viewer, repoID, id int64) (De
 	if err != nil {
 		return Deployment{}, err
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (deploymentRow, error) { return scanDeploymentRow(rows.Scan) },
+	rows := statedb.All(e.db, func(rows *sql.Rows) (deploymentRow, error) { return scanDeploymentRow(rows.Scan) },
 		`SELECT `+deploymentColumns+` FROM deployments d WHERE d.repo_id = ? AND d.id = ?`, repoID, id)
-	if err != nil {
-		return Deployment{}, err
-	}
 	if len(rows) == 0 {
 		return Deployment{}, fmt.Errorf("%w: deployment %d", ErrNotFound, id)
 	}
-	return e.deployment(ctx, rows[0])
+	return e.deployment(ctx, rows[0]), nil
 }
 
 // DeploymentOfStatus is the ID of the deployment that a status of the
@@ -355,42 +343,23 @@ func (r *Reader) DeploymentOfStatus(ctx context.Context, v Viewer, repoID, statu
 	if err != nil {
 		return 0, err
 	}
-	ids, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT d.id FROM deployment_statuses s JOIN deployments d ON d.id = s.deployment_id WHERE d.repo_id = ? AND s.id = ?`, repoID, status)
-	if err != nil {
-		return 0, err
-	}
+	ids := statedb.All(e.db, statedb.Column[int64], `SELECT d.id FROM deployment_statuses s JOIN deployments d ON d.id = s.deployment_id WHERE d.repo_id = ? AND s.id = ?`, repoID, status)
 	if len(ids) == 0 {
 		return 0, fmt.Errorf("%w: deployment status %d", ErrNotFound, status)
 	}
 	return ids[0], nil
 }
 
-func (e *env) deployment(ctx context.Context, x deploymentRow) (Deployment, error) {
+func (e *env) deployment(ctx context.Context, x deploymentRow) Deployment {
 	d := x.d
-	d.Description, d.Payload, d.JobID = optional(x.desc), json.RawMessage(x.payload), x.job.Int64
-	var err error
-	if d.CreatedAt, err = parseTime(x.created, "deployment created_at", d.ID); err != nil {
-		return d, err
-	}
-	if d.UpdatedAt, err = parseTime(x.updated, "deployment updated_at", d.ID); err != nil {
-		return d, err
-	}
-	if d.Creator, err = e.account(ctx, x.creator); err != nil {
-		return d, err
-	}
-	latest, err := queryAll(ctx, e.db, func(rows *sql.Rows) (deploymentStatusRow, error) { return scanDeploymentStatusRow(rows.Scan) },
+	d.Creator = e.account(ctx, x.creator)
+	latest := statedb.All(e.db, func(rows *sql.Rows) (deploymentStatusRow, error) { return scanDeploymentStatusRow(rows.Scan) },
 		`SELECT `+deploymentStatusColumns+` FROM deployment_statuses s WHERE s.deployment_id = ? ORDER BY s.id DESC LIMIT 1`, d.ID)
-	if err != nil {
-		return d, err
-	}
 	if len(latest) > 0 {
-		st, err := e.deploymentStatus(ctx, d.RepoID, latest[0])
-		if err != nil {
-			return d, err
-		}
+		st := e.deploymentStatus(ctx, d.RepoID, latest[0])
 		d.Latest = &st
 	}
-	return d, nil
+	return d
 }
 
 // DeploymentStatuses lists a deployment's statuses by when they were made,
@@ -405,7 +374,7 @@ func (r *Reader) DeploymentStatuses(ctx context.Context, v Viewer, repoID, deplo
 	if err != nil {
 		return none, err
 	}
-	rows, err := statedb.Paginate(ctx, e.db, statedb.Spec[deploymentStatusRow]{
+	rows, err := statedb.Paginate(e.db, statedb.Spec[deploymentStatusRow]{
 		Select: deploymentStatusColumns, From: `FROM deployment_statuses s`, Where: []string{`s.deployment_id = ?`, statusShown}, Args: []any{deployment},
 		Key: `s.created_at`, ID: `s.id`, CheckKey: isTimestamp, Descending: newest, Page: page, Scan: scanDeploymentStatusRow,
 	})
@@ -414,9 +383,7 @@ func (r *Reader) DeploymentStatuses(ctx context.Context, v Viewer, repoID, deplo
 	}
 	out := statedb.Paged[DeploymentStatus]{Items: make([]DeploymentStatus, len(rows.Items)), Cursors: rows.Cursors, Total: rows.Total, PageInfo: rows.PageInfo}
 	for i, x := range rows.Items {
-		if out.Items[i], err = e.deploymentStatus(ctx, repoID, x); err != nil {
-			return none, err
-		}
+		out.Items[i] = e.deploymentStatus(ctx, repoID, x)
 	}
 	return out, nil
 }
@@ -431,25 +398,17 @@ func (r *Reader) DeploymentStatus(ctx context.Context, v Viewer, repoID, deploym
 	if err != nil {
 		return DeploymentStatus{}, err
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (deploymentStatusRow, error) { return scanDeploymentStatusRow(rows.Scan) },
+	rows := statedb.All(e.db, func(rows *sql.Rows) (deploymentStatusRow, error) { return scanDeploymentStatusRow(rows.Scan) },
 		`SELECT `+deploymentStatusColumns+` FROM deployment_statuses s WHERE s.deployment_id = ? AND s.id = ? AND `+statusShown, deployment, id)
-	if err != nil {
-		return DeploymentStatus{}, err
-	}
 	if len(rows) == 0 {
 		return DeploymentStatus{}, fmt.Errorf("%w: deployment status %d", ErrNotFound, id)
 	}
-	return e.deploymentStatus(ctx, repoID, rows[0])
+	return e.deploymentStatus(ctx, repoID, rows[0]), nil
 }
 
-func (e *env) deploymentStatus(ctx context.Context, repoID int64, x deploymentStatusRow) (DeploymentStatus, error) {
+func (e *env) deploymentStatus(ctx context.Context, repoID int64, x deploymentStatusRow) DeploymentStatus {
 	s := x.s
-	s.RepoID, s.State = repoID, prdomain.DeploymentStatusState(x.state)
-	s.Description, s.EnvironmentURL, s.LogURL = optional(x.desc), optional(x.env), optional(x.log)
-	var err error
-	if s.CreatedAt, err = parseTime(x.at, "deployment status created_at", s.ID); err != nil {
-		return s, err
-	}
-	s.Creator, err = e.account(ctx, x.creator)
-	return s, err
+	s.RepoID = repoID
+	s.Creator = e.account(ctx, x.creator)
+	return s
 }

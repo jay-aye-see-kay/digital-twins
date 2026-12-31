@@ -56,10 +56,10 @@ func releaseFeature() feature {
 	return feature{
 		tables: releaseTables(),
 		writes: []change{
-			{statedb.Checked(checkReleaseCreated, applyReleaseCreated), none(statedb.Believed, releaseBumps)},
-			{statedb.Checked(checkReleaseEdited, applyReleaseEdited), none(statedb.Believed, releaseBumps)},
-			{statedb.Checked(checkReleasePublished, applyReleasePublished), none(statedb.Believed, releaseBumps)},
-			{statedb.Checked(checkReleaseDeleted, applyReleaseDeleted), none(statedb.Believed, releaseBumps)},
+			{statedb.Checked(checkReleaseCreated, applyReleaseCreated), none(orgdb.Believed, releaseBumps)},
+			{statedb.Checked(checkReleaseEdited, applyReleaseEdited), none(orgdb.Believed, releaseBumps)},
+			{statedb.Checked(checkReleasePublished, applyReleasePublished), none(orgdb.Believed, releaseBumps)},
+			{statedb.Checked(checkReleaseDeleted, applyReleaseDeleted), none(orgdb.Believed, releaseBumps)},
 		},
 	}
 }
@@ -133,7 +133,7 @@ func settleRelease(tx statedb.Tx, w write.Write, repo string, repoID, id int64, 
 // placeRelease puts a release on the commit it is of, and makes its tag if it
 // is published and the repository hasn't got it.
 func placeRelease(tx statedb.Tx, w write.Write, repo string, repoID, id int64, branch, tag, target string, draft bool) {
-	store := statedb.Must(loadStore(tx.Context(), tx, repoID))
+	store := loadStore(tx.DB, repoID)
 	c, tagged, err := prdomain.ReleaseCommit(store, branch, tag, target)
 	if err != nil {
 		panic(fmt.Sprintf("release %d: %v", id, err))
@@ -151,16 +151,11 @@ func settleLatest(tx statedb.Tx, repoID, explicit int64) {
 	current := explicit
 	all := statedb.All(tx.DB, func(rows *sql.Rows) (prdomain.ReleaseStanding, error) {
 		var s prdomain.ReleaseStanding
-		var at string
 		var latest bool
-		if err := rows.Scan(&s.ID, &s.Draft, &s.Prerelease, &at, &latest); err != nil {
-			return s, err
-		}
+		err := rows.Scan(&s.ID, &s.Draft, &s.Prerelease, statedb.ScanTime(&s.CreatedAt), &latest)
 		if latest && current == 0 {
 			current = s.ID
 		}
-		var err error
-		s.CreatedAt, err = parseTime(at, "release created_at", s.ID)
 		return s, err
 	}, `SELECT id, draft, prerelease, created_at, is_latest FROM releases WHERE repo_id = ? ORDER BY id`, repoID)
 	tx.ExecAll(`UPDATE releases SET is_latest = (id = ?1) WHERE repo_id = ?2 AND is_latest <> (id = ?1)`, prdomain.LatestRelease(current, all), repoID)
@@ -206,51 +201,30 @@ func (r Release) NodeID() string { return ids.NodeInRepo(ids.Release, r.RepoID, 
 const releaseColumns = `r.id, r.tag_name, r.target_commitish, r.name, r.body, r.draft, r.prerelease, r.is_latest, r.commit_sha, r.author_id, r.created_at, r.published_at, r.updated_at`
 
 type releaseRow struct {
-	r                Release
-	name, body       sql.NullString
-	author           int64
-	created, updated string
-	published        sql.NullString
+	r      Release
+	author int64
 }
 
 func scanReleaseRow(scan func(dest ...any) error) (releaseRow, error) {
 	var x releaseRow
 	r := &x.r
-	err := scan(&r.ID, &r.TagName, &r.TargetCommitish, &x.name, &x.body, &r.Draft, &r.Prerelease, &r.Latest, &r.CommitSHA, &x.author, &x.created, &x.published, &x.updated)
+	err := scan(&r.ID, &r.TagName, &r.TargetCommitish, &r.Name, &r.Body, &r.Draft, &r.Prerelease, &r.Latest, &r.CommitSHA, &x.author,
+		statedb.ScanTime(&r.CreatedAt), statedb.ScanMaybeTime(&r.PublishedAt), statedb.ScanTime(&r.UpdatedAt))
 	return x, err
 }
 
-func (e *env) release(ctx context.Context, repoID int64, x releaseRow) (Release, error) {
+func (e *env) release(ctx context.Context, repoID int64, x releaseRow) Release {
 	r := x.r
-	r.RepoID, r.Name, r.Body = repoID, optional(x.name), optional(x.body)
-	var err error
-	if r.CreatedAt, err = parseTime(x.created, "release created_at", r.ID); err != nil {
-		return Release{}, err
-	}
-	if r.UpdatedAt, err = parseTime(x.updated, "release updated_at", r.ID); err != nil {
-		return Release{}, err
-	}
-	if x.published.Valid {
-		at, err := parseTime(x.published.String, "release published_at", r.ID)
-		if err != nil {
-			return Release{}, err
-		}
-		r.PublishedAt = &at
-	}
-	if r.Author, err = e.account(ctx, x.author); err != nil {
-		return Release{}, err
-	}
-	return r, nil
+	r.RepoID = repoID
+	r.Author = e.account(ctx, x.author)
+	return r
 }
 
 // releaseEnv is checkEnv with whether the viewer sees the repository's
 // drafts: "Only users with push access will receive listings for draft
 // releases."
 func (r *Reader) releaseEnv(ctx context.Context, v Viewer, repoID int64) (*env, bool, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return nil, false, err
-	}
+	e := r.env(ctx, v)
 	rp, err := e.repo(ctx, repoID)
 	if err != nil {
 		return nil, false, err
@@ -286,15 +260,13 @@ func (r *Reader) Releases(ctx context.Context, v Viewer, repoID int64, order Rel
 	if !drafts {
 		spec.Where = append(spec.Where, `NOT r.draft`)
 	}
-	rows, err := statedb.Paginate(ctx, e.db, spec)
+	rows, err := statedb.Paginate(e.db, spec)
 	if err != nil {
 		return none, fmt.Errorf("list releases: %w", err)
 	}
 	out := statedb.Paged[Release]{Items: make([]Release, len(rows.Items)), Cursors: rows.Cursors, Total: rows.Total, PageInfo: rows.PageInfo}
 	for i, x := range rows.Items {
-		if out.Items[i], err = e.release(ctx, repoID, x); err != nil {
-			return none, err
-		}
+		out.Items[i] = e.release(ctx, repoID, x)
 	}
 	return out, nil
 }
@@ -307,15 +279,12 @@ func (r *Reader) releaseWhere(ctx context.Context, v Viewer, repoID int64, cond 
 	if err != nil {
 		return Release{}, err
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (releaseRow, error) { return scanReleaseRow(rows.Scan) },
+	rows := statedb.All(e.db, func(rows *sql.Rows) (releaseRow, error) { return scanReleaseRow(rows.Scan) },
 		`SELECT `+releaseColumns+` FROM releases r WHERE r.repo_id = ? AND `+cond+` ORDER BY r.draft, r.id LIMIT 1`, append([]any{repoID}, args...)...)
-	if err != nil {
-		return Release{}, err
-	}
 	if len(rows) == 0 || rows[0].r.Draft && !drafts {
 		return Release{}, fmt.Errorf("%w: release of repository %d", ErrNotFound, repoID)
 	}
-	return e.release(ctx, repoID, rows[0])
+	return e.release(ctx, repoID, rows[0]), nil
 }
 
 // Release is the repository's release with the ID.
@@ -352,19 +321,13 @@ func (r *Reader) LatestRelease(ctx context.Context, v Viewer, repoID int64) (Rel
 // ReleaseState is the release with the ID as it is, draft or not, whoever
 // asks: what a write did to it, for whoever tells of the write.
 func (r *Reader) ReleaseState(ctx context.Context, id int64) (Release, error) {
-	e, err := r.env(ctx, "")
-	if err != nil {
-		return Release{}, err
-	}
+	e := r.env(ctx, "")
 	var repoID int64
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (releaseRow, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (releaseRow, error) {
 		return scanReleaseRow(func(dest ...any) error { return rows.Scan(append(dest, &repoID)...) })
 	}, `SELECT `+releaseColumns+`, r.repo_id FROM releases r WHERE r.id = ?`, id)
-	if err != nil {
-		return Release{}, err
-	}
 	if len(rows) == 0 {
 		return Release{}, fmt.Errorf("%w: release %d", ErrNotFound, id)
 	}
-	return e.release(ctx, repoID, rows[0])
+	return e.release(ctx, repoID, rows[0]), nil
 }

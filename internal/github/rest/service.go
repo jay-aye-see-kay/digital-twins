@@ -87,10 +87,7 @@ func (s *service) user(ctx context.Context, x *exchange, v auth.Viewer, unauthDo
 	if err := x.requireAuth(v, unauthDocs); err != nil {
 		return orgdb.Account{}, err
 	}
-	kind, err := s.reader.ViewerKind(ctx, v)
-	if err != nil {
-		return orgdb.Account{}, fmt.Errorf("viewer: %w", err)
-	}
+	kind := s.reader.ViewerKind(ctx, v)
 	if kind != orgdb.KindUser {
 		return orgdb.Account{}, x.bot()
 	}

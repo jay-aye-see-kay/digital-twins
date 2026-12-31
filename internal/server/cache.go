@@ -61,10 +61,7 @@ func (c *sharedCache) serve(r *http.Request, buf *origin.Buffer, status int) err
 	if !ok {
 		return nil
 	}
-	s, err := c.twin.Settings(ctx)
-	if err != nil {
-		return fmt.Errorf("shared cache: %w", err)
-	}
+	s := c.twin.Settings(ctx)
 	if s.AnonymousCache == 0 {
 		return nil
 	}

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
@@ -72,12 +73,12 @@ func rowBump(table string, id int64) bump {
 // bumps nothing. rows runs after the write is applied, so it sees the new
 // state (a renamed label by its new name).
 type rule struct {
-	statedb.BumpRule
+	orgdb.BumpRule
 	rows func(tx statedb.Tx, p write.Payload) []bump
 }
 
 // none is a rule that bumps nothing.
-func none(status statedb.Status, why string) rule {
+func none(status orgdb.Status, why string) rule {
 	return rule{Bumps: "nothing", Status: status, Source: why}
 }
 
@@ -93,7 +94,7 @@ func pull(delayed bool, row string) rule {
 // write is on, at once.
 func issue(source string) rule {
 	return rule{
-		Bumps: "the issue", Status: statedb.Captured, Source: source,
+		Bumps: "the issue", Status: orgdb.Captured, Source: source,
 		rows: rowsOf(func(_ statedb.Tx, pe prdomain.IssueEvent) []bump {
 			repo, number := pe.Issue()
 			return []bump{pullBump(repo, number)}
@@ -126,8 +127,8 @@ func rowsOf[P write.Payload](f func(tx statedb.Tx, p P) []bump) func(statedb.Tx,
 //
 // Each feature declares its own write types' rules, beside their applies; this
 // is all of them, for the tests that observe each rule through the APIs.
-func BumpRules() map[write.Type]statedb.BumpRule {
-	out := map[write.Type]statedb.BumpRule{}
+func BumpRules() map[write.Type]orgdb.BumpRule {
+	out := map[write.Type]orgdb.BumpRule{}
 	for _, f := range features() {
 		for _, c := range f.writes {
 			out[c.Payload.WriteType()] = c.bumps.BumpRule
@@ -148,7 +149,7 @@ func runBumps(table map[write.Type]rule) func(statedb.Tx, write.Write) {
 		tx.ExecAll(settlePending, ts(w))
 		var delay time.Duration
 		if r.Delayed {
-			s := statedb.Must(consistency.Load(tx.Context(), tx))
+			s := consistency.Load(tx.DB)
 			delay = time.Duration(s.UpdatedAtDelay) * time.Second
 		}
 		lag := pushLag(tx, w)

@@ -53,10 +53,7 @@ func (s *service) ActionsGetGithubActionsDefaultWorkflowPermissionsRepository(ct
 	if err != nil {
 		return nil, err
 	}
-	now, err := s.reader.WorkflowPermissions(ctx, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("workflow permissions: %w", err)
-	}
+	now := s.reader.WorkflowPermissions(ctx, r.ID)
 	return workflowPermissions(now), nil
 }
 

@@ -69,9 +69,9 @@ func (r rows) Pull(repo string, number int) (is pullRow, ok bool) {
 func (r rows) Git(repo string) (store *gitmodel.Store) {
 	r.t.Helper()
 	id, _ := r.id(`SELECT id FROM repos WHERE full_name_key = ?`, repo)
-	if err := r.Rows.Ask(r.t.Context(), func(db statedb.DB) (err error) {
-		store, err = prdb.Store(db, id)
-		return err
+	if err := r.Rows.Ask(r.t.Context(), func(db statedb.DB) error {
+		store = prdb.Store(db, id)
+		return nil
 	}); err != nil {
 		r.t.Fatal(err)
 	}
@@ -80,11 +80,7 @@ func (r rows) Git(repo string) (store *gitmodel.Store) {
 
 func allRows[T any](r rows, scan func(row *sql.Rows) (T, error), query string, args ...any) []T {
 	r.t.Helper()
-	out, err := statedb.QueryAll(r.t.Context(), r.DB(), scan, query, args...)
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return out
+	return statedb.All(r.DB(), scan, query, args...)
 }
 
 // CheckSuites are those of a repository, by ID. The state that a workflow run's row has is what its

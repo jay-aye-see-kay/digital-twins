@@ -279,7 +279,7 @@ func (r *Reader) listRepos(ctx context.Context, v Viewer, q RepoQuery, extra []s
 	if timestamp {
 		spec.CheckKey = timeKey(q.Sort == SortPushed)
 	}
-	return paginate(ctx, r, spec)
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 func boolInt(b bool) int {

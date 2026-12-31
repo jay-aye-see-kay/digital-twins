@@ -39,7 +39,7 @@ const (
 // rule is a bump rule and the row it names. row is nil for a rule that
 // bumps nothing.
 type rule struct {
-	statedb.BumpRule
+	BumpRule
 	row func(tx statedb.Tx, p write.Payload) bump
 }
 
@@ -52,13 +52,13 @@ func rowOf[P write.Payload](f func(tx statedb.Tx, p P) bump) func(statedb.Tx, wr
 
 // none is a rule that bumps nothing, believed for the reason given.
 func none(why string) rule {
-	return rule{Bumps: bumpsNothing, Status: statedb.Believed, Source: why}
+	return rule{Bumps: bumpsNothing, Status: Believed, Source: why}
 }
 
 // on is a believed rule that bumps the one row f names.
 func on[P write.Payload](bumps, source string, f func(P) bump) rule {
 	return rule{
-		Bumps: bumps, Status: statedb.Believed, Source: source,
+		Bumps: bumps, Status: Believed, Source: source,
 		row: rowOf(func(_ statedb.Tx, p P) bump { return f(p) }),
 	}
 }
@@ -75,8 +75,8 @@ func on[P write.Payload](bumps, source string, f func(P) bump) rule {
 //
 // Each feature declares its own write types' rules, beside their applies; this
 // is all of them, for the tests that observe each rule through the APIs.
-func BumpRules() map[write.Type]statedb.BumpRule {
-	out := map[write.Type]statedb.BumpRule{}
+func BumpRules() map[write.Type]BumpRule {
+	out := map[write.Type]BumpRule{}
 	for _, f := range features() {
 		for _, c := range f.writes {
 			out[c.Payload.WriteType()] = c.bumps.BumpRule

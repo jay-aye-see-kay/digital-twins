@@ -37,10 +37,7 @@ func member() Family {
 			if err != nil {
 				return fmt.Errorf("%s: %w", c.event, err)
 			}
-			now, err := c.Orgs.UserGrants(ctx, p.User)
-			if err != nil {
-				return fmt.Errorf("%s: %w", c.event, err)
-			}
+			now := c.Orgs.UserGrants(ctx, p.User)
 			return c.Owe(ctx, Notice{Action: wasAdded, To: Repository(id), About: AboutMember{Login: p.User, Now: grantOn(now, id)}})
 		}),
 		orgdomain.TypeCollaboratorAdded: withheld(wasAdded, memberUninvited),
@@ -49,10 +46,7 @@ func member() Family {
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", c.event, err)
 			}
-			held, err := c.Orgs.UserGrants(ctx, p.User)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", c.event, err)
-			}
+			held := c.Orgs.UserGrants(ctx, p.User)
 			was := grantOn(held, id)
 			if was == p.Permission {
 				return nil, nil // the same again, which no API writes
@@ -98,15 +92,9 @@ func grantOn(grants []orgdb.GrantState, repo int64) orgdomain.Permission {
 // the user access of their own, or takes it, besides doing something else.
 func grantsMoved[P write.Payload](user func(*Cause, P) string) Rule {
 	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
-		was, err := c.Orgs.UserGrants(ctx, user(c, p))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", c.event, err)
-		}
+		was := c.Orgs.UserGrants(ctx, user(c, p))
 		return func(ctx context.Context) error {
-			now, err := c.Orgs.UserGrants(ctx, user(c, p))
-			if err != nil {
-				return fmt.Errorf("%s: %w", c.event, err)
-			}
+			now := c.Orgs.UserGrants(ctx, user(c, p))
 			for _, repo := range reposOnlyIn(was, now) {
 				if err := c.Owe(ctx, Notice{Action: wasRemoved, To: Repository(repo), Withheld: memberSwept}); err != nil {
 					return err

@@ -32,7 +32,7 @@ func mergeReached(tx statedb.Tx, w write.Write) {
 	if len(pulls) == 0 {
 		return
 	}
-	store := statedb.Must(loadStore(tx.Context(), tx, repo))
+	store := loadStore(tx.DB, repo)
 	tip, ok := store.Tip(branch)
 	if !ok {
 		panic(fmt.Sprintf("branch %q that moved has no tip", branch))

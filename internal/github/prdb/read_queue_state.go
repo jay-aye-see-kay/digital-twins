@@ -3,9 +3,9 @@ package prdb
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
 
 // QueueState is an entry of a merge queue as the webhook rules compare it, before an
@@ -22,25 +22,16 @@ type QueueState struct {
 
 // QueueStates are the entries of the merge queues of the repository "owner/name", by
 // branch and in each queue's order.
-func (r *Reader) QueueStates(ctx context.Context, repo string) ([]QueueState, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read merge queue states: %w", err)
-	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (QueueState, error) {
-		var (
-			x        QueueState
-			entry    prdomain.QueueEntry
-			enqueued string
-			group    groupColumns
-		)
-		if err := rows.Scan(&x.PullID, &x.Number, &x.Base, &enqueued, &group.commit, &group.parent, &group.built, &group.timedOut); err != nil {
-			return x, err
-		}
-		err := readQueued(&entry, enqueued, group)
+func (r *Reader) QueueStates(ctx context.Context, repo string) []QueueState {
+	return statedb.All(r.p.Read(ctx), func(rows *sql.Rows) (QueueState, error) {
+		var x QueueState
+		var entry prdomain.QueueEntry
+		var group groupColumns
+		err := rows.Scan(append([]any{&x.PullID, &x.Number, &x.Base}, group.columns()...)...)
+		group.into(&entry)
 		x.Group = entry.Group
 		return x, err
-	}, `SELECT p.id, p.number, p.base_branch, e.enqueued_at, `+groupSelect+`
+	}, `SELECT p.id, p.number, p.base_branch, `+groupSelect+`
 		FROM merge_queue_entries e JOIN pulls p ON p.id = e.pull_id JOIN repos r ON r.id = p.repo_id
 		WHERE r.full_name_key = ? ORDER BY p.base_branch, e.position`, key(repo))
 }
@@ -54,12 +45,8 @@ type QueueRemoval struct {
 
 // QueueRemovals are the pull requests that the write with the sequence had leave a
 // merge queue, in the order they went.
-func (r *Reader) QueueRemovals(ctx context.Context, seq int64) ([]QueueRemoval, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read merge queue removals: %w", err)
-	}
-	return queryAll(ctx, db, func(rows *sql.Rows) (QueueRemoval, error) {
+func (r *Reader) QueueRemovals(ctx context.Context, seq int64) []QueueRemoval {
+	return statedb.All(r.p.Read(ctx), func(rows *sql.Rows) (QueueRemoval, error) {
 		var x QueueRemoval
 		return x, rows.Scan(&x.PullID, &x.RepoID, &x.Number, &x.Reason)
 	}, `SELECT p.id, p.repo_id, p.number, e.state_reason

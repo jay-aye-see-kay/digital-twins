@@ -18,7 +18,7 @@ func teamFeature() feature {
 		writes: []change{
 			{statedb.Checked(checkTeamCreated, applyTeamCreated), none("creation sets it")},
 			{statedb.Checked(checkTeamChanged, applyTeamChanged), rule{
-				Bumps: "the team", Status: statedb.Believed, Source: "domain.md Teams: editing a team",
+				Bumps: "the team", Status: Believed, Source: "domain.md Teams: editing a team",
 				row: rowOf(func(tx statedb.Tx, c orgdomain.TeamChanged) bump {
 					slug := c.Team
 					if c.Name != nil { // the system runs after the rename

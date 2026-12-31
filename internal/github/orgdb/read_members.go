@@ -71,10 +71,7 @@ func (r *Reader) MembersFiltered(ctx context.Context, v Viewer, org string, role
 	if err := r.requireOrg(ctx, org); err != nil {
 		return statedb.Paged[Member]{}, err
 	}
-	seeAll, err := r.seesConcealedMembers(ctx, v, org)
-	if err != nil {
-		return statedb.Paged[Member]{}, err
-	}
+	seeAll := r.seesConcealedMembers(ctx, v, org)
 	return r.members(ctx, org, seeAll, role, tf, page)
 }
 
@@ -110,7 +107,7 @@ func (r *Reader) members(ctx context.Context, org string, seeAll bool, role orgd
 			return m, err
 		},
 	}
-	return paginate(ctx, r, spec)
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // PendingMembers lists the users invited to an organisation who haven't
@@ -126,10 +123,7 @@ func (r *Reader) PendingMembers(ctx context.Context, v Viewer, org string, page 
 	if err != nil {
 		return statedb.Paged[Account]{}, err
 	}
-	kind, err := r.ViewerKind(ctx, v)
-	if err != nil {
-		return statedb.Paged[Account]{}, err
-	}
+	kind := r.ViewerKind(ctx, v)
 	if kind == KindBot && !o.ViewerIsOwner {
 		return statedb.Paged[Account]{}, fmt.Errorf("%w: pending members of %q", ErrForbidden, org)
 	}
@@ -139,7 +133,7 @@ func (r *Reader) PendingMembers(ctx context.Context, v Viewer, org string, page 
 		ID: "m.user_id", Page: page,
 		Scan: scanAccount,
 	}
-	return paginate(ctx, r, spec)
+	return statedb.Paginate(r.db(ctx), spec)
 }
 
 // requireOrg is ErrNotFound unless the organisation exists.
@@ -151,11 +145,10 @@ func (r *Reader) requireOrg(ctx context.Context, org string) error {
 // seesConcealedMembers is true for an active member of the organisation, and
 // for an installation token of it with the members permission (AccessKey:
 // the token's own installation and permissions).
-func (r *Reader) seesConcealedMembers(ctx context.Context, v Viewer, org string) (bool, error) {
-	return value[bool](ctx, r.db, `SELECT
+func (r *Reader) seesConcealedMembers(ctx context.Context, v Viewer, org string) bool {
+	return statedb.One[bool](r.db(ctx), `SELECT
 		EXISTS (SELECT 1 FROM memberships m JOIN actors u ON u.id = m.user_id
 			WHERE m.org_id = `+orgByLogin+` AND m.state = 'active' AND u.login_key = ? AND u.kind = 'User')
 		OR EXISTS (SELECT 1 FROM viewer_installations vi
-			WHERE vi.viewer_key = ? AND vi.org_id = `+orgByLogin+` AND vi.name = 'members')`,
-		key(org), key(string(v)), AccessKey(ctx, v), key(org))
+			WHERE vi.viewer_key = ? AND vi.org_id = `+orgByLogin+` AND vi.name = 'members')`, key(org), key(string(v)), AccessKey(ctx, v), key(org))
 }

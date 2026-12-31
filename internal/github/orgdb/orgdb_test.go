@@ -246,7 +246,7 @@ func TestEveryBumpRuleSaysWhy(t *testing.T) {
 		switch {
 		case r.Bumps == "" || r.Source == "":
 			t.Errorf("%s: rule %+v says neither what it bumps nor where it comes from", typ, r)
-		case !slices.Contains([]statedb.Status{statedb.Known, statedb.Captured, statedb.Observed, statedb.Believed}, r.Status):
+		case !slices.Contains([]orgdb.Status{orgdb.Known, orgdb.Captured, orgdb.Observed, orgdb.Believed}, r.Status):
 			t.Errorf("%s: rule has status %q", typ, r.Status)
 		}
 	}
@@ -333,9 +333,7 @@ func TestSettingsChange(t *testing.T) {
 		t.Errorf("repo settings = %+v, want %+v", repo, wantRepo)
 	}
 	var branch string
-	if err := w.DB().QueryRowContext(context.Background(), `SELECT default_branch FROM repos`).Scan(&branch); err != nil {
-		t.Fatal(err)
-	}
+	w.DB().Row(`SELECT default_branch FROM repos`, nil, &branch)
 	if branch != trunk {
 		t.Errorf("default branch = %q, want the organisation's %q", branch, trunk)
 	}
@@ -345,9 +343,7 @@ func TestSettingsChange(t *testing.T) {
 func (w *world) settings(query string, v any) {
 	w.t.Helper()
 	var raw string
-	if err := w.DB().QueryRowContext(context.Background(), query).Scan(&raw); err != nil {
-		w.t.Fatal(err)
-	}
+	w.DB().Row(query, nil, &raw)
 	if err := json.Unmarshal([]byte(raw), v); err != nil {
 		w.t.Fatal(err)
 	}
@@ -356,14 +352,10 @@ func (w *world) settings(query string, v any) {
 func TestDerivedOrgState(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
 	w := newWorld(t, time.Second).base()
 	counts := func() (pub, priv, seats int) {
 		t.Helper()
-		err := w.DB().QueryRowContext(ctx, `SELECT public_repos, private_repos, filled_seats FROM orgs`).Scan(&pub, &priv, &seats) //nolint:contextcheck // a test
-		if err != nil {
-			t.Fatal(err)
-		}
+		w.DB().Row(`SELECT public_repos, private_repos, filled_seats FROM orgs`, nil, &pub, &priv, &seats)
 		return pub, priv, seats
 	}
 	if pub, priv, seats := counts(); pub != 1 || priv != 1 || seats != 2 {
@@ -384,14 +376,11 @@ func TestDerivedOrgState(t *testing.T) {
 func TestUpdatedAtBumps(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
 	w := newWorld(t, time.Second).base()
 	updated := func(table, where, val string) string {
 		t.Helper()
 		var s string
-		if err := w.DB().QueryRowContext(ctx, `SELECT updated_at FROM `+table+` WHERE `+where+` = ?`, val).Scan(&s); err != nil { //nolint:contextcheck // a test
-			t.Fatal(err)
-		}
+		w.DB().Row(`SELECT updated_at FROM `+table+` WHERE `+where+` = ?`, []any{val}, &s)
 		return s
 	}
 	created := updated("actors", "login_key", "acme")
@@ -545,10 +534,7 @@ func TestRemovedCollaboratorUnstars(t *testing.T) {
 	}
 	counts := func() (int, int) {
 		t.Helper()
-		stars, subscribers, err := rd.StarCounts(ctx, repo.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
+		stars, subscribers := rd.StarCounts(ctx, repo.ID)
 		return stars, subscribers
 	}
 	beforeStars, beforeSubs := counts()
@@ -577,13 +563,13 @@ func TestGoingPrivateTakesStars(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stars, subs, err := rd.StarCounts(ctx, repo.ID); err != nil || stars == 0 || subs == 0 {
-		t.Fatalf("before: %d stars, %d subscribers, %v", stars, subs, err)
+	if stars, subs := rd.StarCounts(ctx, repo.ID); stars == 0 || subs == 0 {
+		t.Fatalf("before: %d stars, %d subscribers", stars, subs)
 	}
 	for _, v := range []orgdomain.Visibility{orgdomain.Private, orgdomain.Public} {
 		w.do("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: v})
-		if stars, subs, err := rd.StarCounts(ctx, repo.ID); err != nil || stars != 0 || subs != 0 {
-			t.Errorf("made %s: %d stars, %d subscribers, %v", v, stars, subs, err)
+		if stars, subs := rd.StarCounts(ctx, repo.ID); stars != 0 || subs != 0 {
+			t.Errorf("made %s: %d stars, %d subscribers", v, stars, subs)
 		}
 	}
 	if s, err := rd.ViewerSubscription(ctx, "dave", "acme/web"); err != nil || s == nil {
@@ -607,13 +593,10 @@ func TestBlockTakesStars(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stars, _, err := rd.StarCounts(ctx, repo.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	stars, _ := rd.StarCounts(ctx, repo.ID)
 	w.do("alice", orgdomain.UserBlocked{Blocker: "acme", User: "dave"})
-	if after, _, err := rd.StarCounts(ctx, repo.ID); err != nil || after != stars-1 {
-		t.Errorf("stars after the block: %d, %v; want %d", after, err, stars-1)
+	if after, _ := rd.StarCounts(ctx, repo.ID); after != stars-1 {
+		t.Errorf("stars after the block: %d; want %d", after, stars-1)
 	}
 	if s, err := rd.ViewerSubscription(ctx, "dave", "acme/web"); err != nil || s != nil {
 		t.Errorf("dave's subscription after the block: %v, %v; want none", s, err)
@@ -637,7 +620,7 @@ func TestCountsAreWhatTheRowsSay(t *testing.T) {
 	w := newWorld(t, time.Second)
 	for i, s := range slices.Concat(baseSteps(), story()) {
 		w.do(s.actor, s.p)
-		w.checkCounts(t.Context(), w.DB(), i+1, s.p)
+		w.checkCounts(w.DB(), i+1, s.p)
 	}
 }
 
@@ -646,22 +629,16 @@ func str(r *sql.Rows) (string, error) {
 	return s, r.Scan(&s)
 }
 
-func (w *world) checkCounts(ctx context.Context, db statedb.ReadDB, step int, p write.Payload) {
+func (w *world) checkCounts(db statedb.DB, step int, p write.Payload) {
 	w.t.Helper()
 	// org counts, from the base rows, grouped in Go.
 	type count struct{ pub, priv, seats int }
 	counts := map[string]*count{}
-	orgs, err := statedb.QueryAll(ctx, db, str, `SELECT a.login FROM orgs o JOIN actors a ON a.id = o.actor_id`)
-	if err != nil {
-		w.t.Fatal(err)
-	}
+	orgs := statedb.All(db, str, `SELECT a.login FROM orgs o JOIN actors a ON a.id = o.actor_id`)
 	for _, o := range orgs {
 		counts[o] = &count{}
 	}
-	owned, err := statedb.QueryAll(ctx, db, str, `SELECT o.login || '|' || r.visibility FROM repos r JOIN actors o ON o.id = r.owner_id`)
-	if err != nil {
-		w.t.Fatal(err)
-	}
+	owned := statedb.All(db, str, `SELECT o.login || '|' || r.visibility FROM repos r JOIN actors o ON o.id = r.owner_id`)
 	for _, row := range owned {
 		login, vis, _ := strings.Cut(row, "|")
 		if c := counts[login]; c != nil {
@@ -672,18 +649,12 @@ func (w *world) checkCounts(ctx context.Context, db statedb.ReadDB, step int, p 
 			}
 		}
 	}
-	seats, err := statedb.QueryAll(ctx, db, str, `SELECT o.login FROM memberships m JOIN actors o ON o.id = m.org_id WHERE m.state IN ('active', 'pending')`)
-	if err != nil {
-		w.t.Fatal(err)
-	}
+	seats := statedb.All(db, str, `SELECT o.login FROM memberships m JOIN actors o ON o.id = m.org_id WHERE m.state IN ('active', 'pending')`)
 	for _, login := range seats {
 		counts[login].seats++
 	}
-	stored, err := statedb.QueryAll(ctx, db, str, `SELECT a.login || '|' || o.public_repos || '|' || o.private_repos || '|' || o.filled_seats
+	stored := statedb.All(db, str, `SELECT a.login || '|' || o.public_repos || '|' || o.private_repos || '|' || o.filled_seats
 		FROM orgs o JOIN actors a ON a.id = o.actor_id`)
-	if err != nil {
-		w.t.Fatal(err)
-	}
 	for _, row := range stored {
 		parts := strings.Split(row, "|")
 		c := counts[parts[0]]

@@ -271,65 +271,33 @@ const (
 )
 
 // Reader reads the organisation domain from a state, at the clock's now.
-type Reader struct{ db now }
+type Reader struct{ p *statedb.State }
 
-// NewReader returns a reader of p, which must be bound to a clock
-// (State.Bind) or every read fails with statedb.ErrUnbound.
-func NewReader(p *statedb.State) *Reader { return &Reader{now{p}} }
+// NewReader returns a reader of p, which must be bound to a clock (State.Bind).
+func NewReader(p *statedb.State) *Reader { return &Reader{p} }
 
-// now is a state as reads see it: each query of it is a State.Read.
-type now struct{ p *statedb.State }
-
-// QueryContext implements statedb.Querier.
-func (n now) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	db, err := n.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("org state: %w", err)
-	}
-	return db.QueryContext(ctx, query, args...)
-}
+// db is the state as it is now.
+func (r *Reader) db(ctx context.Context) statedb.DB { return r.p.Read(ctx) }
 
 // scanFunc scans a row, as sql.Rows.Scan does.
 type scanFunc = func(dest ...any) error
 
 // lookup is the one row of a query, or ErrNotFound, which says what there is none of.
-func lookup[T any](ctx context.Context, db statedb.Querier, what string, scan func(scan scanFunc) (T, error), query string, args ...any) (T, error) {
-	var none T
-	rows, err := queryAll(ctx, db, byRow(scan), query, args...)
-	if err != nil {
-		return none, err
-	}
+func lookup[T any](db statedb.DB, what string, scan func(scan scanFunc) (T, error), query string, args ...any) (T, error) {
+	rows := statedb.All(db, byRow(scan), query, args...)
 	if len(rows) == 0 {
-		return none, fmt.Errorf("%w: %s", ErrNotFound, what)
+		return *new(T), fmt.Errorf("%w: %s", ErrNotFound, what)
 	}
 	return rows[0], nil
 }
 
-// byRow is a scan of statedb.Spec's kind, for queryAll.
+// byRow is a scan of statedb.Spec's kind, for statedb.All.
 func byRow[T any](scan func(scan scanFunc) (T, error)) func(*sql.Rows) (T, error) {
 	return func(rows *sql.Rows) (T, error) { return scan(rows.Scan) }
 }
 
-// value is the one value of a query that always has a row.
-func value[T any](ctx context.Context, db statedb.Querier, query string, args ...any) (T, error) {
-	v, err := lookup(ctx, db, "a value", scanValue[T], query, args...)
-	if errors.Is(err, ErrNotFound) {
-		return v, fmt.Errorf("%w: a query that always has a row had none", statedb.ErrFault)
-	}
-	return v, err
-}
-
 // scanValue scans a row that has one column.
 func scanValue[T any](scan scanFunc) (v T, err error) { return v, scan(&v) }
-
-// paginate is a page of what spec lists.
-func paginate[T any](ctx context.Context, r *Reader, spec statedb.Spec[T]) (statedb.Paged[T], error) {
-	page, err := statedb.Paginate(ctx, r.db, spec)
-	if err != nil {
-		return statedb.Paged[T]{}, fmt.Errorf("org state: %w", err)
-	}
-	return page, nil
-}
 
 // repoFrom joins the viewer's permission row on a repository r, and
 // repoVisible keeps the rows the viewer can see: public, or with a row. The
@@ -401,14 +369,14 @@ func ViewerKey(v Viewer) string { return key(string(v)) }
 // Repo returns the repository "owner/name" as the viewer sees it, or
 // ErrNotFound if there is none or the viewer can't read it.
 func (r *Reader) Repo(ctx context.Context, v Viewer, fullName string) (Repo, error) {
-	return lookup(ctx, r.db, fmt.Sprintf("repository %q", fullName), scanRepo,
+	return lookup(r.db(ctx), fmt.Sprintf("repository %q", fullName), scanRepo,
 		`SELECT `+repoColumns+repoFrom+` WHERE r.full_name_key = ? AND`+repoVisible, AccessKey(ctx, v), key(fullName))
 }
 
 // RepoByID returns the repository with the database ID, as the viewer sees
 // it, or ErrNotFound if there is none or the viewer can't read it.
 func (r *Reader) RepoByID(ctx context.Context, v Viewer, id int64) (Repo, error) {
-	return lookup(ctx, r.db, fmt.Sprintf("repository %d", id), scanRepo,
+	return lookup(r.db(ctx), fmt.Sprintf("repository %d", id), scanRepo,
 		`SELECT `+repoColumns+repoFrom+` WHERE r.id = ? AND`+repoVisible, AccessKey(ctx, v), id)
 }
 

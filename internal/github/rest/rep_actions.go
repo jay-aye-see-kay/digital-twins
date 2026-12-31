@@ -48,15 +48,10 @@ func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer
 	if err != nil {
 		return nil, fmt.Errorf("workflow run head commit: %w", err)
 	}
-	actor, err := s.reader.AccountByID(ctx, suite.TriggerActorID, orgdb.KindUser, orgdb.KindBot)
-	if err != nil {
-		return nil, fmt.Errorf("workflow run actor: %w", err)
-	}
+	actor := s.reader.AccountOf(ctx, suite.TriggerActorID)
 	asked := actor
 	if run.TriggeringActorID != suite.TriggerActorID {
-		if asked, err = s.reader.AccountByID(ctx, run.TriggeringActorID, orgdb.KindUser, orgdb.KindBot); err != nil {
-			return nil, fmt.Errorf("workflow run triggering actor: %w", err)
-		}
+		asked = s.reader.AccountOf(ctx, run.TriggeringActorID)
 	}
 	prs := make([]*obj, 0, len(pulls))
 	for _, p := range pulls {

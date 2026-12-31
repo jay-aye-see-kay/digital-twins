@@ -97,14 +97,14 @@ func (w *Twin) RedoEach(writes []write.Write, each func(wr write.Write)) {
 // Git is a repository's git store.
 func (w *Twin) Git(repo string) (store *gitmodel.Store) {
 	w.T.Helper()
-	if err := w.Rows.Ask(context.Background(), func(db statedb.DB) (err error) {
+	if err := w.Rows.Ask(context.Background(), func(db statedb.DB) error {
 		var id int64
 		if !db.Get(`SELECT id FROM repos WHERE full_name_key = ?`, []any{orgdomain.Fold(repo)}, &id) {
 			store = gitmodel.NewStore()
 			return nil
 		}
-		store, err = prdb.Store(db, id)
-		return err
+		store = prdb.Store(db, id)
+		return nil
 	}); err != nil {
 		w.T.Fatal(err)
 	}

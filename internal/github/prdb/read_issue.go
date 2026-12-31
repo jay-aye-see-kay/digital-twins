@@ -164,26 +164,14 @@ func (e *env) issue(ctx context.Context, x issueRow) (Issue, error) {
 	if is.Repository, err = e.repo(ctx, is.RepoID); err != nil {
 		return Issue{}, err
 	}
-	if is.Author, err = e.account(ctx, x.authorID); err != nil {
-		return Issue{}, err
-	}
-	if is.ClosedBy, err = e.optionalAccount(ctx, x.closedID); err != nil {
-		return Issue{}, err
-	}
-	if is.Editor, err = e.optionalAccount(ctx, x.editorID); err != nil {
-		return Issue{}, err
-	}
+	is.Author = e.account(ctx, x.authorID)
+	is.ClosedBy = e.optionalAccount(ctx, x.closedID)
+	is.Editor = e.optionalAccount(ctx, x.editorID)
 	if x.milestoneID.Valid {
-		m, err := e.milestone(ctx, x.milestoneID.Int64)
-		if err != nil {
-			return Issue{}, err
-		}
+		m := e.milestone(ctx, x.milestoneID.Int64)
 		is.Milestone = &m
 	}
-	assoc, err := e.associations(ctx, is.RepoID, []int64{x.authorID})
-	if err != nil {
-		return Issue{}, err
-	}
+	assoc := e.associations(ctx, is.RepoID, []int64{x.authorID})
 	is.AuthorAssociation = assoc[x.authorID]
 	return is, nil
 }
@@ -202,15 +190,9 @@ func (r *Reader) IssueByID(ctx context.Context, v Viewer, id int64) (Issue, erro
 }
 
 func (r *Reader) oneIssue(ctx context.Context, v Viewer, cond, what string, args ...any) (Issue, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Issue{}, err
-	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (issueRow, error) { return scanIssue(rows.Scan) },
+	e := r.env(ctx, v)
+	rows := statedb.All(e.db, func(rows *sql.Rows) (issueRow, error) { return scanIssue(rows.Scan) },
 		`SELECT `+issueColumns+` `+issueFrom+` WHERE `+orgdb.RepoVisible+` AND `+cond, append([]any{orgdb.AccessKey(ctx, v)}, args...)...)
-	if err != nil {
-		return Issue{}, err
-	}
 	if len(rows) == 0 {
 		return Issue{}, fmt.Errorf("%w: %s", ErrNotFound, what)
 	}
@@ -259,10 +241,7 @@ func (r *Reader) IssuesIn(ctx context.Context, v Viewer, scope IssueScope, q Pul
 	if q.Base != "" || q.Head != "" || q.HeadOwner != "" {
 		return statedb.Paged[Issue]{}, fmt.Errorf("%w: base, head and head owner filter pull requests, not issues", orgdb.ErrFilter)
 	}
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return statedb.Paged[Issue]{}, err
-	}
+	e := r.env(ctx, v)
 	filters, filterArgs := q.filters()
 	conds := []string{orgdb.RepoVisible}
 	args := []any{orgdb.AccessKey(ctx, v)}
@@ -297,10 +276,11 @@ func (r *Reader) IssuesIn(ctx context.Context, v Viewer, scope IssueScope, q Pul
 		Select: issueColumns, From: issueFrom, Where: append(conds, filters...), Args: append(args, filterArgs...), ID: "i.id",
 		Descending: q.Descending, Page: q.Page, Scan: scanIssue,
 	}
+	var err error
 	if spec.Key, spec.CheckKey, err = q.Sort.key(); err != nil {
 		return statedb.Paged[Issue]{}, err
 	}
-	page, err := statedb.Paginate(ctx, e.db, spec)
+	page, err := statedb.Paginate(e.db, spec)
 	if err != nil {
 		return statedb.Paged[Issue]{}, fmt.Errorf("list issues: %w", err)
 	}
@@ -331,18 +311,15 @@ func (s PullSort) key() (string, func(string) bool, error) {
 // requireIssue checks the viewer can read the issue and returns its
 // reference. Every read of something on an issue starts here.
 func (e *env) requireIssue(ctx context.Context, issueID int64) (IssueRef, error) {
-	return kept(&e.issueRefs, issueID, func() (IssueRef, error) { return e.readIssueRef(ctx, issueID) })
+	return found(&e.issueRefs, issueID, func() (IssueRef, error) { return e.readIssueRef(ctx, issueID) })
 }
 
 func (e *env) readIssueRef(ctx context.Context, issueID int64) (IssueRef, error) {
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (IssueRef, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (IssueRef, error) {
 		var ref IssueRef
 		return ref, rows.Scan(&ref.ID, &ref.RepoID, &ref.Repo, &ref.Number, &ref.PullID)
 	}, `SELECT i.id, i.repo_id, o.login || '/' || r.name, i.number, COALESCE(i.pull_id, 0) `+issueFrom+` WHERE `+orgdb.RepoVisible+` AND i.id = ?`,
 		orgdb.AccessKey(ctx, e.v), issueID)
-	if err != nil {
-		return IssueRef{}, err
-	}
 	if len(rows) == 0 {
 		return IssueRef{}, fmt.Errorf("%w: issue %d", ErrNotFound, issueID)
 	}

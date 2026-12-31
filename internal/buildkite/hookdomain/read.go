@@ -49,7 +49,7 @@ const ofOrganization = `s.organization_id = ?`
 func Services(db statedb.DB, organization int64, page statedb.PageArgs) (statedb.Paged[NotificationService], error) {
 	s := servicesWhere([]string{ofOrganization}, organization)
 	s.Page = page
-	return statedb.Paginate(db.Context(), db, s)
+	return statedb.Paginate(db, s)
 }
 
 // ServiceByUUID is an organisation's service with a UUID.

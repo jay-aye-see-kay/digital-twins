@@ -2,7 +2,6 @@ package twin
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"slices"
 
@@ -18,7 +17,7 @@ type FaultRule struct {
 
 // FaultMatcher is what an origin needs of the twin for its fault rules.
 type FaultMatcher interface {
-	MatchFault(ctx context.Context, req faults.Request) (*faults.InForce, error)
+	MatchFault(ctx context.Context, req faults.Request) *faults.InForce
 }
 
 var _ FaultMatcher = (*Twin)(nil)
@@ -27,34 +26,27 @@ var _ FaultMatcher = (*Twin)(nil)
 // rule that faults it, if any (faults.Count). Only call it inside Exclusive,
 // once per request, the API's or a registry's, before the handler: the counts are in the order the twin
 // serialises requests, which is what makes the same script give the same answers.
-func (t *Twin) MatchFault(ctx context.Context, req faults.Request) (*faults.InForce, error) {
-	rules, err := t.faults.Rules(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("match faults: %w", err)
-	}
-	return t.countFault(rules, req), nil
+func (t *Twin) MatchFault(ctx context.Context, req faults.Request) *faults.InForce {
+	return t.countFault(faults.Rules(t.state.Read(ctx)), req)
 }
 
 // QueryFaults is MatchFault for a GraphQL query. bySize, to be called once the
 // query has run, counts it against the size rules by how many nodes its answer
 // has, and returns the one that faults it, if any; it is nil if no such rule
 // could match the query, so that nobody need count its nodes.
-func (t *Twin) QueryFaults(ctx context.Context, req faults.Request) (fired *faults.InForce, bySize func(nodes int64) *faults.InForce, err error) {
-	rules, err := t.faults.Rules(ctx)
-	if err != nil {
-		return nil, nil, fmt.Errorf("match faults: %w", err)
-	}
+func (t *Twin) QueryFaults(ctx context.Context, req faults.Request) (fired *faults.InForce, bySize func(nodes int64) *faults.InForce) {
+	rules := faults.Rules(t.state.Read(ctx))
 	fired = t.countFault(rules, req)
 	most := int64(math.MaxInt64)
 	sized := req
 	sized.Nodes = &most
 	if !slices.ContainsFunc(rules, func(r faults.InForce) bool { return r.Matches(sized) }) {
-		return fired, nil, nil
+		return fired, nil
 	}
 	return fired, func(nodes int64) *faults.InForce {
 		sized.Nodes = &nodes
 		return t.countFault(rules, sized)
-	}, nil
+	}
 }
 
 // FaultFired counts a call that a graphql_error rule faulted: its error is in
@@ -78,17 +70,12 @@ func (t *Twin) countFault(rules []faults.InForce, req faults.Request) (fired *fa
 
 // Faults lists the fault rules in force, oldest first, with what each has
 // done. Only use it inside Exclusive.
-func (t *Twin) Faults(ctx context.Context) ([]FaultRule, error) {
-	rules, err := t.faults.Rules(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list faults: %w", err)
+func (t *Twin) Faults(ctx context.Context) []FaultRule {
+	db := t.state.Read(ctx)
+	rules := faults.Rules(db)
+	out := make([]FaultRule, len(rules))
+	for i, r := range rules {
+		out[i] = FaultRule{InForce: r, Hits: faults.HitsOf(db, r.ID)}
 	}
-	out := make([]FaultRule, 0, len(rules))
-	err = t.Ask(ctx, func(db statedb.DB) error {
-		for _, r := range rules {
-			out = append(out, FaultRule{InForce: r, Hits: faults.HitsOf(db, r.ID)})
-		}
-		return nil
-	})
-	return out, err
+	return out
 }

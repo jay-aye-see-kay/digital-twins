@@ -53,7 +53,7 @@ func (t Token) Has(scopes []string) bool {
 // Page is a page of a listing that has no cursor, which alone can be wrong.
 func Page[T any](db statedb.DB, s statedb.Spec[T], page statedb.PageArgs) statedb.Paged[T] {
 	s.Page = page
-	return statedb.Must(statedb.Paginate(db.Context(), db, s))
+	return statedb.Must(statedb.Paginate(db, s))
 }
 
 // First is the first of a listing, and whether there is any.

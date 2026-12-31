@@ -432,10 +432,7 @@ func (s *service) checkAssignees(ctx context.Context, x *exchange, r orgdb.Repo,
 	if len(logins) == 0 {
 		return nil
 	}
-	bad, err := s.pulls.Unassignable(ctx, r.ID, logins)
-	if err != nil {
-		return fmt.Errorf("assignable: %w", err)
-	}
+	bad := s.pulls.Unassignable(ctx, r.ID, logins)
 	switch {
 	case len(bad) == 0:
 		return nil

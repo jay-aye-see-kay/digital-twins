@@ -64,10 +64,7 @@ func (m mutationResolver) UpdateTeamsRepository(ctx context.Context, input model
 			continue
 		}
 		teams = append(teams, t)
-		own, err := m.r.reader.TeamGrant(ctx, t, repo.ID)
-		if err != nil {
-			return nil, fmt.Errorf("twin: %w", err)
-		}
+		own := m.r.reader.TeamGrant(ctx, t, repo.ID)
 		if own != perm {
 			slugs = append(slugs, t.Slug)
 		}

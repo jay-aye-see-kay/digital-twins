@@ -32,10 +32,7 @@ func membership() Family {
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", c.event, err)
 			}
-			seats, err := c.Orgs.TeamSeats(ctx, p.Org)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", c.event, err)
-			}
+			seats := c.Orgs.TeamSeats(ctx, p.Org)
 			if slices.Contains(seats, orgdb.TeamSeat{Team: team.ID, User: user.ID}) {
 				return nil, nil // another role
 			}
@@ -64,15 +61,9 @@ func membership() Family {
 func seatsMoved[P write.Payload](of func(P) string) Rule {
 	return before(func(ctx context.Context, c *Cause, p P) (After, error) {
 		org := of(p)
-		was, err := c.Orgs.TeamSeats(ctx, org)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", c.event, err)
-		}
+		was := c.Orgs.TeamSeats(ctx, org)
 		return func(ctx context.Context) error {
-			now, err := c.Orgs.TeamSeats(ctx, org)
-			if err != nil {
-				return fmt.Errorf("%s: %w", c.event, err)
-			}
+			now := c.Orgs.TeamSeats(ctx, org)
 			for _, moved := range []struct {
 				action  string
 				in, out []orgdb.TeamSeat

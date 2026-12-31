@@ -1,12 +1,12 @@
 package webhook
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 )
@@ -23,17 +23,9 @@ type disorder struct {
 }
 
 // disturbed are deliveries just derived, each disturbed by what is in force.
-func (o *Outbox) disturbed(ctx context.Context, calls []outbox.Call) ([]outbox.Call, error) {
-	rules, err := o.rules.Rules(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("faults of webhook deliveries: %w", err)
-	}
-	s, err := o.settings.Settings(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("delay of webhook deliveries: %w", err)
-	}
-	in := disorder{rules: rules, delay: time.Duration(s.WebhookDelay) * time.Second}
-	err = o.state.Joined(func(tx statedb.Tx) error {
+func (o *Outbox) disturbed(calls []outbox.Call) ([]outbox.Call, error) {
+	err := o.state.Joined(func(tx statedb.Tx) (err error) {
+		in := disorder{rules: faults.Rules(tx.DB), delay: time.Duration(consistency.Load(tx.DB).WebhookDelay) * time.Second}
 		for i := range calls {
 			if calls[i], err = disturb(tx, calls[i], in); err != nil {
 				return err

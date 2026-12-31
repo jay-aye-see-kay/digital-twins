@@ -1,7 +1,6 @@
 package statedb
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -110,16 +109,12 @@ type Spec[T any] struct {
 // more than the page, and HasPrevious is whether After was given without
 // Before; backward, HasPrevious is whether the window holds more than the
 // page, and HasNext is whether Before was given without After.
-func Paginate[T any](ctx context.Context, q Querier, s Spec[T]) (Paged[T], error) {
+func Paginate[T any](db DB, s Spec[T]) (Paged[T], error) {
 	if s.Page.Size < 0 {
 		return Paged[T]{}, fmt.Errorf("%w: %d", ErrPageSize, s.Page.Size)
 	}
 	if p := s.Page; p.Offset < 0 || (p.Offset > 0 && (p.Backward || p.After != "" || p.Before != "")) {
 		return Paged[T]{}, fmt.Errorf("%w: offset %d with backward %v, after %q, before %q", ErrPageArgs, p.Offset, p.Backward, p.After, p.Before)
-	}
-	total, sum, err := count(ctx, q, s)
-	if err != nil {
-		return Paged[T]{}, err
 	}
 	query, args, err := s.statement()
 	if err != nil {
@@ -130,7 +125,7 @@ func Paginate[T any](ctx context.Context, q Querier, s Spec[T]) (Paged[T], error
 		key, key2 string
 		id        int64
 	}
-	rows, err := QueryAll(ctx, q, func(r *sql.Rows) (row, error) {
+	rows := All(db, func(r *sql.Rows) (row, error) {
 		var out row
 		v, err := s.Scan(func(dest ...any) error {
 			dest = append(dest, &out.key)
@@ -142,11 +137,13 @@ func Paginate[T any](ctx context.Context, q Querier, s Spec[T]) (Paged[T], error
 		out.v = v
 		return out, err
 	}, query, args...)
-	if err != nil {
-		return Paged[T]{}, err
-	}
 
 	more := len(rows) > s.Page.Size
+	// A page that has all there is says how many that is.
+	total, sum := s.Page.Offset+len(rows), 0
+	if more || s.Page.After != "" || s.Page.Before != "" || s.Page.Offset > 0 && len(rows) == 0 || s.Sum != "" {
+		total, sum = count(db, s)
+	}
 	if more {
 		rows = rows[:s.Page.Size]
 	}
@@ -242,20 +239,13 @@ func (s Spec[T]) keysSuit(c Cursor) bool {
 }
 
 // count is the size of the whole listing: the base conditions, no cursors.
-func count[T any](ctx context.Context, q Querier, s Spec[T]) (total, sum int, err error) {
+func count[T any](db DB, s Spec[T]) (total, sum int) {
 	sumExpr := "0"
 	if s.Sum != "" {
 		sumExpr = "COALESCE(SUM(" + s.Sum + "), 0)"
 	}
-	type counts struct{ n, sum int }
-	c, err := QueryAll(ctx, q, func(r *sql.Rows) (counts, error) {
-		var c counts
-		return c, r.Scan(&c.n, &c.sum)
-	}, "SELECT COUNT(*), "+sumExpr+" "+s.From+where(s.Where), s.Args...)
-	if err != nil {
-		return 0, 0, err
-	}
-	return c[0].n, c[0].sum, nil
+	db.Row("SELECT COUNT(*), "+sumExpr+" "+s.From+where(s.Where), s.Args, &total, &sum)
+	return total, sum
 }
 
 func where(conds []string) string {

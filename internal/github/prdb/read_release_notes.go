@@ -35,23 +35,16 @@ func (r *Reader) MergedPulls(ctx context.Context, v Viewer, repoID int64) ([]Mer
 		id     int64
 		author int64
 	}
-	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
+	rows := statedb.All(e.db, func(rows *sql.Rows) (row, error) {
 		var x row
 		return x, rows.Scan(&x.id, &x.p.Number, &x.p.Title, &x.author, &x.p.MergeCommit, statedb.ScanTime(&x.p.MergedAt))
 	}, `SELECT i.id, p.number, i.title, i.author_id, p.merge_commit_sha, p.merged_at FROM pulls p JOIN issues i ON i.pull_id = p.id
 		WHERE p.repo_id = ? AND p.merged_at IS NOT NULL AND p.merge_commit_sha IS NOT NULL ORDER BY p.merged_at, p.number`, repoID)
-	if err != nil {
-		return nil, err
-	}
 	out, authors := make([]MergedPull, len(rows)), map[int64]bool{}
 	for i, x := range rows {
 		p := x.p
-		if p.Author, err = e.account(ctx, x.author); err != nil {
-			return nil, err
-		}
-		if p.Labels, err = queryAll(ctx, e.db, statedb.Column[string], `SELECT l.name FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = ? ORDER BY il.seq, l.id`, x.id); err != nil {
-			return nil, err
-		}
+		p.Author = e.account(ctx, x.author)
+		p.Labels = statedb.All(e.db, statedb.Column[string], `SELECT l.name FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = ? ORDER BY il.seq, l.id`, x.id)
 		p.First, authors[x.author] = !authors[x.author], true
 		out[i] = p
 	}

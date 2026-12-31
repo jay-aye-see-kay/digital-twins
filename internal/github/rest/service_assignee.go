@@ -242,10 +242,7 @@ func (s *service) IssuesAddAssignees(ctx context.Context, req oas.OptIssuesAddAs
 			added = append(added, l)
 		}
 	}
-	bad, err := s.pulls.Unassignable(ctx, is.RepoID, added)
-	if err != nil {
-		return nil, fmt.Errorf("assignable: %w", err)
-	}
+	bad := s.pulls.Unassignable(ctx, is.RepoID, added)
 	if len(bad) > 0 {
 		none := ""
 		x.acceptedScopes = &none // captured: 180's 404 sent "", a missing issue's (182) repo

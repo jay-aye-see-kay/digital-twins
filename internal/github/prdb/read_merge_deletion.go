@@ -23,23 +23,9 @@ type HeadBranchUse struct {
 // HeadBranchUse reads what else uses the head branch of p, a pull request
 // the viewer has read.
 func (r *Reader) HeadBranchUse(ctx context.Context, v Viewer, p Pull) (HeadBranchUse, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return HeadBranchUse{}, err
-	}
-	count := func(query string, args ...any) (int, error) {
-		n, err := queryAll(ctx, e.db, statedb.Column[int], query, args...)
-		if err != nil || len(n) == 0 {
-			return 0, err
-		}
-		return n[0], nil
-	}
-	var u HeadBranchUse
-	if u.OtherHeads, err = count(`SELECT COUNT(*) FROM pulls p JOIN issues i ON i.pull_id = p.id
-		WHERE p.head_repo_id = ? AND p.head_branch = ? AND p.id != ? AND p.head_deleted = 0 AND i.state = 'open'`,
-		p.RepoID, p.HeadBranch, p.ID); err != nil {
-		return HeadBranchUse{}, err
-	}
+	e := r.env(ctx, v)
+	u := HeadBranchUse{OtherHeads: statedb.One[int](e.db, `SELECT COUNT(*) FROM pulls p JOIN issues i ON i.pull_id = p.id
+		WHERE p.head_repo_id = ? AND p.head_branch = ? AND p.id != ? AND p.head_deleted = 0 AND i.state = 'open'`, p.RepoID, p.HeadBranch, p.ID)}
 	by, layers, err := r.LayersFor(ctx, v, p.Repository, p.HeadBranch)
 	if err != nil {
 		return u, err

@@ -108,21 +108,13 @@ func (s *State) Dump() string {
 }
 
 // DB is the state, to read.
-func (s *State) DB() statedb.ReadDB {
+func (s *State) DB() statedb.DB {
 	s.tb.Helper()
-	db, err := s.Rows.Read(context.Background())
-	if err != nil {
-		s.tb.Fatal(err)
-	}
-	return db
+	return s.Rows.Read(context.Background())
 }
 
 // Strings is a query's one text column.
 func (s *State) Strings(query string, args ...any) []string {
 	s.tb.Helper()
-	out, err := statedb.QueryAll(context.Background(), s.DB(), statedb.Column[string], query, args...)
-	if err != nil {
-		s.tb.Fatal(err)
-	}
-	return out
+	return statedb.All(s.DB(), statedb.Column[string], query, args...)
 }

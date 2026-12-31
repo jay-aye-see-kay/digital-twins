@@ -2,7 +2,6 @@ package webhook
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -22,10 +21,7 @@ func teamAdd() Family {
 		orgdomain.TypeTeamRepoAdded:    teamsGiven(oneTeam, owe),
 		orgdomain.TypeTeamsRepoGranted: teamsGiven(someTeams, owe),
 		orgdomain.TypeTeamCreated: after(func(ctx context.Context, c *Cause, _ orgdomain.TeamCreated) error {
-			grants, err := c.Orgs.TeamGrants(ctx, ids.Database(c.Write.Seq))
-			if err != nil {
-				return fmt.Errorf("%s: %w", c.event, err)
-			}
+			grants := c.Orgs.TeamGrants(ctx, ids.Database(c.Write.Seq))
 			for _, g := range grants {
 				if err := c.Owe(ctx, Notice{To: Repository(g.Repo), Withheld: teamBornWith}); err != nil {
 					return err

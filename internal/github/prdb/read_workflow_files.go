@@ -25,17 +25,11 @@ func (r *Reader) WorkflowName(ctx context.Context, w Workflow) (string, error) {
 	if w.BlobSHA == "" {
 		return w.RunName, nil
 	}
-	e, err := r.env(ctx, "") // it is the same for every viewer
-	if err != nil {
-		return "", err
-	}
-	return kept(&e.workflowNames, nameKey{w.Path, w.BlobSHA}, func() (string, error) {
-		content, err := queryAll(ctx, e.db, statedb.Column[string], `SELECT content FROM git_blobs WHERE sha = ?`, w.BlobSHA)
-		if err != nil {
-			return "", err
-		}
+	e := r.env(ctx, "") // it is the same for every viewer
+	return found(&e.workflowNames, nameKey{w.Path, w.BlobSHA}, func() (string, error) {
+		content := statedb.All(e.db, statedb.Column[string], `SELECT content FROM git_blobs WHERE sha = ?`, w.BlobSHA)
 		if len(content) != 1 {
-			return "", fmt.Errorf("%w: the file of %s, blob %s", ErrInconsistent, w.Path, w.BlobSHA)
+			panic(fmt.Sprintf("the file of %s, blob %s", w.Path, w.BlobSHA))
 		}
 		name, refusals := workflowfile.NameOf(w.Path, []byte(content[0]))
 		if len(refusals) > 0 {
@@ -47,12 +41,8 @@ func (r *Reader) WorkflowName(ctx context.Context, w Workflow) (string, error) {
 
 // HasFile reports whether a commit of a repository, which the viewer has read, has a file
 // at the path.
-func (r *Reader) HasFile(ctx context.Context, repoID int64, sha, path string) (bool, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return false, fmt.Errorf("file of a commit: %w", err)
-	}
-	found, err := queryAll(ctx, db, statedb.Column[string], `SELECT mode FROM git_files WHERE repo_id = ? AND sha = ? AND path = ? AND mode IN (?, ?)`,
+func (r *Reader) HasFile(ctx context.Context, repoID int64, sha, path string) bool {
+	found := statedb.All(r.p.Read(ctx), statedb.Column[string], `SELECT mode FROM git_files WHERE repo_id = ? AND sha = ? AND path = ? AND mode IN (?, ?)`,
 		repoID, sha, path, string(gitmodel.ModeFile), string(gitmodel.ModeExec))
-	return len(found) > 0, err
+	return len(found) > 0
 }

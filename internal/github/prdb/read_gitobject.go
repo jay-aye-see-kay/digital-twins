@@ -23,19 +23,13 @@ type GitObjects struct {
 // GitObjects loads the git database of a repository the viewer can read.
 // An unknown or hidden repository is ErrNotFound.
 func (r *Reader) GitObjects(ctx context.Context, v Viewer, repo string) (GitObjects, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return GitObjects{}, err
-	}
+	e := r.env(ctx, v)
 	repoID, err := e.visibleRepo(ctx, repo)
 	if err != nil {
 		return GitObjects{}, err
 	}
-	store, err := loadStore(ctx, e.db, repoID)
-	if err != nil {
-		return GitObjects{}, err
-	}
-	withPullRefs(ctx, e.db, repoID, store)
+	store := loadStore(e.db, repoID)
+	withPullRefs(e.db, repoID, store)
 	return GitObjects{RepoID: repoID, Store: store}, nil
 }
 
@@ -86,10 +80,7 @@ type Tag struct {
 // Tag reads the annotated tag object sha of a repository the viewer can read.
 // An unknown repository or object, or one that isn't a tag, is ErrNotFound.
 func (r *Reader) Tag(ctx context.Context, v Viewer, repo, sha string) (Tag, error) {
-	e, err := r.env(ctx, v)
-	if err != nil {
-		return Tag{}, err
-	}
+	e := r.env(ctx, v)
 	g, err := r.GitObjects(ctx, v, repo)
 	if err != nil {
 		return Tag{}, err
@@ -100,14 +91,11 @@ func (r *Reader) Tag(ctx context.Context, v Viewer, repo, sha string) (Tag, erro
 	}
 	t, err := gitmodel.ParseTag(o.Body)
 	if err != nil {
-		return Tag{}, fmt.Errorf("%w: tag %s: %w", ErrInconsistent, sha, err)
+		panic(fmt.Sprintf("tag %s: %v", sha, err))
 	}
 	out := Tag{RepoID: g.RepoID, SHA: sha, Name: t.Tag, Message: t.Message, Object: t.Object, ObjectKind: t.Type}
 	if t.Tagger != nil {
-		user, err := e.userOfEmail(ctx, t.Tagger.Email)
-		if err != nil {
-			return Tag{}, err
-		}
+		user := e.userOfEmail(ctx, t.Tagger.Email)
 		out.Tagger = &GitIdentity{Name: t.Tagger.Name, Email: t.Tagger.Email, At: t.Tagger.When, User: user}
 	}
 	return out, nil
@@ -116,14 +104,6 @@ func (r *Reader) Tag(ctx context.Context, v Viewer, repo, sha string) (Tag, erro
 // SearchDelay is the consistency setting's search lag in seconds: commit
 // search reads it to refuse what it can't model (the twin keeps no time a
 // commit reached a default branch, so no time it was indexed).
-func (r *Reader) SearchDelay(ctx context.Context) (int, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("search delay: %w", err)
-	}
-	s, err := consistency.Load(ctx, db)
-	if err != nil {
-		return 0, fmt.Errorf("search delay: %w", err)
-	}
-	return s.SearchDelay, nil
+func (r *Reader) SearchDelay(ctx context.Context) int {
+	return consistency.Load(r.p.Read(ctx)).SearchDelay
 }
