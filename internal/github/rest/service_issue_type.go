@@ -94,7 +94,7 @@ func issueTypeObj(t orgdb.IssueType) oas.IssueType {
 	out := oas.IssueType{
 		ID: int(t.ID), NodeID: t.NodeID(), Name: t.Name,
 		Color:     oas.NewOptNilIssueTypeColor(oas.IssueTypeColor(t.Color)),
-		CreatedAt: oas.NewOptDateTime(t.CreatedAt), UpdatedAt: oas.NewOptDateTime(t.UpdatedAt),
+		CreatedAt: oas.NewOptString(timestamp(t.CreatedAt)), UpdatedAt: oas.NewOptString(timestamp(t.UpdatedAt)),
 		IsEnabled: oas.NewOptBool(t.Enabled),
 	}
 	out.Description.Null = t.Description == nil

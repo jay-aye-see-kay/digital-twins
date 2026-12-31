@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdb"
@@ -254,8 +253,8 @@ func (x *exchange) committedItem(git *prdb.GitObjects, c prdb.PullCommit) (*obj,
 	if err != nil {
 		return nil, err
 	}
-	person := func(name, email string, at time.Time) *obj {
-		return newObj().set("name", name).set("email", email).set("date", timestamp(at))
+	person := func(name, email, date string) *obj {
+		return newObj().set("name", name).set("email", email).set("date", date)
 	}
 	parents := make([]*obj, len(g.Parents))
 	for i, p := range g.Parents {

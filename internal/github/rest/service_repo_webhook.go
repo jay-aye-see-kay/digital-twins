@@ -249,7 +249,8 @@ func (s *service) ReposCreateWebhook(ctx context.Context, req oas.OptNilReposCre
 	case !body.Config.Value.URL.Set:
 		return nil, x.unrecorded("a webhook without a URL (open question W92)")()
 	}
-	h, err := x.configured(newWebhook(), oas.WebhookConfig(body.Config.Value))
+	c := body.Config.Value
+	h, err := x.configured(newWebhook(), oas.WebhookConfig{URL: c.URL, ContentType: c.ContentType, Secret: c.Secret, InsecureSsl: c.InsecureSsl})
 	if err != nil {
 		return nil, err
 	}
@@ -374,7 +375,8 @@ func (s *service) ReposUpdateWebhookConfigForRepo(ctx context.Context, req oas.O
 	if err != nil {
 		return nil, err
 	}
-	h, err := x.partlyConfigured(asSet(was), oas.WebhookConfig(req.Value))
+	c := req.Value
+	h, err := x.partlyConfigured(asSet(was), oas.WebhookConfig{URL: c.URL, ContentType: c.ContentType, Secret: c.Secret, InsecureSsl: c.InsecureSsl})
 	if err != nil {
 		return nil, err
 	}

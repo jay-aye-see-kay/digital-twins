@@ -541,7 +541,7 @@ func (s *APIOverview) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"domains\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -805,7 +805,7 @@ func (s *APIOverviewDomains) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"artifact_attestations\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -911,7 +911,7 @@ func (s *APIOverviewDomainsActionsInbound) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"wildcard_domains\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -1004,7 +1004,7 @@ func (s *APIOverviewDomainsArtifactAttestations) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"services\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -1101,7 +1101,7 @@ func (s *APIOverviewSSHKeyFingerprints) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"SHA256_ED25519\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -1322,7 +1322,7 @@ func (s *ActionsArtifactAndLogRetentionResponse) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"maximum_allowed_days\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -2212,6 +2212,14 @@ func (s *ActionsForkPrContributorApproval) encodeFields(e *jx.Encoder) {
 		e.FieldStart("approval_policy")
 		s.ApprovalPolicy.Encode(e)
 	}
+	for _, k := range slices.Sorted(maps.Keys(s.AdditionalProps)) {
+		elem := s.AdditionalProps[k]
+		e.FieldStart(k)
+
+		if len(elem) != 0 {
+			e.Raw(elem)
+		}
+	}
 }
 
 var jsonFieldsNameOfActionsForkPrContributorApproval = [1]string{
@@ -2224,6 +2232,7 @@ func (s *ActionsForkPrContributorApproval) Decode(d *jx.Decoder) error {
 		return errors.New("invalid: unable to decode ActionsForkPrContributorApproval to nil")
 	}
 	var requiredBitSet [1]uint8
+	s.AdditionalProps = map[string]jx.Raw{}
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -2238,7 +2247,18 @@ func (s *ActionsForkPrContributorApproval) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"approval_policy\"")
 			}
 		default:
-			return d.Skip()
+			var elem jx.Raw
+			if err := func() error {
+				v, err := d.RawAppend(nil)
+				elem = jx.Raw(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrapf(err, "decode field %q", k)
+			}
+			s.AdditionalProps[string(k)] = elem
 		}
 		return nil
 	}); err != nil {
@@ -2289,6 +2309,65 @@ func (s *ActionsForkPrContributorApproval) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *ActionsForkPrContributorApproval) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s ActionsForkPrContributorApprovalAdditional) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields implements json.Marshaler.
+func (s ActionsForkPrContributorApprovalAdditional) encodeFields(e *jx.Encoder) {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
+		e.FieldStart(k)
+
+		if len(elem) != 0 {
+			e.Raw(elem)
+		}
+	}
+}
+
+// Decode decodes ActionsForkPrContributorApprovalAdditional from json.
+func (s *ActionsForkPrContributorApprovalAdditional) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ActionsForkPrContributorApprovalAdditional to nil")
+	}
+	m := s.init()
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		var elem jx.Raw
+		if err := func() error {
+			v, err := d.RawAppend(nil)
+			elem = jx.Raw(v)
+			if err != nil {
+				return err
+			}
+			return nil
+		}(); err != nil {
+			return errors.Wrapf(err, "decode field %q", k)
+		}
+		m[string(k)] = elem
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ActionsForkPrContributorApprovalAdditional")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ActionsForkPrContributorApprovalAdditional) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ActionsForkPrContributorApprovalAdditional) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -2465,7 +2544,7 @@ func (s *ActionsGetDefaultWorkflowPermissions) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"can_approve_pull_request_reviews\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -2588,7 +2667,7 @@ func (s *ActionsListArtifactsForRepoOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"artifacts\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -2711,7 +2790,7 @@ func (s *ActionsListJobsForWorkflowRunAttemptOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"jobs\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -2834,7 +2913,7 @@ func (s *ActionsListJobsForWorkflowRunOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"jobs\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -2957,7 +3036,7 @@ func (s *ActionsListOrgSecretsOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"secrets\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -3080,7 +3159,7 @@ func (s *ActionsListOrgVariablesOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"variables\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -3203,7 +3282,7 @@ func (s *ActionsListRepoOrganizationSecretsOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"secrets\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -3326,7 +3405,7 @@ func (s *ActionsListRepoOrganizationVariablesOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"variables\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -3449,7 +3528,7 @@ func (s *ActionsListRepoSecretsOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"secrets\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -3572,7 +3651,7 @@ func (s *ActionsListRepoVariablesOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"variables\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -3695,7 +3774,7 @@ func (s *ActionsListRepoWorkflowsOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"workflows\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -3818,7 +3897,7 @@ func (s *ActionsListSelectedReposForOrgSecretOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"repositories\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -3941,7 +4020,7 @@ func (s *ActionsListSelectedReposForOrgVariableOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"repositories\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -4064,7 +4143,7 @@ func (s *ActionsListSelectedRepositoriesEnabledGithubActionsOrganizationOK) Deco
 				return errors.Wrap(err, "decode field \"repositories\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -4187,7 +4266,7 @@ func (s *ActionsListWorkflowRunArtifactsOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"artifacts\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -4310,7 +4389,7 @@ func (s *ActionsListWorkflowRunsForRepoOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"workflow_runs\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -4433,7 +4512,7 @@ func (s *ActionsListWorkflowRunsOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"workflow_runs\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -4578,7 +4657,7 @@ func (s *ActionsOrganizationPermissions) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sha_pinning_required\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -4691,7 +4770,7 @@ func (s *ActionsPublicKey) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"key\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -5025,7 +5104,7 @@ func (s *ActionsRepositoryPermissions) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sha_pinning_required\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -5275,11 +5354,11 @@ func (s *ActionsSecret) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 }
 
@@ -5313,8 +5392,8 @@ func (s *ActionsSecret) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -5325,8 +5404,8 @@ func (s *ActionsSecret) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -5335,7 +5414,7 @@ func (s *ActionsSecret) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"updated_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -6432,11 +6511,11 @@ func (s *ActionsVariable) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 }
 
@@ -6483,8 +6562,8 @@ func (s *ActionsVariable) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -6495,8 +6574,8 @@ func (s *ActionsVariable) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -6505,7 +6584,7 @@ func (s *ActionsVariable) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"updated_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -6715,7 +6794,7 @@ func (s *ActivityGetStargazerCountForRepoOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"count\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -7893,6 +7972,14 @@ func (s *AppPermissions) encodeFields(e *jx.Encoder) {
 			s.SecretScanningDismissalRequests.Encode(e)
 		}
 	}
+	for _, k := range slices.Sorted(maps.Keys(s.AdditionalProps)) {
+		elem := s.AdditionalProps[k]
+		e.FieldStart(k)
+
+		if len(elem) != 0 {
+			e.Raw(elem)
+		}
+	}
 }
 
 var jsonFieldsNameOfAppPermissions = [95]string{
@@ -7998,6 +8085,7 @@ func (s *AppPermissions) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode AppPermissions to nil")
 	}
+	s.AdditionalProps = map[string]jx.Raw{}
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -8952,7 +9040,18 @@ func (s *AppPermissions) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"secret_scanning_dismissal_requests\"")
 			}
 		default:
-			return d.Skip()
+			var elem jx.Raw
+			if err := func() error {
+				v, err := d.RawAppend(nil)
+				elem = jx.Raw(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrapf(err, "decode field %q", k)
+			}
+			s.AdditionalProps[string(k)] = elem
 		}
 		return nil
 	}); err != nil {
@@ -9051,6 +9150,65 @@ func (s AppPermissionsActionsVariables) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *AppPermissionsActionsVariables) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s AppPermissionsAdditional) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields implements json.Marshaler.
+func (s AppPermissionsAdditional) encodeFields(e *jx.Encoder) {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
+		e.FieldStart(k)
+
+		if len(elem) != 0 {
+			e.Raw(elem)
+		}
+	}
+}
+
+// Decode decodes AppPermissionsAdditional from json.
+func (s *AppPermissionsAdditional) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AppPermissionsAdditional to nil")
+	}
+	m := s.init()
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		var elem jx.Raw
+		if err := func() error {
+			v, err := d.RawAppend(nil)
+			elem = jx.Raw(v)
+			if err != nil {
+				return err
+			}
+			return nil
+		}(); err != nil {
+			return errors.Wrapf(err, "decode field %q", k)
+		}
+		m[string(k)] = elem
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AppPermissionsAdditional")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s AppPermissionsAdditional) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AppPermissionsAdditional) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -13287,7 +13445,7 @@ func (s *AppsListReposAccessibleToInstallationOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"repository_selection\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -13673,15 +13831,15 @@ func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) encodeFields(e
 	}
 	{
 		e.FieldStart("pushed_at")
-		s.PushedAt.Encode(e, json.EncodeDateTime)
+		s.PushedAt.Encode(e)
 	}
 	{
 		e.FieldStart("created_at")
-		s.CreatedAt.Encode(e, json.EncodeDateTime)
+		s.CreatedAt.Encode(e)
 	}
 	{
 		e.FieldStart("updated_at")
-		s.UpdatedAt.Encode(e, json.EncodeDateTime)
+		s.UpdatedAt.Encode(e)
 	}
 	{
 		if s.AllowForking.Set {
@@ -14690,7 +14848,7 @@ func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) Decode(d *jx.D
 		case "pushed_at":
 			requiredBitSet[9] |= 1 << 3
 			if err := func() error {
-				if err := s.PushedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.PushedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -14700,7 +14858,7 @@ func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) Decode(d *jx.D
 		case "created_at":
 			requiredBitSet[9] |= 1 << 4
 			if err := func() error {
-				if err := s.CreatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.CreatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -14710,7 +14868,7 @@ func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) Decode(d *jx.D
 		case "updated_at":
 			requiredBitSet[9] |= 1 << 5
 			if err := func() error {
-				if err := s.UpdatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.UpdatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -14772,7 +14930,7 @@ func (s *AppsListReposAccessibleToInstallationOKRepositoriesItem) Decode(d *jx.D
 				return errors.Wrap(err, "decode field \"custom_properties\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -15005,7 +15163,7 @@ func (s *AppsListReposAccessibleToInstallationOKRepositoriesItemPermissions) Dec
 				return errors.Wrap(err, "decode field \"maintain\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -15341,15 +15499,15 @@ func (s *Artifact) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		s.CreatedAt.Encode(e, json.EncodeDateTime)
+		s.CreatedAt.Encode(e)
 	}
 	{
 		e.FieldStart("expires_at")
-		s.ExpiresAt.Encode(e, json.EncodeDateTime)
+		s.ExpiresAt.Encode(e)
 	}
 	{
 		e.FieldStart("updated_at")
-		s.UpdatedAt.Encode(e, json.EncodeDateTime)
+		s.UpdatedAt.Encode(e)
 	}
 	{
 		if s.Digest.Set {
@@ -15476,7 +15634,7 @@ func (s *Artifact) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
-				if err := s.CreatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.CreatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -15486,7 +15644,7 @@ func (s *Artifact) Decode(d *jx.Decoder) error {
 		case "expires_at":
 			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
-				if err := s.ExpiresAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ExpiresAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -15496,7 +15654,7 @@ func (s *Artifact) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
-				if err := s.UpdatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.UpdatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -15524,7 +15682,7 @@ func (s *Artifact) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"workflow_run\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -15688,7 +15846,7 @@ func (s *ArtifactWorkflowRun) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"head_sha\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -15847,7 +16005,7 @@ func (s *AutoMerge) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"commit_message\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -16182,7 +16340,7 @@ func (s *Blob) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"node_id\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -16294,7 +16452,7 @@ func (s *BranchProtection) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"required_status_checks\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -16390,7 +16548,7 @@ func (s *BranchShort) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"protected\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -16503,7 +16661,7 @@ func (s *BranchShortCommit) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -16678,7 +16836,7 @@ func (s *BranchWithProtection) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"protection_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -16791,7 +16949,7 @@ func (s *BranchWithProtectionLinks) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"self\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -17028,7 +17186,7 @@ func (s *CheckAnnotation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"blob_href\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -17131,11 +17289,11 @@ func (s *CheckRun) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("started_at")
-		s.StartedAt.Encode(e, json.EncodeDateTime)
+		s.StartedAt.Encode(e)
 	}
 	{
 		e.FieldStart("completed_at")
-		s.CompletedAt.Encode(e, json.EncodeDateTime)
+		s.CompletedAt.Encode(e)
 	}
 	{
 		e.FieldStart("output")
@@ -17292,7 +17450,7 @@ func (s *CheckRun) Decode(d *jx.Decoder) error {
 		case "started_at":
 			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
-				if err := s.StartedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.StartedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -17302,7 +17460,7 @@ func (s *CheckRun) Decode(d *jx.Decoder) error {
 		case "completed_at":
 			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
-				if err := s.CompletedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.CompletedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -17370,7 +17528,7 @@ func (s *CheckRun) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"pull_requests\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -17467,7 +17625,7 @@ func (s *CheckRunCheckSuite) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"id\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -17677,7 +17835,7 @@ func (s *CheckRunOutput) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"annotations_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -17847,11 +18005,11 @@ func (s *CheckSuite) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		s.CreatedAt.Encode(e, json.EncodeDateTime)
+		s.CreatedAt.Encode(e)
 	}
 	{
 		e.FieldStart("updated_at")
-		s.UpdatedAt.Encode(e, json.EncodeDateTime)
+		s.UpdatedAt.Encode(e)
 	}
 	{
 		e.FieldStart("head_commit")
@@ -18041,7 +18199,7 @@ func (s *CheckSuite) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
-				if err := s.CreatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.CreatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -18051,7 +18209,7 @@ func (s *CheckSuite) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
-				if err := s.UpdatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.UpdatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -18093,7 +18251,7 @@ func (s *CheckSuite) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"check_runs_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -18258,7 +18416,7 @@ func (s *CheckSuitePreference) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"repository\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -18364,7 +18522,7 @@ func (s *CheckSuitePreferencePreferences) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"auto_trigger_checks\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -18445,7 +18603,7 @@ func (s *CheckSuitePreferencePreferencesAutoTriggerChecksItem) Decode(d *jx.Deco
 				return errors.Wrap(err, "decode field \"setting\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -19868,7 +20026,7 @@ func (s *ChecksListForRefOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"check_runs\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -19991,7 +20149,7 @@ func (s *ChecksListForSuiteOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"check_runs\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -20114,7 +20272,7 @@ func (s *ChecksListSuitesForRefOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"check_suites\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -21550,7 +21708,7 @@ func (s *CodeownersErrors) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"errors\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -21748,7 +21906,7 @@ func (s *CodeownersErrorsErrorsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"path\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -22182,7 +22340,7 @@ func (s *Collaborator) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user_view_type\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -22348,7 +22506,7 @@ func (s *CollaboratorPermissions) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"admin\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -22554,7 +22712,7 @@ func (s *CombinedCommitStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -22835,7 +22993,7 @@ func (s *Commit) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"files\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -23260,11 +23418,11 @@ func (s *CommitComment) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("author_association")
@@ -23419,8 +23577,8 @@ func (s *CommitComment) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -23431,8 +23589,8 @@ func (s *CommitComment) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -23461,7 +23619,7 @@ func (s *CommitComment) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reactions\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -23654,7 +23812,7 @@ func (s *CommitCommit) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"verification\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -23767,7 +23925,7 @@ func (s *CommitCommitTree) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -24400,7 +24558,7 @@ func (s *CommitComparison) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"files\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -24575,7 +24733,7 @@ func (s *CommitParentsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"html_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -24843,7 +25001,7 @@ func (s *CommitSearchResultItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"node_id\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -25036,7 +25194,7 @@ func (s *CommitSearchResultItemCommit) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"verification\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -25110,7 +25268,7 @@ func (s *CommitSearchResultItemCommitAuthor) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("date")
-		json.EncodeDateTime(e, s.Date)
+		e.Str(s.Date)
 	}
 }
 
@@ -25156,8 +25314,8 @@ func (s *CommitSearchResultItemCommitAuthor) Decode(d *jx.Decoder) error {
 		case "date":
 			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.Date = v
+				v, err := d.Str()
+				s.Date = string(v)
 				if err != nil {
 					return err
 				}
@@ -25166,7 +25324,7 @@ func (s *CommitSearchResultItemCommitAuthor) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"date\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -25279,7 +25437,7 @@ func (s *CommitSearchResultItemCommitTree) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -25408,7 +25566,7 @@ func (s *CommitSearchResultItemParentsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sha\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -25505,7 +25663,7 @@ func (s *CommitStats) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"total\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -25630,7 +25788,7 @@ func (s *ConcurrencyGroup) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"group_members\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -25856,7 +26014,7 @@ func (s *ConcurrencyGroupGroupMembersItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -26020,7 +26178,7 @@ func (s *ConcurrencyGroupList) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"concurrency_groups\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -26094,7 +26252,7 @@ func (s *ConcurrencyGroupListConcurrencyGroupsItem) encodeFields(e *jx.Encoder) 
 	}
 	{
 		e.FieldStart("last_acquired_at")
-		s.LastAcquiredAt.Encode(e, json.EncodeDateTime)
+		s.LastAcquiredAt.Encode(e)
 	}
 }
 
@@ -26140,7 +26298,7 @@ func (s *ConcurrencyGroupListConcurrencyGroupsItem) Decode(d *jx.Decoder) error 
 		case "last_acquired_at":
 			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
-				if err := s.LastAcquiredAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.LastAcquiredAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -26148,7 +26306,7 @@ func (s *ConcurrencyGroupListConcurrencyGroupsItem) Decode(d *jx.Decoder) error 
 				return errors.Wrap(err, "decode field \"last_acquired_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -26271,7 +26429,7 @@ func (s *ConcurrencyGroupRunList) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"concurrency_groups\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -26411,7 +26569,7 @@ func (s *ConcurrencyGroupRunListConcurrencyGroupsItem) Decode(d *jx.Decoder) err
 				return errors.Wrap(err, "decode field \"group_members\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -26671,7 +26829,7 @@ func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) Decode(d 
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -26985,7 +27143,7 @@ func (s *ContentFile) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"_links\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -27112,7 +27270,7 @@ func (s *ContentFileLinks) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"self\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -27603,7 +27761,7 @@ func (s *Contributor) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user_view_type\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -27717,11 +27875,11 @@ func (s *Deployment) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("statuses_url")
@@ -27901,8 +28059,8 @@ func (s *Deployment) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -27913,8 +28071,8 @@ func (s *Deployment) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -27967,7 +28125,7 @@ func (s *Deployment) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"production_environment\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -28115,7 +28273,7 @@ func (s *DeploymentBranchPolicy) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"type\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -28732,11 +28890,11 @@ func (s *DeploymentStatus) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("deployment_url")
@@ -28879,8 +29037,8 @@ func (s *DeploymentStatus) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -28891,8 +29049,8 @@ func (s *DeploymentStatus) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -28945,7 +29103,7 @@ func (s *DeploymentStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"log_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -29258,7 +29416,7 @@ func (s *DiffEntry) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"previous_filename\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -29454,7 +29612,7 @@ func (s *Email) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"visibility\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -29693,7 +29851,7 @@ func (s *EnvironmentApprovals) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"comment\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -29790,13 +29948,13 @@ func (s *EnvironmentApprovalsEnvironmentsItem) encodeFields(e *jx.Encoder) {
 	{
 		if s.CreatedAt.Set {
 			e.FieldStart("created_at")
-			s.CreatedAt.Encode(e, json.EncodeDateTime)
+			s.CreatedAt.Encode(e)
 		}
 	}
 	{
 		if s.UpdatedAt.Set {
 			e.FieldStart("updated_at")
-			s.UpdatedAt.Encode(e, json.EncodeDateTime)
+			s.UpdatedAt.Encode(e)
 		}
 	}
 }
@@ -29872,7 +30030,7 @@ func (s *EnvironmentApprovalsEnvironmentsItem) Decode(d *jx.Decoder) error {
 		case "created_at":
 			if err := func() error {
 				s.CreatedAt.Reset()
-				if err := s.CreatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.CreatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -29882,7 +30040,7 @@ func (s *EnvironmentApprovalsEnvironmentsItem) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			if err := func() error {
 				s.UpdatedAt.Reset()
-				if err := s.UpdatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.UpdatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -29890,7 +30048,7 @@ func (s *EnvironmentApprovalsEnvironmentsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"updated_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -30009,7 +30167,7 @@ func (s *FileCommit) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"commit\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -30268,7 +30426,7 @@ func (s *FileCommitCommit) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"verification\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -30365,7 +30523,7 @@ func (s *FileCommitCommitAuthor) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"email\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -30462,7 +30620,7 @@ func (s *FileCommitCommitCommitter) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"email\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -30559,7 +30717,7 @@ func (s *FileCommitCommitParentsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sha\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -30639,7 +30797,7 @@ func (s *FileCommitCommitTree) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sha\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -30770,7 +30928,7 @@ func (s *FileCommitCommitVerification) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"verified_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -30986,7 +31144,7 @@ func (s *FileCommitContent) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"_links\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -31083,7 +31241,7 @@ func (s *FileCommitContentLinks) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"html\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -31421,15 +31579,15 @@ func (s *FullRepository) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("pushed_at")
-		json.EncodeDateTime(e, s.PushedAt)
+		e.Str(s.PushedAt)
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		if s.Permissions.Set {
@@ -32544,8 +32702,8 @@ func (s *FullRepository) Decode(d *jx.Decoder) error {
 		case "pushed_at":
 			requiredBitSet[9] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.PushedAt = v
+				v, err := d.Str()
+				s.PushedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -32556,8 +32714,8 @@ func (s *FullRepository) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[9] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -32568,8 +32726,8 @@ func (s *FullRepository) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[9] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -32848,7 +33006,7 @@ func (s *FullRepository) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"custom_properties\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -33165,7 +33323,7 @@ func (s *FullRepositoryPermissions) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"pull\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -33538,7 +33696,7 @@ func (s *GitCommit) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"html_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -33605,7 +33763,7 @@ func (s *GitCommitAuthor) Encode(e *jx.Encoder) {
 func (s *GitCommitAuthor) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("date")
-		json.EncodeDateTime(e, s.Date)
+		e.Str(s.Date)
 	}
 	{
 		e.FieldStart("email")
@@ -33635,8 +33793,8 @@ func (s *GitCommitAuthor) Decode(d *jx.Decoder) error {
 		case "date":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.Date = v
+				v, err := d.Str()
+				s.Date = string(v)
 				if err != nil {
 					return err
 				}
@@ -33669,7 +33827,7 @@ func (s *GitCommitAuthor) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"name\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -33735,7 +33893,7 @@ func (s *GitCommitCommitter) Encode(e *jx.Encoder) {
 func (s *GitCommitCommitter) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("date")
-		json.EncodeDateTime(e, s.Date)
+		e.Str(s.Date)
 	}
 	{
 		e.FieldStart("email")
@@ -33765,8 +33923,8 @@ func (s *GitCommitCommitter) Decode(d *jx.Decoder) error {
 		case "date":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.Date = v
+				v, err := d.Str()
+				s.Date = string(v)
 				if err != nil {
 					return err
 				}
@@ -33799,7 +33957,7 @@ func (s *GitCommitCommitter) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"name\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -33929,7 +34087,7 @@ func (s *GitCommitParentsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"html_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -34042,7 +34200,7 @@ func (s *GitCommitTree) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -34200,7 +34358,7 @@ func (s *GitCommitVerification) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"verified_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -36390,7 +36548,7 @@ func (s *GitRef) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"object\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -36520,7 +36678,7 @@ func (s *GitRefObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -36731,7 +36889,7 @@ func (s *GitTag) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"verification\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -36861,7 +37019,7 @@ func (s *GitTagObject) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -36991,7 +37149,7 @@ func (s *GitTagTagger) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"name\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -37148,7 +37306,7 @@ func (s *GitTree) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tree\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -37329,7 +37487,7 @@ func (s *GitTreeTreeItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -37536,11 +37694,11 @@ func (s *Hook) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("url")
@@ -37667,8 +37825,8 @@ func (s *Hook) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[0] |= 1 << 6
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -37679,8 +37837,8 @@ func (s *Hook) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -37735,7 +37893,7 @@ func (s *Hook) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"deliveries_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -37810,7 +37968,7 @@ func (s *HookDelivery) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("delivered_at")
-		json.EncodeDateTime(e, s.DeliveredAt)
+		e.Str(s.DeliveredAt)
 	}
 	{
 		e.FieldStart("redelivery")
@@ -37847,7 +38005,7 @@ func (s *HookDelivery) encodeFields(e *jx.Encoder) {
 	{
 		if s.ThrottledAt.Set {
 			e.FieldStart("throttled_at")
-			s.ThrottledAt.Encode(e, json.EncodeDateTime)
+			s.ThrottledAt.Encode(e)
 		}
 	}
 	{
@@ -37920,8 +38078,8 @@ func (s *HookDelivery) Decode(d *jx.Decoder) error {
 		case "delivered_at":
 			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.DeliveredAt = v
+				v, err := d.Str()
+				s.DeliveredAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -38022,7 +38180,7 @@ func (s *HookDelivery) Decode(d *jx.Decoder) error {
 		case "throttled_at":
 			if err := func() error {
 				s.ThrottledAt.Reset()
-				if err := s.ThrottledAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ThrottledAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -38060,7 +38218,7 @@ func (s *HookDelivery) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"response\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -38135,7 +38293,7 @@ func (s *HookDeliveryItem) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("delivered_at")
-		json.EncodeDateTime(e, s.DeliveredAt)
+		e.Str(s.DeliveredAt)
 	}
 	{
 		e.FieldStart("redelivery")
@@ -38172,7 +38330,7 @@ func (s *HookDeliveryItem) encodeFields(e *jx.Encoder) {
 	{
 		if s.ThrottledAt.Set {
 			e.FieldStart("throttled_at")
-			s.ThrottledAt.Encode(e, json.EncodeDateTime)
+			s.ThrottledAt.Encode(e)
 		}
 	}
 }
@@ -38228,8 +38386,8 @@ func (s *HookDeliveryItem) Decode(d *jx.Decoder) error {
 		case "delivered_at":
 			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.DeliveredAt = v
+				v, err := d.Str()
+				s.DeliveredAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -38330,7 +38488,7 @@ func (s *HookDeliveryItem) Decode(d *jx.Decoder) error {
 		case "throttled_at":
 			if err := func() error {
 				s.ThrottledAt.Reset()
-				if err := s.ThrottledAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ThrottledAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -38338,7 +38496,7 @@ func (s *HookDeliveryItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"throttled_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -38448,7 +38606,7 @@ func (s *HookDeliveryRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"payload\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -38675,7 +38833,7 @@ func (s *HookDeliveryResponse) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"payload\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -38840,7 +38998,7 @@ func (s *Hovercard) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"contexts\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -38953,7 +39111,7 @@ func (s *HovercardContextsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"octicon\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -39385,7 +39543,7 @@ func (s *Installation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"suspended_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -39602,7 +39760,7 @@ func (s *InstallationToken) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"repositories\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -39748,11 +39906,11 @@ func (s *Integration) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("permissions")
@@ -39903,8 +40061,8 @@ func (s *Integration) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -39915,8 +40073,8 @@ func (s *Integration) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -39965,7 +40123,7 @@ func (s *Integration) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"installations_count\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -40352,15 +40510,15 @@ func (s *Issue) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("closed_at")
-		s.ClosedAt.Encode(e, json.EncodeDateTime)
+		s.ClosedAt.Encode(e)
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		if s.Draft.Set {
@@ -40785,7 +40943,7 @@ func (s *Issue) Decode(d *jx.Decoder) error {
 		case "closed_at":
 			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
-				if err := s.ClosedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ClosedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -40795,8 +40953,8 @@ func (s *Issue) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -40807,8 +40965,8 @@ func (s *Issue) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -40974,7 +41132,7 @@ func (s *Issue) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"issue_field_values\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -41083,11 +41241,11 @@ func (s *IssueComment) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("issue_url")
@@ -41244,8 +41402,8 @@ func (s *IssueComment) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -41256,8 +41414,8 @@ func (s *IssueComment) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -41328,7 +41486,7 @@ func (s *IssueComment) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"minimized\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -41476,7 +41634,7 @@ func (s *IssueDependenciesSummary) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"total_blocking\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -41619,7 +41777,7 @@ func (s *IssueFieldValue) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"value\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -41839,7 +41997,7 @@ func (s *IssueLabelsItem) encodeFields(e *jx.Encoder) {
 	{
 		if s.ArchivedAt.Set {
 			e.FieldStart("archived_at")
-			s.ArchivedAt.Encode(e, json.EncodeDateTime)
+			s.ArchivedAt.Encode(e)
 		}
 	}
 	{
@@ -41943,7 +42101,7 @@ func (s *IssueLabelsItem) Decode(d *jx.Decoder) error {
 		case "archived_at":
 			if err := func() error {
 				s.ArchivedAt.Reset()
-				if err := s.ArchivedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ArchivedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -41961,7 +42119,7 @@ func (s *IssueLabelsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"archived_by\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -41996,7 +42154,7 @@ func (s *IssuePullRequest) encodeFields(e *jx.Encoder) {
 	{
 		if s.MergedAt.Set {
 			e.FieldStart("merged_at")
-			s.MergedAt.Encode(e, json.EncodeDateTime)
+			s.MergedAt.Encode(e)
 		}
 	}
 	{
@@ -42037,7 +42195,7 @@ func (s *IssuePullRequest) Decode(d *jx.Decoder) error {
 		case "merged_at":
 			if err := func() error {
 				s.MergedAt.Reset()
-				if err := s.MergedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.MergedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -42085,7 +42243,7 @@ func (s *IssuePullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -42271,15 +42429,15 @@ func (s *IssueSearchResultItem) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("closed_at")
-		s.ClosedAt.Encode(e, json.EncodeDateTime)
+		s.ClosedAt.Encode(e)
 	}
 	{
 		if s.PullRequest.Set {
@@ -42672,8 +42830,8 @@ func (s *IssueSearchResultItem) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -42684,8 +42842,8 @@ func (s *IssueSearchResultItem) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -42696,7 +42854,7 @@ func (s *IssueSearchResultItem) Decode(d *jx.Decoder) error {
 		case "closed_at":
 			requiredBitSet[3] |= 1 << 2
 			if err := func() error {
-				if err := s.ClosedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ClosedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -42806,7 +42964,7 @@ func (s *IssueSearchResultItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reactions\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -42919,7 +43077,7 @@ func (s *IssueSearchResultItemLabelsItem) encodeFields(e *jx.Encoder) {
 	{
 		if s.ArchivedAt.Set {
 			e.FieldStart("archived_at")
-			s.ArchivedAt.Encode(e, json.EncodeDateTime)
+			s.ArchivedAt.Encode(e)
 		}
 	}
 	{
@@ -43023,7 +43181,7 @@ func (s *IssueSearchResultItemLabelsItem) Decode(d *jx.Decoder) error {
 		case "archived_at":
 			if err := func() error {
 				s.ArchivedAt.Reset()
-				if err := s.ArchivedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ArchivedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -43041,7 +43199,7 @@ func (s *IssueSearchResultItemLabelsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"archived_by\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -43076,7 +43234,7 @@ func (s *IssueSearchResultItemPullRequest) encodeFields(e *jx.Encoder) {
 	{
 		if s.MergedAt.Set {
 			e.FieldStart("merged_at")
-			s.MergedAt.Encode(e, json.EncodeDateTime)
+			s.MergedAt.Encode(e)
 		}
 	}
 	{
@@ -43117,7 +43275,7 @@ func (s *IssueSearchResultItemPullRequest) Decode(d *jx.Decoder) error {
 		case "merged_at":
 			if err := func() error {
 				s.MergedAt.Reset()
-				if err := s.MergedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.MergedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -43165,7 +43323,7 @@ func (s *IssueSearchResultItemPullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -43295,7 +43453,7 @@ func (s *IssueSearchResultItemStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"category\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -43469,7 +43627,7 @@ func (s *IssueStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"category\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -43558,13 +43716,13 @@ func (s *IssueType) encodeFields(e *jx.Encoder) {
 	{
 		if s.CreatedAt.Set {
 			e.FieldStart("created_at")
-			s.CreatedAt.Encode(e, json.EncodeDateTime)
+			s.CreatedAt.Encode(e)
 		}
 	}
 	{
 		if s.UpdatedAt.Set {
 			e.FieldStart("updated_at")
-			s.UpdatedAt.Encode(e, json.EncodeDateTime)
+			s.UpdatedAt.Encode(e)
 		}
 	}
 	{
@@ -43654,7 +43812,7 @@ func (s *IssueType) Decode(d *jx.Decoder) error {
 		case "created_at":
 			if err := func() error {
 				s.CreatedAt.Reset()
-				if err := s.CreatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.CreatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -43664,7 +43822,7 @@ func (s *IssueType) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			if err := func() error {
 				s.UpdatedAt.Reset()
-				if err := s.UpdatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.UpdatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -43682,7 +43840,7 @@ func (s *IssueType) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"is_enabled\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -49816,15 +49974,15 @@ func (s *IssuesUpdateOK) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("closed_at")
-		s.ClosedAt.Encode(e, json.EncodeDateTime)
+		s.ClosedAt.Encode(e)
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		if s.Draft.Set {
@@ -50256,7 +50414,7 @@ func (s *IssuesUpdateOK) Decode(d *jx.Decoder) error {
 		case "closed_at":
 			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
-				if err := s.ClosedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ClosedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -50266,8 +50424,8 @@ func (s *IssuesUpdateOK) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -50278,8 +50436,8 @@ func (s *IssuesUpdateOK) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -50455,7 +50613,7 @@ func (s *IssuesUpdateOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"suggestions\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -50569,7 +50727,7 @@ func (s *IssuesUpdateOKLabelsItem) encodeFields(e *jx.Encoder) {
 	{
 		if s.ArchivedAt.Set {
 			e.FieldStart("archived_at")
-			s.ArchivedAt.Encode(e, json.EncodeDateTime)
+			s.ArchivedAt.Encode(e)
 		}
 	}
 	{
@@ -50673,7 +50831,7 @@ func (s *IssuesUpdateOKLabelsItem) Decode(d *jx.Decoder) error {
 		case "archived_at":
 			if err := func() error {
 				s.ArchivedAt.Reset()
-				if err := s.ArchivedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ArchivedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -50691,7 +50849,7 @@ func (s *IssuesUpdateOKLabelsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"archived_by\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -50726,7 +50884,7 @@ func (s *IssuesUpdateOKPullRequest) encodeFields(e *jx.Encoder) {
 	{
 		if s.MergedAt.Set {
 			e.FieldStart("merged_at")
-			s.MergedAt.Encode(e, json.EncodeDateTime)
+			s.MergedAt.Encode(e)
 		}
 	}
 	{
@@ -50767,7 +50925,7 @@ func (s *IssuesUpdateOKPullRequest) Decode(d *jx.Decoder) error {
 		case "merged_at":
 			if err := func() error {
 				s.MergedAt.Reset()
-				if err := s.MergedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.MergedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -50815,7 +50973,7 @@ func (s *IssuesUpdateOKPullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -50989,7 +51147,7 @@ func (s *IssuesUpdateOKStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"category\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -51207,7 +51365,7 @@ func (s *IssuesUpdateOKSuggestions) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"state\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -51355,7 +51513,7 @@ func (s *IssuesUpdateOKSuggestionsAssigneesItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"ignored_reason\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -51602,7 +51760,7 @@ func (s *IssuesUpdateOKSuggestionsIssueFieldValuesItem) Decode(d *jx.Decoder) er
 				return errors.Wrap(err, "decode field \"ignored_reason\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -51903,7 +52061,7 @@ func (s *IssuesUpdateOKSuggestionsLabelsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"ignored_reason\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -52167,7 +52325,7 @@ func (s *IssuesUpdateOKSuggestionsStateItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"ignored_reason\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -52397,7 +52555,7 @@ func (s *IssuesUpdateOKSuggestionsTypeItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"ignored_reason\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -53960,15 +54118,15 @@ func (s *Job) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("started_at")
-		json.EncodeDateTime(e, s.StartedAt)
+		e.Str(s.StartedAt)
 	}
 	{
 		e.FieldStart("completed_at")
-		s.CompletedAt.Encode(e, json.EncodeDateTime)
+		s.CompletedAt.Encode(e)
 	}
 	{
 		e.FieldStart("name")
@@ -54172,8 +54330,8 @@ func (s *Job) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -54184,8 +54342,8 @@ func (s *Job) Decode(d *jx.Decoder) error {
 		case "started_at":
 			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.StartedAt = v
+				v, err := d.Str()
+				s.StartedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -54196,7 +54354,7 @@ func (s *Job) Decode(d *jx.Decoder) error {
 		case "completed_at":
 			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
-				if err := s.CompletedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.CompletedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -54325,7 +54483,7 @@ func (s *Job) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"head_branch\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -54508,13 +54666,13 @@ func (s *JobStepsItem) encodeFields(e *jx.Encoder) {
 	{
 		if s.StartedAt.Set {
 			e.FieldStart("started_at")
-			s.StartedAt.Encode(e, json.EncodeDateTime)
+			s.StartedAt.Encode(e)
 		}
 	}
 	{
 		if s.CompletedAt.Set {
 			e.FieldStart("completed_at")
-			s.CompletedAt.Encode(e, json.EncodeDateTime)
+			s.CompletedAt.Encode(e)
 		}
 	}
 }
@@ -54584,7 +54742,7 @@ func (s *JobStepsItem) Decode(d *jx.Decoder) error {
 		case "started_at":
 			if err := func() error {
 				s.StartedAt.Reset()
-				if err := s.StartedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.StartedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -54594,7 +54752,7 @@ func (s *JobStepsItem) Decode(d *jx.Decoder) error {
 		case "completed_at":
 			if err := func() error {
 				s.CompletedAt.Reset()
-				if err := s.CompletedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.CompletedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -54602,7 +54760,7 @@ func (s *JobStepsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"completed_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -54726,7 +54884,7 @@ func (s *Key) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("verified")
@@ -54739,7 +54897,7 @@ func (s *Key) encodeFields(e *jx.Encoder) {
 	{
 		if s.LastUsed.Set {
 			e.FieldStart("last_used")
-			s.LastUsed.Encode(e, json.EncodeDateTime)
+			s.LastUsed.Encode(e)
 		}
 	}
 }
@@ -54815,8 +54973,8 @@ func (s *Key) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -54851,7 +55009,7 @@ func (s *Key) Decode(d *jx.Decoder) error {
 		case "last_used":
 			if err := func() error {
 				s.LastUsed.Reset()
-				if err := s.LastUsed.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.LastUsed.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -54859,7 +55017,7 @@ func (s *Key) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"last_used\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -54934,13 +55092,13 @@ func (s *KeySimple) encodeFields(e *jx.Encoder) {
 	{
 		if s.CreatedAt.Set {
 			e.FieldStart("created_at")
-			s.CreatedAt.Encode(e, json.EncodeDateTime)
+			s.CreatedAt.Encode(e)
 		}
 	}
 	{
 		if s.LastUsed.Set {
 			e.FieldStart("last_used")
-			s.LastUsed.Encode(e, json.EncodeDateTime)
+			s.LastUsed.Encode(e)
 		}
 	}
 }
@@ -54988,7 +55146,7 @@ func (s *KeySimple) Decode(d *jx.Decoder) error {
 		case "created_at":
 			if err := func() error {
 				s.CreatedAt.Reset()
-				if err := s.CreatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.CreatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -54998,7 +55156,7 @@ func (s *KeySimple) Decode(d *jx.Decoder) error {
 		case "last_used":
 			if err := func() error {
 				s.LastUsed.Reset()
-				if err := s.LastUsed.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.LastUsed.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -55006,7 +55164,7 @@ func (s *KeySimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"last_used\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -55100,7 +55258,7 @@ func (s *Label) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("archived_at")
-		s.ArchivedAt.Encode(e, json.EncodeDateTime)
+		s.ArchivedAt.Encode(e)
 	}
 	{
 		e.FieldStart("archived_by")
@@ -55214,7 +55372,7 @@ func (s *Label) Decode(d *jx.Decoder) error {
 		case "archived_at":
 			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
-				if err := s.ArchivedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ArchivedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -55232,7 +55390,7 @@ func (s *Label) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"archived_by\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -55327,7 +55485,7 @@ func (s *LabelSearchResultItem) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("archived_at")
-		s.ArchivedAt.Encode(e, json.EncodeDateTime)
+		s.ArchivedAt.Encode(e)
 	}
 	{
 		e.FieldStart("archived_by")
@@ -55446,7 +55604,7 @@ func (s *LabelSearchResultItem) Decode(d *jx.Decoder) error {
 		case "archived_at":
 			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
-				if err := s.ArchivedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ArchivedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -55476,7 +55634,7 @@ func (s *LabelSearchResultItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"score\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -55573,7 +55731,7 @@ func (s *Link) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"href\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -55702,7 +55860,7 @@ func (s *MergedUpstream) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"base_branch\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -55769,11 +55927,11 @@ func (s *MergedUpstreamMergeType) UnmarshalJSON(data []byte) error {
 
 // Encode encodes MetaGetAllVersionsOKApplicationJSON as json.
 func (s MetaGetAllVersionsOKApplicationJSON) Encode(e *jx.Encoder) {
-	unwrapped := []time.Time(s)
+	unwrapped := []string(s)
 
 	e.ArrStart()
 	for _, elem := range unwrapped {
-		json.EncodeDate(e, elem)
+		e.Str(elem)
 	}
 	e.ArrEnd()
 }
@@ -55783,13 +55941,13 @@ func (s *MetaGetAllVersionsOKApplicationJSON) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode MetaGetAllVersionsOKApplicationJSON to nil")
 	}
-	var unwrapped []time.Time
+	var unwrapped []string
 	if err := func() error {
-		unwrapped = make([]time.Time, 0)
+		unwrapped = make([]string, 0)
 		if err := d.Arr(func(d *jx.Decoder) error {
-			var elem time.Time
-			v, err := json.DecodeDate(d)
-			elem = v
+			var elem string
+			v, err := d.Str()
+			elem = string(v)
 			if err != nil {
 				return err
 			}
@@ -55878,19 +56036,19 @@ func (s *Milestone) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("closed_at")
-		s.ClosedAt.Encode(e, json.EncodeDateTime)
+		s.ClosedAt.Encode(e)
 	}
 	{
 		e.FieldStart("due_on")
-		s.DueOn.Encode(e, json.EncodeDateTime)
+		s.DueOn.Encode(e)
 	}
 }
 
@@ -56063,8 +56221,8 @@ func (s *Milestone) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -56075,8 +56233,8 @@ func (s *Milestone) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -56087,7 +56245,7 @@ func (s *Milestone) Decode(d *jx.Decoder) error {
 		case "closed_at":
 			requiredBitSet[1] |= 1 << 6
 			if err := func() error {
-				if err := s.ClosedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ClosedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -56097,7 +56255,7 @@ func (s *Milestone) Decode(d *jx.Decoder) error {
 		case "due_on":
 			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
-				if err := s.DueOn.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.DueOn.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -56105,7 +56263,7 @@ func (s *Milestone) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"due_on\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -56557,19 +56715,19 @@ func (s *MinimalRepository) encodeFields(e *jx.Encoder) {
 	{
 		if s.PushedAt.Set {
 			e.FieldStart("pushed_at")
-			s.PushedAt.Encode(e, json.EncodeDateTime)
+			s.PushedAt.Encode(e)
 		}
 	}
 	{
 		if s.CreatedAt.Set {
 			e.FieldStart("created_at")
-			s.CreatedAt.Encode(e, json.EncodeDateTime)
+			s.CreatedAt.Encode(e)
 		}
 	}
 	{
 		if s.UpdatedAt.Set {
 			e.FieldStart("updated_at")
-			s.UpdatedAt.Encode(e, json.EncodeDateTime)
+			s.UpdatedAt.Encode(e)
 		}
 	}
 	{
@@ -57551,7 +57709,7 @@ func (s *MinimalRepository) Decode(d *jx.Decoder) error {
 		case "pushed_at":
 			if err := func() error {
 				s.PushedAt.Reset()
-				if err := s.PushedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.PushedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -57561,7 +57719,7 @@ func (s *MinimalRepository) Decode(d *jx.Decoder) error {
 		case "created_at":
 			if err := func() error {
 				s.CreatedAt.Reset()
-				if err := s.CreatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.CreatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -57571,7 +57729,7 @@ func (s *MinimalRepository) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			if err := func() error {
 				s.UpdatedAt.Reset()
-				if err := s.UpdatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.UpdatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -57679,7 +57837,7 @@ func (s *MinimalRepository) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"custom_properties\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -57911,7 +58069,7 @@ func (s *MinimalRepositoryLicense) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"node_id\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -58042,7 +58200,7 @@ func (s *MinimalRepositoryPermissions) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"pull\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -58457,52 +58615,6 @@ func (s NilCommitCommitter) MarshalJSON() ([]byte, error) {
 func (s *NilCommitCommitter) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
-}
-
-// Encode encodes time.Time as json.
-func (o NilDateTime) Encode(e *jx.Encoder, format func(*jx.Encoder, time.Time)) {
-	if o.Null {
-		e.Null()
-		return
-	}
-	format(e, o.Value)
-}
-
-// Decode decodes time.Time from json.
-func (o *NilDateTime) Decode(d *jx.Decoder, format func(*jx.Decoder) (time.Time, error)) error {
-	if o == nil {
-		return errors.New("invalid: unable to decode NilDateTime to nil")
-	}
-	if d.Next() == jx.Null {
-		if err := d.Null(); err != nil {
-			return err
-		}
-
-		var v time.Time
-		o.Value = v
-		o.Null = true
-		return nil
-	}
-	o.Null = false
-	v, err := format(d)
-	if err != nil {
-		return err
-	}
-	o.Value = v
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s NilDateTime) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e, json.EncodeDateTime)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *NilDateTime) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d, json.DecodeDateTime)
 }
 
 // Encode encodes FileCommitContent as json.
@@ -60125,7 +60237,7 @@ func (s *NullableCollaborator) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user_view_type\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -60291,7 +60403,7 @@ func (s *NullableCollaboratorPermissions) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"admin\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -60370,7 +60482,7 @@ func (s *NullableGitUser) encodeFields(e *jx.Encoder) {
 	{
 		if s.Date.Set {
 			e.FieldStart("date")
-			s.Date.Encode(e, json.EncodeDateTime)
+			s.Date.Encode(e)
 		}
 	}
 }
@@ -60412,7 +60524,7 @@ func (s *NullableGitUser) Decode(d *jx.Decoder) error {
 		case "date":
 			if err := func() error {
 				s.Date.Reset()
-				if err := s.Date.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.Date.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -60420,7 +60532,7 @@ func (s *NullableGitUser) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"date\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -60494,11 +60606,11 @@ func (s *NullableIntegration) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("permissions")
@@ -60642,8 +60754,8 @@ func (s *NullableIntegration) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -60654,8 +60766,8 @@ func (s *NullableIntegration) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -60694,7 +60806,7 @@ func (s *NullableIntegration) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"events\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -61005,11 +61117,11 @@ func (s *NullableIssueComment) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("issue_url")
@@ -61166,8 +61278,8 @@ func (s *NullableIssueComment) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -61178,8 +61290,8 @@ func (s *NullableIssueComment) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -61250,7 +61362,7 @@ func (s *NullableIssueComment) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"minimized\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -61345,7 +61457,7 @@ func (s *NullableIssueCommentMinimized) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reason\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -61505,7 +61617,7 @@ func (s *NullableLicenseSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"node_id\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -61619,19 +61731,19 @@ func (s *NullableMilestone) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("closed_at")
-		s.ClosedAt.Encode(e, json.EncodeDateTime)
+		s.ClosedAt.Encode(e)
 	}
 	{
 		e.FieldStart("due_on")
-		s.DueOn.Encode(e, json.EncodeDateTime)
+		s.DueOn.Encode(e)
 	}
 }
 
@@ -61804,8 +61916,8 @@ func (s *NullableMilestone) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -61816,8 +61928,8 @@ func (s *NullableMilestone) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 5
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -61828,7 +61940,7 @@ func (s *NullableMilestone) Decode(d *jx.Decoder) error {
 		case "closed_at":
 			requiredBitSet[1] |= 1 << 6
 			if err := func() error {
-				if err := s.ClosedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ClosedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -61838,7 +61950,7 @@ func (s *NullableMilestone) Decode(d *jx.Decoder) error {
 		case "due_on":
 			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
-				if err := s.DueOn.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.DueOn.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -61846,7 +61958,7 @@ func (s *NullableMilestone) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"due_on\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -62744,7 +62856,7 @@ func (s *NullableMinimalRepository) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"hooks_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -62815,7 +62927,7 @@ func (s *NullablePinnedIssueComment) Encode(e *jx.Encoder) {
 func (s *NullablePinnedIssueComment) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("pinned_at")
-		json.EncodeDateTime(e, s.PinnedAt)
+		e.Str(s.PinnedAt)
 	}
 	{
 		e.FieldStart("pinned_by")
@@ -62840,8 +62952,8 @@ func (s *NullablePinnedIssueComment) Decode(d *jx.Decoder) error {
 		case "pinned_at":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.PinnedAt = v
+				v, err := d.Str()
+				s.PinnedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -62860,7 +62972,7 @@ func (s *NullablePinnedIssueComment) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"pinned_by\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -62938,7 +63050,7 @@ func (s *NullableSimpleCommit) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("timestamp")
-		json.EncodeDateTime(e, s.Timestamp)
+		e.Str(s.Timestamp)
 	}
 	{
 		e.FieldStart("author")
@@ -63007,8 +63119,8 @@ func (s *NullableSimpleCommit) Decode(d *jx.Decoder) error {
 		case "timestamp":
 			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.Timestamp = v
+				v, err := d.Str()
+				s.Timestamp = string(v)
 				if err != nil {
 					return err
 				}
@@ -63037,7 +63149,7 @@ func (s *NullableSimpleCommit) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"committer\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -63150,7 +63262,7 @@ func (s *NullableSimpleCommitAuthor) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"email\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -63263,7 +63375,7 @@ func (s *NullableSimpleCommitCommitter) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"email\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -63663,7 +63775,7 @@ func (s *NullableSimpleUser) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user_view_type\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -63978,7 +64090,7 @@ func (s *NullableTeamSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"organization_id\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -70237,57 +70349,6 @@ func (s OptNilBool) MarshalJSON() ([]byte, error) {
 func (s *OptNilBool) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
-}
-
-// Encode encodes time.Time as json.
-func (o OptNilDateTime) Encode(e *jx.Encoder, format func(*jx.Encoder, time.Time)) {
-	if !o.Set {
-		return
-	}
-	if o.Null {
-		e.Null()
-		return
-	}
-	format(e, o.Value)
-}
-
-// Decode decodes time.Time from json.
-func (o *OptNilDateTime) Decode(d *jx.Decoder, format func(*jx.Decoder) (time.Time, error)) error {
-	if o == nil {
-		return errors.New("invalid: unable to decode OptNilDateTime to nil")
-	}
-	if d.Next() == jx.Null {
-		if err := d.Null(); err != nil {
-			return err
-		}
-
-		var v time.Time
-		o.Value = v
-		o.Set = true
-		o.Null = true
-		return nil
-	}
-	o.Set = true
-	o.Null = false
-	v, err := format(d)
-	if err != nil {
-		return err
-	}
-	o.Value = v
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s OptNilDateTime) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e, json.EncodeDateTime)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *OptNilDateTime) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d, json.DecodeDateTime)
 }
 
 // Encode encodes DeploymentBranchPolicySettings as json.
@@ -76599,11 +76660,11 @@ func (s *OrgHook) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("type")
@@ -76737,8 +76798,8 @@ func (s *OrgHook) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -76749,8 +76810,8 @@ func (s *OrgHook) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -76771,7 +76832,7 @@ func (s *OrgHook) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"type\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -76918,7 +76979,7 @@ func (s *OrgHookConfig) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"secret\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -77106,7 +77167,7 @@ func (s *OrgMembership) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -77258,11 +77319,11 @@ func (s *OrganizationActionsSecret) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("visibility")
@@ -77308,8 +77369,8 @@ func (s *OrganizationActionsSecret) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -77320,8 +77381,8 @@ func (s *OrganizationActionsSecret) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -77350,7 +77411,7 @@ func (s *OrganizationActionsSecret) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"selected_repositories_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -77466,11 +77527,11 @@ func (s *OrganizationActionsVariable) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("visibility")
@@ -77529,8 +77590,8 @@ func (s *OrganizationActionsVariable) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -77541,8 +77602,8 @@ func (s *OrganizationActionsVariable) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -77571,7 +77632,7 @@ func (s *OrganizationActionsVariable) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"selected_repositories_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -78023,15 +78084,15 @@ func (s *OrganizationFull) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("archived_at")
-		s.ArchivedAt.Encode(e, json.EncodeDateTime)
+		s.ArchivedAt.Encode(e)
 	}
 	{
 		if s.DeployKeysEnabledForRepositories.Set {
@@ -78802,8 +78863,8 @@ func (s *OrganizationFull) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[8] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -78814,8 +78875,8 @@ func (s *OrganizationFull) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[8] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -78826,7 +78887,7 @@ func (s *OrganizationFull) Decode(d *jx.Decoder) error {
 		case "archived_at":
 			requiredBitSet[8] |= 1 << 2
 			if err := func() error {
-				if err := s.ArchivedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ArchivedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -78844,7 +78905,7 @@ func (s *OrganizationFull) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"deploy_keys_enabled_for_repositories\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -79016,7 +79077,7 @@ func (s *OrganizationFullPlan) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"seats\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -79293,7 +79354,7 @@ func (s *OrganizationInvitation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"invitation_source\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -79398,11 +79459,11 @@ func (s *OrganizationRole) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 }
 
@@ -79514,8 +79575,8 @@ func (s *OrganizationRole) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -79526,8 +79587,8 @@ func (s *OrganizationRole) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -79536,7 +79597,7 @@ func (s *OrganizationRole) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"updated_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -79908,7 +79969,7 @@ func (s *OrganizationSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"description\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -80799,7 +80860,7 @@ func (s *OrgsListAppInstallationsOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"installations\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -81124,7 +81185,7 @@ func (s *OrgsListOrgRolesOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"roles\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -82819,11 +82880,11 @@ func (s *Package) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 }
 
@@ -82953,8 +83014,8 @@ func (s *Package) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -82965,8 +83026,8 @@ func (s *Package) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -82975,7 +83036,7 @@ func (s *Package) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"updated_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -83124,16 +83185,16 @@ func (s *PackageVersion) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		if s.DeletedAt.Set {
 			e.FieldStart("deleted_at")
-			s.DeletedAt.Encode(e, json.EncodeDateTime)
+			s.DeletedAt.Encode(e)
 		}
 	}
 	{
@@ -83248,8 +83309,8 @@ func (s *PackageVersion) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -83260,8 +83321,8 @@ func (s *PackageVersion) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -83272,7 +83333,7 @@ func (s *PackageVersion) Decode(d *jx.Decoder) error {
 		case "deleted_at":
 			if err := func() error {
 				s.DeletedAt.Reset()
-				if err := s.DeletedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.DeletedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -83290,7 +83351,7 @@ func (s *PackageVersion) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"metadata\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -83402,7 +83463,7 @@ func (s *PackageVersionMetadata) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"container\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -83510,7 +83571,7 @@ func (s *PackageVersionMetadataContainer) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tags\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -86000,11 +86061,11 @@ func (s *PrivateUser) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("private_gists")
@@ -86456,8 +86517,8 @@ func (s *PrivateUser) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[4] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -86468,8 +86529,8 @@ func (s *PrivateUser) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[4] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -86560,7 +86621,7 @@ func (s *PrivateUser) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"plan\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -86712,7 +86773,7 @@ func (s *PrivateUserPlan) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"private_repos\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -86825,7 +86886,7 @@ func (s *ProtectedBranchAdminEnforced) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"enabled\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -86977,7 +87038,7 @@ func (s *ProtectedBranchRequiredStatusCheck) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"checks\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -87088,7 +87149,7 @@ func (s *ProtectedBranchRequiredStatusCheckChecksItem) Decode(d *jx.Decoder) err
 				return errors.Wrap(err, "decode field \"app_id\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -87288,11 +87349,11 @@ func (s *PublicUser) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 }
 
@@ -87707,8 +87768,8 @@ func (s *PublicUser) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[4] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -87719,8 +87780,8 @@ func (s *PublicUser) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[4] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -87901,19 +87962,19 @@ func (s *PullRequest) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("closed_at")
-		s.ClosedAt.Encode(e, json.EncodeDateTime)
+		s.ClosedAt.Encode(e)
 	}
 	{
 		e.FieldStart("merged_at")
-		s.MergedAt.Encode(e, json.EncodeDateTime)
+		s.MergedAt.Encode(e)
 	}
 	{
 		if s.MergeCommitSha.Set {
@@ -88368,8 +88429,8 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -88380,8 +88441,8 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -88392,7 +88453,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 		case "closed_at":
 			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
-				if err := s.ClosedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ClosedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -88402,7 +88463,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 		case "merged_at":
 			requiredBitSet[3] |= 1 << 2
 			if err := func() error {
-				if err := s.MergedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.MergedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -88679,7 +88740,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"changed_files\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -88845,7 +88906,7 @@ func (s *PullRequestBase) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -89005,7 +89066,7 @@ func (s *PullRequestHead) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -89099,7 +89160,7 @@ func (s *PullRequestLabelsItem) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("archived_at")
-		s.ArchivedAt.Encode(e, json.EncodeDateTime)
+		s.ArchivedAt.Encode(e)
 	}
 	{
 		e.FieldStart("archived_by")
@@ -89213,7 +89274,7 @@ func (s *PullRequestLabelsItem) Decode(d *jx.Decoder) error {
 		case "archived_at":
 			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
-				if err := s.ArchivedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ArchivedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -89231,7 +89292,7 @@ func (s *PullRequestLabelsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"archived_by\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -89431,7 +89492,7 @@ func (s *PullRequestLinks) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"self\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -89561,7 +89622,7 @@ func (s *PullRequestMergeResult) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"message\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -89721,7 +89782,7 @@ func (s *PullRequestMinimal) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"base\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -89849,7 +89910,7 @@ func (s *PullRequestMinimalBase) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"repo\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -89979,7 +90040,7 @@ func (s *PullRequestMinimalBaseRepo) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"name\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -90107,7 +90168,7 @@ func (s *PullRequestMinimalHead) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"repo\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -90237,7 +90298,7 @@ func (s *PullRequestMinimalHeadRepo) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"name\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -90348,7 +90409,7 @@ func (s *PullRequestReview) encodeFields(e *jx.Encoder) {
 	{
 		if s.SubmittedAt.Set {
 			e.FieldStart("submitted_at")
-			s.SubmittedAt.Encode(e, json.EncodeDateTime)
+			s.SubmittedAt.Encode(e)
 		}
 	}
 	{
@@ -90501,7 +90562,7 @@ func (s *PullRequestReview) Decode(d *jx.Decoder) error {
 		case "submitted_at":
 			if err := func() error {
 				s.SubmittedAt.Reset()
-				if err := s.SubmittedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.SubmittedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -90529,7 +90590,7 @@ func (s *PullRequestReview) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"author_association\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -90676,11 +90737,11 @@ func (s *PullRequestReviewComment) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("html_url")
@@ -90976,8 +91037,8 @@ func (s *PullRequestReviewComment) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -90988,8 +91049,8 @@ func (s *PullRequestReviewComment) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -91122,7 +91183,7 @@ func (s *PullRequestReviewComment) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reactions\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -91295,7 +91356,7 @@ func (s *PullRequestReviewCommentCopilotCodeReviewSourcesItem) Decode(d *jx.Deco
 				return errors.Wrap(err, "decode field \"path\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -91461,7 +91522,7 @@ func (s *PullRequestReviewCommentLinks) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"pull_request\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -91557,7 +91618,7 @@ func (s *PullRequestReviewCommentLinksHTML) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"href\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -91653,7 +91714,7 @@ func (s *PullRequestReviewCommentLinksPullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"href\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -91749,7 +91810,7 @@ func (s *PullRequestReviewCommentLinksSelf) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"href\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -91978,7 +92039,7 @@ func (s *PullRequestReviewLinks) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"pull_request\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -92074,7 +92135,7 @@ func (s *PullRequestReviewLinksHTML) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"href\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -92170,7 +92231,7 @@ func (s *PullRequestReviewLinksPullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"href\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -92303,7 +92364,7 @@ func (s *PullRequestReviewRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"teams\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -92471,19 +92532,19 @@ func (s *PullRequestSimple) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("closed_at")
-		s.ClosedAt.Encode(e, json.EncodeDateTime)
+		s.ClosedAt.Encode(e)
 	}
 	{
 		e.FieldStart("merged_at")
-		s.MergedAt.Encode(e, json.EncodeDateTime)
+		s.MergedAt.Encode(e)
 	}
 	{
 		if s.MergeCommitSha.Set {
@@ -92878,8 +92939,8 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -92890,8 +92951,8 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -92902,7 +92963,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 		case "closed_at":
 			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
-				if err := s.ClosedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ClosedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -92912,7 +92973,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 		case "merged_at":
 			requiredBitSet[3] |= 1 << 2
 			if err := func() error {
-				if err := s.MergedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.MergedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -93051,7 +93112,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"draft\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -93215,7 +93276,7 @@ func (s *PullRequestSimpleBase) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -93375,7 +93436,7 @@ func (s *PullRequestSimpleHead) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -93469,7 +93530,7 @@ func (s *PullRequestSimpleLabelsItem) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("archived_at")
-		s.ArchivedAt.Encode(e, json.EncodeDateTime)
+		s.ArchivedAt.Encode(e)
 	}
 	{
 		e.FieldStart("archived_by")
@@ -93583,7 +93644,7 @@ func (s *PullRequestSimpleLabelsItem) Decode(d *jx.Decoder) error {
 		case "archived_at":
 			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
-				if err := s.ArchivedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ArchivedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -93601,7 +93662,7 @@ func (s *PullRequestSimpleLabelsItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"archived_by\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -93801,7 +93862,7 @@ func (s *PullRequestSimpleLinks) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"self\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -96831,7 +96892,7 @@ func (s *PullsUpdateBranchAccepted) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -97372,7 +97433,7 @@ func (s *RateLimit) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"used\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -97483,7 +97544,7 @@ func (s *RateLimitOverview) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"rate\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -97762,7 +97823,7 @@ func (s *RateLimitOverviewResources) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"copilot_usage_records\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -97845,7 +97906,7 @@ func (s *Reaction) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 }
 
@@ -97913,8 +97974,8 @@ func (s *Reaction) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 4
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -97923,7 +97984,7 @@ func (s *Reaction) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -98224,7 +98285,7 @@ func (s *ReactionRollup) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"rocket\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -99537,7 +99598,7 @@ func (s *ReferencedWorkflow) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"ref\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -99667,16 +99728,16 @@ func (s *Release) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("published_at")
-		s.PublishedAt.Encode(e, json.EncodeDateTime)
+		s.PublishedAt.Encode(e)
 	}
 	{
 		if s.UpdatedAt.Set {
 			e.FieldStart("updated_at")
-			s.UpdatedAt.Encode(e, json.EncodeDateTime)
+			s.UpdatedAt.Encode(e)
 		}
 	}
 	{
@@ -99905,8 +99966,8 @@ func (s *Release) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -99917,7 +99978,7 @@ func (s *Release) Decode(d *jx.Decoder) error {
 		case "published_at":
 			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
-				if err := s.PublishedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.PublishedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -99927,7 +99988,7 @@ func (s *Release) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			if err := func() error {
 				s.UpdatedAt.Reset()
-				if err := s.UpdatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.UpdatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -99973,7 +100034,7 @@ func (s *Release) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reactions\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -100085,11 +100146,11 @@ func (s *ReleaseAsset) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("uploader")
@@ -100252,8 +100313,8 @@ func (s *ReleaseAsset) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -100264,8 +100325,8 @@ func (s *ReleaseAsset) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -100284,7 +100345,7 @@ func (s *ReleaseAsset) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"uploader\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -100438,7 +100499,7 @@ func (s *ReleaseNotesContent) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"body\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -100544,15 +100605,15 @@ func (s *RepoSearchResultItem) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("pushed_at")
-		json.EncodeDateTime(e, s.PushedAt)
+		e.Str(s.PushedAt)
 	}
 	{
 		e.FieldStart("homepage")
@@ -101074,8 +101135,8 @@ func (s *RepoSearchResultItem) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -101086,8 +101147,8 @@ func (s *RepoSearchResultItem) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -101098,8 +101159,8 @@ func (s *RepoSearchResultItem) Decode(d *jx.Decoder) error {
 		case "pushed_at":
 			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.PushedAt = v
+				v, err := d.Str()
+				s.PushedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -101929,7 +101990,7 @@ func (s *RepoSearchResultItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"web_commit_signoff_required\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -102103,7 +102164,7 @@ func (s *RepoSearchResultItemPermissions) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"pull\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -103081,7 +103142,7 @@ func (s *ReposCreateDeploymentAccepted) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"message\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -109878,7 +109939,7 @@ func (s *ReposListDeploymentBranchPoliciesOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"branch_policies\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -116163,15 +116224,15 @@ func (s *Repository) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("pushed_at")
-		s.PushedAt.Encode(e, json.EncodeDateTime)
+		s.PushedAt.Encode(e)
 	}
 	{
 		e.FieldStart("created_at")
-		s.CreatedAt.Encode(e, json.EncodeDateTime)
+		s.CreatedAt.Encode(e)
 	}
 	{
 		e.FieldStart("updated_at")
-		s.UpdatedAt.Encode(e, json.EncodeDateTime)
+		s.UpdatedAt.Encode(e)
 	}
 	{
 		if s.AllowForking.Set {
@@ -117173,7 +117234,7 @@ func (s *Repository) Decode(d *jx.Decoder) error {
 		case "pushed_at":
 			requiredBitSet[9] |= 1 << 3
 			if err := func() error {
-				if err := s.PushedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.PushedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -117183,7 +117244,7 @@ func (s *Repository) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[9] |= 1 << 4
 			if err := func() error {
-				if err := s.CreatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.CreatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -117193,7 +117254,7 @@ func (s *Repository) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[9] |= 1 << 5
 			if err := func() error {
-				if err := s.UpdatedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.UpdatedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -117245,7 +117306,7 @@ func (s *Repository) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"watchers\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -117383,7 +117444,7 @@ func (s *RepositoryCollaboratorPermission) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -117477,7 +117538,7 @@ func (s *RepositoryHashAlgorithm) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"hash_algorithm\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -117603,7 +117664,7 @@ func (s *RepositoryInvitation) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		if s.Expired.Set {
@@ -117702,8 +117763,8 @@ func (s *RepositoryInvitation) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 5
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -117758,7 +117819,7 @@ func (s *RepositoryInvitation) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"node_id\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -117971,7 +118032,7 @@ func (s *RepositoryPermissions) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"maintain\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -118089,7 +118150,7 @@ func (s *RepositorySubscription) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("url")
@@ -118156,8 +118217,8 @@ func (s *RepositorySubscription) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -118190,7 +118251,7 @@ func (s *RepositorySubscription) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"repository_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -118332,11 +118393,11 @@ func (s *ReviewComment) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("html_url")
@@ -118585,8 +118646,8 @@ func (s *ReviewComment) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -118597,8 +118658,8 @@ func (s *ReviewComment) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -118661,7 +118722,7 @@ func (s *ReviewComment) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"reactions\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -118833,7 +118894,7 @@ func (s *ReviewCommentCopilotCodeReviewSourcesItem) Decode(d *jx.Decoder) error 
 				return errors.Wrap(err, "decode field \"path\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -118999,7 +119060,7 @@ func (s *ReviewCommentLinks) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"pull_request\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -119639,7 +119700,7 @@ func (s *Root) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user_search_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -119790,7 +119851,7 @@ func (s *SSHSigningKey) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -120091,7 +120152,7 @@ func (s *SearchCommitsOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"items\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -120312,7 +120373,7 @@ func (s *SearchIssuesAndPullRequestsOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"lexical_fallback_reason\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -120660,7 +120721,7 @@ func (s *SearchLabelsOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"items\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -120800,7 +120861,7 @@ func (s *SearchReposOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"items\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -120940,7 +121001,7 @@ func (s *SearchUsersOK) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"items\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -121103,7 +121164,7 @@ func (s *SecurityAndAnalysis) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"secret_scanning_validity_checks\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -121166,7 +121227,7 @@ func (s *SecurityAndAnalysisDependabotSecurityUpdates) Decode(d *jx.Decoder) err
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -121269,7 +121330,7 @@ func (s *SecurityAndAnalysisSecretScanning) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -121332,7 +121393,7 @@ func (s *SecurityAndAnalysisSecretScanningNonProviderPatterns) Decode(d *jx.Deco
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -121435,7 +121496,7 @@ func (s *SecurityAndAnalysisSecretScanningPushProtection) Decode(d *jx.Decoder) 
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -121578,7 +121639,7 @@ func (s *SecurityAndAnalysisSecretScanningValidityChecks) Decode(d *jx.Decoder) 
 				return errors.Wrap(err, "decode field \"status\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -121836,7 +121897,7 @@ func (s *ShortBlob) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"sha\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -121998,7 +122059,7 @@ func (s *ShortBranch) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"protection_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -122111,7 +122172,7 @@ func (s *ShortBranchCommit) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -122189,7 +122250,7 @@ func (s *SimpleCommit) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("timestamp")
-		json.EncodeDateTime(e, s.Timestamp)
+		e.Str(s.Timestamp)
 	}
 	{
 		e.FieldStart("author")
@@ -122258,8 +122319,8 @@ func (s *SimpleCommit) Decode(d *jx.Decoder) error {
 		case "timestamp":
 			requiredBitSet[0] |= 1 << 3
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.Timestamp = v
+				v, err := d.Str()
+				s.Timestamp = string(v)
 				if err != nil {
 					return err
 				}
@@ -122288,7 +122349,7 @@ func (s *SimpleCommit) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"committer\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -122401,7 +122462,7 @@ func (s *SimpleCommitAuthor) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"email\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -122514,7 +122575,7 @@ func (s *SimpleCommitCommitter) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"email\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -122618,11 +122679,11 @@ func (s *SimpleCommitStatus) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 }
 
@@ -122752,8 +122813,8 @@ func (s *SimpleCommitStatus) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -122764,8 +122825,8 @@ func (s *SimpleCommitStatus) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -122774,7 +122835,7 @@ func (s *SimpleCommitStatus) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"updated_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -123175,7 +123236,7 @@ func (s *SimpleUser) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user_view_type\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -123290,7 +123351,7 @@ func (s *SocialAccount) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -123432,7 +123493,7 @@ func (s *StargazerHistory) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"week\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -123690,7 +123751,7 @@ func (s *Status) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"creator\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -123821,7 +123882,7 @@ func (s *SubIssuesSummary) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"percent_completed\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -123983,7 +124044,7 @@ func (s *Tag) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"node_id\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -124096,7 +124157,7 @@ func (s *TagCommit) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -124458,7 +124519,7 @@ func (s *Team) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"parent\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -124634,11 +124695,11 @@ func (s *TeamFull) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("organization")
@@ -124863,8 +124924,8 @@ func (s *TeamFull) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[1] |= 1 << 7
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -124875,8 +124936,8 @@ func (s *TeamFull) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -124915,7 +124976,7 @@ func (s *TeamFull) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"organization_id\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -125471,7 +125532,7 @@ func (s *TeamMember) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"inherited\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -125639,7 +125700,7 @@ func (s *TeamMembership) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"state\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -125903,7 +125964,7 @@ func (s *TeamOrganization) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("type")
@@ -125911,11 +125972,11 @@ func (s *TeamOrganization) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		e.FieldStart("archived_at")
-		s.ArchivedAt.Encode(e, json.EncodeDateTime)
+		s.ArchivedAt.Encode(e)
 	}
 }
 
@@ -126260,8 +126321,8 @@ func (s *TeamOrganization) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[3] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -126284,8 +126345,8 @@ func (s *TeamOrganization) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[3] |= 1 << 4
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -126296,7 +126357,7 @@ func (s *TeamOrganization) Decode(d *jx.Decoder) error {
 		case "archived_at":
 			requiredBitSet[3] |= 1 << 5
 			if err := func() error {
-				if err := s.ArchivedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.ArchivedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -126304,7 +126365,7 @@ func (s *TeamOrganization) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"archived_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -126471,7 +126532,7 @@ func (s *TeamPermissions) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"admin\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -126618,7 +126679,7 @@ func (s *TeamRepository) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"full_name\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -126948,7 +127009,7 @@ func (s *TeamSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"parent\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -128197,7 +128258,7 @@ func (s *Topic) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"names\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -128614,7 +128675,7 @@ func (s *UserSearchResultItem) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"user_view_type\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -130485,11 +130546,11 @@ func (s UsersGetAuthenticatedOK) encodeFields(e *jx.Encoder) {
 			}
 			{
 				e.FieldStart("created_at")
-				json.EncodeDateTime(e, s.CreatedAt)
+				e.Str(s.CreatedAt)
 			}
 			{
 				e.FieldStart("updated_at")
-				json.EncodeDateTime(e, s.UpdatedAt)
+				e.Str(s.UpdatedAt)
 			}
 			{
 				e.FieldStart("private_gists")
@@ -130657,11 +130718,11 @@ func (s UsersGetAuthenticatedOK) encodeFields(e *jx.Encoder) {
 			}
 			{
 				e.FieldStart("created_at")
-				json.EncodeDateTime(e, s.CreatedAt)
+				e.Str(s.CreatedAt)
 			}
 			{
 				e.FieldStart("updated_at")
-				json.EncodeDateTime(e, s.UpdatedAt)
+				e.Str(s.UpdatedAt)
 			}
 		}
 	}
@@ -130919,11 +130980,11 @@ func (s UsersGetByIDOK) encodeFields(e *jx.Encoder) {
 			}
 			{
 				e.FieldStart("created_at")
-				json.EncodeDateTime(e, s.CreatedAt)
+				e.Str(s.CreatedAt)
 			}
 			{
 				e.FieldStart("updated_at")
-				json.EncodeDateTime(e, s.UpdatedAt)
+				e.Str(s.UpdatedAt)
 			}
 			{
 				e.FieldStart("private_gists")
@@ -131091,11 +131152,11 @@ func (s UsersGetByIDOK) encodeFields(e *jx.Encoder) {
 			}
 			{
 				e.FieldStart("created_at")
-				json.EncodeDateTime(e, s.CreatedAt)
+				e.Str(s.CreatedAt)
 			}
 			{
 				e.FieldStart("updated_at")
-				json.EncodeDateTime(e, s.UpdatedAt)
+				e.Str(s.UpdatedAt)
 			}
 		}
 	}
@@ -131315,11 +131376,11 @@ func (s UsersGetByUsernameOK) encodeFields(e *jx.Encoder) {
 			}
 			{
 				e.FieldStart("created_at")
-				json.EncodeDateTime(e, s.CreatedAt)
+				e.Str(s.CreatedAt)
 			}
 			{
 				e.FieldStart("updated_at")
-				json.EncodeDateTime(e, s.UpdatedAt)
+				e.Str(s.UpdatedAt)
 			}
 			{
 				e.FieldStart("private_gists")
@@ -131487,11 +131548,11 @@ func (s UsersGetByUsernameOK) encodeFields(e *jx.Encoder) {
 			}
 			{
 				e.FieldStart("created_at")
-				json.EncodeDateTime(e, s.CreatedAt)
+				e.Str(s.CreatedAt)
 			}
 			{
 				e.FieldStart("updated_at")
-				json.EncodeDateTime(e, s.UpdatedAt)
+				e.Str(s.UpdatedAt)
 			}
 		}
 	}
@@ -134200,7 +134261,7 @@ func (s *Verification) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"verified_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -134328,6 +134389,14 @@ func (s *WebhookConfig) encodeFields(e *jx.Encoder) {
 			s.InsecureSsl.Encode(e)
 		}
 	}
+	for _, k := range slices.Sorted(maps.Keys(s.AdditionalProps)) {
+		elem := s.AdditionalProps[k]
+		e.FieldStart(k)
+
+		if len(elem) != 0 {
+			e.Raw(elem)
+		}
+	}
 }
 
 var jsonFieldsNameOfWebhookConfig = [4]string{
@@ -134342,6 +134411,7 @@ func (s *WebhookConfig) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode WebhookConfig to nil")
 	}
+	s.AdditionalProps = map[string]jx.Raw{}
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -134386,7 +134456,18 @@ func (s *WebhookConfig) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"insecure_ssl\"")
 			}
 		default:
-			return d.Skip()
+			var elem jx.Raw
+			if err := func() error {
+				v, err := d.RawAppend(nil)
+				elem = jx.Raw(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrapf(err, "decode field %q", k)
+			}
+			s.AdditionalProps[string(k)] = elem
 		}
 		return nil
 	}); err != nil {
@@ -134405,6 +134486,65 @@ func (s *WebhookConfig) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *WebhookConfig) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s WebhookConfigAdditional) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields implements json.Marshaler.
+func (s WebhookConfigAdditional) encodeFields(e *jx.Encoder) {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
+		e.FieldStart(k)
+
+		if len(elem) != 0 {
+			e.Raw(elem)
+		}
+	}
+}
+
+// Decode decodes WebhookConfigAdditional from json.
+func (s *WebhookConfigAdditional) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode WebhookConfigAdditional to nil")
+	}
+	m := s.init()
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		var elem jx.Raw
+		if err := func() error {
+			v, err := d.RawAppend(nil)
+			elem = jx.Raw(v)
+			if err != nil {
+				return err
+			}
+			return nil
+		}(); err != nil {
+			return errors.Wrapf(err, "decode field %q", k)
+		}
+		m[string(k)] = elem
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode WebhookConfigAdditional")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s WebhookConfigAdditional) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *WebhookConfigAdditional) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -134788,7 +134928,7 @@ func (s *Workflow) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"deleted_at\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -134917,7 +135057,7 @@ func (s *WorkflowDispatchResponse) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"html_url\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {
@@ -135073,11 +135213,11 @@ func (s *WorkflowRun) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("created_at")
-		json.EncodeDateTime(e, s.CreatedAt)
+		e.Str(s.CreatedAt)
 	}
 	{
 		e.FieldStart("updated_at")
-		json.EncodeDateTime(e, s.UpdatedAt)
+		e.Str(s.UpdatedAt)
 	}
 	{
 		if s.Actor.Set {
@@ -135094,7 +135234,7 @@ func (s *WorkflowRun) encodeFields(e *jx.Encoder) {
 	{
 		if s.RunStartedAt.Set {
 			e.FieldStart("run_started_at")
-			s.RunStartedAt.Encode(e, json.EncodeDateTime)
+			s.RunStartedAt.Encode(e)
 		}
 	}
 	{
@@ -135413,8 +135553,8 @@ func (s *WorkflowRun) Decode(d *jx.Decoder) error {
 		case "created_at":
 			requiredBitSet[2] |= 1 << 2
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.CreatedAt = v
+				v, err := d.Str()
+				s.CreatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -135425,8 +135565,8 @@ func (s *WorkflowRun) Decode(d *jx.Decoder) error {
 		case "updated_at":
 			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
-				v, err := json.DecodeDateTime(d)
-				s.UpdatedAt = v
+				v, err := d.Str()
+				s.UpdatedAt = string(v)
 				if err != nil {
 					return err
 				}
@@ -135457,7 +135597,7 @@ func (s *WorkflowRun) Decode(d *jx.Decoder) error {
 		case "run_started_at":
 			if err := func() error {
 				s.RunStartedAt.Reset()
-				if err := s.RunStartedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.RunStartedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
@@ -135601,7 +135741,7 @@ func (s *WorkflowRun) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"display_title\"")
 			}
 		default:
-			return d.Skip()
+			return errors.Errorf("unexpected field %q", k)
 		}
 		return nil
 	}); err != nil {

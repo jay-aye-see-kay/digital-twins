@@ -113,7 +113,7 @@ func checkPermissions(permissions map[string]string) error {
 		var is oas.AppPermissions
 		one, _ := json.Marshal(map[string]string{name: permissions[name]}) //nolint:errchkjson // texts always do
 		err := errors.Join(is.UnmarshalJSON(one), is.Validate())
-		if known, _ := is.MarshalJSON(); string(known) == "{}" {
+		if len(is.AdditionalProps) > 0 {
 			return control.Of("permissions", fmt.Errorf("%w: GitHub has none called %q", write.ErrInvalid, name))
 		}
 		if err != nil {

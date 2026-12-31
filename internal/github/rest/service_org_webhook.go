@@ -238,7 +238,8 @@ func (s *service) OrgsUpdateWebhookConfigForOrg(ctx context.Context, req oas.Opt
 	if err != nil {
 		return nil, err
 	}
-	h, err := x.partlyConfigured(asSet(was), oas.WebhookConfig(req.Value))
+	c := req.Value
+	h, err := x.partlyConfigured(asSet(was), oas.WebhookConfig{URL: c.URL, ContentType: c.ContentType, Secret: c.Secret, InsecureSsl: c.InsecureSsl})
 	if err != nil {
 		return nil, err
 	}

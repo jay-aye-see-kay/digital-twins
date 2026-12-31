@@ -197,6 +197,31 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 	f.writeAsEverything(t, params)
 }
 
+// TestKeysTheDescriptionLacks: a request's key that GitHub's description doesn't have changes
+// nothing, also in the schemas that answers have too (gen's bodiesAndAnswers), and isn't answered.
+func TestKeysTheDescriptionLacks(t *testing.T) {
+	f := newBase(t)
+	jwt := f.jwt(f.clientID(t))
+	inst := fmt.Sprint(f.get(jwt, "/orgs/acme/installation").object(t)["id"])
+	hook := f.send(http.MethodPost, world.Owner, "/repos/acme/api/hooks", `{"config":{"url":"http://hooks.test/a"}}`)
+	wantStatus(t, hook, http.StatusCreated, "")
+	for _, c := range []struct {
+		method, as, path, body string
+		status                 int
+	}{
+		{http.MethodPost, jwt, "/app/installations/" + inst + "/access_tokens", `{"permissions":{"metadata":"read","stray":{"a":1}},"stray":1}`, http.StatusCreated},
+		{http.MethodPatch, world.Owner, fmt.Sprintf("/repos/acme/api/hooks/%.0f", hook.object(t)["id"]), `{"config":{"url":"http://hooks.test/b","stray":[1]}}`, http.StatusOK},
+		{http.MethodPut, world.Owner, "/repos/acme/api/actions/permissions/fork-pr-contributor-approval", `{"approval_policy":"all_external_contributors","stray":null}`, http.StatusNoContent},
+		{http.MethodPut, world.Owner, "/orgs/acme/actions/permissions/fork-pr-contributor-approval", `{"approval_policy":"all_external_contributors","stray":"x"}`, http.StatusNoContent},
+		{http.MethodPatch, world.Owner, "/repos/acme/api", `{"description":"New","stray":1}`, http.StatusOK},
+	} {
+		r := f.send(c.method, c.as, c.path, c.body)
+		if wantStatus(t, r, c.status, ""); strings.Contains(r.Raw, "stray") {
+			t.Errorf("%s %s: %s", c.method, c.path, r.Raw)
+		}
+	}
+}
+
 // gateBodies are the bodies of single operations gateBody gives its own.
 func gateBodies() map[string]string {
 	return map[string]string{

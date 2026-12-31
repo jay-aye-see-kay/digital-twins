@@ -61,59 +61,67 @@ func trim(src *object, later []*object, routes []route, ids []string, fields []f
 	}
 	walk(out, loosenQuery)
 	walk(out, idOrName)
-	if err := stripBodyDefaults(out); err != nil {
+	if err := bodiesAndAnswers(out); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// stripBodyDefaults drops `default` from every schema a request body
-// reaches, inline or through a $ref. ogen's decoder fills a property the
+// bodiesAndAnswers makes the schemas of what clients send lenient, and those of what the twin
+// answers strict.
+//
+// A request body's lose `default`. ogen's decoder fills a property the
 // body left out with its default, so a handler couldn't tell "sent the
 // default" from "not sent", and a PATCH would set every defaulted property
 // it didn't mention (repos/update has has_issues: true, private: false and
 // more). Without it an optional property is unset unless sent, and a create
 // handler applies GitHub's default itself, by name. A response schema's
-// defaults are already gone (tidyProperty).
-//
-// It drops `pattern` too: ogen would refuse a value that doesn't match it
-// before the handler saw it, where GitHub answers its own 422 (card 080: an
+// defaults are already gone (tidyProperty). They lose `pattern` too: ogen would refuse a value
+// that doesn't match it before the handler saw it, where GitHub answers its own 422 (card 080: an
 // SSH key that isn't one is "key is invalid", and the description's pattern
 // leaves out key types GitHub takes), so the handler checks the value.
-func stripBodyDefaults(spec *object) error {
-	components, err := spec.child("components")
-	if err != nil {
-		return err
-	}
+//
+// A 2xx answer's have ogen send just what the twin built (rest.decodeInto). They refuse a property
+// that they don't have, and their strings are plain, as Go would write some another way: a URI
+// template ("…/keys{/key_id}"), or a time with milliseconds and a local offset. A schema that a
+// request body reaches too stays open, as a client may send more than the description has, but
+// keeps what else it is given, so an answer has that as well.
+func bodiesAndAnswers(spec *object) error {
+	var sent, answered []*object
 	paths, err := spec.child("paths")
 	if err != nil {
 		return err
 	}
-	st := &defaultStripper{seen: map[*object]bool{}}
 	walk(paths, func(o *object) {
-		if rb, err := o.child("requestBody"); err == nil {
-			st.body(rb)
+		if body, err := o.child("requestBody"); err == nil {
+			sent = append(sent, body)
+		}
+		if responses, err := o.child("responses"); err == nil {
+			for _, code := range responses.keys {
+				if r, err := responses.child(code); err == nil && strings.HasPrefix(code, "2") {
+					answered = append(answered, r)
+				}
+			}
 		}
 	})
-	for len(st.queue) > 0 {
-		ref := st.queue[0]
-		st.queue = st.queue[1:]
-		section, name, err := splitRef(ref)
-		if err != nil {
-			return err
+	bodies, err := schemasOf(spec, sent)
+	if err != nil {
+		return err
+	}
+	answers, err := schemasOf(spec, answered)
+	if err != nil {
+		return err
+	}
+	for s := range bodies {
+		s.del("default")
+		s.del("pattern")
+	}
+	for s := range answers {
+		if s.str("type") == "string" && !bodies[s] {
+			s.del("format")
 		}
-		sec, err := components.child(section)
-		if err != nil {
-			return fmt.Errorf("%s: %w", ref, err)
-		}
-		target, err := sec.child(name)
-		if err != nil {
-			return fmt.Errorf("%s: %w", ref, err)
-		}
-		if section == "requestBodies" {
-			st.body(target)
-		} else {
-			st.schema(target)
+		if _, says := s.get("additionalProperties"); !says && hasProperties(s) {
+			s.set("additionalProperties", bodies[s])
 		}
 	}
 	return nil
@@ -432,63 +440,95 @@ func defaultMedia(op any) error {
 	return nil
 }
 
-// defaultStripper drops defaults schema by schema (stripBodyDefaults),
-// queueing the components a $ref names.
-type defaultStripper struct {
-	seen  map[*object]bool
-	queue []string
+// schemasOf are the schemas that request bodies or responses reach, inline or through a $ref, at
+// any depth.
+func schemasOf(spec *object, from []*object) (map[*object]bool, error) {
+	components, err := spec.child("components")
+	if err != nil {
+		return nil, err
+	}
+	r := reach{schemas: map[*object]bool{}}
+	for _, o := range from {
+		r.content(o)
+	}
+	for len(r.queue) > 0 {
+		ref := r.queue[0]
+		r.queue = r.queue[1:]
+		section, name, err := splitRef(ref)
+		if err != nil {
+			return nil, err
+		}
+		sec, err := components.child(section)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", ref, err)
+		}
+		target, err := sec.child(name)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", ref, err)
+		}
+		if section == "schemas" {
+			r.schema(target)
+		} else {
+			r.content(target)
+		}
+	}
+	return r.schemas, nil
 }
 
-// body strips the schemas of a request body's media types.
-func (st *defaultStripper) body(rb *object) {
-	if ref := rb.str("$ref"); ref != "" {
-		st.queue = append(st.queue, ref)
+// reach is schemasOf's walk: the schemas met, and the components still to visit.
+type reach struct {
+	schemas map[*object]bool
+	queue   []string
+}
+
+// content visits the schemas of a request body's or a response's media types.
+func (r *reach) content(o *object) {
+	if ref := o.str("$ref"); ref != "" {
+		r.queue = append(r.queue, ref)
 		return
 	}
-	content, err := rb.child("content")
+	content, err := o.child("content")
 	if err != nil {
 		return
 	}
 	for _, mt := range content.keys {
 		if m, err := content.child(mt); err == nil {
 			if s, err := m.child("schema"); err == nil {
-				st.schema(s)
+				r.schema(s)
 			}
 		}
 	}
 }
 
-// schema strips a schema and every schema inside it: its properties (not
+// schema visits a schema and every schema inside it: its properties (not
 // the properties map itself, where "default" could be a property's name),
 // items, additionalProperties, not, and the branches of allOf, anyOf and
 // oneOf.
-func (st *defaultStripper) schema(s *object) {
-	if s == nil || st.seen[s] {
+func (r *reach) schema(s *object) {
+	if s == nil || r.schemas[s] {
 		return
 	}
-	st.seen[s] = true
-	s.del("default")
-	s.del("pattern")
+	r.schemas[s] = true
 	if ref := s.str("$ref"); ref != "" {
-		st.queue = append(st.queue, ref)
+		r.queue = append(r.queue, ref)
 	}
 	if props, err := s.child("properties"); err == nil {
 		for _, k := range props.keys {
 			if p, err := props.child(k); err == nil {
-				st.schema(p)
+				r.schema(p)
 			}
 		}
 	}
 	for _, k := range []string{"items", "additionalProperties", "not"} {
 		if c, err := s.child(k); err == nil {
-			st.schema(c)
+			r.schema(c)
 		}
 	}
 	for _, k := range []string{"allOf", "anyOf", "oneOf"} {
 		list, _ := s.vals[k].([]any)
 		for _, e := range list {
 			if o, ok := e.(*object); ok {
-				st.schema(o)
+				r.schema(o)
 			}
 		}
 	}
@@ -682,9 +722,6 @@ func tidyServedProperty(p *object, f fieldSet, name string) error {
 			p.set("enum", append(values, "stale"))
 		}
 	}
-	if slices.Contains(localTimes[f.schema], name) {
-		p.del("format")
-	}
 	if slices.Contains(f.nullable, name) {
 		if err := markNullable(p); err != nil {
 			return fmt.Errorf("%w: %s.%s", err, f.schema, name)
@@ -692,19 +729,6 @@ func tidyServedProperty(p *object, f fieldSet, name string) error {
 	}
 	return nil
 }
-
-// localTimes are date-time properties GitHub renders with milliseconds and
-// a local offset ("2026-11-28T14:57:57.000+11:00"; captured: org-users 023
-// for an installation, org-writes profile-1 018 for a signing key), which
-// ogen's time.Time would re-render (the offset is the reader's: zoneOf): plain strings here, so the twin sends
-// what it means to (localTimestamp).
-var localTimes = map[string][]string{ //nolint:gochecknoglobals // a constant table
-	"installation":    {createdAt, "updated_at", "suspended_at"}, // the last believed to be as the others
-	"ssh-signing-key": {createdAt},
-	"workflow":        {createdAt, "updated_at", "deleted_at"}, // believed: the description's examples are written so
-}
-
-const createdAt = "created_at"
 
 // markNullable lets a property be null. A scalar says so itself; a $ref to a
 // component becomes an allOf of that one component, which can carry the
@@ -727,9 +751,6 @@ func markNullable(p *object) error {
 
 // tidyProperty drops what would make ogen send something the twin didn't set:
 //
-//   - GitHub's "uri" format is loose: its *_url fields are URI templates
-//     ("…/keys{/key_id}"), which Go's url.URL would re-escape. They are plain
-//     strings here, so the twin sends exactly what it means to.
 //   - GitHub's schema defaults (has_downloads: true) would make ogen's decoder
 //     fill a field the twin left out: the filler this project refuses to send.
 //     A field is set or it isn't there.
@@ -738,9 +759,6 @@ func markNullable(p *object) error {
 //     a simple-user: the twin models no enterprises, and ogen can't generate
 //     that anyOf (card 081). Nullable stays, as markNullable writes it.
 func tidyProperty(p *object) {
-	if p.str("format") == "uri" {
-		p.del("format")
-	}
 	p.del("default")
 	dropEnterprise(p)
 }

@@ -491,7 +491,9 @@ func (s *service) tokenAsk(ctx context.Context, x *exchange, in orgdb.Installati
 	if !req.Value.Permissions.Set {
 		return repos, nil, nil
 	}
-	data, err := req.Value.Permissions.Value.MarshalJSON()
+	asked := req.Value.Permissions.Value
+	asked.AdditionalProps = nil // a name that the description doesn't have is ignored (believed)
+	data, err := asked.MarshalJSON()
 	if err != nil {
 		return nil, nil, fmt.Errorf("permissions: %w", err)
 	}

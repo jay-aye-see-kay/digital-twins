@@ -3,9 +3,7 @@ package rest
 import (
 	"context"
 	_ "embed"
-	"fmt"
 	"strings"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
@@ -58,11 +56,7 @@ const jsonContentType = "application/json; charset=utf-8"
 func (s *service) MetaGetAllVersions(context.Context) (oas.MetaGetAllVersionsRes, error) {
 	var out oas.MetaGetAllVersionsOKApplicationJSON
 	for _, v := range supportedVersions(s.clock.Now()) {
-		t, err := time.Parse(time.DateOnly, string(v))
-		if err != nil {
-			return nil, fmt.Errorf("%w: version %s: %w", ErrRepresentation, v, err)
-		}
-		out = append(out, t)
+		out = append(out, string(v))
 	}
 	return &out, nil
 }
