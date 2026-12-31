@@ -23,7 +23,7 @@ Branch: `one-state`.
 
 ## Out of scope
 
-- The agreement suite's read traces ([422](../ready/422-read-traces.md)).
+- The agreement suite's read traces ([422](422-read-traces.md)).
 
 ## Done when
 

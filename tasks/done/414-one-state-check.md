@@ -73,6 +73,8 @@ Most were before [413](413-no-more-events.md) came in; 14,000 of GitHub's are of
 
 ### For Jack
 
+His answer, 2026-12-31: each stays as it is now.
+
 1. **DP20**: a `deployment_status` for a job whose run is gone. Withheld now. Or sent, with `workflow`, `workflow_run` and `check_run` null.
 2. **A repository of an empty template**: 201, with `pushed_at` as it was made, as any new one has. Or refused by name, as no page speaks of it.
 3. **`rerequestReviews` of the pull request's author** is `NOT_IMPLEMENTED` now, as `requestReviews` is, until [captured](../backlog/capture-graphql-pull-lifecycle.md).

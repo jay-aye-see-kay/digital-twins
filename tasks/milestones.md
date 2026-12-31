@@ -22,9 +22,8 @@ A milestone is at 100% when its block in `mise run fidelity` reads MET ([how it 
 
 Later, not planned yet: Copilot data. The [Buildkite](../docs/buildkite.md) and [npm](../docs/npm.md) twins have no milestones: each design says what is built.
 
-**Order now.** One state (11) was alone on the way from 2026-12-30, cards [394](done/394-engine-and-npm.md) to [421](done/421-the-tests-time.md); the last was [415](done/415-one-state-review.md), the merge. No order is set after it, and it is Jack's to set:
+**Order now.** One state (11) was alone on the way from 2026-12-30, cards [394](done/394-engine-and-npm.md) to [422](done/422-read-traces.md); the last was [415](done/415-one-state-review.md), the merge. No order is set after it, and it is Jack's to set:
 
-- **What waits for him**: [422](ready/422-read-traces.md), and the [questions of 414](done/414-one-state-check.md#for-jack).
 - **What waits for the test org**, which only his machine reaches, and for the lab's admin: the captures and checks of 1 to 5 ([046](ready/046-test-org-personas.md) to [148](ready/148-milestone-five-check.md)), [219](ready/219-capture-private-packages.md), [220](ready/220-milestone-eight-check.md).
 - **What any machine can do**: [149](ready/149-attest-release-artifacts.md), and [backlog](backlog/) lists such as [npm's second slice](backlog/npm-cards.md) and [Slack's twin](backlog/slack-cards.md).
 
