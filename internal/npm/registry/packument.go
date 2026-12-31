@@ -42,9 +42,9 @@ const varies = "accept-encoding, accept"
 
 // packument answers with a whole package, in the form that is asked for.
 func (h *Handler) packument(r *request) (answer, error) {
-	p, missing, err := h.find(r, nowhere(r.Params["package"]))
-	if err != nil || missing != nil {
-		return missing, err
+	p, there := r.find()
+	if !there {
+		return nowhere(r.Params["package"]), nil
 	}
 	doc, err := h.document(r, p)
 	if err != nil {
@@ -165,11 +165,7 @@ func (c *packuments) keep(id int64, doc *document) {
 // document is a package as it is now, holding the twin: what was kept of it, with the
 // versions that changed since.
 func (h *Handler) document(r *request, p pkgdomain.Package) (*document, error) {
-	people, err := h.twin.Packages().People(r.Context(), p)
-	if err != nil {
-		return nil, err
-	}
-	maintainers, err := npmdoc.Encode(pkgdomain.Maintainers(people)) // a change of a team changes them, and no version
+	maintainers, err := npmdoc.Encode(pkgdomain.Maintainers(pkgdomain.PeopleOf(r.db, p.ID))) // a change of a team changes them, and no version
 	if err != nil {
 		return nil, err
 	}
@@ -184,18 +180,10 @@ func (h *Handler) document(r *request, p pkgdomain.Package) (*document, error) {
 	if old != nil {
 		doc.versions, after = slices.Clone(old.versions), old.changed
 	}
-	changed, err := h.twin.Packages().Versions(r.Context(), p, after)
-	if err != nil {
-		return nil, err
-	}
-	for _, v := range changed {
+	for _, v := range pkgdomain.Versions(r.db, p, after) {
 		doc.put(shownVersion{id: v.ID, name: v.Name, full: v.Full, short: v.Short, published: npmdoc.Time(v.Published), readme: v.Readme})
 	}
-	tags, err := h.twin.Packages().Tags(r.Context(), p)
-	if err != nil {
-		return nil, err
-	}
-	if err := doc.around(p, tags, maintainers); err != nil {
+	if err := doc.around(p, pkgdomain.Tags(r.db, p), maintainers); err != nil {
 		return nil, err
 	}
 	h.packuments.keep(p.ID, doc)

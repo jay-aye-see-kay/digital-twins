@@ -35,7 +35,11 @@ func (c ownControl) routes() control.Routes {
 }
 
 func (c ownControl) consistency(ctx context.Context) (any, error) {
-	delay, err := c.twin.Counts().Delay(ctx)
+	var delay int64
+	err := c.twin.Ask(ctx, func(db statedb.DB) error {
+		delay = countdomain.Delay(db)
+		return nil
+	})
 	return countdomain.ConsistencySet{DownloadsDelay: &delay}, err
 }
 
