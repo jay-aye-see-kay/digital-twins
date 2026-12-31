@@ -2,6 +2,7 @@ package rest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -98,6 +99,9 @@ type exchange struct {
 	// expires is a 302 to codeload's Expires, set by an archive (finish
 	// sends it with the redirect's other headers).
 	expires time.Time
+	// branchRepos are the repositories of branches made since the last write, by ID
+	// (service.branchRepo).
+	branchRepos map[int64]json.RawMessage
 	// needs is what an installation token needs to call the operation
 	// (its row in optable), for installationGate and mayWrite.
 	needs auth.Permissions

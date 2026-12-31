@@ -250,6 +250,7 @@ func (s *service) writeAll(x *exchange, v auth.Viewer) pullwrite.WriteAll {
 		if c.Viewer != v {
 			c = auth.Credential{Viewer: v}
 		}
+		x.branchRepos = nil
 		writes, failed, err := s.writer.WriteAll(c, ps...)
 		switch {
 		case err == nil:
