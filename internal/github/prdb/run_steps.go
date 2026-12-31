@@ -146,7 +146,8 @@ func readJobs(db statedb.DB, suite int64) map[int]prdomain.JobNow {
 }
 
 // runRunSteps is the run_steps system: it looks at the runs that the write changed, writes what state
-// they are in, and tells the runner rules of their jobs. One that is over leaves its concurrency group, which changes the next.
+// they are in, and tells the runner rules of their jobs. One that is over leaves its concurrency
+// group, which changes the next.
 func runRunSteps(tx statedb.Tx, w write.Write) {
 	switch w.Payload.(type) {
 	case prdomain.WorkflowRunDeleted, orgdomain.RepoDeleted:

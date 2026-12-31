@@ -48,7 +48,7 @@ func actionsFeature() feature {
 	}
 }
 
-func actionsTables() []string { //nolint:funlen // tables
+func actionsTables() []string {
 	return []string{
 		// A repository's workflows, by path: those whose file the default branch has
 		// or had (workflow_files), and those a run named. id is of the first write that
