@@ -16,14 +16,7 @@ import (
 func TestObjEncodesAsEachValueDoes(t *testing.T) {
 	t.Parallel()
 	owner := newObj().set("a<b>&c  é\"\\", 1)
-	values := []any{
-		nil, true, false, 0, -7, int64(1) << 60, 1.5, 1e21, uint8(3), "\xff", "", "plain ~ text",
-		[]string{"<", ">"}, map[string]any{"z": owner, "a": 1}, []any{owner, 1.5, nil}, []string(nil), (*obj)(nil), []*obj(nil), []*obj{},
-	}
-	for c := range rune(0x2100) { // each byte, and what json.Marshal escapes past them
-		values = append(values, string(c))
-	}
-	for _, v := range values {
+	check := func(v any) {
 		want, err := json.Marshal(v)
 		if err != nil {
 			t.Fatal(err)
@@ -32,6 +25,15 @@ func TestObjEncodesAsEachValueDoes(t *testing.T) {
 		if want := fmt.Sprintf(`{"z":%s,"a":[{"k":%s},null]}`, want, want); err != nil || string(got) != want {
 			t.Errorf("%T: %s, %v, want %s", v, got, err, want)
 		}
+	}
+	for _, v := range []any{
+		nil, true, false, 0, -7, int64(1) << 60, 1.5, 1e21, uint8(3), "\xff", "", "plain ~ text",
+		[]string{"<", ">"}, map[string]any{"z": owner, "a": 1}, []any{owner, 1.5, nil}, []string(nil), (*obj)(nil), []*obj(nil), []*obj{},
+	} {
+		check(v)
+	}
+	for c := range rune(0x2100) { // each byte, and what json.Marshal escapes past them
+		check(string(c))
 	}
 	if _, err := newObj().set("ok", 1).set("inner", newObj().set("nan", math.NaN())).MarshalJSON(); !errors.Is(err, ErrRepresentation) {
 		t.Errorf("NaN: %v", err)

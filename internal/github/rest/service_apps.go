@@ -475,17 +475,23 @@ func (s *service) tokenAsk(ctx context.Context, x *exchange, in orgdb.Installati
 	if !req.Value.Permissions.Set {
 		return repos, nil, nil
 	}
-	asked := req.Value.Permissions.Value
-	asked.AdditionalProps = nil // a name that the description doesn't have is ignored (believed)
-	data, err := asked.MarshalJSON()
+	perms, err := permissionsAsked(req.Value.Permissions.Value)
+	return repos, perms, err
+}
+
+// permissionsAsked are the permissions a token request names, without those that GitHub's
+// description doesn't have (believed: ignored, as a body's other keys are).
+func permissionsAsked(p oas.AppPermissions) (map[string]string, error) {
+	p.AdditionalProps = nil
+	data, err := p.MarshalJSON()
 	if err != nil {
-		return nil, nil, fmt.Errorf("permissions: %w", err)
+		return nil, fmt.Errorf("permissions: %w", err)
 	}
 	perms := map[string]string{}
 	if err := json.Unmarshal(data, &perms); err != nil {
-		return nil, nil, fmt.Errorf("permissions: %w", err)
+		return nil, fmt.Errorf("permissions: %w", err)
 	}
-	return repos, perms, nil
+	return perms, nil
 }
 
 // tokenBody is the 201 of a token made: read back as the token's credential.

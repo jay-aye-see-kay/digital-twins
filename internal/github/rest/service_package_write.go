@@ -28,7 +28,7 @@ const (
 // (GitHub's guide; its description asks for an organisation's as well: K23). Who
 // can read it and isn't one gets a 403, and who can't a 404. A deleted package is
 // read by nobody, so restoring one has only the 404.
-func (s *service) packageWrite(ctx context.Context, x *exchange, v auth.Viewer, owner packageOwner, kind oas.PackageType, name string, a pkgdb.Action) (pkgdomain.Name, error) {
+func (s *service) packageWrite(ctx context.Context, x *exchange, owner packageOwner, kind oas.PackageType, name string, a pkgdb.Action) (pkgdomain.Name, error) {
 	message := msgRestorePackage
 	if a == pkgdb.Delete {
 		message = msgDeletePackage
@@ -61,7 +61,7 @@ func (s *service) packageCommand(x *exchange, v auth.Viewer, p write.Payload) er
 
 func (s *service) deletePackage(ctx context.Context, owner packageOwner, kind oas.PackageType, name string) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	n, err := s.packageWrite(ctx, x, v, owner, kind, name, pkgdb.Delete)
+	n, err := s.packageWrite(ctx, x, owner, kind, name, pkgdb.Delete)
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func (s *service) deletePackage(ctx context.Context, owner packageOwner, kind oa
 
 func (s *service) restorePackage(ctx context.Context, owner packageOwner, kind oas.PackageType, name string, token oas.OptString) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	n, err := s.packageWrite(ctx, x, v, owner, kind, name, pkgdb.RestorePackage)
+	n, err := s.packageWrite(ctx, x, owner, kind, name, pkgdb.RestorePackage)
 	if err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func (s *service) restorePackage(ctx context.Context, owner packageOwner, kind o
 
 func (s *service) deleteVersion(ctx context.Context, owner packageOwner, kind oas.PackageType, name string, id int) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	n, err := s.packageWrite(ctx, x, v, owner, kind, name, pkgdb.Delete)
+	n, err := s.packageWrite(ctx, x, owner, kind, name, pkgdb.Delete)
 	if err != nil {
 		return err
 	}
@@ -95,7 +95,7 @@ func (s *service) deleteVersion(ctx context.Context, owner packageOwner, kind oa
 
 func (s *service) restoreVersion(ctx context.Context, owner packageOwner, kind oas.PackageType, name string, id int) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	n, err := s.packageWrite(ctx, x, v, owner, kind, name, pkgdb.Restore)
+	n, err := s.packageWrite(ctx, x, owner, kind, name, pkgdb.Restore)
 	if err != nil {
 		return err
 	}

@@ -50,8 +50,9 @@ const jsonContentType = "application/json; charset=utf-8"
 // simulated now, newest first (captured: org-users, ["2026-03-10",
 // "2022-11-28"] for every viewer).
 func (s *service) MetaGetAllVersions(context.Context) (oas.MetaGetAllVersionsRes, error) {
-	var out oas.MetaGetAllVersionsOKApplicationJSON
-	for _, v := range supportedVersions(s.clock.Now()) {
+	versions := supportedVersions(s.clock.Now())
+	out := make(oas.MetaGetAllVersionsOKApplicationJSON, 0, len(versions))
+	for _, v := range versions {
 		out = append(out, string(v))
 	}
 	return &out, nil

@@ -466,7 +466,7 @@ func schemasOf(spec *object, from []*object) (map[*object]bool, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", ref, err)
 		}
-		if section == "schemas" {
+		if section == schemasSection {
 			r.schema(target)
 		} else {
 			r.content(target)
@@ -602,7 +602,7 @@ func resolveSet(doc *object, set string) (*object, error) {
 	if err != nil {
 		return nil, err
 	}
-	schemas, err := components.child("schemas")
+	schemas, err := components.child(schemasSection)
 	if err != nil {
 		return nil, err
 	}
@@ -824,7 +824,7 @@ func checkServed(spec *object, fields []fieldSet) error {
 	if err != nil {
 		return err
 	}
-	schemas, err := components.child("schemas")
+	schemas, err := components.child(schemasSection)
 	if err != nil {
 		return err
 	}
@@ -852,7 +852,7 @@ func checkServed(spec *object, fields []fieldSet) error {
 		if err != nil {
 			return err
 		}
-		if section != "schemas" {
+		if section != schemasSection {
 			continue
 		}
 		schema, err := schemas.child(name)
@@ -972,6 +972,9 @@ func refs(v any) []string {
 	})
 	return out
 }
+
+// schemasSection is where the components have the schemas that have a name.
+const schemasSection = "schemas"
 
 func splitRef(ref string) (section, name string, err error) {
 	rest, ok := strings.CutPrefix(ref, "#/components/")

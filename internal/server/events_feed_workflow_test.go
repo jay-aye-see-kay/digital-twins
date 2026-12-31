@@ -412,9 +412,13 @@ func checkFeedVersions(t *testing.T, poller *feedPoller) {
 	latest, assigned := poller.inVersion("2026-03-10"), 0
 	for n, raw := range poller.inVersion("2022-11-28") {
 		var i struct {
-			Payload struct{ Issue json.RawMessage }
+			Payload struct {
+				Issue json.RawMessage `json:"issue"`
+			} `json:"payload"`
 		}
-		var issue struct{ Assignee json.RawMessage }
+		var issue struct {
+			Assignee json.RawMessage `json:"assignee"`
+		}
 		if err := json.Unmarshal(raw, &i); err != nil {
 			t.Fatal(err)
 		}
