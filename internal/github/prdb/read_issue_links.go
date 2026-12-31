@@ -209,13 +209,13 @@ func (p PinnedIssue) NodeID() string { return ids.NodeInRepo(ids.PinnedIssue, p.
 
 type pinRow struct {
 	id, issueID, by int64
-	at              string
+	at              time.Time
 }
 
 func (e *env) pinned(ctx context.Context, cond string, args ...any) ([]PinnedIssue, error) {
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pinRow, error) {
 		var p pinRow
-		return p, rows.Scan(&p.id, &p.issueID, &p.by, &p.at)
+		return p, rows.Scan(&p.id, &p.issueID, &p.by, statedb.ScanTime(&p.at))
 	}, `SELECT p.id, p.issue_id, p.pinned_by, p.pinned_at FROM pinned_issues p JOIN issues i ON i.id = p.issue_id WHERE `+cond+` ORDER BY p.id`, args...)
 	if err != nil {
 		return nil, err
@@ -233,11 +233,7 @@ func (e *env) pinned(ctx context.Context, cond string, args ...any) ([]PinnedIss
 		if err != nil {
 			return nil, err
 		}
-		at, err := parseTime(p.at, "pinned_at", p.id)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, PinnedIssue{ID: p.id, RepoID: is[0].RepoID, Issue: is[0], PinnedBy: by, PinnedAt: at})
+		out = append(out, PinnedIssue{ID: p.id, RepoID: is[0].RepoID, Issue: is[0], PinnedBy: by, PinnedAt: p.at})
 	}
 	return out, nil
 }

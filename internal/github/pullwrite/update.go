@@ -25,7 +25,7 @@ type PullUpdate struct {
 // switches on all of them.
 type UpdateResult int
 
-// The results, in the order they are decided. Everything after Updated written nothing.
+// The results, in the order they are decided. Everything after Updated wrote nothing.
 // Those that end in Refused are the check's refusal of one of the writes,
 // UpdateOutcome.Refusal.
 const (

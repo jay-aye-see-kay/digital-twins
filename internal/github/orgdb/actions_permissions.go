@@ -2,8 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -138,53 +136,34 @@ type ActionsPermissions struct{ Enabled, Held bool }
 // ActionsPermissions are those of the repository with the ID. Who may ask is the caller's
 // to say.
 func (r *Reader) ActionsPermissions(ctx context.Context, repo int64) (ActionsPermissions, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return ActionsPermissions{}, fmt.Errorf("read actions permissions: %w", err)
-	}
-	return actionsPermissionsOf(ctx, db, repo)
+	return actionsPermissionsOf(ctx, r.db, repo)
 }
 
-func actionsPermissionsOf(ctx context.Context, db statedb.ReadDB, repo int64) (ActionsPermissions, error) {
-	var off, held bool
-	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM repo_actions_off x WHERE x.repo_id = r.id),
+func actionsPermissionsOf(ctx context.Context, db statedb.Querier, repo int64) (ActionsPermissions, error) {
+	return lookup(ctx, db, fmt.Sprintf("repository %d", repo), func(scan scanFunc) (ActionsPermissions, error) {
+		var off, held bool
+		err := scan(&off, &held)
+		return ActionsPermissions{Enabled: !off && !held, Held: held}, err
+	}, `SELECT EXISTS (SELECT 1 FROM repo_actions_off x WHERE x.repo_id = r.id),
 		COALESCE(p.enabled_repositories, 'all') = 'none'
 			OR COALESCE(p.enabled_repositories, 'all') = 'selected' AND NOT EXISTS (SELECT 1 FROM org_actions_repos s WHERE s.org_id = p.org_id AND s.repo_id = r.id)
-		FROM repos r LEFT JOIN org_actions_policy p ON p.org_id = r.owner_id WHERE r.id = ?`, repo).Scan(&off, &held)
-	if err != nil {
-		return ActionsPermissions{}, fmt.Errorf("read actions permissions: %w: %w", statedb.ErrDatabase, err)
-	}
-	return ActionsPermissions{Enabled: !off && !held, Held: held}, nil
+		FROM repos r LEFT JOIN org_actions_policy p ON p.org_id = r.owner_id WHERE r.id = ?`, repo)
 }
 
 // OrgActionsPolicy is which repositories of the organisation with the ID may have Actions
 // on: "all", "none" or "selected".
 func (r *Reader) OrgActionsPolicy(ctx context.Context, org int64) (string, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return "", fmt.Errorf("read actions policy: %w", err)
-	}
-	return policyOf(ctx, db, org)
+	return policyOf(ctx, r.db, org)
 }
 
-func policyOf(ctx context.Context, db statedb.ReadDB, org int64) (string, error) {
-	policy := orgdomain.ActionsReposAll
-	switch err := db.QueryRowContext(ctx, `SELECT enabled_repositories FROM org_actions_policy WHERE org_id = ?`, org).Scan(&policy); {
-	case err == nil, errors.Is(err, sql.ErrNoRows):
-		return policy, nil
-	default:
-		return "", fmt.Errorf("read actions policy: %w: %w", statedb.ErrDatabase, err)
-	}
+func policyOf(ctx context.Context, db statedb.Querier, org int64) (string, error) {
+	return value[string](ctx, db, `SELECT COALESCE((SELECT enabled_repositories FROM org_actions_policy WHERE org_id = ?), ?)`, org, orgdomain.ActionsReposAll)
 }
 
 // OrgActionsRepos are the IDs of the repositories that an organisation selected for
 // Actions, in the order of their IDs (believed).
 func (r *Reader) OrgActionsRepos(ctx context.Context, org int64) ([]int64, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read actions repositories: %w", err)
-	}
-	ids, err := queryAll(ctx, db, statedb.Column[int64], `SELECT repo_id FROM org_actions_repos WHERE org_id = ? ORDER BY repo_id`, org)
+	ids, err := queryAll(ctx, r.db, statedb.Column[int64], `SELECT repo_id FROM org_actions_repos WHERE org_id = ? ORDER BY repo_id`, org)
 	if err != nil {
 		return nil, fmt.Errorf("read actions repositories: %w", err)
 	}

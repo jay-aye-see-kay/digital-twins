@@ -13,7 +13,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
@@ -29,7 +29,7 @@ func (s *service) NotificationServicesListNotificationServices(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	got, err := s.Read.Hooks.Services(ctx, x.token.Organization.ID, window)
+	got, err := hookdomain.Services(x.db, x.token.Organization.ID, window)
 	switch {
 	case errors.Is(err, statedb.ErrCursor):
 		return nil, x.fail(http.StatusBadRequest, "Invalid cursor")
@@ -62,8 +62,8 @@ func (s *service) NotificationServicesGetNotificationService(ctx context.Context
 
 func (s *service) notificationService(ctx context.Context, uuid string) (hookdomain.NotificationService, error) {
 	x := exchangeFrom(ctx)
-	got, err := s.Read.Hooks.Service(ctx, x.token.Organization.ID, uuid)
-	return got, x.found(err, msgNoService)
+	got, there := hookdomain.ServiceByUUID(x.db, x.token.Organization.ID, uuid)
+	return got, x.found(there, msgNoService)
 }
 
 func (s *service) answerNotificationService(ctx context.Context, uuid string) (*oas.NotificationService, error) {
@@ -132,48 +132,40 @@ func (x *exchange) serviceBody(creating bool) (in serviceRequest, err error) {
 // queues, and as the API does. scope is that which its UUIDs are of. What a UUID is that the
 // organisation hasn't has the empty name, which the check refuses. The faults are of what
 // no event has.
-func (s *service) options(ctx context.Context, in serviceRequest, scope hookdomain.Scope, creating bool) (named, shown hookdomain.Options, faults []fault, err error) {
+func (x *exchange) options(in serviceRequest, scope hookdomain.Scope, creating bool) (named, shown hookdomain.Options, faults []fault) {
 	named, queues, faults := in.Settings.webhook(creating)
 	named.Description, named.Branches, named.Scope, named.BuildStates = in.Description, in.Branches, in.Scope, in.BuildStates
 	shown = named
-	organization := exchangeFrom(ctx).token.Organization.ID
 	if queues != nil {
 		named.Queues, shown.Queues = []hookdomain.QueueRef{}, []hookdomain.QueueRef{}
 	}
 	for _, uuid := range queues {
-		cluster, key, err := s.Read.Pipelines.QueueNamed(ctx, organization, uuid)
-		if err != nil && !errors.Is(err, orgdomain.ErrNotFound) {
-			return named, shown, nil, fmt.Errorf("a service's queue: %w", err)
-		}
+		cluster, key := pipedomain.QueueNamed(x.db, x.token.Organization.ID, uuid)
 		named.Queues, shown.Queues = append(named.Queues, hookdomain.QueueRef{Cluster: cluster, Queue: key}), append(shown.Queues, hookdomain.QueueRef{Queue: uuid})
 	}
 	if in.ScopeUUIDs == nil {
-		return named, shown, faults, nil
+		return named, shown, faults
 	}
 	list, listed := []string{}, append([]string{}, in.ScopeUUIDs...)
 	for _, uuid := range in.ScopeUUIDs {
-		name, err := s.target(ctx, organization, scope, uuid)
-		if err != nil && !errors.Is(err, orgdomain.ErrNotFound) {
-			return named, shown, nil, fmt.Errorf("a service's scope: %w", err)
-		}
-		list = append(list, name)
+		list = append(list, x.target(scope, uuid))
 	}
 	if scope == hookdomain.ScopeSomeClusters {
 		named.Clusters, shown.Clusters = list, listed
 	} else if len(listed) > 0 || scope != hookdomain.ScopeAll {
 		named.Pipelines, shown.Pipelines = list, listed
 	}
-	return named, shown, faults, nil
+	return named, shown, faults
 }
 
 // target is what a write calls a pipeline or a cluster that a scope is about.
-func (s *service) target(ctx context.Context, organization int64, scope hookdomain.Scope, uuid string) (string, error) {
+func (x *exchange) target(scope hookdomain.Scope, uuid string) string {
 	if scope == hookdomain.ScopeSomeClusters {
-		c, err := s.Read.Pipelines.Cluster(ctx, organization, uuid)
-		return c.Name, err
+		c, _ := pipedomain.ClusterByUUID(x.db, x.token.Organization.ID, uuid)
+		return c.Name
 	}
-	p, err := s.Read.Pipelines.PipelineByUUID(ctx, organization, uuid)
-	return p.Slug, err
+	p, _ := pipedomain.PipelineByUUID(x.db, x.token.Organization.ID, uuid)
+	return p.Slug
 }
 
 // webhook is the settings of a webhook, but for its queues, which are UUIDs.
@@ -219,10 +211,7 @@ func (s *service) NotificationServicesCreateNotificationService(ctx context.Cont
 	if in.Scope != nil {
 		scope = *in.Scope
 	}
-	named, _, faults, err := s.options(ctx, in, scope, true)
-	if err != nil {
-		return nil, err
-	}
+	named, _, faults := x.options(in, scope, true)
 	w, err := s.writeUnless(ctx, wrong{before: faults}, hookdomain.ServiceCreated{Organization: x.token.Organization.Slug, Provider: *in.Provider, Options: named})
 	if err != nil {
 		return nil, err
@@ -252,10 +241,7 @@ func (s *service) NotificationServicesUpdateNotificationService(ctx context.Cont
 	if in.Scope != nil {
 		scope = *in.Scope
 	}
-	named, shown, faults, err := s.options(ctx, in, scope, false)
-	if err != nil {
-		return nil, err
-	}
+	named, shown, faults := x.options(in, scope, false)
 	now := was.With(shown)
 	if !now.Rescoped(was) { // and may be about what isn't there any more
 		named.Scope, named.Pipelines, named.Clusters = nil, nil, nil

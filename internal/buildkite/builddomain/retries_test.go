@@ -3,7 +3,6 @@ package builddomain_test
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"strings"
 	"testing"
 	"time"
@@ -13,10 +12,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
-	buildkite "github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
-	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
-	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -40,30 +35,14 @@ type line struct {
 // by itself.
 func lines(t *testing.T, w *story.World, after write.Type) []line {
 	t.Helper()
-	told := w.Writes()
 	if err := w.Err(); err != nil {
 		t.Fatal(err)
 	}
-	clk, err := clock.NewManual(told[0].At)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var writes controltest.Writes
-	tw, err := buildkite.New(buildkite.Config{Clock: clk, Rand: rng.New(1), Around: writes.Around})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, wr := range told {
-		if _, _, err := tw.Do(wr.Draft()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	_ = tw.Close()
 	var (
 		out   []line
 		begun bool
 	)
-	for _, wr := range writes.Between(0, math.MaxInt64) {
+	for _, wr := range w.All() {
 		text, err := json.Marshal(wr.Payload)
 		if err != nil {
 			t.Fatal(err)

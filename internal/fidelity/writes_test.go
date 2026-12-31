@@ -7,11 +7,9 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
@@ -77,67 +75,26 @@ func withEffects(extra map[string][]write.Type) map[string][]write.Type {
 // As run's, only the writes pr-bumps sends claim their writes (sent):
 // updateIssue's issue_labeled mustn't take the lab's REST label acts.
 func replayWith(claims map[string][]write.Type, wrap func(http.Handler) http.Handler) ([]StepResult, error) {
-	return replayScenarioWith(scPRBumps, claims, wrap)
-}
-
-// replayScenarioWith is replayWith on the named lab scenario.
-func replayScenarioWith(name string, claims map[string][]write.Type, wrap func(http.Handler) http.Handler) ([]StepResult, error) {
-	plan, err := lab.NewPlan()
+	plan, err := labPlan()
 	if err != nil {
 		return nil, fmt.Errorf("plan: %w", err)
 	}
-	f, err := os.Open(Scenario{Name: name}.RecordingPath(root))
-	if err != nil {
-		return nil, fmt.Errorf("recording: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	rec, err := ReadRecording(f)
+	all := Scenarios()
+	rec, err := loadRecording(root, all[slices.IndexFunc(all, func(s Scenario) bool { return s.Name == scPRBumps })])
 	if err != nil {
 		return nil, err
 	}
-	rec.Header.Recording = name
+	rec.Header.Recording = scPRBumps
 	sf, err := loadScope(root)
 	if err != nil {
 		return nil, err
 	}
-	writes, _ := plan.Without(name, claimed(sent(rec, claims, scope.NewMatcher(sf.ops))))
+	writes, _ := plan.Without(scPRBumps, claimed(sent(rec, claims, scope.NewMatcher(sf.ops))))
 	world := World{
 		Writes: writes, Tokens: personas(rec), JWTs: lab.JWTs(), Minted: lab.Minted(), Wrap: wrap,
 		Implements: func(op string) bool { _, ok := claims[op]; return ok },
 	}
 	return Replay(context.Background(), rec, world, Area)
-}
-
-// replays holds one replay a scenario for replayed.
-var replays = struct { //nolint:gochecknoglobals // a cache of a pure function's results, filled once a scenario
-	sync.Mutex
-	of map[string]func() ([]StepResult, error)
-}{of: map[string]func() ([]StepResult, error){}}
-
-// replayed is the named scenario replayed against the twin as it is: the
-// operations table's effects and no wrapper. The replay is the same every
-// time (the lab and its replay), so the tests that read it share one, made by the
-// first to ask. Its results are shared: read them, never change them.
-func replayed(name string) ([]StepResult, error) {
-	replays.Lock()
-	once, ok := replays.of[name]
-	if !ok {
-		once = sync.OnceValues(func() ([]StepResult, error) {
-			return replayScenarioWith(name, optable.Must().Effects(), nil)
-		})
-		replays.of[name] = once
-	}
-	replays.Unlock()
-	return once()
-}
-
-func mustReplay(t *testing.T, claims map[string][]write.Type, wrap func(http.Handler) http.Handler) []StepResult {
-	t.Helper()
-	out, err := replayWith(claims, wrap)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
 }
 
 // readDivergences is where the twin differs from GitHub on the read steps:
@@ -177,7 +134,10 @@ func TestWriteMovesToReplay(t *testing.T) {
 	}
 	// Not implemented: the lab tells the review requests, the twin answers 501, and the
 	// 501 explains the step.
-	base := mustReplay(t, withoutReviewers(), unserved)
+	base, err := replayWith(withoutReviewers(), unserved)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, n := range reviewerSteps {
 		r := step(base, n)
 		if r.Step.Kind != KindWrite || len(r.Divergences) == 0 {
@@ -193,7 +153,7 @@ func TestWriteMovesToReplay(t *testing.T) {
 
 	// Implemented: the lab leaves the review requests out, the replay sends them, and
 	// the twin answers as GitHub did, so the reads see the same world.
-	moved, err := replayed(scPRBumps)
+	moved, err := replayWith(optable.Must().Effects(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,6 +181,23 @@ func TestWriteMovesToReplay(t *testing.T) {
 	// naming the operation.
 	if _, err := replayWith(optable.Must().Effects(), unserved); !errors.Is(err, ErrReplay) || !strings.Contains(err.Error(), "pulls/request-reviewers") {
 		t.Errorf("a review request told nowhere: %v; want the replay to fail naming pulls/request-reviewers", err)
+	}
+}
+
+// TestOnlyWhatIsSentIsClaimed: of the operations that cause a type of write, one that the
+// recording doesn't send claims nothing, and one that it sends claims all of the type.
+func TestOnlyWhatIsSentIsClaimed(t *testing.T) {
+	sf, err := loadScope(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	effects := map[string][]write.Type{
+		"pulls/create-review": {prdomain.TypeReviewStarted, prdomain.TypeReviewSubmitted}, "pulls/submit-review": {prdomain.TypeReviewSubmitted},
+	}
+	rec := &Recording{Steps: []Step{{Kind: KindWrite, Request: StepRequest{Method: http.MethodPost, Path: "/repos/a/b/pulls/1/reviews/2/events"}}}}
+	is := claimed(sent(rec, effects, scope.NewMatcher(sf.ops)))
+	if !is(prdomain.TypeReviewSubmitted) || is(prdomain.TypeReviewStarted) {
+		t.Errorf("submitting a review claims a submission: %v, and a start: %v", is(prdomain.TypeReviewSubmitted), is(prdomain.TypeReviewStarted))
 	}
 }
 

@@ -24,7 +24,7 @@ func table(t *testing.T, files map[string]string) (Table, error) {
 
 func TestRows(t *testing.T) {
 	t.Parallel()
-	got, err := table(t, map[string]string{"writetypes.txt": "# what they are\n\nthing_made   | gate | rules | family\nthing_hidden | gate | rules | silent: nobody is told: ever\n"})
+	got, err := table(t, map[string]string{"writetypes.txt": "# what they are\n\nthing_made   | gate | rules | no access | family\nthing_hidden | gate | rules | no access | silent: nobody is told: ever\n"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,14 +52,14 @@ func TestBadRows(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		"a cell missing":      {map[string]string{"writetypes.txt": "thing_made | gate\n"}, "writetypes.txt:1: thing_made: a row is type | gate | rules | webhook"},
-		"a cell empty":        {map[string]string{"writetypes.txt": "thing_made | | rules | family\n"}, "with no cell empty"},
+		"a cell missing":      {map[string]string{"writetypes.txt": "thing_made | gate\n"}, "writetypes.txt:1: thing_made: a row is type | gate | rules | access | webhook"},
+		"a cell empty":        {map[string]string{"writetypes.txt": "thing_made | | rules | no access | family\n"}, "with no cell empty"},
 		"a decision missing":  {map[string]string{"writetypes.txt": "thing_made | family\n"}, "writetypes.txt:1: thing_made: a row is type | gate"},
-		"neither":             {map[string]string{"writetypes.txt": "thing_made | gate | yes | family\n"}, `rules is "yes": say rules, or no rules`},
-		"an unknown webhook":  {map[string]string{"writetypes.txt": "thing_made | gate | rules | push\n"}, `webhook is "push": say family, or silent: and the reason`},
-		"silent, not why":     {map[string]string{"writetypes.txt": "thing_made | gate | rules | silent:\n"}, "thing_made: silent without a reason"},
-		"twice in a file":     {map[string]string{"writetypes.txt": "thing_made | gate | rules | family\n\nthing_made | gate | rules | family\n"}, "writetypes.txt:3: thing_made: listed twice (first at writetypes.txt:1): remove one"},
-		"twice, in two files": {map[string]string{"a.txt": "thing_made | gate | rules | family\n", "b.txt": "thing_made | gate | rules | silent: x\n"}, "b.txt:1: thing_made: listed twice (first at a.txt:1)"},
+		"neither":             {map[string]string{"writetypes.txt": "thing_made | gate | yes | no access | family\n"}, `rules is "yes": say rules, or no rules`},
+		"an unknown webhook":  {map[string]string{"writetypes.txt": "thing_made | gate | rules | no access | push\n"}, `webhook is "push": say family, or silent: and the reason`},
+		"silent, not why":     {map[string]string{"writetypes.txt": "thing_made | gate | rules | no access | silent:\n"}, "thing_made: silent without a reason"},
+		"twice in a file":     {map[string]string{"writetypes.txt": "thing_made | gate | rules | no access | family\n\nthing_made | gate | rules | no access | family\n"}, "writetypes.txt:3: thing_made: listed twice (first at writetypes.txt:1): remove one"},
+		"twice, in two files": {map[string]string{"a.txt": "thing_made | gate | rules | no access | family\n", "b.txt": "thing_made | gate | rules | no access | silent: x\n"}, "b.txt:1: thing_made: listed twice (first at a.txt:1)"},
 	} {
 		if _, err := table(t, tc.files); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want %q", name, err, tc.want)
@@ -72,7 +72,7 @@ func TestCheckNamesWhatIsMissing(t *testing.T) {
 	if err := (Table{}).Check([]write.Payload{made{}}); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "write type thing_made has no row: add one to writetypes.txt") {
 		t.Errorf("a type without a row: %v", err)
 	}
-	elsewhere, err := table(t, map[string]string{"org.txt": "thing_made | gate | rules | family\n"})
+	elsewhere, err := table(t, map[string]string{"org.txt": "thing_made | gate | rules | no access | family\n"})
 	if err != nil {
 		t.Fatal(err)
 	}

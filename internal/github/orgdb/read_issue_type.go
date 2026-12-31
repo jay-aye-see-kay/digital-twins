@@ -70,11 +70,7 @@ func (r *Reader) oneIssueType(ctx context.Context, what, q string, args ...any) 
 }
 
 func (r *Reader) issueTypes(ctx context.Context, what, q string, args ...any) ([]IssueType, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", what, err)
-	}
-	rows, err := queryAll(ctx, db, scanIssueType, q, args...)
+	rows, err := queryAll(ctx, r.db, scanIssueType, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", what, err)
 	}
@@ -83,18 +79,5 @@ func (r *Reader) issueTypes(ctx context.Context, what, q string, args ...any) ([
 
 func scanIssueType(rows *sql.Rows) (IssueType, error) {
 	var t IssueType
-	var desc sql.NullString
-	var color, created, updated string
-	if err := rows.Scan(&t.ID, &t.OrgID, &t.Name, &desc, &color, &t.Enabled, &created, &updated); err != nil {
-		return t, err
-	}
-	t.Description, t.Color = nullable(desc), orgdomain.IssueTypeColor(color)
-	var err error
-	if t.CreatedAt, err = statedb.ParseTime(created); err != nil {
-		return t, fmt.Errorf("issue type created_at: %w", err)
-	}
-	if t.UpdatedAt, err = statedb.ParseTime(updated); err != nil {
-		return t, fmt.Errorf("issue type updated_at: %w", err)
-	}
-	return t, nil
+	return t, rows.Scan(&t.ID, &t.OrgID, &t.Name, &t.Description, &t.Color, &t.Enabled, statedb.ScanTime(&t.CreatedAt), statedb.ScanTime(&t.UpdatedAt))
 }

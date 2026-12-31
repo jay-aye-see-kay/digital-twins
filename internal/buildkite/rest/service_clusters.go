@@ -2,7 +2,6 @@ package rest
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
@@ -12,10 +11,7 @@ import (
 func (s *service) ClustersListClusters(ctx context.Context, _ oas.ClustersListClustersParams) ([]oas.Cluster, error) {
 	x := exchangeFrom(ctx)
 	p := x.page()
-	got, err := s.Read.Pipelines.Clusters(ctx, x.token.Organization.ID, p.args())
-	if err != nil {
-		return nil, fmt.Errorf("list: %w", err)
-	}
+	got := pipedomain.Clusters(x.db, x.token.Organization.ID, p.args())
 	x.link(p, got.Total)
 	all := make([]object, len(got.Items))
 	for i, c := range got.Items {
@@ -48,10 +44,7 @@ func (s *service) QueuesListQueues(ctx context.Context, params oas.QueuesListQue
 		return nil, err
 	}
 	p := x.page()
-	got, err := s.Read.Pipelines.Queues(ctx, c.ID, p.args())
-	if err != nil {
-		return nil, fmt.Errorf("list: %w", err)
-	}
+	got := pipedomain.Queues(x.db, c.ID, p.args())
 	x.link(p, got.Total)
 	all := make([]object, len(got.Items))
 	for i, q := range got.Items {
@@ -61,7 +54,11 @@ func (s *service) QueuesListQueues(ctx context.Context, params oas.QueuesListQue
 }
 
 func (s *service) QueuesGetQueue(ctx context.Context, params oas.QueuesGetQueueParams) (*oas.Queue, error) {
-	c, q, err := s.queue(ctx, params.ClusterID, params.QueueID)
+	return s.answerQueue(ctx, params.ClusterID, params.QueueID)
+}
+
+func (s *service) answerQueue(ctx context.Context, cluster, uuid string) (*oas.Queue, error) {
+	c, q, err := s.queue(ctx, cluster, uuid)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +91,7 @@ func (s *service) QueuesCreateQueue(ctx context.Context, params oas.QueuesCreate
 	if err != nil {
 		return nil, err
 	}
-	return s.answerQueue(ctx, c, ids.UUID(w.At, w.Seq, 0))
+	return s.answerQueue(ctx, c.UUID, ids.UUID(w.At, w.Seq, 0))
 }
 
 func (s *service) QueuesPauseQueue(ctx context.Context, params oas.QueuesPauseQueueParams) (*oas.Queue, error) {
@@ -120,7 +117,7 @@ func (s *service) QueuesPauseQueue(ctx context.Context, params oas.QueuesPauseQu
 	if _, err := s.write(ctx, pipedomain.QueueDispatchPaused{Organization: x.token.Organization.Slug, Cluster: c.Name, Queue: q.Key, Note: in.Note}); err != nil {
 		return nil, err
 	}
-	return s.answerQueue(ctx, c, q.UUID)
+	return s.answerQueue(ctx, c.UUID, q.UUID)
 }
 
 func (s *service) QueuesResumeQueue(ctx context.Context, params oas.QueuesResumeQueueParams) (*oas.Queue, error) {
@@ -132,14 +129,14 @@ func (s *service) QueuesResumeQueue(ctx context.Context, params oas.QueuesResume
 	if _, err := s.write(ctx, pipedomain.QueueDispatchResumed{Organization: x.token.Organization.Slug, Cluster: c.Name, Queue: q.Key}); err != nil {
 		return nil, err
 	}
-	return s.answerQueue(ctx, c, q.UUID)
+	return s.answerQueue(ctx, c.UUID, q.UUID)
 }
 
 // cluster is the token's organisation's cluster with an ID, or the 404.
 func (s *service) cluster(ctx context.Context, uuid string) (pipedomain.Cluster, error) {
 	x := exchangeFrom(ctx)
-	c, err := s.Read.Pipelines.Cluster(ctx, x.token.Organization.ID, uuid)
-	return c, x.found(err, msgNoCluster)
+	c, there := pipedomain.ClusterByUUID(x.db, x.token.Organization.ID, uuid)
+	return c, x.found(there, msgNoCluster)
 }
 
 func (s *service) queue(ctx context.Context, cluster, uuid string) (pipedomain.Cluster, pipedomain.Queue, error) {
@@ -147,16 +144,9 @@ func (s *service) queue(ctx context.Context, cluster, uuid string) (pipedomain.C
 	if err != nil {
 		return c, pipedomain.Queue{}, err
 	}
-	q, err := s.Read.Pipelines.Queue(ctx, c.ID, uuid)
-	return c, q, exchangeFrom(ctx).found(err, msgNoQueue)
-}
-
-func (s *service) answerQueue(ctx context.Context, c pipedomain.Cluster, uuid string) (*oas.Queue, error) {
-	q, err := s.Read.Pipelines.Queue(ctx, c.ID, uuid)
-	if err != nil {
-		return nil, fmt.Errorf("read it back: %w", err)
-	}
-	return represent[oas.Queue](exchangeFrom(ctx).queue(c, q))
+	x := exchangeFrom(ctx)
+	q, there := pipedomain.QueueByUUID(x.db, c.ID, uuid)
+	return c, q, x.found(there, msgNoQueue)
 }
 
 func (x *exchange) clusterURL(uuid string) string {

@@ -99,14 +99,13 @@ func (e *env) contentEdits(ctx context.Context, cond string, id int64, page stat
 	type row struct {
 		ContentEdit
 		editor int64
-		at     string
 	}
 	spec := statedb.Spec[row]{
 		Select: `e.id, e.editor_id, e.edited_at`, From: `FROM content_edits e`, Where: []string{cond}, Args: []any{id},
 		ID: `e.id`, Descending: true, Page: page,
 		Scan: func(scan func(dest ...any) error) (row, error) {
 			var x row
-			return x, scan(&x.ID, &x.editor, &x.at)
+			return x, scan(&x.ID, &x.editor, statedb.ScanTime(&x.EditedAt))
 		},
 	}
 	paged, err := statedb.Paginate(ctx, e.db, spec)
@@ -116,10 +115,7 @@ func (e *env) contentEdits(ctx context.Context, cond string, id int64, page stat
 	return mapPaged(paged, func(x row) (ContentEdit, error) {
 		var err error
 		out := x.ContentEdit
-		if out.Editor, err = e.account(ctx, x.editor); err != nil {
-			return ContentEdit{}, err
-		}
-		out.EditedAt, err = parseTime(x.at, "edited_at", x.ID)
+		out.Editor, err = e.account(ctx, x.editor)
 		return out, err
 	})
 }

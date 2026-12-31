@@ -218,22 +218,14 @@ func (e *env) pin(ctx context.Context, repoID int64, name string) (*int64, error
 	apps, err := queryAll(ctx, e.db, func(rows *sql.Rows) (reporter, error) {
 		var (
 			x      reporter
-			latest sql.NullString
-			now    string
+			latest *time.Time
+			now    time.Time
 		)
-		if err := rows.Scan(&x.app, &latest, &now); err != nil || !latest.Valid {
-			return x, err
+		err := rows.Scan(&x.app, statedb.ScanMaybeTime(&latest), statedb.ScanTime(&now))
+		if latest != nil {
+			x.ran, x.age = true, now.Sub(*latest)
 		}
-		at, err := statedb.ParseTime(latest.String)
-		if err != nil {
-			return x, fmt.Errorf("check run: %w", err)
-		}
-		read, err := statedb.ParseTime(now)
-		if err != nil {
-			return x, fmt.Errorf("now: %w", err)
-		}
-		x.ran, x.age = true, read.Sub(at)
-		return x, nil
+		return x, err
 	}, `SELECT app, MAX(run_at), `+statedb.ReadNow+` FROM (
 			SELECT app_id AS app, created_at AS run_at FROM check_runs WHERE repo_id = ?1 AND name = ?2
 			UNION ALL SELECT s.creator_id, NULL FROM commit_statuses s JOIN actors a ON a.id = s.creator_id

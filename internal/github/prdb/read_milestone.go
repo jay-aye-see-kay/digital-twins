@@ -62,21 +62,17 @@ func (r *Reader) RepoMilestones(ctx context.Context, v Viewer, repo string, q Mi
 
 // repoMilestones are the repository's milestones in the states q keeps.
 func (e *env) repoMilestones(ctx context.Context, repoID int64, q MilestoneQuery) ([]Milestone, error) {
-	rp, err := e.repo(ctx, repoID)
-	if err != nil {
-		return nil, err
-	}
 	ids, err := queryAll(ctx, e.db, statedb.Column[int64], `SELECT id FROM milestones WHERE repo_id = ? AND (? = '' OR state = ?) ORDER BY number`, repoID, stateWanted(q), stateWanted(q))
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Milestone, 0, len(ids))
 	for _, id := range ids {
-		m, err := e.milestone(ctx, IssueRef{RepoID: repoID, Repo: rp.FullName()}, id)
+		m, err := e.milestone(ctx, id)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, *m)
+		out = append(out, m)
 	}
 	return out, nil
 }
@@ -166,15 +162,7 @@ func (e *env) milestoneByNumber(ctx context.Context, repoID int64, repo string, 
 	if len(ids) == 0 {
 		return Milestone{}, fmt.Errorf("%w: milestone %d in %s", ErrNotFound, number, repo)
 	}
-	rp, err := e.repo(ctx, repoID)
-	if err != nil {
-		return Milestone{}, err
-	}
-	m, err := e.milestone(ctx, IssueRef{RepoID: repoID, Repo: rp.FullName()}, ids[0])
-	if err != nil {
-		return Milestone{}, err
-	}
-	return *m, nil
+	return e.milestone(ctx, ids[0])
 }
 
 // MilestoneLabels lists the labels of the issues and pull requests in a

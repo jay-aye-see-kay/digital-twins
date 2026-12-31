@@ -102,12 +102,12 @@ func TestEveryViewersTokenActsAsThem(t *testing.T) {
 			if v.Token == "" {
 				continue
 			}
-			got, err := tw.Reader().ViewerForToken(t.Context(), v.Token)
-			if err != nil || string(got) != v.Login {
-				t.Errorf("token for %s resolves to %q, %v; want %q", v.Kind, got, err, v.Login)
+			got, err := tw.Reader().CredentialForToken(t.Context(), v.Token)
+			if err != nil || string(got.Viewer) != v.Login {
+				t.Errorf("token for %s resolves to %q, %v; want %q", v.Kind, got.Viewer, err, v.Login)
 			}
 		}
-		if _, err := tw.Reader().ViewerForToken(t.Context(), "fake-token-nobody"); !errors.Is(err, orgdb.ErrNotFound) {
+		if _, err := tw.Reader().CredentialForToken(t.Context(), "fake-token-nobody"); !errors.Is(err, orgdb.ErrNotFound) {
 			t.Errorf("an unissued token: %v, want ErrNotFound", err)
 		}
 		return nil

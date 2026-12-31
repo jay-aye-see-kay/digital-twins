@@ -137,29 +137,23 @@ const issueFrom = `FROM issues i JOIN repos r ON r.id = i.repo_id JOIN actors o 
 // issueRow is an issues row before its relations are read.
 type issueRow struct {
 	Issue
-	authorID, closedID sql.NullInt64
-	editorID           sql.NullInt64
-	milestoneID        sql.NullInt64
-	created, updated   string
-	closed, edited     sql.NullString
-	body, lockReason   sql.NullString
-	state, reason      string
-	locked             int
+
+	authorID                        int64
+	closedID, editorID, milestoneID sql.NullInt64
 }
 
 func scanIssue(scan func(dest ...any) error) (issueRow, error) {
 	var x issueRow
-	err := scan(&x.ID, &x.RepoID, &x.Repo, &x.Number, &x.PullID, &x.authorID, &x.Title, &x.body,
-		&x.state, &x.reason, &x.DuplicateOf, &x.locked, &x.lockReason, &x.milestoneID, &x.TypeID,
-		&x.created, &x.updated, &x.closed, &x.closedID, &x.edited, &x.Comments, &x.TotalComments, &x.editorID)
-	return x, err
+	return x, scan(&x.ID, &x.RepoID, &x.Repo, &x.Number, &x.PullID, &x.authorID, &x.Title, &x.Body,
+		&x.State, &x.StateReason, &x.DuplicateOf, &x.Locked, &x.LockReason, &x.milestoneID, &x.TypeID,
+		statedb.ScanTime(&x.CreatedAt), statedb.ScanTime(&x.UpdatedAt), statedb.ScanMaybeTime(&x.ClosedAt), &x.closedID, statedb.ScanMaybeTime(&x.LastEditedAt), &x.Comments, &x.TotalComments, &x.editorID)
 }
 
 // issue turns a row into an Issue: a pull request's is read whole as the
 // pull request (Reader.Pull's read), and its facet taken from it.
 func (e *env) issue(ctx context.Context, x issueRow) (Issue, error) {
 	if x.PullID != 0 {
-		p, err := e.onePull(ctx, `p.id = ?`, fmt.Sprintf("pull request %d", x.PullID), x.PullID)
+		p, err := e.pullByID(ctx, x.PullID)
 		if err != nil {
 			return Issue{}, err
 		}
@@ -167,27 +161,10 @@ func (e *env) issue(ctx context.Context, x issueRow) (Issue, error) {
 	}
 	is := x.Issue
 	var err error
-	if is.CreatedAt, err = parseTime(x.created, "created_at", is.ID); err != nil {
-		return Issue{}, err
-	}
-	if is.UpdatedAt, err = parseTime(x.updated, "updated_at", is.ID); err != nil {
-		return Issue{}, err
-	}
-	if is.ClosedAt, err = parseOptionalTime(x.closed, "closed_at", is.ID); err != nil {
-		return Issue{}, err
-	}
-	if is.LastEditedAt, err = parseOptionalTime(x.edited, "last_edited_at", is.ID); err != nil {
-		return Issue{}, err
-	}
-	is.State, is.StateReason, is.Locked = prdomain.State(x.state), prdomain.StateReason(x.reason), x.locked != 0
-	is.Body, is.LockReason = optional(x.body), optional(x.lockReason)
 	if is.Repository, err = e.repo(ctx, is.RepoID); err != nil {
 		return Issue{}, err
 	}
-	if !x.authorID.Valid {
-		return Issue{}, fmt.Errorf("%w: issue %d has no author", ErrInconsistent, is.ID)
-	}
-	if is.Author, err = e.account(ctx, x.authorID.Int64); err != nil {
+	if is.Author, err = e.account(ctx, x.authorID); err != nil {
 		return Issue{}, err
 	}
 	if is.ClosedBy, err = e.optionalAccount(ctx, x.closedID); err != nil {
@@ -197,15 +174,17 @@ func (e *env) issue(ctx context.Context, x issueRow) (Issue, error) {
 		return Issue{}, err
 	}
 	if x.milestoneID.Valid {
-		if is.Milestone, err = e.milestone(ctx, is.IssueRef, x.milestoneID.Int64); err != nil {
+		m, err := e.milestone(ctx, x.milestoneID.Int64)
+		if err != nil {
 			return Issue{}, err
 		}
+		is.Milestone = &m
 	}
-	assoc, err := e.associations(ctx, is.RepoID, []int64{x.authorID.Int64})
+	assoc, err := e.associations(ctx, is.RepoID, []int64{x.authorID})
 	if err != nil {
 		return Issue{}, err
 	}
-	is.AuthorAssociation = assoc[x.authorID.Int64]
+	is.AuthorAssociation = assoc[x.authorID]
 	return is, nil
 }
 
@@ -340,9 +319,9 @@ func (s PullSort) key() (string, func(string) bool, error) {
 		return pullUpdatedAt, isTimestamp, nil
 	case SortComments:
 		// Zero-padded, so the count sorts as text as it does as a number.
-		return `printf('%010d', i.total_comment_count)`, isCount, nil
+		return statedb.CountKeySQL("i.total_comment_count"), isCount, nil
 	case SortIssueComments:
-		return `printf('%010d', i.comment_count)`, isCount, nil
+		return statedb.CountKeySQL("i.comment_count"), isCount, nil
 	case SortState:
 		return stateKey, isStateKey, nil
 	}
@@ -352,6 +331,10 @@ func (s PullSort) key() (string, func(string) bool, error) {
 // requireIssue checks the viewer can read the issue and returns its
 // reference. Every read of something on an issue starts here.
 func (e *env) requireIssue(ctx context.Context, issueID int64) (IssueRef, error) {
+	return kept(&e.issueRefs, issueID, func() (IssueRef, error) { return e.readIssueRef(ctx, issueID) })
+}
+
+func (e *env) readIssueRef(ctx context.Context, issueID int64) (IssueRef, error) {
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (IssueRef, error) {
 		var ref IssueRef
 		return ref, rows.Scan(&ref.ID, &ref.RepoID, &ref.Repo, &ref.Number, &ref.PullID)

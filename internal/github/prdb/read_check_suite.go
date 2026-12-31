@@ -69,11 +69,9 @@ type AutoTrigger struct {
 const checkSuiteColumns = `s.id, s.repo_id, s.app_id, s.trigger_actor_id, s.head_sha, s.head_branch, s.before_sha, s.after_sha, s.rerequested, s.created_at, s.updated_at`
 
 type checkSuiteRow struct {
-	suite                CheckSuite
-	appID                int64
-	branch, before, aftr sql.NullString
-	rerequested          bool
-	created, updated     string
+	suite       CheckSuite
+	appID       int64
+	rerequested bool
 }
 
 func scanCheckSuite(rows *sql.Rows) (checkSuiteRow, error) { return scanSuiteRow(rows.Scan) }
@@ -81,7 +79,7 @@ func scanCheckSuite(rows *sql.Rows) (checkSuiteRow, error) { return scanSuiteRow
 func scanSuiteRow(scan func(dest ...any) error) (checkSuiteRow, error) {
 	var x checkSuiteRow
 	s := &x.suite
-	err := scan(&s.ID, &s.RepoID, &x.appID, &s.TriggerActorID, &s.HeadSHA, &x.branch, &x.before, &x.aftr, &x.rerequested, &x.created, &x.updated)
+	err := scan(&s.ID, &s.RepoID, &x.appID, &s.TriggerActorID, &s.HeadSHA, &s.HeadBranch, &s.Before, &s.After, &x.rerequested, statedb.ScanTime(&s.CreatedAt), statedb.ScanTime(&s.UpdatedAt))
 	return x, err
 }
 
@@ -114,9 +112,8 @@ func (e *env) suitesOf(ctx context.Context, rows []checkSuiteRow) ([]CheckSuite,
 	if err != nil {
 		return nil, err
 	}
-	apps := map[int64]orgdb.App{}
 	for _, x := range rows {
-		s, err := x.finish(ctx, e, apps, runs[x.suite.ID], workflowRuns[x.suite.ID])
+		s, err := x.finish(ctx, e, runs[x.suite.ID], workflowRuns[x.suite.ID])
 		if err != nil {
 			return nil, err
 		}
@@ -192,21 +189,14 @@ func idList(ids []int64) string {
 	return string(append(out, ']'))
 }
 
-func (x checkSuiteRow) finish(ctx context.Context, e *env, apps map[int64]orgdb.App, runs *suiteRunsNow, run *WorkflowRun) (CheckSuite, error) {
+func (x checkSuiteRow) finish(ctx context.Context, e *env, runs *suiteRunsNow, run *WorkflowRun) (CheckSuite, error) {
 	s := x.suite
 	repo, err := e.repo(ctx, s.RepoID) // already read by checkEnv
 	if err != nil {
 		return CheckSuite{}, err
 	}
 	s.RepoName = repo.FullName()
-	if s.App, err = e.app(ctx, x.appID, apps); err != nil {
-		return CheckSuite{}, err
-	}
-	s.HeadBranch, s.Before, s.After = optional(x.branch), optional(x.before), optional(x.aftr)
-	if s.CreatedAt, err = parseTime(x.created, "check suite created_at", s.ID); err != nil {
-		return CheckSuite{}, err
-	}
-	if s.UpdatedAt, err = parseTime(x.updated, "check suite updated_at", s.ID); err != nil {
+	if s.App, err = e.app(ctx, x.appID); err != nil {
 		return CheckSuite{}, err
 	}
 	s.LatestRunsCount, s.WorkflowRun = len(runs.latest), run

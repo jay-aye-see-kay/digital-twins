@@ -283,7 +283,7 @@ func TestReplayScriptedFault(t *testing.T) {
 	if testing.Short() {
 		t.Skip("replays a recording three times")
 	}
-	plan, err := lab.NewPlan()
+	plan, err := labPlan()
 	if err != nil {
 		t.Fatal(err)
 	}

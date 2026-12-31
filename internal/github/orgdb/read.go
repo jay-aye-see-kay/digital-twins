@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base32"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -271,13 +270,66 @@ const (
 	isUser     = `a.kind = 'User'`
 )
 
-// Reader reads the organisation domain from a state. Every read goes
-// through State.Read, at the clock's now.
-type Reader struct{ p *statedb.State }
+// Reader reads the organisation domain from a state, at the clock's now.
+type Reader struct{ db now }
 
 // NewReader returns a reader of p, which must be bound to a clock
 // (State.Bind) or every read fails with statedb.ErrUnbound.
-func NewReader(p *statedb.State) *Reader { return &Reader{p: p} }
+func NewReader(p *statedb.State) *Reader { return &Reader{now{p}} }
+
+// now is a state as reads see it: each query of it is a State.Read.
+type now struct{ p *statedb.State }
+
+// QueryContext implements statedb.Querier.
+func (n now) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	db, err := n.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("org state: %w", err)
+	}
+	return db.QueryContext(ctx, query, args...)
+}
+
+// scanFunc scans a row, as sql.Rows.Scan does.
+type scanFunc = func(dest ...any) error
+
+// lookup is the one row of a query, or ErrNotFound, which says what there is none of.
+func lookup[T any](ctx context.Context, db statedb.Querier, what string, scan func(scan scanFunc) (T, error), query string, args ...any) (T, error) {
+	var none T
+	rows, err := queryAll(ctx, db, byRow(scan), query, args...)
+	if err != nil {
+		return none, err
+	}
+	if len(rows) == 0 {
+		return none, fmt.Errorf("%w: %s", ErrNotFound, what)
+	}
+	return rows[0], nil
+}
+
+// byRow is a scan of statedb.Spec's kind, for queryAll.
+func byRow[T any](scan func(scan scanFunc) (T, error)) func(*sql.Rows) (T, error) {
+	return func(rows *sql.Rows) (T, error) { return scan(rows.Scan) }
+}
+
+// value is the one value of a query that always has a row.
+func value[T any](ctx context.Context, db statedb.Querier, query string, args ...any) (T, error) {
+	v, err := lookup(ctx, db, "a value", scanValue[T], query, args...)
+	if errors.Is(err, ErrNotFound) {
+		return v, fmt.Errorf("%w: a query that always has a row had none", statedb.ErrFault)
+	}
+	return v, err
+}
+
+// scanValue scans a row that has one column.
+func scanValue[T any](scan scanFunc) (v T, err error) { return v, scan(&v) }
+
+// paginate is a page of what spec lists.
+func paginate[T any](ctx context.Context, r *Reader, spec statedb.Spec[T]) (statedb.Paged[T], error) {
+	page, err := statedb.Paginate(ctx, r.db, spec)
+	if err != nil {
+		return statedb.Paged[T]{}, fmt.Errorf("org state: %w", err)
+	}
+	return page, nil
+}
 
 // repoFrom joins the viewer's permission row on a repository r, and
 // repoVisible keeps the rows the viewer can see: public, or with a row. The
@@ -349,37 +401,15 @@ func ViewerKey(v Viewer) string { return key(string(v)) }
 // Repo returns the repository "owner/name" as the viewer sees it, or
 // ErrNotFound if there is none or the viewer can't read it.
 func (r *Reader) Repo(ctx context.Context, v Viewer, fullName string) (Repo, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Repo{}, fmt.Errorf("read repository: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Repo, error) { return scanRepo(rows.Scan) },
+	return lookup(ctx, r.db, fmt.Sprintf("repository %q", fullName), scanRepo,
 		`SELECT `+repoColumns+repoFrom+` WHERE r.full_name_key = ? AND`+repoVisible, AccessKey(ctx, v), key(fullName))
-	if err != nil {
-		return Repo{}, err
-	}
-	if len(rows) == 0 {
-		return Repo{}, fmt.Errorf("%w: repository %q", ErrNotFound, fullName)
-	}
-	return rows[0], nil
 }
 
 // RepoByID returns the repository with the database ID, as the viewer sees
 // it, or ErrNotFound if there is none or the viewer can't read it.
 func (r *Reader) RepoByID(ctx context.Context, v Viewer, id int64) (Repo, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Repo{}, fmt.Errorf("read repository: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Repo, error) { return scanRepo(rows.Scan) },
+	return lookup(ctx, r.db, fmt.Sprintf("repository %d", id), scanRepo,
 		`SELECT `+repoColumns+repoFrom+` WHERE r.id = ? AND`+repoVisible, AccessKey(ctx, v), id)
-	if err != nil {
-		return Repo{}, err
-	}
-	if len(rows) == 0 {
-		return Repo{}, fmt.Errorf("%w: repository %d", ErrNotFound, id)
-	}
-	return rows[0], nil
 }
 
 // Permission is the viewer's effective permission on a repository, or
@@ -394,90 +424,29 @@ func (r *Reader) Permission(ctx context.Context, v Viewer, fullName string) (org
 
 // scanRepo reads a repository row through scan, which takes the destinations
 // of repoColumns (a *sql.Rows' Scan, or the one Paginate gives).
-func scanRepo(scan func(dest ...any) error) (Repo, error) {
+func scanRepo(scan scanFunc) (Repo, error) {
 	var (
-		r                                                  Repo
-		vis, perm, created, updated                        string
-		desc, home, pushed, setUp, orgSettings, archivedAt sql.NullString
-		settings, topics                                   string
-		parent                                             sql.NullInt64
-		empty, archived, disabled, fork, tmpl, inOrg       int
-		issues, wiki, projects, discussions, pullRequests  int
+		r      Repo
+		topics string
+		org    *orgdomain.Settings
 	)
-	if err := scan(&r.ID, &r.Owner.ID, &r.Owner.Kind, &r.Owner.Login, &r.Owner.Legacy, &r.Name, &vis, &desc, &home, &r.DefaultBranch,
-		&empty, &archived, &disabled, &fork, &parent, &tmpl,
-		&issues, &wiki, &projects, &discussions, &pullRequests,
-		&created, &updated, &pushed, &setUp, &r.OpenIssues, &perm,
-		&settings, &orgSettings, &r.Size, &r.NetworkCount, &topics, &archivedAt, &inOrg); err != nil {
+	if err := scan(&r.ID, &r.Owner.ID, &r.Owner.Kind, &r.Owner.Login, &r.Owner.Legacy, &r.Name, &r.Visibility, &r.Description, &r.Homepage, &r.DefaultBranch,
+		&r.IsEmpty, &r.Archived, &r.Disabled, &r.Fork, &r.ParentID, &r.IsTemplate,
+		&r.HasIssues, &r.HasWiki, &r.HasProjects, &r.HasDiscussions, &r.HasPullRequests,
+		statedb.ScanTime(&r.CreatedAt), statedb.ScanTime(&r.UpdatedAt), statedb.ScanMaybeTime(&r.PushedAt), statedb.ScanMaybeTime(&r.SetUpAt), &r.OpenIssues,
+		&r.Permission,
+		statedb.ScanJSON(&r.Settings), statedb.ScanJSON(&org), &r.Size,
+		&r.NetworkCount, &topics,
+		statedb.ScanMaybeTime(&r.ArchivedAt), &r.InOrganization); err != nil {
 		return Repo{}, err
 	}
 	if err := scanTopics(topics, &r); err != nil {
 		return Repo{}, err
 	}
-	r.Visibility, r.Permission = orgdomain.Visibility(vis), orgdomain.Permission(perm)
-	if err := json.Unmarshal([]byte(settings), &r.Settings); err != nil {
-		return Repo{}, fmt.Errorf("%w: repository %d settings: %w", statedb.ErrDatabase, r.ID, err)
-	}
-	var org *orgdomain.Settings
-	if orgSettings.Valid {
-		org = new(orgdomain.Settings)
-		if err := json.Unmarshal([]byte(orgSettings.String), org); err != nil {
-			return Repo{}, fmt.Errorf("%w: repository %d owner settings: %w", statedb.ErrDatabase, r.ID, err)
-		}
-	}
 	r.Settings = r.Settings.Effective(r.Visibility, org)
-	r.InOrganization, r.VulnerabilityAlerts = inOrg != 0, org != nil && org.DependabotAlertsForNewRepos
+	r.VulnerabilityAlerts = org != nil && org.DependabotAlertsForNewRepos
 	if r.Permission == orgdomain.Admin {
 		r.Security = new(security(org, r.Visibility))
 	}
-	r.Description, r.Homepage = nullable(desc), nullable(home)
-	r.IsEmpty, r.Archived, r.Disabled, r.Fork, r.IsTemplate = empty != 0, archived != 0, disabled != 0, fork != 0, tmpl != 0
-	r.HasIssues, r.HasWiki, r.HasProjects, r.HasDiscussions, r.HasPullRequests = issues != 0, wiki != 0, projects != 0, discussions != 0, pullRequests != 0
-	if parent.Valid {
-		r.ParentID = &parent.Int64
-	}
-	var err error
-	if r.CreatedAt, err = parseTime(created, r.ID, "created_at"); err != nil {
-		return Repo{}, err
-	}
-	if r.UpdatedAt, err = parseTime(updated, r.ID, "updated_at"); err != nil {
-		return Repo{}, err
-	}
-	if r.PushedAt, err = optTime(pushed, r.ID, "pushed_at"); err != nil {
-		return Repo{}, err
-	}
-	if r.SetUpAt, err = optTime(setUp, r.ID, "set_up_at"); err != nil {
-		return Repo{}, err
-	}
-	if r.ArchivedAt, err = optTime(archivedAt, r.ID, "archived_at"); err != nil {
-		return Repo{}, err
-	}
 	return r, nil
-}
-
-// optTime parses a nullable time column: nil for NULL.
-func optTime(s sql.NullString, repoID int64, column string) (*time.Time, error) {
-	if !s.Valid {
-		return nil, nil //nolint:nilnil // NULL: no time, and no error
-	}
-	t, err := parseTime(s.String, repoID, column)
-	if err != nil {
-		return nil, err
-	}
-	return &t, nil
-}
-
-func parseTime(s string, repoID int64, column string) (time.Time, error) {
-	t, err := statedb.ParseTime(s)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("%w: repository %d %s: %w", statedb.ErrDatabase, repoID, column, err)
-	}
-	return t, nil
-}
-
-func nullable(s sql.NullString) *string {
-	if !s.Valid {
-		return nil
-	}
-	return &s.String
 }

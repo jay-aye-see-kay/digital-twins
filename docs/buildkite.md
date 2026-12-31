@@ -100,15 +100,15 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 
 | Package | Has |
 | --- | --- |
-| `internal/buildkite/orgdomain`, `orgdomain` | Who there is: the first has each write with its rules and what it does to the tables, and the second reads those. A later domain is a pair like it, listed in `twin.Modules` |
-| `internal/buildkite/pipedomain`, `pipedomain` | [Clusters, queues and pipelines](#clusters-queues-and-pipelines), a pair like it |
-| `internal/buildkite/builddomain`, `builddomain` | [Builds and jobs](#builds-and-jobs), [what is done to them and what time does](#unblocking-retries-and-time), and their [agents, logs and artifacts](#agents-logs-and-artifacts), another |
-| `internal/buildkite/hookdomain`, `hookdomain` | [Notification services](#webhooks), and what came of each webhook, another |
+| `internal/buildkite/orgdomain` | Who there is: its tables, each write with its rules and what it changes, and [the reads](state.md#reads) (`read.go`). The other domains are packages like it, all listed in `twin.Modules` |
+| `internal/buildkite/pipedomain` | [Clusters, queues and pipelines](#clusters-queues-and-pipelines) |
+| `internal/buildkite/builddomain` | [Builds and jobs](#builds-and-jobs), [what is done to them and what time does](#unblocking-retries-and-time), and their [agents, logs and artifacts](#agents-logs-and-artifacts) |
+| `internal/buildkite/hookdomain` | [Notification services](#webhooks), and what came of each webhook |
 | `internal/buildkite/webhook` | Which webhooks an event owes, to whom, and the request: Buildkite's rules for the outbox. The bodies are `rest`'s (`webhook_bodies.go`) |
 | `internal/buildkite/joblog` | A job's log, read from its blobs and written in each form as it is read |
 | `internal/buildkite/links` | The signed addresses of artifacts |
 | `internal/buildkite/jobs` | The one function that says what a build and its jobs are doing |
-| `internal/buildkite/twin` | The engine with the domains, the readers and the counts of requests |
+| `internal/buildkite/twin` | The engine with the domains and the counts of requests |
 | `internal/buildkite/rest` | The API ([serving an operation](#serving-an-operation)) |
 | `internal/buildkite/steps` | [Reading steps](#reading-steps), of a pipeline's configuration and of an upload |
 | `internal/buildkite/ids`, `ratelimit` | [IDs](#derived-state), [rate limits](#rate-limits) |

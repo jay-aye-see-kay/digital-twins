@@ -137,7 +137,7 @@ func (w *teamAsked) recorded(actor string, write namedWrite) {
 	var a answer
 	writes := twintest.Wrote(w.t, w.f.twin, func() { a = write.do() })
 	if a.refused != "" || len(writes) != 1 || writes[0].Actor != actor || writes[0].Type() != prdomain.TypeReviewSubmitted {
-		w.t.Fatalf("%s: answered %+v, and written %+v", write.name, a, writes)
+		w.t.Fatalf("%s: answered %+v, and wrote %+v", write.name, a, writes)
 	}
 	w.users = slices.DeleteFunc(slices.Clone(w.users), func(login string) bool { return login == actor })
 }

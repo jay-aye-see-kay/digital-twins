@@ -103,7 +103,6 @@ func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgdb.Read
 		if !ok || !authn.RequireToken(w, r, cred.Viewer) {
 			return
 		}
-		// The request's reads are memoised for its length (prdb.Memo).
 		ctx := withReached(prdb.WithMemo(auth.WithCredential(r.Context(), cred)))
 		ctx = context.WithValue(ctx, originKey{}, origin.URL(r, cfg.apiURL))
 		setScopeHeaders(w.Header(), cred)

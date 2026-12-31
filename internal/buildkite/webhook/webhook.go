@@ -36,14 +36,6 @@ import (
 // (docs/buildkite.md, K7).
 const Timeout = 10 * time.Second
 
-// World is what the rules and a renderer read, as a write leaves it.
-type World struct {
-	Who       *orgdomain.Reader
-	Pipelines *pipedomain.Reader
-	Builds    *builddomain.Reader
-	Hooks     *hookdomain.Reader
-}
-
 // Subject is what a webhook event is about: a job with its build and pipeline, a build
 // with its pipeline, an agent, or for a ping none of them.
 type Subject struct {
@@ -56,10 +48,10 @@ type Subject struct {
 	Agent        *builddomain.Agent
 }
 
-// Renderer makes the bodies (rest.NewWebhookBodies), of the world alone: no clock, no random
-// source, no request.
+// Renderer makes the bodies (rest.NewWebhookBodies), of the state as a write leaves it alone: no
+// clock, no random source, no request.
 type Renderer interface {
-	Render(ctx context.Context, w World, about Subject, to hookdomain.NotificationService) ([]byte, error)
+	Render(db statedb.DB, about Subject, to hookdomain.NotificationService) ([]byte, error)
 }
 
 // Outbox is the twin's outbox with Buildkite's rules: every webhook that the writes have
@@ -67,15 +59,15 @@ type Renderer interface {
 type Outbox struct {
 	*outbox.Outbox
 
-	world    World
+	state    *statedb.State
 	renderer Renderer
 }
 
 var _ outbox.Rules = (*Outbox)(nil)
 
 // New is the outbox of a state, to be sent as cfg says, but for how long there is to answer.
-func New(state *statedb.State, w World, r Renderer, cfg outbox.Config) (*Outbox, error) {
-	o := &Outbox{world: w, renderer: r}
+func New(state *statedb.State, r Renderer, cfg outbox.Config) (*Outbox, error) {
+	o := &Outbox{state: state, renderer: r}
 	cfg.Timeout = Timeout
 	var err error
 	if o.Outbox, err = outbox.New(state, o, cfg); err != nil {
@@ -120,33 +112,23 @@ func (*Outbox) Swaps(outbox.Call, outbox.Call) bool { return false }
 // Owes implements outbox.Rules. An attempt owes nothing, whatever came of it: no page
 // says that Buildkite tries again (K7).
 func (o *Outbox) Owes(w write.Write) (after func() ([]outbox.Call, error), err error) {
-	return func() ([]outbox.Call, error) {
-		ctx := context.Background()
-		hooked, err := o.world.Hooks.Any(ctx)
-		if err != nil || !hooked {
-			return nil, err
-		}
-		owed, err := o.owed(ctx, w)
-		if err != nil {
-			return nil, fmt.Errorf("webhooks: %w", err)
-		}
-		return owed, nil
+	return func() (owed []outbox.Call, err error) {
+		err = o.state.Ask(context.Background(), func(db statedb.DB) (err error) {
+			if hookdomain.Any(db) {
+				owed, err = o.owed(db, w)
+			}
+			return err
+		})
+		return owed, err
 	}, nil
 }
 
-func (o *Outbox) owed(ctx context.Context, w write.Write) ([]outbox.Call, error) {
-	notices, err := o.noticesOf(ctx, w)
-	if err != nil || len(notices) == 0 {
-		return nil, err
-	}
-	var out []outbox.Call
+func (o *Outbox) owed(db statedb.DB, w write.Write) (out []outbox.Call, err error) {
 	services := map[int64][]hookdomain.NotificationService{}
-	for _, n := range notices {
+	for _, n := range noticesOf(db, w) {
 		organization := n.about.Organization.ID
 		if _, read := services[organization]; !read {
-			if services[organization], err = o.world.Hooks.Enabled(ctx, organization); err != nil {
-				return nil, err
-			}
+			services[organization] = hookdomain.Enabled(db, organization)
 		}
 		for _, s := range services[organization] {
 			if n.only != 0 && n.only != s.ID {
@@ -156,7 +138,7 @@ func (o *Outbox) owed(ctx context.Context, w write.Write) ([]outbox.Call, error)
 			if !told {
 				continue
 			}
-			c, err := o.call(ctx, w, n, s, withheld)
+			c, err := o.call(db, w, n, s, withheld)
 			if err != nil {
 				return nil, err
 			}
@@ -207,11 +189,11 @@ func (n notice) tells(s hookdomain.NotificationService) (told bool, withheld str
 }
 
 // call is a webhook as the outbox takes it: due as it is caused.
-func (o *Outbox) call(ctx context.Context, w write.Write, n notice, s hookdomain.NotificationService, withheld string) (c outbox.Call, err error) {
+func (o *Outbox) call(db statedb.DB, w write.Write, n notice, s hookdomain.NotificationService, withheld string) (c outbox.Call, err error) {
 	about := About{Service: s.UUID, Number: s.Number, Organization: n.about.Organization.Slug, Event: n.about.Event, Mode: s.TokenMode}
 	c = outbox.Call{URL: s.URL, InsecureSSL: !s.TLSVerify, Due: w.At, Reason: withheld, To: s.ID}
 	if withheld == "" {
-		if c.Body, err = o.renderer.Render(ctx, o.world, n.about, s); err != nil {
+		if c.Body, err = o.renderer.Render(db, n.about, s); err != nil {
 			return c, fmt.Errorf("%s: %w", n.about.Event, err)
 		}
 		c.Headers = []outbox.Header{{Name: "Content-Type", Value: "application/json"}, {Name: "X-Buildkite-Event", Value: n.about.Event}}

@@ -29,6 +29,20 @@ func (s stored) Scan(v any) error {
 	return nil
 }
 
+// ScanMaybeTime is ScanTime of a column that may be null, for which it leaves nil.
+func ScanMaybeTime(t **time.Time) sql.Scanner { return maybeStored{t} }
+
+type maybeStored struct{ t **time.Time }
+
+// Scan implements sql.Scanner.
+func (s maybeStored) Scan(v any) error {
+	if *s.t = nil; v == nil {
+		return nil
+	}
+	*s.t = new(time.Time)
+	return stored{*s.t}.Scan(v)
+}
+
 // ScanJSON scans a column of JSON into what it is of, and leaves that as it is for null.
 func ScanJSON(into any) sql.Scanner { return document{into} }
 

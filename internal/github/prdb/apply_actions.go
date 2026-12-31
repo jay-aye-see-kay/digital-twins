@@ -349,7 +349,7 @@ func headsOfRun(db statedb.DB, repo int64, p prdomain.WorkflowRunRequested) []sq
 func reportJob(tx statedb.Tx, w write.Write, p prdomain.CheckRunUpdated) {
 	r := p.Runner
 	if p.Conclusion != "" {
-		orgdb.EndJobToken(tx, w, p.Run)
+		orgdb.EndJobToken(tx, p.Run)
 	}
 	setSteps(tx, p.Run, p.Steps)
 	reportLogs(tx, p)

@@ -30,6 +30,7 @@ func tellingStories() map[string]func() *story.World {
 		"who counts":         whoCounts,
 		"who owns":           whoOwns,
 		"who pushed last":    whoPushedLast,
+		"who may":            whoMay,
 		"the organisation's": theOrganisations,
 	}
 }
@@ -332,6 +333,48 @@ func whoPushedLast() *story.World {
 	late.Edit(nil, nil, new("main"))
 	api.DeleteRef("refs/heads/old")
 	late.By("carol").Approve("")
+	return w
+}
+
+// whoMay gives and takes what somebody may do in a repository in the ways that no other story
+// has, where it is all that they have of it: by a team above, and by an App's tokens.
+func whoMay() *story.World {
+	w := story.New(prtest.Start(), story.WithStep(time.Second))
+	for _, u := range []string{"alice", "erin", "dave"} {
+		w.User(u)
+	}
+	acme := w.Org("acme", "alice")
+	acme.Member("erin")
+	acme.Member("dave")
+	acme.Repo("api").Private().AutoInit()
+	acme.Repo("ops").Private().AutoInit()
+	none := orgdomain.None
+	do := func(p write.Payload) { w.Do("alice", p) }
+	do(orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: &none})
+	do(orgdomain.TeamCreated{Org: "acme", Name: "Above", Privacy: orgdomain.TeamClosed, Repos: []string{"acme/api"}})
+	do(orgdomain.TeamCreated{Org: "acme", Name: "Below", Parent: "above", Maintainers: []string{"erin"}})
+	do(orgdomain.TeamChanged{Org: "acme", Team: "below", Parent: new("")})
+	do(orgdomain.TeamChanged{Org: "acme", Team: "below", Parent: new("above")})
+	do(orgdomain.TeamMemberAdded{Org: "acme", Team: "below", Member: "dave", Role: orgdomain.TeamMember})
+
+	may := map[string]string{"contents": "write", "metadata": "read"}
+	do(orgdomain.AppRegistered{
+		Slug: "robot", Name: "Robot", Owner: "acme", Permissions: may, Webhook: &orgdomain.Webhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookForm},
+	})
+	do(orgdomain.AppInstalled{App: "robot", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"api"}, Permissions: may})
+	issue := func(token string, p orgdomain.TokenIssued) {
+		p.Token, p.Login = token, "robot[bot]"
+		w.Do(orgdomain.HarnessActor, p)
+	}
+	issue("whole", orgdomain.TokenIssued{})
+	issue("spare", orgdomain.TokenIssued{})
+	issue("spare", orgdomain.TokenIssued{}) // another by the same string
+	do(orgdomain.AppInstallationChanged{App: "robot", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: may})
+	do(orgdomain.AppInstallationChanged{App: "robot", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}})
+	w.Do("robot[bot]", orgdomain.TokenRevoked{Token: "whole"})
+	do(orgdomain.RepoVisibilityChanged{Repo: "acme/api", Visibility: orgdomain.Public})
+	do(orgdomain.AppUninstalled{App: "robot", Org: "acme"})
+	do(orgdomain.RepoDeleted{Repo: "acme/ops"})
 	return w
 }
 

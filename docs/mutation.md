@@ -1,6 +1,6 @@
-# Agreement meters: mutation gate and request counter
+# The agreement suite's mutation gate
 
-> How the agreement suite's power and cost are measured: a mutation harness that scores which tier (`check`, `verify`, the exhaustive matrix) catches each of a list of realistic bugs, the gate on those scores, and the request counter.
+> How the agreement suite's power is measured: a mutation harness that scores which tier (`check`, `verify`, the exhaustive matrix) catches each of a list of realistic bugs, and the gate on those scores.
 
 The [agreement tests](api-agreement.md) don't run everything everywhere. After a change step, `verify` compares only each entity's first variant in pages of 100, and `check` (`-short`) does so only after the last. [Agreement scaling](agreement-scaling.md) cuts more over time. Each cut is paired with a meter that fails if the cut loses what the suite catches. This is that meter.
 
@@ -76,13 +76,3 @@ The gate doesn't fail when `verify` stops killing an adversarial mutant. That sh
 A card never runs `mise run mutants` itself. A card that changes what the agreement suite selects, samples or skips (sampling, memos, sharding, skipped steps) says so in its Outcome, and the main session's next batch run (every 10 to 20 cards, sooner if several such cards pile up) scores it and commits `scores.txt`; if that run's gate fails, the fix is a new card. If it changes how `check` decides what to run, it also makes the recorder say what `check` would run (`Check` of a `Record`), so the scores stay true.
 
 What keeps the scores true now: the memo answers a repeated read with the bytes the server gave, so every comparison still happens; each entity is compared whole in one shard's package, which writes its own cells, and the scorer reads them all (a cell counts what it asks, whether its shard's memo or the server answers); and each step's own `then` checks run once, in `internal/github/agreement` (`TestAgreementUnderChange/what_each_change_shows/...`).
-
-## The request counter
-
-`AGREEMENT_STATS=1` makes each package of the suite print, at the end of its run, how many requests the harness sent: by test, by test and change step, and by entity, each split by API (REST, GraphQL, control plane) and page size. `AGREEMENT_STATS=DIR` writes the same to `DIR/<package>.txt`, one file per package, whose first line is the package's totals; give an absolute path, since go test runs each package in its own directory. `go test` shows a passing package's output only with `-v`, so:
-
-    AGREEMENT_STATS=$PWD/stats go test -count=1 ./internal/github/agreement/...        # verify's run
-    AGREEMENT_STATS=$PWD/stats go test -count=1 -short ./internal/github/agreement/... # check's run
-    head -qn1 stats/*.txt                                                               # each package's totals
-
-A request is one call into the server's handler. A read the memo answers never reaches it, so it isn't a request: the `memo` column counts those by test. REST and GraphQL counts are exact and repeat run to run: the first to ask for a read sends it and any other asking for it at once waits for its answer. Control requests (writes made, the clock moved) vary by a few dozen, with how often the twin pool makes steps.

@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/writetypes"
 	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
@@ -69,7 +70,9 @@ func features() []feature {
 // in this order: each reads what the ones above it wrote.
 //
 //  1. org_counts: repository and seat counts, from the rows just written.
-//  2. permissions: every actor's effective permission on every repository.
+//  2. permissions: every actor's effective permission on every repository, after the types that
+//     can change one (the write type table's access column). A token's own rows are written
+//     with the token (setTokenAccess).
 //  3. updated_at: bumps, by the features' bump rules (bump.go).
 //  4. star_index: the search index's star counts (apply_star.go).
 //
@@ -85,7 +88,7 @@ func systems(rules map[write.Type]rule) []statedb.System {
 	}
 	return []statedb.System{
 		{Name: "org_counts", Run: own(runOrgCounts)},
-		{Name: "permissions", Run: own(runPermissions)},
+		{Name: "permissions", Runs: writetypes.Must().Runs(func(r writetypes.Row) bool { return r.Access }), Run: runPermissions},
 		{Name: "updated_at", Run: own(runBumps(rules))},
 		{Name: "star_index", Run: own(runStarIndex)},
 	}

@@ -55,13 +55,5 @@ func (r *Reader) RepoMilestoneByID(ctx context.Context, v Viewer, repo string, i
 	if len(found) == 0 {
 		return Milestone{}, fmt.Errorf("%w: milestone %d in %s", ErrNotFound, id, repo)
 	}
-	rp, err := e.repo(ctx, repoID)
-	if err != nil {
-		return Milestone{}, err
-	}
-	m, err := e.milestone(ctx, IssueRef{RepoID: repoID, Repo: rp.FullName()}, id)
-	if err != nil {
-		return Milestone{}, err
-	}
-	return *m, nil
+	return e.milestone(ctx, id)
 }

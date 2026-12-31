@@ -111,7 +111,7 @@ func TestMemberChecks(t *testing.T) {
 	if err != nil || !slices.Equal(pluck(pm.Items, func(m orgdb.Member) string { return m.Login }), []string{"bob"}) {
 		t.Errorf("PublicMembers = %v, %v", pm.Items, err)
 	}
-	admins, err := rd.MembersWithRole(ctx, "alice", "acme", orgdomain.RoleAdmin, tenRows())
+	admins, err := rd.MembersFiltered(ctx, "alice", "acme", orgdomain.RoleAdmin, orgdb.TwoFactorAll, tenRows())
 	if err != nil || !slices.Equal(pluck(admins.Items, func(m orgdb.Member) string { return m.Login }), []string{"alice"}) {
 		t.Errorf("admins = %v, %v", admins.Items, err)
 	}

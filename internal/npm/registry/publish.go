@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/statedb"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
 
@@ -34,8 +35,8 @@ const maxPackument = 256 << 20
 // tarball in it (deprecate.go). Which it is shows once all of it has come, so what is
 // refused before that is what neither may.
 func (h *Handler) publish(w http.ResponseWriter, r *request) {
-	h.origin.Run(w, r.Request, func(held *http.Request) (answer, error) {
-		req := &request{Request: held, Match: r.Match}
+	h.run(w, r.Request, func(held *http.Request, db statedb.DB) (answer, error) {
+		req := &request{Request: held, Match: r.Match, db: db}
 		refused, err := h.enter(req, either)
 		if err != nil {
 			return nil, err
@@ -51,9 +52,9 @@ func (h *Handler) publish(w http.ResponseWriter, r *request) {
 		return func(w http.ResponseWriter, body *http.Request) {
 			c, bad := h.read(body.Body, store, r, unpublishable)
 			defer c.cancel()
-			_, _ = io.Copy(io.Discard, body.Body)                            // what a refusal left of it
-			h.origin.Run(w, body, func(held *http.Request) (answer, error) { //nolint:contextcheck // the request has it
-				req := &request{Request: held, Match: r.Match}
+			_, _ = io.Copy(io.Discard, body.Body) // what a refusal left of it
+			h.run(w, body, func(held *http.Request, db statedb.DB) (answer, error) {
+				req := &request{Request: held, Match: r.Match, db: db}
 				to := publishing
 				if c.packument != nil {
 					to = changing
@@ -68,7 +69,7 @@ func (h *Handler) publish(w http.ResponseWriter, r *request) {
 					return h.deprecate(req, c.packument)
 				}
 				if err := h.twin.Write(req.token.User, c.version); err != nil {
-					return h.refusal(err, subject{name: c.version.Package, version: c.version.Version})
+					return req.refusal(err, subject{name: c.version.Package, version: c.version.Version})
 				}
 				return says(http.StatusOK, succeeded), nil
 			})
@@ -102,12 +103,12 @@ func (h *Handler) enter(r *request, to act) (answer, error) {
 	if refused, err := h.admit(r); err != nil || refused != nil {
 		return refused, err
 	}
-	name, may := r.Params["package"], h.twin.MayPublish
+	name, may := r.Params["package"], pkgdomain.MayPublish
 	if to == changing {
-		may = h.twin.MayChange
+		may = pkgdomain.MayChange
 	}
-	if err := may(r.token.User, name); err != nil {
-		return h.refusal(err, subject{name: name, tag: r.Params["tag"]})
+	if err := may(r.db, r.token.User, name); err != nil {
+		return r.refusal(err, subject{name: name, tag: r.Params["tag"]})
 	}
 	n, _ := npmdoc.ParseName(name)
 	over := r.token.Over(n)
@@ -158,11 +159,11 @@ type subject struct{ name, version, tag string }
 
 // refusal is how npm says what a domain refused, the one place that does. What is nobody's
 // refusal is the twin's own failure.
-func (h *Handler) refusal(err error, of subject) (answer, error) {
+func (r *request) refusal(err error, of subject) (answer, error) {
 	if of.tag != "" && errors.Is(err, pkgdomain.ErrUnseen) { // as the list of them has it (O020)
 		return says(http.StatusNotFound, notFoundText), nil
 	}
-	for _, r := range []struct {
+	for _, k := range []struct {
 		is     error
 		status int
 		words  string
@@ -178,17 +179,14 @@ func (h *Handler) refusal(err error, of subject) (answer, error) {
 		{pkgdomain.ErrUnchanged, http.StatusUnprocessableEntity, msgUnchanged},
 		{pkgdomain.ErrTooLarge, http.StatusRequestEntityTooLarge, msgTooLarge},
 	} {
-		if errors.Is(err, r.is) {
-			return wrong(r.status, r.words)
+		if errors.Is(err, k.is) {
+			return wrong(k.status, k.words)
 		}
 	}
 	switch {
 	case errors.Is(err, pkgdomain.ErrSimilar):
-		like, err := h.twin.Similar(of.name)
-		if err != nil {
-			return nil, err
-		}
-		return wrong(http.StatusForbidden, fmt.Sprintf(msgSimilar, like))
+		n, _ := npmdoc.ParseName(of.name)
+		return wrong(http.StatusForbidden, fmt.Sprintf(msgSimilar, pkgdomain.Similar(r.db, n)))
 	case errors.Is(err, pkgdomain.ErrNotImplemented):
 		return wrong(http.StatusNotImplemented, "not implemented: publish: "+err.Error())
 	case errors.Is(err, write.ErrInvalid): // a name, a version, a tag, a manifest or a tarball: words of the twin's

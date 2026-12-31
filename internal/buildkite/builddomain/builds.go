@@ -67,77 +67,84 @@ func (p BuildCreated) Rebuilt(from BuildCreated) BuildCreated {
 	return from
 }
 
-// resolve is the build to be made whole, and what it is made of: the pipeline as it is,
-// but for a rebuild's steps.
-func (p BuildCreated) resolve(db statedb.DB) (whole BuildCreated, pipeline int64, b pipedomain.Buildable, err error) {
-	id, err := pipedomain.PipelineID(db, p.Organization, p.Pipeline)
-	if err != nil {
-		return p, id, b, err
+// making is a build to be made whole, and what it is made of: its pipeline as it is, but for a
+// rebuild's steps, and what is planned of those.
+type making struct {
+	BuildCreated
+
+	pipeline int64
+	of       pipedomain.Buildable
+	planned  Planned
+}
+
+// resolve is all of a making but the plan.
+func (p BuildCreated) resolve(db statedb.DB) (m making, err error) {
+	m.BuildCreated = p
+	if m.pipeline, err = pipedomain.PipelineID(db, p.Organization, p.Pipeline); err != nil {
+		return m, err
 	}
-	b = pipedomain.BuildableOf(db, id)
+	m.of = pipedomain.BuildableOf(db, m.pipeline)
 	if p.RebuiltFrom == nil {
-		return p, id, b, nil
+		return m, nil
 	}
 	of, err := BuildRef{Organization: p.Organization, Pipeline: p.Pipeline, Build: *p.RebuiltFrom}.find(db)
 	if err != nil {
-		return p, id, b, err
+		return m, err
 	}
 	if !reflect.DeepEqual(p, BuildCreated{Organization: p.Organization, Pipeline: p.Pipeline, Source: p.Source, RebuiltFrom: p.RebuiltFrom}) {
-		return p, id, b, fmt.Errorf("%w: a rebuild copies what it is made of, and says nothing of it", write.ErrInvalid)
+		return m, fmt.Errorf("%w: a rebuild copies what it is made of, and says nothing of it", write.ErrInvalid)
 	}
 	var from BuildCreated
 	db.Get(`SELECT sha, branch, message, env, first_meta_data, configuration FROM builds WHERE id = ?`, []any{of.id},
-		&from.Commit, &from.Branch, &from.Message, statedb.ScanJSON(&from.Env), statedb.ScanJSON(&from.MetaData), &b.Configuration)
-	return p.Rebuilt(from), id, b, nil
+		&from.Commit, &from.Branch, &from.Message, statedb.ScanJSON(&from.Env), statedb.ScanJSON(&from.MetaData), &m.of.Configuration)
+	m.BuildCreated = p.Rebuilt(from)
+	return m, nil
 }
 
 // WriteType implements write.Payload.
 func (BuildCreated) WriteType() write.Type { return TypeBuildCreated }
 
-func checkBuildCreated(db statedb.DB, w write.Write, p BuildCreated) error {
+func checkBuildCreated(db statedb.DB, w write.Write, p BuildCreated) (m making, err error) {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err
+		return m, err
 	}
-	p, id, b, err := p.resolve(db)
-	if err != nil {
-		return err
+	if m, err = p.resolve(db); err != nil {
+		return m, err
 	}
+	p = m.BuildCreated
 	if p.Author != "" {
 		if err := orgdomain.RequireMember(db, p.Organization, p.Author); err != nil {
-			return err
+			return m, err
 		}
 	}
 	switch p.Source {
 	case "", SourceAPI, SourceUI, SourceWebhook, SourceSchedule:
 	case "trigger_job":
-		return fmt.Errorf("%w: %w: a build of a trigger step", write.ErrInvalid, orgdomain.ErrNotImplemented)
+		return m, fmt.Errorf("%w: %w: a build of a trigger step", write.ErrInvalid, orgdomain.ErrNotImplemented)
 	default:
-		return fmt.Errorf("%w: source %q", write.ErrInvalid, p.Source)
+		return m, fmt.Errorf("%w: source %q", write.ErrInvalid, p.Source)
 	}
 	var earlier []string
-	if b.Replaces() {
+	if m.of.Replaces() {
 		// Those that are over are never asked about.
 		earlier = statedb.All(db, statedb.Column[string],
-			`SELECT DISTINCT rest_state FROM builds WHERE pipeline_id = ? AND state IN ('scheduled', 'running', 'failing', 'blocked') AND branch = ?`, id, p.Branch)
+			`SELECT DISTINCT rest_state FROM builds WHERE pipeline_id = ? AND state IN ('scheduled', 'running', 'failing', 'blocked') AND branch = ?`, m.pipeline, p.Branch)
 	}
-	refusals := p.refusals(b, earlier)
+	planned, unplanned := PlanSteps(m.of)
+	m.planned = planned
+	refusals := append(p.refusals(m.of, earlier), unplanned...)
 	if !slices.ContainsFunc(refusals, func(r refusal.Reason) bool { return !r.Twin }) {
 		// Buildkite's other reasons come before this one (believed), and it before the twin's.
-		if err := p.unqualified(b); err != nil {
-			return err
+		if err := p.unqualified(m.of); err != nil {
+			return m, err
 		}
 	}
-	return refusal.Because(refusals...)
+	return m, refusal.Because(refusals...)
 }
 
-func applyBuildCreated(tx statedb.Tx, w write.Write, p BuildCreated) {
-	p, pipeline, b, err := p.resolve(tx.DB)
-	if err != nil {
-		panic(err)
-	}
-	settings := settingsOf(tx.DB, p.Organization)
-	planned, _ := PlanSteps(b)
-	planned.Limit(b.Timeouts.Over(settings.Timeouts))
+func applyBuildCreated(tx statedb.Tx, w write.Write, _ BuildCreated, p making) {
+	settings, planned := settingsOf(tx.DB, p.Organization), p.planned
+	planned.Limit(p.of.Timeouts.Over(settings.Timeouts))
 	creator := w.Actor
 	if p.Author != "" {
 		creator = p.Author
@@ -153,7 +160,7 @@ func applyBuildCreated(tx statedb.Tx, w write.Write, p BuildCreated) {
 		SELECT ?, ?, p.organization_id, p.id, p.cluster_id, (SELECT coalesce(max(number), 0) + 1 FROM builds WHERE pipeline_id = p.id), ?, ?, ?, ?,
 			(SELECT id FROM users WHERE email_key = ?), ?, ?, ?, ?, (SELECT id FROM builds WHERE pipeline_id = p.id AND number = ?), ?, ?, ? FROM pipelines p WHERE p.id = ?`,
 		w.Seq, ids.UUID(w.At, w.Seq, 0), p.Commit, p.Branch, p.Message, string(p.From()), orgdomain.Fold(creator),
-		texts(p.Env), texts(p.MetaData), texts(p.MetaData), b.Configuration, p.RebuiltFrom, settings.Lifetime, document(planned.Env), statedb.FormatTime(w.At), pipeline)
+		texts(p.Env), texts(p.MetaData), texts(p.MetaData), p.of.Configuration, p.RebuiltFrom, settings.Lifetime, document(planned.Env), statedb.FormatTime(w.At), p.pipeline)
 	planned.insert(tx, w, w.Seq, origin{scheduledAt: w.At}, settings.Expiry)
 	derive(tx, w, w.Seq, cause{})
 }
@@ -192,8 +199,7 @@ func (p BuildCreated) refusals(b pipedomain.Buildable, earlier []string) []refus
 	if _, ok := p.MetaData[""]; ok {
 		all = append(all, refusal.Own("meta_data.", "no page says what becomes of meta-data with an empty key"))
 	}
-	_, refusals := PlanSteps(b)
-	return append(all, refusals...)
+	return all
 }
 
 // unqualified is why a build "doesn't qualify to run", by REST's code for it, or nil.
@@ -246,29 +252,28 @@ type BuildCanceled struct {
 // WriteType implements write.Payload.
 func (BuildCanceled) WriteType() write.Type { return TypeBuildCanceled }
 
-func checkBuildCanceled(db statedb.DB, w write.Write, p BuildCanceled) error {
+func checkBuildCanceled(db statedb.DB, w write.Write, p BuildCanceled) (b build, err error) {
 	if err := orgdomain.RequireAdministrator(db, w, p.Organization); err != nil {
-		return err
+		return b, err
 	}
-	b, err := p.find(db)
-	if err != nil {
-		return err
+	if b, err = p.find(db); err != nil {
+		return b, err
 	}
 	switch p.Reason {
 	case "", ReasonAPI, ReasonUI:
 	case ReasonLifetime: // which nobody gives: BuildLifetimeReached
 		fallthrough
 	default:
-		return fmt.Errorf("%w: reason %q", write.ErrInvalid, p.Reason)
+		return b, fmt.Errorf("%w: reason %q", write.ErrInvalid, p.Reason)
 	}
 	if !Cancelable(b.rest) {
-		return why(BuildOver, fmt.Sprintf("a build that is %s can't be cancelled", b.state))
+		return b, why(BuildOver, fmt.Sprintf("a build that is %s can't be cancelled", b.state))
 	}
-	return nil
+	return b, nil
 }
 
-func applyBuildCanceled(tx statedb.Tx, w write.Write, p BuildCanceled) {
-	b, reason := p.checked(tx), p.Reason
+func applyBuildCanceled(tx statedb.Tx, w write.Write, p BuildCanceled, b build) {
+	reason := p.Reason
 	if reason == "" {
 		reason = ReasonAPI
 	}

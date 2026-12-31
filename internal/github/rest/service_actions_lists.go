@@ -96,7 +96,6 @@ func (s *service) workflowRuns(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return nil, 0, none, actionsReadError(x, err)
 	}
-	ctx = prdb.WithMemo(ctx)
 	if err := s.pulls.PreloadCommits(ctx, v, r.ID, list.Items); err != nil {
 		return nil, 0, none, actionsReadError(x, err)
 	}

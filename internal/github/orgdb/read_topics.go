@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -76,21 +75,10 @@ func (r *Reader) TopicByID(ctx context.Context, id int64) (Topic, error) {
 }
 
 func (r *Reader) topic(ctx context.Context, where string, arg any) (Topic, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return Topic{}, fmt.Errorf("read topic: %w", err)
-	}
-	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Topic, error) {
+	return lookup(ctx, r.db, fmt.Sprintf("topic %v", arg), func(scan scanFunc) (Topic, error) {
 		var t Topic
-		return t, rows.Scan(&t.ID, &t.Name)
+		return t, scan(&t.ID, &t.Name)
 	}, `SELECT id, name FROM topics WHERE `+where, arg)
-	if err != nil {
-		return Topic{}, err
-	}
-	if len(rows) == 0 {
-		return Topic{}, fmt.Errorf("%w: topic %v", ErrNotFound, arg)
-	}
-	return rows[0], nil
 }
 
 // TopicRepos lists the repositories that have the topic now and that the

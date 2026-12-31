@@ -30,10 +30,10 @@ type exemption struct {
 
 // exemptionOf is the viewer's on a branch.
 func (e *env) exemptionOf(ctx context.Context, repo orgdb.Repo, branch string) (exemption, error) {
-	at := baseBranch{repo.ID, branch}
-	if x, ok := e.exempt[at]; ok {
-		return x, nil
-	}
+	return kept(&e.exempt, baseBranch{repo.ID, branch}, func() (exemption, error) { return e.readExemption(ctx, repo, branch) })
+}
+
+func (e *env) readExemption(ctx context.Context, repo orgdb.Repo, branch string) (exemption, error) {
 	var x exemption
 	exempts, err := one[bool](ctx, e.db, `SELECT EXISTS (SELECT 1 FROM branch_layers l JOIN ruleset_bypass b ON b.ruleset_id = l.ruleset_id
 		WHERE l.repo_id = ? AND l.branch = ? AND b.mode = ?)`, repo.ID, branch, string(prdomain.BypassExempt))
@@ -48,7 +48,6 @@ func (e *env) exemptionOf(ctx context.Context, repo orgdb.Repo, branch string) (
 		x.evaluated, x.atLeast, _ = prdomain.Evaluated(by, layers)
 		x.some = len(x.atLeast) < len(layers)
 	}
-	e.exempt[at] = x
 	return x, nil
 }
 

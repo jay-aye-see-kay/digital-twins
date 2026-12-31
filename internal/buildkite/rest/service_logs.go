@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/joblog"
 )
 
@@ -50,10 +51,7 @@ func (s *service) log(ctx context.Context) (located, []joblog.Part, error) {
 	if err != nil {
 		return l, nil, err
 	}
-	got, err := s.Read.Builds.Log(ctx, l.job.ID)
-	if err != nil {
-		return l, nil, err
-	}
+	got := builddomain.LogOf(exchangeFrom(ctx).db, l.job.ID)
 	parts := make([]joblog.Part, len(got))
 	for i, p := range got {
 		parts[i] = joblog.Part{Digest: p.Digest, Size: p.Size, At: p.WrittenAt}

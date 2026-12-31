@@ -2,7 +2,6 @@ package orgdb
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
@@ -86,56 +85,37 @@ type ActionsSettings struct {
 // ActionsSettingsOf are those of the repository with the ID, by orgdomain's rules
 // (RetentionOf, ForkApprovalOf).
 func ActionsSettingsOf(ctx context.Context, q statedb.Querier, repo int64) (ActionsSettings, error) {
-	type row struct {
-		own, held                 sql.NullInt64
-		ownApproval, heldApproval sql.NullString
-		public                    bool
-	}
-	rows, err := queryAll(ctx, q, func(rows *sql.Rows) (row, error) {
-		var x row
-		return x, rows.Scan(&x.public, &x.own, &x.held, &x.ownApproval, &x.heldApproval)
-	}, `SELECT r.visibility = 'public', rs.retention_days, os.retention_days, rs.fork_approval, os.fork_approval
+	return lookup(ctx, q, fmt.Sprintf("repository %d", repo), func(scan scanFunc) (ActionsSettings, error) {
+		var (
+			out                       ActionsSettings
+			public                    bool
+			own, held                 int
+			ownApproval, heldApproval string
+		)
+		err := scan(&public, &own, &held, &ownApproval, &heldApproval)
+		out.RetentionDays, out.MaxRetentionDays = orgdomain.RetentionOf(own, held, public)
+		out.ForkApproval = orgdomain.ForkApprovalOf(ownApproval, heldApproval)
+		return out, err
+	}, `SELECT r.visibility = 'public', COALESCE(rs.retention_days, 0), COALESCE(os.retention_days, 0), COALESCE(rs.fork_approval, ''), COALESCE(os.fork_approval, '')
 		FROM repos r LEFT JOIN repo_actions_settings rs ON rs.repo_id = r.id LEFT JOIN org_actions_settings os ON os.org_id = r.owner_id
 		WHERE r.id = ?`, repo)
-	if err != nil {
-		return ActionsSettings{}, fmt.Errorf("actions settings of repository %d: %w", repo, err)
-	}
-	if len(rows) == 0 {
-		return ActionsSettings{}, fmt.Errorf("%w: repository %d", ErrNotFound, repo)
-	}
-	x := rows[0]
-	var out ActionsSettings
-	out.RetentionDays, out.MaxRetentionDays = orgdomain.RetentionOf(int(x.own.Int64), int(x.held.Int64), x.public)
-	out.ForkApproval = orgdomain.ForkApprovalOf(x.ownApproval.String, x.heldApproval.String)
-	return out, nil
 }
 
 // ActionsSettings are those of the repository with the ID. Who may ask is the caller's to
 // say.
 func (r *Reader) ActionsSettings(ctx context.Context, repo int64) (ActionsSettings, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return ActionsSettings{}, fmt.Errorf("read actions settings: %w", err)
-	}
-	return ActionsSettingsOf(ctx, db, repo)
+	return ActionsSettingsOf(ctx, r.db, repo)
 }
 
 // OrgActionsSettings are an organisation's own, by its ID: 90 days and first-time
 // contributors until somebody chooses.
 func (r *Reader) OrgActionsSettings(ctx context.Context, org int64) (ActionsSettings, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return ActionsSettings{}, fmt.Errorf("read actions settings: %w", err)
-	}
-	var days sql.NullInt64
-	var approval sql.NullString
-	err = db.QueryRowContext(ctx, `SELECT s.retention_days, s.fork_approval FROM orgs o LEFT JOIN org_actions_settings s ON s.org_id = o.actor_id WHERE o.actor_id = ?`, org).Scan(&days, &approval)
-	if err != nil {
-		return ActionsSettings{}, fmt.Errorf("actions settings of organisation %d: %w: %w", org, statedb.ErrDatabase, err)
-	}
-	out := ActionsSettings{RetentionDays: orgdomain.DefaultRetentionDays, MaxRetentionDays: orgdomain.MaxPrivateRetention, ForkApproval: orgdomain.ForkApprovalOf("", approval.String)}
-	if days.Valid {
-		out.RetentionDays = int(days.Int64)
-	}
-	return out, nil
+	return lookup(ctx, r.db, fmt.Sprintf("organisation %d", org), func(scan scanFunc) (ActionsSettings, error) {
+		var approval string
+		out := ActionsSettings{MaxRetentionDays: orgdomain.MaxPrivateRetention}
+		err := scan(&out.RetentionDays, &approval)
+		out.ForkApproval = orgdomain.ForkApprovalOf("", approval)
+		return out, err
+	}, `SELECT COALESCE(s.retention_days, ?), COALESCE(s.fork_approval, '') FROM orgs o LEFT JOIN org_actions_settings s ON s.org_id = o.actor_id WHERE o.actor_id = ?`,
+		orgdomain.DefaultRetentionDays, org)
 }

@@ -225,7 +225,8 @@ func (p *State) Ask(ctx context.Context, fn func(db DB) error) error {
 // ErrFault.
 func (p *State) Do(tx Tx, w write.Write, around Around) error {
 	p.at = w.At
-	if err := p.Check(tx.DB, w); err != nil {
+	found, err := p.check(tx.DB, w)
+	if err != nil {
 		return err
 	}
 	named := func(err error) error { return fmt.Errorf("event %d (%s): %w", w.Seq, w.Type(), err) }
@@ -237,7 +238,7 @@ func (p *State) Do(tx Tx, w write.Write, around Around) error {
 		}
 	}
 	if err := Caught(func() error {
-		p.apply(tx, w)
+		p.apply(tx, w, found)
 		return nil
 	}); err != nil {
 		return named(err)
@@ -252,9 +253,9 @@ func (p *State) Do(tx Tx, w write.Write, around Around) error {
 	return nil
 }
 
-func (p *State) apply(tx Tx, w write.Write) {
+func (p *State) apply(tx Tx, w write.Write, found any) {
 	if change := p.byType[w.Type()].Apply; change != nil {
-		change(tx, w)
+		change(tx, w, found)
 	}
 	for _, m := range p.modules {
 		for _, s := range m.Systems {
@@ -268,16 +269,21 @@ func (p *State) apply(tx Tx, w write.Write) {
 
 // Check is what Do refuses a write for: by its module, by its type, and by what other modules
 // have against it. Outside Do it is for an Ask.
-func (p *State) Check(db DB, w write.Write) (err error) {
+func (p *State) Check(db DB, w write.Write) error {
+	_, err := p.check(db, w)
+	return err
+}
+
+func (p *State) check(db DB, w write.Write) (found any, err error) {
 	k, ok := p.byType[w.Type()]
 	if !ok {
-		return fmt.Errorf("%w: %s", write.ErrUnknownType, w.Type())
+		return nil, fmt.Errorf("%w: %s", write.ErrUnknownType, w.Type())
 	}
 	if k.of.Check != nil {
 		err = k.of.Check(db, w)
 	}
 	if err == nil && k.Check != nil {
-		err = k.Check(db, w)
+		found, err = k.Check(db, w)
 	}
 	for _, m := range p.modules {
 		if err == nil && m.Objects != nil {
@@ -285,9 +291,9 @@ func (p *State) Check(db DB, w write.Write) (err error) {
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("event %d (%s): %w", w.Seq, w.Type(), err)
+		return nil, fmt.Errorf("event %d (%s): %w", w.Seq, w.Type(), err)
 	}
-	return nil
+	return found, nil
 }
 
 // Caught runs fn, and makes a panic ErrFault, which says where it was.
