@@ -27,7 +27,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/consistency"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/write"
 )
@@ -126,9 +125,8 @@ type tagged struct {
 	chapter string
 }
 
-// Claimed says whether this write type from this source is replaced by replay.
-// A blank source means the act has not been attributed to an operation.
-type Claimed func(write.Type, string) bool
+// Claimed says whether the replay makes the writes of a type itself.
+type Claimed func(write.Type) bool
 
 // Tell tells the lab's history from its setup to the last capture.
 func Tell() (*story.World, error) {
@@ -215,8 +213,7 @@ type Plan struct {
 
 type planAct struct {
 	chapter string
-	source  string // recorded operation, for types requiring source-aware ownership
-	first   int    // index of the act's first write in writes
+	first   int // index of the act's first write in writes
 	types   []write.Type
 }
 
@@ -243,10 +240,10 @@ func plan(all []tagged) (*Plan, error) {
 func (p *Plan) Writes() []write.Draft { return p.writes }
 
 // Without is the writes for replaying one capture's writes: without each act of
-// the chapter whose writes are all claimed for their source, because the twin
-// makes those itself when the replay sends the recorded write. An act that
-// tells even one unclaimed write stays whole, so a write that causes several
-// writes moves over only when every one is claimed. Other chapters' acts all
+// the chapter whose writes are all claimed, because the twin makes those
+// itself when the replay sends the recorded write. An act that tells even one
+// unclaimed write stays whole, so a write that causes several writes moves
+// over only when every one is claimed. Other chapters' acts all
 // stay: their writes aren't sent in this replay.
 //
 // The writes left keep the IDs they refer to: writes refer to what they create
@@ -266,7 +263,7 @@ func (p *Plan) Without(chapter string, claimed Claimed) (left []write.Draft, cha
 		}
 		all := true
 		for _, t := range a.types {
-			all = all && claimed(t, a.source)
+			all = all && claimed(t)
 		}
 		if !all {
 			continue
@@ -298,7 +295,6 @@ func tell(acts []tagged) (*story.World, []planAct, error) {
 	})
 	var out []planAct
 	seen := 0
-	reviewActs := map[string]bool{}
 	for _, a := range acts {
 		w.At(a.at)
 		a.do(w)
@@ -310,15 +306,7 @@ func tell(acts []tagged) (*story.World, []planAct, error) {
 		for _, wr := range writes[seen:] {
 			types = append(types, wr.Type())
 		}
-		source := reviewSource(a.chapter, a.at)
-		if slices.Contains(types, prdomain.TypeReviewSubmitted) {
-			key := a.chapter + "/" + a.at.Format(time.RFC3339Nano)
-			if source == "" || reviewActs[key] {
-				return nil, nil, fmt.Errorf("%w: missing or ambiguous review submission source at %s", ErrTell, key)
-			}
-			reviewActs[key] = true
-		}
-		out = append(out, planAct{chapter: a.chapter, source: source, first: seen, types: types})
+		out = append(out, planAct{chapter: a.chapter, first: seen, types: types})
 		seen = len(writes)
 	}
 	if err := w.Err(); err != nil {

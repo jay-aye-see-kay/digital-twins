@@ -8,6 +8,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
+const diffsChapter = "diffs"
+
 // dec1 is a moment in the hour of the diff captures, 08:00 UTC on
 // 2026-12-01.
 func dec1(minute, second int) time.Time {
