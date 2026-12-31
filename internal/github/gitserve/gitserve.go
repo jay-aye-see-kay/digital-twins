@@ -329,6 +329,7 @@ func (h *Handler) backend(w *buffer, r *http.Request, name, rest string, body []
 	inner.RequestURI = inner.URL.RequestURI()
 	inner.Body = io.NopCloser(bytes.NewReader(body))
 	inner.ContentLength = int64(len(body))
+	inner.TransferEncoding = nil // the body is whole now, and cgi refuses a chunked one, as git sends a large push
 	inner.Header.Del("Authorization")
 	cg := &cgi.Handler{
 		Path: h.git,

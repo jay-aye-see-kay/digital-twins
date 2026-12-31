@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -96,6 +97,31 @@ func TestPushAgreesWithAPIs(t *testing.T) {
 	got := refs(t, g.mirror("acme/api", alice))
 	if got["refs/heads/pushed/one"] != head || got["refs/tags/v9.9.9"] != tag {
 		t.Errorf("clone refs %v, want pushed/one at %s and v9.9.9 at %s", got, head, tag)
+	}
+}
+
+// TestPushInChunks pushes more than git's http.postBuffer (1 MiB), which git sends
+// chunked, with no length, and which net/http/cgi answers with a 400.
+func TestPushInChunks(t *testing.T) {
+	t.Parallel()
+	g := newGitTwin(t)
+	alice := world.Token(world.Alice)
+	w := g.work("acme/api", alice)
+	env := pushEnv(w)
+	const size = 2 << 20
+	writeFile(t, filepath.Join(w, "large.txt"), strings.Repeat("x", size), 0o644)
+	mustGitEnv(t, w, env, "checkout", "--quiet", "-b", "large")
+	mustGitEnv(t, w, env, "add", "-A")
+	mustGitEnv(t, w, env, "commit", "--quiet", "-m", "Large")
+	mustGitEnv(t, w, env, "-c", "core.compression=0", "-c", "pack.compression=0", "push", "--quiet", "origin", "large") // or it is a small pack
+	head := strings.TrimSpace(mustGit(t, w, "rev-parse", "HEAD"))
+
+	clone := g.mirror("acme/api", alice)
+	if got := refs(t, clone)["refs/heads/large"]; got != head {
+		t.Errorf("large at %s, pushed %s", got, head)
+	}
+	if got := strings.TrimSpace(mustGit(t, clone, "cat-file", "-s", "refs/heads/large:large.txt")); got != strconv.Itoa(size) {
+		t.Errorf("large.txt has %s bytes, pushed %d", got, size)
 	}
 }
 
